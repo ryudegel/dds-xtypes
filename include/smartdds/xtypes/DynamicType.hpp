@@ -60,6 +60,7 @@ public:
 
 private:
     friend class DynamicTypeBuilder;
+    friend class DynamicType;
     MemberDescriptor descriptor_;
     std::vector<AnnotationDescriptor> annotations_;
     std::vector<VerbatimTextDescriptor> verbatims_;
@@ -162,6 +163,25 @@ public:
     ReturnCode_t get_annotation(AnnotationDescriptor& desc, uint32_t idx) const {
         if (idx >= annotations_.size()) return ReturnCode_t::RETCODE_BAD_PARAMETER;
         return desc.copy_from(annotations_[idx]);
+    }
+
+    // Binds a forward-referenced member type for recursive/mutually-dependent schemas (Clause 7.3.4.8)
+    ReturnCode_t bind_recursive_member_type(MemberId id, const DynamicTypePtr& target_type) {
+        auto it = members_by_id_.find(id);
+        if (it == members_by_id_.end() || !target_type) return ReturnCode_t::RETCODE_BAD_PARAMETER;
+        it->second->descriptor_.type = target_type;
+        return ReturnCode_t::RETCODE_OK;
+    }
+
+    // Breaks shared_ptr cycles on teardown for recursive types
+    void break_cycles() {
+        for (auto& m : members_ordered_) {
+            m->descriptor_.type.reset();
+        }
+        descriptor_.base_type.reset();
+        descriptor_.element_type.reset();
+        descriptor_.key_element_type.reset();
+        descriptor_.discriminator_type.reset();
     }
 
     bool equals(const DynamicTypePtr& other) const {

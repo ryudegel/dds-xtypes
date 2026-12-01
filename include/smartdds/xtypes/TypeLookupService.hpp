@@ -387,7 +387,7 @@ private:
             buf.write_scalar<uint32_t>(static_cast<uint32_t>(out.types.size()));
             for (const auto& pair : out.types) {
                 TypeObjectCodec::serialize_type_identifier(pair.type_identifier, buf);
-                TypeObjectCodec::serialize_minimal_type_object(pair.type_object, buf);
+                TypeObjectCodec::serialize_type_object(pair.type_object, buf);
             }
             buf.patch_u32(sdh, static_cast<uint32_t>(buf.position() - ss));
         }
@@ -429,7 +429,7 @@ private:
                 out.types.resize(cnt);
                 for (uint32_t i = 0; i < cnt; ++i) {
                     if (!TypeObjectCodec::deserialize_type_identifier(buf, out.types[i].type_identifier)) return false;
-                    if (!TypeObjectCodec::deserialize_minimal_type_object(buf, out.types[i].type_object)) return false;
+                    if (!TypeObjectCodec::deserialize_type_object(buf, out.types[i].type_object)) return false;
                 }
                 if (buf.position() < send && !buf.skip(send - buf.position())) return false;
             } else if (id == TypeLookupMemberHashId::COMPLETE_TO_MINIMAL) {
@@ -595,9 +595,16 @@ public:
         if (req.data.discriminator == TypeLookup_getTypes_HashId) {
             rep.return_data.getType.discriminator = static_cast<int32_t>(ReturnCode_t::RETCODE_OK);
             for (const auto& tid : req.data.getTypes.type_ids) {
-                MinimalTypeObject obj;
-                if (registry_.lookup_minimal_object(tid, obj)) {
-                    rep.return_data.getType.result.types.push_back({tid, std::move(obj)});
+                auto pairs = registry_.lookup_type_objects_atomic(tid);
+                for (auto& pair : pairs) {
+                    if (pair.type_object.kind == EK_COMPLETE) {
+                        TypeIdentifier min_id;
+                        if (registry_.lookup_complete_to_minimal(pair.type_identifier, min_id)) {
+                            rep.return_data.getType.result.complete_to_minimal.push_back(
+                                {pair.type_identifier, min_id});
+                        }
+                    }
+                    rep.return_data.getType.result.types.push_back(std::move(pair));
                 }
             }
             return rep;

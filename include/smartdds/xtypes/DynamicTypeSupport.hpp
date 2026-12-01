@@ -1,7 +1,8 @@
 #pragma once
 
-#include "TypeObject.hpp"
 #include "TypeAssignability.hpp"
+#include "TypeObject.hpp"
+#include "TypeRegistry.hpp"
 
 namespace smartdds::xtypes {
 
@@ -29,13 +30,8 @@ public:
         if (!type_) return ReturnCode_t::RETCODE_PRECONDITION_NOT_MET;
         const ObjectName final_name = type_name.empty() ? type_->get_name() : type_name;
 
-        std::vector<uint8_t> serialized_min;
-        TypeInformation info;
-        info.minimal.typeid_with_size.type_id =
-            TypeObjectCodec::build_minimal_identifier(type_, &serialized_min);
-        info.minimal.typeid_with_size.typeobject_serialized_size =
-            static_cast<uint32_t>(serialized_min.size());
-
+        TypeRegistry tmp_reg;
+        TypeInformation info = tmp_reg.register_type(type_);
         return participant.register_dynamic_type(final_name, type_, info);
     }
 
