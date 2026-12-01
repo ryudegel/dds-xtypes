@@ -6,6 +6,7 @@
 #include "KeyHash.hpp"
 #include "Xcdr1Serializer.hpp"
 #include "Xcdr2Serializer.hpp"
+#include "XmlDataSerializer.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -189,6 +190,9 @@ public:
             auto rc = Xcdr1Serializer::serialize_top_level(instance_data, buf, qos_.endianness);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
             encoded.serialized_payload = buf.bytes();
+        } else if (rep == XML_DATA_REPRESENTATION) {
+            auto rc = XmlDataSerializer::serialize_wire(instance_data, encoded.serialized_payload);
+            if (rc != ReturnCode_t::RETCODE_OK) return rc;
         } else {
             return ReturnCode_t::RETCODE_UNSUPPORTED;
         }
@@ -313,6 +317,8 @@ public:
                 Xcdr1Buffer buf;
                 buf.load(encoded.serialized_payload);
                 rc = Xcdr1Serializer::deserialize_top_level(buf, *sample);
+            } else if (h1 == EncapsulationId::XML[1]) {
+                rc = XmlDataSerializer::deserialize_wire(encoded.serialized_payload, *sample);
             }
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
 
