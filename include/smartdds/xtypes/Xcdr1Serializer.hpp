@@ -32,6 +32,22 @@ public:
     static constexpr size_t MAX_ALIGN = 8;
     static constexpr size_t DEFAULT_MAX_SIZE = 64u * 1024u * 1024u;
 
+    class ScopedReadLimit {
+    public:
+        ScopedReadLimit(Xcdr1Buffer& buf, size_t end_pos) : buf_(buf) {
+            active_ = buf_.push_read_limit(end_pos);
+        }
+        ~ScopedReadLimit() {
+            if (active_) buf_.pop_read_limit();
+        }
+        ScopedReadLimit(const ScopedReadLimit&) = delete;
+        ScopedReadLimit& operator=(const ScopedReadLimit&) = delete;
+        bool valid() const { return active_; }
+    private:
+        Xcdr1Buffer& buf_;
+        bool active_ = false;
+    };
+
     explicit Xcdr1Buffer(Endianness endian = Endianness::LITTLE,
                          size_t max_size = DEFAULT_MAX_SIZE)
         : endian_(endian), max_size_(max_size) {}
@@ -46,7 +62,14 @@ public:
     size_t origin() const { return origin_; }
     size_t position() const { return pos_; }
     size_t size() const { return data_.size(); }
-    size_t remaining() const { return pos_ <= data_.size() ? (data_.size() - pos_) : 0; }
+    size_t read_limit() const { return read_limit_stack_.empty() ? data_.size() : read_limit_stack_.back(); }
+    size_t remaining() const { const size_t lim = read_limit(); return pos_ <= lim ? (lim - pos_) : 0; }
+    bool push_read_limit(size_t end_pos) {
+        if (end_pos < pos_ || end_pos > read_limit()) return false;
+        read_limit_stack_.push_back(end_pos);
+        return true;
+    }
+    void pop_read_limit() { if (!read_limit_stack_.empty()) read_limit_stack_.pop_back(); }
     const std::vector<uint8_t>& bytes() const { return data_; }
 
     void load(std::vector<uint8_t> raw, Endianness endian = Endianness::LITTLE) {
@@ -55,6 +78,7 @@ public:
         origin_ = 0;
         endian_ = endian;
         overflowed_ = false;
+        read_limit_stack_.clear();
     }
 
     bool can_write(size_t count) const {
@@ -89,7 +113,7 @@ public:
     }
 
     bool read_byte(uint8_t& b) {
-        if (pos_ >= data_.size()) return false;
+        if (remaining() < 1) return false;
         b = data_[pos_++];
         return true;
     }
@@ -155,6 +179,7 @@ private:
     Endianness endian_ = Endianness::LITTLE;
     size_t max_size_ = DEFAULT_MAX_SIZE;
     bool overflowed_ = false;
+    std::vector<size_t> read_limit_stack_;
 };
 
 // -----------------------------------------------------------------------------
@@ -372,6 +397,12 @@ private:
                      buf.write_byte(0x00);
                 break;
             }
+            case TK_STRING16: {
+                const auto& ws = std::get<std::u16string>(val);
+                ok = buf.write_scalar<uint32_t>(static_cast<uint32_t>(ws.size() * 2));
+                for (char16_t ch : ws) ok = ok && buf.write_scalar<uint16_t>(static_cast<uint16_t>(ch));
+                break;
+            }
             case TK_STRUCTURE:
             case TK_UNION:
             case TK_SEQUENCE:
@@ -433,6 +464,20 @@ private:
                 uint8_t nul = 0;
                 if (!buf.read_byte(nul) || nul != 0x00) return ReturnCode_t::RETCODE_ERROR;
                 out_val = std::move(s);
+                return ReturnCode_t::RETCODE_OK;
+            }
+            case TK_STRING16: {
+                uint32_t byte_len = 0;
+                if (!buf.read_scalar(byte_len) || (byte_len % 2) != 0 || byte_len > buf.remaining()) {
+                    return ReturnCode_t::RETCODE_ERROR;
+                }
+                std::u16string ws(byte_len / 2, u'\0');
+                for (size_t i = 0; i < ws.size(); ++i) {
+                    uint16_t ch = 0;
+                    if (!buf.read_scalar(ch)) return ReturnCode_t::RETCODE_ERROR;
+                    ws[i] = static_cast<char16_t>(ch);
+                }
+                out_val = std::move(ws);
                 return ReturnCode_t::RETCODE_OK;
             }
             case TK_STRUCTURE:
@@ -583,6 +628,8 @@ private:
                 const size_t saved_origin = buf.origin();
                 const size_t m_start = buf.position();
                 const size_t m_end = m_start + hdr.exact_len;
+                Xcdr1Buffer::ScopedReadLimit m_guard(buf, m_end);
+                if (!m_guard.valid()) return ReturnCode_t::RETCODE_ERROR;
                 buf.set_origin(m_start);
 
                 if (!hdr.is_ignored) {
@@ -677,6 +724,8 @@ private:
                 const size_t saved_origin = buf.origin();
                 const size_t m_start = buf.position();
                 const size_t m_end = m_start + hdr.exact_len;
+                Xcdr1Buffer::ScopedReadLimit m_guard(buf, m_end);
+                if (!m_guard.valid()) return ReturnCode_t::RETCODE_ERROR;
                 buf.set_origin(m_start);
 
                 if (!hdr.is_ignored) {

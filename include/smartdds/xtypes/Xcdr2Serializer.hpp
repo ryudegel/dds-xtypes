@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <vector>
 
 namespace smartdds::xtypes {
 
@@ -18,12 +19,30 @@ enum class WireContext : uint8_t {
 };
 
 // -----------------------------------------------------------------------------
-// Xcdr2Buffer: Little/Big Endian, XCDR2 Max 4-Byte Alignment, Bounds & Overflow Guard
+// Xcdr2Buffer: Little/Big Endian, XCDR2 Max 4-Byte Alignment, Scoped Read Limits
 // -----------------------------------------------------------------------------
 class Xcdr2Buffer {
 public:
     static constexpr size_t MAX_ALIGN = 4;
     static constexpr size_t DEFAULT_MAX_SIZE = 64u * 1024u * 1024u; // 64 MiB
+
+    // RAII guard enforcing a strict upper read boundary (for DHEADER / EMHEADER)
+    class ScopedReadLimit {
+    public:
+        ScopedReadLimit(Xcdr2Buffer& buf, size_t end_pos) : buf_(buf) {
+            active_ = buf_.push_read_limit(end_pos);
+        }
+        ~ScopedReadLimit() {
+            if (active_) buf_.pop_read_limit();
+        }
+        ScopedReadLimit(const ScopedReadLimit&) = delete;
+        ScopedReadLimit& operator=(const ScopedReadLimit&) = delete;
+        bool valid() const { return active_; }
+
+    private:
+        Xcdr2Buffer& buf_;
+        bool active_ = false;
+    };
 
     explicit Xcdr2Buffer(Endianness endian = Endianness::LITTLE,
                          size_t max_size = DEFAULT_MAX_SIZE)
@@ -40,11 +59,30 @@ public:
     size_t origin() const { return origin_; }
     size_t position() const { return pos_; }
     size_t size() const { return data_.size(); }
-    size_t remaining() const { return pos_ <= data_.size() ? (data_.size() - pos_) : 0; }
+
+    size_t read_limit() const {
+        return read_limit_stack_.empty() ? data_.size() : read_limit_stack_.back();
+    }
+
+    size_t remaining() const {
+        const size_t lim = read_limit();
+        return pos_ <= lim ? (lim - pos_) : 0;
+    }
+
     const std::vector<uint8_t>& bytes() const { return data_; }
 
+    bool push_read_limit(size_t end_pos) {
+        if (end_pos < pos_ || end_pos > read_limit()) return false;
+        read_limit_stack_.push_back(end_pos);
+        return true;
+    }
+
+    void pop_read_limit() {
+        if (!read_limit_stack_.empty()) read_limit_stack_.pop_back();
+    }
+
     bool seek(size_t new_pos) {
-        if (new_pos > data_.size()) return false;
+        if (new_pos > read_limit()) return false;
         pos_ = new_pos;
         return true;
     }
@@ -55,6 +93,7 @@ public:
         origin_ = 0;
         endian_ = endian;
         overflowed_ = false;
+        read_limit_stack_.clear();
     }
 
     bool can_write(size_t count) const {
@@ -96,7 +135,7 @@ public:
     }
 
     bool read_byte(uint8_t& b) {
-        if (pos_ >= data_.size()) return false;
+        if (remaining() < 1) return false;
         b = data_[pos_++];
         return true;
     }
@@ -185,10 +224,11 @@ private:
     Endianness endian_ = Endianness::LITTLE;
     size_t max_size_ = DEFAULT_MAX_SIZE;
     bool overflowed_ = false;
+    std::vector<size_t> read_limit_stack_;
 };
 
 // -----------------------------------------------------------------------------
-// Xcdr2Serializer: Full XTypes XCDR2 Serializer / Deserializer (LC 0..7 Support)
+// Xcdr2Serializer: OMG DDS-XTypes 1.3 XCDR2 Serializer / Deserializer
 // -----------------------------------------------------------------------------
 class Xcdr2Serializer {
 public:
@@ -253,15 +293,16 @@ public:
         }
     }
 
-    static ReturnCode_t deserialize_object(Xcdr2Buffer& buf, DynamicData& out) {
+    static ReturnCode_t deserialize_object(Xcdr2Buffer& buf, DynamicData& out,
+                                           TryConstructKind try_construct = TryConstructKind::DISCARD) {
         auto type = out.type();
         if (!type) return ReturnCode_t::RETCODE_BAD_PARAMETER;
         switch (type->get_kind()) {
             case TK_STRUCTURE: return deserialize_struct(buf, out);
             case TK_UNION:     return deserialize_union(buf, out);
-            case TK_SEQUENCE:  return deserialize_sequence(buf, out);
+            case TK_SEQUENCE:  return deserialize_sequence(buf, out, try_construct);
             case TK_ARRAY:     return deserialize_array(buf, out);
-            case TK_MAP:       return deserialize_map(buf, out);
+            case TK_MAP:       return deserialize_map(buf, out, try_construct);
             default:           return ReturnCode_t::RETCODE_UNSUPPORTED;
         }
     }
@@ -295,7 +336,6 @@ private:
     }
 
     // ---- PL_CDR2 Compact Length Code (LC 0..7) ----
-    // Checks if a type starts with a 4-byte length/DHEADER reusable as NEXTINT (LC 5, 6, 7)
     static uint8_t reusable_nextint_lc(const DynamicTypePtr& raw_type) {
         auto t = raw_type->resolve_alias();
         const TypeKind k = t->get_kind();
@@ -317,8 +357,18 @@ private:
                 case TK_INT64: case TK_UINT64: case TK_FLOAT64:
                     return 7u; // count * 8
                 default:
-                    return 4u; // 2-byte elements (int16/uint16/char16) -> LC=4
+                    return 4u; // 2-byte elements -> LC=4
             }
+        }
+        if (k == TK_ARRAY) {
+            auto et = t->descriptor().element_type->resolve_alias();
+            if (!is_primitive_kind(et->get_kind())) return 5u; // Starts with DHEADER
+        }
+        if (k == TK_MAP) {
+            auto kt = t->descriptor().key_element_type->resolve_alias();
+            auto vt = t->descriptor().element_type->resolve_alias();
+            const bool is_pmap = is_primitive_kind(kt->get_kind()) && is_primitive_kind(vt->get_kind());
+            if (!is_pmap) return 5u; // Non-primitive map starts with DHEADER
         }
         return 4u;
     }
@@ -392,7 +442,8 @@ private:
 
     static ReturnCode_t deserialize_value(Xcdr2Buffer& buf,
                                           const DynamicTypePtr& raw_type,
-                                          DynamicData::ValueVariant& out_val) {
+                                          DynamicData::ValueVariant& out_val,
+                                          TryConstructKind try_construct = TryConstructKind::DISCARD) {
         auto t = raw_type->resolve_alias();
         switch (t->get_kind()) {
             case TK_BOOLEAN: { uint8_t v = 0; if (!buf.read_scalar(v)) return ReturnCode_t::RETCODE_ERROR; out_val = (v != 0); return ReturnCode_t::RETCODE_OK; }
@@ -411,9 +462,26 @@ private:
             case TK_CHAR16:  { uint16_t v = 0; if (!buf.read_scalar(v)) return ReturnCode_t::RETCODE_ERROR; out_val = static_cast<char16_t>(v); return ReturnCode_t::RETCODE_OK; }
             case TK_ENUM: {
                 const uint32_t bits = t->descriptor().bound.empty() ? 32u : t->descriptor().bound[0];
-                if (bits <= 8)       { int8_t v = 0; if (!buf.read_scalar(v)) return ReturnCode_t::RETCODE_ERROR; out_val = static_cast<int32_t>(v); }
-                else if (bits <= 16) { int16_t v = 0; if (!buf.read_scalar(v)) return ReturnCode_t::RETCODE_ERROR; out_val = static_cast<int32_t>(v); }
-                else                 { int32_t v = 0; if (!buf.read_scalar(v)) return ReturnCode_t::RETCODE_ERROR; out_val = v; }
+                int32_t v = 0;
+                if (bits <= 8)       { int8_t tmp = 0; if (!buf.read_scalar(tmp)) return ReturnCode_t::RETCODE_ERROR; v = tmp; }
+                else if (bits <= 16) { int16_t tmp = 0; if (!buf.read_scalar(tmp)) return ReturnCode_t::RETCODE_ERROR; v = tmp; }
+                else                 { if (!buf.read_scalar(v)) return ReturnCode_t::RETCODE_ERROR; }
+
+                // Clause 7.2.2.7: Check if enum literal exists in target enum type
+                if (t->get_member_count() > 0) {
+                    DynamicTypeMemberPtr lit;
+                    if (t->get_member(lit, static_cast<MemberId>(v)) != ReturnCode_t::RETCODE_OK) {
+                        if (try_construct == TryConstructKind::USE_DEFAULT) {
+                            DynamicTypeMemberPtr first_lit;
+                            if (t->get_member_by_index(first_lit, 0) == ReturnCode_t::RETCODE_OK) {
+                                v = static_cast<int32_t>(first_lit->get_id());
+                            }
+                        } else {
+                            return ReturnCode_t::RETCODE_ERROR;
+                        }
+                    }
+                }
+                out_val = v;
                 return ReturnCode_t::RETCODE_OK;
             }
             case TK_BITMASK: {
@@ -435,6 +503,18 @@ private:
                 }
                 uint8_t nul = 0;
                 if (!buf.read_byte(nul) || nul != 0x00) return ReturnCode_t::RETCODE_ERROR;
+
+                // Clause 7.2.2.7: TryConstruct on bounded string overflow
+                const auto& b = t->descriptor().bound;
+                if (!b.empty() && b[0] != BOUND_UNLIMITED && s.size() > b[0]) {
+                    if (try_construct == TryConstructKind::TRIM) {
+                        s.resize(b[0]);
+                    } else if (try_construct == TryConstructKind::USE_DEFAULT) {
+                        s.clear();
+                    } else {
+                        return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
+                    }
+                }
                 out_val = std::move(s);
                 return ReturnCode_t::RETCODE_OK;
             }
@@ -449,6 +529,16 @@ private:
                     if (!buf.read_scalar(ch)) return ReturnCode_t::RETCODE_ERROR;
                     ws[i] = static_cast<char16_t>(ch);
                 }
+                const auto& b = t->descriptor().bound;
+                if (!b.empty() && b[0] != BOUND_UNLIMITED && ws.size() > b[0]) {
+                    if (try_construct == TryConstructKind::TRIM) {
+                        ws.resize(b[0]);
+                    } else if (try_construct == TryConstructKind::USE_DEFAULT) {
+                        ws.clear();
+                    } else {
+                        return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
+                    }
+                }
                 out_val = std::move(ws);
                 return ReturnCode_t::RETCODE_OK;
             }
@@ -458,7 +548,7 @@ private:
             case TK_ARRAY:
             case TK_MAP: {
                 auto nested = std::make_shared<DynamicData>(t);
-                auto rc = deserialize_object(buf, *nested);
+                auto rc = deserialize_object(buf, *nested, try_construct);
                 if (rc != ReturnCode_t::RETCODE_OK) return rc;
                 out_val = nested;
                 return ReturnCode_t::RETCODE_OK;
@@ -468,7 +558,7 @@ private:
         }
     }
 
-    // ---- PL_CDR2 EMHEADER Writer: Compact LC 0..3 + LC 5/6/7 (NEXTINT reuse) + LC 4 ----
+    // ---- PL_CDR2 EMHEADER Writer ----
     static ReturnCode_t write_mutable_member(MemberId id,
                                              bool must_understand,
                                              const DynamicData::ValueVariant& val,
@@ -477,16 +567,13 @@ private:
         if (id > 0x0FFFFFFFu) return ReturnCode_t::RETCODE_BAD_PARAMETER;
         const uint32_t m_flag = must_understand ? 1u : 0u;
 
-        // 1. Check LC 5/6/7 (NEXTINT reused as member's leading 4-byte length/DHEADER)
         const uint8_t reuse_lc = reusable_nextint_lc(type);
         if (reuse_lc >= 5u) {
             const uint32_t emheader1 = (m_flag << 31) | (static_cast<uint32_t>(reuse_lc) << 28) | id;
             if (!buf.write_scalar<uint32_t>(emheader1)) return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
-            // Member's own leading UInt32 (DHEADER or length) serves directly as NEXTINT
             return serialize_value(val, type, buf);
         }
 
-        // 2. Serialize into temporary buffer to pick optimal LC 0..3 or LC 4
         Xcdr2Buffer tmp(buf.endianness(), buf.max_size());
         auto rc = serialize_value(val, type, tmp);
         if (rc != ReturnCode_t::RETCODE_OK) return rc;
@@ -510,52 +597,47 @@ private:
         return ReturnCode_t::RETCODE_OK;
     }
 
-    // ---- PL_CDR2 EMHEADER Reader: Full LC 0..7 with overflow guard ----
-    // On return, buf.position() points to the start of the member value:
-    //   - LC 0..4: immediately after EMHEADER1 (or NEXTINT)
-    //   - LC 5..7: AT NEXTINT (so member deserialization reads its own DHEADER/length from NEXTINT)
+    // ---- PL_CDR2 EMHEADER Reader (strictly bounded by active ScopedReadLimit) ----
     static bool read_emheader(Xcdr2Buffer& buf,
-                              size_t limit_end,
                               MemberId& id,
                               bool& must_understand,
                               size_t& out_member_end) {
         uint32_t em1 = 0;
-        if (!buf.read_scalar(em1) || buf.position() > limit_end) return false;
+        if (!buf.read_scalar(em1)) return false;
         must_understand = (em1 >> 31) != 0;
         const uint32_t lc = (em1 >> 28) & 0x7u;
         id = em1 & 0x0FFFFFFFu;
 
         if (lc <= 3u) {
             const size_t len = static_cast<size_t>(1u) << lc;
-            if (len > limit_end - buf.position()) return false;
+            if (len > buf.remaining()) return false;
             out_member_end = buf.position() + len;
             return true;
         }
 
         const size_t nextint_pos = buf.position();
         uint32_t nextint = 0;
-        if (!buf.read_scalar(nextint) || buf.position() > limit_end) return false;
+        if (!buf.read_scalar(nextint)) return false;
 
         if (lc == 4u) {
-            if (static_cast<size_t>(nextint) > limit_end - buf.position()) return false;
+            if (static_cast<size_t>(nextint) > buf.remaining()) return false;
             out_member_end = buf.position() + static_cast<size_t>(nextint);
             return true;
         }
 
-        // LC 5 (1B), LC 6 (4B), LC 7 (8B): NEXTINT is reused as the first 4 bytes of member
         const size_t width = (lc == 5u) ? 1u : (lc == 6u ? 4u : 8u);
         if (static_cast<size_t>(nextint) > (std::numeric_limits<size_t>::max() - 4u) / width) {
             return false;
         }
         const size_t total_size = 4u + static_cast<size_t>(nextint) * width;
-        if (total_size > limit_end - nextint_pos) return false;
+        if (total_size > buf.read_limit() - nextint_pos) return false;
 
-        // Rewind to NEXTINT so deserialize_value reads DHEADER / length from it
         if (!buf.seek(nextint_pos)) return false;
         out_member_end = nextint_pos + total_size;
         return true;
     }
 
+    // ---- Sequence (Rules 11 & 12) ----
     static ReturnCode_t serialize_sequence(const DynamicData& data, Xcdr2Buffer& buf) {
         auto elem_type = data.type()->descriptor().element_type->resolve_alias();
         const bool is_prim = is_primitive_kind(elem_type->get_kind());
@@ -578,33 +660,61 @@ private:
         return ReturnCode_t::RETCODE_OK;
     }
 
-    static ReturnCode_t deserialize_sequence(Xcdr2Buffer& buf, DynamicData& out) {
+    static ReturnCode_t deserialize_sequence(Xcdr2Buffer& buf, DynamicData& out,
+                                             TryConstructKind try_construct) {
         auto elem_type = out.type()->descriptor().element_type->resolve_alias();
         const bool is_prim = is_primitive_kind(elem_type->get_kind());
 
-        size_t end_pos = 0;
         if (!is_prim) {
             uint32_t dheader = 0;
             if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
-            end_pos = buf.position() + dheader;
+            const size_t end_pos = buf.position() + dheader;
+            Xcdr2Buffer::ScopedReadLimit guard(buf, end_pos);
+            if (!guard.valid()) return ReturnCode_t::RETCODE_ERROR;
+
+            auto rc = deserialize_sequence_body(buf, out, elem_type, try_construct);
+            if (rc != ReturnCode_t::RETCODE_OK) return rc;
+            if (buf.position() > end_pos) return ReturnCode_t::RETCODE_ERROR;
+            if (buf.position() < end_pos && !buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
+            return ReturnCode_t::RETCODE_OK;
         }
+
+        return deserialize_sequence_body(buf, out, elem_type, try_construct);
+    }
+
+    static ReturnCode_t deserialize_sequence_body(Xcdr2Buffer& buf,
+                                                  DynamicData& out,
+                                                  const DynamicTypePtr& elem_type,
+                                                  TryConstructKind try_construct) {
         uint32_t count = 0;
         if (!buf.read_scalar(count)) return ReturnCode_t::RETCODE_ERROR;
 
-        out.resize_sequence(std::min<size_t>(count, 1024u));
+        const auto& b = out.type()->descriptor().bound;
+        const uint32_t max_bound = (!b.empty() && b[0] != BOUND_UNLIMITED) ? b[0] : 0u;
+        const bool exceeds = (max_bound > 0 && count > max_bound);
+
+        if (exceeds && try_construct == TryConstructKind::DISCARD) {
+            return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
+        }
+
+        out.resize_sequence(std::min<size_t>(exceeds ? max_bound : count, 1024u));
         for (uint32_t i = 0; i < count; ++i) {
             DynamicData::ValueVariant elem;
-            auto rc = deserialize_value(buf, elem_type, elem);
+            auto rc = deserialize_value(buf, elem_type, elem, try_construct);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
-            rc = out.append_element(elem);
-            if (rc != ReturnCode_t::RETCODE_OK) return rc;
+
+            if (!exceeds || (try_construct == TryConstructKind::TRIM && i < max_bound)) {
+                rc = out.append_element(elem);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+            }
         }
-        if (!is_prim && buf.position() < end_pos) {
-            if (!buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
+        if (exceeds && try_construct == TryConstructKind::USE_DEFAULT) {
+            out.resize_sequence(0);
         }
         return ReturnCode_t::RETCODE_OK;
     }
 
+    // ---- Array (PARRAY vs Non-Primitive ARRAY) ----
     static ReturnCode_t serialize_array(const DynamicData& data, Xcdr2Buffer& buf) {
         auto elem_type = data.type()->descriptor().element_type->resolve_alias();
         const bool is_prim = is_primitive_kind(elem_type->get_kind());
@@ -627,14 +737,27 @@ private:
     static ReturnCode_t deserialize_array(Xcdr2Buffer& buf, DynamicData& out) {
         auto elem_type = out.type()->descriptor().element_type->resolve_alias();
         const bool is_prim = is_primitive_kind(elem_type->get_kind());
+        const uint32_t total = out.get_item_count();
 
-        size_t end_pos = 0;
         if (!is_prim) {
             uint32_t dheader = 0;
             if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
-            end_pos = buf.position() + dheader;
+            const size_t end_pos = buf.position() + dheader;
+            Xcdr2Buffer::ScopedReadLimit guard(buf, end_pos);
+            if (!guard.valid()) return ReturnCode_t::RETCODE_ERROR;
+
+            for (uint32_t i = 0; i < total; ++i) {
+                DynamicData::ValueVariant elem;
+                auto rc = deserialize_value(buf, elem_type, elem);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+                rc = out.set_element(i, elem);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+            }
+            if (buf.position() > end_pos) return ReturnCode_t::RETCODE_ERROR;
+            if (buf.position() < end_pos && !buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
+            return ReturnCode_t::RETCODE_OK;
         }
-        const uint32_t total = out.get_item_count();
+
         for (uint32_t i = 0; i < total; ++i) {
             DynamicData::ValueVariant elem;
             auto rc = deserialize_value(buf, elem_type, elem);
@@ -642,69 +765,112 @@ private:
             rc = out.set_element(i, elem);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
         }
-        if (!is_prim && buf.position() < end_pos) {
-            if (!buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
-        }
         return ReturnCode_t::RETCODE_OK;
     }
 
+    // ---- Map (OMG DDS-XTypes 1.3 Rules 14 & 15) ----
+    // Rule 14 (PMAP_TYPE, both key & element primitive): O.length(UInt32) + (key, element)*
+    // Rule 15 (MAP_TYPE, XCDR2 non-primitive key or element): DHEADER(UInt32) + (key, element)* (NO O.length!)
     static ReturnCode_t serialize_map(const DynamicData& data, Xcdr2Buffer& buf) {
         auto key_type = data.type()->descriptor().key_element_type->resolve_alias();
         auto val_type = data.type()->descriptor().element_type->resolve_alias();
         const bool is_pmap = is_primitive_kind(key_type->get_kind()) &&
                              is_primitive_kind(val_type->get_kind());
 
-        size_t dheader_pos = 0, body_start = 0;
-        if (!is_pmap) {
-            dheader_pos = buf.reserve_u32();
-            body_start = buf.position();
+        if (is_pmap) {
+            if (!buf.write_scalar<uint32_t>(static_cast<uint32_t>(data.map_entries().size()))) {
+                return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
+            }
+            for (const auto& entry : data.map_entries()) {
+                auto rc = serialize_value(entry.key, key_type, buf);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+                rc = serialize_value(entry.value, val_type, buf);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+            }
+            return ReturnCode_t::RETCODE_OK;
         }
-        if (!buf.write_scalar<uint32_t>(static_cast<uint32_t>(data.map_entries().size()))) {
-            return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
-        }
+
+        // Non-primitive Map (XTypes 1.3 Rule 15): DHEADER only, followed directly by (key, value)*
+        const size_t dheader_pos = buf.reserve_u32();
+        const size_t body_start = buf.position();
         for (const auto& entry : data.map_entries()) {
             auto rc = serialize_value(entry.key, key_type, buf);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
             rc = serialize_value(entry.value, val_type, buf);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
         }
-        if (!is_pmap) {
-            buf.patch_u32(dheader_pos, static_cast<uint32_t>(buf.position() - body_start));
-        }
+        buf.patch_u32(dheader_pos, static_cast<uint32_t>(buf.position() - body_start));
         return ReturnCode_t::RETCODE_OK;
     }
 
-    static ReturnCode_t deserialize_map(Xcdr2Buffer& buf, DynamicData& out) {
+    static ReturnCode_t deserialize_map(Xcdr2Buffer& buf, DynamicData& out,
+                                        TryConstructKind try_construct) {
         auto key_type = out.type()->descriptor().key_element_type->resolve_alias();
         auto val_type = out.type()->descriptor().element_type->resolve_alias();
         const bool is_pmap = is_primitive_kind(key_type->get_kind()) &&
                              is_primitive_kind(val_type->get_kind());
 
-        size_t end_pos = 0;
-        if (!is_pmap) {
-            uint32_t dheader = 0;
-            if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
-            end_pos = buf.position() + dheader;
-        }
-        uint32_t count = 0;
-        if (!buf.read_scalar(count)) return ReturnCode_t::RETCODE_ERROR;
+        const auto& b = out.type()->descriptor().bound;
+        const uint32_t max_bound = (!b.empty() && b[0] != BOUND_UNLIMITED) ? b[0] : 0u;
 
         out.clear_map();
-        for (uint32_t i = 0; i < count; ++i) {
+
+        if (is_pmap) {
+            uint32_t count = 0;
+            if (!buf.read_scalar(count)) return ReturnCode_t::RETCODE_ERROR;
+            const bool exceeds = (max_bound > 0 && count > max_bound);
+            if (exceeds && try_construct == TryConstructKind::DISCARD) {
+                return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
+            }
+            for (uint32_t i = 0; i < count; ++i) {
+                DynamicData::ValueVariant k, v;
+                auto rc = deserialize_value(buf, key_type, k);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+                rc = deserialize_value(buf, val_type, v);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+                if (!exceeds || (try_construct == TryConstructKind::TRIM && i < max_bound)) {
+                    rc = out.put_map_entry(k, v);
+                    if (rc != ReturnCode_t::RETCODE_OK) return rc;
+                }
+            }
+            if (exceeds && try_construct == TryConstructKind::USE_DEFAULT) out.clear_map();
+            return ReturnCode_t::RETCODE_OK;
+        }
+
+        // Non-primitive Map (XTypes 1.3 Rule 15): read (key, value) pairs until DHEADER end
+        uint32_t dheader = 0;
+        if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
+        const size_t end_pos = buf.position() + dheader;
+        Xcdr2Buffer::ScopedReadLimit guard(buf, end_pos);
+        if (!guard.valid()) return ReturnCode_t::RETCODE_ERROR;
+
+        uint32_t count = 0;
+        bool exceeded = false;
+        while (buf.position() < end_pos) {
             DynamicData::ValueVariant k, v;
-            auto rc = deserialize_value(buf, key_type, k);
+            auto rc = deserialize_value(buf, key_type, k, try_construct);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
-            rc = deserialize_value(buf, val_type, v);
+            rc = deserialize_value(buf, val_type, v, try_construct);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
-            rc = out.put_map_entry(k, v);
-            if (rc != ReturnCode_t::RETCODE_OK) return rc;
+
+            if (max_bound > 0 && count >= max_bound) {
+                exceeded = true;
+                if (try_construct == TryConstructKind::DISCARD) {
+                    return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
+                }
+                // TRIM or USE_DEFAULT: consume remaining entries without inserting
+            } else {
+                rc = out.put_map_entry(k, v);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+            }
+            ++count;
         }
-        if (!is_pmap && buf.position() < end_pos) {
-            if (!buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
-        }
+        if (buf.position() != end_pos) return ReturnCode_t::RETCODE_ERROR;
+        if (exceeded && try_construct == TryConstructKind::USE_DEFAULT) out.clear_map();
         return ReturnCode_t::RETCODE_OK;
     }
 
+    // ---- Union (FINAL / APPENDABLE / MUTABLE) ----
     static ReturnCode_t serialize_union(const DynamicData& data, Xcdr2Buffer& buf) {
         auto type = data.type();
         auto disc_type = type->descriptor().discriminator_type;
@@ -762,14 +928,18 @@ private:
             uint32_t dheader = 0;
             if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
             const size_t end_pos = buf.position() + dheader;
+            Xcdr2Buffer::ScopedReadLimit outer_guard(buf, end_pos);
+            if (!outer_guard.valid()) return ReturnCode_t::RETCODE_ERROR;
 
             while (buf.position() < end_pos) {
                 MemberId id = 0;
                 bool must_understand = false;
                 size_t m_end = 0;
-                if (!read_emheader(buf, end_pos, id, must_understand, m_end)) {
+                if (!read_emheader(buf, id, must_understand, m_end)) {
                     return ReturnCode_t::RETCODE_ERROR;
                 }
+                Xcdr2Buffer::ScopedReadLimit member_guard(buf, m_end);
+                if (!member_guard.valid()) return ReturnCode_t::RETCODE_ERROR;
 
                 if (id == DISCRIMINATOR_MEMBER_ID) {
                     DynamicData::ValueVariant dv;
@@ -780,25 +950,46 @@ private:
                     DynamicTypeMemberPtr m;
                     if (type->get_member(m, id) == ReturnCode_t::RETCODE_OK) {
                         DynamicData::ValueVariant mv;
-                        auto rc = deserialize_value(buf, m->descriptor().type, mv);
+                        auto rc = deserialize_value(buf, m->descriptor().type, mv, m->descriptor().try_construct_kind);
                         if (rc != ReturnCode_t::RETCODE_OK) return rc;
                         out.set_member_variant(id, mv);
                     } else if (must_understand) {
                         return ReturnCode_t::RETCODE_INCONSISTENT_POLICY;
                     }
                 }
-                if (buf.position() < m_end) buf.skip(m_end - buf.position());
+                if (buf.position() > m_end) return ReturnCode_t::RETCODE_ERROR;
+                if (buf.position() < m_end && !buf.skip(m_end - buf.position())) return ReturnCode_t::RETCODE_ERROR;
             }
-            return ReturnCode_t::RETCODE_OK;
+            return (buf.position() == end_pos) ? ReturnCode_t::RETCODE_OK : ReturnCode_t::RETCODE_ERROR;
         }
 
-        size_t end_pos = 0;
         if (ext == ExtensibilityKind::APPENDABLE) {
             uint32_t dheader = 0;
             if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
-            end_pos = buf.position() + dheader;
+            const size_t end_pos = buf.position() + dheader;
+            Xcdr2Buffer::ScopedReadLimit guard(buf, end_pos);
+            if (!guard.valid()) return ReturnCode_t::RETCODE_ERROR;
+
+            DynamicData::ValueVariant dv;
+            auto rc = deserialize_value(buf, disc_type, dv);
+            if (rc != ReturnCode_t::RETCODE_OK) return rc;
+            out.set_union_discriminator(dv);
+
+            const MemberId active_id = out.active_union_member_id();
+            if (active_id != MEMBER_ID_INVALID && buf.position() < end_pos) {
+                DynamicTypeMemberPtr m;
+                type->get_member(m, active_id);
+                DynamicData::ValueVariant mv;
+                rc = deserialize_value(buf, m->descriptor().type, mv, m->descriptor().try_construct_kind);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+                out.set_member_variant(active_id, mv);
+            }
+            if (buf.position() > end_pos) return ReturnCode_t::RETCODE_ERROR;
+            if (buf.position() < end_pos && !buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
+            return ReturnCode_t::RETCODE_OK;
         }
 
+        // FINAL Union
         DynamicData::ValueVariant dv;
         auto rc = deserialize_value(buf, disc_type, dv);
         if (rc != ReturnCode_t::RETCODE_OK) return rc;
@@ -806,21 +997,17 @@ private:
 
         const MemberId active_id = out.active_union_member_id();
         if (active_id != MEMBER_ID_INVALID) {
-            if (ext != ExtensibilityKind::APPENDABLE || buf.position() < end_pos) {
-                DynamicTypeMemberPtr m;
-                type->get_member(m, active_id);
-                DynamicData::ValueVariant mv;
-                rc = deserialize_value(buf, m->descriptor().type, mv);
-                if (rc != ReturnCode_t::RETCODE_OK) return rc;
-                out.set_member_variant(active_id, mv);
-            }
-        }
-        if (ext == ExtensibilityKind::APPENDABLE && buf.position() < end_pos) {
-            if (!buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
+            DynamicTypeMemberPtr m;
+            type->get_member(m, active_id);
+            DynamicData::ValueVariant mv;
+            rc = deserialize_value(buf, m->descriptor().type, mv, m->descriptor().try_construct_kind);
+            if (rc != ReturnCode_t::RETCODE_OK) return rc;
+            out.set_member_variant(active_id, mv);
         }
         return ReturnCode_t::RETCODE_OK;
     }
 
+    // ---- Struct (FINAL / APPENDABLE / MUTABLE) ----
     static ReturnCode_t serialize_struct(const DynamicData& data, Xcdr2Buffer& buf) {
         auto type = data.type();
         const ExtensibilityKind ext = type->descriptor().extensibility_kind;
@@ -874,37 +1061,64 @@ private:
             uint32_t dheader = 0;
             if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
             const size_t end_pos = buf.position() + dheader;
+            Xcdr2Buffer::ScopedReadLimit outer_guard(buf, end_pos);
+            if (!outer_guard.valid()) return ReturnCode_t::RETCODE_ERROR;
 
             while (buf.position() < end_pos) {
                 MemberId id = 0;
                 bool must_understand = false;
                 size_t m_end = 0;
-                if (!read_emheader(buf, end_pos, id, must_understand, m_end)) {
+                if (!read_emheader(buf, id, must_understand, m_end)) {
                     return ReturnCode_t::RETCODE_ERROR;
                 }
+                Xcdr2Buffer::ScopedReadLimit member_guard(buf, m_end);
+                if (!member_guard.valid()) return ReturnCode_t::RETCODE_ERROR;
 
                 DynamicTypeMemberPtr m;
                 if (type->get_member(m, id) == ReturnCode_t::RETCODE_OK) {
                     DynamicData::ValueVariant mv;
-                    auto rc = deserialize_value(buf, m->descriptor().type, mv);
+                    auto rc = deserialize_value(buf, m->descriptor().type, mv, m->descriptor().try_construct_kind);
                     if (rc != ReturnCode_t::RETCODE_OK) return rc;
                     out.set_member_variant(id, mv);
                 } else if (must_understand) {
                     return ReturnCode_t::RETCODE_INCONSISTENT_POLICY;
                 }
-                if (buf.position() < m_end) buf.skip(m_end - buf.position());
+                if (buf.position() > m_end) return ReturnCode_t::RETCODE_ERROR;
+                if (buf.position() < m_end && !buf.skip(m_end - buf.position())) return ReturnCode_t::RETCODE_ERROR;
             }
-            return ReturnCode_t::RETCODE_OK;
+            return (buf.position() == end_pos) ? ReturnCode_t::RETCODE_OK : ReturnCode_t::RETCODE_ERROR;
         }
 
-        size_t end_pos = 0;
         if (ext == ExtensibilityKind::APPENDABLE) {
             uint32_t dheader = 0;
             if (!buf.read_scalar(dheader) || dheader > buf.remaining()) return ReturnCode_t::RETCODE_ERROR;
-            end_pos = buf.position() + dheader;
+            const size_t end_pos = buf.position() + dheader;
+            Xcdr2Buffer::ScopedReadLimit guard(buf, end_pos);
+            if (!guard.valid()) return ReturnCode_t::RETCODE_ERROR;
+
+            for (const auto& m : members) {
+                if (buf.position() >= end_pos) break;
+                const MemberId id = m->get_id();
+                if (m->descriptor().is_optional) {
+                    uint8_t present = 0;
+                    if (!buf.read_scalar(present)) return ReturnCode_t::RETCODE_ERROR;
+                    if (!present) {
+                        out.clear_value(id);
+                        continue;
+                    }
+                }
+                DynamicData::ValueVariant mv;
+                auto rc = deserialize_value(buf, m->descriptor().type, mv, m->descriptor().try_construct_kind);
+                if (rc != ReturnCode_t::RETCODE_OK) return rc;
+                out.set_member_variant(id, mv);
+            }
+            if (buf.position() > end_pos) return ReturnCode_t::RETCODE_ERROR;
+            if (buf.position() < end_pos && !buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
+            return ReturnCode_t::RETCODE_OK;
         }
+
+        // FINAL Struct (no DHEADER)
         for (const auto& m : members) {
-            if (ext == ExtensibilityKind::APPENDABLE && buf.position() >= end_pos) break;
             const MemberId id = m->get_id();
             if (m->descriptor().is_optional) {
                 uint8_t present = 0;
@@ -915,12 +1129,9 @@ private:
                 }
             }
             DynamicData::ValueVariant mv;
-            auto rc = deserialize_value(buf, m->descriptor().type, mv);
+            auto rc = deserialize_value(buf, m->descriptor().type, mv, m->descriptor().try_construct_kind);
             if (rc != ReturnCode_t::RETCODE_OK) return rc;
             out.set_member_variant(id, mv);
-        }
-        if (ext == ExtensibilityKind::APPENDABLE && buf.position() < end_pos) {
-            if (!buf.skip(end_pos - buf.position())) return ReturnCode_t::RETCODE_ERROR;
         }
         return ReturnCode_t::RETCODE_OK;
     }

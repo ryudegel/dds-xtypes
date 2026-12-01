@@ -35,6 +35,12 @@ target_link_libraries(test_step6_endpoints_adapter PRIVATE smartdds_xtypes)
 add_executable(test_step7_xml_json_idlgen tests/test_step7_xml_json_idlgen.cpp)
 target_link_libraries(test_step7_xml_json_idlgen PRIVATE smartdds_xtypes)
 
+add_executable(test_golden_xcdr tests/test_golden_xcdr.cpp)
+target_link_libraries(test_golden_xcdr PRIVATE smartdds_xtypes)
+
+add_executable(test_golden_keyhash_assignability tests/test_golden_keyhash_assignability.cpp)
+target_link_libraries(test_golden_keyhash_assignability PRIVATE smartdds_xtypes)
+
 enable_testing()
 add_test(NAME example_schema_evolution COMMAND example_schema_evolution)
 add_test(NAME test_step1_xtypes COMMAND test_step1_xtypes)
@@ -44,3 +50,5 @@ add_test(NAME test_step4_xcdr_interop COMMAND test_step4_xcdr_interop)
 add_test(NAME test_step5_scc_complete COMMAND test_step5_scc_complete)
 add_test(NAME test_step6_endpoints_adapter COMMAND test_step6_endpoints_adapter)
 add_test(NAME test_step7_xml_json_idlgen COMMAND test_step7_xml_json_idlgen)
+add_test(NAME test_golden_xcdr COMMAND test_golden_xcdr)
+add_test(NAME test_golden_keyhash_assignability COMMAND test_golden_keyhash_assignability)
