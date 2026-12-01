@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.14)
-project(smartdds_xtypes VERSION 0.5.0 LANGUAGES CXX)
+project(smartdds_xtypes VERSION 0.6.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,6 +29,9 @@ target_link_libraries(test_step4_xcdr_interop PRIVATE smartdds_xtypes)
 add_executable(test_step5_scc_complete tests/test_step5_scc_complete.cpp)
 target_link_libraries(test_step5_scc_complete PRIVATE smartdds_xtypes)
 
+add_executable(test_step6_endpoints_adapter tests/test_step6_endpoints_adapter.cpp)
+target_link_libraries(test_step6_endpoints_adapter PRIVATE smartdds_xtypes)
+
 enable_testing()
 add_test(NAME example_schema_evolution COMMAND example_schema_evolution)
 add_test(NAME test_step1_xtypes COMMAND test_step1_xtypes)
@@ -36,3 +39,4 @@ add_test(NAME test_step2_discovery_typelookup COMMAND test_step2_discovery_typel
 add_test(NAME test_step3_parsers_builtins COMMAND test_step3_parsers_builtins)
 add_test(NAME test_step4_xcdr_interop COMMAND test_step4_xcdr_interop)
 add_test(NAME test_step5_scc_complete COMMAND test_step5_scc_complete)
+add_test(NAME test_step6_endpoints_adapter COMMAND test_step6_endpoints_adapter)
