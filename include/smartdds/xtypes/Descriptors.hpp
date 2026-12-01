@@ -86,6 +86,8 @@ public:
     ExtensibilityKind extensibility_kind = ExtensibilityKind::APPENDABLE;
     bool is_nested = false;
     bool is_discriminator_key = false;
+    uint16_t element_flags = 0; // CollectionElementFlag (TRY_CONSTRUCT1/2, IS_EXTERNAL)
+    uint16_t key_flags = 0;     // Map key CollectionElementFlag
 
     ReturnCode_t copy_from(const TypeDescriptor& other) {
         kind = other.kind;
@@ -98,6 +100,8 @@ public:
         extensibility_kind = other.extensibility_kind;
         is_nested = other.is_nested;
         is_discriminator_key = other.is_discriminator_key;
+        element_flags = other.element_flags;
+        key_flags = other.key_flags;
         return ReturnCode_t::RETCODE_OK;
     }
 
@@ -124,6 +128,7 @@ public:
     bool is_default_label = false;
     bool has_explicit_name_hash = false;
     NameHash name_hash{};
+    uint8_t bitfield_bits = 0;  // For TK_BITSET bitfield width (1..64)
 
     ReturnCode_t copy_from(const MemberDescriptor& other) {
         name = other.name;
@@ -140,6 +145,7 @@ public:
         is_default_label = other.is_default_label;
         has_explicit_name_hash = other.has_explicit_name_hash;
         name_hash = other.name_hash;
+        bitfield_bits = other.bitfield_bits;
         return ReturnCode_t::RETCODE_OK;
     }
 

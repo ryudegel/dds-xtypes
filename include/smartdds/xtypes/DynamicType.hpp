@@ -320,6 +320,8 @@ inline bool TypeDescriptor::is_consistent() const {
             return key_element_type != nullptr && element_type != nullptr && bound.size() <= 1;
         case TK_ANNOTATION:
             return !name.empty();
+        case TK_BITSET:
+            return !name.empty();
         default:
             return false;
     }
@@ -377,7 +379,8 @@ public:
             descriptor_.kind != TK_UNION &&
             descriptor_.kind != TK_ENUM &&
             descriptor_.kind != TK_BITMASK &&
-            descriptor_.kind != TK_ANNOTATION) {
+            descriptor_.kind != TK_ANNOTATION &&
+            descriptor_.kind != TK_BITSET) {
             return ReturnCode_t::RETCODE_PRECONDITION_NOT_MET;
         }
 

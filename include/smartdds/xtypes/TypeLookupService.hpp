@@ -698,8 +698,26 @@ public:
 
         if (rep.return_data.discriminator == TypeLookup_getTypes_HashId &&
             rep.return_data.getType.discriminator == static_cast<int32_t>(ReturnCode_t::RETCODE_OK)) {
+            std::unordered_map<std::string, std::vector<TypeIdentifierTypeObjectPair>> scc_groups;
             for (const auto& pair : rep.return_data.getType.result.types) {
-                registry_.register_remote_type_object(pair.type_identifier, pair.type_object);
+                if (pair.type_identifier.is_scc()) {
+                    const std::string scc_key = TypeObjectCodec::to_key_string(
+                        pair.type_identifier.as_whole_scc_identifier());
+                    scc_groups[scc_key].push_back(pair);
+                } else {
+                    if (!registry_.register_remote_type_object(pair.type_identifier, pair.type_object)) {
+                        return false;
+                    }
+                }
+            }
+            for (const auto& [k, grp] : scc_groups) {
+                (void)k;
+                if (!registry_.register_remote_scc(grp)) {
+                    return false;
+                }
+            }
+            for (const auto& c2m : rep.return_data.getType.result.complete_to_minimal) {
+                registry_.register_complete_to_minimal(c2m.type_identifier1, c2m.type_identifier2);
             }
         }
         if (out_parsed) *out_parsed = std::move(rep);
