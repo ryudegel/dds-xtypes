@@ -26,17 +26,15 @@ namespace DiscoveryPid {
 struct DataRepresentationQosPolicy {
     std::vector<DataRepresentationId_t> value;
 
-    // Writer는 첫 번째 요소만 Offer (미지정 시 XTypes 1.2+는 XCDR2 또는 XCDR 기본)
     DataRepresentationId_t offered_representation() const {
         return value.empty() ? XCDR_DATA_REPRESENTATION : value.front();
     }
 
-    // Clause 7.6.3.1.1: Writer가 Offer한 표현식이 Reader의 Request 목록에 포함되면 호환
+    // Clause 7.6.3.1.1: Writer's offered representation must be in Reader's requested list
     static bool is_compatible(const DataRepresentationQosPolicy& offered,
                               const DataRepresentationQosPolicy& requested) {
         const DataRepresentationId_t writer_rep = offered.offered_representation();
         if (requested.value.empty()) {
-            // Reader가 명시하지 않으면 기본 XCDR만 수용
             return writer_rep == XCDR_DATA_REPRESENTATION;
         }
         return std::find(requested.value.begin(), requested.value.end(), writer_rep) !=
@@ -45,7 +43,7 @@ struct DataRepresentationQosPolicy {
 };
 
 // -----------------------------------------------------------------------------
-// Clause 7.6.3.2.2: Discovery Built-in Topic Data (XTypes 확장 필드)
+// Clause 7.6.3.2.2: Discovery Built-in Topic Data (XTypes Extended Fields)
 // -----------------------------------------------------------------------------
 struct PublicationBuiltinTopicData {
     ObjectName topic_name;
@@ -59,11 +57,28 @@ struct SubscriptionBuiltinTopicData {
     ObjectName type_name;                                     // @id(0x0007)
     DataRepresentationQosPolicy representation;               // @id(0x0073)
     TypeConsistencyEnforcementQosPolicy type_consistency;     // @id(0x0074)
+    bool has_type_consistency = true;                         // false => remote omitted PID 0x0074 -> DISALLOW_TYPE_COERCION
     std::optional<TypeInformation> type_information;          // @id(0x0075)
+
+    // Clause 7.6.3.4.1: If remote Subscription omits TypeConsistencyEnforcementQosPolicy,
+    // treat as DISALLOW_TYPE_COERCION (with force_type_validation = false).
+    TypeConsistencyEnforcementQosPolicy effective_type_consistency() const {
+        if (!has_type_consistency) {
+            TypeConsistencyEnforcementQosPolicy def;
+            def.kind = TypeConsistencyKind::DISALLOW_TYPE_COERCION;
+            def.ignore_sequence_bounds = false;
+            def.ignore_string_bounds = false;
+            def.ignore_member_names = false;
+            def.prevent_type_widening = true;
+            def.force_type_validation = false;
+            return def;
+        }
+        return type_consistency;
+    }
 };
 
 // -----------------------------------------------------------------------------
-// Clause 7.6.3.1 + 7.6.3.4: Endpoint Matcher (Discovery 매칭 판정기)
+// Clause 7.6.3.1 + 7.6.3.4.2: Endpoint Matcher
 // -----------------------------------------------------------------------------
 enum class EndpointMatchStatus : uint8_t {
     MATCHED = 0,
@@ -75,7 +90,7 @@ enum class EndpointMatchStatus : uint8_t {
 
 struct EndpointMatchResult {
     EndpointMatchStatus status = EndpointMatchStatus::INCOMPATIBLE_TYPE;
-    std::vector<TypeIdentifier> missing_type_ids; // TYPE_LOOKUP_REQUIRED 시 요청할 목록
+    std::vector<TypeIdentifier> missing_type_ids;
 };
 
 class EndpointMatcher {
@@ -85,31 +100,44 @@ public:
                                      TypeRegistry& registry) {
         EndpointMatchResult res;
 
-        // 0. Topic 이름 확인
+        // 0. Topic Name match
         if (pub.topic_name != sub.topic_name) {
             res.status = EndpointMatchStatus::TOPIC_MISMATCH;
             return res;
         }
 
-        // 1. Clause 7.6.3.1: DataRepresentationQosPolicy Request-Offer 검증
+        // 1. Clause 7.6.3.1: DataRepresentationQosPolicy Request-Offer compatibility
         if (!DataRepresentationQosPolicy::is_compatible(pub.representation, sub.representation)) {
             res.status = EndpointMatchStatus::INCOMPATIBLE_REPRESENTATION;
             return res;
         }
 
-        // 2. Clause 7.6.3.4.2 Step 1: 양측 모두 TypeInformation 제공 시 TypeObject 기반 검증
-        if (pub.type_information.has_value() && sub.type_information.has_value()) {
+        const auto policy = sub.effective_type_consistency();
+        const bool pub_has_ti = pub.type_information.has_value() &&
+                                pub.type_information->minimal.typeid_with_size.type_id.discriminator != TK_NONE;
+        const bool sub_has_ti = sub.type_information.has_value() &&
+                                sub.type_information->minimal.typeid_with_size.type_id.discriminator != TK_NONE;
+
+        // 2. Clause 7.6.3.4.2 Step 1: Both endpoints provide TypeInformation
+        if (pub_has_ti && sub_has_ti) {
             const auto& pub_ti = *pub.type_information;
             const auto& sub_ti = *sub.type_information;
+            const auto& pub_min_id = pub_ti.minimal.typeid_with_size.type_id;
+            const auto& sub_min_id = sub_ti.minimal.typeid_with_size.type_id;
 
-            // 빠른 경로: Minimal TypeIdentifier가 완전히 동일하면 즉시 매칭
-            if (pub_ti.minimal.typeid_with_size.type_id == sub_ti.minimal.typeid_with_size.type_id &&
-                pub_ti.minimal.typeid_with_size.type_id.is_direct_hash()) {
+            // Minimal Equivalence fast path (covers both Direct Hash and SCC)
+            if (pub_min_id == sub_min_id && pub_min_id.is_hash_based()) {
                 res.status = EndpointMatchStatus::MATCHED;
                 return res;
             }
 
-            // 로컬 레지스트리에 누락된 원격 TypeIdentifier가 있으면 TypeLookup 요청 지시
+            // Clause 7.6.3.4.2: DISALLOW_TYPE_COERCION requires Minimal Type Equivalence!
+            if (policy.kind == TypeConsistencyKind::DISALLOW_TYPE_COERCION) {
+                res.status = EndpointMatchStatus::INCOMPATIBLE_TYPE;
+                return res;
+            }
+
+            // ALLOW_TYPE_COERCION: ensure remote TypeObjects are available via TypeLookup if missing
             auto missing_pub = registry.find_missing_identifiers(pub_ti);
             auto missing_sub = registry.find_missing_identifiers(sub_ti);
             missing_pub.insert(missing_pub.end(), missing_sub.begin(), missing_sub.end());
@@ -119,24 +147,25 @@ public:
                 return res;
             }
 
-            auto reader_type = registry.resolve_dynamic_type(sub_ti.minimal.typeid_with_size.type_id);
-            auto writer_type = registry.resolve_dynamic_type(pub_ti.minimal.typeid_with_size.type_id);
+            auto reader_type = registry.resolve_dynamic_type(sub_min_id);
+            auto writer_type = registry.resolve_dynamic_type(pub_min_id);
             if (!reader_type || !writer_type) {
                 res.status = EndpointMatchStatus::TYPE_LOOKUP_REQUIRED;
-                if (!writer_type) res.missing_type_ids.push_back(pub_ti.minimal.typeid_with_size.type_id);
-                if (!reader_type) res.missing_type_ids.push_back(sub_ti.minimal.typeid_with_size.type_id);
+                if (!writer_type) res.missing_type_ids.push_back(pub_min_id.as_whole_scc_identifier());
+                if (!reader_type) res.missing_type_ids.push_back(sub_min_id.as_whole_scc_identifier());
                 return res;
             }
 
+            const bool use_xcdr2 = (pub.representation.offered_representation() == XCDR2_DATA_REPRESENTATION);
             const bool assignable = TypeAssignability::is_assignable_from(
-                reader_type, writer_type, sub.type_consistency);
+                reader_type, writer_type, policy, use_xcdr2);
             res.status = assignable ? EndpointMatchStatus::MATCHED
                                     : EndpointMatchStatus::INCOMPATIBLE_TYPE;
             return res;
         }
 
-        // 3. Clause 7.6.3.4.2 Step 2: 한쪽이라도 TypeInformation 미제공 시 type_name 비교
-        if (sub.type_consistency.force_type_validation) {
+        // 3. Clause 7.6.3.4.2 Step 2: Missing TypeInformation on either side
+        if (policy.force_type_validation) {
             res.status = EndpointMatchStatus::INCOMPATIBLE_TYPE;
             return res;
         }

@@ -140,6 +140,20 @@ struct AnnotationParameterValue {
     std::u16string str16_val;
 };
 
+// Annex B: @extensibility(APPENDABLE) @nested
+struct AppliedAnnotationParameter {
+    NameHash paramname_hash{};
+    AnnotationParameterValue value;
+};
+
+// Annex B: @extensibility(APPENDABLE) @nested
+struct AppliedAnnotation {
+    TypeIdentifier annotation_typeid;
+    std::vector<AppliedAnnotationParameter> param_seq; // @optional when empty
+};
+
+using AppliedAnnotationSeq = std::vector<AppliedAnnotation>;
+
 // -----------------------------------------------------------------------------
 // Annex B: Minimal TypeObject Structures (All 10 Types)
 // -----------------------------------------------------------------------------
@@ -270,8 +284,10 @@ struct MinimalTypeObject {
 struct CompleteAliasType {
     uint16_t alias_flags = 0;
     ObjectName type_name;
+    AppliedAnnotationSeq type_ann_custom;
     uint16_t related_flags = 0;
     TypeIdentifier related_type;
+    AppliedAnnotationSeq body_ann_custom;
 };
 
 struct CompleteAnnotationParameter {
@@ -292,12 +308,14 @@ struct CompleteStructMember {
     uint16_t member_flags = 0;
     TypeIdentifier member_type_id;
     ObjectName name;
+    AppliedAnnotationSeq ann_custom;
 };
 
 struct CompleteStructType {
     uint16_t struct_flags = 0;
     TypeIdentifier base_type;
     ObjectName type_name;
+    AppliedAnnotationSeq ann_custom;
     std::vector<CompleteStructMember> members;
 };
 
@@ -307,13 +325,16 @@ struct CompleteUnionMember {
     TypeIdentifier type_id;
     std::vector<int32_t> labels;
     ObjectName name;
+    AppliedAnnotationSeq ann_custom;
 };
 
 struct CompleteUnionType {
     uint16_t union_flags = 0;
     ObjectName type_name;
+    AppliedAnnotationSeq ann_custom;
     uint16_t discriminator_flags = 0;
     TypeIdentifier discriminator_type_id;
+    AppliedAnnotationSeq disc_ann_custom;
     std::vector<CompleteUnionMember> members;
 };
 
@@ -323,11 +344,13 @@ struct CompleteBitfield {
     uint8_t bitcount = 1;
     TypeKind holder_type = TK_UINT32;
     ObjectName name;
+    AppliedAnnotationSeq ann_custom;
 };
 
 struct CompleteBitsetType {
     uint16_t bitset_flags = 0;
     ObjectName type_name;
+    AppliedAnnotationSeq ann_custom;
     std::vector<CompleteBitfield> fields;
 };
 
@@ -335,38 +358,47 @@ struct CompleteSequenceType {
     uint16_t collection_flag = 0;
     uint32_t bound = 0;
     ObjectName type_name; // optional CompleteTypeDetail
+    AppliedAnnotationSeq type_ann_custom;
     uint16_t element_flags = 0;
     TypeIdentifier element_type;
+    AppliedAnnotationSeq elem_ann_custom;
 };
 
 struct CompleteArrayType {
     uint16_t collection_flag = 0;
     std::vector<uint32_t> bound_seq;
     ObjectName type_name;
+    AppliedAnnotationSeq type_ann_custom;
     uint16_t element_flags = 0;
     TypeIdentifier element_type;
+    AppliedAnnotationSeq elem_ann_custom;
 };
 
 struct CompleteMapType {
     uint16_t collection_flag = 0;
     uint32_t bound = 0;
     ObjectName type_name;
+    AppliedAnnotationSeq type_ann_custom;
     uint16_t key_flags = 0;
     TypeIdentifier key_type;
+    AppliedAnnotationSeq key_ann_custom;
     uint16_t element_flags = 0;
     TypeIdentifier element_type;
+    AppliedAnnotationSeq elem_ann_custom;
 };
 
 struct CompleteEnumeratedLiteral {
     int32_t value = 0;
     uint16_t flags = 0;
     ObjectName name;
+    AppliedAnnotationSeq ann_custom;
 };
 
 struct CompleteEnumeratedType {
     uint16_t enum_flags = 0;
     uint16_t bit_bound = 32;
     ObjectName type_name;
+    AppliedAnnotationSeq ann_custom;
     std::vector<CompleteEnumeratedLiteral> literals;
 };
 
@@ -374,12 +406,14 @@ struct CompleteBitflag {
     uint16_t position = 0;
     uint16_t flags = 0;
     ObjectName name;
+    AppliedAnnotationSeq ann_custom;
 };
 
 struct CompleteBitmaskType {
     uint16_t bitmask_flags = 0;
     uint16_t bit_bound = 32;
     ObjectName type_name;
+    AppliedAnnotationSeq ann_custom;
     std::vector<CompleteBitflag> flags;
 };
 
@@ -396,6 +430,7 @@ struct CompleteTypeObject {
     CompleteEnumeratedType enumerated_type;
     CompleteBitmaskType bitmask_type;
     bool is_extended = false;
+    bool has_unsupported_builtin_annotations = false;
 };
 
 // Annex B: @extensibility(APPENDABLE) @nested union TypeObject switch (octet)
@@ -458,6 +493,32 @@ public:
         return oss.str();
     }
 
+    static std::string extract_annotation_local_name(const std::string& qname) {
+        std::string s = qname;
+        if (!s.empty() && s[0] == '@') s.erase(s.begin());
+        const size_t sep = s.rfind("::");
+        return (sep == std::string::npos) ? s : s.substr(sep + 2);
+    }
+
+    static bool is_plain_collection_allowed_annotation(const AnnotationDescriptor& desc) {
+        if (!desc.type) return false;
+        const std::string local = extract_annotation_local_name(desc.type->get_name());
+        return local == "external" || local == "try_construct";
+    }
+
+    // Clause 7.3.4.1: Anonymous collection is Plain unless it has annotations beyond @external / @try_construct
+    static bool has_non_plain_collection_annotations(const DynamicTypePtr& t) {
+        if (!t) return false;
+        for (uint32_t i = 0; i < t->get_annotation_count(); ++i) {
+            AnnotationDescriptor ad;
+            if (t->get_annotation(ad, i) == ReturnCode_t::RETCODE_OK &&
+                !is_plain_collection_allowed_annotation(ad)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Clause 7.3.4.1: Non-Plain types have both a TypeIdentifier and a TypeObject.
     static bool is_non_plain_type(const DynamicTypePtr& t) {
         if (!t) return false;
@@ -466,12 +527,33 @@ public:
             k == TK_BITMASK || k == TK_ALIAS || k == TK_BITSET || k == TK_ANNOTATION) {
             return true;
         }
-        // Named/annotated collections are Non-Plain
         if ((k == TK_SEQUENCE || k == TK_ARRAY || k == TK_MAP) &&
-            t->get_annotation_count() > 0) {
+            has_non_plain_collection_annotations(t)) {
             return true;
         }
         return false;
+    }
+
+    // Policy 2.4: Explicit error check for unsupported builtin annotations (e.g., verbatim)
+    static bool has_unsupported_complete_annotations(const DynamicTypePtr& t) {
+        if (!t) return false;
+        for (uint32_t i = 0; i < t->get_member_count(); ++i) {
+            DynamicTypeMemberPtr m;
+            if (t->get_member_by_index(m, i) == ReturnCode_t::RETCODE_OK &&
+                m->get_verbatim_text_count() > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Checked serialization: refuses to silently drop unsupported builtin annotations
+    static bool serialize_type_object_checked(const TypeObject& obj, Xcdr2Buffer& buf) {
+        if (obj.kind == EK_COMPLETE && obj.complete.has_unsupported_builtin_annotations) {
+            return false;
+        }
+        serialize_type_object(obj, buf);
+        return !buf.overflowed();
     }
 
     // -------------------------------------------------------------------------
@@ -1132,6 +1214,26 @@ private:
                 collect_direct_deps(t->descriptor().element_type, child_types);
             }
 
+            // Also collect applied custom annotation types (Clause 7.3.4.3)
+            for (uint32_t i = 0; i < t->get_annotation_count(); ++i) {
+                AnnotationDescriptor ad;
+                if (t->get_annotation(ad, i) == ReturnCode_t::RETCODE_OK &&
+                    ad.type && !is_plain_collection_allowed_annotation(ad)) {
+                    collect_direct_deps(ad.type, child_types);
+                }
+            }
+            for (uint32_t i = 0; i < t->get_member_count(); ++i) {
+                DynamicTypeMemberPtr m;
+                if (t->get_member_by_index(m, i) == ReturnCode_t::RETCODE_OK) {
+                    for (uint32_t j = 0; j < m->get_annotation_count(); ++j) {
+                        AnnotationDescriptor ad;
+                        if (m->get_annotation(ad, j) == ReturnCode_t::RETCODE_OK && ad.type) {
+                            collect_direct_deps(ad.type, child_types);
+                        }
+                    }
+                }
+            }
+
             for (const auto& ct : child_types) {
                 size_t v = 0;
                 auto it = node_idx.find(ct.get());
@@ -1226,6 +1328,94 @@ private:
             return id;
         }
         return id;
+    }
+
+    static AnnotationParameterValue parse_ann_param_literal(const DynamicTypePtr& ptype,
+                                                            const std::string& raw_val) {
+        AnnotationParameterValue v;
+        if (!ptype) return v;
+        auto rt = ptype->resolve_alias();
+        v.kind = rt->get_kind();
+        try {
+            switch (v.kind) {
+                case TK_BOOLEAN: v.bool_val = (raw_val == "true" || raw_val == "TRUE" || raw_val == "1"); break;
+                case TK_BYTE:
+                case TK_UINT8:   v.u8_val = static_cast<uint8_t>(std::stoul(raw_val, nullptr, 0)); break;
+                case TK_INT8:    v.i8_val = static_cast<int8_t>(std::stol(raw_val, nullptr, 0)); break;
+                case TK_INT16:   v.i16_val = static_cast<int16_t>(std::stol(raw_val, nullptr, 0)); break;
+                case TK_UINT16:  v.u16_val = static_cast<uint16_t>(std::stoul(raw_val, nullptr, 0)); break;
+                case TK_INT32:
+                case TK_ENUM:    v.i32_val = static_cast<int32_t>(std::stol(raw_val, nullptr, 0)); break;
+                case TK_UINT32:  v.u32_val = static_cast<uint32_t>(std::stoul(raw_val, nullptr, 0)); break;
+                case TK_INT64:   v.i64_val = static_cast<int64_t>(std::stoll(raw_val, nullptr, 0)); break;
+                case TK_UINT64:  v.u64_val = static_cast<uint64_t>(std::stoull(raw_val, nullptr, 0)); break;
+                case TK_FLOAT32: v.f32_val = std::stof(raw_val); break;
+                case TK_FLOAT64: v.f64_val = std::stod(raw_val); break;
+                case TK_CHAR8:   v.char8_val = raw_val.empty() ? '\0' : raw_val[0]; break;
+                case TK_STRING8: v.str8_val = raw_val; break;
+                default:         v.kind = TK_NONE; break;
+            }
+        } catch (...) {
+            v.kind = TK_NONE;
+        }
+        return v;
+    }
+
+    static AppliedAnnotationSeq collect_applied_annotations(const std::vector<AnnotationDescriptor>& anns,
+                                                            EquivalenceKind ek,
+                                                            const IdentifierMap& id_map) {
+        AppliedAnnotationSeq seq;
+        for (const auto& ad : anns) {
+            if (!ad.type || is_plain_collection_allowed_annotation(ad)) continue;
+            AppliedAnnotation aa;
+            aa.annotation_typeid = resolve_identifier_with_map(ad.type, ek, id_map);
+            for (const auto& [pname, pval] : ad.parameters) {
+                AppliedAnnotationParameter aap;
+                aap.paramname_hash = Md5Hasher::compute_name_hash(pname);
+                DynamicTypeMemberPtr pm;
+                if (ad.type->get_member_by_name(pm, pname) == ReturnCode_t::RETCODE_OK) {
+                    aap.value = parse_ann_param_literal(pm->descriptor().type, pval);
+                } else {
+                    aap.value.kind = TK_STRING8;
+                    aap.value.str8_val = pval;
+                }
+                aa.param_seq.push_back(std::move(aap));
+            }
+            // Clause 7.3.4.5: AppliedAnnotationParameterSeq sorted by paramname_hash
+            std::sort(aa.param_seq.begin(), aa.param_seq.end(),
+                      [](const AppliedAnnotationParameter& a, const AppliedAnnotationParameter& b) {
+                          return a.paramname_hash < b.paramname_hash;
+                      });
+            seq.push_back(std::move(aa));
+        }
+        // Clause 7.3.4.5: AppliedAnnotationSeq sorted by annotation_typeid
+        std::sort(seq.begin(), seq.end(),
+                  [](const AppliedAnnotation& a, const AppliedAnnotation& b) {
+                      return to_key_string(a.annotation_typeid) < to_key_string(b.annotation_typeid);
+                  });
+        return seq;
+    }
+
+    static AppliedAnnotationSeq collect_type_annotations(const DynamicTypePtr& t,
+                                                         EquivalenceKind ek,
+                                                         const IdentifierMap& id_map) {
+        std::vector<AnnotationDescriptor> anns;
+        for (uint32_t i = 0; i < t->get_annotation_count(); ++i) {
+            AnnotationDescriptor ad;
+            if (t->get_annotation(ad, i) == ReturnCode_t::RETCODE_OK) anns.push_back(std::move(ad));
+        }
+        return collect_applied_annotations(anns, ek, id_map);
+    }
+
+    static AppliedAnnotationSeq collect_member_annotations(const DynamicTypeMemberPtr& m,
+                                                           EquivalenceKind ek,
+                                                           const IdentifierMap& id_map) {
+        std::vector<AnnotationDescriptor> anns;
+        for (uint32_t i = 0; i < m->get_annotation_count(); ++i) {
+            AnnotationDescriptor ad;
+            if (m->get_annotation(ad, i) == ReturnCode_t::RETCODE_OK) anns.push_back(std::move(ad));
+        }
+        return collect_applied_annotations(anns, ek, id_map);
     }
 
     static TypeObject build_type_object_with_map(const DynamicTypePtr& t,
@@ -1375,10 +1565,13 @@ private:
             }
         } else {
             obj.complete.kind = k;
+            obj.complete.has_unsupported_builtin_annotations = has_unsupported_complete_annotations(t);
+            const auto type_anns = collect_type_annotations(t, ek, id_map);
             switch (k) {
                 case TK_ALIAS:
                     obj.complete.alias_type.alias_flags = 0;
                     obj.complete.alias_type.type_name = t->get_name();
+                    obj.complete.alias_type.type_ann_custom = type_anns;
                     obj.complete.alias_type.related_flags = 0;
                     obj.complete.alias_type.related_type =
                         resolve_identifier_with_map(t->descriptor().base_type, ek, id_map);
@@ -1400,6 +1593,7 @@ private:
                     obj.complete.struct_type.struct_flags =
                         encode_type_flags(t->descriptor().extensibility_kind, t->descriptor().is_nested);
                     obj.complete.struct_type.type_name = t->get_name();
+                    obj.complete.struct_type.ann_custom = type_anns;
                     if (t->descriptor().base_type) {
                         obj.complete.struct_type.base_type =
                             resolve_identifier_with_map(t->descriptor().base_type, ek, id_map);
@@ -1411,6 +1605,7 @@ private:
                         cm.member_flags = encode_member_flags(m->descriptor());
                         cm.member_type_id = resolve_identifier_with_map(m->descriptor().type, ek, id_map);
                         cm.name = m->get_name();
+                        cm.ann_custom = collect_member_annotations(m, ek, id_map);
                         obj.complete.struct_type.members.push_back(std::move(cm));
                     }
                     break;
@@ -1419,6 +1614,7 @@ private:
                         encode_type_flags(t->descriptor().extensibility_kind, t->descriptor().is_nested);
                     obj.complete.union_type.discriminator_flags = t->descriptor().is_discriminator_key ? MemberFlagBits::IS_KEY : 0;
                     obj.complete.union_type.type_name = t->get_name();
+                    obj.complete.union_type.ann_custom = type_anns;
                     obj.complete.union_type.discriminator_type_id =
                         resolve_identifier_with_map(t->descriptor().discriminator_type, ek, id_map);
                     for (uint32_t i = 0; i < t->get_member_count(); ++i) {
@@ -1430,12 +1626,14 @@ private:
                         cu.labels = m->descriptor().label;
                         std::sort(cu.labels.begin(), cu.labels.end());
                         cu.name = m->get_name();
+                        cu.ann_custom = collect_member_annotations(m, ek, id_map);
                         obj.complete.union_type.members.push_back(std::move(cu));
                     }
                     break;
                 case TK_BITSET:
                     obj.complete.bitset_type.bitset_flags = 0;
                     obj.complete.bitset_type.type_name = t->get_name();
+                    obj.complete.bitset_type.ann_custom = type_anns;
                     for (uint32_t i = 0; i < t->get_member_count(); ++i) {
                         DynamicTypeMemberPtr m; t->get_member_by_index(m, i);
                         CompleteBitfield bf;
@@ -1444,6 +1642,7 @@ private:
                         bf.bitcount = m->descriptor().bitfield_bits > 0 ? m->descriptor().bitfield_bits : 1u;
                         bf.holder_type = m->descriptor().type ? m->descriptor().type->resolve_alias()->get_kind() : TK_UINT32;
                         bf.name = m->get_name();
+                        bf.ann_custom = collect_member_annotations(m, ek, id_map);
                         obj.complete.bitset_type.fields.push_back(std::move(bf));
                     }
                     std::sort(obj.complete.bitset_type.fields.begin(), obj.complete.bitset_type.fields.end(),
@@ -1453,6 +1652,7 @@ private:
                     obj.complete.sequence_type.collection_flag = 0;
                     obj.complete.sequence_type.bound = t->descriptor().bound.empty() ? 0u : t->descriptor().bound[0];
                     obj.complete.sequence_type.type_name = t->get_name();
+                    obj.complete.sequence_type.type_ann_custom = type_anns;
                     obj.complete.sequence_type.element_flags = t->descriptor().element_flags;
                     obj.complete.sequence_type.element_type =
                         resolve_identifier_with_map(t->descriptor().element_type, ek, id_map);
@@ -1461,6 +1661,7 @@ private:
                     obj.complete.array_type.collection_flag = 0;
                     obj.complete.array_type.bound_seq = t->descriptor().bound;
                     obj.complete.array_type.type_name = t->get_name();
+                    obj.complete.array_type.type_ann_custom = type_anns;
                     obj.complete.array_type.element_flags = t->descriptor().element_flags;
                     obj.complete.array_type.element_type =
                         resolve_identifier_with_map(t->descriptor().element_type, ek, id_map);
@@ -1469,6 +1670,7 @@ private:
                     obj.complete.map_type.collection_flag = 0;
                     obj.complete.map_type.bound = t->descriptor().bound.empty() ? 0u : t->descriptor().bound[0];
                     obj.complete.map_type.type_name = t->get_name();
+                    obj.complete.map_type.type_ann_custom = type_anns;
                     obj.complete.map_type.key_flags = t->descriptor().key_flags;
                     obj.complete.map_type.key_type =
                         resolve_identifier_with_map(t->descriptor().key_element_type, ek, id_map);
@@ -1481,12 +1683,14 @@ private:
                     obj.complete.enumerated_type.bit_bound =
                         static_cast<uint16_t>(t->descriptor().bound.empty() ? 32u : t->descriptor().bound[0]);
                     obj.complete.enumerated_type.type_name = t->get_name();
+                    obj.complete.enumerated_type.ann_custom = type_anns;
                     for (uint32_t i = 0; i < t->get_member_count(); ++i) {
                         DynamicTypeMemberPtr m; t->get_member_by_index(m, i);
                         CompleteEnumeratedLiteral lit;
                         lit.value = static_cast<int32_t>(m->get_id());
                         lit.flags = m->descriptor().is_default_label ? MemberFlagBits::IS_DEFAULT : 0;
                         lit.name = m->get_name();
+                        lit.ann_custom = collect_member_annotations(m, ek, id_map);
                         obj.complete.enumerated_type.literals.push_back(std::move(lit));
                     }
                     std::sort(obj.complete.enumerated_type.literals.begin(),
@@ -1500,12 +1704,14 @@ private:
                     obj.complete.bitmask_type.bit_bound =
                         static_cast<uint16_t>(t->descriptor().bound.empty() ? 32u : t->descriptor().bound[0]);
                     obj.complete.bitmask_type.type_name = t->get_name();
+                    obj.complete.bitmask_type.ann_custom = type_anns;
                     for (uint32_t i = 0; i < t->get_member_count(); ++i) {
                         DynamicTypeMemberPtr m; t->get_member_by_index(m, i);
                         CompleteBitflag bf;
                         bf.position = static_cast<uint16_t>(m->get_id());
                         bf.flags = 0;
                         bf.name = m->get_name();
+                        bf.ann_custom = collect_member_annotations(m, ek, id_map);
                         obj.complete.bitmask_type.flags.push_back(std::move(bf));
                     }
                     std::sort(obj.complete.bitmask_type.flags.begin(), obj.complete.bitmask_type.flags.end(),
@@ -1592,30 +1798,119 @@ private:
         return true;
     }
 
-    static void write_complete_type_detail(const ObjectName& type_name, Xcdr2Buffer& buf) {
-        buf.write_scalar<uint8_t>(0); // ann_builtin absent
-        buf.write_scalar<uint8_t>(0); // ann_custom absent
+    static void write_applied_annotation_seq(const AppliedAnnotationSeq& seq, Xcdr2Buffer& buf) {
+        // Non-primitive sequence -> DHEADER + length + elements
+        write_appendable(buf, [&] {
+            buf.write_scalar<uint32_t>(static_cast<uint32_t>(seq.size()));
+            for (const auto& aa : seq) {
+                // AppliedAnnotation: @extensibility(APPENDABLE) @nested
+                write_appendable(buf, [&] {
+                    serialize_type_identifier(aa.annotation_typeid, buf);
+                    if (aa.param_seq.empty()) {
+                        buf.write_scalar<uint8_t>(0); // @optional param_seq absent
+                    } else {
+                        buf.write_scalar<uint8_t>(1);
+                        write_appendable(buf, [&] {
+                            buf.write_scalar<uint32_t>(static_cast<uint32_t>(aa.param_seq.size()));
+                            for (const auto& p : aa.param_seq) {
+                                // AppliedAnnotationParameter: @extensibility(APPENDABLE) @nested
+                                write_appendable(buf, [&] {
+                                    for (uint8_t b : p.paramname_hash) buf.write_byte(b);
+                                    write_ann_param_value(p.value, buf);
+                                });
+                            }
+                        });
+                    }
+                });
+            }
+        });
+    }
+
+    static bool read_applied_annotation_seq(Xcdr2Buffer& buf, AppliedAnnotationSeq& seq) {
+        seq.clear();
+        return read_appendable(buf, [&] {
+            uint32_t cnt = 0;
+            if (!buf.read_scalar(cnt)) return false;
+            if (cnt > buf.remaining()) return false;
+            seq.resize(cnt);
+            for (uint32_t i = 0; i < cnt; ++i) {
+                if (!read_appendable(buf, [&] {
+                    auto& aa = seq[i];
+                    if (!deserialize_type_identifier(buf, aa.annotation_typeid)) return false;
+                    uint8_t has_params = 0;
+                    if (!buf.read_scalar(has_params)) return false;
+                    if (has_params) {
+                        return read_appendable(buf, [&] {
+                            uint32_t pcnt = 0;
+                            if (!buf.read_scalar(pcnt) || pcnt > buf.remaining()) return false;
+                            aa.param_seq.resize(pcnt);
+                            for (uint32_t j = 0; j < pcnt; ++j) {
+                                if (!read_appendable(buf, [&] {
+                                    auto& p = aa.param_seq[j];
+                                    for (uint8_t& b : p.paramname_hash) if (!buf.read_byte(b)) return false;
+                                    return read_ann_param_value(buf, p.value);
+                                })) return false;
+                            }
+                            return true;
+                        });
+                    }
+                    return true;
+                })) return false;
+            }
+            return true;
+        });
+    }
+
+    static void write_optional_custom_annotations(const AppliedAnnotationSeq& seq, Xcdr2Buffer& buf) {
+        if (seq.empty()) {
+            buf.write_scalar<uint8_t>(0);
+        } else {
+            buf.write_scalar<uint8_t>(1);
+            write_applied_annotation_seq(seq, buf);
+        }
+    }
+
+    static bool read_optional_builtin_and_custom_annotations(Xcdr2Buffer& buf, AppliedAnnotationSeq& out_custom) {
+        uint8_t has_builtin = 0;
+        if (!buf.read_scalar(has_builtin)) return false;
+        if (has_builtin) return false; // Explicit error: AppliedBuiltin*Annotations not yet decoded
+        uint8_t has_custom = 0;
+        if (!buf.read_scalar(has_custom)) return false;
+        if (has_custom) {
+            return read_applied_annotation_seq(buf, out_custom);
+        }
+        out_custom.clear();
+        return true;
+    }
+
+    static void write_complete_type_detail(const ObjectName& type_name,
+                                           const AppliedAnnotationSeq& ann_custom,
+                                           Xcdr2Buffer& buf) {
+        buf.write_scalar<uint8_t>(0); // @optional ann_builtin absent
+        write_optional_custom_annotations(ann_custom, buf);
         write_string(type_name, buf);
     }
 
-    static bool read_complete_type_detail(Xcdr2Buffer& buf, ObjectName& type_name) {
-        uint8_t has_builtin = 0, has_custom = 0;
-        if (!buf.read_scalar(has_builtin) || !buf.read_scalar(has_custom)) return false;
-        if (has_builtin || has_custom) return false;
+    static bool read_complete_type_detail(Xcdr2Buffer& buf,
+                                          ObjectName& type_name,
+                                          AppliedAnnotationSeq& ann_custom) {
+        if (!read_optional_builtin_and_custom_annotations(buf, ann_custom)) return false;
         return read_string(buf, type_name);
     }
 
-    static void write_complete_member_detail(const ObjectName& member_name, Xcdr2Buffer& buf) {
+    static void write_complete_member_detail(const ObjectName& member_name,
+                                             const AppliedAnnotationSeq& ann_custom,
+                                             Xcdr2Buffer& buf) {
         write_string(member_name, buf);
-        buf.write_scalar<uint8_t>(0); // ann_builtin absent
-        buf.write_scalar<uint8_t>(0); // ann_custom absent
+        buf.write_scalar<uint8_t>(0); // @optional ann_builtin absent
+        write_optional_custom_annotations(ann_custom, buf);
     }
 
-    static bool read_complete_member_detail(Xcdr2Buffer& buf, ObjectName& member_name) {
+    static bool read_complete_member_detail(Xcdr2Buffer& buf,
+                                            ObjectName& member_name,
+                                            AppliedAnnotationSeq& ann_custom) {
         if (!read_string(buf, member_name)) return false;
-        uint8_t has_builtin = 0, has_custom = 0;
-        if (!buf.read_scalar(has_builtin) || !buf.read_scalar(has_custom)) return false;
-        return !has_builtin && !has_custom;
+        return read_optional_builtin_and_custom_annotations(buf, ann_custom);
     }
 
     static void write_ann_param_value(const AnnotationParameterValue& v, Xcdr2Buffer& buf) {
@@ -1710,8 +2005,10 @@ private:
                     buf.write_scalar<uint32_t>(static_cast<uint32_t>(an.members.size()));
                     for (const auto& m : an.members) {
                         write_appendable(buf, [&] {
-                            serialize_type_identifier(m.member_type_id, buf);
+                            // Annex B CommonAnnotationParameter: 1. member_flags, 2. member_type_id
                             buf.write_scalar<uint16_t>(m.member_flags);
+                            serialize_type_identifier(m.member_type_id, buf);
+                            // 3. name_hash, 4. default_value
                             for (uint8_t b : m.name_hash) buf.write_byte(b);
                             write_ann_param_value(m.default_value, buf);
                         });
@@ -1760,20 +2057,23 @@ private:
                 break;
             }
             case TK_BITSET: {
+                // Annex B: MinimalBitsetType is @extensibility(APPENDABLE) @nested
                 const auto& bs = obj.bitset_type;
-                buf.write_scalar<uint16_t>(bs.bitset_flags);
-                write_appendable(buf, [] {}); // MinimalBitsetHeader
-                write_appendable(buf, [&] {   // MinimalBitfieldSeq
-                    buf.write_scalar<uint32_t>(static_cast<uint32_t>(bs.fields.size()));
-                    for (const auto& f : bs.fields) {
-                        write_appendable(buf, [&] {
-                            buf.write_scalar<uint16_t>(f.position);
-                            buf.write_scalar<uint16_t>(f.flags);
-                            buf.write_scalar<uint8_t>(f.bitcount);
-                            buf.write_scalar<uint8_t>(f.holder_type);
-                            for (uint8_t b : f.name_hash) buf.write_byte(b);
-                        });
-                    }
+                write_appendable(buf, [&] {
+                    buf.write_scalar<uint16_t>(bs.bitset_flags);
+                    write_appendable(buf, [] {}); // MinimalBitsetHeader
+                    write_appendable(buf, [&] {   // MinimalBitfieldSeq
+                        buf.write_scalar<uint32_t>(static_cast<uint32_t>(bs.fields.size()));
+                        for (const auto& f : bs.fields) {
+                            write_appendable(buf, [&] {
+                                buf.write_scalar<uint16_t>(f.position);
+                                buf.write_scalar<uint16_t>(f.flags);
+                                buf.write_scalar<uint8_t>(f.bitcount);
+                                buf.write_scalar<uint8_t>(f.holder_type);
+                                for (uint8_t b : f.name_hash) buf.write_byte(b);
+                            });
+                        }
+                    });
                 });
                 break;
             }
@@ -1882,8 +2182,10 @@ private:
                     for (uint32_t i = 0; i < cnt; ++i) {
                         if (!read_appendable(buf, [&] {
                             auto& m = an.members[i];
-                            if (!deserialize_type_identifier(buf, m.member_type_id)) return false;
+                            // Annex B CommonAnnotationParameter: 1. member_flags, 2. member_type_id
                             if (!buf.read_scalar(m.member_flags)) return false;
+                            if (!deserialize_type_identifier(buf, m.member_type_id)) return false;
+                            // 3. name_hash, 4. default_value
                             for (uint8_t& b : m.name_hash) if (!buf.read_byte(b)) return false;
                             return read_ann_param_value(buf, m.default_value);
                         })) return false;
@@ -1943,22 +2245,24 @@ private:
             }
             case TK_BITSET: {
                 auto& bs = obj.bitset_type;
-                if (!buf.read_scalar(bs.bitset_flags)) return false;
-                if (!read_appendable(buf, [] { return true; })) return false;
                 return read_appendable(buf, [&] {
-                    uint32_t cnt = 0;
-                    if (!buf.read_scalar(cnt)) return false;
-                    bs.fields.resize(cnt);
-                    for (uint32_t i = 0; i < cnt; ++i) {
-                        if (!read_appendable(buf, [&] {
-                            auto& f = bs.fields[i];
-                            if (!buf.read_scalar(f.position) || !buf.read_scalar(f.flags) ||
-                                !buf.read_scalar(f.bitcount) || !buf.read_scalar(f.holder_type)) return false;
-                            for (uint8_t& b : f.name_hash) if (!buf.read_byte(b)) return false;
-                            return true;
-                        })) return false;
-                    }
-                    return true;
+                    if (!buf.read_scalar(bs.bitset_flags)) return false;
+                    if (!read_appendable(buf, [] { return true; })) return false;
+                    return read_appendable(buf, [&] {
+                        uint32_t cnt = 0;
+                        if (!buf.read_scalar(cnt)) return false;
+                        bs.fields.resize(cnt);
+                        for (uint32_t i = 0; i < cnt; ++i) {
+                            if (!read_appendable(buf, [&] {
+                                auto& f = bs.fields[i];
+                                if (!buf.read_scalar(f.position) || !buf.read_scalar(f.flags) ||
+                                    !buf.read_scalar(f.bitcount) || !buf.read_scalar(f.holder_type)) return false;
+                                for (uint8_t& b : f.name_hash) if (!buf.read_byte(b)) return false;
+                                return true;
+                            })) return false;
+                        }
+                        return true;
+                    });
                 });
             }
             case TK_SEQUENCE: {
@@ -2056,12 +2360,12 @@ private:
             case TK_ALIAS: {
                 const auto& a = obj.alias_type;
                 buf.write_scalar<uint16_t>(a.alias_flags);
-                write_appendable(buf, [&] { write_complete_type_detail(a.type_name, buf); });
+                write_appendable(buf, [&] { write_complete_type_detail(a.type_name, a.type_ann_custom, buf); });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint16_t>(a.related_flags);
                     serialize_type_identifier(a.related_type, buf);
                     buf.write_scalar<uint8_t>(0); // ann_builtin absent
-                    buf.write_scalar<uint8_t>(0); // ann_custom absent
+                    write_optional_custom_annotations(a.body_ann_custom, buf);
                 });
                 break;
             }
@@ -2073,8 +2377,10 @@ private:
                     buf.write_scalar<uint32_t>(static_cast<uint32_t>(an.members.size()));
                     for (const auto& m : an.members) {
                         write_appendable(buf, [&] {
-                            serialize_type_identifier(m.member_type_id, buf);
+                            // Annex B CommonAnnotationParameter: 1. member_flags, 2. member_type_id
                             buf.write_scalar<uint16_t>(m.member_flags);
+                            serialize_type_identifier(m.member_type_id, buf);
+                            // 3. name, 4. default_value
                             write_string(m.name, buf);
                             write_ann_param_value(m.default_value, buf);
                         });
@@ -2087,7 +2393,7 @@ private:
                 buf.write_scalar<uint16_t>(st.struct_flags);
                 write_appendable(buf, [&] {
                     serialize_type_identifier(st.base_type, buf);
-                    write_complete_type_detail(st.type_name, buf);
+                    write_complete_type_detail(st.type_name, st.ann_custom, buf);
                 });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint32_t>(static_cast<uint32_t>(st.members.size()));
@@ -2096,7 +2402,7 @@ private:
                             buf.write_scalar<uint32_t>(m.member_id);
                             buf.write_scalar<uint16_t>(m.member_flags);
                             serialize_type_identifier(m.member_type_id, buf);
-                            write_complete_member_detail(m.name, buf);
+                            write_complete_member_detail(m.name, m.ann_custom, buf);
                         });
                     }
                 });
@@ -2105,12 +2411,12 @@ private:
             case TK_UNION: {
                 const auto& ut = obj.union_type;
                 buf.write_scalar<uint16_t>(ut.union_flags);
-                write_appendable(buf, [&] { write_complete_type_detail(ut.type_name, buf); });
+                write_appendable(buf, [&] { write_complete_type_detail(ut.type_name, ut.ann_custom, buf); });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint16_t>(ut.discriminator_flags);
                     serialize_type_identifier(ut.discriminator_type_id, buf);
                     buf.write_scalar<uint8_t>(0);
-                    buf.write_scalar<uint8_t>(0);
+                    write_optional_custom_annotations(ut.disc_ann_custom, buf);
                 });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint32_t>(static_cast<uint32_t>(ut.members.size()));
@@ -2121,27 +2427,30 @@ private:
                             serialize_type_identifier(m.type_id, buf);
                             buf.write_scalar<uint32_t>(static_cast<uint32_t>(m.labels.size()));
                             for (int32_t lbl : m.labels) buf.write_scalar<int32_t>(lbl);
-                            write_complete_member_detail(m.name, buf);
+                            write_complete_member_detail(m.name, m.ann_custom, buf);
                         });
                     }
                 });
                 break;
             }
             case TK_BITSET: {
+                // Annex B: CompleteBitsetType is @extensibility(APPENDABLE) @nested
                 const auto& bs = obj.bitset_type;
-                buf.write_scalar<uint16_t>(bs.bitset_flags);
-                write_appendable(buf, [&] { write_complete_type_detail(bs.type_name, buf); });
                 write_appendable(buf, [&] {
-                    buf.write_scalar<uint32_t>(static_cast<uint32_t>(bs.fields.size()));
-                    for (const auto& f : bs.fields) {
-                        write_appendable(buf, [&] {
-                            buf.write_scalar<uint16_t>(f.position);
-                            buf.write_scalar<uint16_t>(f.flags);
-                            buf.write_scalar<uint8_t>(f.bitcount);
-                            buf.write_scalar<uint8_t>(f.holder_type);
-                            write_complete_member_detail(f.name, buf);
-                        });
-                    }
+                    buf.write_scalar<uint16_t>(bs.bitset_flags);
+                    write_appendable(buf, [&] { write_complete_type_detail(bs.type_name, bs.ann_custom, buf); });
+                    write_appendable(buf, [&] {
+                        buf.write_scalar<uint32_t>(static_cast<uint32_t>(bs.fields.size()));
+                        for (const auto& f : bs.fields) {
+                            write_appendable(buf, [&] {
+                                buf.write_scalar<uint16_t>(f.position);
+                                buf.write_scalar<uint16_t>(f.flags);
+                                buf.write_scalar<uint8_t>(f.bitcount);
+                                buf.write_scalar<uint8_t>(f.holder_type);
+                                write_complete_member_detail(f.name, f.ann_custom, buf);
+                            });
+                        }
+                    });
                 });
                 break;
             }
@@ -2150,18 +2459,18 @@ private:
                 buf.write_scalar<uint16_t>(sq.collection_flag);
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint32_t>(sq.bound);
-                    if (sq.type_name.empty()) {
+                    if (sq.type_name.empty() && sq.type_ann_custom.empty()) {
                         buf.write_scalar<uint8_t>(0); // @optional CompleteTypeDetail absent
                     } else {
                         buf.write_scalar<uint8_t>(1);
-                        write_complete_type_detail(sq.type_name, buf);
+                        write_complete_type_detail(sq.type_name, sq.type_ann_custom, buf);
                     }
                 });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint16_t>(sq.element_flags);
                     serialize_type_identifier(sq.element_type, buf);
                     buf.write_scalar<uint8_t>(0);
-                    buf.write_scalar<uint8_t>(0);
+                    write_optional_custom_annotations(sq.elem_ann_custom, buf);
                 });
                 break;
             }
@@ -2173,13 +2482,13 @@ private:
                     write_appendable(buf, [&] {
                         buf.write_scalar<uint32_t>(static_cast<uint32_t>(ar.bound_seq.size()));
                         for (uint32_t b : ar.bound_seq) buf.write_scalar<uint32_t>(b);
-                        write_complete_type_detail(ar.type_name, buf);
+                        write_complete_type_detail(ar.type_name, ar.type_ann_custom, buf);
                     });
                     write_appendable(buf, [&] {
                         buf.write_scalar<uint16_t>(ar.element_flags);
                         serialize_type_identifier(ar.element_type, buf);
                         buf.write_scalar<uint8_t>(0);
-                        buf.write_scalar<uint8_t>(0);
+                        write_optional_custom_annotations(ar.elem_ann_custom, buf);
                     });
                 });
                 break;
@@ -2189,24 +2498,24 @@ private:
                 buf.write_scalar<uint16_t>(mp.collection_flag);
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint32_t>(mp.bound);
-                    if (mp.type_name.empty()) {
+                    if (mp.type_name.empty() && mp.type_ann_custom.empty()) {
                         buf.write_scalar<uint8_t>(0);
                     } else {
                         buf.write_scalar<uint8_t>(1);
-                        write_complete_type_detail(mp.type_name, buf);
+                        write_complete_type_detail(mp.type_name, mp.type_ann_custom, buf);
                     }
                 });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint16_t>(mp.key_flags);
                     serialize_type_identifier(mp.key_type, buf);
                     buf.write_scalar<uint8_t>(0);
-                    buf.write_scalar<uint8_t>(0);
+                    write_optional_custom_annotations(mp.key_ann_custom, buf);
                 });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint16_t>(mp.element_flags);
                     serialize_type_identifier(mp.element_type, buf);
                     buf.write_scalar<uint8_t>(0);
-                    buf.write_scalar<uint8_t>(0);
+                    write_optional_custom_annotations(mp.elem_ann_custom, buf);
                 });
                 break;
             }
@@ -2215,7 +2524,7 @@ private:
                 buf.write_scalar<uint16_t>(en.enum_flags);
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint16_t>(en.bit_bound);
-                    write_complete_type_detail(en.type_name, buf);
+                    write_complete_type_detail(en.type_name, en.ann_custom, buf);
                 });
                 write_appendable(buf, [&] {
                     buf.write_scalar<uint32_t>(static_cast<uint32_t>(en.literals.size()));
@@ -2225,7 +2534,7 @@ private:
                                 buf.write_scalar<int32_t>(lit.value);
                                 buf.write_scalar<uint16_t>(lit.flags);
                             });
-                            write_complete_member_detail(lit.name, buf);
+                            write_complete_member_detail(lit.name, lit.ann_custom, buf);
                         });
                     }
                 });
@@ -2238,7 +2547,7 @@ private:
                     buf.write_scalar<uint16_t>(bm.bitmask_flags);
                     write_appendable(buf, [&] {
                         buf.write_scalar<uint16_t>(bm.bit_bound);
-                        write_complete_type_detail(bm.type_name, buf);
+                        write_complete_type_detail(bm.type_name, bm.ann_custom, buf);
                     });
                     write_appendable(buf, [&] {
                         buf.write_scalar<uint32_t>(static_cast<uint32_t>(bm.flags.size()));
@@ -2246,7 +2555,7 @@ private:
                             write_appendable(buf, [&] {
                                 buf.write_scalar<uint16_t>(fl.position);
                                 buf.write_scalar<uint16_t>(fl.flags);
-                                write_complete_member_detail(fl.name, buf);
+                                write_complete_member_detail(fl.name, fl.ann_custom, buf);
                             });
                         }
                     });
@@ -2267,12 +2576,11 @@ private:
             case TK_ALIAS: {
                 auto& a = obj.alias_type;
                 if (!buf.read_scalar(a.alias_flags)) return false;
-                if (!read_appendable(buf, [&] { return read_complete_type_detail(buf, a.type_name); })) return false;
+                if (!read_appendable(buf, [&] { return read_complete_type_detail(buf, a.type_name, a.type_ann_custom); })) return false;
                 return read_appendable(buf, [&] {
-                    uint8_t b1 = 0, b2 = 0;
                     return buf.read_scalar(a.related_flags) &&
                            deserialize_type_identifier(buf, a.related_type) &&
-                           buf.read_scalar(b1) && buf.read_scalar(b2) && !b1 && !b2;
+                           read_optional_builtin_and_custom_annotations(buf, a.body_ann_custom);
                 });
             }
             case TK_ANNOTATION: {
@@ -2286,8 +2594,9 @@ private:
                     for (uint32_t i = 0; i < cnt; ++i) {
                         if (!read_appendable(buf, [&] {
                             auto& m = an.members[i];
-                            return deserialize_type_identifier(buf, m.member_type_id) &&
-                                   buf.read_scalar(m.member_flags) &&
+                            // Annex B CommonAnnotationParameter: 1. member_flags, 2. member_type_id
+                            return buf.read_scalar(m.member_flags) &&
+                                   deserialize_type_identifier(buf, m.member_type_id) &&
                                    read_string(buf, m.name) &&
                                    read_ann_param_value(buf, m.default_value);
                         })) return false;
@@ -2300,7 +2609,7 @@ private:
                 if (!buf.read_scalar(st.struct_flags)) return false;
                 if (!read_appendable(buf, [&] {
                     return deserialize_type_identifier(buf, st.base_type) &&
-                           read_complete_type_detail(buf, st.type_name);
+                           read_complete_type_detail(buf, st.type_name, st.ann_custom);
                 })) return false;
                 return read_appendable(buf, [&] {
                     uint32_t cnt = 0;
@@ -2312,7 +2621,7 @@ private:
                             return buf.read_scalar(m.member_id) &&
                                    buf.read_scalar(m.member_flags) &&
                                    deserialize_type_identifier(buf, m.member_type_id) &&
-                                   read_complete_member_detail(buf, m.name);
+                                   read_complete_member_detail(buf, m.name, m.ann_custom);
                         })) return false;
                     }
                     return true;
@@ -2321,12 +2630,11 @@ private:
             case TK_UNION: {
                 auto& ut = obj.union_type;
                 if (!buf.read_scalar(ut.union_flags)) return false;
-                if (!read_appendable(buf, [&] { return read_complete_type_detail(buf, ut.type_name); })) return false;
+                if (!read_appendable(buf, [&] { return read_complete_type_detail(buf, ut.type_name, ut.ann_custom); })) return false;
                 if (!read_appendable(buf, [&] {
-                    uint8_t b1 = 0, b2 = 0;
                     return buf.read_scalar(ut.discriminator_flags) &&
                            deserialize_type_identifier(buf, ut.discriminator_type_id) &&
-                           buf.read_scalar(b1) && buf.read_scalar(b2) && !b1 && !b2;
+                           read_optional_builtin_and_custom_annotations(buf, ut.disc_ann_custom);
                 })) return false;
                 return read_appendable(buf, [&] {
                     uint32_t cnt = 0;
@@ -2341,7 +2649,7 @@ private:
                             if (!buf.read_scalar(lcnt) || lcnt > buf.remaining() / 4) return false;
                             m.labels.resize(lcnt);
                             for (uint32_t j = 0; j < lcnt; ++j) if (!buf.read_scalar(m.labels[j])) return false;
-                            return read_complete_member_detail(buf, m.name);
+                            return read_complete_member_detail(buf, m.name, m.ann_custom);
                         })) return false;
                     }
                     return true;
@@ -2349,21 +2657,23 @@ private:
             }
             case TK_BITSET: {
                 auto& bs = obj.bitset_type;
-                if (!buf.read_scalar(bs.bitset_flags)) return false;
-                if (!read_appendable(buf, [&] { return read_complete_type_detail(buf, bs.type_name); })) return false;
                 return read_appendable(buf, [&] {
-                    uint32_t cnt = 0;
-                    if (!buf.read_scalar(cnt)) return false;
-                    bs.fields.resize(cnt);
-                    for (uint32_t i = 0; i < cnt; ++i) {
-                        if (!read_appendable(buf, [&] {
-                            auto& f = bs.fields[i];
-                            return buf.read_scalar(f.position) && buf.read_scalar(f.flags) &&
-                                   buf.read_scalar(f.bitcount) && buf.read_scalar(f.holder_type) &&
-                                   read_complete_member_detail(buf, f.name);
-                        })) return false;
-                    }
-                    return true;
+                    if (!buf.read_scalar(bs.bitset_flags)) return false;
+                    if (!read_appendable(buf, [&] { return read_complete_type_detail(buf, bs.type_name, bs.ann_custom); })) return false;
+                    return read_appendable(buf, [&] {
+                        uint32_t cnt = 0;
+                        if (!buf.read_scalar(cnt)) return false;
+                        bs.fields.resize(cnt);
+                        for (uint32_t i = 0; i < cnt; ++i) {
+                            if (!read_appendable(buf, [&] {
+                                auto& f = bs.fields[i];
+                                return buf.read_scalar(f.position) && buf.read_scalar(f.flags) &&
+                                       buf.read_scalar(f.bitcount) && buf.read_scalar(f.holder_type) &&
+                                       read_complete_member_detail(buf, f.name, f.ann_custom);
+                            })) return false;
+                        }
+                        return true;
+                    });
                 });
             }
             case TK_SEQUENCE: {
@@ -2372,14 +2682,13 @@ private:
                 if (!read_appendable(buf, [&] {
                     uint8_t has_detail = 0;
                     if (!buf.read_scalar(sq.bound) || !buf.read_scalar(has_detail)) return false;
-                    if (has_detail) return read_complete_type_detail(buf, sq.type_name);
+                    if (has_detail) return read_complete_type_detail(buf, sq.type_name, sq.type_ann_custom);
                     return true;
                 })) return false;
                 return read_appendable(buf, [&] {
-                    uint8_t b1 = 0, b2 = 0;
                     return buf.read_scalar(sq.element_flags) &&
                            deserialize_type_identifier(buf, sq.element_type) &&
-                           buf.read_scalar(b1) && buf.read_scalar(b2) && !b1 && !b2;
+                           read_optional_builtin_and_custom_annotations(buf, sq.elem_ann_custom);
                 });
             }
             case TK_ARRAY: {
@@ -2391,13 +2700,12 @@ private:
                         if (!buf.read_scalar(cnt) || cnt > buf.remaining() / 4) return false;
                         ar.bound_seq.resize(cnt);
                         for (uint32_t i = 0; i < cnt; ++i) if (!buf.read_scalar(ar.bound_seq[i])) return false;
-                        return read_complete_type_detail(buf, ar.type_name);
+                        return read_complete_type_detail(buf, ar.type_name, ar.type_ann_custom);
                     })) return false;
                     return read_appendable(buf, [&] {
-                        uint8_t b1 = 0, b2 = 0;
                         return buf.read_scalar(ar.element_flags) &&
                                deserialize_type_identifier(buf, ar.element_type) &&
-                               buf.read_scalar(b1) && buf.read_scalar(b2) && !b1 && !b2;
+                               read_optional_builtin_and_custom_annotations(buf, ar.elem_ann_custom);
                     });
                 });
             }
@@ -2407,27 +2715,25 @@ private:
                 if (!read_appendable(buf, [&] {
                     uint8_t has_detail = 0;
                     if (!buf.read_scalar(mp.bound) || !buf.read_scalar(has_detail)) return false;
-                    if (has_detail) return read_complete_type_detail(buf, mp.type_name);
+                    if (has_detail) return read_complete_type_detail(buf, mp.type_name, mp.type_ann_custom);
                     return true;
                 })) return false;
                 if (!read_appendable(buf, [&] {
-                    uint8_t b1 = 0, b2 = 0;
                     return buf.read_scalar(mp.key_flags) &&
                            deserialize_type_identifier(buf, mp.key_type) &&
-                           buf.read_scalar(b1) && buf.read_scalar(b2) && !b1 && !b2;
+                           read_optional_builtin_and_custom_annotations(buf, mp.key_ann_custom);
                 })) return false;
                 return read_appendable(buf, [&] {
-                    uint8_t b1 = 0, b2 = 0;
                     return buf.read_scalar(mp.element_flags) &&
                            deserialize_type_identifier(buf, mp.element_type) &&
-                           buf.read_scalar(b1) && buf.read_scalar(b2) && !b1 && !b2;
+                           read_optional_builtin_and_custom_annotations(buf, mp.elem_ann_custom);
                 });
             }
             case TK_ENUM: {
                 auto& en = obj.enumerated_type;
                 if (!buf.read_scalar(en.enum_flags)) return false;
                 if (!read_appendable(buf, [&] {
-                    return buf.read_scalar(en.bit_bound) && read_complete_type_detail(buf, en.type_name);
+                    return buf.read_scalar(en.bit_bound) && read_complete_type_detail(buf, en.type_name, en.ann_custom);
                 })) return false;
                 return read_appendable(buf, [&] {
                     uint32_t cnt = 0;
@@ -2439,7 +2745,7 @@ private:
                             if (!read_appendable(buf, [&] {
                                 return buf.read_scalar(lit.value) && buf.read_scalar(lit.flags);
                             })) return false;
-                            return read_complete_member_detail(buf, lit.name);
+                            return read_complete_member_detail(buf, lit.name, lit.ann_custom);
                         })) return false;
                     }
                     return true;
@@ -2450,7 +2756,7 @@ private:
                 return read_appendable(buf, [&] {
                     if (!buf.read_scalar(bm.bitmask_flags)) return false;
                     if (!read_appendable(buf, [&] {
-                        return buf.read_scalar(bm.bit_bound) && read_complete_type_detail(buf, bm.type_name);
+                        return buf.read_scalar(bm.bit_bound) && read_complete_type_detail(buf, bm.type_name, bm.ann_custom);
                     })) return false;
                     return read_appendable(buf, [&] {
                         uint32_t cnt = 0;
@@ -2460,7 +2766,7 @@ private:
                             if (!read_appendable(buf, [&] {
                                 auto& fl = bm.flags[i];
                                 return buf.read_scalar(fl.position) && buf.read_scalar(fl.flags) &&
-                                       read_complete_member_detail(buf, fl.name);
+                                       read_complete_member_detail(buf, fl.name, fl.ann_custom);
                             })) return false;
                         }
                         return true;

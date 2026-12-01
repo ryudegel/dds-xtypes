@@ -199,21 +199,124 @@ public:
         return true;
     }
 
-    // Clause 7.6.3.3.4.2: Atomic lookup for whole-SCC (scc_index == 0) or single TypeIdentifier
+    // Static integrity validator for a single direct-hash TypeIdentifier/TypeObject pair
+    static bool validate_direct_pair(const TypeIdentifier& id, const TypeObject& obj,
+                                     uint32_t* out_size = nullptr) {
+        if (!id.is_direct_hash()) return false;
+        if (obj.kind != EK_MINIMAL && obj.kind != EK_COMPLETE) return false;
+        if (id.discriminator != obj.kind) return false;
+        const TypeKind inner_kind = (obj.kind == EK_MINIMAL) ? obj.minimal.kind : obj.complete.kind;
+        if (inner_kind == TK_NONE) return false;
+        auto bytes = TypeObjectCodec::serialize_type_object(obj);
+        if (Md5Hasher::compute_equivalence_hash(bytes) != id.equivalence_hash) return false;
+        if (out_size) *out_size = static_cast<uint32_t>(bytes.size());
+        return true;
+    }
+
+    // Static atomic integrity validator for a complete SCC group (Clause 7.3.4.9.2)
+    static bool validate_scc_group(const std::vector<TypeIdentifierTypeObjectPair>& scc_pairs) {
+        if (scc_pairs.empty()) return false;
+        const auto& first_id = scc_pairs[0].type_identifier;
+        if (!first_id.is_scc()) return false;
+        const int32_t scc_len = first_id.sc_component_id.scc_length;
+        if (scc_len <= 0 || static_cast<size_t>(scc_len) != scc_pairs.size()) return false;
+
+        std::map<int32_t, const TypeIdentifierTypeObjectPair*> ordered;
+        for (const auto& p : scc_pairs) {
+            if (!p.type_identifier.is_scc()) return false;
+            if (p.type_identifier.sc_component_id.sc_component_id !=
+                first_id.sc_component_id.sc_component_id) return false;
+            if (p.type_identifier.sc_component_id.scc_length != scc_len) return false;
+            if (p.type_object.kind != first_id.sc_component_id.sc_component_id.discriminator) return false;
+            const TypeKind inner_kind = (p.type_object.kind == EK_MINIMAL)
+                ? p.type_object.minimal.kind : p.type_object.complete.kind;
+            if (inner_kind == TK_NONE) return false;
+            const int32_t idx = p.type_identifier.sc_component_id.scc_index;
+            if (idx < 1 || idx > scc_len || ordered.count(idx) > 0) return false;
+            ordered[idx] = &p;
+        }
+
+        Xcdr2Buffer seq_buf(Endianness::LITTLE);
+        const size_t seq_dh = seq_buf.reserve_u32();
+        const size_t seq_start = seq_buf.position();
+        seq_buf.write_scalar<uint32_t>(static_cast<uint32_t>(scc_len));
+        for (const auto& [idx, pair_ptr] : ordered) {
+            (void)idx;
+            TypeObjectCodec::serialize_type_object(pair_ptr->type_object, seq_buf);
+        }
+        seq_buf.patch_u32(seq_dh, static_cast<uint32_t>(seq_buf.position() - seq_start));
+
+        return Md5Hasher::compute_equivalence_hash(seq_buf.bytes()) ==
+               first_id.sc_component_id.sc_component_id.hash;
+    }
+
+    // Atomic batch registration: validates EVERY direct pair & SCC group before mutating state!
+    bool commit_remote_batch_atomic(
+        const std::vector<TypeIdentifierTypeObjectPair>& direct_pairs,
+        const std::vector<std::vector<TypeIdentifierTypeObjectPair>>& scc_groups,
+        const std::vector<TypeIdentifierPair>& complete_to_minimal_pairs) {
+        // Phase 1: Validate all items without touching registry state
+        std::vector<uint32_t> direct_sizes;
+        direct_sizes.reserve(direct_pairs.size());
+        for (const auto& p : direct_pairs) {
+            uint32_t sz = 0;
+            if (!validate_direct_pair(p.type_identifier, p.type_object, &sz)) return false;
+            direct_sizes.push_back(sz);
+        }
+        for (const auto& grp : scc_groups) {
+            if (!validate_scc_group(grp)) return false;
+        }
+        for (const auto& c2m : complete_to_minimal_pairs) {
+            if (c2m.type_identifier1.hash_equivalence_kind() != EK_COMPLETE ||
+                c2m.type_identifier2.hash_equivalence_kind() != EK_MINIMAL) {
+                return false;
+            }
+        }
+
+        // Phase 2: Commit atomically under lock
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (size_t i = 0; i < direct_pairs.size(); ++i) {
+            const auto& p = direct_pairs[i];
+            const std::string key = TypeObjectCodec::to_key_string(p.type_identifier);
+            entries_[key] = Entry{p.type_identifier, p.type_object, direct_sizes[i], nullptr};
+        }
+        for (const auto& grp : scc_groups) {
+            const std::string scc_key = TypeObjectCodec::to_key_string(
+                grp[0].type_identifier.as_whole_scc_identifier());
+            for (const auto& p : grp) {
+                auto bytes = TypeObjectCodec::serialize_type_object(p.type_object);
+                const std::string key = TypeObjectCodec::to_key_string(p.type_identifier);
+                entries_[key] = Entry{p.type_identifier, p.type_object,
+                                      static_cast<uint32_t>(bytes.size()), nullptr};
+                scc_members_[scc_key][p.type_identifier.sc_component_id.scc_index] = p.type_identifier;
+            }
+        }
+        for (const auto& c2m : complete_to_minimal_pairs) {
+            complete_to_minimal_[TypeObjectCodec::to_key_string(c2m.type_identifier1)] = c2m.type_identifier2;
+        }
+        return true;
+    }
+
+    // Clause 7.6.3.3.4.2: Atomic lookup for whole-SCC (scc_index == 0) or single TypeIdentifier.
+    // For SCC, returns ALL scc_length TypeObjects or NONE (empty).
     std::vector<TypeIdentifierTypeObjectPair> lookup_type_objects_atomic(const TypeIdentifier& id) const {
         std::lock_guard<std::mutex> lock(mutex_);
         std::vector<TypeIdentifierTypeObjectPair> out;
         if (id.is_scc() && id.sc_component_id.scc_index == 0) {
+            const int32_t expected_len = id.sc_component_id.scc_length;
+            if (expected_len <= 0) return {};
             const std::string scc_key = TypeObjectCodec::to_key_string(id);
             auto sit = scc_members_.find(scc_key);
-            if (sit != scc_members_.end()) {
-                for (const auto& [idx, member_tid] : sit->second) {
-                    (void)idx;
-                    auto eit = entries_.find(TypeObjectCodec::to_key_string(member_tid));
-                    if (eit != entries_.end()) {
-                        out.push_back({member_tid, eit->second.type_object});
-                    }
-                }
+            if (sit == scc_members_.end() ||
+                static_cast<int32_t>(sit->second.size()) != expected_len) {
+                return {}; // Atomic all-or-nothing
+            }
+            for (int32_t idx = 1; idx <= expected_len; ++idx) {
+                auto mit = sit->second.find(idx);
+                if (mit == sit->second.end()) return {};
+                auto eit = entries_.find(TypeObjectCodec::to_key_string(mit->second));
+                if (eit == entries_.end()) return {};
+                out.push_back({mit->second, eit->second.type_object});
             }
             return out;
         }
