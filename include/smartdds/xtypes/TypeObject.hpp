@@ -966,6 +966,7 @@ private:
                 }
             } else if (t->get_kind() == TK_UNION) {
                 obj.minimal.union_type.union_flags = encode_type_flags(t->descriptor().extensibility_kind, false);
+                obj.minimal.union_type.discriminator_flags = t->descriptor().is_discriminator_key ? MemberFlagBits::IS_KEY : 0;
                 obj.minimal.union_type.discriminator_type_id =
                     resolve_identifier_with_map(t->descriptor().discriminator_type, ek, id_map);
                 for (uint32_t i = 0; i < t->get_member_count(); ++i) {
@@ -1008,6 +1009,7 @@ private:
             } else if (t->get_kind() == TK_UNION) {
                 obj.complete.union_type.union_flags =
                     encode_type_flags(t->descriptor().extensibility_kind, t->descriptor().is_nested);
+                obj.complete.union_type.discriminator_flags = t->descriptor().is_discriminator_key ? MemberFlagBits::IS_KEY : 0;
                 obj.complete.union_type.type_name = t->get_name();
                 obj.complete.union_type.discriminator_type_id =
                     resolve_identifier_with_map(t->descriptor().discriminator_type, ek, id_map);

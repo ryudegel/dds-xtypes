@@ -85,6 +85,7 @@ public:
     DynamicTypePtr key_element_type;
     ExtensibilityKind extensibility_kind = ExtensibilityKind::APPENDABLE;
     bool is_nested = false;
+    bool is_discriminator_key = false;
 
     ReturnCode_t copy_from(const TypeDescriptor& other) {
         kind = other.kind;
@@ -96,6 +97,7 @@ public:
         key_element_type = other.key_element_type;
         extensibility_kind = other.extensibility_kind;
         is_nested = other.is_nested;
+        is_discriminator_key = other.is_discriminator_key;
         return ReturnCode_t::RETCODE_OK;
     }
 

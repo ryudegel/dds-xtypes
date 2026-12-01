@@ -760,6 +760,8 @@ private:
                     const size_t saved_origin = buf.origin();
                     const size_t m_start = buf.position();
                     const size_t m_end = m_start + hdr.exact_len;
+                    Xcdr1Buffer::ScopedReadLimit opt_guard(buf, m_end);
+                    if (!opt_guard.valid()) return ReturnCode_t::RETCODE_ERROR;
                     buf.set_origin(m_start);
                     DynamicData::ValueVariant mv;
                     auto rc = deserialize_value(buf, m->descriptor().type, mv);

@@ -3,6 +3,7 @@
 #include "Descriptors.hpp"
 #include <algorithm>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -184,13 +185,51 @@ public:
         descriptor_.discriminator_type.reset();
     }
 
+    using VisitedPairSet = std::set<std::pair<const DynamicType*, const DynamicType*>>;
+
     bool equals(const DynamicTypePtr& other) const {
+        VisitedPairSet visited;
+        return equals_impl(other, visited);
+    }
+
+    bool equals_impl(const DynamicTypePtr& other, VisitedPairSet& visited) const {
         if (!other) return false;
         if (this == other.get()) return true;
-        if (!descriptor_.equals(other->descriptor_)) return false;
+        const auto key = std::make_pair(this, other.get());
+        if (visited.count(key) > 0) return true; // Coinductive cycle guard
+        visited.insert(key);
+
+        auto ptr_eq = [&](const DynamicTypePtr& a, const DynamicTypePtr& b) {
+            return (!a && !b) || (a && b && a->equals_impl(b, visited));
+        };
+        const auto& d1 = descriptor_;
+        const auto& d2 = other->descriptor_;
+        if (d1.kind != d2.kind ||
+            d1.name != d2.name ||
+            d1.extensibility_kind != d2.extensibility_kind ||
+            d1.is_nested != d2.is_nested ||
+            d1.is_discriminator_key != d2.is_discriminator_key ||
+            d1.bound != d2.bound ||
+            !ptr_eq(d1.base_type, d2.base_type) ||
+            !ptr_eq(d1.discriminator_type, d2.discriminator_type) ||
+            !ptr_eq(d1.element_type, d2.element_type) ||
+            !ptr_eq(d1.key_element_type, d2.key_element_type)) {
+            return false;
+        }
         if (members_ordered_.size() != other->members_ordered_.size()) return false;
         for (size_t i = 0; i < members_ordered_.size(); ++i) {
-            if (!members_ordered_[i]->equals(other->members_ordered_[i])) return false;
+            const auto& m1 = members_ordered_[i]->descriptor();
+            const auto& m2 = other->members_ordered_[i]->descriptor();
+            if (m1.name != m2.name || m1.id != m2.id ||
+                m1.default_value != m2.default_value || m1.index != m2.index ||
+                m1.label != m2.label || m1.try_construct_kind != m2.try_construct_kind ||
+                m1.is_key != m2.is_key || m1.is_optional != m2.is_optional ||
+                m1.is_must_understand != m2.is_must_understand ||
+                m1.is_shared != m2.is_shared ||
+                m1.is_default_label != m2.is_default_label ||
+                !ptr_eq(m1.type, m2.type)) {
+                return false;
+            }
         }
         return true;
     }
@@ -224,6 +263,7 @@ inline bool TypeDescriptor::equals(const TypeDescriptor& other) const {
            name == other.name &&
            extensibility_kind == other.extensibility_kind &&
            is_nested == other.is_nested &&
+           is_discriminator_key == other.is_discriminator_key &&
            bound == other.bound &&
            ptr_eq(base_type, other.base_type) &&
            ptr_eq(discriminator_type, other.discriminator_type) &&
@@ -305,6 +345,7 @@ inline bool MemberDescriptor::is_consistent() const {
     if (name.empty() || name.size() > OBJECT_NAME_MAX_LENGTH) return false;
     if (!type) return false;
     if (is_optional && (is_key || !default_value.empty())) return false;
+    if (is_key && type->resolve_alias()->get_kind() == TK_MAP) return false; // Clause 7.2.2.4.4.4.8
     return true;
 }
 

@@ -267,6 +267,7 @@ private:
                 emit_indent(oss, lvl);
                 std::string dummy;
                 oss << "union " << local_name << " switch ("
+                    << (t->descriptor().is_discriminator_key ? "@key " : "")
                     << idl_type_expr(t->descriptor().discriminator_type, dummy) << ") {\n";
                 for (uint32_t i = 0; i < t->get_member_count(); ++i) {
                     DynamicTypeMemberPtr m;

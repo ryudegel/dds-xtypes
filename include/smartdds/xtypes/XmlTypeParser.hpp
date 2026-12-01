@@ -495,6 +495,7 @@ private:
                 if (ch.tag == "discriminator") {
                     td.discriminator_type = resolve_basic_or_named(
                         ch.attr("type"), ch.attr("nonBasicTypeName"), 0, scope, ctx);
+                    td.is_discriminator_key = parse_bool(ch.attr("key", "false"));
                 }
             }
             auto b = f.create_type(td);

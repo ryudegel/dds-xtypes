@@ -308,6 +308,179 @@ int main() {
         }
     }
 
+
+    // =========================================================================
+    // 7. Comprehensive XCDR2 Non-primitive Map Tests (OMG DDS-XTypes 1.3 Rule 15)
+    //    Empty, Single, Multiple, Non-prim Key, Non-prim Value, Both, Nested Map,
+    //    PL_CDR2 LC=5 (NEXTINT == Map DHEADER), Invalid/Truncated Map DHEADER
+    // =========================================================================
+    {
+        auto map_si_t = tf.create_map_type(str_t, i32_t)->build(); // Non-prim Key
+        auto map_is_t = tf.create_map_type(i32_t, str_t)->build(); // Non-prim Value
+        auto map_ss_t = tf.create_map_type(str_t, str_t)->build(); // Non-prim Key + Value
+        auto nested_map_t = tf.create_map_type(str_t, map_si_t)->build(); // Nested Map
+
+        auto wrap_final = [&](const std::string& name, const DynamicTypePtr& mt) {
+            TypeDescriptor td; td.kind = TK_STRUCTURE; td.name = name; td.extensibility_kind = ExtensibilityKind::FINAL;
+            auto b = tf.create_type(td);
+            MemberDescriptor m; m.name = "m"; m.id = 0; m.type = mt; b->add_member(m);
+            return b->build();
+        };
+
+        // 7-1. Empty Non-primitive Map -> DHEADER = 0 (4 bytes total after encap)
+        {
+            auto t = wrap_final("EmptyMapWrap", map_si_t);
+            auto d = df.create_data(t);
+            Xcdr2Buffer buf;
+            assert(Xcdr2Serializer::serialize_top_level(*d, buf, Endianness::LITTLE) == ReturnCode_t::RETCODE_OK);
+            const Bytes expected = {
+                0x00, 0x07, 0x00, 0x00, // CDR2_LE
+                0x00, 0x00, 0x00, 0x00  // DHEADER = 0 (NO O.length!)
+            };
+            assert(buf.bytes() == expected);
+            Xcdr2Buffer rx_b; rx_b.load(expected);
+            auto rx = df.create_data(t);
+            assert(Xcdr2Serializer::deserialize_top_level(rx_b, *rx) == ReturnCode_t::RETCODE_OK);
+            DynamicDataPtr m_out; assert(rx->get_complex_value(m_out, 0) == ReturnCode_t::RETCODE_OK);
+            assert(m_out->map_entries().empty());
+        }
+
+        // 7-2. Single Entry Non-primitive Value: map<int32, string> = { (1, "X") }
+        {
+            auto t = wrap_final("NonPrimValWrap", map_is_t);
+            auto mv = df.create_data(map_is_t);
+            mv->put_map_entry(int32_t{1}, std::string("X"));
+            auto d = df.create_data(t); d->set_complex_value(0, mv);
+            Xcdr2Buffer buf;
+            assert(Xcdr2Serializer::serialize_top_level(*d, buf, Endianness::LITTLE) == ReturnCode_t::RETCODE_OK);
+            // key=1 (4B) + str("X") = [len=2 (4B) + 'X' + '\0' (2B)] = 10B (0x0A)
+            const Bytes expected = {
+                0x00, 0x07, 0x00, 0x00,
+                0x0A, 0x00, 0x00, 0x00, // DHEADER = 10
+                0x01, 0x00, 0x00, 0x00, // key = 1
+                0x02, 0x00, 0x00, 0x00, 'X', 0x00
+            };
+            assert(buf.bytes() == expected);
+        }
+
+        // 7-3. Non-primitive Key + Value: map<string, string> = { ("k", "v") }
+        {
+            auto t = wrap_final("NonPrimBothWrap", map_ss_t);
+            auto mv = df.create_data(map_ss_t);
+            mv->put_map_entry(std::string("k"), std::string("v"));
+            auto d = df.create_data(t); d->set_complex_value(0, mv);
+            Xcdr2Buffer buf;
+            assert(Xcdr2Serializer::serialize_top_level(*d, buf, Endianness::LITTLE) == ReturnCode_t::RETCODE_OK);
+            // "k": [02 00 00 00 'k' 00] (6B) + 2B align pad + "v": [02 00 00 00 'v' 00] (6B) = 14B (0x0E)
+            const Bytes expected = {
+                0x00, 0x07, 0x00, 0x00,
+                0x0E, 0x00, 0x00, 0x00, // DHEADER = 14
+                0x02, 0x00, 0x00, 0x00, 'k', 0x00, 0x00, 0x00,
+                0x02, 0x00, 0x00, 0x00, 'v', 0x00
+            };
+            assert(buf.bytes() == expected);
+        }
+
+        // 7-4. Nested Map + DHEADER boundary + Truncated/Invalid Map DHEADER
+        {
+            auto t = wrap_final("NestedMapWrap", nested_map_t);
+            auto inner = df.create_data(map_si_t);
+            inner->put_map_entry(std::string("a"), int32_t{42});
+            auto outer = df.create_data(nested_map_t);
+            outer->put_map_entry(std::string("g"), inner);
+            auto d = df.create_data(t); d->set_complex_value(0, outer);
+
+            Xcdr2Buffer buf;
+            assert(Xcdr2Serializer::serialize_top_level(*d, buf, Endianness::LITTLE) == ReturnCode_t::RETCODE_OK);
+            // Outer key "g": [02 00 00 00 'g' 00] (6B) + pad 2B
+            // Inner map DHEADER: [0C 00 00 00] (4B) + inner body ("a"[6B] + pad 2B + 42[4B] = 12B)
+            // Outer DHEADER = 8 + 4 + 12 = 24 (0x18)
+            const Bytes expected = {
+                0x00, 0x07, 0x00, 0x00,
+                0x18, 0x00, 0x00, 0x00,                         // Outer Map DHEADER = 24
+                0x02, 0x00, 0x00, 0x00, 'g', 0x00, 0x00, 0x00,  // Outer key "g" + 2B pad
+                0x0C, 0x00, 0x00, 0x00,                         // Inner Map DHEADER = 12
+                0x02, 0x00, 0x00, 0x00, 'a', 0x00, 0x00, 0x00,  // Inner key "a" + 2B pad
+                0x2A, 0x00, 0x00, 0x00                          // Inner val = 42
+            };
+            assert(buf.bytes() == expected);
+
+            // Corrupt inner DHEADER to exceed outer DHEADER -> MUST FAIL
+            Bytes corrupt = expected;
+            corrupt[16] = 0x50; // inner DHEADER = 80 > outer remaining 12
+            Xcdr2Buffer cb; cb.load(corrupt);
+            auto rx = df.create_data(t);
+            assert(Xcdr2Serializer::deserialize_top_level(cb, *rx) == ReturnCode_t::RETCODE_ERROR);
+
+            // Truncated map payload -> MUST FAIL
+            Bytes trunc(expected.begin(), expected.end() - 2);
+            Xcdr2Buffer tb; tb.load(trunc);
+            assert(Xcdr2Serializer::deserialize_top_level(tb, *rx) == ReturnCode_t::RETCODE_ERROR);
+        }
+
+        // 7-5. PL_CDR2 Mutable Struct containing Non-primitive Map -> EMHEADER LC=5 (NEXTINT == Map DHEADER!)
+        {
+            TypeDescriptor td; td.kind = TK_STRUCTURE; td.name = "MutMapLC5"; td.extensibility_kind = ExtensibilityKind::MUTABLE;
+            auto b = tf.create_type(td);
+            { MemberDescriptor m; m.name = "m"; m.id = 7; m.type = map_si_t; b->add_member(m); }
+            { MemberDescriptor m; m.name = "tail"; m.id = 8; m.type = i64_t; b->add_member(m); }
+            auto t = b->build();
+
+            auto mv = df.create_data(map_si_t);
+            mv->put_map_entry(std::string("a"), int32_t{1});
+            auto d = df.create_data(t);
+            d->set_complex_value(7, mv);
+            d->set_int64_value(8, 0x0102030405060708LL);
+
+            Xcdr2Buffer buf;
+            assert(Xcdr2Serializer::serialize_top_level(*d, buf, Endianness::LITTLE) == ReturnCode_t::RETCODE_OK);
+            // Member 7 (LC=5): EMHEADER1 = (5<<28)|7 = 0x50000007, NEXTINT (=Map DHEADER) = 12 (0x0C),
+            //   body: "a"[6B] + pad 2B + 1[4B] = 12B -> total 20B
+            // Member 8 (LC=3, 8B): EMHEADER1 = (3<<28)|8 = 0x30000008 + 8B int64 -> total 12B
+            // Struct DHEADER = 20 + 12 = 32 (0x20)
+            const Bytes expected = {
+                0x00, 0x0B, 0x00, 0x00,                         // PL_CDR2_LE
+                0x20, 0x00, 0x00, 0x00,                         // Struct DHEADER = 32
+                0x07, 0x00, 0x00, 0x50,                         // id=7, LC=5
+                0x0C, 0x00, 0x00, 0x00,                         // NEXTINT == Map DHEADER == 12
+                0x02, 0x00, 0x00, 0x00, 'a', 0x00, 0x00, 0x00,  // "a\0" + 2B pad
+                0x01, 0x00, 0x00, 0x00,                         // 1
+                0x08, 0x00, 0x00, 0x30,                         // id=8, LC=3 (8B)
+                0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01  // int64 aligned to 4B (XCDR2)
+            };
+            assert(buf.bytes() == expected);
+
+            Xcdr2Buffer rx_b; rx_b.load(expected);
+            auto rx = df.create_data(t);
+            assert(Xcdr2Serializer::deserialize_top_level(rx_b, *rx) == ReturnCode_t::RETCODE_OK);
+            int64_t tail_out = 0;
+            assert(rx->get_int64_value(tail_out, 8) == ReturnCode_t::RETCODE_OK && tail_out == 0x0102030405060708LL);
+        }
+    }
+
+    // =========================================================================
+    // 8. ScopedReadLimit: Nested DHEADER/EMHEADER + uint64/String/Aggregate + XCDR1 PL_CDR
+    // =========================================================================
+    {
+        // XCDR1 PL_CDR: member payload exceeds exact_len -> ScopedReadLimit MUST reject without reading outer bytes
+        TypeDescriptor td; td.kind = TK_STRUCTURE; td.name = "X1MutBound"; td.extensibility_kind = ExtensibilityKind::MUTABLE;
+        auto b = tf.create_type(td);
+        { MemberDescriptor m; m.name = "s"; m.id = 1; m.type = str_t; b->add_member(m); }
+        auto t = b->build();
+
+        // PL_CDR_LE: PID=1, exact_len=6, but string inside claims len=20!
+        const Bytes bad_pl_cdr = {
+            0x00, 0x03, 0x00, 0x00, // PL_CDR_LE
+            0x01, 0x00, 0x06, 0x00, // PID=1, exact_len=6
+            0x14, 0x00, 0x00, 0x00, // string len=20 (> exact_len 6!)
+            'A', 0x00, 0x00, 0x00,
+            0x02, 0x7F, 0x00, 0x00  // PID_LIST_END
+        };
+        Xcdr1Buffer x1b; x1b.load(bad_pl_cdr);
+        auto rx = df.create_data(t);
+        assert(Xcdr1Serializer::deserialize_top_level(x1b, *rx) == ReturnCode_t::RETCODE_ERROR);
+    }
+
     std::cout << "[Golden XCDR OK] FINAL(XCDR2 4B / XCDR1 8B), Map(PMAP vs XTypes 1.3 Rule 15), "
                  "APPENDABLE+Optional, PL_CDR2(LC 0/2/5 + Unknown MU), DHEADER ScopedReadLimit, "
                  "and TryConstruct(DISCARD/TRIM/USE_DEFAULT) all passed!\n";

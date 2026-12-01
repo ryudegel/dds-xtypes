@@ -1,3 +1,4 @@
+#include "smartdds/xtypes/DiscoveryTypes.hpp"
 #include "smartdds/xtypes/KeyHash.hpp"
 #include "smartdds/xtypes/TypeAssignability.hpp"
 #include <cassert>
@@ -267,6 +268,177 @@ int main() {
 
         // APPENDABLE member_index optional mismatch: s2_nonopt vs s3_opt (index 1 has different is_optional) -> REJECTED
         assert(!TypeAssignability::is_assignable_from(s2_nonopt, s3_opt));
+    }
+
+
+    // =========================================================================
+    // 9. KeyHash: Union @key Discriminator (Clause 7.2.2.4.7) & Nested Non-keyed Union
+    // =========================================================================
+    {
+        // 9-1. Keyed Union: union Cmd switch (@key int32) { case 1: string<32> s; default: int32 x; };
+        // KeyHolder(Cmd) removes ALL branches -> only discriminator(4B) -> <=16B zero-padded!
+        TypeDescriptor ud;
+        ud.kind = TK_UNION; ud.name = "KeyedCmd"; ud.extensibility_kind = ExtensibilityKind::APPENDABLE;
+        ud.discriminator_type = i32_t; ud.is_discriminator_key = true;
+        auto ub = tf.create_type(ud);
+        { MemberDescriptor m; m.name = "s"; m.id = 1; m.type = tf.create_string_type(32)->build(); m.label = {1}; ub->add_member(m); }
+        { MemberDescriptor m; m.name = "x"; m.id = 2; m.type = i32_t; m.is_default_label = true; ub->add_member(m); }
+        auto keyed_u = ub->build();
+
+        assert(KeyHashCalculator::has_key(keyed_u));
+        auto u_data = df.create_data(keyed_u);
+        assert(u_data->set_string_value(1, "IGNORED_IN_KEYHASH") == ReturnCode_t::RETCODE_OK);
+        KeyHash kh{};
+        assert(KeyHashCalculator::compute(*u_data, kh) == ReturnCode_t::RETCODE_OK);
+        const KeyHash expected_u_kh = {
+            0x00, 0x00, 0x00, 0x01, // disc = 1 (Big Endian)
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        };
+        assert(kh == expected_u_kh);
+
+        // 9-2. Nested Non-keyed Union inside @key Struct member:
+        // KeyHolder(NonKeyedUnion) == NonKeyedUnion (disc + active branch BOTH serialized!)
+        TypeDescriptor nud;
+        nud.kind = TK_UNION; nud.name = "PlainUnion"; nud.extensibility_kind = ExtensibilityKind::FINAL;
+        nud.discriminator_type = i32_t; nud.is_discriminator_key = false;
+        auto nub = tf.create_type(nud);
+        { MemberDescriptor m; m.name = "val"; m.id = 1; m.type = i32_t; m.label = {2}; nub->add_member(m); }
+        auto plain_u = nub->build();
+        assert(!KeyHashCalculator::has_key(plain_u));
+
+        TypeDescriptor sd; sd.kind = TK_STRUCTURE; sd.name = "StructWithUnionKey"; sd.extensibility_kind = ExtensibilityKind::FINAL;
+        auto sb = tf.create_type(sd);
+        { MemberDescriptor m; m.name = "u"; m.id = 0; m.type = plain_u; m.is_key = true; sb->add_member(m); }
+        auto s_u = sb->build();
+
+        auto pu_data = df.create_data(plain_u);
+        pu_data->set_int32_value(1, 0x0A0B0C0D);
+        auto su_data = df.create_data(s_u);
+        su_data->set_complex_value(0, pu_data);
+        KeyHash su_kh{};
+        assert(KeyHashCalculator::compute(*su_data, su_kh) == ReturnCode_t::RETCODE_OK);
+        const KeyHash expected_su_kh = {
+            0x00, 0x00, 0x00, 0x02, // disc = 2
+            0x0A, 0x0B, 0x0C, 0x0D, // active branch val = 0x0A0B0C0D
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+        };
+        assert(su_kh == expected_su_kh);
+
+        // 9-3. Exact 16B boundary vs 17B boundary (string<11> = 4+12=16B direct vs string<12> = 4+13=17B MD5)
+        {
+            auto str11_t = tf.create_string_type(11)->build();
+            TypeDescriptor d16; d16.kind = TK_STRUCTURE; d16.name = "Key16"; d16.extensibility_kind = ExtensibilityKind::FINAL;
+            auto b16 = tf.create_type(d16);
+            { MemberDescriptor m; m.name = "s"; m.id = 0; m.type = str11_t; m.is_key = true; b16->add_member(m); }
+            auto t16 = b16->build();
+            auto v16 = df.create_data(t16); v16->set_string_value(0, "HI");
+            KeyHash kh16{};
+            assert(KeyHashCalculator::compute(*v16, kh16) == ReturnCode_t::RETCODE_OK);
+            // Direct PLAIN_CDR2 BE (NOT MD5!): len=3 (00 00 00 03), 'H', 'I', 0x00, rest 0x00
+            const KeyHash exp16 = {0x00, 0x00, 0x00, 0x03, 'H', 'I', 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+            assert(kh16 == exp16);
+
+            TypeDescriptor d17; d17.kind = TK_STRUCTURE; d17.name = "Key17"; d17.extensibility_kind = ExtensibilityKind::FINAL;
+            auto b17 = tf.create_type(d17);
+            { MemberDescriptor m; m.name = "s"; m.id = 0; m.type = str12_t; m.is_key = true; b17->add_member(m); }
+            auto t17 = b17->build();
+            auto v17 = df.create_data(t17); v17->set_string_value(0, "HI");
+            KeyHash kh17{};
+            assert(KeyHashCalculator::compute(*v17, kh17) == ReturnCode_t::RETCODE_OK);
+            // Max size = 17 > 16 -> MD5 of {00 00 00 03 'H' 'I' 00}
+            const std::vector<uint8_t> raw17 = {0x00, 0x00, 0x00, 0x03, 'H', 'I', 0x00};
+            assert(kh17 == Md5Hasher::compute(raw17));
+        }
+
+        // 9-4. Clause 7.2.2.4.4.4.8: Map member CANNOT be marked @key
+        {
+            auto map_t = tf.create_map_type(i32_t, i32_t)->build();
+            TypeDescriptor md; md.kind = TK_STRUCTURE; md.name = "BadMapKey"; md.extensibility_kind = ExtensibilityKind::FINAL;
+            auto mb = tf.create_type(md);
+            MemberDescriptor m; m.name = "bad"; m.id = 0; m.type = map_t; m.is_key = true;
+            assert(mb->add_member(m) == ReturnCode_t::RETCODE_BAD_PARAMETER);
+        }
+    }
+
+    // =========================================================================
+    // 10. TypeAssignability: Recursive Type Cycle Safety, is_delimited(XCDR1 vs XCDR2),
+    //     Union @key mismatch, Key string bound constraint, force_type_validation
+    // =========================================================================
+    {
+        // 10-1. Recursive Types (NodeA <-> NodeB): must terminate without stack overflow!
+        auto make_recursive_pair = [&](bool add_extra_field) {
+            TypeDescriptor da; da.kind = TK_STRUCTURE; da.name = "RecA"; da.extensibility_kind = ExtensibilityKind::APPENDABLE;
+            auto ba = tf.create_type(da);
+            { MemberDescriptor m; m.name = "id"; m.id = 0; m.type = i32_t; ba->add_member(m); }
+            { MemberDescriptor m; m.name = "next"; m.id = 1; m.type = i32_t; m.is_shared = true; ba->add_member(m); }
+            if (add_extra_field) {
+                MemberDescriptor m; m.name = "extra"; m.id = 2; m.type = i32_t; ba->add_member(m);
+            }
+            auto a = ba->build();
+
+            TypeDescriptor db; db.kind = TK_STRUCTURE; db.name = "RecB"; db.extensibility_kind = ExtensibilityKind::APPENDABLE;
+            auto bb = tf.create_type(db);
+            { MemberDescriptor m; m.name = "back"; m.id = 0; m.type = a; m.is_shared = true; bb->add_member(m); }
+            auto b = bb->build();
+
+            a->bind_recursive_member_type(1, b);
+            return std::make_pair(a, b);
+        };
+
+        auto [ra1, rb1] = make_recursive_pair(false);
+        auto [ra2, rb2] = make_recursive_pair(true);
+
+        assert(ra1->equals(ra1));
+        assert(!ra1->equals(ra2));
+        assert(TypeAssignability::is_assignable_from(ra1, ra2));
+        assert(TypeAssignability::is_strongly_assignable_from(ra1, ra2));
+        assert(TypeAssignability::is_delimited(ra1, /*xcdr2=*/true));
+        assert(!TypeAssignability::is_delimited(ra1, /*xcdr2=*/false)); // APPENDABLE is NOT delimited in XCDR1!
+
+        ra1->break_cycles(); rb1->break_cycles();
+        ra2->break_cycles(); rb2->break_cycles();
+
+        // 10-2. Table 19: Union discriminator @key mismatch -> NOT assignable
+        TypeDescriptor u1d; u1d.kind = TK_UNION; u1d.name = "UK1"; u1d.discriminator_type = i32_t; u1d.is_discriminator_key = true;
+        auto u1b = tf.create_type(u1d);
+        { MemberDescriptor m; m.name = "a"; m.id = 1; m.type = i32_t; m.label = {1}; u1b->add_member(m); }
+        auto uk1 = u1b->build();
+
+        TypeDescriptor u2d = u1d; u2d.is_discriminator_key = false;
+        auto u2b = tf.create_type(u2d);
+        { MemberDescriptor m; m.name = "a"; m.id = 1; m.type = i32_t; m.label = {1}; u2b->add_member(m); }
+        auto uk2 = u2b->build();
+        assert(!TypeAssignability::is_assignable_from(uk1, uk2));
+
+        // 10-3. Table 19: String @key member bound shrinking is forbidden even if ignore_string_bounds=true
+        TypeDescriptor sk1d; sk1d.kind = TK_STRUCTURE; sk1d.name = "SK1"; sk1d.extensibility_kind = ExtensibilityKind::APPENDABLE;
+        auto sk1b = tf.create_type(sk1d);
+        { MemberDescriptor m; m.name = "k"; m.id = 0; m.type = str12_t; m.is_key = true; sk1b->add_member(m); }
+        auto sk1 = sk1b->build();
+
+        TypeDescriptor sk2d; sk2d.kind = TK_STRUCTURE; sk2d.name = "SK2"; sk2d.extensibility_kind = ExtensibilityKind::APPENDABLE;
+        auto sk2b = tf.create_type(sk2d);
+        { MemberDescriptor m; m.name = "k"; m.id = 0; m.type = str16_t; m.is_key = true; sk2b->add_member(m); }
+        auto sk2 = sk2b->build();
+
+        assert(!TypeAssignability::is_assignable_from(sk1, sk2)); // key bound 12 < 16 -> REJECTED!
+        assert(TypeAssignability::is_assignable_from(sk2, sk1));  // key bound 16 >= 12 -> ALLOWED!
+
+        // 10-4. Clause 7.6.3.4.2: force_type_validation in Discovery EndpointMatcher
+        TypeRegistry reg;
+        PublicationBuiltinTopicData pub;
+        pub.topic_name = "T"; pub.type_name = "SameName";
+        pub.representation.value = {XCDR2_DATA_REPRESENTATION};
+        // type_information intentionally omitted
+
+        SubscriptionBuiltinTopicData sub;
+        sub.topic_name = "T"; sub.type_name = "SameName";
+        sub.representation.value = {XCDR2_DATA_REPRESENTATION};
+        sub.type_consistency.force_type_validation = false;
+        assert(EndpointMatcher::match(pub, sub, reg).status == EndpointMatchStatus::MATCHED);
+
+        sub.type_consistency.force_type_validation = true;
+        assert(EndpointMatcher::match(pub, sub, reg).status == EndpointMatchStatus::INCOMPATIBLE_TYPE);
     }
 
     std::cout << "[Golden KeyHash & Assignability OK] Clause 7.6.8 Example 2 & 3 exact MD5, "

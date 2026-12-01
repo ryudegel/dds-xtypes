@@ -566,6 +566,8 @@ private:
                 const std::string uname = toks[pos++].text;
                 if (match(toks, pos, ";")) continue;
                 if (!expect(toks, pos, "switch", err) || !expect(toks, pos, "(", err)) return false;
+                PendingAnnotations disc_ann;
+                if (!parse_annotations(toks, pos, disc_ann, ctx, err)) return false;
                 auto disc_t = parse_type_spec(toks, pos, scope, ctx, err);
                 if (!disc_t || !expect(toks, pos, ")", err) || !expect(toks, pos, "{", err)) return false;
 
@@ -573,6 +575,7 @@ private:
                 td.kind = TK_UNION;
                 td.name = qualify(scope, uname);
                 td.discriminator_type = disc_t;
+                td.is_discriminator_key = disc_ann.is_key;
                 td.extensibility_kind = ann.extensibility;
                 td.is_nested = ann.is_nested;
                 auto b = f.create_type(td);

@@ -14,9 +14,11 @@ namespace smartdds::xtypes {
 using KeyHash = std::array<uint8_t, 16>;
 
 // -----------------------------------------------------------------------------
-// Clause 7.6.8: Interoperability of Keyed Topics (PID_KEY_HASH)
+// Clause 7.6.8 & Clause 7.2.2.4.7: Interoperability of Keyed Topics (PID_KEY_HASH)
 // Step 1: FooKeyHolder -> extensibility FINAL, remove non-key members if any key
 //         members exist (else keep all), reorder members in ascending memberId order.
+//         For Union: if discriminator is @key, remove all branches (discriminator only);
+//         otherwise (nested non-keyed union), keep entire union.
 // Step 2-3: Apply recursively to nested AggregatedTypes.
 // Step 4: PLAIN_CDR2 Big Endian serialization (max align 4, zero padding, no headers).
 // Step 5.1: max_serialized_size <= 16 -> zero-pad serialized bytes to 16 bytes.
@@ -31,6 +33,8 @@ public:
             for (const auto& m : t->get_all_members_flattened()) {
                 if (m->descriptor().is_key) return true;
             }
+        } else if (t->get_kind() == TK_UNION) {
+            return t->descriptor().is_discriminator_key;
         }
         return false;
     }
@@ -43,7 +47,7 @@ public:
         if (resolved->get_kind() != TK_STRUCTURE && resolved->get_kind() != TK_UNION) {
             return ReturnCode_t::RETCODE_BAD_PARAMETER;
         }
-        if (resolved->get_kind() == TK_STRUCTURE && !has_key(resolved)) {
+        if (!has_key(resolved)) {
             return ReturnCode_t::RETCODE_OK;
         }
 
@@ -77,7 +81,6 @@ private:
         return rem == 0 ? offset : offset + (eff - rem);
     }
 
-    // Clause 7.6.8 Step 1: Extract key members (or all if no explicit key) sorted by ascending memberId
     static std::vector<DynamicTypeMemberPtr> extract_ordered_key_members(const DynamicTypePtr& struct_type) {
         auto all = struct_type->get_all_members_flattened();
         const bool explicit_keys = has_key(struct_type);
@@ -152,7 +155,7 @@ private:
                 offset = align_up_xcdr2(offset, 4) + 4; // UInt32 length
                 for (uint32_t i = 0; i < b[0]; ++i) {
                     if (!compute_max_type_size(t->descriptor().element_type, offset)) return false;
-                    if (offset > 16) return true; // Short-circuit: already exceeds 16B -> MD5
+                    if (offset > 16) return true;
                 }
                 return true;
             }
@@ -169,8 +172,9 @@ private:
                 return compute_max_struct_key_size(t, offset);
             case TK_UNION:
                 return compute_max_union_key_size(t, offset);
+            case TK_MAP:
             default:
-                return false;
+                return false; // Clause 7.2.2.4.4.4.8: Map cannot be part of a key
         }
     }
 
@@ -183,8 +187,12 @@ private:
     }
 
     static bool compute_max_union_key_size(const DynamicTypePtr& union_type, size_t& offset) {
-        // Discriminator is serialized first
         if (!compute_max_type_size(union_type->descriptor().discriminator_type, offset)) return false;
+        // Clause 7.2.2.4.7: If discriminator is @key, KeyHolder removes all case branches!
+        if (union_type->descriptor().is_discriminator_key) {
+            return true;
+        }
+        // Otherwise (non-keyed union nested in a keyed struct), KeyHolder(T) == T (max over all branches)
         size_t max_branch_end = offset;
         for (uint32_t i = 0; i < union_type->get_member_count(); ++i) {
             DynamicTypeMemberPtr m;
@@ -275,8 +283,9 @@ private:
                 if (!nested) return ReturnCode_t::RETCODE_ERROR;
                 return serialize_union_key_holder(*nested, buf);
             }
+            case TK_MAP:
             default:
-                return ReturnCode_t::RETCODE_UNSUPPORTED;
+                return ReturnCode_t::RETCODE_UNSUPPORTED; // Map prohibited in key (Clause 7.2.2.4.4.4.8)
         }
     }
 
@@ -299,6 +308,12 @@ private:
         auto rc = serialize_plain_value(*dv, type->descriptor().discriminator_type, buf);
         if (rc != ReturnCode_t::RETCODE_OK) return rc;
 
+        // Clause 7.2.2.4.7: If discriminator is @key, KeyHolder contains ONLY the discriminator
+        if (type->descriptor().is_discriminator_key) {
+            return ReturnCode_t::RETCODE_OK;
+        }
+
+        // Otherwise (non-keyed union nested in keyed struct), serialize selected branch as well
         const MemberId active = data.active_union_member_id();
         if (active != MEMBER_ID_INVALID) {
             DynamicTypeMemberPtr m;

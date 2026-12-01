@@ -329,6 +329,7 @@ private:
                 td.extensibility_kind = TypeObjectCodec::decode_type_flags(cobj.union_type.union_flags);
                 td.is_nested = (cobj.union_type.union_flags & (1u << 3)) != 0;
                 td.discriminator_type = resolve_dynamic_type_locked(cobj.union_type.discriminator_type_id);
+                td.is_discriminator_key = (cobj.union_type.discriminator_flags & MemberFlagBits::IS_KEY) != 0;
                 if (!td.discriminator_type) return nullptr;
                 auto builder = factory.create_type(td);
                 if (!builder) return nullptr;
@@ -387,6 +388,7 @@ private:
             td.name = "RemoteUnion_" + key.substr(0, 12);
             td.extensibility_kind = TypeObjectCodec::decode_type_flags(mobj.union_type.union_flags);
             td.discriminator_type = resolve_dynamic_type_locked(mobj.union_type.discriminator_type_id);
+            td.is_discriminator_key = (mobj.union_type.discriminator_flags & MemberFlagBits::IS_KEY) != 0;
             if (!td.discriminator_type) return nullptr;
             auto builder = factory.create_type(td);
             if (!builder) return nullptr;
