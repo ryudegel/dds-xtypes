@@ -82,4 +82,42 @@ int main() {
         if (collision) rejects<std::invalid_argument>([&]{ chain.freeze(); });
         else check(chain.freeze()->size()==depth+1);
     }
+    // Reject cycles that never traverse a structure, even if reachable
+    // from a valid recursive structure. Preserve legal sequence recursion.
+    {
+        TypeArenaBuilder g({{1,1},32});
+        g.reserve_node(); g.define_node(0,SequenceSpec{0,0});
+        rejects<std::invalid_argument>([&]{ g.freeze(); });
+    }
+    {
+        TypeArenaBuilder g({{2,2},32});
+        g.reserve_node(); g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        g.define_node(1,MapSpec{0,1,0});
+        rejects<std::invalid_argument>([&]{ g.freeze(); });
+    }
+    {
+        TypeArenaBuilder g({{2,2},32});
+        g.reserve_node(); g.reserve_node();
+        g.define_node(0,AliasSpec{"Bad",1});
+        g.define_node(1,SequenceSpec{0,0});
+        rejects<std::invalid_argument>([&]{ g.freeze(); });
+    }
+    {
+        TypeArenaBuilder g({{4,5},64});
+        for (int i=0;i<4;++i) g.reserve_node();
+        g.define_node(0,StructSpec{"Node",mut,{},{{0,"children",1},{1,"bad",2}}});
+        g.define_node(1,SequenceSpec{0,0});
+        g.define_node(2,SequenceSpec{3,0});
+        g.define_node(3,ArraySpec{2,{1}});
+        rejects<std::invalid_argument>([&]{ g.freeze(); });
+    }
+    {
+        TypeArenaBuilder g({{3,3},64});
+        for (int i=0;i<3;++i) g.reserve_node();
+        g.define_node(0,StructSpec{"Node",mut,{},{{0,"children",1}}});
+        g.define_node(1,SequenceSpec{2,0});
+        g.define_node(2,AliasSpec{"NodeAlias",0});
+        check(g.freeze()->graph().components().count==1);
+    }
 }

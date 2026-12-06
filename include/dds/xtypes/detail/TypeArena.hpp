@@ -67,6 +67,7 @@ public:
     TypeArena::Ref freeze() const {
         auto graph = graph_.freeze();
         if (graph->has_inline_cycle()) throw std::invalid_argument("inline type dependency cycle");
+        validate_recursive_shapes(*graph);
         std::size_t budget = limits_.validation_steps;
         validate_inheritance(budget);
         std::vector<TypeSpec> snapshot;
@@ -85,6 +86,33 @@ public:
         return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph)));
     }
 private:
+    // Every dependency cycle must pass through a named aggregate. Check the
+    // induced non-aggregate graph, not merely the membership of each SCC.
+    // Node/edge limits bound this O(V+E) pass independently of semantic steps.
+    // Union must be included as an aggregate when its payload is implemented.
+    void validate_recursive_shapes(const TypeGraph& graph) const {
+        const auto n = graph.size();
+        std::vector<bool> included(n);
+        std::vector<std::size_t> incoming(n, 0);
+        std::size_t count = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            included[i] = !std::holds_alternative<StructSpec>(specs_[i].value());
+            if (included[i]) ++count;
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            if (!included[i]) continue;
+            for (const auto& edge : graph.dependencies(static_cast<NodeId>(i)))
+                if (included[edge.target]) ++incoming[edge.target];
+        }
+        std::vector<NodeId> ready;
+        for (std::size_t i = 0; i < n; ++i)
+            if (included[i] && !incoming[i]) ready.push_back(static_cast<NodeId>(i));
+        for (std::size_t i = 0; i < ready.size(); ++i)
+            for (const auto& edge : graph.dependencies(ready[i]))
+                if (included[edge.target] && --incoming[edge.target] == 0)
+                    ready.push_back(edge.target);
+        if (ready.size() != count) throw std::invalid_argument("non-aggregate recursive type");
+    }
     static void consume(std::size_t& budget) {
         if (!budget) throw std::length_error("validation budget");
         --budget;

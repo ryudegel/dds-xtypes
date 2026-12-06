@@ -20,3 +20,6 @@ TypeMetadata.hpp now owns common kind definitions and enum/bitmask checks; TypeA
 
 ## Claude XT-05 follow-up
 Inheritance validation traverses a forest of resolved StructSpec bases once, with cached base alias resolution and active ancestor IDs and string views. Iterative and scoped per root/path. Replaces repeated per-derived ancestor scans. Separate map key alias resolution and local metadata allocation/work limits are still open; no general linear worst-case guarantee. See review disposition for measured scope.
+
+## R0.5 review: recursive shape validation
+Before inheritance validation, TypeArenaBuilder checks the induced graph excluding StructSpec for cycles, in addition to inline-cycle rejection. This eliminates collection/alias-only cycles, including cycles reachable from valid aggregate recursion; update aggregate classification when Union exists. Iterative O(V+E), graph-count bounded; semantic recursion legality still not exhaustive. Local SCC labels remain distinct from canonical TypeIdentifier identities. Do not assume all anonymous collections are contracted from canonical SCC; 1.3 7.3.4.9 shows TreeNode and sequence<TreeNode> in its dependency example. Determine representation and canonical ordering during wire identity design.
