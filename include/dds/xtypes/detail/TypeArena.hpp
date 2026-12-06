@@ -2,6 +2,8 @@
 #include "TypeGraph.hpp"
 #include "TypeMetadata.hpp"
 #include "MemberId.hpp"
+#include "UnionCases.hpp"
+#include <unordered_map>
 #include <variant>
 #include <type_traits>
 
@@ -53,8 +55,27 @@ struct StructSpec {
     bool nested = false;
     AutoId autoid = AutoId::Sequential;
 };
+// Branch presence is controlled by the discriminator; it is not a struct optional.
+// The discriminator is a separate logical member. Its wire MemberId is deferred.
+struct UnionBranch {
+    std::uint32_t id;
+    std::string name;
+    NodeId type;
+    UnionCaseLabels cases;
+    bool external = false, must_understand = false;
+    TryConstruct try_construct = TryConstruct::Discard;
+};
+struct UnionSpec {
+    std::string name;
+    AggregateExt ext;
+    NodeId discriminator;
+    std::vector<UnionBranch> branches;
+    bool discriminator_key = false, nested = false;
+    AutoId autoid = AutoId::Sequential;
+    TryConstruct discriminator_try_construct = TryConstruct::Discard;
+};
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
-                              MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec>;
+                              MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec>;
 struct ArenaLimits {
     GraphLimits graph;
     std::size_t validation_steps;
@@ -70,12 +91,18 @@ public:
     const TypeSpec& at(NodeId id) const { return specs_.at(id); }
     std::size_t size() const noexcept { return specs_.size(); }
     const TypeGraph& graph() const noexcept { return *graph_; }
+    // Exact union node only; result is a zero-based branch index, not MemberId.
+    std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
+        return union_cases_.at(id).select(value);
+    }
 private:
     friend class TypeArenaBuilder;
-    TypeArena(std::vector<TypeSpec> specs, TypeGraph::Ref graph)
-        : specs_(std::move(specs)), graph_(std::move(graph)) {}
+    TypeArena(std::vector<TypeSpec> specs, TypeGraph::Ref graph,
+              std::unordered_map<NodeId, UnionCases> cases)
+        : specs_(std::move(specs)), graph_(std::move(graph)), union_cases_(std::move(cases)) {}
     const std::vector<TypeSpec> specs_;
     const TypeGraph::Ref graph_;
+    const std::unordered_map<NodeId, UnionCases> union_cases_;
 };
 
 class TypeArenaBuilder final {
@@ -112,6 +139,7 @@ public:
         std::vector<NodeId> key_roots;
         const auto keyed = validate_inheritance(budget, key_roots);
         validate_key_shapes(keyed, key_roots, budget);
+        std::unordered_map<NodeId, UnionCases> cases;
         std::vector<TypeSpec> snapshot;
         snapshot.reserve(specs_.size());
         for (const auto& spec : specs_) {
@@ -123,9 +151,11 @@ public:
                 if (!std::holds_alternative<StringSpec>(key) && (!p || !integer(p->kind)))
                     throw std::invalid_argument("unsupported map key");
             }
+            if (const auto* u = std::get_if<UnionSpec>(&*spec))
+                cases.emplace(static_cast<NodeId>(snapshot.size()), validate_union(*u, budget));
             snapshot.push_back(*spec);
         }
-        return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph)));
+        return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph), std::move(cases)));
     }
 private:
     static void debit(std::size_t& remaining, std::size_t amount) {
@@ -150,19 +180,26 @@ private:
             debit(items, s.members.size());
             debit(bytes, s.name.size());
             for (const auto& m : s.members) debit(bytes, m.name.size());
+        } else if constexpr (std::is_same_v<T, UnionSpec>) {
+            debit(items, s.branches.size());
+            debit(bytes, s.name.size());
+            for (const auto& b : s.branches) {
+                debit(items, b.cases.labels.size());
+                debit(bytes, b.name.size());
+            }
         }
     }
     // Every dependency cycle must pass through a named aggregate. Check the
     // induced non-aggregate graph, not merely the membership of each SCC.
     // Node/edge limits bound this O(V+E) pass independently of semantic steps.
-    // Union must be included as an aggregate when its payload is implemented.
     void validate_recursive_shapes(const TypeGraph& graph) const {
         const auto n = graph.size();
         std::vector<bool> included(n);
         std::vector<std::size_t> incoming(n, 0);
         std::size_t count = 0;
         for (std::size_t i = 0; i < n; ++i) {
-            included[i] = !std::holds_alternative<StructSpec>(specs_[i].value());
+            included[i] = !std::holds_alternative<StructSpec>(specs_[i].value()) &&
+                          !std::holds_alternative<UnionSpec>(specs_[i].value());
             if (included[i]) ++count;
         }
         for (std::size_t i = 0; i < n; ++i) {
@@ -237,6 +274,46 @@ private:
             validate_try_construct(m.try_construct);
             d.push_back({m.type, (m.optional || m.external) ? DependencyKind::Indirect : DependencyKind::Inline});
         }
+    }
+    void validate_local(const UnionSpec& s, Dependencies& d) const {
+        if (!valid_complete_name(s.name) || s.branches.empty() ||
+            (s.ext != AggregateExt::Final && s.ext != AggregateExt::Appendable &&
+             s.ext != AggregateExt::Mutable)) throw std::invalid_argument("union descriptor");
+        if (s.autoid != AutoId::Sequential && s.autoid != AutoId::Hash)
+            throw std::invalid_argument("invalid autoid");
+        validate_try_construct(s.discriminator_try_construct);
+        d.push_back({s.discriminator, DependencyKind::Inline});
+        std::unordered_set<std::uint32_t> ids;
+        std::unordered_set<std::string_view> names;
+        for (const auto& b : s.branches) {
+            if (!valid_member_id(b.id, limits_.member_id_range) || !valid_complete_name(b.name) ||
+                b.name == "discriminator" || !ids.insert(b.id).second || !names.insert(b.name).second)
+                throw std::invalid_argument("invalid union branch");
+            validate_try_construct(b.try_construct);
+            d.push_back({b.type, b.external ? DependencyKind::Indirect : DependencyKind::Inline});
+        }
+    }
+    UnionCases validate_union(const UnionSpec& s, std::size_t& budget) const {
+        const auto& disc = resolve(s.discriminator, budget);
+        const auto domain = [&]() {
+            if (const auto* p = std::get_if<PrimitiveSpec>(&disc))
+                return DiscriminatorDomain::primitive(p->kind);
+            if (const auto* e = std::get_if<EnumSpec>(&disc)) {
+                debit(budget, e->literals.size());
+                return DiscriminatorDomain::enumeration(e->literals, e->literals.size());
+            }
+            throw std::invalid_argument("invalid union discriminator type");
+        };
+        debit(budget, s.branches.size());
+        std::size_t labels = 0;
+        for (const auto& b : s.branches) {
+            debit(budget, b.cases.labels.size());
+            labels += b.cases.labels.size(); // bounded by the debited budget
+        }
+        std::vector<UnionCaseLabels> branches;
+        branches.reserve(s.branches.size());
+        for (const auto& b : s.branches) branches.push_back(b.cases);
+        return UnionCases(domain(), branches, {branches.size(), labels});
     }
     const TypeSpec& resolve(NodeId id, std::size_t& budget) const {
         for (;;) {
@@ -339,6 +416,10 @@ private:
                     consume(budget);
                     if (!m.non_serialized && (!keyed[id] || m.key)) enqueue(m.type);
                 }
+            } else if (const auto* u = std::get_if<UnionSpec>(&spec)) {
+                enqueue(u->discriminator);
+                if (!u->discriminator_key)
+                    for (const auto& b : u->branches) enqueue(b.type);
             }
         }
     }

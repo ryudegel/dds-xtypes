@@ -45,3 +45,6 @@ Annex B MemberName/QualifiedTypeName constants 256 and NameHash octet[4] directl
 
 ## R0.10 union case foundation
 1.3 section 7.2.2.4.4.3 printed pp41–43: discriminator allowed primitive kinds and enum (alias resolution later), explicit label uniqueness, at most one default, and possibility of no selected branch. Implemented and directly tested standalone helper, not full Union type model. Signed/unsigned 64-bit values preserved locally; Annex B label mapping pending. Sections 7.2.2.4.4.7/.8, 7.2.2.4.5 and 7.2.2.4.7: optional/key/inheritance/key-holder rules to apply during arena integration. Source https://www.omg.org/spec/DDS-XTypes/1.3/PDF, p42 figure/body screenshot inspected, p43 text inspected (image unavailable).
+
+## R0.11
+Root UnionSpec implementation follows 7.2.2.4.4.3 discriminator/case and reserved name rules; selected-key traversal follows 7.2.2.4.4.8 and 7.2.2.4.7. Official 1.3 PDF p42 screenshot inspected, p47 screenshot unavailable; text consulted. 7.2.2.4.5 union inheritance rules verified, implementation pending. Discriminator MemberId ambiguity (DDSXTY13-86/DDSXTY14-74), optional flag issue (DDSXTY14-95), Annex B label conversion, unknown received enum values and default discriminator generation remain open. Internal UInt64 label preservation is not a wire support claim. https://www.omg.org/spec/DDS-XTypes/1.3/PDF .
