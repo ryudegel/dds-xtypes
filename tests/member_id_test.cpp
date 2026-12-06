@@ -46,4 +46,14 @@ int main() {
     rejects([&]{assign_member_ids(seq,{},{{"x",{},{}},{"x",{},{}}});});
     rejects([&]{assign_member_ids(seq,{},{{std::string(257,'a'),{},{}}});});
     check(assign_member_ids(seq,{},{{std::string(256,'a'),{},{}}})==Ids({0}));
+    const auto full=MemberIdRange::Full28Bit;
+    check(!valid_member_id(max_application_member_id+1,MemberIdRange::StrictV13));
+    check(valid_member_id(max_wire_member_id,full));
+    check(!valid_member_id(max_wire_member_id+1,full));
+    check(assign_member_ids(hash,{},{{"m63227",{},{}}},full)==Ids({0x0fffd2a8}));
+    check(assign_member_ids(seq,{},{{"x",max_wire_member_id,{}}},full)==Ids({max_wire_member_id}));
+    check(assign_member_ids(seq,{max_application_member_id},{{"x",{},{}}},full)==Ids({max_application_member_id+1}));
+    rejects([&]{assign_member_ids(seq,{max_wire_member_id},{{"x",{},{}}},full);});
+    rejects([&]{assign_member_ids(seq,{},{{"x",max_wire_member_id+1,{}}},full);});
+    rejects([&]{assign_member_ids(seq,{}, {},static_cast<MemberIdRange>(99));});
 }

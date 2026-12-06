@@ -39,3 +39,6 @@ Reviewed DDS-XTypes 1.3 7.2.2.4.4.1–.4 and .6–.8, 7.2.2.4.5 (PDF printed pag
 
 ## R0.8 names and hashes
 Annex B MemberName/QualifiedTypeName constants 256 and NameHash octet[4] directly checked against machine-readable IDL. Local complete-name UTF-8 byte limit and no-NUL scalar validity gate; lexical identifier grammar, qualified scopes and canonical duplicate-name checks are pending. NameHash bytes and little-endian numeric ID representation now separate; explicit assignment still rejects reserved IDs under existing 1.3 policy. No wire TypeObject or full UTF-8 string codec claim.
+
+## R0.9 key shape and ID profiles
+7.2.2.4.4.8 disallows Map keys, selects array/sequence elements, nested explicit key members; 7.2.2.4.7 defines key-holder selection and 7.2.2.4.5 inheritance. Selected-key graph validation implemented for current model, no key bytes or all runtime semantics; optional/nonserialized nested projection requires further audit. String keys supported, consistent with explicit Aircraft example. Member ID default strict 1.3 application ceiling (7.2.2.4.4.4); opt-in Full28Bit addresses 28-bit hash/ceiling conflict per DDSXTY14-8 correction; not normative 1.4 implementation. Text inspected; screenshot failed and issue page direct access failed. References https://www.omg.org/spec/DDS-XTypes/1.3/PDF and https://issues.omg.org/issues/DDSXTY14-8.

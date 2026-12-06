@@ -61,6 +61,7 @@ struct ArenaLimits {
     // Logical retained metadata limits, not exact allocation/RSS limits.
     std::size_t metadata_items = 1000000;
     std::size_t name_bytes = 64u * 1024u * 1024u;
+    MemberIdRange member_id_range = MemberIdRange::StrictV13;
 };
 
 class TypeArena final {
@@ -79,7 +80,10 @@ private:
 
 class TypeArenaBuilder final {
 public:
-    explicit TypeArenaBuilder(ArenaLimits limits) : limits_(limits), graph_(limits.graph) {}
+    explicit TypeArenaBuilder(ArenaLimits limits) : limits_(limits), graph_(limits.graph) {
+        if (!valid_member_id_range(limits.member_id_range))
+            throw std::invalid_argument("member id range policy");
+    }
     NodeId reserve_node() {
         // Keep graph and payload indices synchronized even on allocation failure.
         specs_.emplace_back();
@@ -105,7 +109,9 @@ public:
         if (graph->has_inline_cycle()) throw std::invalid_argument("inline type dependency cycle");
         validate_recursive_shapes(*graph);
         std::size_t budget = limits_.validation_steps;
-        validate_inheritance(budget);
+        std::vector<NodeId> key_roots;
+        const auto keyed = validate_inheritance(budget, key_roots);
+        validate_key_shapes(keyed, key_roots, budget);
         std::vector<TypeSpec> snapshot;
         snapshot.reserve(specs_.size());
         for (const auto& spec : specs_) {
@@ -216,7 +222,7 @@ private:
     static void validate_local(const BitmaskSpec& s, Dependencies&) {
         validate_bitmask(s.name, s.bound, s.ext, s.flags);
     }
-    static void validate_local(const StructSpec& s, Dependencies& d) {
+    void validate_local(const StructSpec& s, Dependencies& d) const {
         if (!valid_complete_name(s.name) || (s.ext != AggregateExt::Final && s.ext != AggregateExt::Appendable &&
                               s.ext != AggregateExt::Mutable)) throw std::invalid_argument("structure descriptor");
         if (s.autoid != AutoId::Sequential && s.autoid != AutoId::Hash)
@@ -225,7 +231,7 @@ private:
         std::unordered_set<std::uint32_t> ids;
         std::unordered_set<std::string> names;
         for (const auto& m : s.members) {
-            if (m.id > max_application_member_id || !valid_complete_name(m.name) || !ids.insert(m.id).second ||
+            if (!valid_member_id(m.id, limits_.member_id_range) || !valid_complete_name(m.name) || !ids.insert(m.id).second ||
                 !names.insert(m.name).second || (m.key && (m.optional || !m.must_understand || s.base || m.non_serialized)))
                 throw std::invalid_argument("invalid structure member");
             validate_try_construct(m.try_construct);
@@ -243,7 +249,8 @@ private:
     }
     // Walk the single-inheritance forest once. Active sets contain only the
     // current ancestor path: siblings may reuse each other's IDs and names.
-    void validate_inheritance(std::size_t& budget) const {
+    std::vector<bool> validate_inheritance(std::size_t& budget, std::vector<NodeId>& key_roots) const {
+        std::vector<bool> keyed(specs_.size(), false);
         std::vector<std::vector<NodeId>> children(specs_.size());
         std::vector<NodeId> roots;
         std::vector<std::optional<NodeId>> aliases(specs_.size());
@@ -277,8 +284,10 @@ private:
         const auto enter = [&](NodeId id) {
             consume(budget);
             const auto& s = std::get<StructSpec>(specs_[id].value());
+            keyed[id] = !stack.empty() && keyed[stack.back().id];
             for (const auto& m : s.members) {
                 consume(budget);
+                if (m.key) { keyed[id] = true; key_roots.push_back(m.type); }
                 if (!ids.insert(m.id).second || !names.insert(m.name).second)
                     throw std::invalid_argument("inherited member collision");
             }
@@ -295,6 +304,40 @@ private:
                     const auto& s = std::get<StructSpec>(specs_[frame.id].value());
                     for (const auto& m : s.members) { ids.erase(m.id); names.erase(m.name); }
                     stack.pop_back();
+                }
+            }
+        }
+        return keyed;
+    }
+    // Selected key paths only. A nested structure with explicit/inherited
+    // keys contributes those keys; a keyless structure contributes its
+    // serialized members. Visit each projected type at most once.
+    // Optional presence and finite recursive key values are runtime concerns
+    // still requiring a key-serialization audit; this checks type shape only.
+    void validate_key_shapes(const std::vector<bool>& keyed,
+                             const std::vector<NodeId>& roots,
+                             std::size_t& budget) const {
+        if (roots.empty()) return;
+        std::vector<bool> seen(specs_.size(), false);
+        std::vector<NodeId> work;
+        const auto enqueue = [&](NodeId id) {
+            consume(budget);
+            if (!seen[id]) { seen[id] = true; work.push_back(id); }
+        };
+        for (auto id : roots) enqueue(id);
+        while (!work.empty()) {
+            const auto id = work.back(); work.pop_back();
+            const auto& spec = specs_[id].value();
+            if (std::holds_alternative<MapSpec>(spec))
+                throw std::invalid_argument("map in key projection");
+            if (const auto* a = std::get_if<AliasSpec>(&spec)) enqueue(a->base);
+            else if (const auto* a = std::get_if<ArraySpec>(&spec)) enqueue(a->element);
+            else if (const auto* s = std::get_if<SequenceSpec>(&spec)) enqueue(s->element);
+            else if (const auto* s = std::get_if<StructSpec>(&spec)) {
+                if (s->base) enqueue(*s->base);
+                for (const auto& m : s->members) {
+                    consume(budget);
+                    if (!m.non_serialized && (!keyed[id] || m.key)) enqueue(m.type);
                 }
             }
         }

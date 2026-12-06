@@ -12,6 +12,17 @@
 
 namespace dds::xtypes::detail {
 inline constexpr std::uint32_t max_application_member_id = 0x0fffbfffu;
+inline constexpr std::uint32_t max_wire_member_id = 0x0fffffffu;
+// StrictV13 retains the application range in 1.3 section 7.2.2.4.4.4.
+// Full28Bit is explicit opt-in to the DDSXTY14-8 correction, not a 1.3 claim.
+enum class MemberIdRange { StrictV13, Full28Bit };
+inline constexpr bool valid_member_id_range(MemberIdRange range) noexcept {
+    return range == MemberIdRange::StrictV13 || range == MemberIdRange::Full28Bit;
+}
+inline constexpr bool valid_member_id(std::uint32_t id, MemberIdRange range) noexcept {
+    return range == MemberIdRange::StrictV13 ? id <= max_application_member_id :
+           range == MemberIdRange::Full28Bit && id <= max_wire_member_id;
+}
 // MD5 is required for DDS name identity, not for cryptographic security.
 using NameHash = std::array<std::uint8_t,4>;
 // Raw digest prefix accepts arbitrary bytes for independent oracle tests.
@@ -75,13 +86,15 @@ struct MemberIdInput {
 // declaration order. Inherited names and IDL lexical rules are caller-owned.
 inline std::vector<std::uint32_t> assign_member_ids(
         AutoId mode, const std::vector<std::uint32_t>& inherited,
-        const std::vector<MemberIdInput>& members) {
+        const std::vector<MemberIdInput>& members,
+        MemberIdRange range = MemberIdRange::StrictV13) {
+    if (!valid_member_id_range(range)) throw std::invalid_argument("member id range policy");
     if (mode != AutoId::Sequential && mode != AutoId::Hash)
         throw std::invalid_argument("autoid mode");
     std::unordered_set<std::uint32_t> used;
     std::unordered_set<std::string_view> names;
     const auto record=[&](std::uint32_t id) {
-        if (id>max_application_member_id || !used.insert(id).second)
+        if (!valid_member_id(id, range) || !used.insert(id).second)
             throw std::invalid_argument("reserved or duplicate member id");
     };
     for (auto id: inherited) record(id);

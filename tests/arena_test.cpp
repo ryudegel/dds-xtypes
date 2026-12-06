@@ -235,4 +235,50 @@ int main() {
         g.define_node(1,StructSpec{std::string(256,'A'),mut,{},{{0,std::string(256,'B'),0}}});
         check(g.freeze()->size()==2);
     }
+    // Direct/aliased and collection-nested maps must not be selected as keys.
+    for (NodeId selected : {1u,2u,3u,4u}) {
+        TypeArenaBuilder g({{6,8},100});
+        for (int i=0;i<6;++i) g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        g.define_node(1,MapSpec{0,0,0});
+        g.define_node(2,AliasSpec{"M",1});
+        g.define_node(3,ArraySpec{2,{2}});
+        g.define_node(4,SequenceSpec{3,0});
+        g.define_node(5,StructSpec{"S",mut,{},{{0,"k",selected,true,false,true}}});
+        rejects<std::invalid_argument>([&]{g.freeze();});
+    }
+    // Nested explicit keys exclude unrelated map members, including inherited keys.
+    for (bool explicit_key : {false,true}) {
+        TypeArenaBuilder g({{5,8},100}); for(int i=0;i<5;++i) g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        g.define_node(1,MapSpec{0,0,0});
+        g.define_node(2,StructSpec{"Base",mut,{},{{0,"id",0,explicit_key,false,explicit_key}}});
+        g.define_node(3,StructSpec{"Derived",mut,2,{{1,"payload",1}}});
+        g.define_node(4,StructSpec{"Outer",mut,{},{{0,"k",3,true,false,true}}});
+        if(explicit_key) check(g.freeze()->size()==5);
+        else rejects<std::invalid_argument>([&]{g.freeze();});
+    }
+    {
+        TypeArenaBuilder g({{4,4},100}); for(int i=0;i<4;++i) g.reserve_node();
+        g.define_node(0,StringSpec{Kind::String8,0});
+        g.define_node(1,AliasSpec{"Name",0});
+        g.define_node(2,SequenceSpec{1,0});
+        g.define_node(3,StructSpec{"S",mut,{},{{0,"k",2,true,false,true}}});
+        check(g.freeze()->size()==4);
+    }
+    // Recursive key shape terminates; actual value construction remains separate.
+    {
+        TypeArenaBuilder g({{2,2},32}); g.reserve_node(); g.reserve_node();
+        g.define_node(0,StructSpec{"S",mut,{},{{0,"k",1,true,false,true}}});
+        g.define_node(1,SequenceSpec{0,0});
+        check(g.freeze()->size()==2);
+    }
+    {
+        TypeArenaBuilder g({{2,2},32,10,100,MemberIdRange::Full28Bit});
+        g.reserve_node(); g.reserve_node(); g.define_node(0,PrimitiveSpec{Kind::Int32});
+        rejects<std::invalid_argument>([&]{g.define_node(1,StructSpec{"S",mut,{},{{max_wire_member_id+1,"m",0}}});});
+        g.define_node(1,StructSpec{"S",mut,{},{{max_wire_member_id,"m",0}}});
+        check(std::get<StructSpec>(g.freeze()->at(1)).members[0].id==max_wire_member_id);
+    }
+    rejects<std::invalid_argument>([]{TypeArenaBuilder g({{1,1},10,10,10,static_cast<MemberIdRange>(99)});});
 }
