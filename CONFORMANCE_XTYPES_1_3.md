@@ -84,3 +84,6 @@ XTypes1.3 §7.2.2.4.4.9 and Table9 distinguish explicit member defaults, implici
 
 ## R0.24 topic and data representation
 Sections 7.3.1.2.1.15-.16, 7.6.2 and 7.6.3.1.1: direct Structure/Union topic eligibility and explicit override of nested; default topic annotation name and platform, 32-bit mask default all, IDs 0/1/2. Scope intersection and strict direct aggregate/platform validation are local choices pending broader audit. Typedef semantics, full scope binding, recursive representation constraints, actual QoS/codec negotiation and wire mapping pending. No certification claim.
+
+## R0.25 numeric range source subset
+Supplied IDL/ISO formal-22-06-02 §8.3.3, .2-.4 printed pp93-94: typed endpoints, inclusive min/max ordering, typedef restrictions propagate. Implemented resolved primitive numeric subset; conservative intersection for combined restrictions, not a general annotation precedence specification. Other constant types/sites, default consistency, source syntax and TypeObject AppliedBuiltinMemberAnnotations min/max projection remain open. No automatic data validation or interoperability claim.

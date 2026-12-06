@@ -71,3 +71,6 @@ Sparse immutable MemberDefaults sidecar references frozen arena, explicit typed 
 
 ## R0.24 type usage metadata
 Apply explicit topic to resolved aggregate nested flag before arena definition, retain sparse TypeUsage sidecar on frozen arena. Separate declared 32-bit representation mask, enclosing restriction, effective mask and implementation availability. Scope intersection is local conservative policy pending normative audit. No implicit QoS negotiation or wire codec dependency. Future public handle must bind matching sidecars and arena; frontend validates actual declaration sites.
+
+## R0.25 numeric range metadata
+Immutable sparse NumericRanges sidecar binds to existing arena. Alias chain and direct member ranges intersect on explicit lookup, with bounded traversals and validation of contradictions before publication. Use shared exact constant validation and canonical binary128 comparison, no double narrowing for integers. No automatic per-sample runtime validation or CDR change. Future frontend and public handle must retain matching metadata; audit defaults, other constant types and sites, and compile/bind optional runtime checks separately.
