@@ -171,18 +171,14 @@ public:
         catch (...) { specs_.pop_back(); throw; }
     }
     void define_node(NodeId id, TypeSpec spec) {
-        auto& dest = specs_.at(id);
-        if (dest) throw std::logic_error("node already defined");
-        auto items = limits_.metadata_items - metadata_items_;
-        auto bytes = limits_.name_bytes - name_bytes_;
-        std::visit([&](const auto& s) { charge(s, items, bytes); }, spec);
-        Dependencies deps;
-        std::visit([&](const auto& s) { validate_local(s, deps); }, spec);
-        static_assert(std::is_nothrow_move_constructible_v<TypeSpec>);
-        graph_.define_node(id, std::move(deps));
-        dest.emplace(std::move(spec));
-        metadata_items_ = limits_.metadata_items - items;
-        name_bytes_ = limits_.name_bytes - bytes;
+        define_node_impl(id, std::move(spec), nullptr);
+    }
+    // Optional exact dependency witnesses for a provenance-aware frontend.
+    // Uses the same validated dependency list as the graph; no duplicate traversal.
+    // Order is the descriptor's dependency order (base before struct members;
+    // discriminator, base, branches for union; key then element for map).
+    void define_node_checked(NodeId id, TypeSpec spec, const std::vector<NodeId>& expected) {
+        define_node_impl(id, std::move(spec), &expected);
     }
     TypeArena::Ref freeze() const {
         auto graph = graph_.freeze();
@@ -215,6 +211,25 @@ public:
                                             std::move(extents)));
     }
 private:
+    void define_node_impl(NodeId id, TypeSpec spec, const std::vector<NodeId>* expected) {
+        auto& dest = specs_.at(id);
+        if (dest) throw std::logic_error("node already defined");
+        auto items = limits_.metadata_items - metadata_items_;
+        auto bytes = limits_.name_bytes - name_bytes_;
+        std::visit([&](const auto& s) { charge(s, items, bytes); }, spec);
+        Dependencies deps;
+        std::visit([&](const auto& s) { validate_local(s, deps); }, spec);
+        if (expected) {
+            if (expected->size() != deps.size()) throw std::invalid_argument("dependency witness count");
+            for (std::size_t i = 0; i < deps.size(); ++i)
+                if ((*expected)[i] != deps[i].target) throw std::invalid_argument("dependency witness mismatch");
+        }
+        static_assert(std::is_nothrow_move_constructible_v<TypeSpec>);
+        graph_.define_node(id, std::move(deps));
+        dest.emplace(std::move(spec));
+        metadata_items_ = limits_.metadata_items - items;
+        name_bytes_ = limits_.name_bytes - bytes;
+    }
     static void debit(std::size_t& remaining, std::size_t amount) {
         if (amount > remaining) throw std::length_error("metadata budget");
         remaining -= amount;

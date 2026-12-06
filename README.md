@@ -16,4 +16,4 @@ Configure one or several logical test groups without building unrelated suites:
     cmake -S . -B build-scope -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_MODULES=scope -DCMAKE_BUILD_TYPE=Release
     cmake --build build-scope
     ctest --test-dir build-scope --output-on-failure
-Groups: foundation, graph, scope, arena, annotations. Use a quoted semicolon-separated list for multiple groups; default all. CTest labels support filtering in a full build. These groups do not yet enforce separate library target dependency boundaries.
+Groups: foundation, graph, scope, arena, scope_binding, annotations. Use a quoted semicolon-separated list for multiple groups; default all. CTest labels support filtering in a full build. These groups do not yet enforce separate library target dependency boundaries.

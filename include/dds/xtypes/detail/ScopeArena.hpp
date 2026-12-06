@@ -1,0 +1,144 @@
+#pragma once
+#include "ScopeSession.hpp"
+#include "TypeArena.hpp"
+
+namespace dds::xtypes::detail {
+class ScopeArenaBuilder;
+class ScopedTypeModel;
+// Source handle is intentionally not a wire identifier or normative type equality.
+// A private session token prevents accidental cross-builder index substitution.
+class SourceTypeRef final {
+    friend class ScopeArenaBuilder;
+    friend class ScopedTypeModel;
+    SourceTypeRef(std::shared_ptr<const int> owner, NodeId id)
+        : owner_(std::move(owner)), id_(id) {}
+    std::shared_ptr<const int> owner_;
+    NodeId id_;
+};
+
+// Scope metadata is an index over the single authoritative arena, not another
+// semantic type graph. The spelling below is an internal source-name profile;
+// TypeObject wire-name projection remains a separate audited operation.
+inline std::string source_model_name(std::string absolute) {
+    if (absolute.size() <= 2 || absolute.compare(0, 2, "::") != 0)
+        throw std::invalid_argument("absolute source name required");
+    absolute.erase(0, 2);
+    if (!valid_complete_name(absolute)) throw std::invalid_argument("source model name limit");
+    return absolute;
+}
+inline std::optional<std::pair<ScopeSymbolKind, std::string_view>> named_source_type(const TypeSpec& spec) {
+    return std::visit([](const auto& s) -> std::optional<std::pair<ScopeSymbolKind, std::string_view>> {
+        using T = std::decay_t<decltype(s)>;
+        if constexpr (std::is_same_v<T, StructSpec>) return {{ScopeSymbolKind::Structure, s.name}};
+        else if constexpr (std::is_same_v<T, UnionSpec>) return {{ScopeSymbolKind::Union, s.name}};
+        else if constexpr (std::is_same_v<T, AliasSpec> || std::is_same_v<T, EnumSpec> ||
+                           std::is_same_v<T, BitmaskSpec> || std::is_same_v<T, BitsetSpec>)
+            return {{ScopeSymbolKind::Type, s.name}};
+        else return std::nullopt;
+    }, spec);
+}
+
+template<class Scope>
+inline void validate_source_binding(const Scope& scope, NodeId node, const TypeSpec& spec) {
+    const auto symbol = scope.symbol_for(node);
+    const auto named = named_source_type(spec);
+    if (symbol.has_value() != named.has_value()) throw std::invalid_argument("named type binding required");
+    if (!symbol) return;
+    const auto& declaration = scope.at(*symbol);
+    if (declaration.state == DeclarationState::Forward || declaration.kind != named->first ||
+        named->second != source_model_name(scope.qualified_name(*symbol)))
+        throw std::invalid_argument("source type name/kind/state mismatch");
+}
+
+class ScopedTypeModel final {
+public:
+    using Ref = std::shared_ptr<const ScopedTypeModel>;
+    const TypeArena& arena() const noexcept { return *arena_; }
+    const ScopeRegistry& scopes() const noexcept { return *scopes_; }
+    NodeId local_id(const SourceTypeRef& type) const {
+        if (type.owner_ != owner_ || type.id_ >= arena_->size())
+            throw std::invalid_argument("type outside model snapshot");
+        return type.id_;
+    }
+    const TypeSpec& at(const SourceTypeRef& type) const { return arena_->at(local_id(type)); }
+    SourceTypeRef lookup_type(ScopeSymbolId scope, std::string_view name) const {
+        const auto& symbol = scopes_->at(scopes_->lookup(scope, name));
+        if (!symbol.node) throw std::invalid_argument("name is not a type");
+        return SourceTypeRef(owner_, *symbol.node);
+    }
+private:
+    friend class ScopeArenaBuilder;
+    ScopedTypeModel(std::shared_ptr<const int> owner, TypeArena::Ref arena, ScopeSession::Snapshot scopes)
+        : owner_(std::move(owner)), arena_(std::move(arena)), scopes_(std::move(scopes)) {}
+    const std::shared_ptr<const int> owner_;
+    const TypeArena::Ref arena_;
+    const ScopeSession::Snapshot scopes_;
+};
+
+// Owns both mutable components. Neither raw builder nor raw registry escapes.
+// TypeSpec still contains local indices. Every actual dependency must match
+// an owner-checked handle witness in validated dependency order.
+class ScopeArenaBuilder final {
+public:
+    ScopeArenaBuilder(ArenaLimits arena, ScopeLimits scope, std::size_t depth)
+        : arena_(arena), scope_(scope, depth) {}
+    ScopeArenaBuilder(const ScopeArenaBuilder&) = delete;
+    ScopeArenaBuilder& operator=(const ScopeArenaBuilder&) = delete;
+    SourceTypeRef reserve_node() { return SourceTypeRef(owner_, arena_.reserve_node()); }
+    NodeId local_id(const SourceTypeRef& type) const {
+        if (type.owner_ != owner_) throw std::invalid_argument("foreign source type");
+        return type.id_;
+    }
+    ScopeSymbolId current() const noexcept { return scope_.current(); }
+    ScopeSymbolId enter_module(std::string_view name) { return scope_.enter_module(name); }
+    void leave(ScopeSymbolId expected) { scope_.leave(expected); }
+    ScopeSymbolId begin_aggregate(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
+        return scope_.begin_aggregate(name, kind, unbound_or_pending(type));
+    }
+    ScopeSymbolId forward(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
+        return scope_.forward(name, kind, unbound_or_pending(type));
+    }
+    ScopeSymbolId declare_type(std::string_view name, const SourceTypeRef& type) {
+        return scope_.declare(name, ScopeSymbolKind::Type, unbound_or_pending(type));
+    }
+    ScopeSymbolId declare_other(std::string_view name, ScopeSymbolKind kind) {
+        return scope_.declare(name, kind);
+    }
+    SourceTypeRef resolve_type(std::string_view name) {
+        const auto node = scope_.at(scope_.lookup(name)).node;
+        if (!node) throw std::invalid_argument("name is not a type");
+        scope_.resolve(name);
+        return SourceTypeRef(owner_, *node);
+    }
+    void define_node(const SourceTypeRef& type, TypeSpec spec,
+                     const std::vector<SourceTypeRef>& dependencies = {}) {
+        const auto id = local_id(type);
+        validate_source_binding(scope_, id, spec);
+        std::vector<NodeId> expected;
+        expected.reserve(dependencies.size());
+        for (const auto& dependency : dependencies) expected.push_back(local_id(dependency));
+        arena_.define_node_checked(id, std::move(spec), expected);
+    }
+    ScopedTypeModel::Ref freeze() const {
+        auto scopes = scope_.snapshot();
+        auto arena = arena_.freeze();
+        scopes->validate_complete(arena->graph());
+        // Revalidate both directions after all declarations and definitions.
+        for (std::size_t i = 0; i < arena->size(); ++i) {
+            const auto id = static_cast<NodeId>(i);
+            validate_source_binding(*scopes, id, arena->at(id));
+        }
+        return ScopedTypeModel::Ref(new ScopedTypeModel(owner_, std::move(arena), std::move(scopes)));
+    }
+private:
+    NodeId unbound_or_pending(const SourceTypeRef& type) const {
+        const auto id = local_id(type);
+        try { (void)arena_.defined_at(id); }
+        catch (const std::logic_error&) { return id; }
+        throw std::invalid_argument("source type already defined");
+    }
+    const std::shared_ptr<const int> owner_ = std::make_shared<const int>(0);
+    TypeArenaBuilder arena_;
+    ScopeSession scope_;
+};
+} // namespace dds::xtypes::detail
