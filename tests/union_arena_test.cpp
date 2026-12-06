@@ -31,6 +31,8 @@ int main() {
         if (kind==Kind::UInt64) {
             auto a=b.freeze(); check(a->select_union_branch(1,u(UINT64_MAX))==0);
             check(!a->select_union_branch(1,u(0)));
+            check(a->union_default_discriminator(1)==u(0) && !a->union_default_selection(1));
+            rejects<std::overflow_error>([&]{a->union_checked_v13_labels(1,0);});
         } else rejects<std::invalid_argument>([&]{b.freeze();});
     }
     {

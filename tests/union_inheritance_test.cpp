@@ -27,6 +27,11 @@ int main() {
         check(a->union_branch_at(0,0).id==4 && a->union_branch_at(0,1).id==7 && a->union_branch_at(0,2).id==9);
         check(&a->union_branch_at(0,0)==&std::get<UnionSpec>(a->at(6)).branches[0]);
         check(!a->select_union_branch(1,s(99)) && a->union_branch_count(6)==1);
+        check(a->union_default_discriminator(0)==s(0) && a->union_default_selection(0)==2);
+        check(!a->union_default_selection(1));
+        check(a->union_checked_v13_labels(0,0)==std::vector<std::int32_t>({1}));
+        check(a->union_checked_v13_labels(0,1)==std::vector<std::int32_t>({2}));
+        check(a->union_checked_v13_labels(0,2).empty());
         rejects<std::out_of_range>([&]{a->union_branch_at(0,3);});
     }
     // Negative cases: mismatch, ancestor default, duplicate normalized labels,

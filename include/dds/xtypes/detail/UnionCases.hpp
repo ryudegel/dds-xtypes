@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeMetadata.hpp"
+#include <algorithm>
 #include <optional>
 #include <unordered_map>
 #include <utility>
@@ -33,6 +34,7 @@ public:
         if (literals.size() > max_literals) throw std::length_error("discriminator enum budget");
         DiscriminatorDomain d(true, 32);
         d.enumerated_ = true;
+        d.default_value_ = std::int64_t(literals[default_literal_index(literals)].value);
         for (const auto& l : literals)
             if (!d.enum_values_.insert(static_cast<std::uint64_t>(l.value)).second)
                 throw std::invalid_argument("duplicate discriminator enum value");
@@ -61,10 +63,28 @@ public:
             throw std::invalid_argument("unknown discriminator enum value");
         return key;
     }
+    // XTypes 1.3 Table 9: initialize the discriminator as its own type.
+    DiscriminatorValue default_value() const noexcept { return default_value_; }
+    // Conservative Annex B 1.3 numeric subset: never truncate or reinterpret
+    // an out-of-range value as signed long. Wider/bit-pattern profiles pending.
+    std::int32_t checked_v13_label(DiscriminatorValue value) const {
+        normalize(value);
+        constexpr auto lo = (std::numeric_limits<std::int32_t>::min)();
+        constexpr auto hi = (std::numeric_limits<std::int32_t>::max)();
+        if (const auto* v = std::get_if<std::int64_t>(&value)) {
+            if (*v < lo || *v > hi) throw std::overflow_error("1.3 label range");
+            return static_cast<std::int32_t>(*v);
+        }
+        const auto v = std::get<std::uint64_t>(value);
+        if (v > static_cast<std::uint64_t>(hi)) throw std::overflow_error("1.3 label range");
+        return static_cast<std::int32_t>(v);
+    }
 private:
-    DiscriminatorDomain(bool is_signed, unsigned bits) : signed_(is_signed), bits_(bits) {}
+    DiscriminatorDomain(bool is_signed, unsigned bits) : signed_(is_signed), bits_(bits),
+        default_value_(is_signed ? DiscriminatorValue{std::int64_t{0}} : DiscriminatorValue{std::uint64_t{0}}) {}
     bool signed_;
     unsigned bits_;
+    DiscriminatorValue default_value_;
     bool enumerated_ = false;
     std::unordered_set<std::uint64_t> enum_values_;
 };
@@ -102,6 +122,16 @@ public:
         const auto it=explicit_.find(domain_.normalize(value));
         if (it!=explicit_.end()) return it->second;
         return default_;
+    }
+    DiscriminatorValue default_discriminator() const noexcept { return domain_.default_value(); }
+    std::optional<std::size_t> default_selection() const { return select(default_discriminator()); }
+    // Explicit labels only. Default designation is a separate member flag.
+    std::vector<std::int32_t> checked_v13_labels(const UnionCaseLabels& branch) const {
+        std::vector<std::int32_t> labels;
+        labels.reserve(branch.labels.size());
+        for (auto label : branch.labels) labels.push_back(domain_.checked_v13_label(label));
+        std::sort(labels.begin(), labels.end());
+        return labels;
     }
 private:
     DiscriminatorDomain domain_;

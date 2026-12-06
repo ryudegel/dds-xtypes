@@ -51,3 +51,6 @@ Root UnionSpec implementation follows 7.2.2.4.4.3 discriminator/case and reserve
 
 ## R0.12 union inheritance
 DDS-XTypes 1.3 7.2.2.4.5 (printed pp47-48): same resolved extensibility/discriminator, derived discriminator cannot newly be key, ancestor cannot have explicit default, no overlapping label across chain. Combined branch ID/name uniqueness checked using aggregate member rules. 7.2.2.4.4.8 and .4.7 guide inherited key selection. PDF text verified, both screenshot requests failed. Local discriminator identity rule and nonempty local branch requirement remain provisional until frontend/import identity audit. No wire conversion or general assignability. https://www.omg.org/spec/DDS-XTypes/1.3/PDF .
+
+## R0.13 union initialization / label conversion
+Table 9 p45 uses discriminator type default; 7.3.1.2.1.10 p81 supports explicit enum default_literal. Annex B p275 UnionCaseLabelSeq is sequence<long> ordered by value. Implement exact numeric signed 32-bit subset, no default sentinel; higher unsigned label interpretation and 64-bit representation require explicit wire-profile audit. DDSXTY14-36 records UNION64 correction in 1.4b1, not silently adopted; DDSXTY14-74 records discriminator MemberId ambiguity, still pending. PDF text verified; requested p45 and p275 screenshots unavailable. No full TypeObject interoperability claim.

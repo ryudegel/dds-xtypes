@@ -103,6 +103,15 @@ public:
     std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
         return union_cases_.at(id).cases.select(value);
     }
+    DiscriminatorValue union_default_discriminator(NodeId id) const {
+        return union_cases_.at(id).cases.default_discriminator();
+    }
+    std::optional<std::size_t> union_default_selection(NodeId id) const {
+        return union_cases_.at(id).cases.default_selection();
+    }
+    std::vector<std::int32_t> union_checked_v13_labels(NodeId id, std::size_t index) const {
+        return union_cases_.at(id).cases.checked_v13_labels(union_branch_at(id, index).cases);
+    }
     std::size_t union_branch_count(NodeId id) const { return union_cases_.at(id).branches.size(); }
     bool union_discriminator_is_key(NodeId id) const { return union_cases_.at(id).keyed; }
     const UnionBranch& union_branch_at(NodeId id, std::size_t index) const {
