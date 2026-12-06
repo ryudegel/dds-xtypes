@@ -144,6 +144,7 @@ public:
         if (!b.empty() && b[0] != BOUND_UNLIMITED && elements_.size() >= b[0]) {
             return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
         }
+        if (!valid_raw_value(type_->descriptor().element_type, val)) return ReturnCode_t::RETCODE_BAD_PARAMETER;
         elements_.push_back(val);
         return ReturnCode_t::RETCODE_OK;
     }
@@ -153,6 +154,7 @@ public:
         const TypeKind k = type_->get_kind();
         if (k == TK_ARRAY) {
             if (index >= elements_.size()) return ReturnCode_t::RETCODE_BAD_PARAMETER;
+            if (!valid_raw_value(type_->descriptor().element_type, val)) return ReturnCode_t::RETCODE_BAD_PARAMETER;
             elements_[index] = val;
             return ReturnCode_t::RETCODE_OK;
         }
@@ -160,6 +162,9 @@ public:
             const auto& b = type_->descriptor().bound;
             if (!b.empty() && b[0] != BOUND_UNLIMITED && index >= b[0]) {
                 return ReturnCode_t::RETCODE_OUT_OF_RESOURCES;
+            }
+            if (index <= elements_.size() && !valid_raw_value(type_->descriptor().element_type, val)) {
+                return ReturnCode_t::RETCODE_BAD_PARAMETER;
             }
             if (index == elements_.size()) {
                 elements_.push_back(val);
@@ -193,6 +198,10 @@ public:
     ReturnCode_t put_map_entry(const ValueVariant& key, const ValueVariant& val) {
         if (!type_ || type_->get_kind() != TK_MAP) {
             return ReturnCode_t::RETCODE_PRECONDITION_NOT_MET;
+        }
+        if (!valid_raw_value(type_->descriptor().key_element_type, key) ||
+            !valid_raw_value(type_->descriptor().element_type, val)) {
+            return ReturnCode_t::RETCODE_BAD_PARAMETER;
         }
         for (auto& entry : map_entries_) {
             if (variants_equal(entry.key, key)) {
@@ -256,7 +265,7 @@ public:
                 return ReturnCode_t::RETCODE_BAD_PARAMETER;
             }
             auto mt = m->descriptor().type;
-            if (!mt || !valid_struct_value(mt->resolve_alias(), val)) {
+            if (!valid_raw_value(mt, val)) {
                 return ReturnCode_t::RETCODE_BAD_PARAMETER;
             }
             values_[id] = val;
@@ -470,12 +479,17 @@ public:
     }
 
 private:
-    // Validate exact storage alternatives at the nonstandard raw structure
-    // setter boundary. Numeric promotion remains in the existing typed API.
-    // Complex-value identity, loans, enum/bitmask ranges and union/collection
-    // semantics are deliberately outside this narrowly scoped check.
-    static bool valid_struct_value(const DynamicTypePtr& t, const ValueVariant& v) {
+    friend class PrimitiveCollectionAccess;
+    // Validate scalar storage alternatives and string bounds at raw write
+    // boundaries. Resolve aliases only when needed; primitive collections do
+    // not require per-element shared_ptr reference-count changes. Complex
+    // identity, loans, enum/bitmask ranges and union semantics remain separate.
+    static bool valid_raw_value(const DynamicTypePtr& t, const ValueVariant& v) {
         if (!t) return false;
+        if (t->get_kind() == TK_ALIAS) {
+            auto resolved = t->resolve_alias();
+            return resolved && resolved->get_kind() != TK_ALIAS && valid_raw_value(resolved, v);
+        }
         switch (t->get_kind()) {
             case TK_BOOLEAN: return std::holds_alternative<bool>(v);
             case TK_BYTE: case TK_UINT8: return std::holds_alternative<uint8_t>(v);
