@@ -81,3 +81,6 @@ XTypes1.3 §7.2.2.4.1.1 Table4 and §7.3.1.2.1.5/.6/.10 plus IDL4.2 §7.4.13.4.3
 
 ## R0.23 defaults
 XTypes1.3 §7.2.2.4.4.9 and Table9 distinguish explicit member defaults, implicit type defaults and absent optional members. IDL4.2 §8.3.3.1 provides @default constant source syntax. Implemented resolved scalar/string/enum explicit metadata for structure members and union branches, reject optional explicit values. Alias references resolve to base constants; typedef-declaration annotations, discriminator, runtime materialization, TypeObject, TryConstruct behavior and complete source mapping pending. Not a full standard conformance claim.
+
+## R0.24 topic and data representation
+Sections 7.3.1.2.1.15-.16, 7.6.2 and 7.6.3.1.1: direct Structure/Union topic eligibility and explicit override of nested; default topic annotation name and platform, 32-bit mask default all, IDs 0/1/2. Scope intersection and strict direct aggregate/platform validation are local choices pending broader audit. Typedef semantics, full scope binding, recursive representation constraints, actual QoS/codec negotiation and wire mapping pending. No certification claim.

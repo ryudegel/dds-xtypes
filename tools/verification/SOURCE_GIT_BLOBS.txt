@@ -1,4 +1,4 @@
-d59efce451455e230fbc3580527f098fed189825  CMakeLists.txt
+e51665275a19e578b3bb28554c8f327197e37cb9  CMakeLists.txt
 3cbf7f8d3a128a28a28f839e6255ef2488156782  include/dds/xtypes/detail/AggregateResolver.hpp
 4ebb5aefb1b49c45c81570936ffaf49b8c2a8ef6  include/dds/xtypes/detail/Annotation.hpp
 f8b3209709906f5f51ae9e335790589392a87e67  include/dds/xtypes/detail/AnnotationAttachments.hpp
@@ -12,6 +12,7 @@ fbc7a22fb98af4b28d302c332f04156359167274  include/dds/xtypes/detail/TypeArena.hp
 8f7b4849bf432abc684d88b565b4e06a95acd3fc  include/dds/xtypes/detail/TypeGraph.hpp
 38631bd1866ea5e4bd191acaf849f9f1f7b079b9  include/dds/xtypes/detail/TypeMetadata.hpp
 54029ab38bb075690490f234348d39e872386127  include/dds/xtypes/detail/TypeNode.hpp
+06252aef2195f366acfab8f5ba10973ba3754adc  include/dds/xtypes/detail/TypeUsage.hpp
 5956c0ac3add7215bb065da7fc2a1418cba16ba8  include/dds/xtypes/detail/UnionCases.hpp
 ab4c3625f6d21541a85a7b65c30c23323d0ff095  include/dds/xtypes/detail/UnionMemberIds.hpp
 6661164d6b13679c582114bbb746352499381bb6  tests/aggregate_resolver_test.cpp
@@ -26,6 +27,7 @@ f1e4bc297db16732de83b49ed37d9b75c55eabc1  tests/graph_test.cpp
 9b4e9ca18786d9746e0488f6945e1f2985d12b20  tests/member_defaults_test.cpp
 1b84b88ee48922fe1e3e25c468a0f5ae63142d38  tests/member_id_test.cpp
 8efd1c5040793ec45d024ee221dba01edc4661c4  tests/model_test.cpp
+a3b4dcf4bfca461352d9fcc9305975cd74120f2f  tests/type_usage_test.cpp
 7da43fcb0970f7fcd63248dfc7dffa857e347b91  tests/union_arena_test.cpp
 ccdf6d2e133bcc4dc5cda7ccffdbd7e282cc7732  tests/union_cases_test.cpp
 f9c060aff1ce37b4c27424b46ff058afcb69e16a  tests/union_inheritance_test.cpp

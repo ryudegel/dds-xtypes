@@ -68,3 +68,6 @@ New source resolver derives inherited metadata from the same mutable builder usi
 
 ## R0.23 member default metadata
 Sparse immutable MemberDefaults sidecar references frozen arena, explicit typed constant validation shared with AnnotationDeclaration. Local declaration site identity and explicit/implicit/absent classification are independent of wire and value storage. Future public type handle must retain sidecar and verify arena identity. Do not materialize composite defaults or apply arbitrary defaults to TryConstruct without semantic audit. No extra per-node/per-member field, no performance measurement.
+
+## R0.24 type usage metadata
+Apply explicit topic to resolved aggregate nested flag before arena definition, retain sparse TypeUsage sidecar on frozen arena. Separate declared 32-bit representation mask, enclosing restriction, effective mask and implementation availability. Scope intersection is local conservative policy pending normative audit. No implicit QoS negotiation or wire codec dependency. Future public handle must bind matching sidecars and arena; frontend validates actual declaration sites.
