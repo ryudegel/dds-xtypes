@@ -1,0 +1,72 @@
+#include <dds/xtypes/detail/BuiltinResolver.hpp>
+#include <cstdlib>
+#include <iostream>
+using namespace dds::xtypes::detail;
+void check(bool ok) { if(!ok) {std::cerr<<"builtin resolver check failed\n";std::exit(1);} }
+template<class E,class F> void rejects(F f) {try{f();}catch(const E&){return;}check(false);}
+int main() {
+    using B=AnnotationSetting<bool>;
+    using A=AnnotationSetting<AutoId>;
+    using T=AnnotationSetting<TryConstruct>;
+    using H=AnnotationSetting<std::string>;
+    const auto bare=B::bare();
+    const auto no=B::explicit_value(false);
+    check(!B{}.present() && bare.present() && !bare.argument() && no.argument()==false);
+    const auto root=resolve_module_defaults({});
+    check(root.autoid==AutoId::Sequential && !root.nested);
+    const auto scope=resolve_module_defaults(root,A::bare(),bare);
+    check(scope.autoid==AutoId::Hash && scope.nested);
+    const auto inherited=resolve_module_defaults(scope);
+    check(inherited.autoid==AutoId::Hash && inherited.nested);
+    const auto override_scope=resolve_module_defaults(scope,A::explicit_value(AutoId::Sequential),no);
+    check(override_scope.autoid==AutoId::Sequential && !override_scope.nested);
+    auto defaults=resolve_aggregate_annotations({});
+    check(defaults.ext==AggregateExt::Appendable && !defaults.nested && defaults.autoid==AutoId::Sequential);
+    const auto override_type=resolve_aggregate_annotations({AggregateExt::Mutable,A::explicit_value(AutoId::Sequential),no},scope);
+    check(override_type.ext==AggregateExt::Mutable && !override_type.nested && override_type.autoid==AutoId::Sequential);
+    rejects<std::invalid_argument>([]{resolve_aggregate_annotations({static_cast<AggregateExt>(99),{}, {}});});
+    rejects<std::invalid_argument>([]{resolve_module_defaults({},A::explicit_value(static_cast<AutoId>(99)));});
+    check(resolve_collection_flags().try_construct==TryConstruct::Discard && !resolve_collection_flags().external);
+    check(resolve_collection_flags(T::bare(),bare).try_construct==TryConstruct::UseDefault);
+    check(resolve_collection_flags(T::explicit_value(TryConstruct::Trim),no).try_construct==TryConstruct::Trim);
+    check(resolve_collection_flags({},bare).external);
+    rejects<std::invalid_argument>([]{resolve_collection_flags(T::explicit_value(static_cast<TryConstruct>(99)));});
+    StructMemberDeclaration m{}; m.name="id"; m.type=0;
+    auto n=m; n.name="payload"; n.id=7;
+    auto p=m; p.name="next";
+    auto spec=resolve_struct("S",{}, {},{m,n,p});
+    check(spec.members[0].id==0 && spec.members[1].id==7 && spec.members[2].id==8);
+    check(!spec.members[0].key && !spec.members[0].optional && !spec.members[0].must_understand && !spec.members[0].external && !spec.members[0].non_serialized);
+    m.key=bare; n.optional=bare; n.external=bare; n.try_construct=T::bare(); p.non_serialized=bare;
+    spec=resolve_struct("S",{}, {},{m,n,p});
+    check(spec.members[0].key && spec.members[0].must_understand && !spec.members[0].optional);
+    check(spec.members[1].optional && spec.members[1].external && spec.members[1].try_construct==TryConstruct::UseDefault);
+    check(spec.members[2].non_serialized);
+    TypeArenaBuilder b({{3,8},100}); for(int i=0;i<3;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32}); b.define_node(1,spec);
+    auto d=p; d.name="derived";
+    auto derived=resolve_struct("D",1,{0,7,8},{d});
+    check(derived.members[0].id==9);
+    b.define_node(2,derived);
+    check(b.freeze()->size()==3);
+    for(int mode=0;mode<4;++mode) {
+        auto bad=m;
+        if(mode==0) bad.optional=bare;
+        if(mode==1) bad.non_serialized=bare;
+        if(mode==2) bad.must_understand=no;
+        if(mode==3) {rejects<std::invalid_argument>([&]{resolve_struct("D",1,{0},{bad});});continue;}
+        rejects<std::invalid_argument>([&]{resolve_struct("S",{}, {},{bad});});
+    }
+    auto renamed=p; renamed.name="renamed"; renamed.hashid=H::explicit_value("color");
+    check(resolve_struct("S",{}, {},{renamed}).members[0].id==hash_member_id("color"));
+    renamed.hashid=H::bare();
+    check(resolve_struct("S",{}, {},{renamed}).members[0].id==hash_member_id("renamed"));
+    renamed.id=1;
+    rejects<std::invalid_argument>([&]{resolve_struct("S",{}, {},{renamed});});
+    p.name="color";
+    check(resolve_struct("S",{}, {},{p},{},scope).members[0].id==hash_member_id("color"));
+    p.name="m63227";
+    rejects<std::invalid_argument>([&]{resolve_struct("S",{}, {},{p},{},scope);});
+    check(resolve_struct("S",{}, {},{p},{},scope,MemberIdRange::Full28Bit).members[0].id==hash_member_id(p.name));
+    rejects<std::invalid_argument>([&]{resolve_struct("S",{}, {1},{p});});
+}
