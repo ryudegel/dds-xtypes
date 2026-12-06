@@ -38,13 +38,24 @@ void mixed_test(){
             Mixed out{};const std::array<ser::WriteField,3> sw{&out.id,&out.counter,&out.label};check(p.decode_stage(sw.data(),sw.size(),o,ser::Trust::Untrusted,a.data(),a.size())&&out.id==x.id&&out.counter==x.counter&&out.label==x.label,"dynamic to static");
         }
     }
-    // Baseline nonstandard raw setter can bypass type checking. Record the gap,
-    // and demonstrate that the common checked binding rejects the wrong tag.
-    if(d->set_member_variant(0,std::string("wrong"))==xt::ReturnCode_t::RETCODE_OK){
-        const std::array<ser::ReadField,3> invalid{field<uint32_t>(*d,0),field<uint64_t>(*d,1),field<std::string>(*d,2)};
-        ser::Octets keep{9};check(!p.serialize(invalid.data(),invalid.size(),ser::Options{},keep)&&keep==ser::Octets{9},"wrong variant");
-        std::cerr<<"OBSERVED: raw set_member_variant accepts mismatched type; checked binding rejects it.\n";
-    }else{verify_mixed(*d,mixed_values[1]);}
+    // A rejected raw or typed write must not change the existing values.
+    const auto bad=xt::ReturnCode_t::RETCODE_BAD_PARAMETER;
+    check(d->set_member_variant(0,std::string("wrong"))==bad,"wrong variant accepted");
+    check(d->set_member_variant(0,int32_t{-1})==bad,"wrong signedness accepted");
+    check(d->set_member_variant(1,double{1})==bad,"wrong counter tag accepted");
+    check(d->set_member_variant(2,std::string(65,'x'))==bad,"oversize string accepted");
+    check(d->set_member_variant(2,uint32_t{1})==bad,"wrong string tag accepted");
+    check(d->set_member_variant(9,uint32_t{1})==bad,"unknown member accepted");
+    check(d->set_string_value(2,std::string(65,'x'))==bad,"oversize typed string accepted");
+    check(d->set_uint64_value(0,UINT64_MAX)==bad,"wrong typed width accepted");
+    verify_mixed(*d,mixed_values[1]);
+    ok(d->set_member_variant(0,mixed_values[0].id));
+    ok(d->set_member_variant(1,mixed_values[0].counter));
+    ok(d->set_member_variant(2,mixed_values[0].label));
+    verify_mixed(*d,mixed_values[0]);
+    // Preserve the existing typed widening rule in this narrow checkpoint.
+    ok(d->set_uint16_value(0,123));
+    verify_mixed(*d,mixed_values[0]);
 }
 template<class F,class V>void measure(size_t members,const char* path,int run,size_t count,F f,V verify){
     for(size_t i=0;i<std::min<size_t>(100,count);++i){f(i%2);}

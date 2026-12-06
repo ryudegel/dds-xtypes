@@ -1,0 +1,5 @@
+# Narrow DynamicData setter validation checkpoint
+Baseline 2828138f5d82e9820a6841fede3b7287583ac47a; common CDR implementation 07fe7c197abe2f221fa7be645e63e7f0f223eca3. Changed source blobs:
+7c58fe71907fe695e27cf39918e64138ae430058  include/smartdds/xtypes/DynamicData.hpp
+920748e7ec574c8028f41118fda2fc1f92a5d364  tests/standalone_runtime/bench_dynamic_data.cpp
+GCC Release and Clang ASan/UBSan standalone smoke both 1/1. Replay the commands in evidence/standalone-runtime/20261206/README.md on baseline and this revision; run three alternating executions of bench_dynamic_data 10000 under equal CPU affinity and flags. Same timed workload; preflight now asserts rejection rather than diagnostic. comparison.csv summarizes medians of 15 run means; single-member getter regression unresolved. Full local archive SHA256 5493f6f7b6953df3040857ec3475c4e621cf0e41ef4d6b5c1ef6d4b6c9e78e67, contains original raw data/test/build logs and source diffs, not stored in full here. Extract with tar -xJf and verify SHA256SUMS.txt. See AGENTS for scope and gaps; no full suite, legacy serializer, standard certification or DSS comparison.

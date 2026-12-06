@@ -255,6 +255,10 @@ public:
             if (type_->get_member(m, id) != ReturnCode_t::RETCODE_OK) {
                 return ReturnCode_t::RETCODE_BAD_PARAMETER;
             }
+            auto mt = m->descriptor().type;
+            if (!mt || !valid_struct_value(mt->resolve_alias(), val)) {
+                return ReturnCode_t::RETCODE_BAD_PARAMETER;
+            }
             values_[id] = val;
             return ReturnCode_t::RETCODE_OK;
         }
@@ -308,7 +312,7 @@ public:
         if (!b.empty() && b[0] != BOUND_UNLIMITED && value.size() > b[0]) {
             return ReturnCode_t::RETCODE_BAD_PARAMETER;
         }
-        return set_member_variant(id, value);
+        return store_validated_member(id, value);
     }
 
     ReturnCode_t get_complex_value(DynamicDataPtr& value, MemberId id) const {
@@ -466,6 +470,49 @@ public:
     }
 
 private:
+    // Validate exact storage alternatives at the nonstandard raw structure
+    // setter boundary. Numeric promotion remains in the existing typed API.
+    // Complex-value identity, loans, enum/bitmask ranges and union/collection
+    // semantics are deliberately outside this narrowly scoped check.
+    static bool valid_struct_value(const DynamicTypePtr& t, const ValueVariant& v) {
+        if (!t) return false;
+        switch (t->get_kind()) {
+            case TK_BOOLEAN: return std::holds_alternative<bool>(v);
+            case TK_BYTE: case TK_UINT8: return std::holds_alternative<uint8_t>(v);
+            case TK_INT8: return std::holds_alternative<int8_t>(v);
+            case TK_INT16: return std::holds_alternative<int16_t>(v);
+            case TK_UINT16: return std::holds_alternative<uint16_t>(v);
+            case TK_INT32: case TK_ENUM: return std::holds_alternative<int32_t>(v);
+            case TK_UINT32: return std::holds_alternative<uint32_t>(v);
+            case TK_INT64: return std::holds_alternative<int64_t>(v);
+            case TK_UINT64: case TK_BITMASK: return std::holds_alternative<uint64_t>(v);
+            case TK_FLOAT32: return std::holds_alternative<float>(v);
+            case TK_FLOAT64: return std::holds_alternative<double>(v);
+            case TK_FLOAT128: return std::holds_alternative<long double>(v);
+            case TK_CHAR8: return std::holds_alternative<char>(v);
+            case TK_CHAR16: return std::holds_alternative<char16_t>(v);
+            case TK_STRING8: {
+                const auto* p = std::get_if<std::string>(&v);
+                const auto& b = t->descriptor().bound;
+                return p && (b.empty() || b[0] == BOUND_UNLIMITED || p->size() <= b[0]);
+            }
+            case TK_STRING16: {
+                const auto* p = std::get_if<std::u16string>(&v);
+                const auto& b = t->descriptor().bound;
+                return p && (b.empty() || b[0] == BOUND_UNLIMITED || p->size() <= b[0]);
+            }
+            default: return true; // Preserve existing non-scalar behavior until audited.
+        }
+    }
+
+    // Only callers that have resolved the member and validated/normalized its
+    // value may enter here. No second type lookup on the struct hot path.
+    ReturnCode_t store_validated_member(MemberId id, const ValueVariant& val) {
+        if (type_->get_kind() != TK_STRUCTURE) return set_member_variant(id, val);
+        values_[id] = val;
+        return ReturnCode_t::RETCODE_OK;
+    }
+
     DynamicTypePtr resolve_member_type(MemberId id) const {
         if (!type_) return nullptr;
         if (type_->get_kind() == TK_UNION && id == DISCRIMINATOR_MEMBER_ID) {
@@ -508,21 +555,21 @@ private:
         if (!mt) return ReturnCode_t::RETCODE_BAD_PARAMETER;
 
         switch (mt->get_kind()) {
-            case TK_BOOLEAN:  if constexpr (std::is_same_v<T, bool>)     return set_member_variant(id, value); break;
+            case TK_BOOLEAN:  if constexpr (std::is_same_v<T, bool>)     return store_validated_member(id, value); break;
             case TK_BYTE:
-            case TK_UINT8:    if constexpr (std::is_same_v<T, uint8_t>)  return set_member_variant(id, value); break;
-            case TK_INT8:     if constexpr (std::is_same_v<T, int8_t>)   return set_member_variant(id, value); break;
-            case TK_INT16:    if constexpr (std::is_integral_v<T> && sizeof(T) <= 2) return set_member_variant(id, static_cast<int16_t>(value)); break;
-            case TK_UINT16:   if constexpr (std::is_unsigned_v<T> && sizeof(T) <= 2) return set_member_variant(id, static_cast<uint16_t>(value)); break;
+            case TK_UINT8:    if constexpr (std::is_same_v<T, uint8_t>)  return store_validated_member(id, value); break;
+            case TK_INT8:     if constexpr (std::is_same_v<T, int8_t>)   return store_validated_member(id, value); break;
+            case TK_INT16:    if constexpr (std::is_integral_v<T> && sizeof(T) <= 2) return store_validated_member(id, static_cast<int16_t>(value)); break;
+            case TK_UINT16:   if constexpr (std::is_unsigned_v<T> && sizeof(T) <= 2) return store_validated_member(id, static_cast<uint16_t>(value)); break;
             case TK_INT32:
-            case TK_ENUM:     if constexpr (std::is_integral_v<T> && sizeof(T) <= 4) return set_member_variant(id, static_cast<int32_t>(value)); break;
-            case TK_UINT32:   if constexpr (std::is_unsigned_v<T> && sizeof(T) <= 4) return set_member_variant(id, static_cast<uint32_t>(value)); break;
-            case TK_INT64:    if constexpr (std::is_integral_v<T> && sizeof(T) <= 8) return set_member_variant(id, static_cast<int64_t>(value)); break;
+            case TK_ENUM:     if constexpr (std::is_integral_v<T> && sizeof(T) <= 4) return store_validated_member(id, static_cast<int32_t>(value)); break;
+            case TK_UINT32:   if constexpr (std::is_unsigned_v<T> && sizeof(T) <= 4) return store_validated_member(id, static_cast<uint32_t>(value)); break;
+            case TK_INT64:    if constexpr (std::is_integral_v<T> && sizeof(T) <= 8) return store_validated_member(id, static_cast<int64_t>(value)); break;
             case TK_UINT64:
-            case TK_BITMASK:  if constexpr (std::is_unsigned_v<T> && sizeof(T) <= 8) return set_member_variant(id, static_cast<uint64_t>(value)); break;
-            case TK_FLOAT32:  if constexpr (std::is_arithmetic_v<T> && sizeof(T) <= 4) return set_member_variant(id, static_cast<float>(value)); break;
-            case TK_FLOAT64:  if constexpr (std::is_arithmetic_v<T>)     return set_member_variant(id, static_cast<double>(value)); break;
-            case TK_CHAR8:    if constexpr (std::is_same_v<T, char>)     return set_member_variant(id, value); break;
+            case TK_BITMASK:  if constexpr (std::is_unsigned_v<T> && sizeof(T) <= 8) return store_validated_member(id, static_cast<uint64_t>(value)); break;
+            case TK_FLOAT32:  if constexpr (std::is_arithmetic_v<T> && sizeof(T) <= 4) return store_validated_member(id, static_cast<float>(value)); break;
+            case TK_FLOAT64:  if constexpr (std::is_arithmetic_v<T>)     return store_validated_member(id, static_cast<double>(value)); break;
+            case TK_CHAR8:    if constexpr (std::is_same_v<T, char>)     return store_validated_member(id, value); break;
             default: break;
         }
         return ReturnCode_t::RETCODE_BAD_PARAMETER;
