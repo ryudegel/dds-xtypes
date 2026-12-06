@@ -3,6 +3,7 @@
 #include "TypeMetadata.hpp"
 #include "MemberId.hpp"
 #include "UnionCases.hpp"
+#include "UnionMemberIds.hpp"
 #include "BitsetLayout.hpp"
 #include <unordered_map>
 #include <variant>
@@ -75,6 +76,7 @@ struct UnionSpec {
     AutoId autoid = AutoId::Sequential;
     TryConstruct discriminator_try_construct = TryConstruct::Discard;
     std::optional<NodeId> base = {};
+    UnionIdPolicy id_policy = UnionIdPolicy::SeparateDiscriminator;
 };
 // Local bit positions are relative to the end of the base bitset.
 // Anonymous reserved bits are represented by gaps and local_extent.
@@ -155,6 +157,13 @@ public:
         if (!valid_member_id_range(limits.member_id_range))
             throw std::invalid_argument("member id range policy");
     }
+    // Read-only source resolution; reference valid until builder mutation.
+    const TypeSpec& defined_at(NodeId id) const {
+        const auto& spec = specs_.at(id);
+        if (!spec) throw std::logic_error("unresolved source type");
+        return *spec;
+    }
+    MemberIdRange member_id_range() const noexcept { return limits_.member_id_range; }
     NodeId reserve_node() {
         // Keep graph and payload indices synchronized even on allocation failure.
         specs_.emplace_back();
@@ -333,6 +342,8 @@ private:
              s.ext != AggregateExt::Mutable)) throw std::invalid_argument("union descriptor");
         if (s.autoid != AutoId::Sequential && s.autoid != AutoId::Hash)
             throw std::invalid_argument("invalid autoid");
+        if (s.id_policy != UnionIdPolicy::SeparateDiscriminator && s.id_policy != UnionIdPolicy::ReserveZero)
+            throw std::invalid_argument("invalid union ID policy");
         validate_try_construct(s.discriminator_try_construct);
         d.push_back({s.discriminator, DependencyKind::Inline});
         if (s.base) {
@@ -343,7 +354,8 @@ private:
         std::unordered_set<std::string_view> names;
         for (const auto& b : s.branches) {
             if (!valid_member_id(b.id, limits_.member_id_range) || !valid_complete_name(b.name) ||
-                b.name == "discriminator" || !ids.insert(b.id).second || !names.insert(b.name).second)
+                b.name == "discriminator" || (s.id_policy == UnionIdPolicy::ReserveZero && b.id == 0) ||
+                !ids.insert(b.id).second || !names.insert(b.name).second)
                 throw std::invalid_argument("invalid union branch");
             validate_try_construct(b.try_construct);
             d.push_back({b.type, b.external ? DependencyKind::Indirect : DependencyKind::Inline});
@@ -393,7 +405,8 @@ private:
         for (;;) {
             consume(budget);
             const auto* b = std::get_if<UnionSpec>(&specs_[current].value());
-            if (!b || b->ext != s.ext || !same_discriminator(disc, resolve(b->discriminator, budget)))
+            if (!b || b->ext != s.ext || b->id_policy != s.id_policy ||
+                !same_discriminator(disc, resolve(b->discriminator, budget)))
                 throw std::invalid_argument("incompatible union base");
             chain.push_back(current);
             if (!b->base) break;
