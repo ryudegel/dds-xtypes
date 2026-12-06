@@ -74,3 +74,6 @@ Apply explicit topic to resolved aggregate nested flag before arena definition, 
 
 ## R0.25 numeric range metadata
 Immutable sparse NumericRanges sidecar binds to existing arena. Alias chain and direct member ranges intersect on explicit lookup, with bounded traversals and validation of contradictions before publication. Use shared exact constant validation and canonical binary128 comparison, no double narrowing for integers. No automatic per-sample runtime validation or CDR change. Future frontend and public handle must retain matching metadata; audit defaults, other constant types and sites, and compile/bind optional runtime checks separately.
+
+## R0.26 source-level builtin details
+Retain unit and verbatim metadata at source declaration level with explicit logical quotas, snapshots, and no generated code emission. The existing arena-bound metadata model remains authoritative; later bind to declaration sites through a unified semantic lowering path instead of proliferating runtime stores. Enum name comparison uses existing validated EnumLiteral lists and two-sided opt-in; it is only one assignability condition. No serialization dependency or runtime checks added.

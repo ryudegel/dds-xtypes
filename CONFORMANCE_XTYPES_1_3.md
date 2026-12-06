@@ -87,3 +87,6 @@ Sections 7.3.1.2.1.15-.16, 7.6.2 and 7.6.3.1.1: direct Structure/Union topic eli
 
 ## R0.25 numeric range source subset
 Supplied IDL/ISO formal-22-06-02 §8.3.3, .2-.4 printed pp93-94: typed endpoints, inclusive min/max ordering, typedef restrictions propagate. Implemented resolved primitive numeric subset; conservative intersection for combined restrictions, not a general annotation precedence specification. Other constant types/sites, default consistency, source syntax and TypeObject AppliedBuiltinMemberAnnotations min/max projection remain open. No automatic data validation or interoperability claim.
+
+## R0.26 builtin text and enum name correspondence
+XTypes1.3 Table18 and §7.3.1.2.1.11: ignore literal names only when both resolved annotations true. §7.3.1.2.1.13 refers to IDL verbatim. IDL4.2/ISO19516 §8.3.3.5 unit and §8.3.5.1 verbatim: preserve string, placement, language and defaults; no emission. Implemented source value helpers, not full site applicability, alias propagation, TypeObject conversion or assignability. Annex B single/bounded wire representation remains open. Unit duplicate rejection and UTF-8/no NUL are local validation choices. Full default literal and FINAL equivalence rules still require audit.
