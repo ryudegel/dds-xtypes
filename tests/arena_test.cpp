@@ -174,4 +174,49 @@ int main() {
         g.define_node(1,ArraySpec{0,{1}});
         check(g.freeze()->size()==2);
     }
+    // External describes storage, not optional presence or object graph encoding.
+    {
+        TypeArenaBuilder g({{1,1},32}); g.reserve_node();
+        g.define_node(0,StructSpec{"Link",mut,{},{{0,"next",0,false,false,false,true}},true,AutoId::Hash});
+        auto arena = g.freeze();
+        const auto& node = std::get<StructSpec>(arena->at(0));
+        check(node.nested && node.autoid == AutoId::Hash && node.members[0].external && !node.members[0].optional);
+        check(arena->graph().dependencies(0)[0].kind == DependencyKind::Indirect);
+    }
+    for (bool external : {false,true}) {
+        TypeArenaBuilder g({{2,2},32}); g.reserve_node(); g.reserve_node();
+        g.define_node(0,StructSpec{"Node",mut,{},{{0,"children",1}}});
+        g.define_node(1,ArraySpec{0,{2},{TryConstruct::Trim,external}});
+        if (external) check(g.freeze()->graph().components().count == 1);
+        else rejects<std::invalid_argument>([&]{g.freeze();});
+    }
+    {
+        TypeArenaBuilder g({{4,4},64}); for (int i=0;i<4;++i) g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        g.define_node(1,SequenceSpec{0,4,{TryConstruct::UseDefault,true}});
+        g.define_node(2,MapSpec{0,1,3,{TryConstruct::Trim,false},{TryConstruct::UseDefault,true}});
+        g.define_node(3,StructSpec{"S",mut,{},{{0,"local",2,false,false,false,false,TryConstruct::Trim,true}}});
+        auto arena=g.freeze();
+        const auto& map_spec=std::get<MapSpec>(arena->at(2));
+        check(map_spec.key_flags.try_construct==TryConstruct::Trim && map_spec.element_flags.external);
+        check(std::get<SequenceSpec>(arena->at(1)).element_flags.external);
+        const auto& member=std::get<StructSpec>(arena->at(3)).members[0];
+        check(member.non_serialized && member.try_construct==TryConstruct::Trim);
+    }
+    {
+        TypeArenaBuilder g({{2,2},32}); g.reserve_node(); g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        const auto bad=static_cast<TryConstruct>(99);
+        rejects<std::invalid_argument>([&]{g.define_node(1,SequenceSpec{0,0,{bad,false}});});
+        rejects<std::invalid_argument>([&]{g.define_node(1,ArraySpec{0,{1},{bad,false}});});
+        rejects<std::invalid_argument>([&]{g.define_node(1,MapSpec{0,0,0,{bad,false},{}});});
+        rejects<std::invalid_argument>([&]{g.define_node(1,MapSpec{0,0,0,{},{bad,false}});});
+        rejects<std::invalid_argument>([&]{g.define_node(1,StructSpec{"S",mut,{},{{0,"m",0,false,false,false,false,bad}}});});
+        rejects<std::invalid_argument>([&]{g.define_node(1,StructSpec{"S",mut,{},{{0,"m",0,true,false,true,false,TryConstruct::Discard,true}}});});
+        rejects<std::invalid_argument>([&]{g.define_node(1,StructSpec{"S",mut,{}, {},false,static_cast<AutoId>(99)});});
+        g.define_node(1,StructSpec{"S",mut,{},{{0,"m",0}}});
+        auto arena=g.freeze();
+        const auto& spec=std::get<StructSpec>(arena->at(1));
+        check(!spec.nested && spec.autoid==AutoId::Sequential && spec.members[0].try_construct==TryConstruct::Discard);
+    }
 }

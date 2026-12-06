@@ -10,10 +10,11 @@ namespace dds::xtypes::detail {
 enum class AggregateExt { Final, Appendable, Mutable };
 struct PrimitiveSpec { Kind kind; };
 struct StringSpec { Kind kind; std::uint32_t bound; };
-struct SequenceSpec { NodeId element; std::uint32_t bound; };
+struct SequenceSpec { NodeId element; std::uint32_t bound; CollectionFlags element_flags = {}; };
 struct ArraySpec {
     NodeId element;
     std::vector<std::uint32_t> dimensions;
+    CollectionFlags element_flags = {};
     // Storage planning only, not a restriction on representable type metadata.
     std::uint64_t array_extent() const {
         if (dimensions.empty()) throw std::invalid_argument("empty dimensions");
@@ -27,7 +28,11 @@ struct ArraySpec {
         return count;
     }
 };
-struct MapSpec { NodeId key, element; std::uint32_t bound; };
+struct MapSpec {
+    NodeId key, element;
+    std::uint32_t bound;
+    CollectionFlags key_flags = {}, element_flags = {};
+};
 struct AliasSpec { std::string name; NodeId base; };
 struct EnumSpec { std::string name; std::uint32_t bound; Extensibility ext; std::vector<EnumLiteral> literals; };
 struct BitmaskSpec { std::string name; std::uint32_t bound; Extensibility ext; std::vector<BitFlag> flags; };
@@ -36,12 +41,17 @@ struct StructMember {
     std::string name;
     NodeId type;
     bool key = false, optional = false, must_understand = false;
+    bool external = false;
+    TryConstruct try_construct = TryConstruct::Discard;
+    bool non_serialized = false;
 };
 struct StructSpec {
     std::string name;
     AggregateExt ext;
     std::optional<NodeId> base;
     std::vector<StructMember> members;
+    bool nested = false;
+    AutoId autoid = AutoId::Sequential;
 };
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
                               MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec>;
@@ -181,14 +191,18 @@ private:
         if (s.kind != Kind::String8 && s.kind != Kind::String16) throw std::invalid_argument("string kind");
     }
     static void validate_local(const SequenceSpec& s, Dependencies& d) {
+        validate_try_construct(s.element_flags.try_construct);
         d.push_back({s.element, DependencyKind::Indirect});
     }
     static void validate_local(const ArraySpec& s, Dependencies& d) {
         if (s.dimensions.empty()) throw std::invalid_argument("empty dimensions");
         for (auto n : s.dimensions) if (!n) throw std::invalid_argument("zero dimension");
-        d.push_back({s.element, DependencyKind::Inline});
+        validate_try_construct(s.element_flags.try_construct);
+        d.push_back({s.element, s.element_flags.external ? DependencyKind::Indirect : DependencyKind::Inline});
     }
     static void validate_local(const MapSpec& s, Dependencies& d) {
+        validate_try_construct(s.key_flags.try_construct);
+        validate_try_construct(s.element_flags.try_construct);
         d.push_back({s.key, DependencyKind::Indirect});
         d.push_back({s.element, DependencyKind::Indirect});
     }
@@ -205,14 +219,17 @@ private:
     static void validate_local(const StructSpec& s, Dependencies& d) {
         if (s.name.empty() || (s.ext != AggregateExt::Final && s.ext != AggregateExt::Appendable &&
                               s.ext != AggregateExt::Mutable)) throw std::invalid_argument("structure descriptor");
+        if (s.autoid != AutoId::Sequential && s.autoid != AutoId::Hash)
+            throw std::invalid_argument("invalid autoid");
         if (s.base) d.push_back({*s.base, DependencyKind::Inline});
         std::unordered_set<std::uint32_t> ids;
         std::unordered_set<std::string> names;
         for (const auto& m : s.members) {
             if (m.id > max_application_member_id || m.name.empty() || !ids.insert(m.id).second ||
-                !names.insert(m.name).second || (m.key && (m.optional || !m.must_understand || s.base)))
+                !names.insert(m.name).second || (m.key && (m.optional || !m.must_understand || s.base || m.non_serialized)))
                 throw std::invalid_argument("invalid structure member");
-            d.push_back({m.type, m.optional ? DependencyKind::Indirect : DependencyKind::Inline});
+            validate_try_construct(m.try_construct);
+            d.push_back({m.type, (m.optional || m.external) ? DependencyKind::Indirect : DependencyKind::Inline});
         }
     }
     const TypeSpec& resolve(NodeId id, std::size_t& budget) const {

@@ -25,6 +25,21 @@ enum class Extensibility { Final, Appendable };
 struct EnumLiteral { std::string name; std::int32_t value; bool is_default = false; };
 struct BitFlag { std::string name; std::uint32_t position; };
 
+// Resolved semantic policy, not the ordinal of the IDL annotation enum.
+// An omitted annotation means Discard; an annotation without an argument
+// means UseDefault. The frontend resolves that distinction.
+enum class TryConstruct { Discard, UseDefault, Trim };
+struct CollectionFlags {
+    TryConstruct try_construct = TryConstruct::Discard;
+    bool external = false;
+};
+inline void validate_try_construct(TryConstruct action) {
+    switch (action) {
+    case TryConstruct::Discard: case TryConstruct::UseDefault: case TryConstruct::Trim: return;
+    default: throw std::invalid_argument("invalid try_construct");
+    }
+}
+
 inline bool valid_ext(Extensibility ext) noexcept {
     return ext == Extensibility::Final || ext == Extensibility::Appendable;
 }

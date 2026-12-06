@@ -33,3 +33,6 @@ Reviewed DDS-XTypes 1.3 7.2.2.4.4.1–.4 and .6–.8, 7.2.2.4.5 (PDF printed pag
 
 ## R0.6 Enum default and holder safety
 1.3 Table 32 (printed p122) specifies signed Int8/16/32 holders by bound; screenshot successfully viewed. Holder range safety implemented, exact sub-holder semantics/sign issues remain under review (DDSXTY14-179); not a blanket conformance claim. Table 9 and 7.3.1.2.1.10 effective default is first declared literal unless explicit override; default_literal_index preserves that rule on validated declarations. Future TypeObject conversion must preserve effective default before sorting. Arena limits and checked array extent are local safety mechanisms, not additional OMG type restrictions.
+
+## R0.7 resolved flags
+7.2.2.4.9 external member/collection element representation and 7.2.2.5 / 7.3.1.2.1.7 nested metadata, 7.3.1.2.1.12 three try_construct policies and omission default, 7.3.1.2.1.14 non_serialized and forbidden key combination: partial internal metadata checks. Annex B MemberFlag/TypeFlag/CollectionElementFlag declarations reviewed; no wire encoding or masking claim. Full legal recursion, annotation application/scopes, type-level policy and runtime behavior pending. Official PDF text verified; screenshots unavailable.
