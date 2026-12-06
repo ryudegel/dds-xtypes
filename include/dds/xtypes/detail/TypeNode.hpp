@@ -35,7 +35,7 @@ public:
         return type;
     }
     static Ref alias(std::string name, Ref base) {
-        if (name.empty() || !base) throw std::invalid_argument("invalid alias");
+        if (!valid_complete_name(name) || !base) throw std::invalid_argument("invalid alias");
         return Ref(new TypeNode(Kind::Alias, {}, {}, std::move(name), {}, std::move(base)));
     }
     static Ref map(Ref key, Ref element, std::uint32_t bound = 0) {

@@ -207,7 +207,7 @@ private:
         d.push_back({s.element, DependencyKind::Indirect});
     }
     static void validate_local(const AliasSpec& s, Dependencies& d) {
-        if (s.name.empty()) throw std::invalid_argument("empty alias name");
+        if (!valid_complete_name(s.name)) throw std::invalid_argument("empty alias name");
         d.push_back({s.base, DependencyKind::Inline});
     }
     static void validate_local(const EnumSpec& s, Dependencies&) {
@@ -217,7 +217,7 @@ private:
         validate_bitmask(s.name, s.bound, s.ext, s.flags);
     }
     static void validate_local(const StructSpec& s, Dependencies& d) {
-        if (s.name.empty() || (s.ext != AggregateExt::Final && s.ext != AggregateExt::Appendable &&
+        if (!valid_complete_name(s.name) || (s.ext != AggregateExt::Final && s.ext != AggregateExt::Appendable &&
                               s.ext != AggregateExt::Mutable)) throw std::invalid_argument("structure descriptor");
         if (s.autoid != AutoId::Sequential && s.autoid != AutoId::Hash)
             throw std::invalid_argument("invalid autoid");
@@ -225,7 +225,7 @@ private:
         std::unordered_set<std::uint32_t> ids;
         std::unordered_set<std::string> names;
         for (const auto& m : s.members) {
-            if (m.id > max_application_member_id || m.name.empty() || !ids.insert(m.id).second ||
+            if (m.id > max_application_member_id || !valid_complete_name(m.name) || !ids.insert(m.id).second ||
                 !names.insert(m.name).second || (m.key && (m.optional || !m.must_understand || s.base || m.non_serialized)))
                 throw std::invalid_argument("invalid structure member");
             validate_try_construct(m.try_construct);

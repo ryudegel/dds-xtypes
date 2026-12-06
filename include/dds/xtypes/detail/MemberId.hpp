@@ -1,4 +1,5 @@
 #pragma once
+#include "NameValidation.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -12,8 +13,10 @@
 namespace dds::xtypes::detail {
 inline constexpr std::uint32_t max_application_member_id = 0x0fffbfffu;
 // MD5 is required for DDS name identity, not for cryptographic security.
-inline std::uint32_t name_hash_word(std::string_view text) noexcept {
-    constexpr std::uint32_t k[64] = {
+using NameHash = std::array<std::uint8_t,4>;
+// Raw digest prefix accepts arbitrary bytes for independent oracle tests.
+inline NameHash name_hash_bytes(std::string_view text) noexcept {
+    static constexpr std::uint32_t k[64] = {
         0xd76aa478,0xe8c7b756,0x242070db,0xc1bdceee,0xf57c0faf,0x4787c62a,0xa8304613,0xfd469501,
         0x698098d8,0x8b44f7af,0xffff5bb1,0x895cd7be,0x6b901122,0xfd987193,0xa679438e,0x49b40821,
         0xf61e2562,0xc040b340,0x265e5a51,0xe9b6c7aa,0xd62f105d,0x02441453,0xd8a1e681,0xe7d3fbc8,
@@ -22,7 +25,7 @@ inline std::uint32_t name_hash_word(std::string_view text) noexcept {
         0x289b7ec6,0xeaa127fa,0xd4ef3085,0x04881d05,0xd9d4d039,0xe6db99e5,0x1fa27cf8,0xc4ac5665,
         0xf4292244,0x432aff97,0xab9423a7,0xfc93a039,0x655b59c3,0x8f0ccc92,0xffeff47d,0x85845dd1,
         0x6fa87e4f,0xfe2ce6e0,0xa3014314,0x4e0811a1,0xf7537e82,0xbd3af235,0x2ad7d2bb,0xeb86d391};
-    constexpr unsigned shifts[4][4] = {{7,12,17,22},{5,9,14,20},{4,11,16,23},{6,10,15,21}};
+    static constexpr unsigned shifts[4][4] = {{7,12,17,22},{5,9,14,20},{4,11,16,23},{6,10,15,21}};
     std::uint32_t h0=0x67452301u,h1=0xefcdab89u,h2=0x98badcfeu,h3=0x10325476u;
     const auto block = [&](const unsigned char* bytes) {
         std::uint32_t w[16]{};
@@ -50,8 +53,15 @@ inline std::uint32_t name_hash_word(std::string_view text) noexcept {
     if (text.size()>=56) { block(tail.data()); tail.fill(0); }
     for (unsigned i=0;i<8;++i) tail[56+i]=static_cast<unsigned char>(bit_length>>(8*i));
     block(tail.data());
-    return h0; // first four digest octets interpreted as little endian
+    return {static_cast<std::uint8_t>(h0),static_cast<std::uint8_t>(h0>>8),
+            static_cast<std::uint8_t>(h0>>16),static_cast<std::uint8_t>(h0>>24)};
 }
+inline std::uint32_t name_hash_word(std::string_view text) noexcept {
+    const auto bytes = name_hash_bytes(text);
+    return std::uint32_t(bytes[0]) | (std::uint32_t(bytes[1])<<8) |
+           (std::uint32_t(bytes[2])<<16) | (std::uint32_t(bytes[3])<<24);
+}
+// Raw 28-bit result; application-ID policy is enforced by assignment.
 inline std::uint32_t hash_member_id(std::string_view text) noexcept {
     return name_hash_word(text) & 0x0fffffffu;
 }
@@ -62,13 +72,14 @@ struct MemberIdInput {
     std::optional<std::string> hash_id;
 };
 // Caller resolves module/type autoid and supplies flattened inherited IDs in
-// declaration order. Input strings are already UTF-8; no lexical validation here.
+// declaration order. Inherited names and IDL lexical rules are caller-owned.
 inline std::vector<std::uint32_t> assign_member_ids(
         AutoId mode, const std::vector<std::uint32_t>& inherited,
         const std::vector<MemberIdInput>& members) {
     if (mode != AutoId::Sequential && mode != AutoId::Hash)
         throw std::invalid_argument("autoid mode");
     std::unordered_set<std::uint32_t> used;
+    std::unordered_set<std::string_view> names;
     const auto record=[&](std::uint32_t id) {
         if (id>max_application_member_id || !used.insert(id).second)
             throw std::invalid_argument("reserved or duplicate member id");
@@ -78,7 +89,9 @@ inline std::vector<std::uint32_t> assign_member_ids(
     std::vector<std::uint32_t> out;
     out.reserve(members.size());
     for (const auto& m: members) {
-        if (m.name.empty() || (m.id && m.hash_id)) throw std::invalid_argument("member id input");
+        if (!valid_complete_name(m.name) || !names.insert(m.name).second ||
+            (m.id && m.hash_id) || (m.hash_id && !valid_utf8_no_nul(*m.hash_id)))
+            throw std::invalid_argument("member id input");
         std::uint32_t id;
         if (m.id) id=*m.id;
         else if (m.hash_id) id=hash_member_id(m.hash_id->empty()?m.name:*m.hash_id);

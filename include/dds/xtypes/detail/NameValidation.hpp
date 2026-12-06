@@ -1,0 +1,35 @@
+#pragma once
+#include <cstddef>
+#include <stdexcept>
+#include <string_view>
+
+namespace dds::xtypes::detail {
+// UTF-8 scalar validation; reject embedded NUL, overlong encodings,
+// surrogate code points and values above U+10FFFF. Empty text is valid.
+inline bool valid_utf8_no_nul(std::string_view s) noexcept {
+    for (std::size_t i = 0; i < s.size();) {
+        const auto c = static_cast<unsigned char>(s[i++]);
+        if (c == 0) return false;
+        if (c < 0x80) continue;
+        unsigned n, cp, minimum;
+        if (c >= 0xc2 && c <= 0xdf) { n=1; cp=c&0x1f; minimum=0x80; }
+        else if (c >= 0xe0 && c <= 0xef) { n=2; cp=c&0x0f; minimum=0x800; }
+        else if (c >= 0xf0 && c <= 0xf4) { n=3; cp=c&0x07; minimum=0x10000; }
+        else return false;
+        if (n > s.size()-i) return false;
+        while (n--) {
+            const auto b=static_cast<unsigned char>(s[i++]);
+            if ((b&0xc0)!=0x80) return false;
+            cp=(cp<<6)|(b&0x3f);
+        }
+        if (cp<minimum || cp>0x10ffff || (cp>=0xd800 && cp<=0xdfff)) return false;
+    }
+    return true;
+}
+// Local complete-name profile: cap UTF-8 octets before wire conversion.
+// IDL identifier grammar and scope resolution belong to the frontend.
+inline constexpr std::size_t max_name_bytes = 256;
+inline bool valid_complete_name(std::string_view s) noexcept {
+    return !s.empty() && s.size()<=max_name_bytes && valid_utf8_no_nul(s);
+}
+} // namespace dds::xtypes::detail

@@ -4,3 +4,6 @@ Reference https://www.omg.org/spec/DDS-XTypes/1.3/PDF Table 32 p122 screenshot s
 
 ## R0.7
 Gemini XT-R05-003 partially resolved: internal metadata and external storage dependency checks with regressions. Wire flags, annotation scopes, runtime handling and remaining applicability validation open. Owner reports Gemini Windows execution unavailable; retain native Windows gate, do not stop unrelated Linux development. See DEVELOPMENT_STATUS.md for local results and tested hashes.
+
+## R0.8
+Gemini XT-R05-008/009 and Claude XT-11 partial remediation: UTF-8/NUL and name bounds, local duplicate name checks, NameHash byte interface, static MD5 tables. Reserved policy and lexical/scope/canonical identity remain pending. Owner requests final full independent Gemini/Claude review only at overall implementation completion; no intermediate external review submission. Continue internal checks and verified fixes.

@@ -36,3 +36,6 @@ Reviewed DDS-XTypes 1.3 7.2.2.4.4.1–.4 and .6–.8, 7.2.2.4.5 (PDF printed pag
 
 ## R0.7 resolved flags
 7.2.2.4.9 external member/collection element representation and 7.2.2.5 / 7.3.1.2.1.7 nested metadata, 7.3.1.2.1.12 three try_construct policies and omission default, 7.3.1.2.1.14 non_serialized and forbidden key combination: partial internal metadata checks. Annex B MemberFlag/TypeFlag/CollectionElementFlag declarations reviewed; no wire encoding or masking claim. Full legal recursion, annotation application/scopes, type-level policy and runtime behavior pending. Official PDF text verified; screenshots unavailable.
+
+## R0.8 names and hashes
+Annex B MemberName/QualifiedTypeName constants 256 and NameHash octet[4] directly checked against machine-readable IDL. Local complete-name UTF-8 byte limit and no-NUL scalar validity gate; lexical identifier grammar, qualified scopes and canonical duplicate-name checks are pending. NameHash bytes and little-endian numeric ID representation now separate; explicit assignment still rejects reserved IDs under existing 1.3 policy. No wire TypeObject or full UTF-8 string codec claim.

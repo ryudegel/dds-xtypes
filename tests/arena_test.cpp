@@ -219,4 +219,20 @@ int main() {
         const auto& spec=std::get<StructSpec>(arena->at(1));
         check(!spec.nested && spec.autoid==AutoId::Sequential && spec.members[0].try_construct==TryConstruct::Discard);
     }
+    // Name validation is shared across every named payload.
+    {
+        TypeArenaBuilder g({{2,2},32}); g.reserve_node(); g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        for (const std::string& bad : {std::string(257,'A'),std::string("x\0y",3),std::string("\xed\xa0\x80")}) {
+            rejects<std::invalid_argument>([&]{g.define_node(1,AliasSpec{bad,0});});
+            rejects<std::invalid_argument>([&]{g.define_node(1,EnumSpec{bad,32,Extensibility::Final,{{"A",0}}});});
+            rejects<std::invalid_argument>([&]{g.define_node(1,EnumSpec{"E",32,Extensibility::Final,{{bad,0}}});});
+            rejects<std::invalid_argument>([&]{g.define_node(1,BitmaskSpec{bad,32,Extensibility::Final,{{"A",0}}});});
+            rejects<std::invalid_argument>([&]{g.define_node(1,BitmaskSpec{"B",32,Extensibility::Final,{{bad,0}}});});
+            rejects<std::invalid_argument>([&]{g.define_node(1,StructSpec{bad,mut,{},{{0,"m",0}}});});
+            rejects<std::invalid_argument>([&]{g.define_node(1,StructSpec{"S",mut,{},{{0,bad,0}}});});
+        }
+        g.define_node(1,StructSpec{std::string(256,'A'),mut,{},{{0,std::string(256,'B'),0}}});
+        check(g.freeze()->size()==2);
+    }
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "NameValidation.hpp"
 #include <cstdint>
 #include <cstddef>
 #include <limits>
@@ -59,13 +60,13 @@ inline std::size_t default_literal_index(const std::vector<EnumLiteral>& literal
 }
 inline void validate_enum(const std::string& name, std::uint32_t bit_bound,
                           Extensibility ext, const std::vector<EnumLiteral>& literals) {
-        if (name.empty() || bit_bound == 0 || bit_bound > 32 || literals.empty() || !valid_ext(ext))
+        if (!valid_complete_name(name) || bit_bound == 0 || bit_bound > 32 || literals.empty() || !valid_ext(ext))
             throw std::invalid_argument("invalid enum descriptor");
         std::unordered_set<std::string> names;
         std::unordered_set<std::int32_t> values;
         bool seen_default = false;
         for (const auto& l : literals) {
-            if (l.name.empty() || !enum_fits_holder(bit_bound, l.value) ||
+            if (!valid_complete_name(l.name) || !enum_fits_holder(bit_bound, l.value) ||
                 !names.insert(l.name).second || !values.insert(l.value).second ||
                 (l.is_default && seen_default))
                 throw std::invalid_argument("invalid enum literal");
@@ -75,12 +76,12 @@ inline void validate_enum(const std::string& name, std::uint32_t bit_bound,
 }
 inline void validate_bitmask(const std::string& name, std::uint32_t bit_bound,
                              Extensibility ext, const std::vector<BitFlag>& flags) {
-        if (name.empty() || bit_bound == 0 || bit_bound > 64 || !valid_ext(ext))
+        if (!valid_complete_name(name) || bit_bound == 0 || bit_bound > 64 || !valid_ext(ext))
             throw std::invalid_argument("invalid bitmask descriptor");
         std::unordered_set<std::string> names;
         std::uint64_t positions = 0;
         for (const auto& f : flags) {
-            if (f.position >= bit_bound || f.name.empty() || !names.insert(f.name).second)
+            if (f.position >= bit_bound || !valid_complete_name(f.name) || !names.insert(f.name).second)
                 throw std::invalid_argument("invalid bit flag");
             const auto bit = std::uint64_t{1} << f.position;
             if (positions & bit) throw std::invalid_argument("duplicate bit position");

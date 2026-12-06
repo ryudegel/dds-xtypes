@@ -29,4 +29,21 @@ int main() {
     rejects([&]{assign_member_ids(seq,{1,1},{});});
     rejects([&]{assign_member_ids(static_cast<AutoId>(99),{},{});});
     rejects([&]{assign_member_ids(seq,{},{{"",{},{}}});});
+    check(name_hash_bytes("color")==NameHash({0x70,0xdd,0xa5,0xdf}));
+    check(name_hash_bytes("abc")==NameHash({0x90,0x01,0x50,0x98}));
+    check(valid_utf8_no_nul(""));
+    check(valid_utf8_no_nul("\x7f\xc2\x80\xe0\xa0\x80\xf4\x8f\xbf\xbf"));
+    check(valid_complete_name(std::string(256,'a')));
+    check(!valid_complete_name(std::string(257,'a')));
+    for (const std::string& bad : {std::string("a\0b",3),std::string("\xc0\x80"),
+            std::string("\xe0\x80\x80"),std::string("\xed\xa0\x80"),
+            std::string("\xf4\x90\x80\x80"),std::string("\x80"),
+            std::string("\xe2\x82"),std::string("\xc2" "A"),std::string("\xff")}) {
+        check(!valid_utf8_no_nul(bad));
+        rejects([&]{assign_member_ids(seq,{},{{bad,{},{}}});});
+        rejects([&]{assign_member_ids(hash,{},{{"x",{},bad}});});
+    }
+    rejects([&]{assign_member_ids(seq,{},{{"x",{},{}},{"x",{},{}}});});
+    rejects([&]{assign_member_ids(seq,{},{{std::string(257,'a'),{},{}}});});
+    check(assign_member_ids(seq,{},{{std::string(256,'a'),{},{}}})==Ids({0}));
 }
