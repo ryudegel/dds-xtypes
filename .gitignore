@@ -19,3 +19,6 @@ cmake-build-*/
 .DS_Store
 Thumbs.db
 *.swp
+
+# Local verification build and evidence output
+/verification/

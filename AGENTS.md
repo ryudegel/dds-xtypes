@@ -19,3 +19,6 @@ Keep one XTypes semantic model and one dds-cdr Core wire engine. Do not force ge
 
 ## Normative reference supplied by owner (2026-12-06)
 Use supplied formal-20-02-04.pdf, OMG DDS-XTypes 1.3, SHA256 7100e4761d0420774e4cf94d335285a624658b8b3b7f18016ab5ada82bda1aae, as primary normative baseline. Record printed page and clause; inspect relevant tables/figures as needed, distinguish direct evidence from provisional interpretation and external errata. Do not publish or copy reference PDF to source repository. Reaudit prior model decisions before declaring Standard Type Model complete. Maintain existing hybrid CDR boundary and final independent review schedule.
+
+## Owner-run Windows verification (2026-12-07)
+Provide a pinned source ZIP via private GitHub archive and local verify_windows.cmd (VS2019/2022 x64 Release/Debug), report.html and evidence ZIP. Keep test inventory and source manifest synchronized with distributable code. Do not claim MSVC pass until native evidence returned. Preserve strict warnings, no paid Actions, distinguish test failure vs not run. Current R0.20 tooling baseline R0.19 100f98521d1e9e1ff12e6a45ca2701ba48e75b5d.

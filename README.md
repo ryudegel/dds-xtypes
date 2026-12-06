@@ -7,3 +7,6 @@ Build local tests:
     ctest --test-dir build --output-on-failure
 
 See AGENTS.md, ARCHITECTURE.md, CONFORMANCE_XTYPES_1_3.md and DEVELOPMENT_STATUS.md.
+
+## Windows local verification
+Run `verify_windows.cmd` in a pinned source archive. See [Windows guide](docs/WINDOWS_VERIFICATION.md). CMake 3.21+, VS2019/2022 x64. Native Windows validation pending.
