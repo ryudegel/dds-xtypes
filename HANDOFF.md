@@ -1,4 +1,4 @@
-# SMART DDS XTypes — 새 대화 인수인계 (2026-12-07)
+# DDS XTypes — 새 대화 인수인계 (2026-12-07)
 
 ## 1. 시작 기준
 - Private repository: https://github.com/ryudegel/dds-xtypes
@@ -21,7 +21,7 @@ R0.26 is internal Standard Type Model foundation, NOT a complete XTypes product 
 - Keep one authoritative semantic model. Existing sparse sidecars are preliminary, must be bound to matching arena and unified before stable public APIs; no new parallel semantic type system.
 
 ## 3. R0.27 next implementation (start here)
-R0.27a lexical scope registry is implemented and scoped Linux tested in the later source/status checkpoint. Resume at R0.27b: actual TypeArena identity/name/kind binding, immutable publication, full IDL potential-scope and active-scope rules, enum injection and stronger regression. Read the latest DEVELOPMENT_STATUS.md entry. R0.27 is not complete. The historical R0.26 baseline and Windows delivery pins below remain valid.
+R0.27a and R0.27b-1 are implemented and scope-tested. Resume at R0.27b-2: actual TypeArena identity/name/kind binding, immutable publication, remaining IDL potential-scope and active-scope rules, enum injection and stronger regression. Product-neutral namespaces and module test/dependency policy now apply. First independent Gemini/Claude review at mature Standard Type Model checkpoint; see latest AGENTS.md (overrides final-only timing). Read the latest DEVELOPMENT_STATUS.md entry. R0.27 is not complete. The historical R0.26 baseline and Windows delivery pins below remain valid.
 1. Namespace/Scope registry and qualified type names. Audit applicable IDL name resolution and case rules, distinguish source identifier grammar from complete wire name/hash. Support module reopen, nested scopes, relative/absolute resolution, declaration collisions and forward-reference lifecycle as allowed by the standard. Preserve exact names and deterministic identity; avoid unbounded recursion/work; integrate existing NodeId/TypeArena rather than duplicating descriptors. Add positive/negative and budget/retry tests. Record unresolved frontend policy explicitly.
 2. Unified declaration-site metadata binding and scope propagation: integrate BuiltinDetails and enum policy, existing AnnotationAttachments, MemberDefaults, NumericRanges, TypeUsage; preserve source absence/bare/explicit distinction and arena identity. Avoid forcing extra per-member runtime memory for absent annotations. Audit all supported sites and typedef/default/range consistency, and avoid treating optional absence as numeric zero.
 3. Audit existing provisional policies (see status and conformance log) against supplied normative standards, fix confirmed defects. Migrate and retire TypeNode only after replacement tests establish parity. Full original CMake regression across GCC and Clang Sanitizers; preserve all relevant historical regression cases. Mark model complete only with documented acceptance evidence; native Windows remains open.
@@ -40,3 +40,6 @@ Windows test environment and downloads are ON REQUEST ONLY. Continue C++17 cross
 
 ## 6. 새 창에 입력할 요청
 "ryudegel/dds-xtypes 저장소의 xtypes-redesign 브랜치에서 HANDOFF.md, AGENTS.md, DEVELOPMENT_STATUS.md, ARCHITECTURE.md 및 CONFORMANCE_XTYPES_1_3.md를 읽고 최신 실제 커밋을 확인한 후 R0.27부터 계속 개발해줘. Windows 시험 환경은 내가 요청할 때만 제공하고, 기존 개발 규칙을 유지해 실제 개발·시험·커밋까지 진행해줘."
+
+## Latest owner direction (2026-12-07)
+General-purpose DDS XTypes, no smartdds namespace. Preserve dds::xtypes and user IDL names. Modular design, narrow acyclic dependencies and per-module verification; test partitions now selectable by XTYPES_TEST_MODULES, default all 21 tests; real separate target boundary checks and full regression still pending. First external review after mature Standard Type Model checkpoint, not every small increment and not final-only. Windows kits remain on request.

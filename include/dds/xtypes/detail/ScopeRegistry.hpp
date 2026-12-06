@@ -27,7 +27,7 @@ inline std::string idl_identifier(std::string_view token) {
     return std::string(token);
 }
 using ScopeSymbolId = std::size_t;
-enum class ScopeSymbolKind { Module, Structure, Union, Type, Other };
+enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant };
 enum class DeclarationState { Forward, Open, Complete };
 struct ScopeLimits { std::size_t entries, name_bytes, input_bytes, lookup_steps; };
 struct ScopeSymbol {
@@ -53,13 +53,14 @@ public:
         const auto name = idl_identifier(token);
         const auto folded = idl_fold(name);
         const bool aggregate = is_aggregate(kind);
-        if (kind != ScopeSymbolKind::Module && !aggregate && kind != ScopeSymbolKind::Type && kind != ScopeSymbolKind::Other)
+        if (kind != ScopeSymbolKind::Module && !aggregate && kind != ScopeSymbolKind::Type && kind != ScopeSymbolKind::Other && kind != ScopeSymbolKind::Constant)
             throw std::invalid_argument("symbol kind");
         if (node.has_value() != (aggregate || kind == ScopeSymbolKind::Type) || (forward && !aggregate))
             throw std::invalid_argument("symbol node/state");
         if (parent && idl_fold(at(parent).name) == folded) throw std::invalid_argument("scope name collision");
         const Key key{parent, folded};
         if (introduced_.count(key)) throw std::invalid_argument("introduced name collision");
+        if (is_type(kind) && potential_.count(key)) throw std::invalid_argument("potential scope collision");
         if (auto it = names_.find(key); it != names_.end()) {
             auto& old = symbols_.at(it->second);
             if (old.name != name || old.kind != kind || old.node != node)
@@ -130,9 +131,39 @@ public:
         }
         if (introduce && !absolute && owner != scope) {
             const Key key{scope, folded};
-            check_budget(first.size());
-            introduced_.emplace(key, first_id);
-            bytes_ += first.size();
+            // IDL 4.2 7.5.3: a type/constant introduced in an aggregate
+            // can prevent later type declarations in enclosing non-module scopes.
+            // Potential names are collision guards, never lookup candidates.
+            std::vector<Key> pending;
+            const auto kind = at(first_id).kind;
+            if (is_type(kind) || kind == ScopeSymbolKind::Constant) {
+                for (auto p = at(scope).parent; scope && is_aggregate(at(scope).kind) &&
+                     p && is_aggregate(at(p).kind); p = at(p).parent) {
+                    debit(budget);
+                    if (p == owner) break;
+                    Key guard{p, folded};
+                    auto old = potential_.find(guard);
+                    if (old != potential_.end()) {
+                        if (old->second != first_id) throw std::invalid_argument("potential name conflict");
+                    } else pending.push_back(std::move(guard));
+                }
+            }
+            // Preflight total quota; publish atomically with rollback on allocation failure.
+            const auto count = pending.size() + 1;
+            check_budget(first.size(), count);
+            std::size_t inserted = 0;
+            try {
+                introduced_.emplace(key, first_id);
+                for (const auto& guard : pending) {
+                    potential_.emplace(guard, first_id);
+                    ++inserted;
+                }
+            } catch (...) {
+                introduced_.erase(key);
+                for (std::size_t i = 0; i < inserted; ++i) potential_.erase(pending[i]);
+                throw;
+            }
+            bytes_ += first.size() * count;
         }
         return found;
     }
@@ -164,6 +195,7 @@ public:
     }
 private:
     static bool is_aggregate(ScopeSymbolKind k) noexcept { return k == ScopeSymbolKind::Structure || k == ScopeSymbolKind::Union; }
+    static bool is_type(ScopeSymbolKind k) noexcept { return is_aggregate(k) || k == ScopeSymbolKind::Type; }
     void check_scope(ScopeSymbolId id, bool declaring) const {
         const auto& s = at(id);
         if (s.kind == ScopeSymbolKind::Module) return;
@@ -171,15 +203,16 @@ private:
             throw std::invalid_argument("not an available scope");
     }
     void check_input(std::string_view s) const { if (s.size() > limits_.input_bytes) throw std::length_error("name input budget"); }
-    void check_budget(std::size_t n) const {
-        if (names_.size() >= limits_.entries || introduced_.size() >= limits_.entries - names_.size() || n > limits_.name_bytes - bytes_)
+    void check_budget(std::size_t n, std::size_t count = 1) const {
+        const auto remaining = limits_.entries - names_.size() - introduced_.size() - potential_.size();
+        if (count > remaining || (n && count > (limits_.name_bytes - bytes_) / n))
             throw std::length_error("scope metadata budget");
     }
     static void debit(std::size_t& n) { if (!n) throw std::length_error("scope lookup budget"); --n; }
     ScopeLimits limits_;
     std::size_t bytes_ = 0;
     std::vector<ScopeSymbol> symbols_;
-    std::map<Key, ScopeSymbolId> names_, introduced_;
+    std::map<Key, ScopeSymbolId> names_, introduced_, potential_;
     std::map<NodeId, ScopeSymbolId> nodes_;
 };
 } // namespace dds::xtypes::detail
