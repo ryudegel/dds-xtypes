@@ -62,3 +62,6 @@ AnnotationSetting distinguishes absent, applied without argument, and explicit v
 
 ## R0.19 enumerated declaration lowering
 EnumeratedResolver reuses existing semantic validators and model specs. Explicit/implicit values and positions are resolved in declaration order before wire ordering. Wide intermediate values and checked narrowing avoid overflow. IDL source nonempty bitmask requirement is distinct from the currently more permissive internal model. Frontends evaluate constant expressions and diagnose missing required annotation arguments before lowering. No new wire encoding or duplicate type system.
+
+## R0.22 aggregate lowering
+New source resolver derives inherited metadata from the same mutable builder using bounded iterative walks, reuses existing ID/annotation helpers, and publishes only through normal define/freeze. UnionIdPolicy retained in resolved UnionSpec and checked along ancestry, no wire policy mapping. No duplicate model or CDR engine. Existing explicit-ID-list Structure helper retained pending frontend migration. No builder mutation in lowering; no borrowed references escape. Per-call traversal is not a global memory/CPU guarantee.

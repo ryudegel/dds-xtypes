@@ -75,3 +75,6 @@ XTypes1.3 §7.2.2.4.1.1 Table4 and §7.3.1.2.1.5/.6/.10 plus IDL4.2 §7.4.13.4.3
 
 ## R0.21 union ID policy
 7.3.1.2.1.1 general member ID allocation and 7.2.2.4.4.4 range retained. DDSXTY14-74 describes discriminator ID ambiguity. Two explicit candidate local allocation policies tested independently; neither is a certified wire profile. No automatic policy selection or change of existing IDs. Local supplied printed p77 page image inspected; online screenshot failed.
+
+## R0.22 aggregate source lowering
+7.2.2.4.5 single inheritance, 7.3.1.2.1.1 MemberId progression, .3/.4/.12 Key/External/TryConstruct. Actual base metadata used for implicit extensibility and ID progression; derived explicit mismatch, new discriminator key and ancestor default rejected. Existing freeze validates full domains and labels. Explicit UnionIdPolicy consistent along ancestry, not a normative wire ID decision. Source lowering assumes already defined bases, resolved constant expressions and syntactic validation. Printed pp47-48 rendered locally; online screenshot failed.

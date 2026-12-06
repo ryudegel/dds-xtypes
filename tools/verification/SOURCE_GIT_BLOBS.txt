@@ -1,4 +1,5 @@
-d78111ca1018e32725abaecbcc23ac1446301dba  CMakeLists.txt
+e03bb91c4b6117f83c7a2c2e736a0443118e057e  CMakeLists.txt
+3cbf7f8d3a128a28a28f839e6255ef2488156782  include/dds/xtypes/detail/AggregateResolver.hpp
 10855fbe1dff230bf16792120d24f2d93fa684e0  include/dds/xtypes/detail/Annotation.hpp
 f8b3209709906f5f51ae9e335790589392a87e67  include/dds/xtypes/detail/AnnotationAttachments.hpp
 7f52e9ef39fec9006cf59c2a465655728e639c92  include/dds/xtypes/detail/BitsetLayout.hpp
@@ -6,12 +7,13 @@ f8b3209709906f5f51ae9e335790589392a87e67  include/dds/xtypes/detail/AnnotationAt
 6a5f5dcb753295f5a33239407e2c176e2606448a  include/dds/xtypes/detail/EnumeratedResolver.hpp
 0e5818528948959f301c6984a53a54a00d83b325  include/dds/xtypes/detail/MemberId.hpp
 196d7eb074439106be34134914e3f04d17ec16bb  include/dds/xtypes/detail/NameValidation.hpp
-7c8b821ec272ede7eb7b76c70a4c5f2b99db00cc  include/dds/xtypes/detail/TypeArena.hpp
+fbc7a22fb98af4b28d302c332f04156359167274  include/dds/xtypes/detail/TypeArena.hpp
 8f7b4849bf432abc684d88b565b4e06a95acd3fc  include/dds/xtypes/detail/TypeGraph.hpp
 38631bd1866ea5e4bd191acaf849f9f1f7b079b9  include/dds/xtypes/detail/TypeMetadata.hpp
 54029ab38bb075690490f234348d39e872386127  include/dds/xtypes/detail/TypeNode.hpp
 5956c0ac3add7215bb065da7fc2a1418cba16ba8  include/dds/xtypes/detail/UnionCases.hpp
 ab4c3625f6d21541a85a7b65c30c23323d0ff095  include/dds/xtypes/detail/UnionMemberIds.hpp
+6661164d6b13679c582114bbb746352499381bb6  tests/aggregate_resolver_test.cpp
 7270bd05090cb041a3d0554468d996a01c489a01  tests/annotation_attachments_test.cpp
 dad5455683119083b9d5357c20e1c748b5e6882a  tests/annotation_test.cpp
 d61d5cc46d56f1070714a1b03eca5ae92728fb37  tests/arena_test.cpp
