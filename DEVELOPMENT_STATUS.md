@@ -36,3 +36,13 @@ Actual Linux GCC14.2 Release 3/3 CTest PASS (0.03s) and Clang17 Debug ASan/UBSan
 - CMakeLists.txt daa7dda592c3ef27d304a431af62eddb9e912171
 Unchanged R0.3 model/graph code and tests. PDF text inspected; screenshots failed. No Windows, vendor runtime, CDR/DSS changes, Actions or external publication.
 NEXT: consolidate old/new metadata validators and types, migration parity tests including array extent/string aliases, effective member ID/autoid and inheritance resolution, key type checks; Union discriminator label/profile, Bitset/annotations. Audit builder limits including local work/memory and inherited traversal complexity; measure performance before final design.
+
+# 2026-12-06 checkpoint R0.5
+Phase 1 partial. Shared TypeMetadata kind and enum/bitmask validators remove temporary TypeNode allocations from TypeArena. Old TypeNode remains for regression; no complete migration. MemberId.hpp adds standalone sequential/hash ID assignment, explicit id/hashid precedence, declaration-ordered inheritance input, collision and reserved range rejection, fixed-block MD5 first-word computation. No automatic binding to StructSpec/IDL yet. Caller must supply valid UTF-8 and resolved annotation mode/ancestor IDs. No Union, Bitset, annotation scopes, public binding, CDR, performance or vendor execution. Actual GCC14.2 Release 4/4 CTest (0.03s), Clang17 ASan/UBSan detect_leaks=1 4/4 (0.38s), warnings-as-errors. R0.4 regressions retained; 14 first-word/hash checks (standard examples and independent hashlib byte/length vectors), sequential/hash/explicit/inherited and invalid cases. Exact tested blobs:
+- include/dds/xtypes/detail/MemberId.hpp e3765a262d561d77e62b5df87951ef00fa0d1197
+- include/dds/xtypes/detail/TypeMetadata.hpp 82f622fd7894e55e6da3853dc8da68cf3d0ab08f
+- include/dds/xtypes/detail/TypeNode.hpp 72655eb9900b092371cb17bd53d31f9f11d404fb
+- include/dds/xtypes/detail/TypeArena.hpp 1b29e35b2a3bbc1f17943bbe87ae9c1a1538ea95
+- tests/member_id_test.cpp 86b5814888608cce1ec0fa5f0d714e6794f35b83
+- CMakeLists.txt 8b2be46686c07706c9953c161edba0c9674ee9a8
+Gemini/Claude independent review requested by owner; review results pending (not obtained). Separate review requests and candidate source snapshot to be delivered by owner, no external service submission. Review R0.5 architecture and all currently implemented paths; distinguish missing features from defects. Next: assess reviews, integrate ID resolution with builder, Union labels/default/discriminator, key admissibility, recursion and enum bounds; finish migration. No Actions, Windows/native platform tests, CDR/DSS changes or publication.

@@ -1,6 +1,7 @@
 #pragma once
 #include "TypeGraph.hpp"
-#include "TypeNode.hpp"
+#include "TypeMetadata.hpp"
+#include "MemberId.hpp"
 #include <variant>
 #include <type_traits>
 
@@ -118,11 +119,10 @@ private:
         d.push_back({s.base, DependencyKind::Inline});
     }
     static void validate_local(const EnumSpec& s, Dependencies&) {
-        // Reuse R0.2 checks during migration; no TypeNode retained in the arena.
-        TypeNode::enumeration(s.name, s.bound, s.ext, s.literals);
+        validate_enum(s.name, s.bound, s.ext, s.literals);
     }
     static void validate_local(const BitmaskSpec& s, Dependencies&) {
-        TypeNode::bitmask(s.name, s.bound, s.ext, s.flags);
+        validate_bitmask(s.name, s.bound, s.ext, s.flags);
     }
     static void validate_local(const StructSpec& s, Dependencies& d) {
         if (s.name.empty() || (s.ext != AggregateExt::Final && s.ext != AggregateExt::Appendable &&
@@ -131,7 +131,7 @@ private:
         std::unordered_set<std::uint32_t> ids;
         std::unordered_set<std::string> names;
         for (const auto& m : s.members) {
-            if (m.id > 0x0FFFBFFFu || m.name.empty() || !ids.insert(m.id).second ||
+            if (m.id > max_application_member_id || m.name.empty() || !ids.insert(m.id).second ||
                 !names.insert(m.name).second || (m.key && (m.optional || !m.must_understand || s.base)))
                 throw std::invalid_argument("invalid structure member");
             d.push_back({m.type, m.optional ? DependencyKind::Indirect : DependencyKind::Inline});

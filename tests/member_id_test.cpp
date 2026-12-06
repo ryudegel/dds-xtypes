@@ -1,0 +1,32 @@
+#include <dds/xtypes/detail/MemberId.hpp>
+#include <cstdlib>
+#include <iostream>
+using namespace dds::xtypes::detail;
+void check(bool ok) { if (!ok) { std::cerr << "member id check failed\n"; std::exit(1); } }
+template<class F> void rejects(F f) { try { f(); } catch (const std::invalid_argument&) { return; } check(false); }
+int main() {
+    check(name_hash_word("")==0xd98c1dd4u);
+    check(name_hash_word("abc")==0x98500190u);
+    check(name_hash_word("\xed\x95\x9c\xea\xb8\x80")==0x4ac5b852u);
+    check(hash_member_id("color")==0x0fa5dd70u);
+    check(hash_member_id("shapesize")==0x047790dau);
+    const unsigned lengths[]={55,56,63,64,65,119,120,128,1000};
+    const std::uint32_t expected[]={0xb67217ef,0xc78a0c3b,0xf32165b0,0xd4424801,0x5ea443c7,0x73d07b8a,0xccc0615f,0x3b6810e5,0xdc45beca};
+    for (unsigned i=0;i<9;++i) check(name_hash_word(std::string(lengths[i],'a'))==expected[i]);
+    const auto seq=AutoId::Sequential, hash=AutoId::Hash;
+    using Ids=std::vector<std::uint32_t>;
+    check(assign_member_ids(seq,{},{{"a",{},{}},{"b",{},{}},{"c",8,{}},{"d",{},{}}})==Ids({0,1,8,9}));
+    check(assign_member_ids(seq,{100,4},{{"x",{},{}},{"y",{},{}}})==Ids({5,6}));
+    check(assign_member_ids(hash,{},{{"color",{},{}},{"size",{},"shapesize"},{"x",3,{}}})==Ids({0x0fa5dd70,0x047790da,3}));
+    check(assign_member_ids(seq,{},{{"color",{},""},{"x",{},{}}})==Ids({0x0fa5dd70,0x0fa5dd71}));
+    check(assign_member_ids(seq,{max_application_member_id},{{"x",0,{}}})==Ids({0}));
+    rejects([&]{assign_member_ids(seq,{max_application_member_id},{{"x",{},{}}});});
+    rejects([&]{assign_member_ids(seq,{},{{"x",max_application_member_id+1,{}}});});
+    rejects([&]{assign_member_ids(seq,{0},{{"x",0,{}}});});
+    rejects([&]{assign_member_ids(hash,{},{{"a",{},"color"},{"b",{},"color"}});});
+    rejects([&]{assign_member_ids(seq,{},{{"x",1,"color"}});});
+    rejects([&]{assign_member_ids(hash,{},{{"m63227",{},{}}});});
+    rejects([&]{assign_member_ids(seq,{1,1},{});});
+    rejects([&]{assign_member_ids(static_cast<AutoId>(99),{},{});});
+    rejects([&]{assign_member_ids(seq,{},{{"",{},{}}});});
+}
