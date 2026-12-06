@@ -1,62 +1,18 @@
-cmake_minimum_required(VERSION 3.14)
-project(smartdds_xtypes VERSION 1.0.0 LANGUAGES CXX)
-
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
-add_library(smartdds_xtypes INTERFACE)
-target_include_directories(smartdds_xtypes INTERFACE
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:include>
-)
-
-add_executable(example_schema_evolution examples/example_schema_evolution.cpp)
-target_link_libraries(example_schema_evolution PRIVATE smartdds_xtypes)
-
-add_executable(test_step1_xtypes tests/test_step1_xtypes.cpp)
-target_link_libraries(test_step1_xtypes PRIVATE smartdds_xtypes)
-
-add_executable(test_step2_discovery_typelookup tests/test_step2_discovery_typelookup.cpp)
-target_link_libraries(test_step2_discovery_typelookup PRIVATE smartdds_xtypes)
-
-add_executable(test_step3_parsers_builtins tests/test_step3_parsers_builtins.cpp)
-target_link_libraries(test_step3_parsers_builtins PRIVATE smartdds_xtypes)
-
-add_executable(test_step4_xcdr_interop tests/test_step4_xcdr_interop.cpp)
-target_link_libraries(test_step4_xcdr_interop PRIVATE smartdds_xtypes)
-
-add_executable(test_step5_scc_complete tests/test_step5_scc_complete.cpp)
-target_link_libraries(test_step5_scc_complete PRIVATE smartdds_xtypes)
-
-add_executable(test_step6_endpoints_adapter tests/test_step6_endpoints_adapter.cpp)
-target_link_libraries(test_step6_endpoints_adapter PRIVATE smartdds_xtypes)
-
-add_executable(test_step7_xml_json_idlgen tests/test_step7_xml_json_idlgen.cpp)
-target_link_libraries(test_step7_xml_json_idlgen PRIVATE smartdds_xtypes)
-
-add_executable(test_golden_xcdr tests/test_golden_xcdr.cpp)
-target_link_libraries(test_golden_xcdr PRIVATE smartdds_xtypes)
-
-add_executable(test_golden_keyhash_assignability tests/test_golden_keyhash_assignability.cpp)
-target_link_libraries(test_golden_keyhash_assignability PRIVATE smartdds_xtypes)
-
-add_executable(test_golden_typeobject tests/test_golden_typeobject.cpp)
-target_link_libraries(test_golden_typeobject PRIVATE smartdds_xtypes)
-
-add_executable(test_golden_typelookup_discovery tests/test_golden_typelookup_discovery.cpp)
-target_link_libraries(test_golden_typelookup_discovery PRIVATE smartdds_xtypes)
-
-enable_testing()
-add_test(NAME example_schema_evolution COMMAND example_schema_evolution)
-add_test(NAME test_step1_xtypes COMMAND test_step1_xtypes)
-add_test(NAME test_step2_discovery_typelookup COMMAND test_step2_discovery_typelookup)
-add_test(NAME test_step3_parsers_builtins COMMAND test_step3_parsers_builtins)
-add_test(NAME test_step4_xcdr_interop COMMAND test_step4_xcdr_interop)
-add_test(NAME test_step5_scc_complete COMMAND test_step5_scc_complete)
-add_test(NAME test_step6_endpoints_adapter COMMAND test_step6_endpoints_adapter)
-add_test(NAME test_step7_xml_json_idlgen COMMAND test_step7_xml_json_idlgen)
-add_test(NAME test_golden_xcdr COMMAND test_golden_xcdr)
-add_test(NAME test_golden_keyhash_assignability COMMAND test_golden_keyhash_assignability)
-add_test(NAME test_golden_typeobject COMMAND test_golden_typeobject)
-add_test(NAME test_golden_typelookup_discovery COMMAND test_golden_typelookup_discovery)
+cmake_minimum_required(VERSION 3.15)
+project(dds_xtypes LANGUAGES CXX)
+add_library(xtypes_model INTERFACE)
+add_library(dds::xtypes_model ALIAS xtypes_model)
+target_compile_features(xtypes_model INTERFACE cxx_std_17)
+target_include_directories(xtypes_model INTERFACE "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+option(XTYPES_BUILD_TESTS "Build independent model tests" OFF)
+if(XTYPES_BUILD_TESTS)
+  enable_testing()
+  add_executable(model_test tests/model_test.cpp)
+  target_link_libraries(model_test PRIVATE dds::xtypes_model)
+  if(MSVC)
+    target_compile_options(model_test PRIVATE /W4 /WX /permissive-)
+  else()
+    target_compile_options(model_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  endif()
+  add_test(NAME model_test COMMAND model_test)
+endif()
