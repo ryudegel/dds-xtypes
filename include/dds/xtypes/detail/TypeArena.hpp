@@ -68,6 +68,7 @@ public:
         auto graph = graph_.freeze();
         if (graph->has_inline_cycle()) throw std::invalid_argument("inline type dependency cycle");
         std::size_t budget = limits_.validation_steps;
+        validate_inheritance(budget);
         std::vector<TypeSpec> snapshot;
         snapshot.reserve(specs_.size());
         for (const auto& spec : specs_) {
@@ -79,7 +80,6 @@ public:
                 if (!std::holds_alternative<StringSpec>(key) && (!p || !integer(p->kind)))
                     throw std::invalid_argument("unsupported map key");
             }
-            if (const auto* s = std::get_if<StructSpec>(&*spec)) validate_base(*s, budget);
             snapshot.push_back(*spec);
         }
         return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph)));
@@ -146,22 +146,62 @@ private:
             id = a->base;
         }
     }
-    void validate_base(const StructSpec& s, std::size_t& budget) const {
-        if (!s.base) return;
+    // Walk the single-inheritance forest once. Active sets contain only the
+    // current ancestor path: siblings may reuse each other's IDs and names.
+    void validate_inheritance(std::size_t& budget) const {
+        std::vector<std::vector<NodeId>> children(specs_.size());
+        std::vector<NodeId> roots;
+        std::vector<std::optional<NodeId>> aliases(specs_.size());
+        std::vector<NodeId> path;
+        for (std::size_t i = 0; i < specs_.size(); ++i) {
+            consume(budget);
+            const auto* s = std::get_if<StructSpec>(&specs_[i].value());
+            if (!s) continue;
+            const auto id = static_cast<NodeId>(i);
+            if (!s->base) { roots.push_back(id); continue; }
+            auto base = *s->base;
+            // Inline cycle rejection precedes this pass; cache alias endpoints.
+            path.clear();
+            for (;;) {
+                consume(budget);
+                if (aliases[base]) { base = *aliases[base]; break; }
+                const auto* a = std::get_if<AliasSpec>(&specs_[base].value());
+                if (!a) break;
+                path.push_back(base);
+                base = a->base;
+            }
+            for (auto alias : path) aliases[alias] = base;
+            const auto* b = std::get_if<StructSpec>(&specs_[base].value());
+            if (!b || b->ext != s->ext) throw std::invalid_argument("incompatible base type");
+            children[base].push_back(id);
+        }
         std::unordered_set<std::uint32_t> ids;
-        std::unordered_set<std::string> names;
-        for (const auto& m : s.members) { consume(budget); ids.insert(m.id); names.insert(m.name); }
-        auto base = s.base;
-        while (base) {
-            const auto& spec = resolve(*base, budget);
-            const auto* b = std::get_if<StructSpec>(&spec);
-            if (!b || b->ext != s.ext) throw std::invalid_argument("incompatible base type");
-            for (const auto& m : b->members) {
+        std::unordered_set<std::string_view> names;
+        struct Frame { NodeId id; std::size_t next; };
+        std::vector<Frame> stack;
+        const auto enter = [&](NodeId id) {
+            consume(budget);
+            const auto& s = std::get<StructSpec>(specs_[id].value());
+            for (const auto& m : s.members) {
                 consume(budget);
                 if (!ids.insert(m.id).second || !names.insert(m.name).second)
                     throw std::invalid_argument("inherited member collision");
             }
-            base = b->base;
+            stack.push_back({id, 0});
+        };
+        for (auto root : roots) {
+            enter(root);
+            while (!stack.empty()) {
+                auto& frame = stack.back();
+                if (frame.next < children[frame.id].size()) {
+                    const auto child = children[frame.id][frame.next++];
+                    enter(child);
+                } else {
+                    const auto& s = std::get<StructSpec>(specs_[frame.id].value());
+                    for (const auto& m : s.members) { ids.erase(m.id); names.erase(m.name); }
+                    stack.pop_back();
+                }
+            }
         }
     }
     ArenaLimits limits_;

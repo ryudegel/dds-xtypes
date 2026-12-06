@@ -59,4 +59,27 @@ int main() {
     rejects<std::invalid_argument>([&]{ y.freeze(); });
     TypeArenaBuilder z({{1,0},0}); z.reserve_node(); z.define_node(0,PrimitiveSpec{Kind::Byte});
     rejects<std::length_error>([&]{ z.freeze(); });
+    // Siblings may reuse IDs and names, but not those of an ancestor.
+    TypeArenaBuilder forest({{5,8},100});
+    for (int i=0;i<5;++i) forest.reserve_node();
+    forest.define_node(0,PrimitiveSpec{Kind::Int32});
+    forest.define_node(1,StructSpec{"Left",mut,4,{{1,"same",0}}});
+    forest.define_node(2,StructSpec{"Right",mut,4,{{1,"same",0}}});
+    forest.define_node(3,StructSpec{"Base",mut,{},{{0,"base",0}}});
+    forest.define_node(4,AliasSpec{"BaseAlias",3});
+    check(forest.freeze()->size()==5);
+    for (bool collision : {false,true}) {
+        constexpr NodeId depth=4000;
+        TypeArenaBuilder chain({{depth+1,2*depth},6*depth+10});
+        for (NodeId i=0;i<=depth;++i) chain.reserve_node();
+        chain.define_node(0,PrimitiveSpec{Kind::Int32});
+        for (NodeId i=1;i<=depth;++i) {
+            const auto base=i==1?std::optional<NodeId>{}:std::optional<NodeId>{i-1};
+            const auto member=collision && i==depth?1:i;
+            chain.define_node(i,StructSpec{"S"+std::to_string(i),mut,base,
+                                           {{member,"m"+std::to_string(i),0}}});
+        }
+        if (collision) rejects<std::invalid_argument>([&]{ chain.freeze(); });
+        else check(chain.freeze()->size()==depth+1);
+    }
 }
