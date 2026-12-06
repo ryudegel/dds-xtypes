@@ -3,6 +3,7 @@
 #include "TypeMetadata.hpp"
 #include "MemberId.hpp"
 #include "UnionCases.hpp"
+#include "BitsetLayout.hpp"
 #include <unordered_map>
 #include <variant>
 #include <type_traits>
@@ -75,8 +76,16 @@ struct UnionSpec {
     TryConstruct discriminator_try_construct = TryConstruct::Discard;
     std::optional<NodeId> base = {};
 };
+// Local bit positions are relative to the end of the base bitset.
+// Anonymous reserved bits are represented by gaps and local_extent.
+struct BitsetSpec {
+    std::string name;
+    std::uint32_t local_extent;
+    std::vector<BitfieldSpec> fields;
+    std::optional<NodeId> base = {};
+};
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
-                              MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec>;
+                              MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec, BitsetSpec>;
 struct ArenaLimits {
     GraphLimits graph;
     std::size_t validation_steps;
@@ -84,6 +93,7 @@ struct ArenaLimits {
     std::size_t metadata_items = 1000000;
     std::size_t name_bytes = 64u * 1024u * 1024u;
     MemberIdRange member_id_range = MemberIdRange::StrictV13;
+    std::uint32_t bitset_bits = 65536;
 };
 
 struct UnionBranchRef { NodeId owner; std::size_t index; };
@@ -112,6 +122,14 @@ public:
     std::vector<std::int32_t> union_checked_v13_labels(NodeId id, std::size_t index) const {
         return union_cases_.at(id).cases.checked_v13_labels(union_branch_at(id, index).cases);
     }
+    // Exact bitset node; base extent is the origin for local fields.
+    std::uint32_t bitset_extent(NodeId id) const {
+        return bitset_extents_.at(id);
+    }
+    std::uint32_t bitfield_position(NodeId id, std::size_t index) const {
+        const auto& b = std::get<BitsetSpec>(at(id));
+        return bitset_extent(id) - b.local_extent + b.fields.at(index).position;
+    }
     std::size_t union_branch_count(NodeId id) const { return union_cases_.at(id).branches.size(); }
     bool union_discriminator_is_key(NodeId id) const { return union_cases_.at(id).keyed; }
     const UnionBranch& union_branch_at(NodeId id, std::size_t index) const {
@@ -121,11 +139,14 @@ public:
 private:
     friend class TypeArenaBuilder;
     TypeArena(std::vector<TypeSpec> specs, TypeGraph::Ref graph,
-              std::unordered_map<NodeId, EffectiveUnion> cases)
-        : specs_(std::move(specs)), graph_(std::move(graph)), union_cases_(std::move(cases)) {}
+              std::unordered_map<NodeId, EffectiveUnion> cases,
+              std::unordered_map<NodeId, std::uint32_t> extents)
+        : specs_(std::move(specs)), graph_(std::move(graph)), union_cases_(std::move(cases)),
+          bitset_extents_(std::move(extents)) {}
     const std::vector<TypeSpec> specs_;
     const TypeGraph::Ref graph_;
     const std::unordered_map<NodeId, EffectiveUnion> union_cases_;
+    const std::unordered_map<NodeId, std::uint32_t> bitset_extents_;
 };
 
 class TypeArenaBuilder final {
@@ -179,8 +200,10 @@ public:
             }
             snapshot.push_back(*spec);
         }
+        auto extents = validate_bitset_inheritance(budget);
         validate_key_shapes(keyed, key_roots, cases, budget);
-        return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph), std::move(cases)));
+        return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph), std::move(cases),
+                                            std::move(extents)));
     }
 private:
     static void debit(std::size_t& remaining, std::size_t amount) {
@@ -212,6 +235,10 @@ private:
                 debit(items, b.cases.labels.size());
                 debit(bytes, b.name.size());
             }
+        } else if constexpr (std::is_same_v<T, BitsetSpec>) {
+            debit(items, s.fields.size());
+            debit(bytes, s.name.size());
+            for (const auto& f : s.fields) debit(bytes, f.name.size());
         }
     }
     // Every dependency cycle must pass through a named aggregate. Check the
@@ -321,6 +348,11 @@ private:
             validate_try_construct(b.try_construct);
             d.push_back({b.type, b.external ? DependencyKind::Indirect : DependencyKind::Inline});
         }
+    }
+    void validate_local(const BitsetSpec& s, Dependencies& d) const {
+        validate_bitset_layout(s.name, s.local_extent, s.fields,
+                               {limits_.metadata_items, limits_.bitset_bits});
+        if (s.base) d.push_back({*s.base, DependencyKind::Inline});
     }
     // Explicitly resolved discriminator identity: primitive kind or identical
     // enum node after alias resolution. No structural equivalence/assignability.
@@ -452,6 +484,62 @@ private:
         }
         return keyed;
     }
+    // The base is a prefix, including its reserved bits. Validate each
+    // inheritance path without copying inherited fields into each child.
+    // Alias resolution and all visits are charged to the freeze work budget.
+    std::unordered_map<NodeId, std::uint32_t> validate_bitset_inheritance(std::size_t& budget) const {
+        std::unordered_map<NodeId, std::uint32_t> extents;
+        std::unordered_map<NodeId, std::vector<NodeId>> children;
+        std::vector<NodeId> roots;
+        for (std::size_t i = 0; i < specs_.size(); ++i) {
+            // Already visited by the snapshot pass; charge this pass as well.
+            // Preserve the previous budget cost when no bitsets exist.
+            const auto* b = std::get_if<BitsetSpec>(&specs_[i].value());
+            if (!b) continue;
+            consume(budget);
+            const auto id = static_cast<NodeId>(i);
+            if (!b->base) { roots.push_back(id); continue; }
+            const auto base = resolve_id(*b->base, budget);
+            if (!std::holds_alternative<BitsetSpec>(specs_[base].value()))
+                throw std::invalid_argument("invalid bitset base");
+            children[base].push_back(id);
+        }
+        struct Frame { NodeId id; std::size_t next; };
+        std::vector<Frame> stack;
+        std::unordered_set<std::string_view> names;
+        const auto enter = [&](NodeId id, std::uint32_t prefix) {
+            consume(budget);
+            const auto& b = std::get<BitsetSpec>(specs_[id].value());
+            if (b.local_extent > limits_.bitset_bits - prefix)
+                throw std::length_error("inherited bitset extent budget");
+            for (const auto& f : b.fields) {
+                consume(budget);
+                if (prefix + f.position > (std::numeric_limits<std::uint16_t>::max)())
+                    throw std::invalid_argument("inherited bitfield position");
+                if (!names.insert(f.name).second)
+                    throw std::invalid_argument("inherited bitfield name collision");
+            }
+            extents.emplace(id, prefix + b.local_extent);
+            stack.push_back({id, 0});
+        };
+        for (auto root : roots) {
+            enter(root, 0);
+            while (!stack.empty()) {
+                auto& f = stack.back();
+                const auto it = children.find(f.id);
+                if (it != children.end() && f.next < it->second.size()) {
+                    const auto child = it->second[f.next++];
+                    const auto prefix = extents.at(f.id);
+                    enter(child, prefix);
+                } else {
+                    for (const auto& m : std::get<BitsetSpec>(specs_[f.id].value()).fields)
+                        names.erase(m.name);
+                    stack.pop_back();
+                }
+            }
+        }
+        return extents;
+    }
     // Selected key paths only. A nested structure with explicit/inherited
     // keys contributes those keys; a keyless structure contributes its
     // serialized members. Visit each projected type at most once.
@@ -474,6 +562,9 @@ private:
             const auto& spec = specs_[id].value();
             if (std::holds_alternative<MapSpec>(spec))
                 throw std::invalid_argument("map in key projection");
+            // Local conservative gate until a bitset key wire profile exists.
+            if (std::holds_alternative<BitsetSpec>(spec))
+                throw std::invalid_argument("unsupported bitset key projection");
             if (const auto* a = std::get_if<AliasSpec>(&spec)) enqueue(a->base);
             else if (const auto* a = std::get_if<ArraySpec>(&spec)) enqueue(a->element);
             else if (const auto* s = std::get_if<SequenceSpec>(&spec)) enqueue(s->element);
