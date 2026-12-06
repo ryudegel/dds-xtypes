@@ -65,3 +65,6 @@ EnumeratedResolver reuses existing semantic validators and model specs. Explicit
 
 ## R0.22 aggregate lowering
 New source resolver derives inherited metadata from the same mutable builder using bounded iterative walks, reuses existing ID/annotation helpers, and publishes only through normal define/freeze. UnionIdPolicy retained in resolved UnionSpec and checked along ancestry, no wire policy mapping. No duplicate model or CDR engine. Existing explicit-ID-list Structure helper retained pending frontend migration. No builder mutation in lowering; no borrowed references escape. Per-call traversal is not a global memory/CPU guarantee.
+
+## R0.23 member default metadata
+Sparse immutable MemberDefaults sidecar references frozen arena, explicit typed constant validation shared with AnnotationDeclaration. Local declaration site identity and explicit/implicit/absent classification are independent of wire and value storage. Future public type handle must retain sidecar and verify arena identity. Do not materialize composite defaults or apply arbitrary defaults to TryConstruct without semantic audit. No extra per-node/per-member field, no performance measurement.
