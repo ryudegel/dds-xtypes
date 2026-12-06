@@ -46,6 +46,11 @@ public:
         symbols_.push_back({0, "", ScopeSymbolKind::Module, {}, DeclarationState::Complete});
     }
     const ScopeSymbol& at(ScopeSymbolId id) const { return symbols_.at(id); }
+    std::size_t size() const noexcept { return symbols_.size(); }
+    std::optional<ScopeSymbolId> symbol_for(NodeId node) const {
+        auto it = nodes_.find(node);
+        return it == nodes_.end() ? std::nullopt : std::optional<ScopeSymbolId>(it->second);
+    }
     ScopeSymbolId declare(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
                           std::optional<NodeId> node = {}, bool forward = false) {
         check_scope(parent, true);
@@ -91,9 +96,94 @@ public:
     }
     // Lookup follows source order; a failed lookup does not introduce a name.
     ScopeSymbolId resolve(ScopeSymbolId scope, std::string_view path, bool introduce = true) {
+        auto budget = limits_.lookup_steps;
+        const auto result = lookup_path(scope, path, budget);
+        const auto& folded = result.folded;
+        const auto first_id = result.first;
+        const auto owner = result.owner;
+        const auto absolute = result.absolute;
+        if (introduce && !absolute && owner != scope) {
+            const Key key{scope, folded};
+            // IDL 4.2 7.5.3: a type/constant introduced in an aggregate
+            // can prevent later type declarations in enclosing non-module scopes.
+            // Potential names are collision guards, never lookup candidates.
+            std::vector<Key> pending;
+            const auto kind = at(first_id).kind;
+            if (is_type(kind) || kind == ScopeSymbolKind::Constant) {
+                for (auto p = at(scope).parent; scope && is_aggregate(at(scope).kind) &&
+                     p && is_aggregate(at(p).kind); p = at(p).parent) {
+                    debit(budget);
+                    if (p == owner) break;
+                    Key guard{p, folded};
+                    auto old = potential_.find(guard);
+                    if (old != potential_.end()) {
+                        if (old->second != first_id) throw std::invalid_argument("potential name conflict");
+                    } else pending.push_back(std::move(guard));
+                }
+            }
+            // Preflight total quota; publish atomically with rollback on allocation failure.
+            const auto count = pending.size() + 1;
+            check_budget(folded.size(), count);
+            std::size_t inserted = 0;
+            try {
+                introduced_.emplace(key, first_id);
+                for (const auto& guard : pending) {
+                    potential_.emplace(guard, first_id);
+                    ++inserted;
+                }
+            } catch (...) {
+                introduced_.erase(key);
+                for (std::size_t i = 0; i < inserted; ++i) potential_.erase(pending[i]);
+                throw;
+            }
+            bytes_ += folded.size() * count;
+        }
+        return result.found;
+    }
+    // Observation only: never introduces a name or a potential-scope guard.
+    ScopeSymbolId lookup(ScopeSymbolId scope, std::string_view path) const {
+        auto budget = limits_.lookup_steps;
+        return lookup_path(scope, path, budget).found;
+    }
+    std::string qualified_name(ScopeSymbolId id) const {
+        if (!id) throw std::invalid_argument("root has no name");
+        std::vector<ScopeSymbolId> chain;
+        auto budget = limits_.lookup_steps;
+        std::size_t bytes = 0;
+        for (auto p = id; p; p = at(p).parent) {
+            debit(budget);
+            const auto n = at(p).name.size();
+            if (n > limits_.input_bytes - bytes || limits_.input_bytes - bytes - n < 2)
+                throw std::length_error("qualified name budget");
+            bytes += n + 2;
+            chain.push_back(p);
+        }
+        std::string result;
+        result.reserve(bytes);
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) { result += "::"; result += at(*it).name; }
+        return result;
+    }
+    void validate_complete() const {
+        for (const auto& s : symbols_)
+            if (s.state != DeclarationState::Complete) throw std::logic_error("unfinished declaration");
+    }
+    // NodeId is the existing graph identity, not a new type descriptor.
+    // Caller must supply the graph of the same translation unit.
+    void validate_complete(const TypeGraph& graph) const {
+        for (const auto& s : symbols_) {
+            if (s.state != DeclarationState::Complete) throw std::logic_error("unfinished declaration");
+            if (s.node && *s.node >= graph.size()) throw std::out_of_range("type node");
+        }
+    }
+private:
+    struct LookupResult {
+        ScopeSymbolId found, first, owner;
+        std::string folded;
+        bool absolute;
+    };
+    LookupResult lookup_path(ScopeSymbolId scope, std::string_view path, std::size_t& budget) const {
         check_scope(scope, false);
         check_input(path);
-        auto budget = limits_.lookup_steps;
         const bool absolute = path.substr(0, 2) == "::";
         if (absolute) path.remove_prefix(2);
         auto next = [&]() {
@@ -129,71 +219,8 @@ public:
             found = it->second;
             if (at(found).name != name) throw std::invalid_argument("reference case mismatch");
         }
-        if (introduce && !absolute && owner != scope) {
-            const Key key{scope, folded};
-            // IDL 4.2 7.5.3: a type/constant introduced in an aggregate
-            // can prevent later type declarations in enclosing non-module scopes.
-            // Potential names are collision guards, never lookup candidates.
-            std::vector<Key> pending;
-            const auto kind = at(first_id).kind;
-            if (is_type(kind) || kind == ScopeSymbolKind::Constant) {
-                for (auto p = at(scope).parent; scope && is_aggregate(at(scope).kind) &&
-                     p && is_aggregate(at(p).kind); p = at(p).parent) {
-                    debit(budget);
-                    if (p == owner) break;
-                    Key guard{p, folded};
-                    auto old = potential_.find(guard);
-                    if (old != potential_.end()) {
-                        if (old->second != first_id) throw std::invalid_argument("potential name conflict");
-                    } else pending.push_back(std::move(guard));
-                }
-            }
-            // Preflight total quota; publish atomically with rollback on allocation failure.
-            const auto count = pending.size() + 1;
-            check_budget(first.size(), count);
-            std::size_t inserted = 0;
-            try {
-                introduced_.emplace(key, first_id);
-                for (const auto& guard : pending) {
-                    potential_.emplace(guard, first_id);
-                    ++inserted;
-                }
-            } catch (...) {
-                introduced_.erase(key);
-                for (std::size_t i = 0; i < inserted; ++i) potential_.erase(pending[i]);
-                throw;
-            }
-            bytes_ += first.size() * count;
-        }
-        return found;
+        return {found, first_id, owner, folded, absolute};
     }
-    std::string qualified_name(ScopeSymbolId id) const {
-        if (!id) throw std::invalid_argument("root has no name");
-        std::vector<ScopeSymbolId> chain;
-        auto budget = limits_.lookup_steps;
-        std::size_t bytes = 0;
-        for (auto p = id; p; p = at(p).parent) {
-            debit(budget);
-            const auto n = at(p).name.size();
-            if (n > limits_.input_bytes - bytes || limits_.input_bytes - bytes - n < 2)
-                throw std::length_error("qualified name budget");
-            bytes += n + 2;
-            chain.push_back(p);
-        }
-        std::string result;
-        result.reserve(bytes);
-        for (auto it = chain.rbegin(); it != chain.rend(); ++it) { result += "::"; result += at(*it).name; }
-        return result;
-    }
-    // NodeId is the existing graph identity, not a new type descriptor.
-    // Caller must supply the graph of the same translation unit.
-    void validate_complete(const TypeGraph& graph) const {
-        for (const auto& s : symbols_) {
-            if (s.state != DeclarationState::Complete) throw std::logic_error("unfinished declaration");
-            if (s.node && *s.node >= graph.size()) throw std::out_of_range("type node");
-        }
-    }
-private:
     static bool is_aggregate(ScopeSymbolKind k) noexcept { return k == ScopeSymbolKind::Structure || k == ScopeSymbolKind::Union; }
     static bool is_type(ScopeSymbolKind k) noexcept { return is_aggregate(k) || k == ScopeSymbolKind::Type; }
     void check_scope(ScopeSymbolId id, bool declaring) const {
