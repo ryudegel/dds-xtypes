@@ -38,13 +38,7 @@ public:
             debit(steps,1);
             if (!valid_complete_name(p.name) || !names.insert(p.name).second)
                 throw std::invalid_argument("annotation parameter name");
-            auto id=p.type;
-            for (;;) {
-                debit(steps,1);
-                const auto* alias=std::get_if<AliasSpec>(&arena_->at(id));
-                if (!alias) break;
-                id=alias->base;
-            }
+            const auto id=resolve_constant_type(*arena_,p.type,steps);
             const auto& type=arena_->at(id);
             auto implicit=implicit_default(type,steps);
             const auto& value=p.default_value?*p.default_value:implicit;
@@ -84,7 +78,27 @@ public:
         for (const auto* v : selected) result.push_back(*v);
         return result;
     }
+    // Reuse exact-typed constant validation for resolved member defaults.
+    static void validate_constant(const TypeArena& arena, NodeId id,
+                                  const AnnotationValue& value,
+                                  std::size_t& bytes, std::size_t& steps) {
+        charge_value(value,bytes);
+        validate(arena.at(resolve_constant_type(arena,id,steps)),value,steps);
+    }
+    static AnnotationValue scalar_type_default(const TypeArena& arena, NodeId id,
+                                                std::size_t steps) {
+        const auto resolved=resolve_constant_type(arena,id,steps);
+        return implicit_default(arena.at(resolved),steps);
+    }
 private:
+    static NodeId resolve_constant_type(const TypeArena& arena, NodeId id, std::size_t& steps) {
+        for (;;) {
+            debit(steps,1);
+            const auto* alias=std::get_if<AliasSpec>(&arena.at(id));
+            if (!alias) return id;
+            id=alias->base;
+        }
+    }
     static void debit(std::size_t& remaining,std::size_t n) {
         if (n>remaining) throw std::length_error("annotation budget");
         remaining-=n;
