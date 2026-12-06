@@ -5,6 +5,9 @@ using namespace dds::xtypes::detail;
 void check(bool ok) { if (!ok) { std::cerr << "arena check failed\n"; std::exit(1); } }
 template<class E, class F> void rejects(F f) { try { f(); } catch (const E&) { return; } check(false); }
 int main() {
+    static_assert(!std::is_move_constructible_v<TypeArenaBuilder>);
+    static_assert(!std::is_copy_constructible_v<TypeArenaBuilder>);
+    static_assert(!std::is_move_constructible_v<TypeGraphBuilder>);
     constexpr auto mut = AggregateExt::Mutable;
     TypeArenaBuilder b({{20, 30}, 200});
     const auto p = b.reserve_node(), root = b.reserve_node(), seq = b.reserve_node();
@@ -119,5 +122,56 @@ int main() {
         g.define_node(1,SequenceSpec{2,0});
         g.define_node(2,AliasSpec{"NodeAlias",0});
         check(g.freeze()->graph().components().count==1);
+    }
+    // Table 32 holder bounds, not arbitrary narrower bit-field limits.
+    for (std::uint32_t bound = 1; bound <= 32; ++bound) {
+        const std::int32_t lo = bound <= 8 ? -128 : bound <= 16 ? -32768 : INT32_MIN;
+        const std::int32_t hi = bound <= 8 ? 127 : bound <= 16 ? 32767 : INT32_MAX;
+        TypeArenaBuilder g({{1,0},8}); g.reserve_node();
+        if (bound <= 16) {
+            rejects<std::invalid_argument>([&]{ g.define_node(0,EnumSpec{"E",bound,Extensibility::Final,{{"A",lo-1}}}); });
+            rejects<std::invalid_argument>([&]{ g.define_node(0,EnumSpec{"E",bound,Extensibility::Final,{{"A",hi+1}}}); });
+        }
+        g.define_node(0,EnumSpec{"E",bound,Extensibility::Final,{{"High",hi},{"Low",lo}}});
+        auto e = g.freeze();
+        check(default_literal_index(std::get<EnumSpec>(e->at(0)).literals)==0);
+    }
+    check(default_literal_index({{"A",9},{"B",-1,true}})==1);
+    rejects<std::invalid_argument>([]{ default_literal_index({}); });
+    check((ArraySpec{0,{2,3,4}}.array_extent())==24);
+    rejects<std::overflow_error>([]{ ArraySpec{0,{0xffffffffu,0xffffffffu,2}}.array_extent(); });
+    rejects<std::invalid_argument>([]{ ArraySpec{0,{0}}.array_extent(); });
+    // Cumulative retained metadata budget; failed definitions do not charge.
+    {
+        TypeArenaBuilder g({{5,5},64,3,8});
+        for (int i=0;i<5;++i) g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        rejects<std::length_error>([&]{g.define_node(1,ArraySpec{0,{1,1,1,1}});});
+        g.define_node(1,ArraySpec{0,{2,3}});
+        rejects<std::length_error>([&]{g.define_node(2,EnumSpec{"E",8,Extensibility::Final,{{"A",0},{"B",1}}});});
+        rejects<std::invalid_argument>([&]{g.define_node(2,EnumSpec{"E",8,Extensibility::Final,{{"A",128}}});});
+        g.define_node(2,EnumSpec{"E",8,Extensibility::Final,{{"A",0}}});
+        rejects<std::length_error>([&]{g.define_node(3,BitmaskSpec{"B",64,Extensibility::Final,{{"X",1}}});});
+        rejects<std::length_error>([&]{g.define_node(3,AliasSpec{"1234567",0});});
+        g.define_node(3,AliasSpec{"123456",0});
+        rejects<std::length_error>([&]{g.define_node(4,AliasSpec{"X",0});});
+        g.define_node(4,PrimitiveSpec{Kind::Byte});
+        check(g.freeze()->size()==5 && g.freeze()->size()==5);
+    }
+    {
+        TypeArenaBuilder g({{2,2},64,0,100});
+        g.reserve_node(); g.reserve_node(); g.define_node(0,PrimitiveSpec{Kind::Int32});
+        rejects<std::length_error>([&]{g.define_node(1,StructSpec{"S",mut,{},{{0,"m",0}}});});
+        g.define_node(1,StructSpec{"S",mut,{}, {}});
+        check(g.freeze()->size()==2);
+    }
+    {
+        TypeArenaBuilder g({{2,1},32,1,0});
+        g.reserve_node(); g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        rejects<std::length_error>([&]{g.define_node(1,ArraySpec{0,std::vector<std::uint32_t>(50000,1)});});
+        rejects<std::out_of_range>([&]{g.define_node(1,ArraySpec{2,{1}});});
+        g.define_node(1,ArraySpec{0,{1}});
+        check(g.freeze()->size()==2);
     }
 }

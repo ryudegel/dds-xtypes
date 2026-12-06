@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <unordered_set>
@@ -26,6 +28,20 @@ struct BitFlag { std::string name; std::uint32_t position; };
 inline bool valid_ext(Extensibility ext) noexcept {
     return ext == Extensibility::Final || ext == Extensibility::Appendable;
 }
+// XTypes 1.3 Table 32: signed holder buckets, not a bit-field width.
+inline bool enum_fits_holder(std::uint32_t bound, std::int32_t value) noexcept {
+    if (bound == 0 || bound > 32) return false;
+    if (bound <= 8) return value >= -128 && value <= 127;
+    if (bound <= 16) return value >= -32768 && value <= 32767;
+    return true;
+}
+// Call on validated declaration-ordered literals, before wire sorting.
+inline std::size_t default_literal_index(const std::vector<EnumLiteral>& literals) {
+    if (literals.empty()) throw std::invalid_argument("empty enumeration");
+    for (std::size_t i = 0; i < literals.size(); ++i)
+        if (literals[i].is_default) return i;
+    return 0;
+}
 inline void validate_enum(const std::string& name, std::uint32_t bit_bound,
                           Extensibility ext, const std::vector<EnumLiteral>& literals) {
         if (name.empty() || bit_bound == 0 || bit_bound > 32 || literals.empty() || !valid_ext(ext))
@@ -34,12 +50,13 @@ inline void validate_enum(const std::string& name, std::uint32_t bit_bound,
         std::unordered_set<std::int32_t> values;
         bool seen_default = false;
         for (const auto& l : literals) {
-            if (l.name.empty() || !names.insert(l.name).second || !values.insert(l.value).second ||
+            if (l.name.empty() || !enum_fits_holder(bit_bound, l.value) ||
+                !names.insert(l.name).second || !values.insert(l.value).second ||
                 (l.is_default && seen_default))
                 throw std::invalid_argument("invalid enum literal");
             seen_default = seen_default || l.is_default;
         }
-        // Literal/bit_bound range policy remains a separate semantic gate.
+        // Exact sub-holder bit_bound semantics remain a separate profile decision.
 }
 inline void validate_bitmask(const std::string& name, std::uint32_t bit_bound,
                              Extensibility ext, const std::vector<BitFlag>& flags) {

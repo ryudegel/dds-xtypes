@@ -11,7 +11,22 @@ enum class AggregateExt { Final, Appendable, Mutable };
 struct PrimitiveSpec { Kind kind; };
 struct StringSpec { Kind kind; std::uint32_t bound; };
 struct SequenceSpec { NodeId element; std::uint32_t bound; };
-struct ArraySpec { NodeId element; std::vector<std::uint32_t> dimensions; };
+struct ArraySpec {
+    NodeId element;
+    std::vector<std::uint32_t> dimensions;
+    // Storage planning only, not a restriction on representable type metadata.
+    std::uint64_t array_extent() const {
+        if (dimensions.empty()) throw std::invalid_argument("empty dimensions");
+        std::uint64_t count = 1;
+        for (auto d : dimensions) {
+            if (!d) throw std::invalid_argument("zero dimension");
+            if (count > (std::numeric_limits<std::uint64_t>::max)() / d)
+                throw std::overflow_error("array extent overflow");
+            count *= d;
+        }
+        return count;
+    }
+};
 struct MapSpec { NodeId key, element; std::uint32_t bound; };
 struct AliasSpec { std::string name; NodeId base; };
 struct EnumSpec { std::string name; std::uint32_t bound; Extensibility ext; std::vector<EnumLiteral> literals; };
@@ -30,7 +45,13 @@ struct StructSpec {
 };
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
                               MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec>;
-struct ArenaLimits { GraphLimits graph; std::size_t validation_steps; };
+struct ArenaLimits {
+    GraphLimits graph;
+    std::size_t validation_steps;
+    // Logical retained metadata limits, not exact allocation/RSS limits.
+    std::size_t metadata_items = 1000000;
+    std::size_t name_bytes = 64u * 1024u * 1024u;
+};
 
 class TypeArena final {
 public:
@@ -58,11 +79,16 @@ public:
     void define_node(NodeId id, TypeSpec spec) {
         auto& dest = specs_.at(id);
         if (dest) throw std::logic_error("node already defined");
+        auto items = limits_.metadata_items - metadata_items_;
+        auto bytes = limits_.name_bytes - name_bytes_;
+        std::visit([&](const auto& s) { charge(s, items, bytes); }, spec);
         Dependencies deps;
         std::visit([&](const auto& s) { validate_local(s, deps); }, spec);
         static_assert(std::is_nothrow_move_constructible_v<TypeSpec>);
         graph_.define_node(id, std::move(deps));
         dest.emplace(std::move(spec));
+        metadata_items_ = limits_.metadata_items - items;
+        name_bytes_ = limits_.name_bytes - bytes;
     }
     TypeArena::Ref freeze() const {
         auto graph = graph_.freeze();
@@ -86,6 +112,30 @@ public:
         return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph)));
     }
 private:
+    static void debit(std::size_t& remaining, std::size_t amount) {
+        if (amount > remaining) throw std::length_error("metadata budget");
+        remaining -= amount;
+    }
+    template<class T>
+    static void charge(const T& s, std::size_t& items, std::size_t& bytes) {
+        if constexpr (std::is_same_v<T, ArraySpec>) {
+            debit(items, s.dimensions.size());
+        } else if constexpr (std::is_same_v<T, AliasSpec>) {
+            debit(bytes, s.name.size());
+        } else if constexpr (std::is_same_v<T, EnumSpec>) {
+            debit(items, s.literals.size());
+            debit(bytes, s.name.size());
+            for (const auto& l : s.literals) debit(bytes, l.name.size());
+        } else if constexpr (std::is_same_v<T, BitmaskSpec>) {
+            debit(items, s.flags.size());
+            debit(bytes, s.name.size());
+            for (const auto& f : s.flags) debit(bytes, f.name.size());
+        } else if constexpr (std::is_same_v<T, StructSpec>) {
+            debit(items, s.members.size());
+            debit(bytes, s.name.size());
+            for (const auto& m : s.members) debit(bytes, m.name.size());
+        }
+    }
     // Every dependency cycle must pass through a named aggregate. Check the
     // induced non-aggregate graph, not merely the membership of each SCC.
     // Node/edge limits bound this O(V+E) pass independently of semantic steps.
@@ -232,6 +282,7 @@ private:
             }
         }
     }
+    std::size_t metadata_items_ = 0, name_bytes_ = 0;
     ArenaLimits limits_;
     TypeGraphBuilder graph_;
     std::vector<std::optional<TypeSpec>> specs_;

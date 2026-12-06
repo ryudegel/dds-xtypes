@@ -103,6 +103,10 @@ public:
         if (limits.nodes > (std::numeric_limits<NodeId>::max)())
             throw std::invalid_argument("node limit exceeds index space");
     }
+    TypeGraphBuilder(const TypeGraphBuilder&) = delete;
+    TypeGraphBuilder& operator=(const TypeGraphBuilder&) = delete;
+    TypeGraphBuilder(TypeGraphBuilder&&) = delete;
+    TypeGraphBuilder& operator=(TypeGraphBuilder&&) = delete;
     NodeId reserve_node() {
         if (nodes_.size() >= limits_.nodes) throw std::length_error("node budget");
         const auto id = static_cast<NodeId>(nodes_.size());
