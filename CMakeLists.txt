@@ -7,7 +7,7 @@ target_include_directories(xtypes_model INTERFACE "$<BUILD_INTERFACE:${CMAKE_CUR
 option(XTYPES_BUILD_TESTS "Build independent model tests" OFF)
 if(XTYPES_BUILD_TESTS)
   enable_testing()
-  foreach(test_name model_test graph_test arena_test member_id_test union_cases_test union_arena_test union_inheritance_test bitset_layout_test bitset_arena_test annotation_test annotation_attachments_test builtin_resolver_test enumerated_resolver_test union_member_ids_test aggregate_resolver_test member_defaults_test type_usage_test numeric_ranges_test builtin_details_test)
+  foreach(test_name model_test graph_test arena_test member_id_test union_cases_test union_arena_test union_inheritance_test bitset_layout_test bitset_arena_test annotation_test annotation_attachments_test builtin_resolver_test enumerated_resolver_test union_member_ids_test aggregate_resolver_test member_defaults_test type_usage_test numeric_ranges_test builtin_details_test scope_registry_test)
     add_executable(${test_name} tests/${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE dds::xtypes_model)
     if(MSVC)
