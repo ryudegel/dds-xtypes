@@ -1,0 +1,139 @@
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+namespace dds::xtypes::detail {
+// Internal graph indices, never DDS MemberIds or TypeIdentifiers.
+using NodeId = std::uint32_t;
+enum class DependencyKind { Inline, Indirect };
+struct Dependency { NodeId target; DependencyKind kind; };
+using Dependencies = std::vector<Dependency>;
+struct GraphLimits { std::size_t nodes; std::size_t edges; };
+struct Components { std::vector<NodeId> label; std::size_t count = 0; };
+
+// The caller classifies edges after type-semantic validation. Neither an
+// indirect edge nor an SCC alone proves a recursive DDS type is legal.
+class TypeGraph final {
+public:
+    using Ref = std::shared_ptr<const TypeGraph>;
+    std::size_t size() const noexcept { return edges_.size(); }
+    const Dependencies& dependencies(NodeId id) const { return edges_.at(id); }
+
+    // Iterative Kahn traversal of only inline dependencies.
+    bool has_inline_cycle() const {
+        std::vector<std::size_t> incoming(size(), 0);
+        for (const auto& list : edges_)
+            for (const auto& edge : list)
+                if (edge.kind == DependencyKind::Inline) ++incoming[edge.target];
+        std::vector<NodeId> ready;
+        for (std::size_t i = 0; i < size(); ++i)
+            if (incoming[i] == 0) ready.push_back(static_cast<NodeId>(i));
+        for (std::size_t i = 0; i < ready.size(); ++i)
+            for (const auto& edge : edges_[ready[i]])
+                if (edge.kind == DependencyKind::Inline && --incoming[edge.target] == 0)
+                    ready.push_back(edge.target);
+        return ready.size() != size();
+    }
+
+    // Iterative Kosaraju on all dependencies, O(V+E). Labels are local
+    // traversal results, NOT canonical DDS SCC identifiers or ordering.
+    Components components() const {
+        std::vector<std::vector<NodeId>> reverse(size());
+        for (std::size_t i = 0; i < size(); ++i)
+            for (const auto& edge : edges_[i])
+                reverse[edge.target].push_back(static_cast<NodeId>(i));
+        struct Frame { NodeId id; std::size_t next; };
+        std::vector<Frame> stack;
+        std::vector<NodeId> order;
+        std::vector<bool> visited(size(), false);
+        for (std::size_t i = 0; i < size(); ++i) {
+            if (visited[i]) continue;
+            visited[i] = true;
+            stack.push_back({static_cast<NodeId>(i), 0});
+            while (!stack.empty()) {
+                auto& frame = stack.back();
+                const auto& list = edges_[frame.id];
+                if (frame.next == list.size()) {
+                    order.push_back(frame.id);
+                    stack.pop_back();
+                } else {
+                    const auto target = list[frame.next++].target;
+                    if (!visited[target]) {
+                        visited[target] = true;
+                        stack.push_back({target, 0});
+                    }
+                }
+            }
+        }
+        constexpr auto unset = (std::numeric_limits<NodeId>::max)();
+        Components result{std::vector<NodeId>(size(), unset), 0};
+        std::vector<NodeId> work;
+        for (auto it = order.rbegin(); it != order.rend(); ++it) {
+            if (result.label[*it] != unset) continue;
+            const auto label = static_cast<NodeId>(result.count++);
+            result.label[*it] = label;
+            work.push_back(*it);
+            while (!work.empty()) {
+                const auto id = work.back();
+                work.pop_back();
+                for (auto target : reverse[id]) {
+                    if (result.label[target] != unset) continue;
+                    result.label[target] = label;
+                    work.push_back(target);
+                }
+            }
+        }
+        return result;
+    }
+private:
+    friend class TypeGraphBuilder;
+    explicit TypeGraph(std::vector<Dependencies> edges) : edges_(std::move(edges)) {}
+    const std::vector<Dependencies> edges_;
+};
+
+class TypeGraphBuilder final {
+public:
+    explicit TypeGraphBuilder(GraphLimits limits) : limits_(limits) {
+        if (limits.nodes > (std::numeric_limits<NodeId>::max)())
+            throw std::invalid_argument("node limit exceeds index space");
+    }
+    NodeId reserve_node() {
+        if (nodes_.size() >= limits_.nodes) throw std::length_error("node budget");
+        const auto id = static_cast<NodeId>(nodes_.size());
+        nodes_.emplace_back();
+        return id;
+    }
+    void define_node(NodeId id, Dependencies edges) {
+        auto& node = nodes_.at(id);
+        if (node) throw std::logic_error("node already defined");
+        if (edges.size() > limits_.edges - edge_count_) throw std::length_error("edge budget");
+        for (const auto& edge : edges) {
+            if (edge.target >= nodes_.size()) throw std::out_of_range("dependency index");
+            if (edge.kind != DependencyKind::Inline && edge.kind != DependencyKind::Indirect)
+                throw std::invalid_argument("dependency kind");
+        }
+        const auto count = edges.size();
+        node.emplace(std::move(edges));
+        edge_count_ += count;
+    }
+    TypeGraph::Ref freeze() const {
+        std::vector<Dependencies> snapshot;
+        snapshot.reserve(nodes_.size());
+        for (const auto& node : nodes_) {
+            if (!node) throw std::logic_error("unresolved node");
+            snapshot.push_back(*node);
+        }
+        return TypeGraph::Ref(new TypeGraph(std::move(snapshot)));
+    }
+private:
+    GraphLimits limits_;
+    std::size_t edge_count_ = 0;
+    std::vector<std::optional<Dependencies>> nodes_;
+};
+} // namespace dds::xtypes::detail

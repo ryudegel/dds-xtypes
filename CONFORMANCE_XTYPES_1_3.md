@@ -21,3 +21,6 @@ Fast DDS public Dynamic Language Binding documentation (https://fast-dds.docs.ep
 - 7.2.2.4.3 Table 7: Map key/value types and bound; portable integer/string keys including aliases supported. Other keys have undefined portability and are deliberately not implemented. No runtime map uniqueness or collection wire support.
 - Annex B kind tags: alias 0x30, enum 0x40, bitmask 0x41, map 0x62 checked against machine-readable IDL. No TypeObject implementation.
 All are partial internal model evidence, not conformance of public binding. PDF text pp.32–39 and 79–80 inspected; screenshot access failed.
+
+## R0.3 recursion infrastructure
+Generic graph partition/cycle checks are tested independently against transitive closure on all 512 directed graphs with 3 vertices (including self-edges), and 100000 vertices with indirect back-edge. This does not certify DDS recursive type legality or TypeObject SCC identifiers; member annotations, type validation, canonical ordering and serialization remain open. See https://issues.omg.org/issues/DDSXTY12-147 for recursive TypeObject rationale. The 1.3 union discriminator ID ambiguity and subsequent 1.4 beta clarification (https://issues.omg.org/issues/DDSXTY13-86 and https://issues.omg.org/issues/DDSXTY14-74) require explicit profile review before implementing Union binding. No new PDF-based normative claims in this checkpoint.
