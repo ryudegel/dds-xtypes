@@ -59,3 +59,6 @@ Separate immutable sparse sidecar shares existing TypeArena and AnnotationDeclar
 
 ## R0.18 source-presence-aware semantic lowering
 AnnotationSetting distinguishes absent, applied without argument, and explicit value. Module defaults are propagated by caller, aggregate properties and member/collection flags resolved before arena creation. Structure lowering uses shared MemberId allocator, not another semantic type model. Existing frozen arena remains authoritative for graph/shape validation. Caller-owned scope, duplicate syntax checks, inherited ID list and resource budgets are not yet automated. Do not let XSD-default injection erase source-presence information; exact XML/JSON semantics must be reconciled separately. See docs/SCHEMA_DISCREPANCIES.md.
+
+## R0.19 enumerated declaration lowering
+EnumeratedResolver reuses existing semantic validators and model specs. Explicit/implicit values and positions are resolved in declaration order before wire ordering. Wide intermediate values and checked narrowing avoid overflow. IDL source nonempty bitmask requirement is distinct from the currently more permissive internal model. Frontends evaluate constant expressions and diagnose missing required annotation arguments before lowering. No new wire encoding or duplicate type system.
