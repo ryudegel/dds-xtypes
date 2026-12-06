@@ -9,3 +9,12 @@ Exact tested git blobs:
 Reproduce with README command and separately -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer".
 Next: pin vendor reference revisions, complete detailed model requirements, design graph ownership and recursion, semantic metadata (alias, collection flags, map, enum/bitmask/bitset, member IDs, annotations, extensibility, aggregates), independent positive/negative tests. Audit model/API before DynamicData and CDR binding. Track official versions for XML/JSON/IDL/mappings.
 No Actions or external publication. No full standard conformance claim.
+
+# 2026-12-06 checkpoint R0.2
+Phase 1 still partial. Alias chains, portable Map keys, Enum literals and Bitmask flag metadata implemented. Enum preserves order, explicit default marker, uniqueness and bit_bound 1..32; range of each literal relative to bound/holder width and implicit default resolution still open. Bitmask supports sparse positions 0..63 and bound 1..64, including unnamed reserved bits. FINAL/APPENDABLE explicitly stored for enumerated types only. Map accepts eight integer types and narrow/wide strings after alias resolution; retains declared key alias; other key types deliberately unsupported (7.2.2.4.3). No data values, hashing, wire codec, complete annotation/identifier validation or namespace semantics.
+Local R0.2 actual GCC 14.2 Release 1/1 CTest and Clang 17 Debug ASan/UBSan 1/1 PASS; no warning errors. Includes R0.1 tests and map key classification, missing refs, enum uniqueness/order/default marker/bounds, sparse bit 63, invalid positions/duplicates/extensibility, copy isolation. Exact tested blobs:
+- include/dds/xtypes/detail/TypeNode.hpp 64ce9722e95f3cb492aa464979455224ef13bbcc
+- tests/model_test.cpp 8efd1c5040793ec45d024ee221dba01edc4661c4
+- CMakeLists.txt unchanged 2085fe191ea02fc0dba992ef8b172b7bf1026b14
+Reference source revisions documented in VENDOR_REFERENCES.md. No vendor runtime tests or source imports. PDF text consulted; page screenshot failed. Native Windows, resource-limit/deep graph tests, performance and full conformance remain open. No CDR/DSS change, Actions or external publication.
+NEXT: replace provisional shared_ptr DAG storage with validated graph design (see ARCHITECTURE.md) before recursive aggregates; review enum bound/default semantics and fix metadata storage overhead, then Struct/Union/member IDs/annotations/Bitset. No public API stability guarantee.

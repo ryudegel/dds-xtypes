@@ -4,8 +4,8 @@ Annex B machine-readable: https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtype
 | Requirement | Status/evidence |
 |---|---|
 | 7.2.2.2 primitive type categories; Annex B kind codes | Partial: internal 15 primitive kind tags, all 256 octet values classified in model_test. No values/wire yet. |
-| 7.2.2.3 string types | Partial: narrow/wide and bound metadata; alias character element, encoding and bounds semantics not implemented. |
-| 7.2.2.4 constructed types | Partial: sequence/array element and dimension metadata; zero array dimension rejected. Map, alias, enum, bitmask, bitset, annotations, structure, union, recursive graph and collection element flags pending. |
+| 7.2.2.3 / string type model (verify exact subclause) | Partial: narrow/wide and bound metadata; alias character element, encoding and bounds semantics not implemented. |
+| 7.2.2.4 constructed types | Partial: sequence/array element and dimension metadata; zero array dimension rejected. R0.2 adds alias, map, enum and bitmask partial metadata; bitset, annotations, structure, union, recursive graph and collection flags pending. |
 | 7.2.3 extensibility, 7.2.4 compatibility | Not implemented. |
 | 7.3.4 TypeObject; Annex B | Not implemented. |
 | 7.4 wire encoding | Not integrated; use dds-cdr, no duplicate. |
@@ -13,3 +13,11 @@ Annex B machine-readable: https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtype
 | IDL/XML/JSON and DDS integration | Not implemented. |
 OMG issue https://issues.omg.org/issues/DDSXTY14-52: published 1.3 PDF Annex B/C has TK_INT8=0x0C and TK_UINT8=0x0D, missing from standalone machine-readable file. Follow 1.3 PDF values and record discrepancy; no wholesale beta adoption. PDF text inspected; page screenshot service failed. Recheck before full normative audit.
 Fast DDS public Dynamic Language Binding documentation (https://fast-dds.docs.eprosima.com/en/latest/fastdds/xtypes/language_binding.html) compared at documentation level; no pinned vendor source audit, imported code or vendor execution yet.
+
+## R0.2 requirements
+- 7.2.2.4.1.1: nonempty Enum, unique literal names and Int32 values, preserve declaration order. 7.3.1.2.1.5: bit_bound 1..32; implicit value generation and value range relative to bound/holder not implemented. Default annotation marker stored, implicit default semantics pending. FINAL/APPENDABLE only (Fig.11/12).
+- 7.2.2.4.1.2: Bitmask bound 1..64, sparse named positions, duplicate names/positions rejected. 7.3.1.2.1.6: implicit positions/default bound handled by future parser, no data value semantics.
+- 7.2.2.4.2: alias name and base identity retained; acyclic base resolution; normative equality/annotations pending.
+- 7.2.2.4.3 Table 7: Map key/value types and bound; portable integer/string keys including aliases supported. Other keys have undefined portability and are deliberately not implemented. No runtime map uniqueness or collection wire support.
+- Annex B kind tags: alias 0x30, enum 0x40, bitmask 0x41, map 0x62 checked against machine-readable IDL. No TypeObject implementation.
+All are partial internal model evidence, not conformance of public binding. PDF text pp.32–39 and 79–80 inspected; screenshot access failed.
