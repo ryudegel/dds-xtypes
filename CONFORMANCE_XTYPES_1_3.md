@@ -54,3 +54,6 @@ DDS-XTypes 1.3 7.2.2.4.5 (printed pp47-48): same resolved extensibility/discrimi
 
 ## R0.13 union initialization / label conversion
 Table 9 p45 uses discriminator type default; 7.3.1.2.1.10 p81 supports explicit enum default_literal. Annex B p275 UnionCaseLabelSeq is sequence<long> ordered by value. Implement exact numeric signed 32-bit subset, no default sentinel; higher unsigned label interpretation and 64-bit representation require explicit wire-profile audit. DDSXTY14-36 records UNION64 correction in 1.4b1, not silently adopted; DDSXTY14-74 records discriminator MemberId ambiguity, still pending. PDF text verified; requested p45 and p275 screenshots unavailable. No full TypeObject interoperability claim.
+
+## R0.14 bitset local metadata
+IDL 4.2 section 7.4.13.4.3.2, supplied formal-22-06-02.pdf p74, and XTypes 1.3 machine-readable Annex B CommonBitfield (https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtypes_typeobject.idl) support local bitfield layout validation. DDSXTY15-5 open issue identifies missing bitset semantics including wire representation. No wire codec, assignability or vendor compatibility claim. Local extent, name and holder profile choices documented in status. Direct issue page and online screenshot unavailable; local IDL page rendered and inspected.
