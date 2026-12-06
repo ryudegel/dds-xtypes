@@ -1,0 +1,62 @@
+#include <dds/xtypes/detail/TypeArena.hpp>
+#include <cstdlib>
+#include <iostream>
+using namespace dds::xtypes::detail;
+void check(bool ok) { if (!ok) { std::cerr << "arena check failed\n"; std::exit(1); } }
+template<class E, class F> void rejects(F f) { try { f(); } catch (const E&) { return; } check(false); }
+int main() {
+    constexpr auto mut = AggregateExt::Mutable;
+    TypeArenaBuilder b({{20, 30}, 200});
+    const auto p = b.reserve_node(), root = b.reserve_node(), seq = b.reserve_node();
+    const auto derived = b.reserve_node(), alias = b.reserve_node(), map = b.reserve_node();
+    const auto str = b.reserve_node(), arr = b.reserve_node(), en = b.reserve_node(), mask = b.reserve_node();
+    b.define_node(p, PrimitiveSpec{Kind::UInt32});
+    StructSpec desc{"Node", mut, {}, {{0,"id",p,true,false,true},{1,"children",seq}}};
+    b.define_node(root, desc);
+    desc.members[0].name = "changed";
+    b.define_node(seq, SequenceSpec{root, 0});
+    b.define_node(derived, StructSpec{"Derived",mut,root,{{2,"text",str,false,true,false}}});
+    b.define_node(alias, AliasSpec{"Key",p});
+    b.define_node(map, MapSpec{alias,derived,16});
+    b.define_node(str, StringSpec{Kind::String16, 64});
+    b.define_node(arr, ArraySpec{map,{2,3}});
+    b.define_node(en, EnumSpec{"E",32,Extensibility::Final,{{"A",0},{"B",1}}});
+    b.define_node(mask, BitmaskSpec{"B",64,Extensibility::Appendable,{{"High",63}}});
+    auto a = b.freeze();
+    check(a->size()==10 && !a->graph().has_inline_cycle());
+    auto cc = a->graph().components();
+    check(cc.label[root]==cc.label[seq]);
+    check(std::get<StructSpec>(a->at(root)).members[0].name=="id");
+    check(std::get<MapSpec>(a->at(map)).key==alias);
+    const auto extra=b.reserve_node();
+    rejects<std::logic_error>([&]{ b.freeze(); });
+    rejects<std::invalid_argument>([&]{ b.define_node(extra, PrimitiveSpec{Kind::Map}); });
+    b.define_node(extra, PrimitiveSpec{Kind::Byte});
+    check(a->size()==10 && b.freeze()->size()==11);
+    auto invalid = [&](StructSpec s) {
+        TypeArenaBuilder x({{2,8},32}); x.reserve_node(); x.reserve_node();
+        x.define_node(0, PrimitiveSpec{Kind::UInt32});
+        rejects<std::invalid_argument>([&]{ x.define_node(1, s); });
+    };
+    invalid({"X",mut,{},{{0x0FFFC000u,"m",0}}});
+    invalid({"X",mut,{},{{0,"m",0,true,true,true}}});
+    invalid({"X",mut,{},{{0,"m",0,true,false,false}}});
+    invalid({"X",mut,{},{{0,"m",0},{0,"n",0}}});
+    invalid({"X",mut,{},{{0,"m",0},{1,"m",0}}});
+    invalid({"X",mut,0,{{0,"m",0,true,false,true}}});
+    auto invalid_base = [&](AggregateExt ext, std::uint32_t id, const char* name) {
+        TypeArenaBuilder x({{3,8},32}); for(int i=0;i<3;++i) x.reserve_node();
+        x.define_node(0,PrimitiveSpec{Kind::UInt32});
+        x.define_node(1,StructSpec{"Base",mut,{},{{0,"m",0}}});
+        x.define_node(2,StructSpec{"Derived",ext,1,{{id,name,0}}});
+        rejects<std::invalid_argument>([&]{ x.freeze(); });
+    };
+    invalid_base(mut,0,"n"); invalid_base(mut,1,"m"); invalid_base(AggregateExt::Final,1,"n");
+    TypeArenaBuilder x({{1,1},10}); x.reserve_node();
+    x.define_node(0,StructSpec{"Cycle",mut,{},{{0,"self",0}}});
+    rejects<std::invalid_argument>([&]{ x.freeze(); });
+    TypeArenaBuilder y({{1,1},10}); y.reserve_node(); y.define_node(0,AliasSpec{"Cycle",0});
+    rejects<std::invalid_argument>([&]{ y.freeze(); });
+    TypeArenaBuilder z({{1,0},0}); z.reserve_node(); z.define_node(0,PrimitiveSpec{Kind::Byte});
+    rejects<std::length_error>([&]{ z.freeze(); });
+}
