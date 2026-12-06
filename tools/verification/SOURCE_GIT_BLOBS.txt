@@ -1,4 +1,4 @@
-49d6cee0eb11a528d5bb9b496009f2b18278a684  CMakeLists.txt
+d78111ca1018e32725abaecbcc23ac1446301dba  CMakeLists.txt
 10855fbe1dff230bf16792120d24f2d93fa684e0  include/dds/xtypes/detail/Annotation.hpp
 f8b3209709906f5f51ae9e335790589392a87e67  include/dds/xtypes/detail/AnnotationAttachments.hpp
 7f52e9ef39fec9006cf59c2a465655728e639c92  include/dds/xtypes/detail/BitsetLayout.hpp
@@ -11,6 +11,7 @@ f8b3209709906f5f51ae9e335790589392a87e67  include/dds/xtypes/detail/AnnotationAt
 38631bd1866ea5e4bd191acaf849f9f1f7b079b9  include/dds/xtypes/detail/TypeMetadata.hpp
 54029ab38bb075690490f234348d39e872386127  include/dds/xtypes/detail/TypeNode.hpp
 5956c0ac3add7215bb065da7fc2a1418cba16ba8  include/dds/xtypes/detail/UnionCases.hpp
+ab4c3625f6d21541a85a7b65c30c23323d0ff095  include/dds/xtypes/detail/UnionMemberIds.hpp
 7270bd05090cb041a3d0554468d996a01c489a01  tests/annotation_attachments_test.cpp
 dad5455683119083b9d5357c20e1c748b5e6882a  tests/annotation_test.cpp
 d61d5cc46d56f1070714a1b03eca5ae92728fb37  tests/arena_test.cpp
@@ -24,3 +25,4 @@ f1e4bc297db16732de83b49ed37d9b75c55eabc1  tests/graph_test.cpp
 7da43fcb0970f7fcd63248dfc7dffa857e347b91  tests/union_arena_test.cpp
 ccdf6d2e133bcc4dc5cda7ccffdbd7e282cc7732  tests/union_cases_test.cpp
 f9c060aff1ce37b4c27424b46ff058afcb69e16a  tests/union_inheritance_test.cpp
+08fc2ece3b1e03169d5c56dc7c3dd0eb2b70bf19  tests/union_member_ids_test.cpp

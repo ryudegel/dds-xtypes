@@ -72,3 +72,6 @@ Owner-provided DDS-XTypes 1.3 formal/2020-02-04 (340 pages, SHA256 7100e4761d042
 
 ## R0.19 enumerated source declarations
 XTypes1.3 §7.2.2.4.1.1 Table4 and §7.3.1.2.1.5/.6/.10 plus IDL4.2 §7.4.13.4.3.3 define declaration-order progression, uniqueness, bitmask source bounds and enum default selection. Implemented resolved source lowering and checked wide-to-narrow conversion. Default bit bounds32; enum1..32, bitmask1..64. Source bitmask nonempty; local/import representation kept separate. Exact sub-holder enum bound, ignore_literal_names, expression parsing and wire mapping pending. Supplied PDF text consulted; online screenshots unavailable.
+
+## R0.21 union ID policy
+7.3.1.2.1.1 general member ID allocation and 7.2.2.4.4.4 range retained. DDSXTY14-74 describes discriminator ID ambiguity. Two explicit candidate local allocation policies tested independently; neither is a certified wire profile. No automatic policy selection or change of existing IDs. Local supplied printed p77 page image inspected; online screenshot failed.
