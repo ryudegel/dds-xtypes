@@ -48,3 +48,6 @@ Annex B MemberName/QualifiedTypeName constants 256 and NameHash octet[4] directl
 
 ## R0.11
 Root UnionSpec implementation follows 7.2.2.4.4.3 discriminator/case and reserved name rules; selected-key traversal follows 7.2.2.4.4.8 and 7.2.2.4.7. Official 1.3 PDF p42 screenshot inspected, p47 screenshot unavailable; text consulted. 7.2.2.4.5 union inheritance rules verified, implementation pending. Discriminator MemberId ambiguity (DDSXTY13-86/DDSXTY14-74), optional flag issue (DDSXTY14-95), Annex B label conversion, unknown received enum values and default discriminator generation remain open. Internal UInt64 label preservation is not a wire support claim. https://www.omg.org/spec/DDS-XTypes/1.3/PDF .
+
+## R0.12 union inheritance
+DDS-XTypes 1.3 7.2.2.4.5 (printed pp47-48): same resolved extensibility/discriminator, derived discriminator cannot newly be key, ancestor cannot have explicit default, no overlapping label across chain. Combined branch ID/name uniqueness checked using aggregate member rules. 7.2.2.4.4.8 and .4.7 guide inherited key selection. PDF text verified, both screenshot requests failed. Local discriminator identity rule and nonempty local branch requirement remain provisional until frontend/import identity audit. No wire conversion or general assignability. https://www.omg.org/spec/DDS-XTypes/1.3/PDF .

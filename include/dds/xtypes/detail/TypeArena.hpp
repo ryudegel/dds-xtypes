@@ -73,6 +73,7 @@ struct UnionSpec {
     bool discriminator_key = false, nested = false;
     AutoId autoid = AutoId::Sequential;
     TryConstruct discriminator_try_construct = TryConstruct::Discard;
+    std::optional<NodeId> base = {};
 };
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
                               MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec>;
@@ -85,24 +86,37 @@ struct ArenaLimits {
     MemberIdRange member_id_range = MemberIdRange::StrictV13;
 };
 
+struct UnionBranchRef { NodeId owner; std::size_t index; };
+struct EffectiveUnion {
+    UnionCases cases;
+    std::vector<UnionBranchRef> branches;
+    bool keyed;
+};
+
 class TypeArena final {
 public:
     using Ref = std::shared_ptr<const TypeArena>;
     const TypeSpec& at(NodeId id) const { return specs_.at(id); }
     std::size_t size() const noexcept { return specs_.size(); }
     const TypeGraph& graph() const noexcept { return *graph_; }
-    // Exact union node only; result is a zero-based branch index, not MemberId.
+    // Exact union node only; effective order is base-first, not MemberId.
     std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
-        return union_cases_.at(id).select(value);
+        return union_cases_.at(id).cases.select(value);
+    }
+    std::size_t union_branch_count(NodeId id) const { return union_cases_.at(id).branches.size(); }
+    bool union_discriminator_is_key(NodeId id) const { return union_cases_.at(id).keyed; }
+    const UnionBranch& union_branch_at(NodeId id, std::size_t index) const {
+        const auto ref = union_cases_.at(id).branches.at(index);
+        return std::get<UnionSpec>(at(ref.owner)).branches.at(ref.index);
     }
 private:
     friend class TypeArenaBuilder;
     TypeArena(std::vector<TypeSpec> specs, TypeGraph::Ref graph,
-              std::unordered_map<NodeId, UnionCases> cases)
+              std::unordered_map<NodeId, EffectiveUnion> cases)
         : specs_(std::move(specs)), graph_(std::move(graph)), union_cases_(std::move(cases)) {}
     const std::vector<TypeSpec> specs_;
     const TypeGraph::Ref graph_;
-    const std::unordered_map<NodeId, UnionCases> union_cases_;
+    const std::unordered_map<NodeId, EffectiveUnion> union_cases_;
 };
 
 class TypeArenaBuilder final {
@@ -138,8 +152,7 @@ public:
         std::size_t budget = limits_.validation_steps;
         std::vector<NodeId> key_roots;
         const auto keyed = validate_inheritance(budget, key_roots);
-        validate_key_shapes(keyed, key_roots, budget);
-        std::unordered_map<NodeId, UnionCases> cases;
+        std::unordered_map<NodeId, EffectiveUnion> cases;
         std::vector<TypeSpec> snapshot;
         snapshot.reserve(specs_.size());
         for (const auto& spec : specs_) {
@@ -151,10 +164,13 @@ public:
                 if (!std::holds_alternative<StringSpec>(key) && (!p || !integer(p->kind)))
                     throw std::invalid_argument("unsupported map key");
             }
-            if (const auto* u = std::get_if<UnionSpec>(&*spec))
-                cases.emplace(static_cast<NodeId>(snapshot.size()), validate_union(*u, budget));
+            if (std::holds_alternative<UnionSpec>(*spec)) {
+                const auto id = static_cast<NodeId>(snapshot.size());
+                cases.emplace(id, validate_union(id, budget));
+            }
             snapshot.push_back(*spec);
         }
+        validate_key_shapes(keyed, key_roots, cases, budget);
         return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph), std::move(cases)));
     }
 private:
@@ -283,6 +299,10 @@ private:
             throw std::invalid_argument("invalid autoid");
         validate_try_construct(s.discriminator_try_construct);
         d.push_back({s.discriminator, DependencyKind::Inline});
+        if (s.base) {
+            if (s.discriminator_key) throw std::invalid_argument("derived union declares key");
+            d.push_back({*s.base, DependencyKind::Inline});
+        }
         std::unordered_set<std::uint32_t> ids;
         std::unordered_set<std::string_view> names;
         for (const auto& b : s.branches) {
@@ -293,7 +313,28 @@ private:
             d.push_back({b.type, b.external ? DependencyKind::Indirect : DependencyKind::Inline});
         }
     }
-    UnionCases validate_union(const UnionSpec& s, std::size_t& budget) const {
+    // Explicitly resolved discriminator identity: primitive kind or identical
+    // enum node after alias resolution. No structural equivalence/assignability.
+    static bool same_discriminator(const TypeSpec& a, const TypeSpec& b) {
+        if (&a == &b) return true;
+        const auto* p = std::get_if<PrimitiveSpec>(&a);
+        const auto* q = std::get_if<PrimitiveSpec>(&b);
+        return p && q && p->kind == q->kind;
+    }
+    NodeId resolve_id(NodeId id, std::size_t& budget) const {
+        for (;;) {
+            consume(budget);
+            const auto& s = specs_.at(id).value();
+            const auto* a = std::get_if<AliasSpec>(&s);
+            if (!a) return id;
+            id = a->base;
+        }
+    }
+    const TypeSpec& resolve(NodeId id, std::size_t& budget) const {
+        return specs_.at(resolve_id(id, budget)).value();
+    }
+    EffectiveUnion validate_union(NodeId id, std::size_t& budget) const {
+        const auto& s = std::get<UnionSpec>(specs_[id].value());
         const auto& disc = resolve(s.discriminator, budget);
         const auto domain = [&]() {
             if (const auto* p = std::get_if<PrimitiveSpec>(&disc))
@@ -304,25 +345,41 @@ private:
             }
             throw std::invalid_argument("invalid union discriminator type");
         };
-        debit(budget, s.branches.size());
-        std::size_t labels = 0;
-        for (const auto& b : s.branches) {
-            debit(budget, b.cases.labels.size());
-            labels += b.cases.labels.size(); // bounded by the debited budget
-        }
-        std::vector<UnionCaseLabels> branches;
-        branches.reserve(s.branches.size());
-        for (const auto& b : s.branches) branches.push_back(b.cases);
-        return UnionCases(domain(), branches, {branches.size(), labels});
-    }
-    const TypeSpec& resolve(NodeId id, std::size_t& budget) const {
+        // Inline graph cycle check has already run. Walk ancestors iteratively.
+        // Each derived cache is flattened; repeated ancestor work is budgeted.
+        std::vector<NodeId> chain;
+        auto current = id;
         for (;;) {
             consume(budget);
-            const auto& s = specs_.at(id).value();
-            const auto* a = std::get_if<AliasSpec>(&s);
-            if (!a) return s;
-            id = a->base;
+            const auto* b = std::get_if<UnionSpec>(&specs_[current].value());
+            if (!b || b->ext != s.ext || !same_discriminator(disc, resolve(b->discriminator, budget)))
+                throw std::invalid_argument("incompatible union base");
+            chain.push_back(current);
+            if (!b->base) break;
+            current = resolve_id(*b->base, budget);
         }
+        const bool keyed = std::get<UnionSpec>(specs_[chain.back()].value()).discriminator_key;
+        std::unordered_set<std::uint32_t> ids;
+        std::unordered_set<std::string_view> names;
+        std::size_t labels = 0;
+        std::vector<UnionCaseLabels> branches;
+        std::vector<UnionBranchRef> refs;
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+            const auto& b = std::get<UnionSpec>(specs_[*it].value());
+            debit(budget, b.branches.size());
+            for (std::size_t i = 0; i < b.branches.size(); ++i) {
+                const auto& m = b.branches[i];
+                if (*it != id && m.cases.is_default)
+                    throw std::invalid_argument("default in union ancestor");
+                if (!ids.insert(m.id).second || !names.insert(m.name).second)
+                    throw std::invalid_argument("inherited union member collision");
+                debit(budget, m.cases.labels.size());
+                labels += m.cases.labels.size(); // bounded by the debited budget
+                branches.push_back(m.cases);
+                refs.push_back({*it, i});
+            }
+        }
+        return {UnionCases(domain(), branches, {branches.size(), labels}), std::move(refs), keyed};
     }
     // Walk the single-inheritance forest once. Active sets contain only the
     // current ancestor path: siblings may reuse each other's IDs and names.
@@ -393,6 +450,7 @@ private:
     // still requiring a key-serialization audit; this checks type shape only.
     void validate_key_shapes(const std::vector<bool>& keyed,
                              const std::vector<NodeId>& roots,
+                             const std::unordered_map<NodeId, EffectiveUnion>& cases,
                              std::size_t& budget) const {
         if (roots.empty()) return;
         std::vector<bool> seen(specs_.size(), false);
@@ -418,8 +476,10 @@ private:
                 }
             } else if (const auto* u = std::get_if<UnionSpec>(&spec)) {
                 enqueue(u->discriminator);
-                if (!u->discriminator_key)
+                if (!cases.at(id).keyed) {
+                    if (u->base) enqueue(*u->base);
                     for (const auto& b : u->branches) enqueue(b.type);
+                }
             }
         }
     }
