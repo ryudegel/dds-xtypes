@@ -52,3 +52,6 @@ Actual ScopeArena composition and dependency witness checks implemented. Scope +
 
 ## Latest checkpoint R0.27c-1
 Enum literal injection, exact named category and atomic declaration/arena finalization complete for supported subset. Scope+scope_binding+arena 9/9 per compiler; default all 24 registered, remaining 15 not rerun. Next incomplete source type legality, metadata integration, migration and review gate. See latest DEVELOPMENT_STATUS.md.
+
+## Latest checkpoint R0.27c-2
+SourceCompleteness strict IDL source-time legality implemented and tested with actual graph and arena. GCC Release and Clang ASan/UBSan 11/11 each (scope;scope_binding;arena;graph), 25 total registered; 14 not rerun. Review gate remains blocked by source naming audit, unified metadata, TypeNode migration, module boundaries, full regression and 1.3 clause audit. Continue per latest DEVELOPMENT_STATUS.md. No Windows kit unless requested.

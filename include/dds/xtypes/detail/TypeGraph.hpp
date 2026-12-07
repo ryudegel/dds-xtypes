@@ -126,6 +126,12 @@ public:
         node.emplace(std::move(edges));
         edge_count_ += count;
     }
+    // Read-only construction-time graph observation; reference until mutation.
+    const Dependencies& defined_dependencies(NodeId id) const {
+        const auto& node = nodes_.at(id);
+        if (!node) throw std::logic_error("unresolved graph node");
+        return *node;
+    }
     TypeGraph::Ref freeze() const {
         std::vector<Dependencies> snapshot;
         snapshot.reserve(nodes_.size());

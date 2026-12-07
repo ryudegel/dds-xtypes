@@ -163,6 +163,12 @@ public:
         if (!spec) throw std::logic_error("unresolved source type");
         return *spec;
     }
+    std::size_t size() const noexcept { return specs_.size(); }
+    const TypeSpec* try_defined_at(NodeId id) const {
+        const auto& spec = specs_.at(id);
+        return spec ? &*spec : nullptr;
+    }
+    const Dependencies& defined_dependencies(NodeId id) const { return graph_.defined_dependencies(id); }
     MemberIdRange member_id_range() const noexcept { return limits_.member_id_range; }
     NodeId reserve_node() {
         // Keep graph and payload indices synchronized even on allocation failure.

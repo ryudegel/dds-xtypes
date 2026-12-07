@@ -1,6 +1,7 @@
 #pragma once
 #include "ScopeSession.hpp"
 #include "TypeArena.hpp"
+#include "SourceCompleteness.hpp"
 
 namespace dds::xtypes::detail {
 class ScopeArenaBuilder;
@@ -91,8 +92,9 @@ private:
 // an owner-checked handle witness in validated dependency order.
 class ScopeArenaBuilder final {
 public:
-    ScopeArenaBuilder(ArenaLimits arena, ScopeLimits scope, std::size_t depth)
-        : arena_(arena), scope_(scope, depth) {}
+    ScopeArenaBuilder(ArenaLimits arena, ScopeLimits scope, std::size_t depth,
+                      std::size_t source_steps = 1000000)
+        : arena_(arena), scope_(scope, depth), completeness_(arena_, scope_, source_steps) {}
     ScopeArenaBuilder(const ScopeArenaBuilder&) = delete;
     ScopeArenaBuilder& operator=(const ScopeArenaBuilder&) = delete;
     SourceTypeRef reserve_node() { return SourceTypeRef(owner_, arena_.reserve_node()); }
@@ -102,7 +104,14 @@ public:
     }
     ScopeSymbolId current() const noexcept { return scope_.current(); }
     ScopeSymbolId enter_module(std::string_view name) { return scope_.enter_module(name); }
-    void leave(ScopeSymbolId expected) { scope_.leave(expected); }
+    void leave(ScopeSymbolId expected) {
+        if (expected && scope_.current() == expected) {
+            const auto& symbol = scope_.at(expected);
+            if (symbol.node && !arena_.try_defined_at(*symbol.node))
+                throw std::logic_error("aggregate descriptor not defined");
+        }
+        scope_.leave(expected);
+    }
     ScopeSymbolId begin_aggregate(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
         return scope_.begin_aggregate(name, kind, unbound_or_pending(type));
     }
@@ -149,13 +158,23 @@ public:
     const EnumLiteral& enumerator_at(const SourceEnumLiteralRef& ref) const {
         return std::get<EnumSpec>(arena_.defined_at(local_id(ref.enumeration))).literals.at(ref.index);
     }
+    SourceTypeStatus source_status(const SourceTypeRef& type) { return completeness_.status(local_id(type)); }
     void define_node(const SourceTypeRef& type, TypeSpec spec,
-                     const std::vector<SourceTypeRef>& dependencies = {}) {
+                     const std::vector<SourceTypeRef>& dependencies = {},
+                     const SourceDefinitionOptions& options = {}) {
         const auto id = local_id(type);
         validate_source_binding(scope_, id, spec);
+        if (const auto symbol = scope_.symbol_for(id)) {
+            const auto& s = scope_.at(*symbol);
+            const bool aggregate = s.kind == ScopeSymbolKind::Structure || s.kind == ScopeSymbolKind::Union;
+            if (aggregate ? (scope_.current() != *symbol || s.state != DeclarationState::Open)
+                          : scope_.current() != s.parent)
+                throw std::logic_error("definition outside active source scope");
+        }
         std::vector<NodeId> expected;
         expected.reserve(dependencies.size());
         for (const auto& dependency : dependencies) expected.push_back(local_id(dependency));
+        completeness_.validate(id, spec, options);
         arena_.define_node_checked(id, std::move(spec), expected);
     }
     ScopedTypeModel::Ref freeze() const {
@@ -172,12 +191,12 @@ public:
 private:
     NodeId unbound_or_pending(const SourceTypeRef& type) const {
         const auto id = local_id(type);
-        try { (void)arena_.defined_at(id); }
-        catch (const std::logic_error&) { return id; }
+        if (!arena_.try_defined_at(id)) return id;
         throw std::invalid_argument("source type already defined");
     }
     const std::shared_ptr<const int> owner_ = std::make_shared<const int>(0);
     TypeArenaBuilder arena_;
     ScopeSession scope_;
+    SourceCompleteness completeness_;
 };
 } // namespace dds::xtypes::detail

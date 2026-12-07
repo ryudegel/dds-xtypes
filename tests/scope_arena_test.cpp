@@ -64,9 +64,10 @@ int main() {
     auto symbol = pending.forward("F", K::Structure, f);
     fails<std::logic_error>([&]{ pending.freeze(); });
     check(pending.begin_aggregate("F", K::Structure, f) == symbol);
-    pending.leave(symbol);
+    fails<std::logic_error>([&]{ pending.leave(symbol); });
     fails<std::logic_error>([&]{ pending.freeze(); });
     pending.define_node(f, StructSpec{"F", AggregateExt::Final, {}, {}});
+    pending.leave(symbol);
     check(pending.freeze()->arena().size() == 1);
     ScopeArenaBuilder escaped(al, sl, 4);
     auto e = escaped.reserve_node();
