@@ -168,10 +168,35 @@ int main() {
         check(*snapshot->lookup(member_site).value==member_value);
         return failed;
     });
+    TypeArenaBuilder aliases({{2,1},64});
+    aliases.reserve_node(); aliases.reserve_node();
+    aliases.define_node(0,StringSpec{Kind::String8,0});
+    aliases.define_node(1,AliasSpec{"Text",0});
+    const auto alias_arena=aliases.freeze();
+    const auto alias_add=sweep([&](std::size_t n) {
+        MemberDefaultBuilder target(alias_arena,{1,64,3});
+        const bool failed=fail_at(n,[&]{target.add_alias(1,member_value);});
+        if (failed) {
+            check(target.freeze()->lookup_alias(1).kind==MemberDefaultKind::TypeDefault);
+            target.add_alias(1,member_value);
+        }
+        check(*target.freeze()->lookup_alias(1).value==member_value);
+        return failed;
+    });
+    const auto alias_freeze=sweep([&](std::size_t n) {
+        MemberDefaultBuilder target(alias_arena,{1,64,3});
+        target.add_alias(1,member_value);
+        MemberDefaults::Ref snapshot;
+        const bool failed=fail_at(n,[&]{snapshot=target.freeze();});
+        if (failed) { check(!snapshot); snapshot=target.freeze(); }
+        check(*snapshot->lookup_alias(1).value==member_value);
+        return failed;
+    });
     std::cout << "allocation failure sites: reserve=" << reserve_failures
               << " define=" << define_failures << " arena_freeze=" << freeze_failures
               << " declaration=" << declaration_failures
               << " attachment_new=" << attachments_new << " attachment_existing=" << attachments_existing
               << " attachment_freeze=" << attachments_freeze
-              << " default_add=" << defaults_add << " default_freeze=" << defaults_freeze << '\n';
+              << " default_add=" << defaults_add << " default_freeze=" << defaults_freeze
+              << " alias_add=" << alias_add << " alias_freeze=" << alias_freeze << '\n';
 }

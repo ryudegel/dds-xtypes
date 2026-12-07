@@ -91,14 +91,14 @@ public:
             throw std::invalid_argument("default range arena mismatch");
         range_step(steps);
         const auto target=member_default_target(*arena_,site);
-        const auto selected=defaults ? defaults->lookup(site) : MemberDefaultSelection{
+        const auto selected=defaults ? defaults->lookup_with_budget(site,steps) : MemberDefaultSelection{
             target.optional ? MemberDefaultKind::Absent : MemberDefaultKind::TypeDefault,
             target.type,nullptr};
         if (selected.kind==MemberDefaultKind::Absent)
             return {selected.kind,DefaultRangeStatus::Absent};
         const auto r=effective_member(site,steps);
         if (!r.min && !r.max) return {selected.kind,DefaultRangeStatus::Unconstrained};
-        const bool within=selected.kind==MemberDefaultKind::Explicit
+        const bool within=selected.value
             ? contains_range(site,*selected.value,r,steps)
             : contains_range(site,AnnotationDeclaration::scalar_type_default_with_budget(
                 *arena_,selected.type,steps),r,steps);
@@ -111,10 +111,20 @@ public:
         if ((r.min || r.max) && !contains_range(site,value,r,steps))
             throw std::invalid_argument("explicit default outside effective numeric range");
     }
+    void validate_alias_default(NodeId id,const AnnotationValue& value,std::size_t& steps) const {
+        if (!std::holds_alternative<AliasSpec>(arena_->at(id)))
+            throw std::invalid_argument("default target is not alias");
+        const auto r=effective_type(id,steps);
+        if ((r.min || r.max) && !contains_type_range(id,value,r,steps))
+            throw std::invalid_argument("alias default outside effective numeric range");
+    }
 private:
     bool contains_range(MemberDefaultSite site,const AnnotationValue& value,const NumericRange& r,std::size_t& steps) const {
+        return contains_type_range(member_default_target(*arena_,site).type,value,r,steps);
+    }
+    bool contains_type_range(NodeId type,const AnnotationValue& value,const NumericRange& r,std::size_t& steps) const {
         std::size_t bytes=16;
-        AnnotationDeclaration::validate_constant(*arena_,member_default_target(*arena_,site).type,value,bytes,steps);
+        AnnotationDeclaration::validate_constant(*arena_,type,value,bytes,steps);
         compare_range_value(value,value);
         return (!r.min || compare_range_value(value,*r.min)>=0) && (!r.max || compare_range_value(value,*r.max)<=0);
     }

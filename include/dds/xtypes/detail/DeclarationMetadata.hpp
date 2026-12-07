@@ -24,8 +24,14 @@ public:
                                  std::size_t consistency_steps = 1000000)
         : arena_(std::move(arena)), parts_(std::move(parts)) {
         require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage, parts_.builtin);
-        if (parts_.defaults && parts_.ranges)
+        if (parts_.defaults && parts_.ranges) {
+            parts_.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value) {
+                if (!consistency_steps) throw std::length_error("metadata consistency work budget");
+                --consistency_steps;
+                parts_.ranges->validate_alias_default(id,value,consistency_steps);
+            });
             validate_explicit_default_ranges(*parts_.defaults, *parts_.ranges, consistency_steps);
+        }
     }
     const TypeArena::Ref& arena() const noexcept { return arena_; }
     const DeclarationMetadataParts& parts() const noexcept { return parts_; }

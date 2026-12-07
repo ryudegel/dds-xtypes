@@ -73,6 +73,20 @@ int main() {
     fails<std::invalid_argument>([&]{ DeclarationMetadata bad(arena,{external_custom.freeze(),{},{},{}}); });
     TypeUsageBuilder external_usage(foreign);
     fails<std::invalid_argument>([&]{ DeclarationMetadata bad(arena,{{},{},{},external_usage.freeze()}); });
+    // Validate explicit typedef defaults against their declared effective
+    // ranges with the same publication budget as direct member defaults.
+    MemberDefaultBuilder alias_defaults(arena);
+    alias_defaults.add_alias(1,v(2));
+    const auto inherited=alias_defaults.freeze();
+    const DeclarationMetadata alias_model(arena,{{},inherited,parts.ranges,{}});
+    check(alias_model.parts().defaults->lookup({3,2}).kind==MemberDefaultKind::AliasDefault);
+    // Derived/member narrowing is a diagnostic at use site, not a global scan.
+    check(parts.ranges->assess_default({3,2},inherited.get()).status==DefaultRangeStatus::OutsideRange);
+    fails<std::length_error>([&]{DeclarationMetadata bad(arena,{{},inherited,parts.ranges,{}},4);});
+    const DeclarationMetadata exact(arena,{{},inherited,parts.ranges,{}},5);
+    alias_defaults.add_alias(2,v(21));
+    fails<std::invalid_argument>([&]{DeclarationMetadata bad(arena,{{},alias_defaults.freeze(),parts.ranges,{}});});
+    check(*alias_model.parts().defaults->lookup({3,2}).value==v(2));
     arena.reset(); foreign.reset(); annotation.reset();
     check(model->arena()->size()==5 && model->parts().usage->can_be_topic(3));
 }

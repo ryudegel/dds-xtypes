@@ -63,5 +63,44 @@ int main() {
     AnnotationDeclaration ann(snap->arena(),"A",{{"e",4,{}}});
     check(std::get<std::int64_t>(ann.apply({})[0])==42);
     check(std::get<std::int64_t>(ann.apply({{0,std::int64_t{-7}}})[0])==-7);
+    // Typedef defaults are sparse metadata, not changes to the base type.
+    TypeArenaBuilder aliases({{7,12},200});
+    for (NodeId i=0;i<7;++i) aliases.reserve_node();
+    aliases.define_node(0,StringSpec{Kind::String8,0});
+    aliases.define_node(1,AliasSpec{"Text",0});
+    aliases.define_node(2,AliasSpec{"DerivedText",1});
+    aliases.define_node(3,AliasSpec{"OtherText",0});
+    aliases.define_node(4,SequenceSpec{0,0});
+    aliases.define_node(5,AliasSpec{"Seq",4});
+    aliases.define_node(6,StructSpec{"Record",AggregateExt::Final,{},{{0,"first",2},
+        {1,"optional",2,false,true},{2,"direct",1},{3,"other",3}}});
+    const auto types=aliases.freeze();
+    const AnnotationValue long_text{std::string(64,'x')};
+    MemberDefaultBuilder inherited(types,{3,128,100});
+    rejects<std::invalid_argument>([&]{inherited.add_alias(0,long_text);});
+    rejects<std::invalid_argument>([&]{inherited.add_alias(5,long_text);});
+    rejects<std::invalid_argument>([&]{inherited.add_alias(1,std::int64_t{1});});
+    inherited.add_alias(1,long_text);
+    const auto old=inherited.freeze();
+    const auto first=old->lookup({6,0},2);
+    check(first.kind==K::AliasDefault && first.type==2 && first.declaring_alias==1 && *first.value==long_text);
+    rejects<std::length_error>([&]{old->lookup({6,0},1);});
+    check(old->lookup({6,1},0).kind==K::Absent);
+    check(old->lookup({6,3},2).kind==K::TypeDefault);
+    check(old->lookup_alias(2).declaring_alias==1);
+    rejects<std::invalid_argument>([&]{old->lookup_alias(0);});
+    rejects<std::out_of_range>([&]{old->lookup_alias(7);});
+    inherited.add_alias(2,std::string("near"));
+    inherited.add({6,2},std::string("direct"));
+    const auto newer=inherited.freeze();
+    check(newer->lookup({6,0},1).declaring_alias==2 && *newer->lookup({6,0}).value==AnnotationValue{std::string("near")});
+    check(newer->lookup({6,2},0).kind==K::Explicit && !newer->lookup({6,2}).declaring_alias);
+    check(*old->lookup({6,0}).value==long_text);
+    rejects<std::invalid_argument>([&]{inherited.add_alias(2,std::string("duplicate"));});
+    rejects<std::length_error>([&]{inherited.add_alias(3,std::string("extra"));});
+    std::size_t alias_count=0,member_count=0;
+    newer->visit_alias_explicit([&](NodeId,const AnnotationValue&){++alias_count;});
+    newer->visit_explicit([&](MemberDefaultSite,const AnnotationValue&){++member_count;});
+    check(alias_count==2 && member_count==1);
     std::cout<<"member_defaults_test: PASS\n";
 }

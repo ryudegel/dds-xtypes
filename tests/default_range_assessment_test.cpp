@@ -79,4 +79,17 @@ int main() {
     rejects<std::out_of_range>([&]{r->assess_default({8,99});});
     check(AnnotationDeclaration::scalar_type_default(*arena,2,3)==s(0));
     check(defaults->lookup({8,7}).kind==K::TypeDefault);
+    MemberDefaultBuilder alias_defaults(arena);
+    alias_defaults.add_alias(1,s(4));
+    const auto inherited=alias_defaults.freeze();
+    expect(r->assess_default({8,0},inherited.get(),9),K::AliasDefault,S::WithinRange);
+    rejects<std::length_error>([&]{r->assess_default({8,0},inherited.get(),8);});
+    expect(r->assess_default({8,1},inherited.get(),1),K::Absent,S::Absent);
+    alias_defaults.add_alias(2,s(6));
+    const auto narrowed=alias_defaults.freeze();
+    expect(r->assess_default({8,0},narrowed.get()),K::AliasDefault,S::OutsideRange);
+    expect(r->assess_default({9,0},narrowed.get()),K::AliasDefault,S::WithinRange);
+    alias_defaults.add({8,0},s(5));
+    expect(r->assess_default({8,0},alias_defaults.freeze().get()),K::Explicit,S::WithinRange);
+
 }
