@@ -232,7 +232,7 @@ private:
         std::optional<ModuleDefaultsRecord> defaults;
         if (kind == ScopeSymbolKind::Module)
             defaults = ModuleDefaultsRecord{settings, resolve_module_defaults(enclosing_defaults(parent),
-                settings.autoid, settings.default_nested)};
+                settings.autoid, settings.default_nested, settings.representations)};
         symbols_.push_back({parent, name, kind, node, forward ? DeclarationState::Forward :
                             aggregate ? DeclarationState::Open : DeclarationState::Complete});
         try {

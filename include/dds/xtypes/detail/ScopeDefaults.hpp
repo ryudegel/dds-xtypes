@@ -1,4 +1,5 @@
 #pragma once
+#include "Representation.hpp"
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -26,6 +27,7 @@ private:
 struct ScopeDefaults {
     AutoId autoid = AutoId::Sequential;
     bool nested = false;
+    RepresentationMask representations = all_representations;
 };
 inline AutoId resolve_autoid(const AnnotationSetting<AutoId>& setting, AutoId inherited) {
     const auto result = setting.resolve(inherited, AutoId::Hash);
@@ -34,12 +36,16 @@ inline AutoId resolve_autoid(const AnnotationSetting<AutoId>& setting, AutoId in
     return result;
 }
 inline ScopeDefaults resolve_module_defaults(ScopeDefaults enclosing,
-    const AnnotationSetting<AutoId>& autoid = {}, const AnnotationSetting<bool>& default_nested = {}) {
-    return {resolve_autoid(autoid, enclosing.autoid), default_nested.resolve(enclosing.nested, true)};
+    const AnnotationSetting<AutoId>& autoid = {}, const AnnotationSetting<bool>& default_nested = {},
+    std::optional<RepresentationMask> representations = {}) {
+    return {resolve_autoid(autoid, enclosing.autoid), default_nested.resolve(enclosing.nested, true),
+        restrict_representation_scope(enclosing.representations, representations)};
 }
 struct ModuleDefaultSettings {
     AnnotationSetting<AutoId> autoid;
     AnnotationSetting<bool> default_nested;
+    // A required annotation argument: nullopt denotes omission, not bare use.
+    std::optional<RepresentationMask> representations = {};
 };
 struct ModuleDefaultsRecord {
     ModuleDefaultSettings declared;
@@ -51,8 +57,9 @@ struct ModuleDefaultsRecord {
 // setting on reopening keeps them, an explicit conflicting value fails.
 inline void validate_module_reopen(const ModuleDefaultsRecord& original,
                                    const ModuleDefaultSettings& incoming) {
-    const auto resolved = resolve_module_defaults(original.effective, incoming.autoid, incoming.default_nested);
-    if (resolved.autoid != original.effective.autoid || resolved.nested != original.effective.nested)
+    const auto resolved = resolve_module_defaults(original.effective, incoming.autoid, incoming.default_nested, incoming.representations);
+    if (resolved.autoid != original.effective.autoid || resolved.nested != original.effective.nested ||
+        resolved.representations != original.effective.representations)
         throw std::invalid_argument("conflicting reopened module defaults");
 }
 } // namespace dds::xtypes::detail

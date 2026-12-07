@@ -69,6 +69,13 @@ public:
         return type.id_;
     }
     const TypeSpec& at(const SourceTypeRef& type) const { return arena_->at(local_id(type)); }
+    // Derive the lexical declaration policy from the actual named binding.
+    // Anonymous nodes have no declaration scope; do not guess one from a use site.
+    ScopeDefaults declaration_defaults(const SourceTypeRef& type) const {
+        const auto symbol = scopes_->symbol_for(local_id(type));
+        if (!symbol) throw std::invalid_argument("type has no named source declaration");
+        return scopes_->enclosing_defaults(scopes_->at(*symbol).parent);
+    }
     SourceTypeRef lookup_type(ScopeSymbolId scope, std::string_view name) const {
         const auto& symbol = scopes_->at(scopes_->lookup(scope, name));
         if (!symbol.node) throw std::invalid_argument("name is not a type");
