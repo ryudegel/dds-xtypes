@@ -179,3 +179,6 @@ AnnotationApplicationStorage<Site> centralizes retained value, quota, rollback a
 
 ## R0.33c-13 shared character domain
 Foundation DiscriminatorDomain separates Char16 scalar validity from UInt16 numeric validity. Union cases and Annotation constants reuse normalization; full valid Char16 domain cardinality 63488. String16 handling unchanged. No new module dependency or arena/runtime structure. Model gate remains open; see docs/reviews/R0_33c_13_MODEL_GATE.md.
+
+## R0.33c-14 related key views
+RelatedKeyView is an arena-module read-only local structure/union semantic view. Original immutable arena and member locations retained; no synthesized TypeSpec, parallel graph or recursive copy. Effective key queried separately from original descriptor flags. KeyHolder/KeyErased are not serialization key projections or public standard APIs. Base-first flattened inheritance and alias resolution, budgeted creation, existing union branch cache. Future assignability consumers apply related views explicitly and enforce pair budgets; wire handling separate. See docs/reviews/R0_33c_14_RELATED_KEY_VIEW.md.

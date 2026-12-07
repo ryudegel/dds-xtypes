@@ -189,3 +189,6 @@ IDL4.2 §7.4.15.4.2 p81 broad application rule supports resolved custom module m
 
 ## R0.33c-13 Char16 strict scalar profile
 XTypes1.3 §7.2.2.2.1.5/.6 p29 describes UTF-16 BMP single-code-unit Char16 and BMP range. Reject isolated surrogates as strict Unicode scalar policy, not separately explicit wording; no wire/vendor conformance claim. Full-domain reachability accounts for excluded code units. Derived new-key restriction (§7.2.2.4.5 pp47–48) already enforced; no change. Official text consulted; owner 1.3 PDF unavailable, screenshot retrieval unsuccessful; 1.4 beta not adopted. Full regression 56/56 per compiler. See docs/reviews/R0_33c_13_MODEL_GATE.md for model gap disposition.
+
+## R0.33c-14 related aggregate types
+XTypes1.3 §7.2.2.4.6/.7 pp48–51 and §7.2.4.4.8 pp67–69 official text inspected; screenshot unavailable. Implement semantic view of structure/union members and effective key flags, not synthetic registered types or recursive assignability. Keyless struct all-member and keyed union discriminator-only views; preserve original descriptor flags and separate existing serialized key validation. Alias resolution and base-first flattening are internal choices. No wire or complete assignability claim. Targeted 16/16 per compiler; see docs/reviews/R0_33c_14_RELATED_KEY_VIEW.md.
