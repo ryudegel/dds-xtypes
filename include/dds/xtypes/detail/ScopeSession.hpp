@@ -52,6 +52,9 @@ public:
     ScopeSymbolId declare_annotation(std::string_view token) {
         return registry_.declare_annotation(current(), token);
     }
+    AnnotationDefinitionSite declare_annotation_definition(std::string_view token) {
+        return registry_.declare_annotation_definition(current(), token);
+    }
     ScopeSymbolId lookup_annotation(std::string_view name,
         AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
         return registry_.lookup_annotation(current(), name, spelling);

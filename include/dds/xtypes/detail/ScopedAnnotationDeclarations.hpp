@@ -59,7 +59,30 @@ public:
     // Parser-level body declarations and lexical redefinition are separate.
     ScopedAnnotationDeclarations::Declaration bind(const SourceAnnotationRef& ref,
         ScopedAnnotationDeclarations::Declaration declaration) {
+        return bind_occurrence(ref, 0, std::move(declaration));
+    }
+    ScopedAnnotationDeclarations::Declaration bind_definition(const SourceAnnotationDefinitionRef& definition,
+        ScopedAnnotationDeclarations::Declaration declaration) {
+        return bind_occurrence(definition.annotation(), definition.ordinal(), std::move(declaration));
+    }
+    ScopedAnnotationDeclarations::Ref freeze() const {
+        if (entries_.size() != types_->scopes().annotation_count())
+            throw std::logic_error("unbound source annotation declaration");
+        ScopedAnnotationDeclarations::Entries snapshot;
+        for (const auto& entry : entries_) {
+            if (entry.second.checked != types_->scopes().annotation_definition_count(entry.first))
+                throw std::logic_error("unchecked source annotation definition");
+            snapshot.emplace(entry.first, entry.second.declaration);
+        }
+        return ScopedAnnotationDeclarations::Ref(new ScopedAnnotationDeclarations(types_, std::move(snapshot)));
+    }
+private:
+    struct Binding { ScopedAnnotationDeclarations::Declaration declaration; std::size_t checked; };
+    ScopedAnnotationDeclarations::Declaration bind_occurrence(const SourceAnnotationRef& ref, std::size_t ordinal,
+        ScopedAnnotationDeclarations::Declaration declaration) {
         const auto id = types_->local_annotation_id(ref);
+        if (ordinal >= types_->scopes().annotation_definition_count(id))
+            throw std::invalid_argument("annotation definition outside model snapshot");
         if (!declaration || declaration->arena().get() != types_->arena_ref().get() ||
             declaration->name() != source_model_name(types_->qualified_annotation_name(ref)))
             throw std::invalid_argument("source annotation declaration mismatch");
@@ -67,19 +90,17 @@ public:
         debit(remaining);
         const auto found = entries_.find(id);
         if (found != entries_.end()) {
-            if (!consistent(*found->second, *declaration, remaining))
+            auto& binding = found->second;
+            if (ordinal > binding.checked) throw std::logic_error("annotation definition order");
+            if (!consistent(*binding.declaration, *declaration, remaining))
                 throw std::invalid_argument("inconsistent annotation redefinition");
-            return found->second;
+            if (ordinal == binding.checked) ++binding.checked;
+            return binding.declaration;
         }
+        if (ordinal != 0) throw std::logic_error("annotation definition order");
         if (entries_.size() >= max_entries_) throw std::length_error("scoped annotation entry budget");
-        return entries_.emplace(id, std::move(declaration)).first->second;
+        return entries_.emplace(id, Binding{std::move(declaration), 1}).first->second.declaration;
     }
-    ScopedAnnotationDeclarations::Ref freeze() const {
-        if (entries_.size() != types_->scopes().annotation_count())
-            throw std::logic_error("unbound source annotation declaration");
-        return ScopedAnnotationDeclarations::Ref(new ScopedAnnotationDeclarations(types_, entries_));
-    }
-private:
     static void debit(std::size_t& steps) { ScopedAnnotationDeclarations::debit(steps); }
     bool same_constant_type(NodeId lhs, NodeId rhs, std::size_t& steps) const {
         const auto read = [&](NodeId id) -> const TypeSpec& { return types_->arena().at(id); };
@@ -114,6 +135,6 @@ private:
     }
     const ScopedTypeModel::Ref types_;
     const std::size_t max_entries_, steps_;
-    ScopedAnnotationDeclarations::Entries entries_;
+    std::map<ScopeSymbolId, Binding> entries_;
 };
 } // namespace dds::xtypes::detail

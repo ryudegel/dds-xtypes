@@ -29,6 +29,18 @@ class SourceAnnotationRef final {
     std::shared_ptr<const int> owner_;
     ScopeSymbolId id_;
 };
+// Distinct lexical definition occurrence. The ordinal is local to the
+// canonical annotation symbol; it is not a data or wire member identity.
+class SourceAnnotationDefinitionRef final {
+    friend class ScopeArenaBuilder;
+    SourceAnnotationDefinitionRef(SourceAnnotationRef annotation, std::size_t ordinal)
+        : annotation_(std::move(annotation)), ordinal_(ordinal) {}
+    SourceAnnotationRef annotation_;
+    std::size_t ordinal_;
+public:
+    const SourceAnnotationRef& annotation() const noexcept { return annotation_; }
+    std::size_t ordinal() const noexcept { return ordinal_; }
+};
 using SourceUsageEntries = std::map<NodeId, SourceUsageSettings>;
 struct SourceEnumLiteralRef { SourceTypeRef enumeration; std::size_t index; };
 struct SourceBitFlagRef { SourceTypeRef bitmask; std::size_t index; };
@@ -255,6 +267,10 @@ public:
     }
     SourceAnnotationRef declare_annotation(std::string_view token) {
         return SourceAnnotationRef(owner_, scope_.declare_annotation(token));
+    }
+    SourceAnnotationDefinitionRef declare_annotation_definition(std::string_view token) {
+        const auto site = scope_.declare_annotation_definition(token);
+        return SourceAnnotationDefinitionRef(SourceAnnotationRef(owner_, site.annotation), site.ordinal);
     }
     SourceAnnotationRef resolve_annotation(std::string_view name,
         AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {

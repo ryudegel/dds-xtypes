@@ -32,6 +32,7 @@ enum class AnnotationNameCase { Insensitive, Exact };
 enum class DeclarationState { Forward, Open, Complete };
 struct ScopeLimits { std::size_t entries, name_bytes, input_bytes, lookup_steps; };
 struct EnumLiteralSite { ScopeSymbolId enumeration; std::size_t index; };
+struct AnnotationDefinitionSite { ScopeSymbolId annotation; std::size_t ordinal; };
 struct ScopeSymbol {
     ScopeSymbolId parent;
     std::string name;
@@ -42,6 +43,7 @@ struct ScopeSymbol {
     std::optional<std::size_t> member_index = {};
     std::size_t member_count = 0;
     bool members_bound = false;
+    std::size_t annotation_definitions = 0;
 };
 // Translation-unit registry; the caller owns source order and arena reservation.
 // Scope and symbol indices share a space; only modules and aggregates are scopes.
@@ -75,20 +77,43 @@ public:
     // This registers a resolved declaration name only; semantic equivalence
     // of repeated definitions is a higher-layer responsibility.
     ScopeSymbolId declare_annotation(ScopeSymbolId parent, std::string_view token) {
+        return declare_annotation_impl(parent, token, false).annotation;
+    }
+    // Register an occurrence, not an accepted semantic redefinition. Each
+    // repeated occurrence must later be checked by the declaration model.
+    AnnotationDefinitionSite declare_annotation_definition(ScopeSymbolId parent, std::string_view token) {
+        return declare_annotation_impl(parent, token, true);
+    }
+    std::size_t annotation_definition_count(ScopeSymbolId id) const {
+        const auto& symbol = at(id);
+        if (symbol.kind != ScopeSymbolKind::Annotation) throw std::invalid_argument("not an annotation");
+        return symbol.annotation_definitions;
+    }
+private:
+    AnnotationDefinitionSite declare_annotation_impl(ScopeSymbolId parent, std::string_view token, bool repeated) {
         check_scope(parent, true);
         check_input(token);
         auto name = idl_identifier(token);
         if (!valid_complete_name(name)) throw std::invalid_argument("annotation name limit");
         const Key key{parent, idl_fold(name)};
-        if (annotations_.count(key)) throw std::invalid_argument("duplicate annotation declaration");
+        if (const auto existing = annotations_.find(key); existing != annotations_.end()) {
+            auto& symbol = symbols_.at(existing->second);
+            if (!repeated || symbol.name != name) throw std::invalid_argument("duplicate annotation declaration");
+            check_budget(0); // charge a logical occurrence, not a duplicate stored name
+            const auto ordinal = symbol.annotation_definitions++;
+            ++annotation_redefinitions_;
+            return {existing->second, ordinal};
+        }
         check_budget(name.size());
         const auto id = symbols_.size();
         symbols_.push_back({parent, std::move(name), ScopeSymbolKind::Annotation, {}, DeclarationState::Complete});
+        symbols_.back().annotation_definitions = 1;
         try { annotations_.emplace(key, id); }
         catch (...) { symbols_.pop_back(); throw; }
         bytes_ += symbols_.back().name.size();
-        return id;
+        return {id, 0};
     }
+public:
     // No ordinary introduced-name or potential-scope side effects.
     // The terminal annotation name uses the requested case rule; qualifying
     // scope names retain the ordinary IDL lexical spelling rules.
@@ -441,7 +466,7 @@ private:
     void check_input(std::string_view s) const { if (s.size() > limits_.input_bytes) throw std::length_error("name input budget"); }
     void check_budget(std::size_t n, std::size_t count = 1) const {
         auto remaining = limits_.entries;
-        for (const auto used : {names_.size(), introduced_.size(), potential_.size(), annotations_.size()}) {
+        for (const auto used : {names_.size(), introduced_.size(), potential_.size(), annotations_.size(), annotation_redefinitions_}) {
             if (used > remaining) throw std::length_error("scope metadata budget");
             remaining -= used;
         }
@@ -452,6 +477,7 @@ private:
     static void debit(std::size_t& n) { if (!n) throw std::length_error("scope lookup budget"); --n; }
     ScopeLimits limits_;
     std::size_t bytes_ = 0;
+    std::size_t annotation_redefinitions_ = 0;
     std::vector<ScopeSymbol> symbols_;
     std::map<Key, ScopeSymbolId> names_, introduced_, potential_, annotations_;
     std::map<NodeId, ScopeSymbolId> nodes_;

@@ -66,6 +66,26 @@ int main() {
     check(limited.declare_annotation(0,"B")!=ann);
     rejects<std::length_error>([&]{limited.declare(0,"C",K::Other);});
     check(limited.lookup(0,"A")==ordinary && limited.lookup_annotation(0,"a")==ann);
+    // Explicit occurrence registration is separate from strict single declaration.
+    ScopeSession repeated({5,8,64,16},2);
+    const auto d0=repeated.declare_annotation_definition("Tag");
+    const auto before=repeated.snapshot();
+    const auto d1=repeated.declare_annotation_definition("Tag");
+    check(d0.annotation==d1.annotation && d0.ordinal==0 && d1.ordinal==1);
+    rejects<std::invalid_argument>([&]{repeated.declare_annotation_definition("TAG");});
+    rejects<std::invalid_argument>([&]{repeated.declare_annotation("Tag");});
+    const auto module=repeated.enter_module("M");
+    const auto child=repeated.declare_annotation_definition("Tag");
+    check(child.annotation!=d0.annotation && child.ordinal==0);
+    repeated.leave(module);
+    const auto d2=repeated.declare_annotation_definition("Tag");
+    check(d2.annotation==d0.annotation && d2.ordinal==2);
+    rejects<std::length_error>([&]{repeated.declare_annotation_definition("Tag");});
+    const auto after=repeated.snapshot();
+    check(before->annotation_definition_count(d0.annotation)==1);
+    check(after->annotation_definition_count(d0.annotation)==3 && after->annotation_count()==2);
+    check(after->annotation_definition_count(child.annotation)==1);
+    rejects<std::invalid_argument>([&]{after->annotation_definition_count(module);});
     ScopeRegistry bounds({4,1024,300,2});
     const auto a=bounds.declare_annotation(0,"A");
     const auto mod=bounds.declare_module(0,"M");

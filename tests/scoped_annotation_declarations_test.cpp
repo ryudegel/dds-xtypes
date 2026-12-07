@@ -71,4 +71,41 @@ int main() {
     rejects<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,parts,{},100,100,catalog);});
     check(model->metadata().parts().custom->at(site).size()==2);
     check(model->types().arena().size()==4);
+
+    // Distinct occurrences must each be validated; replaying a prior handle
+    // cannot satisfy an unchecked later definition. First source object wins.
+    ScopeArenaBuilder source(al,sl,4);
+    const auto n=source.reserve_node(); source.define_node(n,PrimitiveSpec{Kind::Int32});
+    const auto d0=source.declare_annotation_definition("Tag");
+    const auto prior=source.freeze();
+    const auto d1=source.declare_annotation_definition("Tag");
+    const auto d2=source.declare_annotation_definition("Tag");
+    const auto final_types=source.freeze();
+    check(d0.ordinal()==0 && d1.ordinal()==1 && d2.ordinal()==2);
+    const auto make_for=[&](const ScopedTypeModel::Ref& target,std::int64_t value) {
+        return std::make_shared<const AnnotationDeclaration>(target->arena_ref(),"Tag",
+            std::vector<AnnotationParameter>{{"value",0,AnnotationValue{value}}});
+    };
+    const auto canonical=make_for(final_types,5), equivalent=make_for(final_types,5), mismatch=make_for(final_types,6);
+    ScopedAnnotationDeclarationBuilder old_bindings(prior);
+    rejects<std::invalid_argument>([&]{old_bindings.bind_definition(d1,make_for(prior,5));});
+    old_bindings.bind_definition(d0,make_for(prior,5));
+    check(old_bindings.freeze()->at(d0.annotation())->name()=="Tag");
+    ScopedAnnotationDeclarationBuilder occurrences(final_types);
+    rejects<std::logic_error>([&]{occurrences.bind_definition(d1,equivalent);});
+    check(occurrences.bind_definition(d0,canonical)==canonical);
+    check(occurrences.bind_definition(d0,equivalent)==canonical);
+    check(occurrences.bind(d0.annotation(),equivalent)==canonical);
+    rejects<std::logic_error>([&]{occurrences.freeze();});
+    rejects<std::logic_error>([&]{occurrences.bind_definition(d2,equivalent);});
+    rejects<std::invalid_argument>([&]{occurrences.bind_definition(d1,mismatch);});
+    rejects<std::logic_error>([&]{occurrences.freeze();});
+    check(occurrences.bind_definition(d1,equivalent)==canonical);
+    check(occurrences.bind_definition(d1,equivalent)==canonical);
+    rejects<std::logic_error>([&]{occurrences.freeze();});
+    check(occurrences.bind_definition(d2,equivalent)==canonical);
+    const auto complete=occurrences.freeze();
+    check(complete->at(d0.annotation())==canonical);
+    check(ScopedDeclarationModel::create(final_types,{}, {},100,100,complete)->annotations()==complete);
+
 }
