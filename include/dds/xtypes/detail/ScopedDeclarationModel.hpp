@@ -2,6 +2,7 @@
 #include "ScopedTypeUsage.hpp"
 #include "DeclarationMetadata.hpp"
 #include "ScopedModuleAnnotations.hpp"
+#include "TypeRef.hpp"
 
 namespace dds::xtypes::detail {
 // Final composition only. Scope and annotation layers have no reverse
@@ -52,6 +53,11 @@ public:
     }
     const ScopedTypeModel& types() const noexcept { return *types_; }
     const DeclarationMetadata& metadata() const noexcept { return *metadata_; }
+    // Return owning handles by value: callers can outlive this facade.
+    DeclarationMetadata::Ref metadata_ref() const noexcept { return metadata_; }
+    TypeRef type_ref(const SourceTypeRef& type) const {
+        return TypeRef(types_->arena_ref(), types_->local_id(type), metadata_);
+    }
     const ScopedAnnotationDeclarations::Ref& annotations() const noexcept { return annotations_; }
     const ScopedModuleAnnotations::Ref& module_annotations() const noexcept { return modules_; }
     // Source handles are checked for ownership and snapshot bounds before

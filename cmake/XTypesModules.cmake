@@ -1,6 +1,6 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
-set(xtypes_modules foundation graph scope arena scope_binding annotations declaration_model)
+set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model dynamic_type)
 set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
@@ -14,7 +14,7 @@ set(xtypes_deps_scope foundation graph)
 set(xtypes_deps_arena foundation graph)
 set(xtypes_deps_scope_binding foundation scope arena)
 set(xtypes_deps_annotations foundation arena)
-set(xtypes_deps_declaration_model scope_binding annotations)
+set(xtypes_deps_declaration_model scope_binding annotations model_ref)
 
 # Test ownership is shared by build and dependency checks.
 set(xtypes_tests_foundation member_id_test union_cases_test bitset_layout_test union_member_ids_test name_validation_test idl_union_default_test)
@@ -23,5 +23,12 @@ set(xtypes_tests_scope scope_registry_test scope_potential_test scope_session_te
 set(xtypes_tests_arena arena_test union_arena_test union_inheritance_test bitset_arena_test arena_model_test model_property_test key_projection_test related_key_view_test)
 set(xtypes_tests_scope_binding scope_arena_test scope_enum_test source_completeness_test source_names_test source_bit_members_test)
 set(xtypes_tests_annotations annotation_test annotation_attachments_test annotation_source_forms_test builtin_resolver_test enumerated_resolver_test aggregate_resolver_test member_defaults_test model_allocation_failure_test type_usage_test numeric_ranges_test default_range_assessment_test builtin_details_test metadata_contracts_test declaration_metadata_test builtin_site_details_test)
-set(xtypes_tests_declaration_model scoped_declaration_model_test scoped_annotation_declarations_test scoped_module_annotations_test scoped_annotation_allocation_test scoped_aggregate_resolver_test source_member_order_test scoped_representation_test scoped_type_usage_test review_r032_test)
+set(xtypes_tests_declaration_model scoped_declaration_model_test scoped_annotation_declarations_test scoped_module_annotations_test scoped_annotation_allocation_test scoped_aggregate_resolver_test source_member_order_test scoped_representation_test scoped_type_usage_test review_r032_test scoped_type_ref_test)
 set(xtypes_test_fixtures allocation_failure_fixture.hpp)
+
+set(xtypes_headers_model_ref TypeRef.hpp)
+set(xtypes_deps_model_ref foundation arena annotations)
+set(xtypes_tests_model_ref type_ref_test)
+set(xtypes_headers_dynamic_type TypeView.hpp)
+set(xtypes_deps_dynamic_type model_ref)
+set(xtypes_tests_dynamic_type type_view_test)

@@ -1,0 +1,229 @@
+#pragma once
+#include "TypeRef.hpp"
+
+namespace dds::xtypes::detail {
+// Descriptor views keep ownership; the raw spec remains the only authority.
+class TypeDescriptorView final {
+public:
+    explicit TypeDescriptorView(TypeRef type):type_(std::move(type)) { (void)type_.node(); }
+    TypeRef type() const { return type_; }
+    const TypeSpec& spec() const & { return type_.spec(); }
+    const TypeSpec& spec() const && = delete;
+    Kind kind() const { return binding_kind(type_.spec()); }
+    std::string name() const { return std::string(binding_name(type_.spec())); }
+    TypeRef base_type() const {
+        const auto& value=type_.spec();
+        if (const auto* a=std::get_if<AliasSpec>(&value)) return type_.related(a->base);
+        std::optional<NodeId> base;
+        if (const auto* s=std::get_if<StructSpec>(&value)) base=s->base;
+        else if (const auto* u=std::get_if<UnionSpec>(&value)) base=u->base;
+        else if (const auto* b=std::get_if<BitsetSpec>(&value)) base=b->base;
+        return base ? type_.related(*base) : TypeRef{};
+    }
+    TypeRef element_type() const {
+        const auto& value=type_.spec();
+        if (const auto* s=std::get_if<SequenceSpec>(&value)) return type_.related(s->element);
+        if (const auto* a=std::get_if<ArraySpec>(&value)) return type_.related(a->element);
+        if (const auto* m=std::get_if<MapSpec>(&value)) return type_.related(m->element);
+        return {};
+    }
+    // String and bitmask element kinds are implicit in the semantic model.
+    // The later public descriptor mapping may materialize a primitive handle.
+    std::optional<Kind> implicit_element_kind() const {
+        if (const auto* s=std::get_if<StringSpec>(&type_.spec())) return s->element_kind();
+        if (std::holds_alternative<BitmaskSpec>(type_.spec())) return Kind::Boolean;
+        return {};
+    }
+    TypeRef key_element_type() const {
+        if (const auto* m=std::get_if<MapSpec>(&type_.spec())) return type_.related(m->key);
+        return {};
+    }
+    TypeRef discriminator_type() const {
+        if (const auto* u=std::get_if<UnionSpec>(&type_.spec())) return type_.related(u->discriminator);
+        return {};
+    }
+    TypeUsageMetadata usage() const {
+        auto metadata=type_.metadata();
+        return metadata && metadata->parts().usage ? metadata->parts().usage->at(type_.node()) : TypeUsageMetadata{};
+    }
+private:
+    TypeRef type_;
+};
+
+struct DiscriminatorDescriptor {
+    bool declared_key, effective_key;
+    TryConstruct try_construct;
+    UnionIdPolicy id_policy;
+};
+using MemberDefinition=std::variant<StructMember,UnionBranch,EnumLiteral,BitFlag,BitfieldSpec,DiscriminatorDescriptor>;
+struct MemberViewDescriptor {
+    TypeRef owner, type;
+    AnnotationSite site;
+    std::size_t index;
+    std::optional<std::uint32_t> id;
+    std::optional<Kind> implicit_kind;
+    MemberDefinition definition;
+};
+class TypeView;
+class MemberView final {
+public:
+    TypeRef declaring_type() const { return owner_; }
+    AnnotationSite site() const noexcept { return site_; }
+    std::size_t index() const noexcept { return index_; }
+    // Local view identity, not normative deep equality.
+    bool same_declaration(const MemberView& other) const noexcept {
+        return owner_.same_snapshot(other.owner_) && site_.kind==other.site_.kind && site_.index==other.site_.index;
+    }
+    std::string get_name() const { return std::string(name_view()); }
+    MemberViewDescriptor get_descriptor() const {
+        return {owner_,get_type(),site_,index_,get_id(),implicit_type_kind(),definition()};
+    }
+private:
+    std::string_view name_view() const {
+        switch (site_.kind) {
+        case AnnotationSiteKind::StructMember: return std::get<StructSpec>(owner_.spec()).members.at(site_.index).name;
+        case AnnotationSiteKind::UnionBranch: return std::get<UnionSpec>(owner_.spec()).branches.at(site_.index).name;
+        case AnnotationSiteKind::EnumLiteral: return std::get<EnumSpec>(owner_.spec()).literals.at(site_.index).name;
+        case AnnotationSiteKind::BitFlag: return std::get<BitmaskSpec>(owner_.spec()).flags.at(site_.index).name;
+        case AnnotationSiteKind::Bitfield: return std::get<BitsetSpec>(owner_.spec()).fields.at(site_.index).name;
+        case AnnotationSiteKind::Discriminator: return "discriminator";
+        default: throw std::logic_error("unsupported member site");
+        }
+    }
+    MemberDefinition definition() const {
+        switch (site_.kind) {
+        case AnnotationSiteKind::StructMember: return std::get<StructSpec>(owner_.spec()).members.at(site_.index);
+        case AnnotationSiteKind::UnionBranch: return std::get<UnionSpec>(owner_.spec()).branches.at(site_.index);
+        case AnnotationSiteKind::EnumLiteral: return std::get<EnumSpec>(owner_.spec()).literals.at(site_.index);
+        case AnnotationSiteKind::BitFlag: return std::get<BitmaskSpec>(owner_.spec()).flags.at(site_.index);
+        case AnnotationSiteKind::Bitfield: return std::get<BitsetSpec>(owner_.spec()).fields.at(site_.index);
+        case AnnotationSiteKind::Discriminator: {
+            const auto& u=std::get<UnionSpec>(owner_.spec());
+            return DiscriminatorDescriptor{u.discriminator_key,owner_.arena()->union_discriminator_is_key(owner_.node()),
+                u.discriminator_try_construct,u.id_policy};
+        }
+        default: throw std::logic_error("unsupported member site");
+        }
+    }
+public:
+    std::optional<std::uint32_t> get_id() const {
+        if (site_.kind==AnnotationSiteKind::StructMember) return std::get<StructSpec>(owner_.spec()).members.at(site_.index).id;
+        if (site_.kind==AnnotationSiteKind::UnionBranch) return std::get<UnionSpec>(owner_.spec()).branches.at(site_.index).id;
+        if (site_.kind==AnnotationSiteKind::Discriminator &&
+            std::get<UnionSpec>(owner_.spec()).id_policy==UnionIdPolicy::ReserveZero) return 0u;
+        return {};
+    }
+    TypeRef get_type() const {
+        switch (site_.kind) {
+        case AnnotationSiteKind::StructMember: return owner_.related(std::get<StructSpec>(owner_.spec()).members.at(site_.index).type);
+        case AnnotationSiteKind::UnionBranch: return owner_.related(std::get<UnionSpec>(owner_.spec()).branches.at(site_.index).type);
+        case AnnotationSiteKind::Discriminator: return owner_.related(std::get<UnionSpec>(owner_.spec()).discriminator);
+        case AnnotationSiteKind::EnumLiteral: return owner_;
+        default: return {};
+        }
+    }
+    std::optional<Kind> implicit_type_kind() const {
+        if (site_.kind==AnnotationSiteKind::BitFlag) return Kind::Boolean;
+        if (site_.kind==AnnotationSiteKind::Bitfield) return std::get<BitsetSpec>(owner_.spec()).fields.at(site_.index).holder;
+        return {};
+    }
+    const AnnotationAttachments::List& custom_annotations() const & { return owner_.custom_annotations(site_); }
+    const AnnotationAttachments::List& custom_annotations() const && = delete;
+    // Borrowed default pointer is valid while this member's snapshot is retained.
+    MemberDefaultSelection default_selection(std::size_t steps=1000000) const & {
+        if (site_.kind!=AnnotationSiteKind::StructMember && site_.kind!=AnnotationSiteKind::UnionBranch)
+            throw std::invalid_argument("default requires aggregate member");
+        const auto metadata=owner_.metadata();
+        if (metadata && metadata->parts().defaults) return metadata->parts().defaults->lookup({site_.node,site_.index},steps);
+        const auto target=member_default_target(*owner_.arena(),{site_.node,site_.index});
+        return {target.optional ? MemberDefaultKind::Absent : MemberDefaultKind::TypeDefault,target.type,nullptr};
+    }
+    MemberDefaultSelection default_selection(std::size_t=1000000) const && = delete;
+private:
+    friend class TypeView;
+    MemberView(TypeRef owner, AnnotationSiteKind role, std::size_t local, std::size_t index)
+        :owner_(std::move(owner)),site_{owner_.node(),role,local},index_(index) {}
+    TypeRef owner_;
+    AnnotationSite site_;
+    std::size_t index_;
+};
+
+class TypeView final {
+public:
+    explicit TypeView(TypeRef type):type_(std::move(type)) { (void)type_.node(); }
+    TypeRef model_type() const { return type_; }
+    TypeDescriptorView get_descriptor() const { return TypeDescriptorView(type_); }
+    Kind get_kind() const { return binding_kind(type_.spec()); }
+    std::string get_name() const { return std::string(binding_name(type_.spec())); }
+    const AnnotationAttachments::List& custom_annotations() const & {
+        return type_.custom_annotations({type_.node(),AnnotationSiteKind::Type,0});
+    }
+    const AnnotationAttachments::List& custom_annotations() const && = delete;
+    // The discriminator is separate from branch enumeration; its ID is a
+    // profile-dependent logical value, not an invented wire MemberId.
+    std::optional<MemberView> get_discriminator(std::size_t steps=1000000) const {
+        auto root=type_.resolve_alias(steps);
+        if (!std::holds_alternative<UnionSpec>(root.spec())) return {};
+        return MemberView(std::move(root),AnnotationSiteKind::Discriminator,0,0);
+    }
+    std::vector<MemberView> get_all_members(std::size_t steps=1000000) const {
+        std::vector<MemberView> result;
+        visit_members(steps,[&](MemberView member){result.push_back(std::move(member));return true;});
+        return result;
+    }
+    std::size_t get_member_count(std::size_t steps=1000000) const {
+        std::size_t count=0;
+        visit_members(steps,[&](const MemberView&){++count;return true;});
+        return count;
+    }
+    std::optional<MemberView> get_member_by_index(std::size_t index,std::size_t steps=1000000) const {
+        return find_member(steps,[&](const MemberView& m){return m.index()==index;});
+    }
+    std::optional<MemberView> get_member_by_name(std::string_view name,std::size_t steps=1000000) const {
+        return find_member(steps,[&](const MemberView& m){return m.name_view()==name;});
+    }
+    std::optional<MemberView> get_member(std::uint32_t id,std::size_t steps=1000000) const {
+        return find_member(steps,[&](const MemberView& m){return m.get_id()==id;});
+    }
+private:
+    static void debit(std::size_t& steps) { if (!steps) throw std::length_error("dynamic member work budget"); --steps; }
+    template<class Predicate> std::optional<MemberView> find_member(std::size_t steps,Predicate predicate) const {
+        std::optional<MemberView> result;
+        visit_members(steps,[&](MemberView member){
+            if (!predicate(member)) return true;
+            result=std::move(member); return false;
+        });
+        return result;
+    }
+    template<class Visitor> void visit_members(std::size_t steps,Visitor visit) const {
+        const auto arena=type_.arena();
+        const auto resolve=[&](NodeId id){return resolve_alias_node(id,[&](NodeId n)->const TypeSpec&{return arena->at(n);},steps);};
+        std::vector<NodeId> chain;
+        auto current=std::optional<NodeId>{type_.node()};
+        while (current) {
+            const auto node=resolve(*current);
+            chain.push_back(node);
+            const auto& value=arena->at(node);
+            if (const auto* s=std::get_if<StructSpec>(&value)) current=s->base;
+            else if (const auto* u=std::get_if<UnionSpec>(&value)) current=u->base;
+            else if (const auto* b=std::get_if<BitsetSpec>(&value)) current=b->base;
+            else current.reset();
+        }
+        std::size_t index=0;
+        for (auto it=chain.rbegin();it!=chain.rend();++it) {
+            const auto& value=arena->at(*it);
+            std::size_t count=0; auto role=AnnotationSiteKind::Type;
+            if (const auto* s=std::get_if<StructSpec>(&value)) {count=s->members.size();role=AnnotationSiteKind::StructMember;}
+            else if (const auto* u=std::get_if<UnionSpec>(&value)) {count=u->branches.size();role=AnnotationSiteKind::UnionBranch;}
+            else if (const auto* e=std::get_if<EnumSpec>(&value)) {count=e->literals.size();role=AnnotationSiteKind::EnumLiteral;}
+            else if (const auto* b=std::get_if<BitmaskSpec>(&value)) {count=b->flags.size();role=AnnotationSiteKind::BitFlag;}
+            else if (const auto* bs=std::get_if<BitsetSpec>(&value)) {count=bs->fields.size();role=AnnotationSiteKind::Bitfield;}
+            for (std::size_t i=0;i<count;++i) {
+                debit(steps);
+                if (!visit(MemberView(type_.related(*it),role,i,index++))) return;
+            }
+        }
+    }
+    TypeRef type_;
+};
+} // namespace dds::xtypes::detail

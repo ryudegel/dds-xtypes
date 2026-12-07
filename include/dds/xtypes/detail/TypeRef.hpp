@@ -1,0 +1,74 @@
+#pragma once
+#include "DeclarationMetadata.hpp"
+#include "TypeArena.hpp"
+#include "TypeMetadata.hpp"
+#include <string_view>
+
+namespace dds::xtypes::detail {
+// Internal binding, not the final DDS language-mapping API. Every handle owns
+// the same immutable arena and optional, provenance-checked metadata.
+class TypeRef final {
+public:
+    TypeRef() noexcept = default;
+    TypeRef(TypeArena::Ref arena, NodeId id, DeclarationMetadata::Ref metadata = {})
+        : arena_(std::move(arena)), metadata_(std::move(metadata)), id_(id) {
+        if (!arena_ || (metadata_ && metadata_->arena() != arena_))
+            throw std::invalid_argument("type reference provenance");
+        (void)arena_->at(id_);
+    }
+    explicit operator bool() const noexcept { return bool(arena_); }
+    NodeId node() const { require(); return id_; }
+    TypeArena::Ref arena() const { require(); return arena_; }
+    DeclarationMetadata::Ref metadata() const { require(); return metadata_; }
+    const TypeSpec& spec() const & { require(); return arena_->at(id_); }
+    const TypeSpec& spec() const && = delete;
+    TypeRef related(NodeId id) const { require(); return TypeRef(arena_,id,metadata_); }
+    TypeRef resolve_alias(std::size_t steps=1000000) const {
+        require(); return related(arena_->resolve_alias(id_,steps));
+    }
+    bool same_node(const TypeRef& other) const noexcept {
+        return arena_ && arena_ == other.arena_ && id_ == other.id_;
+    }
+    bool same_snapshot(const TypeRef& other) const noexcept {
+        return same_node(other) && metadata_ == other.metadata_;
+    }
+    const AnnotationAttachments::List& custom_annotations(AnnotationSite site) const & {
+        require();
+        validate_annotation_site(*arena_,site);
+        static const AnnotationAttachments::List empty;
+        return metadata_ && metadata_->parts().custom ? metadata_->parts().custom->at(site) : empty;
+    }
+    const AnnotationAttachments::List& custom_annotations(AnnotationSite) const && = delete;
+private:
+    void require() const { if (!arena_) throw std::logic_error("empty type reference"); }
+    TypeArena::Ref arena_;
+    DeclarationMetadata::Ref metadata_;
+    NodeId id_=0;
+};
+
+// Exact declaration kind; no alias collapsing or graph duplication.
+inline Kind binding_kind(const TypeSpec& spec) {
+    return std::visit([](const auto& value)->Kind {
+        using T=std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T,PrimitiveSpec> || std::is_same_v<T,StringSpec>)
+            return value.kind;
+        else if constexpr (std::is_same_v<T,SequenceSpec>) return Kind::Sequence;
+        else if constexpr (std::is_same_v<T,ArraySpec>) return Kind::Array;
+        else if constexpr (std::is_same_v<T,MapSpec>) return Kind::Map;
+        else if constexpr (std::is_same_v<T,AliasSpec>) return Kind::Alias;
+        else if constexpr (std::is_same_v<T,EnumSpec>) return Kind::Enum;
+        else if constexpr (std::is_same_v<T,BitmaskSpec>) return Kind::Bitmask;
+        else if constexpr (std::is_same_v<T,StructSpec>) return Kind::Structure;
+        else if constexpr (std::is_same_v<T,UnionSpec>) return Kind::Union;
+        else { static_assert(std::is_same_v<T,BitsetSpec>); return Kind::Bitset; }
+    },spec);
+}
+inline std::string_view binding_name(const TypeSpec& spec) {
+    return std::visit([](const auto& value)->std::string_view {
+        using T=std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T,PrimitiveSpec> || std::is_same_v<T,StringSpec> ||
+            std::is_same_v<T,SequenceSpec> || std::is_same_v<T,ArraySpec> || std::is_same_v<T,MapSpec>) return {};
+        else return value.name;
+    },spec);
+}
+} // namespace dds::xtypes::detail

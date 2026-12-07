@@ -216,3 +216,6 @@ XTypes1.3 Annex C pp291–306 selected operations/kind codes and sections 7.2–
 
 ## R0.34-Design-r1 — Dot design review
 Naming and separation recommendations are architectural, not independent normative proof. No new standard clause audit or wire behavior implemented. Full Annex B/C and PSM operation/signature/missing-feature audit still pending. See docs/reviews/R0_34_DESIGN_DOT_DISPOSITION.md.
+
+## R0.34 independent design review dispositions
+docs/reviews/R0_34_ARCHITECTURE_REVIEW_DISPOSITION.md contains normative checks, original report ID ledger and limitations. Named Annex C kind codes are not proof of annotation type/wire support. No ignore_enum_literal_names field imported from 1.4. Annex B TypeInformation/SCC confirmed; TypeMapping not found in normative IDL. Annex C/body inconsistencies audited during implementation.
