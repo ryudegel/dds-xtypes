@@ -9,8 +9,8 @@ struct InheritedAggregate {
 // Walk already-defined declarations in the same builder. Forward references
 // to the base are rejected here; other references may resolve at freeze.
 // No mutation or borrowed references escape this function.
-template<class Spec>
-inline InheritedAggregate collect_inherited_aggregate(const TypeArenaBuilder& builder,
+template<class Spec, class Arena>
+inline InheritedAggregate collect_inherited_aggregate(const Arena& builder,
     std::optional<NodeId> base, std::size_t& steps,
     UnionIdPolicy policy = UnionIdPolicy::SeparateDiscriminator) {
     static_assert(std::is_same_v<Spec, StructSpec> || std::is_same_v<Spec, UnionSpec>);
@@ -57,7 +57,8 @@ inline AggregateExt inherited_ext(const InheritedAggregate& inherited,
 // Preferred source API: derive inherited IDs and omitted extensibility from
 // the actual builder, and use its ID range policy. The older resolved-list
 // overload remains available for callers that have already performed lowering.
-inline StructSpec resolve_struct(const TypeArenaBuilder& builder, std::string name,
+template<class Arena>
+inline StructSpec resolve_struct_from_arena(const Arena& builder, std::string name,
     std::optional<NodeId> base, const std::vector<StructMemberDeclaration>& members,
     const AggregateAnnotations& annotations = {}, ScopeDefaults scope = {},
     AggregateExt fallback = AggregateExt::Appendable, std::size_t steps = 1000000) {
@@ -66,6 +67,12 @@ inline StructSpec resolve_struct(const TypeArenaBuilder& builder, std::string na
     const auto inherited = collect_inherited_aggregate<StructSpec>(builder, base, steps);
     return resolve_struct(std::move(name), base, inherited.ids, members, annotations, scope,
         builder.member_id_range(), inherited_ext(inherited, annotations, fallback));
+}
+inline StructSpec resolve_struct(const TypeArenaBuilder& builder, std::string name,
+    std::optional<NodeId> base, const std::vector<StructMemberDeclaration>& members,
+    const AggregateAnnotations& annotations = {}, ScopeDefaults scope = {},
+    AggregateExt fallback = AggregateExt::Appendable, std::size_t steps = 1000000) {
+    return resolve_struct_from_arena(builder, std::move(name), base, members, annotations, scope, fallback, steps);
 }
 struct UnionBranchDeclaration {
     std::string name;
@@ -82,7 +89,8 @@ struct DiscriminatorAnnotations {
 };
 // Source lowering only. The existing arena freeze remains authoritative for
 // discriminator domain, labels, inherited names, references and graph validity.
-inline UnionSpec resolve_union(const TypeArenaBuilder& builder, UnionIdPolicy policy,
+template<class Arena>
+inline UnionSpec resolve_union_from_arena(const Arena& builder, UnionIdPolicy policy,
     std::string name, NodeId discriminator, std::optional<NodeId> base,
     const std::vector<UnionBranchDeclaration>& branches,
     const AggregateAnnotations& annotations = {}, const DiscriminatorAnnotations& disc = {},
@@ -118,5 +126,14 @@ inline UnionSpec resolve_union(const TypeArenaBuilder& builder, UnionIdPolicy po
                                    flags.external, false, flags.try_construct});
     }
     return result;
+}
+inline UnionSpec resolve_union(const TypeArenaBuilder& builder, UnionIdPolicy policy,
+    std::string name, NodeId discriminator, std::optional<NodeId> base,
+    const std::vector<UnionBranchDeclaration>& branches,
+    const AggregateAnnotations& annotations = {}, const DiscriminatorAnnotations& disc = {},
+    ScopeDefaults scope = {}, AggregateExt fallback = AggregateExt::Appendable,
+    std::size_t steps = 1000000) {
+    return resolve_union_from_arena(builder, policy, std::move(name), discriminator, base, branches,
+        annotations, disc, scope, fallback, steps);
 }
 } // namespace dds::xtypes::detail

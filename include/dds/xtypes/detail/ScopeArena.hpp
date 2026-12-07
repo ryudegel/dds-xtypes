@@ -95,8 +95,8 @@ private:
 class ScopeArenaBuilder final {
 public:
     ScopeArenaBuilder(ArenaLimits arena, ScopeLimits scope, std::size_t depth,
-                      std::size_t source_steps = 1000000)
-        : arena_(arena), scope_(scope, depth), completeness_(arena_, scope_, source_steps) {}
+                      std::size_t source_steps = 1000000, ScopeDefaults root = {})
+        : arena_(arena), scope_(scope, depth, root), completeness_(arena_, scope_, source_steps) {}
     ScopeArenaBuilder(const ScopeArenaBuilder&) = delete;
     ScopeArenaBuilder& operator=(const ScopeArenaBuilder&) = delete;
     SourceTypeRef reserve_node() { return SourceTypeRef(owner_, arena_.reserve_node()); }
@@ -105,7 +105,25 @@ public:
         return type.id_;
     }
     ScopeSymbolId current() const noexcept { return scope_.current(); }
-    ScopeSymbolId enter_module(std::string_view name) { return scope_.enter_module(name); }
+    ScopeSymbolId enter_module(std::string_view name, const ModuleDefaultSettings& settings = {}) {
+        return scope_.enter_module(name, settings);
+    }
+    ScopeDefaults current_defaults() const { return scope_.current_defaults(); }
+    // Narrow read-only lowering contract; indices refer only to this builder.
+    // No mutable arena escapes. Borrowed descriptor references expire on mutation.
+    const TypeSpec& defined_at(NodeId id) const { return arena_.defined_at(id); }
+    MemberIdRange member_id_range() const noexcept { return arena_.member_id_range(); }
+    std::string active_aggregate_name(const SourceTypeRef& type, ScopeSymbolKind kind) const {
+        if (kind != ScopeSymbolKind::Structure && kind != ScopeSymbolKind::Union)
+            throw std::invalid_argument("not an aggregate kind");
+        const auto id = unbound_or_pending(type);
+        const auto symbol = scope_.symbol_for(id);
+        if (!symbol || scope_.at(*symbol).kind != kind)
+            throw std::invalid_argument("aggregate source binding mismatch");
+        if (scope_.current() != *symbol || scope_.at(*symbol).state != DeclarationState::Open)
+            throw std::logic_error("aggregate definition outside active source scope");
+        return source_model_name(scope_.qualified_name(*symbol));
+    }
     void leave(ScopeSymbolId expected) {
         if (expected && scope_.current() == expected) {
             const auto& symbol = scope_.at(expected);

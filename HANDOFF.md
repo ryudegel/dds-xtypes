@@ -70,3 +70,6 @@ ScopedDeclarationModel and seventh independent declaration_model target complete
 
 ## Latest checkpoint R0.28c-2a
 Shared ScopeDefaults + actual ScopeRegistry/Session module defaults implemented and tested; GCC Release/Clang sanitizer scope CMake 5/5 each, original member_id_test direct PASS each. Six unique of 38 registered; other 32 not rerun. BuiltinResolver shared-helper extraction downstream compile unverified. Next R0.28c-2b ScopeArena annotated module entry and Struct/Union lowering with actual inherited IDs/handles, downstream regression, name audit, legacy migration and full clause/regression gate. Conservative reopen policy documented. Independent review not ready; Windows kit on request only.
+
+## Latest checkpoint R0.28c-2b
+Actual scoped aggregate lowering connected to module policy and shared aggregate resolver; 4/4 direct GCC/Clang sanitizer, 5/5 CMake scope per compiler, 4 additional module contract checks. 13 unique of 39 registrations, other 26 not rerun. Prior BuiltinResolver downstream compile gap closed. Next source-name audit/member registration and collision/rollback, remaining source annotation propagation, TypeNode migration, full regression and XTypes1.3 clause audit. See DEVELOPMENT_STATUS.md. Independent review not ready; no Windows kit unless requested.
