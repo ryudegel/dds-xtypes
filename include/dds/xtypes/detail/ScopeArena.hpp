@@ -3,6 +3,8 @@
 #include "TypeArena.hpp"
 #include "SourceCompleteness.hpp"
 #include "SourceNames.hpp"
+#include "TopicPolicy.hpp"
+#include <map>
 
 namespace dds::xtypes::detail {
 class ScopeArenaBuilder;
@@ -17,6 +19,7 @@ class SourceTypeRef final {
     std::shared_ptr<const int> owner_;
     NodeId id_;
 };
+using SourceUsageEntries = std::map<NodeId, SourceUsageSettings>;
 struct SourceEnumLiteralRef { SourceTypeRef enumeration; std::size_t index; };
 struct SourceBitFlagRef { SourceTypeRef bitmask; std::size_t index; };
 struct SourceBitfieldRef { SourceTypeRef bitset; std::size_t index; };
@@ -76,6 +79,19 @@ public:
         if (!symbol) throw std::invalid_argument("type has no named source declaration");
         return scopes_->enclosing_defaults(scopes_->at(*symbol).parent);
     }
+    // Iterate actual named bindings, without manufacturing an anonymous source site.
+    std::optional<SourceTypeRef> named_type_at(NodeId id) const {
+        (void)arena_->at(id);
+        if (!scopes_->symbol_for(id)) return std::nullopt;
+        return SourceTypeRef(owner_, id);
+    }
+    const SourceUsageSettings& declared_usage(const SourceTypeRef& type) const {
+        const auto id = local_id(type);
+        if (!scopes_->symbol_for(id)) throw std::invalid_argument("type has no named source declaration");
+        const auto it = usage_.find(id);
+        static const SourceUsageSettings empty{};
+        return it == usage_.end() ? empty : it->second;
+    }
     SourceTypeRef lookup_type(ScopeSymbolId scope, std::string_view name) const {
         const auto& symbol = scopes_->at(scopes_->lookup(scope, name));
         if (!symbol.node) throw std::invalid_argument("name is not a type");
@@ -118,11 +134,13 @@ public:
     }
 private:
     friend class ScopeArenaBuilder;
-    ScopedTypeModel(std::shared_ptr<const int> owner, TypeArena::Ref arena, ScopeSession::Snapshot scopes)
-        : owner_(std::move(owner)), arena_(std::move(arena)), scopes_(std::move(scopes)) {}
+    ScopedTypeModel(std::shared_ptr<const int> owner, TypeArena::Ref arena, ScopeSession::Snapshot scopes,
+                    SourceUsageEntries usage)
+        : owner_(std::move(owner)), arena_(std::move(arena)), scopes_(std::move(scopes)), usage_(std::move(usage)) {}
     const std::shared_ptr<const int> owner_;
     const TypeArena::Ref arena_;
     const ScopeSession::Snapshot scopes_;
+    const SourceUsageEntries usage_;
 };
 
 // Owns both mutable components. Neither raw builder nor raw registry escapes.
@@ -131,8 +149,8 @@ private:
 class ScopeArenaBuilder final {
 public:
     ScopeArenaBuilder(ArenaLimits arena, ScopeLimits scope, std::size_t depth,
-                      std::size_t source_steps = 1000000, ScopeDefaults root = {})
-        : arena_(arena), scope_(scope, depth, root), completeness_(arena_, scope_, source_steps), source_steps_(source_steps) {}
+                      std::size_t source_steps = 1000000, ScopeDefaults root = {}, TypeUsageLimits usage_limits = {})
+        : arena_(arena), scope_(scope, depth, root), completeness_(arena_, scope_, source_steps), source_steps_(source_steps), usage_remaining_(usage_limits) {}
     ScopeArenaBuilder(const ScopeArenaBuilder&) = delete;
     ScopeArenaBuilder& operator=(const ScopeArenaBuilder&) = delete;
     SourceTypeRef reserve_node() { return SourceTypeRef(owner_, arena_.reserve_node()); }
@@ -181,16 +199,22 @@ public:
     }
     // Resolved literals are in source order. Tokens retain escape spelling for lexical checks.
     ScopeSymbolId define_enumeration(std::string_view name, const SourceTypeRef& type, EnumSpec spec,
-                                      const std::vector<std::string_view>& literal_tokens) {
+                                      const std::vector<std::string_view>& literal_tokens,
+                                      const SourceUsageSettings& usage = {}) {
         const auto id = unbound_or_pending(type);
         if (literal_tokens.size() != spec.literals.size()) throw std::invalid_argument("enumerator count mismatch");
-        return scope_.declare_enumeration(name, id, literal_tokens, [&](const ScopeRegistry& registry, ScopeSymbolId) {
-            validate_source_binding(registry, id, spec);
-            for (std::size_t i = 0; i < literal_tokens.size(); ++i)
-                if (idl_identifier(literal_tokens[i]) != spec.literals[i].name)
-                    throw std::invalid_argument("enumerator name mismatch");
-            arena_.define_node_checked(id, std::move(spec), {});
+        if (usage.topic) throw std::invalid_argument("topic requires aggregate declaration");
+        ScopeSymbolId result = 0;
+        capture_usage(id, usage, [&] {
+            result = scope_.declare_enumeration(name, id, literal_tokens, [&](const ScopeRegistry& registry, ScopeSymbolId) {
+                validate_source_binding(registry, id, spec);
+                for (std::size_t i = 0; i < literal_tokens.size(); ++i)
+                    if (idl_identifier(literal_tokens[i]) != spec.literals[i].name)
+                        throw std::invalid_argument("enumerator name mismatch");
+                arena_.define_node_checked(id, std::move(spec), {});
+            });
         });
+        return result;
     }
     // Parser path: register a local name at its declaration point. The
     // completed descriptor must later match the entire ordered name list.
@@ -234,6 +258,9 @@ public:
                      const SourceDefinitionOptions& options = {}) {
         const auto id = local_id(type);
         validate_source_binding(scope_, id, spec);
+        if (!options.usage.empty() && !named_source_type(spec))
+            throw std::invalid_argument("usage requires named source declaration");
+        if (options.usage.topic) apply_topic_annotation(spec, *options.usage.topic);
         if (const auto symbol = scope_.symbol_for(id)) {
             const auto& s = scope_.at(*symbol);
             const bool aggregate = s.kind == ScopeSymbolKind::Structure || s.kind == ScopeSymbolKind::Union;
@@ -246,9 +273,11 @@ public:
         for (const auto& dependency : dependencies) expected.push_back(local_id(dependency));
         completeness_.validate(id, spec, options);
         const auto tokens = source_member_tokens(arena_, spec, options.member_tokens, source_steps_);
-        if (std::holds_alternative<StructSpec>(spec) || std::holds_alternative<UnionSpec>(spec)) {
-            scope_.declare_members(tokens, [&] { arena_.define_node_checked(id, std::move(spec), expected); });
-        } else arena_.define_node_checked(id, std::move(spec), expected);
+        capture_usage(id, options.usage, [&] {
+            if (std::holds_alternative<StructSpec>(spec) || std::holds_alternative<UnionSpec>(spec)) {
+                scope_.declare_members(tokens, [&] { arena_.define_node_checked(id, std::move(spec), expected); });
+            } else arena_.define_node_checked(id, std::move(spec), expected);
+        });
     }
     ScopedTypeModel::Ref freeze() const {
         auto scopes = scope_.snapshot();
@@ -259,9 +288,31 @@ public:
             const auto id = static_cast<NodeId>(i);
             validate_source_binding(*scopes, id, arena->at(id));
         }
-        return ScopedTypeModel::Ref(new ScopedTypeModel(owner_, std::move(arena), std::move(scopes)));
+        return ScopedTypeModel::Ref(new ScopedTypeModel(owner_, std::move(arena), std::move(scopes), usage_));
     }
 private:
+    // Preallocate the sparse explicit record before publishing the descriptor.
+    // Failure rolls back only this operation, including its usage budget.
+    template<class Finalize>
+    void capture_usage(NodeId id, const SourceUsageSettings& usage, Finalize finalize) {
+        if (usage.empty()) { finalize(); return; }
+        auto budget = usage_remaining_;
+        if (!budget.entries) throw std::length_error("source usage entry budget");
+        --budget.entries;
+        if (usage.topic) {
+            const auto debit = [&](std::size_t n) {
+                if (n > budget.name_bytes) throw std::length_error("source topic name budget");
+                budget.name_bytes -= n;
+            };
+            debit(usage.topic->name.size());
+            debit(usage.topic->platform.size());
+        }
+        const auto inserted = usage_.emplace(id, usage);
+        if (!inserted.second) throw std::invalid_argument("duplicate source usage");
+        try { finalize(); }
+        catch (...) { usage_.erase(inserted.first); throw; }
+        usage_remaining_ = budget;
+    }
     NodeId unbound_or_pending(const SourceTypeRef& type) const {
         const auto id = local_id(type);
         if (!arena_.try_defined_at(id)) return id;
@@ -272,5 +323,7 @@ private:
     ScopeSession scope_;
     SourceCompleteness completeness_;
     const std::size_t source_steps_;
+    TypeUsageLimits usage_remaining_;
+    SourceUsageEntries usage_;
 };
 } // namespace dds::xtypes::detail

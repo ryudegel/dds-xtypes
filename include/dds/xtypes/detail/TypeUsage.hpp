@@ -1,35 +1,12 @@
 #pragma once
-#include "TypeArena.hpp"
-#include "Representation.hpp"
+#include "TopicPolicy.hpp"
 #include <map>
 
 namespace dds::xtypes::detail {
-struct TopicAnnotation {
-    std::string name;
-    std::string platform = "*";
-};
-inline void validate_topic_annotation(const TopicAnnotation& a) {
-    if (!valid_utf8_no_nul(a.name) || (a.platform != "*" && a.platform != "DDS"))
-        throw std::invalid_argument("invalid topic annotation");
-}
-inline bool topic_eligible(const TypeSpec& type) noexcept {
-    if (const auto* s=std::get_if<StructSpec>(&type)) return !s->nested;
-    if (const auto* u=std::get_if<UnionSpec>(&type)) return !u->nested;
-    return false;
-}
-// Lower explicit @topic before arena publication. Direct aggregate declarations
-// only; typedef annotation semantics are deferred. No DDS entity creation.
-inline void apply_topic_annotation(TypeSpec& type,const TopicAnnotation& annotation) {
-    validate_topic_annotation(annotation);
-    if (auto* s=std::get_if<StructSpec>(&type)) s->nested=false;
-    else if (auto* u=std::get_if<UnionSpec>(&type)) u->nested=false;
-    else throw std::invalid_argument("topic requires aggregate declaration");
-}
 struct TypeUsageMetadata {
     std::optional<TopicAnnotation> topic;
     RepresentationRestriction representations;
 };
-struct TypeUsageLimits { std::size_t entries=100000; std::size_t name_bytes=16u*1024u*1024u; };
 // Sparse metadata bound to one immutable arena. Frontend must apply @topic
 // before freezing; caller supplies resolved module mask and declaration sites.
 class TypeUsage final {

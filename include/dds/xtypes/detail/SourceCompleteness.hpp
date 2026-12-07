@@ -1,6 +1,7 @@
 #pragma once
 #include "ScopeSession.hpp"
 #include "TypeArena.hpp"
+#include "SourceUsage.hpp"
 
 namespace dds::xtypes::detail {
 // IDL 4.2 7.4.1.4 source-time completeness, not graph storage recursion.
@@ -13,6 +14,7 @@ struct SourceDefinitionOptions {
     // Optional original IDL tokens for local members/branches/flags/fields.
     // Empty means the descriptor names themselves are unescaped tokens.
     std::vector<std::string> member_tokens = {};
+    SourceUsageSettings usage = {};
 };
 class SourceCompleteness final {
 public:
