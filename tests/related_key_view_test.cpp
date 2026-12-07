@@ -49,10 +49,16 @@ int main() {
     check(erased.struct_member_count()==3 && erased.struct_member_at(0).id==5);
     check(erased.struct_member_at(1).id==2 && erased.struct_member_at(2).id==1);
     check(erased.struct_member_at(0).key && !erased.struct_member_is_key(0));
+    check(erased.struct_member_is_must_understand(0));
+    check(!erased.struct_member_is_must_understand(1));
     check(erased.struct_member_owner(2)==derived);
     RelatedKeyView implicit(a,pd,K::Holder);
     check(!implicit.original_has_key() && implicit.struct_member_count()==3);
-    for (std::size_t i=0;i<3;++i) check(implicit.struct_member_is_key(i));
+    for (std::size_t i=0;i<3;++i) {
+        check(implicit.struct_member_is_key(i));
+        check(implicit.struct_member_is_must_understand(i));
+    }
+    check(!implicit.struct_member_at(0).must_understand);
     // A hypothetical semantic view is not a validated serialized key path.
     check(implicit.struct_member_at(0).optional && implicit.struct_member_at(1).non_serialized);
     check(RelatedKeyView(a,empty,K::Holder).struct_member_count()==0);

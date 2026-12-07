@@ -188,3 +188,6 @@ TypeUsage::resolve_alias_usage reuses bounded alias walk; returns ultimate NodeI
 
 ## R0.33c-16 internal binding entry
 RelatedKeyView resolves aliased base links through the shared bounded alias walker; source member owner remains the true declaring structure. The validated model subset is eligible for initial read-only binding work, not a public API freeze or full model conformance. Next narrow binding module must retain one arena, enforce provenance, and separate descriptor/access contracts from builder and runtime values. See docs/reviews/R0_33c_16_MODEL_ENTRY_GATE.md.
+
+## R0.33c-17 review fixes
+ModuleDefaultsRecord retains enclosing representation mask for symmetric reopen validation; original declaration and effective values remain unchanged on reopen. RelatedKeyView exposes effective must-understand separately from original descriptor and hypothetical key designation. Raw Union reserves discriminator case-insensitively; existing IDL SourceNames checks retained, no blanket wire-name folding or union inheritance deletion. See docs/reviews/R0_33c_17_GEMINI_DISPOSITION.md.

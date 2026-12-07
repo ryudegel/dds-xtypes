@@ -454,7 +454,7 @@ private:
         std::unordered_set<std::string_view> names;
         for (const auto& b : s.branches) {
             if (!valid_member_id(b.id, limits_.member_id_range) || !valid_complete_name(b.name) ||
-                b.name == "discriminator" || b.must_understand || (s.id_policy == UnionIdPolicy::ReserveZero && b.id == 0) ||
+                ascii_iequals(b.name, "discriminator") || b.must_understand || (s.id_policy == UnionIdPolicy::ReserveZero && b.id == 0) ||
                 !ids.insert(b.id).second || !names.insert(b.name).second)
                 throw std::invalid_argument("invalid union branch");
             validate_try_construct(b.try_construct);

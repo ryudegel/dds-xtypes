@@ -8,6 +8,10 @@ template<class E, class F> static void fails(F f) {
 }
 int main() {
     using K = ScopeSymbolKind;
+    // IDL 4.2 Table 7.6 explicitly lists alias as a keyword.
+    for (auto token : {"alias", "Alias", "ALIAS"})
+        fails<std::invalid_argument>([&]{ (void)idl_identifier(token); });
+    check(idl_identifier("_alias") == "alias");
     TypeGraphBuilder graph({8, 8});
     auto a = graph.reserve_node(), b = graph.reserve_node(), c = graph.reserve_node();
     ScopeRegistry r({32, 256, 128, 32});

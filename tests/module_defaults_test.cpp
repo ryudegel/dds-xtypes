@@ -78,6 +78,21 @@ int main() {
     check(bounded.current()==bt && bounded.depth()==2);
     bounded.leave(bt); bounded.leave(bm);
     check(bounded.snapshot()->size()==3);
+    // Reopening must compare masks relative to the original parent, not
+    // to the already restricted effective mask (both declaration orders).
+    ScopeRegistry masks({16,256,64,16});
+    auto narrow=masks.declare_module(0,"Narrow",{{},{},1u});
+    auto wide=masks.declare_module(0,"Wide",{{},{},5u});
+    fails<std::invalid_argument>([&]{masks.declare_module(0,"Narrow",{{},{},5u});});
+    fails<std::invalid_argument>([&]{masks.declare_module(0,"Wide",{{},{},1u});});
+    check(masks.declare_module(0,"Narrow")==narrow);
+    check(masks.module_defaults(narrow).effective.representations==1u);
+    check(masks.module_defaults(wide).effective.representations==5u);
+    auto child=masks.declare_module(narrow,"Child",{{},{},5u});
+    check(masks.declare_module(narrow,"Child",{{},{},1u})==child);
+    check(masks.module_defaults(child).declared.representations==5u);
+    check(masks.module_defaults(child).effective.representations==1u);
+    fails<std::invalid_argument>([&]{masks.declare_module(narrow,"Child",{{},{},4u});});
     // Existing low-level declare API uses the same module policy path.
     ScopeRegistry raw({8,128,64,16});
     auto r=raw.declare(0,"R",K::Module);

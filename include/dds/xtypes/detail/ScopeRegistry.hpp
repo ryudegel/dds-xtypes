@@ -52,7 +52,7 @@ class ScopeRegistry final {
 public:
     explicit ScopeRegistry(ScopeLimits limits, ScopeDefaults root = {}) : limits_(limits) {
         symbols_.push_back({0, "", ScopeSymbolKind::Module, {}, DeclarationState::Complete});
-        module_defaults_.emplace(0, ModuleDefaultsRecord{{}, resolve_module_defaults(root)});
+        module_defaults_.emplace(0, ModuleDefaultsRecord{{}, resolve_module_defaults(root), root.representations});
     }
     const ScopeSymbol& at(ScopeSymbolId id) const { return symbols_.at(id); }
     std::size_t size() const noexcept { return symbols_.size(); }
@@ -289,9 +289,11 @@ private:
         check_budget(name.size());
         const auto id = symbols_.size();
         std::optional<ModuleDefaultsRecord> defaults;
-        if (kind == ScopeSymbolKind::Module)
-            defaults = ModuleDefaultsRecord{settings, resolve_module_defaults(enclosing_defaults(parent),
-                settings.autoid, settings.default_nested, settings.representations)};
+        if (kind == ScopeSymbolKind::Module) {
+            const auto enclosing = enclosing_defaults(parent);
+            defaults = ModuleDefaultsRecord{settings, resolve_module_defaults(enclosing,
+                settings.autoid, settings.default_nested, settings.representations), enclosing.representations};
+        }
         symbols_.push_back({parent, name, kind, node, forward ? DeclarationState::Forward :
                             aggregate ? DeclarationState::Open : DeclarationState::Complete});
         try {

@@ -198,3 +198,6 @@ Official XTypes1.3 §7.2.2.4.2 Fig14 p36, §7.2.4.4.3 p61, §7.3.1.2.1.15 pp87�
 
 ## R0.33c-16 model entry gate
 XTypes1.3 §7.2.2.4.5 pp47–48 and §7.2.2.4.7 pp50–51 text rechecked, PDF screenshot unavailable. Fixed internal alias-base contract mismatch in related views. Full registered regression 57/57 each; no exhaustive clause audit or independent-review GO. Conditional entry for read-only binding on validated subset only; remaining profile/consumer requirements and review coverage docs/reviews/R0_33c_16_MODEL_ENTRY_GATE.md.
+
+## R0.33c-17 independent partial review disposition
+Gemini examined 18/88 files. Official XTypes1.3 text and supplied IDL4.2 pp11/74 page images establish alias keyword, union inheritance, last-base-member sequential ID and octet default holder. RelatedKeyView/wire distinction and strict DDS topic platform profile retained, other interpretation questions open. Local module reopen conflict fixed, full registered regression 57/57 each. No independent model GO; detailed 14-item ledger docs/reviews/R0_33c_17_GEMINI_DISPOSITION.md.

@@ -42,6 +42,8 @@ int main() {
             rejects<std::invalid_argument>([&]{b.define_node(1,UnionSpec{"U",ext,0,branches});});
         };
         bad({{1,"discriminator",0,{{s(0)}}}});
+        bad({{1,"Discriminator",0,{{s(0)}}}});
+        bad({{1,"DISCRIMINATOR",0,{{s(0)}}}});
         bad({{1,"a",0,{{s(0)}}},{1,"b",0,{{s(1)}}}});
         bad({{1,"a",0,{{s(0)}}},{2,"a",0,{{s(1)}}}});
         bad({{max_wire_member_id+1,"a",0,{{s(0)}}}});

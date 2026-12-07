@@ -50,6 +50,7 @@ struct ModuleDefaultSettings {
 struct ModuleDefaultsRecord {
     ModuleDefaultSettings declared;
     ScopeDefaults effective;
+    RepresentationMask enclosing_representations = all_representations;
 };
 // Reopening a module is an IDL scope operation. XTypes 1.3 does not define
 // a conflict-resolution algorithm for repeated module default annotations.
@@ -57,9 +58,12 @@ struct ModuleDefaultsRecord {
 // setting on reopening keeps them, an explicit conflicting value fails.
 inline void validate_module_reopen(const ModuleDefaultsRecord& original,
                                    const ModuleDefaultSettings& incoming) {
-    const auto resolved = resolve_module_defaults(original.effective, incoming.autoid, incoming.default_nested, incoming.representations);
+    const auto resolved = resolve_module_defaults(original.effective, incoming.autoid, incoming.default_nested);
+    const auto representations = incoming.representations
+        ? restrict_representation_scope(original.enclosing_representations, incoming.representations)
+        : original.effective.representations;
     if (resolved.autoid != original.effective.autoid || resolved.nested != original.effective.nested ||
-        resolved.representations != original.effective.representations)
+        representations != original.effective.representations)
         throw std::invalid_argument("conflicting reopened module defaults");
 }
 } // namespace dds::xtypes::detail

@@ -74,6 +74,13 @@ public:
     bool struct_member_is_key(std::size_t index) const {
         struct_member_at(index); return kind_ == RelatedKeyKind::Holder;
     }
+    // A promoted key implies must-understand; erasing the key designation
+    // preserves the original resolved must-understand flag. This remains a
+    // hypothetical relation, not a serializable type or key-path validator.
+    bool struct_member_is_must_understand(std::size_t index) const {
+        const auto& member = struct_member_at(index);
+        return kind_ == RelatedKeyKind::Holder || member.must_understand;
+    }
     NodeId discriminator_type() const {
         require_union(); return std::get<UnionSpec>(arena_->at(root_)).discriminator;
     }
