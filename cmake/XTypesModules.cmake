@@ -1,0 +1,15 @@
+# One explicit module graph for CMake targets and source dependency audits.
+# Lower layers precede consumers. No product, parser, runtime or CDR dependency.
+set(xtypes_modules foundation graph scope arena scope_binding annotations)
+set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp TypeNode.hpp)
+set(xtypes_headers_graph TypeGraph.hpp)
+set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
+set(xtypes_headers_arena TypeArena.hpp)
+set(xtypes_headers_scope_binding ScopeArena.hpp SourceCompleteness.hpp)
+set(xtypes_headers_annotations Annotation.hpp AnnotationAttachments.hpp BuiltinDetails.hpp BuiltinResolver.hpp AggregateResolver.hpp EnumeratedResolver.hpp MemberDefaults.hpp NumericRanges.hpp TypeUsage.hpp)
+set(xtypes_deps_foundation)
+set(xtypes_deps_graph)
+set(xtypes_deps_scope graph)
+set(xtypes_deps_arena foundation graph)
+set(xtypes_deps_scope_binding scope arena)
+set(xtypes_deps_annotations foundation arena)

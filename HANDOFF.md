@@ -55,3 +55,6 @@ Enum literal injection, exact named category and atomic declaration/arena finali
 
 ## Latest checkpoint R0.27c-2
 SourceCompleteness strict IDL source-time legality implemented and tested with actual graph and arena. GCC Release and Clang ASan/UBSan 11/11 each (scope;scope_binding;arena;graph), 25 total registered; 14 not rerun. Review gate remains blocked by source naming audit, unified metadata, TypeNode migration, module boundaries, full regression and 1.3 clause audit. Continue per latest DEVELOPMENT_STATUS.md. No Windows kit unless requested.
+
+## Latest checkpoint R0.27d
+Six logical CMake module targets plus direct-include ownership/acyclic dependency contract. Selected scope;scope_binding;arena;graph 15/15 per GCC and Clang (11 C++ + 4 CMake tests). Default all 32 registered (25 executable + 7 contract); remaining 17 not run. Next unified declaration metadata, source-name audit, TypeNode migration and full regression/1.3 audit before first independent Standard Type Model review. Existing Windows kit is pinned historical and not updated. See latest DEVELOPMENT_STATUS.md.
