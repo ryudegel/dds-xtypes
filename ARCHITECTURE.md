@@ -146,3 +146,6 @@ The common registry reserves union discriminator names before symbol publication
 
 ## R0.33c-1 wide constant validation
 Reuse foundation NameValidation.hpp for allocation-free linear UTF-16 scalar validation of resolved string constants. AnnotationDeclaration applies the helper to explicit defaults and supplied arguments; existing TypeArena and code-unit length budget unchanged. No wire codec, source grammar or new semantic type graph. Actual standalone foundation test passed; annotation integration and CMake registration not executed at checkpoint.
+
+## R0.33c-2 source union default reachability
+Use normalized label-map cardinality in UnionCases for explicit source-only validation; compare size_t width before shifts, preserve raw XTypes union cache. ScopeArena freeze uses existing TypeArena flattened case cache; no second semantic model, no new allocations on successful check. Source-only failure occurs before immutable publication. Existing TypeArena/ScopeArena integration not executed locally.

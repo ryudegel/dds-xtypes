@@ -156,3 +156,6 @@ IDL4.2 §7.4.1.4.4.4 pp28–29 strict incomplete source rules and XTypes1.3 §7.
 
 ## R0.33c-1 wide constant validation
 Owner-supplied formal/2020-02-04 SHA256 verified, §7.2.2.2.1.2.7 printed p29 and §7.4.1.1.2 printed pp121–122 consulted; pp29,122 rendered locally. Validate UTF-16 String16 well-formed pairs, reject isolated surrogates; retain local code-unit bound and no-NUL constant policy, not a wire or complete source grammar claim. IDL4.2 §8.3.3.1–4 and XTypes1.3 §7.2.2.4.4.4.8 / §7.2.2.4.7 inspected for remaining default/range and key questions; no normative resolution claimed. Direct helper test passed; downstream integration not run.
+
+## R0.33c-2 IDL union default reachability
+IDL4.2 formal/22-06-02 §7.4.1.4.4.4 printed p27, PDF p35, inspected local page image. Default label prohibited when explicit case labels cover full discriminator domain. Apply to source profile only; XTypes1.3 §7.2.2.4.4.3 pp41–43 abstract union mapping unchanged. No new Annex B wire claim. Foundation tests pass; source integration pending.

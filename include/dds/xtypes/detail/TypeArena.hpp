@@ -139,6 +139,10 @@ public:
     std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
         return union_cases_.at(id).cases.select(value);
     }
+    // Source-profile validation of the already normalized, effective case table.
+    void require_idl_union_default_reachable(NodeId id) const {
+        union_cases_.at(id).cases.require_idl_default_reachable();
+    }
     DiscriminatorValue union_default_discriminator(NodeId id) const {
         return union_cases_.at(id).cases.default_discriminator();
     }

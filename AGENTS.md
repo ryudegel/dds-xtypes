@@ -37,3 +37,6 @@ Read HANDOFF.md first, then DEVELOPMENT_STATUS.md, ARCHITECTURE.md, CONFORMANCE_
 
 ## Latest owner direction — Claude review deferral (2026-12-07)
 Continue actual development without waiting for Claude review (usage limit). Incorporate Claude findings when available later; do not mark that independent review passed or waived. Gemini findings, normative audits, internal robustness and regression remain required; fix verified P0/P1 before dependent expansion, retain release-level native MSVC/vendor/independent review gates. Owner prefers no routine intermediate detailed reports. Continue within the current task execution, not background promises.
+
+## Latest owner direction — continue module development before independent review request (2026-12-07)
+Continue all planned module development until the next independent review request, without stopping merely to request routine intermediate independent reviews. Resolve verified P0/P1 and intended-profile defects and obtain actual internal integration/regression evidence before dependent expansion. Claude feedback can be incorporated later, independent review is neither waived nor assumed passed. Keep checkpoints and actual evidence current. Windows delivery only on request; no Actions, paid resources, automatic external review submission, main changes or unproven dds-cdr changes.

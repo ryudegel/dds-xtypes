@@ -287,6 +287,8 @@ public:
         for (std::size_t i = 0; i < arena->size(); ++i) {
             const auto id = static_cast<NodeId>(i);
             validate_source_binding(*scopes, id, arena->at(id));
+            if (std::holds_alternative<UnionSpec>(arena->at(id)))
+                arena->require_idl_union_default_reachable(id);
         }
         return ScopedTypeModel::Ref(new ScopedTypeModel(owner_, std::move(arena), std::move(scopes), usage_));
     }

@@ -82,6 +82,25 @@ int main() {
     fails<std::invalid_argument>([&]{ collections.define_node(map, mapping, {key, value, key}); });
     collections.define_node(map, mapping, {key, value});
     check(collections.freeze()->arena().graph().dependencies(collections.local_id(map)).size() == 2);
+    // Source publication rejects a default label when the effective
+    // Boolean domain is exhausted. Raw arena/import policy stays separate.
+    for (const bool exhaustive : {false, true}) {
+        ScopeArenaBuilder source(al, sl, 4);
+        const auto disc = source.reserve_node(), un = source.reserve_node();
+        source.define_node(disc, PrimitiveSpec{Kind::Boolean});
+        const auto us = source.begin_aggregate("Choice", K::Union, un);
+        const auto did = source.local_id(disc);
+        UnionSpec choice{"Choice", AggregateExt::Final, did, {
+            {1, "zero", did, {{std::uint64_t{0}}}},
+            {2, "otherwise", did, {{}, true}}}};
+        if (exhaustive) choice.branches.push_back({3, "one", did, {{std::uint64_t{1}}}});
+        std::vector<SourceTypeRef> deps{disc,disc,disc};
+        if (exhaustive) deps.push_back(disc);
+        source.define_node(un, choice, deps);
+        source.leave(us);
+        if (exhaustive) fails<std::invalid_argument>([&]{ source.freeze(); });
+        else check(source.freeze()->arena().select_union_branch(source.local_id(un),std::uint64_t{1})==1);
+    }
     check(source_model_name("::" + std::string(256, 'A')).size() == 256);
     fails<std::invalid_argument>([]{ source_model_name("::" + std::string(257, 'A')); });
     fails<std::invalid_argument>([]{ source_model_name("T"); });

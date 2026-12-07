@@ -115,3 +115,6 @@ Owner explicitly directs continued development with Claude review incorporated l
 
 ## Latest checkpoint R0.33c-1
 Scoped UTF-16 string constant validation implemented; GCC/Clang sanitizer direct new foundation test PASS 1/1 each with exact remote blob hashes, annotation integration/CMake not executed due unavailable local full source recovery. 47 intended registrations, 46 not rerun. See DEVELOPMENT_STATUS.md and docs/reviews/R0_33c_1_WIDE_CONSTANT_VALIDATION.md. Next R0.33c-2 actual source closure and integration/full regression, outstanding range/default, annotation source namespace/applicability, empty key, robustness and model gate. Claude deferred, no Windows delivery unless requested.
+
+## Latest checkpoint R0.33c-2
+IDL default reachability source check implemented. GCC and Clang sanitizer direct foundation 2/2 each; ScopeArena/TypeArena/Annotation integration not executed. 48 intended registrations, 46 not rerun. See DEVELOPMENT_STATUS.md and docs/reviews/R0_33c_2_IDL_UNION_DEFAULT.md. Next exact source acquisition, full regression and outstanding model gate. Owner directs all modules developed until independent review request; no routine review interruption. Windows only on request.

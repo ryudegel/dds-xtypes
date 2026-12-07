@@ -63,6 +63,13 @@ public:
             throw std::invalid_argument("unknown discriminator enum value");
         return key;
     }
+    // Count must be the number of distinct, already normalized domain values.
+    // Avoid computing 2^64 (or 2^32 on a 32-bit size_t).
+    bool all_values_covered(std::size_t count) const noexcept {
+        if (enumerated_) return count == enum_values_.size();
+        if (bits_ >= std::numeric_limits<std::size_t>::digits) return false;
+        return count == (std::size_t{1} << bits_);
+    }
     // XTypes 1.3 Table 9: initialize the discriminator as its own type.
     DiscriminatorValue default_value() const noexcept { return default_value_; }
     // Conservative Annex B 1.3 numeric subset: never truncate or reinterpret
@@ -117,6 +124,12 @@ public:
                 if (!explicit_.emplace(domain_.normalize(label),i).second)
                     throw std::invalid_argument("duplicate union label");
         }
+    }
+    // IDL source grammar is stricter than the raw XTypes case table.
+    // Include every explicit label, even on the default-labelled branch.
+    void require_idl_default_reachable() const {
+        if (default_ && domain_.all_values_covered(explicit_.size()))
+            throw std::invalid_argument("unreachable IDL union default label");
     }
     std::optional<std::size_t> select(DiscriminatorValue value) const {
         const auto it=explicit_.find(domain_.normalize(value));
