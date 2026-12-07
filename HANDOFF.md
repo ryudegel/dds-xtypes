@@ -58,3 +58,6 @@ SourceCompleteness strict IDL source-time legality implemented and tested with a
 
 ## Latest checkpoint R0.27d
 Six logical CMake module targets plus direct-include ownership/acyclic dependency contract. Selected scope;scope_binding;arena;graph 15/15 per GCC and Clang (11 C++ + 4 CMake tests). Default all 32 registered (25 executable + 7 contract); remaining 17 not run. Next unified declaration metadata, source-name audit, TypeNode migration and full regression/1.3 audit before first independent Standard Type Model review. Existing Windows kit is pinned historical and not updated. See latest DEVELOPMENT_STATUS.md.
+
+## Latest checkpoint R0.28a
+Immutable DeclarationMetadata composition of four sidecars and sparse explicit-default/range consistency implemented. Actual direct GCC and Clang sanitizer 5/5 per compiler (2 new, 3 original), 34 registered total, remaining 29 not rerun. Full CMake/contract regression pending. Next R0.28b arena-bound text and enum source policy, scoped composition/propagation, TypeNode migration and full clause/regression gate. See latest DEVELOPMENT_STATUS.md. Independent review not ready; no Windows kit unless requested.

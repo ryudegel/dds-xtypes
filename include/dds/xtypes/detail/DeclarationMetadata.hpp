@@ -1,0 +1,34 @@
+#pragma once
+#include "MetadataContracts.hpp"
+#include "AnnotationAttachments.hpp"
+#include "NumericRanges.hpp"
+#include "TypeUsage.hpp"
+
+namespace dds::xtypes::detail {
+struct DeclarationMetadataParts {
+    AnnotationAttachments::Ref custom;
+    MemberDefaults::Ref defaults;
+    NumericRanges::Ref ranges;
+    TypeUsage::Ref usage;
+};
+
+// Immutable composition root over one frozen semantic arena. Sparse sidecars
+// remain the sole owners of their data. No per-member changes to TypeArena.
+// Built-in text and enum source settings will be bound at a later checkpoint.
+class DeclarationMetadata final {
+public:
+    using Ref = std::shared_ptr<const DeclarationMetadata>;
+    explicit DeclarationMetadata(TypeArena::Ref arena, DeclarationMetadataParts parts = {},
+                                 std::size_t consistency_steps = 1000000)
+        : arena_(std::move(arena)), parts_(std::move(parts)) {
+        require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage);
+        if (parts_.defaults && parts_.ranges)
+            validate_explicit_default_ranges(*parts_.defaults, *parts_.ranges, consistency_steps);
+    }
+    const TypeArena::Ref& arena() const noexcept { return arena_; }
+    const DeclarationMetadataParts& parts() const noexcept { return parts_; }
+private:
+    const TypeArena::Ref arena_;
+    const DeclarationMetadataParts parts_;
+};
+} // namespace dds::xtypes::detail

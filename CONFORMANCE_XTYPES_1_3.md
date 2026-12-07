@@ -108,3 +108,6 @@ Supplied IDL4.2 formal/22-06-02 §7.4.1.4 enumeration printed pp27–28 and §7.
 
 ## R0.27c-2 IDL source-time completeness
 IDL4.2 formal/22-06-02 §7.4.1.4 pp28–29: incomplete struct/union, transitive incomplete sequence, sequence element/aggregate member restrictions and inline constructed member example. SourceCompleteness implements strict source subset separate from storage recursion. Named incomplete alias conservatively rejected; exact annotation extensions, full grammar and XTypes 1.3 clause reconciliation remain pending. No wire conformance claim. Actual scope/scope_binding/arena/graph tests 11/11 per GCC Release and Clang ASan/UBSan.
+
+## R0.28a explicit default and numeric range consistency
+IDL4.2 formal/22-06-02 §8.3.3 pp93–94: @default typed value, @range/@min/@max typed endpoints and typedef restrictions propagated to future members. Reuses existing numeric subset and inclusive intersection. Rejection of an explicit member default outside effective range is a local conservative consistency policy, not an independently established normative conflict/override rule. Implicit defaults, optional absence, alias default metadata and runtime behavior remain unresolved. Exact snapshot provenance is an internal ownership contract, not DDS type equivalence. No new wire claim.

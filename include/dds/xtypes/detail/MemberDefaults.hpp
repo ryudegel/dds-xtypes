@@ -39,6 +39,10 @@ class MemberDefaults final {
 public:
     using Ref=std::shared_ptr<const MemberDefaults>;
     const TypeArena::Ref& arena() const noexcept { return arena_; }
+    // Visit sparse explicit values without scanning all arena nodes or copying.
+    template<class Visitor> void visit_explicit(Visitor&& visitor) const {
+        for (const auto& entry : entries_) visitor(entry.first, entry.second);
+    }
     MemberDefaultSelection lookup(MemberDefaultSite site) const {
         const auto target=member_default_target(*arena_,site);
         if (target.optional) return {MemberDefaultKind::Absent,target.type,nullptr};

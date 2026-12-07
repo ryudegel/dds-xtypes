@@ -74,12 +74,22 @@ public:
     bool contains(MemberDefaultSite site,const AnnotationValue& value,std::size_t steps=1000000) const {
         const auto r=effective_member(site,steps);
         if (!r.min && !r.max) throw std::invalid_argument("no numeric range constraint");
+        return contains_range(site,value,r,steps);
+    }
+    // Publication consistency: no numeric constraint is not an error.
+    // Use the caller's remaining budget across every explicit default.
+    void validate_explicit_default(MemberDefaultSite site,const AnnotationValue& value,std::size_t& steps) const {
+        const auto r=effective_member(site,steps);
+        if ((r.min || r.max) && !contains_range(site,value,r,steps))
+            throw std::invalid_argument("explicit default outside effective numeric range");
+    }
+private:
+    bool contains_range(MemberDefaultSite site,const AnnotationValue& value,const NumericRange& r,std::size_t& steps) const {
         std::size_t bytes=16;
         AnnotationDeclaration::validate_constant(*arena_,member_default_target(*arena_,site).type,value,bytes,steps);
         compare_range_value(value,value);
         return (!r.min || compare_range_value(value,*r.min)>=0) && (!r.max || compare_range_value(value,*r.max)<=0);
     }
-private:
     friend class NumericRangeBuilder;
     using Aliases=std::map<NodeId,NumericRange>;
     using Members=std::map<MemberDefaultSite,NumericRange>;
