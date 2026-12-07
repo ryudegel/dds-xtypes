@@ -124,3 +124,6 @@ Implemented explicit annotation omission policy and allocation-failure-safe inte
 
 ## Latest checkpoint R0.33c-4
 NumericRanges default assessment implemented with no clamping or implicit publication rejection. GCC and Clang sanitizer direct 8/8 each, exact 22 local files verified, 97 allocation failures each retested. 50 intended registrations, 42 not rerun. ScopeArena and DeclarationMetadata integration pending. Continue R0.33c-5: recover exact remaining closure, test scope and declaration metadata, annotation namespace/applicability, empty key and full regression. No independent review request or Windows package unless explicitly requested. See DEVELOPMENT_STATUS.md and docs/reviews/R0_33c_4_DEFAULT_RANGE_ASSESSMENT.md.
+
+## Latest checkpoint R0.33c-5
+Structural key projection diagnostic implemented and tested (NoKey/EmptyProjection/ValueProjection), existing freeze validation unchanged. GCC and Clang sanitizer direct 9/9 each, previous allocation failure 97 sites each, 23 exact local files. 51 intended registrations, 42 not rerun. Continue R0.33c-6: remaining exact closure, annotation source namespace/applicability, ScopeArena and DeclarationMetadata integration, full regression. No independent review interruption or Windows environment delivery. See DEVELOPMENT_STATUS.md and docs/reviews/R0_33c_5_KEY_PROJECTION.md.

@@ -125,6 +125,10 @@ struct EffectiveUnion {
     bool keyed;
 };
 
+// Structural diagnostic only: does not predict encoded byte count, runtime
+// constructibility, key uniqueness or the DDS KeyHash value.
+enum class KeyProjectionStatus { NoKey, EmptyProjection, ValueProjection };
+
 class TypeArena final {
 public:
     using Ref = std::shared_ptr<const TypeArena>;
@@ -134,6 +138,50 @@ public:
     // Local node IDs only; count each visited descriptor including the leaf.
     NodeId resolve_alias(NodeId id, std::size_t steps = 1000000) const {
         return resolve_alias_node(id, [&](NodeId node) -> const TypeSpec& { return at(node); }, steps);
+    }
+    // Explicit/inherited top-level key designation, distinct from the implicit
+    // all-member projection of a keyless nested aggregate. Aliases are resolved.
+    KeyProjectionStatus key_projection_status(NodeId id, std::size_t steps = 1000000) const {
+        const auto root = resolve_alias_node(id, [&](NodeId node) -> const TypeSpec& {
+            return at(node);
+        }, steps);
+        const auto& type = at(root);
+        if (std::holds_alternative<UnionSpec>(type))
+            return union_cases_.at(root).keyed ? KeyProjectionStatus::ValueProjection : KeyProjectionStatus::NoKey;
+        if (!std::holds_alternative<StructSpec>(type))
+            throw std::invalid_argument("key projection requires aggregate");
+        if (!struct_keyed_.at(root)) return KeyProjectionStatus::NoKey;
+        // Successful freeze already checked every selected key path. Traverse
+        // structural contributions once, rather than expanding arrays or values.
+        std::vector<bool> seen(size(), false);
+        std::vector<NodeId> work;
+        const auto charge = [&] {
+            if (!steps) throw std::length_error("key projection work budget");
+            --steps;
+        };
+        const auto enqueue = [&](NodeId node) {
+            charge();
+            if (!seen[node]) { work.push_back(node); seen[node] = true; }
+        };
+        enqueue(root);
+        while (!work.empty()) {
+            const auto node = work.back(); work.pop_back();
+            const auto& spec = at(node);
+            if (const auto* a = std::get_if<AliasSpec>(&spec)) enqueue(a->base);
+            else if (const auto* array = std::get_if<ArraySpec>(&spec)) enqueue(array->element);
+            else if (const auto* st = std::get_if<StructSpec>(&spec)) {
+                if (st->base) enqueue(*st->base);
+                for (const auto& m : st->members) {
+                    charge();
+                    if (!m.non_serialized && (!struct_keyed_[node] || m.key)) enqueue(m.type);
+                }
+            } else {
+                // A sequence contributes its length, a union its discriminator,
+                // even when all selected nested member projections are empty.
+                return KeyProjectionStatus::ValueProjection;
+            }
+        }
+        return KeyProjectionStatus::EmptyProjection;
     }
     // Exact union node only; effective order is base-first, not MemberId.
     std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
@@ -170,13 +218,14 @@ private:
     friend class TypeArenaBuilder;
     TypeArena(std::vector<TypeSpec> specs, TypeGraph::Ref graph,
               std::unordered_map<NodeId, EffectiveUnion> cases,
-              std::unordered_map<NodeId, std::uint32_t> extents)
+              std::unordered_map<NodeId, std::uint32_t> extents, std::vector<bool> struct_keyed)
         : specs_(std::move(specs)), graph_(std::move(graph)), union_cases_(std::move(cases)),
-          bitset_extents_(std::move(extents)) {}
+          bitset_extents_(std::move(extents)), struct_keyed_(std::move(struct_keyed)) {}
     const std::vector<TypeSpec> specs_;
     const TypeGraph::Ref graph_;
     const std::unordered_map<NodeId, EffectiveUnion> union_cases_;
     const std::unordered_map<NodeId, std::uint32_t> bitset_extents_;
+    const std::vector<bool> struct_keyed_;
 };
 
 class TypeArenaBuilder final {
@@ -220,7 +269,7 @@ public:
         validate_recursive_shapes(*graph);
         std::size_t budget = limits_.validation_steps;
         std::vector<NodeId> key_roots;
-        const auto keyed = validate_inheritance(budget, key_roots);
+        auto keyed = validate_inheritance(budget, key_roots);
         std::unordered_map<NodeId, EffectiveUnion> cases;
         std::vector<TypeSpec> snapshot;
         snapshot.reserve(specs_.size());
@@ -242,7 +291,7 @@ public:
         auto extents = validate_bitset_inheritance(budget);
         validate_key_shapes(keyed, key_roots, cases, budget);
         return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph), std::move(cases),
-                                            std::move(extents)));
+                                            std::move(extents), std::move(keyed)));
     }
 private:
     void define_node_impl(NodeId id, TypeSpec spec, const std::vector<NodeId>* expected) {
