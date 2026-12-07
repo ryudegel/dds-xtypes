@@ -111,3 +111,6 @@ IDL4.2 formal/22-06-02 §7.4.1.4 pp28–29: incomplete struct/union, transitive 
 
 ## R0.28a explicit default and numeric range consistency
 IDL4.2 formal/22-06-02 §8.3.3 pp93–94: @default typed value, @range/@min/@max typed endpoints and typedef restrictions propagated to future members. Reuses existing numeric subset and inclusive intersection. Rejection of an explicit member default outside effective range is a local conservative consistency policy, not an independently established normative conflict/override rule. Implicit defaults, optional absence, alias default metadata and runtime behavior remain unresolved. Exact snapshot provenance is an internal ownership contract, not DDS type equivalence. No new wire claim.
+
+## R0.28b builtin site metadata subset
+Supplied IDL4.2 §8.3.3.5 p94 unit and §8.3.5.1 pp95–96 verbatim rechecked in local text. Existing XTypes1.3 Table18 name/value correspondence policy retained; no new normative claim on full enum assignability. Text and enum source settings now associated with exact arena; enum omission/bare/explicit preserved. Text stores resolved values, not lexical argument presence. Generic annotation-site validity only, no normative claim of applicability to every valid site, scope propagation, code generation or wire encoding. Local metadata quotas are implementation policy.

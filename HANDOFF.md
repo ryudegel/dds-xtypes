@@ -61,3 +61,6 @@ Six logical CMake module targets plus direct-include ownership/acyclic dependenc
 
 ## Latest checkpoint R0.28a
 Immutable DeclarationMetadata composition of four sidecars and sparse explicit-default/range consistency implemented. Actual direct GCC and Clang sanitizer 5/5 per compiler (2 new, 3 original), 34 registered total, remaining 29 not rerun. Full CMake/contract regression pending. Next R0.28b arena-bound text and enum source policy, scoped composition/propagation, TypeNode migration and full clause/regression gate. See latest DEVELOPMENT_STATUS.md. Independent review not ready; no Windows kit unless requested.
+
+## Latest checkpoint R0.28b
+BuiltinSiteDetails fifth sidecar binds text and enum settings to exact TypeArena; 4/4 direct GCC/Clang sanitizer per compiler, 35 default registered (28 C++ + 7 contract); remaining 31 not rerun at this checkpoint. Prior R0.28a 5/5 confirmed. Next scoped model composition and module default propagation R0.28c, source-name audit, TypeNode migration and full clause/regression gate. See DEVELOPMENT_STATUS.md. No Windows kit unless requested; independent review not yet ready.

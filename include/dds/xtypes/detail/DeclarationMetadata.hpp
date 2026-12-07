@@ -3,6 +3,7 @@
 #include "AnnotationAttachments.hpp"
 #include "NumericRanges.hpp"
 #include "TypeUsage.hpp"
+#include "BuiltinSiteDetails.hpp"
 
 namespace dds::xtypes::detail {
 struct DeclarationMetadataParts {
@@ -10,18 +11,19 @@ struct DeclarationMetadataParts {
     MemberDefaults::Ref defaults;
     NumericRanges::Ref ranges;
     TypeUsage::Ref usage;
+    BuiltinSiteDetails::Ref builtin = {};
 };
 
 // Immutable composition root over one frozen semantic arena. Sparse sidecars
 // remain the sole owners of their data. No per-member changes to TypeArena.
-// Built-in text and enum source settings will be bound at a later checkpoint.
+// Built-in text and enum source settings use the same arena-bound contract.
 class DeclarationMetadata final {
 public:
     using Ref = std::shared_ptr<const DeclarationMetadata>;
     explicit DeclarationMetadata(TypeArena::Ref arena, DeclarationMetadataParts parts = {},
                                  std::size_t consistency_steps = 1000000)
         : arena_(std::move(arena)), parts_(std::move(parts)) {
-        require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage);
+        require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage, parts_.builtin);
         if (parts_.defaults && parts_.ranges)
             validate_explicit_default_ranges(*parts_.defaults, *parts_.ranges, consistency_steps);
     }
