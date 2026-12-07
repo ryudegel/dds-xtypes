@@ -1,0 +1,16 @@
+#pragma once
+#include "Model.hpp"
+#include "StaticBinding.hpp"
+#include "Serialization.hpp"
+
+namespace dds::xtypes::draft {
+enum class CppMapping { Traditional, Modern };
+struct GeneratorOptions { CppMapping mapping=CppMapping::Modern; Limits limits; };
+struct GeneratedFile { std::string relative_path, content; };
+class CodeGenerator final {
+public:
+    // 공통 SerializationIR lowering을 사용하되, 직접 typed codec을 생성한다.
+    // parser나 DynamicData를 런타임에 요구하지 않는다.
+    static Status generate(const ModelDocument&, const GeneratorOptions&, std::vector<GeneratedFile>&);
+};
+} // namespace dds::xtypes::draft

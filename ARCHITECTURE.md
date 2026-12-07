@@ -200,3 +200,6 @@ Validation-local negative member-root cache, shared scope-scan ancestor budget, 
 
 ## R0.33c-20 compile contracts
 Shared test ownership inventory; header checks direct module edges and test checks transitive allowed dependencies, independent header object compilation with strict warnings. Mutable range/annotation builders are noncopyable; frozen snapshots unchanged. See docs/reviews/R0_33c_20_BUILD_CONTRACTS.md.
+
+## R0.34-Design — top-down interface baseline
+See design/interfaces/README.ko.md and design/interfaces/include/dds/xtypes/draft. One arena-backed handle, runtime builder/data, static typed traits, shared SerializationIR with separate static direct codec and dynamic plan binding, TypeObject/Assignability, source frontends and optional DDS integration. Design-only include DAG checked independently of production; actual dependencies and API semantics verified on promotion.

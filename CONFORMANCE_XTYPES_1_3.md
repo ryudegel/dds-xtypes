@@ -210,3 +210,6 @@ Implementation robustness, no normative grammar change. Selected 27/27 per compi
 
 ## R0.33c-20 build evidence
 Implementation/build hardening only, no normative grammar change. Full CTest 57/57 per compiler and standalone header compilation 35/35 per compiler; independent review pending. See docs/reviews/R0_33c_20_BUILD_CONTRACTS.md.
+
+## R0.34-Design interface trace
+XTypes1.3 Annex C pp291–306 selected operations/kind codes and sections 7.2–7.6 identify module contracts. Draft internal signatures are not exact OMG PSM mappings. TypeObject/Annex B, primitive access, descriptors, return codes, grammar, wire and QoS need module implementation audit; no beta adoption or conformance claim. See design/interfaces/README.ko.md.

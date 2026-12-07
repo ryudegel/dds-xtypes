@@ -1,0 +1,15 @@
+756dedfeb832302540da0a13e825b35f116888b6 design/interfaces/CMakeLists.txt
+cf095962f46d8b0d52c74fc7e203091dbcb86b6c design/interfaces/examples/usage.cpp
+816114c0aab7f1e4408aa46783dd1dcc4344abb2 design/interfaces/include/dds/xtypes/draft/Assignability.hpp
+2be8563871844ed9c194e87ae2b8157728722738 design/interfaces/include/dds/xtypes/draft/Codegen.hpp
+424022fcbb9ff50b52997efbd58d9b0fd8fb4113 design/interfaces/include/dds/xtypes/draft/DdsIntegration.hpp
+098f27b526f3d24c5780bd936c01826775b1360f design/interfaces/include/dds/xtypes/draft/DynamicCodec.hpp
+25880a5f54c7e5735db765946cad4c653b51374a design/interfaces/include/dds/xtypes/draft/DynamicData.hpp
+2fc4ce0f3d62c331f0acc3c8f8829dfa4df2b68d design/interfaces/include/dds/xtypes/draft/DynamicType.hpp
+fe489d8fae69ef6eaaf2c358604a043ea1b46255 design/interfaces/include/dds/xtypes/draft/Frontend.hpp
+ea493330b9f55f32eb479c2e3ae0564811665884 design/interfaces/include/dds/xtypes/draft/Model.hpp
+a4e9d7916bf21ce61b0ff8e8777561ac8a76a779 design/interfaces/include/dds/xtypes/draft/Serialization.hpp
+0a43e17fcd5bcc81c5177fab0b302ec000015a40 design/interfaces/include/dds/xtypes/draft/StaticBinding.hpp
+d0060b88667eb3b15d8e571f16ab4377d683ed1c design/interfaces/include/dds/xtypes/draft/StaticCodec.hpp
+50013351cfc9ce4deed5cc532b94d41504ccdd63 design/interfaces/include/dds/xtypes/draft/TextData.hpp
+e2c9c14dd20ac79d1974d717386c527f775e308c design/interfaces/include/dds/xtypes/draft/TypeObject.hpp
