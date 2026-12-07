@@ -79,3 +79,6 @@ SourceNames and atomic aggregate local member scope registration implemented. Ac
 
 ## Latest checkpoint R0.29b-1
 Ordered local member declarations added without changing batch-only compatibility or raw TypeArena. GCC/Clang sanitizer direct 11/11 each; CMake scope;scope_binding 10/10 each; five direct module contracts PASS. 18 unique of 41 registered, remaining 23 not rerun. Prior names intentionally retained after failed finalization; parser must supply ordered events, final descriptor and tokens. Next R0.29b-2 remaining scope/name audit (bitflag/bitfield and inherited nested/qualified visibility; distinguish standard from profile), topic/representation, legacy TypeNode migration, full clause/regression gate. See DEVELOPMENT_STATUS.md. Independent review not ready; Windows kit only on request.
+
+## Windows verification delivery R0.29b-1 (owner request)
+Pinned source f7af4f2e1b08e9b7255513cbf0b8e808d8c4a45b, 41 tests each Release/Debug, 65 raw source/build blobs. Updated runner, guide and manifest; Linux synthetic driver fixtures and actual partial-source rejection verified, native Windows NOT RUN. Source/test files unchanged; next development R0.29b-2. See DEVELOPMENT_STATUS.md and docs/WINDOWS_VERIFICATION.md. User runs verify_windows.cmd and returns verification-evidence.zip.

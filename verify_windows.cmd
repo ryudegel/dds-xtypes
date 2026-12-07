@@ -1,11 +1,15 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
-echo SMART DDS XTypes - Windows x64 verification
+echo DDS XTypes R0.29b-1 - Windows x64 verification
+if not exist "CMakeLists.txt" goto badsource
+if not exist "tools\verification\RunVerification.cmake" goto badsource
 echo 1. Visual Studio 2022
 echo 2. Visual Studio 2019
 choice /c 12 /n /m "Select Visual Studio [1/2]: "
+if errorlevel 255 goto missing
 if errorlevel 2 goto vs2019
+if not errorlevel 1 exit /b 1
 set "GEN=Visual Studio 17 2022"
 set "VRANGE=[17.0,18.0)"
 goto locate
@@ -33,7 +37,11 @@ echo Result directory: "%RUN%"
 echo Exit code: %RC%
 pause
 exit /b %RC%
+:badsource
+echo Extract the runner ZIP into the source ZIP root containing CMakeLists.txt.
+pause
+exit /b 1
 :missing
-echo CMake not found. Install CMake 3.21+ or Visual Studio C++ CMake tools.
+echo Install CMake 3.21+ and Visual Studio C++ Desktop workload with Windows SDK.
 pause
 exit /b 1
