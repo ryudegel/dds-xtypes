@@ -23,6 +23,18 @@ int main() {
         rejects<std::invalid_argument>([&]{d.normalize(s(-1));});
         if (bits<64) rejects<std::invalid_argument>([&]{d.normalize(u(high+1));});
     }
+    const auto c16=DiscriminatorDomain::primitive(Kind::Char16);
+    for (std::uint64_t v : {0u,0xd7ffu,0xe000u,0xffffu}) check(c16.normalize(u(v))==v);
+    for (std::uint64_t v : {0xd800u,0xdbffu,0xdc00u,0xdfffu}) {
+        rejects<std::invalid_argument>([&]{c16.normalize(u(v));});
+        rejects<std::invalid_argument>([&]{c16.normalize(s(static_cast<std::int64_t>(v)));});
+        rejects<std::invalid_argument>([&]{UnionCases bad(c16,{{{u(v)}}},{1,1});});
+        check(DiscriminatorDomain::primitive(Kind::UInt16).normalize(u(v))==v);
+    }
+    const UnionCases c16_default(c16,{{{},true}},{1,0});
+    rejects<std::invalid_argument>([&]{c16_default.select(u(0xd800));});
+    check(c16_default.select(u(0xe000))==0);
+    check(c16.all_values_covered(63488) && !c16.all_values_covered(65536));
     for (const auto k : {Kind::Int8,Kind::Int16,Kind::Int32,Kind::Int64}) {
         const auto d=DiscriminatorDomain::primitive(k);
         const unsigned bits=k==Kind::Int8?8:k==Kind::Int16?16:k==Kind::Int32?32:64;

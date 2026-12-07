@@ -17,7 +17,8 @@ public:
         switch (kind) {
         case Kind::Boolean: return {false, 1};
         case Kind::Byte: case Kind::Char8: case Kind::UInt8: return {false, 8};
-        case Kind::Char16: case Kind::UInt16: return {false, 16};
+        case Kind::Char16: return {false, 16, true};
+        case Kind::UInt16: return {false, 16};
         case Kind::UInt32: return {false, 32};
         case Kind::UInt64: return {false, 64};
         case Kind::Int8: return {true, 8};
@@ -59,6 +60,9 @@ public:
             key = std::get<std::uint64_t>(value);
             if (key > high) throw std::invalid_argument("discriminator out of range");
         }
+        // Standalone UTF-16 BMP scalar: a surrogate is not a character.
+        if (char16_ && key >= 0xd800u && key <= 0xdfffu)
+            throw std::invalid_argument("Char16 surrogate code unit");
         if (enumerated_ && enum_values_.count(key)==0)
             throw std::invalid_argument("unknown discriminator enum value");
         return key;
@@ -67,6 +71,7 @@ public:
     // Avoid computing 2^64 (or 2^32 on a 32-bit size_t).
     bool all_values_covered(std::size_t count) const noexcept {
         if (enumerated_) return count == enum_values_.size();
+        if (char16_) return count == 65536u - 2048u;
         if (bits_ >= std::numeric_limits<std::size_t>::digits) return false;
         return count == (std::size_t{1} << bits_);
     }
@@ -87,10 +92,12 @@ public:
         return static_cast<std::int32_t>(v);
     }
 private:
-    DiscriminatorDomain(bool is_signed, unsigned bits) : signed_(is_signed), bits_(bits),
+    DiscriminatorDomain(bool is_signed, unsigned bits, bool char16 = false) : signed_(is_signed), bits_(bits),
+        char16_(char16),
         default_value_(is_signed ? DiscriminatorValue{std::int64_t{0}} : DiscriminatorValue{std::uint64_t{0}}) {}
     bool signed_;
     unsigned bits_;
+    bool char16_;
     DiscriminatorValue default_value_;
     bool enumerated_ = false;
     std::unordered_set<std::uint64_t> enum_values_;

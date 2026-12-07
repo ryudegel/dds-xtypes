@@ -186,3 +186,6 @@ IDL4.2 §8.3.3/.1 pp93–94 permits data-value annotations on constant-type type
 
 ## R0.33c-11 module annotation applicability
 IDL4.2 §7.4.15.4.2 p81 broad application rule supports resolved custom module metadata. Added module scope sidecar, not a wire type. Canonical module symbol stores supplied applications; no arbitrary implicit propagation, full lexical occurrence/source order, any, unknown annotation, all site or built-in lowering claim. Existing resolved constant parameter profile only. Targeted 11/11 each compiler, last full regression R0.33c-9. Further source sites and robustness pending.
+
+## R0.33c-13 Char16 strict scalar profile
+XTypes1.3 §7.2.2.2.1.5/.6 p29 describes UTF-16 BMP single-code-unit Char16 and BMP range. Reject isolated surrogates as strict Unicode scalar policy, not separately explicit wording; no wire/vendor conformance claim. Full-domain reachability accounts for excluded code units. Derived new-key restriction (§7.2.2.4.5 pp47–48) already enforced; no change. Official text consulted; owner 1.3 PDF unavailable, screenshot retrieval unsuccessful; 1.4 beta not adopted. Full regression 56/56 per compiler. See docs/reviews/R0_33c_13_MODEL_GATE.md for model gap disposition.

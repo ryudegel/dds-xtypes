@@ -176,3 +176,6 @@ MemberDefaults sidecar holds sparse direct member and alias defaults; shares quo
 
 ## R0.33c-11 source module annotations
 AnnotationApplicationStorage<Site> centralizes retained value, quota, rollback and safe clone logic; raw arena attachments and source-only module attachments reuse it. ModuleAnnotationSite binds a local scope symbol to an exact immutable ScopedTypeModel snapshot; module sidecar uses canonical ScopedAnnotationDeclarations catalog and final composition checks catalog identity. No scope reverse dependency or manufactured data node. Reopened module applications collected under canonical symbol; per-occurrence metadata, source ordering and parser concerns remain separate. Per-builder quotas, no combined global cap. Existing raw attachment API retained.
+
+## R0.33c-13 shared character domain
+Foundation DiscriminatorDomain separates Char16 scalar validity from UInt16 numeric validity. Union cases and Annotation constants reuse normalization; full valid Char16 domain cardinality 63488. String16 handling unchanged. No new module dependency or arena/runtime structure. Model gate remains open; see docs/reviews/R0_33c_13_MODEL_GATE.md.

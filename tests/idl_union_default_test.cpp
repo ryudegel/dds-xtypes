@@ -32,13 +32,16 @@ int main() {
         const unsigned count=wide?65536u:256u;
         std::vector<DiscriminatorValue> labels;
         labels.reserve(count);
-        for (unsigned i=0;i<count;++i)
+        for (unsigned i=0;i<count;++i) {
+            if (kind==Kind::Char16 && i>=0xd800u && i<=0xdfffu) continue;
             labels.push_back(signed_kind?s(static_cast<std::int64_t>(i)-count/2):u(i));
+        }
         const auto domain=DiscriminatorDomain::primitive(kind);
-        rejected(UnionCases(domain,{{labels},{{},true}},{2,count}));
-        UnionCases(domain,{{labels}},{1,count}).require_idl_default_reachable();
+        const auto valid_count=labels.size();
+        rejected(UnionCases(domain,{{labels},{{},true}},{2,valid_count}));
+        UnionCases(domain,{{labels}},{1,valid_count}).require_idl_default_reachable();
         const auto missing=labels.back(); labels.pop_back();
-        const UnionCases partial(domain,{{labels},{{},true}},{2,count-1});
+        const UnionCases partial(domain,{{labels},{{},true}},{2,valid_count-1});
         partial.require_idl_default_reachable();
         check(partial.select(missing)==1);
     }

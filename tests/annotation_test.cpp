@@ -42,6 +42,13 @@ int main() {
         {{15,std::string("\xc0\x80")}},{{16,std::u16string(u"abcde")}},{{17,std::int64_t{0}}},
         {{0,true},{0,false}},{{19,true}}})
         rejects<std::invalid_argument>([&]{types.apply(args);});
+    for (std::uint64_t v : {0u,0xd7ffu,0xe000u,0xffffu})
+        check(types.apply({{14,v}})[14]==AnnotationValue{v});
+    for (std::uint64_t v : {0xd800u,0xdbffu,0xdc00u,0xdfffu}) {
+        rejects<std::invalid_argument>([&]{types.apply({{14,v}});});
+        rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"BadChar",{{"p",14,AnnotationValue{v}}});});
+    }
+    check(types.apply({})==d);
     // Wide constants use the same scalar validation for explicit defaults
     // and supplied annotation arguments; preserve code-unit bounds.
     const std::u16string supplementary=u"\U00010000";
