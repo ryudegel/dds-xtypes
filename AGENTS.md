@@ -55,3 +55,6 @@ Continue all planned module development until the next independent review reques
 
 ## New-window quick entry (2026-12-07)
 RESUME.md provides a short restart route and latest checkpoint pointer. Still verify actual remote HEAD, read current HANDOFF/DEVELOPMENT_STATUS and applicable clauses, use exact source manifest. Refresh RESUME or point it to latest HANDOFF at subsequent checkpoints; do not depend on prior chat or temporary workspace.
+
+## Latest owner clarification — major functional review units (2026-12-07)
+Independent review unit means a major functional module (Standard Type Model, DynamicType/Builder, DynamicData, Static Type Binding, serialization integration, TypeObject/Identifier, Assignability, frontend, codegen, DDS integration), not each internal CMake dependency target. Review Standard Type Model as a single integrated unit by default; split only when actual input limits require it. Preserve exact source pin, coverage ledger, reproducible evidence, cross-module review, and all existing safety and delivery rules.
