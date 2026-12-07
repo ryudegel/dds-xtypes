@@ -93,6 +93,13 @@ int main() {
     check(masks.module_defaults(child).declared.representations==5u);
     check(masks.module_defaults(child).effective.representations==1u);
     fails<std::invalid_argument>([&]{masks.declare_module(narrow,"Child",{{},{},4u});});
+    auto zero=masks.declare_module(0,"Zero",{{},{},0u});
+    fails<std::invalid_argument>([&]{masks.declare_module(0,"Zero",{{},{},4u});});
+    check(masks.declare_module(0,"Zero",{{},{},0u})==zero);
+    check(masks.declare_module(0,"Zero")==zero);
+    auto zero_child=masks.declare_module(zero,"Child",{{},{},4u});
+    check(masks.declare_module(zero,"Child",{{},{},1u})==zero_child);
+    check(masks.module_defaults(zero_child).declared.representations==4u);
     // Existing low-level declare API uses the same module policy path.
     ScopeRegistry raw({8,128,64,16});
     auto r=raw.declare(0,"R",K::Module);

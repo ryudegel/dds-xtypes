@@ -88,6 +88,23 @@ int main() {
     fails<std::invalid_argument>([&]{ScopedDeclarationModel bad(types,invalid);});
     parts.usage=usage;
     check(ScopedDeclarationModel::create(types,parts)->metadata().parts().usage==usage);
+    // No lexical annotation declarations: null and explicit empty catalogs
+    // must enforce exactly the same source-binding invariant.
+    check(types->scopes().annotation_count()==0);
+    const auto empty_catalog=ScopedAnnotationDeclarationBuilder(types).freeze();
+    AnnotationAttachmentBuilder custom(types->arena_ref());
+    parts.custom=custom.freeze();
+    check(ScopedDeclarationModel::create(types,parts)->metadata().parts().custom==parts.custom);
+    check(ScopedDeclarationModel::create(types,parts,{},100,100,empty_catalog)->annotations()==empty_catalog);
+    auto unbound=std::make_shared<const AnnotationDeclaration>(types->arena_ref(),"Unbound",
+        std::vector<AnnotationParameter>{});
+    custom.add_custom_bare({id,A::Type},unbound);
+    parts.custom=custom.freeze();
+    auto unbound_metadata=std::make_shared<const DeclarationMetadata>(types->arena_ref(),parts);
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel bad(types,unbound_metadata,100,empty_catalog);});
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel bad(types,unbound_metadata);});
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,parts);});
+    parts.custom.reset();
     parts.usage=build_scoped_type_usage(*builder.freeze());
     fails<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,parts);});
 }

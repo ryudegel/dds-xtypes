@@ -1,6 +1,8 @@
 #pragma once
 #include "ScopeArena.hpp"
 #include "AnnotationAttachments.hpp"
+#include <algorithm>
+#include <cstring>
 
 namespace dds::xtypes::detail {
 // Source-only binding of lexical annotation symbols to the existing immutable
@@ -120,6 +122,29 @@ private:
         // Distinct named enumeration nodes are not the same source type.
         return false;
     }
+    // Local equality for resolved declaration constants, not wire identity.
+    // Preserve NaN payload/sign (equal representations compare equal), while
+    // both signed zeros are numerically equal at all three floating widths.
+    // Explicit-vs-omitted default provenance remains significant.
+    static bool same_default(const std::optional<AnnotationValue>& a,
+                             const std::optional<AnnotationValue>& b) {
+        if (a.has_value() != b.has_value()) return false;
+        if (!a) return true;
+        if (a->index() != b->index()) return false;
+        return std::visit([&](const auto& x) {
+            using T = std::decay_t<decltype(x)>;
+            const auto& y = std::get<T>(*b);
+            if constexpr (std::is_floating_point_v<T>) {
+                return std::memcmp(&x, &y, sizeof(T)) == 0 || x == y;
+            } else if constexpr (std::is_same_v<T, std::array<std::uint8_t,16>>) {
+                const auto zero = [](const T& bits) {
+                    return (bits[0] & 0x7fu) == 0 &&
+                        std::all_of(bits.begin()+1, bits.end(), [](auto c){ return c == 0; });
+                };
+                return x == y || (zero(x) && zero(y));
+            } else return x == y;
+        }, *a);
+    }
     bool consistent(const AnnotationDeclaration& a, const AnnotationDeclaration& b,
         std::size_t& steps) const {
         const auto& lhs = a.parameters();
@@ -129,7 +154,7 @@ private:
             debit(steps);
             if (lhs[i].name != rhs[i].name ||
                 !same_constant_type(lhs[i].type, rhs[i].type, steps) ||
-                lhs[i].default_value != rhs[i].default_value) return false;
+                !same_default(lhs[i].default_value, rhs[i].default_value)) return false;
         }
         return true;
     }

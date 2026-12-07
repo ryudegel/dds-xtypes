@@ -23,8 +23,16 @@ public:
             if (annotations_->types().get() != types_.get())
                 throw std::invalid_argument("scoped annotation model mismatch");
             annotations_->validate_applications(metadata_->parts().custom, annotation_steps);
-        } else if (types_->scopes().annotation_count())
-            throw std::invalid_argument("missing scoped annotation declarations");
+        } else {
+            if (types_->scopes().annotation_count())
+                throw std::invalid_argument("missing scoped annotation declarations");
+            // An omitted catalog is equivalent to an empty one, not a bypass
+            // of canonical source binding. Reject the first unbound use.
+            if (metadata_->parts().custom)
+                metadata_->parts().custom->visit_applications([](AnnotationSite, const AppliedAnnotation&) {
+                    throw std::invalid_argument("unbound source annotation application");
+                });
+        }
         if (modules_ && modules_->catalog().get()!=annotations_.get())
             throw std::invalid_argument("module annotation catalog mismatch");
     }

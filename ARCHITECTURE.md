@@ -191,3 +191,6 @@ RelatedKeyView resolves aliased base links through the shared bounded alias walk
 
 ## R0.33c-17 review fixes
 ModuleDefaultsRecord retains enclosing representation mask for symmetric reopen validation; original declaration and effective values remain unchanged on reopen. RelatedKeyView exposes effective must-understand separately from original descriptor and hypothetical key designation. Raw Union reserves discriminator case-insensitively; existing IDL SourceNames checks retained, no blanket wire-name folding or union inheritance deletion. See docs/reviews/R0_33c_17_GEMINI_DISPOSITION.md.
+
+## R0.33c-18 annotation composition invariants
+A null source annotation catalog is equivalent to an empty one for source-bound application validation; nonempty unbound applications cannot enter ScopedDeclarationModel. Resolved declaration default equivalence is reflexive for equal floating representations and treats signed zeros numerically equal; retains original constants and explicit presence. This is not a new wire or IDL lexical equality rule. See docs/reviews/R0_33c_18_GEMINI_STATIC_DISPOSITION.md.

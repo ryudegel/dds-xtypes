@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/ScopedDeclarationModel.hpp>
 #include <cstdlib>
+#include <limits>
 using namespace dds::xtypes::detail;
 namespace {
 void check(bool ok) { if (!ok) std::abort(); }
@@ -107,5 +108,42 @@ int main() {
     const auto complete=occurrences.freeze();
     check(complete->at(d0.annotation())==canonical);
     check(ScopedDeclarationModel::create(final_types,{}, {},100,100,complete)->annotations()==complete);
+
+    // Resolved floating constants must have reflexive, width-consistent
+    // redefinition equality, without modifying retained values.
+    ScopeArenaBuilder floats(al,sl,4);
+    auto f32=floats.reserve_node(), f64=floats.reserve_node(), f128=floats.reserve_node();
+    floats.define_node(f32,PrimitiveSpec{Kind::Float32});
+    floats.define_node(f64,PrimitiveSpec{Kind::Float64});
+    floats.define_node(f128,PrimitiveSpec{Kind::Float128});
+    auto fd0=floats.declare_annotation_definition("FloatTag");
+    auto fd1=floats.declare_annotation_definition("FloatTag");
+    auto ft=floats.freeze();
+    using Bits=std::array<std::uint8_t,16>;
+    Bits zero{}, negative_zero{}, nan128{}, different_nan128{};
+    negative_zero[0]=0x80; nan128[0]=0x7f; nan128[1]=0xff; nan128[2]=0x80;
+    different_nan128=nan128; different_nan128[15]=1;
+    const auto fdecl=[&](float x,double y,Bits z) {
+        return std::make_shared<const AnnotationDeclaration>(ft->arena_ref(),"FloatTag",
+            std::vector<AnnotationParameter>{{"a",floats.local_id(f32),AnnotationValue{x}},
+                {"b",floats.local_id(f64),AnnotationValue{y}},
+                {"c",floats.local_id(f128),AnnotationValue{z}}});
+    };
+    const auto n32=std::numeric_limits<float>::quiet_NaN();
+    const auto n64=std::numeric_limits<double>::quiet_NaN();
+    const auto nf=fdecl(n32,n64,nan128);
+    ScopedAnnotationDeclarationBuilder nbind(ft);
+    nbind.bind_definition(fd0,nf);
+    check(nbind.bind_definition(fd0,nf)==nf);
+    rejects<std::invalid_argument>([&]{nbind.bind_definition(fd1,fdecl(n32,n64,different_nan128));});
+    rejects<std::invalid_argument>([&]{nbind.bind_definition(fd1,fdecl(1.0f,n64,nan128));});
+    check(nbind.bind_definition(fd1,fdecl(n32,n64,nan128))==nf);
+    check(nbind.freeze()->at(fd0.annotation())==nf);
+    ScopedAnnotationDeclarationBuilder zbind(ft);
+    auto zf=fdecl(0.0f,0.0,zero);
+    zbind.bind_definition(fd0,zf);
+    check(zbind.bind_definition(fd1,fdecl(-0.0f,-0.0,negative_zero))==zf);
+    check(zbind.freeze()->at(fd0.annotation())==zf);
+
 
 }
