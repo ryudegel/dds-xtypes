@@ -74,6 +74,7 @@ public:
     AnnotationDeclaration& operator=(const AnnotationDeclaration&) = delete;
     AnnotationDeclaration(AnnotationDeclaration&&) = delete;
     AnnotationDeclaration& operator=(AnnotationDeclaration&&) = delete;
+    const TypeArena::Ref& arena() const noexcept { return arena_; }
     const std::string& name() const noexcept { return name_; }
     const std::vector<AnnotationParameter>& parameters() const noexcept { return parameters_; }
     // Return a complete independent value vector; omitted arguments use defaults.

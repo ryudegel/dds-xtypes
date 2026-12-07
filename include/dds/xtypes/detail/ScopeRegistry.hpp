@@ -54,6 +54,7 @@ public:
     }
     const ScopeSymbol& at(ScopeSymbolId id) const { return symbols_.at(id); }
     std::size_t size() const noexcept { return symbols_.size(); }
+    std::size_t annotation_count() const noexcept { return annotations_.size(); }
     std::optional<ScopeSymbolId> symbol_for(NodeId node) const {
         auto it = nodes_.find(node);
         return it == nodes_.end() ? std::nullopt : std::optional<ScopeSymbolId>(it->second);

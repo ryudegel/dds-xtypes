@@ -1,0 +1,119 @@
+#pragma once
+#include "ScopeArena.hpp"
+#include "AnnotationAttachments.hpp"
+
+namespace dds::xtypes::detail {
+// Source-only binding of lexical annotation symbols to the existing immutable
+// resolved declarations. No additional data nodes, value model or wire identity.
+class ScopedAnnotationDeclarations final {
+public:
+    using Ref = std::shared_ptr<const ScopedAnnotationDeclarations>;
+    using Declaration = std::shared_ptr<const AnnotationDeclaration>;
+    const ScopedTypeModel::Ref& types() const noexcept { return types_; }
+    const Declaration& at(const SourceAnnotationRef& ref) const {
+        return entries_.at(types_->local_annotation_id(ref));
+    }
+    const Declaration& lookup(ScopeSymbolId scope, std::string_view name,
+        AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
+        return at(types_->lookup_annotation(scope, name, spelling));
+    }
+    // Strict source composition: applications refer to the canonical bound
+    // declaration object, not a same-name copy or a foreign declaration.
+    void validate_applications(const AnnotationAttachments::Ref& custom,
+        std::size_t steps = 1000000) const {
+        if (!custom) return;
+        if (custom->arena().get() != types_->arena_ref().get())
+            throw std::invalid_argument("scoped annotation attachment arena mismatch");
+        std::unordered_set<const AnnotationDeclaration*> canonical;
+        for (const auto& entry : entries_) {
+            debit(steps);
+            canonical.insert(entry.second.get());
+        }
+        custom->visit_applications([&](AnnotationSite, const AppliedAnnotation& applied) {
+            debit(steps);
+            if (!canonical.count(applied.declaration.get()))
+                throw std::invalid_argument("unbound source annotation application");
+        });
+    }
+private:
+    friend class ScopedAnnotationDeclarationBuilder;
+    using Entries = std::map<ScopeSymbolId, Declaration>;
+    static void debit(std::size_t& steps) {
+        if (!steps) throw std::length_error("scoped annotation work budget");
+        --steps;
+    }
+    ScopedAnnotationDeclarations(ScopedTypeModel::Ref types, Entries entries)
+        : types_(std::move(types)), entries_(std::move(entries)) {}
+    const ScopedTypeModel::Ref types_;
+    const Entries entries_;
+};
+class ScopedAnnotationDeclarationBuilder final {
+public:
+    explicit ScopedAnnotationDeclarationBuilder(ScopedTypeModel::Ref types,
+        std::size_t max_entries = 100000, std::size_t steps = 1000000)
+        : types_(std::move(types)), max_entries_(max_entries), steps_(steps) {
+        if (!types_) throw std::invalid_argument("null scoped annotation types");
+    }
+    // Repeated bindings of the same lexical symbol are accepted only for
+    // consistent resolved parameter declarations. Retain the first object.
+    // Parser-level body declarations and lexical redefinition are separate.
+    ScopedAnnotationDeclarations::Declaration bind(const SourceAnnotationRef& ref,
+        ScopedAnnotationDeclarations::Declaration declaration) {
+        const auto id = types_->local_annotation_id(ref);
+        if (!declaration || declaration->arena().get() != types_->arena_ref().get() ||
+            declaration->name() != source_model_name(types_->qualified_annotation_name(ref)))
+            throw std::invalid_argument("source annotation declaration mismatch");
+        auto remaining = steps_;
+        debit(remaining);
+        const auto found = entries_.find(id);
+        if (found != entries_.end()) {
+            if (!consistent(*found->second, *declaration, remaining))
+                throw std::invalid_argument("inconsistent annotation redefinition");
+            return found->second;
+        }
+        if (entries_.size() >= max_entries_) throw std::length_error("scoped annotation entry budget");
+        return entries_.emplace(id, std::move(declaration)).first->second;
+    }
+    ScopedAnnotationDeclarations::Ref freeze() const {
+        if (entries_.size() != types_->scopes().annotation_count())
+            throw std::logic_error("unbound source annotation declaration");
+        return ScopedAnnotationDeclarations::Ref(new ScopedAnnotationDeclarations(types_, entries_));
+    }
+private:
+    static void debit(std::size_t& steps) { ScopedAnnotationDeclarations::debit(steps); }
+    bool same_constant_type(NodeId lhs, NodeId rhs, std::size_t& steps) const {
+        const auto read = [&](NodeId id) -> const TypeSpec& { return types_->arena().at(id); };
+        lhs = resolve_alias_node(lhs, read, steps);
+        rhs = resolve_alias_node(rhs, read, steps);
+        if (lhs == rhs) return true;
+        const auto& a = read(lhs);
+        const auto& b = read(rhs);
+        if (const auto* p = std::get_if<PrimitiveSpec>(&a)) {
+            const auto* q = std::get_if<PrimitiveSpec>(&b);
+            return q && p->kind == q->kind;
+        }
+        if (const auto* p = std::get_if<StringSpec>(&a)) {
+            const auto* q = std::get_if<StringSpec>(&b);
+            return q && p->kind == q->kind && p->bound == q->bound;
+        }
+        // Distinct named enumeration nodes are not the same source type.
+        return false;
+    }
+    bool consistent(const AnnotationDeclaration& a, const AnnotationDeclaration& b,
+        std::size_t& steps) const {
+        const auto& lhs = a.parameters();
+        const auto& rhs = b.parameters();
+        if (lhs.size() != rhs.size()) return false;
+        for (std::size_t i = 0; i < lhs.size(); ++i) {
+            debit(steps);
+            if (lhs[i].name != rhs[i].name ||
+                !same_constant_type(lhs[i].type, rhs[i].type, steps) ||
+                lhs[i].default_value != rhs[i].default_value) return false;
+        }
+        return true;
+    }
+    const ScopedTypeModel::Ref types_;
+    const std::size_t max_entries_, steps_;
+    ScopedAnnotationDeclarations::Entries entries_;
+};
+} // namespace dds::xtypes::detail

@@ -65,6 +65,10 @@ public:
     using Ref=std::shared_ptr<const AnnotationAttachments>;
     using List=std::vector<AppliedAnnotation>;
     const TypeArena::Ref& arena() const noexcept { return arena_; }
+    template<class Visitor> void visit_applications(Visitor&& visitor) const {
+        for (const auto& entry : entries_)
+            for (const auto& applied : entry.second) visitor(entry.first, applied);
+    }
     const List& at(AnnotationSite site) const {
         validate_annotation_site(*arena_,site);
         const auto it=entries_.find(site);
