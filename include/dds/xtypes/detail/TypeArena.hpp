@@ -13,7 +13,16 @@ namespace dds::xtypes::detail {
 // Internal resolved metadata. No wire identity or public binding contract.
 enum class AggregateExt { Final, Appendable, Mutable };
 struct PrimitiveSpec { Kind kind; };
-struct StringSpec { Kind kind; std::uint32_t bound; };
+struct StringSpec {
+    Kind kind;
+    std::uint32_t bound;
+    // Strings carry their character kind implicitly; no extra graph node.
+    Kind element_kind() const {
+        if (kind == Kind::String8) return Kind::Char8;
+        if (kind == Kind::String16) return Kind::Char16;
+        throw std::invalid_argument("string kind");
+    }
+};
 struct SequenceSpec { NodeId element; std::uint32_t bound; CollectionFlags element_flags = {}; };
 struct ArraySpec {
     NodeId element;
@@ -88,6 +97,17 @@ struct BitsetSpec {
 };
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
                               MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec, BitsetSpec>;
+// Shared bounded alias walk over the actual descriptor storage.
+template<class Read>
+inline NodeId resolve_alias_node(NodeId id, Read read, std::size_t& budget) {
+    for (;;) {
+        if (!budget) throw std::length_error("validation budget");
+        --budget;
+        const auto* alias = std::get_if<AliasSpec>(&read(id));
+        if (!alias) return id;
+        id = alias->base;
+    }
+}
 struct ArenaLimits {
     GraphLimits graph;
     std::size_t validation_steps;
@@ -111,6 +131,10 @@ public:
     const TypeSpec& at(NodeId id) const { return specs_.at(id); }
     std::size_t size() const noexcept { return specs_.size(); }
     const TypeGraph& graph() const noexcept { return *graph_; }
+    // Local node IDs only; count each visited descriptor including the leaf.
+    NodeId resolve_alias(NodeId id, std::size_t steps = 1000000) const {
+        return resolve_alias_node(id, [&](NodeId node) -> const TypeSpec& { return at(node); }, steps);
+    }
     // Exact union node only; effective order is base-first, not MemberId.
     std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
         return union_cases_.at(id).cases.select(value);
@@ -396,13 +420,9 @@ private:
         return p && q && p->kind == q->kind;
     }
     NodeId resolve_id(NodeId id, std::size_t& budget) const {
-        for (;;) {
-            consume(budget);
-            const auto& s = specs_.at(id).value();
-            const auto* a = std::get_if<AliasSpec>(&s);
-            if (!a) return id;
-            id = a->base;
-        }
+        return resolve_alias_node(id, [&](NodeId node) -> const TypeSpec& {
+            return specs_.at(node).value();
+        }, budget);
     }
     const TypeSpec& resolve(NodeId id, std::size_t& budget) const {
         return specs_.at(resolve_id(id, budget)).value();

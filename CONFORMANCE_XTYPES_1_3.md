@@ -141,3 +141,6 @@ Implements the previously audited DDS-XTypes 1.3 formal/2020-02-04 §7.3.1.2.1.1
 
 ## R0.30c publication consistency
 No new normative rule or fresh clause evidence. Enforces consistency of the R0.30a/b source-profile decisions at the final declaration-model composition boundary. Exact provenance comparison is an internal invariant, not DDS type equivalence or assignability. Topic/alias semantics, arbitrary platform interpretation, serialized graph representation constraints and QoS negotiation remain open.
+
+## R0.31a legacy parity
+No new normative clause claim. Retains existing local map-key subset (integer except byte, String8/16), enum holder and bitmask metadata validation; source-only empty bitmask rejection remains separate from raw arena permissiveness. Array extent overflow is storage-planning failure rather than type invalidity. Legacy pointer API equivalence is not required by OMG. Direct differential test checks metadata and acceptance/rejection, not wire serialization or assignability.
