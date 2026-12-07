@@ -1,5 +1,6 @@
 #pragma once
 #include "NameValidation.hpp"
+#include "ScopeDefaults.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -76,7 +77,6 @@ inline std::uint32_t name_hash_word(std::string_view text) noexcept {
 inline std::uint32_t hash_member_id(std::string_view text) noexcept {
     return name_hash_word(text) & 0x0fffffffu;
 }
-enum class AutoId { Sequential, Hash };
 struct MemberIdInput {
     std::string name;
     std::optional<std::uint32_t> id;

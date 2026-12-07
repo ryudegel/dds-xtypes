@@ -1,39 +1,8 @@
 #pragma once
 #include "TypeArena.hpp"
+#include "ScopeDefaults.hpp"
 
 namespace dds::xtypes::detail {
-// Frontends must preserve omission, bare application and explicit argument.
-// A schema validator's injected default is not an explicit source argument.
-template<class T> class AnnotationSetting {
-public:
-    AnnotationSetting() = default;
-    static AnnotationSetting bare() { return AnnotationSetting(true, {}); }
-    static AnnotationSetting explicit_value(T value) { return AnnotationSetting(true, std::move(value)); }
-    bool present() const noexcept { return present_; }
-    const std::optional<T>& argument() const noexcept { return argument_; }
-    T resolve(T absent, T bare_value) const {
-        return !present_ ? absent : argument_.value_or(std::move(bare_value));
-    }
-private:
-    AnnotationSetting(bool present, std::optional<T> argument)
-        : present_(present), argument_(std::move(argument)) {}
-    bool present_ = false;
-    std::optional<T> argument_;
-};
-struct ScopeDefaults {
-    AutoId autoid = AutoId::Sequential;
-    bool nested = false;
-};
-inline AutoId resolve_autoid(const AnnotationSetting<AutoId>& setting, AutoId inherited) {
-    const auto result = setting.resolve(inherited, AutoId::Hash);
-    if (result != AutoId::Sequential && result != AutoId::Hash)
-        throw std::invalid_argument("invalid autoid");
-    return result;
-}
-inline ScopeDefaults resolve_module_defaults(ScopeDefaults enclosing,
-    const AnnotationSetting<AutoId>& autoid = {}, const AnnotationSetting<bool>& default_nested = {}) {
-    return {resolve_autoid(autoid, enclosing.autoid), default_nested.resolve(enclosing.nested, true)};
-}
 struct AggregateAnnotations {
     // Frontend normalizes shortcuts to this field and diagnoses duplicates.
     std::optional<AggregateExt> extensibility;

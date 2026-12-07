@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeGraph.hpp"
+#include "ScopeDefaults.hpp"
 #include <map>
 #include <string>
 #include <string_view>
@@ -44,8 +45,9 @@ struct ScopeSymbol {
 class ScopeRegistry final {
     using Key = std::pair<ScopeSymbolId, std::string>;
 public:
-    explicit ScopeRegistry(ScopeLimits limits) : limits_(limits) {
+    explicit ScopeRegistry(ScopeLimits limits, ScopeDefaults root = {}) : limits_(limits) {
         symbols_.push_back({0, "", ScopeSymbolKind::Module, {}, DeclarationState::Complete});
+        module_defaults_.emplace(0, ModuleDefaultsRecord{{}, resolve_module_defaults(root)});
     }
     const ScopeSymbol& at(ScopeSymbolId id) const { return symbols_.at(id); }
     std::size_t size() const noexcept { return symbols_.size(); }
@@ -58,6 +60,26 @@ public:
         if (kind == ScopeSymbolKind::Enumeration || kind == ScopeSymbolKind::Enumerator)
             throw std::invalid_argument("use enumeration declaration API");
         return declare_impl(parent, token, kind, node, forward);
+    }
+    ScopeSymbolId declare_module(ScopeSymbolId parent, std::string_view token,
+                                 const ModuleDefaultSettings& settings = {}) {
+        return declare_impl(parent, token, ScopeSymbolKind::Module, {}, false, settings);
+    }
+    const ModuleDefaultsRecord& module_defaults(ScopeSymbolId module) const {
+        if (at(module).kind != ScopeSymbolKind::Module)
+            throw std::invalid_argument("not a module");
+        return module_defaults_.at(module);
+    }
+    // Nearest lexical module, not the enclosing aggregate's type annotations.
+    // The root record is the configurable initial compiler policy.
+    ScopeDefaults enclosing_defaults(ScopeSymbolId scope) const {
+        auto budget = limits_.lookup_steps;
+        for (;;) {
+            debit(budget);
+            const auto& symbol = at(scope);
+            if (symbol.kind == ScopeSymbolKind::Module) return module_defaults(scope).effective;
+            scope = symbol.parent;
+        }
     }
     // Enumeration and all literals enter the enclosing scope as one transaction.
     // Finalize may validate/define an external descriptor but must not mutate this registry.
@@ -101,7 +123,8 @@ public:
     }
 private:
     ScopeSymbolId declare_impl(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
-                               std::optional<NodeId> node, bool forward) {
+                               std::optional<NodeId> node, bool forward,
+                               const ModuleDefaultSettings& settings = {}) {
         check_scope(parent, true);
         check_input(token);
         const auto name = idl_identifier(token);
@@ -120,7 +143,10 @@ private:
             auto& old = symbols_.at(it->second);
             if (old.name != name || old.kind != kind || old.node != node)
                 throw std::invalid_argument("declaration collision");
-            if (kind == ScopeSymbolKind::Module) return it->second;
+            if (kind == ScopeSymbolKind::Module) {
+                validate_module_reopen(module_defaults(it->second), settings);
+                return it->second;
+            }
             if (!aggregate || old.state != DeclarationState::Forward)
                 throw std::invalid_argument("duplicate declaration");
             if (!forward) old.state = DeclarationState::Open;
@@ -129,12 +155,23 @@ private:
         if (node && nodes_.count(*node)) throw std::invalid_argument("duplicate node binding");
         check_budget(name.size());
         const auto id = symbols_.size();
+        std::optional<ModuleDefaultsRecord> defaults;
+        if (kind == ScopeSymbolKind::Module)
+            defaults = ModuleDefaultsRecord{settings, resolve_module_defaults(enclosing_defaults(parent),
+                settings.autoid, settings.default_nested)};
         symbols_.push_back({parent, name, kind, node, forward ? DeclarationState::Forward :
                             aggregate ? DeclarationState::Open : DeclarationState::Complete});
         try {
             names_.emplace(key, id);
             if (node) nodes_.emplace(*node, id);
-        } catch (...) { names_.erase(key); symbols_.pop_back(); throw; }
+            if (defaults) module_defaults_.emplace(id, *defaults);
+        } catch (...) {
+            if (node) nodes_.erase(*node);
+            module_defaults_.erase(id);
+            names_.erase(key);
+            symbols_.pop_back();
+            throw;
+        }
         bytes_ += name.size();
         return id;
     }
@@ -295,5 +332,7 @@ private:
     std::vector<ScopeSymbol> symbols_;
     std::map<Key, ScopeSymbolId> names_, introduced_, potential_;
     std::map<NodeId, ScopeSymbolId> nodes_;
+    // One record per actual module symbol (plus root), bounded by scope entries.
+    std::map<ScopeSymbolId, ModuleDefaultsRecord> module_defaults_;
 };
 } // namespace dds::xtypes::detail

@@ -67,3 +67,6 @@ BuiltinSiteDetails fifth sidecar binds text and enum settings to exact TypeArena
 
 ## Latest checkpoint R0.28c-1
 ScopedDeclarationModel and seventh independent declaration_model target complete. Actual CMake 2/2 per GCC Release and Clang sanitizer, existing scope_arena_test PASS per compiler, direct 5 contract checks PASS (one overlaps CTest). 7 unique registrations exercised, 37 total; 30 not rerun. Next R0.28c-2 module defaults and actual aggregate source lowering, source-name audit, legacy parity/migration and full regression/1.3 audit. See DEVELOPMENT_STATUS.md. Independent review not ready; no Windows kit unless requested.
+
+## Latest checkpoint R0.28c-2a
+Shared ScopeDefaults + actual ScopeRegistry/Session module defaults implemented and tested; GCC Release/Clang sanitizer scope CMake 5/5 each, original member_id_test direct PASS each. Six unique of 38 registered; other 32 not rerun. BuiltinResolver shared-helper extraction downstream compile unverified. Next R0.28c-2b ScopeArena annotated module entry and Struct/Union lowering with actual inherited IDs/handles, downstream regression, name audit, legacy migration and full clause/regression gate. Conservative reopen policy documented. Independent review not ready; Windows kit on request only.

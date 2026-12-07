@@ -7,8 +7,8 @@ namespace dds::xtypes::detail {
 class ScopeSession final {
 public:
     using Snapshot = std::shared_ptr<const ScopeRegistry>;
-    ScopeSession(ScopeLimits limits, std::size_t max_depth)
-        : registry_(limits), max_depth_(max_depth), active_{0} {}
+    ScopeSession(ScopeLimits limits, std::size_t max_depth, ScopeDefaults root = {})
+        : registry_(limits, root), max_depth_(max_depth), active_{0} {}
     ScopeSession(const ScopeSession&) = delete;
     ScopeSession& operator=(const ScopeSession&) = delete;
     ScopeSymbolId current() const noexcept { return active_.back(); }
@@ -16,8 +16,9 @@ public:
     const ScopeSymbol& at(ScopeSymbolId id) const { return registry_.at(id); }
     std::optional<ScopeSymbolId> symbol_for(NodeId id) const { return registry_.symbol_for(id); }
     std::string qualified_name(ScopeSymbolId id) const { return registry_.qualified_name(id); }
-    ScopeSymbolId enter_module(std::string_view name) {
-        return enter(name, ScopeSymbolKind::Module, {});
+    ScopeDefaults current_defaults() const { return registry_.enclosing_defaults(current()); }
+    ScopeSymbolId enter_module(std::string_view name, const ModuleDefaultSettings& settings = {}) {
+        return enter(name, ScopeSymbolKind::Module, {}, settings);
     }
     ScopeSymbolId begin_aggregate(std::string_view name, ScopeSymbolKind kind, NodeId node) {
         require_aggregate(kind);
@@ -57,13 +58,17 @@ private:
         if (kind != ScopeSymbolKind::Structure && kind != ScopeSymbolKind::Union)
             throw std::invalid_argument("not an aggregate kind");
     }
-    ScopeSymbolId enter(std::string_view name, ScopeSymbolKind kind, std::optional<NodeId> node) {
+    ScopeSymbolId enter(std::string_view name, ScopeSymbolKind kind, std::optional<NodeId> node,
+                        const ModuleDefaultSettings& settings = {}) {
         if (depth() >= max_depth_) throw std::length_error("active scope depth budget");
         const auto parent = current();
         // Allocate the stack slot first, so a successful declaration cannot be
         // orphaned by a subsequent stack allocation failure.
         active_.push_back(0);
-        try { active_.back() = registry_.declare(parent, name, kind, node); }
+        try {
+            active_.back() = kind == ScopeSymbolKind::Module ? registry_.declare_module(parent, name, settings)
+                                                            : registry_.declare(parent, name, kind, node);
+        }
         catch (...) { active_.pop_back(); throw; }
         return current();
     }
