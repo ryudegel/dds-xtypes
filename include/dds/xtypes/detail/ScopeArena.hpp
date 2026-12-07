@@ -157,6 +157,20 @@ public:
             arena_.define_node_checked(id, std::move(spec), {});
         });
     }
+    // Parser path: register a local name at its declaration point. The
+    // completed descriptor must later match the entire ordered name list.
+    ScopeSymbolId declare_member(const SourceTypeRef& owner, std::string_view token) {
+        const auto id = unbound_or_pending(owner);
+        const auto symbol = scope_.symbol_for(id);
+        if (!symbol || (scope_.at(*symbol).kind != ScopeSymbolKind::Structure &&
+                        scope_.at(*symbol).kind != ScopeSymbolKind::Union))
+            throw std::invalid_argument("member owner is not an aggregate");
+        if (scope_.current() != *symbol || scope_.at(*symbol).state != DeclarationState::Open)
+            throw std::logic_error("member declaration outside active source scope");
+        if (token.size() > max_name_bytes + 1 || !valid_complete_name(idl_identifier(token)))
+            throw std::invalid_argument("source member name limit");
+        return scope_.declare_member(token);
+    }
     ScopeSymbolId declare_other(std::string_view name, ScopeSymbolKind kind) {
         return scope_.declare(name, kind);
     }

@@ -39,6 +39,7 @@ public:
                                       const std::vector<std::string_view>& literals, Finalize finalize) {
         return registry_.declare_enumeration(current(), name, node, literals, std::move(finalize));
     }
+    ScopeSymbolId declare_member(std::string_view token) { return registry_.declare_member(current(), token); }
     template<class Finalize>
     void declare_members(const std::vector<std::string_view>& tokens, Finalize finalize) {
         registry_.declare_members(current(), tokens, std::move(finalize));

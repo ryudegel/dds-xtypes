@@ -40,6 +40,8 @@ struct ScopeSymbol {
     DeclarationState state;
     std::optional<EnumLiteralSite> enumerator = {};
     std::optional<std::size_t> member_index = {};
+    std::size_t member_count = 0;
+    bool members_bound = false;
 };
 // Translation-unit registry; the caller owns source order and arena reservation.
 // Scope and symbol indices share a space; only modules and aggregates are scopes.
@@ -122,14 +124,42 @@ public:
             throw;
         }
     }
+    // A parser declares each local member after resolving its type and
+    // declarator. Names become visible immediately, in source order.
+    // A later descriptor failure does not undo these prior declarations.
+    ScopeSymbolId declare_member(ScopeSymbolId parent, std::string_view token) {
+        check_member_scope(parent);
+        const auto index = at(parent).member_count;
+        const auto id = declare_impl(parent, token, ScopeSymbolKind::Member, {}, false);
+        symbols_[id].member_index = index;
+        ++symbols_[parent].member_count;
+        return id;
+    }
     // Register all local member/branch names and finalize the descriptor as
     // one transaction. Finalize must not mutate the registry; it must either
     // publish its external descriptor without further failure, or throw.
     // Keys are prepared before mutation so rollback never allocates.
     template<class Finalize>
     void declare_members(ScopeSymbolId parent, const std::vector<std::string_view>& tokens, Finalize finalize) {
-        check_scope(parent, true);
-        if (!is_aggregate(at(parent).kind)) throw std::invalid_argument("not an aggregate scope");
+        check_member_scope(parent);
+        const auto count = at(parent).member_count;
+        if (count) {
+            // Ordered registration and batch registration are distinct paths.
+            // The complete descriptor must match every prior declaration.
+            if (tokens.size() != count) throw std::invalid_argument("member declaration count mismatch");
+            for (std::size_t i = 0; i < tokens.size(); ++i) {
+                check_input(tokens[i]);
+                const auto name = idl_identifier(tokens[i]);
+                const auto it = names_.find({parent, idl_fold(name)});
+                if (it == names_.end()) throw std::invalid_argument("member declaration missing");
+                const auto& member = at(it->second);
+                if (member.kind != ScopeSymbolKind::Member || member.name != name || member.member_index != i)
+                    throw std::invalid_argument("member declaration order/name mismatch");
+            }
+            finalize();
+            symbols_[parent].members_bound = true;
+            return;
+        }
         check_budget(0, tokens.size());
         std::vector<Key> keys;
         keys.reserve(tokens.size());
@@ -149,6 +179,8 @@ public:
                 symbols_[id].member_index = i;
             }
             finalize();
+            symbols_[parent].member_count = tokens.size();
+            symbols_[parent].members_bound = true;
         } catch (...) {
             const auto appended = symbols_.size() - old_size;
             for (std::size_t i = 0; i < appended; ++i) names_.erase(keys[i]);
@@ -158,6 +190,12 @@ public:
         }
     }
 private:
+    void check_member_scope(ScopeSymbolId parent) const {
+        check_scope(parent, true);
+        const auto& symbol = at(parent);
+        if (!is_aggregate(symbol.kind)) throw std::invalid_argument("not an aggregate scope");
+        if (symbol.members_bound) throw std::logic_error("aggregate members already bound");
+    }
     ScopeSymbolId declare_impl(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
                                std::optional<NodeId> node, bool forward,
                                const ModuleDefaultSettings& settings = {}) {
@@ -216,6 +254,7 @@ public:
         auto& s = symbols_.at(id);
         if (!is_aggregate(s.kind) || s.state != DeclarationState::Open)
             throw std::logic_error("not open aggregate");
+        if (s.member_count && !s.members_bound) throw std::logic_error("unbound source members");
         s.state = DeclarationState::Complete;
     }
     // Lookup follows source order; a failed lookup does not introduce a name.
