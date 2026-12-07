@@ -599,12 +599,12 @@ private:
             // Local conservative gate until a bitset key wire profile exists.
             if (std::holds_alternative<BitsetSpec>(spec))
                 throw std::invalid_argument("unsupported bitset key projection");
-            if (const auto* a = std::get_if<AliasSpec>(&spec)) enqueue(a->base);
-            else if (const auto* a = std::get_if<ArraySpec>(&spec)) enqueue(a->element);
-            else if (const auto* s = std::get_if<SequenceSpec>(&spec)) enqueue(s->element);
-            else if (const auto* s = std::get_if<StructSpec>(&spec)) {
-                if (s->base) enqueue(*s->base);
-                for (const auto& m : s->members) {
+            if (const auto* alias = std::get_if<AliasSpec>(&spec)) enqueue(alias->base);
+            else if (const auto* array = std::get_if<ArraySpec>(&spec)) enqueue(array->element);
+            else if (const auto* seq = std::get_if<SequenceSpec>(&spec)) enqueue(seq->element);
+            else if (const auto* st = std::get_if<StructSpec>(&spec)) {
+                if (st->base) enqueue(*st->base);
+                for (const auto& m : st->members) {
                     consume(budget);
                     if (!m.non_serialized && (!keyed[id] || m.key)) enqueue(m.type);
                 }
