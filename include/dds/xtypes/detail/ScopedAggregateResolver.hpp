@@ -31,6 +31,10 @@ inline void define_scoped_struct(ScopeArenaBuilder& builder, const SourceTypeRef
     auto spec = resolve_struct_from_arena(builder, std::move(name), base_id, members, annotations,
         defaults, fallback, steps);
     std::vector<SourceTypeRef> witnesses;
+    const std::size_t prefix = base ? 1u : 0u;
+    if (member_types.size() > witnesses.max_size() - prefix)
+        throw std::length_error("struct witness count");
+    witnesses.reserve(prefix + member_types.size());
     if (base) witnesses.push_back(*base);
     witnesses.insert(witnesses.end(), member_types.begin(), member_types.end());
     builder.define_node(type, std::move(spec), witnesses, options);

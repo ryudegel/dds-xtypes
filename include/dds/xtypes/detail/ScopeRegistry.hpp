@@ -132,9 +132,15 @@ public:
     // Nearest lexical module, not the enclosing aggregate's type annotations.
     // The root record is the configurable initial compiler policy.
     ScopeDefaults enclosing_defaults(ScopeSymbolId scope) const {
+        auto remaining = limits_.lookup_steps;
+        return enclosing_defaults(scope, remaining);
+    }
+    // Retain the per-query bound and additionally debit a caller's scan budget.
+    ScopeDefaults enclosing_defaults(ScopeSymbolId scope, std::size_t& remaining) const {
         auto budget = limits_.lookup_steps;
         for (;;) {
             debit(budget);
+            debit(remaining);
             const auto& symbol = at(scope);
             if (symbol.kind == ScopeSymbolKind::Module) return module_defaults(scope).effective;
             scope = symbol.parent;
@@ -195,10 +201,13 @@ public:
     // one transaction. Finalize must not mutate the registry; it must either
     // publish its external descriptor without further failure, or throw.
     // Keys are prepared before mutation so rollback never allocates.
+    // All borrowed token views are consumed before finalize; neither the
+    // success nor rollback path may access them after that callback starts.
     template<class Finalize>
     void declare_members(ScopeSymbolId parent, const std::vector<std::string_view>& tokens, Finalize finalize) {
         check_member_scope(parent);
         const auto count = at(parent).member_count;
+        const auto token_count = tokens.size();
         if (count) {
             // Ordered registration and batch registration are distinct paths.
             // The complete descriptor must match every prior declaration.
@@ -235,7 +244,7 @@ public:
                 symbols_[id].member_index = i;
             }
             finalize();
-            symbols_[parent].member_count = tokens.size();
+            symbols_[parent].member_count = token_count;
             symbols_[parent].members_bound = true;
         } catch (...) {
             const auto appended = symbols_.size() - old_size;

@@ -13,11 +13,16 @@ inline RepresentationRestriction scoped_representation_restriction(
 }
 // One derivation path for construction and consistency validation. Anonymous
 // nodes have no source declaration and therefore no declaration usage policy.
+inline TypeUsageMetadata expected_scoped_usage(const ScopedTypeModel& model, NodeId id,
+    std::size_t& remaining) {
+    auto context = model.declaration_usage_at(id, remaining);
+    if (!context) return {};
+    return {std::move(context->second.topic),
+        {context->first.representations, context->second.representations}};
+}
 inline TypeUsageMetadata expected_scoped_usage(const ScopedTypeModel& model, NodeId id) {
-    const auto type = model.named_type_at(id);
-    if (!type) return {};
-    const auto& declared = model.declared_usage(*type);
-    return {declared.topic, scoped_representation_restriction(model, *type, declared.representations)};
+    std::size_t remaining = 1000000;
+    return expected_scoped_usage(model, id, remaining);
 }
 inline bool same_scoped_usage(const TypeUsageMetadata& lhs, const TypeUsageMetadata& rhs) {
     if (lhs.representations.enclosing != rhs.representations.enclosing ||
@@ -32,7 +37,7 @@ inline TypeUsage::Ref build_scoped_type_usage(const ScopedTypeModel& model,
     TypeUsageBuilder builder(model.arena_ref(), limits);
     for (std::size_t i = 0; i < model.arena().size(); ++i) {
         const auto id = static_cast<NodeId>(i);
-        const auto expected = expected_scoped_usage(model, id);
+        const auto expected = expected_scoped_usage(model, id, steps);
         if (!same_scoped_usage(expected, {})) builder.add(id, expected);
     }
     return builder.freeze();
@@ -48,7 +53,7 @@ inline void validate_scoped_type_usage(const ScopedTypeModel& model,
     const TypeUsageMetadata empty{};
     for (std::size_t i = 0; i < model.arena().size(); ++i) {
         const auto id = static_cast<NodeId>(i);
-        if (!same_scoped_usage(expected_scoped_usage(model, id), usage ? usage->at(id) : empty))
+        if (!same_scoped_usage(expected_scoped_usage(model, id, steps), usage ? usage->at(id) : empty))
             throw std::invalid_argument("scoped usage declaration mismatch");
     }
 }

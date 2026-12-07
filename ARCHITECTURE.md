@@ -194,3 +194,6 @@ ModuleDefaultsRecord retains enclosing representation mask for symmetric reopen 
 
 ## R0.33c-18 annotation composition invariants
 A null source annotation catalog is equivalent to an empty one for source-bound application validation; nonempty unbound applications cannot enter ScopedDeclarationModel. Resolved declaration default equivalence is reflexive for equal floating representations and treats signed zeros numerically equal; retains original constants and explicit presence. This is not a new wire or IDL lexical equality rule. See docs/reviews/R0_33c_18_GEMINI_STATIC_DISPOSITION.md.
+
+## R0.33c-19 source validation contracts
+Validation-local negative member-root cache, shared scope-scan ancestor budget, borrowed tokens consumed before finalize, checked witnesses. No new model graph. See docs/reviews/R0_33c_19_BOUNDED_SOURCE_WORK.md.

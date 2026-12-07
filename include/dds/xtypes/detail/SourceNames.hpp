@@ -88,7 +88,6 @@ inline SourceNamedMemberSite find_source_named_member(Read read, NodeId root,
     if (token.size() > max_name_bytes + 1) throw std::invalid_argument("source member name limit");
     const auto name = idl_identifier(token);
     if (!valid_complete_name(name)) throw std::invalid_argument("source member name limit");
-    const auto folded = idl_fold(name);
     std::unordered_set<NodeId> seen;
     for (;;) {
         source_name_debit(steps);
@@ -100,7 +99,7 @@ inline SourceNamedMemberSite find_source_named_member(Read read, NodeId root,
         const auto& members = source_local_members(*spec);
         for (std::size_t i = 0; i < members.size(); ++i) {
             source_name_debit(steps);
-            if (idl_fold(members[i].name) != folded) continue;
+            if (!ascii_iequals(members[i].name, name)) continue;
             if (members[i].name != name) throw std::invalid_argument("reference case mismatch");
             return {root, i};
         }

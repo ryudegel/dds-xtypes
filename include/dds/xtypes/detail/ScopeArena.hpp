@@ -114,6 +114,19 @@ public:
         static const SourceUsageSettings empty{};
         return it == usage_.end() ? empty : it->second;
     }
+    // One source binding lookup for a usage scan. Charge the node and every
+    // lexical ancestor examined; anonymous descriptors have no source policy.
+    std::optional<std::pair<ScopeDefaults, SourceUsageSettings>> declaration_usage_at(
+        NodeId id, std::size_t& remaining) const {
+        if (!remaining) throw std::length_error("source usage scan budget");
+        --remaining;
+        (void)arena_->at(id);
+        const auto symbol = scopes_->symbol_for(id);
+        if (!symbol) return std::nullopt;
+        const auto defaults = scopes_->enclosing_defaults(scopes_->at(*symbol).parent, remaining);
+        const auto it = usage_.find(id);
+        return std::make_pair(defaults, it == usage_.end() ? SourceUsageSettings{} : it->second);
+    }
     SourceAnnotationRef lookup_annotation(ScopeSymbolId scope, std::string_view name,
         AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
         return SourceAnnotationRef(owner_, scopes_->lookup_annotation(scope, name, spelling));

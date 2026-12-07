@@ -204,3 +204,6 @@ Gemini examined 18/88 files. Official XTypes1.3 text and supplied IDL4.2 pp11/74
 
 ## R0.33c-18 second production static review
 Fixed null-catalog composition and resolved floating redefinition equivalence; local equality is not an OMG NaN literal claim. XTypes1.3 §7.3.1.2.4 text inspected, screenshot unavailable; supplied IDL4.2 incomplete-type pp28–29 text supports strict sequence-only source profile, not a raw graph restriction. F01–F09 ledger docs/reviews/R0_33c_18_GEMINI_STATIC_DISPOSITION.md. Selected 13/13 each; full independent model gate remains pending.
+
+## R0.33c-19 bounded source validation
+Implementation robustness, no normative grammar change. Selected 27/27 per compiler; remaining profile questions tracked. See docs/reviews/R0_33c_19_BOUNDED_SOURCE_WORK.md.

@@ -100,6 +100,34 @@ int main() {
     fails<std::length_error>([&]{ limited.source_status(second); });
     check(limited.freeze()->arena().size() == 2);
 
+    // Repeated uses of one incomplete sequence share a validation-local
+    // result. Closing the forward type must invalidate negative evidence.
+    ScopeArenaBuilder repeated(al, sl, 8, 40);
+    auto forward = repeated.reserve_node();
+    auto fs = repeated.forward("ForwardType", K::Structure, forward);
+    auto tail = forward;
+    for (int i = 0; i < 8; ++i) {
+        auto next = repeated.reserve_node();
+        repeated.define_node(next, SequenceSpec{repeated.local_id(tail), 0}, {tail});
+        tail = next;
+    }
+    auto holder = repeated.reserve_node();
+    auto hs = repeated.begin_aggregate("HolderType", K::Structure, holder);
+    StructSpec many{"HolderType", ext, {}, {}};
+    std::vector<SourceTypeRef> witnesses;
+    for (std::uint32_t i = 0; i < 16; ++i) {
+        many.members.push_back({i, "v" + std::to_string(i), repeated.local_id(tail)});
+        witnesses.push_back(tail);
+    }
+    repeated.define_node(holder, many, witnesses);
+    repeated.leave(hs);
+    check(repeated.source_status(holder) == S::IncompleteAggregate);
+    check(repeated.begin_aggregate("ForwardType", K::Structure, forward) == fs);
+    repeated.define_node(forward, StructSpec{"ForwardType", ext, {}, {}});
+    repeated.leave(fs);
+    check(repeated.source_status(holder) == S::Complete);
+    check(repeated.freeze()->arena().size() == 10);
+
     // Positive completeness proofs are reused for a long chain, so a small
     // per-operation budget is sufficient once predecessors are complete.
     constexpr NodeId count = 1000;

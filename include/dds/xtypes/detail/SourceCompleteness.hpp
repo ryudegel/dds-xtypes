@@ -2,6 +2,7 @@
 #include "ScopeSession.hpp"
 #include "TypeArena.hpp"
 #include "SourceUsage.hpp"
+#include <unordered_map>
 
 namespace dds::xtypes::detail {
 // IDL 4.2 7.4.1.4 source-time completeness, not graph storage recursion.
@@ -28,6 +29,20 @@ public:
     }
     void validate(NodeId id, const TypeSpec& spec, const SourceDefinitionOptions& options) {
         auto remaining = steps_;
+        // Negative evidence is valid only during this immutable validation.
+        // Repeated member roots share a result, but closing a declaration
+        // between calls can make the same root complete.
+        std::unordered_map<NodeId, SourceTypeStatus> incomplete;
+        const auto member_status = [&](NodeId node) {
+            const auto found = incomplete.find(node);
+            if (found != incomplete.end()) {
+                debit(remaining);
+                return found->second;
+            }
+            const auto state = classify(node, remaining);
+            if (state != SourceTypeStatus::Complete) incomplete.emplace(node, state);
+            return state;
+        };
         std::visit([&](const auto& s) {
             using T = std::decay_t<decltype(s)>;
             if constexpr (std::is_same_v<T, StructSpec> || std::is_same_v<T, UnionSpec>) {
@@ -44,7 +59,7 @@ public:
                         validate_inline(id, members[i].type);
                         ++next;
                     }
-                    const auto state = classify(members[i].type, remaining);
+                    const auto state = member_status(members[i].type);
                     if (state != SourceTypeStatus::Complete && state != SourceTypeStatus::IncompleteSequence &&
                         !((inlined || members[i].external) && state == SourceTypeStatus::IncompleteAggregate))
                         throw std::invalid_argument("incomplete aggregate member type");

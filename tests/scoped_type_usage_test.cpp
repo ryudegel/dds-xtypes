@@ -65,7 +65,8 @@ int main() {
     validate_scoped_type_usage(*model, usage);
     fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, {});});
     fails<std::length_error>([&]{validate_scoped_type_usage(*model, usage, 1);});
-    validate_scoped_type_usage(*model, usage, model->arena().size());
+    fails<std::length_error>([&]{validate_scoped_type_usage(*model, usage, model->arena().size());});
+    validate_scoped_type_usage(*model, usage, model->arena().size()+6);
     fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, build_scoped_type_usage(*b.freeze()));});
     // Preserve all other records to isolate a single inconsistent entry.
     const auto changed = [&](NodeId target, const TypeUsageMetadata& value, bool omit = false) {
@@ -113,5 +114,24 @@ int main() {
     check(combined.base==bid && combined.base_can_be_topic && combined.conservative_allowed==4u);
     check(combined.available(5u)==4u && !cross_usage->at(aid).topic);
     validate_scoped_type_usage(*cross_model,cross_usage);
+
+    // Charge each scanned node and each lexical ancestor visited, not just
+    // arena size. A failed scan must not modify the immutable model.
+    ScopeArenaBuilder deep(al,sl,8);
+    auto dm=deep.enter_module("Deep",{{},{},4u});
+    auto dp=deep.reserve_node(); deep.define_node(dp,PrimitiveSpec{Kind::Int32});
+    auto outer=deep.reserve_node(); auto os=deep.begin_aggregate("Outer",K::Structure,outer);
+    auto inner=deep.reserve_node(); auto ins=deep.begin_aggregate("Inner",K::Structure,inner);
+    deep.define_node(inner,StructSpec{"Deep::Outer::Inner",AggregateExt::Final,{}, {}});
+    deep.leave(ins);
+    deep.define_node(outer,StructSpec{"Deep::Outer",AggregateExt::Final,{}, {}});
+    deep.leave(os); deep.leave(dm);
+    auto deep_model=deep.freeze();
+    fails<std::length_error>([&]{build_scoped_type_usage(*deep_model,{},5);});
+    auto du=build_scoped_type_usage(*deep_model,{},6);
+    check(du->at(deep_model->local_id(inner)).representations.effective()==4u);
+    check(du->at(deep_model->local_id(outer)).representations.effective()==4u);
+    fails<std::length_error>([&]{validate_scoped_type_usage(*deep_model,du,5);});
+    validate_scoped_type_usage(*deep_model,du,6);
 
 }
