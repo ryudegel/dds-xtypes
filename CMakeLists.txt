@@ -22,7 +22,7 @@ set(XTYPES_TEST_MODULES "all" CACHE STRING "Semicolon-separated test modules: al
 if(XTYPES_BUILD_TESTS)
   enable_testing()
   set(xtypes_test_modules ${xtypes_modules})
-  set(xtypes_tests_foundation member_id_test union_cases_test bitset_layout_test union_member_ids_test)
+  set(xtypes_tests_foundation member_id_test union_cases_test bitset_layout_test union_member_ids_test name_validation_test)
   set(xtypes_tests_graph graph_test)
   set(xtypes_tests_scope scope_registry_test scope_potential_test scope_session_test module_defaults_test)
   set(xtypes_tests_arena arena_test union_arena_test union_inheritance_test bitset_arena_test arena_model_test model_property_test)

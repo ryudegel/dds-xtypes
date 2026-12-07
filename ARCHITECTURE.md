@@ -143,3 +143,6 @@ The redesign now has one production semantic type model, TypeArena; the old stan
 
 ## R0.33b source and usage boundaries
 The common registry reserves union discriminator names before symbol publication; shared ASCII fold enforces Annotation parameter collisions. Scope budget uses checked remaining counts; quotas do not cap total process memory or transient snapshots. Direct topic declaration eligibility stays separate from bounded resolved alias base eligibility; no public alias registration semantics implied. RepresentationRestriction preserves declared metadata and require_available distinguishes unusable masks before encoding, without performing QoS negotiation. Model property tests use independent graph and label oracles. No new persistent type model.
+
+## R0.33c-1 wide constant validation
+Reuse foundation NameValidation.hpp for allocation-free linear UTF-16 scalar validation of resolved string constants. AnnotationDeclaration applies the helper to explicit defaults and supplied arguments; existing TypeArena and code-unit length budget unchanged. No wire codec, source grammar or new semantic type graph. Actual standalone foundation test passed; annotation integration and CMake registration not executed at checkpoint.

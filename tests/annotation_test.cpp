@@ -42,6 +42,18 @@ int main() {
         {{15,std::string("\xc0\x80")}},{{16,std::u16string(u"abcde")}},{{17,std::int64_t{0}}},
         {{0,true},{0,false}},{{19,true}}})
         rejects<std::invalid_argument>([&]{types.apply(args);});
+    // Wide constants use the same scalar validation for explicit defaults
+    // and supplied annotation arguments; preserve code-unit bounds.
+    const std::u16string supplementary=u"\U00010000";
+    check(types.apply({{16,supplementary}})[16]==AnnotationValue{supplementary});
+    const std::u16string invalid_wide[]={std::u16string{char16_t{0xd800}},
+        std::u16string{char16_t{0xdc00}},std::u16string{char16_t{0xd800},u'A'},
+        std::u16string{char16_t{0xd800},char16_t{0xd800}}};
+    for (const auto& invalid:invalid_wide) {
+        rejects<std::invalid_argument>([&]{types.apply({{16,invalid}});});
+        rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"BadWide",{{"p",16,AnnotationValue{invalid}}});});
+    }
+    rejects<std::invalid_argument>([&]{types.apply({{16,supplementary+supplementary+u"A"}});});
     AnnotationDeclaration explicit_defaults(a,"RFE",{{"name",15,AnnotationValue{std::string("test")}},{"e",23,AnnotationValue{std::int64_t{-9}}},{"f",22,{}}});
     check(explicit_defaults.apply({})==std::vector<AnnotationValue>({std::string("test"),std::int64_t{-9},std::int64_t{-9}}));
     for(NodeId i:{19u,20u,21u})rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"p",i,{}}});});

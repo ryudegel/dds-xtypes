@@ -153,3 +153,6 @@ Official XTypes1.3 §7.2.2.4.5 pp47–48 explicitly allows union inheritance; §
 
 ## R0.33b follow-up
 IDL4.2 §7.4.1.4.4.4 pp28–29 strict incomplete source rules and XTypes1.3 §7.2.2.4.9 p53 explicit external aggregate-member exception retained, not generalized from indirect storage graph. IDL4.2 pp86–87 potential-scope type redefinition rule retained. Source discriminator reservation and Annotation parameter folded collision tightened. Explicit representation availability and alias-base query are local API distinctions rather than normative DDS topic registration or wire negotiation. See docs/reviews/R0_33b_GEMINI_FOLLOWUP.md. No complete conformance or vendor claim.
+
+## R0.33c-1 wide constant validation
+Owner-supplied formal/2020-02-04 SHA256 verified, §7.2.2.2.1.2.7 printed p29 and §7.4.1.1.2 printed pp121–122 consulted; pp29,122 rendered locally. Validate UTF-16 String16 well-formed pairs, reject isolated surrogates; retain local code-unit bound and no-NUL constant policy, not a wire or complete source grammar claim. IDL4.2 §8.3.3.1–4 and XTypes1.3 §7.2.2.4.4.4.8 / §7.2.2.4.7 inspected for remaining default/range and key questions; no normative resolution claimed. Direct helper test passed; downstream integration not run.

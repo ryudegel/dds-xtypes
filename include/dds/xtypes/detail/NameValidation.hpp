@@ -43,6 +43,21 @@ inline bool valid_utf8_no_nul(std::string_view s) noexcept {
     }
     return true;
 }
+// UTF-16 scalar validation for resolved string constants. A surrogate pair
+// is one scalar, isolated surrogates are invalid. Keep the existing local
+// no-NUL policy; length bounds are checked separately in code units.
+inline bool valid_utf16_no_nul(std::u16string_view s) noexcept {
+    for (std::size_t i = 0; i < s.size();) {
+        const auto c = s[i++];
+        if (c == 0) return false;
+        if (c >= 0xd800 && c <= 0xdbff) {
+            if (i == s.size()) return false;
+            const auto low = s[i++];
+            if (low < 0xdc00 || low > 0xdfff) return false;
+        } else if (c >= 0xdc00 && c <= 0xdfff) return false;
+    }
+    return true;
+}
 // Local complete-name profile: cap UTF-8 octets before wire conversion.
 // IDL identifier grammar and scope resolution belong to the frontend.
 inline constexpr std::size_t max_name_bytes = 256;

@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeArena.hpp"
+#include "NameValidation.hpp"
 #include <array>
 
 namespace dds::xtypes::detail {
@@ -149,12 +150,12 @@ private:
                 }
             }
         } else if (const auto* s=std::get_if<StringSpec>(&type)) {
-            // Local UTF-8 octet / UTF-16 code-unit bounds; wide scalar validation deferred.
+            // Local UTF-8 octet / UTF-16 code-unit bounds; validate encoded scalars.
             if (s->kind==Kind::String8) {
                 if (const auto* x=std::get_if<std::string>(&v))
                     ok=(!s->bound || x->size()<=s->bound) && valid_utf8_no_nul(*x);
             } else if (const auto* x=std::get_if<std::u16string>(&v))
-                ok=(!s->bound || x->size()<=s->bound) && x->find(u'\0')==std::u16string::npos;
+                ok=(!s->bound || x->size()<=s->bound) && valid_utf16_no_nul(*x);
         } else if (const auto* e=std::get_if<EnumSpec>(&type)) {
             if (const auto* x=std::get_if<std::int64_t>(&v)) {
                 debit(steps,e->literals.size());
