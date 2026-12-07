@@ -1,6 +1,7 @@
 #pragma once
 #include "StaticBinding.hpp"
-#include "Serialization.hpp"
+#include "SerializationPlan.hpp"
+#include "Buffer.hpp"
 
 namespace dds::xtypes::draft {
 // 생성된 정적 codec은 특수화된 typed access + dds-cdr Core를 직접 호출한다.

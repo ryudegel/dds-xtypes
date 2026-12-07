@@ -1,11 +1,10 @@
 #pragma once
 #include "Model.hpp"
+#include "ModelDocument.hpp"
+#include "TextSource.hpp"
 
 namespace dds::xtypes::draft {
 enum class TypeSyntax { Idl, Xml, Json };
-enum class Severity { Error, Warning };
-struct SourceText { std::string name; std::string text; };
-struct Diagnostic { Severity severity; std::string source; std::size_t line=0, column=0; std::string message; };
 class IncludeResolver {
 public:
     virtual ~IncludeResolver()=default;

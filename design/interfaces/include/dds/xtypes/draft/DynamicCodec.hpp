@@ -1,6 +1,7 @@
 #pragma once
 #include "DynamicData.hpp"
-#include "Serialization.hpp"
+#include "SerializationPlan.hpp"
+#include "Buffer.hpp"
 
 namespace dds::xtypes::draft {
 // wire plan과 runtime storage/access plan의 identity는 분리한다.

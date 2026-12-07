@@ -3,8 +3,11 @@
 #include <dds/xtypes/draft/DynamicCodec.hpp>
 #include <dds/xtypes/draft/StaticCodec.hpp>
 #include <dds/xtypes/draft/Codegen.hpp>
-#include <dds/xtypes/draft/DdsIntegration.hpp>
-#include <dds/xtypes/draft/TextData.hpp>
+#include <dds/xtypes/draft/TypeRegistration.hpp>
+#include <dds/xtypes/draft/TypeLookupStore.hpp>
+#include <dds/xtypes/draft/KeyHash.hpp>
+#include <dds/xtypes/draft/TypeFrontend.hpp>
+#include <dds/xtypes/draft/TextDataCodec.hpp>
 #include <type_traits>
 #include <utility>
 
@@ -39,7 +42,7 @@ Status example_dynamic(Bytes& out) {
     DynamicData data;
     if (auto rc=DynamicDataFactory::create_data(type,data); rc!=Status::Ok) return rc;
     if (auto rc=data.write_int32(Field{7},42); rc!=Status::Ok) return rc;
-    const WireOptions wire{Encoding::Xcdr2,Endian::Little,Framing::RtpsEncapsulation,Projection::Sample,MapProfile::PrintedV13};
+    const WireOptions wire{Encoding::Xcdr2,Endian::Little,Framing::RtpsEncapsulation,Projection::Sample,MapProfile::NotApplicable};
     std::shared_ptr<const SerializationIR> ir;
     if (auto rc=SerializationIR::lower(type.model_type(),wire,ir); rc!=Status::Ok) return rc;
     std::shared_ptr<const WirePlan> plan;
@@ -50,7 +53,7 @@ Status example_dynamic(Bytes& out) {
 }
 Status example_static(Sample& value, ByteView input) {
     static_member<Sample,7>(value)=42;
-    const WireOptions wire{Encoding::Xcdr2,Endian::Little,Framing::RtpsEncapsulation,Projection::Sample,MapProfile::PrintedV13};
+    const WireOptions wire{Encoding::Xcdr2,Endian::Little,Framing::RtpsEncapsulation,Projection::Sample,MapProfile::NotApplicable};
     return StaticCodec<Sample>::deserialize(input,wire,value);
 }
 Status example_frontend(const SourceText& text, std::vector<GeneratedFile>& files) {

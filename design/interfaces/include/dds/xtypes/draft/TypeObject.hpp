@@ -1,5 +1,6 @@
 #pragma once
 #include "Model.hpp"
+#include "Buffer.hpp"
 
 namespace dds::xtypes::draft {
 enum class EquivalenceKind { Minimal, Complete };

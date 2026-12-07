@@ -213,3 +213,6 @@ Implementation/build hardening only, no normative grammar change. Full CTest 57/
 
 ## R0.34-Design interface trace
 XTypes1.3 Annex C pp291–306 selected operations/kind codes and sections 7.2–7.6 identify module contracts. Draft internal signatures are not exact OMG PSM mappings. TypeObject/Annex B, primitive access, descriptors, return codes, grammar, wire and QoS need module implementation audit; no beta adoption or conformance claim. See design/interfaces/README.ko.md.
+
+## R0.34-Design-r1 — Dot design review
+Naming and separation recommendations are architectural, not independent normative proof. No new standard clause audit or wire behavior implemented. Full Annex B/C and PSM operation/signature/missing-feature audit still pending. See docs/reviews/R0_34_DESIGN_DOT_DISPOSITION.md.

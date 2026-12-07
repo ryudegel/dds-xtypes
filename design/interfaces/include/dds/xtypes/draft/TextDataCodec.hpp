@@ -1,6 +1,6 @@
 #pragma once
 #include "DynamicData.hpp"
-#include "Frontend.hpp"
+#include "TextSource.hpp"
 
 namespace dds::xtypes::draft {
 enum class DataSyntax { Xml, Json };

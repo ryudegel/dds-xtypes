@@ -1,7 +1,8 @@
 #pragma once
 #include "Model.hpp"
+#include "ModelDocument.hpp"
 #include "StaticBinding.hpp"
-#include "Serialization.hpp"
+#include "SerializationPlan.hpp"
 
 namespace dds::xtypes::draft {
 enum class CppMapping { Traditional, Modern };

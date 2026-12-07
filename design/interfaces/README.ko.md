@@ -1,3 +1,5 @@
+> **Latest R0.34-Design-r1 (2026-12-08):** The original R0.34-Design baseline below is historical. Current files and review decisions are in [Dot disposition](../../docs/reviews/R0_34_DESIGN_DOT_DISPOSITION.md) and SOURCE_GIT_BLOBS.txt. 19 draft headers, not separate product DLLs. Current compile graph is design/interfaces/CMakeLists.txt. ModelAccess is internal, ModelDocument opaque, Buffer separate. SerializationPlan.hpp replaces Serialization.hpp; TypeFrontend.hpp and TextDataCodec.hpp replace Frontend/TextData. TextSource.hpp shares diagnostics without parser dependency. TypeRegistration, TypeLookupStore, KeyHash replace DdsIntegration. Mandatory wire options validation is only a draft contract. MapProfile::NotApplicable is explicit for non-profile-sensitive use; no arbitrary compatibility selection. Public install/export policy pending. Prior 13-header names/counts/manifest/test results below describe the original baseline, not current source.
+
 # R0.34-Design: XTypes 전체 인터페이스 선행 설계
 
 ## 목적과 상태

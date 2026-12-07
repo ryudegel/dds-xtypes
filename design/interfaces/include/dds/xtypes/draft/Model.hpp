@@ -27,9 +27,6 @@ enum class Status { Ok, InvalidArgument, NotFound, Precondition, Unsupported, Li
 struct Limits {
     std::size_t steps=1000000, items=1000000, depth=256, bytes=64u*1024u*1024u;
 };
-struct ByteView { const std::uint8_t* data=nullptr; std::size_t size=0; };
-struct MutableByteView { std::uint8_t* data=nullptr; std::size_t size=0; };
-using Bytes = std::vector<std::uint8_t>;
 struct Octet { std::uint8_t value; };
 struct Char8 { std::uint8_t value; };
 struct Binary128 { std::array<std::uint8_t,16> big_endian; };
@@ -46,7 +43,7 @@ struct MemberFlags {
     TryConstruct try_construct=TryConstruct::Discard;
 };
 struct CollectionFlags { bool external=false; TryConstruct try_construct=TryConstruct::Discard; };
-class ModelAccess;
+namespace internal { class ModelAccess; }
 class TypeRef final {
 public:
     TypeRef() noexcept = default;
@@ -54,21 +51,9 @@ public:
     // 같은 저장 위치의 판정일 뿐, 표준 타입 동등성/assignability가 아니다.
     bool same_node(const TypeRef&) const noexcept;
 private:
-    friend class ModelAccess;
+    friend class internal::ModelAccess;
     std::shared_ptr<const detail::TypeArena> arena_;
     std::shared_ptr<const detail::DeclarationMetadata> metadata_;
     std::uint32_t node_=0;
-};
-// 내부 연결점: 실제 불변 아레나와 메타데이터의 소유권 및 일치 여부 확인.
-class ModelAccess final {
-public:
-    static Status bind(std::shared_ptr<const detail::TypeArena>,
-        std::shared_ptr<const detail::DeclarationMetadata>, std::uint32_t node, TypeRef& out);
-    static Status resolve_alias(const TypeRef&, TypeRef& out, Limits={});
-};
-// 읽기 전용 결과; 실제 source scope/metadata를 보존하고 복제하지 않는다.
-struct ModelDocument {
-    std::shared_ptr<const detail::ScopedDeclarationModel> declarations;
-    std::vector<TypeRef> roots;
 };
 } // namespace dds::xtypes::draft
