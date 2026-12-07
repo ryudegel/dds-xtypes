@@ -61,6 +61,17 @@ int main() {
       limited.add_custom(sites[0],txt,{{0,std::string("abcd")}});
       limited.add_custom(sites[0],txt);
       check(limited.freeze()->at(sites[0]).size()==2); }
+    { // Source policy failure must not consume attachment quotas or publish.
+      using P=AnnotationOmissionPolicy;
+      AnnotationAttachmentBuilder limited(arena,{2,2,4});
+      rejects<std::invalid_argument>([&]{limited.add_custom(sites[0],txt,{},P::Idl42);});
+      check(limited.freeze()->at(sites[0]).empty());
+      limited.add_custom(sites[0],txt,{{0,std::string("abcd")}},P::Idl42);
+      const auto saved=limited.freeze();
+      rejects<std::invalid_argument>([&]{limited.add_custom(sites[0],txt,{},P::Idl42);});
+      limited.add_custom(sites[0],txt); // legacy XTypes 1.3 omission
+      check(saved->at(sites[0]).size()==1 && limited.freeze()->at(sites[0]).size()==2);
+      rejects<std::length_error>([&]{limited.add_custom(sites[0],txt);}); }
     // Declaration NodeIds refer to their own arena, not the target arena.
     { TypeArenaBuilder other({{1,0},16});other.reserve_node();other.define_node(0,PrimitiveSpec{Kind::Boolean});
       auto foreign=std::make_shared<const AnnotationDeclaration>(other.freeze(),"Foreign",std::vector<AnnotationParameter>{{"v",0,{}}});

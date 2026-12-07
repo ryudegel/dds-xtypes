@@ -56,6 +56,23 @@ int main() {
     rejects<std::invalid_argument>([&]{types.apply({{16,supplementary+supplementary+u"A"}});});
     AnnotationDeclaration explicit_defaults(a,"RFE",{{"name",15,AnnotationValue{std::string("test")}},{"e",23,AnnotationValue{std::int64_t{-9}}},{"f",22,{}}});
     check(explicit_defaults.apply({})==std::vector<AnnotationValue>({std::string("test"),std::int64_t{-9},std::int64_t{-9}}));
+    // XTypes 1.3 allows implicit type defaults; IDL 4.2 requires every
+    // parameter without an explicitly declared default to be supplied.
+    using P=AnnotationOmissionPolicy;
+    check(explicit_defaults.apply({},P::XTypes13)==explicit_defaults.apply({}));
+    rejects<std::invalid_argument>([&]{explicit_defaults.apply({},P::Idl42);});
+    check(explicit_defaults.apply({{2,std::int64_t{2}}},P::Idl42)==
+          std::vector<AnnotationValue>({std::string("test"),std::int64_t{-9},std::int64_t{2}}));
+    check(explicit_defaults.apply({{2,std::int64_t{-9}},{0,std::string("ok")}},P::Idl42)==
+          std::vector<AnnotationValue>({std::string("ok"),std::int64_t{-9},std::int64_t{-9}}));
+    rejects<std::invalid_argument>([&]{explicit_defaults.apply({{2,true}},P::Idl42);});
+    rejects<std::invalid_argument>([&]{explicit_defaults.apply({{2,std::int64_t{2}},{2,std::int64_t{-9}}},P::Idl42);});
+    rejects<std::invalid_argument>([&]{explicit_defaults.apply({},static_cast<P>(99));});
+    AnnotationDeclaration defaults_only(a,"DefaultsOnly",{{"v",0,AnnotationValue{false}}});
+    check(defaults_only.apply({},P::Idl42)==std::vector<AnnotationValue>{AnnotationValue{false}});
+    check(AnnotationDeclaration(a,"Marker",{}).apply({},P::Idl42).empty());
+    // Failure must not alter stored defaults or the next application.
+    check(explicit_defaults.apply({})==std::vector<AnnotationValue>({std::string("test"),std::int64_t{-9},std::int64_t{-9}}));
     for(NodeId i:{19u,20u,21u})rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"p",i,{}}});});
     rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"p",0,AnnotationValue{std::int64_t{1}}}});});
     rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"p",0,{}},{"p",1,{}}});});

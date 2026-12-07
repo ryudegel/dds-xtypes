@@ -77,11 +77,14 @@ public:
         --budget.entries;
         --budget.steps;
         AnnotationDeclaration::validate_constant(*arena_,target.type,value,budget.value_bytes,budget.steps);
-        entries_.emplace(site,value);
+        entries_.emplace(site,clone_annotation_value(value));
         remaining_=budget;
     }
     MemberDefaults::Ref freeze() const {
-        return MemberDefaults::Ref(new MemberDefaults(arena_,entries_));
+        MemberDefaults::Entries snapshot;
+        for (const auto& entry : entries_)
+            snapshot.emplace(entry.first,clone_annotation_value(entry.second));
+        return MemberDefaults::Ref(new MemberDefaults(arena_,std::move(snapshot)));
     }
 private:
     const TypeArena::Ref arena_;

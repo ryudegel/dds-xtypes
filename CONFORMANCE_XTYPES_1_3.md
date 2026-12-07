@@ -159,3 +159,6 @@ Owner-supplied formal/2020-02-04 SHA256 verified, §7.2.2.2.1.2.7 printed p29 an
 
 ## R0.33c-2 IDL union default reachability
 IDL4.2 formal/22-06-02 §7.4.1.4.4.4 printed p27, PDF p35, inspected local page image. Default label prohibited when explicit case labels cover full discriminator domain. Apply to source profile only; XTypes1.3 §7.2.2.4.4.3 pp41–43 abstract union mapping unchanged. No new Annex B wire claim. Foundation tests pass; source integration pending.
+
+## R0.33c-3 annotation omission profiles
+XTypes1.3 formal/2020-02-04 §7.3.1.2.5 pp91–92 allows omitted annotation parameters with implicit type defaults (§7.2.2.4.4.4.7), while IDL4.2 formal/22-06-02 §7.4.15.4.2 p81 requires values for parameters without declared defaults. Both resolved policies now explicit, XTypes13 remains default. Parser spelling, annotation namespace, abbreviated forms, any and further sites not implemented. Table9 and §7.2.2.4.4.4.9 implicit defaults/optional absence retained; IDL range semantics reviewed, no automatic clamp or final range policy claim. Allocation safety changes are implementation robustness, not normative wire claims. See R0.33c-3 review record and scoped test results.

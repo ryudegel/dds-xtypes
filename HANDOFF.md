@@ -118,3 +118,6 @@ Scoped UTF-16 string constant validation implemented; GCC/Clang sanitizer direct
 
 ## Latest checkpoint R0.33c-2
 IDL default reachability source check implemented. GCC and Clang sanitizer direct foundation 2/2 each; ScopeArena/TypeArena/Annotation integration not executed. 48 intended registrations, 46 not rerun. See DEVELOPMENT_STATUS.md and docs/reviews/R0_33c_2_IDL_UNION_DEFAULT.md. Next exact source acquisition, full regression and outstanding model gate. Owner directs all modules developed until independent review request; no routine review interruption. Windows only on request.
+
+## Latest checkpoint R0.33c-3
+Implemented explicit annotation omission policy and allocation-failure-safe internal constant copies. Recovered exact 13 headers and 6 tests, direct GCC and Clang sanitizer 6/6 each, 97 injected failures per compiler. TypeArena and Annotation integrations now verified in recovered closure; ScopeArena and full CMake not run (49 intended tests, 43 not rerun). See DEVELOPMENT_STATUS.md and docs/reviews/R0_33c_3_ANNOTATION_AND_FAULT_INJECTION.md. Continue R0.33c-4: remaining scope and declaration-model closure, range/default, annotation source scope and key audit, full regression. Owner directs all module development before independent review request, no routine review interruption, no Windows environment unless requested.

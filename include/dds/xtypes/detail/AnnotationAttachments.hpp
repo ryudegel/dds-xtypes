@@ -90,13 +90,14 @@ public:
     // Resolved custom metadata only. Built-in semantics belong to the frontend;
     // this operation cannot change TypeArena flags.
     void add_custom(AnnotationSite site, std::shared_ptr<const AnnotationDeclaration> declaration,
-                    const std::vector<AnnotationArgument>& arguments={}) {
+                    const std::vector<AnnotationArgument>& arguments={},
+                    AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
         validate_annotation_site(*arena_,site);
         if (!declaration) throw std::invalid_argument("null annotation declaration");
         auto budget=remaining_;
         debit(budget.applications,1);
         debit(budget.parameters,declaration->parameters().size());
-        auto values=declaration->apply(arguments);
+        auto values=declaration->apply(arguments,policy);
         // Declaration-local limits bound temporary apply() allocations; the
         // cumulative limits below bound retained logical values, not RSS.
         for (const auto& value:values) {
@@ -117,7 +118,20 @@ public:
         remaining_=budget;
     }
     AnnotationAttachments::Ref freeze() const {
-        return AnnotationAttachments::Ref(new AnnotationAttachments(arena_,entries_));
+        AnnotationAttachments::Entries snapshot;
+        for (const auto& entry : entries_) {
+            AnnotationAttachments::List list;
+            list.reserve(entry.second.size());
+            for (const auto& applied : entry.second) {
+                AppliedAnnotation copy{applied.declaration,{}};
+                copy.values.reserve(applied.values.size());
+                for (const auto& value : applied.values)
+                    copy.values.push_back(clone_annotation_value(value));
+                list.push_back(std::move(copy));
+            }
+            snapshot.emplace(entry.first,std::move(list));
+        }
+        return AnnotationAttachments::Ref(new AnnotationAttachments(arena_,std::move(snapshot)));
     }
 private:
     static void debit(std::size_t& remaining,std::size_t n) {

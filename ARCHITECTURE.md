@@ -149,3 +149,6 @@ Reuse foundation NameValidation.hpp for allocation-free linear UTF-16 scalar val
 
 ## R0.33c-2 source union default reachability
 Use normalized label-map cardinality in UnionCases for explicit source-only validation; compare size_t width before shifts, preserve raw XTypes union cache. ScopeArena freeze uses existing TypeArena flattened case cache; no second semantic model, no new allocations on successful check. Source-only failure occurs before immutable publication. Existing TypeArena/ScopeArena integration not executed locally.
+
+## R0.33c-3 annotation ownership and omission profiles
+AnnotationOmissionPolicy separates XTypes13 implicit type defaults from Idl42 mandatory values without changing stored metadata. Apply and attachment share resolved validation; failed application commits no quota. Internal clone_annotation_value constructs the held variant alternative directly to avoid a reproduced libstdc++14 allocation-unwinding issue. AnnotationDeclaration borrows input parameters and constructs owned snapshots, and attachment/default snapshot builders clone values explicitly. This affects metadata construction, not a serialization hot path; performance and native MSVC not yet measured. Raw variant copies by callers are outside the tested guarantee.

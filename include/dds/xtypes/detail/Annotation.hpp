@@ -9,12 +9,24 @@ namespace dds::xtypes::detail {
 // Float128 is canonical MSB-first binary128 bits, not native long double.
 using AnnotationValue = std::variant<bool, std::int64_t, std::uint64_t, float, double,
     std::array<std::uint8_t,16>, std::string, std::u16string>;
+// Construct the held alternative directly, rather than copy-constructing a
+// variant containing an allocating string. This also avoids a reproduced
+// libstdc++ 14 variant-copy unwinding failure on std::bad_alloc.
+inline AnnotationValue clone_annotation_value(const AnnotationValue& value) {
+    return std::visit([](const auto& v) -> AnnotationValue {
+        using T=std::decay_t<decltype(v)>;
+        return AnnotationValue(std::in_place_type<T>,v);
+    },value);
+}
 struct AnnotationParameter {
     std::string name;
     NodeId type;
     std::optional<AnnotationValue> default_value;
 };
 struct AnnotationArgument { std::size_t index; AnnotationValue value; };
+// Omitted arguments differ between the normative XTypes 1.3 and IDL 4.2
+// application rules. The frontend must select the source profile explicitly.
+enum class AnnotationOmissionPolicy { XTypes13, Idl42 };
 struct AnnotationLimits {
     std::size_t parameters = 1024;
     std::size_t value_bytes = 1024 * 1024;
@@ -27,15 +39,18 @@ struct AnnotationLimits {
 class AnnotationDeclaration final {
 public:
     AnnotationDeclaration(TypeArena::Ref arena, std::string name,
-                          std::vector<AnnotationParameter> parameters,
+                          const std::vector<AnnotationParameter>& parameters,
                           AnnotationLimits limits = {})
-        : arena_(std::move(arena)), name_(std::move(name)), parameters_(std::move(parameters)), limits_(limits) {
+        : arena_(std::move(arena)), name_(std::move(name)), limits_(limits) {
         if (!arena_ || !valid_complete_name(name_)) throw std::invalid_argument("annotation declaration");
-        if (parameters_.size() > limits_.parameters) throw std::length_error("annotation parameter budget");
+        if (parameters.size() > limits_.parameters) throw std::length_error("annotation parameter budget");
         auto steps = limits_.steps;
         auto bytes = limits_.value_bytes;
         std::unordered_set<std::string> names;
-        for (const auto& p : parameters_) {
+        parameters_.reserve(parameters.size());
+        resolved_.reserve(parameters.size());
+        defaults_.reserve(parameters.size());
+        for (const auto& p : parameters) {
             debit(steps,1);
             if (!valid_complete_name(p.name) || !names.insert(ascii_fold(p.name)).second)
                 throw std::invalid_argument("annotation parameter name");
@@ -46,7 +61,10 @@ public:
             charge_value(value,bytes);
             validate(type,value,steps);
             resolved_.push_back(id);
-            defaults_.push_back(value);
+            defaults_.push_back(clone_annotation_value(value));
+            AnnotationParameter parameter{p.name,p.type,{}};
+            if (p.default_value) parameter.default_value.emplace(clone_annotation_value(*p.default_value));
+            parameters_.push_back(std::move(parameter));
         }
     }
     AnnotationDeclaration(const AnnotationDeclaration&) = delete;
@@ -57,7 +75,10 @@ public:
     const std::vector<AnnotationParameter>& parameters() const noexcept { return parameters_; }
     // Return a complete independent value vector; omitted arguments use defaults.
     // Repeated applications are independent; duplicate arguments are errors.
-    std::vector<AnnotationValue> apply(const std::vector<AnnotationArgument>& arguments) const {
+    std::vector<AnnotationValue> apply(const std::vector<AnnotationArgument>& arguments,
+        AnnotationOmissionPolicy policy = AnnotationOmissionPolicy::XTypes13) const {
+        if (policy != AnnotationOmissionPolicy::XTypes13 && policy != AnnotationOmissionPolicy::Idl42)
+            throw std::invalid_argument("annotation omission policy");
         if (arguments.size()>parameters_.size()) throw std::invalid_argument("annotation argument count");
         auto steps=limits_.steps;
         auto bytes=limits_.value_bytes;
@@ -70,13 +91,17 @@ public:
         for (std::size_t i=0;i<selected.size();++i) {
             debit(steps,1);
             const bool supplied=selected[i]!=nullptr;
-            if (!supplied) selected[i]=&defaults_[i];
+            if (!supplied) {
+                if (policy == AnnotationOmissionPolicy::Idl42 && !parameters_[i].default_value)
+                    throw std::invalid_argument("missing required IDL annotation argument");
+                selected[i]=&defaults_[i];
+            }
             charge_value(*selected[i],bytes);
             if (supplied) validate(arena_->at(resolved_[i]),*selected[i],steps);
         }
         std::vector<AnnotationValue> result;
         result.reserve(selected.size());
-        for (const auto* v : selected) result.push_back(*v);
+        for (const auto* v : selected) result.push_back(clone_annotation_value(*v));
         return result;
     }
     // Reuse exact-typed constant validation for resolved member defaults.
