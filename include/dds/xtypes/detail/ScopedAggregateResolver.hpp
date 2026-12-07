@@ -48,7 +48,12 @@ inline void define_scoped_union(ScopeArenaBuilder& builder, const SourceTypeRef&
     validate_member_witnesses(builder, branches, branch_types, steps);
     auto spec = resolve_union_from_arena(builder, policy, std::move(name), discriminator_id, base_id,
         branches, annotations, disc, defaults, fallback, steps);
-    std::vector<SourceTypeRef> witnesses{discriminator};
+    std::vector<SourceTypeRef> witnesses;
+    const std::size_t prefix = base ? 2u : 1u;
+    if (branch_types.size() > witnesses.max_size() - prefix)
+        throw std::length_error("union witness count");
+    witnesses.reserve(prefix + branch_types.size());
+    witnesses.push_back(discriminator);
     if (base) witnesses.push_back(*base);
     witnesses.insert(witnesses.end(), branch_types.begin(), branch_types.end());
     builder.define_node(type, std::move(spec), witnesses, options);

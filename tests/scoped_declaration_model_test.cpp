@@ -56,4 +56,38 @@ int main() {
     }
     check(model->types().arena().size()==2);
     check(model->metadata().parts().builtin->text_at(model->annotation_site(*saved,A::StructMember))->unit()=="m");
+    // Automatic assembly and rejection of inconsistent externally supplied usage.
+    ScopeArenaBuilder builder(al,sl,4);
+    auto p=builder.reserve_node(); builder.define_node(p,PrimitiveSpec{Kind::Int32});
+    auto module=builder.enter_module("Restricted",{{},{},4u});
+    auto t=builder.reserve_node(); auto scope=builder.begin_aggregate("T",K::Structure,t);
+    SourceDefinitionOptions options; options.usage={TopicAnnotation{"Telemetry","DDS"},5u};
+    builder.define_node(t,StructSpec{"Restricted::T",AggregateExt::Final,{},{{0,"v",builder.local_id(p)}}},{p},options);
+    builder.leave(scope);builder.leave(module);
+    auto types=builder.freeze();
+    const auto id=types->local_id(t);
+    MemberDefaultBuilder defaults(types->arena_ref()); defaults.add({id,0},std::int64_t{5});
+    NumericRangeBuilder ranges(types->arena_ref()); ranges.add_member({id,0},{AnnotationValue{std::int64_t{1}},AnnotationValue{std::int64_t{10}}});
+    DeclarationMetadataParts parts{}; parts.defaults=defaults.freeze(); parts.ranges=ranges.freeze();
+    const auto automatic=ScopedDeclarationModel::create(types,parts);
+    const auto& usage=automatic->metadata().parts().usage;
+    check(usage && usage->arena().get()==types->arena_ref().get());
+    check(usage->at(id).representations.effective()==4u && usage->at(id).representations.declared==5u);
+    check(usage->at(id).topic->name=="Telemetry" && usage->can_be_topic(id));
+    check(automatic->metadata().parts().defaults==parts.defaults && automatic->metadata().parts().ranges==parts.ranges);
+    auto missing=std::make_shared<const DeclarationMetadata>(types->arena_ref(),parts);
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel bad(types,missing);});
+    fails<std::length_error>([&]{ScopedDeclarationModel::create(types,parts,{0,100});});
+    fails<std::length_error>([&]{ScopedDeclarationModel::create(types,parts,{},1);});
+    fails<std::length_error>([&]{ScopedDeclarationModel::create(types,parts,{},100,0);});
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel::create(nullptr);});
+    TypeUsageBuilder wrong(types->arena_ref()); wrong.add(id,{TopicAnnotation{"Telemetry","DDS"},{4u,4u}});
+    parts.usage=wrong.freeze();
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,parts);});
+    auto invalid=std::make_shared<const DeclarationMetadata>(types->arena_ref(),parts);
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel bad(types,invalid);});
+    parts.usage=usage;
+    check(ScopedDeclarationModel::create(types,parts)->metadata().parts().usage==usage);
+    parts.usage=build_scoped_type_usage(*builder.freeze());
+    fails<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,parts);});
 }

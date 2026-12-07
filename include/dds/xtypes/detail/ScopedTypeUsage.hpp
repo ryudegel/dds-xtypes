@@ -11,7 +11,20 @@ inline RepresentationRestriction scoped_representation_restriction(
     std::optional<RepresentationMask> declared = {}) {
     return {model.declaration_defaults(type).representations, declared};
 }
-// Materialize the usage sidecar for this exact immutable source snapshot.
+// One derivation path for construction and consistency validation. Anonymous
+// nodes have no source declaration and therefore no declaration usage policy.
+inline TypeUsageMetadata expected_scoped_usage(const ScopedTypeModel& model, NodeId id) {
+    const auto type = model.named_type_at(id);
+    if (!type) return {};
+    const auto& declared = model.declared_usage(*type);
+    return {declared.topic, scoped_representation_restriction(model, *type, declared.representations)};
+}
+inline bool same_scoped_usage(const TypeUsageMetadata& lhs, const TypeUsageMetadata& rhs) {
+    if (lhs.representations.enclosing != rhs.representations.enclosing ||
+        lhs.representations.declared != rhs.representations.declared ||
+        lhs.topic.has_value() != rhs.topic.has_value()) return false;
+    return !lhs.topic || (lhs.topic->name == rhs.topic->name && lhs.topic->platform == rhs.topic->platform);
+}
 // Sparse omission is safe only for truly unrestricted, unannotated types.
 inline TypeUsage::Ref build_scoped_type_usage(const ScopedTypeModel& model,
     TypeUsageLimits limits = {}, std::size_t steps = 1000000) {
@@ -19,13 +32,24 @@ inline TypeUsage::Ref build_scoped_type_usage(const ScopedTypeModel& model,
     TypeUsageBuilder builder(model.arena_ref(), limits);
     for (std::size_t i = 0; i < model.arena().size(); ++i) {
         const auto id = static_cast<NodeId>(i);
-        const auto type = model.named_type_at(id);
-        if (!type) continue;
-        const auto& declared = model.declared_usage(*type);
-        const auto restriction = scoped_representation_restriction(model, *type, declared.representations);
-        if (!declared.empty() || restriction.enclosing != all_representations)
-            builder.add(id, {declared.topic, restriction});
+        const auto expected = expected_scoped_usage(model, id);
+        if (!same_scoped_usage(expected, {})) builder.add(id, expected);
     }
     return builder.freeze();
+}
+// Compare provenance, not just the resulting bit mask. A missing sidecar is
+// acceptable only if every declaration has default usage; imported/raw arena
+// metadata may not silently replace explicit source declarations.
+inline void validate_scoped_type_usage(const ScopedTypeModel& model,
+    const TypeUsage::Ref& usage, std::size_t steps = 1000000) {
+    if (usage && usage->arena().get() != model.arena_ref().get())
+        throw std::invalid_argument("scoped usage arena mismatch");
+    if (model.arena().size() > steps) throw std::length_error("source usage scan budget");
+    const TypeUsageMetadata empty{};
+    for (std::size_t i = 0; i < model.arena().size(); ++i) {
+        const auto id = static_cast<NodeId>(i);
+        if (!same_scoped_usage(expected_scoped_usage(model, id), usage ? usage->at(id) : empty))
+            throw std::invalid_argument("scoped usage declaration mismatch");
+    }
 }
 } // namespace dds::xtypes::detail

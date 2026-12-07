@@ -62,4 +62,37 @@ int main() {
     auto later=b.reserve_node(); b.define_node(later,PrimitiveSpec{Kind::Int32});
     fails<std::invalid_argument>([&]{model->declared_usage(later);});
     check(build_scoped_type_usage(*model)->at(nid).representations.effective()==4u);
+    validate_scoped_type_usage(*model, usage);
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, {});});
+    fails<std::length_error>([&]{validate_scoped_type_usage(*model, usage, 1);});
+    validate_scoped_type_usage(*model, usage, model->arena().size());
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, build_scoped_type_usage(*b.freeze()));});
+    // Preserve all other records to isolate a single inconsistent entry.
+    const auto changed = [&](NodeId target, const TypeUsageMetadata& value, bool omit = false) {
+        TypeUsageBuilder candidate(model->arena_ref());
+        for (std::size_t i = 0; i < model->arena().size(); ++i) {
+            const auto id = static_cast<NodeId>(i);
+            if (id == target) { if (!omit) candidate.add(id, value); }
+            else if (!same_scoped_usage(usage->at(id), {})) candidate.add(id, usage->at(id));
+        }
+        return candidate.freeze();
+    };
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(nid, {}, true));});
+    auto wrong = usage->at(sid);
+    wrong.representations.declared = 4u; // same effective result, wrong provenance
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(sid, wrong));});
+    wrong = usage->at(sid); wrong.representations.enclosing = 0x80000004u;
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(sid, wrong));});
+    wrong = usage->at(sid); wrong.topic->name = "Other";
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(sid, wrong));});
+    wrong = usage->at(sid); wrong.topic->platform = "*";
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(sid, wrong));});
+    wrong = usage->at(sid); wrong.topic.reset();
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(sid, wrong));});
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(pid, {{}, {4u,{}}}));});
+    fails<std::invalid_argument>([&]{validate_scoped_type_usage(*model, changed(model->local_id(plain), {TopicAnnotation{}, {}}));});
+    validate_scoped_type_usage(*model, changed(pid, {})); // explicit default is equivalent
+    ScopeArenaBuilder unrestricted(al,sl,4);
+    auto primitive=unrestricted.reserve_node(); unrestricted.define_node(primitive,PrimitiveSpec{Kind::Int32});
+    validate_scoped_type_usage(*unrestricted.freeze(), {});
 }
