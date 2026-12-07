@@ -82,3 +82,6 @@ Ordered local member declarations added without changing batch-only compatibilit
 
 ## Windows verification delivery R0.29b-1 (owner request)
 Pinned source f7af4f2e1b08e9b7255513cbf0b8e808d8c4a45b, 41 tests each Release/Debug, 65 raw source/build blobs. Updated runner, guide and manifest; Linux synthetic driver fixtures and actual partial-source rejection verified, native Windows NOT RUN. Source/test files unchanged; next development R0.29b-2. See DEVELOPMENT_STATUS.md and docs/WINDOWS_VERIFICATION.md. User runs verify_windows.cmd and returns verification-evidence.zip.
+
+## Latest checkpoint R0.29b-2
+Explicit type-local bitflag/bitfield lookup, alias/base owner resolution and bit value/position implemented on immutable ScopedTypeModel; no new lexical namespace assumption. Actual GCC/Clang CMake scope;scope_binding 11/11 each, direct 5/5 each and three additional contracts; 19 unique of 42 registrations, 23 not rerun. Remaining lexical grammar/inherited nested name decisions tracked in clause audit. Next R0.30 topic and representation source policy, then legacy TypeNode migration and full clause/regression gate. Windows package remains pinned R0.29b-1; manual delivery 28a5a0c unchanged; refresh only on request. Independent review not ready.

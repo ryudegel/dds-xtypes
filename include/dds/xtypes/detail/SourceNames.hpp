@@ -74,4 +74,37 @@ inline std::vector<std::string_view> source_member_tokens(const TypeArenaBuilder
         }
     }, type);
 }
+// Explicit type-member lookup, NOT lexical IDL scoped-name resolution.
+// The caller supplies a validated arena and an exact starting type or alias.
+// Return the declaring node and local declaration index, not a wire MemberId.
+struct SourceNamedMemberSite { NodeId owner; std::size_t index; };
+template<class Spec, class Read>
+inline SourceNamedMemberSite find_source_named_member(Read read, NodeId root,
+    std::string_view token, std::size_t steps) {
+    static_assert(std::is_same_v<Spec, BitmaskSpec> || std::is_same_v<Spec, BitsetSpec>);
+    if (token.size() > max_name_bytes + 1) throw std::invalid_argument("source member name limit");
+    const auto name = idl_identifier(token);
+    if (!valid_complete_name(name)) throw std::invalid_argument("source member name limit");
+    const auto folded = idl_fold(name);
+    std::unordered_set<NodeId> seen;
+    for (;;) {
+        source_name_debit(steps);
+        if (!seen.insert(root).second) throw std::invalid_argument("source member base cycle");
+        const auto& type = read(root);
+        if (const auto* alias = std::get_if<AliasSpec>(&type)) { root = alias->base; continue; }
+        const auto* spec = std::get_if<Spec>(&type);
+        if (!spec) throw std::invalid_argument("incompatible source member owner");
+        const auto& members = source_local_members(*spec);
+        for (std::size_t i = 0; i < members.size(); ++i) {
+            source_name_debit(steps);
+            if (idl_fold(members[i].name) != folded) continue;
+            if (members[i].name != name) throw std::invalid_argument("reference case mismatch");
+            return {root, i};
+        }
+        if constexpr (std::is_same_v<Spec, BitsetSpec>) {
+            if (spec->base) { root = *spec->base; continue; }
+        }
+        throw std::out_of_range("unknown source member");
+    }
+}
 } // namespace dds::xtypes::detail

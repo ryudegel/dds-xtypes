@@ -18,6 +18,8 @@ class SourceTypeRef final {
     NodeId id_;
 };
 struct SourceEnumLiteralRef { SourceTypeRef enumeration; std::size_t index; };
+struct SourceBitFlagRef { SourceTypeRef bitmask; std::size_t index; };
+struct SourceBitfieldRef { SourceTypeRef bitset; std::size_t index; };
 
 // Scope metadata is an index over the single authoritative arena, not another
 // semantic type graph. The spelling below is an internal source-name profile;
@@ -77,6 +79,32 @@ public:
         if (!symbol.enumerator) throw std::invalid_argument("name is not an enumerator");
         const auto site = *symbol.enumerator;
         return {SourceTypeRef(owner_, *scopes_->at(site.enumeration).node), site.index};
+    }
+    // These operations address a type's members explicitly. They do not
+    // introduce names into the lexical IDL registry or define a new scope.
+    SourceBitFlagRef lookup_bitflag(const SourceTypeRef& type, std::string_view token,
+                                   std::size_t steps = 1000000) const {
+        const auto site = find_source_named_member<BitmaskSpec>(
+            [&](NodeId id) -> const TypeSpec& { return arena_->at(id); }, local_id(type), token, steps);
+        return {SourceTypeRef(owner_, site.owner), site.index};
+    }
+    SourceBitfieldRef lookup_bitfield(const SourceTypeRef& type, std::string_view token,
+                                      std::size_t steps = 1000000) const {
+        const auto site = find_source_named_member<BitsetSpec>(
+            [&](NodeId id) -> const TypeSpec& { return arena_->at(id); }, local_id(type), token, steps);
+        return {SourceTypeRef(owner_, site.owner), site.index};
+    }
+    const BitFlag& bitflag_at(const SourceBitFlagRef& ref) const {
+        return std::get<BitmaskSpec>(at(ref.bitmask)).flags.at(ref.index);
+    }
+    std::uint64_t bitflag_value(const SourceBitFlagRef& ref) const {
+        return std::uint64_t{1} << bitflag_at(ref).position;
+    }
+    const BitfieldSpec& bitfield_at(const SourceBitfieldRef& ref) const {
+        return std::get<BitsetSpec>(at(ref.bitset)).fields.at(ref.index);
+    }
+    std::uint32_t bitfield_position(const SourceBitfieldRef& ref) const {
+        return arena_->bitfield_position(local_id(ref.bitset), ref.index);
     }
     const EnumLiteral& enumerator_at(const SourceEnumLiteralRef& ref) const {
         return std::get<EnumSpec>(at(ref.enumeration)).literals.at(ref.index);
