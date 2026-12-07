@@ -21,6 +21,32 @@ public:
     NodeId local_id(const TypeGraphDraft::Id& id) const {return graph_.local_id(id);}
     void add_member(StructMember member,const TypeGraphDraft::Id& type) {graph_.add_member(root_,std::move(member),type);}
     void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_.add_member(root_,std::move(member),type);}
+    std::shared_ptr<const TypeSpec> descriptor() const {return graph_.descriptor(root_);}
+    Kind get_kind() const {return binding_kind(*descriptor());}
+    std::string get_name() const {return std::string(binding_name(*descriptor()));}
+    // Local declaration order only, independent of inherited effective view.
+    std::size_t declared_member_count() const {
+        return std::visit([](const auto& s)->std::size_t {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,StructSpec>) return s.members.size();
+            else if constexpr (std::is_same_v<T,UnionSpec>) return s.branches.size();
+            else if constexpr (std::is_same_v<T,EnumSpec>) return s.literals.size();
+            else if constexpr (std::is_same_v<T,BitmaskSpec>) return s.flags.size();
+            else if constexpr (std::is_same_v<T,BitsetSpec>) return s.fields.size();
+            else return 0;
+        },*descriptor());
+    }
+    void apply_annotation(std::shared_ptr<const AnnotationDeclaration> declaration,const std::vector<AnnotationArgument>& args={}) {
+        graph_.apply_custom(root_,AnnotationSiteKind::Type,0,std::move(declaration),args);
+    }
+    void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,
+            std::shared_ptr<const AnnotationDeclaration> declaration,const std::vector<AnnotationArgument>& args={}) {
+        if (kind==AnnotationSiteKind::Type) throw std::invalid_argument("not a member site");
+        graph_.apply_custom(root_,kind,local_index,std::move(declaration),args);
+    }
+    void set_member_default(std::size_t local_index,const AnnotationValue& value) {
+        graph_.set_member_default(root_,local_index,value);
+    }
     TypeView build() const {return TypeView(graph_.build(root_));}
 private:
     TypeGraphDraft graph_;

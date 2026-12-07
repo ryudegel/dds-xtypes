@@ -18,8 +18,7 @@ struct AnnotationSite {
         return std::tie(node,kind,index)<std::tie(other.node,other.kind,other.index);
     }
 };
-inline void validate_annotation_site(const TypeArena& arena, AnnotationSite site) {
-    const auto& spec=arena.at(site.node);
+inline void validate_annotation_site(const TypeSpec& spec, AnnotationSite site) {
     bool ok=false;
     switch(site.kind) {
     case AnnotationSiteKind::Type: ok=site.index==0; break;
@@ -49,6 +48,9 @@ inline void validate_annotation_site(const TypeArena& arena, AnnotationSite site
         break;
     }
     if (!ok) throw std::invalid_argument("invalid annotation site");
+}
+inline void validate_annotation_site(const TypeArena& arena, AnnotationSite site) {
+    validate_annotation_site(arena.at(site.node),site);
 }
 struct AppliedAnnotation {
     std::shared_ptr<const AnnotationDeclaration> declaration;

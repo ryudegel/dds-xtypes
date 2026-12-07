@@ -213,3 +213,6 @@ R0.34-ReadOnly: consolidated Gemini+Claude CONDITIONAL GO architecture reviews a
 
 ## R0.34-BuilderCore — mutable staging, immutable publication
 TypeGraphDraft holds owner-bound draft IDs, immutable staged descriptor payloads, source identity and annotation dependency edges. TypeBuilderCore wraps one root; factory native only. TypeArena remains only published semantic store; imported sidecar metadata remapped at reachable freeze, not lexical source roundtrip. See docs/reviews/R0_34_BUILDER_CORE.md.
+
+## R0.34-BuilderMetadata
+Unpublished graph owns staged custom applications and default overrides; build validates reachable closure with existing arena/sidecar rules. Native descriptor handles retain local draft payload, not published TypeRef. See docs/reviews/R0_34_BUILDER_METADATA.md.

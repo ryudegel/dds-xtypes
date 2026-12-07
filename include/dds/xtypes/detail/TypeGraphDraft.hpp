@@ -7,6 +7,7 @@ namespace dds::xtypes::detail {
 // Draft references are owner-bound. This is a staging engine, not an OMG
 // DynamicTypeBuilder or a second published semantic model.
 class TypeGraphDraft final {
+    struct State;
 public:
     class Id final {
     public:
@@ -28,6 +29,62 @@ public:
         return id.slot_;
     }
     Id reserve_type() { return Id(owner_,reserve(state_)); }
+    // Own a draft descriptor independently of subsequent edits. References
+    // inside it remain local to this graph; it is not a published TypeRef.
+    std::shared_ptr<const TypeSpec> descriptor(const Id& id) const {
+        const auto slot=local_id(id); (void)defined(state_,slot);
+        return state_.slots[slot].spec;
+    }
+    // Local custom metadata only; built-in annotations use semantic lowering.
+    void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
+                      std::shared_ptr<const AnnotationDeclaration> declaration,
+                      const std::vector<AnnotationArgument>& args={}) {
+        const auto slot=local_id(id);
+        const AnnotationSite site{slot,kind,index};
+        validate_annotation_site(defined(state_,slot),site);
+        if (!declaration) throw std::invalid_argument("null draft annotation");
+        auto steps=limits_.validation_steps;
+        debit(steps,size()); debit(steps,state_.edges); debit(steps,state_.applications.size()); debit(steps,state_.defaults.size());
+        State candidate=state_;
+        auto values=declaration->apply(args);
+        auto items=limits_.metadata_items-candidate.items;
+        auto bytes=limits_.name_bytes-candidate.bytes;
+        debit(items,1); debit(items,values.size()); debit(bytes,declaration->name().size());
+        std::vector<NodeId> parameters;
+        for (const auto& p:declaration->parameters()) {
+            debit(steps,1); debit(items,1); debit(bytes,p.name.size());
+            if (p.default_value) debit(bytes,value_bytes(*p.default_value));
+            parameters.push_back(import_into(candidate,TypeRef(declaration->arena(),p.type),steps));
+        }
+        // Imports may consume storage budget too; use the final accounting.
+        const auto item_charge=limits_.metadata_items-state_.items-items;
+        const auto byte_charge=limits_.name_bytes-state_.bytes-bytes;
+        candidate.items=checked_add(candidate.items,item_charge,limits_.metadata_items);
+        candidate.bytes=checked_add(candidate.bytes,byte_charge,limits_.name_bytes);
+        for (const auto& value:values)
+            candidate.bytes=checked_add(candidate.bytes,value_bytes(value),limits_.name_bytes);
+        auto& target=candidate.slots.at(slot);
+        candidate.edges=checked_add(candidate.edges,parameters.size(),limits_.graph.edges);
+        target.edges+=parameters.size();
+        target.annotation_deps.insert(target.annotation_deps.end(),parameters.begin(),parameters.end());
+        candidate.applications.push_back({site,std::move(parameters),
+            std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values)})});
+        state_.swap(candidate);
+    }
+    // Replace an explicit local default; validation of the constant against
+    // the final member type/range is performed atomically at build.
+    void set_member_default(const Id& id,std::size_t index,const AnnotationValue& value) {
+        const auto slot=local_id(id); const MemberDefaultSite site{slot,index};
+        if (member_default_target(defined(state_,slot),site).optional)
+            throw std::invalid_argument("optional member explicit default");
+        const auto found=state_.defaults.find(site);
+        const auto previous=found==state_.defaults.end()?0:value_bytes(*found->second);
+        const auto bytes=checked_add(state_.bytes-previous,value_bytes(value),limits_.name_bytes);
+        const auto items=checked_add(state_.items,found==state_.defaults.end()?1:0,limits_.metadata_items);
+        auto retained=std::make_shared<const AnnotationValue>(clone_annotation_value(value));
+        state_.defaults.insert_or_assign(site,std::move(retained));
+        state_.bytes=bytes;state_.items=items;
+    }
     // Semantic validation is deferred to build. Check reference provenance
     // and retained logical quotas before publishing each staged descriptor.
     void define_type(const Id& id,TypeSpec spec,const std::vector<Id>& witnesses={}) {
@@ -40,6 +97,10 @@ public:
         const auto slot=local_id(id);
         if (!state_.slots[slot].spec || state_.slots[slot].source)
             throw std::logic_error("only native defined drafts can be replaced");
+        for (const auto& a:state_.applications) if (a.site.node==slot)
+            throw std::logic_error("replace would retarget draft annotation");
+        for (const auto& d:state_.defaults) if (d.first.owner==slot)
+            throw std::logic_error("replace would retarget draft default");
         check_witnesses(spec,witnesses);
         stage(state_,slot,std::move(spec),{});
     }
@@ -57,6 +118,10 @@ public:
             if (u->branches.size()<=original) throw std::logic_error("no appended union member");
             u->branches.pop_back();
         } else throw std::invalid_argument("not an aggregate draft");
+        for (const auto& a:state_.applications) if (a.site.node==slot)
+            validate_annotation_site(spec,a.site);
+        for (const auto& d:state_.defaults) if (d.first.owner==slot)
+            (void)member_default_target(spec,d.first);
         replace(slot,std::move(spec));
     }
     // Imported declaration indices remain stable: append only. Existing
@@ -84,8 +149,17 @@ public:
         auto steps=limits_.validation_steps;
         debit(steps,size());
         debit(steps,state_.edges);
+        debit(steps,state_.applications.size()); debit(steps,state_.defaults.size());
         // Transactional copy of handles, not of existing descriptor payloads.
         State candidate=state_;
+        const auto root=import_into(candidate,source,steps);
+        state_.swap(candidate);
+        return Id(owner_,root);
+    }
+private:
+    NodeId import_into(State& candidate,const TypeRef& source,std::size_t& steps) const {
+        const auto existing=candidate.imports.find(key(source,source.node()));
+        if (existing!=candidate.imports.end()) return existing->second;
         std::map<NodeId,std::vector<TypeRef>> annotation_deps;
         const auto metadata=source.metadata();
         if (metadata && metadata->parts().custom)
@@ -121,9 +195,9 @@ public:
             }
             stage(candidate,slot,std::move(spec),current,std::move(extra));
         }
-        state_.swap(candidate);
-        return Id(owner_,root);
+        return root;
     }
+public:
     TypeRef build(const Id& root) const {
         auto steps=limits_.validation_steps;
         const auto old_root=local_id(root);
@@ -158,12 +232,20 @@ private:
         std::vector<NodeId> annotation_deps;
         std::size_t items=0,bytes=0,edges=0;
     };
+    struct PendingApplication {
+        AnnotationSite site;
+        std::vector<NodeId> parameters;
+        std::shared_ptr<const AppliedAnnotation> application;
+    };
     struct State {
         std::vector<Slot> slots;
         std::map<Key,NodeId> imports;
+        std::vector<PendingApplication> applications;
+        std::map<MemberDefaultSite,std::shared_ptr<const AnnotationValue>> defaults;
         std::size_t items=0,bytes=0,edges=0;
         void swap(State& other) noexcept {
             slots.swap(other.slots);imports.swap(other.imports);
+            applications.swap(other.applications);defaults.swap(other.defaults);
             std::swap(items,other.items);std::swap(bytes,other.bytes);std::swap(edges,other.edges);
         }
     };
@@ -171,6 +253,18 @@ private:
     static void debit(std::size_t& remaining,std::size_t amount) {
         if (amount>remaining) throw std::length_error("draft work/storage budget");
         remaining-=amount;
+    }
+    static std::size_t checked_add(std::size_t current,std::size_t amount,std::size_t limit) {
+        if (current>limit || amount>limit-current) throw std::length_error("draft metadata budget");
+        return current+amount;
+    }
+    static std::size_t value_bytes(const AnnotationValue& value) {
+        if (const auto* s=std::get_if<std::string>(&value)) return s->size();
+        if (const auto* w=std::get_if<std::u16string>(&value)) {
+            if (w->size()>(std::numeric_limits<std::size_t>::max)()/2) throw std::length_error("draft value size");
+            return w->size()*2;
+        }
+        return 16;
     }
     NodeId reserve(State& state) const {
         if (state.slots.size()>=limits_.graph.nodes) throw std::length_error("draft node budget");
@@ -234,7 +328,7 @@ private:
             const auto& source=state_.slots[e.first].source;
             if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
         }
-        if (groups.empty()) return {};
+        if (groups.empty() && state_.applications.empty() && state_.defaults.empty()) return {};
         AnnotationAttachmentBuilder custom(arena);
         MemberDefaultBuilder defaults(arena);
         NumericRangeBuilder ranges(arena);
@@ -276,7 +370,10 @@ private:
             if (p.defaults) {
                 d=true;
                 p.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value){if (auto dest=selected(id)) defaults.add_alias(*dest,value);});
-                p.defaults->visit_explicit([&](MemberDefaultSite site,const AnnotationValue& value){if (auto dest=selected(site.owner)) {site.owner=*dest;defaults.add(site,value);}});
+                p.defaults->visit_explicit([&](MemberDefaultSite site,const AnnotationValue& value){if (auto dest=selected(site.owner)) {
+                    if (state_.defaults.count({state_.imports.at({group.first->arena(),group.first,site.owner}),site.index})) return;
+                    site.owner=*dest;defaults.add(site,value);
+                }});
             }
             if (p.ranges) {
                 r=true;
@@ -292,6 +389,31 @@ private:
                 p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) builtin.add_enum_setting(*dest,value);});
             }
         }
+        std::map<std::shared_ptr<const AnnotationDeclaration>,std::shared_ptr<const AnnotationDeclaration>> new_declarations;
+        for (const auto& pending:state_.applications) {
+            debit(steps,1);
+            const auto dest=mapping.find(pending.site.node); if (dest==mapping.end()) continue;
+            const auto& a=*pending.application;
+            auto it=new_declarations.find(a.declaration);
+            if (it==new_declarations.end()) {
+                std::vector<AnnotationParameter> params;
+                for (std::size_t i=0;i<pending.parameters.size();++i) {
+                    debit(steps,1); const auto& p=a.declaration->parameters()[i];
+                    AnnotationParameter next{p.name,mapping.at(pending.parameters[i]),{}};
+                    if (p.default_value) next.default_value.emplace(clone_annotation_value(*p.default_value));
+                    params.push_back(std::move(next));
+                }
+                it=new_declarations.emplace(a.declaration,std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params)).first;
+            }
+            std::vector<AnnotationArgument> args;
+            for (std::size_t i=0;i<a.values.size();++i) {debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});}
+            auto site=pending.site;site.node=dest->second;custom.add_custom(site,it->second,args);c=true;
+        }
+        for (const auto& entry:state_.defaults) {
+            debit(steps,1);const auto dest=mapping.find(entry.first.owner);if (dest==mapping.end()) continue;
+            defaults.add({dest->second,entry.first.index},*entry.second);d=true;
+        }
+        if (groups.empty() && !c && !d) return {};
         return std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
             c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
             u?usage.freeze():nullptr,b?builtin.freeze():nullptr},steps);

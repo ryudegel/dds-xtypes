@@ -24,5 +24,34 @@ int main() {
         check(graph.size()==2 && std::get<std::int64_t>(*output.metadata()->parts().defaults->lookup({output.node(),0}).value)==42);
         return failed;
     });
-    std::cout<<"draft import allocation positions: "<<imports<<"; build positions: "<<builds<<'\n';
+    TypeArenaBuilder text_arena(limits);auto text=text_arena.reserve_node();
+    text_arena.define_node(text,StringSpec{Kind::String8,128});
+    const auto declaration=std::make_shared<const AnnotationDeclaration>(text_arena.freeze(),"Tag",
+        std::vector<AnnotationParameter>{{"text",text,AnnotationValue{std::string(40,'x')}}});
+    const std::vector<AnnotationArgument> args{{0,std::string(48,'y')}};
+    const auto applies=sweep([&](std::size_t n){
+        TypeGraphDraft graph(limits);auto imported=graph.import_type(source);
+        const bool failed=fail_at(n,[&]{graph.apply_custom(imported,AnnotationSiteKind::Type,0,declaration,args);});
+        if (failed) {
+            check(graph.size()==2 && !graph.build(imported).metadata()->parts().custom);
+            graph.apply_custom(imported,AnnotationSiteKind::Type,0,declaration,args);
+        }
+        auto result=graph.build(imported);
+        const auto& applications=result.custom_annotations({result.node(),AnnotationSiteKind::Type});
+        check(graph.size()==3 && applications.size()==1 && std::get<std::string>(applications[0].values[0])==std::string(48,'y'));
+        return failed;
+    });
+    const auto edits=sweep([&](std::size_t n){
+        TypeGraphDraft graph(limits);auto imported=graph.import_type(source);
+        graph.set_member_default(imported,0,std::int64_t{43});
+        const bool failed=fail_at(n,[&]{graph.set_member_default(imported,0,std::int64_t{44});});
+        const auto first=graph.build(imported);
+        check(std::get<std::int64_t>(*first.metadata()->parts().defaults->lookup({first.node(),0}).value)==(failed?43:44));
+        if (failed) graph.set_member_default(imported,0,std::int64_t{44});
+        const auto second=graph.build(imported);
+        check(std::get<std::int64_t>(*second.metadata()->parts().defaults->lookup({second.node(),0}).value)==44);
+        return failed;
+    });
+    std::cout<<"draft import allocation positions: "<<imports<<"; build positions: "<<builds
+        <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<'\n';
 }

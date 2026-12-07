@@ -222,3 +222,6 @@ docs/reviews/R0_34_ARCHITECTURE_REVIEW_DISPOSITION.md contains normative checks,
 
 ## R0.34-BuilderCore implementation evidence
 Native graph and single-root core plus nine native factory operations are implementation progress toward §7.5.2 and Annex C, not final signatures or full conformance. Existing OMG baseline unchanged. See docs/reviews/R0_34_BUILDER_CORE.md.
+
+## R0.34-BuilderMetadata
+Internal custom application and default editing support toward §7.5.2/Annex C; local indices and native types are not exact standard public signatures. Remaining builtin semantics, equality and mapping gates tracked in docs/reviews/R0_34_BUILDER_METADATA.md.

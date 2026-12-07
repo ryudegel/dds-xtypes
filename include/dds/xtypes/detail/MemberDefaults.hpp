@@ -13,14 +13,16 @@ struct MemberDefaultSite {
     }
 };
 struct MemberDefaultTarget { NodeId type; bool optional; };
-inline MemberDefaultTarget member_default_target(const TypeArena& arena, MemberDefaultSite site) {
-    const auto& spec=arena.at(site.owner);
+inline MemberDefaultTarget member_default_target(const TypeSpec& spec, MemberDefaultSite site) {
     if (const auto* s=std::get_if<StructSpec>(&spec)) {
         const auto& m=s->members.at(site.index);
         return {m.type,m.optional};
     }
     if (const auto* u=std::get_if<UnionSpec>(&spec)) return {u->branches.at(site.index).type,false};
     throw std::invalid_argument("invalid member default target");
+}
+inline MemberDefaultTarget member_default_target(const TypeArena& arena, MemberDefaultSite site) {
+    return member_default_target(arena.at(site.owner),site);
 }
 enum class MemberDefaultKind { Absent, TypeDefault, Explicit, AliasDefault };
 struct MemberDefaultSelection {
