@@ -24,7 +24,7 @@ struct VerbatimText {
     std::string language;
     VerbatimPlacement placement;
     bool applies_to(std::string_view target_language) const noexcept {
-        return language == "*" || language == target_language;
+        return language == "*" || ascii_iequals(language, target_language);
     }
 };
 struct TextAnnotationLimits {

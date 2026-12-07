@@ -46,7 +46,7 @@ public:
                     }
                     const auto state = classify(members[i].type, remaining);
                     if (state != SourceTypeStatus::Complete && state != SourceTypeStatus::IncompleteSequence &&
-                        !(inlined && state == SourceTypeStatus::IncompleteAggregate))
+                        !((inlined || members[i].external) && state == SourceTypeStatus::IncompleteAggregate))
                         throw std::invalid_argument("incomplete aggregate member type");
                 }
                 if (next != options.inline_members.size()) throw std::invalid_argument("inline member evidence order/index");

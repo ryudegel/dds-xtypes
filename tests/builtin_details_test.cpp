@@ -19,7 +19,7 @@ int main() {
     check(first.unit()=="m/s" && first.verbatim().size()==2 && second.verbatim().size()==8);
     check(first.verbatim()[0].placement==P::BeforeDeclaration && first.verbatim()[0].language=="*");
     check(first.verbatim()[0].text=="// documentation\n" && first.verbatim()[0].applies_to("idl"));
-    check(first.verbatim()[1].applies_to("c++") && !first.verbatim()[1].applies_to("C++"));
+    check(first.verbatim()[1].applies_to("c++") && first.verbatim()[1].applies_to("C++"));
     check(second.verbatim().back().applies_to("custom") && second.verbatim().back().placement==P::EndFile);
     rejects<std::invalid_argument>([&]{b.set_unit("s");});
     rejects<std::invalid_argument>([&]{b.add_verbatim("x","c++",static_cast<P>(99));});

@@ -109,6 +109,7 @@ inline UnionSpec resolve_union_from_arena(const Arena& builder, UnionIdPolicy po
     if (base && key) throw std::invalid_argument("derived union declares key");
     const auto action = disc.try_construct.resolve(TryConstruct::Discard, TryConstruct::UseDefault);
     validate_try_construct(action);
+    if (action == TryConstruct::Trim) throw std::invalid_argument("trim on union discriminator");
     std::vector<MemberIdInput> inputs;
     inputs.reserve(branches.size());
     for (const auto& branch : branches) {

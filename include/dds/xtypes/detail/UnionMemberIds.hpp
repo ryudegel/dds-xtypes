@@ -20,7 +20,7 @@ inline std::vector<std::uint32_t> assign_union_branch_ids(
     if (policy != UnionIdPolicy::SeparateDiscriminator && policy != UnionIdPolicy::ReserveZero)
         throw std::invalid_argument("invalid union ID policy");
     for (const auto& branch : branches)
-        if (branch.name == "discriminator") throw std::invalid_argument("reserved union name");
+        if (ascii_iequals(branch.name, "discriminator")) throw std::invalid_argument("reserved union name");
     if (policy == UnionIdPolicy::SeparateDiscriminator)
         return assign_member_ids(mode, inherited_branch_ids, branches, range);
     std::vector<std::uint32_t> inherited{0};

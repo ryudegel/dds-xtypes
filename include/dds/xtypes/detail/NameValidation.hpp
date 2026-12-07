@@ -4,6 +4,17 @@
 #include <string_view>
 
 namespace dds::xtypes::detail {
+// ASCII case-insensitive matching for IDL names and standard language tokens.
+// Preserve original spelling; bytes outside ASCII compare literally.
+inline bool ascii_iequals(std::string_view a, std::string_view b) noexcept {
+    if (a.size() != b.size()) return false;
+    const auto fold = [](char c) noexcept {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+    };
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (fold(a[i]) != fold(b[i])) return false;
+    return true;
+}
 // UTF-8 scalar validation; reject embedded NUL, overlong encodings,
 // surrogate code points and values above U+10FFFF. Empty text is valid.
 inline bool valid_utf8_no_nul(std::string_view s) noexcept {

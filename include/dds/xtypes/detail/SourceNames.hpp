@@ -64,6 +64,9 @@ inline std::vector<std::string_view> source_member_tokens(const TypeArenaBuilder
                 if (!valid_complete_name(name) || token.size() > max_name_bytes + 1 ||
                     idl_identifier(token) != name || !local.insert(idl_fold(name)).second)
                     throw std::invalid_argument("invalid or duplicate source member name");
+                if constexpr (std::is_same_v<S, UnionSpec>)
+                    if (ascii_iequals(name, "discriminator"))
+                        throw std::invalid_argument("reserved union name");
                 tokens.push_back(token);
             }
             validate_inherited_source_names(arena, spec, local, steps);

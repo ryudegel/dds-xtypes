@@ -390,6 +390,8 @@ private:
         if (s.id_policy != UnionIdPolicy::SeparateDiscriminator && s.id_policy != UnionIdPolicy::ReserveZero)
             throw std::invalid_argument("invalid union ID policy");
         validate_try_construct(s.discriminator_try_construct);
+        if (s.discriminator_try_construct == TryConstruct::Trim)
+            throw std::invalid_argument("trim on union discriminator");
         d.push_back({s.discriminator, DependencyKind::Inline});
         if (s.base) {
             if (s.discriminator_key) throw std::invalid_argument("derived union declares key");
@@ -399,7 +401,7 @@ private:
         std::unordered_set<std::string_view> names;
         for (const auto& b : s.branches) {
             if (!valid_member_id(b.id, limits_.member_id_range) || !valid_complete_name(b.name) ||
-                b.name == "discriminator" || (s.id_policy == UnionIdPolicy::ReserveZero && b.id == 0) ||
+                b.name == "discriminator" || b.must_understand || (s.id_policy == UnionIdPolicy::ReserveZero && b.id == 0) ||
                 !ids.insert(b.id).second || !names.insert(b.name).second)
                 throw std::invalid_argument("invalid union branch");
             validate_try_construct(b.try_construct);
@@ -597,8 +599,8 @@ private:
     // Selected key paths only. A nested structure with explicit/inherited
     // keys contributes those keys; a keyless structure contributes its
     // serialized members. Visit each projected type at most once.
-    // Optional presence and finite recursive key values are runtime concerns
-    // still requiring a key-serialization audit; this checks type shape only.
+    // Reject optional members selected by implicit key projection. Finite
+    // recursive key values still require a separate serialization audit.
     void validate_key_shapes(const std::vector<bool>& keyed,
                              const std::vector<NodeId>& roots,
                              const std::unordered_map<NodeId, EffectiveUnion>& cases,
@@ -626,7 +628,10 @@ private:
                 if (st->base) enqueue(*st->base);
                 for (const auto& m : st->members) {
                     consume(budget);
-                    if (!m.non_serialized && (!keyed[id] || m.key)) enqueue(m.type);
+                    if (!m.non_serialized && (!keyed[id] || m.key)) {
+                        if (m.optional) throw std::invalid_argument("optional member in key projection");
+                        enqueue(m.type);
+                    }
                 }
             } else if (const auto* u = std::get_if<UnionSpec>(&spec)) {
                 enqueue(u->discriminator);
