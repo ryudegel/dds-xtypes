@@ -1,4 +1,4 @@
-949c5bd138be7b983af8db73fada7bceda4dcff1  CMakeLists.txt
+52ac235a32d42aad82a3c5890c0272f16738a882  CMakeLists.txt
 449b9513b27c7b0367d7795c99ec9f929761817c  cmake/CheckModuleDependencies.cmake
 3f1c467e7224cea9f140d8a2a97ce94d6abcb141  cmake/XTypesModules.cmake
 44c4afbe839e5fe49facce72aa331c155c18edfa  include/dds/xtypes/detail/AggregateResolver.hpp
@@ -15,15 +15,15 @@ e799b4e0c1f7cca8728472ccfc673636e91ca772  include/dds/xtypes/detail/MemberDefaul
 a0225076b62078ecdbcec6664d8eae3f4f8f3ed2  include/dds/xtypes/detail/MetadataContracts.hpp
 196d7eb074439106be34134914e3f04d17ec16bb  include/dds/xtypes/detail/NameValidation.hpp
 a08ec0bc7d4d9a3ff474be13b7609b5599c2c619  include/dds/xtypes/detail/NumericRanges.hpp
-0914d8ecc45180154f01bed767f2babeaacd81c8  include/dds/xtypes/detail/ScopeArena.hpp
+c6c95507d786a0effc272ead1d604a0d2b6ab12c  include/dds/xtypes/detail/ScopeArena.hpp
 39079fa0e23d8ebe2d117fcb44f4f2429fcf407f  include/dds/xtypes/detail/ScopeDefaults.hpp
 8b3b20ba3086be5e3b07f56c18e8c0bc0fa73c7b  include/dds/xtypes/detail/ScopeRegistry.hpp
 d2b4da59115abb83da3c8b7c09897c9382990394  include/dds/xtypes/detail/ScopeSession.hpp
 cff06420e51a4d4ea17effc43c19d65f957046b3  include/dds/xtypes/detail/ScopedAggregateResolver.hpp
 8a71d97ebb018daed6167179c07b4c881fe91faa  include/dds/xtypes/detail/ScopedDeclarationModel.hpp
 4eebb8c7ff6efda65c811895d522f86e212f8371  include/dds/xtypes/detail/SourceCompleteness.hpp
-77698555fe9be30ea4c2c5120f00a07cc15aa0f4  include/dds/xtypes/detail/SourceNames.hpp
-2caf63cb06a529f62525dc46b47fb8ddb50745b9  include/dds/xtypes/detail/TypeArena.hpp
+949abec3eb6615c1fb87aef7c76465bb6b9ab424  include/dds/xtypes/detail/SourceNames.hpp
+8440b245a39282df1ae91b346db9aff2774f3f5e  include/dds/xtypes/detail/TypeArena.hpp
 28a6c24904dc037c1970183e541d222e091a2db7  include/dds/xtypes/detail/TypeGraph.hpp
 38631bd1866ea5e4bd191acaf849f9f1f7b079b9  include/dds/xtypes/detail/TypeMetadata.hpp
 54029ab38bb075690490f234348d39e872386127  include/dds/xtypes/detail/TypeNode.hpp
@@ -55,6 +55,7 @@ d904878aa2f2faaee594116a21b88f730bbcaab6  tests/scope_potential_test.cpp
 f28f2dad8c8da2ded7edc2ea7bd3e7dcaf125a5c  tests/scope_session_test.cpp
 b729fba917e9c5c2a35d0376e9f13b0f272b41d8  tests/scoped_aggregate_resolver_test.cpp
 a58fdf263a62550a14ada167efa08dae838775e4  tests/scoped_declaration_model_test.cpp
+3ac8012fc6f7c18de78020ec8c310fbc2b80969d  tests/source_bit_members_test.cpp
 00141c1609fa9ac3df4548c85a60dd9d9417af03  tests/source_completeness_test.cpp
 0ebd3baee552eb6ca4f02cc143eb10e6778e7cf3  tests/source_member_order_test.cpp
 b37aad19b7c7a03322084296f15dd1ec31c53794  tests/source_names_test.cpp

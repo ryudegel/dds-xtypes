@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0"
-echo DDS XTypes R0.29b-1 - Windows x64 verification
+echo DDS XTypes R0.29b-2 MSVC fix - Windows x64 verification
 if not exist "CMakeLists.txt" goto badsource
 if not exist "tools\verification\RunVerification.cmake" goto badsource
 echo 1. Visual Studio 2022

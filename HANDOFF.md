@@ -85,3 +85,6 @@ Pinned source f7af4f2e1b08e9b7255513cbf0b8e808d8c4a45b, 41 tests each Release/De
 
 ## Latest checkpoint R0.29b-2
 Explicit type-local bitflag/bitfield lookup, alias/base owner resolution and bit value/position implemented on immutable ScopedTypeModel; no new lexical namespace assumption. Actual GCC/Clang CMake scope;scope_binding 11/11 each, direct 5/5 each and three additional contracts; 19 unique of 42 registrations, 23 not rerun. Remaining lexical grammar/inherited nested name decisions tracked in clause audit. Next R0.30 topic and representation source policy, then legacy TypeNode migration and full clause/regression gate. Windows package remains pinned R0.29b-1; manual delivery 28a5a0c unchanged; refresh only on request. Independent review not ready.
+
+## Windows C4456 remediation / R0.29b-2 delivery
+Owner confirmed C4456 at TypeArena.hpp line 603; rename duplicated condition variables in source commit e4e0081f8344d3b811044bd50d653afd232b0a3d. Actual GCC 4/4, Clang sanitizer 2/2 strict shadow checks; remaining Clang work interrupted, MSVC not rerun. Current kit pinned to this source, 42 tests/config, 66 manifest files; manual-only delivery for Naver mail. See DEVELOPMENT_STATUS.md and docs/WINDOWS_VERIFICATION.md. Continue R0.30 after owner-requested Windows delivery; Windows acceptance open.
