@@ -158,3 +158,6 @@ NumericRanges::assess_default combines existing immutable range and MemberDefaul
 
 ## R0.33c-5 structural key projection
 Move already computed effective struct key designation vector into the immutable TypeArena; reuse existing effective union cache. Bounded key projection diagnostic traverses selected nested structure members, base and alias/array edges with cycle handling. Distinguish explicit designation from existence of value-bearing leaves without duplicating a semantic model or materializing values. Sequence length and union discriminator contribute. No wire size/KeyHash or finite runtime constructibility claim; visited storage scales with arena size. Existing validation unchanged. Performance measurement pending.
+
+## R0.33c-6 annotation forms
+AnnotationDeclaration adds named/bare/positional resolved entry points while indexed application remains available. One bounded finish_apply path handles default/constant validation and safe clones; one attachment publication path handles quota and site. Name arguments own normalized strings; comparison is bounded, no additional metadata owner, no wire dependency. Source parser still owns raw lexical token processing, orthogonal annotation namespace, redefinition, unknown annotation handling and applicability beyond current sites. DeclarationMetadata integration verified; scoped composition remains open.

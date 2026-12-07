@@ -24,6 +24,8 @@ struct AnnotationParameter {
     std::optional<AnnotationValue> default_value;
 };
 struct AnnotationArgument { std::size_t index; AnnotationValue value; };
+// Already lexically resolved identifier (no leading escape marker or scope).
+struct NamedAnnotationArgument { std::string name; AnnotationValue value; };
 // Omitted arguments differ between the normative XTypes 1.3 and IDL 4.2
 // application rules. The frontend must select the source profile explicitly.
 enum class AnnotationOmissionPolicy { XTypes13, Idl42 };
@@ -34,7 +36,8 @@ struct AnnotationLimits {
 };
 
 // Immutable-by-interface declaration sharing an existing frozen data arena.
-// Parameter indices are declaration order; frontend resolves names/scopes.
+// Parameter indices are declaration order; source helpers accept normalized
+// member names. The frontend still resolves lexical tokens and annotation scope.
 // No attachment, annotation inheritance or TypeObject projection yet.
 class AnnotationDeclaration final {
 public:
@@ -77,17 +80,69 @@ public:
     // Repeated applications are independent; duplicate arguments are errors.
     std::vector<AnnotationValue> apply(const std::vector<AnnotationArgument>& arguments,
         AnnotationOmissionPolicy policy = AnnotationOmissionPolicy::XTypes13) const {
-        if (policy != AnnotationOmissionPolicy::XTypes13 && policy != AnnotationOmissionPolicy::Idl42)
-            throw std::invalid_argument("annotation omission policy");
+        validate_policy(policy);
         if (arguments.size()>parameters_.size()) throw std::invalid_argument("annotation argument count");
         auto steps=limits_.steps;
-        auto bytes=limits_.value_bytes;
         std::vector<const AnnotationValue*> selected(parameters_.size(),nullptr);
         for (const auto& a : arguments) {
             debit(steps,1);
             if (a.index>=selected.size() || selected[a.index]) throw std::invalid_argument("annotation argument index");
             selected[a.index]=&a.value;
         }
+        return finish_apply(selected,policy,steps);
+    }
+    // Explicit named-argument source form. XTypes 1.3 permits case-insensitive
+    // references; IDL 4.2 requires consistent spelling of a definition.
+    std::vector<AnnotationValue> apply_named(const std::vector<NamedAnnotationArgument>& arguments,
+        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) const {
+        validate_policy(policy);
+        if (arguments.size()>parameters_.size() ||
+            (arguments.empty() && policy==AnnotationOmissionPolicy::Idl42))
+            throw std::invalid_argument("annotation named argument count");
+        auto steps=limits_.steps;
+        std::vector<const AnnotationValue*> selected(parameters_.size(),nullptr);
+        for (const auto& arg : arguments) {
+            debit(steps,1);
+            if (!valid_complete_name(arg.name)) throw std::invalid_argument("annotation argument name");
+            std::size_t i=0;
+            for (;i<parameters_.size();++i) {
+                debit(steps,1);
+                if (ascii_iequals(parameters_[i].name,arg.name)) break;
+            }
+            if (i==parameters_.size() || selected[i] ||
+                (policy==AnnotationOmissionPolicy::Idl42 && parameters_[i].name!=arg.name))
+                throw std::invalid_argument("unknown, duplicate or inconsistently spelled annotation argument");
+            selected[i]=&arg.value;
+        }
+        return finish_apply(selected,policy,steps);
+    }
+    // Bare and positional source forms are separate from already-resolved
+    // indexed application, whose empty vector may represent explicit defaults.
+    std::vector<AnnotationValue> apply_bare(
+        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) const {
+        validate_policy(policy);
+        if (policy==AnnotationOmissionPolicy::Idl42 &&
+            (parameters_.size()>1 || (parameters_.size()==1 && !parameters_[0].default_value)))
+            throw std::invalid_argument("invalid bare IDL annotation");
+        return apply({},policy);
+    }
+    std::vector<AnnotationValue> apply_positional(const AnnotationValue& value,
+        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) const {
+        validate_policy(policy);
+        if (parameters_.size()!=1) throw std::invalid_argument("positional annotation requires one member");
+        auto steps=limits_.steps;
+        debit(steps,1);
+        std::vector<const AnnotationValue*> selected{&value};
+        return finish_apply(selected,policy,steps);
+    }
+private:
+    static void validate_policy(AnnotationOmissionPolicy policy) {
+        if (policy != AnnotationOmissionPolicy::XTypes13 && policy != AnnotationOmissionPolicy::Idl42)
+            throw std::invalid_argument("annotation omission policy");
+    }
+    std::vector<AnnotationValue> finish_apply(std::vector<const AnnotationValue*>& selected,
+        AnnotationOmissionPolicy policy,std::size_t& steps) const {
+        auto bytes=limits_.value_bytes;
         for (std::size_t i=0;i<selected.size();++i) {
             debit(steps,1);
             const bool supplied=selected[i]!=nullptr;
@@ -104,6 +159,7 @@ public:
         for (const auto* v : selected) result.push_back(clone_annotation_value(*v));
         return result;
     }
+public:
     // Reuse exact-typed constant validation for resolved member defaults.
     static void validate_constant(const TypeArena& arena, NodeId id,
                                   const AnnotationValue& value,

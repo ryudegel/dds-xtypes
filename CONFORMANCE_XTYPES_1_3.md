@@ -168,3 +168,6 @@ XTypes 1.3 §7.2.2.4.4.4.7/Table9 pp44–45, §7.2.2.4.4.4.9 pp46–47 define im
 
 ## R0.33c-5 key projection
 XTypes1.3 §7.2.2.4.4.4.8 pp45–46 and §7.2.2.4.7 p50 distinguish root no-key from nested key projection; §7.3.1.2.1.14 p87 excludes non_serialized members from serialization and prohibits direct key/non_serialized combination. Local diagnostic differentiates NoKey, EmptyProjection and ValueProjection without claiming blanket rejection or zero wire bytes. Sequence length and union discriminator contribute structurally; recursive runtime constructibility and KeyHash remain later work. IDL4.2 §8.3.3.5 @unit does not establish numeric-only applicability; further source applicability work pending. Scoped tests pass, full integration pending.
+
+## R0.33c-6 annotation application forms
+XTypes1.3 §7.3.1.2.4–5 pp90–92 and IDL4.2 §7.2.3.1–2, §7.4.15.3–4 pp80–81 reviewed. XTypes13 case-insensitive member references and omitted/empty forms; Idl42 consistent spelling and required values, restricted bare form and no empty named parentheses. Single-member positional forms accepted, indexed resolved application unchanged. Scope namespace, raw escaped tokens and additional sites are not yet implemented. DeclarationMetadata composition regression passed, full source integration pending.

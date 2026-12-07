@@ -35,6 +35,8 @@ int main() {
     auto annotation = std::make_shared<const AnnotationDeclaration>(foreign,"Tag",
         std::vector<AnnotationParameter>{{"v",0,v(7)}});
     custom.add_custom({3,AnnotationSiteKind::Type}, annotation);
+    custom.add_custom_named({3,AnnotationSiteKind::Type}, annotation,{{"V",v(9)}},AnnotationOmissionPolicy::XTypes13);
+    custom.add_custom_positional({3,AnnotationSiteKind::StructMember,0}, annotation,v(11),AnnotationOmissionPolicy::Idl42);
     TypeUsageBuilder usage(arena);
     usage.add(3,{TopicAnnotation{"sample","DDS"},{}});
     const DeclarationMetadataParts parts{custom.freeze(),defaults.freeze(),ranges.freeze(),usage.freeze()};
@@ -43,6 +45,11 @@ int main() {
     check(model->parts().defaults->lookup({3,1}).kind==MemberDefaultKind::Absent);
     check(model->parts().defaults->lookup({3,2}).kind==MemberDefaultKind::TypeDefault);
     check(model->parts().ranges->contains({3,0},v(5)));
+    const auto assessed=model->parts().ranges->assess_default({3,2},model->parts().defaults.get());
+    check(assessed.kind==MemberDefaultKind::TypeDefault && assessed.status==DefaultRangeStatus::OutsideRange);
+    check(model->parts().custom->at({3,AnnotationSiteKind::Type}).size()==2);
+    check(std::get<std::int64_t>(model->parts().custom->at({3,AnnotationSiteKind::Type})[1].values[0])==9);
+    check(std::get<std::int64_t>(model->parts().custom->at({3,AnnotationSiteKind::StructMember,0})[0].values[0])==11);
     check(std::get<std::int64_t>(model->parts().custom->at({3,AnnotationSiteKind::Type})[0].values[0])==7);
     fails<std::invalid_argument>([&]{ DeclarationMetadata bad(nullptr,parts); });
     fails<std::invalid_argument>([&]{ DeclarationMetadata bad(foreign,parts); });

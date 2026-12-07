@@ -92,12 +92,30 @@ public:
     void add_custom(AnnotationSite site, std::shared_ptr<const AnnotationDeclaration> declaration,
                     const std::vector<AnnotationArgument>& arguments={},
                     AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(arguments,policy);});
+    }
+    void add_custom_named(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+        const std::vector<NamedAnnotationArgument>& arguments,
+        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_named(arguments,policy);});
+    }
+    void add_custom_bare(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_bare(policy);});
+    }
+    void add_custom_positional(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+        const AnnotationValue& value,AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_positional(value,policy);});
+    }
+private:
+    template<class Apply>
+    void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply) {
         validate_annotation_site(*arena_,site);
         if (!declaration) throw std::invalid_argument("null annotation declaration");
         auto budget=remaining_;
         debit(budget.applications,1);
         debit(budget.parameters,declaration->parameters().size());
-        auto values=declaration->apply(arguments,policy);
+        auto values=apply(*declaration);
         // Declaration-local limits bound temporary apply() allocations; the
         // cumulative limits below bound retained logical values, not RSS.
         for (const auto& value:values) {
@@ -117,6 +135,7 @@ public:
         } else it->second.push_back(std::move(item));
         remaining_=budget;
     }
+public:
     AnnotationAttachments::Ref freeze() const {
         AnnotationAttachments::Entries snapshot;
         for (const auto& entry : entries_) {
