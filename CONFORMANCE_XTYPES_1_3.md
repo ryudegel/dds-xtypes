@@ -144,3 +144,6 @@ No new normative rule or fresh clause evidence. Enforces consistency of the R0.3
 
 ## R0.31a legacy parity
 No new normative clause claim. Retains existing local map-key subset (integer except byte, String8/16), enum holder and bitmask metadata validation; source-only empty bitmask rejection remains separate from raw arena permissiveness. Array extent overflow is storage-planning failure rather than type invalidity. Legacy pointer API equivalence is not required by OMG. Direct differential test checks metadata and acceptance/rejection, not wire serialization or assignability.
+
+## R0.32 first independent model review candidate
+Consolidated earlier clause trace and selectively reread official 1.3 text/figures and supplied IDL 4.2 excerpts. See docs/reviews/STANDARD_TYPE_MODEL_R0_32.md for coverage, exact known limitations and proposed review priorities. No complete independent clause audit or full normative compliance claim. Existing profiles are not normative assertions; unresolved key projections, annotation namespace, alias/topic and representation policies must receive independent disposition. Full current local regression supports review entry only. No adoption of supplied 1.4 beta.

@@ -1,0 +1,7 @@
+DDS-XTypes R0.32 Standard Type Model 독립 리뷰 요청 (Gemini)
+
+첨부 ZIP의 동일한 소스 기준 커밋 68a1851bba8826d67dad3a85ab2e1b9619650bcd를 검토하라. OMG DDS-XTypes 1.3 formal/2020-02-04 및 IDL 4.2 formal/22-06-02가 기준이다. 1.4 및 벤더 동작은 별도 비교 근거로만 사용한다. docs/reviews/STANDARD_TYPE_MODEL_R0_32.md와 원본 Git blob 목록, 시험 로그를 참고하되 기존 판정에 의존하지 말고 독립적으로 검증하라.
+
+중점: 표준 조항과 모델의 대응, 타입/멤버 종류와 플래그, 상속/재귀/전방 선언, Union discriminator 및 label, Enum/Bitmask/Bitset, Map key, KeyHolder/KeyErased, Alias/nested/topic, Annotation namespace 및 적용 위치, DataRepresentation, 이름/범위/기본값, 미구현 기능의 단계 구분. 표준 원문 조항과 페이지를 제시하고 표준 자체의 모호함과 구현 결함을 구분하라. 다른 벤더 코드에서 참고할 경우 버전과 근거를 명시하라.
+
+각 발견은 ID, P0~P3, 파일 및 함수/라인, 표준 조항, 재현 입력 및 기대/실제 결과, 수정 방향, 회귀시험, 확신 수준을 포함한다. 재현하지 못한 것은 미검증으로 구분하라. 현재 단계 필수 수정과 후속 단계 기능을 구분하고, 다음 단계 진입에 대한 GO/CONDITIONAL GO/NO-GO 판정을 근거와 함께 제시하라. 기존 코드 전체를 임의로 재작성하지 말고 검증 가능한 리뷰 보고서를 한국어로 작성하라. 실제 시험을 실행했다면 명령, 환경, 결과를 포함하라. 실행하지 않았다면 명시하라.
