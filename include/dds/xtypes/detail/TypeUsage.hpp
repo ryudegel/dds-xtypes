@@ -7,6 +7,15 @@ struct TypeUsageMetadata {
     std::optional<TopicAnnotation> topic;
     RepresentationRestriction representations;
 };
+// Local alias-use diagnostic, not a declaration or negotiated encoding.
+struct AliasUsageResolution {
+    NodeId base;
+    bool base_can_be_topic;
+    RepresentationMask conservative_allowed;
+    RepresentationMask available(RepresentationMask implemented) const noexcept {
+        return conservative_allowed & implemented & known_representations;
+    }
+};
 // Sparse metadata bound to one immutable arena. Frontend must apply @topic
 // before freezing; caller supplies resolved module mask and declaration sites.
 class TypeUsage final {
@@ -24,6 +33,18 @@ public:
     // Semantic base-type query only: no alias TypeSupport or topic registration.
     bool resolved_type_can_be_topic(NodeId id, std::size_t steps = 1000000) const {
         return topic_eligible(arena_->at(arena_->resolve_alias(id, steps)));
+    }
+    // Opt-in local intersection across the alias chain and ultimate base.
+    // No member graph, codec, topic registration or QoS inference.
+    AliasUsageResolution resolve_alias_usage(NodeId id, std::size_t steps = 1000000) const {
+        auto allowed = all_representations;
+        const auto base = resolve_alias_node(id, [&](NodeId node) -> const TypeSpec& {
+            const auto& spec = arena_->at(node);
+            const auto it = entries_.find(node);
+            if (it != entries_.end()) allowed &= it->second.representations.effective();
+            return spec;
+        }, steps);
+        return {base, topic_eligible(arena_->at(base)), allowed};
     }
 private:
     friend class TypeUsageBuilder;

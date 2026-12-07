@@ -75,5 +75,42 @@ int main() {
       rejects<std::length_error>([&]{limited.add(3,{});}); }
     rejects<std::invalid_argument>([]{TypeUsageBuilder bad(nullptr);});
     arena.reset();check(snap->arena()->size()==8);
+    // Preserve declaration provenance and unknown bits across aliases.
+    TypeArenaBuilder aliases({{12,24},1000});
+    for (int i=0;i<10;++i) aliases.reserve_node();
+    aliases.define_node(0,PrimitiveSpec{Kind::Int32});
+    aliases.define_node(1,StructSpec{"Root",AggregateExt::Final,{},{{1,"value",0}}});
+    aliases.define_node(2,AliasSpec{"First",1});
+    aliases.define_node(3,AliasSpec{"Second",2});
+    aliases.define_node(4,AliasSpec{"Other",1});
+    aliases.define_node(5,StructSpec{"NestedRoot",AggregateExt::Final,{},{{1,"value",0}},true});
+    aliases.define_node(6,AliasSpec{"NestedAlias",5});
+    aliases.define_node(7,AliasSpec{"ScalarAlias",0});
+    aliases.define_node(8,AliasSpec{"Unrestricted",3});
+    aliases.define_node(9,AliasSpec{"UnknownOnly",1});
+    TypeUsageBuilder usage(aliases.freeze());
+    usage.add(1,{TopicAnnotation{"RootTopic","DDS"},{all_representations,0x80000005u}});
+    usage.add(2,{{},{0x80000006u,{}}});
+    usage.add(3,{{},{all_representations,0x80000007u}});
+    usage.add(4,{{},{all_representations,2u}});
+    usage.add(9,{{},{all_representations,0x80000000u}});
+    const auto alias_usage=usage.freeze();
+    const auto resolved=alias_usage->resolve_alias_usage(8,4);
+    check(resolved.base==1 && resolved.base_can_be_topic && resolved.conservative_allowed==0x80000004u);
+    check(resolved.available(all_representations)==4u && resolved.available(1u)==0);
+    check(alias_usage->resolve_alias_usage(4).conservative_allowed==0);
+    check(alias_usage->resolve_alias_usage(9).conservative_allowed==0x80000000u);
+    check(alias_usage->resolve_alias_usage(9).available(all_representations)==0);
+    check(!alias_usage->resolve_alias_usage(6).base_can_be_topic);
+    check(!alias_usage->resolve_alias_usage(7).base_can_be_topic);
+    check(alias_usage->resolve_alias_usage(7).conservative_allowed==all_representations);
+    check(alias_usage->resolve_alias_usage(1,1).conservative_allowed==0x80000005u);
+    check(!alias_usage->can_be_topic(8) && !alias_usage->at(8).topic);
+    check(!alias_usage->at(8).representations.declared);
+    check(alias_usage->at(2).representations.enclosing==0x80000006u);
+    rejects<std::length_error>([&]{alias_usage->resolve_alias_usage(8,3);});
+    rejects<std::length_error>([&]{alias_usage->resolve_alias_usage(1,0);});
+    rejects<std::out_of_range>([&]{alias_usage->resolve_alias_usage(10);});
+    check(alias_usage->resolve_alias_usage(8,4).conservative_allowed==0x80000004u);
     std::cout<<"type_usage_test: PASS\n";
 }

@@ -182,3 +182,6 @@ Foundation DiscriminatorDomain separates Char16 scalar validity from UInt16 nume
 
 ## R0.33c-14 related key views
 RelatedKeyView is an arena-module read-only local structure/union semantic view. Original immutable arena and member locations retained; no synthesized TypeSpec, parallel graph or recursive copy. Effective key queried separately from original descriptor flags. KeyHolder/KeyErased are not serialization key projections or public standard APIs. Base-first flattened inheritance and alias resolution, budgeted creation, existing union branch cache. Future assignability consumers apply related views explicitly and enforce pair budgets; wire handling separate. See docs/reviews/R0_33c_14_RELATED_KEY_VIEW.md.
+
+## R0.33c-15 alias-use representation query
+TypeUsage::resolve_alias_usage reuses bounded alias walk; returns ultimate NodeId, base topic eligibility and local conservative intersection of existing declaration masks. No additional arena metadata or new graph, no new module dependency. Source provenance, unknown bits and direct eligibility remain unchanged. Availability filters caller-supplied implementation mask, not a codec proof. Member graph and QoS separate. See docs/reviews/R0_33c_15_ALIAS_USAGE.md.

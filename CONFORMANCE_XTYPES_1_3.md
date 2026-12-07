@@ -192,3 +192,6 @@ XTypes1.3 §7.2.2.2.1.5/.6 p29 describes UTF-16 BMP single-code-unit Char16 and 
 
 ## R0.33c-14 related aggregate types
 XTypes1.3 §7.2.2.4.6/.7 pp48–51 and §7.2.4.4.8 pp67–69 official text inspected; screenshot unavailable. Implement semantic view of structure/union members and effective key flags, not synthetic registered types or recursive assignability. Keyless struct all-member and keyed union discriminator-only views; preserve original descriptor flags and separate existing serialized key validation. Alias resolution and base-first flattening are internal choices. No wire or complete assignability claim. Targeted 16/16 per compiler; see docs/reviews/R0_33c_14_RELATED_KEY_VIEW.md.
+
+## R0.33c-15 alias and representation
+Official XTypes1.3 §7.2.2.4.2 Fig14 p36, §7.2.4.4.3 p61, §7.3.1.2.1.15 pp87–88, §7.6.2 p210 and §7.6.3.1.1 p211 text reviewed; screenshots unavailable. Alias base semantics preserved. Optional conservative alias-chain mask intersection is a local policy, not an asserted normative conflict rule. No recursive serialization restrictions, codec availability, topic registration or QoS claim. Targeted 18/18 per compiler; see docs/reviews/R0_33c_15_ALIAS_USAGE.md.

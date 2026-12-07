@@ -95,4 +95,23 @@ int main() {
     ScopeArenaBuilder unrestricted(al,sl,4);
     auto primitive=unrestricted.reserve_node(); unrestricted.define_node(primitive,PrimitiveSpec{Kind::Int32});
     validate_scoped_type_usage(*unrestricted.freeze(), {});
+    // Cross-module alias keeps declaration mask separate from use diagnostic.
+    ScopeArenaBuilder cross(al,sl,8);
+    auto cp=cross.reserve_node(); cross.define_node(cp,PrimitiveSpec{Kind::Int32});
+    auto ma=cross.enter_module("A",{{},{},5u});
+    auto cs=cross.reserve_node(); auto css=cross.begin_aggregate("S",K::Structure,cs);
+    StructMemberDeclaration cm{}; cm.name="x"; cm.type=cross.local_id(cp);
+    define_scoped_struct(cross,cs,{}, {cm},{cp}); cross.leave(css); cross.leave(ma);
+    auto mb=cross.enter_module("B",{{},{},6u});
+    auto ca=cross.reserve_node(); cross.declare_type("AliasType",K::Alias,ca);
+    cross.define_node(ca,AliasSpec{"B::AliasType",cross.local_id(cs)},{cs}); cross.leave(mb);
+    auto cross_model=cross.freeze(); auto cross_usage=build_scoped_type_usage(*cross_model);
+    const auto aid=cross_model->local_id(ca), bid=cross_model->local_id(cs);
+    check(cross_usage->at(aid).representations.effective()==6u);
+    check(cross_usage->at(bid).representations.effective()==5u);
+    const auto combined=cross_usage->resolve_alias_usage(aid,2);
+    check(combined.base==bid && combined.base_can_be_topic && combined.conservative_allowed==4u);
+    check(combined.available(5u)==4u && !cross_usage->at(aid).topic);
+    validate_scoped_type_usage(*cross_model,cross_usage);
+
 }
