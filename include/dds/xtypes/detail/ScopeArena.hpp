@@ -15,6 +15,7 @@ class SourceTypeRef final {
     std::shared_ptr<const int> owner_;
     NodeId id_;
 };
+struct SourceEnumLiteralRef { SourceTypeRef enumeration; std::size_t index; };
 
 // Scope metadata is an index over the single authoritative arena, not another
 // semantic type graph. The spelling below is an internal source-name profile;
@@ -31,9 +32,10 @@ inline std::optional<std::pair<ScopeSymbolKind, std::string_view>> named_source_
         using T = std::decay_t<decltype(s)>;
         if constexpr (std::is_same_v<T, StructSpec>) return {{ScopeSymbolKind::Structure, s.name}};
         else if constexpr (std::is_same_v<T, UnionSpec>) return {{ScopeSymbolKind::Union, s.name}};
-        else if constexpr (std::is_same_v<T, AliasSpec> || std::is_same_v<T, EnumSpec> ||
-                           std::is_same_v<T, BitmaskSpec> || std::is_same_v<T, BitsetSpec>)
-            return {{ScopeSymbolKind::Type, s.name}};
+        else if constexpr (std::is_same_v<T, AliasSpec>) return {{ScopeSymbolKind::Alias, s.name}};
+        else if constexpr (std::is_same_v<T, EnumSpec>) return {{ScopeSymbolKind::Enumeration, s.name}};
+        else if constexpr (std::is_same_v<T, BitmaskSpec>) return {{ScopeSymbolKind::Bitmask, s.name}};
+        else if constexpr (std::is_same_v<T, BitsetSpec>) return {{ScopeSymbolKind::Bitset, s.name}};
         else return std::nullopt;
     }, spec);
 }
@@ -65,6 +67,15 @@ public:
         const auto& symbol = scopes_->at(scopes_->lookup(scope, name));
         if (!symbol.node) throw std::invalid_argument("name is not a type");
         return SourceTypeRef(owner_, *symbol.node);
+    }
+    SourceEnumLiteralRef lookup_enumerator(ScopeSymbolId scope, std::string_view name) const {
+        const auto& symbol = scopes_->at(scopes_->lookup(scope, name));
+        if (!symbol.enumerator) throw std::invalid_argument("name is not an enumerator");
+        const auto site = *symbol.enumerator;
+        return {SourceTypeRef(owner_, *scopes_->at(site.enumeration).node), site.index};
+    }
+    const EnumLiteral& enumerator_at(const SourceEnumLiteralRef& ref) const {
+        return std::get<EnumSpec>(at(ref.enumeration)).literals.at(ref.index);
     }
 private:
     friend class ScopeArenaBuilder;
@@ -98,8 +109,23 @@ public:
     ScopeSymbolId forward(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
         return scope_.forward(name, kind, unbound_or_pending(type));
     }
-    ScopeSymbolId declare_type(std::string_view name, const SourceTypeRef& type) {
-        return scope_.declare(name, ScopeSymbolKind::Type, unbound_or_pending(type));
+    ScopeSymbolId declare_type(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
+        if (kind != ScopeSymbolKind::Alias && kind != ScopeSymbolKind::Bitmask && kind != ScopeSymbolKind::Bitset)
+            throw std::invalid_argument("use specific named type declaration API");
+        return scope_.declare(name, kind, unbound_or_pending(type));
+    }
+    // Resolved literals are in source order. Tokens retain escape spelling for lexical checks.
+    ScopeSymbolId define_enumeration(std::string_view name, const SourceTypeRef& type, EnumSpec spec,
+                                      const std::vector<std::string_view>& literal_tokens) {
+        const auto id = unbound_or_pending(type);
+        if (literal_tokens.size() != spec.literals.size()) throw std::invalid_argument("enumerator count mismatch");
+        return scope_.declare_enumeration(name, id, literal_tokens, [&](const ScopeRegistry& registry, ScopeSymbolId) {
+            validate_source_binding(registry, id, spec);
+            for (std::size_t i = 0; i < literal_tokens.size(); ++i)
+                if (idl_identifier(literal_tokens[i]) != spec.literals[i].name)
+                    throw std::invalid_argument("enumerator name mismatch");
+            arena_.define_node_checked(id, std::move(spec), {});
+        });
     }
     ScopeSymbolId declare_other(std::string_view name, ScopeSymbolKind kind) {
         return scope_.declare(name, kind);
@@ -109,6 +135,19 @@ public:
         if (!node) throw std::invalid_argument("name is not a type");
         scope_.resolve(name);
         return SourceTypeRef(owner_, *node);
+    }
+    SourceEnumLiteralRef resolve_enumerator(std::string_view name) {
+        const auto& symbol = scope_.at(scope_.lookup(name));
+        if (!symbol.enumerator) throw std::invalid_argument("name is not an enumerator");
+        const auto site = *symbol.enumerator;
+        const auto node = *scope_.at(site.enumeration).node;
+        const auto& spec = std::get<EnumSpec>(arena_.defined_at(node));
+        (void)spec.literals.at(site.index);
+        scope_.resolve(name);
+        return {SourceTypeRef(owner_, node), site.index};
+    }
+    const EnumLiteral& enumerator_at(const SourceEnumLiteralRef& ref) const {
+        return std::get<EnumSpec>(arena_.defined_at(local_id(ref.enumeration))).literals.at(ref.index);
     }
     void define_node(const SourceTypeRef& type, TypeSpec spec,
                      const std::vector<SourceTypeRef>& dependencies = {}) {

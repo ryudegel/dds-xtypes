@@ -28,9 +28,15 @@ public:
         return registry_.declare(current(), name, kind, node, true);
     }
     ScopeSymbolId declare(std::string_view name, ScopeSymbolKind kind, std::optional<NodeId> node = {}) {
-        if (kind != ScopeSymbolKind::Type && kind != ScopeSymbolKind::Other && kind != ScopeSymbolKind::Constant)
+        if (kind != ScopeSymbolKind::Type && kind != ScopeSymbolKind::Other && kind != ScopeSymbolKind::Constant &&
+            kind != ScopeSymbolKind::Alias && kind != ScopeSymbolKind::Bitmask && kind != ScopeSymbolKind::Bitset)
             throw std::invalid_argument("use scope entry or forward API");
         return registry_.declare(current(), name, kind, node);
+    }
+    template<class Finalize>
+    ScopeSymbolId declare_enumeration(std::string_view name, NodeId node,
+                                      const std::vector<std::string_view>& literals, Finalize finalize) {
+        return registry_.declare_enumeration(current(), name, node, literals, std::move(finalize));
     }
     void leave(ScopeSymbolId expected) {
         if (!depth() || current() != expected) throw std::logic_error("scope close order");

@@ -19,10 +19,10 @@ int main() {
         ScopeArenaBuilder a(al, sl, 8), b(al, sl, 8);
         auto p = a.reserve_node(), foreign = b.reserve_node();
         fails<std::invalid_argument>([&]{ a.local_id(foreign); });
-        fails<std::invalid_argument>([&]{ a.declare_type("Foreign", foreign); });
+        fails<std::invalid_argument>([&]{ a.declare_type("Foreign", K::Alias, foreign); });
         fails<std::invalid_argument>([&]{ a.define_node(foreign, PrimitiveSpec{Kind::Int32}); });
         a.define_node(p, PrimitiveSpec{Kind::Int32});
-        fails<std::invalid_argument>([&]{ a.declare_type("Primitive", p); });
+        fails<std::invalid_argument>([&]{ a.declare_type("Primitive", K::Alias, p); });
         auto m = a.enter_module("M");
         auto t = a.reserve_node();
         auto s = a.forward("T", K::Structure, t);
@@ -39,7 +39,7 @@ int main() {
         a.leave(s);
         auto alias = a.reserve_node();
         fails<std::invalid_argument>([&]{ a.define_node(alias, AliasSpec{"M::AliasType", member}); });
-        a.declare_type("AliasType", alias);
+        a.declare_type("AliasType", K::Alias, alias);
         a.define_node(alias, AliasSpec{"M::AliasType", a.local_id(a.resolve_type("T"))}, {t});
         auto constant = a.declare_other("C", K::Constant);
         (void)constant;
@@ -70,8 +70,7 @@ int main() {
     check(pending.freeze()->arena().size() == 1);
     ScopeArenaBuilder escaped(al, sl, 4);
     auto e = escaped.reserve_node();
-    escaped.declare_type("_struct", e);
-    escaped.define_node(e, EnumSpec{"struct", 32, Extensibility::Final, {{"A", 0}}});
+    escaped.define_enumeration("_struct", e, EnumSpec{"struct", 32, Extensibility::Final, {{"A", 0}}}, {"A"});
     check(escaped.freeze()->local_id(escaped.resolve_type("_struct")) == 0);
     ScopeArenaBuilder collections(al, sl, 4);
     auto key = collections.reserve_node(), value = collections.reserve_node(), map = collections.reserve_node();

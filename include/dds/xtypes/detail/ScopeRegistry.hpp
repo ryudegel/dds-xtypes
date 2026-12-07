@@ -27,15 +27,17 @@ inline std::string idl_identifier(std::string_view token) {
     return std::string(token);
 }
 using ScopeSymbolId = std::size_t;
-enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant };
+enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant, Alias, Enumeration, Bitmask, Bitset, Enumerator };
 enum class DeclarationState { Forward, Open, Complete };
 struct ScopeLimits { std::size_t entries, name_bytes, input_bytes, lookup_steps; };
+struct EnumLiteralSite { ScopeSymbolId enumeration; std::size_t index; };
 struct ScopeSymbol {
     ScopeSymbolId parent;
     std::string name;
     ScopeSymbolKind kind;
     std::optional<NodeId> node;
     DeclarationState state;
+    std::optional<EnumLiteralSite> enumerator = {};
 };
 // Translation-unit registry; the caller owns source order and arena reservation.
 // Scope and symbol indices share a space; only modules and aggregates are scopes.
@@ -53,14 +55,62 @@ public:
     }
     ScopeSymbolId declare(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
                           std::optional<NodeId> node = {}, bool forward = false) {
+        if (kind == ScopeSymbolKind::Enumeration || kind == ScopeSymbolKind::Enumerator)
+            throw std::invalid_argument("use enumeration declaration API");
+        return declare_impl(parent, token, kind, node, forward);
+    }
+    // Enumeration and all literals enter the enclosing scope as one transaction.
+    // Finalize may validate/define an external descriptor but must not mutate this registry.
+    template<class Finalize>
+    ScopeSymbolId declare_enumeration(ScopeSymbolId parent, std::string_view token, NodeId node,
+                                      const std::vector<std::string_view>& literals, Finalize finalize) {
+        check_scope(parent, true);
+        if (literals.empty()) throw std::invalid_argument("empty enumeration");
+        if (literals.size() >= limits_.entries) throw std::length_error("enumeration scope budget");
+        check_budget(0, literals.size() + 1);
+        std::vector<Key> keys;
+        keys.reserve(literals.size() + 1);
+        auto remaining = limits_.name_bytes - bytes_;
+        const auto prepare = [&](std::string_view value) {
+            check_input(value);
+            auto name = idl_identifier(value);
+            if (name.size() > remaining) throw std::length_error("enumeration name budget");
+            remaining -= name.size();
+            keys.emplace_back(parent, idl_fold(name));
+        };
+        prepare(token);
+        for (auto literal : literals) prepare(literal);
+        const auto old_size = symbols_.size();
+        const auto old_bytes = bytes_;
+        try {
+            const auto id = declare_impl(parent, token, ScopeSymbolKind::Enumeration, node, false);
+            for (std::size_t i = 0; i < literals.size(); ++i) {
+                const auto literal = declare_impl(parent, literals[i], ScopeSymbolKind::Enumerator, {}, false);
+                symbols_[literal].enumerator = EnumLiteralSite{id, i};
+            }
+            finalize(static_cast<const ScopeRegistry&>(*this), id);
+            return id;
+        } catch (...) {
+            const auto appended = symbols_.size() - old_size;
+            if (appended) nodes_.erase(node);
+            for (std::size_t i = 0; i < appended; ++i) names_.erase(keys[i]);
+            while (symbols_.size() > old_size) symbols_.pop_back();
+            bytes_ = old_bytes;
+            throw;
+        }
+    }
+private:
+    ScopeSymbolId declare_impl(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
+                               std::optional<NodeId> node, bool forward) {
         check_scope(parent, true);
         check_input(token);
         const auto name = idl_identifier(token);
         const auto folded = idl_fold(name);
         const bool aggregate = is_aggregate(kind);
-        if (kind != ScopeSymbolKind::Module && !aggregate && kind != ScopeSymbolKind::Type && kind != ScopeSymbolKind::Other && kind != ScopeSymbolKind::Constant)
+        if (kind != ScopeSymbolKind::Module && !is_type(kind) && kind != ScopeSymbolKind::Other &&
+            kind != ScopeSymbolKind::Constant && kind != ScopeSymbolKind::Enumerator)
             throw std::invalid_argument("symbol kind");
-        if (node.has_value() != (aggregate || kind == ScopeSymbolKind::Type) || (forward && !aggregate))
+        if (node.has_value() != is_type(kind) || (forward && !aggregate))
             throw std::invalid_argument("symbol node/state");
         if (parent && idl_fold(at(parent).name) == folded) throw std::invalid_argument("scope name collision");
         const Key key{parent, folded};
@@ -88,6 +138,7 @@ public:
         bytes_ += name.size();
         return id;
     }
+public:
     void finish(ScopeSymbolId id) {
         auto& s = symbols_.at(id);
         if (!is_aggregate(s.kind) || s.state != DeclarationState::Open)
@@ -109,7 +160,7 @@ public:
             // Potential names are collision guards, never lookup candidates.
             std::vector<Key> pending;
             const auto kind = at(first_id).kind;
-            if (is_type(kind) || kind == ScopeSymbolKind::Constant) {
+            if (is_type(kind) || kind == ScopeSymbolKind::Constant || kind == ScopeSymbolKind::Enumerator) {
                 for (auto p = at(scope).parent; scope && is_aggregate(at(scope).kind) &&
                      p && is_aggregate(at(p).kind); p = at(p).parent) {
                     debit(budget);
@@ -222,7 +273,10 @@ private:
         return {found, first_id, owner, folded, absolute};
     }
     static bool is_aggregate(ScopeSymbolKind k) noexcept { return k == ScopeSymbolKind::Structure || k == ScopeSymbolKind::Union; }
-    static bool is_type(ScopeSymbolKind k) noexcept { return is_aggregate(k) || k == ScopeSymbolKind::Type; }
+    static bool is_type(ScopeSymbolKind k) noexcept {
+        return is_aggregate(k) || k == ScopeSymbolKind::Type || k == ScopeSymbolKind::Alias ||
+               k == ScopeSymbolKind::Enumeration || k == ScopeSymbolKind::Bitmask || k == ScopeSymbolKind::Bitset;
+    }
     void check_scope(ScopeSymbolId id, bool declaring) const {
         const auto& s = at(id);
         if (s.kind == ScopeSymbolKind::Module) return;
