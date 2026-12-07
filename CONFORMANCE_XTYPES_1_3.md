@@ -183,3 +183,6 @@ IDL4.2 §7.4.15.4.1 pp79–80 recommends accepting consistent repeated definitio
 
 ## R0.33c-10 typedef default applicability
 IDL4.2 §8.3.3/.1 pp93–94 permits data-value annotations on constant-type typedef and requires compliant default value. XTypes1.3 §7.2.2.4.4.4.7/Table9 and .9 pp44–47 retain implicit defaults and optional absence. Implement sparse explicit alias metadata; direct member then nearest alias priority is local decision, not specified conflict resolution. Direct alias default checked against effective range; inherited narrowing diagnosed at use site. Custom parameter implicit defaults, runtime initialization, wire and codegen unchanged. Further annotation sites and source lowering remain open. Targeted 10/10 per compiler; last full regression R0.33c-9.
+
+## R0.33c-11 module annotation applicability
+IDL4.2 §7.4.15.4.2 p81 broad application rule supports resolved custom module metadata. Added module scope sidecar, not a wire type. Canonical module symbol stores supplied applications; no arbitrary implicit propagation, full lexical occurrence/source order, any, unknown annotation, all site or built-in lowering claim. Existing resolved constant parameter profile only. Targeted 11/11 each compiler, last full regression R0.33c-9. Further source sites and robustness pending.

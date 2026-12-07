@@ -59,6 +59,66 @@ struct AttachmentLimits {
     std::size_t parameters=1000000;
     std::size_t value_bytes=64u*1024u*1024u;
 };
+// Shared retained-value storage for arena sites and source-only sites. The
+// caller validates site identity before mutation; no scope dependency here.
+template<class Site>
+class AnnotationApplicationStorage final {
+public:
+    using List=std::vector<AppliedAnnotation>;
+    using Entries=std::map<Site,List>;
+    explicit AnnotationApplicationStorage(AttachmentLimits limits):remaining_(limits) {}
+    AnnotationApplicationStorage(const AnnotationApplicationStorage&)=delete;
+    AnnotationApplicationStorage& operator=(const AnnotationApplicationStorage&)=delete;
+    template<class Apply>
+    void add(Site site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply) {
+        if (!declaration) throw std::invalid_argument("null annotation declaration");
+        auto budget=remaining_;
+        debit(budget.applications,1);
+        debit(budget.parameters,declaration->parameters().size());
+        auto values=apply(*declaration);
+        // Declaration-local limits bound temporary apply() allocations; the
+        // cumulative limits below bound retained logical values, not RSS.
+        for (const auto& value:values) {
+            if (const auto* s=std::get_if<std::string>(&value)) debit(budget.value_bytes,s->size());
+            else if (const auto* w=std::get_if<std::u16string>(&value)) {
+                if (w->size()>budget.value_bytes/2) throw std::length_error("attachment value budget");
+                debit(budget.value_bytes,w->size()*2);
+            } else debit(budget.value_bytes,16);
+        }
+        AppliedAnnotation item{std::move(declaration),std::move(values)};
+        static_assert(std::is_nothrow_move_constructible_v<AppliedAnnotation>);
+        auto it=entries_.find(site);
+        if (it==entries_.end()) {
+            List list;
+            list.push_back(std::move(item));
+            entries_.emplace(site,std::move(list));
+        } else it->second.push_back(std::move(item));
+        remaining_=budget;
+    }
+    Entries snapshot() const {
+        Entries snapshot;
+        for (const auto& entry : entries_) {
+            List list;
+            list.reserve(entry.second.size());
+            for (const auto& applied : entry.second) {
+                AppliedAnnotation copy{applied.declaration,{}};
+                copy.values.reserve(applied.values.size());
+                for (const auto& value : applied.values)
+                    copy.values.push_back(clone_annotation_value(value));
+                list.push_back(std::move(copy));
+            }
+            snapshot.emplace(entry.first,std::move(list));
+        }
+        return snapshot;
+    }
+private:
+    static void debit(std::size_t& remaining,std::size_t n) {
+        if (n>remaining) throw std::length_error("annotation attachment budget");
+        remaining-=n;
+    }
+    AttachmentLimits remaining_;
+    Entries entries_;
+};
 // Separate immutable metadata snapshot. No reverse ownership from TypeArena.
 class AnnotationAttachments final {
 public:
@@ -77,7 +137,7 @@ public:
     }
 private:
     friend class AnnotationAttachmentBuilder;
-    using Entries=std::map<AnnotationSite,List>;
+    using Entries=AnnotationApplicationStorage<AnnotationSite>::Entries;
     AnnotationAttachments(TypeArena::Ref arena, Entries entries)
         : arena_(std::move(arena)),entries_(std::move(entries)) {}
     const TypeArena::Ref arena_;
@@ -86,7 +146,7 @@ private:
 class AnnotationAttachmentBuilder final {
 public:
     explicit AnnotationAttachmentBuilder(TypeArena::Ref arena, AttachmentLimits limits={})
-        : arena_(std::move(arena)),remaining_(limits) {
+        : arena_(std::move(arena)),storage_(limits) {
         if (!arena_) throw std::invalid_argument("null annotation target arena");
     }
     AnnotationAttachmentBuilder(const AnnotationAttachmentBuilder&)=delete;
@@ -115,54 +175,14 @@ private:
     template<class Apply>
     void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply) {
         validate_annotation_site(*arena_,site);
-        if (!declaration) throw std::invalid_argument("null annotation declaration");
-        auto budget=remaining_;
-        debit(budget.applications,1);
-        debit(budget.parameters,declaration->parameters().size());
-        auto values=apply(*declaration);
-        // Declaration-local limits bound temporary apply() allocations; the
-        // cumulative limits below bound retained logical values, not RSS.
-        for (const auto& value:values) {
-            if (const auto* s=std::get_if<std::string>(&value)) debit(budget.value_bytes,s->size());
-            else if (const auto* w=std::get_if<std::u16string>(&value)) {
-                if (w->size()>budget.value_bytes/2) throw std::length_error("attachment value budget");
-                debit(budget.value_bytes,w->size()*2);
-            } else debit(budget.value_bytes,16);
-        }
-        AppliedAnnotation item{std::move(declaration),std::move(values)};
-        static_assert(std::is_nothrow_move_constructible_v<AppliedAnnotation>);
-        auto it=entries_.find(site);
-        if (it==entries_.end()) {
-            AnnotationAttachments::List list;
-            list.push_back(std::move(item));
-            entries_.emplace(site,std::move(list));
-        } else it->second.push_back(std::move(item));
-        remaining_=budget;
+        storage_.add(site,std::move(declaration),std::move(apply));
     }
 public:
     AnnotationAttachments::Ref freeze() const {
-        AnnotationAttachments::Entries snapshot;
-        for (const auto& entry : entries_) {
-            AnnotationAttachments::List list;
-            list.reserve(entry.second.size());
-            for (const auto& applied : entry.second) {
-                AppliedAnnotation copy{applied.declaration,{}};
-                copy.values.reserve(applied.values.size());
-                for (const auto& value : applied.values)
-                    copy.values.push_back(clone_annotation_value(value));
-                list.push_back(std::move(copy));
-            }
-            snapshot.emplace(entry.first,std::move(list));
-        }
-        return AnnotationAttachments::Ref(new AnnotationAttachments(arena_,std::move(snapshot)));
+        return AnnotationAttachments::Ref(new AnnotationAttachments(arena_,storage_.snapshot()));
     }
 private:
-    static void debit(std::size_t& remaining,std::size_t n) {
-        if (n>remaining) throw std::length_error("annotation attachment budget");
-        remaining-=n;
-    }
     const TypeArena::Ref arena_;
-    AttachmentLimits remaining_;
-    AnnotationAttachments::Entries entries_;
+    AnnotationApplicationStorage<AnnotationSite> storage_;
 };
 } // namespace dds::xtypes::detail
