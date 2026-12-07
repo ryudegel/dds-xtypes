@@ -43,6 +43,8 @@ int main() {
     fails<std::invalid_argument>([&]{ b.define_node(base, StructSpec{"Derived", ext, b.local_id(bar), {}}, {bar}); });
     // A named, incomplete aggregate cannot be used directly as a member either.
     fails<std::invalid_argument>([&]{ b.define_node(base, StructSpec{"Derived", ext, {}, {{0, "b", b.local_id(bar)}}}, {bar}); });
+    // Strict source grammar does not infer optional-only recursion from the raw storage graph.
+    fails<std::invalid_argument>([&]{ b.define_node(base, StructSpec{"Derived", ext, {}, {{0, "b", b.local_id(bar),false,true}}}, {bar}); });
     b.define_node(base, StructSpec{"Derived", ext, {}, {} });
     b.leave(base_scope);
     check(b.begin_aggregate("Foo", K::Structure, f) == foo);

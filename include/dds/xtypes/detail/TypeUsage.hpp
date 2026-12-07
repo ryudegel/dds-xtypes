@@ -19,7 +19,12 @@ public:
         static const TypeUsageMetadata empty{};
         return it==entries_.end()?empty:it->second;
     }
+    // Direct declaration eligibility is distinct from the ultimate aliased type.
     bool can_be_topic(NodeId id) const { return topic_eligible(arena_->at(id)); }
+    // Semantic base-type query only: no alias TypeSupport or topic registration.
+    bool resolved_type_can_be_topic(NodeId id, std::size_t steps = 1000000) const {
+        return topic_eligible(arena_->at(arena_->resolve_alias(id, steps)));
+    }
 private:
     friend class TypeUsageBuilder;
     using Entries=std::map<NodeId,TypeUsageMetadata>;

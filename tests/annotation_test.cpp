@@ -47,6 +47,7 @@ int main() {
     for(NodeId i:{19u,20u,21u})rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"p",i,{}}});});
     rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"p",0,AnnotationValue{std::int64_t{1}}}});});
     rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"p",0,{}},{"p",1,{}}});});
+    rejects<std::invalid_argument>([&]{AnnotationDeclaration x(a,"Bad",{{"value",0,{}},{"Value",1,{}}});});
     rejects<std::out_of_range>([&]{AnnotationDeclaration x(a,"Bad",{{"p",25,{}}});});
     rejects<std::length_error>([&]{AnnotationDeclaration x(a,"Bad",all,{1,1000,1000});});
     rejects<std::length_error>([&]{AnnotationDeclaration x(a,"Bad",{{"p",0,{}}},{1,15,1000});});

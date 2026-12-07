@@ -33,10 +33,10 @@ public:
         if (parameters_.size() > limits_.parameters) throw std::length_error("annotation parameter budget");
         auto steps = limits_.steps;
         auto bytes = limits_.value_bytes;
-        std::unordered_set<std::string_view> names;
+        std::unordered_set<std::string> names;
         for (const auto& p : parameters_) {
             debit(steps,1);
-            if (!valid_complete_name(p.name) || !names.insert(p.name).second)
+            if (!valid_complete_name(p.name) || !names.insert(ascii_fold(p.name)).second)
                 throw std::invalid_argument("annotation parameter name");
             const auto id=resolve_constant_type(*arena_,p.type,steps);
             const auto& type=arena_->at(id);

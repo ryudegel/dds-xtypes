@@ -17,6 +17,9 @@ int main() {
     using Ids=std::vector<std::uint32_t>;
     check(assign_member_ids(seq,{},{{"a",{},{}},{"b",{},{}},{"c",8,{}},{"d",{},{}}})==Ids({0,1,8,9}));
     check(assign_member_ids(seq,{100,4},{{"x",{},{}},{"y",{},{}}})==Ids({5,6}));
+    const auto inherited_hash=assign_member_ids(hash,{},{{"color",{},{}},{"shapesize",{},{}}});
+    check(assign_member_ids(seq,inherited_hash,{{"x",{},{}}})==Ids({0x047790dbu}));
+    rejects([&]{assign_member_ids(seq,{10,9},{{"x",{},{}}});});
     check(assign_member_ids(hash,{},{{"color",{},{}},{"size",{},"shapesize"},{"x",3,{}}})==Ids({0x0fa5dd70,0x047790da,3}));
     check(assign_member_ids(seq,{},{{"color",{},""},{"x",{},{}}})==Ids({0x0fa5dd70,0x0fa5dd71}));
     check(assign_member_ids(seq,{max_application_member_id},{{"x",0,{}}})==Ids({0}));

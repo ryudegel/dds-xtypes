@@ -20,6 +20,10 @@ int main() {
     const RepresentationRestriction none{module,2u};
     check(none.effective()==0 && none.available(7)==0);
     check(RepresentationRestriction{all_representations,0u}.effective()==0);
+    rejects<std::invalid_argument>([&]{none.require_available(7);});
+    rejects<std::invalid_argument>([&]{raw.require_available(2);});
+    rejects<std::invalid_argument>([]{RepresentationRestriction{all_representations,0x80000000u}.require_available(0xffffffffu);});
+    check(raw.require_available(7)==5 && raw.require_available(4)==4);
     TypeArenaBuilder b({{8,16},200});for(int i=0;i<8;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Int32});
     StructMemberDeclaration m{};m.name="id";m.type=0;
@@ -46,6 +50,10 @@ int main() {
     const auto initial=builder.freeze();
     check(initial->can_be_topic(1) && initial->can_be_topic(3) && initial->can_be_topic(4));
     check(!initial->can_be_topic(2) && !initial->can_be_topic(5));
+    check(initial->resolved_type_can_be_topic(5,2));
+    check(!initial->resolved_type_can_be_topic(2) && !initial->resolved_type_can_be_topic(0));
+    rejects<std::length_error>([&]{initial->resolved_type_can_be_topic(5,1);});
+    rejects<std::out_of_range>([&]{initial->resolved_type_can_be_topic(8);});
     check(!initial->at(1).topic && initial->at(1).representations.effective()==all_representations);
     builder.add(1,{TopicAnnotation{"Telemetry","DDS"},{module,6u}});
     builder.add(4,{TopicAnnotation{},raw});

@@ -61,6 +61,8 @@ int main() {
     check(snap->scopes().at(first).member_index==0 && snap->scopes().at(second).member_index==1);
     // High-level scoped union lowering uses the same ordered binding path.
     auto u=b.reserve_node();auto us=b.begin_aggregate("U",K::Union,u);
+    fails<std::invalid_argument>([&]{b.declare_member(u,"Discriminator");});
+    fails<std::invalid_argument>([&]{b.declare_member(u,"_DISCRIMINATOR");});
     b.declare_member(u,"case_value");
     UnionBranchDeclaration branch{"case_value",pid,{{std::int64_t{0}}}};
     define_scoped_union(b,u,UnionIdPolicy::ReserveZero,p,{}, {branch},{p});

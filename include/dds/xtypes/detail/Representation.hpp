@@ -31,6 +31,14 @@ struct RepresentationRestriction {
     RepresentationMask available(RepresentationMask implemented) const noexcept {
         return effective() & implemented & known_representations;
     }
+    // Preserve source declarations even with an empty mask. Consumers must
+    // explicitly check availability before selecting an encoding.
+    RepresentationMask require_available(RepresentationMask implemented) const {
+        if (!effective()) throw std::invalid_argument("empty allowed representation mask");
+        const auto usable = available(implemented);
+        if (!usable) throw std::invalid_argument("no implemented allowed representation");
+        return usable;
+    }
     bool permits(RepresentationId id) const { return (effective() & representation_bit(id)) != 0; }
 };
 } // namespace dds::xtypes::detail

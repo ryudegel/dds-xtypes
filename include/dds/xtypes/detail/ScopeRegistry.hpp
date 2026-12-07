@@ -1,6 +1,7 @@
 #pragma once
 #include "TypeGraph.hpp"
 #include "ScopeDefaults.hpp"
+#include "NameValidation.hpp"
 #include <map>
 #include <string>
 #include <string_view>
@@ -11,9 +12,7 @@ inline bool idl_alpha(char c) noexcept {
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 inline std::string idl_fold(std::string_view s) {
-    std::string result(s);
-    for (auto& c : result) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + ('a' - 'A'));
-    return result;
+    return ascii_fold(s);
 }
 inline std::string idl_identifier(std::string_view token) {
     const bool escaped = !token.empty() && token.front() == '_';
@@ -204,6 +203,9 @@ private:
         const auto name = idl_identifier(token);
         const auto folded = idl_fold(name);
         const bool aggregate = is_aggregate(kind);
+        if (kind == ScopeSymbolKind::Member && at(parent).kind == ScopeSymbolKind::Union &&
+            ascii_iequals(name, "discriminator"))
+            throw std::invalid_argument("reserved union name");
         if (kind != ScopeSymbolKind::Module && !is_type(kind) && kind != ScopeSymbolKind::Other &&
             kind != ScopeSymbolKind::Constant && kind != ScopeSymbolKind::Enumerator && kind != ScopeSymbolKind::Member)
             throw std::invalid_argument("symbol kind");
@@ -397,8 +399,13 @@ private:
     }
     void check_input(std::string_view s) const { if (s.size() > limits_.input_bytes) throw std::length_error("name input budget"); }
     void check_budget(std::size_t n, std::size_t count = 1) const {
-        const auto remaining = limits_.entries - names_.size() - introduced_.size() - potential_.size();
-        if (count > remaining || (n && count > (limits_.name_bytes - bytes_) / n))
+        auto remaining = limits_.entries;
+        for (const auto used : {names_.size(), introduced_.size(), potential_.size()}) {
+            if (used > remaining) throw std::length_error("scope metadata budget");
+            remaining -= used;
+        }
+        if (bytes_ > limits_.name_bytes || count > remaining ||
+            (n && count > (limits_.name_bytes - bytes_) / n))
             throw std::length_error("scope metadata budget");
     }
     static void debit(std::size_t& n) { if (!n) throw std::length_error("scope lookup budget"); --n; }

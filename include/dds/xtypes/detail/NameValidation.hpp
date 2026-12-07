@@ -1,18 +1,24 @@
 #pragma once
 #include <cstddef>
 #include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace dds::xtypes::detail {
 // ASCII case-insensitive matching for IDL names and standard language tokens.
 // Preserve original spelling; bytes outside ASCII compare literally.
+inline constexpr char ascii_lower(char c) noexcept {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+}
+inline std::string ascii_fold(std::string_view s) {
+    std::string result(s);
+    for (auto& c : result) c = ascii_lower(c);
+    return result;
+}
 inline bool ascii_iequals(std::string_view a, std::string_view b) noexcept {
     if (a.size() != b.size()) return false;
-    const auto fold = [](char c) noexcept {
-        return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
-    };
     for (std::size_t i = 0; i < a.size(); ++i)
-        if (fold(a[i]) != fold(b[i])) return false;
+        if (ascii_lower(a[i]) != ascii_lower(b[i])) return false;
     return true;
 }
 // UTF-8 scalar validation; reject embedded NUL, overlong encodings,
