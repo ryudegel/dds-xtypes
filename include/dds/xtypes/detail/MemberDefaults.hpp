@@ -49,6 +49,12 @@ public:
     template<class Visitor> void visit_alias_explicit(Visitor&& visitor) const {
         for (const auto& entry : aliases_) visitor(entry.first, entry.second);
     }
+    const AnnotationValue* explicit_at(MemberDefaultSite site) const {
+        const auto it=entries_.find(site);return it==entries_.end()?nullptr:&it->second;
+    }
+    const AnnotationValue* explicit_alias(NodeId id) const {
+        const auto it=aliases_.find(id);return it==aliases_.end()?nullptr:&it->second;
+    }
     MemberDefaultSelection lookup(MemberDefaultSite site, std::size_t steps=1000000) const {
         return lookup_with_budget(site,steps);
     }

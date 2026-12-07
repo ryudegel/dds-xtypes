@@ -225,3 +225,6 @@ Native graph and single-root core plus nine native factory operations are implem
 
 ## R0.34-BuilderMetadata
 Internal custom application and default editing support toward §7.5.2/Annex C; local indices and native types are not exact standard public signatures. Remaining builtin semantics, equality and mapping gates tracked in docs/reviews/R0_34_BUILDER_METADATA.md.
+
+## R0.34-EqualityBuiltin
+Selected §7.5.2 and Annex C comparison operations checked. Native exact-retained comparison intentionally preserves local policy/order/float bits; full normative equals and PSM facade pending. Builtin edits limited to supported resolved flags; not a complete annotation dispatcher. See docs/reviews/R0_34_EQUALITY_BUILTIN.md.

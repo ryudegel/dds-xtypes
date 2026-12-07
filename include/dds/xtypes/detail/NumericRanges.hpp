@@ -82,6 +82,12 @@ public:
     template<class Visitor> void visit_members(Visitor&& v) const {
         for (const auto& e:members_) v(e.first,e.second);
     }
+    const NumericRange* declared_member(MemberDefaultSite site) const {
+        const auto it=members_.find(site);return it==members_.end()?nullptr:&it->second;
+    }
+    const NumericRange* declared_alias(NodeId id) const {
+        const auto it=aliases_.find(id);return it==aliases_.end()?nullptr:&it->second;
+    }
     NumericRange effective(MemberDefaultSite site,std::size_t steps=1000000) const {
         return effective_member(site,steps);
     }

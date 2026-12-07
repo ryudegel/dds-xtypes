@@ -1,3 +1,5 @@
+> **R0.34-EqualityBuiltin:** Native exact resolved comparison and major builtin edit paths implemented; see [checkpoint](../../docs/reviews/R0_34_EQUALITY_BUILTIN.md). Public standard equals and remaining operation mapping still pending.
+
 > **R0.34-BuilderMetadata:** Native custom annotations, member defaults and incomplete-draft descriptor queries implemented. See [metadata checkpoint](../../docs/reviews/R0_34_BUILDER_METADATA.md). Exact standard facade, builtin annotations and equality remain pending.
 
 > **R0.34-BuilderCore:** Native TypeGraphDraft, TypeBuilderCore and TypeBuilderFactoryCore implemented. See [builder checkpoint](../../docs/reviews/R0_34_BUILDER_CORE.md). The draft standard facade still requires full operation mapping and native metadata editing. Do not equate native factories with standard API.

@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeRef.hpp"
+#include "TypeEquality.hpp"
 
 namespace dds::xtypes::detail {
 // Descriptor views keep ownership; the raw spec remains the only authority.
@@ -73,6 +74,10 @@ public:
     // Local view identity, not normative deep equality.
     bool same_declaration(const MemberView& other) const noexcept {
         return owner_.same_snapshot(other.owner_) && site_.kind==other.site_.kind && site_.index==other.site_.index;
+    }
+    bool same_resolved_member(const MemberView& other,std::size_t steps=1000000) const {
+        return site_.kind==other.site_.kind && site_.index==other.site_.index && index_==other.index_ &&
+            same_resolved_declaration(owner_,other.owner_,steps);
     }
     std::string get_name() const { return std::string(name_view()); }
     MemberViewDescriptor get_descriptor() const {
@@ -152,6 +157,9 @@ class TypeView final {
 public:
     explicit TypeView(TypeRef type):type_(std::move(type)) { (void)type_.node(); }
     TypeRef model_type() const { return type_; }
+    bool same_resolved_type(const TypeView& other,std::size_t steps=1000000) const {
+        return same_resolved_declaration(type_,other.type_,steps);
+    }
     TypeDescriptorView get_descriptor() const { return TypeDescriptorView(type_); }
     Kind get_kind() const { return binding_kind(type_.spec()); }
     std::string get_name() const { return std::string(binding_name(type_.spec())); }

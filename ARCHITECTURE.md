@@ -216,3 +216,6 @@ TypeGraphDraft holds owner-bound draft IDs, immutable staged descriptor payloads
 
 ## R0.34-BuilderMetadata
 Unpublished graph owns staged custom applications and default overrides; build validates reachable closure with existing arena/sidecar rules. Native descriptor handles retain local draft payload, not published TypeRef. See docs/reviews/R0_34_BUILDER_METADATA.md.
+
+## R0.34-EqualityBuiltin
+Model_ref owns bounded iterative resolved comparison; exact retained declaration equality differs from wire identity and normative public equals. Shared source builtin lowering used for graph draft edits without altering site IDs or immutable publication. See docs/reviews/R0_34_EQUALITY_BUILTIN.md.

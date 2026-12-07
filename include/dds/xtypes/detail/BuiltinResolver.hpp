@@ -22,10 +22,27 @@ inline ResolvedAggregateAnnotations resolve_aggregate_annotations(const Aggregat
     return {ext, resolve_autoid(a.autoid, scope.autoid), a.nested.resolve(scope.nested, true)};
 }
 inline CollectionFlags resolve_collection_flags(const AnnotationSetting<TryConstruct>& action = {},
-                                                const AnnotationSetting<bool>& external = {}) {
-    const auto resolved = action.resolve(TryConstruct::Discard, TryConstruct::UseDefault);
+                                                const AnnotationSetting<bool>& external = {}, CollectionFlags prior = {}) {
+    const auto resolved = action.resolve(prior.try_construct, TryConstruct::UseDefault);
     validate_try_construct(resolved);
-    return {resolved, external.resolve(false, true)};
+    return {resolved, external.resolve(prior.external, true)};
+}
+// Resolved builtin edits share source-lowering semantics. Omitted settings
+// preserve an existing declaration; bare settings use IDL annotation defaults.
+struct StructMemberAnnotations {
+    AnnotationSetting<bool> key, optional, must_understand, external, non_serialized;
+    AnnotationSetting<TryConstruct> try_construct;
+};
+inline void apply_struct_member_flags(StructMember& member,const StructMemberAnnotations& a,bool has_base) {
+    const bool key=a.key.resolve(member.key,true);
+    const bool optional=a.optional.resolve(member.optional,true);
+    const bool non_serialized=a.non_serialized.resolve(member.non_serialized,true);
+    const bool must_understand=a.must_understand.resolve(member.must_understand || key,true);
+    if (key && (optional || non_serialized || !must_understand || has_base))
+        throw std::invalid_argument("conflicting key annotation");
+    const auto flags=resolve_collection_flags(a.try_construct,a.external,{member.try_construct,member.external});
+    member.key=key;member.optional=optional;member.non_serialized=non_serialized;
+    member.must_understand=must_understand;member.external=flags.external;member.try_construct=flags.try_construct;
 }
 struct StructMemberDeclaration {
     std::string name;
@@ -59,15 +76,9 @@ inline StructSpec resolve_struct(std::string name, std::optional<NodeId> base,
     result.members.reserve(members.size());
     for (std::size_t i = 0; i < members.size(); ++i) {
         const auto& m = members[i];
-        const bool key = m.key.resolve(false, true);
-        const bool optional = m.optional.resolve(false, true);
-        const bool non_serialized = m.non_serialized.resolve(false, true);
-        const bool must_understand = m.must_understand.resolve(key, true);
-        if (key && (optional || non_serialized || !must_understand || base))
-            throw std::invalid_argument("conflicting key annotation");
-        const auto flags = resolve_collection_flags(m.try_construct, m.external);
-        result.members.push_back({ids[i], m.name, m.type, key, optional, must_understand,
-                                  flags.external, flags.try_construct, non_serialized});
+        StructMember member{ids[i],m.name,m.type};
+        apply_struct_member_flags(member,{m.key,m.optional,m.must_understand,m.external,m.non_serialized,m.try_construct},bool(base));
+        result.members.push_back(std::move(member));
     }
     return result;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeRef.hpp"
+#include "BuiltinResolver.hpp"
 #include <map>
 #include <tuple>
 
@@ -103,6 +104,64 @@ public:
             throw std::logic_error("replace would retarget draft default");
         check_witnesses(spec,witnesses);
         stage(state_,slot,std::move(spec),{});
+    }
+    // Builtin edits lower into existing descriptor fields. They do not create
+    // custom applications or invalidate the identity of any declaring site.
+    void apply_aggregate_annotations(const Id& id,const AggregateAnnotations& a) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        const auto apply=[&](auto& aggregate,bool has_members) {
+            const auto next=resolve_aggregate_annotations(a,{aggregate.autoid,aggregate.nested,all_representations},aggregate.ext);
+            if (has_members && next.autoid!=aggregate.autoid)
+                throw std::invalid_argument("cannot reassign resolved member IDs");
+            aggregate.ext=next.ext;aggregate.autoid=next.autoid;aggregate.nested=next.nested;
+        };
+        if (auto* st=std::get_if<StructSpec>(&spec)) apply(*st,bool(st->base)||!st->members.empty());
+        else if (auto* u=std::get_if<UnionSpec>(&spec)) apply(*u,bool(u->base)||!u->branches.empty());
+        else throw std::invalid_argument("aggregate annotation target");
+        replace(slot,std::move(spec));
+    }
+    void apply_struct_member_annotations(const Id& id,std::size_t index,const StructMemberAnnotations& a) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        auto* st=std::get_if<StructSpec>(&spec);
+        if (!st) throw std::invalid_argument("struct member annotation target");
+        apply_struct_member_flags(st->members.at(index),a,bool(st->base));
+        replace(slot,std::move(spec));
+    }
+    void apply_collection_annotations(const Id& id,AnnotationSiteKind kind,
+            const AnnotationSetting<TryConstruct>& action,const AnnotationSetting<bool>& external={}) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        CollectionFlags* flags=nullptr;
+        if (kind==AnnotationSiteKind::MapKey) {
+            if (auto* m=std::get_if<MapSpec>(&spec)) flags=&m->key_flags;
+        } else if (kind==AnnotationSiteKind::CollectionElement) {
+            if (auto* s=std::get_if<SequenceSpec>(&spec)) flags=&s->element_flags;
+            else if (auto* a=std::get_if<ArraySpec>(&spec)) flags=&a->element_flags;
+            else if (auto* m=std::get_if<MapSpec>(&spec)) flags=&m->element_flags;
+        }
+        if (!flags) throw std::invalid_argument("collection annotation target");
+        *flags=resolve_collection_flags(action,external,*flags);
+        replace(slot,std::move(spec));
+    }
+    void apply_union_branch_annotations(const Id& id,std::size_t index,
+            const AnnotationSetting<TryConstruct>& action,const AnnotationSetting<bool>& external={}) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        auto* u=std::get_if<UnionSpec>(&spec);
+        if (!u) throw std::invalid_argument("union branch annotation target");
+        auto& branch=u->branches.at(index);
+        const auto flags=resolve_collection_flags(action,external,{branch.try_construct,branch.external});
+        branch.try_construct=flags.try_construct;branch.external=flags.external;
+        replace(slot,std::move(spec));
+    }
+    void apply_union_discriminator_annotations(const Id& id,const AnnotationSetting<bool>& key,
+            const AnnotationSetting<TryConstruct>& action={}) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        auto* u=std::get_if<UnionSpec>(&spec);
+        if (!u) throw std::invalid_argument("union discriminator annotation target");
+        const auto next=action.resolve(u->discriminator_try_construct,TryConstruct::UseDefault);
+        validate_try_construct(next);
+        if (next==TryConstruct::Trim) throw std::invalid_argument("discriminator trim");
+        u->discriminator_key=key.resolve(u->discriminator_key,true);u->discriminator_try_construct=next;
+        replace(slot,std::move(spec));
     }
     // Undo an appended member, never erase an imported declaring site.
     void remove_last_member(const Id& id) {

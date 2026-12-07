@@ -47,7 +47,18 @@ public:
     void set_member_default(std::size_t local_index,const AnnotationValue& value) {
         graph_.set_member_default(root_,local_index,value);
     }
+    void apply_aggregate_annotations(const AggregateAnnotations& a) {graph_.apply_aggregate_annotations(root_,a);}
+    void apply_struct_member_annotations(std::size_t index,const StructMemberAnnotations& a) {graph_.apply_struct_member_annotations(root_,index,a);}
+    void apply_collection_annotations(AnnotationSiteKind kind,const AnnotationSetting<TryConstruct>& action,
+            const AnnotationSetting<bool>& external={}) {graph_.apply_collection_annotations(root_,kind,action,external);}
+    void apply_union_branch_annotations(std::size_t index,const AnnotationSetting<TryConstruct>& action,
+            const AnnotationSetting<bool>& external={}) {graph_.apply_union_branch_annotations(root_,index,action,external);}
+    void apply_union_discriminator_annotations(const AnnotationSetting<bool>& key,
+            const AnnotationSetting<TryConstruct>& action={}) {graph_.apply_union_discriminator_annotations(root_,key,action);}
     TypeView build() const {return TypeView(graph_.build(root_));}
+    bool same_resolved_type(const TypeView& other,std::size_t steps=1000000) const {
+        return build().same_resolved_type(other,steps);
+    }
 private:
     TypeGraphDraft graph_;
     TypeGraphDraft::Id root_;
