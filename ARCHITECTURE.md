@@ -197,3 +197,6 @@ A null source annotation catalog is equivalent to an empty one for source-bound 
 
 ## R0.33c-19 source validation contracts
 Validation-local negative member-root cache, shared scope-scan ancestor budget, borrowed tokens consumed before finalize, checked witnesses. No new model graph. See docs/reviews/R0_33c_19_BOUNDED_SOURCE_WORK.md.
+
+## R0.33c-20 compile contracts
+Shared test ownership inventory; header checks direct module edges and test checks transitive allowed dependencies, independent header object compilation with strict warnings. Mutable range/annotation builders are noncopyable; frozen snapshots unchanged. See docs/reviews/R0_33c_20_BUILD_CONTRACTS.md.

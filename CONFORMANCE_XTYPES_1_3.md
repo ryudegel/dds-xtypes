@@ -207,3 +207,6 @@ Fixed null-catalog composition and resolved floating redefinition equivalence; l
 
 ## R0.33c-19 bounded source validation
 Implementation robustness, no normative grammar change. Selected 27/27 per compiler; remaining profile questions tracked. See docs/reviews/R0_33c_19_BOUNDED_SOURCE_WORK.md.
+
+## R0.33c-20 build evidence
+Implementation/build hardening only, no normative grammar change. Full CTest 57/57 per compiler and standalone header compilation 35/35 per compiler; independent review pending. See docs/reviews/R0_33c_20_BUILD_CONTRACTS.md.

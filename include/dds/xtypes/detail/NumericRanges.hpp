@@ -1,5 +1,6 @@
 #pragma once
 #include "MemberDefaults.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace dds::xtypes::detail {
@@ -160,6 +161,8 @@ public:
         :arena_(std::move(arena)),entries_(entries),steps_(steps) {
         if (!arena_) throw std::invalid_argument("null range arena");
     }
+    NumericRangeBuilder(const NumericRangeBuilder&) = delete;
+    NumericRangeBuilder& operator=(const NumericRangeBuilder&) = delete;
     void add_alias(NodeId id,const NumericRange& r) {
         if (!std::holds_alternative<AliasSpec>(arena_->at(id))) throw std::invalid_argument("range target is not alias");
         add(aliases_,id,id,r);

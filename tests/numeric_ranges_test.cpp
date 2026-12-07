@@ -1,7 +1,10 @@
 #include <dds/xtypes/detail/NumericRanges.hpp>
 #include <cstdlib>
 #include <iostream>
+#include <type_traits>
 using namespace dds::xtypes::detail;
+static_assert(!std::is_copy_constructible_v<NumericRangeBuilder>);
+static_assert(!std::is_copy_assignable_v<NumericRangeBuilder>);
 void check(bool ok) {if(!ok){std::cerr<<"numeric ranges check failed\n";std::exit(1);}}
 template<class E,class F> void rejects(F f){try{f();}catch(const E&){return;}check(false);}
 int main(){

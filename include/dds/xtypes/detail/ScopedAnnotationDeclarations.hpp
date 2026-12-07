@@ -56,6 +56,8 @@ public:
         : types_(std::move(types)), max_entries_(max_entries), steps_(steps) {
         if (!types_) throw std::invalid_argument("null scoped annotation types");
     }
+    ScopedAnnotationDeclarationBuilder(const ScopedAnnotationDeclarationBuilder&) = delete;
+    ScopedAnnotationDeclarationBuilder& operator=(const ScopedAnnotationDeclarationBuilder&) = delete;
     // Repeated bindings of the same lexical symbol are accepted only for
     // consistent resolved parameter declarations. Retain the first object.
     // Parser-level body declarations and lexical redefinition are separate.

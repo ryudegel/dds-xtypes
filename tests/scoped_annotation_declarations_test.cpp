@@ -1,7 +1,10 @@
 #include <dds/xtypes/detail/ScopedDeclarationModel.hpp>
 #include <cstdlib>
 #include <limits>
+#include <type_traits>
 using namespace dds::xtypes::detail;
+static_assert(!std::is_copy_constructible_v<ScopedAnnotationDeclarationBuilder>);
+static_assert(!std::is_copy_assignable_v<ScopedAnnotationDeclarationBuilder>);
 namespace {
 void check(bool ok) { if (!ok) std::abort(); }
 template<class E,class F> void rejects(F f) { try { f(); } catch(const E&) { return; } std::abort(); }
