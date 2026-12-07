@@ -22,6 +22,9 @@ class TypeUsage final {
 public:
     using Ref=std::shared_ptr<const TypeUsage>;
     const TypeArena::Ref& arena() const noexcept { return arena_; }
+    template<class Visitor> void visit_entries(Visitor&& v) const {
+        for (const auto& e:entries_) v(e.first,e.second);
+    }
     const TypeUsageMetadata& at(NodeId id) const {
         arena_->at(id);
         const auto it=entries_.find(id);

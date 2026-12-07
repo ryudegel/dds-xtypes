@@ -219,3 +219,6 @@ Naming and separation recommendations are architectural, not independent normati
 
 ## R0.34 independent design review dispositions
 docs/reviews/R0_34_ARCHITECTURE_REVIEW_DISPOSITION.md contains normative checks, original report ID ledger and limitations. Named Annex C kind codes are not proof of annotation type/wire support. No ignore_enum_literal_names field imported from 1.4. Annex B TypeInformation/SCC confirmed; TypeMapping not found in normative IDL. Annex C/body inconsistencies audited during implementation.
+
+## R0.34-BuilderCore implementation evidence
+Native graph and single-root core plus nine native factory operations are implementation progress toward §7.5.2 and Annex C, not final signatures or full conformance. Existing OMG baseline unchanged. See docs/reviews/R0_34_BUILDER_CORE.md.

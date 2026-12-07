@@ -67,3 +67,6 @@ Prefer standard names for standardized public API, meaningful responsibility nam
 
 ## Combined R0.34 independent review gate
 Use docs/reviews/R0_34_ARCHITECTURE_REVIEW_DISPOSITION.md as current implementation contract over conflicting draft declarations. One production TypeRef/Kind, internal TypeView/MemberView, public standard mapping separate. Builder metadata-preserving root closure, complete typed data/loan API and Annex B DTOs are dependent module gates. Do not import 1.4 policy into 1.3. Batch coherent implementation, not rename-only checkpoints.
+
+## Latest owner direction — legacy main reference
+When concrete missing functionality warrants it, selectively inspect existing legacy main implementation as a read-only reference. Record actual commit/path, compare to OMG baseline and redesign contracts, reuse only suitable logic. No obligation to inspect irrelevant code, no wholesale merge, no main changes. Existing development and independent-review gates remain.

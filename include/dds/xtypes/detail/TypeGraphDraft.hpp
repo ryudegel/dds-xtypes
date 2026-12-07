@@ -1,0 +1,303 @@
+#pragma once
+#include "TypeRef.hpp"
+#include <map>
+#include <tuple>
+
+namespace dds::xtypes::detail {
+// Draft references are owner-bound. This is a staging engine, not an OMG
+// DynamicTypeBuilder or a second published semantic model.
+class TypeGraphDraft final {
+public:
+    class Id final {
+    public:
+        Id() noexcept = default;
+    private:
+        friend class TypeGraphDraft;
+        Id(std::shared_ptr<const int> owner,NodeId slot):owner_(std::move(owner)),slot_(slot) {}
+        std::shared_ptr<const int> owner_;
+        NodeId slot_=0;
+    };
+    explicit TypeGraphDraft(ArenaLimits limits):limits_(limits) {
+        TypeArenaBuilder validate_limits(limits);
+    }
+    TypeGraphDraft(const TypeGraphDraft&)=delete;
+    TypeGraphDraft& operator=(const TypeGraphDraft&)=delete;
+    std::size_t size() const noexcept { return state_.slots.size(); }
+    NodeId local_id(const Id& id) const {
+        if (id.owner_!=owner_ || id.slot_>=size()) throw std::invalid_argument("foreign draft reference");
+        return id.slot_;
+    }
+    Id reserve_type() { return Id(owner_,reserve(state_)); }
+    // Semantic validation is deferred to build. Check reference provenance
+    // and retained logical quotas before publishing each staged descriptor.
+    void define_type(const Id& id,TypeSpec spec,const std::vector<Id>& witnesses={}) {
+        const auto slot=local_id(id);
+        if (state_.slots[slot].spec) throw std::logic_error("draft already defined");
+        check_witnesses(spec,witnesses);
+        stage(state_,slot,std::move(spec),{});
+    }
+    void replace_type(const Id& id,TypeSpec spec,const std::vector<Id>& witnesses={}) {
+        const auto slot=local_id(id);
+        if (!state_.slots[slot].spec || state_.slots[slot].source)
+            throw std::logic_error("only native defined drafts can be replaced");
+        check_witnesses(spec,witnesses);
+        stage(state_,slot,std::move(spec),{});
+    }
+    // Undo an appended member, never erase an imported declaring site.
+    void remove_last_member(const Id& id) {
+        const auto slot=local_id(id);
+        auto spec=copy_spec(defined(state_,slot));
+        const auto& source=state_.slots[slot].source;
+        if (auto* st=std::get_if<StructSpec>(&spec)) {
+            const auto original=source?std::get<StructSpec>(source.spec()).members.size():0;
+            if (st->members.size()<=original) throw std::logic_error("no appended struct member");
+            st->members.pop_back();
+        } else if (auto* u=std::get_if<UnionSpec>(&spec)) {
+            const auto original=source?std::get<UnionSpec>(source.spec()).branches.size():0;
+            if (u->branches.size()<=original) throw std::logic_error("no appended union member");
+            u->branches.pop_back();
+        } else throw std::invalid_argument("not an aggregate draft");
+        replace(slot,std::move(spec));
+    }
+    // Imported declaration indices remain stable: append only. Existing
+    // defaults/ranges/annotations therefore retain their declaring sites.
+    void add_member(const Id& id,StructMember member,const Id& type) {
+        const auto slot=local_id(id);
+        auto spec=copy_spec(defined(state_,slot));
+        auto* st=std::get_if<StructSpec>(&spec);
+        if (!st || member.type!=local_id(type)) throw std::invalid_argument("draft struct member");
+        st->members.push_back(std::move(member));
+        replace(slot,std::move(spec));
+    }
+    void add_member(const Id& id,UnionBranch member,const Id& type) {
+        const auto slot=local_id(id);
+        auto spec=copy_spec(defined(state_,slot));
+        auto* u=std::get_if<UnionSpec>(&spec);
+        if (!u || member.type!=local_id(type)) throw std::invalid_argument("draft union member");
+        u->branches.push_back(std::move(member));
+        replace(slot,std::move(spec));
+    }
+    Id import_type(const TypeRef& source) {
+        const auto first=key(source,source.node());
+        const auto found=state_.imports.find(first);
+        if (found!=state_.imports.end()) return Id(owner_,found->second);
+        auto steps=limits_.validation_steps;
+        debit(steps,size());
+        debit(steps,state_.edges);
+        // Transactional copy of handles, not of existing descriptor payloads.
+        State candidate=state_;
+        std::map<NodeId,std::vector<TypeRef>> annotation_deps;
+        const auto metadata=source.metadata();
+        if (metadata && metadata->parts().custom)
+            metadata->parts().custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a){
+                debit(steps,1);
+                for (const auto& p:a.declaration->parameters()) {
+                    debit(steps,1);
+                    const auto& decl_arena=a.declaration->arena();
+                    annotation_deps[site.node].emplace_back(decl_arena,p.type,
+                        decl_arena==source.arena()?metadata:DeclarationMetadata::Ref{});
+                }
+            });
+        std::vector<TypeRef> work;
+        const auto ensure=[&](TypeRef type) {
+            debit(steps,1);
+            const auto k=key(type,type.node());
+            const auto it=candidate.imports.find(k);
+            if (it!=candidate.imports.end()) return it->second;
+            const auto id=reserve(candidate);
+            candidate.imports.emplace(k,id);work.push_back(std::move(type));
+            return id;
+        };
+        const auto root=ensure(source);
+        for (std::size_t i=0;i<work.size();++i) {
+            const auto current=work[i]; // owns its snapshot even if ensure reallocates work
+            const auto old=current.node(), slot=candidate.imports.at(key(current,old));
+            auto spec=copy_spec(current.spec());
+            refs(spec,[&](NodeId& dep){dep=ensure(current.related(dep));});
+            std::vector<NodeId> extra;
+            if (current.arena()==source.arena() && current.metadata()==metadata) {
+                const auto it=annotation_deps.find(old);
+                if (it!=annotation_deps.end()) for (const auto& dep:it->second) extra.push_back(ensure(dep));
+            }
+            stage(candidate,slot,std::move(spec),current,std::move(extra));
+        }
+        state_.swap(candidate);
+        return Id(owner_,root);
+    }
+    TypeRef build(const Id& root) const {
+        auto steps=limits_.validation_steps;
+        const auto old_root=local_id(root);
+        std::map<NodeId,NodeId> mapping;
+        std::vector<NodeId> order;
+        TypeArenaBuilder arena(limits_);
+        const auto ensure=[&](NodeId old) {
+            debit(steps,1);
+            const auto it=mapping.find(old);
+            if (it!=mapping.end()) return it->second;
+            (void)defined(state_,old);
+            const auto id=arena.reserve_node();mapping.emplace(old,id);order.push_back(old);
+            return id;
+        };
+        const auto new_root=ensure(old_root);
+        for (std::size_t i=0;i<order.size();++i) {
+            const auto old=order[i];
+            auto spec=copy_spec(defined(state_,old));
+            refs(spec,[&](NodeId& dep){dep=ensure(dep);});
+            for (auto dep:state_.slots[old].annotation_deps) (void)ensure(dep);
+            arena.define_node(mapping.at(old),std::move(spec));
+        }
+        auto frozen=arena.freeze();
+        auto metadata=copy_metadata(frozen,mapping,steps);
+        return TypeRef(std::move(frozen),new_root,std::move(metadata));
+    }
+private:
+    using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
+    struct Slot {
+        std::shared_ptr<const TypeSpec> spec;
+        TypeRef source;
+        std::vector<NodeId> annotation_deps;
+        std::size_t items=0,bytes=0,edges=0;
+    };
+    struct State {
+        std::vector<Slot> slots;
+        std::map<Key,NodeId> imports;
+        std::size_t items=0,bytes=0,edges=0;
+        void swap(State& other) noexcept {
+            slots.swap(other.slots);imports.swap(other.imports);
+            std::swap(items,other.items);std::swap(bytes,other.bytes);std::swap(edges,other.edges);
+        }
+    };
+    static Key key(const TypeRef& source,NodeId id) { return {source.arena(),source.metadata(),id}; }
+    static void debit(std::size_t& remaining,std::size_t amount) {
+        if (amount>remaining) throw std::length_error("draft work/storage budget");
+        remaining-=amount;
+    }
+    NodeId reserve(State& state) const {
+        if (state.slots.size()>=limits_.graph.nodes) throw std::length_error("draft node budget");
+        const auto id=static_cast<NodeId>(state.slots.size());state.slots.emplace_back();return id;
+    }
+    static const TypeSpec& defined(const State& state,NodeId id) {
+        const auto& slot=state.slots.at(id);
+        if (!slot.spec) throw std::logic_error("unresolved draft type");
+        return *slot.spec;
+    }
+    static TypeSpec copy_spec(const TypeSpec& spec) {
+        return std::visit([](const auto& s)->TypeSpec {
+            return TypeSpec(std::in_place_type<std::decay_t<decltype(s)>>,s);
+        },spec);
+    }
+    template<class Visit> static void refs(TypeSpec& spec,Visit&& visit) {
+        std::visit([&](auto& s) {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,AliasSpec>) visit(s.base);
+            else if constexpr (std::is_same_v<T,SequenceSpec> || std::is_same_v<T,ArraySpec>) visit(s.element);
+            else if constexpr (std::is_same_v<T,MapSpec>) {visit(s.key);visit(s.element);}
+            else if constexpr (std::is_same_v<T,StructSpec>) {
+                if (s.base) visit(*s.base);
+                for (auto& m:s.members) visit(m.type);
+            } else if constexpr (std::is_same_v<T,UnionSpec>) {
+                visit(s.discriminator);if (s.base) visit(*s.base);
+                for (auto& m:s.branches) visit(m.type);
+            } else if constexpr (std::is_same_v<T,BitsetSpec>) {if (s.base) visit(*s.base);}
+        },spec);
+    }
+    void check_witnesses(TypeSpec& spec,const std::vector<Id>& witnesses) const {
+        std::size_t index=0;
+        refs(spec,[&](NodeId& dep) {
+            if (index==witnesses.size() || local_id(witnesses[index++])!=dep)
+                throw std::invalid_argument("draft dependency witness");
+        });
+        if (index!=witnesses.size()) throw std::invalid_argument("draft dependency count");
+    }
+    void stage(State& state,NodeId id,TypeSpec spec,TypeRef source,std::vector<NodeId> extra={}) const {
+        auto& previous=state.slots.at(id);
+        auto items=limits_.metadata_items-(state.items-previous.items);
+        auto bytes=limits_.name_bytes-(state.bytes-previous.bytes);
+        auto edges=limits_.graph.edges-(state.edges-previous.edges);
+        const auto i0=items,b0=bytes,e0=edges;
+        TypeArenaBuilder::charge_descriptor(spec,items,bytes);
+        refs(spec,[&](NodeId& dep){(void)state.slots.at(dep);debit(edges,1);});
+        debit(edges,extra.size());
+        Slot next{std::make_shared<const TypeSpec>(std::move(spec)),std::move(source),std::move(extra),i0-items,b0-bytes,e0-edges};
+        state.items=limits_.metadata_items-items;state.bytes=limits_.name_bytes-bytes;state.edges=limits_.graph.edges-edges;
+        previous=std::move(next);
+    }
+    void replace(NodeId id,TypeSpec spec) {
+        const auto& old=state_.slots.at(id);
+        stage(state_,id,std::move(spec),old.source,old.annotation_deps);
+    }
+    DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps) const {
+        using SourceMap=std::map<NodeId,NodeId>;
+        std::map<DeclarationMetadata::Ref,SourceMap> groups;
+        for (const auto& e:mapping) {
+            debit(steps,1);
+            const auto& source=state_.slots[e.first].source;
+            if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
+        }
+        if (groups.empty()) return {};
+        AnnotationAttachmentBuilder custom(arena);
+        MemberDefaultBuilder defaults(arena);
+        NumericRangeBuilder ranges(arena);
+        TypeUsageBuilder usage(arena);
+        BuiltinSiteBuilder builtin(arena);
+        bool c=false,d=false,r=false,u=false,b=false;
+        for (const auto& group:groups) {
+            const auto& p=group.first->parts();const auto& ids=group.second;
+            const auto selected=[&](NodeId old)->std::optional<NodeId> {
+                debit(steps,1);const auto it=ids.find(old);
+                return it==ids.end()?std::nullopt:std::optional<NodeId>{it->second};
+            };
+            if (p.custom) {
+                c=true;
+                std::map<std::shared_ptr<const AnnotationDeclaration>,std::shared_ptr<const AnnotationDeclaration>> declarations;
+                p.custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a) {
+                    const auto dest=selected(site.node);if (!dest) return;
+                    auto it=declarations.find(a.declaration);
+                    if (it==declarations.end()) {
+                        std::vector<AnnotationParameter> params;
+                        for (const auto& param:a.declaration->parameters()) {
+                            debit(steps,1);
+                            const auto& decl_arena=a.declaration->arena();
+                            const Key param_key{decl_arena,decl_arena==group.first->arena()?group.first:DeclarationMetadata::Ref{},param.type};
+                            AnnotationParameter next{param.name,mapping.at(state_.imports.at(param_key)),{}};
+                            if (param.default_value) next.default_value.emplace(clone_annotation_value(*param.default_value));
+                            params.push_back(std::move(next));
+                        }
+                        auto decl=std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params);
+                        it=declarations.emplace(a.declaration,std::move(decl)).first;
+                    }
+                    std::vector<AnnotationArgument> args;
+                    for (std::size_t i=0;i<a.values.size();++i) {
+                        debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});
+                    }
+                    site.node=*dest;custom.add_custom(site,it->second,args);
+                });
+            }
+            if (p.defaults) {
+                d=true;
+                p.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value){if (auto dest=selected(id)) defaults.add_alias(*dest,value);});
+                p.defaults->visit_explicit([&](MemberDefaultSite site,const AnnotationValue& value){if (auto dest=selected(site.owner)) {site.owner=*dest;defaults.add(site,value);}});
+            }
+            if (p.ranges) {
+                r=true;
+                p.ranges->visit_aliases([&](NodeId id,const NumericRange& value){if (auto dest=selected(id)) ranges.add_alias(*dest,value);});
+                p.ranges->visit_members([&](MemberDefaultSite site,const NumericRange& value){if (auto dest=selected(site.owner)) {site.owner=*dest;ranges.add_member(site,value);}});
+            }
+            if (p.usage) {
+                u=true;p.usage->visit_entries([&](NodeId id,const TypeUsageMetadata& value){if (auto dest=selected(id)) usage.add(*dest,value);});
+            }
+            if (p.builtin) {
+                b=true;
+                p.builtin->visit_text([&](AnnotationSite site,const BuiltinTextDetails& value){if (auto dest=selected(site.node)) {site.node=*dest;builtin.add_text(site,value);}});
+                p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) builtin.add_enum_setting(*dest,value);});
+            }
+        }
+        return std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
+            c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
+            u?usage.freeze():nullptr,b?builtin.freeze():nullptr},steps);
+    }
+    const ArenaLimits limits_;
+    const std::shared_ptr<const int> owner_=std::make_shared<const int>(0);
+    State state_;
+};
+} // namespace dds::xtypes::detail

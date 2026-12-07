@@ -15,6 +15,12 @@ class BuiltinSiteDetails final {
 public:
     using Ref = std::shared_ptr<const BuiltinSiteDetails>;
     const TypeArena::Ref& arena() const noexcept { return arena_; }
+    template<class Visitor> void visit_text(Visitor&& v) const {
+        for (const auto& e:text_) v(e.first,e.second);
+    }
+    template<class Visitor> void visit_enums(Visitor&& v) const {
+        for (const auto& e:enums_) v(e.first,e.second);
+    }
     const BuiltinTextDetails* text_at(AnnotationSite site) const {
         validate_annotation_site(*arena_, site);
         const auto it = text_.find(site);

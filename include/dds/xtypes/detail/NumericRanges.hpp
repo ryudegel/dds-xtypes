@@ -76,6 +76,12 @@ class NumericRanges final {
 public:
     using Ref=std::shared_ptr<const NumericRanges>;
     const TypeArena::Ref& arena() const noexcept {return arena_;}
+    template<class Visitor> void visit_aliases(Visitor&& v) const {
+        for (const auto& e:aliases_) v(e.first,e.second);
+    }
+    template<class Visitor> void visit_members(Visitor&& v) const {
+        for (const auto& e:members_) v(e.first,e.second);
+    }
     NumericRange effective(MemberDefaultSite site,std::size_t steps=1000000) const {
         return effective_member(site,steps);
     }

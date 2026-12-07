@@ -1,0 +1,117 @@
+#include <dds/xtypes/detail/TypeBuilderCore.hpp>
+#include <cstdlib>
+using namespace dds::xtypes::detail;
+namespace {
+void check(bool ok) {if (!ok) std::abort();}
+template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} check(false);}
+}
+int main() {
+    const ArenaLimits limits{{32,128},10000};
+    constexpr auto ext=AggregateExt::Final;
+    TypeGraphDraft graph(limits),foreign(limits);
+    auto p=graph.reserve_type(),root=graph.reserve_type(),seq=graph.reserve_type();
+    (void)graph.reserve_type();
+    graph.define_type(p,PrimitiveSpec{Kind::Int32});
+    rejects<std::invalid_argument>([&]{graph.define_type(seq,SequenceSpec{graph.local_id(root),0},{foreign.reserve_type()});});
+    graph.define_type(seq,SequenceSpec{graph.local_id(root),0},{root});
+    graph.define_type(root,StructSpec{"Node",ext,{},{} });
+    graph.add_member(root,StructMember{1,"value",graph.local_id(p)},p);
+    graph.add_member(root,StructMember{2,"children",graph.local_id(seq)},seq);
+    const auto first=graph.build(root);
+    check(first.arena()->size()==3);
+    check(TypeDescriptorView(TypeView(first).get_member(2)->get_type()).element_type().same_node(first));
+    graph.add_member(root,StructMember{3,"extra",graph.local_id(p)},p);
+    check(TypeView(first).get_member_count()==2 && TypeView(graph.build(root)).get_member_count()==3);
+    TypeGraphDraft recursive_copy(limits);
+    auto recursive=recursive_copy.import_type(first);
+    const auto recursive_root=recursive_copy.build(recursive);
+    check(recursive_root.arena()->size()==3);
+    check(TypeDescriptorView(TypeView(recursive_root).get_member(2)->get_type()).element_type().same_node(recursive_root));
+    TypeArenaBuilder src(limits);
+    const auto prim=src.reserve_node(),alias=src.reserve_node(),sample=src.reserve_node(),param=src.reserve_node(),unused=src.reserve_node();
+    src.define_node(prim,PrimitiveSpec{Kind::Int32});
+    src.define_node(alias,AliasSpec{"Number",prim});
+    src.define_node(sample,StructSpec{"Sample",ext,{},{{7,"value",alias}}});
+    src.define_node(param,StringSpec{Kind::String8,128});
+    src.define_node(unused,PrimitiveSpec{Kind::Boolean});
+    auto a=src.freeze();
+    auto decl=std::make_shared<const AnnotationDeclaration>(a,"Tag",std::vector<AnnotationParameter>{{"text",param,AnnotationValue{std::string("default text")}}});
+    AnnotationAttachmentBuilder custom(a);
+    custom.add_custom({sample,AnnotationSiteKind::Type},decl,{{0,AnnotationValue{std::string("overridden annotation text")}}});
+    custom.add_custom({sample,AnnotationSiteKind::StructMember,0},decl);
+    // Foreign declaration parameter NodeIds must never be interpreted in a.
+    TypeArenaBuilder other(limits);auto boolean=other.reserve_node();
+    other.define_node(boolean,PrimitiveSpec{Kind::Boolean});
+    auto foreign_decl=std::make_shared<const AnnotationDeclaration>(other.freeze(),"Foreign",std::vector<AnnotationParameter>{{"flag",boolean,{}}});
+    custom.add_custom({sample,AnnotationSiteKind::Type},foreign_decl,{{0,true}});
+    MemberDefaultBuilder defaults(a);defaults.add_alias(alias,std::int64_t{8});defaults.add({sample,0},std::int64_t{9});
+    NumericRangeBuilder ranges(a);ranges.add_alias(alias,{AnnotationValue{std::int64_t{0}},AnnotationValue{std::int64_t{20}}});
+    ranges.add_member({sample,0},{AnnotationValue{std::int64_t{5}},AnnotationValue{std::int64_t{15}}});
+    TypeUsageBuilder usage(a);usage.add(sample,{{},{all_representations,4u}});
+    BuiltinTextBuilder text;text.set_unit("m");
+    BuiltinSiteBuilder builtin(a);builtin.add_text({sample,AnnotationSiteKind::StructMember,0},text.freeze());
+    const auto metadata=std::make_shared<const DeclarationMetadata>(a,DeclarationMetadataParts{custom.freeze(),defaults.freeze(),ranges.freeze(),usage.freeze(),builtin.freeze()});
+    TypeRef original(a,sample,metadata);
+    TypeGraphDraft copies(limits);
+    auto imported=copies.import_type(original);
+    check(copies.size()==5 && copies.local_id(copies.import_type(original))==copies.local_id(imported));
+    const auto copied=copies.build(imported);
+    check(copied.arena()->size()==5 && !copied.same_node(original));
+    auto view=TypeView(copied);auto member=view.get_member(7).value();
+    const auto& applications=view.custom_annotations();
+    const auto& member_apps=member.custom_annotations();
+    check(applications.size()==2 && member_apps.size()==1);
+    check(applications[0].declaration==member_apps[0].declaration);
+    check(applications[0].declaration->arena()==copied.arena());
+    check(std::get<std::string>(applications[0].values[0])=="overridden annotation text");
+    check(std::get<std::string>(member_apps[0].values[0])=="default text");
+    check(std::get<std::string>(*applications[0].declaration->parameters()[0].default_value)=="default text");
+    const auto& foreign_param=copied.arena()->at(applications[1].declaration->parameters()[0].type);
+    check(applications[1].declaration->arena()==copied.arena() && binding_kind(foreign_param)==Kind::Boolean);
+    check(std::get<bool>(applications[1].values[0]));
+    const auto sidecars=copied.metadata();
+    check(sidecars && std::get<std::int64_t>(*member.default_selection().value)==9);
+    check(std::get<std::int64_t>(*sidecars->parts().defaults->lookup_alias(member.get_type().node()).value)==8);
+    check(sidecars->parts().ranges->contains({copied.node(),0},std::int64_t{10}));
+    check(!sidecars->parts().ranges->contains({copied.node(),0},std::int64_t{19}));
+    check(view.get_descriptor().usage().representations.effective()==4u);
+    check(sidecars->parts().builtin->text_at({copied.node(),AnnotationSiteKind::StructMember,0})->unit()=="m");
+    auto b=TypeBuilderFactoryCore::create_type_copy(original,limits);
+    auto t=b->import_type(original.related(prim));
+    b->add_member(StructMember{8,"extra",b->local_id(t)},t);
+    auto extended=b->build();check(extended.get_member_count()==2);
+    b->add_member(StructMember{7,"duplicate",b->local_id(t)},t);
+    rejects<std::invalid_argument>([&]{b->build();});
+    b->remove_last_member();check(b->build().get_member_count()==2);
+    b->remove_last_member();rejects<std::logic_error>([&]{b->remove_last_member();});
+    check(b->build().get_member_count()==1);
+    auto extended_member=extended.get_member(7).value();check(extended_member.custom_annotations().size()==1);
+    auto scalar=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
+    auto seq_type=TypeBuilderFactoryCore::create_sequence_type(original,8,limits);
+    check(TypeDescriptorView(seq_type).element_type().metadata()!=nullptr);
+    auto native=TypeBuilderFactoryCore::create_type(limits);
+    auto disc=native->import_type(scalar);
+    native->define_type(UnionSpec{"Choice",ext,native->local_id(disc),{}},{disc});
+    rejects<std::invalid_argument>([&]{native->build();});
+    native->add_member(UnionBranch{1,"one",native->local_id(disc),{{std::int64_t{1}}}},disc);
+    check(native->build().get_member(1).has_value());
+    auto map_type=TypeBuilderFactoryCore::create_map_type(scalar,scalar,3,limits);
+    check(map_type.arena()->size()==2);
+    check(TypeBuilderFactoryCore::create_array_type(scalar,{2,3},limits).arena()->size()==2);
+    auto bits=TypeBuilderFactoryCore::create_bitmask_type("Flags",8,Extensibility::Final,{{"Flag",1}},limits);
+    check(binding_kind(bits.spec())==Kind::Bitmask);
+    auto wide=TypeBuilderFactoryCore::create_wstring_type(16,limits);check(binding_kind(wide.spec())==Kind::String16);
+    TypeGraphDraft small({{2,8},10000});auto keep=small.reserve_type();small.define_type(keep,PrimitiveSpec{Kind::Boolean});
+    rejects<std::length_error>([&]{small.import_type(original);});
+    check(small.size()==1 && TypeView(small.build(keep)).get_kind()==Kind::Boolean);
+    TypeGraphDraft bad(limits);auto x=bad.reserve_type(),y=bad.reserve_type();
+    bad.define_type(x,AliasSpec{"X",bad.local_id(y)},{y});bad.define_type(y,AliasSpec{"Y",bad.local_id(x)},{x});
+    rejects<std::invalid_argument>([&]{bad.build(x);});
+    bad.replace_type(y,PrimitiveSpec{Kind::UInt32});
+    check(TypeView(bad.build(x).resolve_alias()).get_kind()==Kind::UInt32);
+    // Equal source NodeId in a different metadata snapshot is not identical.
+    TypeGraphDraft snapshots(limits);
+    auto with_metadata=snapshots.import_type(original.related(prim));
+    auto without_metadata=snapshots.import_type(TypeRef(a,prim));
+    check(snapshots.local_id(with_metadata)!=snapshots.local_id(without_metadata));
+}

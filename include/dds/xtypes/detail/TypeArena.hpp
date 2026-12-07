@@ -253,6 +253,10 @@ public:
         try { return graph_.reserve_node(); }
         catch (...) { specs_.pop_back(); throw; }
     }
+    // Shared logical storage accounting for unpublished graph drafts.
+    static void charge_descriptor(const TypeSpec& spec,std::size_t& items,std::size_t& bytes) {
+        std::visit([&](const auto& s){charge(s,items,bytes);},spec);
+    }
     void define_node(NodeId id, TypeSpec spec) {
         define_node_impl(id, std::move(spec), nullptr);
     }
