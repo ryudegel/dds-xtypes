@@ -195,3 +195,6 @@ XTypes1.3 §7.2.2.4.6/.7 pp48–51 and §7.2.4.4.8 pp67–69 official text inspe
 
 ## R0.33c-15 alias and representation
 Official XTypes1.3 §7.2.2.4.2 Fig14 p36, §7.2.4.4.3 p61, §7.3.1.2.1.15 pp87–88, §7.6.2 p210 and §7.6.3.1.1 p211 text reviewed; screenshots unavailable. Alias base semantics preserved. Optional conservative alias-chain mask intersection is a local policy, not an asserted normative conflict rule. No recursive serialization restrictions, codec availability, topic registration or QoS claim. Targeted 18/18 per compiler; see docs/reviews/R0_33c_15_ALIAS_USAGE.md.
+
+## R0.33c-16 model entry gate
+XTypes1.3 §7.2.2.4.5 pp47–48 and §7.2.2.4.7 pp50–51 text rechecked, PDF screenshot unavailable. Fixed internal alias-base contract mismatch in related views. Full registered regression 57/57 each; no exhaustive clause audit or independent-review GO. Conditional entry for read-only binding on validated subset only; remaining profile/consumer requirements and review coverage docs/reviews/R0_33c_16_MODEL_ENTRY_GATE.md.

@@ -25,7 +25,23 @@ int main() {
     auto u=add(b,UnionSpec{"U",ext,p,{{1,"a",p,{{std::int64_t{1}}}}},true});
     auto ud=add(b,UnionSpec{"UD",ext,p,{{2,"b",p,{{std::int64_t{2}}}}},false,false,AutoId::Sequential,TryConstruct::Discard,u});
     auto un=add(b,UnionSpec{"UN",ext,p,{{1,"a",p,{{std::int64_t{1}}}}}});
+    auto ba=add(b,AliasSpec{"BaseAlias",base});
+    auto baa=add(b,AliasSpec{"BaseAlias2",ba});
+    auto ad=add(b,StructSpec{"AliasDerived",ext,baa,{{1,"extra",p}}});
+    auto pa=add(b,AliasSpec{"PlainAlias",plain});
+    auto apd=add(b,StructSpec{"AliasPlainDerived",ext,pa,{{3,"y",p}}});
     auto a=b.freeze();
+    // Arena accepts aliased base structures; both related views must do so too.
+    RelatedKeyView ah(a,ad,K::Holder,11), ae(a,ad,K::Erased,11);
+    check(ah.original_has_key() && ah.struct_member_count()==1);
+    check(ah.struct_member_owner(0)==base && ah.struct_member_at(0).id==5);
+    check(ae.struct_member_count()==3 && ae.struct_member_owner(0)==base);
+    check(ae.struct_member_owner(2)==ad && !ae.struct_member_is_key(0));
+    rejects<std::length_error>([&]{RelatedKeyView bad(a,ad,K::Holder,10);});
+    RelatedKeyView aph(a,apd,K::Holder);
+    check(!aph.original_has_key() && aph.struct_member_count()==3);
+    check(aph.struct_member_owner(0)==plain && aph.struct_member_owner(2)==apd);
+    for (std::size_t i=0;i<3;++i) check(aph.struct_member_is_key(i));
     RelatedKeyView holder(a,alias,K::Holder), erased(a,alias,K::Erased);
     check(holder.root()==derived && holder.arena()==a && holder.original_has_key());
     check(holder.struct_member_count()==1 && holder.struct_member_is_key(0));

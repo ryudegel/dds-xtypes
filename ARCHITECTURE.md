@@ -185,3 +185,6 @@ RelatedKeyView is an arena-module read-only local structure/union semantic view.
 
 ## R0.33c-15 alias-use representation query
 TypeUsage::resolve_alias_usage reuses bounded alias walk; returns ultimate NodeId, base topic eligibility and local conservative intersection of existing declaration masks. No additional arena metadata or new graph, no new module dependency. Source provenance, unknown bits and direct eligibility remain unchanged. Availability filters caller-supplied implementation mask, not a codec proof. Member graph and QoS separate. See docs/reviews/R0_33c_15_ALIAS_USAGE.md.
+
+## R0.33c-16 internal binding entry
+RelatedKeyView resolves aliased base links through the shared bounded alias walker; source member owner remains the true declaring structure. The validated model subset is eligible for initial read-only binding work, not a public API freeze or full model conformance. Next narrow binding module must retain one arena, enforce provenance, and separate descriptor/access contracts from builder and runtime values. See docs/reviews/R0_33c_16_MODEL_ENTRY_GATE.md.

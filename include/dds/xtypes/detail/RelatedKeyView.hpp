@@ -32,9 +32,12 @@ public:
         };
         std::vector<NodeId> chain;
         for (std::optional<NodeId> current = root_; current;) {
-            charge();
-            const auto& st = std::get<StructSpec>(arena_->at(*current));
-            chain.push_back(*current);
+            // Base links may name aliases; retain the actual declaring node.
+            const auto owner = resolve_alias_node(*current, [&](NodeId node) -> const TypeSpec& {
+                return arena_->at(node);
+            }, steps);
+            const auto& st = std::get<StructSpec>(arena_->at(owner));
+            chain.push_back(owner);
             for (const auto& member : st.members) {
                 charge();
                 explicit_key_ = explicit_key_ || member.key;
