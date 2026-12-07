@@ -39,6 +39,10 @@ public:
                                       const std::vector<std::string_view>& literals, Finalize finalize) {
         return registry_.declare_enumeration(current(), name, node, literals, std::move(finalize));
     }
+    template<class Finalize>
+    void declare_members(const std::vector<std::string_view>& tokens, Finalize finalize) {
+        registry_.declare_members(current(), tokens, std::move(finalize));
+    }
     void leave(ScopeSymbolId expected) {
         if (!depth() || current() != expected) throw std::logic_error("scope close order");
         if (registry_.at(expected).kind != ScopeSymbolKind::Module) registry_.finish(expected);

@@ -5,7 +5,7 @@ set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp U
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
 set(xtypes_headers_arena TypeArena.hpp)
-set(xtypes_headers_scope_binding ScopeArena.hpp SourceCompleteness.hpp)
+set(xtypes_headers_scope_binding ScopeArena.hpp SourceCompleteness.hpp SourceNames.hpp)
 set(xtypes_headers_annotations Annotation.hpp AnnotationAttachments.hpp BuiltinDetails.hpp BuiltinResolver.hpp AggregateResolver.hpp EnumeratedResolver.hpp MemberDefaults.hpp NumericRanges.hpp TypeUsage.hpp MetadataContracts.hpp DeclarationMetadata.hpp BuiltinSiteDetails.hpp)
 set(xtypes_headers_declaration_model ScopedDeclarationModel.hpp ScopedAggregateResolver.hpp)
 set(xtypes_deps_foundation)

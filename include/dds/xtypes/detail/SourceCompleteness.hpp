@@ -10,6 +10,9 @@ struct SourceDefinitionOptions {
     // Explicit frontend evidence for an inline constructed member/branch type.
     // Entries are strictly increasing local declaration-order indices.
     std::vector<std::size_t> inline_members;
+    // Optional original IDL tokens for local members/branches/flags/fields.
+    // Empty means the descriptor names themselves are unescaped tokens.
+    std::vector<std::string> member_tokens = {};
 };
 class SourceCompleteness final {
 public:

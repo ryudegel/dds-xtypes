@@ -73,3 +73,6 @@ Shared ScopeDefaults + actual ScopeRegistry/Session module defaults implemented 
 
 ## Latest checkpoint R0.28c-2b
 Actual scoped aggregate lowering connected to module policy and shared aggregate resolver; 4/4 direct GCC/Clang sanitizer, 5/5 CMake scope per compiler, 4 additional module contract checks. 13 unique of 39 registrations, other 26 not rerun. Prior BuiltinResolver downstream compile gap closed. Next source-name audit/member registration and collision/rollback, remaining source annotation propagation, TypeNode migration, full regression and XTypes1.3 clause audit. See DEVELOPMENT_STATUS.md. Independent review not ready; no Windows kit unless requested.
+
+## Latest checkpoint R0.29a
+SourceNames and atomic aggregate local member scope registration implemented. Actual 6/6 direct GCC/Clang sanitizer each, scope CMake 5/5 each, additional four dependency contracts. 15 unique of 40 registered, remaining 25 not rerun. Explicit source member tokens and folded ancestor collision checks, local bitflag/bitfield lexical checks; late registration, inherited nested lookup and flag/field scope integration still pending. Next R0.29b source order/remaining name scope audit, then topic/representation, TypeNode migration, full clause/regression gate. See DEVELOPMENT_STATUS.md. Independent review not ready; Windows kit only on request.

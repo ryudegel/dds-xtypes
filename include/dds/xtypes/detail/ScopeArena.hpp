@@ -2,6 +2,7 @@
 #include "ScopeSession.hpp"
 #include "TypeArena.hpp"
 #include "SourceCompleteness.hpp"
+#include "SourceNames.hpp"
 
 namespace dds::xtypes::detail {
 class ScopeArenaBuilder;
@@ -96,7 +97,7 @@ class ScopeArenaBuilder final {
 public:
     ScopeArenaBuilder(ArenaLimits arena, ScopeLimits scope, std::size_t depth,
                       std::size_t source_steps = 1000000, ScopeDefaults root = {})
-        : arena_(arena), scope_(scope, depth, root), completeness_(arena_, scope_, source_steps) {}
+        : arena_(arena), scope_(scope, depth, root), completeness_(arena_, scope_, source_steps), source_steps_(source_steps) {}
     ScopeArenaBuilder(const ScopeArenaBuilder&) = delete;
     ScopeArenaBuilder& operator=(const ScopeArenaBuilder&) = delete;
     SourceTypeRef reserve_node() { return SourceTypeRef(owner_, arena_.reserve_node()); }
@@ -195,7 +196,10 @@ public:
         expected.reserve(dependencies.size());
         for (const auto& dependency : dependencies) expected.push_back(local_id(dependency));
         completeness_.validate(id, spec, options);
-        arena_.define_node_checked(id, std::move(spec), expected);
+        const auto tokens = source_member_tokens(arena_, spec, options.member_tokens, source_steps_);
+        if (std::holds_alternative<StructSpec>(spec) || std::holds_alternative<UnionSpec>(spec)) {
+            scope_.declare_members(tokens, [&] { arena_.define_node_checked(id, std::move(spec), expected); });
+        } else arena_.define_node_checked(id, std::move(spec), expected);
     }
     ScopedTypeModel::Ref freeze() const {
         auto scopes = scope_.snapshot();
@@ -218,5 +222,6 @@ private:
     TypeArenaBuilder arena_;
     ScopeSession scope_;
     SourceCompleteness completeness_;
+    const std::size_t source_steps_;
 };
 } // namespace dds::xtypes::detail

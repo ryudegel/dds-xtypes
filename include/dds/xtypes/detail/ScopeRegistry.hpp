@@ -28,7 +28,7 @@ inline std::string idl_identifier(std::string_view token) {
     return std::string(token);
 }
 using ScopeSymbolId = std::size_t;
-enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant, Alias, Enumeration, Bitmask, Bitset, Enumerator };
+enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant, Alias, Enumeration, Bitmask, Bitset, Enumerator, Member };
 enum class DeclarationState { Forward, Open, Complete };
 struct ScopeLimits { std::size_t entries, name_bytes, input_bytes, lookup_steps; };
 struct EnumLiteralSite { ScopeSymbolId enumeration; std::size_t index; };
@@ -39,6 +39,7 @@ struct ScopeSymbol {
     std::optional<NodeId> node;
     DeclarationState state;
     std::optional<EnumLiteralSite> enumerator = {};
+    std::optional<std::size_t> member_index = {};
 };
 // Translation-unit registry; the caller owns source order and arena reservation.
 // Scope and symbol indices share a space; only modules and aggregates are scopes.
@@ -57,8 +58,8 @@ public:
     }
     ScopeSymbolId declare(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
                           std::optional<NodeId> node = {}, bool forward = false) {
-        if (kind == ScopeSymbolKind::Enumeration || kind == ScopeSymbolKind::Enumerator)
-            throw std::invalid_argument("use enumeration declaration API");
+        if (kind == ScopeSymbolKind::Enumeration || kind == ScopeSymbolKind::Enumerator || kind == ScopeSymbolKind::Member)
+            throw std::invalid_argument("use enumeration or member declaration API");
         return declare_impl(parent, token, kind, node, forward);
     }
     ScopeSymbolId declare_module(ScopeSymbolId parent, std::string_view token,
@@ -121,6 +122,41 @@ public:
             throw;
         }
     }
+    // Register all local member/branch names and finalize the descriptor as
+    // one transaction. Finalize must not mutate the registry; it must either
+    // publish its external descriptor without further failure, or throw.
+    // Keys are prepared before mutation so rollback never allocates.
+    template<class Finalize>
+    void declare_members(ScopeSymbolId parent, const std::vector<std::string_view>& tokens, Finalize finalize) {
+        check_scope(parent, true);
+        if (!is_aggregate(at(parent).kind)) throw std::invalid_argument("not an aggregate scope");
+        check_budget(0, tokens.size());
+        std::vector<Key> keys;
+        keys.reserve(tokens.size());
+        auto remaining = limits_.name_bytes - bytes_;
+        for (auto token : tokens) {
+            check_input(token);
+            auto name = idl_identifier(token);
+            if (name.size() > remaining) throw std::length_error("member name budget");
+            remaining -= name.size();
+            keys.emplace_back(parent, idl_fold(name));
+        }
+        const auto old_size = symbols_.size();
+        const auto old_bytes = bytes_;
+        try {
+            for (std::size_t i = 0; i < tokens.size(); ++i) {
+                const auto id = declare_impl(parent, tokens[i], ScopeSymbolKind::Member, {}, false);
+                symbols_[id].member_index = i;
+            }
+            finalize();
+        } catch (...) {
+            const auto appended = symbols_.size() - old_size;
+            for (std::size_t i = 0; i < appended; ++i) names_.erase(keys[i]);
+            while (symbols_.size() > old_size) symbols_.pop_back();
+            bytes_ = old_bytes;
+            throw;
+        }
+    }
 private:
     ScopeSymbolId declare_impl(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
                                std::optional<NodeId> node, bool forward,
@@ -131,7 +167,7 @@ private:
         const auto folded = idl_fold(name);
         const bool aggregate = is_aggregate(kind);
         if (kind != ScopeSymbolKind::Module && !is_type(kind) && kind != ScopeSymbolKind::Other &&
-            kind != ScopeSymbolKind::Constant && kind != ScopeSymbolKind::Enumerator)
+            kind != ScopeSymbolKind::Constant && kind != ScopeSymbolKind::Enumerator && kind != ScopeSymbolKind::Member)
             throw std::invalid_argument("symbol kind");
         if (node.has_value() != is_type(kind) || (forward && !aggregate))
             throw std::invalid_argument("symbol node/state");
