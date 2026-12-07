@@ -64,3 +64,6 @@ Immutable DeclarationMetadata composition of four sidecars and sparse explicit-d
 
 ## Latest checkpoint R0.28b
 BuiltinSiteDetails fifth sidecar binds text and enum settings to exact TypeArena; 4/4 direct GCC/Clang sanitizer per compiler, 35 default registered (28 C++ + 7 contract); remaining 31 not rerun at this checkpoint. Prior R0.28a 5/5 confirmed. Next scoped model composition and module default propagation R0.28c, source-name audit, TypeNode migration and full clause/regression gate. See DEVELOPMENT_STATUS.md. No Windows kit unless requested; independent review not yet ready.
+
+## Latest checkpoint R0.28c-1
+ScopedDeclarationModel and seventh independent declaration_model target complete. Actual CMake 2/2 per GCC Release and Clang sanitizer, existing scope_arena_test PASS per compiler, direct 5 contract checks PASS (one overlaps CTest). 7 unique registrations exercised, 37 total; 30 not rerun. Next R0.28c-2 module defaults and actual aggregate source lowering, source-name audit, legacy parity/migration and full regression/1.3 audit. See DEVELOPMENT_STATUS.md. Independent review not ready; no Windows kit unless requested.

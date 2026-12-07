@@ -57,6 +57,8 @@ class ScopedTypeModel final {
 public:
     using Ref = std::shared_ptr<const ScopedTypeModel>;
     const TypeArena& arena() const noexcept { return *arena_; }
+    // Shared immutable identity for metadata builders; no mutable arena escapes.
+    const TypeArena::Ref& arena_ref() const noexcept { return arena_; }
     const ScopeRegistry& scopes() const noexcept { return *scopes_; }
     NodeId local_id(const SourceTypeRef& type) const {
         if (type.owner_ != owner_ || type.id_ >= arena_->size())

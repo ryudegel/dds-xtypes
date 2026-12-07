@@ -114,3 +114,6 @@ IDL4.2 formal/22-06-02 §8.3.3 pp93–94: @default typed value, @range/@min/@max
 
 ## R0.28b builtin site metadata subset
 Supplied IDL4.2 §8.3.3.5 p94 unit and §8.3.5.1 pp95–96 verbatim rechecked in local text. Existing XTypes1.3 Table18 name/value correspondence policy retained; no new normative claim on full enum assignability. Text and enum source settings now associated with exact arena; enum omission/bare/explicit preserved. Text stores resolved values, not lexical argument presence. Generic annotation-site validity only, no normative claim of applicability to every valid site, scope propagation, code generation or wire encoding. Local metadata quotas are implementation policy.
+
+## R0.28c-1 source model composition
+Internal publication and ownership contract only, not a normative XTypes interface. Scope and declaration metadata must refer to one immutable TypeArena snapshot; source handle owner, site kind and index checked before lookup. Full annotation source scope and TypeObject projection remain pending.
