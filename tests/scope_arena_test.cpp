@@ -101,6 +101,39 @@ int main() {
         if (exhaustive) fails<std::invalid_argument>([&]{ source.freeze(); });
         else check(source.freeze()->arena().select_union_branch(source.local_id(un),std::uint64_t{1})==1);
     }
+    // Annotation symbols do not consume data arena nodes. Their handles
+    // carry the same provenance guarantees as source type handles.
+    static_assert(!std::is_default_constructible_v<SourceAnnotationRef>);
+    {
+        ScopeArenaBuilder source(al, sl, 4), foreign(al, sl, 4);
+        const auto m = source.enter_module("M");
+        const auto tag = source.declare_annotation("Tag");
+        const auto foreign_m = foreign.enter_module("M");
+        const auto foreign_tag = foreign.declare_annotation("Tag");
+        check(source.qualified_annotation_name(tag)=="::M::Tag");
+        check(source.qualified_annotation_name(source.resolve_annotation("tag"))=="::M::Tag");
+        fails<std::invalid_argument>([&]{source.qualified_annotation_name(foreign_tag);});
+        fails<std::invalid_argument>([&]{source.resolve_annotation("tag",AnnotationNameCase::Exact);});
+        const auto p = source.reserve_node(), t = source.reserve_node();
+        source.define_node(p,PrimitiveSpec{Kind::Int32});
+        source.declare_type("Tag",K::Alias,t);
+        source.define_node(t,AliasSpec{"M::Tag",source.local_id(p)},{p});
+        check(source.local_id(source.resolve_type("Tag"))==source.local_id(t));
+        source.leave(m); foreign.leave(foreign_m);
+        const auto first=source.freeze();
+        check(first->arena().size()==2);
+        check(first->local_annotation_id(first->lookup_annotation(0,"::M::TAG"))==first->local_annotation_id(tag));
+        check(first->qualified_annotation_name(tag)=="::M::Tag");
+        check(first->local_id(first->lookup_type(0,"::M::Tag"))==source.local_id(t));
+        fails<std::invalid_argument>([&]{first->local_annotation_id(foreign_tag);});
+        check(foreign.freeze()->arena().size()==0);
+        check(source.enter_module("M")==m);
+        const auto later=source.declare_annotation("Later");
+        source.leave(m);
+        fails<std::invalid_argument>([&]{first->local_annotation_id(later);});
+        fails<std::out_of_range>([&]{first->lookup_annotation(m,"Later");});
+        check(source.freeze()->qualified_annotation_name(later)=="::M::Later");
+    }
     check(source_model_name("::" + std::string(256, 'A')).size() == 256);
     fails<std::invalid_argument>([]{ source_model_name("::" + std::string(257, 'A')); });
     fails<std::invalid_argument>([]{ source_model_name("T"); });

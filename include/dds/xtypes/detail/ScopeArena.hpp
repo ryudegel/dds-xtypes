@@ -19,6 +19,16 @@ class SourceTypeRef final {
     std::shared_ptr<const int> owner_;
     NodeId id_;
 };
+// Annotation identities use the scope symbol space, not the data NodeId space.
+// Like SourceTypeRef, the handle carries its originating builder identity.
+class SourceAnnotationRef final {
+    friend class ScopeArenaBuilder;
+    friend class ScopedTypeModel;
+    SourceAnnotationRef(std::shared_ptr<const int> owner, ScopeSymbolId id)
+        : owner_(std::move(owner)), id_(id) {}
+    std::shared_ptr<const int> owner_;
+    ScopeSymbolId id_;
+};
 using SourceUsageEntries = std::map<NodeId, SourceUsageSettings>;
 struct SourceEnumLiteralRef { SourceTypeRef enumeration; std::size_t index; };
 struct SourceBitFlagRef { SourceTypeRef bitmask; std::size_t index; };
@@ -91,6 +101,19 @@ public:
         const auto it = usage_.find(id);
         static const SourceUsageSettings empty{};
         return it == usage_.end() ? empty : it->second;
+    }
+    SourceAnnotationRef lookup_annotation(ScopeSymbolId scope, std::string_view name,
+        AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
+        return SourceAnnotationRef(owner_, scopes_->lookup_annotation(scope, name, spelling));
+    }
+    ScopeSymbolId local_annotation_id(const SourceAnnotationRef& ref) const {
+        if (ref.owner_ != owner_ || ref.id_ >= scopes_->size() ||
+            scopes_->at(ref.id_).kind != ScopeSymbolKind::Annotation)
+            throw std::invalid_argument("annotation outside model snapshot");
+        return ref.id_;
+    }
+    std::string qualified_annotation_name(const SourceAnnotationRef& ref) const {
+        return scopes_->qualified_name(local_annotation_id(ref));
     }
     SourceTypeRef lookup_type(ScopeSymbolId scope, std::string_view name) const {
         const auto& symbol = scopes_->at(scopes_->lookup(scope, name));
@@ -229,6 +252,18 @@ public:
         if (token.size() > max_name_bytes + 1 || !valid_complete_name(idl_identifier(token)))
             throw std::invalid_argument("source member name limit");
         return scope_.declare_member(token);
+    }
+    SourceAnnotationRef declare_annotation(std::string_view token) {
+        return SourceAnnotationRef(owner_, scope_.declare_annotation(token));
+    }
+    SourceAnnotationRef resolve_annotation(std::string_view name,
+        AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
+        return SourceAnnotationRef(owner_, scope_.lookup_annotation(name, spelling));
+    }
+    std::string qualified_annotation_name(const SourceAnnotationRef& ref) const {
+        if (ref.owner_ != owner_ || scope_.at(ref.id_).kind != ScopeSymbolKind::Annotation)
+            throw std::invalid_argument("foreign source annotation");
+        return scope_.qualified_name(ref.id_);
     }
     ScopeSymbolId declare_other(std::string_view name, ScopeSymbolKind kind) {
         return scope_.declare(name, kind);

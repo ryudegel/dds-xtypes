@@ -49,6 +49,13 @@ public:
         if (registry_.at(expected).kind != ScopeSymbolKind::Module) registry_.finish(expected);
         active_.pop_back();
     }
+    ScopeSymbolId declare_annotation(std::string_view token) {
+        return registry_.declare_annotation(current(), token);
+    }
+    ScopeSymbolId lookup_annotation(std::string_view name,
+        AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
+        return registry_.lookup_annotation(current(), name, spelling);
+    }
     ScopeSymbolId resolve(std::string_view name) { return registry_.resolve(current(), name); }
     ScopeSymbolId lookup(std::string_view name) const { return registry_.lookup(current(), name); }
     // Point-in-time source snapshot, not an arena-validated semantic model.

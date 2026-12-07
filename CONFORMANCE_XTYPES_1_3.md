@@ -171,3 +171,6 @@ XTypes1.3 §7.2.2.4.4.4.8 pp45–46 and §7.2.2.4.7 p50 distinguish root no-key 
 
 ## R0.33c-6 annotation application forms
 XTypes1.3 §7.3.1.2.4–5 pp90–92 and IDL4.2 §7.2.3.1–2, §7.4.15.3–4 pp80–81 reviewed. XTypes13 case-insensitive member references and omitted/empty forms; Idl42 consistent spelling and required values, restricted bare form and no empty named parentheses. Single-member positional forms accepted, indexed resolved application unchanged. Scope namespace, raw escaped tokens and additional sites are not yet implemented. DeclarationMetadata composition regression passed, full source integration pending.
+
+## R0.33c-7 orthogonal annotation namespace
+XTypes1.3 §7.3.1.2.4–5 pp90–92: orthogonal annotation names, case-insensitive terminal names. IDL4.2 §7.4.15.4.1–2 and §7.2.3.1–2: scoped names, consistent repeated definitions and spelling. Implemented separate lexical name identity with explicit terminal spelling choice; existing ordinary scope qualifier spelling retained as local policy. Low-level duplicate registration rejected pending higher-layer semantic redefinition. Builtin keyword dispatch, body declarations, unknown annotations and additional applicability remain open. ScopeArena and ScopedDeclarationModel regression now actually passes; full conformance/wire gate not claimed.

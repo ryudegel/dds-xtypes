@@ -27,7 +27,8 @@ inline std::string idl_identifier(std::string_view token) {
     return std::string(token);
 }
 using ScopeSymbolId = std::size_t;
-enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant, Alias, Enumeration, Bitmask, Bitset, Enumerator, Member };
+enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant, Alias, Enumeration, Bitmask, Bitset, Enumerator, Member, Annotation };
+enum class AnnotationNameCase { Insensitive, Exact };
 enum class DeclarationState { Forward, Open, Complete };
 struct ScopeLimits { std::size_t entries, name_bytes, input_bytes, lookup_steps; };
 struct EnumLiteralSite { ScopeSymbolId enumeration; std::size_t index; };
@@ -59,13 +60,43 @@ public:
     }
     ScopeSymbolId declare(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
                           std::optional<NodeId> node = {}, bool forward = false) {
-        if (kind == ScopeSymbolKind::Enumeration || kind == ScopeSymbolKind::Enumerator || kind == ScopeSymbolKind::Member)
-            throw std::invalid_argument("use enumeration or member declaration API");
+        if (kind == ScopeSymbolKind::Enumeration || kind == ScopeSymbolKind::Enumerator ||
+            kind == ScopeSymbolKind::Member || kind == ScopeSymbolKind::Annotation)
+            throw std::invalid_argument("use specialized declaration API");
         return declare_impl(parent, token, kind, node, forward);
     }
     ScopeSymbolId declare_module(ScopeSymbolId parent, std::string_view token,
                                  const ModuleDefaultSettings& settings = {}) {
         return declare_impl(parent, token, ScopeSymbolKind::Module, {}, false, settings);
+    }
+    // Annotation identity lives in its own namespace, but shares actual
+    // lexical scope IDs, symbol storage and resource limits. No data NodeId.
+    // This registers a resolved declaration name only; semantic equivalence
+    // of repeated definitions is a higher-layer responsibility.
+    ScopeSymbolId declare_annotation(ScopeSymbolId parent, std::string_view token) {
+        check_scope(parent, true);
+        check_input(token);
+        auto name = idl_identifier(token);
+        if (!valid_complete_name(name)) throw std::invalid_argument("annotation name limit");
+        const Key key{parent, idl_fold(name)};
+        if (annotations_.count(key)) throw std::invalid_argument("duplicate annotation declaration");
+        check_budget(name.size());
+        const auto id = symbols_.size();
+        symbols_.push_back({parent, std::move(name), ScopeSymbolKind::Annotation, {}, DeclarationState::Complete});
+        try { annotations_.emplace(key, id); }
+        catch (...) { symbols_.pop_back(); throw; }
+        bytes_ += symbols_.back().name.size();
+        return id;
+    }
+    // No ordinary introduced-name or potential-scope side effects.
+    // The terminal annotation name uses the requested case rule; qualifying
+    // scope names retain the ordinary IDL lexical spelling rules.
+    ScopeSymbolId lookup_annotation(ScopeSymbolId scope, std::string_view path,
+        AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
+        if (spelling != AnnotationNameCase::Insensitive && spelling != AnnotationNameCase::Exact)
+            throw std::invalid_argument("annotation name case policy");
+        auto budget = limits_.lookup_steps;
+        return lookup_path(scope, path, budget, true, spelling).found;
     }
     const ModuleDefaultsRecord& module_defaults(ScopeSymbolId module) const {
         if (at(module).kind != ScopeSymbolKind::Module)
@@ -346,7 +377,8 @@ private:
         std::string folded;
         bool absolute;
     };
-    LookupResult lookup_path(ScopeSymbolId scope, std::string_view path, std::size_t& budget) const {
+    LookupResult lookup_path(ScopeSymbolId scope, std::string_view path, std::size_t& budget,
+                             bool annotation = false, AnnotationNameCase spelling = AnnotationNameCase::Exact) const {
         check_scope(scope, false);
         check_input(path);
         const bool absolute = path.substr(0, 2) == "::";
@@ -360,29 +392,37 @@ private:
             return name;
         };
         const auto first = next();
+        const bool terminal_annotation = annotation && path.empty();
+        const auto& first_names = terminal_annotation ? annotations_ : names_;
         const auto folded = idl_fold(first);
         auto owner = absolute ? 0 : scope;
         ScopeSymbolId found;
         for (;;) {
             debit(budget);
             const Key key{owner, folded};
-            auto it = names_.find(key);
-            auto intro = introduced_.find(key);
-            if (it != names_.end()) { found = it->second; break; }
-            if (!absolute && intro != introduced_.end()) { found = intro->second; break; }
+            auto it = first_names.find(key);
+            if (it != first_names.end()) { found = it->second; break; }
+            if (!terminal_annotation && !absolute) {
+                const auto intro = introduced_.find(key);
+                if (intro != introduced_.end()) { found = intro->second; break; }
+            }
             if (absolute || owner == 0) throw std::out_of_range("unknown name");
             owner = at(owner).parent;
         }
-        if (at(found).name != first) throw std::invalid_argument("reference case mismatch");
+        if ((!terminal_annotation || spelling == AnnotationNameCase::Exact) && at(found).name != first)
+            throw std::invalid_argument("reference case mismatch");
         const auto first_id = found;
         while (!path.empty()) {
             check_scope(found, false);
             const auto name = next();
             debit(budget);
-            auto it = names_.find({found, idl_fold(name)});
-            if (it == names_.end()) throw std::out_of_range("unknown qualified name");
+            const bool last_annotation = annotation && path.empty();
+            const auto& table = last_annotation ? annotations_ : names_;
+            auto it = table.find({found, idl_fold(name)});
+            if (it == table.end()) throw std::out_of_range("unknown qualified name");
             found = it->second;
-            if (at(found).name != name) throw std::invalid_argument("reference case mismatch");
+            if ((!last_annotation || spelling == AnnotationNameCase::Exact) && at(found).name != name)
+                throw std::invalid_argument("reference case mismatch");
         }
         return {found, first_id, owner, folded, absolute};
     }
@@ -400,7 +440,7 @@ private:
     void check_input(std::string_view s) const { if (s.size() > limits_.input_bytes) throw std::length_error("name input budget"); }
     void check_budget(std::size_t n, std::size_t count = 1) const {
         auto remaining = limits_.entries;
-        for (const auto used : {names_.size(), introduced_.size(), potential_.size()}) {
+        for (const auto used : {names_.size(), introduced_.size(), potential_.size(), annotations_.size()}) {
             if (used > remaining) throw std::length_error("scope metadata budget");
             remaining -= used;
         }
@@ -412,7 +452,7 @@ private:
     ScopeLimits limits_;
     std::size_t bytes_ = 0;
     std::vector<ScopeSymbol> symbols_;
-    std::map<Key, ScopeSymbolId> names_, introduced_, potential_;
+    std::map<Key, ScopeSymbolId> names_, introduced_, potential_, annotations_;
     std::map<NodeId, ScopeSymbolId> nodes_;
     // One record per actual module symbol (plus root), bounded by scope entries.
     std::map<ScopeSymbolId, ModuleDefaultsRecord> module_defaults_;
