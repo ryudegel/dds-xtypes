@@ -113,6 +113,11 @@ public:
     }
     static AnnotationValue scalar_type_default(const TypeArena& arena, NodeId id,
                                                 std::size_t steps) {
+        return scalar_type_default_with_budget(arena,id,steps);
+    }
+    // Share a caller's remaining budget across composed metadata queries.
+    static AnnotationValue scalar_type_default_with_budget(const TypeArena& arena, NodeId id,
+                                                            std::size_t& steps) {
         const auto resolved=resolve_constant_type(arena,id,steps);
         return implicit_default(arena.at(resolved),steps);
     }

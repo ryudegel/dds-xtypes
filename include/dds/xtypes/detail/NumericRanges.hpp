@@ -63,6 +63,13 @@ inline void validate_numeric_range(const TypeArena& arena,NodeId type,const Nume
     if (r.min && r.max && compare_range_value(*r.min,*r.max)>0)
         throw std::invalid_argument("reversed numeric range");
 }
+// A declaration-level diagnostic, not a runtime initializer or validation policy.
+// An absent optional has no value; an unconstrained default need not be numeric.
+enum class DefaultRangeStatus { Absent, Unconstrained, WithinRange, OutsideRange };
+struct DefaultRangeAssessment {
+    MemberDefaultKind kind;
+    DefaultRangeStatus status;
+};
 // Sparse immutable constraints. Inherited alias restrictions are intersected.
 class NumericRanges final {
 public:
@@ -75,6 +82,27 @@ public:
         const auto r=effective_member(site,steps);
         if (!r.min && !r.max) throw std::invalid_argument("no numeric range constraint");
         return contains_range(site,value,r,steps);
+    }
+    // Inspect the default for a local declaration without clamping it, constructing
+    // a runtime sample, or requiring an exhaustive scan at metadata publication.
+    DefaultRangeAssessment assess_default(MemberDefaultSite site,
+        const MemberDefaults* defaults=nullptr,std::size_t steps=1000000) const {
+        if (defaults && defaults->arena().get()!=arena_.get())
+            throw std::invalid_argument("default range arena mismatch");
+        range_step(steps);
+        const auto target=member_default_target(*arena_,site);
+        const auto selected=defaults ? defaults->lookup(site) : MemberDefaultSelection{
+            target.optional ? MemberDefaultKind::Absent : MemberDefaultKind::TypeDefault,
+            target.type,nullptr};
+        if (selected.kind==MemberDefaultKind::Absent)
+            return {selected.kind,DefaultRangeStatus::Absent};
+        const auto r=effective_member(site,steps);
+        if (!r.min && !r.max) return {selected.kind,DefaultRangeStatus::Unconstrained};
+        const bool within=selected.kind==MemberDefaultKind::Explicit
+            ? contains_range(site,*selected.value,r,steps)
+            : contains_range(site,AnnotationDeclaration::scalar_type_default_with_budget(
+                *arena_,selected.type,steps),r,steps);
+        return {selected.kind,within ? DefaultRangeStatus::WithinRange : DefaultRangeStatus::OutsideRange};
     }
     // Publication consistency: no numeric constraint is not an error.
     // Use the caller's remaining budget across every explicit default.
