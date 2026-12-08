@@ -279,3 +279,7 @@ Plain constant-closure import through existing TypeArenaBuilder, no additional p
 
 ## R0.34-AnnotationMemberId (WIP)
 One native declaration owns optional identity separately from order; no wire field fabricated. Scoped binding verified, graph clone and comparison changes await integration compile. See docs/reviews/R0_34_ANNOTATION_MEMBER_ID.md.
+
+## Latest R0.34-AnnotationMemberId model_ref gate (WIP)
+R0.34-AnnotationMemberId WIP — independent model_ref gate verified on exact candidate headers. GCC14.2 Release and Clang17 Debug ASan/UBSan/LSan each built 4/4 tasks and passed 2/2 CTest (standalone TypeRef/TypeEquality headers, extended type_ref_test and model_ref dependency contract). Added direct equality regression at type and struct-member sites across independent arenas (same/different/unknown/zero IDs, symmetry and budget exhaustion). This is internal exact retained equality, NOT public normative equals. No production changes in this checkpoint. TypeGraphDraft and annotation_lexical_attachment_test still not built; full affected module regression and stable promotion remain blocked. See docs/reviews/R0_34_ANNOTATION_MEMBER_ID_MODEL_REF_GATE.md. Old ZIP is 21 commits behind, direct Git DNS failure, previous OBJ absent; only selected source closure restored. Next recover exact graph and dependent headers/tests and run integration; do not promote before full gate. No Actions, paid resources, main or dds-cdr changes.
+Current candidate source manifest: docs/reviews/R0_34_ANNOTATION_MEMBER_ID_MODEL_REF_SOURCE_GIT_BLOBS.txt.
