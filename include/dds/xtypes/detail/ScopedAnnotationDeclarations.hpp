@@ -6,7 +6,8 @@
 
 namespace dds::xtypes::detail {
 // Source-only binding of lexical annotation symbols to the existing immutable
-// resolved declarations. No additional data nodes, value model or wire identity.
+// resolved declarations. Canonical bindings refer to an arena annotation node;
+// legacy source-only declarations remain a transitional input path.
 class ScopedAnnotationDeclarations final {
 public:
     using Ref = std::shared_ptr<const ScopedAnnotationDeclarations>;
@@ -69,6 +70,15 @@ public:
         ScopedAnnotationDeclarations::Declaration declaration) {
         return bind_occurrence(definition.annotation(), definition.ordinal(), std::move(declaration));
     }
+    // Create the first source declaration view directly from its arena node.
+    // Repeated lexical occurrences still require bind_definition evidence.
+    ScopedAnnotationDeclarations::Declaration bind_canonical(const SourceAnnotationRef& ref) {
+        const auto node=types_->annotation_node(ref);
+        if (!node) throw std::invalid_argument("source annotation has no canonical node");
+        const auto found=entries_.find(types_->local_annotation_id(ref));
+        if (found!=entries_.end()) return found->second.declaration;
+        return bind(ref,std::make_shared<const AnnotationDeclaration>(types_->arena_ref(),*node));
+    }
     ScopedAnnotationDeclarations::Ref freeze() const {
         if (entries_.size() != types_->scopes().annotation_count())
             throw std::logic_error("unbound source annotation declaration");
@@ -102,6 +112,10 @@ private:
             return binding.declaration;
         }
         if (ordinal != 0) throw std::logic_error("annotation definition order");
+        // Never accept a competing schema as the first canonical binding.
+        // Later occurrences are temporary validation inputs, not retained schemas.
+        if (declaration->annotation_node()!=types_->annotation_node(ref))
+            throw std::invalid_argument("source annotation canonical node mismatch");
         if (entries_.size() >= max_entries_) throw std::length_error("scoped annotation entry budget");
         return entries_.emplace(id, Binding{std::move(declaration), 1}).first->second.declaration;
     }

@@ -162,4 +162,53 @@ int main() {
     check(zbind.freeze()->at(fd0.annotation())==zf);
 
 
+    // Canonical source path: same spelling in the separate data namespace,
+    // no second retained schema, and source snapshot/metadata ownership.
+    ScopeArenaBuilder canonical_source(al,sl,4);
+    auto scalar=canonical_source.reserve_node();
+    canonical_source.define_node(scalar,PrimitiveSpec{Kind::Int32});
+    const auto old=canonical_source.freeze();
+    const auto mod=canonical_source.enter_module("Canonical");
+    const auto def=canonical_source.declare_annotation_definition("Tag");
+    auto node=canonical_source.reserve_node(), data=canonical_source.reserve_node();
+    const auto sid=canonical_source.begin_aggregate("Tag",K::Structure,data);
+    canonical_source.define_node(data,StructSpec{"Canonical::Tag",AggregateExt::Final,{},{{0,"v",canonical_source.local_id(scalar)}}},{scalar});
+    rejects<std::logic_error>([&]{canonical_source.define_annotation_node(def.annotation(),node,AnnotationSpec{"Canonical::Tag",{}});});
+    canonical_source.leave(sid);
+    const auto scalar_id=canonical_source.local_id(scalar);
+    const AnnotationSpec spec{"Canonical::Tag",{{"value",scalar_id,AnnotationValue{std::int64_t{7}},17}}};
+    rejects<std::invalid_argument>([&]{canonical_source.define_annotation_node(def.annotation(),node,spec,{});});
+    rejects<std::invalid_argument>([&]{canonical_source.define_annotation_node(foreign,node,spec,{scalar});});
+    auto bad=spec;bad.parameters[0].default_value=AnnotationValue{std::string("invalid")};
+    rejects<std::invalid_argument>([&]{canonical_source.define_annotation_node(def.annotation(),node,bad,{scalar});});
+    canonical_source.define_annotation_node(def.annotation(),node,spec,{scalar});
+    const auto repeat_def=canonical_source.declare_annotation_definition("Tag");
+    canonical_source.leave(mod);
+    const auto canonical_types=canonical_source.freeze();
+    rejects<std::invalid_argument>([&]{old->annotation_node(def.annotation());});
+    check(canonical_types->annotation_node(def.annotation())==canonical_source.local_id(node));
+    check(canonical_types->local_id(canonical_types->lookup_type(mod,"Tag"))==canonical_source.local_id(data));
+    ScopedAnnotationDeclarationBuilder canonical_bindings(canonical_types);
+    auto temporary=std::make_shared<const AnnotationDeclaration>(canonical_types->arena_ref(),spec.name,spec.parameters);
+    rejects<std::invalid_argument>([&]{canonical_bindings.bind_definition(def,temporary);});
+    const auto canonical_decl=canonical_bindings.bind_canonical(def.annotation());
+    check(canonical_bindings.bind_canonical(def.annotation())==canonical_decl);
+    check(canonical_decl->annotation_node()==canonical_types->annotation_node(def.annotation()));
+    check(&canonical_decl->parameters()==&std::get<AnnotationSpec>(canonical_types->at(node)).parameters);
+    rejects<std::logic_error>([&]{canonical_bindings.freeze();});
+    check(canonical_bindings.bind_definition(repeat_def,temporary)==canonical_decl);
+    const auto canonical_catalog=canonical_bindings.freeze();
+    AnnotationAttachmentBuilder canonical_apps(canonical_types->arena_ref());
+    canonical_apps.add_custom_bare({canonical_types->local_id(data),AnnotationSiteKind::Type},canonical_decl);
+    DeclarationMetadataParts canonical_parts{};canonical_parts.custom=canonical_apps.freeze();
+    auto canonical_model=ScopedDeclarationModel::create(canonical_types,canonical_parts,{},100,100,canonical_catalog);
+    auto annotation=canonical_model->type_ref(def.annotation());
+    auto data_ref=canonical_model->type_ref(data);
+    check(annotation.same_snapshot(data_ref.related(*canonical_decl->annotation_node())));
+    check(binding_kind(annotation.spec())==Kind::Annotation);
+    check(data_ref.custom_annotations({data_ref.node(),AnnotationSiteKind::Type})[0].declaration==canonical_decl);
+    canonical_model.reset();
+    check(std::get<AnnotationSpec>(annotation.spec()).parameters[0].member_id==17);
+    rejects<std::logic_error>([&]{model->type_ref(tag);});
+
 }

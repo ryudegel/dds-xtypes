@@ -15,14 +15,14 @@ public:
     AnnotationStringDescriptor()=default;
     explicit AnnotationStringDescriptor(Declaration type):type_(std::move(type)) {}
     Declaration type() const noexcept {return type_;}
-    void set_type(Declaration type) noexcept {type_=std::move(type);}
-    TypeRef type_ref() const {return type_?annotation_type_ref(*type_):TypeRef{};}
-    // This native bridge accepts bare semantic snapshots only. Do not silently
-    // discard a schema's sidecars until cross-snapshot provenance is supported.
+    void set_type(Declaration type) noexcept {type_=std::move(type);schema_=TypeRef{};}
+    TypeRef type_ref() const {return schema_?schema_:type_?annotation_type_ref(*type_):TypeRef{};}
+    // Own the complete schema snapshot here; the lower-layer declaration
+    // adapter intentionally has no metadata back-reference (no ownership cycle).
     void set_type_ref(const TypeRef& type) {
-        if (!type) {type_.reset();return;}
-        if (type.metadata()) throw std::logic_error("annotation descriptor schema metadata unsupported");
-        auto next=std::make_shared<const AnnotationDeclaration>(type.arena(),type.node());type_.swap(next);
+        if (!type) {set_type({});return;}
+        auto next=std::make_shared<const AnnotationDeclaration>(type.arena(),type.node());
+        type_.swap(next);schema_=type;
     }
     const Values& values() const & noexcept {return values_;}
     const Values& values() const && = delete;
@@ -40,14 +40,14 @@ public:
         values_.erase(found);return true;
     }
     void copy_from(const AnnotationStringDescriptor& other) {
-        AnnotationStringDescriptor next(other);type_.swap(next.type_);values_.swap(next.values_);
+        AnnotationStringDescriptor next(other);type_.swap(next.type_);std::swap(schema_,next.schema_);values_.swap(next.values_);
     }
     // Independent declarations require the future normative type comparator.
     AnnotationStringComparison compare(const AnnotationStringDescriptor* other) const {
         if (!other || values_!=other->values_ || bool(type_)!=bool(other->type_)) return AnnotationStringComparison::NotEqual;
-        if (type_==other->type_) return AnnotationStringComparison::Equal;
         const auto a=type_ref(),b=other->type_ref();
-        return a && a.same_snapshot(b)?AnnotationStringComparison::Equal:AnnotationStringComparison::TypeComparisonRequired;
+        if (a || b) return a.same_snapshot(b)?AnnotationStringComparison::Equal:AnnotationStringComparison::TypeComparisonRequired;
+        return type_==other->type_?AnnotationStringComparison::Equal:AnnotationStringComparison::TypeComparisonRequired;
     }
     AnnotationStringCheck check(std::size_t steps=1000000) const {
         try {(void)resolve_arguments(steps);return AnnotationStringCheck::Consistent;}
@@ -56,18 +56,35 @@ public:
         catch (const std::out_of_range&) {return AnnotationStringCheck::Inconsistent;}
     }
     // Restore only known lexical provenance, never invent omitted attributes.
-    static AnnotationStringDescriptor restore(Declaration type,const Values& values) {
+    static AnnotationStringDescriptor restore(Declaration type,const Values& values,const TypeRef& schema={}) {
         AnnotationStringDescriptor result(std::move(type));
+        if (schema) {
+            if (!result.type_ || !annotation_type_ref(*result.type_).same_node(schema))
+                throw std::invalid_argument("annotation descriptor schema identity");
+            result.schema_=schema;
+        }
         for (const auto& entry:values) result.set_value(entry.first,entry.second);
         return result;
     }
+    // Legacy lower-layer tokens carry only the declaration and lexical map.
+    // They must not silently discard metadata from a full schema reference.
     ResolvedLexicalAnnotation resolve_application(std::size_t steps=1000000) const {
+        if (schema_ && schema_.metadata()) throw std::logic_error("schema-aware annotation application required");
+        return resolve_token(steps);
+    }
+    std::pair<ResolvedLexicalAnnotation,TypeRef> resolve_with_schema(std::size_t steps=1000000) const {
+        auto token=resolve_token(steps);
+        return {std::move(token),type_ref()};
+    }
+private:
+    ResolvedLexicalAnnotation resolve_token(std::size_t steps) const {
         auto args=parse_explicit(steps);
         auto resolved=type_->apply(args,AnnotationOmissionPolicy::XTypes13);
         auto lexical=std::make_shared<const Values>(values_);
         return ResolvedLexicalAnnotation(std::make_shared<const AppliedAnnotation>(
             AppliedAnnotation{type_,std::move(resolved),std::move(lexical)}));
     }
+public:
     // Only explicit arguments are returned; the declaration supplies defaults.
     std::vector<AnnotationArgument> resolve_arguments(std::size_t steps=1000000) const {
         auto result=parse_explicit(steps);
@@ -97,6 +114,7 @@ private:
         --steps;
     }
     Declaration type_;
+    TypeRef schema_;
     Values values_;
 };
 } // namespace dds::xtypes::detail

@@ -63,12 +63,13 @@ public:
     }
     // Imported applications precede newly staged ones, matching publication.
     // Returned handles own immutable metadata, independent of graph lifetime.
-    std::vector<std::shared_ptr<const AppliedAnnotation>> custom_annotation_handles(const Id& id,
+    struct AnnotationHandle { std::shared_ptr<const AppliedAnnotation> application; TypeRef schema; };
+    std::vector<AnnotationHandle> custom_annotation_handles(const Id& id,
             AnnotationSiteKind kind,std::size_t index,std::size_t steps=1000000) const {
         const auto slot=local_id(id);const AnnotationSite site{slot,kind,index};
         validate_annotation_site(defined(state_,slot),site);
         steps=(std::min)(steps,limits_.validation_steps);
-        std::vector<std::shared_ptr<const AppliedAnnotation>> result;
+        std::vector<AnnotationHandle> result;
         const auto& source=state_.slots[slot].source;
         if (source && source.metadata() && source.metadata()->parts().custom) {
             const auto& sidecar=source.metadata()->parts().custom;
@@ -78,13 +79,14 @@ public:
             try {validate_annotation_site(source.spec(),old);}
             catch (const std::invalid_argument&) {existed=false;} // newly appended member
             if (existed) for (const auto& item:sidecar->at(old)) {
-                debit(steps,1);result.emplace_back(sidecar,&item);
+                debit(steps,1);result.push_back({std::shared_ptr<const AppliedAnnotation>(sidecar,&item),
+                    annotation_type_ref(*item.declaration,source)});
             }
         }
         for (const auto& pending:state_.applications) {
             debit(steps,1);
             if (pending.site.node==slot && pending.site.kind==kind && pending.site.index==index)
-                result.push_back(pending.application);
+                result.push_back({pending.application,pending.annotation_type?state_.slots[*pending.annotation_type].source:TypeRef{}});
         }
         return result;
     }
@@ -230,22 +232,26 @@ public:
     // Local custom metadata only; built-in annotations use semantic lowering.
     void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
                       std::shared_ptr<const AnnotationDeclaration> declaration,
-                      const std::vector<AnnotationArgument>& args={}) {
+                      const std::vector<AnnotationArgument>& args={},const TypeRef& schema={}) {
         if (!declaration) throw std::invalid_argument("null draft annotation");
         auto values=declaration->apply(args);
         apply_resolved_custom(id,kind,index,std::make_shared<const AppliedAnnotation>(
-            AppliedAnnotation{std::move(declaration),std::move(values)}));
+            AppliedAnnotation{std::move(declaration),std::move(values)}),schema);
     }
-    void apply_custom_lexical(const Id& id,AnnotationSiteKind kind,std::size_t index,const ResolvedLexicalAnnotation& resolved) {
-        apply_resolved_custom(id,kind,index,resolved.application_);
+    void apply_custom_lexical(const Id& id,AnnotationSiteKind kind,std::size_t index,const ResolvedLexicalAnnotation& resolved,
+            const TypeRef& schema={}) {
+        apply_resolved_custom(id,kind,index,resolved.application_,schema);
     }
 private:
     void apply_resolved_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
-            std::shared_ptr<const AppliedAnnotation> application) {
+            std::shared_ptr<const AppliedAnnotation> application,const TypeRef& schema) {
         const auto slot=local_id(id);
         const AnnotationSite site{slot,kind,index};
         validate_annotation_site(defined(state_,slot),site);
         const auto& declaration=application->declaration;
+        const auto bare=annotation_type_ref(*declaration);
+        if (schema && !bare.same_node(schema)) throw std::invalid_argument("annotation application schema identity");
+        const auto source_schema=schema?schema:bare;
         const auto& values=application->values;
         auto steps=limits_.validation_steps;
         debit_copy_work(steps);
@@ -258,12 +264,11 @@ private:
         }
         std::vector<NodeId> parameters;
         std::optional<NodeId> annotation_type;
-        if (const auto node=declaration->annotation_node())
-            annotation_type=import_into(candidate,TypeRef(declaration->arena(),*node),steps);
+        if (source_schema) annotation_type=import_into(candidate,source_schema,steps);
         for (const auto& p:declaration->parameters()) {
             debit(steps,1); debit(items,1); debit(bytes,p.name.size());
             if (p.default_value) debit(bytes,value_bytes(*p.default_value));
-            parameters.push_back(import_into(candidate,TypeRef(declaration->arena(),p.type),steps));
+            parameters.push_back(import_into(candidate,source_schema?source_schema.related(p.type):TypeRef(declaration->arena(),p.type),steps));
         }
         // Imports may consume storage budget too; use the final accounting.
         const auto item_charge=limits_.metadata_items-state_.items-items;
@@ -970,12 +975,16 @@ private:
                 }});
             }
         }
-        std::map<std::shared_ptr<const AnnotationDeclaration>,std::shared_ptr<const AnnotationDeclaration>> new_declarations;
+        // Same declaration adapter may refer to distinct metadata snapshots.
+        // Dedup only when the actual imported schema slot also agrees.
+        using DeclarationKey=std::pair<std::shared_ptr<const AnnotationDeclaration>,std::optional<NodeId>>;
+        std::map<DeclarationKey,std::shared_ptr<const AnnotationDeclaration>> new_declarations;
         for (const auto& pending:state_.applications) {
             debit(steps,1);
             const auto dest=mapping.find(pending.site.node); if (dest==mapping.end()) continue;
             const auto& a=*pending.application;
-            auto it=new_declarations.find(a.declaration);
+            const DeclarationKey declaration_key{a.declaration,pending.annotation_type};
+            auto it=new_declarations.find(declaration_key);
             if (it==new_declarations.end()) {
                 std::vector<AnnotationParameter> params;
                 for (std::size_t i=0;i<pending.parameters.size();++i) {
@@ -989,7 +998,7 @@ private:
                     decl=std::make_shared<const AnnotationDeclaration>(arena,mapping.at(*pending.annotation_type));
                     check_annotation_remap(*a.declaration,*decl,params,steps);
                 } else decl=std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params);
-                it=new_declarations.emplace(a.declaration,std::move(decl)).first;
+                it=new_declarations.emplace(declaration_key,std::move(decl)).first;
             }
             std::vector<AnnotationArgument> args;
             for (std::size_t i=0;i<a.values.size();++i) {debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});}

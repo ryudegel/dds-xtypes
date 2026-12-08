@@ -70,7 +70,7 @@ using MembersByName=std::map<std::string,MemberRef,std::less<>>;
 inline Status restore_custom(const std::optional<AnnotationDescriptorCore>& a,AnnotationStringDescriptor& out) {
     if (!a) return Status::BadParameter;
     auto map=a->lexical_values();if (!map) return Status::Unsupported;
-    auto next=AnnotationStringDescriptor::restore(a->declaration(),*map);out=std::move(next);return Status::Ok;
+    auto next=AnnotationStringDescriptor::restore(a->declaration(),*map,a->type_ref());out=std::move(next);return Status::Ok;
 }
 inline DescriptorConstructionOptions projected_options(const TypeView& view) {
     const auto type=view.model_type();const auto& spec=type.spec();
@@ -215,7 +215,8 @@ public:
     }
     Status apply_custom_annotation(const AnnotationStringDescriptor& annotation) noexcept {
         return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
-            core_->apply_annotation(annotation.resolve_application(limits_.validation_steps));return Status::Ok;});
+            auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
+            core_->apply_annotation(resolved.first,resolved.second);return Status::Ok;});
     }
     Status apply_custom_annotation(const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_custom_annotation(*annotation):Status::BadParameter;
@@ -225,9 +226,10 @@ public:
             const auto index=core_->declared_member_index_by_id(id,limits_.validation_steps);
             if (!index) return core_->effective_member_by_id(id,limits_.validation_steps)?Status::Unsupported:Status::BadParameter;
             const auto kind=core_->get_kind();if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
+            auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
             core_->apply_annotation_to_member(kind==Kind::Structure?AnnotationSiteKind::StructMember:
                 kind==Kind::Annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::UnionBranch,
-                *index,annotation.resolve_application(limits_.validation_steps));return Status::Ok;});
+                *index,resolved.first,resolved.second);return Status::Ok;});
     }
     Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_custom_annotation_to_member(id,*annotation):Status::BadParameter;

@@ -21,14 +21,17 @@ private:
     friend class DraftMemberHandle;
     friend class TypeBuilderCore;
     // Construct from an already validated immutable attachment; no value copies.
-    static AnnotationDescriptorCore from_attachment(std::shared_ptr<const AppliedAnnotation> application) {
+    static AnnotationDescriptorCore from_attachment(std::shared_ptr<const AppliedAnnotation> application,TypeRef schema={}) {
         if (!application || !application->declaration ||
             application->values.size()!=application->declaration->parameters().size())
             throw std::invalid_argument("invalid annotation attachment");
-        return AnnotationDescriptorCore(std::move(application),Validated{});
+        if (schema && !annotation_type_ref(*application->declaration).same_node(schema))
+            throw std::invalid_argument("annotation attachment schema identity");
+        return AnnotationDescriptorCore(std::move(application),std::move(schema),Validated{});
     }
 public:
     std::shared_ptr<const AnnotationDeclaration> declaration() const {return application_->declaration;}
+    TypeRef type_ref() const {return schema_?schema_:annotation_type_ref(*declaration());}
     std::shared_ptr<const AnnotationLexicalValues> lexical_values() const noexcept {return application_->lexical;}
     std::size_t parameter_count() const noexcept {return application_->values.size();}
     std::optional<std::size_t> parameter_index(std::string_view name) const {
@@ -57,9 +60,10 @@ public:
     }
 private:
     struct Validated {};
-    AnnotationDescriptorCore(std::shared_ptr<const AppliedAnnotation> application,Validated)
-        :application_(std::move(application)) {}
+    AnnotationDescriptorCore(std::shared_ptr<const AppliedAnnotation> application,TypeRef schema,Validated)
+        :application_(std::move(application)),schema_(std::move(schema)) {}
     std::shared_ptr<const AppliedAnnotation> application_;
+    TypeRef schema_;
 };
 // Own the existing immutable sidecar through an aliasing shared pointer.
 inline std::shared_ptr<const AppliedAnnotation> annotation_attachment(const TypeRef& owner,
@@ -224,7 +228,8 @@ public:
     std::optional<AnnotationDescriptorCore> custom_annotation(std::size_t index) const {
         auto item=annotation_attachment(owner_,site_,index);
         if (!item) return {};
-        return AnnotationDescriptorCore::from_attachment(std::move(item));
+        auto schema=annotation_type_ref(*item->declaration,owner_);
+        return AnnotationDescriptorCore::from_attachment(std::move(item),std::move(schema));
     }
     std::shared_ptr<const BuiltinTextDetails> builtin_text() const {return builtin_text_attachment(owner_,site_);}
     // Borrowed default pointer is valid while this member's snapshot is retained.
@@ -267,7 +272,8 @@ public:
     std::optional<AnnotationDescriptorCore> custom_annotation(std::size_t index) const {
         auto item=annotation_attachment(type_,{type_.node(),AnnotationSiteKind::Type,0},index);
         if (!item) return {};
-        return AnnotationDescriptorCore::from_attachment(std::move(item));
+        auto schema=annotation_type_ref(*item->declaration,type_);
+        return AnnotationDescriptorCore::from_attachment(std::move(item),std::move(schema));
     }
     std::shared_ptr<const BuiltinTextDetails> builtin_text() const {
         return builtin_text_attachment(type_,{type_.node(),AnnotationSiteKind::Type,0});

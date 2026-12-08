@@ -56,7 +56,7 @@ public:
         },*spec);
         std::vector<AnnotationDescriptorCore> result;
         for (auto& item:graph->custom_annotation_handles(owner_,kind,local_,steps))
-            result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item)));
+            result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item.application),std::move(item.schema)));
         return result;
     }
     std::shared_ptr<const AnnotationValue> explicit_default() const {
@@ -273,24 +273,26 @@ public:
     std::vector<AnnotationDescriptorCore> custom_annotations(std::size_t steps=1000000) const {
         std::vector<AnnotationDescriptorCore> result;
         for (auto& item:graph_->custom_annotation_handles(root_,AnnotationSiteKind::Type,0,steps))
-            result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item)));
+            result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item.application),std::move(item.schema)));
         return result;
     }
-    void apply_annotation(const ResolvedLexicalAnnotation& resolved) {
-        graph_->apply_custom_lexical(root_,AnnotationSiteKind::Type,0,resolved);
+    void apply_annotation(const ResolvedLexicalAnnotation& resolved,const TypeRef& schema={}) {
+        graph_->apply_custom_lexical(root_,AnnotationSiteKind::Type,0,resolved,schema);
     }
-    void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,const ResolvedLexicalAnnotation& resolved) {
+    void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,const ResolvedLexicalAnnotation& resolved,
+            const TypeRef& schema={}) {
         if (kind==AnnotationSiteKind::Type) throw std::invalid_argument("not a member site");
-        graph_->apply_custom_lexical(root_,kind,local_index,resolved);
+        graph_->apply_custom_lexical(root_,kind,local_index,resolved,schema);
     }
     void apply_annotation(const AnnotationDescriptorCore& descriptor) {
-        if (descriptor.lexical_values()) apply_annotation(ResolvedLexicalAnnotation(descriptor.application_));
-        else apply_annotation(descriptor.declaration(),descriptor.arguments());
+        if (descriptor.lexical_values()) apply_annotation(ResolvedLexicalAnnotation(descriptor.application_),descriptor.type_ref());
+        else graph_->apply_custom(root_,AnnotationSiteKind::Type,0,descriptor.declaration(),descriptor.arguments(),descriptor.type_ref());
     }
     void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,
             const AnnotationDescriptorCore& descriptor) {
-        if (descriptor.lexical_values()) apply_annotation_to_member(kind,local_index,ResolvedLexicalAnnotation(descriptor.application_));
-        else apply_annotation_to_member(kind,local_index,descriptor.declaration(),descriptor.arguments());
+        if (kind==AnnotationSiteKind::Type) throw std::invalid_argument("not a member site");
+        if (descriptor.lexical_values()) apply_annotation_to_member(kind,local_index,ResolvedLexicalAnnotation(descriptor.application_),descriptor.type_ref());
+        else graph_->apply_custom(root_,kind,local_index,descriptor.declaration(),descriptor.arguments(),descriptor.type_ref());
     }
     void set_builtin_text(AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
         graph_->set_builtin_text(root_,kind,index,value);

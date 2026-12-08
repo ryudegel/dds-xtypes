@@ -72,10 +72,58 @@ int main() {
     check(live->get_descriptor(&md,&flags)==S::Ok && md.index==0 && md.id==9 && md.default_value=="abc");
     check(traditional->apply_custom_annotation_to_member(9,descriptor)==S::Ok);
     check(traditional->build(l)==S::Ok);auto annotation_ref=l->model_type();
-    rejects<std::logic_error>([&]{from_ref.set_type_ref(annotation_ref);});
-    check(from_ref.type_ref().same_snapshot(r));
+    // A metadata-bearing schema is retained as a full TypeRef. The old
+    // lower-layer token API must reject it rather than lose provenance.
+    from_ref.set_type_ref(annotation_ref);
+    check(from_ref.type_ref().same_snapshot(annotation_ref));
+    rejects<std::logic_error>([&]{from_ref.resolve_application();});
     auto parameter_view=TypeView(annotation_ref).get_member(9).value();
     check(parameter_view.custom_annotations().size()==1);
+    AnnotationStringDescriptor rich;rich.set_type_ref(annotation_ref);rich.set_value("number","12");
+    auto resolved=rich.resolve_with_schema();check(resolved.second.same_snapshot(annotation_ref));
+    TypeBuilderCore receiver(limits);receiver.define_type(PrimitiveSpec{Kind::Int32});
+    receiver.apply_annotation(resolved.first,resolved.second);
+    // A second application with the same adapter and bare snapshot must not
+    // be deduplicated with the metadata-bearing imported schema.
+    const auto bare=TypeRef(annotation_ref.arena(),annotation_ref.node());
+    auto plain=AnnotationStringDescriptor::restore(rich.type(),rich.values(),bare);
+    check(plain.compare(&rich)==AnnotationStringComparison::TypeComparisonRequired);
+    auto plain_resolved=plain.resolve_with_schema();receiver.apply_annotation(plain_resolved.first,plain_resolved.second);
+    auto live_annotations=receiver.custom_annotations();
+    check(live_annotations[0].type_ref().same_snapshot(annotation_ref));
+    check(live_annotations[1].type_ref().same_snapshot(bare));
+    auto received=receiver.build();
+    auto rich_applied=received.custom_annotation(0).value(),plain_applied=received.custom_annotation(1).value();
+    auto rich_schema=rich_applied.type_ref(),plain_schema=plain_applied.type_ref();
+    check(!rich_schema.same_node(plain_schema));
+    check(TypeView(rich_schema).same_resolved_type(TypeView(annotation_ref)));
+    check(TypeView(rich_schema).get_member(9)->custom_annotations().size()==1);
+    check(TypeView(plain_schema).get_member(9)->custom_annotations().empty());
+    bc::DynamicType received_binding(received.model_type());AnnotationStringDescriptor roundtrip;
+    check(received_binding.get_custom_annotation(0,roundtrip)==S::Ok);
+    check(roundtrip.type_ref().same_snapshot(rich_schema));
+    // Both candidate facades preserve metadata when the queried annotation
+    // is applied again, and an edited typed descriptor retains the schema.
+    TypeDescriptorProperties target_td;target_td.kind=Kind::Annotation;target_td.name="Target";
+    bc::BuilderHandle target;
+    check(bc::modern::DynamicTypeBuilderFactory::create_type(target_td,target,limits)==S::Ok);
+    check(target->apply_custom_annotation(roundtrip)==S::Ok);
+    AnnotationStringDescriptor queried;check(target->get_custom_annotation(0,queried)==S::Ok);
+    check(queried.type_ref().same_snapshot(rich_schema));
+    bc::TypeHandle target_type;check(target->build(target_type)==S::Ok);
+    check(target_type->get_custom_annotation(0,queried)==S::Ok);
+    check(TypeView(queried.type_ref()).get_member(9)->custom_annotations().size()==1);
+    TypeBuilderCore edited(limits);edited.define_type(PrimitiveSpec{Kind::Int32});
+    rich_applied.set_parameter("number",AnnotationValue{std::int64_t{13}});
+    edited.apply_annotation(rich_applied);
+    auto edited_type=edited.build();auto edited_application=edited_type.custom_annotation(0).value();
+    check(!edited_application.lexical_values());
+    check(edited_application.parameter_value(1)==AnnotationValue{std::int64_t{13}});
+    check(TypeView(edited_application.type_ref()).get_member(9)->custom_annotations().size()==1);
+    // Mismatched schema evidence is rejected transactionally.
+    rejects<std::invalid_argument>([&]{receiver.apply_annotation(resolved.first,r);});
+    check(receiver.build().same_resolved_type(received));
+
     bc::BuilderHandle builder_copy;check(bc::modern::DynamicTypeBuilderFactory::create_type_copy(l,builder_copy,limits)==S::Ok);
     md.name="new_first";md.id.reset();md.index=0;
     check(builder_copy->add_member(md)==S::Ok && builder_copy->build(rh)==S::Ok);
@@ -90,4 +138,14 @@ int main() {
         check(b->build().get_member_count()==3);return failed;
     });
     std::cout<<"annotation member insertion allocation positions: "<<positions<<'\n';
+    const auto schema_positions=sweep([&](std::size_t n){
+        TypeBuilderCore b(limits);b.define_type(PrimitiveSpec{Kind::Int32});
+        const auto before=b.build();
+        const bool failed=fail_at(n,[&]{b.apply_annotation(resolved.first,resolved.second);});
+        if (failed) {check(b.build().same_resolved_type(before));b.apply_annotation(resolved.first,resolved.second);}
+        auto after=b.build();auto schema_ref=after.custom_annotation(0)->type_ref();
+        check(TypeView(schema_ref).get_member(9)->custom_annotations().size()==1);
+        return failed;
+    });
+    std::cout<<"schema-aware application allocation positions: "<<schema_positions<<'\n';
 }

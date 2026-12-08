@@ -58,6 +58,13 @@ public:
     TypeRef type_ref(const SourceTypeRef& type) const {
         return TypeRef(types_->arena_ref(), types_->local_id(type), metadata_);
     }
+    TypeRef type_ref(const SourceAnnotationRef& annotation) const {
+        const auto node=types_->annotation_node(annotation);
+        if (!node || !annotations_) throw std::logic_error("source annotation type unavailable");
+        const auto& declaration=annotations_->at(annotation);
+        if (declaration->annotation_node()!=node) throw std::logic_error("source annotation catalog mismatch");
+        return TypeRef(types_->arena_ref(),*node,metadata_);
+    }
     const ScopedAnnotationDeclarations::Ref& annotations() const noexcept { return annotations_; }
     const ScopedModuleAnnotations::Ref& module_annotations() const noexcept { return modules_; }
     // Source handles are checked for ownership and snapshot bounds before

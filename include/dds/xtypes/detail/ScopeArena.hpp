@@ -5,6 +5,7 @@
 #include "SourceNames.hpp"
 #include "TopicPolicy.hpp"
 #include <map>
+#include <unordered_set>
 
 namespace dds::xtypes::detail {
 class ScopeArenaBuilder;
@@ -41,6 +42,7 @@ public:
     const SourceAnnotationRef& annotation() const noexcept { return annotation_; }
     std::size_t ordinal() const noexcept { return ordinal_; }
 };
+using SourceAnnotationNodes = std::map<ScopeSymbolId, NodeId>;
 using SourceUsageEntries = std::map<NodeId, SourceUsageSettings>;
 struct SourceEnumLiteralRef { SourceTypeRef enumeration; std::size_t index; };
 struct SourceBitFlagRef { SourceTypeRef bitmask; std::size_t index; };
@@ -142,6 +144,12 @@ public:
     std::string qualified_annotation_name(const SourceAnnotationRef& ref) const {
         return scopes_->qualified_name(local_annotation_id(ref));
     }
+    // Annotation symbol and type node retain separate identities. The map is
+    // an index into the same arena, never a second parameter schema.
+    std::optional<NodeId> annotation_node(const SourceAnnotationRef& ref) const {
+        const auto it=annotation_nodes_.find(local_annotation_id(ref));
+        return it==annotation_nodes_.end()?std::nullopt:std::optional<NodeId>{it->second};
+    }
     SourceTypeRef lookup_type(ScopeSymbolId scope, std::string_view name) const {
         const auto& symbol = scopes_->at(scopes_->lookup(scope, name));
         if (!symbol.node) throw std::invalid_argument("name is not a type");
@@ -185,12 +193,14 @@ public:
 private:
     friend class ScopeArenaBuilder;
     ScopedTypeModel(std::shared_ptr<const int> owner, TypeArena::Ref arena, ScopeSession::Snapshot scopes,
-                    SourceUsageEntries usage)
-        : owner_(std::move(owner)), arena_(std::move(arena)), scopes_(std::move(scopes)), usage_(std::move(usage)) {}
+                    SourceUsageEntries usage, SourceAnnotationNodes annotation_nodes)
+        : owner_(std::move(owner)), arena_(std::move(arena)), scopes_(std::move(scopes)), usage_(std::move(usage)),
+          annotation_nodes_(std::move(annotation_nodes)) {}
     const std::shared_ptr<const int> owner_;
     const TypeArena::Ref arena_;
     const ScopeSession::Snapshot scopes_;
     const SourceUsageEntries usage_;
+    const SourceAnnotationNodes annotation_nodes_;
 };
 
 // Owns both mutable components. Neither raw builder nor raw registry escapes.
@@ -287,6 +297,34 @@ public:
         const auto site = scope_.declare_annotation_definition(token);
         return SourceAnnotationDefinitionRef(SourceAnnotationRef(owner_, site.annotation), site.ordinal);
     }
+    // Publish the first resolved schema in a caller-reserved node. The
+    // occurrence catalog still verifies every lexical redefinition separately.
+    // Reserve/define follows the existing arena transaction contract: on failure
+    // the reserved node remains available for retry, and no symbol is published.
+    void define_annotation_node(const SourceAnnotationRef& ref,const SourceTypeRef& type,
+            AnnotationSpec spec,const std::vector<SourceTypeRef>& dependencies={}) {
+        const auto name=qualified_annotation_name(ref);
+        const auto& symbol=scope_.at(ref.id_);
+        if (scope_.current()!=symbol.parent) throw std::logic_error("annotation definition outside declaring scope");
+        const auto id=unbound_or_pending(type);
+        if (scope_.symbol_for(id) || annotation_nodes_.count(ref.id_) || spec.name!=source_model_name(name))
+            throw std::invalid_argument("source annotation node binding");
+        std::vector<NodeId> expected;expected.reserve(dependencies.size());
+        for (const auto& dep:dependencies) expected.push_back(local_id(dep));
+        // Validate resolved constants before committing the append-only node.
+        // A malformed source default must not poison the builder until freeze.
+        auto steps=source_steps_;
+        const auto read=[&](NodeId n)->const TypeSpec& {return arena_.defined_at(n);};
+        for (const auto& param:spec.parameters) {
+            const auto& target=read(resolve_alias_node(param.type,read,steps));
+            const auto implicit=AnnotationConstant::implicit_default(target,steps);
+            AnnotationConstant::validate(target,param.default_value?*param.default_value:implicit,steps);
+        }
+        const auto inserted=annotation_nodes_.emplace(ref.id_,id);
+        if (!inserted.second) throw std::logic_error("duplicate annotation binding");
+        try {arena_.define_node_checked(id,std::move(spec),expected);}
+        catch (...) {annotation_nodes_.erase(inserted.first);throw;}
+    }
     SourceAnnotationRef resolve_annotation(std::string_view name,
         AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
         return SourceAnnotationRef(owner_, scope_.lookup_annotation(name, spelling));
@@ -350,13 +388,21 @@ public:
         auto arena = arena_.freeze();
         scopes->validate_complete(arena->graph());
         // Revalidate both directions after all declarations and definitions.
+        std::unordered_set<NodeId> annotation_ids;
+        for (const auto& entry:annotation_nodes_) {
+            const auto& symbol=scopes->at(entry.first);
+            const auto* spec=std::get_if<AnnotationSpec>(&arena->at(entry.second));
+            if (symbol.kind!=ScopeSymbolKind::Annotation || !spec || scopes->symbol_for(entry.second) ||
+                    spec->name!=source_model_name(scopes->qualified_name(entry.first)) || !annotation_ids.insert(entry.second).second)
+                throw std::logic_error("source annotation node mismatch");
+        }
         for (std::size_t i = 0; i < arena->size(); ++i) {
             const auto id = static_cast<NodeId>(i);
-            validate_source_binding(*scopes, id, arena->at(id));
+            if (!annotation_ids.count(id)) validate_source_binding(*scopes, id, arena->at(id));
             if (std::holds_alternative<UnionSpec>(arena->at(id)))
                 arena->require_idl_union_default_reachable(id);
         }
-        return ScopedTypeModel::Ref(new ScopedTypeModel(owner_, std::move(arena), std::move(scopes), usage_));
+        return ScopedTypeModel::Ref(new ScopedTypeModel(owner_, std::move(arena), std::move(scopes), usage_, annotation_nodes_));
     }
 private:
     // Preallocate the sparse explicit record before publishing the descriptor.
@@ -393,5 +439,6 @@ private:
     const std::size_t source_steps_;
     TypeUsageLimits usage_remaining_;
     SourceUsageEntries usage_;
+    SourceAnnotationNodes annotation_nodes_;
 };
 } // namespace dds::xtypes::detail

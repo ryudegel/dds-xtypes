@@ -117,4 +117,23 @@ int main() {
               << " catalog_freeze=" << catalog_freeze << " module_new=" << module_new
               << " module_existing=" << module_existing << " module_freeze=" << module_freeze
               << " composition=" << composition << '\n';
+    // Allocation failure in the canonical symbol-to-node publication must
+    // leave the reserved slot and schema binding available for retry.
+    const auto canonical_definition=sweep([&](std::size_t n) {
+        ScopeArenaBuilder b({{2,1},256},{8,256,128,32},2);
+        const auto scalar=b.reserve_node();b.define_node(scalar,StringSpec{Kind::String8,0});
+        const auto ref=b.declare_annotation(name);const auto node=b.reserve_node();
+        const AnnotationSpec spec{name,{{"value",b.local_id(scalar),AnnotationValue{value},17}}};
+        const std::vector<SourceTypeRef> deps{scalar};
+        const bool failed=fail_at(n,[&]{b.define_annotation_node(ref,node,spec,deps);});
+        if (failed) {rejects<std::logic_error>([&]{b.freeze();});b.define_annotation_node(ref,node,spec,deps);}
+        const auto model=b.freeze();check(model->annotation_node(ref)==model->local_id(node));
+        ScopedAnnotationDeclarationBuilder canonical_bindings(model);
+        const auto canonical=canonical_bindings.bind_canonical(ref);
+        check(canonical->annotation_node()==model->local_id(node));
+        check(canonical->apply({})[0]==AnnotationValue{value});
+        return failed;
+    });
+    std::cout << "canonical source definition failure sites: " << canonical_definition << '\n';
+
 }
