@@ -88,7 +88,18 @@ private:
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
         if (a.metadata() || b.metadata()) unavailable_=true;
-        if (kind==Kind::Bitset || kind==Kind::Annotation || kind==Kind::Enum || kind==Kind::Bitmask) {
+        if (kind==Kind::Bitset || kind==Kind::Annotation) {
+            unavailable_=true;return true;
+        }
+        if (kind==Kind::Enum || kind==Kind::Bitmask) {
+            // Compare observable member properties, but built-in value/position
+            // provenance and full annotation reconstruction remain unavailable.
+            const auto left=x.get_all_members(remaining_),right=y.get_all_members(remaining_);
+            debit(left.size());debit(right.size());if (left.size()!=right.size()) return false;
+            for (std::size_t i=0;i<left.size();++i) {
+                if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_)) ||
+                    !annotation_maps(left[i].custom_annotations(),right[i].custom_annotations())) return false;
+            }
             unavailable_=true;return true;
         }
         if (kind==Kind::Sequence) flags(std::get<SequenceSpec>(a.spec()).element_flags,std::get<SequenceSpec>(b.spec()).element_flags);

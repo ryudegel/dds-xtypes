@@ -276,3 +276,6 @@ Table 50/53 property mapping partially implemented: primitive/string names, arra
 
 ## R0.34-BindingQueriesComparison
 Tables 50/53 projected property comparison and shared native query/factory paths implemented; normative equality, consistency, annotation types, Annex C/IDL C++ mapping and public PSM remain open. No standard API or ABI completion claim. See docs/reviews/R0_34_BINDING_QUERIES_COMPARISON.md.
+
+## R0.34-EnumeratedBinding
+Table 51/55 and §7.5.2.7.5–6: native enumerated member type/index/absent ID projection and transactional resolved value/position edits. Explicit native extensions are not standardized add_member. Annotation type and builtin value/position reconstruction and normative comparison remain open. See docs/reviews/R0_34_ENUMERATED_BINDING.md.

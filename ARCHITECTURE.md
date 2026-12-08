@@ -267,3 +267,6 @@ Single native graph: transactional aggregate insertion with imported/staged meta
 
 ## R0.34-BindingQueriesComparison
 Shared internal binding candidate expands factory and descriptor/member/annotation queries. DescriptorComparison uses iterative paired traversal and conservative tri-state property projection, not normative equals. No additional type model; live builder queries currently snapshot-based. See docs/reviews/R0_34_BINDING_QUERIES_COMPARISON.md.
+
+## R0.34-EnumeratedBinding
+One native transaction now handles aggregate, enum and bitflag local insertion and remaps imported/staged metadata sites. Candidate pointer/reference overloads expose explicit resolved enumerated edits; no new arena or public PSM. See docs/reviews/R0_34_ENUMERATED_BINDING.md.

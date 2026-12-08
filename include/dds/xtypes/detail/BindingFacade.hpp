@@ -27,6 +27,19 @@ public:
     Status get_descriptor(MemberDescriptorProperties* out,MemberConstructionOptions* flags) const noexcept {
         return out && flags?get_descriptor(*out,*flags):Status::BadParameter;
     }
+    // Native resolved value/position access, independent of MemberDescriptor.
+    Status get_enum_literal(EnumLiteral& out) const noexcept {
+        return boundary([&]{const auto d=current().get_descriptor();const auto* e=std::get_if<EnumLiteral>(&d.definition);
+            if (!e) return Status::Precondition;
+            auto next=*e;out=std::move(next);return Status::Ok;});
+    }
+    Status get_enum_literal(EnumLiteral* out) const noexcept {return out?get_enum_literal(*out):Status::BadParameter;}
+    Status get_bit_flag(BitFlag& out) const noexcept {
+        return boundary([&]{const auto d=current().get_descriptor();const auto* b=std::get_if<BitFlag>(&d.definition);
+            if (!b) return Status::Precondition;
+            auto next=*b;out=std::move(next);return Status::Ok;});
+    }
+    Status get_bit_flag(BitFlag* out) const noexcept {return out?get_bit_flag(*out):Status::BadParameter;}
     Status get_name(std::string& out) const noexcept {
         return boundary([&]{auto next=current().get_name();out=std::move(next);return Status::Ok;});
     }
@@ -185,6 +198,21 @@ public:
     Status add_member(const MemberDescriptorProperties* member,MemberConstructionOptions flags={}) noexcept {
         return member?add_member(*member,flags):Status::BadParameter;
     }
+    // Native resolved-value extensions; not an OMG add_member mapping.
+    Status add_enum_literal(const EnumLiteral& literal,std::size_t index) noexcept {
+        return boundary([&]{if (!descriptor_identifier(literal.name,false)) return Status::BadParameter;
+            core_->insert_enumerated_member(index,literal);return Status::Ok;});
+    }
+    Status add_enum_literal(const EnumLiteral* literal,std::size_t index) noexcept {
+        return literal?add_enum_literal(*literal,index):Status::BadParameter;
+    }
+    Status add_bit_flag(const BitFlag& flag,std::size_t index) noexcept {
+        return boundary([&]{if (!descriptor_identifier(flag.name,false)) return Status::BadParameter;
+            core_->insert_enumerated_member(index,flag);return Status::Ok;});
+    }
+    Status add_bit_flag(const BitFlag* flag,std::size_t index) noexcept {
+        return flag?add_bit_flag(*flag,index):Status::BadParameter;
+    }
     Status apply_custom_annotation(const AnnotationStringDescriptor& annotation) noexcept {
         return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
             core_->apply_annotation(annotation.resolve_application(limits_.validation_steps));return Status::Ok;});
@@ -239,10 +267,11 @@ inline MemberView DynamicTypeMember::current() const {
 }
 inline Status DynamicTypeMember::get_descriptor(MemberDescriptorProperties& out,MemberConstructionOptions& flags) const noexcept {
     return boundary([&]{const auto member=current();const auto d=member.get_descriptor();
-        if (d.site.kind!=AnnotationSiteKind::StructMember && d.site.kind!=AnnotationSiteKind::UnionBranch) return Status::Unsupported;
+        if (d.site.kind!=AnnotationSiteKind::StructMember && d.site.kind!=AnnotationSiteKind::UnionBranch &&
+            d.site.kind!=AnnotationSiteKind::EnumLiteral && d.site.kind!=AnnotationSiteKind::BitFlag) return Status::Unsupported;
         auto next=MemberDescriptorProperties::from(member);MemberConstructionOptions options;
         if (const auto* s=std::get_if<StructMember>(&d.definition)) options={s->key,s->optional,s->must_understand,s->external,s->try_construct};
-        else {const auto& u=std::get<UnionBranch>(d.definition);options={false,false,u.must_understand,u.external,u.try_construct};}
+        else if (const auto* u=std::get_if<UnionBranch>(&d.definition)) options={false,false,u->must_understand,u->external,u->try_construct};
         out=std::move(next);flags=options;return Status::Ok;});
 }
 inline Status DynamicTypeMember::get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {

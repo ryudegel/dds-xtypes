@@ -109,7 +109,17 @@ public:
     template<class Member> void insert_aggregate_member(std::size_t index,Member member,const TypeRef& type,
             const std::optional<AnnotationValue>& default_value={}) {
         auto next=index<declared_member_count()?std::make_shared<const int>(0):epoch_;
-        graph_->insert_aggregate_member(root_,index,std::move(member),type,default_value);
+        graph_->insert_resolved_member(root_,index,std::move(member),type,default_value);
+        epoch_=std::move(next);
+    }
+    template<class Member> void insert_enumerated_member(std::size_t index,Member member) {
+        static_assert(std::is_same_v<Member,EnumLiteral> || std::is_same_v<Member,BitFlag>);
+        const auto kind=get_kind();
+        if (kind!=(std::is_same_v<Member,EnumLiteral>?Kind::Enum:Kind::Bitmask))
+            throw std::invalid_argument("enumerated insertion target");
+        index=(std::min)(index,declared_member_count());
+        auto next=index<declared_member_count()?std::make_shared<const int>(0):epoch_;
+        graph_->insert_resolved_member(root_,index,std::move(member),TypeRef{});
         epoch_=std::move(next);
     }
     void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}
