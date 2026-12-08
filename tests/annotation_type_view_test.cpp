@@ -15,10 +15,14 @@ int main() {
     b.add_member(arena,{"number",3,{}},100);
     auto old=b.build();auto member=old.get_member_by_index(0).value();
     check(member.get_name()=="number" && member.type_node()==3 && member.arena()==arena);
+    check(member.get_id()==0 && old.get_member(0)->get_name()=="number");
     check(!member.explicit_default() && std::get<std::int64_t>(member.default_value())==0);
     b.add_member(arena,{"text",1,AnnotationValue{std::string(40,'a')}},0);
     auto current=b.build();check(current.get_member_count()==2 && old.get_member_count()==1);
     check(current.get_member_by_name("number")->get_index()==1 && member.get_index()==0);
+    check(current.get_member(0)->get_index()==1 && current.get_member(1)->get_name()=="text");
+    check(!current.get_member(2) && !current.get_member(max_wire_member_id));
+    rejects<std::length_error>([&]{(void)current.get_member(0,1);});
     check(!current.get_member_by_name("Number") && !current.get_member_by_index(2));
     rejects<std::length_error>([&]{(void)current.get_member_by_name("number",1);});
     rejects<std::invalid_argument>([&]{b.add_member(arena,{"Number",0,{}},0);});
@@ -31,6 +35,7 @@ int main() {
     b.set_member_default(1,AnnotationValue{std::int64_t{9}});
     check(std::get<std::int64_t>(b.build().get_member_by_index(1)->default_value())==9);
     check(!current.get_member_by_index(1)->explicit_default());
+    check(b.build().get_member(0)->get_index()==1);
     b.set_member_default(1,{});check(!b.build().get_member_by_index(1)->explicit_default());
     AnnotationTypeBuilder copy(current);copy.set_member_default(0,AnnotationValue{std::string("changed")});
     check(std::get<std::string>(current.get_member_by_index(0)->default_value()).size()==40);
@@ -102,5 +107,53 @@ int main() {
         check(target.build().get_member_count()==3 && target.build().declaration()->arena()->size()==6);return failed;
     });
     std::cout<<"annotation foreign import allocation positions: "<<imports<<'\n';
+    check(merged.get_member(0)->get_name()=="number" && merged.get_member(1)->get_name()=="text");
+    check(merged.get_member(2)->get_name()=="direct" && merged.get_member(3)->get_name()=="color");
+    check(same.get_member(4)->get_name()=="same" && same.get_member(3)->get_index()==1);
+    // Dynamic insertion assigns max+1, not last+1 or declaration index.
+    AnnotationTypeBuilder ids(arena,"Identity");
+    ids.add_member(arena,{"high",0,{},9},0);
+    ids.add_member(arena,{"low",0,{},3},1);
+    ids.add_member(arena,{"automatic",0,{}},1);
+    auto fixed=ids.build();
+    check(fixed.get_member(9)->get_index()==0 && fixed.get_member(3)->get_index()==2);
+    check(fixed.get_member(10)->get_index()==1);
+    rejects<std::invalid_argument>([&]{ids.add_member(arena,{"dup",0,{},9},0);});
+    rejects<std::invalid_argument>([&]{ids.add_member(arena,{"reserved",0,{},max_application_member_id+1},0);});
+    check(ids.build().declaration()==fixed.declaration());
+    ids.add_member(arena,{"last",0,{},max_application_member_id},999);
+    auto exhausted=ids.build();
+    rejects<std::invalid_argument>([&]{ids.add_member(arena,{"overflow",0,{}},0);});
+    rejects<std::invalid_argument>([&]{ids.import_member(foreign,{"overflow",0,{}},0,import_limits);});
+    check(ids.build().declaration()==exhausted.declaration());
+    ids.add_member(arena,{"gap",0,{},2},0);check(ids.build().get_member(2)->get_index()==0);
+    // Unknown source IDs remain absent; assigning local identities is explicit.
+    auto unknown=std::make_shared<const AnnotationDeclaration>(arena,"Source",std::vector<AnnotationParameter>{
+        {"unknown_first",0,{}},{"known",0,{},20},{"unknown_last",0,{}}});
+    AnnotationTypeView source(unknown);AnnotationTypeBuilder editable(source);
+    check(!source.get_member_by_index(0)->get_id() && source.get_member(20)->get_index()==1);
+    rejects<std::logic_error>([&]{editable.add_member(arena,{"new_member",0,{}},0);});
+    editable.set_member_default(0,AnnotationValue{std::int64_t{7}});
+    check(!editable.build().get_member_by_index(0)->get_id());
+    editable.assign_missing_member_ids();auto assigned=editable.build();
+    check(assigned.get_member(21)->get_index()==0 && assigned.get_member(22)->get_index()==2);
+    check(assigned.get_member(20)->get_index()==1 && !source.get_member_by_index(0)->get_id());
+    editable.assign_missing_member_ids();check(editable.build().declaration()==assigned.declaration());
+    editable.import_member(foreign,{"explicit_foreign",0,{},30},1,import_limits);
+    check(editable.build().get_member(30)->get_index()==1 && editable.build().get_member(20)->get_index()==2);
+    rejects<std::invalid_argument>([&]{AnnotationDeclaration duplicate(arena,"Duplicate",{{"a",0,{},1},{"b",0,{},1}});});
+    rejects<std::invalid_argument>([&]{AnnotationDeclaration reserved(arena,"Reserved",{{"a",0,{},max_application_member_id+1}});});
+    auto cannot_assign=std::make_shared<const AnnotationDeclaration>(arena,"Exhausted",std::vector<AnnotationParameter>{
+        {"unknown",0,{}},{"known",0,{},max_application_member_id}});
+    AnnotationTypeBuilder exhausted_source{AnnotationTypeView(cannot_assign)};auto before_ids=exhausted_source.build();
+    rejects<std::invalid_argument>([&]{exhausted_source.assign_missing_member_ids();});
+    check(exhausted_source.build().declaration()==before_ids.declaration());
+    const auto assignments=sweep([&](std::size_t n){
+        AnnotationTypeBuilder target(source);auto before=target.build().declaration();
+        const bool failed=fail_at(n,[&]{target.assign_missing_member_ids();});
+        if (failed) {check(target.build().declaration()==before);target.assign_missing_member_ids();}
+        check(target.build().get_member(21)->get_index()==0 && target.build().get_member(22)->get_index()==2);return failed;
+    });
+    std::cout<<"annotation missing ID allocation positions: "<<assignments<<'\n';
     arena.reset();check(member.arena() && member.get_name()=="number");
 }

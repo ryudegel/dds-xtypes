@@ -276,3 +276,6 @@ Native owning view and same-arena snapshot editor reuse AnnotationDeclaration; p
 
 ## R0.34-AnnotationArenaImport
 Plain constant-closure import through existing TypeArenaBuilder, no additional persisted semantic graph or synthetic struct. Metadata-bearing TypeRef and shared general multi-root graph integration still open; dedup only per import. See docs/reviews/R0_34_ANNOTATION_ARENA_IMPORT.md.
+
+## R0.34-AnnotationMemberId (WIP)
+One native declaration owns optional identity separately from order; no wire field fabricated. Scoped binding verified, graph clone and comparison changes await integration compile. See docs/reviews/R0_34_ANNOTATION_MEMBER_ID.md.

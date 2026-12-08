@@ -9,7 +9,7 @@ int main() {
     const ArenaLimits limits{{32,128},10000};using Site=AnnotationSiteKind;
     auto primitive=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
     auto decl=std::make_shared<const AnnotationDeclaration>(primitive.arena(),"Tag",
-        std::vector<AnnotationParameter>{{"value",primitive.node(),AnnotationValue{std::int64_t{10}}}});
+        std::vector<AnnotationParameter>{{"value",primitive.node(),AnnotationValue{std::int64_t{10}},17}});
     AnnotationStringDescriptor omitted(decl),hex(decl),decimal(decl);
     hex.set_value("value","0xA");decimal.set_value("value","10");
     const auto token=hex.resolve_application();
@@ -33,11 +33,16 @@ int main() {
     auto frozen=builder.build();const auto frozen_ref=frozen.model_type();
     auto stored=frozen.custom_annotation(1).value();
     check(stored.declaration()->arena()==frozen_ref.arena());
+    // Dynamic member identity survives both pending and imported declaration remapping.
+    for (const auto& item:frozen.custom_annotations()) check(item.declaration()->parameters()[0].member_id==17);
+    check(frozen.get_member(7)->custom_annotation(0)->declaration()->parameters()[0].member_id==17);
     auto restored=AnnotationStringDescriptor::restore(stored.declaration(),*stored.lexical_values());
     check(restored.check()==AnnotationStringCheck::Consistent && restored.values().at("value")=="0xA");
     check(frozen.custom_annotation(0)->lexical_values()->empty() && !frozen.custom_annotation(2)->lexical_values());
     auto clone=TypeBuilderFactoryCore::create_type_copy(frozen_ref,limits);
     auto copied=clone->build();check(copied.same_resolved_type(frozen));
+    for (const auto& item:copied.custom_annotations()) check(item.declaration()->parameters()[0].member_id==17);
+    check(copied.get_member(7)->custom_annotation(0)->declaration()->parameters()[0].member_id==17);
     check(copied.get_member(7)->custom_annotation(0)->lexical_values()->at("value")=="0xA");
     clone->apply_annotation(stored);check(clone->custom_annotations()[3].lexical_values()->at("value")=="0xA");
     auto changed=stored;changed.set_parameter(0,std::int64_t{12});
@@ -50,6 +55,18 @@ int main() {
     a.apply_annotation(token);b.apply_annotation(decimal.resolve_application());
     c.apply_annotation(omitted.resolve_application());d.apply_annotation(decl);
     check(!a.same_resolved_type(b.build()) && !c.same_resolved_type(d.build()));
+    // Native exact-retained comparison distinguishes known member identities
+    // even if declaration names, argument values and lexical maps are identical.
+    auto other_id=std::make_shared<const AnnotationDeclaration>(primitive.arena(),"Tag",
+        std::vector<AnnotationParameter>{{"value",primitive.node(),AnnotationValue{std::int64_t{10}},18}});
+    auto absent_id=std::make_shared<const AnnotationDeclaration>(primitive.arena(),"Tag",
+        std::vector<AnnotationParameter>{{"value",primitive.node(),AnnotationValue{std::int64_t{10}}}});
+    AnnotationStringDescriptor lexical_other(other_id),lexical_absent(absent_id);
+    lexical_other.set_value("value","0xA");lexical_absent.set_value("value","0xA");
+    TypeBuilderCore other_builder(limits),absent_builder(limits);
+    other_builder.define_type(PrimitiveSpec{Kind::Int32});absent_builder.define_type(PrimitiveSpec{Kind::Int32});
+    other_builder.apply_annotation(lexical_other.resolve_application());absent_builder.apply_annotation(lexical_absent.resolve_application());
+    check(!a.same_resolved_type(other_builder.build()) && !a.same_resolved_type(absent_builder.build()));
     // Direct immutable attachment builder preserves the map and charges bytes.
     AnnotationAttachmentBuilder direct(primitive.arena(),AttachmentLimits{2,2,24});
     direct.add_lexical({primitive.node(),Site::Type,0},token);

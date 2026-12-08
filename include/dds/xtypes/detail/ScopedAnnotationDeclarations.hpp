@@ -154,7 +154,7 @@ private:
         if (lhs.size() != rhs.size()) return false;
         for (std::size_t i = 0; i < lhs.size(); ++i) {
             debit(steps);
-            if (lhs[i].name != rhs[i].name ||
+            if (lhs[i].name != rhs[i].name || lhs[i].member_id != rhs[i].member_id ||
                 !same_constant_type(lhs[i].type, rhs[i].type, steps) ||
                 !same_default(lhs[i].default_value, rhs[i].default_value)) return false;
         }

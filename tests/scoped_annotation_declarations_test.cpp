@@ -112,6 +112,19 @@ int main() {
     check(complete->at(d0.annotation())==canonical);
     check(ScopedDeclarationModel::create(final_types,{}, {},100,100,complete)->annotations()==complete);
 
+    // Native known identity must not be lost during canonical binding.
+    const auto id_decl=[&](std::optional<std::uint32_t> id) {
+        return std::make_shared<const AnnotationDeclaration>(final_types->arena_ref(),"Tag",
+            std::vector<AnnotationParameter>{{"value",0,AnnotationValue{std::int64_t{5}},id}});
+    };
+    ScopedAnnotationDeclarationBuilder identified(final_types);
+    const auto known=id_decl(42);identified.bind_definition(d0,known);
+    rejects<std::invalid_argument>([&]{identified.bind_definition(d1,id_decl(43));});
+    rejects<std::invalid_argument>([&]{identified.bind_definition(d1,id_decl({}));});
+    check(identified.bind_definition(d1,id_decl(42))==known);
+    check(identified.bind_definition(d2,id_decl(42))==known);
+    check(identified.freeze()->at(d0.annotation())->parameters()[0].member_id==42);
+
     // Resolved floating constants must have reflexive, width-consistent
     // redefinition equality, without modifying retained values.
     ScopeArenaBuilder floats(al,sl,4);

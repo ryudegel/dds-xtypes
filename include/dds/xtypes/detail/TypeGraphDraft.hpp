@@ -872,7 +872,7 @@ private:
                             debit(steps,1);
                             const auto& decl_arena=a.declaration->arena();
                             const Key param_key{decl_arena,decl_arena==group.first->arena()?group.first:DeclarationMetadata::Ref{},param.type};
-                            AnnotationParameter next{param.name,mapping.at(state_.imports.at(param_key)),{}};
+                            AnnotationParameter next{param.name,mapping.at(state_.imports.at(param_key)),{},param.member_id};
                             if (param.default_value) next.default_value.emplace(clone_annotation_value(*param.default_value));
                             params.push_back(std::move(next));
                         }
@@ -940,7 +940,7 @@ private:
                 std::vector<AnnotationParameter> params;
                 for (std::size_t i=0;i<pending.parameters.size();++i) {
                     debit(steps,1); const auto& p=a.declaration->parameters()[i];
-                    AnnotationParameter next{p.name,mapping.at(pending.parameters[i]),{}};
+                    AnnotationParameter next{p.name,mapping.at(pending.parameters[i]),{},p.member_id};
                     if (p.default_value) next.default_value.emplace(clone_annotation_value(*p.default_value));
                     params.push_back(std::move(next));
                 }

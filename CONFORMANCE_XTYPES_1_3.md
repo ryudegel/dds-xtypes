@@ -285,3 +285,6 @@ Table 51/55 and §7.5.2.7.5–6: native enumerated member type/index/absent ID p
 
 ## R0.34-AnnotationArenaImport
 Exact owner PDF restored, p193 visually inspected. §7.2.2.6 permitted parameter type closure imported using existing model. §7.5.2.7.5 MemberId distinct from index; normative mapping remains open. See docs/reviews/R0_34_ANNOTATION_ARENA_IMPORT.md.
+
+## R0.34-AnnotationMemberId (WIP)
+Table 51/§7.5.2.7.5–6 and Annex B CommonAnnotationParameter: dynamic ID separate from index, missing wire provenance not reconstructed. Native explicit assignment policy and strict range tested; graph and public PSM incomplete. See docs/reviews/R0_34_ANNOTATION_MEMBER_ID.md.

@@ -67,7 +67,7 @@ private:
             if (!text(l.name(),r.name()) || l.parameters().size()!=r.parameters().size() || x[i].values.size()!=y[i].values.size()) return false;
             for (std::size_t j=0;j<l.parameters().size();++j) {
                 debit(); const auto& p=l.parameters()[j];const auto& q=r.parameters()[j];
-                if (!text(p.name,q.name) || !optional_value(p.default_value,q.default_value) ||
+                if (!text(p.name,q.name) || p.member_id!=q.member_id || !optional_value(p.default_value,q.default_value) ||
                     !enqueue(TypeRef(l.arena(),p.type),TypeRef(r.arena(),q.type))) return false;
             }
             for (std::size_t j=0;j<x[i].values.size();++j) if (!value(x[i].values[j],y[i].values[j])) return false;

@@ -22,6 +22,9 @@ struct AnnotationParameter {
     std::string name;
     NodeId type;
     std::optional<AnnotationValue> default_value;
+    // Native dynamic identity; absent for declarations with no known MemberId.
+    // Annex B annotation parameters do not carry this field.
+    std::optional<std::uint32_t> member_id={};
 };
 struct AnnotationArgument { std::size_t index; AnnotationValue value; };
 // Already lexically resolved identifier (no leading escape marker or scope).
@@ -50,6 +53,7 @@ public:
         auto steps = limits_.steps;
         auto bytes = limits_.value_bytes;
         std::unordered_set<std::string> names;
+        std::unordered_set<std::uint32_t> member_ids;
         parameters_.reserve(parameters.size());
         resolved_.reserve(parameters.size());
         defaults_.reserve(parameters.size());
@@ -57,6 +61,9 @@ public:
             debit(steps,1);
             if (!valid_complete_name(p.name) || !names.insert(ascii_fold(p.name)).second)
                 throw std::invalid_argument("annotation parameter name");
+            if (p.member_id && (!valid_member_id(*p.member_id,MemberIdRange::StrictV13) ||
+                    !member_ids.insert(*p.member_id).second))
+                throw std::invalid_argument("annotation parameter member ID");
             const auto id=resolve_constant_type(*arena_,p.type,steps);
             const auto& type=arena_->at(id);
             auto implicit=implicit_default(type,steps);
@@ -65,7 +72,7 @@ public:
             validate(type,value,steps);
             resolved_.push_back(id);
             defaults_.push_back(clone_annotation_value(value));
-            AnnotationParameter parameter{p.name,p.type,{}};
+            AnnotationParameter parameter{p.name,p.type,{},p.member_id};
             if (p.default_value) parameter.default_value.emplace(clone_annotation_value(*p.default_value));
             parameters_.push_back(std::move(parameter));
         }

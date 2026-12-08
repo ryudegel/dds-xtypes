@@ -5,12 +5,13 @@
 namespace dds::xtypes::detail {
 // Native owning view of the existing immutable annotation declaration.
 // Parameter nodes are data types in its arena, not annotation type nodes.
-// MemberId, public DynamicType/TypeRef integration and lexical defaults
-// remain separate mapping work; declaration indices are not MemberIds.
+// Native dynamic MemberIds are independent of declaration indices. Unknown
+// source IDs stay absent until explicitly assigned; public mapping is separate.
 class AnnotationMemberView final {
 public:
     std::string get_name() const {return parameter().name;}
     std::size_t get_index() const noexcept {return index_;}
+    std::optional<std::uint32_t> get_id() const noexcept {return parameter().member_id;}
     TypeArena::Ref arena() const noexcept {return declaration_->arena();}
     NodeId type_node() const noexcept {return parameter().type;}
     std::optional<AnnotationValue> explicit_default() const {
@@ -45,6 +46,16 @@ public:
         if (index>=get_member_count()) return {};
         return AnnotationMemberView(declaration_,index);
     }
+    std::optional<AnnotationMemberView> get_member(std::uint32_t id,std::size_t steps=1000000) const {
+        if (!valid_member_id(id,MemberIdRange::StrictV13)) return {};
+        const auto& parameters=declaration_->parameters();
+        for (std::size_t i=0;i<parameters.size();++i) {
+            if (!steps) throw std::length_error("annotation member lookup budget");
+            --steps;
+            if (parameters[i].member_id==id) return AnnotationMemberView(declaration_,i);
+        }
+        return {};
+    }
     std::optional<AnnotationMemberView> get_member_by_name(std::string_view name,std::size_t steps=1000000) const {
         const auto& parameters=declaration_->parameters();
         for (std::size_t i=0;i<parameters.size();++i) {
@@ -77,10 +88,11 @@ public:
         if (old.size()>=limits_.parameters) throw std::length_error("annotation parameter budget");
         if (!valid_complete_name(parameter.name)) throw std::invalid_argument("annotation parameter name");
         validate_explicit(parameter.type,parameter.default_value);
+        const auto id=select_member_id(parameter.member_id);
         index=(std::min)(index,old.size());
         std::vector<AnnotationParameter> next;next.reserve(old.size()+1);
         for (std::size_t i=0;i<=old.size();++i) {
-            if (i==index) append(next,parameter);
+            if (i==index) append(next,parameter.name,parameter.type,parameter.default_value,id);
             if (i<old.size()) append(next,old[i]);
         }
         publish(next);
@@ -104,18 +116,19 @@ public:
             auto bytes=limits_.value_bytes;
             AnnotationDeclaration::validate_constant(*arena,parameter.type,*parameter.default_value,bytes,steps);
         }
+        const auto id=select_member_id(parameter.member_id);
         TypeArenaBuilder builder(arena_limits);
         ImportMap imported;
         auto items=arena_limits.metadata_items,bytes=arena_limits.name_bytes;
         index=(std::min)(index,old.size());
         std::vector<AnnotationParameter> next;next.reserve(old.size()+1);
-        const auto add=[&](const TypeArena::Ref& source,const AnnotationParameter& p) {
+        const auto add=[&](const TypeArena::Ref& source,const AnnotationParameter& p,std::optional<std::uint32_t> member_id) {
             const auto node=import_constant(builder,imported,source,p.type,steps,items,bytes);
-            append(next,p.name,node,p.default_value);
+            append(next,p.name,node,p.default_value,member_id);
         };
         for (std::size_t i=0;i<=old.size();++i) {
-            if (i==index) add(arena,parameter);
-            if (i<old.size()) add(current_->arena(),old[i]);
+            if (i==index) add(arena,parameter,id);
+            if (i<old.size()) add(current_->arena(),old[i],old[i].member_id);
         }
         auto candidate=std::make_shared<const AnnotationDeclaration>(builder.freeze(),current_->name(),next,limits_);
         current_.swap(candidate);
@@ -125,12 +138,48 @@ public:
         validate_explicit(old.at(index).type,value);
         std::vector<AnnotationParameter> next;next.reserve(old.size());
         for (std::size_t i=0;i<old.size();++i) {
-            if (i==index) append(next,old[i].name,old[i].type,value);
+            if (i==index) append(next,old[i].name,old[i].type,value,old[i].member_id);
             else append(next,old[i]);
         }
         publish(next);
     }
+    // Explicit native policy for ID-less source/TypeObject declarations. This
+    // allocates new local identities; it does not recover original remote IDs.
+    // Preserve every known ID; assign missing ones after the current maximum.
+    void assign_missing_member_ids() {
+        const auto& old=current_->parameters();
+        auto steps=limits_.steps;std::optional<std::uint32_t> largest;bool missing=false;
+        for (const auto& p:old) {
+            charge_import(steps,1);
+            if (!p.member_id) missing=true;
+            else if (!largest || *p.member_id>*largest) largest=p.member_id;
+        }
+        if (!missing) return;
+        std::vector<AnnotationParameter> next;next.reserve(old.size());
+        for (const auto& p:old) {
+            charge_import(steps,1);auto id=p.member_id;
+            if (!id) {id=next_member_id(largest);largest=id;}
+            append(next,p.name,p.type,p.default_value,id);
+        }
+        publish(next);
+    }
 private:
+    static std::uint32_t next_member_id(std::optional<std::uint32_t> largest) {
+        if (largest && *largest>=max_application_member_id) throw std::invalid_argument("annotation member ID exhaustion");
+        return largest?*largest+1u:0u;
+    }
+    std::uint32_t select_member_id(std::optional<std::uint32_t> requested) const {
+        if (requested && !valid_member_id(*requested,MemberIdRange::StrictV13))
+            throw std::invalid_argument("annotation member ID range");
+        auto steps=limits_.steps;std::optional<std::uint32_t> largest;
+        for (const auto& p:current_->parameters()) {
+            charge_import(steps,1);
+            if (!p.member_id) throw std::logic_error("assign missing annotation member IDs before insertion");
+            if (requested==p.member_id) throw std::invalid_argument("duplicate annotation member ID");
+            if (!largest || *p.member_id>*largest) largest=p.member_id;
+        }
+        return requested?*requested:next_member_id(largest);
+    }
     using ImportMap=std::map<std::pair<TypeArena::Ref,NodeId>,NodeId>;
     static void charge_import(std::size_t& remaining,std::size_t count) {
         if (count>remaining) throw std::length_error("annotation import work budget");
@@ -182,13 +231,13 @@ private:
         AnnotationDeclaration::validate_constant(*current_->arena(),node,*value,bytes,steps);
     }
     static void append(std::vector<AnnotationParameter>& out,std::string_view name,NodeId node,
-            const std::optional<AnnotationValue>& value) {
-        AnnotationParameter p{std::string(name),node,{}};
+            const std::optional<AnnotationValue>& value,std::optional<std::uint32_t> member_id) {
+        AnnotationParameter p{std::string(name),node,{},member_id};
         if (value) p.default_value.emplace(clone_annotation_value(*value));
         out.push_back(std::move(p));
     }
     static void append(std::vector<AnnotationParameter>& out,const AnnotationParameter& p) {
-        append(out,p.name,p.type,p.default_value);
+        append(out,p.name,p.type,p.default_value,p.member_id);
     }
     void publish(const std::vector<AnnotationParameter>& next) {
         auto candidate=std::make_shared<const AnnotationDeclaration>(current_->arena(),current_->name(),next,limits_);
