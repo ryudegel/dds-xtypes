@@ -98,7 +98,7 @@ private:
             }
             for (std::size_t j=0;j<x[i].values.size();++j) if (!value(x[i].values[j],y[i].values[j])) return false;
             const auto& lx=x[i].lexical;const auto& ly=y[i].lexical;
-            if (bool(lx)!=bool(ly)) return false;
+            if (x[i].order!=y[i].order || bool(lx)!=bool(ly)) return false;
             if (lx && lx!=ly) {
                 if (lx->size()!=ly->size()) return false;
                 auto j=ly->begin();for (const auto& item:*lx) {
@@ -111,7 +111,7 @@ private:
         if (ax.size()!=bx.size()) return false;
         for (std::size_t i=0;i<ax.size();++i) {
             debit();const auto& l=*ax[i];const auto& r=*bx[i];
-            if (!text(l.name,r.name) || bool(l.lexical)!=bool(r.lexical)) return false;
+            if (l.order!=r.order || !text(l.name,r.name) || bool(l.lexical)!=bool(r.lexical)) return false;
             if (l.lexical) {
                 if (l.lexical->size()!=r.lexical->size()) return false;
                 auto it=r.lexical->begin();for (const auto& entry:*l.lexical) {

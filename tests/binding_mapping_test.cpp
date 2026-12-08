@@ -259,6 +259,56 @@ int main() {
         return failed;
     });
     std::cout<<"alias custom annotation allocation sites="<<alias_custom_allocations<<"\n";
+    // Cross-category order: common builder, both candidate conventions, live
+    // member, frozen snapshot, imported snapshot and unknown legacy prefix.
+    auto ordered=m::ReferenceFactory::create_type_copy(before,limits);
+    ordered.apply_annotation(nested);
+    check(ordered.native()->apply_annotation(&tag)==S::Ok);
+    check(ordered.annotation(0).type()->name()=="nested" && ordered.annotation(1).type()->name()=="AliasTag");
+    ordered.apply_annotation_to_member(7,unit);
+    check(ordered.native()->apply_custom_annotation_to_member(7,&tag)==S::Ok);
+    auto ordered_member=ordered.member(7);
+    check(ordered_member.annotation(0).type()->name()=="unit" && ordered_member.annotation(1).type()->name()=="AliasTag");
+    const auto ordered_frozen=ordered.build();
+    auto ordered_import=m::ReferenceFactory::create_type_copy(ordered_frozen,limits);
+    ordered_import.apply_annotation(nested);
+    ordered_import.apply_annotation_to_member(7,def);
+    const auto ordered_new=ordered_import.build();
+    check(ordered_new.annotation(0).type()->name()=="nested" && ordered_new.annotation(1).type()->name()=="AliasTag" &&
+        ordered_new.annotation(2).type()->name()=="nested");
+    check(ordered_new.member(7).annotation(2).type()->name()=="default");
+    check(ordered_frozen.annotation_count()==2 && ordered_frozen.member(7).annotation_count()==2);
+    const auto ordered_ref=ordered_new.native()->model_type();
+    const AnnotationSite ordered_site{ordered_ref.node(),AnnotationSiteKind::Type,0};
+    check(ordered_ref.custom_annotations(ordered_site).at(0).order==1);
+    check(ordered_ref.builtin_occurrences(ordered_site).at(0)->order==0);
+    check(ordered_ref.builtin_occurrences(ordered_site).at(1)->order==2);
+    const auto legacy_base=after.native()->model_type();
+    const AnnotationSite legacy_site{legacy_base.node(),AnnotationSiteKind::Type,0};
+    AnnotationAttachmentBuilder legacy_custom(legacy_base.arena());
+    legacy_custom.add_lexical(legacy_site,tag.resolve_application());
+    BuiltinSiteBuilder legacy_builtin(legacy_base.arena());
+    legacy_builtin.add_occurrence(legacy_site,std::make_shared<const BuiltinOccurrence>("nested",AnnotationLexicalValues{}));
+    auto legacy_parts=legacy_base.metadata()->parts();
+    legacy_parts.custom=legacy_custom.freeze();legacy_parts.builtin=legacy_builtin.freeze();
+    const TypeRef legacy_ref(legacy_base.arena(),legacy_base.node(),
+        std::make_shared<const DeclarationMetadata>(legacy_base.arena(),std::move(legacy_parts)));
+    auto legacy_ordered=std::make_shared<bc::DynamicTypeBuilder>(TypeBuilderFactoryCore::create_type_copy(legacy_ref,limits),limits);
+    check(legacy_ordered->apply_annotation(&nested)==S::Ok);
+    check(legacy_ordered->apply_annotation(&tag)==S::Ok);
+    bc::TypeHandle legacy_new;check(legacy_ordered->build(&legacy_new)==S::Ok);
+    const auto legacy_new_ref=legacy_new->model_type();
+    const AnnotationSite new_site{legacy_new_ref.node(),AnnotationSiteKind::Type,0};
+    const auto& legacy_custom_list=legacy_new_ref.custom_annotations(new_site);
+    const auto& legacy_builtin_list=legacy_new_ref.builtin_occurrences(new_site);
+    check(legacy_custom_list.size()==2 && !legacy_custom_list[0].order && legacy_custom_list[1].order==3);
+    check(legacy_builtin_list.size()==2 && !legacy_builtin_list[0]->order && legacy_builtin_list[1]->order==2);
+    AnnotationStringDescriptor order_out;
+    check(legacy_new->get_annotation(&order_out,0)==S::Ok && order_out.type()->name()=="AliasTag");
+    check(legacy_new->get_annotation(&order_out,1)==S::Ok && order_out.type()->name()=="nested");
+    check(legacy_new->get_annotation(&order_out,2)==S::Ok && order_out.type()->name()=="nested");
+    check(legacy_new->get_annotation(&order_out,3)==S::Ok && order_out.type()->name()=="AliasTag");
+    check(legacy_new->get_annotation(&order_out,4)==S::BadParameter && order_out.type()->name()=="AliasTag");
 
     m::TypeDescriptorValue large=td;large.properties.name=std::string(128,'x');
     auto allocations=sweep([&](std::size_t index){

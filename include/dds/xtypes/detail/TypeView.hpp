@@ -33,6 +33,7 @@ public:
     std::shared_ptr<const AnnotationDeclaration> declaration() const {return application_->declaration;}
     TypeRef type_ref() const {return schema_?schema_:annotation_type_ref(*declaration());}
     std::shared_ptr<const AnnotationLexicalValues> lexical_values() const noexcept {return application_->lexical;}
+    AnnotationOrder application_order() const noexcept {return application_->order;}
     std::size_t parameter_count() const noexcept {return application_->values.size();}
     std::optional<std::size_t> parameter_index(std::string_view name) const {
         const auto& parameters=application_->declaration->parameters();

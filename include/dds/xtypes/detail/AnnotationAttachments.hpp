@@ -1,5 +1,6 @@
 #pragma once
 #include "Annotation.hpp"
+#include "AnnotationOrder.hpp"
 #include <map>
 #include <tuple>
 
@@ -62,6 +63,7 @@ struct AppliedAnnotation {
     std::shared_ptr<const AnnotationDeclaration> declaration;
     std::vector<AnnotationValue> values;
     std::shared_ptr<const AnnotationLexicalValues> lexical={};
+    AnnotationOrder order={};
 };
 // Only the lexical descriptor can validate and create this immutable token.
 // No public constructor from arbitrary strings plus independently typed values.
@@ -95,7 +97,7 @@ public:
     AnnotationApplicationStorage& operator=(const AnnotationApplicationStorage&)=delete;
     template<class Apply>
     void add(Site site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,
-            std::shared_ptr<const AnnotationLexicalValues> lexical={}) {
+            std::shared_ptr<const AnnotationLexicalValues> lexical={},AnnotationOrder order={}) {
         if (!declaration) throw std::invalid_argument("null annotation declaration");
         auto budget=remaining_;
         debit(budget.applications,1);
@@ -113,7 +115,7 @@ public:
         if (lexical) for (const auto& entry:*lexical) {
             debit(budget.value_bytes,entry.first.size());debit(budget.value_bytes,entry.second.size());
         }
-        AppliedAnnotation item{std::move(declaration),std::move(values),std::move(lexical)};
+        AppliedAnnotation item{std::move(declaration),std::move(values),std::move(lexical),order};
         static_assert(std::is_nothrow_move_constructible_v<AppliedAnnotation>);
         auto it=entries_.find(site);
         if (it==entries_.end()) {
@@ -129,7 +131,7 @@ public:
             List list;
             list.reserve(entry.second.size());
             for (const auto& applied : entry.second) {
-                AppliedAnnotation copy{applied.declaration,{},applied.lexical};
+                AppliedAnnotation copy{applied.declaration,{},applied.lexical,applied.order};
                 copy.values.reserve(applied.values.size());
                 for (const auto& value : applied.values)
                     copy.values.push_back(clone_annotation_value(value));
@@ -212,9 +214,9 @@ private:
     friend class TypeGraphDraft;
     // Draft publication has already verified the remapped constant schemas.
     void add_remapped(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
-            const std::vector<AnnotationArgument>& args,std::shared_ptr<const AnnotationLexicalValues> lexical) {
+            const std::vector<AnnotationArgument>& args,std::shared_ptr<const AnnotationLexicalValues> lexical,AnnotationOrder order) {
         validate_annotation_site(*arena_,site);
-        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},std::move(lexical));
+        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},std::move(lexical),order);
     }
     template<class Apply>
     void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply) {

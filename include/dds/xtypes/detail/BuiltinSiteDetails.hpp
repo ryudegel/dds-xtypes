@@ -16,7 +16,9 @@ struct BuiltinSiteLimits {
 struct BuiltinOccurrence {
     const std::string name;
     const std::optional<AnnotationLexicalValues> lexical;
-    BuiltinOccurrence(std::string n,std::optional<AnnotationLexicalValues> v):name(std::move(n)),lexical(std::move(v)) {}
+    const AnnotationOrder order;
+    BuiltinOccurrence(std::string n,std::optional<AnnotationLexicalValues> v,AnnotationOrder o={})
+        :name(std::move(n)),lexical(std::move(v)),order(o) {}
 };
 using BuiltinOccurrenceRef=std::shared_ptr<const BuiltinOccurrence>;
 using BuiltinOccurrences=std::vector<BuiltinOccurrenceRef>;

@@ -217,13 +217,12 @@ inline Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDesc
 }
 template<class View> Status get_retained_annotation(const View& view,AnnotationStringDescriptor& out,std::size_t index,
         ArenaLimits limits={{32,128},1000000}) {
-    // Stable candidate order: custom declarations first, then builtin
-    // occurrences in application order. Cross-category source order unknown.
-    const auto count=view.custom_annotations().size();
-    if (index<count) return restore_custom(view.custom_annotation(index),out);
-    index-=count;const auto& list=view.builtin_occurrences();
-    if (index>=list.size()) return Status::BadParameter;
-    const auto& occurrence=list[index];
+    const auto& custom=view.custom_annotations();const auto& list=view.builtin_occurrences();
+    const auto selected=select_annotation_occurrence(custom.size(),list.size(),index,
+        [&](std::size_t i){return custom[i].order;},[&](std::size_t i){return list[i]->order;},limits.validation_steps);
+    if (!selected) return Status::BadParameter;
+    if (!selected->builtin) return restore_custom(view.custom_annotation(selected->index),out);
+    const auto& occurrence=list[selected->index];
     const auto* entry=find_builtin_annotation(occurrence->name);
     if (entry && builtin_contextual_form(entry->form) && occurrence->lexical)
         return restore_builtin(occurrence,out,limits,contextual_builtin_target(view,occurrence->name,limits));
@@ -397,10 +396,12 @@ public:
     Status get_annotation_count(std::size_t* out) const noexcept {return out?get_annotation_count(*out):Status::BadParameter;}
     Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
         return boundary([&]{const auto custom=core_->custom_annotations(limits_.validation_steps);
-            if (index<custom.size()) return restore_custom(custom[index],out);
-            index-=custom.size();const auto list=core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps);
-            if (index>=list.size()) return Status::BadParameter;
-            const auto& occurrence=list[index];const auto* entry=find_builtin_annotation(occurrence->name);
+            const auto list=core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps);
+            const auto selected=select_annotation_occurrence(custom.size(),list.size(),index,
+                [&](std::size_t i){return custom[i].application_order();},[&](std::size_t i){return list[i]->order;},limits_.validation_steps);
+            if (!selected) return Status::BadParameter;
+            if (!selected->builtin) return restore_custom(custom[selected->index],out);
+            const auto& occurrence=list[selected->index];const auto* entry=find_builtin_annotation(occurrence->name);
             if (entry && builtin_contextual_form(entry->form) && occurrence->lexical)
                 return restore_builtin(occurrence,out,limits_,contextual_builtin_target(*core_,AnnotationSiteKind::Type,0,occurrence->name,limits_));
             return restore_builtin(occurrence,out,limits_);});

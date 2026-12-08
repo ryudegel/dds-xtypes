@@ -163,6 +163,7 @@ public:
         validate_annotation_site(defined(state_,site.node),site);
         if (!occurrence || !find_builtin_annotation(occurrence->name)) throw std::invalid_argument("builtin occurrence name");
         auto steps=limits_.validation_steps;debit_copy_work(steps);
+        const auto order=next_annotation_order(site,steps);
         State previous=state_;
         try {
             apply();
@@ -173,7 +174,8 @@ public:
                 bytes=checked_add(bytes,arg.first.size(),limits_.name_bytes);
                 bytes=checked_add(bytes,arg.second.size(),limits_.name_bytes);
             }
-            state_.builtin_occurrences.emplace_back(site,std::move(occurrence));
+            auto ordered=std::make_shared<const BuiltinOccurrence>(occurrence->name,occurrence->lexical,order);
+            state_.builtin_occurrences.emplace_back(site,std::move(ordered));
             state_.items=items;state_.bytes=bytes;
             // Validate the original alias root, not just the edited base.
             if (delegated) (void)build(id);
@@ -350,6 +352,7 @@ private:
         const auto& values=application->values;
         auto steps=limits_.validation_steps;
         debit_copy_work(steps);
+        const auto order=next_annotation_order(site,steps);
         State candidate=state_;
         auto items=limits_.metadata_items-candidate.items;
         auto bytes=limits_.name_bytes-candidate.bytes;
@@ -379,7 +382,11 @@ private:
         target.annotation_deps.insert(target.annotation_deps.end(),parameters.begin(),parameters.end());
         candidate.edges=checked_add(candidate.edges,1,limits_.graph.edges);
         ++target.edges;target.annotation_deps.push_back(*annotation_type);
-        candidate.applications.push_back({site,std::move(parameters),std::move(application),*annotation_type});
+        std::vector<AnnotationValue> ordered_values;ordered_values.reserve(values.size());
+        for (const auto& value:values) {debit(steps,1);ordered_values.push_back(clone_annotation_value(value));}
+        auto ordered=std::make_shared<const AppliedAnnotation>(
+            AppliedAnnotation{declaration,std::move(ordered_values),application->lexical,order});
+        candidate.applications.push_back({site,std::move(parameters),std::move(ordered),*annotation_type});
         state_.swap(candidate);
         if (delegated) {
             try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
@@ -895,6 +902,31 @@ private:
         return kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch ||
             kind==AnnotationSiteKind::EnumLiteral || kind==AnnotationSiteKind::BitFlag || kind==AnnotationSiteKind::AnnotationParameter;
     }
+    // The ordinal belongs to the local declaration site, not its wire ID.
+    // Imported unknown-order records are counted but never assigned ordinals.
+    std::size_t next_annotation_order(AnnotationSite site,std::size_t& steps) const {
+        AnnotationOrderCounter counter;
+        const auto& source=state_.slots.at(site.node).source;
+        if (source && source.metadata()) {
+            const auto original=indexed_member_site(site.kind)?source_index(site.node,site.index,steps):std::optional<std::size_t>{site.index};
+            if (original) {
+                const AnnotationSite old{source.node(),site.kind,*original};
+                bool exists=true;
+                try {validate_annotation_site(source.spec(),old);}
+                catch (const std::invalid_argument&) {exists=false;}
+                if (exists) {
+                    for (const auto& a:source.custom_annotations(old)) {debit(steps,1);counter.observe(a.order);}
+                    for (const auto& a:source.builtin_occurrences(old)) {debit(steps,1);counter.observe(a->order);}
+                }
+            }
+        }
+        const auto matches=[&](AnnotationSite other) {
+            return other.node==site.node && other.kind==site.kind && other.index==site.index;
+        };
+        for (const auto& a:state_.applications) {debit(steps,1);if (matches(a.site)) counter.observe(a.application->order);}
+        for (const auto& a:state_.builtin_occurrences) {debit(steps,1);if (matches(a.first)) counter.observe(a.second->order);}
+        return counter.next();
+    }
     static Key key(const TypeRef& source,NodeId id) { return {source.arena(),source.metadata(),id}; }
     static void debit(std::size_t& remaining,std::size_t amount) {
         if (amount>remaining) throw std::length_error("draft work/storage budget");
@@ -1064,7 +1096,7 @@ private:
             debit(steps,1);args.push_back({i,clone_annotation_value(source.values[i])});
         }
         auto values=declaration->apply(args);
-        return {std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values),source.lexical}),std::move(schema)};
+        return {std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values),source.lexical,source.order}),std::move(schema)};
     }
     void replace(NodeId id,TypeSpec spec) {
         const auto& old=state_.slots.at(id);
@@ -1164,7 +1196,7 @@ private:
                     }
                     if (indexed_member_site(site.kind)) site.index=current_index(state_.imports.at({group.first->arena(),group.first,site.node}),site.index,steps);
                     site.node=*dest;check_lexical_remap(a,*it->second,steps);
-                    custom.add_remapped(site,it->second,args,a.lexical);
+                    custom.add_remapped(site,it->second,args,a.lexical,a.order);
                 });
             }
             if (p.defaults) {
@@ -1239,7 +1271,7 @@ private:
             std::vector<AnnotationArgument> args;
             for (std::size_t i=0;i<a.values.size();++i) {debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});}
             auto site=pending.site;site.node=dest->second;check_lexical_remap(a,*it->second,steps);
-            custom.add_remapped(site,it->second,args,a.lexical);c=true;
+            custom.add_remapped(site,it->second,args,a.lexical,a.order);c=true;
         }
         for (const auto& entry:state_.defaults) {
             debit(steps,1);const auto dest=mapping.find(entry.first.owner);if (dest==mapping.end()) continue;
