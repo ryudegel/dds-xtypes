@@ -136,10 +136,12 @@ private:
                 throw std::invalid_argument("annotation parameter member ID");
             const auto id=resolve_constant_type(*arena_,p.type,steps);
             const auto& type=arena_->at(id);
-            auto implicit=implicit_default(type,steps);
+            const bool representation=representation_mask_parameter(name(),parameters.size(),p.name,type);
+            if (representation && p.default_value) throw std::invalid_argument("fixed representation mask annotation signature");
+            auto implicit=parameter_default(type,representation,steps);
             const auto& value=p.default_value?*p.default_value:implicit;
             charge_value(value,bytes);
-            validate(type,value,steps);
+            AnnotationConstant::validate_parameter(type,representation,value,steps);
             resolved_.push_back(id);
             defaults_.push_back(clone_annotation_value(value));
             if (!node_) parameters_.push_back(p);
@@ -161,7 +163,7 @@ private:
                 selected[i]=&defaults_[i];
             }
             charge_value(*selected[i],bytes);
-            if (supplied) validate(arena_->at(resolved_[i]),*selected[i],steps);
+            if (supplied) AnnotationConstant::validate_parameter(arena_->at(resolved_[i]),is_representation_mask(i),*selected[i],steps);
         }
         std::vector<AnnotationValue> result;
         result.reserve(selected.size());
@@ -169,6 +171,15 @@ private:
         return result;
     }
 public:
+    bool is_representation_mask(std::size_t index) const {
+        const auto& p=parameters().at(index);
+        return representation_mask_parameter(name(),parameters().size(),p.name,arena_->at(resolved_.at(index)));
+    }
+    // Parameter-aware validation is separate from ordinary data constants.
+    void validate_argument(std::size_t index,const AnnotationValue& value,std::size_t& bytes,std::size_t& steps) const {
+        charge_value(value,bytes);
+        AnnotationConstant::validate_parameter(arena_->at(resolved_.at(index)),is_representation_mask(index),value,steps);
+    }
     // Reuse exact-typed constant validation for resolved member defaults.
     static void validate_constant(const TypeArena& arena, NodeId id,
                                   const AnnotationValue& value,

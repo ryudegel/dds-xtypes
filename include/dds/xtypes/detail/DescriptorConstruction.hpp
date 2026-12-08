@@ -13,6 +13,27 @@ struct MemberConstructionOptions {
     bool key=false,optional=false,must_understand=false,shared=false;
     TryConstruct try_construct=TryConstruct::Discard;
 };
+inline DescriptorPropertyCheck check_type_descriptor_options(Kind kind,DescriptorConstructionOptions options) noexcept {
+    using C=DescriptorPropertyCheck;
+    if (options.extensibility!=AggregateExt::Final && options.extensibility!=AggregateExt::Appendable &&
+        options.extensibility!=AggregateExt::Mutable) return C::Invalid;
+    if (kind==Kind::Structure || kind==Kind::Union) return C::ValidSubset;
+    if (kind==Kind::Enum || kind==Kind::Bitmask)
+        return options.nested || options.extensibility==AggregateExt::Mutable?C::Unsupported:C::ValidSubset;
+    // No storage for these options on other kinds; report the gap.
+    return options.nested || options.extensibility!=AggregateExt::Appendable?C::Unsupported:C::ValidSubset;
+}
+inline DescriptorPropertyCheck check_member_descriptor_options(Kind owner,MemberConstructionOptions options) noexcept {
+    using C=DescriptorPropertyCheck;
+    if (options.try_construct!=TryConstruct::Discard && options.try_construct!=TryConstruct::UseDefault &&
+        options.try_construct!=TryConstruct::Trim) return C::Invalid;
+    if (owner==Kind::Structure) return options.key && options.optional?C::Invalid:C::ValidSubset;
+    if (owner==Kind::Union) return options.key || options.optional || options.must_understand?C::Invalid:C::ValidSubset;
+    if (owner==Kind::Annotation) return options.key || options.optional || options.must_understand || options.shared ||
+        options.try_construct!=TryConstruct::Discard?C::Invalid:C::ValidSubset;
+    return options.key || options.optional || options.must_understand || options.shared ||
+        options.try_construct!=TryConstruct::Discard?C::Unsupported:C::ValidSubset;
+}
 class UnsupportedDescriptorConstruction : public std::logic_error {
 public:
     UnsupportedDescriptorConstruction():std::logic_error("descriptor construction not supported") {}
@@ -30,8 +51,9 @@ inline std::unique_ptr<TypeBuilderCore> create_descriptor_builder(const TypeDesc
     // Native anonymous collections are representable; arbitrary names are not.
     if (collection && !d.name.empty()) throw UnsupportedDescriptorConstruction();
     if (check==C::Unsupported && !collection) throw UnsupportedDescriptorConstruction();
-    if (options.extensibility!=AggregateExt::Final && options.extensibility!=AggregateExt::Appendable &&
-        options.extensibility!=AggregateExt::Mutable) throw std::invalid_argument("descriptor extensibility");
+    const auto option_check=check_type_descriptor_options(d.kind,options);
+    if (option_check==C::Invalid) throw std::invalid_argument("descriptor extensibility");
+    if (option_check==C::Unsupported) throw UnsupportedDescriptorConstruction();
     if (is_primitive(d.kind)) {
         auto b=TypeBuilderFactoryCore::create_type(limits);b->define_type(PrimitiveSpec{d.kind});return b;
     }
@@ -73,6 +95,9 @@ inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescripto
     const auto kind=builder.get_kind();const auto check=d.check_properties(kind,true,limits.validation_steps);
     if (check==C::Unsupported) throw UnsupportedDescriptorConstruction();
     if (check==C::Invalid) throw std::invalid_argument("inconsistent member descriptor");
+    const auto option_check=check_member_descriptor_options(kind,options);
+    if (option_check==C::Invalid) throw std::invalid_argument("inconsistent member flags");
+    if (option_check==C::Unsupported) throw UnsupportedDescriptorConstruction();
     if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) throw UnsupportedDescriptorConstruction();
     const auto type=materialize_descriptor_link(d.type,limits);
     std::optional<AnnotationValue> value;

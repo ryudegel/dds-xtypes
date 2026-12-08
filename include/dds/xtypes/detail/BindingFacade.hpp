@@ -19,6 +19,16 @@ template<class F> Status boundary(F&& f) noexcept {
     catch (const std::logic_error&) {return Status::Precondition;}
     catch (...) {return Status::Error;}
 }
+// Convert only a supported equality decision. On unsupported projection,
+// the caller's output remains unchanged, rather than reporting false or true.
+inline Status publish_equality(EqualityDecision decision,bool& out) noexcept {
+    if (decision==EqualityDecision::Unavailable) return Status::Unsupported;
+    out=decision==EqualityDecision::Equal;return Status::Ok;
+}
+inline Status equal_annotation_descriptors(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor* b,
+        bool& out,std::size_t steps=1000000) noexcept {
+    return boundary([&]{return publish_equality(b?DescriptorComparison(steps).annotation_equality(a,*b):EqualityDecision::NotEqual,out);});
+}
 // Candidate status-preserving descriptor operations. Unsupported projection
 // is distinguishable from a known false result. The standard Boolean return
 // cannot yet be exposed for every native kind.
@@ -41,6 +51,45 @@ inline Status check_member_descriptor(const MemberDescriptorProperties& d,Kind o
     return boundary([&]{const auto result=d.check_properties(owner,adding,steps);
         if (result==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
         out=result==DescriptorPropertyCheck::ValidSubset;return Status::Ok;});
+}
+// Shared Traditional pointer/value and Modern exception adapter operations.
+// These are internal candidate contracts, not installed PSM signatures.
+template<class Properties,class Options> Status copy_descriptor_value(Properties* out,Options* out_options,
+        const Properties* other,const Options* other_options) noexcept {
+    if (!out || !out_options || !other || !other_options) return Status::BadParameter;
+    return boundary([&]{auto next=*other;auto flags=*other_options;using std::swap;
+        swap(*out,next);swap(*out_options,flags);return Status::Ok;});
+}
+inline Status equal_type_descriptors(const TypeDescriptorProperties& a,DescriptorConstructionOptions ao,
+        const TypeDescriptorProperties* b,const DescriptorConstructionOptions* bo,bool& out,std::size_t steps=1000000) noexcept {
+    if (!b) {out=false;return Status::Ok;}
+    if (!bo) return Status::BadParameter;
+    if (ao.extensibility!=bo->extensibility || ao.nested!=bo->nested) {out=false;return Status::Ok;}
+    return boundary([&]{return publish_equality(DescriptorComparison(steps).type_descriptor_equality(a,*b),out);});
+}
+inline Status equal_member_descriptors(const MemberDescriptorProperties& a,MemberConstructionOptions ao,
+        const MemberDescriptorProperties* b,const MemberConstructionOptions* bo,bool& out,std::size_t steps=1000000) noexcept {
+    if (!b) {out=false;return Status::Ok;}
+    if (!bo) return Status::BadParameter;
+    if (ao.key!=bo->key || ao.optional!=bo->optional || ao.must_understand!=bo->must_understand ||
+            ao.shared!=bo->shared || ao.try_construct!=bo->try_construct) {out=false;return Status::Ok;}
+    return boundary([&]{return publish_equality(DescriptorComparison(steps).member_descriptor_equality(a,*b),out);});
+}
+inline Status check_type_descriptor(const TypeDescriptorProperties& d,DescriptorConstructionOptions options,bool& out,
+        std::size_t steps=1000000) noexcept {
+    const auto flags=check_type_descriptor_options(d.kind,options);
+    if (flags==DescriptorPropertyCheck::Invalid) {out=false;return Status::Ok;}
+    if (flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+    return check_type_descriptor(d,out,steps);
+}
+inline Status check_member_descriptor(const MemberDescriptorProperties& d,MemberConstructionOptions options,Kind owner,bool adding,
+        bool& out,std::size_t steps=1000000) noexcept {
+    const auto flags=check_member_descriptor_options(owner,options);
+    if (flags==DescriptorPropertyCheck::Invalid || (owner==Kind::Structure && options.optional && d.default_value && !d.default_value->empty())) {
+        out=false;return Status::Ok;
+    }
+    if (flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+    return check_member_descriptor(d,owner,adding,out,steps);
 }
 // Annex C projection of retained VerbatimText. Source language metadata
 // stays in the underlying snapshot; the two-field descriptor omits it.
@@ -120,6 +169,10 @@ public:
     Status get_verbatim_text(VerbatimDescriptorValue* out,std::size_t index) const noexcept {return out?get_verbatim_text(*out,index):Status::BadParameter;}
     Status compare_properties(const DynamicTypeMember& other,DescriptorComparisonResult& out,
             std::size_t steps=1000000) const noexcept;
+    Status equal_to(const DynamicTypeMember* other,bool& out,std::size_t steps=1000000) const noexcept;
+    Status equal_to(const DynamicTypeMember* other,bool* out,std::size_t steps=1000000) const noexcept {
+        return out?equal_to(other,*out,steps):Status::BadParameter;
+    }
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor* out) const noexcept {
         return out?get_custom_annotation(index,*out):Status::BadParameter;
     }
@@ -141,7 +194,7 @@ inline Status restore_custom(const std::optional<AnnotationDescriptorCore>& a,An
     auto next=AnnotationStringDescriptor::restore(a->declaration(),*map,a->type_ref());out=std::move(next);return Status::Ok;
 }
 // Ordinary builtin declarations can be projected from a retained occurrence.
-// The six contextual schemas are intentionally not fabricated. Oversize
+// Five any-valued contextual schemas are intentionally not fabricated. Oversize
 // native literals are retained but cannot be returned as ObjectName values.
 inline Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor& out,ArenaLimits limits={{32,128},1000000}) {
     if (!a || !a->lexical) return Status::Unsupported;
@@ -170,8 +223,20 @@ inline Status apply_descriptor_annotation(TypeBuilderCore& core,AnnotationSiteKi
         const auto schema=annotation.type_ref();
         if (!schema || !same_resolved_declaration(schema,annotation_type_ref(*declaration),limits.validation_steps))
             return Status::BadParameter; // reject forged or altered builtin schema
-        (void)annotation.resolve_arguments(limits.validation_steps);
-        apply_builtin_lexical_annotation(core,site,index,name,annotation.values(),limits);return Status::Ok;
+        auto args=annotation.resolve_arguments(limits.validation_steps);
+        // XTypes 1.3 §7.3.1.2.5 supplies a type default when the declaration
+        // has no explicit default. IDL 4.2 source syntax is stricter. Fill
+        // only missing required values for the typed lowerer, not the
+        // retained explicit map (or bare/explicit flags with a default).
+        auto effective=declaration->apply(args,AnnotationOmissionPolicy::XTypes13);
+        std::vector<bool> present(effective.size(),false);
+        for (const auto& arg:args) present.at(arg.index)=true;
+        for (std::size_t i=0;i<effective.size();++i)
+            if (!present[i] && !declaration->parameters()[i].default_value)
+                args.push_back({i,std::move(effective[i])});
+        auto occurrence=std::make_shared<const BuiltinOccurrence>(name,annotation.values());
+        core.apply_builtin_occurrence(site,index,std::move(occurrence),[&]{lower_builtin_annotation(core,site,index,name,args,limits);});
+        return Status::Ok;
     }
     auto resolved=annotation.resolve_with_schema(limits.validation_steps);
     if (site==AnnotationSiteKind::Type) core.apply_annotation(resolved.first,resolved.second);
@@ -226,7 +291,9 @@ public:
     Status get_verbatim_text(VerbatimDescriptorValue* out,std::size_t index) const noexcept {return out?get_verbatim_text(*out,index):Status::BadParameter;}
     Status get_all_members(MembersById& out) const noexcept {
         return boundary([&]{MembersById next;for (auto member:view_.get_all_members()) {
-            const auto id=member.get_id();if (id) next.emplace(*id,std::make_shared<const DynamicTypeMember>(std::move(member)));
+            const auto id=member.get_id();
+            if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
+            if (id) next.emplace(*id,std::make_shared<const DynamicTypeMember>(std::move(member)));
         }out.swap(next);return Status::Ok;});
     }
     Status get_all_members(MembersById* out) const noexcept {return out?get_all_members(*out):Status::BadParameter;}
@@ -240,7 +307,7 @@ public:
         return DescriptorComparison(steps).types(model_type(),other.model_type());
     }
     Status get_member_by_index(MemberRef& out,std::size_t index) const noexcept {
-        const auto status=query(out,[&]{return view_.get_member_by_index(index);});return status==Status::NoData?Status::BadParameter:status;
+        return query(out,[&]{return view_.get_member_by_index(index);});
     }
     Status get_member_by_name(MemberRef& out,std::string_view name) const noexcept {
         return query(out,[&]{return view_.get_member_by_name(name);});
@@ -255,13 +322,19 @@ public:
         return out && name?get_member_by_name(*out,name):Status::BadParameter;
     }
     Status get_member(MemberRef* out,std::uint32_t id) const noexcept {return out?get_member(*out,id):Status::BadParameter;}
+    Status equal_to(const DynamicType* other,bool& out,std::size_t steps=1000000) const noexcept {
+        return boundary([&]{return publish_equality(other?DescriptorComparison(steps).type_equality(model_type(),other->model_type()):EqualityDecision::NotEqual,out);});
+    }
+    Status equal_to(const DynamicType* other,bool* out,std::size_t steps=1000000) const noexcept {
+        return out?equal_to(other,*out,steps):Status::BadParameter;
+    }
     // Internal exact-retained comparison only, not normative equals.
     bool same_resolved_type(const DynamicType& other,std::size_t steps=1000000) const {
         return view_.same_resolved_type(other.view_,steps);
     }
 private:
     template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
-        return boundary([&]{auto member=q();if (!member) return Status::NoData;
+        return boundary([&]{auto member=q();if (!member) return Status::BadParameter;
             auto next=std::make_shared<const DynamicTypeMember>(std::move(*member));out=std::move(next);return Status::Ok;});
     }
     TypeView view_;
@@ -325,7 +398,9 @@ public:
     Status get_all_members(MembersById& out) const noexcept {
         return boundary([&]{MembersById next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
             const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
-                const auto id=member.get_id();if (id) next.emplace(*id,MemberRef(new DynamicTypeMember(owner,member.get_name())));
+                const auto id=member.get_id();
+                if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
+                if (id) next.emplace(*id,MemberRef(new DynamicTypeMember(owner,member.get_name())));
             }out.swap(next);return Status::Ok;});
     }
     Status get_all_members(MembersById* out) const noexcept {return out?get_all_members(*out):Status::BadParameter;}
@@ -338,6 +413,20 @@ public:
     Status get_all_members_by_name(MembersByName* out) const noexcept {return out?get_all_members_by_name(*out):Status::BadParameter;}
     Status compare_properties(const DynamicType& other,DescriptorComparisonResult& out) const noexcept {
         return boundary([&]{const auto view=core_->build();out=DescriptorComparison(limits_.validation_steps).types(view.model_type(),other.model_type());return Status::Ok;});
+    }
+    Status equal_to(const DynamicType* other,bool& out,std::size_t steps=1000000) const noexcept {
+        return boundary([&]{if (!other) {out=false;return Status::Ok;}
+            const auto view=core_->build();return publish_equality(DescriptorComparison((std::min)(steps,limits_.validation_steps)).type_equality(view.model_type(),other->model_type()),out);});
+    }
+    Status equal_to(const DynamicType* other,bool* out,std::size_t steps=1000000) const noexcept {
+        return out?equal_to(other,*out,steps):Status::BadParameter;
+    }
+    Status equal_builder(const DynamicTypeBuilder* other,bool& out,std::size_t steps=1000000) const noexcept {
+        return boundary([&]{if (!other) {out=false;return Status::Ok;}
+            if (!steps) return Status::OutOfResources;
+            if (other==this) {out=true;return Status::Ok;}
+            const auto a=core_->build(),b=other->core_->build();
+            return publish_equality(DescriptorComparison((std::min)({steps,limits_.validation_steps,other->limits_.validation_steps})).type_equality(a.model_type(),b.model_type()),out);});
     }
     std::size_t get_member_count() const {return core_->effective_member_count(limits_.validation_steps);}
     Status add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags={}) noexcept {
@@ -387,7 +476,7 @@ public:
     }
     Status build(TypeHandle* out) const noexcept {return out?build(*out):Status::BadParameter;}
     Status get_member_by_index(MemberRef& out,std::size_t index) const noexcept {
-        const auto status=query(out,[&]{return core_->effective_member_by_index(index,limits_.validation_steps);});return status==Status::NoData?Status::BadParameter:status;
+        return query(out,[&]{return core_->effective_member_by_index(index,limits_.validation_steps);});
     }
     Status get_member_by_name(MemberRef& out,std::string_view name) const noexcept {
         return query(out,[&]{return core_->effective_member_by_name(name,limits_.validation_steps);});
@@ -401,7 +490,7 @@ public:
 private:
     friend class DynamicTypeMember;
     template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
-        return boundary([&]{auto member=q();if (!member) return Status::NoData;
+        return boundary([&]{auto member=q();if (!member) return Status::BadParameter;
             const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
             MemberRef next(new DynamicTypeMember(owner,member->name()));out=std::move(next);return Status::Ok;});
     }
@@ -443,6 +532,19 @@ inline Status DynamicTypeMember::get_verbatim_text(VerbatimDescriptorValue& out,
 }
 inline Status DynamicTypeMember::compare_properties(const DynamicTypeMember& other,DescriptorComparisonResult& out,std::size_t steps) const noexcept {
     return boundary([&]{out=DescriptorComparison(steps).member_views(current(),other.current());return Status::Ok;});
+}
+inline Status DynamicTypeMember::equal_to(const DynamicTypeMember* other,bool& out,std::size_t steps) const noexcept {
+    return boundary([&]{
+        const auto a=current(); // validate even a nil-other comparison on a live handle
+        if (!other) {out=false;return Status::Ok;}
+        const auto b=other->current();
+        if (!frozen_ && !other->frozen_ && !builder_.owner_before(other->builder_) &&
+            !other->builder_.owner_before(builder_) && name_==other->name_) {
+            if (!steps) return Status::OutOfResources;
+            out=true;return Status::Ok;
+        }
+        return publish_equality(DescriptorComparison(steps).member_equality(a,b),out);
+    });
 }
 class FactoryCore final {
     template<class F> static Status make(BuilderHandle& out,ArenaLimits limits,F&& factory) noexcept {

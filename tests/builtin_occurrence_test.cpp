@@ -70,6 +70,45 @@ int main() {
     n2.set_value("unknown","TRUE");check(bc::check_annotation_descriptor(n2,consistent)==S::Ok && !consistent);
     check(bc::check_type_descriptor(td,consistent)==S::Ok && consistent);
     check(bc::check_member_descriptor(md,Kind::Structure,true,consistent)==S::Ok && consistent);
+    // Actual standard mask type, not a uint32 substitute; retained descriptor
+    // can be reapplied through both call conventions without losing spelling.
+    auto representation=make_builtin_declaration("data_representation",limits);
+    AnnotationStringDescriptor rep(representation);rep.set_value("allowed_kinds","XCDR2");
+    check(bc::check_annotation_descriptor(rep,consistent)==S::Ok && consistent);
+    check(traditional->apply_annotation(&rep)==S::Ok && modern->apply_annotation(rep)==S::Ok);
+    AnnotationStringDescriptor restored;
+    check(modern->get_annotation(restored,1)==S::Ok && restored.values().at("allowed_kinds")=="XCDR2");
+    const auto rt=restored.type_ref();const auto rm=TypeView(rt).get_member_by_name("allowed_kinds")->get_type();
+    check(binding_kind(rm.spec())==Kind::Bitmask && std::get<BitmaskSpec>(rm.spec()).bound==32);
+    check(traditional->build(&l)==S::Ok && modern->build(r)==S::Ok && l->same_resolved_type(*r));
+    check(r->get_annotation(restored,1)==S::Ok && restored.values().at("allowed_kinds")=="XCDR2");
+    auto other_rep=record(p);bc::DynamicTypeBuilder copy_builder(std::move(other_rep),limits);
+    check(copy_builder.apply_annotation(restored)==S::Ok);
+    bc::TypeHandle copied_rep;check(copy_builder.build(copied_rep)==S::Ok);
+    check(copied_rep->model_type().metadata()->parts().usage->at(copied_rep->model_type().node()).representations.declared==4u);
+    rep.set_value("allowed_kinds","0xffffffff");check(modern->apply_annotation(rep)==S::Ok);
+    check(modern->get_annotation(restored,2)==S::Ok && restored.values().at("allowed_kinds")=="0xffffffff");
+    rep.set_value("allowed_kinds","0x100000000");
+    check(bc::check_annotation_descriptor(rep,consistent)==S::Ok && !consistent);
+    check(modern->apply_annotation(rep)==S::BadParameter);
+    rep.set_value("allowed_kinds","XCDR1 | XCDR2");check(modern->apply_annotation(rep)==S::BadParameter);
+    check(modern->get_annotation_count(count)==S::Ok && count==3);
+    // XTypes descriptor omission differs from IDL4.2 source syntax. A missing
+    // allowed_kinds attribute takes the native zero mask but is not invented
+    // as an explicit lexical key. The source adapter still rejects omission.
+    AnnotationStringDescriptor empty_rep(representation);
+    check(bc::check_annotation_descriptor(empty_rep,consistent)==S::Ok && consistent);
+    check(modern->apply_annotation(empty_rep)==S::Ok);
+    check(modern->get_annotation(restored,3)==S::Ok && restored.values().empty());
+    bool same=false;check(bc::equal_annotation_descriptors(empty_rep,&restored,same)==S::Ok && same);
+    check(modern->build(r)==S::Ok);
+    check(r->model_type().metadata()->parts().usage->at(r->model_type().node()).representations.declared==0u);
+    rejects<std::invalid_argument>([&]{apply_builtin_lexical_annotation(*b,Site::Type,0,"data_representation",{},limits);});
+    // An omitted id value also uses its XTypes type default, not the stricter source requirement.
+    AnnotationStringDescriptor implicit_id(make_builtin_declaration("id",limits));
+    check(modern->apply_annotation_to_member(10,implicit_id)==S::Ok);
+    check(modern->get_member(c,0)==S::Ok && c->get_annotation(restored,1)==S::Ok && restored.values().empty());
+
     // Fail every allocation, including failures after semantic lowering but
     // before occurrence publication. A retry yields exactly one occurrence.
     const AnnotationLexicalValues args{{"value","TRUE"}};

@@ -133,6 +133,18 @@ struct AnnotationParameter {
 struct AnnotationSpec { std::string name; std::vector<AnnotationParameter> parameters; };
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
                               MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec, BitsetSpec, AnnotationSpec>;
+// XTypes 1.3 §7.3.1.2.1.15 is an explicit exception to the ordinary
+// user-defined annotation constant domain. Admit only the specified builtin
+// signature and bitmask, never arbitrary user annotation bitmask parameters.
+inline bool representation_mask_parameter(std::string_view annotation,std::size_t parameter_count,
+        std::string_view parameter,const TypeSpec& type) noexcept {
+    if (annotation!="data_representation" || parameter_count!=1 || parameter!="allowed_kinds") return false;
+    const auto* mask=std::get_if<BitmaskSpec>(&type);
+    return mask && mask->name=="DataRepresentationMask" && mask->bound==32 && mask->ext==Extensibility::Appendable &&
+        mask->flags.size()==3 && mask->flags[0].name=="XCDR1" && mask->flags[0].position==0 &&
+        mask->flags[1].name=="XML" && mask->flags[1].position==1 &&
+        mask->flags[2].name=="XCDR2" && mask->flags[2].position==2;
+}
 // Shared constant validation, used by both arena publication and annotation application.
 struct AnnotationConstant {
     static void debit(std::size_t& remaining,std::size_t n) {
@@ -166,6 +178,17 @@ struct AnnotationConstant {
             return std::int64_t(e->literals[default_literal_index(e->literals)].value);
         }
         throw std::invalid_argument("unsupported annotation parameter type");
+    }
+    static AnnotationValue parameter_default(const TypeSpec& type,bool representation,std::size_t& steps) {
+        return representation?AnnotationValue{std::uint64_t{0}}:implicit_default(type,steps);
+    }
+    static void validate_parameter(const TypeSpec& type,bool representation,const AnnotationValue& v,std::size_t& steps) {
+        if (representation) {
+            const auto* mask=std::get_if<std::uint64_t>(&v);
+            if (!mask || *mask>(std::numeric_limits<std::uint32_t>::max)()) throw std::invalid_argument("representation mask constant");
+            return;
+        }
+        validate(type,v,steps);
     }
     static void validate(const TypeSpec& type,const AnnotationValue& v,std::size_t& steps) {
         bool ok=false;
@@ -401,8 +424,10 @@ public:
                 for (const auto& p:a->parameters) {
                     consume(budget);
                     const auto& type=resolve(p.type,budget);
-                    auto implicit=AnnotationConstant::implicit_default(type,budget);
-                    AnnotationConstant::validate(type,p.default_value?*p.default_value:implicit,budget);
+                    const bool representation=representation_mask_parameter(a->name,a->parameters.size(),p.name,type);
+                    if (representation && p.default_value) throw std::invalid_argument("fixed representation mask annotation signature");
+                    auto implicit=AnnotationConstant::parameter_default(type,representation,budget);
+                    AnnotationConstant::validate_parameter(type,representation,p.default_value?*p.default_value:implicit,budget);
                 }
             }
             // Annotation schemas are metadata roots, never ordinary data dependencies.

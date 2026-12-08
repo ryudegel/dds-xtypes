@@ -4,7 +4,7 @@
 namespace dds::xtypes::detail {
 // Native catalog of XTypes 1.3 §7.3.1.2.1/Table 21 and the IDL 4.2
 // units/ranges group. Recognition is separate from applicability/lowering.
-// Any-valued and bitmask-valued parameters require contextual resolution.
+// Any-valued parameters require contextual resolution; representation mask has a concrete builtin type.
 enum class BuiltinParameterForm { Empty, Boolean, String, UInt16, UInt32,
     AutoId, Extensibility, TryConstruct, Topic, Verbatim, Any, Range, RepresentationBits };
 struct BuiltinCatalogEntry { std::string_view name; BuiltinParameterForm form; };
@@ -31,8 +31,7 @@ inline const BuiltinCatalogEntry* find_builtin_annotation(std::string_view name)
     return nullptr;
 }
 inline bool builtin_declaration_supported(BuiltinParameterForm form) noexcept {
-    return form!=BuiltinParameterForm::Any && form!=BuiltinParameterForm::Range &&
-           form!=BuiltinParameterForm::RepresentationBits;
+    return form!=BuiltinParameterForm::Any && form!=BuiltinParameterForm::Range;
 }
 // Signature names for the special forms, not a generic ANY TypeSpec.
 // Context determines the actual constant domain; the mask has its own bitmask domain.
@@ -64,6 +63,9 @@ inline std::shared_ptr<const AnnotationDeclaration> make_builtin_declaration(std
         return node(EnumSpec{std::move(type),32,Extensibility::Appendable,std::move(values)});
     };
     switch (entry->form) {
+    case BuiltinParameterForm::RepresentationBits:
+        param("allowed_kinds",node(BitmaskSpec{"DataRepresentationMask",32,Extensibility::Appendable,
+            {{"XCDR1",0},{"XML",1},{"XCDR2",2}}}));break;
     case BuiltinParameterForm::Empty: break;
     case BuiltinParameterForm::Boolean:
         param("value",node(PrimitiveSpec{Kind::Boolean}),AnnotationValue{true});break;

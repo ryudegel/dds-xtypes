@@ -504,6 +504,10 @@ public:
                 bytes=checked_add(bytes,limits_.name_bytes-old_bytes,limits_.name_bytes);
             }
             AnnotationConstant::charge_value(*value,bytes);
+            // The special builtin signature has a fixed declared default
+            // presence. Do not silently make a new builtin via this editor.
+            if (representation_mask_parameter(current->name,current->parameters.size(),old.name,type))
+                throw std::invalid_argument("fixed representation mask annotation default");
             AnnotationConstant::validate(type,*value,steps);
         }
         State candidate=state_;

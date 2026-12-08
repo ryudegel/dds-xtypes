@@ -19,9 +19,29 @@ int main() {
             for (std::size_t i=0;i<spec.parameters.size();++i) check(spec.parameters[i].member_id==i);
         }
     }
-    check(recognized==28 && materialized==22);
+    check(recognized==28 && materialized==23);
     check(!find_builtin_annotation("KEY") && !find_builtin_annotation("vendor"));
-    check(find_builtin_annotation("data_representation") && !make_builtin_declaration("data_representation",catalog_limits));
+    auto representation=make_builtin_declaration("data_representation",catalog_limits);
+    check(representation && representation->parameters().size()==1 && representation->is_representation_mask(0));
+    const auto& rp=representation->parameters().front();
+    const auto& mask=std::get<BitmaskSpec>(representation->arena()->at(rp.type));
+    check(rp.name=="allowed_kinds" && !rp.default_value && mask.name=="DataRepresentationMask" && mask.bound==32);
+    check(mask.flags.size()==3 && mask.flags[0].name=="XCDR1" && mask.flags[0].position==0 && mask.flags[2].position==2);
+    check(std::get<std::uint64_t>(representation->apply_positional(std::uint64_t{0xffffffffu})[0])==0xffffffffu);
+    rejects<std::invalid_argument>([&]{representation->apply_positional(std::uint64_t{0x100000000ull});});
+    rejects<std::invalid_argument>([&]{representation->apply_positional(std::int64_t{1});});
+    rejects<std::invalid_argument>([&]{representation->apply_bare(AnnotationOmissionPolicy::Idl42);});
+    // Ordinary user-defined annotations must not acquire a general bitmask domain.
+    rejects<std::invalid_argument>([&]{AnnotationDeclaration invalid(representation->arena(),"UserMask",{{"value",rp.type}});});
+    const auto invalid_schema=[&](std::string name,BitmaskSpec bitmask,std::string parameter){
+        TypeArenaBuilder builder(catalog_limits);const auto b=builder.reserve_node(),a=builder.reserve_node();
+        builder.define_node(b,std::move(bitmask));builder.define_node(a,AnnotationSpec{std::move(name),{{std::move(parameter),b}}});
+        (void)builder.freeze();
+    };
+    rejects<std::invalid_argument>([&]{invalid_schema("UserMask",mask,"allowed_kinds");});
+    rejects<std::invalid_argument>([&]{invalid_schema("data_representation",mask,"value");});
+    auto bad_mask=mask;bad_mask.flags[2].position=3;
+    rejects<std::invalid_argument>([&]{invalid_schema("data_representation",bad_mask,"allowed_kinds");});
     auto key=make_builtin_declaration("key",catalog_limits);
     check(std::get<bool>(key->apply_bare()[0]));
     auto id=make_builtin_declaration("id",catalog_limits);

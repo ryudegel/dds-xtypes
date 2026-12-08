@@ -161,6 +161,7 @@ struct MemberDescriptorProperties {
         }
         if (owner==Kind::Annotation) {
             const auto k=type.kind(steps);
+            if (k==Kind::Bitmask) return C::Unsupported; // exact builtin owner context required
             if (!is_primitive(k) && k!=Kind::String8 && k!=Kind::String16 && k!=Kind::Enum) return C::Invalid;
         }
         if (default_value && !default_value->empty()) {

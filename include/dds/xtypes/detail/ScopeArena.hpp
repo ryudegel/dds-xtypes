@@ -317,8 +317,10 @@ public:
         const auto read=[&](NodeId n)->const TypeSpec& {return arena_.defined_at(n);};
         for (const auto& param:spec.parameters) {
             const auto& target=read(resolve_alias_node(param.type,read,steps));
-            const auto implicit=AnnotationConstant::implicit_default(target,steps);
-            AnnotationConstant::validate(target,param.default_value?*param.default_value:implicit,steps);
+            const bool representation=representation_mask_parameter(spec.name,spec.parameters.size(),param.name,target);
+            if (representation && param.default_value) throw std::invalid_argument("fixed representation mask annotation signature");
+            const auto implicit=AnnotationConstant::parameter_default(target,representation,steps);
+            AnnotationConstant::validate_parameter(target,representation,param.default_value?*param.default_value:implicit,steps);
         }
         const auto inserted=annotation_nodes_.emplace(ref.id_,id);
         if (!inserted.second) throw std::logic_error("duplicate annotation binding");

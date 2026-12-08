@@ -19,6 +19,23 @@ public:
         if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
         steps-=text.size();return integer(text,signed_value);
     }
+    // Evaluated mask literal for the exact data_representation signature.
+    // Unknown future bits are preserved; source bitwise expressions are not parsed.
+    static AnnotationValue parse_representation_mask(std::string_view text,std::size_t& steps) {
+        if (text=="XCDR1" || text=="XML" || text=="XCDR2") {
+            if (text.size()>steps) throw std::length_error("representation mask literal budget");
+            steps-=text.size();return std::uint64_t{text=="XCDR1"?1u:text=="XML"?2u:4u};
+        }
+        auto value=parse_integer(text,false,steps);
+        if (std::get<std::uint64_t>(value)>(std::numeric_limits<std::uint32_t>::max)())
+            throw std::invalid_argument("representation mask literal");
+        return value;
+    }
+    static AnnotationValue parse_parameter(const AnnotationDeclaration& declaration,std::size_t index,
+            std::string_view text,std::size_t& steps) {
+        if (declaration.is_representation_mask(index)) return parse_representation_mask(text,steps);
+        return parse(*declaration.arena(),declaration.parameters().at(index).type,text,steps);
+    }
     static AnnotationValue parse(const TypeArena& arena,NodeId id,std::string_view text,std::size_t& steps) {
         if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
         steps-=text.size();

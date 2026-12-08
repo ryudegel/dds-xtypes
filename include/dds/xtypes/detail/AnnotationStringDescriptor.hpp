@@ -100,9 +100,9 @@ private:
             for (;index<params.size();++index) {debit(steps);if (params[index].name==entry.first) break;}
             if (index==params.size()) throw std::invalid_argument("unknown annotation attribute");
             try {
-                auto value=AnnotationLiteral::parse(*type_->arena(),params[index].type,entry.second,steps);
+                auto value=AnnotationLiteral::parse_parameter(*type_,index,entry.second,steps);
                 std::size_t bytes=1024*1024;
-                AnnotationDeclaration::validate_constant(*type_->arena(),params[index].type,value,bytes,steps);
+                type_->validate_argument(index,value,bytes,steps);
                 result.push_back({index,std::move(value)});
             } catch (const UnsupportedAnnotationLiteral&) {unsupported=true;}
         }

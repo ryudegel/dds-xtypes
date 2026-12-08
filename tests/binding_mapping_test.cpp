@@ -62,4 +62,75 @@ int main() {
     rejects<m::InvalidArgumentError>([&]{(void)text_type.member(10).verbatim_text(1);});
     b.reset();check(live.name()=="field");alias.reset();rejects<m::PreconditionNotMetError>([&]{(void)live.name();});
     check(before.member(7).name()=="field" && after.member(10).name()=="field");
+    auto flags_builder=m::ReferenceFactory::create_type(td,limits);
+    check(flags_builder.equals_builder(flags_builder));
+    auto invalid_flags=md;invalid_flags.options.key=true;invalid_flags.options.optional=true;
+    check(!invalid_flags.check_subset(Kind::Structure,true));
+    rejects<m::InvalidArgumentError>([&]{flags_builder.add_member(invalid_flags);});
+    invalid_flags=md;invalid_flags.options.try_construct=static_cast<TryConstruct>(99);
+    check(!invalid_flags.check_subset(Kind::Structure,true));
+    rejects<m::InvalidArgumentError>([&]{flags_builder.add_member(invalid_flags);});
+    auto invalid_type=td;invalid_type.options.extensibility=static_cast<AggregateExt>(99);check(!invalid_type.check_subset());
+    rejects<m::InvalidArgumentError>([&]{(void)m::ReferenceFactory::create_type(invalid_type,limits);});
+    auto unsupported_type=primitive.descriptor();unsupported_type.options.nested=true;
+    rejects<m::UnsupportedError>([&]{(void)unsupported_type.check_subset();});
+    rejects<m::UnsupportedError>([&]{(void)m::ReferenceFactory::create_type(unsupported_type,limits);});
+    flags_builder.add_member(md);check(flags_builder.equals(before));
+    auto flags_copy=m::ReferenceFactory::create_type_copy(before,limits);check(flags_builder.equals_builder(flags_copy));
+    check(!flags_builder.equals_builder({}));
+    // Descriptor copies through the Traditional common boundary do not alter
+    // the output on null or allocation failure.
+    TypeDescriptorProperties dest;DescriptorConstructionOptions dest_flags;
+    check(bc::copy_descriptor_value(&dest,&dest_flags,&td.properties,&td.options)==S::Ok);
+    check(dest.name==td.properties.name);
+    check(bc::copy_descriptor_value(&dest,&dest_flags,static_cast<const TypeDescriptorProperties*>(nullptr),&td.options)==S::BadParameter);
+    check(dest.name==td.properties.name);
+
+    // Deep equality cannot be inferred from member-local fields, reference
+    // identity, or an unsupported descriptor projection.
+    auto p2=m::ReferenceFactory::get_primitive_type(Kind::Int32,limits);
+    check(primitive.equals(p2) && !primitive.equals({}));
+    check(before.equals(before) && before.member(7).equals(before.member_by_name("field")));
+    check(!before.member(7).equals(after.member(10)) && !before.member(7).equals({}));
+    auto other_td=td;other_td.properties.name="Different";
+    auto other_builder=m::ReferenceFactory::create_type(other_td,limits);other_builder.add_member(md);
+    const auto other_type=other_builder.build();
+    check(before.member(7).compare_properties(other_type.member(7))==C::EqualSubset);
+    check(!before.member(7).equals(other_type.member(7)));
+    auto plain_copy=m::ReferenceFactory::create_type_copy(before,limits).build();
+    check(before.equals(plain_copy) && before.member(7).equals(plain_copy.member(7)));
+    rejects<m::UnsupportedError>([&]{(void)after.equals(copy);});
+    check(other_builder.member(7).equals(other_builder.member_by_name("field")));
+    bool equal=true;check(after.native()->equal_to(copy.native().get(),equal)==S::Unsupported && equal);
+    check(before.native()->equal_to(nullptr,&equal)==S::Ok && !equal);
+    check(before.native()->equal_to(before.native().get(),&equal,0)==S::OutOfResources && !equal);
+    check(before.native()->equal_to(before.native().get(),static_cast<bool*>(nullptr))==S::BadParameter);
+    check(t::return_code(frozen->get_member(&missing,7))==3 && !missing);
+    auto kept=frozen->get_member_count();check(kept==1);
+    bc::MemberRef existing;check(frozen->get_member(&existing,10)==S::Ok);auto saved=existing;
+    check(frozen->get_member_by_name(&existing,"missing")==S::BadParameter && existing==saved);
+    check(traditional->get_member(&existing,7)==S::BadParameter && existing==saved);
+    m::TypeDescriptorValue td_copy;td_copy.copy_from(td);check(td_copy.equals(td));td_copy.properties.name="changed";check(!td_copy.equals(td));
+    m::MemberDescriptorValue md_copy;md_copy.copy_from(md);check(md_copy.equals(md));md_copy.options.optional=true;check(!md_copy.equals(md));
+    AnnotationStringDescriptor nested_copy(make_builtin_declaration("nested",limits));
+    check(bc::equal_annotation_descriptors(nested,&nested_copy,equal)==S::Ok && equal);
+    nested_copy.set_value("value","TRUE");check(bc::equal_annotation_descriptors(nested,&nested_copy,equal)==S::Ok && !equal);
+    check(bc::equal_annotation_descriptors(nested,nullptr,equal)==S::Ok && !equal);
+    // Missing IDs on aggregated annotation types cannot silently shrink an ID map.
+    TypeArenaBuilder arena(limits);const auto annotation=arena.reserve_node(),scalar=arena.reserve_node();
+    arena.define_node(scalar,PrimitiveSpec{Kind::Int32});arena.define_node(annotation,AnnotationSpec{"UnresolvedId",{{"value",scalar,{},{}}}});
+    auto unresolved=std::make_shared<const bc::DynamicType>(TypeRef(arena.freeze(),annotation));
+    bc::MembersById map;map.emplace(10,saved);check(unresolved->get_all_members(map)==S::Unsupported && map.at(10)==saved);
+    bc::MembersByName names;check(unresolved->get_all_members_by_name(names)==S::Ok && names.size()==1);
+    m::TypeDescriptorValue large=td;large.properties.name=std::string(128,'x');
+    auto allocations=sweep([&](std::size_t index){
+        m::TypeDescriptorValue target=td;S status=S::Ok;
+        const bool failed=fail_at(index,[&]{status=bc::copy_descriptor_value(&target.properties,&target.options,&large.properties,&large.options);
+            if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {check(target.equals(td));target.copy_from(large);}
+        check(target.properties.name==large.properties.name);return failed;
+    });
+    std::cout<<"descriptor copy allocation sites="<<allocations<<"\n";
+
+
 }

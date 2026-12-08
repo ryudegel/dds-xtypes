@@ -7,6 +7,9 @@ namespace dds::xtypes::detail {
 // unprojected native fields and unsupported kinds prevent a claim of normative
 // equality; a definite projected mismatch can still be reported.
 enum class DescriptorComparisonResult { EqualSubset, NotEqual, Unavailable };
+// A decision on a fully supported projection, not a conversion of every
+// EqualSubset result into true. Unsupported provenance remains explicit.
+enum class EqualityDecision { Equal, NotEqual, Unavailable };
 class DescriptorComparison final {
 public:
     explicit DescriptorComparison(std::size_t steps=1000000):remaining_(steps) {}
@@ -20,16 +23,7 @@ public:
         reset();return properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
     }
     DescriptorComparisonResult annotations(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b) {
-        reset();
-        if (bool(a.type())!=bool(b.type()) || a.values().size()!=b.values().size()) return DescriptorComparisonResult::NotEqual;
-        auto it=b.values().begin();for (const auto& entry:a.values()) {
-            if (!sequence(entry.first,it->first) || !sequence(entry.second,it->second)) return DescriptorComparisonResult::NotEqual;
-            ++it;
-        }
-        const auto l=a.type_ref(),r=b.type_ref();
-        if (l && r) {if (!enqueue(l,r)) return DescriptorComparisonResult::NotEqual;}
-        else if (a.type()!=b.type()) unavailable_=true;
-        return finish();
+        reset();return annotation_properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
     }
     DescriptorComparisonResult member_views(const MemberView& a,const MemberView& b) {
         reset();debit();if (a.same_declaration(b) && a.index()==b.index()) return DescriptorComparisonResult::EqualSubset;
@@ -41,11 +35,52 @@ public:
         catch (const std::overflow_error&) {return DescriptorComparisonResult::Unavailable;}
         catch (const std::invalid_argument&) {return DescriptorComparisonResult::Unavailable;}
     }
+    EqualityDecision type_equality(const TypeRef& a,const TypeRef& b) {
+        reset(true);return decision(enqueue(a,b)?finish():DescriptorComparisonResult::NotEqual);
+    }
+    EqualityDecision type_descriptor_equality(const TypeDescriptorProperties& a,const TypeDescriptorProperties& b) {
+        reset(true);return decision(properties(a,b)?finish():DescriptorComparisonResult::NotEqual);
+    }
+    EqualityDecision member_descriptor_equality(const MemberDescriptorProperties& a,const MemberDescriptorProperties& b) {
+        reset(true);return decision(properties(a,b)?finish():DescriptorComparisonResult::NotEqual);
+    }
+    EqualityDecision annotation_equality(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b) {
+        reset(true);return decision(annotation_properties(a,b)?finish():DescriptorComparisonResult::NotEqual);
+    }
+    // §7.5.2.6.3: member-local properties alone are insufficient. Compare
+    // the declaring type too, with the same cycle and work-budget state.
+    EqualityDecision member_equality(const MemberView& a,const MemberView& b) {
+        reset(true);debit();
+        if (a.same_declaration(b) && a.index()==b.index()) return EqualityDecision::Equal;
+        if (a.site().kind!=b.site().kind || a.index()!=b.index()) return EqualityDecision::NotEqual;
+        if (!enqueue(a.declaring_type(),b.declaring_type())) return EqualityDecision::NotEqual;
+        if (a.site().kind==AnnotationSiteKind::Discriminator || a.site().kind==AnnotationSiteKind::Bitfield) unavailable_=true;
+        else try {if (!member_properties(a,b)) return EqualityDecision::NotEqual;}
+        catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}
+        catch (const std::overflow_error&) {unavailable_=true;}
+        catch (const std::invalid_argument&) {unavailable_=true;}
+        return decision(finish());
+    }
     std::size_t remaining_steps() const noexcept {return remaining_;}
 private:
     using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
     static Key key(const TypeRef& t) {return {t.arena(),t.metadata(),t.node()};}
-    void reset() {seen_.clear();work_.clear();unavailable_=false;}
+    void reset(bool complete=false) {seen_.clear();work_.clear();unavailable_=false;complete_=complete;}
+    static EqualityDecision decision(DescriptorComparisonResult result) noexcept {
+        if (result==DescriptorComparisonResult::NotEqual) return EqualityDecision::NotEqual;
+        return result==DescriptorComparisonResult::Unavailable?EqualityDecision::Unavailable:EqualityDecision::Equal;
+    }
+    bool annotation_properties(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b) {
+        debit();if (bool(a.type())!=bool(b.type()) || a.values().size()!=b.values().size()) return false;
+        auto it=b.values().begin();for (const auto& entry:a.values()) {
+            if (!sequence(entry.first,it->first) || !sequence(entry.second,it->second)) return false;
+            ++it;
+        }
+        const auto l=a.type_ref(),r=b.type_ref();
+        if (l && r) {if (!enqueue(l,r)) return false;}
+        else if (a.type()!=b.type() || (complete_ && a.type())) unavailable_=true;
+        return true;
+    }
     void debit(std::size_t count=1) {
         if (count>remaining_) throw std::length_error("descriptor comparison budget");
         remaining_-=count;
@@ -151,6 +186,9 @@ private:
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
         if (a.metadata() || b.metadata()) unavailable_=true;
+        // Native anonymous collections do not retain the standard name, and
+        // their full annotation projections are not yet available.
+        if (complete_ && (kind==Kind::Sequence || kind==Kind::Array || kind==Kind::Map)) unavailable_=true;
         if (kind==Kind::Bitset) {
             unavailable_=true;return true;
         }
@@ -165,7 +203,15 @@ private:
                 if (!builtin_maps(left[i].builtin_occurrences(),right[i].builtin_occurrences())) return false;
                 if (kind==Kind::Annotation && (!left[i].get_id() || !right[i].get_id())) unavailable_=true;
             }
-            if (kind!=Kind::Annotation) unavailable_=true;
+            if (kind!=Kind::Annotation) {
+                // Only this concrete builtin bitmask has a fully audited
+                // position/bound signature. General enum/bitmask provenance
+                // still cannot be reconstructed from native resolved fields.
+                const bool fixed_mask=complete_ && kind==Kind::Bitmask &&
+                    representation_mask_parameter("data_representation",1,"allowed_kinds",a.spec()) &&
+                    representation_mask_parameter("data_representation",1,"allowed_kinds",b.spec());
+                if (!fixed_mask) unavailable_=true;
+            }
             return true;
         }
         if (kind==Kind::Sequence) flags(std::get<SequenceSpec>(a.spec()).element_flags,std::get<SequenceSpec>(b.spec()).element_flags);
@@ -211,7 +257,7 @@ private:
         return unavailable_?DescriptorComparisonResult::Unavailable:DescriptorComparisonResult::EqualSubset;
     }
     std::size_t remaining_;
-    bool unavailable_=false;
+    bool unavailable_=false,complete_=false;
     std::set<std::pair<Key,Key>> seen_;
     std::vector<std::pair<TypeRef,TypeRef>> work_;
 };

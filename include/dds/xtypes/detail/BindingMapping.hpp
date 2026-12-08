@@ -80,7 +80,13 @@ struct TypeDescriptorValue {
             return DescriptorComparisonResult::NotEqual;
         return value<DescriptorComparisonResult>([&]{return DescriptorComparison().descriptors(properties,other.properties);});
     }
-    bool check_subset() const {return result<bool>([&](bool& out){return check_type_descriptor(properties,out);});}
+    void copy_from(const TypeDescriptorValue& other) {
+        require(copy_descriptor_value(&properties,&options,&other.properties,&other.options));
+    }
+    bool equals(const TypeDescriptorValue& other) const {
+        return result<bool>([&](bool& out){return equal_type_descriptors(properties,options,&other.properties,&other.options,out);});
+    }
+    bool check_subset() const {return result<bool>([&](bool& out){return check_type_descriptor(properties,options,out);});}
 };
 struct MemberDescriptorValue {
     MemberDescriptorProperties properties;
@@ -91,8 +97,14 @@ struct MemberDescriptorValue {
             return DescriptorComparisonResult::NotEqual;
         return value<DescriptorComparisonResult>([&]{return DescriptorComparison().members(properties,other.properties);});
     }
+    void copy_from(const MemberDescriptorValue& other) {
+        require(copy_descriptor_value(&properties,&options,&other.properties,&other.options));
+    }
+    bool equals(const MemberDescriptorValue& other) const {
+        return result<bool>([&](bool& out){return equal_member_descriptors(properties,options,&other.properties,&other.options,out);});
+    }
     bool check_subset(Kind owner,bool adding=false) const {
-        return result<bool>([&](bool& out){return check_member_descriptor(properties,owner,adding,out);});
+        return result<bool>([&](bool& out){return check_member_descriptor(properties,options,owner,adding,out);});
     }
 };
 class MemberReference final:public Reference<MemberRef> {
@@ -105,6 +117,11 @@ public:
     AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
     std::size_t verbatim_text_count() const {return result<std::size_t>([&](auto& out){return get().get_verbatim_text_count(out);});}
     VerbatimDescriptorValue verbatim_text(std::size_t index) const {return result<VerbatimDescriptorValue>([&](auto& out){return get().get_verbatim_text(out,index);});}
+    // Candidate Boolean operation; unsupported projections are exceptions,
+    // not silent false results. Exact public PSM declarations are still pending.
+    bool equals(const MemberReference& other) const {
+        return result<bool>([&](bool& out){return get().equal_to(other.handle_.get(),out);});
+    }
     DescriptorComparisonResult compare_properties(const MemberReference& other) const {
         return result<DescriptorComparisonResult>([&](auto& out){return get().compare_properties(other.get(),out);});
     }
@@ -131,6 +148,9 @@ public:
     MembersByNameValue all_members_by_name() const {return members<MembersByNameValue,MembersByName>(get(),[](const auto& object,auto& out){return object.get_all_members_by_name(out);});}
     std::size_t verbatim_text_count() const {return value<std::size_t>([&]{return get().get_verbatim_text_count();});}
     VerbatimDescriptorValue verbatim_text(std::size_t index) const {return result<VerbatimDescriptorValue>([&](auto& out){return get().get_verbatim_text(out,index);});}
+    bool equals(const TypeReference& other) const {
+        return result<bool>([&](bool& out){return get().equal_to(other.handle_.get(),out);});
+    }
     DescriptorComparisonResult compare_properties(const TypeReference& other) const {return value<DescriptorComparisonResult>([&]{return get().compare_properties(other.get());});}
 };
 class BuilderReference final:public Reference<BuilderHandle> {
@@ -150,6 +170,8 @@ public:
     void add_member(const MemberDescriptorValue& d) {require(edit().add_member(d.properties,d.options));}
     void apply_annotation(const AnnotationStringDescriptor& d) {require(edit().apply_annotation(d));}
     void apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& d) {require(edit().apply_annotation_to_member(id,d));}
+    bool equals(const TypeReference& other) const {return result<bool>([&](bool& out){return get().equal_to(other.native().get(),out);});}
+    bool equals_builder(const BuilderReference& other) const {return result<bool>([&](bool& out){return get().equal_builder(other.handle_.get(),out);});}
     TypeReference build() const {return TypeReference(result<TypeHandle>([&](auto& out){return get().build(out);}));}
 private:
     DynamicTypeBuilder& edit() {if (!handle_) throw PreconditionNotMetError("nil XTypes builder");return *handle_;}

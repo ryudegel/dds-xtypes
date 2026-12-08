@@ -29,5 +29,26 @@ int main() {
     check(DescriptorComparison().types(v,v)==C::EqualSubset);
     check(DescriptorComparison().types(v,copied)==C::Unavailable);
     check(DescriptorComparison().types(v,i)==C::NotEqual);
+    using E=EqualityDecision;
+    check(DescriptorComparison().type_equality(i,j)==E::Equal);
+    check(DescriptorComparison().type_equality(i,f)==E::NotEqual);
+    check(DescriptorComparison().type_equality(a,b)==E::Unavailable); // anonymous collection names
+    check(DescriptorComparison().type_equality(v,copied)==E::Unavailable);
+    check(DescriptorComparison().type_equality(v,v)==E::Equal);
+    auto structure=[&](const char* name,const char* sibling){
+        TypeArenaBuilder arena(limits);auto root=arena.reserve_node(),field=arena.reserve_node();
+        arena.define_node(field,PrimitiveSpec{Kind::Int32});
+        arena.define_node(root,StructSpec{name,AggregateExt::Final,{},{{1,"field",field},{2,sibling,field}}});
+        return TypeView(TypeRef(arena.freeze(),root));
+    };
+    const auto s1=structure("Owner","second"),s2=structure("Other","second"),s3=structure("Owner","changed"),s4=structure("Owner","second");
+    const auto m1=*s1.get_member(1),m2=*s2.get_member(1),m3=*s3.get_member(1),m4=*s4.get_member(1);
+    check(DescriptorComparison().member_views(m1,m2)==C::EqualSubset);
+    check(DescriptorComparison().member_equality(m1,m2)==E::NotEqual);
+    check(DescriptorComparison().member_equality(m1,m3)==E::NotEqual);
+    check(DescriptorComparison().member_equality(m1,m4)==E::Equal);
+    check(DescriptorComparison().member_equality(m1,*s1.get_member(2))==E::NotEqual);
+    check(DescriptorComparison().type_equality(s1.model_type(),s4.model_type())==E::Equal);
+    check(DescriptorComparison().type_equality(recursive("next"),recursive("next"))==E::Unavailable);
     bool budget=false;try {(void)DescriptorComparison(0).types(a,b);}catch(const std::length_error&){budget=true;}check(budget);
 }

@@ -226,13 +226,7 @@ inline std::vector<AnnotationArgument> resolve_builtin_arguments(const TypeBuild
                 // Native evaluated mask: named single flag or unsigned numeric
                 // literal (including unknown future bits). IDL | expressions
                 // belong to the source evaluator, not this adapter.
-                if (text=="XCDR1" || text=="XML" || text=="XCDR2") {
-                    debit(text.size());
-                    value=std::uint64_t(representation_bit(text=="XCDR1"?RepresentationId::Xcdr1:
-                        text=="XML"?RepresentationId::Xml:RepresentationId::Xcdr2));
-                } else value=AnnotationLiteral::parse_integer(text,false,steps);
-                if (std::get<std::uint64_t>(value)>all_representations)
-                    throw std::invalid_argument("representation mask");
+                value=AnnotationLiteral::parse_representation_mask(text,steps);
             } else if (name=="value") {
                 value=AnnotationLiteral::parse_integer(text,true,steps);
                 const auto number=std::get<std::int64_t>(value);
