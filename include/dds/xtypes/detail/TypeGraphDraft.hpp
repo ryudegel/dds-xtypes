@@ -163,6 +163,34 @@ public:
         u->discriminator_key=key.resolve(u->discriminator_key,true);u->discriminator_try_construct=next;
         replace(slot,std::move(spec));
     }
+    // Append enum/bitmask declarations without changing existing sidecar sites.
+    void add_member(const Id& id,EnumLiteral member) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        auto* e=std::get_if<EnumSpec>(&spec);
+        if (!e) throw std::invalid_argument("draft enum literal");
+        e->literals.push_back(std::move(member));
+        replace(slot,std::move(spec));
+    }
+    void add_member(const Id& id,BitFlag member) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        auto* b=std::get_if<BitmaskSpec>(&spec);
+        if (!b) throw std::invalid_argument("draft bitmask flag");
+        b->flags.push_back(std::move(member));
+        replace(slot,std::move(spec));
+    }
+    // Edit only the bound, retaining the type kind and all declaring sites.
+    // Validation of dependent declarations remains at immutable publication.
+    void set_bound(const Id& id,std::uint32_t bound) {
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        std::visit([&](auto& s) {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,StringSpec> || std::is_same_v<T,SequenceSpec> ||
+                          std::is_same_v<T,MapSpec> || std::is_same_v<T,EnumSpec> ||
+                          std::is_same_v<T,BitmaskSpec>) s.bound=bound;
+            else throw std::invalid_argument("draft scalar bound target");
+        },spec);
+        replace(slot,std::move(spec));
+    }
     // Undo an appended member, never erase an imported declaring site.
     void remove_last_member(const Id& id) {
         const auto slot=local_id(id);
@@ -176,7 +204,15 @@ public:
             const auto original=source?std::get<UnionSpec>(source.spec()).branches.size():0;
             if (u->branches.size()<=original) throw std::logic_error("no appended union member");
             u->branches.pop_back();
-        } else throw std::invalid_argument("not an aggregate draft");
+        } else if (auto* e=std::get_if<EnumSpec>(&spec)) {
+            const auto original=source?std::get<EnumSpec>(source.spec()).literals.size():0;
+            if (e->literals.size()<=original) throw std::logic_error("no appended enum literal");
+            e->literals.pop_back();
+        } else if (auto* b=std::get_if<BitmaskSpec>(&spec)) {
+            const auto original=source?std::get<BitmaskSpec>(source.spec()).flags.size():0;
+            if (b->flags.size()<=original) throw std::logic_error("no appended bitmask flag");
+            b->flags.pop_back();
+        } else throw std::invalid_argument("not an editable member draft");
         for (const auto& a:state_.applications) if (a.site.node==slot)
             validate_annotation_site(spec,a.site);
         for (const auto& d:state_.defaults) if (d.first.owner==slot)

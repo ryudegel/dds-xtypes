@@ -12,6 +12,17 @@ public:
     const TypeSpec& spec() const && = delete;
     Kind kind() const { return binding_kind(type_.spec()); }
     std::string name() const { return std::string(binding_name(type_.spec())); }
+    // Native bounds: empty for kinds without bounds; array dimensions retained.
+    std::vector<std::uint32_t> bounds() const {
+        return std::visit([](const auto& s)->std::vector<std::uint32_t> {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,StringSpec> || std::is_same_v<T,SequenceSpec> ||
+                          std::is_same_v<T,MapSpec> || std::is_same_v<T,EnumSpec> ||
+                          std::is_same_v<T,BitmaskSpec>) return {s.bound};
+            else if constexpr (std::is_same_v<T,ArraySpec>) return s.dimensions;
+            else return {};
+        },type_.spec());
+    }
     TypeRef base_type() const {
         const auto& value=type_.spec();
         if (const auto* a=std::get_if<AliasSpec>(&value)) return type_.related(a->base);

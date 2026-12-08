@@ -21,6 +21,42 @@ public:
     NodeId local_id(const TypeGraphDraft::Id& id) const {return graph_.local_id(id);}
     void add_member(StructMember member,const TypeGraphDraft::Id& type) {graph_.add_member(root_,std::move(member),type);}
     void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_.add_member(root_,std::move(member),type);}
+    void add_member(EnumLiteral member) {graph_.add_member(root_,std::move(member));}
+    void add_member(BitFlag member) {graph_.add_member(root_,std::move(member));}
+    void set_bound(std::uint32_t bound) {graph_.set_bound(root_,bound);}
+    // Local declaration values, not live standard DynamicTypeMember references.
+    // No build/freeze needed; incomplete and invalid drafts remain inspectable.
+    std::optional<MemberDefinition> declared_member_by_index(std::size_t index) const {
+        return with_declared_members([&](const auto& members)->std::optional<MemberDefinition> {
+            if (index>=members.size()) return {};
+            return MemberDefinition{members[index]};
+        });
+    }
+    std::optional<std::size_t> declared_member_index_by_name(std::string_view name,
+            std::size_t steps=1000000) const {
+        return with_declared_members([&](const auto& members)->std::optional<std::size_t> {
+            for (std::size_t i=0;i<members.size();++i) {
+                if (!steps) throw std::length_error("draft member query budget");
+                --steps;
+                if (members[i].name==name) return i;
+            }
+            return {};
+        });
+    }
+    std::optional<std::size_t> declared_member_index_by_id(std::uint32_t id,
+            std::size_t steps=1000000) const {
+        return with_declared_members([&](const auto& members)->std::optional<std::size_t> {
+            using T=typename std::decay_t<decltype(members)>::value_type;
+            if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) {
+                for (std::size_t i=0;i<members.size();++i) {
+                    if (!steps) throw std::length_error("draft member query budget");
+                    --steps;
+                    if (members[i].id==id) return i;
+                }
+            }
+            return {};
+        });
+    }
     std::shared_ptr<const TypeSpec> descriptor() const {return graph_.descriptor(root_);}
     Kind get_kind() const {return binding_kind(*descriptor());}
     std::string get_name() const {return std::string(binding_name(*descriptor()));}
@@ -60,6 +96,19 @@ public:
         return build().same_resolved_type(other,steps);
     }
 private:
+    template<class F> auto with_declared_members(F f) const
+        -> decltype(f(std::declval<const std::vector<StructMember>&>())) {
+        using R=decltype(f(std::declval<const std::vector<StructMember>&>()));
+        return std::visit([&](const auto& s)->R {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,StructSpec>) return f(s.members);
+            else if constexpr (std::is_same_v<T,UnionSpec>) return f(s.branches);
+            else if constexpr (std::is_same_v<T,EnumSpec>) return f(s.literals);
+            else if constexpr (std::is_same_v<T,BitmaskSpec>) return f(s.flags);
+            else if constexpr (std::is_same_v<T,BitsetSpec>) return f(s.fields);
+            else return {};
+        },*descriptor());
+    }
     TypeGraphDraft graph_;
     TypeGraphDraft::Id root_;
 };

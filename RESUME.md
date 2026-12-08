@@ -1,3 +1,11 @@
+# Resume XTypes development (R0.34-MemberQueries)
+Repository: ryudegel/dds-xtypes, branch xtypes-redesign. Read actual latest HEAD and docs/reviews/R0_34_MEMBER_QUERIES.md.
+
+## Latest checkpoint
+R0.34-MemberQueries: native incomplete-draft local member lookup (index/name/aggregate ID), Enum/Bitmask append and protected undo, scalar bound editing and immutable descriptor bound read. Five changed/new source/build files; 102-entry manifest docs/reviews/R0_34_MEMBER_QUERIES_SOURCE_GIT_BLOBS.txt (01efee6fa2bbf869eaad54db04fd1b5146b66879). Parent ZIP 101+21 entries and both manifest blobs matched; all 102 updated source entries verified locally, five remote delta blobs matched. GCC14.2 Release and Clang17 Debug ASan/UBSan/LSan dynamic_type module 8/8 CTest each (7 executables + dependency contract); all three module standalone headers built. Last complete repository regression c-20 57/57 each remains historical. See docs/reviews/R0_34_MEMBER_QUERIES.md. This is an internal implementation checkpoint, not DynamicType completion. NEXT effective inherited/alias draft queries and live member handles, annotation/catalog/text/metadata edit/read semantics, exact public PSM and equals/factory mapping, module/full regression and bounded independent review; then DynamicData. No Actions, paid resources, external review, Windows package, main or dds-cdr changes.
+
+## Prior instructions (retained as historical context; latest checkpoint above supersedes older status)
+
 # Resume XTypes development (R0.34-EqualityBuiltin)
 Repository: ryudegel/dds-xtypes, branch xtypes-redesign. Read the actual latest remote HEAD, not the legacy main branch or the original ZIP baseline. Current checkpoint R0.34-EqualityBuiltin; verify live HEAD and read docs/reviews/R0_34_EQUALITY_BUILTIN.md.
 
