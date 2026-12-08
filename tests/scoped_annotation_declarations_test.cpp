@@ -22,7 +22,11 @@ int main() {
     b.define_node(a,AliasSpec{"M::AliasType",b.local_id(q)},{q});
     const auto st=b.begin_aggregate("Tag",K::Structure,t);
     b.define_node(t,StructSpec{"M::Tag",AggregateExt::Final,{},{{0,"v",b.local_id(p)}}},{p});
-    b.leave(st); b.leave(m);
+    b.leave(st);
+    const auto tag_node=b.reserve_node(), marker_node=b.reserve_node();
+    b.define_annotation_node(tag,tag_node,AnnotationSpec{"M::Tag",{{"value",b.local_id(p),AnnotationValue{std::int64_t{5}}}}},{p});
+    b.define_annotation_node(marker,marker_node,AnnotationSpec{"M::Marker",{}});
+    b.leave(m);
     const auto types=b.freeze(); const auto second=b.freeze();
     const auto foreign=other.declare_annotation("Tag");
     const auto arena=types->arena_ref();
@@ -31,10 +35,10 @@ int main() {
             std::vector<AnnotationParameter>{{"value",type,std::move(value)}});
     };
     const AnnotationValue five=std::int64_t{5};
-    const auto first=make("M::Tag",b.local_id(p),five);
+    const auto first=std::make_shared<const AnnotationDeclaration>(arena,b.local_id(tag_node));
     const auto same=make("M::Tag",b.local_id(a),five);
     const auto different=make("M::Tag",b.local_id(p),AnnotationValue{std::int64_t{6}});
-    const auto empty=std::make_shared<const AnnotationDeclaration>(arena,"M::Marker",std::vector<AnnotationParameter>{});
+    const auto empty=std::make_shared<const AnnotationDeclaration>(arena,b.local_id(marker_node));
     ScopedAnnotationDeclarationBuilder bindings(types);
     rejects<std::logic_error>([&]{bindings.freeze();});
     rejects<std::invalid_argument>([&]{bindings.bind(foreign,first);});
@@ -42,6 +46,7 @@ int main() {
     rejects<std::invalid_argument>([&]{bindings.bind(tag,empty);});
     auto wrong=std::make_shared<const AnnotationDeclaration>(second->arena_ref(),"M::Tag",first->parameters());
     rejects<std::invalid_argument>([&]{bindings.bind(tag,wrong);});
+    rejects<std::invalid_argument>([&]{bindings.bind(tag,make("M::Tag",b.local_id(p),five));});
     check(bindings.bind(tag,first)==first);
     check(bindings.bind(tag,same)==first);
     rejects<std::invalid_argument>([&]{bindings.bind(tag,different);});
@@ -74,13 +79,30 @@ int main() {
     parts.custom=applications.freeze();
     rejects<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,parts,{},100,100,catalog);});
     check(model->metadata().parts().custom->at(site).size()==2);
-    check(model->types().arena().size()==4);
+    check(model->types().arena().size()==6);
+    check(model->type_ref(tag).same_snapshot(model->type_ref(t).related(b.local_id(tag_node))));
+    const auto param_site=model->annotation_site(tag,AnnotationSiteKind::AnnotationParameter,0);
+    check(param_site.node==b.local_id(tag_node) && param_site.index==0);
+    rejects<std::invalid_argument>([&]{model->annotation_site(tag,AnnotationSiteKind::AnnotationParameter,1);});
+    rejects<std::invalid_argument>([&]{model->annotation_site(foreign,AnnotationSiteKind::Type);});
+    // A lexical symbol-only scope can be inspected, but cannot be published
+    // as a resolved source annotation catalog without its canonical node.
+    ScopeArenaBuilder incomplete(al,sl,4);
+    const auto missing=incomplete.declare_annotation("Missing");
+    const auto incomplete_types=incomplete.freeze();
+    ScopedAnnotationDeclarationBuilder incomplete_bindings(incomplete_types);
+    const auto stand_alone=std::make_shared<const AnnotationDeclaration>(incomplete_types->arena_ref(),"Missing",std::vector<AnnotationParameter>{});
+    rejects<std::invalid_argument>([&]{incomplete_bindings.bind(missing,stand_alone);});
+    rejects<std::invalid_argument>([&]{incomplete_bindings.bind_canonical(missing);});
+    rejects<std::logic_error>([&]{incomplete_bindings.freeze();});
 
     // Distinct occurrences must each be validated; replaying a prior handle
     // cannot satisfy an unchecked later definition. First source object wins.
     ScopeArenaBuilder source(al,sl,4);
     const auto n=source.reserve_node(); source.define_node(n,PrimitiveSpec{Kind::Int32});
     const auto d0=source.declare_annotation_definition("Tag");
+    const auto root=source.reserve_node();
+    source.define_annotation_node(d0.annotation(),root,AnnotationSpec{"Tag",{{"value",source.local_id(n),AnnotationValue{std::int64_t{5}},42}}},{n});
     const auto prior=source.freeze();
     const auto d1=source.declare_annotation_definition("Tag");
     const auto d2=source.declare_annotation_definition("Tag");
@@ -88,12 +110,13 @@ int main() {
     check(d0.ordinal()==0 && d1.ordinal()==1 && d2.ordinal()==2);
     const auto make_for=[&](const ScopedTypeModel::Ref& target,std::int64_t value) {
         return std::make_shared<const AnnotationDeclaration>(target->arena_ref(),"Tag",
-            std::vector<AnnotationParameter>{{"value",0,AnnotationValue{value}}});
+            std::vector<AnnotationParameter>{{"value",0,AnnotationValue{value},42}});
     };
-    const auto canonical=make_for(final_types,5), equivalent=make_for(final_types,5), mismatch=make_for(final_types,6);
+    const auto canonical=std::make_shared<const AnnotationDeclaration>(final_types->arena_ref(),source.local_id(root));
+    const auto equivalent=make_for(final_types,5), mismatch=make_for(final_types,6);
     ScopedAnnotationDeclarationBuilder old_bindings(prior);
     rejects<std::invalid_argument>([&]{old_bindings.bind_definition(d1,make_for(prior,5));});
-    old_bindings.bind_definition(d0,make_for(prior,5));
+    old_bindings.bind_canonical(d0.annotation());
     check(old_bindings.freeze()->at(d0.annotation())->name()=="Tag");
     ScopedAnnotationDeclarationBuilder occurrences(final_types);
     rejects<std::logic_error>([&]{occurrences.bind_definition(d1,equivalent);});
@@ -118,7 +141,7 @@ int main() {
             std::vector<AnnotationParameter>{{"value",0,AnnotationValue{std::int64_t{5}},id}});
     };
     ScopedAnnotationDeclarationBuilder identified(final_types);
-    const auto known=id_decl(42);identified.bind_definition(d0,known);
+    const auto known=canonical;identified.bind_definition(d0,known);
     rejects<std::invalid_argument>([&]{identified.bind_definition(d1,id_decl(43));});
     rejects<std::invalid_argument>([&]{identified.bind_definition(d1,id_decl({}));});
     check(identified.bind_definition(d1,id_decl(42))==known);
@@ -134,32 +157,38 @@ int main() {
     floats.define_node(f128,PrimitiveSpec{Kind::Float128});
     auto fd0=floats.declare_annotation_definition("FloatTag");
     auto fd1=floats.declare_annotation_definition("FloatTag");
-    auto ft=floats.freeze();
+    auto zd0=floats.declare_annotation_definition("ZeroTag");
+    auto zd1=floats.declare_annotation_definition("ZeroTag");
+    const auto float_root=floats.reserve_node(), zero_root=floats.reserve_node();
     using Bits=std::array<std::uint8_t,16>;
     Bits zero{}, negative_zero{}, nan128{}, different_nan128{};
     negative_zero[0]=0x80; nan128[0]=0x7f; nan128[1]=0xff; nan128[2]=0x80;
     different_nan128=nan128; different_nan128[15]=1;
-    const auto fdecl=[&](float x,double y,Bits z) {
-        return std::make_shared<const AnnotationDeclaration>(ft->arena_ref(),"FloatTag",
-            std::vector<AnnotationParameter>{{"a",floats.local_id(f32),AnnotationValue{x}},
+    const auto params=[&](float x,double y,Bits z) {
+        return std::vector<AnnotationParameter>{{"a",floats.local_id(f32),AnnotationValue{x}},
                 {"b",floats.local_id(f64),AnnotationValue{y}},
-                {"c",floats.local_id(f128),AnnotationValue{z}}});
+                {"c",floats.local_id(f128),AnnotationValue{z}}};
     };
     const auto n32=std::numeric_limits<float>::quiet_NaN();
     const auto n64=std::numeric_limits<double>::quiet_NaN();
-    const auto nf=fdecl(n32,n64,nan128);
+    floats.define_annotation_node(fd0.annotation(),float_root,AnnotationSpec{"FloatTag",params(n32,n64,nan128)},{f32,f64,f128});
+    floats.define_annotation_node(zd0.annotation(),zero_root,AnnotationSpec{"ZeroTag",params(0.0f,0.0,zero)},{f32,f64,f128});
+    auto ft=floats.freeze();
+    const auto fdecl=[&](float x,double y,Bits z) {
+        return std::make_shared<const AnnotationDeclaration>(ft->arena_ref(),"FloatTag",params(x,y,z));
+    };
+    const auto nf=std::make_shared<const AnnotationDeclaration>(ft->arena_ref(),floats.local_id(float_root));
     ScopedAnnotationDeclarationBuilder nbind(ft);
     nbind.bind_definition(fd0,nf);
     check(nbind.bind_definition(fd0,nf)==nf);
     rejects<std::invalid_argument>([&]{nbind.bind_definition(fd1,fdecl(n32,n64,different_nan128));});
     rejects<std::invalid_argument>([&]{nbind.bind_definition(fd1,fdecl(1.0f,n64,nan128));});
     check(nbind.bind_definition(fd1,fdecl(n32,n64,nan128))==nf);
-    check(nbind.freeze()->at(fd0.annotation())==nf);
-    ScopedAnnotationDeclarationBuilder zbind(ft);
-    auto zf=fdecl(0.0f,0.0,zero);
-    zbind.bind_definition(fd0,zf);
-    check(zbind.bind_definition(fd1,fdecl(-0.0f,-0.0,negative_zero))==zf);
-    check(zbind.freeze()->at(fd0.annotation())==zf);
+    auto zf=nbind.bind_canonical(zd0.annotation());
+    const auto zero_repeat=std::make_shared<const AnnotationDeclaration>(ft->arena_ref(),"ZeroTag",params(-0.0f,-0.0,negative_zero));
+    check(nbind.bind_definition(zd1,zero_repeat)==zf);
+    const auto float_catalog=nbind.freeze();
+    check(float_catalog->at(fd0.annotation())==nf && float_catalog->at(zd0.annotation())==zf);
 
 
     // Canonical source path: same spelling in the separate data namespace,
@@ -209,6 +238,6 @@ int main() {
     check(data_ref.custom_annotations({data_ref.node(),AnnotationSiteKind::Type})[0].declaration==canonical_decl);
     canonical_model.reset();
     check(std::get<AnnotationSpec>(annotation.spec()).parameters[0].member_id==17);
-    rejects<std::logic_error>([&]{model->type_ref(tag);});
+    check(model->type_ref(tag).node()==b.local_id(tag_node));
 
 }

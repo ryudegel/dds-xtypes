@@ -11,13 +11,14 @@ int main() {
     ScopeArenaBuilder b({{8,8},200},{32,1024,256,64},4);
     const auto p=b.reserve_node(); b.define_node(p,StringSpec{Kind::String8,0});
     const auto tag=b.declare_annotation("Tag");
+    const auto root=b.reserve_node();
+    b.define_annotation_node(tag,root,AnnotationSpec{"Tag",{{"value",b.local_id(p),AnnotationValue{std::string("default")}}}},{p});
     const auto m=b.enter_module("M");
     const auto n=b.enter_module("N"); b.leave(n);
     const auto c=b.declare_other("C",K::Constant); b.leave(m);
     const auto types=b.freeze();
     const auto other=b.freeze();
-    const auto decl=std::make_shared<const AnnotationDeclaration>(types->arena_ref(),"Tag",
-        std::vector<AnnotationParameter>{{"value",0,AnnotationValue{std::string("default")}}});
+    const auto decl=std::make_shared<const AnnotationDeclaration>(types->arena_ref(),b.local_id(root));
     ScopedAnnotationDeclarationBuilder bindings(types); bindings.bind(tag,decl);
     const auto catalog=bindings.freeze();
     ScopedModuleAnnotationBuilder builder(catalog,{4,4,64});
@@ -49,6 +50,6 @@ int main() {
     rejects<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,{}, {},100,100,{},100,after);});
     rejects<std::invalid_argument>([&]{ScopedDeclarationModel::create(types,{}, {},100,100,bindings.freeze(),100,after);});
     const auto model=ScopedDeclarationModel::create(types,{}, {},100,100,catalog,100,after);
-    check(model->module_annotations()==after && model->types().arena().size()==1);
+    check(model->module_annotations()==after && model->types().arena().size()==2);
     check(!model->metadata().parts().custom);
 }

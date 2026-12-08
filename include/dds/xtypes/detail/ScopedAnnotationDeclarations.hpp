@@ -5,9 +5,9 @@
 #include <cstring>
 
 namespace dds::xtypes::detail {
-// Source-only binding of lexical annotation symbols to the existing immutable
-// resolved declarations. Canonical bindings refer to an arena annotation node;
-// legacy source-only declarations remain a transitional input path.
+// Bind lexical annotation symbols to the canonical immutable arena node.
+// Temporary resolved declarations may validate subsequent occurrences, but
+// a published source catalog never owns a second authoritative schema.
 class ScopedAnnotationDeclarations final {
 public:
     using Ref = std::shared_ptr<const ScopedAnnotationDeclarations>;
@@ -114,8 +114,9 @@ private:
         if (ordinal != 0) throw std::logic_error("annotation definition order");
         // Never accept a competing schema as the first canonical binding.
         // Later occurrences are temporary validation inputs, not retained schemas.
-        if (declaration->annotation_node()!=types_->annotation_node(ref))
-            throw std::invalid_argument("source annotation canonical node mismatch");
+        const auto node=types_->annotation_node(ref);
+        if (!node || declaration->annotation_node()!=node)
+            throw std::invalid_argument("source annotation canonical node required");
         if (entries_.size() >= max_entries_) throw std::length_error("scoped annotation entry budget");
         return entries_.emplace(id, Binding{std::move(declaration), 1}).first->second.declaration;
     }

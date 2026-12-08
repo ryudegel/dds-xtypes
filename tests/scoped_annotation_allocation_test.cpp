@@ -36,15 +36,16 @@ int main() {
         rejects<std::length_error>([&]{scope.declare_annotation_definition(0,name);});
         return failed;
     });
-    ScopeArenaBuilder source({{1,0},64},{8,256,128,32},2);
+    ScopeArenaBuilder source({{2,1},256},{8,256,128,32},2);
     const auto p=source.reserve_node(); source.define_node(p,StringSpec{Kind::String8,0});
     const auto d0=source.declare_annotation_definition(name);
     const auto d1=source.declare_annotation_definition(name);
+    const auto source_root=source.reserve_node();
+    source.define_annotation_node(d0.annotation(),source_root,AnnotationSpec{name,{{"value",source.local_id(p),AnnotationValue{value}}}},{p});
     const auto m=source.enter_module("M"); source.leave(m);
     const auto types=source.freeze();
     const auto site=ModuleAnnotationSite::create(types,m);
-    const auto declaration=std::make_shared<const AnnotationDeclaration>(types->arena_ref(),name,
-        std::vector<AnnotationParameter>{{"value",0,AnnotationValue{value}}});
+    const auto declaration=std::make_shared<const AnnotationDeclaration>(types->arena_ref(),source.local_id(source_root));
     const auto bind_first=sweep([&](std::size_t n) {
         ScopedAnnotationDeclarationBuilder b(types,1);
         const bool failed=fail_at(n,[&]{b.bind_definition(d0,declaration);});

@@ -75,6 +75,13 @@ public:
         validate_annotation_site(types_->arena(), site);
         return site;
     }
+    AnnotationSite annotation_site(const SourceAnnotationRef& annotation, AnnotationSiteKind kind,
+                                   std::size_t index = 0) const {
+        const auto ref=type_ref(annotation);
+        const AnnotationSite site{ref.node(),kind,index};
+        validate_annotation_site(*ref.arena(),site);
+        return site;
+    }
     MemberDefaultSite member_site(const SourceTypeRef& type, std::size_t index) const {
         const MemberDefaultSite site{types_->local_id(type), index};
         (void)member_default_target(types_->arena(), site);
