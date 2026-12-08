@@ -28,7 +28,7 @@ int main() {
     check(current->same_resolved_type(*other) && old->get_member_count()==1);
     check(current->get_descriptor(&td)==S::Ok && td.name=="Common");
     bc::MemberRef frozen;check(current->get_member_by_index(frozen,1)==S::Ok);
-    check(current->get_member_by_index(frozen,99)==S::NoData && frozen);
+    check(current->get_member_by_index(frozen,99)==S::BadParameter && frozen);
     check(current->get_member_by_name(&frozen,nullptr)==S::BadParameter);
     bc::BuilderHandle copy;check(bc::modern::DynamicTypeBuilderFactory::create_type_copy(current,copy,limits)==S::Ok);
     check(copy->build(other)==S::Ok && current->same_resolved_type(*other));
@@ -39,4 +39,42 @@ int main() {
     const auto before=other;check(b->build(other)!=S::Ok && other==before);
     m.name="branch";m.label={1};check(b->add_member(m)==S::Ok && b->build(other)==S::Ok);
     check(other->get_kind()==Kind::Union);
+    // Both call styles delegate collection factory and descriptor projections.
+    bc::BuilderHandle narrow,wide,seq,array,map;
+    check(bc::traditional::DynamicTypeBuilderFactory::create_string_type(16,&narrow,limits)==S::Ok);
+    check(bc::modern::DynamicTypeBuilderFactory::create_wstring_type(16,wide,limits)==S::Ok);
+    check(bc::traditional::DynamicTypeBuilderFactory::create_sequence_type(p,8,&seq,limits)==S::Ok);
+    const std::vector<std::uint32_t> bounds{2,3};
+    check(bc::traditional::DynamicTypeBuilderFactory::create_array_type(p,&bounds,&array,limits)==S::Ok);
+    check(bc::modern::DynamicTypeBuilderFactory::create_map_type(p,q,4,map,limits)==S::Ok);
+    check(bc::modern::DynamicTypeBuilderFactory::create_sequence_type({},0,seq,limits)==S::BadParameter && seq);
+    bc::TypeHandle s1,s2;check(narrow->build(s1)==S::Ok && wide->build(s2)==S::Ok);
+    check(s1->compare_properties(*s2)==DescriptorComparisonResult::NotEqual);
+    DescriptorConstructionOptions opt;
+    check(array->get_descriptor(&td,&opt)==S::Ok && td.bound==bounds);
+    check(seq->get_name().empty());
+    // Descriptor/member query, annotation lookup and live view through both styles.
+    auto tag=std::make_shared<const AnnotationDeclaration>(p->model_type().arena(),"Tag",std::vector<AnnotationParameter>{{"value",p->model_type().node(),{}}});
+    AnnotationStringDescriptor annotation(tag);annotation.set_value("value","0xA");
+    check(copy->apply_custom_annotation(&annotation)==S::Ok);
+    std::size_t count=0;check(copy->get_custom_annotation_count(count)==S::Ok && count==1);
+    AnnotationStringDescriptor read;check(copy->get_custom_annotation(0,&read)==S::Ok && read.values().at("value")=="0xA");
+    check(copy->get_custom_annotation(1,read)==S::BadParameter);
+    bc::MembersByName by_name;bc::MembersById by_id;
+    check(copy->get_all_members_by_name(&by_name)==S::Ok && by_name.size()==2);
+    check(copy->get_all_members(by_id)==S::Ok && by_id.size()==2);
+    std::optional<std::uint32_t> id;std::string name;
+    check(by_name.at("value")->get_id(&id)==S::Ok && id && by_name.at("value")->get_name(name)==S::Ok && name=="value");
+    check(copy->apply_custom_annotation_to_member(*id,annotation)==S::Ok);
+    check(by_name.at("value")->get_custom_annotation_count(count)==S::Ok && count==1);
+    check(by_name.at("value")->get_custom_annotation(0,&read)==S::Ok && read.values().at("value")=="0xA");
+    auto builtin=make_builtin_declaration("key",limits);AnnotationStringDescriptor key(builtin);
+    check(copy->apply_custom_annotation(key)==S::Unsupported);
+    check(copy->build(s1)==S::Ok && s1->get_custom_annotation_count()==1);
+    check(s1->get_all_members_by_name(by_name)==S::Ok && by_name.size()==2);
+    check(s1->get_all_members(&by_id)==S::Ok && by_id.size()==2);
+    check(s1->get_custom_annotation(0,read)==S::Ok);
+    DescriptorComparisonResult result=DescriptorComparisonResult::NotEqual;
+    check(copy->compare_properties(*s1,result)==S::Ok && result==DescriptorComparisonResult::Unavailable);
+
 }

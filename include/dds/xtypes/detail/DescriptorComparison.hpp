@@ -1,0 +1,140 @@
+#pragma once
+#include "DescriptorProperties.hpp"
+
+namespace dds::xtypes::detail {
+// Table 50/53 property projection comparison. Unknown annotation provenance,
+// unprojected native fields and unsupported kinds prevent a claim of normative
+// equality; a definite projected mismatch can still be reported.
+enum class DescriptorComparisonResult { EqualSubset, NotEqual, Unavailable };
+class DescriptorComparison final {
+public:
+    explicit DescriptorComparison(std::size_t steps=1000000):remaining_(steps) {}
+    DescriptorComparisonResult types(const TypeRef& a,const TypeRef& b) {
+        reset();return enqueue(a,b)?finish():DescriptorComparisonResult::NotEqual;
+    }
+    DescriptorComparisonResult descriptors(const TypeDescriptorProperties& a,const TypeDescriptorProperties& b) {
+        reset();return properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
+    }
+    DescriptorComparisonResult members(const MemberDescriptorProperties& a,const MemberDescriptorProperties& b) {
+        reset();return properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
+    }
+    std::size_t remaining_steps() const noexcept {return remaining_;}
+private:
+    using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
+    static Key key(const TypeRef& t) {return {t.arena(),t.metadata(),t.node()};}
+    void reset() {seen_.clear();work_.clear();unavailable_=false;}
+    void debit(std::size_t count=1) {
+        if (count>remaining_) throw std::length_error("descriptor comparison budget");
+        remaining_-=count;
+    }
+    template<class T> bool sequence(const T& a,const T& b) {
+        debit();if (a.size()!=b.size()) return false;debit(a.size());return a==b;
+    }
+    bool enqueue(const TypeRef& a,const TypeRef& b) {
+        debit();if (!a || !b) return bool(a)==bool(b);
+        if (a.same_snapshot(b)) return true;
+        if (seen_.emplace(key(a),key(b)).second) work_.emplace_back(a,b);
+        return true;
+    }
+    bool link(const DescriptorTypeLink& a,const DescriptorTypeLink& b) {
+        debit();if (!a.valid() || !b.valid()) {unavailable_=true;return true;}
+        if (a.present()!=b.present()) return false;
+        if (!a.present()) return true;
+        if (a.type && b.type) return enqueue(a.type,b.type);
+        if (a.implicit && b.implicit) return a.implicit==b.implicit;
+        const auto& explicit_type=a.type?a.type:b.type;
+        const auto implicit=a.implicit?a.implicit:b.implicit;
+        if (binding_kind(explicit_type.spec())!=*implicit) return false;
+        if (explicit_type.metadata()) unavailable_=true;
+        return true;
+    }
+    bool properties(const TypeDescriptorProperties& a,const TypeDescriptorProperties& b) {
+        return a.kind==b.kind && sequence(a.name,b.name) && sequence(a.bound,b.bound) &&
+            link(a.base_type,b.base_type) && link(a.discriminator_type,b.discriminator_type) &&
+            link(a.element_type,b.element_type) && link(a.key_element_type,b.key_element_type);
+    }
+    bool properties(const MemberDescriptorProperties& a,const MemberDescriptorProperties& b) {
+        if (!sequence(a.name,b.name) || a.id!=b.id || a.index!=b.index || a.default_label!=b.default_label ||
+                !sequence(a.label,b.label) || bool(a.default_value)!=bool(b.default_value)) return false;
+        if (a.default_value && !sequence(*a.default_value,*b.default_value)) return false;
+        return link(a.type,b.type);
+    }
+    // Exact native flags are not a complete source-annotation projection.
+    void flags(const CollectionFlags& a,const CollectionFlags& b) {
+        if (a.try_construct!=b.try_construct || a.external!=b.external) unavailable_=true;
+    }
+    bool annotation_maps(const AnnotationAttachments::List& a,const AnnotationAttachments::List& b) {
+        debit();if (a.size()!=b.size()) return false;
+        for (std::size_t i=0;i<a.size();++i) {
+            debit();const auto& x=a[i];const auto& y=b[i];
+            if (!sequence(x.declaration->name(),y.declaration->name())) return false;
+            if (!x.lexical || !y.lexical) {unavailable_=true;continue;}
+            if (x.lexical->size()!=y.lexical->size()) return false;
+            auto other=y.lexical->begin();for (const auto& entry:*x.lexical) {
+                if (!sequence(entry.first,other->first) || !sequence(entry.second,other->second)) return false;
+                ++other;
+            }
+            // Public ANNOTATION_TYPE still lacks a model. Distinct declarations
+            // cannot yet be classified as fully equal by their name alone.
+            if (x.declaration!=y.declaration) unavailable_=true;
+        }
+        return true;
+    }
+    bool node(const TypeRef& a,const TypeRef& b) {
+        debit();const TypeView x(a),y(b);const auto kind=x.get_kind();
+        if (kind!=y.get_kind()) return false;
+        if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
+        if (!annotation_maps(x.custom_annotations(),y.custom_annotations())) return false;
+        // Sparse sidecars can include source-only properties that are not yet
+        // reconstructable as standard annotations; keep the result conservative.
+        if (a.metadata() || b.metadata()) unavailable_=true;
+        if (kind==Kind::Bitset || kind==Kind::Annotation || kind==Kind::Enum || kind==Kind::Bitmask) {
+            unavailable_=true;return true;
+        }
+        if (kind==Kind::Sequence) flags(std::get<SequenceSpec>(a.spec()).element_flags,std::get<SequenceSpec>(b.spec()).element_flags);
+        if (kind==Kind::Array) flags(std::get<ArraySpec>(a.spec()).element_flags,std::get<ArraySpec>(b.spec()).element_flags);
+        if (kind==Kind::Map) {
+            const auto& l=std::get<MapSpec>(a.spec());const auto& r=std::get<MapSpec>(b.spec());flags(l.key_flags,r.key_flags);flags(l.element_flags,r.element_flags);
+        }
+        if (kind!=Kind::Structure && kind!=Kind::Union) return true;
+        if (kind==Kind::Structure) {
+            const auto& l=std::get<StructSpec>(a.spec());const auto& r=std::get<StructSpec>(b.spec());
+            if (l.ext!=r.ext || l.nested!=r.nested || l.autoid!=r.autoid) unavailable_=true;
+        } else {
+            const auto& l=std::get<UnionSpec>(a.spec());const auto& r=std::get<UnionSpec>(b.spec());
+            if (l.base || r.base || l.ext!=r.ext || l.nested!=r.nested || l.autoid!=r.autoid ||
+                l.id_policy!=r.id_policy || l.discriminator_key!=r.discriminator_key ||
+                l.discriminator_try_construct!=r.discriminator_try_construct) unavailable_=true;
+        }
+        const auto left=x.get_all_members(remaining_),right=y.get_all_members(remaining_);
+        debit(left.size());debit(right.size());if (left.size()!=right.size()) return false;
+        for (std::size_t i=0;i<left.size();++i) {
+            const auto l=left[i].get_descriptor(),r=right[i].get_descriptor();
+            if (l.site.kind!=r.site.kind) return false;
+            if (!annotation_maps(left[i].custom_annotations(),right[i].custom_annotations())) return false;
+            try {
+                if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_))) return false;
+            } catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}
+            catch (const std::overflow_error&) {unavailable_=true;}
+            catch (const std::invalid_argument&) {unavailable_=true;}
+            if (const auto* s=std::get_if<StructMember>(&l.definition)) {
+                const auto& t=std::get<StructMember>(r.definition);
+                if (s->key!=t.key || s->optional!=t.optional || s->must_understand!=t.must_understand ||
+                    s->external!=t.external || s->try_construct!=t.try_construct || s->non_serialized!=t.non_serialized) unavailable_=true;
+            } else {
+                const auto& u=std::get<UnionBranch>(l.definition);const auto& v=std::get<UnionBranch>(r.definition);
+                if (u.external!=v.external || u.must_understand!=v.must_understand || u.try_construct!=v.try_construct) unavailable_=true;
+            }
+        }
+        return true;
+    }
+    DescriptorComparisonResult finish() {
+        for (std::size_t i=0;i<work_.size();++i) {const auto current=work_[i];if (!node(current.first,current.second)) return DescriptorComparisonResult::NotEqual;}
+        return unavailable_?DescriptorComparisonResult::Unavailable:DescriptorComparisonResult::EqualSubset;
+    }
+    std::size_t remaining_;
+    bool unavailable_=false;
+    std::set<std::pair<Key,Key>> seen_;
+    std::vector<std::pair<TypeRef,TypeRef>> work_;
+};
+} // namespace dds::xtypes::detail

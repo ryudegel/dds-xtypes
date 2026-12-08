@@ -264,3 +264,6 @@ Read-only context assessment over TypeView/DescriptorProperties and existing Dis
 
 ## R0.34-DescriptorConstructionBinding
 Single native graph: transactional aggregate insertion with imported/staged metadata index remap and rollback. BindingFacade is a shared internal candidate with pointer/reference call styles and name-resolved live handles, not a public PSM. Native publication per edit/query is correctness-first, performance unmeasured. See docs/reviews/R0_34_DESCRIPTOR_CONSTRUCTION_BINDING.md.
+
+## R0.34-BindingQueriesComparison
+Shared internal binding candidate expands factory and descriptor/member/annotation queries. DescriptorComparison uses iterative paired traversal and conservative tri-state property projection, not normative equals. No additional type model; live builder queries currently snapshot-based. See docs/reviews/R0_34_BINDING_QUERIES_COMPARISON.md.

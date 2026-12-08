@@ -273,3 +273,6 @@ Table 50/53 property mapping partially implemented: primitive/string names, arra
 
 ## R0.34-DescriptorConstructionBinding
 §7.5.2.2.6–7, §7.5.2.7.5–8, §7.5.2.9.4–9 and Annex C inspected. Actual aggregate insertion and native descriptor construction; Table 55 other member kinds, Annex C/body differences and both standard PSM mappings still open. Candidate dual call styles do not constitute standard API. See docs/reviews/R0_34_DESCRIPTOR_CONSTRUCTION_BINDING.md.
+
+## R0.34-BindingQueriesComparison
+Tables 50/53 projected property comparison and shared native query/factory paths implemented; normative equality, consistency, annotation types, Annex C/IDL C++ mapping and public PSM remain open. No standard API or ABI completion claim. See docs/reviews/R0_34_BINDING_QUERIES_COMPARISON.md.
