@@ -1,3 +1,7 @@
+## Latest R0.34-AnnotationMemberId lexical gate (WIP; supersedes earlier recovery notes)
+R0.34-AnnotationMemberId lexical gate (WIP): restored exact TypeView, TypeBuilderCore, AnnotationStringDescriptor, AnnotationLiteral, Binary128Literal and lexical test. Original lexical test failed GCC compile at two calls to AppliedAnnotation.declaration() (a field, not method); corrected two test expressions only, no production API change. GCC14.2 Release and Clang17 Debug ASan/UBSan/LSan each PASS 2/2 targeted CTest (annotation_lexical_attachment_test plus retained graph test); new test 2 build tasks each, existing graph objects reused, Ninja final no-op. Eight lexical allocation failure positions; prior 88 graph positions rerun. Compiler dependency closures equal, 33 source blobs (32 unchanged match parent tree; corrected test blob matches local). External targeted harness only, complete affected modules and full repository gate still outstanding; do not promote stable until required module gates pass. Continue restore exact remaining headers/tests, run affected annotations/model_ref/declaration_model/dynamic_type and integration, then promote and proceed with unified Annotation TypeRef. No Actions, paid resources, main or dds-cdr changes.
+See docs/reviews/R0_34_ANNOTATION_MEMBER_ID_LEXICAL_GATE.md and docs/reviews/R0_34_ANNOTATION_MEMBER_ID_LEXICAL_GATE_SOURCE_GIT_BLOBS.txt.
+
 ## Latest R0.34-AnnotationMemberId model_ref gate (WIP)
 
 ## Latest R0.34-AnnotationMemberId graph gate (WIP; supersedes earlier recovery notes)
