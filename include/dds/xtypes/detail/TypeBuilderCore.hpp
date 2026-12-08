@@ -260,8 +260,32 @@ public:
     static TypeRef get_primitive_type(Kind kind,ArenaLimits limits) {
         TypeBuilderCore b(limits);b.define_type(PrimitiveSpec{kind});return b.build().model_type();
     }
+    // Native builder-returning paths for the future Annex C facade. Existing
+    // TypeRef helpers below remain convenience operations, not public PSM.
+    static std::unique_ptr<TypeBuilderCore> create_string_builder(Kind kind,std::uint32_t bound,ArenaLimits limits) {
+        if (kind!=Kind::String8 && kind!=Kind::String16) throw std::invalid_argument("string kind");
+        auto b=create_type(limits);b->define_type(StringSpec{kind,bound});return b;
+    }
+    static std::unique_ptr<TypeBuilderCore> create_sequence_builder(const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
+        auto b=create_type(limits);auto e=b->import_type(element);
+        b->define_type(SequenceSpec{b->local_id(e),bound},{e});return b;
+    }
+    static std::unique_ptr<TypeBuilderCore> create_array_builder(const TypeRef& element,std::vector<std::uint32_t> dimensions,ArenaLimits limits) {
+        if (dimensions.empty() || std::find(dimensions.begin(),dimensions.end(),0u)!=dimensions.end())
+            throw std::invalid_argument("array dimensions");
+        auto b=create_type(limits);auto e=b->import_type(element);
+        b->define_type(ArraySpec{b->local_id(e),std::move(dimensions)},{e});return b;
+    }
+    static std::unique_ptr<TypeBuilderCore> create_map_builder(const TypeRef& key,const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
+        auto b=create_type(limits);auto k=b->import_type(key),e=b->import_type(element);
+        b->define_type(MapSpec{b->local_id(k),b->local_id(e),bound},{k,e});return b;
+    }
+    static std::unique_ptr<TypeBuilderCore> create_bitmask_builder(std::string name,std::uint32_t bound,Extensibility ext,ArenaLimits limits) {
+        validate_bitmask(name,bound,ext,{});
+        auto b=create_type(limits);b->define_type(BitmaskSpec{std::move(name),bound,ext,{}});return b;
+    }
     static TypeRef create_string_type(Kind kind,std::uint32_t bound,ArenaLimits limits) {
-        TypeBuilderCore b(limits);b.define_type(StringSpec{kind,bound});return b.build().model_type();
+        return create_string_builder(kind,bound,limits)->build().model_type();
     }
     static TypeRef create_wstring_type(std::uint32_t bound,ArenaLimits limits) {
         return create_string_type(Kind::String16,bound,limits);
@@ -271,16 +295,13 @@ public:
         TypeBuilderCore b(limits);b.define_type(BitmaskSpec{std::move(name),bound,ext,std::move(flags)});return b.build().model_type();
     }
     static TypeRef create_sequence_type(const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
-        TypeBuilderCore b(limits);auto e=b.import_type(element);
-        b.define_type(SequenceSpec{b.local_id(e),bound},{e});return b.build().model_type();
+        return create_sequence_builder(element,bound,limits)->build().model_type();
     }
     static TypeRef create_array_type(const TypeRef& element,std::vector<std::uint32_t> dimensions,ArenaLimits limits) {
-        TypeBuilderCore b(limits);auto e=b.import_type(element);
-        b.define_type(ArraySpec{b.local_id(e),std::move(dimensions)},{e});return b.build().model_type();
+        return create_array_builder(element,std::move(dimensions),limits)->build().model_type();
     }
     static TypeRef create_map_type(const TypeRef& key,const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
-        TypeBuilderCore b(limits);auto k=b.import_type(key),e=b.import_type(element);
-        b.define_type(MapSpec{b.local_id(k),b.local_id(e),bound},{k,e});return b.build().model_type();
+        return create_map_builder(key,element,bound,limits)->build().model_type();
     }
     static std::unique_ptr<TypeBuilderCore> create_type(ArenaLimits limits) {
         return std::make_unique<TypeBuilderCore>(limits);
