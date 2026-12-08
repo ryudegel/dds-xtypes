@@ -3,27 +3,84 @@
 #include "TypeView.hpp"
 
 namespace dds::xtypes::detail {
+// Native live read handle; not a public DynamicTypeMember mapping. Like the
+// draft, it is thread-confined. Destructive native edits invalidate handles.
+class DraftMemberHandle final {
+public:
+    std::size_t index() const noexcept {return index_;}
+    std::size_t local_index() const noexcept {return local_;}
+    bool valid() const noexcept {return !epoch_.expired() && !graph_.expired();}
+    MemberDefinition definition() const {
+        const auto graph=graph_.lock();
+        if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
+        const auto spec=graph->descriptor(owner_);
+        return std::visit([&](const auto& s)->MemberDefinition {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,StructSpec>) return s.members.at(local_);
+            else if constexpr (std::is_same_v<T,UnionSpec>) return s.branches.at(local_);
+            else if constexpr (std::is_same_v<T,EnumSpec>) return s.literals.at(local_);
+            else if constexpr (std::is_same_v<T,BitmaskSpec>) return s.flags.at(local_);
+            else if constexpr (std::is_same_v<T,BitsetSpec>) return s.fields.at(local_);
+            else throw std::logic_error("missing draft member");
+        },*spec);
+    }
+    std::string name() const {
+        return std::visit([](const auto& m)->std::string {
+            using T=std::decay_t<decltype(m)>;
+            if constexpr (std::is_same_v<T,DiscriminatorDescriptor>) return "discriminator";
+            else return m.name;
+        },definition());
+    }
+    std::optional<std::uint32_t> id() const {
+        return std::visit([](const auto& m)->std::optional<std::uint32_t> {
+            using T=std::decay_t<decltype(m)>;
+            if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) return m.id;
+            else return {};
+        },definition());
+    }
+    bool same_location(const DraftMemberHandle& other) const {
+        const auto graph=graph_.lock(),rhs=other.graph_.lock();
+        const auto epoch=epoch_.lock(),other_epoch=other.epoch_.lock();
+        return graph && graph==rhs && epoch && epoch==other_epoch && local_==other.local_ &&
+            graph->local_id(owner_)==graph->local_id(other.owner_);
+    }
+private:
+    friend class TypeBuilderCore;
+    DraftMemberHandle(const std::shared_ptr<TypeGraphDraft>& graph,const std::shared_ptr<const int>& epoch,
+            TypeGraphDraft::Id owner,std::size_t local,std::size_t index)
+        :graph_(graph),epoch_(epoch),owner_(std::move(owner)),local_(local),index_(index) {}
+    std::weak_ptr<TypeGraphDraft> graph_;
+    std::weak_ptr<const int> epoch_;
+    TypeGraphDraft::Id owner_;
+    std::size_t local_,index_;
+};
 // Native single-root construction facade. Not the final Annex C PSM.
 class TypeBuilderCore final {
 public:
-    explicit TypeBuilderCore(ArenaLimits limits):graph_(limits),root_(graph_.reserve_type()) {}
-    TypeBuilderCore(ArenaLimits limits,const TypeRef& source):graph_(limits),root_(graph_.import_type(source)) {}
+    explicit TypeBuilderCore(ArenaLimits limits):graph_(std::make_shared<TypeGraphDraft>(limits)),root_(graph_->reserve_type()) {}
+    TypeBuilderCore(ArenaLimits limits,const TypeRef& source):graph_(std::make_shared<TypeGraphDraft>(limits)),root_(graph_->import_type(source)) {}
     TypeBuilderCore(const TypeBuilderCore&)=delete;
     TypeBuilderCore& operator=(const TypeBuilderCore&)=delete;
-    TypeGraphDraft::Id import_type(const TypeRef& type) {return graph_.import_type(type);}
+    TypeGraphDraft::Id import_type(const TypeRef& type) {return graph_->import_type(type);}
     void define_type(TypeSpec spec,const std::vector<TypeGraphDraft::Id>& dependencies={}) {
-        graph_.define_type(root_,std::move(spec),dependencies);
+        graph_->define_type(root_,std::move(spec),dependencies);
     }
     void replace_type(TypeSpec spec,const std::vector<TypeGraphDraft::Id>& dependencies={}) {
-        graph_.replace_type(root_,std::move(spec),dependencies);
+        auto next=std::make_shared<const int>(0);
+        graph_->replace_type(root_,std::move(spec),dependencies);
+        epoch_=std::move(next);
     }
-    void remove_last_member() {graph_.remove_last_member(root_);}
-    NodeId local_id(const TypeGraphDraft::Id& id) const {return graph_.local_id(id);}
-    void add_member(StructMember member,const TypeGraphDraft::Id& type) {graph_.add_member(root_,std::move(member),type);}
-    void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_.add_member(root_,std::move(member),type);}
-    void add_member(EnumLiteral member) {graph_.add_member(root_,std::move(member));}
-    void add_member(BitFlag member) {graph_.add_member(root_,std::move(member));}
-    void set_bound(std::uint32_t bound) {graph_.set_bound(root_,bound);}
+    void remove_last_member() {
+        auto next=std::make_shared<const int>(0);
+        graph_->remove_last_member(root_);
+        epoch_=std::move(next);
+    }
+    NodeId local_id(const TypeGraphDraft::Id& id) const {return graph_->local_id(id);}
+    void add_member(StructMember member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
+    void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
+    void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}
+    void add_member(BitFlag member) {graph_->add_member(root_,std::move(member));}
+    void set_bound(std::uint32_t bound) {graph_->set_bound(root_,bound);}
     // Local declaration values, not live standard DynamicTypeMember references.
     // No build/freeze needed; incomplete and invalid drafts remain inspectable.
     std::optional<MemberDefinition> declared_member_by_index(std::size_t index) const {
@@ -57,7 +114,26 @@ public:
             return {};
         });
     }
-    std::shared_ptr<const TypeSpec> descriptor() const {return graph_.descriptor(root_);}
+    // Effective base-first member lookup without validating/finalizing the draft.
+    std::size_t effective_member_count(std::size_t steps=1000000) const {
+        std::size_t count=0;
+        visit_effective(steps,[&](const auto&,const auto&,std::size_t,std::size_t){++count;return true;});
+        return count;
+    }
+    std::optional<DraftMemberHandle> effective_member_by_index(std::size_t index,std::size_t steps=1000000) const {
+        return find_effective(steps,[&](const auto&,std::size_t i){return i==index;});
+    }
+    std::optional<DraftMemberHandle> effective_member_by_name(std::string_view name,std::size_t steps=1000000) const {
+        return find_effective(steps,[&](const auto& m,std::size_t){return m.name==name;});
+    }
+    std::optional<DraftMemberHandle> effective_member_by_id(std::uint32_t id,std::size_t steps=1000000) const {
+        return find_effective(steps,[&](const auto& m,std::size_t){
+            using T=std::decay_t<decltype(m)>;
+            if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) return m.id==id;
+            else return false;
+        });
+    }
+    std::shared_ptr<const TypeSpec> descriptor() const {return graph_->descriptor(root_);}
     Kind get_kind() const {return binding_kind(*descriptor());}
     std::string get_name() const {return std::string(binding_name(*descriptor()));}
     // Local declaration order only, independent of inherited effective view.
@@ -73,30 +149,34 @@ public:
         },*descriptor());
     }
     void apply_annotation(std::shared_ptr<const AnnotationDeclaration> declaration,const std::vector<AnnotationArgument>& args={}) {
-        graph_.apply_custom(root_,AnnotationSiteKind::Type,0,std::move(declaration),args);
+        graph_->apply_custom(root_,AnnotationSiteKind::Type,0,std::move(declaration),args);
     }
     void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,
             std::shared_ptr<const AnnotationDeclaration> declaration,const std::vector<AnnotationArgument>& args={}) {
         if (kind==AnnotationSiteKind::Type) throw std::invalid_argument("not a member site");
-        graph_.apply_custom(root_,kind,local_index,std::move(declaration),args);
+        graph_->apply_custom(root_,kind,local_index,std::move(declaration),args);
     }
     void set_member_default(std::size_t local_index,const AnnotationValue& value) {
-        graph_.set_member_default(root_,local_index,value);
+        graph_->set_member_default(root_,local_index,value);
     }
-    void apply_aggregate_annotations(const AggregateAnnotations& a) {graph_.apply_aggregate_annotations(root_,a);}
-    void apply_struct_member_annotations(std::size_t index,const StructMemberAnnotations& a) {graph_.apply_struct_member_annotations(root_,index,a);}
+    void apply_aggregate_annotations(const AggregateAnnotations& a) {graph_->apply_aggregate_annotations(root_,a);}
+    void apply_struct_member_annotations(std::size_t index,const StructMemberAnnotations& a) {graph_->apply_struct_member_annotations(root_,index,a);}
     void apply_collection_annotations(AnnotationSiteKind kind,const AnnotationSetting<TryConstruct>& action,
-            const AnnotationSetting<bool>& external={}) {graph_.apply_collection_annotations(root_,kind,action,external);}
+            const AnnotationSetting<bool>& external={}) {graph_->apply_collection_annotations(root_,kind,action,external);}
     void apply_union_branch_annotations(std::size_t index,const AnnotationSetting<TryConstruct>& action,
-            const AnnotationSetting<bool>& external={}) {graph_.apply_union_branch_annotations(root_,index,action,external);}
+            const AnnotationSetting<bool>& external={}) {graph_->apply_union_branch_annotations(root_,index,action,external);}
     void apply_union_discriminator_annotations(const AnnotationSetting<bool>& key,
-            const AnnotationSetting<TryConstruct>& action={}) {graph_.apply_union_discriminator_annotations(root_,key,action);}
-    TypeView build() const {return TypeView(graph_.build(root_));}
+            const AnnotationSetting<TryConstruct>& action={}) {graph_->apply_union_discriminator_annotations(root_,key,action);}
+    TypeView build() const {return TypeView(graph_->build(root_));}
     bool same_resolved_type(const TypeView& other,std::size_t steps=1000000) const {
         return build().same_resolved_type(other,steps);
     }
 private:
     template<class F> auto with_declared_members(F f) const
+        -> decltype(f(std::declval<const std::vector<StructMember>&>())) {
+        return with_members(*descriptor(),std::move(f));
+    }
+    template<class F> static auto with_members(const TypeSpec& spec,F f)
         -> decltype(f(std::declval<const std::vector<StructMember>&>())) {
         using R=decltype(f(std::declval<const std::vector<StructMember>&>()));
         return std::visit([&](const auto& s)->R {
@@ -107,9 +187,35 @@ private:
             else if constexpr (std::is_same_v<T,BitmaskSpec>) return f(s.flags);
             else if constexpr (std::is_same_v<T,BitsetSpec>) return f(s.fields);
             else return {};
-        },*descriptor());
+        },spec);
     }
-    TypeGraphDraft graph_;
+    template<class V> void visit_effective(std::size_t steps,V visit) const {
+        const auto owners=graph_->member_owners(root_,steps);
+        std::size_t index=0;
+        for (const auto& owner:owners) {
+            const auto spec=graph_->descriptor(owner);
+            const bool stopped=with_members(*spec,[&](const auto& members){
+                for (std::size_t local=0;local<members.size();++local) {
+                    if (!steps) throw std::length_error("effective draft member budget");
+                    --steps;
+                    if (!visit(owner,members[local],local,index++)) return true;
+                }
+                return false;
+            });
+            if (stopped) return;
+        }
+    }
+    template<class P> std::optional<DraftMemberHandle> find_effective(std::size_t steps,P predicate) const {
+        std::optional<DraftMemberHandle> result;
+        visit_effective(steps,[&](const auto& owner,const auto& member,std::size_t local,std::size_t index){
+            if (!predicate(member,index)) return true;
+            result=DraftMemberHandle(graph_,epoch_,owner,local,index);
+            return false;
+        });
+        return result;
+    }
+    std::shared_ptr<TypeGraphDraft> graph_;
+    std::shared_ptr<const int> epoch_=std::make_shared<const int>(0);
     TypeGraphDraft::Id root_;
 };
 // Factory operations over the same native builder, no global singleton.

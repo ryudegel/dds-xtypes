@@ -1,4 +1,4 @@
-#include <dds/xtypes/detail/TypeGraphDraft.hpp>
+#include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include "allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
 int main() {
@@ -52,6 +52,20 @@ int main() {
         check(std::get<std::int64_t>(*second.metadata()->parts().defaults->lookup({second.node(),0}).value)==44);
         return failed;
     });
+    const auto undo=sweep([&](std::size_t n){
+        TypeBuilderCore builder(limits);
+        builder.define_type(EnumSpec{"Mode",32,Extensibility::Final,{{"Off",0}}});
+        builder.add_member(EnumLiteral{"On",1});
+        auto handle=builder.effective_member_by_index(1);
+        check(handle && handle->valid());
+        const bool failed=fail_at(n,[&]{builder.remove_last_member();});
+        if (failed) {
+            check(handle->valid() && handle->name()=="On" && builder.effective_member_count()==2);
+            builder.remove_last_member();
+        }
+        check(!handle->valid() && builder.effective_member_count()==1);
+        return failed;
+    });
     std::cout<<"draft import allocation positions: "<<imports<<"; build positions: "<<builds
-        <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<'\n';
+        <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<"; undo positions: "<<undo<<'\n';
 }

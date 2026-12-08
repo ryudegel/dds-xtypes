@@ -36,6 +36,30 @@ public:
         const auto slot=local_id(id); (void)defined(state_,slot);
         return state_.slots[slot].spec;
     }
+    // Base-first declaring owners, also for incomplete drafts.
+    std::vector<Id> member_owners(const Id& root,std::size_t& steps) const {
+        steps=(std::min)(steps,limits_.validation_steps);
+        std::vector<Id> chain;
+        std::optional<NodeId> current=local_id(root);
+        std::optional<std::size_t> required_kind;
+        while (current) {
+            const auto node=resolve_alias_node(*current,[&](NodeId n)->const TypeSpec& {
+                return defined(state_,n);
+            },steps);
+            const auto& spec=defined(state_,node);
+            if (required_kind && spec.index()!=*required_kind)
+                throw std::invalid_argument("draft base kind mismatch");
+            if (chain.size()>=size()) throw std::invalid_argument("draft inheritance cycle");
+            chain.push_back(Id(owner_,node));
+            required_kind=spec.index();
+            if (const auto* s=std::get_if<StructSpec>(&spec)) current=s->base;
+            else if (const auto* u=std::get_if<UnionSpec>(&spec)) current=u->base;
+            else if (const auto* b=std::get_if<BitsetSpec>(&spec)) current=b->base;
+            else current.reset();
+        }
+        std::reverse(chain.begin(),chain.end());
+        return chain;
+    }
     // Local custom metadata only; built-in annotations use semantic lowering.
     void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
                       std::shared_ptr<const AnnotationDeclaration> declaration,
