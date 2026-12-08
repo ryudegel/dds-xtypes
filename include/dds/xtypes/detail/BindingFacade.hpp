@@ -1,0 +1,182 @@
+#pragma once
+#include "DescriptorConstruction.hpp"
+#include "AnnotationStringDescriptor.hpp"
+
+namespace dds::xtypes::detail::binding_candidate {
+// Integration candidate only. No installed DDS/IDL PSM ABI, no invented
+// normative equals/is_consistent. Both call styles share these same objects.
+enum class Status { Ok, BadParameter, Precondition, Unsupported, OutOfResources, Error, NoData };
+template<class F> Status boundary(F&& f) noexcept {
+    try {return f();}
+    catch (const UnsupportedDescriptorConstruction&) {return Status::Unsupported;}
+    catch (const UnsupportedAnnotationLiteral&) {return Status::Unsupported;}
+    catch (const std::bad_alloc&) {return Status::OutOfResources;}
+    catch (const std::length_error&) {return Status::OutOfResources;}
+    catch (const std::invalid_argument&) {return Status::BadParameter;}
+    catch (const std::out_of_range&) {return Status::BadParameter;}
+    catch (const std::logic_error&) {return Status::Precondition;}
+    catch (...) {return Status::Error;}
+}
+class DynamicTypeBuilder;
+class DynamicTypeMember final {
+public:
+    explicit DynamicTypeMember(MemberView view):frozen_(std::move(view)) {}
+    Status get_descriptor(MemberDescriptorProperties& out,MemberConstructionOptions& flags) const noexcept;
+    Status get_descriptor(MemberDescriptorProperties* out,MemberConstructionOptions* flags) const noexcept {
+        return out && flags?get_descriptor(*out,*flags):Status::BadParameter;
+    }
+    Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept;
+    Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor* out) const noexcept {
+        return out?get_custom_annotation(index,*out):Status::BadParameter;
+    }
+private:
+    friend class DynamicTypeBuilder;
+    DynamicTypeMember(std::weak_ptr<const DynamicTypeBuilder> builder,std::string name)
+        :builder_(std::move(builder)),name_(std::move(name)) {}
+    MemberView current() const;
+    std::optional<MemberView> frozen_;
+    std::weak_ptr<const DynamicTypeBuilder> builder_;
+    std::string name_;
+};
+using MemberRef=std::shared_ptr<const DynamicTypeMember>;
+class DynamicType final {
+public:
+    explicit DynamicType(TypeRef type):view_(std::move(type)) {}
+    TypeRef model_type() const {return view_.model_type();}
+    Kind get_kind() const {return view_.get_kind();}
+    std::string get_name() const {return TypeDescriptorProperties::from(view_.get_descriptor()).name;}
+    std::size_t get_member_count() const {return view_.get_member_count();}
+    Status get_descriptor(TypeDescriptorProperties& out) const noexcept {
+        return boundary([&]{auto next=TypeDescriptorProperties::from(view_.get_descriptor());out=std::move(next);return Status::Ok;});
+    }
+    Status get_descriptor(TypeDescriptorProperties* out) const noexcept {return out?get_descriptor(*out):Status::BadParameter;}
+    Status get_member_by_index(MemberRef& out,std::size_t index) const noexcept {
+        return query(out,[&]{return view_.get_member_by_index(index);});
+    }
+    Status get_member_by_name(MemberRef& out,std::string_view name) const noexcept {
+        return query(out,[&]{return view_.get_member_by_name(name);});
+    }
+    Status get_member(MemberRef& out,std::uint32_t id) const noexcept {
+        return query(out,[&]{return view_.get_member(id);});
+    }
+    Status get_member_by_index(MemberRef* out,std::size_t index) const noexcept {
+        return out?get_member_by_index(*out,index):Status::BadParameter;
+    }
+    Status get_member_by_name(MemberRef* out,const char* name) const noexcept {
+        return out && name?get_member_by_name(*out,name):Status::BadParameter;
+    }
+    Status get_member(MemberRef* out,std::uint32_t id) const noexcept {return out?get_member(*out,id):Status::BadParameter;}
+    // Internal exact-retained comparison only, not normative equals.
+    bool same_resolved_type(const DynamicType& other,std::size_t steps=1000000) const {
+        return view_.same_resolved_type(other.view_,steps);
+    }
+private:
+    template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
+        return boundary([&]{auto member=q();if (!member) return Status::NoData;
+            auto next=std::make_shared<const DynamicTypeMember>(std::move(*member));out=std::move(next);return Status::Ok;});
+    }
+    TypeView view_;
+};
+using TypeHandle=std::shared_ptr<const DynamicType>;
+class DynamicTypeBuilder final : public std::enable_shared_from_this<DynamicTypeBuilder> {
+public:
+    DynamicTypeBuilder(std::unique_ptr<TypeBuilderCore> core,ArenaLimits limits):core_(std::move(core)),limits_(limits) {
+        if (!core_) throw std::invalid_argument("nil builder core");
+    }
+    Kind get_kind() const {return core_->get_kind();}
+    std::size_t get_member_count() const {return core_->effective_member_count(limits_.validation_steps);}
+    Status add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags={}) noexcept {
+        return boundary([&]{add_descriptor_member(*core_,member,limits_,flags);return Status::Ok;});
+    }
+    Status add_member(const MemberDescriptorProperties* member,MemberConstructionOptions flags={}) noexcept {
+        return member?add_member(*member,flags):Status::BadParameter;
+    }
+    Status apply_custom_annotation(const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{core_->apply_annotation(annotation.resolve_application(limits_.validation_steps));return Status::Ok;});
+    }
+    Status apply_custom_annotation(const AnnotationStringDescriptor* annotation) noexcept {
+        return annotation?apply_custom_annotation(*annotation):Status::BadParameter;
+    }
+    Status build(TypeHandle& out) const noexcept {
+        return boundary([&]{auto next=std::make_shared<const DynamicType>(core_->build().model_type());out=std::move(next);return Status::Ok;});
+    }
+    Status build(TypeHandle* out) const noexcept {return out?build(*out):Status::BadParameter;}
+    Status get_member_by_index(MemberRef& out,std::size_t index) const noexcept {
+        return query(out,[&]{return core_->effective_member_by_index(index,limits_.validation_steps);});
+    }
+    Status get_member_by_name(MemberRef& out,std::string_view name) const noexcept {
+        return query(out,[&]{return core_->effective_member_by_name(name,limits_.validation_steps);});
+    }
+    Status get_member(MemberRef& out,std::uint32_t id) const noexcept {
+        return query(out,[&]{return core_->effective_member_by_id(id,limits_.validation_steps);});
+    }
+    Status get_member_by_index(MemberRef* out,std::size_t index) const noexcept {return out?get_member_by_index(*out,index):Status::BadParameter;}
+    Status get_member_by_name(MemberRef* out,const char* name) const noexcept {return out && name?get_member_by_name(*out,name):Status::BadParameter;}
+    Status get_member(MemberRef* out,std::uint32_t id) const noexcept {return out?get_member(*out,id):Status::BadParameter;}
+private:
+    friend class DynamicTypeMember;
+    template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
+        return boundary([&]{auto member=q();if (!member) return Status::NoData;
+            const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
+            MemberRef next(new DynamicTypeMember(owner,member->name()));out=std::move(next);return Status::Ok;});
+    }
+    std::unique_ptr<TypeBuilderCore> core_;
+    ArenaLimits limits_;
+};
+using BuilderHandle=std::shared_ptr<DynamicTypeBuilder>;
+inline MemberView DynamicTypeMember::current() const {
+    if (frozen_) return *frozen_;
+    const auto owner=builder_.lock();if (!owner) throw std::logic_error("expired builder member");
+    const auto view=owner->core_->build();const auto member=view.get_member_by_name(name_,owner->limits_.validation_steps);
+    if (!member) throw std::logic_error("missing builder member");
+    return *member;
+}
+inline Status DynamicTypeMember::get_descriptor(MemberDescriptorProperties& out,MemberConstructionOptions& flags) const noexcept {
+    return boundary([&]{const auto member=current();const auto d=member.get_descriptor();
+        if (d.site.kind!=AnnotationSiteKind::StructMember && d.site.kind!=AnnotationSiteKind::UnionBranch) return Status::Unsupported;
+        auto next=MemberDescriptorProperties::from(member);MemberConstructionOptions options;
+        if (const auto* s=std::get_if<StructMember>(&d.definition)) options={s->key,s->optional,s->must_understand,s->external,s->try_construct};
+        else {const auto& u=std::get<UnionBranch>(d.definition);options={false,false,u.must_understand,u.external,u.try_construct};}
+        out=std::move(next);flags=options;return Status::Ok;});
+}
+inline Status DynamicTypeMember::get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
+    return boundary([&]{auto a=current().custom_annotation(index);if (!a) return Status::NoData;
+        auto map=a->lexical_values();if (!map) return Status::Unsupported;
+        auto next=AnnotationStringDescriptor::restore(a->declaration(),*map);out=std::move(next);return Status::Ok;});
+}
+class FactoryCore final {
+public:
+    static Status create_type(const TypeDescriptorProperties& d,BuilderHandle& out,ArenaLimits limits,
+            DescriptorConstructionOptions options={}) noexcept {
+        return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(create_descriptor_builder(d,limits,options),limits);
+            out=std::move(next);return Status::Ok;});
+    }
+    static Status create_type_copy(const TypeHandle& source,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if (!source) return Status::BadParameter;
+        return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(TypeBuilderFactoryCore::create_type_copy(source->model_type(),limits),limits);
+            out=std::move(next);return Status::Ok;});
+    }
+    static Status get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept {
+        return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits));
+            out=std::move(next);return Status::Ok;});
+    }
+};
+namespace traditional {
+// Pointer argument style. Shared handles are provisional, not DDS _var ABI.
+struct DynamicTypeBuilderFactory {
+    static Status create_type(const TypeDescriptorProperties* d,BuilderHandle* out,ArenaLimits limits,DescriptorConstructionOptions options={}) noexcept {
+        return d && out?FactoryCore::create_type(*d,*out,limits,options):Status::BadParameter;
+    }
+    static Status create_type_copy(const TypeHandle& source,BuilderHandle* out,ArenaLimits limits) noexcept {
+        return out?FactoryCore::create_type_copy(source,*out,limits):Status::BadParameter;
+    }
+    static Status get_primitive_type(Kind kind,TypeHandle* out,ArenaLimits limits) noexcept {
+        return out?FactoryCore::get_primitive_type(kind,*out,limits):Status::BadParameter;
+    }
+};
+}
+namespace modern {
+// Reference argument style; delegates all work to exactly the same core.
+using DynamicTypeBuilderFactory=FactoryCore;
+}
+} // namespace dds::xtypes::detail::binding_candidate

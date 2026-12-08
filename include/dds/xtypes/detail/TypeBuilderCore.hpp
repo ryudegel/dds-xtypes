@@ -106,6 +106,12 @@ public:
     NodeId local_id(const TypeGraphDraft::Id& id) const {return graph_->local_id(id);}
     void add_member(StructMember member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
     void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
+    template<class Member> void insert_aggregate_member(std::size_t index,Member member,const TypeRef& type,
+            const std::optional<AnnotationValue>& default_value={}) {
+        auto next=index<declared_member_count()?std::make_shared<const int>(0):epoch_;
+        graph_->insert_aggregate_member(root_,index,std::move(member),type,default_value);
+        epoch_=std::move(next);
+    }
     void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}
     void add_member(BitFlag member) {graph_->add_member(root_,std::move(member));}
     void set_member_id(std::size_t index,std::uint32_t value) {graph_->set_member_id(root_,index,value);}
@@ -163,6 +169,33 @@ public:
             if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) return m.id==id;
             else return false;
         });
+    }
+    // Compute the aggregate insertion position using one bounded base-first scan.
+    std::pair<std::uint32_t,std::size_t> aggregate_insertion(std::string_view name,
+            std::optional<std::uint32_t> id,std::size_t requested,std::size_t steps=1000000) const {
+        const auto spec=descriptor();const auto* u=std::get_if<UnionSpec>(spec.get());
+        if (!u && !std::holds_alternative<StructSpec>(*spec)) throw std::invalid_argument("aggregate insertion target");
+        const bool reserve_zero=u && u->id_policy==UnionIdPolicy::ReserveZero;
+        if (id && (!valid_member_id(*id,MemberIdRange::StrictV13) || (reserve_zero && *id==0)))
+            throw std::invalid_argument("aggregate insertion ID");
+        if (u && ascii_iequals(name,"discriminator")) throw std::invalid_argument("reserved discriminator name");
+        std::optional<std::uint32_t> largest;std::size_t count=0;
+        visit_effective(steps,[&](const auto&,const auto& m,std::size_t,std::size_t){
+            using T=std::decay_t<decltype(m)>;
+            if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) {
+                if (m.name==name || id==m.id) throw std::invalid_argument("duplicate member ID/name");
+                if (!largest || m.id>*largest) largest=m.id;
+                ++count;
+            }
+            return true;
+        });
+        const auto prefix=count-declared_member_count(),index=(std::min)(count,requested);
+        if (index<prefix) throw std::logic_error("inherited-prefix insertion unsupported");
+        if (!id) {
+            if (largest && *largest>=max_application_member_id) throw std::invalid_argument("member ID exhaustion");
+            id=largest?*largest+1u:(reserve_zero?1u:0u);
+        }
+        return {*id,index-prefix};
     }
     std::shared_ptr<const TypeSpec> descriptor() const {return graph_->descriptor(root_);}
     Kind get_kind() const {return binding_kind(*descriptor());}

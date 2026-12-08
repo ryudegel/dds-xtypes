@@ -261,3 +261,6 @@ Opt-in internal property projection of Table 50/53 via existing TypeView/MemberV
 
 ## R0.34-DescriptorContext
 Read-only context assessment over TypeView/DescriptorProperties and existing DiscriminatorDomain. No mutation or new authoritative model. Local and effective insertion positions intentionally distinct; inherited-prefix insertion unsupported. See docs/reviews/R0_34_DESCRIPTOR_CONTEXT.md.
+
+## R0.34-DescriptorConstructionBinding
+Single native graph: transactional aggregate insertion with imported/staged metadata index remap and rollback. BindingFacade is a shared internal candidate with pointer/reference call styles and name-resolved live handles, not a public PSM. Native publication per edit/query is correctness-first, performance unmeasured. See docs/reviews/R0_34_DESCRIPTOR_CONSTRUCTION_BINDING.md.

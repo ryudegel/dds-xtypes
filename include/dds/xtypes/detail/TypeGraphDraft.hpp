@@ -72,8 +72,9 @@ public:
         const auto& source=state_.slots[slot].source;
         if (source && source.metadata() && source.metadata()->parts().custom) {
             const auto& sidecar=source.metadata()->parts().custom;
-            const AnnotationSite old{source.node(),kind,index};
-            bool existed=true;
+            const auto original=aggregate_member_site(kind)?source_index(slot,index,steps):std::optional<std::size_t>{index};
+            const AnnotationSite old{source.node(),kind,original.value_or(0)};
+            bool existed=bool(original);
             try {validate_annotation_site(source.spec(),old);}
             catch (const std::invalid_argument&) {existed=false;} // newly appended member
             if (existed) for (const auto& item:sidecar->at(old)) {
@@ -96,7 +97,8 @@ public:
         const auto& source=state_.slots[slot].source;
         if (!source || !source.metadata() || !source.metadata()->parts().defaults) return {};
         const auto& sidecar=source.metadata()->parts().defaults;
-        const auto* value=sidecar->explicit_at({source.node(),index});
+        auto steps=limits_.validation_steps;const auto original=source_index(slot,index,steps);
+        const auto* value=original?sidecar->explicit_at({source.node(),*original}):nullptr;
         return value?std::shared_ptr<const AnnotationValue>(sidecar,value):nullptr;
     }
     // Full native text snapshot replacement; an empty snapshot clears a site.
@@ -120,7 +122,9 @@ public:
         const auto& source=state_.slots[site.node].source;
         if (!source || !source.metadata() || !source.metadata()->parts().builtin) return {};
         const auto& sidecar=source.metadata()->parts().builtin;
-        const AnnotationSite old{source.node(),kind,index};
+        auto steps=limits_.validation_steps;const auto original=aggregate_member_site(kind)?source_index(site.node,index,steps):std::optional<std::size_t>{index};
+        if (!original) return {};
+        const AnnotationSite old{source.node(),kind,*original};
         try {validate_annotation_site(source.spec(),old);}
         catch (const std::invalid_argument&) {return {};}
         const auto* value=sidecar->text_at(old);
@@ -192,7 +196,8 @@ public:
         const auto& source=state_.slots[site.owner].source;
         if (!source || !source.metadata() || !source.metadata()->parts().ranges) return {};
         const auto& sidecar=source.metadata()->parts().ranges;
-        const auto* value=sidecar->declared_member({source.node(),index});
+        auto steps=limits_.validation_steps;const auto original=source_index(site.owner,index,steps);
+        const auto* value=original?sidecar->declared_member({source.node(),*original}):nullptr;
         return value?std::shared_ptr<const NumericRange>(sidecar,value):nullptr;
     }
     // Topic lowering and metadata publication are one draft transaction.
@@ -458,6 +463,7 @@ public:
         const auto slot=local_id(id);
         auto spec=copy_spec(defined(state_,slot));
         const auto& source=state_.slots[slot].source;
+        if (state_.insertions.count(slot)) throw std::logic_error("undo after imported index remap unsupported");
         if (auto* st=std::get_if<StructSpec>(&spec)) {
             const auto original=source?std::get<StructSpec>(source.spec()).members.size():0;
             if (st->members.size()<=original) throw std::logic_error("no appended struct member");
@@ -485,7 +491,49 @@ public:
             (void)member_default_target(spec,r.first);
         replace(slot,std::move(spec));
     }
-    // Imported declaration indices remain stable: append only. Existing
+    // Descriptor-driven aggregate insertion is atomic, including imported
+    // member type, shifted sites, optional default and publication validation.
+    template<class Member> void insert_aggregate_member(const Id& id,std::size_t index,Member member,
+            const TypeRef& type,const std::optional<AnnotationValue>& default_value={}) {
+        const auto slot=local_id(id);auto steps=limits_.validation_steps;
+        debit_copy_work(steps);State candidate=state_;
+        auto spec=copy_spec(defined(candidate,slot));
+        auto& members=[&]() -> std::vector<Member>& {
+            if constexpr (std::is_same_v<Member,StructMember>) return std::get<StructSpec>(spec).members;
+            else {static_assert(std::is_same_v<Member,UnionBranch>);return std::get<UnionSpec>(spec).branches;}
+        }();
+        if (index>members.size()) throw std::out_of_range("member insertion index");
+        const bool shifts=index<members.size();
+        member.type=import_into(candidate,type,steps);
+        if (shifts) {
+            const auto kind=std::is_same_v<Member,StructMember>?AnnotationSiteKind::StructMember:AnnotationSiteKind::UnionBranch;
+            for (auto& item:candidate.applications) {
+                debit(steps,1);if (item.site.node==slot && item.site.kind==kind && item.site.index>=index) ++item.site.index;
+            }
+            const auto shift=[&](auto& map,auto adjust) {
+                std::decay_t<decltype(map)> next;
+                for (const auto& item:map) {debit(steps,1);auto key=item.first;adjust(key);next.emplace(key,item.second);}
+                map.swap(next);
+            };
+            const auto member_site=[&](MemberDefaultSite& site){if (site.owner==slot && site.index>=index) ++site.index;};
+            shift(candidate.defaults,member_site);shift(candidate.member_ranges,member_site);
+            shift(candidate.text,[&](AnnotationSite& site){if (site.node==slot && site.kind==kind && site.index>=index) ++site.index;});
+            if (candidate.slots[slot].source) {
+                auto& history=candidate.insertions[slot];debit(steps,history.size());
+                candidate.items=checked_add(candidate.items,1,limits_.metadata_items);history.push_back(index);
+            }
+        }
+        members.insert(members.begin()+static_cast<typename std::vector<Member>::difference_type>(index),std::move(member));
+        const auto& old=candidate.slots[slot];stage(candidate,slot,std::move(spec),old.source,old.annotation_deps);
+        if (default_value) {
+            const MemberDefaultSite site{slot,index};
+            if (member_default_target(defined(candidate,slot),site).optional) throw std::invalid_argument("optional member explicit default");
+            put_override(candidate,candidate.defaults,site,&*default_value,value_bytes,clone_annotation_value);
+        }
+        state_.swap(candidate);
+        try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
+    }
+    // Imported declaration indices remain stable in the native append path. Existing
     // defaults/ranges/annotations therefore retain their declaring sites.
     void add_member(const Id& id,StructMember member,const Id& type) {
         const auto slot=local_id(id);
@@ -607,16 +655,33 @@ private:
         std::map<NodeId,std::shared_ptr<const NumericRange>> alias_ranges;
         std::map<MemberDefaultSite,std::shared_ptr<const NumericRange>> member_ranges;
         std::map<NodeId,std::shared_ptr<const TypeUsageMetadata>> usage;
+        std::map<NodeId,std::vector<std::size_t>> insertions;
         std::size_t items=0,bytes=0,edges=0;
         void swap(State& other) noexcept {
             slots.swap(other.slots);imports.swap(other.imports);
             applications.swap(other.applications);defaults.swap(other.defaults);
             text.swap(other.text);enums.swap(other.enums);
             alias_defaults.swap(other.alias_defaults);alias_ranges.swap(other.alias_ranges);
-            member_ranges.swap(other.member_ranges);usage.swap(other.usage);
+            member_ranges.swap(other.member_ranges);usage.swap(other.usage);insertions.swap(other.insertions);
             std::swap(items,other.items);std::swap(bytes,other.bytes);std::swap(edges,other.edges);
         }
     };
+    // History records local insertion indices in chronological order.
+    std::optional<std::size_t> source_index(NodeId slot,std::size_t index,std::size_t& steps) const {
+        const auto found=state_.insertions.find(slot);
+        if (found!=state_.insertions.end()) for (auto it=found->second.rbegin();it!=found->second.rend();++it) {
+            debit(steps,1);if (index==*it) return {};if (index>*it) --index;
+        }
+        return index;
+    }
+    std::size_t current_index(NodeId slot,std::size_t index,std::size_t& steps) const {
+        const auto found=state_.insertions.find(slot);
+        if (found!=state_.insertions.end()) for (auto inserted:found->second) {debit(steps,1);if (index>=inserted) ++index;}
+        return index;
+    }
+    static bool aggregate_member_site(AnnotationSiteKind kind) noexcept {
+        return kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch;
+    }
     static Key key(const TypeRef& source,NodeId id) { return {source.arena(),source.metadata(),id}; }
     static void debit(std::size_t& remaining,std::size_t amount) {
         if (amount>remaining) throw std::length_error("draft work/storage budget");
@@ -632,6 +697,7 @@ private:
         debit(steps,state_.text.size());debit(steps,state_.enums.size());
         debit(steps,state_.alias_defaults.size());debit(steps,state_.alias_ranges.size());
         debit(steps,state_.member_ranges.size());debit(steps,state_.usage.size());
+        for (const auto& entry:state_.insertions) {debit(steps,1);debit(steps,entry.second.size());}
     }
     template<class Map,class KeyType,class T,class Size,class Clone>
     void put_override(State& state,Map& map,const KeyType& key_value,const T* value,Size bytes,Clone clone) const {
@@ -810,6 +876,7 @@ private:
                     for (std::size_t i=0;i<a.values.size();++i) {
                         debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});
                     }
+                    if (aggregate_member_site(site.kind)) site.index=current_index(state_.imports.at({group.first->arena(),group.first,site.node}),site.index,steps);
                     site.node=*dest;check_lexical_remap(a,*it->second,steps);
                     custom.add_remapped(site,it->second,args,a.lexical);
                 });
@@ -820,7 +887,9 @@ private:
                     if (!state_.alias_defaults.count(state_.imports.at({group.first->arena(),group.first,id}))) defaults.add_alias(*dest,value);
                 }});
                 p.defaults->visit_explicit([&](MemberDefaultSite site,const AnnotationValue& value){if (auto dest=selected(site.owner)) {
-                    if (state_.defaults.count({state_.imports.at({group.first->arena(),group.first,site.owner}),site.index})) return;
+                    const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
+                    site.index=current_index(slot,site.index,steps);
+                    if (state_.defaults.count({slot,site.index})) return;
                     site.owner=*dest;defaults.add(site,value);
                 }});
             }
@@ -830,7 +899,9 @@ private:
                     if (!state_.alias_ranges.count(state_.imports.at({group.first->arena(),group.first,id}))) ranges.add_alias(*dest,value);
                 }});
                 p.ranges->visit_members([&](MemberDefaultSite site,const NumericRange& value){if (auto dest=selected(site.owner)) {
-                    if (state_.member_ranges.count({state_.imports.at({group.first->arena(),group.first,site.owner}),site.index})) return;
+                    const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
+                    site.index=current_index(slot,site.index,steps);
+                    if (state_.member_ranges.count({slot,site.index})) return;
                     site.owner=*dest;ranges.add_member(site,value);
                 }});
             }
@@ -843,6 +914,7 @@ private:
                 b=true;
                 p.builtin->visit_text([&](AnnotationSite site,const BuiltinTextDetails& value){if (auto dest=selected(site.node)) {
                     const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
+                    if (aggregate_member_site(site.kind)) site.index=current_index(old,site.index,steps);
                     if (state_.text.count({old,site.kind,site.index})) return;
                     site.node=*dest;builtin.add_text(site,value);
                 }});

@@ -270,3 +270,6 @@ Table 50/53 property mapping partially implemented: primitive/string names, arra
 
 ## R0.34-DescriptorContext
 §7.5.2.7.5–8 contextual ID/index/label checks for aggregate descriptors; §7.5.1.3 current key subset distinguished from unsupported shapes. Not complete normative consistency or add_member. See docs/reviews/R0_34_DESCRIPTOR_CONTEXT.md.
+
+## R0.34-DescriptorConstructionBinding
+§7.5.2.2.6–7, §7.5.2.7.5–8, §7.5.2.9.4–9 and Annex C inspected. Actual aggregate insertion and native descriptor construction; Table 55 other member kinds, Annex C/body differences and both standard PSM mappings still open. Candidate dual call styles do not constitute standard API. See docs/reviews/R0_34_DESCRIPTOR_CONSTRUCTION_BINDING.md.
