@@ -52,9 +52,28 @@ inline void validate_annotation_site(const TypeSpec& spec, AnnotationSite site) 
 inline void validate_annotation_site(const TypeArena& arena, AnnotationSite site) {
     validate_annotation_site(arena.at(site.node),site);
 }
+// Null means lexical provenance is unavailable; a non-null empty map means
+// every parameter was omitted. The map owns no arena or declaration.
+using AnnotationLexicalValues=std::map<std::string,std::string,std::less<>>;
 struct AppliedAnnotation {
     std::shared_ptr<const AnnotationDeclaration> declaration;
     std::vector<AnnotationValue> values;
+    std::shared_ptr<const AnnotationLexicalValues> lexical={};
+};
+// Only the lexical descriptor can validate and create this immutable token.
+// No public constructor from arbitrary strings plus independently typed values.
+class ResolvedLexicalAnnotation final {
+public:
+    ResolvedLexicalAnnotation(const ResolvedLexicalAnnotation&)=default;
+    ResolvedLexicalAnnotation& operator=(const ResolvedLexicalAnnotation&)=default;
+private:
+    friend class AnnotationStringDescriptor;
+    friend class AnnotationAttachmentBuilder;
+    friend class TypeGraphDraft;
+    friend class TypeBuilderCore;
+    explicit ResolvedLexicalAnnotation(std::shared_ptr<const AppliedAnnotation> application)
+        :application_(std::move(application)) {}
+    std::shared_ptr<const AppliedAnnotation> application_;
 };
 struct AttachmentLimits {
     std::size_t applications=100000;
@@ -72,7 +91,8 @@ public:
     AnnotationApplicationStorage(const AnnotationApplicationStorage&)=delete;
     AnnotationApplicationStorage& operator=(const AnnotationApplicationStorage&)=delete;
     template<class Apply>
-    void add(Site site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply) {
+    void add(Site site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,
+            std::shared_ptr<const AnnotationLexicalValues> lexical={}) {
         if (!declaration) throw std::invalid_argument("null annotation declaration");
         auto budget=remaining_;
         debit(budget.applications,1);
@@ -87,7 +107,10 @@ public:
                 debit(budget.value_bytes,w->size()*2);
             } else debit(budget.value_bytes,16);
         }
-        AppliedAnnotation item{std::move(declaration),std::move(values)};
+        if (lexical) for (const auto& entry:*lexical) {
+            debit(budget.value_bytes,entry.first.size());debit(budget.value_bytes,entry.second.size());
+        }
+        AppliedAnnotation item{std::move(declaration),std::move(values),std::move(lexical)};
         static_assert(std::is_nothrow_move_constructible_v<AppliedAnnotation>);
         auto it=entries_.find(site);
         if (it==entries_.end()) {
@@ -103,7 +126,7 @@ public:
             List list;
             list.reserve(entry.second.size());
             for (const auto& applied : entry.second) {
-                AppliedAnnotation copy{applied.declaration,{}};
+                AppliedAnnotation copy{applied.declaration,{},applied.lexical};
                 copy.values.reserve(applied.values.size());
                 for (const auto& value : applied.values)
                     copy.values.push_back(clone_annotation_value(value));
@@ -173,7 +196,23 @@ public:
         const AnnotationValue& value,AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
         add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_positional(value,policy);});
     }
+    void add_lexical(AnnotationSite site,const ResolvedLexicalAnnotation& resolved) {
+        const auto& a=*resolved.application_;
+        validate_annotation_site(*arena_,site);
+        storage_.add(site,a.declaration,[&](const AnnotationDeclaration&) {
+            std::vector<AnnotationValue> values;values.reserve(a.values.size());
+            for (const auto& value:a.values) values.push_back(clone_annotation_value(value));
+            return values;
+        },a.lexical);
+    }
 private:
+    friend class TypeGraphDraft;
+    // Draft publication has already verified the remapped constant schemas.
+    void add_remapped(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+            const std::vector<AnnotationArgument>& args,std::shared_ptr<const AnnotationLexicalValues> lexical) {
+        validate_annotation_site(*arena_,site);
+        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},std::move(lexical));
+    }
     template<class Apply>
     void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply) {
         validate_annotation_site(*arena_,site);

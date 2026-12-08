@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeRef.hpp"
+#include "TypeEquality.hpp"
 #include "BuiltinResolver.hpp"
 #include <map>
 #include <tuple>
@@ -225,17 +226,31 @@ public:
     void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
                       std::shared_ptr<const AnnotationDeclaration> declaration,
                       const std::vector<AnnotationArgument>& args={}) {
+        if (!declaration) throw std::invalid_argument("null draft annotation");
+        auto values=declaration->apply(args);
+        apply_resolved_custom(id,kind,index,std::make_shared<const AppliedAnnotation>(
+            AppliedAnnotation{std::move(declaration),std::move(values)}));
+    }
+    void apply_custom_lexical(const Id& id,AnnotationSiteKind kind,std::size_t index,const ResolvedLexicalAnnotation& resolved) {
+        apply_resolved_custom(id,kind,index,resolved.application_);
+    }
+private:
+    void apply_resolved_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
+            std::shared_ptr<const AppliedAnnotation> application) {
         const auto slot=local_id(id);
         const AnnotationSite site{slot,kind,index};
         validate_annotation_site(defined(state_,slot),site);
-        if (!declaration) throw std::invalid_argument("null draft annotation");
+        const auto& declaration=application->declaration;
+        const auto& values=application->values;
         auto steps=limits_.validation_steps;
         debit_copy_work(steps);
         State candidate=state_;
-        auto values=declaration->apply(args);
         auto items=limits_.metadata_items-candidate.items;
         auto bytes=limits_.name_bytes-candidate.bytes;
         debit(items,1); debit(items,values.size()); debit(bytes,declaration->name().size());
+        if (application->lexical) for (const auto& entry:*application->lexical) {
+            debit(steps,1);debit(items,1);debit(bytes,entry.first.size());debit(bytes,entry.second.size());
+        }
         std::vector<NodeId> parameters;
         for (const auto& p:declaration->parameters()) {
             debit(steps,1); debit(items,1); debit(bytes,p.name.size());
@@ -253,10 +268,10 @@ public:
         candidate.edges=checked_add(candidate.edges,parameters.size(),limits_.graph.edges);
         target.edges+=parameters.size();
         target.annotation_deps.insert(target.annotation_deps.end(),parameters.begin(),parameters.end());
-        candidate.applications.push_back({site,std::move(parameters),
-            std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values)})});
+        candidate.applications.push_back({site,std::move(parameters),std::move(application)});
         state_.swap(candidate);
     }
+public:
     // Replace an explicit local default; validation of the constant against
     // the final member type/range is performed atomically at build.
     void set_member_default(const Id& id,std::size_t index,const AnnotationValue& value) {
@@ -733,6 +748,23 @@ private:
         const auto& old=state_.slots.at(id);
         stage(state_,id,std::move(spec),old.source,old.annotation_deps);
     }
+    // Lexical names (notably enum enumerators) must not resolve differently
+    // after a draft edit to an annotation parameter type. Conservative exact
+    // schema comparison, with the publication work budget shared across calls.
+    static void check_lexical_remap(const AppliedAnnotation& source,const AnnotationDeclaration& target,std::size_t& steps) {
+        if (!source.lexical) return;
+        ResolvedTypeComparison comparison(steps);
+        const auto& old=source.declaration->parameters();const auto& next=target.parameters();
+        if (old.size()!=next.size()) throw std::logic_error("annotation remap parameter count");
+        for (std::size_t i=0;i<old.size();++i) {
+            if (!comparison.compare(TypeRef(source.declaration->arena(),old[i].type),TypeRef(target.arena(),next[i].type)))
+                throw std::invalid_argument("lexical annotation parameter schema changed");
+        }
+        steps=comparison.remaining_steps();
+        for (const auto& entry:*source.lexical) {
+            debit(steps,1);debit(steps,entry.first.size());debit(steps,entry.second.size());
+        }
+    }
     DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps) const {
         using SourceMap=std::map<NodeId,NodeId>;
         std::map<DeclarationMetadata::Ref,SourceMap> groups;
@@ -778,7 +810,8 @@ private:
                     for (std::size_t i=0;i<a.values.size();++i) {
                         debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});
                     }
-                    site.node=*dest;custom.add_custom(site,it->second,args);
+                    site.node=*dest;check_lexical_remap(a,*it->second,steps);
+                    custom.add_remapped(site,it->second,args,a.lexical);
                 });
             }
             if (p.defaults) {
@@ -836,7 +869,8 @@ private:
             }
             std::vector<AnnotationArgument> args;
             for (std::size_t i=0;i<a.values.size();++i) {debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});}
-            auto site=pending.site;site.node=dest->second;custom.add_custom(site,it->second,args);c=true;
+            auto site=pending.site;site.node=dest->second;check_lexical_remap(a,*it->second,steps);
+            custom.add_remapped(site,it->second,args,a.lexical);c=true;
         }
         for (const auto& entry:state_.defaults) {
             debit(steps,1);const auto dest=mapping.find(entry.first.owner);if (dest==mapping.end()) continue;

@@ -193,12 +193,21 @@ public:
             result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item)));
         return result;
     }
+    void apply_annotation(const ResolvedLexicalAnnotation& resolved) {
+        graph_->apply_custom_lexical(root_,AnnotationSiteKind::Type,0,resolved);
+    }
+    void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,const ResolvedLexicalAnnotation& resolved) {
+        if (kind==AnnotationSiteKind::Type) throw std::invalid_argument("not a member site");
+        graph_->apply_custom_lexical(root_,kind,local_index,resolved);
+    }
     void apply_annotation(const AnnotationDescriptorCore& descriptor) {
-        apply_annotation(descriptor.declaration(),descriptor.arguments());
+        if (descriptor.lexical_values()) apply_annotation(ResolvedLexicalAnnotation(descriptor.application_));
+        else apply_annotation(descriptor.declaration(),descriptor.arguments());
     }
     void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,
             const AnnotationDescriptorCore& descriptor) {
-        apply_annotation_to_member(kind,local_index,descriptor.declaration(),descriptor.arguments());
+        if (descriptor.lexical_values()) apply_annotation_to_member(kind,local_index,ResolvedLexicalAnnotation(descriptor.application_));
+        else apply_annotation_to_member(kind,local_index,descriptor.declaration(),descriptor.arguments());
     }
     void set_builtin_text(AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
         graph_->set_builtin_text(root_,kind,index,value);

@@ -19,6 +19,7 @@ public:
         }
         return true;
     }
+    std::size_t remaining_steps() const noexcept {return remaining_;}
 private:
     using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
     static Key key(const TypeRef& t) {return {t.arena(),t.metadata(),t.node()};}
@@ -70,6 +71,15 @@ private:
                     !enqueue(TypeRef(l.arena(),p.type),TypeRef(r.arena(),q.type))) return false;
             }
             for (std::size_t j=0;j<x[i].values.size();++j) if (!value(x[i].values[j],y[i].values[j])) return false;
+            const auto& lx=x[i].lexical;const auto& ly=y[i].lexical;
+            if (bool(lx)!=bool(ly)) return false;
+            if (lx && lx!=ly) {
+                if (lx->size()!=ly->size()) return false;
+                auto j=ly->begin();for (const auto& item:*lx) {
+                    if (!text(item.first,j->first) || !text(item.second,j->second)) return false;
+                    ++j;
+                }
+            }
         }
         const auto& ap=parts(a);const auto& bp=parts(b);
         const auto* tx=ap.builtin?ap.builtin->text_at(sa):nullptr;

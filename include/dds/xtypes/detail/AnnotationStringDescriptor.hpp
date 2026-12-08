@@ -1,15 +1,16 @@
 #pragma once
 #include "AnnotationLiteral.hpp"
+#include "AnnotationAttachments.hpp"
 #include <map>
 
 namespace dds::xtypes::detail {
-// Native lexical staging; not the public PSM or attachment round-trip.
+// Native lexical staging; not the public PSM.
 enum class AnnotationStringCheck { Consistent, Inconsistent, UnsupportedLiteral };
 enum class AnnotationStringComparison { Equal, NotEqual, TypeComparisonRequired };
 class AnnotationStringDescriptor final {
 public:
     using Declaration=std::shared_ptr<const AnnotationDeclaration>;
-    using Values=std::map<std::string,std::string,std::less<>>;
+    using Values=AnnotationLexicalValues;
     AnnotationStringDescriptor()=default;
     explicit AnnotationStringDescriptor(Declaration type):type_(std::move(type)) {}
     Declaration type() const noexcept {return type_;}
@@ -43,8 +44,26 @@ public:
         catch (const std::invalid_argument&) {return AnnotationStringCheck::Inconsistent;}
         catch (const std::out_of_range&) {return AnnotationStringCheck::Inconsistent;}
     }
+    // Restore only known lexical provenance, never invent omitted attributes.
+    static AnnotationStringDescriptor restore(Declaration type,const Values& values) {
+        AnnotationStringDescriptor result(std::move(type));
+        for (const auto& entry:values) result.set_value(entry.first,entry.second);
+        return result;
+    }
+    ResolvedLexicalAnnotation resolve_application(std::size_t steps=1000000) const {
+        auto args=parse_explicit(steps);
+        auto resolved=type_->apply(args,AnnotationOmissionPolicy::XTypes13);
+        auto lexical=std::make_shared<const Values>(values_);
+        return ResolvedLexicalAnnotation(std::make_shared<const AppliedAnnotation>(
+            AppliedAnnotation{type_,std::move(resolved),std::move(lexical)}));
+    }
     // Only explicit arguments are returned; the declaration supplies defaults.
     std::vector<AnnotationArgument> resolve_arguments(std::size_t steps=1000000) const {
+        auto result=parse_explicit(steps);
+        (void)type_->apply(result,AnnotationOmissionPolicy::XTypes13);return result;
+    }
+private:
+    std::vector<AnnotationArgument> parse_explicit(std::size_t steps) const {
         if (!type_) throw std::invalid_argument("nil annotation type");
         std::vector<AnnotationArgument> result;result.reserve(values_.size());
         const auto& params=type_->parameters();bool unsupported=false;
@@ -60,9 +79,8 @@ public:
             } catch (const UnsupportedAnnotationLiteral&) {unsupported=true;}
         }
         if (unsupported) throw UnsupportedAnnotationLiteral();
-        (void)type_->apply(result,AnnotationOmissionPolicy::XTypes13);return result;
+        return result;
     }
-private:
     static void debit(std::size_t& steps) {
         if (!steps) throw std::length_error("annotation descriptor work budget");
         --steps;
