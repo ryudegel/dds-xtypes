@@ -40,6 +40,9 @@ public:
     template<class Visitor> void visit_occurrences(Visitor&& v) const {
         for (const auto& e:occurrences_) for (const auto& a:e.second) v(e.first,a);
     }
+    template<class Visitor> void visit_occurrence_sites(Visitor&& v) const {
+        for (const auto& e:occurrences_) v(e.first,e.second);
+    }
     const BuiltinOccurrences& occurrences_at(AnnotationSite site) const {
         validate_annotation_site(*arena_,site);
         const auto it=occurrences_.find(site);
@@ -118,6 +121,7 @@ public:
         validate_annotation_site(*arena_,site);
         if (!occurrence || !find_builtin_annotation(occurrence->name)) throw std::invalid_argument("builtin occurrence name");
         auto budget=remaining_;const auto it=occurrences_.find(site);
+        validate_annotation_order_append(it==occurrences_.end()?AnnotationOrder{}:it->second.back()->order,occurrence->order);
         if (it==occurrences_.end()) debit(budget.sites,1);
         debit(budget.applications,1);debit(budget.text_bytes,occurrence->name.size());
         if (occurrence->lexical) for (const auto& arg:*occurrence->lexical) {

@@ -20,6 +20,25 @@ TypeRef annotated(std::optional<std::uint32_t> id, bool member_site) {
         DeclarationMetadataParts{attachments.freeze(),{},{},{},{}});
     return TypeRef(arena,root,metadata);
 }
+TypeRef ordered_builtin(AnnotationOrder order,bool member_site) {
+    TypeArenaBuilder builder({{2,4},1000});
+    const auto scalar=builder.reserve_node(), root=builder.reserve_node();
+    builder.define_node(scalar,PrimitiveSpec{Kind::Int32});
+    builder.define_node(root,StructSpec{"Record",AggregateExt::Final,{},{{7,"value",scalar}}});
+    auto arena=builder.freeze();
+    BuiltinSiteBuilder builtin(arena);
+    builtin.add_occurrence({root,member_site?AnnotationSiteKind::StructMember:AnnotationSiteKind::Type,0},
+        std::make_shared<const BuiltinOccurrence>("verbatim",AnnotationLexicalValues{},order));
+    return TypeRef(arena,root,std::make_shared<const DeclarationMetadata>(arena,
+        DeclarationMetadataParts{{},{},{},{},builtin.freeze()}));
+}
+void check_order_identity(bool member_site) {
+    const auto a=ordered_builtin(0,member_site),same=ordered_builtin(0,member_site);
+    const auto different=ordered_builtin(1,member_site),unknown=ordered_builtin({},member_site);
+    check(same_resolved_declaration(a,same));
+    check(!same_resolved_declaration(a,different) && !same_resolved_declaration(different,a));
+    check(!same_resolved_declaration(a,unknown) && !same_resolved_declaration(unknown,a));
+}
 void check_annotation_identity(bool member_site) {
     const auto a=annotated(17,member_site), b=annotated(17,member_site);
     const auto other=annotated(18,member_site), absent=annotated({},member_site);
@@ -51,4 +70,6 @@ int main() {
     static_assert(!is_primitive(Kind::Structure) && !is_primitive(Kind::Annotation));
     check_annotation_identity(false);
     check_annotation_identity(true);
+    check_order_identity(false);
+    check_order_identity(true);
 }

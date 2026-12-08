@@ -99,6 +99,8 @@ public:
     void add(Site site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,
             std::shared_ptr<const AnnotationLexicalValues> lexical={},AnnotationOrder order={}) {
         if (!declaration) throw std::invalid_argument("null annotation declaration");
+        auto it=entries_.find(site);
+        validate_annotation_order_append(it==entries_.end()?AnnotationOrder{}:it->second.back().order,order);
         auto budget=remaining_;
         debit(budget.applications,1);
         debit(budget.parameters,declaration->parameters().size());
@@ -117,7 +119,6 @@ public:
         }
         AppliedAnnotation item{std::move(declaration),std::move(values),std::move(lexical),order};
         static_assert(std::is_nothrow_move_constructible_v<AppliedAnnotation>);
-        auto it=entries_.find(site);
         if (it==entries_.end()) {
             List list;
             list.push_back(std::move(item));
@@ -182,33 +183,35 @@ public:
     AnnotationAttachmentBuilder(const AnnotationAttachmentBuilder&)=delete;
     AnnotationAttachmentBuilder& operator=(const AnnotationAttachmentBuilder&)=delete;
     // Resolved custom metadata only. Built-in semantics belong to the frontend;
-    // this operation cannot change TypeArena flags.
+    // this operation cannot change TypeArena flags. A source adapter may
+    // provide a shared site-local ordinal for both custom and builtin records.
+    // Omission explicitly retains unknown source chronology.
     void add_custom(AnnotationSite site, std::shared_ptr<const AnnotationDeclaration> declaration,
                     const std::vector<AnnotationArgument>& arguments={},
-                    AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
-        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(arguments,policy);});
+                    AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13,AnnotationOrder order={}) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(arguments,policy);},order);
     }
     void add_custom_named(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
         const std::vector<NamedAnnotationArgument>& arguments,
-        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
-        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_named(arguments,policy);});
+        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13,AnnotationOrder order={}) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_named(arguments,policy);},order);
     }
     void add_custom_bare(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
-        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
-        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_bare(policy);});
+        AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13,AnnotationOrder order={}) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_bare(policy);},order);
     }
     void add_custom_positional(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
-        const AnnotationValue& value,AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) {
-        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_positional(value,policy);});
+        const AnnotationValue& value,AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13,AnnotationOrder order={}) {
+        add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_positional(value,policy);},order);
     }
-    void add_lexical(AnnotationSite site,const ResolvedLexicalAnnotation& resolved) {
+    void add_lexical(AnnotationSite site,const ResolvedLexicalAnnotation& resolved,AnnotationOrder order={}) {
         const auto& a=*resolved.application_;
         validate_annotation_site(*arena_,site);
         storage_.add(site,a.declaration,[&](const AnnotationDeclaration&) {
             std::vector<AnnotationValue> values;values.reserve(a.values.size());
             for (const auto& value:a.values) values.push_back(clone_annotation_value(value));
             return values;
-        },a.lexical);
+        },a.lexical,order);
     }
 private:
     friend class TypeGraphDraft;
@@ -219,9 +222,9 @@ private:
         storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},std::move(lexical),order);
     }
     template<class Apply>
-    void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply) {
+    void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,AnnotationOrder order) {
         validate_annotation_site(*arena_,site);
-        storage_.add(site,std::move(declaration),std::move(apply));
+        storage_.add(site,std::move(declaration),std::move(apply),{},order);
     }
 public:
     AnnotationAttachments::Ref freeze() const {

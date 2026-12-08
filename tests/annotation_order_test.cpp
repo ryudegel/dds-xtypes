@@ -37,6 +37,28 @@ int main() {
     counter.observe(9);counter.observe(4);check(counter.next()==10);
     rejects<std::length_error>([&]{counter.observe((std::numeric_limits<std::size_t>::max)());});
     check(counter.next()==10);
+    const auto maximum=(std::numeric_limits<std::size_t>::max)();
+    counter.observe(maximum-1);
+    rejects<std::length_error>([&]{(void)counter.next();});
+    validate_annotation_order_append({},{});
+    validate_annotation_order_append({},0);
+    validate_annotation_order_append(0,maximum-1);
+    rejects<std::length_error>([&]{validate_annotation_order_append({},maximum);});
+    rejects<std::invalid_argument>([]{validate_annotation_order_append(0,{});});
+    rejects<std::invalid_argument>([]{validate_annotation_order_append(1,0);});
+    rejects<std::invalid_argument>([]{validate_annotation_order_append(0,0);});
+    const auto disjoint=[](const Orders& left,const Orders& right,std::size_t& steps) {
+        validate_annotation_order_disjoint(left.size(),right.size(),[&](auto i){return left.at(i);},
+            [&](auto i){return right.at(i);},steps);
+    };
+    std::size_t steps=5;
+    disjoint(c,b,steps);check(steps==0);
+    rejects<std::length_error>([&]{disjoint(c,b,steps);});
+    steps=10;
+    rejects<std::invalid_argument>([&]{disjoint({{},2,4},{{},3,4},steps);});
+    // Different declaration sites may reuse the same ordinal; only same-site
+    // sequences are passed to disjoint(). Unknown entries never collide.
+    steps=2;disjoint({{},{}},{{},{}},steps);check(steps==0);
     rejects<std::logic_error>([]{(void)select({0},{0},0);});
     rejects<std::logic_error>([]{(void)select({2,1},{3},1);});
     rejects<std::logic_error>([]{(void)select({0,{}},{1},1);});

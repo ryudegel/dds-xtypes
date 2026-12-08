@@ -17,10 +17,41 @@ public:
         ++count_;
         if (order && *order>=next_) next_=*order+1;
     }
-    std::size_t next() const noexcept {return next_<count_?count_:next_;}
+    std::size_t next() const {
+        const auto result=next_<count_?count_:next_;
+        if (result==(std::numeric_limits<std::size_t>::max)())
+            throw std::length_error("annotation order exhausted");
+        return result;
+    }
 private:
     std::size_t count_=0,next_=0;
 };
+// Each category is append-only at a declaration site. Unknown historical
+// occurrences are allowed only before the first known ordinal.
+inline void validate_annotation_order_append(AnnotationOrder previous,AnnotationOrder next) {
+    if (next && *next==(std::numeric_limits<std::size_t>::max)())
+        throw std::length_error("annotation order exhausted");
+    if (previous && (!next || *next<=*previous))
+        throw std::invalid_argument("annotation order must increase");
+}
+// Inputs are individually validated by their owning stores. Cross-category
+// collisions are rejected once at immutable metadata composition, not after
+// exposing a malformed snapshot. Share the caller's work budget.
+template<class CustomOrder,class BuiltinOrder>
+void validate_annotation_order_disjoint(std::size_t custom_count,std::size_t builtin_count,
+        CustomOrder custom_order,BuiltinOrder builtin_order,std::size_t& steps) {
+    std::size_t c=0,b=0;
+    while (c<custom_count && b<builtin_count) {
+        if (!steps) throw std::length_error("annotation order consistency work budget");
+        --steps;
+        const auto co=custom_order(c),bo=builtin_order(b);
+        if (!co) ++c;
+        else if (!bo) ++b;
+        else if (*co==*bo) throw std::invalid_argument("duplicate annotation order");
+        else if (*co<*bo) ++c;
+        else ++b;
+    }
+}
 struct AnnotationOrderIndex {
     bool builtin;
     std::size_t index;

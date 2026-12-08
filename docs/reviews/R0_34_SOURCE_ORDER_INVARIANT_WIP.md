@@ -1,0 +1,32 @@
+# R0.34 source annotation order invariant — verified lower-module WIP
+
+## R0.34 source annotation order invariant (2026-12-09; lower-module gate verified)
+- Parent WIP 8981a4d252c912e992ba0e028fbf85a8df1f4d0c; stable remains 664f4510a8510328a01d97d00143ac30fa4c05ea. Stage 3 advanced; full Stage 3–6 closure still open.
+- Optional shared site-local ordinal accepted by native custom typed/bare/named/positional/lexical attachment APIs. Legacy omission remains unknown. Both storage classes reject nonincreasing/duplicate ordinals and unknown after known before mutation, reserved max/exhaustion rejected. DeclarationMetadata validates cross-category disjointness using the shared consistency work budget and no additional allocated order index. Existing TypeArena and candidate facade model unchanged. The lexical overload is compiled in its header but actual token integration not exercised in this gate. Source parsers and module-level cross-category application are still open; chronology is native policy, not an extra OMG requirement.
+- Exact parent manifest reconstructed from older owner ZIP and changed Git blobs, 129/129 remote entries matched. Seven replacements; local exact candidate 97/129, both active Ninja dependency closures 95/95 and 91 valid objects each. Direct Git DNS unavailable; previous whole-build OBJ absent, retained new GCC/Clang builds, incremental rebuild 64 tasks each after focused tests. GCC14.2 Release and Clang17 Debug ASan/UBSan/LSan actual repository CMake/Ninja eight lower modules (foundation, graph, scope, arena, scope_binding, annotations, model_ref, declaration_model): 60/60 CTest each, no sanitizer diagnostics, final Ninja no work. Ordered allocation recovery 2+1+3+5=11 per compiler, previous canonical source definition sweep 13 each. Manifest docs/reviews/R0_34_SOURCE_ORDER_INVARIANT_WIP_SOURCE_GIT_BLOBS.txt (129 entries, Git blob 138987cbf9c2b4bf4210b5c5632409464de247f1); tested closure docs/reviews/R0_34_SOURCE_ORDER_INVARIANT_WIP_TESTED_CLOSURE.txt (95 entries, Git blob fcdd58b52b7273eeb67c9f37c7ad06110e11d36f); report docs/reviews/R0_34_SOURCE_ORDER_INVARIANT_WIP.md.
+- NEXT restore exact remaining 32 changed/new dynamic_type headers/tests (2 other dynamic tests already exact), build full dynamic_type module incrementally on retained lower caches. Run previous AnnotationOrder graph/facade/alias/legacy/rollback regressions and the full 83-test gate; fix failures before claiming integration. Then normative equality/consistency, first generic enum insertion, inherited member mutation, exact Traditional/Modern PSM. No stable promotion, main/CDR/Actions/paid resources, external review or Windows/vendor verification.
+
+## Actual defect fixes and design
+- AnnotationOrderCounter previously allowed next() to return SIZE_MAX after observing SIZE_MAX-1, although observe() treats SIZE_MAX as reserved. It now fails before publication with length_error.
+- AnnotationApplicationStorage and BuiltinSiteBuilder now check append order before consuming quota or mutating storage. Known ordinals increase strictly within one site/category, unknown records may only precede known, and sites are independent. DeclarationMetadata performs a bounded two-pointer cross-category collision check before publishing the immutable composition. No new semantic type model or duplicate serialization engine. Explicit ordinal is a native source-adapter input, not MemberId, TypeObject data, public PSM or reconstructed history. Added defaulted arguments retain existing source call behavior; no ABI guarantee for private header types. Direct source typed/bare/named/positional paths and mixed immutable snapshots are tested; lexical token and actual parser integration remain untested.
+- Original Library formal/2020-02-04 remains available with SHA256 7100e4761d0420774e4cf94d335285a624658b8b3b7f18016ab5ada82bda1aae. No new normative API/chronology claim beyond previous §7.5.2 audit. No XTypes 1.4 rule used.
+
+## Actual test evidence
+Baseline lower 35/35 GCC, after restoring model_ref 37/37 GCC. Initial invariant focused GCC and Clang 3/3 each; expanded ordered source and allocation tests 2/2 each. Final eight-module repository CMake/Ninja test scope 60/60 each (52 executables, 8 module contracts, 39 independent header objects). Both final incremental builds 64 tasks each, active 91 valid object files, no-op final dry-runs. Actual active dependency paths match the 95-entry tested closure, including fixture and three build files. All seven changed remote blobs match tested local bytes. 256 interleavings from previous helper test retained, added max/exhaustion, append ordering, collision at actual metadata publication, mixed unknown/known, cross-site independence, budget failure, immutable snapshot and exact native identity tests at type/member sites. Ordinary allocation failure and retry tests: builtin first 2, builtin append 1, custom append 3, custom freeze 5 per compiler. Previous canonical source definition 13 allocation positions per compiler. No sanitizer diagnostics.
+- GCC final verbose CTest SHA256 bce7e0bbd95403f7eb0f015556ae7b9ff4df2c614728a2ac046c040cca29e1c3
+- Clang final verbose CTest SHA256 2fbc9a89a84a7621d380f75e2f1a37a1e1513bfe543aee7c9225690c3d922664
+
+Reproduce on exact current checkout, preserve build directories:
+```sh
+cmake -S . -B build-gcc -G Ninja -DXTYPES_BUILD_TESTS=ON '-DXTYPES_TEST_MODULES=foundation;graph;scope;arena;scope_binding;annotations;model_ref;declaration_model' -DCMAKE_BUILD_TYPE=Release
+cmake --build build-gcc -j2
+ctest --test-dir build-gcc -V
+ninja -C build-gcc -n
+cmake -S . -B build-clang -G Ninja -DXTYPES_BUILD_TESTS=ON '-DXTYPES_TEST_MODULES=foundation;graph;scope;arena;scope_binding;annotations;model_ref;declaration_model' -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ '-DCMAKE_CXX_FLAGS=-g0 -fsanitize=address,undefined -fno-omit-frame-pointer'
+cmake --build build-clang -j2
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-clang -V
+ninja -C build-clang -n
+```
+
+## Gate disposition
+Lower eight-module candidate tested; dynamic_type actual graph/Builder/Facade and both mapping APIs not compiled, so prior integrated 82/82 result applies only to ancestor 7511ea29. Stage 6 not achieved. Remaining 32 exact source/test bytes must be restored, not replaced by old ZIP. Preserve current active build cache. No independent, benchmark, native Windows or interoperability approval.

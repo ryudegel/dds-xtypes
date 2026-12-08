@@ -1,7 +1,6 @@
 #include <dds/xtypes/detail/DeclarationMetadata.hpp>
-#include <cstdlib>
+#include "allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
-static void check(bool ok) { if (!ok) std::abort(); }
 template<class E, class F> static void fails(F f) {
     try { f(); } catch (const E&) { return; }
     std::abort();
@@ -65,6 +64,110 @@ int main() {
     auto model=std::make_shared<const DeclarationMetadata>(arena,parts);
     fails<std::invalid_argument>([&]{DeclarationMetadata foreign(b.freeze(),parts);});
     fails<std::invalid_argument>([]{BuiltinSiteBuilder invalid(nullptr);});
+    // The storage boundary rejects bad chronology without consuming its budget.
+    const auto occurrence=[](AnnotationOrder order) {
+        return std::make_shared<const BuiltinOccurrence>("nested",AnnotationLexicalValues{},order);
+    };
+    BuiltinSiteBuilder ordered(arena,{2,5,30});
+    ordered.add_occurrence(type,occurrence({}));
+    ordered.add_occurrence(type,occurrence(2));
+    const auto old_ordered=ordered.freeze();
+    fails<std::invalid_argument>([&]{ordered.add_occurrence(type,occurrence(2));});
+    fails<std::invalid_argument>([&]{ordered.add_occurrence(type,occurrence(1));});
+    fails<std::invalid_argument>([&]{ordered.add_occurrence(type,occurrence({}));});
+    fails<std::length_error>([&]{ordered.add_occurrence(type,occurrence((std::numeric_limits<std::size_t>::max)()));});
+    ordered.add_occurrence(type,occurrence(3));
+    ordered.add_occurrence(member,occurrence(0));
+    ordered.add_occurrence(member,occurrence(1));
+    const auto retained=ordered.freeze();
+    check(old_ordered->occurrences_at(type).size()==2);
+    check(retained->occurrences_at(type).size()==3 && retained->occurrences_at(type)[2]->order==3);
+    check(retained->occurrences_at(member).size()==2 && retained->occurrences_at(member)[0]->order==0);
+    fails<std::length_error>([&]{ordered.add_occurrence(member,occurrence(2));});
+    // Compose mixed legacy/known occurrences without inventing old chronology.
+    auto decl=std::make_shared<const AnnotationDeclaration>(arena,"Tag",std::vector<AnnotationParameter>{{"v",0,AnnotationValue{std::int64_t{7}}}});
+    AnnotationAttachmentBuilder custom(arena);custom.add_custom(type,decl);
+    auto mixed=DeclarationMetadataParts{custom.freeze(),{},{},{},retained};
+    fails<std::length_error>([&]{DeclarationMetadata rejected(arena,mixed,2);});
+    const DeclarationMetadata composed(arena,mixed,3);
+    check(!composed.parts().custom->at(type)[0].order);
+    // The common custom storage is also used by source annotation adapters.
+    AnnotationApplicationStorage<AnnotationSite> storage({3,3,48});
+    auto apply=[](const AnnotationDeclaration& d){return d.apply({});};
+    storage.add(type,decl,apply,{},{});
+    storage.add(type,decl,apply,{},2);
+    fails<std::invalid_argument>([&]{storage.add(type,decl,apply,{},2);});
+    fails<std::invalid_argument>([&]{storage.add(type,decl,apply,{},{});});
+    storage.add(type,decl,apply,{},3);
+    const auto custom_snapshot=storage.snapshot();
+    check(custom_snapshot.at(type).size()==3 && custom_snapshot.at(type)[2].order==3);
+    fails<std::length_error>([&]{storage.add(type,decl,apply,{},4);});
+    // Native source adapters explicitly provide a shared ordinal; old callers
+    // retain the unknown prefix. The composition boundary rejects collisions.
+    using P=AnnotationOmissionPolicy;
+    AnnotationAttachmentBuilder known(arena);
+    known.add_custom(type,decl);
+    known.add_custom_bare(type,decl,P::Idl42,0); // explicit default required for a bare IDL annotation
+    known.add_custom_named(type,decl,{{"v",std::int64_t{4}}},P::Idl42,2);
+    known.add_custom_positional(member,decl,std::int64_t{5},P::Idl42,0);
+    BuiltinSiteBuilder known_builtins(arena);
+    known_builtins.add_occurrence(type,occurrence(1));
+    known_builtins.add_occurrence(type,occurrence(3));
+    known_builtins.add_occurrence(member,occurrence(1));
+    const auto good=DeclarationMetadataParts{known.freeze(),{},{},{},known_builtins.freeze()};
+    const DeclarationMetadata known_model(arena,good);
+    const auto& left=known_model.parts().custom->at(type);
+    const auto& right=known_model.parts().builtin->occurrences_at(type);
+    for (std::size_t i=0;i<5;++i) {
+        const auto selection=select_annotation_occurrence(left.size(),right.size(),i,
+            [&](auto j){return left[j].order;},[&](auto j){return right[j]->order;});
+        check(bool(selection));
+        check(i==0?!selection->order:selection->order==i-1);
+    }
+    known_builtins.add_occurrence(type,occurrence(4));
+    known.add_custom(type,decl,{},P::XTypes13,4);
+    fails<std::invalid_argument>([&]{DeclarationMetadata collision(arena,
+        {known.freeze(),{},{},{},known_builtins.freeze()});});
+    check(known_model.parts().custom->at(type).size()==3 && known_model.parts().builtin->occurrences_at(type).size()==2);
+    // Allocation failures on first insertion, append and snapshot freeze must
+    // preserve the previous list and the ability to reuse the same ordinal.
+    const auto first_builtin=sweep([&](std::size_t n) {
+        BuiltinSiteBuilder attempt(arena,{1,1,6});
+        const auto item=occurrence(0);
+        const bool failed=fail_at(n,[&]{attempt.add_occurrence(type,item);});
+        if (failed) {check(attempt.freeze()->occurrences_at(type).empty());attempt.add_occurrence(type,item);}
+        check(attempt.freeze()->occurrences_at(type).front()->order==0);
+        return failed;
+    });
+    const auto append_builtin=sweep([&](std::size_t n) {
+        BuiltinSiteBuilder attempt(arena,{1,2,12});
+        attempt.add_occurrence(type,occurrence(0));
+        const auto old=attempt.freeze();const auto item=occurrence(1);
+        const bool failed=fail_at(n,[&]{attempt.add_occurrence(type,item);});
+        if (failed) {check(attempt.freeze()->occurrences_at(type).size()==1);attempt.add_occurrence(type,item);}
+        check(old->occurrences_at(type).size()==1 && attempt.freeze()->occurrences_at(type).back()->order==1);
+        return failed;
+    });
+    const auto append_custom=sweep([&](std::size_t n) {
+        AnnotationAttachmentBuilder attempt(arena,{2,2,32});
+        attempt.add_custom(type,decl,{},P::XTypes13,0);
+        const auto old=attempt.freeze();
+        const bool failed=fail_at(n,[&]{attempt.add_custom(type,decl,{},P::XTypes13,1);});
+        if (failed) {check(attempt.freeze()->at(type).size()==1);attempt.add_custom(type,decl,{},P::XTypes13,1);}
+        check(old->at(type).size()==1 && attempt.freeze()->at(type).back().order==1);
+        return failed;
+    });
+    const auto freeze_custom=sweep([&](std::size_t n) {
+        AnnotationAttachmentBuilder attempt(arena);
+        attempt.add_custom(type,decl,{},P::XTypes13,0);
+        AnnotationAttachments::Ref frozen;
+        const bool failed=fail_at(n,[&]{frozen=attempt.freeze();});
+        if (failed) {check(!frozen);frozen=attempt.freeze();}
+        check(frozen->at(type).size()==1 && frozen->at(type).front().order==0);
+        return failed;
+    });
+    std::cout<<"ordered allocation sites: builtin first="<<first_builtin<<", builtin append="<<append_builtin
+        <<", custom append="<<append_custom<<", custom freeze="<<freeze_custom<<'\n';
     arena.reset();second.reset();
     check(model->parts().builtin->text_at(member)->unit()=="m/s");
 }
