@@ -7,7 +7,7 @@ namespace dds::xtypes::detail {
 // Native application of an already resolved builtin name and indexed typed
 // arguments. Not lexical lookup, a public PSM descriptor, or source duplicate
 // annotation checking. Unsupported names never fall back to custom metadata.
-inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
+inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
         std::string_view name,const std::vector<AnnotationArgument>& args,ArenaLimits limits) {
     const auto* entry=find_builtin_annotation(name);
     if (!entry) throw std::invalid_argument("unknown builtin annotation");
@@ -151,6 +151,47 @@ inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
     }
     throw std::invalid_argument("builtin annotation target");
 }
+// Capture explicit typed arguments without pretending to recover original
+// lexical spelling. Unrepresentable values retain an explicit unknown map.
+inline std::optional<AnnotationLexicalValues> format_builtin_arguments(const TypeBuilderCore& builder,
+        AnnotationSiteKind site,std::size_t index,std::string_view name,const std::vector<AnnotationArgument>& args,ArenaLimits limits) {
+    const auto* entry=find_builtin_annotation(name);
+    if (!entry) throw std::invalid_argument("unknown builtin annotation");
+    const auto special=builtin_special_parameter_count(entry->form);
+    auto steps=limits.validation_steps;
+    AnnotationLexicalValues result;
+    try {
+        auto declaration=special?nullptr:make_builtin_declaration(name,limits);
+        TypeRef target;
+        if (special && name!="value" && name!="data_representation") target=builder.annotation_constant_type(site,index);
+        for (const auto& arg:args) {
+            std::string key, literal;
+            if (special) {
+                key=builtin_special_parameter_name(entry->form,arg.index);
+                if (name=="value" || name=="data_representation") {
+                    if (const auto* v=std::get_if<std::int64_t>(&arg.value)) literal=std::to_string(*v);
+                    else literal=std::to_string(std::get<std::uint64_t>(arg.value));
+                } else literal=AnnotationLiteral::format(*target.arena(),target.node(),arg.value,steps);
+            } else {
+                const auto& p=declaration->parameters().at(arg.index);key=p.name;
+                literal=AnnotationLiteral::format(*declaration->arena(),p.type,arg.value,steps);
+            }
+            result.emplace(std::move(key),std::move(literal));
+        }
+    } catch (const UnsupportedAnnotationLiteral&) {return std::nullopt;}
+      catch (const std::invalid_argument&) {return std::nullopt;} // e.g. typed NaN
+    return result;
+}
+inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
+        std::string_view name,const std::vector<AnnotationArgument>& args,ArenaLimits limits) {
+    // Format explicit inputs only. Invalid arguments are still rejected by
+    // the lowerer; unsupported typed literals retain unknown lexical provenance.
+    std::optional<AnnotationLexicalValues> lexical;
+    try {lexical=format_builtin_arguments(builder,site,index,name,args,limits);}
+    catch (const std::invalid_argument&) {} catch (const std::out_of_range&) {} catch (const std::bad_variant_access&) {}
+    auto occurrence=std::make_shared<const BuiltinOccurrence>(std::string(name),std::move(lexical));
+    builder.apply_builtin_occurrence(site,index,std::move(occurrence),[&]{lower_builtin_annotation(builder,site,index,name,args,limits);});
+}
 // Native adapter for fully evaluated, unquoted literal strings. No source
 // expression evaluation, public AnnotationDescriptor mapping or synthetic ANY.
 // Resolve every argument before invoking the common typed application path.
@@ -229,6 +270,8 @@ inline std::vector<AnnotationArgument> resolve_builtin_arguments(const TypeBuild
 inline void apply_builtin_lexical_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
         std::string_view name,const AnnotationLexicalValues& values,ArenaLimits limits,std::size_t steps=1000000) {
     const auto args=resolve_builtin_arguments(builder,site,index,name,values,limits,steps);
-    apply_builtin_annotation(builder,site,index,name,args,limits);
+    builder.apply_builtin_occurrence(site,index,std::make_shared<const BuiltinOccurrence>(std::string(name),values),[&]{
+        lower_builtin_annotation(builder,site,index,name,args,limits);
+    });
 }
 } // namespace dds::xtypes::detail

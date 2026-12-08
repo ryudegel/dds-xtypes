@@ -2,6 +2,7 @@
 #include "AnnotationAttachments.hpp"
 #include "BuiltinDetails.hpp"
 #include "BuiltinResolver.hpp"
+#include "BuiltinCatalog.hpp"
 
 namespace dds::xtypes::detail {
 struct BuiltinSiteLimits {
@@ -9,6 +10,19 @@ struct BuiltinSiteLimits {
     std::size_t applications = 1000000;
     std::size_t text_bytes = 64u * 1024u * 1024u;
 };
+// An applied builtin occurrence records explicit arguments, not effective
+// defaults. Missing lexical values mean an evaluated typed input could not
+// be expressed as a descriptor literal. The semantic flags remain in Arena.
+struct BuiltinOccurrence {
+    const std::string name;
+    const std::optional<AnnotationLexicalValues> lexical;
+    BuiltinOccurrence(std::string n,std::optional<AnnotationLexicalValues> v):name(std::move(n)),lexical(std::move(v)) {}
+};
+using BuiltinOccurrenceRef=std::shared_ptr<const BuiltinOccurrence>;
+using BuiltinOccurrences=std::vector<BuiltinOccurrenceRef>;
+inline const BuiltinOccurrences& empty_builtin_occurrences() noexcept {
+    static const BuiltinOccurrences empty;return empty;
+}
 // Sparse resolved source metadata. The arena is still the only type owner.
 // Sites use the same local declaration indices as custom annotations.
 class BuiltinSiteDetails final {
@@ -20,6 +34,14 @@ public:
     }
     template<class Visitor> void visit_enums(Visitor&& v) const {
         for (const auto& e:enums_) v(e.first,e.second);
+    }
+    template<class Visitor> void visit_occurrences(Visitor&& v) const {
+        for (const auto& e:occurrences_) for (const auto& a:e.second) v(e.first,a);
+    }
+    const BuiltinOccurrences& occurrences_at(AnnotationSite site) const {
+        validate_annotation_site(*arena_,site);
+        const auto it=occurrences_.find(site);
+        return it==occurrences_.end()?empty_builtin_occurrences():it->second;
     }
     const BuiltinTextDetails* text_at(AnnotationSite site) const {
         validate_annotation_site(*arena_, site);
@@ -40,11 +62,13 @@ private:
     friend class BuiltinSiteBuilder;
     using Text = std::map<AnnotationSite, BuiltinTextDetails>;
     using Enums = std::map<NodeId, AnnotationSetting<bool>>;
-    BuiltinSiteDetails(TypeArena::Ref arena, Text text, Enums enums)
-        : arena_(std::move(arena)), text_(std::move(text)), enums_(std::move(enums)) {}
+    using Occurrences=std::map<AnnotationSite,BuiltinOccurrences>;
+    BuiltinSiteDetails(TypeArena::Ref arena, Text text, Enums enums,Occurrences occurrences)
+        : arena_(std::move(arena)), text_(std::move(text)), enums_(std::move(enums)),occurrences_(std::move(occurrences)) {}
     const TypeArena::Ref arena_;
     const Text text_;
     const Enums enums_;
+    const Occurrences occurrences_;
 };
 class BuiltinSiteBuilder final {
 public:
@@ -88,8 +112,22 @@ public:
         enums_.emplace(id, std::move(setting));
         remaining_ = budget;
     }
+    void add_occurrence(AnnotationSite site,BuiltinOccurrenceRef occurrence) {
+        validate_annotation_site(*arena_,site);
+        if (!occurrence || !find_builtin_annotation(occurrence->name)) throw std::invalid_argument("builtin occurrence name");
+        auto budget=remaining_;const auto it=occurrences_.find(site);
+        if (it==occurrences_.end()) debit(budget.sites,1);
+        debit(budget.applications,1);debit(budget.text_bytes,occurrence->name.size());
+        if (occurrence->lexical) for (const auto& arg:*occurrence->lexical) {
+            debit(budget.applications,1);debit(budget.text_bytes,arg.first.size());debit(budget.text_bytes,arg.second.size());
+            if (!valid_utf8_no_nul(arg.first) || !valid_utf8_no_nul(arg.second)) throw std::invalid_argument("builtin occurrence UTF-8");
+        }
+        if (it==occurrences_.end()) occurrences_.emplace(site,BuiltinOccurrences{std::move(occurrence)});
+        else it->second.push_back(std::move(occurrence));
+        remaining_=budget;
+    }
     BuiltinSiteDetails::Ref freeze() const {
-        return BuiltinSiteDetails::Ref(new BuiltinSiteDetails(arena_, text_, enums_));
+        return BuiltinSiteDetails::Ref(new BuiltinSiteDetails(arena_, text_, enums_,occurrences_));
     }
 private:
     static void debit(std::size_t& remaining, std::size_t amount) {
@@ -100,5 +138,6 @@ private:
     BuiltinSiteLimits remaining_;
     BuiltinSiteDetails::Text text_;
     BuiltinSiteDetails::Enums enums_;
+    BuiltinSiteDetails::Occurrences occurrences_;
 };
 } // namespace dds::xtypes::detail

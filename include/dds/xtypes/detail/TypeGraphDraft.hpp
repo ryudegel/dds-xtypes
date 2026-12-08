@@ -124,6 +124,46 @@ public:
         const auto* value=original?sidecar->explicit_at({source.node(),*original}):nullptr;
         return value?std::shared_ptr<const AnnotationValue>(sidecar,value):nullptr;
     }
+    // Atomic semantic lowering plus occurrence publication. A callback is
+    // confined to builtin edits of this graph (no externally visible effects).
+    template<class Apply> void apply_builtin_occurrence(const Id& id,AnnotationSiteKind kind,std::size_t index,
+            BuiltinOccurrenceRef occurrence,Apply&& apply) {
+        const AnnotationSite site{local_id(id),kind,index};
+        validate_annotation_site(defined(state_,site.node),site);
+        if (!occurrence || !find_builtin_annotation(occurrence->name)) throw std::invalid_argument("builtin occurrence name");
+        auto steps=limits_.validation_steps;debit_copy_work(steps);
+        State previous=state_;
+        try {
+            apply();
+            auto items=checked_add(state_.items,1,limits_.metadata_items);
+            auto bytes=checked_add(state_.bytes,occurrence->name.size(),limits_.name_bytes);
+            if (occurrence->lexical) for (const auto& arg:*occurrence->lexical) {
+                debit(steps,1);items=checked_add(items,1,limits_.metadata_items);
+                bytes=checked_add(bytes,arg.first.size(),limits_.name_bytes);
+                bytes=checked_add(bytes,arg.second.size(),limits_.name_bytes);
+            }
+            state_.builtin_occurrences.emplace_back(site,std::move(occurrence));
+            state_.items=items;state_.bytes=bytes;
+        } catch (...) {state_.swap(previous);throw;}
+    }
+    BuiltinOccurrences builtin_occurrences(const Id& id,AnnotationSiteKind kind,std::size_t index,
+            std::size_t steps=1000000) const {
+        const AnnotationSite site{local_id(id),kind,index};validate_annotation_site(defined(state_,site.node),site);
+        steps=(std::min)(steps,limits_.validation_steps);
+        BuiltinOccurrences result;const auto& source=state_.slots[site.node].source;
+        if (source && source.metadata() && source.metadata()->parts().builtin) {
+            const auto original=indexed_member_site(kind)?source_index(site.node,index,steps):std::optional<std::size_t>{index};
+            if (original) {
+                const AnnotationSite old{source.node(),kind,*original};
+                bool exists=true;try {validate_annotation_site(source.spec(),old);} catch (const std::invalid_argument&) {exists=false;}
+                if (exists) for (const auto& a:source.builtin_occurrences(old)) {debit(steps,1);result.push_back(a);}
+            }
+        }
+        for (const auto& e:state_.builtin_occurrences) {debit(steps,1);
+            if (e.first.node==site.node && e.first.kind==kind && e.first.index==index) result.push_back(e.second);
+        }
+        return result;
+    }
     // Full native text snapshot replacement; an empty snapshot clears a site.
     // Imported metadata is never modified. Tombstones retain a bounded charge.
     void set_builtin_text(const Id& id,AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
@@ -341,6 +381,8 @@ public:
             throw std::logic_error("replace would retarget draft default");
         for (const auto& t:state_.text) if (t.first.node==slot)
             throw std::logic_error("replace would retarget draft text");
+        for (const auto& a:state_.builtin_occurrences) if (a.first.node==slot)
+            throw std::logic_error("replace would retarget builtin occurrence");
         if (state_.enums.count(slot)) throw std::logic_error("replace would retarget enum setting");
         if (state_.alias_defaults.count(slot) || state_.alias_ranges.count(slot) || state_.usage.count(slot))
             throw std::logic_error("replace would retarget draft metadata");
@@ -584,6 +626,8 @@ public:
             (void)member_default_target(spec,d.first);
         for (const auto& t:state_.text) if (t.first.node==slot)
             validate_annotation_site(spec,t.first);
+        for (const auto& a:state_.builtin_occurrences) if (a.first.node==slot)
+            validate_annotation_site(spec,a.first);
         for (const auto& r:state_.member_ranges) if (r.first.owner==slot)
             (void)member_default_target(spec,r.first);
         replace(slot,std::move(spec));
@@ -624,6 +668,9 @@ public:
             const auto member_site=[&](MemberDefaultSite& site){if (site.owner==slot && site.index>=index) ++site.index;};
             if constexpr (aggregate) {shift(candidate.defaults,member_site);shift(candidate.member_ranges,member_site);}
             shift(candidate.text,[&](AnnotationSite& site){if (site.node==slot && site.kind==kind && site.index>=index) ++site.index;});
+            for (auto& item:candidate.builtin_occurrences) {debit(steps,1);
+                auto& site=item.first;if (site.node==slot && site.kind==kind && site.index>=index) ++site.index;
+            }
             if (candidate.slots[slot].source) {
                 auto& history=candidate.insertions[slot];debit(steps,history.size());
                 candidate.items=checked_add(candidate.items,1,limits_.metadata_items);history.push_back(index);
@@ -768,6 +815,7 @@ private:
         std::map<Key,NodeId> imports;
         std::map<LegacyKey,NodeId> legacy_schemas;
         std::vector<PendingApplication> applications;
+        std::vector<std::pair<AnnotationSite,BuiltinOccurrenceRef>> builtin_occurrences;
         std::map<MemberDefaultSite,std::shared_ptr<const AnnotationValue>> defaults;
         std::map<AnnotationSite,std::shared_ptr<const BuiltinTextDetails>> text;
         std::map<NodeId,AnnotationSetting<bool>> enums;
@@ -779,7 +827,7 @@ private:
         std::size_t items=0,bytes=0,edges=0;
         void swap(State& other) noexcept {
             slots.swap(other.slots);imports.swap(other.imports);legacy_schemas.swap(other.legacy_schemas);
-            applications.swap(other.applications);defaults.swap(other.defaults);
+            applications.swap(other.applications);builtin_occurrences.swap(other.builtin_occurrences);defaults.swap(other.defaults);
             text.swap(other.text);enums.swap(other.enums);
             alias_defaults.swap(other.alias_defaults);alias_ranges.swap(other.alias_ranges);
             member_ranges.swap(other.member_ranges);usage.swap(other.usage);insertions.swap(other.insertions);
@@ -814,7 +862,7 @@ private:
     }
     void debit_copy_work(std::size_t& steps) const {
         debit(steps,size());debit(steps,state_.edges);debit(steps,state_.legacy_schemas.size());
-        debit(steps,state_.applications.size());debit(steps,state_.defaults.size());
+        debit(steps,state_.applications.size());debit(steps,state_.builtin_occurrences.size());debit(steps,state_.defaults.size());
         debit(steps,state_.text.size());debit(steps,state_.enums.size());
         debit(steps,state_.alias_defaults.size());debit(steps,state_.alias_ranges.size());
         debit(steps,state_.member_ranges.size());debit(steps,state_.usage.size());
@@ -1026,7 +1074,7 @@ private:
             const auto& source=state_.slots[e.first].source;
             if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
         }
-        if (groups.empty() && state_.applications.empty() && state_.defaults.empty() && state_.text.empty() && state_.enums.empty() &&
+        if (groups.empty() && state_.applications.empty() && state_.builtin_occurrences.empty() && state_.defaults.empty() && state_.text.empty() && state_.enums.empty() &&
             state_.alias_defaults.empty() && state_.alias_ranges.empty() && state_.member_ranges.empty() && state_.usage.empty()) return {};
         AnnotationAttachmentBuilder custom(arena);
         MemberDefaultBuilder defaults(arena);
@@ -1112,6 +1160,11 @@ private:
                     if (state_.text.count({old,site.kind,site.index})) return;
                     site.node=*dest;builtin.add_text(site,value);
                 }});
+                p.builtin->visit_occurrences([&](AnnotationSite site,const BuiltinOccurrenceRef& occurrence){if (auto dest=selected(site.node)) {
+                    const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
+                    if (indexed_member_site(site.kind)) site.index=current_index(old,site.index,steps);
+                    site.node=*dest;builtin.add_occurrence(site,occurrence);
+                }});
                 p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) {
                     if (!state_.enums.count(state_.imports.at({group.first->arena(),group.first,id}))) builtin.add_enum_setting(*dest,value);
                 }});
@@ -1152,6 +1205,10 @@ private:
             debit(steps,1);const auto dest=mapping.find(entry.first.node);
             if (dest==mapping.end() || empty_text(*entry.second)) continue;
             auto site=entry.first;site.node=dest->second;builtin.add_text(site,*entry.second);b=true;
+        }
+        for (const auto& entry:state_.builtin_occurrences) {
+            debit(steps,1);const auto dest=mapping.find(entry.first.node);if (dest==mapping.end()) continue;
+            auto site=entry.first;site.node=dest->second;builtin.add_occurrence(site,entry.second);b=true;
         }
         for (const auto& entry:state_.enums) {
             debit(steps,1);const auto dest=mapping.find(entry.first);

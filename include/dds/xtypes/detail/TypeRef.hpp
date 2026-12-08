@@ -39,6 +39,11 @@ public:
         return metadata_ && metadata_->parts().custom ? metadata_->parts().custom->at(site) : empty;
     }
     const AnnotationAttachments::List& custom_annotations(AnnotationSite) const && = delete;
+    const BuiltinOccurrences& builtin_occurrences(AnnotationSite site) const & {
+        require();validate_annotation_site(*arena_,site);
+        return metadata_ && metadata_->parts().builtin?metadata_->parts().builtin->occurrences_at(site):empty_builtin_occurrences();
+    }
+    const BuiltinOccurrences& builtin_occurrences(AnnotationSite) const && = delete;
 private:
     void require() const { if (!arena_) throw std::logic_error("empty type reference"); }
     TypeArena::Ref arena_;

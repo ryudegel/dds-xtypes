@@ -1,0 +1,168 @@
+#pragma once
+#include "BindingFacade.hpp"
+
+namespace dds::xtypes::detail::binding_candidate {
+// Internal language-mapping adapter. DDS 1.4 IDL numeric ReturnCode_t values;
+// not an installed DDS namespace or an ABI declaration.
+namespace traditional {
+using ReturnCode=std::int32_t;
+inline constexpr ReturnCode return_code(Status status) noexcept {
+    switch (status) {
+    case Status::Ok:return 0;
+    case Status::Error:return 1;
+    case Status::Unsupported:return 2;
+    case Status::BadParameter:return 3;
+    case Status::Precondition:return 4;
+    case Status::OutOfResources:return 5;
+    case Status::NoData:return 11;
+    }
+    return 1;
+}
+inline constexpr ReturnCode member_lookup_code(Status status) noexcept {
+    return return_code(status==Status::NoData?Status::BadParameter:status);
+}
+template<class F> ReturnCode invoke(F&& operation) noexcept {
+    return return_code(boundary(std::forward<F>(operation)));
+}
+}
+// Candidate reference handles and exception boundary. Exact OMG C++ PSM
+// declarations, namespace, nil sentinel and ABI require the normative headers.
+namespace modern {
+struct Error : std::runtime_error {using std::runtime_error::runtime_error;};
+struct InvalidArgumentError : Error {using Error::Error;};
+struct UnsupportedError : Error {using Error::Error;};
+struct PreconditionNotMetError : Error {using Error::Error;};
+struct OutOfResourcesError : Error {using Error::Error;};
+inline void require(Status status,bool member_lookup=false) {
+    switch (status) {
+    case Status::Ok:return;
+    case Status::BadParameter:throw InvalidArgumentError("invalid XTypes argument");
+    case Status::Unsupported:throw UnsupportedError("XTypes projection not supported");
+    case Status::Precondition:throw PreconditionNotMetError("XTypes precondition");
+    case Status::OutOfResources:throw OutOfResourcesError("XTypes resource limit");
+    case Status::NoData:if (member_lookup) throw InvalidArgumentError("unknown member");
+        throw Error("XTypes no data");
+    case Status::Error:break;
+    }
+    throw Error("XTypes operation failed");
+}
+template<class T,class F> T result(F&& f,bool member_lookup=false) {
+    T out{};Status status;
+    try {status=f(out);}
+    catch (const Error&) {throw;}
+    catch (...) {status=boundary([]()->Status {throw;});}
+    require(status,member_lookup);return out;
+}
+template<class T,class F> T value(F&& f) {
+    return result<T>([&](T& out){out=f();return Status::Ok;});
+}
+template<class Handle> class Reference {
+public:
+    Reference()=default;
+    explicit Reference(Handle handle):handle_(std::move(handle)) {}
+    explicit operator bool() const noexcept {return bool(handle_);}
+    bool same_reference(const Reference& other) const noexcept {return handle_==other.handle_;}
+    void reset() noexcept {handle_.reset();}
+    const Handle& native() const & noexcept {return handle_;}
+    const Handle& native() const &&=delete;
+protected:
+    const typename Handle::element_type& get() const {
+        if (!handle_) throw PreconditionNotMetError("nil XTypes reference");
+        return *handle_;
+    }
+    Handle handle_;
+};
+struct TypeDescriptorValue {
+    TypeDescriptorProperties properties;
+    DescriptorConstructionOptions options;
+    DescriptorComparisonResult compare(const TypeDescriptorValue& other) const {
+        if (options.extensibility!=other.options.extensibility || options.nested!=other.options.nested)
+            return DescriptorComparisonResult::NotEqual;
+        return value<DescriptorComparisonResult>([&]{return DescriptorComparison().descriptors(properties,other.properties);});
+    }
+    bool check_subset() const {return result<bool>([&](bool& out){return check_type_descriptor(properties,out);});}
+};
+struct MemberDescriptorValue {
+    MemberDescriptorProperties properties;
+    MemberConstructionOptions options;
+    DescriptorComparisonResult compare(const MemberDescriptorValue& other) const {
+        const auto& a=options;const auto& b=other.options;
+        if (a.key!=b.key || a.optional!=b.optional || a.must_understand!=b.must_understand || a.shared!=b.shared || a.try_construct!=b.try_construct)
+            return DescriptorComparisonResult::NotEqual;
+        return value<DescriptorComparisonResult>([&]{return DescriptorComparison().members(properties,other.properties);});
+    }
+    bool check_subset(Kind owner,bool adding=false) const {
+        return result<bool>([&](bool& out){return check_member_descriptor(properties,owner,adding,out);});
+    }
+};
+class MemberReference final:public Reference<MemberRef> {
+public:
+    using Reference::Reference;
+    std::string name() const {return result<std::string>([&](auto& out){return get().get_name(out);});}
+    std::optional<std::uint32_t> id() const {return result<std::optional<std::uint32_t>>([&](auto& out){return get().get_id(out);});}
+    MemberDescriptorValue descriptor() const {return result<MemberDescriptorValue>([&](auto& out){return get().get_descriptor(out.properties,out.options);});}
+    std::size_t annotation_count() const {return result<std::size_t>([&](auto& out){return get().get_annotation_count(out);});}
+    AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
+    std::size_t verbatim_text_count() const {return result<std::size_t>([&](auto& out){return get().get_verbatim_text_count(out);});}
+    VerbatimDescriptorValue verbatim_text(std::size_t index) const {return result<VerbatimDescriptorValue>([&](auto& out){return get().get_verbatim_text(out,index);});}
+    DescriptorComparisonResult compare_properties(const MemberReference& other) const {
+        return result<DescriptorComparisonResult>([&](auto& out){return get().compare_properties(other.get(),out);});
+    }
+};
+using MembersByIdValue=std::map<std::uint32_t,MemberReference>;
+using MembersByNameValue=std::map<std::string,MemberReference,std::less<>>;
+template<class Result,class Source,class Object,class Query> Result members(const Object& object,Query&& query) {
+    const auto source=result<Source>([&](Source& out){return query(object,out);});
+    return value<Result>([&]{Result out;for (const auto& entry:source) out.emplace(entry.first,MemberReference(entry.second));return out;});
+}
+class TypeReference final:public Reference<TypeHandle> {
+public:
+    using Reference::Reference;
+    Kind kind() const {return value<Kind>([&]{return get().get_kind();});}
+    std::string name() const {return value<std::string>([&]{return get().get_name();});}
+    std::size_t member_count() const {return value<std::size_t>([&]{return get().get_member_count();});}
+    TypeDescriptorValue descriptor() const {return result<TypeDescriptorValue>([&](auto& out){return get().get_descriptor(out.properties,out.options);});}
+    std::size_t annotation_count() const {return value<std::size_t>([&]{return get().get_annotation_count();});}
+    AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
+    MemberReference member(std::uint32_t id) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member(out,id);},true));}
+    MemberReference member_by_name(std::string_view name) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_name(out,name);},true));}
+    MemberReference member_by_index(std::size_t index) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_index(out,index);},true));}
+    MembersByIdValue all_members() const {return members<MembersByIdValue,MembersById>(get(),[](const auto& object,auto& out){return object.get_all_members(out);});}
+    MembersByNameValue all_members_by_name() const {return members<MembersByNameValue,MembersByName>(get(),[](const auto& object,auto& out){return object.get_all_members_by_name(out);});}
+    std::size_t verbatim_text_count() const {return value<std::size_t>([&]{return get().get_verbatim_text_count();});}
+    VerbatimDescriptorValue verbatim_text(std::size_t index) const {return result<VerbatimDescriptorValue>([&](auto& out){return get().get_verbatim_text(out,index);});}
+    DescriptorComparisonResult compare_properties(const TypeReference& other) const {return value<DescriptorComparisonResult>([&]{return get().compare_properties(other.get());});}
+};
+class BuilderReference final:public Reference<BuilderHandle> {
+public:
+    using Reference::Reference;
+    Kind kind() const {return value<Kind>([&]{return get().get_kind();});}
+    std::string name() const {return value<std::string>([&]{return get().get_name();});}
+    TypeDescriptorValue descriptor() const {return result<TypeDescriptorValue>([&](auto& out){return get().get_descriptor(out.properties,out.options);});}
+    std::size_t member_count() const {return value<std::size_t>([&]{return get().get_member_count();});}
+    std::size_t annotation_count() const {return result<std::size_t>([&](auto& out){return get().get_annotation_count(out);});}
+    AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
+    MemberReference member(std::uint32_t id) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member(out,id);},true));}
+    MemberReference member_by_name(std::string_view name) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_name(out,name);},true));}
+    MemberReference member_by_index(std::size_t index) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_index(out,index);},true));}
+    MembersByIdValue all_members() const {return members<MembersByIdValue,MembersById>(get(),[](const auto& object,auto& out){return object.get_all_members(out);});}
+    MembersByNameValue all_members_by_name() const {return members<MembersByNameValue,MembersByName>(get(),[](const auto& object,auto& out){return object.get_all_members_by_name(out);});}
+    void add_member(const MemberDescriptorValue& d) {require(edit().add_member(d.properties,d.options));}
+    void apply_annotation(const AnnotationStringDescriptor& d) {require(edit().apply_annotation(d));}
+    void apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& d) {require(edit().apply_annotation_to_member(id,d));}
+    TypeReference build() const {return TypeReference(result<TypeHandle>([&](auto& out){return get().build(out);}));}
+private:
+    DynamicTypeBuilder& edit() {if (!handle_) throw PreconditionNotMetError("nil XTypes builder");return *handle_;}
+};
+struct ReferenceFactory {
+    static TypeReference get_primitive_type(Kind kind,ArenaLimits limits) {return TypeReference(result<TypeHandle>([&](auto& out){return FactoryCore::get_primitive_type(kind,out,limits);}));}
+    static BuilderReference create_type(const TypeDescriptorValue& d,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_type(d.properties,out,limits,d.options);}));}
+    static BuilderReference create_type_copy(const TypeReference& source,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_type_copy(source.native(),out,limits);}));}
+    static BuilderReference create_string_type(std::uint32_t bound,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_string_type(bound,out,limits);}));}
+    static BuilderReference create_wstring_type(std::uint32_t bound,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_wstring_type(bound,out,limits);}));}
+    static BuilderReference create_sequence_type(const TypeReference& element,std::uint32_t bound,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_sequence_type(element.native(),bound,out,limits);}));}
+    static BuilderReference create_array_type(const TypeReference& element,const std::vector<std::uint32_t>& bound,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_array_type(element.native(),bound,out,limits);}));}
+    static BuilderReference create_map_type(const TypeReference& key,const TypeReference& element,std::uint32_t bound,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_map_type(key.native(),element.native(),bound,out,limits);}));}
+};
+}
+} // namespace dds::xtypes::detail::binding_candidate

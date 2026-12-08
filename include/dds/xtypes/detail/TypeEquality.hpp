@@ -65,7 +65,7 @@ private:
         const auto& p=parts(schema);
         const auto empty_site=[&](AnnotationSiteKind kind,std::size_t index) {
             debit();const AnnotationSite site{schema.node(),kind,index};
-            return schema.custom_annotations(site).empty() && (!p.builtin || !p.builtin->text_at(site));
+            return schema.custom_annotations(site).empty() && schema.builtin_occurrences(site).empty() && (!p.builtin || !p.builtin->text_at(site));
         };
         if (!empty_site(AnnotationSiteKind::Type,0)) return false;
         if (p.usage) {
@@ -104,6 +104,19 @@ private:
                 auto j=ly->begin();for (const auto& item:*lx) {
                     if (!text(item.first,j->first) || !text(item.second,j->second)) return false;
                     ++j;
+                }
+            }
+        }
+        const auto& ax=a.builtin_occurrences(sa);const auto& bx=b.builtin_occurrences(sb);
+        if (ax.size()!=bx.size()) return false;
+        for (std::size_t i=0;i<ax.size();++i) {
+            debit();const auto& l=*ax[i];const auto& r=*bx[i];
+            if (!text(l.name,r.name) || bool(l.lexical)!=bool(r.lexical)) return false;
+            if (l.lexical) {
+                if (l.lexical->size()!=r.lexical->size()) return false;
+                auto it=r.lexical->begin();for (const auto& entry:*l.lexical) {
+                    if (!text(entry.first,it->first) || !text(entry.second,it->second)) return false;
+                    ++it;
                 }
             }
         }

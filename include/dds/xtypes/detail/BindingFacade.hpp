@@ -2,7 +2,7 @@
 #include "DescriptorConstruction.hpp"
 #include "AnnotationStringDescriptor.hpp"
 #include "DescriptorComparison.hpp"
-#include "BuiltinCatalog.hpp"
+#include "BuiltinApplication.hpp"
 
 namespace dds::xtypes::detail::binding_candidate {
 // Integration candidate only. No installed DDS/IDL PSM ABI, no invented
@@ -18,6 +18,60 @@ template<class F> Status boundary(F&& f) noexcept {
     catch (const std::out_of_range&) {return Status::BadParameter;}
     catch (const std::logic_error&) {return Status::Precondition;}
     catch (...) {return Status::Error;}
+}
+// Candidate status-preserving descriptor operations. Unsupported projection
+// is distinguishable from a known false result. The standard Boolean return
+// cannot yet be exposed for every native kind.
+inline Status compare_annotation_descriptors(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b,
+        DescriptorComparisonResult& out,std::size_t steps=1000000) noexcept {
+    return boundary([&]{out=DescriptorComparison(steps).annotations(a,b);return Status::Ok;});
+}
+inline Status check_annotation_descriptor(const AnnotationStringDescriptor& a,bool& out,std::size_t steps=1000000) noexcept {
+    return boundary([&]{const auto result=a.check(steps);
+        if (result==AnnotationStringCheck::UnsupportedLiteral || (result==AnnotationStringCheck::Consistent && a.type() && !a.type_ref())) return Status::Unsupported;
+        out=result==AnnotationStringCheck::Consistent;return Status::Ok;});
+}
+inline Status check_type_descriptor(const TypeDescriptorProperties& d,bool& out,std::size_t steps=1000000) noexcept {
+    return boundary([&]{const auto result=check_type_descriptor_context(d,steps);
+        if (result==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+        out=result==DescriptorPropertyCheck::ValidSubset;return Status::Ok;});
+}
+inline Status check_member_descriptor(const MemberDescriptorProperties& d,Kind owner,bool adding,bool& out,
+        std::size_t steps=1000000) noexcept {
+    return boundary([&]{const auto result=d.check_properties(owner,adding,steps);
+        if (result==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+        out=result==DescriptorPropertyCheck::ValidSubset;return Status::Ok;});
+}
+// Annex C projection of retained VerbatimText. Source language metadata
+// stays in the underlying snapshot; the two-field descriptor omits it.
+struct VerbatimDescriptorValue {
+    std::string placement,text;
+    void copy_from(const VerbatimDescriptorValue& other) {auto next=other;placement.swap(next.placement);text.swap(next.text);}
+    bool equals(const VerbatimDescriptorValue& other) const noexcept {return placement==other.placement && text==other.text;}
+};
+inline std::string_view placement_name(VerbatimPlacement p) {
+    switch (p) {
+    case VerbatimPlacement::BeginFile:return "begin-declaration-file";
+    case VerbatimPlacement::BeforeDeclaration:return "before-declaration";
+    case VerbatimPlacement::BeginDeclaration:return "begin-declaration";
+    case VerbatimPlacement::EndDeclaration:return "end-declaration";
+    case VerbatimPlacement::AfterDeclaration:return "after-declaration";
+    case VerbatimPlacement::EndFile:return "end-declaration-file";
+    }
+    throw std::invalid_argument("verbatim placement");
+}
+inline const BuiltinTextDetails* retained_text(const TypeRef& owner,AnnotationSite site) {
+    // Caller holds the owning TypeRef for the duration of the borrowed view.
+    const auto metadata=owner.metadata();return metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;
+}
+inline std::size_t retained_verbatim_count(const TypeRef& owner,AnnotationSite site) {
+    const auto* text=retained_text(owner,site);return text?text->verbatim().size():0;
+}
+inline Status retained_verbatim(const TypeRef& owner,AnnotationSite site,VerbatimDescriptorValue& out,std::size_t index) {
+    const auto* text=retained_text(owner,site);
+    if (!text || index>=text->verbatim().size()) return Status::BadParameter;
+    const auto& v=text->verbatim()[index];VerbatimDescriptorValue next{std::string(placement_name(v.placement)),v.text};
+    out=std::move(next);return Status::Ok;
 }
 class DynamicTypeBuilder;
 class DynamicTypeMember final {
@@ -52,6 +106,20 @@ public:
         return boundary([&]{const auto member=current();out=member.custom_annotations().size();return Status::Ok;});
     }
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept;
+    // Counts all retained records, including contextual builtin occurrences
+    // which cannot yet be projected to a concrete standard schema.
+    Status get_annotation_count(std::size_t& out) const noexcept;
+    Status get_annotation_count(std::size_t* out) const noexcept {return out?get_annotation_count(*out):Status::BadParameter;}
+    Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept;
+    Status get_annotation(AnnotationStringDescriptor* out,std::size_t index) const noexcept {
+        return out?get_annotation(*out,index):Status::BadParameter;
+    }
+    Status get_verbatim_text_count(std::size_t& out) const noexcept;
+    Status get_verbatim_text_count(std::size_t* out) const noexcept {return out?get_verbatim_text_count(*out):Status::BadParameter;}
+    Status get_verbatim_text(VerbatimDescriptorValue& out,std::size_t index) const noexcept;
+    Status get_verbatim_text(VerbatimDescriptorValue* out,std::size_t index) const noexcept {return out?get_verbatim_text(*out,index):Status::BadParameter;}
+    Status compare_properties(const DynamicTypeMember& other,DescriptorComparisonResult& out,
+            std::size_t steps=1000000) const noexcept;
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor* out) const noexcept {
         return out?get_custom_annotation(index,*out):Status::BadParameter;
     }
@@ -71,6 +139,44 @@ inline Status restore_custom(const std::optional<AnnotationDescriptorCore>& a,An
     if (!a) return Status::BadParameter;
     auto map=a->lexical_values();if (!map) return Status::Unsupported;
     auto next=AnnotationStringDescriptor::restore(a->declaration(),*map,a->type_ref());out=std::move(next);return Status::Ok;
+}
+// Ordinary builtin declarations can be projected from a retained occurrence.
+// The six contextual schemas are intentionally not fabricated. Oversize
+// native literals are retained but cannot be returned as ObjectName values.
+inline Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor& out,ArenaLimits limits={{32,128},1000000}) {
+    if (!a || !a->lexical) return Status::Unsupported;
+    auto declaration=make_builtin_declaration(a->name,limits);
+    if (!declaration) return Status::Unsupported;
+    for (const auto& e:*a->lexical) if (e.first.size()>256 || e.second.size()>256) return Status::Unsupported;
+    auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration));
+    out=std::move(next);return Status::Ok;
+}
+template<class View> Status get_retained_annotation(const View& view,AnnotationStringDescriptor& out,std::size_t index,
+        ArenaLimits limits={{32,128},1000000}) {
+    // Stable candidate order: custom declarations first, then builtin
+    // occurrences in application order. Cross-category source order unknown.
+    const auto count=view.custom_annotations().size();
+    if (index<count) return restore_custom(view.custom_annotation(index),out);
+    index-=count;const auto& list=view.builtin_occurrences();
+    return index<list.size()?restore_builtin(list[index],out,limits):Status::BadParameter;
+}
+inline Status apply_descriptor_annotation(TypeBuilderCore& core,AnnotationSiteKind site,std::size_t index,
+        const AnnotationStringDescriptor& annotation,ArenaLimits limits) {
+    if (!annotation.type()) return Status::BadParameter;
+    const auto name=annotation.type()->name();
+    if (find_builtin_annotation(name)) {
+        const auto declaration=make_builtin_declaration(name,limits);
+        if (!declaration) return Status::Unsupported;
+        const auto schema=annotation.type_ref();
+        if (!schema || !same_resolved_declaration(schema,annotation_type_ref(*declaration),limits.validation_steps))
+            return Status::BadParameter; // reject forged or altered builtin schema
+        (void)annotation.resolve_arguments(limits.validation_steps);
+        apply_builtin_lexical_annotation(core,site,index,name,annotation.values(),limits);return Status::Ok;
+    }
+    auto resolved=annotation.resolve_with_schema(limits.validation_steps);
+    if (site==AnnotationSiteKind::Type) core.apply_annotation(resolved.first,resolved.second);
+    else core.apply_annotation_to_member(site,index,resolved.first,resolved.second);
+    return Status::Ok;
 }
 inline DescriptorConstructionOptions projected_options(const TypeView& view) {
     const auto type=view.model_type();const auto& spec=type.spec();
@@ -100,12 +206,24 @@ public:
         return out && options?get_descriptor(*out,*options):Status::BadParameter;
     }
     std::size_t get_custom_annotation_count() const {return view_.custom_annotations().size();}
+    std::size_t get_annotation_count() const {return view_.custom_annotations().size()+view_.builtin_occurrences().size();}
+    Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
+        return boundary([&]{return get_retained_annotation(view_,out,index);});
+    }
+    Status get_annotation(AnnotationStringDescriptor* out,std::size_t index) const noexcept {
+        return out?get_annotation(*out,index):Status::BadParameter;
+    }
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
         return boundary([&]{return restore_custom(view_.custom_annotation(index),out);});
     }
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor* out) const noexcept {
         return out?get_custom_annotation(index,*out):Status::BadParameter;
     }
+    std::size_t get_verbatim_text_count() const {const auto owner=model_type();return retained_verbatim_count(owner,{owner.node(),AnnotationSiteKind::Type,0});}
+    Status get_verbatim_text(VerbatimDescriptorValue& out,std::size_t index) const noexcept {
+        return boundary([&]{const auto owner=model_type();return retained_verbatim(owner,{owner.node(),AnnotationSiteKind::Type,0},out,index);});
+    }
+    Status get_verbatim_text(VerbatimDescriptorValue* out,std::size_t index) const noexcept {return out?get_verbatim_text(*out,index):Status::BadParameter;}
     Status get_all_members(MembersById& out) const noexcept {
         return boundary([&]{MembersById next;for (auto member:view_.get_all_members()) {
             const auto id=member.get_id();if (id) next.emplace(*id,std::make_shared<const DynamicTypeMember>(std::move(member)));
@@ -165,6 +283,36 @@ public:
     }
     Status get_custom_annotation_count(std::size_t& out) const noexcept {
         return boundary([&]{out=core_->custom_annotations(limits_.validation_steps).size();return Status::Ok;});
+    }
+    Status get_annotation_count(std::size_t& out) const noexcept {
+        return boundary([&]{const auto count=core_->custom_annotations(limits_.validation_steps).size();
+            out=count+core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps).size();return Status::Ok;});
+    }
+    Status get_annotation_count(std::size_t* out) const noexcept {return out?get_annotation_count(*out):Status::BadParameter;}
+    Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
+        return boundary([&]{const auto custom=core_->custom_annotations(limits_.validation_steps);
+            if (index<custom.size()) return restore_custom(custom[index],out);
+            index-=custom.size();const auto list=core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps);
+            return index<list.size()?restore_builtin(list[index],out,limits_):Status::BadParameter;});
+    }
+    Status get_annotation(AnnotationStringDescriptor* out,std::size_t index) const noexcept {
+        return out?get_annotation(*out,index):Status::BadParameter;
+    }
+    Status apply_annotation(const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{return apply_descriptor_annotation(*core_,AnnotationSiteKind::Type,0,annotation,limits_);});
+    }
+    Status apply_annotation(const AnnotationStringDescriptor* annotation) noexcept {
+        return annotation?apply_annotation(*annotation):Status::BadParameter;
+    }
+    Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{const auto index=core_->declared_member_index_by_id(id,limits_.validation_steps);
+            if (!index) return core_->effective_member_by_id(id,limits_.validation_steps)?Status::Unsupported:Status::BadParameter;
+            const auto kind=core_->get_kind();if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
+            return apply_descriptor_annotation(*core_,kind==Kind::Structure?AnnotationSiteKind::StructMember:
+                kind==Kind::Annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::UnionBranch,*index,annotation,limits_);});
+    }
+    Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
+        return annotation?apply_annotation_to_member(id,*annotation):Status::BadParameter;
     }
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
         return boundary([&]{const auto list=core_->custom_annotations(limits_.validation_steps);
@@ -280,6 +428,21 @@ inline Status DynamicTypeMember::get_descriptor(MemberDescriptorProperties& out,
 }
 inline Status DynamicTypeMember::get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
     return boundary([&]{return restore_custom(current().custom_annotation(index),out);});
+}
+inline Status DynamicTypeMember::get_annotation_count(std::size_t& out) const noexcept {
+    return boundary([&]{const auto member=current();out=member.custom_annotations().size()+member.builtin_occurrences().size();return Status::Ok;});
+}
+inline Status DynamicTypeMember::get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
+    return boundary([&]{const auto member=current();return get_retained_annotation(member,out,index);});
+}
+inline Status DynamicTypeMember::get_verbatim_text_count(std::size_t& out) const noexcept {
+    return boundary([&]{const auto member=current();out=retained_verbatim_count(member.declaring_type(),member.site());return Status::Ok;});
+}
+inline Status DynamicTypeMember::get_verbatim_text(VerbatimDescriptorValue& out,std::size_t index) const noexcept {
+    return boundary([&]{const auto member=current();return retained_verbatim(member.declaring_type(),member.site(),out,index);});
+}
+inline Status DynamicTypeMember::compare_properties(const DynamicTypeMember& other,DescriptorComparisonResult& out,std::size_t steps) const noexcept {
+    return boundary([&]{out=DescriptorComparison(steps).member_views(current(),other.current());return Status::Ok;});
 }
 class FactoryCore final {
     template<class F> static Status make(BuilderHandle& out,ArenaLimits limits,F&& factory) noexcept {

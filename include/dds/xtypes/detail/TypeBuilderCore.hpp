@@ -298,6 +298,12 @@ public:
         if (descriptor.lexical_values()) apply_annotation_to_member(kind,local_index,ResolvedLexicalAnnotation(descriptor.application_),descriptor.type_ref());
         else graph_->apply_custom(root_,kind,local_index,descriptor.declaration(),descriptor.arguments(),descriptor.type_ref());
     }
+    template<class Apply> void apply_builtin_occurrence(AnnotationSiteKind kind,std::size_t index,
+            BuiltinOccurrenceRef occurrence,Apply&& apply) {
+        graph_->apply_builtin_occurrence(root_,kind,index,std::move(occurrence),std::forward<Apply>(apply));
+    }
+    BuiltinOccurrences builtin_occurrences(AnnotationSiteKind kind=AnnotationSiteKind::Type,std::size_t index=0,
+            std::size_t steps=1000000) const {return graph_->builtin_occurrences(root_,kind,index,steps);}
     void set_builtin_text(AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
         graph_->set_builtin_text(root_,kind,index,value);
     }

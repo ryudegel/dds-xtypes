@@ -231,6 +231,8 @@ public:
         auto schema=annotation_type_ref(*item->declaration,owner_);
         return AnnotationDescriptorCore::from_attachment(std::move(item),std::move(schema));
     }
+    const BuiltinOccurrences& builtin_occurrences() const & {return owner_.builtin_occurrences(site_);}
+    const BuiltinOccurrences& builtin_occurrences() const && = delete;
     std::shared_ptr<const BuiltinTextDetails> builtin_text() const {return builtin_text_attachment(owner_,site_);}
     // Borrowed default pointer is valid while this member's snapshot is retained.
     MemberDefaultSelection default_selection(std::size_t steps=1000000) const & {
@@ -265,6 +267,8 @@ public:
     TypeDescriptorView get_descriptor() const { return TypeDescriptorView(type_); }
     Kind get_kind() const { return binding_kind(type_.spec()); }
     std::string get_name() const { return std::string(binding_name(type_.spec())); }
+    const BuiltinOccurrences& builtin_occurrences() const & {return type_.builtin_occurrences({type_.node(),AnnotationSiteKind::Type,0});}
+    const BuiltinOccurrences& builtin_occurrences() const && = delete;
     const AnnotationAttachments::List& custom_annotations() const & {
         return type_.custom_annotations({type_.node(),AnnotationSiteKind::Type,0});
     }

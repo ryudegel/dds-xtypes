@@ -1,5 +1,6 @@
 #pragma once
 #include "DescriptorProperties.hpp"
+#include "AnnotationStringDescriptor.hpp"
 
 namespace dds::xtypes::detail {
 // Table 50/53 property projection comparison. Unknown annotation provenance,
@@ -17,6 +18,28 @@ public:
     }
     DescriptorComparisonResult members(const MemberDescriptorProperties& a,const MemberDescriptorProperties& b) {
         reset();return properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
+    }
+    DescriptorComparisonResult annotations(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b) {
+        reset();
+        if (bool(a.type())!=bool(b.type()) || a.values().size()!=b.values().size()) return DescriptorComparisonResult::NotEqual;
+        auto it=b.values().begin();for (const auto& entry:a.values()) {
+            if (!sequence(entry.first,it->first) || !sequence(entry.second,it->second)) return DescriptorComparisonResult::NotEqual;
+            ++it;
+        }
+        const auto l=a.type_ref(),r=b.type_ref();
+        if (l && r) {if (!enqueue(l,r)) return DescriptorComparisonResult::NotEqual;}
+        else if (a.type()!=b.type()) unavailable_=true;
+        return finish();
+    }
+    DescriptorComparisonResult member_views(const MemberView& a,const MemberView& b) {
+        reset();debit();if (a.same_declaration(b) && a.index()==b.index()) return DescriptorComparisonResult::EqualSubset;
+        if (a.site().kind==AnnotationSiteKind::Discriminator || b.site().kind==AnnotationSiteKind::Discriminator ||
+            a.site().kind==AnnotationSiteKind::Bitfield || b.site().kind==AnnotationSiteKind::Bitfield)
+            return DescriptorComparisonResult::Unavailable;
+        try {return member_properties(a,b)?finish():DescriptorComparisonResult::NotEqual;}
+        catch (const UnsupportedAnnotationLiteral&) {return DescriptorComparisonResult::Unavailable;}
+        catch (const std::overflow_error&) {return DescriptorComparisonResult::Unavailable;}
+        catch (const std::invalid_argument&) {return DescriptorComparisonResult::Unavailable;}
     }
     std::size_t remaining_steps() const noexcept {return remaining_;}
 private:
@@ -82,11 +105,49 @@ private:
         }
         return true;
     }
+    bool builtin_maps(const BuiltinOccurrences& a,const BuiltinOccurrences& b) {
+        debit();
+        if (a.size()!=b.size()) {unavailable_=true;return true;}
+        for (std::size_t i=0;i<a.size();++i) {
+            debit();const auto& l=*a[i];const auto& r=*b[i];
+            if (!sequence(l.name,r.name)) return false;
+            if (!l.lexical || !r.lexical) {unavailable_=true;continue;}
+            if (l.lexical->size()!=r.lexical->size()) return false;
+            auto other=r.lexical->begin();for (const auto& e:*l.lexical) {
+                if (!sequence(e.first,other->first) || !sequence(e.second,other->second)) return false;
+                ++other;
+            }
+        }
+        return true;
+    }
+    // Member comparison does not compare unrelated siblings/containing types.
+    bool member_properties(const MemberView& a,const MemberView& b) {
+        if (!properties(MemberDescriptorProperties::from(a,remaining_),MemberDescriptorProperties::from(b,remaining_))) return false;
+        if (!annotation_maps(a.custom_annotations(),b.custom_annotations(),a.declaring_type(),b.declaring_type())) return false;
+        if (!builtin_maps(a.builtin_occurrences(),b.builtin_occurrences())) return false;
+        if (a.declaring_type().metadata() || b.declaring_type().metadata()) unavailable_=true;
+        const auto l=a.get_descriptor(),r=b.get_descriptor();
+        if (l.site.kind!=r.site.kind) {unavailable_=true;return true;}
+        if (const auto* s=std::get_if<StructMember>(&l.definition)) {
+            const auto& t=std::get<StructMember>(r.definition);
+            if (s->key!=t.key || s->optional!=t.optional || s->must_understand!=t.must_understand ||
+                s->external!=t.external || s->try_construct!=t.try_construct || s->non_serialized!=t.non_serialized) unavailable_=true;
+        } else if (const auto* u=std::get_if<UnionBranch>(&l.definition)) {
+            const auto& v=std::get<UnionBranch>(r.definition);
+            if (u->external!=v.external || u->must_understand!=v.must_understand || u->try_construct!=v.try_construct) unavailable_=true;
+        } else if (const auto* e=std::get_if<EnumLiteral>(&l.definition)) {
+            const auto& f=std::get<EnumLiteral>(r.definition);if (e->value!=f.value || e->is_default!=f.is_default) unavailable_=true;
+        } else if (const auto* f=std::get_if<BitFlag>(&l.definition)) {
+            if (f->position!=std::get<BitFlag>(r.definition).position) unavailable_=true;
+        }
+        return true;
+    }
     bool node(const TypeRef& a,const TypeRef& b) {
         debit();const TypeView x(a),y(b);const auto kind=x.get_kind();
         if (kind!=y.get_kind()) return false;
         if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
         if (!annotation_maps(x.custom_annotations(),y.custom_annotations(),a,b)) return false;
+        if (!builtin_maps(x.builtin_occurrences(),y.builtin_occurrences())) return false;
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
         if (a.metadata() || b.metadata()) unavailable_=true;
@@ -101,6 +162,7 @@ private:
             for (std::size_t i=0;i<left.size();++i) {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_)) ||
                     !annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
+                if (!builtin_maps(left[i].builtin_occurrences(),right[i].builtin_occurrences())) return false;
                 if (kind==Kind::Annotation && (!left[i].get_id() || !right[i].get_id())) unavailable_=true;
             }
             if (kind!=Kind::Annotation) unavailable_=true;
@@ -127,6 +189,7 @@ private:
             const auto l=left[i].get_descriptor(),r=right[i].get_descriptor();
             if (l.site.kind!=r.site.kind) return false;
             if (!annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
+            if (!builtin_maps(left[i].builtin_occurrences(),right[i].builtin_occurrences())) return false;
             try {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_))) return false;
             } catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}
