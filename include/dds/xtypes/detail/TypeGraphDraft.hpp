@@ -356,6 +356,60 @@ public:
         u->discriminator_key=key.resolve(u->discriminator_key,true);u->discriminator_try_construct=next;
         replace(slot,std::move(spec));
     }
+    // Edit one already resolved member identity, not source autoid progression.
+    // Declaring indices and attached metadata remain stable. Check base and
+    // local collisions before publishing the new draft descriptor.
+    void set_member_id(const Id& id,std::size_t index,std::uint32_t value) {
+        const auto slot=local_id(id);
+        const auto& current=defined(state_,slot);
+        if (!valid_member_id(value,limits_.member_id_range)) throw std::invalid_argument("member ID range");
+        if (const auto* st=std::get_if<StructSpec>(&current)) (void)st->members.at(index);
+        else if (const auto* u=std::get_if<UnionSpec>(&current)) {
+            (void)u->branches.at(index);
+            if (u->id_policy==UnionIdPolicy::ReserveZero && value==0) throw std::invalid_argument("reserved union ID");
+        } else throw std::invalid_argument("member ID target");
+        auto steps=limits_.validation_steps;
+        for (const auto& owner:member_owners(id,steps)) {
+            const auto owner_slot=local_id(owner);
+            const auto& spec=defined(state_,owner_slot);
+            const auto check=[&](const auto& members) {
+                for (std::size_t i=0;i<members.size();++i) {
+                    debit(steps,1);
+                    if ((owner_slot!=slot || i!=index) && members[i].id==value)
+                        throw std::invalid_argument("duplicate member ID");
+                }
+            };
+            if (const auto* st=std::get_if<StructSpec>(&spec)) check(st->members);
+            else if (const auto* u=std::get_if<UnionSpec>(&spec)) check(u->branches);
+        }
+        auto spec=copy_spec(current);
+        if (auto* st=std::get_if<StructSpec>(&spec)) st->members.at(index).id=value;
+        else std::get<UnionSpec>(spec).branches.at(index).id=value;
+        replace(slot,std::move(spec));
+    }
+    void set_enum_value(const Id& id,std::size_t index,std::int64_t value) {
+        const auto slot=local_id(id);const auto& current=defined(state_,slot);
+        const auto* e=std::get_if<EnumSpec>(&current);
+        if (!e || value<(std::numeric_limits<std::int32_t>::min)() || value>(std::numeric_limits<std::int32_t>::max)())
+            throw std::invalid_argument("enum value target/range");
+        (void)e->literals.at(index);
+        auto steps=limits_.validation_steps;debit(steps,e->literals.size());
+        auto spec=copy_spec(current);auto& next=std::get<EnumSpec>(spec);
+        next.literals.at(index).value=static_cast<std::int32_t>(value);
+        validate_enum(next.name,next.bound,next.ext,next.literals);
+        replace(slot,std::move(spec));
+    }
+    void set_bit_position(const Id& id,std::size_t index,std::uint64_t value) {
+        const auto slot=local_id(id);const auto& current=defined(state_,slot);
+        const auto* b=std::get_if<BitmaskSpec>(&current);
+        if (!b || value>=b->bound || value>=64) throw std::invalid_argument("bit position target/range");
+        (void)b->flags.at(index);
+        auto steps=limits_.validation_steps;debit(steps,b->flags.size());
+        auto spec=copy_spec(current);auto& next=std::get<BitmaskSpec>(spec);
+        next.flags.at(index).position=static_cast<std::uint32_t>(value);
+        validate_bitmask(next.name,next.bound,next.ext,next.flags);
+        replace(slot,std::move(spec));
+    }
     // Append enum/bitmask declarations without changing existing sidecar sites.
     void add_member(const Id& id,EnumLiteral member) {
         const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));

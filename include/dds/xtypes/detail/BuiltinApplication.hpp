@@ -51,14 +51,40 @@ inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
         if (alias) builder.set_alias_range(range);else builder.set_member_range(index,range);
         return;
     }
-    if (name=="id" || name=="hashid" || name=="value" || name=="position" || name=="default_nested")
-        throw std::logic_error("builtin edit not supported");
+    if (name=="default_nested") throw std::logic_error("module scope builtin not supported in root draft");
+    if (name=="value") {
+        require(site==AnnotationSiteKind::EnumLiteral);
+        if (args.size()!=1 || args[0].index!=0) throw std::invalid_argument("enum value argument");
+        if (const auto* v=std::get_if<std::int64_t>(&args[0].value)) builder.set_enum_value(index,*v);
+        else if (const auto* u=std::get_if<std::uint64_t>(&args[0].value)) {
+            if (*u>static_cast<std::uint64_t>((std::numeric_limits<std::int32_t>::max)()))
+                throw std::invalid_argument("enum value range");
+            builder.set_enum_value(index,static_cast<std::int64_t>(*u));
+        } else throw std::invalid_argument("enum value argument type");
+        return;
+    }
     // Validate catalog argument types, indices and required values before edits.
     const auto declaration=make_builtin_declaration(name,limits);
     if (!declaration) throw std::logic_error("builtin signature not supported");
     const auto values=declaration->apply(args,AnnotationOmissionPolicy::Idl42);
     const auto boolean=[&]{return AnnotationSetting<bool>::explicit_value(std::get<bool>(values.at(0)));};
     const auto action=[&]{return AnnotationSetting<TryConstruct>::explicit_value(static_cast<TryConstruct>(std::get<std::int64_t>(values.at(0))));};
+    if (name=="id" || name=="hashid") {
+        require(structure || branch);
+        if (name=="id") builder.set_member_id(index,static_cast<std::uint32_t>(std::get<std::uint64_t>(values.at(0))));
+        else {
+            const auto& hash=std::get<std::string>(values.at(0));
+            const auto& member_name=structure?std::get<StructSpec>(*spec).members.at(index).name:
+                std::get<UnionSpec>(*spec).branches.at(index).name;
+            if (hash.size()>limits.name_bytes) throw std::length_error("hashid byte budget");
+            builder.set_member_id(index,hash_member_id(hash.empty()?member_name:hash));
+        }
+        return;
+    }
+    if (name=="position") {
+        require(site==AnnotationSiteKind::BitFlag);
+        builder.set_bit_position(index,std::get<std::uint64_t>(values.at(0)));return;
+    }
     if (name=="nested" || name=="autoid" || name=="extensibility" || name=="final" || name=="appendable" || name=="mutable") {
         require(type && (std::holds_alternative<StructSpec>(*spec) || std::holds_alternative<UnionSpec>(*spec)));
         AggregateAnnotations a;

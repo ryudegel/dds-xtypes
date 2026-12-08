@@ -108,6 +108,9 @@ public:
     void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
     void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}
     void add_member(BitFlag member) {graph_->add_member(root_,std::move(member));}
+    void set_member_id(std::size_t index,std::uint32_t value) {graph_->set_member_id(root_,index,value);}
+    void set_enum_value(std::size_t index,std::int64_t value) {graph_->set_enum_value(root_,index,value);}
+    void set_bit_position(std::size_t index,std::uint64_t value) {graph_->set_bit_position(root_,index,value);}
     void set_bound(std::uint32_t bound) {graph_->set_bound(root_,bound);}
     // Local declaration values, not live standard DynamicTypeMember references.
     // No build/freeze needed; incomplete and invalid drafts remain inspectable.
