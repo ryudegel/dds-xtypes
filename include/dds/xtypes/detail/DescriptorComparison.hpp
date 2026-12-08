@@ -76,6 +76,10 @@ private:
             if (!sequence(entry.first,it->first) || !sequence(entry.second,it->second)) return false;
             ++it;
         }
+        // Concrete occurrence-domain schemas support native reflection and
+        // replay; their equality is not proven to be the standard generic
+        // any-valued annotation type identity.
+        if (complete_ && (a.is_contextual_builtin_projection() || b.is_contextual_builtin_projection())) unavailable_=true;
         const auto l=a.type_ref(),r=b.type_ref();
         if (l && r) {if (!enqueue(l,r)) return false;}
         else if (a.type()!=b.type() || (complete_ && a.type())) unavailable_=true;
@@ -171,9 +175,14 @@ private:
             const auto& v=std::get<UnionBranch>(r.definition);
             if (u->external!=v.external || u->must_understand!=v.must_understand || u->try_construct!=v.try_construct) unavailable_=true;
         } else if (const auto* e=std::get_if<EnumLiteral>(&l.definition)) {
-            const auto& f=std::get<EnumLiteral>(r.definition);if (e->value!=f.value || e->is_default!=f.is_default) unavailable_=true;
+            const auto& f=std::get<EnumLiteral>(r.definition);
+            if (e->value!=f.value && complete_) return false;
+            if (e->value!=f.value || e->is_default!=f.is_default) unavailable_=true;
         } else if (const auto* f=std::get_if<BitFlag>(&l.definition)) {
-            if (f->position!=std::get<BitFlag>(r.definition).position) unavailable_=true;
+            if (f->position!=std::get<BitFlag>(r.definition).position) {
+                if (complete_) return false;
+                unavailable_=true;
+            }
         }
         return true;
     }
@@ -193,6 +202,25 @@ private:
             unavailable_=true;return true;
         }
         if (kind==Kind::Enum || kind==Kind::Bitmask || kind==Kind::Annotation) {
+            // Different resolved enum domains/values or bit positions cannot
+            // represent the same valid declaration and annotation sequence.
+            // Equal resolved facts alone cannot establish equal provenance.
+            if (kind==Kind::Enum) {
+                const auto& l=std::get<EnumSpec>(a.spec());const auto& r=std::get<EnumSpec>(b.spec());
+                if (l.bound!=r.bound || l.ext!=r.ext) {if (complete_) return false;unavailable_=true;}
+                if (l.literals.size()!=r.literals.size()) return false;
+                for (std::size_t i=0;i<l.literals.size();++i) {
+                    debit();if (l.literals[i].value!=r.literals[i].value) {if (complete_) return false;unavailable_=true;}
+                }
+                if (default_literal_index(l.literals)!=default_literal_index(r.literals)) {if (complete_) return false;unavailable_=true;}
+            } else if (kind==Kind::Bitmask) {
+                const auto& l=std::get<BitmaskSpec>(a.spec());const auto& r=std::get<BitmaskSpec>(b.spec());
+                if (l.ext!=r.ext) {if (complete_) return false;unavailable_=true;}
+                if (l.flags.size()!=r.flags.size()) return false;
+                for (std::size_t i=0;i<l.flags.size();++i) {
+                    debit();if (l.flags[i].position!=r.flags[i].position) {if (complete_) return false;unavailable_=true;}
+                }
+            }
             // Compare observable member properties, but built-in value/position
             // provenance and full annotation reconstruction remain unavailable.
             const auto left=x.get_all_members(remaining_),right=y.get_all_members(remaining_);

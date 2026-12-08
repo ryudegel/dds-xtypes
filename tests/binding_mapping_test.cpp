@@ -122,6 +122,25 @@ int main() {
     auto unresolved=std::make_shared<const bc::DynamicType>(TypeRef(arena.freeze(),annotation));
     bc::MembersById map;map.emplace(10,saved);check(unresolved->get_all_members(map)==S::Unsupported && map.at(10)==saved);
     bc::MembersByName names;check(unresolved->get_all_members_by_name(names)==S::Ok && names.size()==1);
+    // Table 51/55 exclude bitset fields from the standard dynamic member
+    // surface. Native TypeView keeps them for the IDL/type model.
+    TypeArenaBuilder bitset_arena(limits);auto bitset=bitset_arena.reserve_node(),alias_node=bitset_arena.reserve_node();
+    bitset_arena.define_node(bitset,BitsetSpec{"Bits",8,{{"flag",0,1,Kind::Boolean}}});
+    bitset_arena.define_node(alias_node,AliasSpec{"BitAlias",bitset});const auto bitset_snapshot=bitset_arena.freeze();
+    for (const auto node:{bitset,alias_node}) {
+        TypeRef raw(bitset_snapshot,node);check(TypeView(raw).get_member_count()==1);
+        m::TypeReference bits(std::make_shared<const bc::DynamicType>(raw));
+        check(bits.member_count()==0 && bits.all_members().empty() && bits.all_members_by_name().empty());
+        rejects<m::InvalidArgumentError>([&]{(void)bits.member_by_index(0);});
+        rejects<m::InvalidArgumentError>([&]{(void)bits.member_by_name("flag");});
+        auto builder=m::ReferenceFactory::create_type_copy(bits,limits);
+        check(builder.member_count()==0 && builder.all_members_by_name().empty());
+        rejects<m::InvalidArgumentError>([&]{(void)builder.member_by_index(0);});
+        if (node==bitset) rejects<m::PreconditionNotMetError>([&]{builder.add_member(md);});
+    }
+    auto scalar_builder=m::ReferenceFactory::create_type(primitive.descriptor(),limits);
+    rejects<m::PreconditionNotMetError>([&]{scalar_builder.add_member(md);});
+    check(t::return_code(scalar_builder.native()->add_member(&md.properties))==4);
     m::TypeDescriptorValue large=td;large.properties.name=std::string(128,'x');
     auto allocations=sweep([&](std::size_t index){
         m::TypeDescriptorValue target=td;S status=S::Ok;

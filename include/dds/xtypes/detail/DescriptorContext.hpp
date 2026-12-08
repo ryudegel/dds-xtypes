@@ -84,4 +84,30 @@ inline MemberInsertionPlan assess_member_insertion(const TypeView& owner,const M
     }
     return {C::ValidSubset,id,insertion-prefix,insertion};
 }
+// Validate the projection of an existing frozen member. This is a contextual
+// consistency check, not an add_member simulation or proof of all source
+// annotations. Frozen arena construction has already validated sibling IDs,
+// names, union labels, enum values and bit positions.
+inline DescriptorPropertyCheck check_existing_member_descriptor(const MemberView& member,std::size_t steps=3000000) {
+    using C=DescriptorPropertyCheck;
+    const auto site=member.site().kind;
+    if (site==AnnotationSiteKind::Bitfield || site==AnnotationSiteKind::Discriminator) return C::Unsupported;
+    const auto owner=member.declaring_type();const auto kind=binding_kind(owner.spec());
+    const auto descriptor=MemberDescriptorProperties::from(member,steps);
+    const auto local=descriptor.check_properties(kind,false,steps);
+    if (kind==Kind::Annotation && local==C::Unsupported && descriptor.type.type) {
+        const auto& spec=std::get<AnnotationSpec>(owner.spec());
+        const auto resolved=descriptor.type.type.resolve_alias(steps);
+        if (representation_mask_parameter(spec.name,spec.parameters.size(),descriptor.name,resolved.spec()) &&
+                descriptor.id && valid_member_id(*descriptor.id,MemberIdRange::StrictV13) && !descriptor.default_value &&
+                descriptor.label.empty() && !descriptor.default_label && descriptor_identifier(descriptor.name,false)) return C::ValidSubset;
+    }
+    if (local!=C::ValidSubset) return local;
+    if (kind==Kind::Enum && (!descriptor.type.type || !descriptor.type.type.same_snapshot(owner))) return C::Invalid;
+    if (kind==Kind::Bitmask) {
+        const auto& spec=std::get<BitmaskSpec>(owner.spec());
+        if (member.site().index>=spec.flags.size() || spec.flags[member.site().index].position>=spec.bound) return C::Invalid;
+    }
+    return C::ValidSubset;
+}
 } // namespace dds::xtypes::detail

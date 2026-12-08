@@ -50,5 +50,19 @@ int main() {
     check(DescriptorComparison().member_equality(m1,*s1.get_member(2))==E::NotEqual);
     check(DescriptorComparison().type_equality(s1.model_type(),s4.model_type())==E::Equal);
     check(DescriptorComparison().type_equality(recursive("next"),recursive("next"))==E::Unavailable);
+    auto enum_type=[&](std::int32_t value,std::uint32_t bound,bool default_second) {
+        TypeBuilderCore builder(limits);builder.define_type(EnumSpec{"E",bound,Extensibility::Final,{{"A",0},{"B",value,default_second}}});return builder.build();
+    };
+    const auto e1=enum_type(1,32,false),e2=enum_type(2,32,false),e3=enum_type(1,8,false),e4=enum_type(1,32,true),e5=enum_type(1,32,false);
+    check(DescriptorComparison().type_equality(e1.model_type(),e2.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(e1.model_type(),e3.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(e1.model_type(),e4.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(e1.model_type(),e5.model_type())==E::Unavailable);
+    check(DescriptorComparison().member_equality(*e1.get_member_by_index(1),*e2.get_member_by_index(1))==E::NotEqual);
+    auto mask_type=[&](std::uint32_t position) {TypeBuilderCore builder(limits);builder.define_type(BitmaskSpec{"Mask",8,Extensibility::Final,{{"A",position}}});return builder.build();};
+    const auto bm1=mask_type(0),bm2=mask_type(1),bm3=mask_type(0);
+    check(DescriptorComparison().type_equality(bm1.model_type(),bm2.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(bm1.model_type(),bm3.model_type())==E::Unavailable);
+    check(DescriptorComparison().member_equality(*bm1.get_member_by_index(0),*bm2.get_member_by_index(0))==E::NotEqual);
     bool budget=false;try {(void)DescriptorComparison(0).types(a,b);}catch(const std::length_error&){budget=true;}check(budget);
 }

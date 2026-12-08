@@ -113,6 +113,9 @@ public:
     std::string name() const {return result<std::string>([&](auto& out){return get().get_name(out);});}
     std::optional<std::uint32_t> id() const {return result<std::optional<std::uint32_t>>([&](auto& out){return get().get_id(out);});}
     MemberDescriptorValue descriptor() const {return result<MemberDescriptorValue>([&](auto& out){return get().get_descriptor(out.properties,out.options);});}
+    bool check_descriptor_consistency() const {return result<bool>([&](auto& out){return get().check_descriptor_consistency(out);});}
+    EnumLiteral enum_literal() const {return result<EnumLiteral>([&](auto& out){return get().get_enum_literal(out);});}
+    BitFlag bit_flag() const {return result<BitFlag>([&](auto& out){return get().get_bit_flag(out);});}
     std::size_t annotation_count() const {return result<std::size_t>([&](auto& out){return get().get_annotation_count(out);});}
     AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
     std::size_t verbatim_text_count() const {return result<std::size_t>([&](auto& out){return get().get_verbatim_text_count(out);});}
@@ -170,6 +173,12 @@ public:
     void add_member(const MemberDescriptorValue& d) {require(edit().add_member(d.properties,d.options));}
     void apply_annotation(const AnnotationStringDescriptor& d) {require(edit().apply_annotation(d));}
     void apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& d) {require(edit().apply_annotation_to_member(id,d));}
+    // Native extension: enumerated members have no standard MemberId.
+    void apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& d) {
+        require(edit().apply_annotation_to_enumerated_member(index,d));
+    }
+    void add_enum_literal(const EnumLiteral& literal,std::size_t index) {require(edit().add_enum_literal(literal,index));}
+    void add_bit_flag(const BitFlag& flag,std::size_t index) {require(edit().add_bit_flag(flag,index));}
     bool equals(const TypeReference& other) const {return result<bool>([&](bool& out){return get().equal_to(other.native().get(),out);});}
     bool equals_builder(const BuilderReference& other) const {return result<bool>([&](bool& out){return get().equal_builder(other.handle_.get(),out);});}
     TypeReference build() const {return TypeReference(result<TypeHandle>([&](auto& out){return get().build(out);}));}

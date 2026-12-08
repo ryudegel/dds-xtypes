@@ -81,6 +81,10 @@ struct TypeDescriptorProperties {
         if (kind==Kind::None) return C::Invalid;
         if (kind==Kind::Bitset) return C::Unsupported;
         if (!is_primitive(kind) && !string && !collection && !bitmask && kind!=Kind::Alias && kind!=Kind::Enum && kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return C::Invalid;
+        // An annotation schema is metadata, not a data type. Match the
+        // arena dependency contract before advertising a consistent descriptor.
+        for (const auto* link:{&base_type,&discriminator_type,&element_type,&key_element_type})
+            if (link->present() && link->kind(steps)==Kind::Annotation) return C::Invalid;
         if (kind==Kind::Alias ? !base_type.present() : kind!=Kind::Structure && base_type.present()) return C::Invalid;
         if (kind==Kind::Structure && base_type.present() && base_type.kind(steps)!=Kind::Structure) return C::Invalid;
         if (discriminator_type.present()!=(kind==Kind::Union) || element_type.present()!=(collection || string || bitmask) || key_element_type.present()!=(kind==Kind::Map)) return C::Invalid;
@@ -154,22 +158,36 @@ struct MemberDescriptorProperties {
             if (label.size()>steps) throw std::length_error("descriptor label budget");
             std::unordered_set<std::int64_t> seen;for (auto value:label) if (!seen.insert(value).second) return C::Invalid;
         } else if (!label.empty() || default_label) return C::Invalid;
+        const auto k=type.kind(steps);
+        if (k==Kind::Annotation) return C::Invalid;
         if (owner==Kind::Enum || owner==Kind::Bitmask) {
-            if (type.kind(steps)!=(owner==Kind::Enum?Kind::Enum:Kind::Boolean)) return C::Invalid;
-            // Enum literal value and bit position mapping is still pending.
-            return C::Unsupported;
+            // Table 51 specifies the containing enum itself or Boolean,
+            // not an alias with a compatible underlying type. Full enum
+            // owner identity and flag position require a containing type.
+            const auto declared=type.type?binding_kind(type.type.spec()):*type.implicit;
+            if (declared!=(owner==Kind::Enum?Kind::Enum:Kind::Boolean)) return C::Invalid;
         }
         if (owner==Kind::Annotation) {
-            const auto k=type.kind(steps);
             if (k==Kind::Bitmask) return C::Unsupported; // exact builtin owner context required
             if (!is_primitive(k) && k!=Kind::String8 && k!=Kind::String16 && k!=Kind::Enum) return C::Invalid;
         }
         if (default_value && !default_value->empty()) {
-            if (!type.type) return C::Unsupported;
+            // §7.5.2.7.3: no explicit literal exists for aggregate or
+            // collection values. This is an invalid descriptor, not a gap
+            // in parsing a potentially legal scalar literal.
+            if (k==Kind::Structure || k==Kind::Union || k==Kind::Sequence ||
+                    k==Kind::Array || k==Kind::Map || k==Kind::Bitset) return C::Invalid;
             try {
-                auto value=AnnotationLiteral::parse(*type.type.arena(),type.type.node(),*default_value,steps);
+                auto constant_type=type.type;
+                if (!constant_type) {
+                    // Materialize the implicit primitive in a bounded local
+                    // arena only for literal validation; no stored duplicate.
+                    TypeArenaBuilder arena({{1,0},steps});const auto constant_node=arena.reserve_node();
+                    arena.define_node(constant_node,PrimitiveSpec{*type.implicit});constant_type=TypeRef(arena.freeze(),constant_node);
+                }
+                auto value=AnnotationLiteral::parse(*constant_type.arena(),constant_type.node(),*default_value,steps);
                 std::size_t bytes=1024*1024;
-                AnnotationDeclaration::validate_constant(*type.type.arena(),type.type.node(),value,bytes,steps);
+                AnnotationDeclaration::validate_constant(*constant_type.arena(),constant_type.node(),value,bytes,steps);
             } catch (const UnsupportedAnnotationLiteral&) {return C::Unsupported;}
             catch (const std::invalid_argument&) {return C::Invalid;}
         }

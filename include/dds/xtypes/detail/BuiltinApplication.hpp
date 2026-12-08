@@ -4,6 +4,69 @@
 #include "AnnotationLiteral.hpp"
 
 namespace dds::xtypes::detail {
+// IDL's any-valued builtins have no corresponding generic XTypes data kind.
+// Materialize a *contextual candidate* signature using the resolved constant
+// domain of this occurrence. This is not a globally declared builtin type,
+// nor a claim of normative ANY reflection. Strip usage sidecars: they do not
+// change the constant domain and must not recursively capture the occurrence.
+inline std::shared_ptr<const AnnotationDeclaration> make_contextual_builtin_declaration(
+        std::string_view name,const TypeRef& target,ArenaLimits limits) {
+    const auto* entry=find_builtin_annotation(name);
+    if (!entry || !builtin_contextual_form(entry->form) || !target)
+        throw std::invalid_argument("contextual builtin signature");
+    auto resolved=target.resolve_alias(limits.validation_steps);
+    const auto kind=binding_kind(resolved.spec());
+    if (!is_primitive(kind) && kind!=Kind::String8 && kind!=Kind::String16 && kind!=Kind::Enum)
+        throw std::invalid_argument("contextual builtin constant domain");
+    if (name=="value" && kind!=Kind::Int32)
+        throw std::invalid_argument("contextual enum value domain");
+    if (name=="min" || name=="max" || name=="range") {
+        auto steps=limits.validation_steps;
+        const auto sample=AnnotationDeclaration::scalar_type_default(*resolved.arena(),resolved.node(),steps);
+        (void)compare_range_value(sample,sample);
+        // NumericRanges additionally checks the resolved kind (e.g. chars
+        // and enum values must not become numeric merely by variant storage).
+        validate_numeric_range(*resolved.arena(),resolved.node(),NumericRange{sample,{}},steps);
+    }
+    TypeBuilderCore schema(limits);
+    const auto imported=schema.import_type(TypeRef(resolved.arena(),resolved.node()));
+    const auto count=builtin_special_parameter_count(entry->form);
+    std::vector<AnnotationParameter> parameters;
+    std::vector<TypeGraphDraft::Id> dependencies;
+    for (std::size_t i=0;i<count;++i) {
+        parameters.emplace_back(std::string(builtin_special_parameter_name(entry->form,i)),
+            schema.local_id(imported),std::nullopt,static_cast<std::uint32_t>(i));
+        dependencies.push_back(imported);
+    }
+    schema.define_type(AnnotationSpec{std::string(name),std::move(parameters)},dependencies);
+    const auto frozen=schema.build().model_type();
+    return std::make_shared<const AnnotationDeclaration>(frozen.arena(),frozen.node());
+}
+inline TypeRef contextual_builtin_target(const TypeBuilderCore& builder,AnnotationSiteKind site,
+        std::size_t index,std::string_view name,ArenaLimits limits) {
+    if (name=="value") {
+        if (site!=AnnotationSiteKind::EnumLiteral) throw std::invalid_argument("enum value target");
+        validate_annotation_site(*builder.descriptor(),{0,site,index});
+        return TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
+    }
+    return builder.annotation_constant_type(site,index);
+}
+inline TypeRef contextual_builtin_target(const TypeView& view,std::string_view name,ArenaLimits) {
+    const auto type=view.model_type();
+    const auto* alias=std::get_if<AliasSpec>(&type.spec());
+    if (!alias || name=="value") throw std::invalid_argument("contextual builtin type target");
+    return type.related(alias->base);
+}
+inline TypeRef contextual_builtin_target(const MemberView& view,std::string_view name,ArenaLimits limits) {
+    const auto site=view.site().kind;
+    if (name=="value") {
+        if (site!=AnnotationSiteKind::EnumLiteral) throw std::invalid_argument("enum value target");
+        return TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
+    }
+    if (site!=AnnotationSiteKind::StructMember && site!=AnnotationSiteKind::UnionBranch)
+        throw std::invalid_argument("contextual builtin member target");
+    return view.get_type();
+}
 // Native application of an already resolved builtin name and indexed typed
 // arguments. Not lexical lookup, a public PSM descriptor, or source duplicate
 // annotation checking. Unsupported names never fall back to custom metadata.

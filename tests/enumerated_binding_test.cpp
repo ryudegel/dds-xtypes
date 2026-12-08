@@ -1,4 +1,4 @@
-#include <dds/xtypes/detail/BindingFacade.hpp>
+#include <dds/xtypes/detail/BindingMapping.hpp>
 #include "allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
 namespace bc=dds::xtypes::detail::binding_candidate;
@@ -18,6 +18,9 @@ int main() {
     MemberDescriptorProperties md;MemberConstructionOptions flags;EnumLiteral result;
     check(live->get_descriptor(&md,&flags)==S::Ok && md.index==1 && !md.id && md.type.type && md.type.kind()==Kind::Enum);
     check(live->get_enum_literal(&result)==S::Ok && result.value==-3 && result.is_default);
+    bool consistent=false;check(live->check_descriptor_consistency(&consistent)==S::Ok && consistent);
+    check(bc::modern::MemberReference(live).check_descriptor_consistency());
+    check(bc::modern::MemberReference(live).enum_literal().value==-3);
     bc::MembersById by_id;bc::MembersByName by_name;
     check(current->get_all_members(by_id)==S::Ok && by_id.empty());
     check(current->get_all_members_by_name(&by_name)==S::Ok && by_name.size()==2);
@@ -38,6 +41,9 @@ int main() {
     check(other->get_member_by_name(live,"Ready")==S::Ok && live->get_descriptor(md,flags)==S::Ok);
     check(md.index==1 && !md.id && md.type.implicit==Kind::Boolean && !md.default_value);
     BitFlag bit;check(live->get_bit_flag(&bit)==S::Ok && bit.position==7);
+    check(live->check_descriptor_consistency(consistent)==S::Ok && consistent);
+    check(bc::modern::MemberReference(live).bit_flag().position==7);
+    check(live->check_descriptor_consistency(nullptr)==S::BadParameter);
     check(live->get_enum_literal(result)==S::Precondition);
     auto i=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
     auto tag=std::make_shared<const AnnotationDeclaration>(i.arena(),"Tag",std::vector<AnnotationParameter>{{"x",i.node(),AnnotationValue{std::int64_t{1}}}});

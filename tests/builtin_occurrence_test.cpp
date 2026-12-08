@@ -1,4 +1,4 @@
-#include <dds/xtypes/detail/BindingFacade.hpp>
+#include <dds/xtypes/detail/BindingMapping.hpp>
 #include "allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
 namespace bc=dds::xtypes::detail::binding_candidate;
@@ -45,7 +45,19 @@ int main() {
     bc::MemberRef ref;check(type->get_member(&ref,10)==S::Ok);
     std::size_t count=0;check(ref->get_annotation_count(&count)==S::Ok && count==2);
     check(ref->get_annotation(d,0)==S::Ok && d.type()->name()=="id" && d.values().at("value")=="0xA");
-    check(ref->get_annotation(&d,1)==S::Unsupported && d.type()->name()=="id");
+    AnnotationStringDescriptor contextual_default;
+    check(ref->get_annotation(&contextual_default,1)==S::Ok && contextual_default.type()->name()=="default");
+    check(contextual_default.values().at("value")=="0xF" && contextual_default.is_contextual_builtin_projection());
+    AnnotationStringDescriptor projected_copy;projected_copy.copy_from(contextual_default);
+    check(projected_copy.is_contextual_builtin_projection());
+    bool projected_equal=false;
+    check(bc::equal_annotation_descriptors(contextual_default,&projected_copy,projected_equal)==S::Unsupported && !projected_equal);
+    projected_copy.set_type(contextual_default.type());check(!projected_copy.is_contextual_builtin_projection());
+    const auto default_schema=contextual_default.type_ref();
+    const auto default_domain=TypeView(default_schema).get_member_by_name("value")->get_type();
+    check(binding_kind(default_domain.spec())==Kind::Int32);
+    check(!make_builtin_declaration("default",limits)); // no generic ANY data kind
+    check(d.type()->name()=="id");
     check(ref->get_annotation(d,2)==S::BadParameter && ref->get_annotation(nullptr,0)==S::BadParameter);
     bc::BuilderHandle traditional,modern;
     TypeDescriptorProperties td;td.kind=Kind::Structure;td.name="Candidate";
@@ -108,6 +120,103 @@ int main() {
     AnnotationStringDescriptor implicit_id(make_builtin_declaration("id",limits));
     check(modern->apply_annotation_to_member(10,implicit_id)==S::Ok);
     check(modern->get_member(c,0)==S::Ok && c->get_annotation(restored,1)==S::Ok && restored.values().empty());
+
+    // Contextual projections use the actual resolved constant domain. They
+    // round-trip all five forms, without introducing a global ANY type.
+    auto ranged=record(p);
+    apply_builtin_lexical_annotation(*ranged,Site::StructMember,0,"min",{{"value","-2"}},limits);
+    apply_builtin_lexical_annotation(*ranged,Site::StructMember,0,"max",{{"value","20"}},limits);
+    apply_builtin_lexical_annotation(*ranged,Site::StructMember,0,"range",{{"min","-1"},{"max","19"}},limits);
+    apply_builtin_lexical_annotation(*ranged,Site::StructMember,0,"default",{{"value","15"}},limits);
+    auto rr=ranged->build();bc::TypeHandle ranged_type=std::make_shared<const bc::DynamicType>(rr.model_type());
+    bc::MemberRef range_member;check(ranged_type->get_member(range_member,7)==S::Ok);
+    auto target=std::make_shared<bc::DynamicTypeBuilder>(record(p),limits);
+    bc::modern::BuilderReference modern_target(target);
+    bc::modern::MemberReference modern_range(range_member);
+    for (std::size_t k=0;k<4;++k) {
+        auto desc=modern_range.annotation(k);
+        check(bc::check_annotation_descriptor(desc,consistent)==S::Ok && consistent);
+        modern_target.apply_annotation_to_member(7,desc);
+    }
+    const auto range_result=modern_target.build();check(range_result.native()->same_resolved_type(*ranged_type));
+    // The projection cannot be forged or silently used on a different domain.
+    const auto u=TypeBuilderFactoryCore::get_primitive_type(Kind::UInt32,limits);
+    auto wrong=std::make_shared<bc::DynamicTypeBuilder>(record(u),limits);
+    auto before_wrong=bc::modern::BuilderReference(wrong).build();
+    check(wrong->apply_annotation_to_member(7,contextual_default)==S::BadParameter);
+    const auto after_wrong=bc::modern::BuilderReference(wrong).build();check(after_wrong.native()->same_resolved_type(*before_wrong.native()));
+    check(target->apply_annotation_to_member(7,contextual_default)==S::Ok);
+    auto reversed=modern_range.annotation(2);reversed.set_value("min","100");
+    auto before_range=modern_target.build();check(target->apply_annotation_to_member(7,reversed)==S::BadParameter);
+    const auto after_range=modern_target.build();check(after_range.native()->same_resolved_type(*before_range.native()));
+    auto enumerated=std::make_unique<TypeBuilderCore>(limits);
+    enumerated->define_type(EnumSpec{"Numbers",8,Extensibility::Final,{{"First",0},{"Second",1}}});
+    apply_builtin_lexical_annotation(*enumerated,Site::EnumLiteral,0,"value",{{"value","-3"}},limits);
+    auto enum_snapshot=enumerated->build();
+    bc::TypeHandle enum_type=std::make_shared<const bc::DynamicType>(enum_snapshot.model_type());
+    bc::MemberRef enum_member;check(enum_type->get_member_by_index(enum_member,0)==S::Ok);
+    auto value_desc=bc::modern::MemberReference(enum_member).annotation(0);
+    check(value_desc.type()->name()=="value" && value_desc.values().at("value")=="-3");
+    auto enum_target=std::make_unique<TypeBuilderCore>(limits);
+    enum_target->define_type(EnumSpec{"Numbers",8,Extensibility::Final,{{"First",0},{"Second",1}}});
+    auto enum_builder=std::make_shared<bc::DynamicTypeBuilder>(std::move(enum_target),limits);
+    bc::modern::BuilderReference enum_modern(enum_builder);
+    enum_modern.apply_annotation_to_enumerated_member(0,value_desc);
+    const auto enum_result=enum_modern.build();check(enum_result.native()->same_resolved_type(*enum_type));
+    check(enum_builder->apply_annotation_to_enumerated_member(2,value_desc)==S::BadParameter);
+    check(enum_builder->apply_annotation_to_member(0,value_desc)==S::BadParameter);
+    // Root alias context can be queried on live and immutable objects.
+    auto alias_core=std::make_unique<TypeBuilderCore>(limits);auto imported=alias_core->import_type(p);
+    alias_core->define_type(AliasSpec{"Alias",alias_core->local_id(imported)},{imported});
+    apply_builtin_lexical_annotation(*alias_core,Site::Type,0,"default",{{"value","8"}},limits);
+    auto alias_builder=std::make_shared<bc::DynamicTypeBuilder>(std::move(alias_core),limits);
+    AnnotationStringDescriptor alias_desc;check(alias_builder->get_annotation(&alias_desc,0)==S::Ok);
+    auto alias_frozen=bc::modern::BuilderReference(alias_builder).build();
+    const auto frozen_alias_desc=alias_frozen.annotation(0);check(frozen_alias_desc.values().at("value")=="8");
+
+    // Contextual default schema also preserves string bounds and enum identity.
+    const auto str=TypeBuilderFactoryCore::create_string_builder(Kind::String8,8,limits)->build().model_type();
+    auto string_record=record(str);apply_builtin_lexical_annotation(*string_record,Site::StructMember,0,"default",{{"value","hello"}},limits);
+    auto string_view=string_record->build();bc::TypeHandle string_type=std::make_shared<const bc::DynamicType>(string_view.model_type());
+    bc::MemberRef string_member;check(string_type->get_member(string_member,7)==S::Ok);
+    AnnotationStringDescriptor str_desc;check(string_member->get_annotation(str_desc,0)==S::Ok);
+    const auto str_schema=str_desc.type_ref();const auto str_domain=TypeView(str_schema).get_member_by_name("value")->get_type();
+    check(std::get<StringSpec>(str_domain.spec()).bound==8);
+    auto str_builder=std::make_shared<bc::DynamicTypeBuilder>(record(str),limits);
+    check(str_builder->apply_annotation_to_member(7,str_desc)==S::Ok);
+    bc::TypeHandle str_result;check(str_builder->build(str_result)==S::Ok && str_result->same_resolved_type(*string_type));
+    auto enum_record=record(enum_snapshot.model_type());
+    apply_builtin_lexical_annotation(*enum_record,Site::StructMember,0,"default",{{"value","Second"}},limits);
+    auto enum_record_view=enum_record->build();bc::TypeHandle enum_record_type=std::make_shared<const bc::DynamicType>(enum_record_view.model_type());
+    bc::MemberRef enum_default_member;check(enum_record_type->get_member(enum_default_member,7)==S::Ok);
+    AnnotationStringDescriptor enum_default;check(enum_default_member->get_annotation(enum_default,0)==S::Ok);
+    const auto eds=enum_default.type_ref();const auto enum_domain=TypeView(eds).get_member_by_name("value")->get_type();
+    check(binding_kind(enum_domain.spec())==Kind::Enum && !enum_domain.metadata());
+    auto enum_record_builder=std::make_shared<bc::DynamicTypeBuilder>(record(enum_snapshot.model_type()),limits);
+    check(enum_record_builder->apply_annotation_to_member(7,enum_default)==S::Ok);
+    bc::TypeHandle enum_record_result;check(enum_record_builder->build(enum_record_result)==S::Ok && enum_record_result->same_resolved_type(*enum_record_type));
+    // Every allocation in materializing a contextual descriptor leaves the
+    // old output unchanged if it fails. Applying one also has a strong rollback.
+    const auto contextual_query_sites=sweep([&](std::size_t n){
+        AnnotationStringDescriptor out=d;
+        const bool failed=fail_at(n,[&]{const auto status=ref->get_annotation(out,1);
+            if (status==S::OutOfResources) throw std::bad_alloc();
+            check(status==S::Ok);});
+        if (failed) {check(out.type()->name()=="id" && out.values().at("value")=="0xA");check(ref->get_annotation(out,1)==S::Ok);}
+        check(out.is_contextual_builtin_projection() && out.values().at("value")=="0xF");return failed;
+    });
+    const auto contextual_apply_sites=sweep([&](std::size_t n){
+        auto attempt=std::make_shared<bc::DynamicTypeBuilder>(record(p),limits);bc::TypeHandle before_apply;
+        check(attempt->build(before_apply)==S::Ok);
+        const bool failed=fail_at(n,[&]{const auto status=attempt->apply_annotation_to_member(7,contextual_default);
+            if (status==S::OutOfResources) throw std::bad_alloc();
+            check(status==S::Ok);});
+        if (failed) {bc::TypeHandle retry;check(attempt->build(retry)==S::Ok && retry->same_resolved_type(*before_apply));
+            check(attempt->apply_annotation_to_member(7,contextual_default)==S::Ok);}
+        bc::TypeHandle done;check(attempt->build(done)==S::Ok);bc::MemberRef mref;check(done->get_member(mref,7)==S::Ok);
+        std::size_t total=0;check(mref->get_annotation_count(total)==S::Ok && total==1);return failed;
+    });
+    std::cout<<"contextual query allocation sites="<<contextual_query_sites<<" apply sites="<<contextual_apply_sites<<'\n';
 
     // Fail every allocation, including failures after semantic lowering but
     // before occurrence publication. A retry yields exactly one occurrence.

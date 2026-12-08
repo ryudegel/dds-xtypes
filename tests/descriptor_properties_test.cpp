@@ -33,10 +33,10 @@ int main() {
     bitmask->add_member(BitFlag{"Ready",1});auto bits=bitmask->build();
     auto b=TypeDescriptorProperties::from(bits.get_descriptor());check(b.element_type.implicit==Kind::Boolean && b.check_properties()==C::ValidSubset);
     b.bound={65};check(b.check_properties()==C::Invalid);
-    auto flag=MemberDescriptorProperties::from(*bits.get_member_by_index(0));check(!flag.id && flag.type.implicit==Kind::Boolean && flag.check_properties(Kind::Bitmask,false)==C::Unsupported);
+    auto flag=MemberDescriptorProperties::from(*bits.get_member_by_index(0));check(!flag.id && flag.type.implicit==Kind::Boolean && flag.check_properties(Kind::Bitmask,false)==C::ValidSubset);
     TypeBuilderCore enumeration(limits);enumeration.define_type(EnumSpec{"M::Mode",8,Extensibility::Final,{{"On",2}}});auto e=enumeration.build();
     auto ed=TypeDescriptorProperties::from(e.get_descriptor());check(ed.bound.empty() && ed.check_properties()==C::ValidSubset);
-    auto literal=MemberDescriptorProperties::from(*e.get_member_by_index(0));check(!literal.id && literal.type.type.same_snapshot(e.model_type()) && literal.check_properties(Kind::Enum,false)==C::Unsupported);
+    auto literal=MemberDescriptorProperties::from(*e.get_member_by_index(0));check(!literal.id && literal.type.type.same_snapshot(e.model_type()) && literal.check_properties(Kind::Enum,false)==C::ValidSubset);
     TypeBuilderCore alias(limits);auto ap=alias.import_type(i);alias.define_type(AliasSpec{"M::Number",alias.local_id(ap)},{ap});auto alias_type=alias.build();
     auto ad=TypeDescriptorProperties::from(alias_type.get_descriptor());check(ad.base_type.kind()==Kind::Int32 && ad.check_properties()==C::ValidSubset);
     ad.base_type={};check(ad.check_properties()==C::Invalid);
@@ -54,4 +54,16 @@ int main() {
     auto branch=MemberDescriptorProperties::from(*choice.get_member(1));check(branch.label==std::vector<std::int64_t>{1} && branch.check_properties(Kind::Union,false)==C::ValidSubset);
     branch.label={1,1};check(branch.check_properties(Kind::Union,false)==C::Invalid);branch.label.clear();check(branch.check_properties(Kind::Union,false)==C::Invalid);branch.default_label=true;check(branch.check_properties(Kind::Union,false)==C::ValidSubset);
     rejects<std::logic_error>([&]{MemberDescriptorProperties::from(*choice.get_discriminator());});
+    MemberDescriptorProperties primitive;primitive.name="b";primitive.id=1;primitive.type.implicit=Kind::Boolean;
+    primitive.default_value="TRUE";check(primitive.check_properties(Kind::Structure,false)==C::ValidSubset);
+    primitive.default_value="1";check(primitive.check_properties(Kind::Structure,false)==C::Invalid);
+    primitive.type={record.model_type(),{}};primitive.default_value="7";
+    check(primitive.check_properties(Kind::Structure,false)==C::Invalid);
+    primitive.default_value.reset();check(primitive.check_properties(Kind::Structure,false)==C::ValidSubset);
+    TypeBuilderCore annotation(limits);annotation.define_type(AnnotationSpec{"Tag",{}});
+    const auto annotation_type=annotation.build().model_type();primitive.type={annotation_type,{}};
+    check(primitive.check_properties(Kind::Structure,false)==C::Invalid);
+    auto alias_descriptor=ad;alias_descriptor.base_type.type=annotation_type;check(alias_descriptor.check_properties()==C::Invalid);
+    auto array_descriptor=a;array_descriptor.bound={3};array_descriptor.element_type.type=annotation_type;
+    check(array_descriptor.check_properties()==C::Invalid);
 }

@@ -143,6 +143,14 @@ public:
             auto next=*b;out=std::move(next);return Status::Ok;});
     }
     Status get_bit_flag(BitFlag* out) const noexcept {return out?get_bit_flag(*out):Status::BadParameter;}
+    Status check_descriptor_consistency(bool& out,std::size_t steps=3000000) const noexcept {
+        return boundary([&]{const auto check=check_existing_member_descriptor(current(),steps);
+            if (check==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+            out=check==DescriptorPropertyCheck::ValidSubset;return Status::Ok;});
+    }
+    Status check_descriptor_consistency(bool* out,std::size_t steps=3000000) const noexcept {
+        return out?check_descriptor_consistency(*out,steps):Status::BadParameter;
+    }
     Status get_name(std::string& out) const noexcept {
         return boundary([&]{auto next=current().get_name();out=std::move(next);return Status::Ok;});
     }
@@ -155,8 +163,8 @@ public:
         return boundary([&]{const auto member=current();out=member.custom_annotations().size();return Status::Ok;});
     }
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept;
-    // Counts all retained records, including contextual builtin occurrences
-    // which cannot yet be projected to a concrete standard schema.
+    // Counts retained records. Contextual builtin occurrences are projected
+    // with the actual constant domain and an explicit native projection marker.
     Status get_annotation_count(std::size_t& out) const noexcept;
     Status get_annotation_count(std::size_t* out) const noexcept {return out?get_annotation_count(*out):Status::BadParameter;}
     Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept;
@@ -193,15 +201,18 @@ inline Status restore_custom(const std::optional<AnnotationDescriptorCore>& a,An
     auto map=a->lexical_values();if (!map) return Status::Unsupported;
     auto next=AnnotationStringDescriptor::restore(a->declaration(),*map,a->type_ref());out=std::move(next);return Status::Ok;
 }
-// Ordinary builtin declarations can be projected from a retained occurrence.
-// Five any-valued contextual schemas are intentionally not fabricated. Oversize
-// native literals are retained but cannot be returned as ObjectName values.
-inline Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor& out,ArenaLimits limits={{32,128},1000000}) {
+// Oversize native literals are retained but cannot be returned as ObjectName values.
+// The five contextual forms may be projected only with their occurrence domain;
+// the catalog's globally declared concrete signature count remains 23/28.
+inline Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor& out,ArenaLimits limits={{32,128},1000000},
+        const TypeRef& contextual_target={}) {
     if (!a || !a->lexical) return Status::Unsupported;
     auto declaration=make_builtin_declaration(a->name,limits);
+    if (!declaration && contextual_target)
+        declaration=make_contextual_builtin_declaration(a->name,contextual_target,limits);
     if (!declaration) return Status::Unsupported;
     for (const auto& e:*a->lexical) if (e.first.size()>256 || e.second.size()>256) return Status::Unsupported;
-    auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration));
+    auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration),bool(contextual_target));
     out=std::move(next);return Status::Ok;
 }
 template<class View> Status get_retained_annotation(const View& view,AnnotationStringDescriptor& out,std::size_t index,
@@ -211,14 +222,21 @@ template<class View> Status get_retained_annotation(const View& view,AnnotationS
     const auto count=view.custom_annotations().size();
     if (index<count) return restore_custom(view.custom_annotation(index),out);
     index-=count;const auto& list=view.builtin_occurrences();
-    return index<list.size()?restore_builtin(list[index],out,limits):Status::BadParameter;
+    if (index>=list.size()) return Status::BadParameter;
+    const auto& occurrence=list[index];
+    const auto* entry=find_builtin_annotation(occurrence->name);
+    if (entry && builtin_contextual_form(entry->form) && occurrence->lexical)
+        return restore_builtin(occurrence,out,limits,contextual_builtin_target(view,occurrence->name,limits));
+    return restore_builtin(occurrence,out,limits);
 }
 inline Status apply_descriptor_annotation(TypeBuilderCore& core,AnnotationSiteKind site,std::size_t index,
         const AnnotationStringDescriptor& annotation,ArenaLimits limits) {
     if (!annotation.type()) return Status::BadParameter;
     const auto name=annotation.type()->name();
-    if (find_builtin_annotation(name)) {
-        const auto declaration=make_builtin_declaration(name,limits);
+    if (const auto* entry=find_builtin_annotation(name)) {
+        auto declaration=make_builtin_declaration(name,limits);
+        if (builtin_contextual_form(entry->form))
+            declaration=make_contextual_builtin_declaration(name,contextual_builtin_target(core,site,index,name,limits),limits);
         if (!declaration) return Status::Unsupported;
         const auto schema=annotation.type_ref();
         if (!schema || !same_resolved_declaration(schema,annotation_type_ref(*declaration),limits.validation_steps))
@@ -258,7 +276,10 @@ public:
     TypeRef model_type() const {return view_.model_type();}
     Kind get_kind() const {return view_.get_kind();}
     std::string get_name() const {return TypeDescriptorProperties::from(view_.get_descriptor()).name;}
-    std::size_t get_member_count() const {return view_.get_member_count();}
+    std::size_t get_member_count() const {
+        const auto resolved=view_.model_type().resolve_alias();
+        return binding_kind(resolved.spec())==Kind::Bitset?0:view_.get_member_count();
+    }
     Status get_descriptor(TypeDescriptorProperties& out) const noexcept {
         return boundary([&]{auto next=TypeDescriptorProperties::from(view_.get_descriptor());out=std::move(next);return Status::Ok;});
     }
@@ -299,6 +320,7 @@ public:
     Status get_all_members(MembersById* out) const noexcept {return out?get_all_members(*out):Status::BadParameter;}
     Status get_all_members_by_name(MembersByName& out) const noexcept {
         return boundary([&]{MembersByName next;for (auto member:view_.get_all_members()) {
+            if (member.site().kind==AnnotationSiteKind::Bitfield) continue; // native extension, not Table 51
             auto name=member.get_name();next.emplace(std::move(name),std::make_shared<const DynamicTypeMember>(std::move(member)));
         }out.swap(next);return Status::Ok;});
     }
@@ -334,7 +356,7 @@ public:
     }
 private:
     template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
-        return boundary([&]{auto member=q();if (!member) return Status::BadParameter;
+        return boundary([&]{auto member=q();if (!member || member->site().kind==AnnotationSiteKind::Bitfield) return Status::BadParameter;
             auto next=std::make_shared<const DynamicTypeMember>(std::move(*member));out=std::move(next);return Status::Ok;});
     }
     TypeView view_;
@@ -366,7 +388,11 @@ public:
         return boundary([&]{const auto custom=core_->custom_annotations(limits_.validation_steps);
             if (index<custom.size()) return restore_custom(custom[index],out);
             index-=custom.size();const auto list=core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps);
-            return index<list.size()?restore_builtin(list[index],out,limits_):Status::BadParameter;});
+            if (index>=list.size()) return Status::BadParameter;
+            const auto& occurrence=list[index];const auto* entry=find_builtin_annotation(occurrence->name);
+            if (entry && builtin_contextual_form(entry->form) && occurrence->lexical)
+                return restore_builtin(occurrence,out,limits_,contextual_builtin_target(*core_,AnnotationSiteKind::Type,0,occurrence->name,limits_));
+            return restore_builtin(occurrence,out,limits_);});
     }
     Status get_annotation(AnnotationStringDescriptor* out,std::size_t index) const noexcept {
         return out?get_annotation(*out,index):Status::BadParameter;
@@ -386,6 +412,17 @@ public:
     }
     Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_annotation_to_member(id,*annotation):Status::BadParameter;
+    }
+    // Native index-addressed extension for enumerated members (no MemberId).
+    // It deliberately does not reinterpret an index as a standard MemberId.
+    Status apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{const auto kind=core_->get_kind();
+            if (kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
+            if (index>=core_->declared_member_count()) return Status::BadParameter;
+            return apply_descriptor_annotation(*core_,kind==Kind::Enum?AnnotationSiteKind::EnumLiteral:AnnotationSiteKind::BitFlag,index,annotation,limits_);});
+    }
+    Status apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor* annotation) noexcept {
+        return annotation?apply_annotation_to_enumerated_member(index,*annotation):Status::BadParameter;
     }
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
         return boundary([&]{const auto list=core_->custom_annotations(limits_.validation_steps);
@@ -407,6 +444,7 @@ public:
     Status get_all_members_by_name(MembersByName& out) const noexcept {
         return boundary([&]{MembersByName next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
             const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
+                if (member.site().kind==AnnotationSiteKind::Bitfield) continue;
                 const auto name=member.get_name();next.emplace(name,MemberRef(new DynamicTypeMember(owner,name)));
             }out.swap(next);return Status::Ok;});
     }
@@ -428,9 +466,22 @@ public:
             const auto a=core_->build(),b=other->core_->build();
             return publish_equality(DescriptorComparison((std::min)({steps,limits_.validation_steps,other->limits_.validation_steps})).type_equality(a.model_type(),b.model_type()),out);});
     }
-    std::size_t get_member_count() const {return core_->effective_member_count(limits_.validation_steps);}
+    std::size_t get_member_count() const {
+        const auto kind=core_->get_kind();
+        if (kind==Kind::Bitset) return 0;
+        if (kind==Kind::Alias) {
+            const auto first=core_->effective_member_by_index(0,limits_.validation_steps);
+            if (first && std::holds_alternative<BitfieldSpec>(first->definition())) return 0;
+        }
+        return core_->effective_member_count(limits_.validation_steps);
+    }
     Status add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags={}) noexcept {
-        return boundary([&]{add_descriptor_member(*core_,member,limits_,flags);return Status::Ok;});
+        return boundary([&]{const auto kind=core_->get_kind();
+            // XTypes 1.3 §7.5.2.9.4 / Table 55: unsupported member-bearing
+            // kinds are a precondition failure, not malformed input.
+            if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation &&
+                kind!=Kind::Enum && kind!=Kind::Bitmask && kind!=Kind::Alias) return Status::Precondition;
+            add_descriptor_member(*core_,member,limits_,flags);return Status::Ok;});
     }
     Status add_member(const MemberDescriptorProperties* member,MemberConstructionOptions flags={}) noexcept {
         return member?add_member(*member,flags):Status::BadParameter;
@@ -491,6 +542,8 @@ private:
     friend class DynamicTypeMember;
     template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
         return boundary([&]{auto member=q();if (!member) return Status::BadParameter;
+            const auto kind=core_->get_kind();
+            if (kind==Kind::Bitset || (kind==Kind::Alias && std::holds_alternative<BitfieldSpec>(member->definition()))) return Status::BadParameter;
             const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
             MemberRef next(new DynamicTypeMember(owner,member->name()));out=std::move(next);return Status::Ok;});
     }

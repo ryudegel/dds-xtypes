@@ -30,8 +30,11 @@ inline const BuiltinCatalogEntry* find_builtin_annotation(std::string_view name)
     for (const auto& e:builtin_catalog) if (e.name==name) return &e;
     return nullptr;
 }
+inline bool builtin_contextual_form(BuiltinParameterForm form) noexcept {
+    return form==BuiltinParameterForm::Any || form==BuiltinParameterForm::Range;
+}
 inline bool builtin_declaration_supported(BuiltinParameterForm form) noexcept {
-    return form!=BuiltinParameterForm::Any && form!=BuiltinParameterForm::Range;
+    return !builtin_contextual_form(form);
 }
 // Signature names for the special forms, not a generic ANY TypeSpec.
 // Context determines the actual constant domain; the mask has its own bitmask domain.

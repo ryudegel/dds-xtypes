@@ -15,14 +15,16 @@ public:
     AnnotationStringDescriptor()=default;
     explicit AnnotationStringDescriptor(Declaration type):type_(std::move(type)) {}
     Declaration type() const noexcept {return type_;}
-    void set_type(Declaration type) noexcept {type_=std::move(type);schema_=TypeRef{};}
+    void set_type(Declaration type) noexcept {type_=std::move(type);schema_=TypeRef{};contextual_projection_=false;}
+    // Native occurrence-domain projection, never a generic IDL any schema.
+    bool is_contextual_builtin_projection() const noexcept {return contextual_projection_;}
     TypeRef type_ref() const {return schema_?schema_:type_?annotation_type_ref(*type_):TypeRef{};}
     // Own the complete schema snapshot here; the lower-layer declaration
     // adapter intentionally has no metadata back-reference (no ownership cycle).
     void set_type_ref(const TypeRef& type) {
         if (!type) {set_type({});return;}
         auto next=std::make_shared<const AnnotationDeclaration>(type.arena(),type.node());
-        type_.swap(next);schema_=type;
+        type_.swap(next);schema_=type;contextual_projection_=false;
     }
     const Values& values() const & noexcept {return values_;}
     const Values& values() const && = delete;
@@ -41,6 +43,7 @@ public:
     }
     void copy_from(const AnnotationStringDescriptor& other) {
         AnnotationStringDescriptor next(other);type_.swap(next.type_);std::swap(schema_,next.schema_);values_.swap(next.values_);
+        std::swap(contextual_projection_,next.contextual_projection_);
     }
     // Independent declarations require the future normative type comparator.
     AnnotationStringComparison compare(const AnnotationStringDescriptor* other) const {
@@ -56,7 +59,8 @@ public:
         catch (const std::out_of_range&) {return AnnotationStringCheck::Inconsistent;}
     }
     // Restore only known lexical provenance, never invent omitted attributes.
-    static AnnotationStringDescriptor restore(Declaration type,const Values& values,const TypeRef& schema={}) {
+    static AnnotationStringDescriptor restore(Declaration type,const Values& values,const TypeRef& schema={},
+            bool contextual_projection=false) {
         AnnotationStringDescriptor result(std::move(type));
         if (schema) {
             if (!result.type_ || !annotation_type_ref(*result.type_).same_node(schema))
@@ -64,6 +68,7 @@ public:
             result.schema_=schema;
         }
         for (const auto& entry:values) result.set_value(entry.first,entry.second);
+        result.contextual_projection_=contextual_projection;
         return result;
     }
     // Legacy lower-layer tokens carry only the declaration and lexical map.
@@ -116,5 +121,6 @@ private:
     Declaration type_;
     TypeRef schema_;
     Values values_;
+    bool contextual_projection_=false;
 };
 } // namespace dds::xtypes::detail
