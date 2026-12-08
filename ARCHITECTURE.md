@@ -273,3 +273,6 @@ One native transaction now handles aggregate, enum and bitflag local insertion a
 
 ## R0.34-AnnotationTypeView
 Native owning view and same-arena snapshot editor reuse AnnotationDeclaration; public annotation-type representation and multi-arena import are not yet integrated. See docs/reviews/R0_34_ANNOTATION_TYPE_VIEW.md.
+
+## R0.34-AnnotationArenaImport
+Plain constant-closure import through existing TypeArenaBuilder, no additional persisted semantic graph or synthetic struct. Metadata-bearing TypeRef and shared general multi-root graph integration still open; dedup only per import. See docs/reviews/R0_34_ANNOTATION_ARENA_IMPORT.md.

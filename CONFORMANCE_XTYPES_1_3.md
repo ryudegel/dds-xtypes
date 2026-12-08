@@ -282,3 +282,6 @@ Table 51/55 and §7.5.2.7.5–6: native enumerated member type/index/absent ID p
 
 ## R0.34-AnnotationTypeView
 §7.2.2.6 and Table 51/55: native declaration view and typed default/insertion support. MemberId, normative comparison and descriptor/PSM integration remain open. See docs/reviews/R0_34_ANNOTATION_TYPE_VIEW.md.
+
+## R0.34-AnnotationArenaImport
+Exact owner PDF restored, p193 visually inspected. §7.2.2.6 permitted parameter type closure imported using existing model. §7.5.2.7.5 MemberId distinct from index; normative mapping remains open. See docs/reviews/R0_34_ANNOTATION_ARENA_IMPORT.md.
