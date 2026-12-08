@@ -83,7 +83,9 @@ int main() {
     check(std::get<float>(parse(f32,"1.40129846e-45"))==(std::numeric_limits<float>::denorm_min)());
     for (const auto* bad:{"nan", "inf", "1", "0x1p1", "1e", "1.2f", "1.0+2.0", " 1.0", "1e100", "1e-100"})
         rejects<std::invalid_argument>([&]{parse(f32,bad);});
-    rejects<UnsupportedAnnotationLiteral>([&]{parse(f128,"1.0");});
+    using Bits=Binary128Literal::Bits;
+    const Bits one={0x3f,0xff};
+    check(std::get<Bits>(parse(f128,"1.0"))==one);
     check(std::get<std::int64_t>(parse(e,"Blue"))==4);
     check(std::get<std::int64_t>(parse(e,"M::Blue"))==4);
     check(std::get<std::int64_t>(parse(e,"::M::Blue"))==4);
@@ -96,9 +98,47 @@ int main() {
     desc.set_value("c",R"(\uD55C)");desc.set_value("s","abc");desc.set_value("w",R"(\u0041)");
     desc.set_value("f",".25");desc.set_value("d","2e-3");desc.set_value("e","M::Blue");
     check(desc.check()==Check::Consistent && desc.resolve_arguments().size()==6);
-    desc.set_value("q","1.0");check(desc.check()==Check::UnsupportedLiteral);
+    desc.set_value("q","1.0");check(desc.check()==Check::Consistent && desc.resolve_arguments().size()==7);
     desc.set_value("f","2e999");check(desc.check()==Check::Inconsistent);
     desc.set_value("f","1.0");desc.erase_value("q");check(desc.check()==Check::Consistent);
     std::size_t budget=2;rejects<std::length_error>([&]{AnnotationLiteral::parse(*literal_arena,s8,"abc",budget);});
+
+    const auto binary=[](std::string_view text){std::size_t steps=1000000;return Binary128Literal::parse(text,steps);};
+    const auto binary_text=[](const Bits& bits){std::size_t steps=3000000;return Binary128Literal::format(bits,steps);};
+    Bits neg_zero={0x80},min_normal={0,1},min_subnormal={},max_finite={0x7f,0xfe};
+    min_subnormal.back()=1;std::fill(max_finite.begin()+2,max_finite.end(),0xff);
+    Bits two={0x40,0},next=one;next.back()=2;
+    check(binary("-0.0")==neg_zero && binary("2.0")==two);
+    check(binary("1.00000000000000000000000000000000009629649721936179265279889712924636592690508241076940976199693977832794189453125")==one);
+    check(binary("1.00000000000000000000000000000000028888949165808537795839669138773909778071524723230822928599081933498382568359375")==next);
+    check(binary("6.47517511943802511092443895822764655e-4966")==min_subnormal);
+    check(binary("3.36210314311209350626267781732175260e-4932")==min_normal);
+    check(binary("1.18973149535723176508575932662800702e4932")==max_finite);
+    for (const auto& bits:{Bits{},neg_zero,one,two,next,min_subnormal,min_normal,max_finite}) check(binary(binary_text(bits))==bits);
+    for (const auto* bad:{"1e4933","1e-4967","1.2e4932","2e-4966","nan","inf","1","1e","0x1p0"," 1.0"})
+        rejects<std::invalid_argument>([&]{binary(bad);});
+    rejects<std::invalid_argument>([&]{binary_text(Bits{0x7f,0xff});});
+    rejects<std::length_error>([&]{binary(std::string(257,'1'));});
+    std::size_t quad_budget=20;rejects<std::length_error>([&]{Binary128Literal::parse("1.0e4000",quad_budget);});
+    const auto roundtrip=[&](NodeId type,std::string_view source) {
+        auto v=parse(type,source);std::size_t steps=3000000;
+        auto encoded=AnnotationLiteral::format(*literal_arena,type,v,steps);
+        steps=1000000;auto restored=AnnotationLiteral::parse(*literal_arena,type,encoded,steps);
+        check(v==restored);return encoded;
+    };
+    check(roundtrip(c8,R"(\xFF)")=="\xc3\xbf");
+    check(roundtrip(c8,R"(\0)")==R"(\x00)");
+    check(roundtrip(c16,R"(\uD55C)")=="\xed\x95\x9c");
+    check(roundtrip(s8,R"(a\"b)")==R"(a\"b)");
+    check(roundtrip(s8,R"(\x01A)")==R"(\x01A)");
+    check(roundtrip(s16,"\xf0\x9f\x98\x80" R"(\u0041)")=="\xf0\x9f\x98\x80" "A");
+    check(roundtrip(f32,"1.0")=="1.0");
+    check(roundtrip(f64,"-0.0")=="-0.0");
+    check(roundtrip(f32,"1.40129846e-45").size()>0);
+    check(roundtrip(f128,"0.1").size()>0);
+    check(roundtrip(e,"::M::Blue")=="Blue");
+    std::size_t fmt_budget=1000;
+    rejects<std::invalid_argument>([&]{AnnotationLiteral::format(*literal_arena,f32,AnnotationValue{(std::numeric_limits<float>::infinity)()},fmt_budget);});
+    fmt_budget=1000;rejects<std::invalid_argument>([&]{AnnotationLiteral::format(*literal_arena,s8,AnnotationValue{std::string("too long")},fmt_budget);});
 
 }

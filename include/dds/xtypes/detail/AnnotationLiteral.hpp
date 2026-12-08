@@ -1,5 +1,6 @@
 #pragma once
 #include "Annotation.hpp"
+#include "Binary128Literal.hpp"
 #include <charconv>
 #include <cmath>
 
@@ -30,6 +31,7 @@ public:
                 case Kind::Byte:case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:return integer(text,false);
                 case Kind::Float32:return floating<float>(text);
                 case Kind::Float64:return floating<double>(text);
+                case Kind::Float128:return Binary128Literal::parse(text,steps);
                 case Kind::Char8:case Kind::Char16: {
                     const bool wide=primitive->kind==Kind::Char16;
                     std::size_t pos=0;const auto cp=scalar(text,pos,wide,'\'',steps);
@@ -75,7 +77,65 @@ public:
             throw UnsupportedAnnotationLiteral();
         }
     }
+    // Deterministic evaluated representation; original spelling is not recovered.
+    static std::string format(const TypeArena& arena,NodeId id,const AnnotationValue& value,std::size_t& steps) {
+        std::size_t bytes=1024*1024;
+        AnnotationDeclaration::validate_constant(arena,id,value,bytes,steps);
+        for (;;) {
+            debit(steps);const auto& spec=arena.at(id);
+            if (const auto* alias=std::get_if<AliasSpec>(&spec)) {id=alias->base;continue;}
+            if (const auto* p=std::get_if<PrimitiveSpec>(&spec)) {
+                switch (p->kind) {
+                case Kind::Boolean:return std::get<bool>(value)?"TRUE":"FALSE";
+                case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:return std::to_string(std::get<std::int64_t>(value));
+                case Kind::Byte:case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:return std::to_string(std::get<std::uint64_t>(value));
+                case Kind::Float32:return format_float(std::get<float>(value));
+                case Kind::Float64:return format_float(std::get<double>(value));
+                case Kind::Float128:return Binary128Literal::format(std::get<Binary128Literal::Bits>(value),steps);
+                case Kind::Char8:case Kind::Char16: {
+                    const auto cp=static_cast<std::uint32_t>(std::get<std::uint64_t>(value));
+                    if (cp>=0xd800 && cp<=0xdfff) throw std::invalid_argument("annotation Unicode scalar");
+                    std::string out;append_literal(out,cp,'\'');return out;
+                }
+                default:throw UnsupportedAnnotationLiteral();
+                }
+            }
+            if (const auto* str=std::get_if<StringSpec>(&spec)) {
+                std::string out;
+                if (str->kind==Kind::String8) {
+                    const auto& text=std::get<std::string>(value);
+                    for (unsigned char c:text) {debit(steps);if (c>=0x80) out.push_back(static_cast<char>(c));else append_literal(out,c,'"');}
+                } else {
+                    const auto& text=std::get<std::u16string>(value);
+                    for (std::size_t i=0;i<text.size();++i) {
+                        debit(steps);std::uint32_t cp=text[i];
+                        if (cp>=0xd800 && cp<=0xdbff) {debit(steps);cp=0x10000+((cp-0xd800)<<10)+(text[++i]-0xdc00);}
+                        append_literal(out,cp,'"');
+                    }
+                }
+                return out;
+            }
+            if (const auto* e=std::get_if<EnumSpec>(&spec)) {
+                for (const auto& literal:e->literals) {
+                    debit(steps);if (literal.value==std::get<std::int64_t>(value)) return literal.name;
+                }
+            }
+            throw UnsupportedAnnotationLiteral();
+        }
+    }
 private:
+    template<class T> static std::string format_float(T value) {
+        if (!std::isfinite(value)) throw std::invalid_argument("nonfinite annotation literal");
+        char buffer[64];const auto r=std::to_chars(buffer,buffer+sizeof(buffer),value,std::chars_format::general);
+        if (r.ec!=std::errc{}) throw std::logic_error("annotation float formatting");
+        std::string out(buffer,r.ptr);if (out.find_first_of(".eE")==std::string::npos) out+=".0";return out;
+    }
+    static void append_literal(std::string& out,std::uint32_t cp,char delimiter) {
+        if (cp==static_cast<unsigned char>(delimiter) || cp=='\\') {out+='\\';out+=static_cast<char>(cp);}
+        else if (cp<32 || cp==127) {
+            constexpr char digits[]="0123456789ABCDEF";out+="\\x";out+=digits[cp>>4];out+=digits[cp&15];
+        } else append_utf8(out,cp);
+    }
     static void debit(std::size_t& steps) {
         if (!steps) throw std::length_error("annotation literal work budget");
         --steps;
