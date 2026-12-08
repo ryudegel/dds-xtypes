@@ -279,3 +279,6 @@ Tables 50/53 projected property comparison and shared native query/factory paths
 
 ## R0.34-EnumeratedBinding
 Table 51/55 and §7.5.2.7.5–6: native enumerated member type/index/absent ID projection and transactional resolved value/position edits. Explicit native extensions are not standardized add_member. Annotation type and builtin value/position reconstruction and normative comparison remain open. See docs/reviews/R0_34_ENUMERATED_BINDING.md.
+
+## R0.34-AnnotationTypeView
+§7.2.2.6 and Table 51/55: native declaration view and typed default/insertion support. MemberId, normative comparison and descriptor/PSM integration remain open. See docs/reviews/R0_34_ANNOTATION_TYPE_VIEW.md.

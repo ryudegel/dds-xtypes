@@ -270,3 +270,6 @@ Shared internal binding candidate expands factory and descriptor/member/annotati
 
 ## R0.34-EnumeratedBinding
 One native transaction now handles aggregate, enum and bitflag local insertion and remaps imported/staged metadata sites. Candidate pointer/reference overloads expose explicit resolved enumerated edits; no new arena or public PSM. See docs/reviews/R0_34_ENUMERATED_BINDING.md.
+
+## R0.34-AnnotationTypeView
+Native owning view and same-arena snapshot editor reuse AnnotationDeclaration; public annotation-type representation and multi-arena import are not yet integrated. See docs/reviews/R0_34_ANNOTATION_TYPE_VIEW.md.
