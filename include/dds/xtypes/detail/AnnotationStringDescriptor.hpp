@@ -1,16 +1,11 @@
 #pragma once
-#include "Annotation.hpp"
-#include <charconv>
+#include "AnnotationLiteral.hpp"
 #include <map>
 
 namespace dds::xtypes::detail {
 // Native lexical staging; not the public PSM or attachment round-trip.
 enum class AnnotationStringCheck { Consistent, Inconsistent, UnsupportedLiteral };
 enum class AnnotationStringComparison { Equal, NotEqual, TypeComparisonRequired };
-class UnsupportedAnnotationLiteral : public std::logic_error {
-public:
-    UnsupportedAnnotationLiteral():std::logic_error("annotation literal form not implemented") {}
-};
 class AnnotationStringDescriptor final {
 public:
     using Declaration=std::shared_ptr<const AnnotationDeclaration>;
@@ -58,7 +53,7 @@ public:
             for (;index<params.size();++index) {debit(steps);if (params[index].name==entry.first) break;}
             if (index==params.size()) throw std::invalid_argument("unknown annotation attribute");
             try {
-                auto value=parse(params[index].type,entry.second,steps);
+                auto value=AnnotationLiteral::parse(*type_->arena(),params[index].type,entry.second,steps);
                 std::size_t bytes=1024*1024;
                 AnnotationDeclaration::validate_constant(*type_->arena(),params[index].type,value,bytes,steps);
                 result.push_back({index,std::move(value)});
@@ -71,42 +66,6 @@ private:
     static void debit(std::size_t& steps) {
         if (!steps) throw std::length_error("annotation descriptor work budget");
         --steps;
-    }
-    static AnnotationValue integer(std::string_view text,bool signed_value) {
-        bool negative=false;
-        if (!text.empty() && (text.front()=='-' || text.front()=='+')) {negative=text.front()=='-';text.remove_prefix(1);}
-        if (text.empty() || (negative && !signed_value)) throw std::invalid_argument("annotation integer sign");
-        int base=10;
-        if (text.size()>1 && text.front()=='0') {
-            if (text[1]=='x' || text[1]=='X') {base=16;text.remove_prefix(2);} else base=8;
-        }
-        if (text.empty()) throw std::invalid_argument("annotation integer digits");
-        std::uint64_t magnitude=0;
-        const auto converted=std::from_chars(text.data(),text.data()+text.size(),magnitude,base);
-        if (converted.ec!=std::errc{} || converted.ptr!=text.data()+text.size()) throw std::invalid_argument("annotation integer literal");
-        if (!signed_value) return magnitude;
-        constexpr auto max=static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)());
-        if (magnitude>max+std::uint64_t(negative)) throw std::invalid_argument("annotation signed integer overflow");
-        if (negative && magnitude==max+1) return (std::numeric_limits<std::int64_t>::min)();
-        const auto value=static_cast<std::int64_t>(magnitude);return negative?-value:value;
-    }
-    AnnotationValue parse(NodeId id,std::string_view text,std::size_t& steps) const {
-        for (;;) {
-            debit(steps);const auto& spec=type_->arena()->at(id);
-            if (const auto* alias=std::get_if<AliasSpec>(&spec)) {id=alias->base;continue;}
-            if (const auto* primitive=std::get_if<PrimitiveSpec>(&spec)) {
-                switch (primitive->kind) {
-                case Kind::Boolean:
-                    if (text=="TRUE") return true;
-                    if (text=="FALSE") return false;
-                    throw std::invalid_argument("annotation Boolean literal");
-                case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:return integer(text,true);
-                case Kind::Byte:case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:return integer(text,false);
-                default:throw UnsupportedAnnotationLiteral();
-                }
-            }
-            throw UnsupportedAnnotationLiteral();
-        }
     }
     Declaration type_;
     Values values_;
