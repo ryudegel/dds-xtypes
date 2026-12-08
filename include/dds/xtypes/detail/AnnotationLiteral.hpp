@@ -14,6 +14,11 @@ public:
 // UTF-8/UTF-16 storage. Scope-dependent enum lookup is deliberately limited.
 class AnnotationLiteral final {
 public:
+    // Native evaluated integer literal, independent of a fabricated type node.
+    static AnnotationValue parse_integer(std::string_view text,bool signed_value,std::size_t& steps) {
+        if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
+        steps-=text.size();return integer(text,signed_value);
+    }
     static AnnotationValue parse(const TypeArena& arena,NodeId id,std::string_view text,std::size_t& steps) {
         if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
         steps-=text.size();

@@ -37,6 +37,21 @@ public:
         const auto slot=local_id(id); (void)defined(state_,slot);
         return state_.slots[slot].spec;
     }
+    // Resolve only the constant-bearing dependency, not the containing draft.
+    // The source site is a local declaration index, never an effective index.
+    TypeRef annotation_constant_type(const Id& owner,AnnotationSiteKind kind,std::size_t index) const {
+        const auto slot=local_id(owner);const auto& spec=defined(state_,slot);
+        validate_annotation_site(spec,{slot,kind,index});
+        NodeId target;
+        if (kind==AnnotationSiteKind::Type) {
+            const auto* alias=std::get_if<AliasSpec>(&spec);
+            if (!alias) throw std::invalid_argument("builtin constant target");
+            target=alias->base;
+        } else if (kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch) {
+            target=member_default_target(spec,{slot,index}).type;
+        } else throw std::invalid_argument("builtin constant target");
+        return build(Id(owner_,target));
+    }
     // Base-first declaring owners, also for incomplete drafts.
     std::vector<Id> member_owners(const Id& root,std::size_t& steps) const {
         steps=(std::min)(steps,limits_.validation_steps);

@@ -135,4 +135,53 @@ int main() {
     apply_builtin_annotation(empty,Site::Type,0,"final",{},limits);
     check(std::get<StructSpec>(*empty.descriptor()).ext==AggregateExt::Final);
 
+    // Special builtin signatures resolve evaluated strings against the actual
+    // declared constant domain, without introducing an ANY type node.
+    auto lexical=TypeBuilderFactoryCore::create_type_copy(snapshot.model_type(),limits);
+    auto lex=[&](std::string_view name,const AnnotationLexicalValues& args) {
+        apply_builtin_lexical_annotation(*lexical,Site::StructMember,0,name,args,limits);
+    };
+    lex("range",{{"max","40"},{"min","0x10"}});
+    lex("min",{{"value","20"}});
+    lex("max",{{"value","35"}});
+    lex("default",{{"value","25"}});
+    lex("unit",{{"value","kn"}});
+    auto after=lexical->build();
+    const auto live_member=lexical->effective_member_by_index(0).value();
+    check(std::get<std::int64_t>(*live_member.declared_range()->min)==20);
+    check(std::get<std::int64_t>(*live_member.declared_range()->max)==35);
+    check(std::get<std::int64_t>(*live_member.explicit_default())==25);
+    check(after.get_member(7)->builtin_text()->unit()=="kn");
+    rejects<std::invalid_argument>([&]{lex("range",{{"min","30"},{"max","29"}});});
+    rejects<std::invalid_argument>([&]{lex("range",{{"min","20"},{"value","40"}});});
+    rejects<std::invalid_argument>([&]{lex("default",{{"value","2147483648"}});});
+    rejects<std::invalid_argument>([&]{lex("default",{{"value","2+3"}});});
+    rejects<std::invalid_argument>([&]{lex("default",{});});
+    rejects<std::invalid_argument>([&]{lex("min",{{"value","19.0"}});});
+    rejects<std::invalid_argument>([&]{apply_builtin_annotation(*lexical,Site::StructMember,0,"default",{{0,true}},limits);});
+    rejects<std::invalid_argument>([&]{apply_builtin_annotation(*lexical,Site::StructMember,0,"max",{{0,std::int64_t{2147483648LL}}},limits);});
+    rejects<std::length_error>([&]{apply_builtin_lexical_annotation(*lexical,Site::StructMember,0,"default",{{"value","25"}},limits,1);});
+    check(lexical->same_resolved_type(after));
+    apply_builtin_lexical_annotation(*lexical,Site::Type,0,"data_representation",{{"allowed_kinds","XCDR2"}},limits);
+    check(lexical->usage().representations.declared==4u);
+    apply_builtin_lexical_annotation(*lexical,Site::Type,0,"data_representation",{{"allowed_kinds","0x80000005"}},limits);
+    check(lexical->usage().representations.declared==0x80000005u);
+    rejects<std::invalid_argument>([&]{apply_builtin_lexical_annotation(*lexical,Site::Type,0,"data_representation",{{"value","5"}},limits);});
+    rejects<std::invalid_argument>([&]{apply_builtin_lexical_annotation(*lexical,Site::Type,0,"data_representation",{{"allowed_kinds","0x100000000"}},limits);});
+    rejects<std::invalid_argument>([&]{apply_builtin_lexical_annotation(*lexical,Site::Type,0,"data_representation",{{"allowed_kinds","XCDR1|XCDR2"}},limits);});
+    check(lexical->usage().representations.declared==0x80000005u);
+    apply_builtin_lexical_annotation(enumeration,Site::EnumLiteral,1,"value",{{"value","-0x7"}},limits);
+    check(std::get<EnumLiteral>(enumeration.effective_member_by_index(1)->definition()).value==-7);
+    rejects<std::invalid_argument>([&]{apply_builtin_lexical_annotation(enumeration,Site::EnumLiteral,1,"value",{{"value","-2147483649"}},limits);});
+    check(std::get<EnumLiteral>(enumeration.effective_member_by_index(1)->definition()).value==-7);
+    // Alias domain is obtained without building the whole enclosing root.
+    auto strings=TypeBuilderFactoryCore::create_string_type(Kind::String8,8,limits);
+    TypeBuilderCore text_alias(limits);auto string_ref=text_alias.import_type(strings);
+    text_alias.define_type(AliasSpec{"Text",text_alias.local_id(string_ref)},{string_ref});
+    apply_builtin_lexical_annotation(text_alias,Site::Type,0,"default",{{"value","abc"}},limits);
+    check(std::get<std::string>(*text_alias.alias_default())=="abc");
+    rejects<std::invalid_argument>([&]{apply_builtin_lexical_annotation(text_alias,Site::Type,0,"default",{{"value","123456789"}},limits);});
+    rejects<std::invalid_argument>([&]{apply_builtin_lexical_annotation(text_alias,Site::Type,0,"min",{{"value","abc"}},limits);});
+    check(std::get<std::string>(*text_alias.alias_default())=="abc");
+
 }

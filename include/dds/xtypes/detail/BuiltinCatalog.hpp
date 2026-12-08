@@ -4,7 +4,7 @@
 namespace dds::xtypes::detail {
 // Native catalog of XTypes 1.3 §7.3.1.2.1/Table 21 and the IDL 4.2
 // units/ranges group. Recognition is separate from applicability/lowering.
-// Any-valued and bitmask-valued parameters need a later descriptor binding.
+// Any-valued and bitmask-valued parameters require contextual resolution.
 enum class BuiltinParameterForm { Empty, Boolean, String, UInt16, UInt32,
     AutoId, Extensibility, TryConstruct, Topic, Verbatim, Any, Range, RepresentationBits };
 struct BuiltinCatalogEntry { std::string_view name; BuiltinParameterForm form; };
@@ -33,6 +33,20 @@ inline const BuiltinCatalogEntry* find_builtin_annotation(std::string_view name)
 inline bool builtin_declaration_supported(BuiltinParameterForm form) noexcept {
     return form!=BuiltinParameterForm::Any && form!=BuiltinParameterForm::Range &&
            form!=BuiltinParameterForm::RepresentationBits;
+}
+// Signature names for the special forms, not a generic ANY TypeSpec.
+// Context determines the actual constant domain; the mask has its own bitmask domain.
+inline std::size_t builtin_special_parameter_count(BuiltinParameterForm form) noexcept {
+    switch (form) {
+    case BuiltinParameterForm::Any:case BuiltinParameterForm::RepresentationBits:return 1;
+    case BuiltinParameterForm::Range:return 2;
+    default:return 0;
+    }
+}
+inline std::string_view builtin_special_parameter_name(BuiltinParameterForm form,std::size_t index) {
+    if (index>=builtin_special_parameter_count(form)) throw std::out_of_range("special builtin parameter");
+    if (form==BuiltinParameterForm::Range) return index==0?"min":"max";
+    return form==BuiltinParameterForm::RepresentationBits?"allowed_kinds":"value";
 }
 // Materialize a native typed signature through the existing arena/declaration
 // model. This is not an Annex C factory operation or a custom attachment.

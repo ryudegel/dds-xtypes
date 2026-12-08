@@ -1,6 +1,7 @@
 #pragma once
 #include "BuiltinCatalog.hpp"
 #include "TypeBuilderCore.hpp"
+#include "AnnotationLiteral.hpp"
 
 namespace dds::xtypes::detail {
 // Native application of an already resolved builtin name and indexed typed
@@ -36,6 +37,12 @@ inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
             builder.set_usage(usage);return;
         }
         require(alias || structure || branch);
+        const auto target=builder.annotation_constant_type(site,index);
+        auto steps=limits.validation_steps;
+        std::size_t bytes=limits.name_bytes;
+        // Reject incompatible constant types before publishing a staged edit.
+        for (std::size_t i=0;i<count;++i)
+            AnnotationDeclaration::validate_constant(*target.arena(),target.node(),*values[i],bytes,steps);
         if (name=="default") {
             if (alias) builder.set_alias_default(clone_annotation_value(*values[0]));
             else builder.set_member_default(index,*values[0]);
@@ -48,6 +55,7 @@ inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
         if (name=="range") {range.min=clone_annotation_value(*values[0]);range.max=clone_annotation_value(*values[1]);}
         else if (name=="min") range.min=clone_annotation_value(*values[0]);
         else range.max=clone_annotation_value(*values[0]);
+        validate_numeric_range(*target.arena(),target.node(),range,steps);
         if (alias) builder.set_alias_range(range);else builder.set_member_range(index,range);
         return;
     }
@@ -142,5 +150,85 @@ inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
             name=="try_construct"?action():AnnotationSetting<TryConstruct>{});return;
     }
     throw std::invalid_argument("builtin annotation target");
+}
+// Native adapter for fully evaluated, unquoted literal strings. No source
+// expression evaluation, public AnnotationDescriptor mapping or synthetic ANY.
+// Resolve every argument before invoking the common typed application path.
+inline std::vector<AnnotationArgument> resolve_builtin_arguments(const TypeBuilderCore& builder,
+        AnnotationSiteKind site,std::size_t index,std::string_view name,const AnnotationLexicalValues& values,
+        ArenaLimits limits,std::size_t steps=1000000) {
+    const auto* entry=find_builtin_annotation(name);
+    if (!entry) throw std::invalid_argument("unknown builtin annotation");
+    steps=(std::min)(steps,limits.validation_steps);
+    const auto spec=builder.descriptor();validate_annotation_site(*spec,{0,site,index});
+    const auto debit=[&](std::size_t n) {
+        if (n>steps) throw std::length_error("builtin literal work budget");
+        steps-=n;
+    };
+    const auto count=builtin_special_parameter_count(entry->form);
+    std::vector<AnnotationArgument> args;
+    if (count) {
+        if (values.size()!=count) throw std::invalid_argument("builtin required arguments");
+        TypeRef target;
+        if (name=="value") {
+            if (site!=AnnotationSiteKind::EnumLiteral) throw std::invalid_argument("enum value target");
+        } else if (entry->form==BuiltinParameterForm::RepresentationBits) {
+            if (site!=AnnotationSiteKind::Type) throw std::invalid_argument("representation target");
+        } else target=builder.annotation_constant_type(site,index);
+        for (std::size_t i=0;i<count;++i) {
+            const auto key=builtin_special_parameter_name(entry->form,i);debit(key.size());
+            const auto found=values.find(key);
+            if (found==values.end()) throw std::invalid_argument("unknown builtin attribute");
+            const auto& text=found->second;
+            AnnotationValue value;
+            if (entry->form==BuiltinParameterForm::RepresentationBits) {
+                // Native evaluated mask: named single flag or unsigned numeric
+                // literal (including unknown future bits). IDL | expressions
+                // belong to the source evaluator, not this adapter.
+                if (text=="XCDR1" || text=="XML" || text=="XCDR2") {
+                    debit(text.size());
+                    value=std::uint64_t(representation_bit(text=="XCDR1"?RepresentationId::Xcdr1:
+                        text=="XML"?RepresentationId::Xml:RepresentationId::Xcdr2));
+                } else value=AnnotationLiteral::parse_integer(text,false,steps);
+                if (std::get<std::uint64_t>(value)>all_representations)
+                    throw std::invalid_argument("representation mask");
+            } else if (name=="value") {
+                value=AnnotationLiteral::parse_integer(text,true,steps);
+                const auto number=std::get<std::int64_t>(value);
+                if (number<(std::numeric_limits<std::int32_t>::min)() || number>(std::numeric_limits<std::int32_t>::max)())
+                    throw std::invalid_argument("enum value range");
+            } else {
+                value=AnnotationLiteral::parse(*target.arena(),target.node(),text,steps);
+                std::size_t bytes=limits.name_bytes;
+                AnnotationDeclaration::validate_constant(*target.arena(),target.node(),value,bytes,steps);
+            }
+            args.push_back({i,std::move(value)});
+        }
+        if (target && name!="default") {
+            NumericRange range;
+            if (name!="max") range.min=clone_annotation_value(args[0].value);
+            if (name!="min") range.max=clone_annotation_value(args[name=="range"?1:0].value);
+            validate_numeric_range(*target.arena(),target.node(),range,steps);
+        }
+        return args;
+    }
+    const auto declaration=make_builtin_declaration(name,limits);
+    if (!declaration) throw std::logic_error("builtin signature not supported");
+    const auto& parameters=declaration->parameters();
+    if (values.size()>parameters.size()) throw std::invalid_argument("builtin argument count");
+    for (const auto& item:values) {
+        debit(item.first.size());std::size_t i=0;
+        for (;i<parameters.size();++i) {debit(1);if (parameters[i].name==item.first) break;}
+        if (i==parameters.size()) throw std::invalid_argument("unknown builtin attribute");
+        auto value=AnnotationLiteral::parse(*declaration->arena(),parameters[i].type,item.second,steps);
+        args.push_back({i,std::move(value)});
+    }
+    (void)declaration->apply(args,AnnotationOmissionPolicy::Idl42);
+    return args;
+}
+inline void apply_builtin_lexical_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
+        std::string_view name,const AnnotationLexicalValues& values,ArenaLimits limits,std::size_t steps=1000000) {
+    const auto args=resolve_builtin_arguments(builder,site,index,name,values,limits,steps);
+    apply_builtin_annotation(builder,site,index,name,args,limits);
 }
 } // namespace dds::xtypes::detail

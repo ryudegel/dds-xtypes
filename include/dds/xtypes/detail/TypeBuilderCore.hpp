@@ -303,6 +303,9 @@ public:
     void set_enum_setting(AnnotationSetting<bool> setting) {graph_->set_enum_setting(root_,setting);}
     AnnotationSetting<bool> enum_setting() const {return graph_->enum_setting(root_);}
     void set_default_literal(std::optional<std::size_t> index) {graph_->set_default_literal(root_,index);}
+    TypeRef annotation_constant_type(AnnotationSiteKind site,std::size_t index) const {
+        return graph_->annotation_constant_type(root_,site,index);
+    }
     void set_alias_default(const std::optional<AnnotationValue>& value) {graph_->set_alias_default(root_,value);}
     std::shared_ptr<const AnnotationValue> alias_default() const {return graph_->alias_default(root_);}
     void set_alias_range(const NumericRange& value) {graph_->set_alias_range(root_,value);}
