@@ -40,7 +40,7 @@ public:
     // Resolve only the constant-bearing dependency, not the containing draft.
     // The source site is a local declaration index, never an effective index.
     TypeRef annotation_constant_type(const Id& owner,AnnotationSiteKind kind,std::size_t index) const {
-        const auto slot=local_id(owner);const auto& spec=defined(state_,slot);
+        const auto slot=local_id(annotation_owner(owner,kind));const auto& spec=defined(state_,slot);
         validate_annotation_site(spec,{slot,kind,index});
         NodeId target;
         if (kind==AnnotationSiteKind::Type) {
@@ -60,6 +60,12 @@ public:
             return defined(state_,n);
         },steps);
         return Id(owner_,node);
+    }
+    // A type-level annotation belongs to the alias declaration itself.
+    // Member-level annotations belong to its resolved editable declaration.
+    Id annotation_owner(const Id& root,AnnotationSiteKind kind) const {
+        return kind==AnnotationSiteKind::Type || kind==AnnotationSiteKind::AliasBase?
+            root:member_edit_target(root,limits_.validation_steps);
     }
     // Materialize only a descriptor-level direct link of the root. A
     // transitional root (e.g. an empty union) need not itself be publishable.
@@ -152,7 +158,8 @@ public:
     // confined to builtin edits of this graph (no externally visible effects).
     template<class Apply> void apply_builtin_occurrence(const Id& id,AnnotationSiteKind kind,std::size_t index,
             BuiltinOccurrenceRef occurrence,Apply&& apply) {
-        const AnnotationSite site{local_id(id),kind,index};
+        const AnnotationSite site{local_id(annotation_owner(id,kind)),kind,index};
+        const bool delegated=site.node!=local_id(id);
         validate_annotation_site(defined(state_,site.node),site);
         if (!occurrence || !find_builtin_annotation(occurrence->name)) throw std::invalid_argument("builtin occurrence name");
         auto steps=limits_.validation_steps;debit_copy_work(steps);
@@ -168,6 +175,8 @@ public:
             }
             state_.builtin_occurrences.emplace_back(site,std::move(occurrence));
             state_.items=items;state_.bytes=bytes;
+            // Validate the original alias root, not just the edited base.
+            if (delegated) (void)build(id);
         } catch (...) {state_.swap(previous);throw;}
     }
     BuiltinOccurrences builtin_occurrences(const Id& id,AnnotationSiteKind kind,std::size_t index,
@@ -330,7 +339,8 @@ public:
 private:
     void apply_resolved_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
             std::shared_ptr<const AppliedAnnotation> application,const TypeRef& schema) {
-        const auto slot=local_id(id);
+        const auto slot=local_id(annotation_owner(id,kind));
+        const bool delegated=slot!=local_id(id);
         const AnnotationSite site{slot,kind,index};
         validate_annotation_site(defined(state_,slot),site);
         const auto& declaration=application->declaration;
@@ -371,6 +381,9 @@ private:
         ++target.edges;target.annotation_deps.push_back(*annotation_type);
         candidate.applications.push_back({site,std::move(parameters),std::move(application),*annotation_type});
         state_.swap(candidate);
+        if (delegated) {
+            try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
+        }
     }
 public:
     // Replace an explicit local default; validation of the constant against

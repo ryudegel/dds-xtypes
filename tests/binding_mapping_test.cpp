@@ -180,6 +180,86 @@ int main() {
     bit_alias.add_member(bit_member);const auto bit_result=bit_alias.build();
     check(bit_result.kind()==Kind::Alias && bit_result.member_by_name("Added").bit_flag().position==4 && bit_source.member_count()==1);
     auto primitive_alias=make_alias("ScalarAlias",primitive);rejects<m::PreconditionNotMetError>([&]{primitive_alias.add_member(md);});
+    // Resolve annotation sites through aliases, not by confusing the alias
+    // root with its members. Type and AliasBase annotations stay on the alias.
+    auto first_alias=make_alias("FirstAlias",before);
+    const auto first_alias_source=first_alias.build();
+    auto chained=make_alias("SecondAlias",first_alias_source);
+    auto chained_before=chained.build();
+    auto live_alias=chained.member(7);
+    auto tag_decl=std::make_shared<const AnnotationDeclaration>(primitive.native()->model_type().arena(),"AliasTag",
+        std::vector<AnnotationParameter>{{"value",primitive.native()->model_type().node(),{}}});
+    AnnotationStringDescriptor tag(tag_decl);tag.set_value("value","0xA");
+    AnnotationStringDescriptor unit(make_builtin_declaration("unit",limits));unit.set_value("value","m");
+    check(chained.native()->apply_custom_annotation_to_member(7,&tag)==S::Ok);
+    chained.apply_annotation_to_member(7,unit);
+    check(live_alias.annotation_count()==2 && live_alias.annotation(0).type()->name()=="AliasTag");
+    const auto alias_unit=live_alias.annotation(1);check(alias_unit.values().at("value")=="m");
+    auto default_decl=make_contextual_builtin_declaration("default",primitive.native()->model_type(),limits);
+    AnnotationStringDescriptor def(default_decl);def.set_value("value","15");
+    chained.apply_annotation_to_member(7,def);
+    const auto alias_default=live_alias.annotation(2);check(alias_default.values().at("value")=="15");
+    check(chained.native()->apply_annotation_to_member(7,&id)==S::Ok);
+    check(live_alias.id()==10 && live_alias.annotation_count()==4);
+    check(chained.native()->apply_annotation_to_member(7,&tag)==S::BadParameter);
+    chained.apply_annotation(tag);
+    const auto chained_after=chained.build();
+    check(chained_after.annotation_count()==1 && chained_after.annotation(0).type()->name()=="AliasTag");
+    check(chained_after.member(10).annotation_count()==4 && chained_before.member(7).annotation_count()==0);
+    check(first_alias_source.member(7).annotation_count()==0 && before.member(7).annotation_count()==0);
+    auto native_alias=TypeBuilderFactoryCore::create_type_copy(chained_after.native()->model_type(),limits);
+    apply_builtin_lexical_annotation(*native_alias,AnnotationSiteKind::StructMember,0,"min",{{"value","-5"}},limits);
+    apply_builtin_lexical_annotation(*native_alias,AnnotationSiteKind::StructMember,0,"max",{{"value","20"}},limits);
+    native_alias->apply_annotation_to_member(AnnotationSiteKind::AliasBase,0,tag_decl,{{0,std::int64_t(11)}});
+    auto native_alias_type=native_alias->build();
+    check(native_alias->effective_member_by_id(10)->declared_range()->min==AnnotationValue(std::int64_t(-5)));
+    const auto native_alias_member=native_alias_type.get_member(10);check(native_alias_member->builtin_occurrences().size()==5);
+    const auto native_alias_ref=native_alias_type.model_type();
+    check(native_alias_ref.custom_annotations({native_alias_ref.node(),AnnotationSiteKind::AliasBase,0}).size()==1);
+    // Validation failure after staging (duplicate ID) rolls back the edit and occurrence.
+    auto second=md;second.properties.name="second";second.properties.id=11;second.properties.index=1;
+    chained.add_member(second);const auto two_members=chained.build();
+    auto collision=id;collision.set_value("value","11");
+    check(chained.native()->apply_annotation_to_member(10,&collision)==S::BadParameter);
+    const auto after_collision=chained.build();check(after_collision.native()->same_resolved_type(*two_members.native()));
+    check(chained.member(10).annotation_count()==4);
+    // Same path for aliases of unions and native index-addressed enum/bitmask extensions.
+    alias_union.apply_annotation_to_member(8,tag);
+    check(alias_union.build().member(8).annotation_count()==1 && alias_union_type.member(8).annotation_count()==0);
+    AnnotationStringDescriptor default_literal(make_builtin_declaration("default_literal",limits));
+    enum_alias.apply_annotation_to_enumerated_member(1,default_literal);
+    check(enum_alias.build().member_by_name("Blue").annotation_count()==1);
+    AnnotationStringDescriptor position(make_builtin_declaration("position",limits));position.set_value("value","6");
+    bit_alias.apply_annotation_to_enumerated_member(1,position);
+    const auto bit_updated=bit_alias.build();check(bit_updated.member_by_name("Added").bit_flag().position==6);
+    check(bit_updated.member_by_name("Added").annotation_count()==1 && bit_result.member_by_name("Added").bit_flag().position==4);
+    auto alias_annotation_allocations=sweep([&](std::size_t index){
+        auto attempt=m::ReferenceFactory::create_type_copy(chained_before,limits);
+        S status=S::Ok;
+        const bool failed=fail_at(index,[&]{status=attempt.native()->apply_annotation_to_member(7,&id);
+            if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {
+            const auto after_failure=attempt.build();check(after_failure.native()->same_resolved_type(*chained_before.native()));
+            check(attempt.native()->apply_annotation_to_member(7,&id)==S::Ok);
+        } else check(status==S::Ok);
+        check(attempt.build().member(10).annotation_count()==1);return failed;
+    });
+    std::cout<<"alias annotation allocation sites="<<alias_annotation_allocations<<"\n";
+    auto alias_custom_allocations=sweep([&](std::size_t index){
+        auto attempt=m::ReferenceFactory::create_type_copy(chained_before,limits);
+        S status=S::Ok;
+        const bool failed=fail_at(index,[&]{status=attempt.native()->apply_custom_annotation_to_member(7,&tag);
+            if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {
+            const auto after_failure=attempt.build();check(after_failure.native()->same_resolved_type(*chained_before.native()));
+            check(attempt.native()->apply_custom_annotation_to_member(7,&tag)==S::Ok);
+        } else check(status==S::Ok);
+        const auto applied_custom=attempt.build().member(7).annotation(0);
+        check(applied_custom.values().at("value")=="0xA" && applied_custom.type()->name()=="AliasTag");
+        return failed;
+    });
+    std::cout<<"alias custom annotation allocation sites="<<alias_custom_allocations<<"\n";
+
     m::TypeDescriptorValue large=td;large.properties.name=std::string(128,'x');
     auto allocations=sweep([&](std::size_t index){
         m::TypeDescriptorValue target=td;S status=S::Ok;

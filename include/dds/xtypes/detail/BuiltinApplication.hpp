@@ -46,7 +46,7 @@ inline TypeRef contextual_builtin_target(const TypeBuilderCore& builder,Annotati
         std::size_t index,std::string_view name,ArenaLimits limits) {
     if (name=="value") {
         if (site!=AnnotationSiteKind::EnumLiteral) throw std::invalid_argument("enum value target");
-        validate_annotation_site(*builder.descriptor(),{0,site,index});
+        validate_annotation_site(*builder.annotation_descriptor(site),{0,site,index});
         return TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
     }
     return builder.annotation_constant_type(site,index);
@@ -74,7 +74,7 @@ inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
         std::string_view name,const std::vector<AnnotationArgument>& args,ArenaLimits limits) {
     const auto* entry=find_builtin_annotation(name);
     if (!entry) throw std::invalid_argument("unknown builtin annotation");
-    const auto spec=builder.descriptor();
+    const auto spec=builder.annotation_descriptor(site);
     validate_annotation_site(*spec,{0,site,index});
     const bool type=site==AnnotationSiteKind::Type;
     const bool structure=site==AnnotationSiteKind::StructMember;
@@ -113,7 +113,7 @@ inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
         }
         for (std::size_t i=0;i<count;++i) (void)compare_range_value(*values[i],*values[i]);
         const auto prior=alias?builder.alias_range():builder.effective_member_by_index(
-            builder.effective_member_count()-builder.declared_member_count()+index).value().declared_range();
+            builder.effective_member_count()-builder.member_edit_count()+index).value().declared_range();
         NumericRange range=prior?*prior:NumericRange{};
         if (name=="range") {range.min=clone_annotation_value(*values[0]);range.max=clone_annotation_value(*values[1]);}
         else if (name=="min") range.min=clone_annotation_value(*values[0]);
@@ -264,7 +264,7 @@ inline std::vector<AnnotationArgument> resolve_builtin_arguments(const TypeBuild
     const auto* entry=find_builtin_annotation(name);
     if (!entry) throw std::invalid_argument("unknown builtin annotation");
     steps=(std::min)(steps,limits.validation_steps);
-    const auto spec=builder.descriptor();validate_annotation_site(*spec,{0,site,index});
+    const auto spec=builder.annotation_descriptor(site);validate_annotation_site(*spec,{0,site,index});
     const auto debit=[&](std::size_t n) {
         if (n>steps) throw std::length_error("builtin literal work budget");
         steps-=n;

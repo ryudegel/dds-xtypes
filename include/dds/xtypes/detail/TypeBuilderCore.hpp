@@ -159,9 +159,9 @@ public:
     }
     void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}
     void add_member(BitFlag member) {graph_->add_member(root_,std::move(member));}
-    void set_member_id(std::size_t index,std::uint32_t value) {graph_->set_member_id(root_,index,value);}
-    void set_enum_value(std::size_t index,std::int64_t value) {graph_->set_enum_value(root_,index,value);}
-    void set_bit_position(std::size_t index,std::uint64_t value) {graph_->set_bit_position(root_,index,value);}
+    void set_member_id(std::size_t index,std::uint32_t value) {graph_->set_member_id(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),index,value);}
+    void set_enum_value(std::size_t index,std::int64_t value) {graph_->set_enum_value(graph_->annotation_owner(root_,AnnotationSiteKind::EnumLiteral),index,value);}
+    void set_bit_position(std::size_t index,std::uint64_t value) {graph_->set_bit_position(graph_->annotation_owner(root_,AnnotationSiteKind::BitFlag),index,value);}
     void set_bound(std::uint32_t bound) {graph_->set_bound(root_,bound);}
     // Local declaration values, not live standard DynamicTypeMember references.
     // No build/freeze needed; incomplete and invalid drafts remain inspectable.
@@ -184,7 +184,15 @@ public:
     }
     std::optional<std::size_t> declared_member_index_by_id(std::uint32_t id,
             std::size_t steps=1000000) const {
-        return with_declared_members([&](const auto& members)->std::optional<std::size_t> {
+        return find_local_member_id(*descriptor(),id,steps);
+    }
+    std::optional<std::size_t> member_edit_index_by_id(std::uint32_t id,
+            std::size_t steps=1000000) const {
+        return find_local_member_id(*member_edit_descriptor(steps),id,steps);
+    }
+private:
+    static std::optional<std::size_t> find_local_member_id(const TypeSpec& spec,std::uint32_t id,std::size_t steps) {
+        return with_members(spec,[&](const auto& members)->std::optional<std::size_t> {
             using T=typename std::decay_t<decltype(members)>::value_type;
             if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) {
                 for (std::size_t i=0;i<members.size();++i) {
@@ -203,6 +211,7 @@ public:
             return {};
         });
     }
+public:
     // Effective base-first member lookup without validating/finalizing the draft.
     std::size_t effective_member_count(std::size_t steps=1000000) const {
         std::size_t count=0;
@@ -254,6 +263,9 @@ public:
         return graph_->descriptor(graph_->member_edit_target(root_,steps));
     }
     Kind member_edit_kind(std::size_t steps=1000000) const {return binding_kind(*member_edit_descriptor(steps));}
+    std::shared_ptr<const TypeSpec> annotation_descriptor(AnnotationSiteKind site) const {
+        return graph_->descriptor(graph_->annotation_owner(root_,site));
+    }
     std::size_t member_edit_count() const {
         return with_members(*member_edit_descriptor(),[](const auto& members){return members.size();});
     }
@@ -314,16 +326,16 @@ public:
         graph_->apply_builtin_occurrence(root_,kind,index,std::move(occurrence),std::forward<Apply>(apply));
     }
     BuiltinOccurrences builtin_occurrences(AnnotationSiteKind kind=AnnotationSiteKind::Type,std::size_t index=0,
-            std::size_t steps=1000000) const {return graph_->builtin_occurrences(root_,kind,index,steps);}
+            std::size_t steps=1000000) const {return graph_->builtin_occurrences(graph_->annotation_owner(root_,kind),kind,index,steps);}
     void set_builtin_text(AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
-        graph_->set_builtin_text(root_,kind,index,value);
+        graph_->set_builtin_text(graph_->annotation_owner(root_,kind),kind,index,value);
     }
     std::shared_ptr<const BuiltinTextDetails> builtin_text(AnnotationSiteKind kind=AnnotationSiteKind::Type,std::size_t index=0) const {
-        return graph_->builtin_text(root_,kind,index);
+        return graph_->builtin_text(graph_->annotation_owner(root_,kind),kind,index);
     }
     void set_enum_setting(AnnotationSetting<bool> setting) {graph_->set_enum_setting(root_,setting);}
     AnnotationSetting<bool> enum_setting() const {return graph_->enum_setting(root_);}
-    void set_default_literal(std::optional<std::size_t> index) {graph_->set_default_literal(root_,index);}
+    void set_default_literal(std::optional<std::size_t> index) {graph_->set_default_literal(graph_->annotation_owner(root_,AnnotationSiteKind::EnumLiteral),index);}
     TypeRef annotation_constant_type(AnnotationSiteKind site,std::size_t index) const {
         return graph_->annotation_constant_type(root_,site,index);
     }
@@ -331,20 +343,20 @@ public:
     std::shared_ptr<const AnnotationValue> alias_default() const {return graph_->alias_default(root_);}
     void set_alias_range(const NumericRange& value) {graph_->set_alias_range(root_,value);}
     std::shared_ptr<const NumericRange> alias_range() const {return graph_->alias_range(root_);}
-    void set_member_range(std::size_t index,const NumericRange& value) {graph_->set_member_range(root_,index,value);}
+    void set_member_range(std::size_t index,const NumericRange& value) {graph_->set_member_range(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),index,value);}
     void set_usage(const TypeUsageMetadata& value) {graph_->set_usage(root_,value);}
     TypeUsageMetadata usage() const {return graph_->usage(root_);}
     void set_member_default(std::size_t local_index,const AnnotationValue& value) {
-        graph_->set_member_default(root_,local_index,value);
+        graph_->set_member_default(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),local_index,value);
     }
     void apply_aggregate_annotations(const AggregateAnnotations& a) {graph_->apply_aggregate_annotations(root_,a);}
-    void apply_struct_member_annotations(std::size_t index,const StructMemberAnnotations& a) {graph_->apply_struct_member_annotations(root_,index,a);}
+    void apply_struct_member_annotations(std::size_t index,const StructMemberAnnotations& a) {graph_->apply_struct_member_annotations(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),index,a);}
     void apply_collection_annotations(AnnotationSiteKind kind,const AnnotationSetting<TryConstruct>& action,
-            const AnnotationSetting<bool>& external={}) {graph_->apply_collection_annotations(root_,kind,action,external);}
+            const AnnotationSetting<bool>& external={}) {graph_->apply_collection_annotations(graph_->annotation_owner(root_,kind),kind,action,external);}
     void apply_union_branch_annotations(std::size_t index,const AnnotationSetting<TryConstruct>& action,
-            const AnnotationSetting<bool>& external={}) {graph_->apply_union_branch_annotations(root_,index,action,external);}
+            const AnnotationSetting<bool>& external={}) {graph_->apply_union_branch_annotations(graph_->annotation_owner(root_,AnnotationSiteKind::UnionBranch),index,action,external);}
     void apply_union_discriminator_annotations(const AnnotationSetting<bool>& key,
-            const AnnotationSetting<TryConstruct>& action={}) {graph_->apply_union_discriminator_annotations(root_,key,action);}
+            const AnnotationSetting<TryConstruct>& action={}) {graph_->apply_union_discriminator_annotations(graph_->annotation_owner(root_,AnnotationSiteKind::Discriminator),key,action);}
     TypeView build() const {return TypeView(graph_->build(root_));}
     bool same_resolved_type(const TypeView& other,std::size_t steps=1000000) const {
         return build().same_resolved_type(other,steps);

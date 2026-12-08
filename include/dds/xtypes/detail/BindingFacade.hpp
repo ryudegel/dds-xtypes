@@ -415,9 +415,9 @@ public:
         return annotation?apply_annotation(*annotation):Status::BadParameter;
     }
     Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{const auto index=core_->declared_member_index_by_id(id,limits_.validation_steps);
+        return boundary([&]{const auto index=core_->member_edit_index_by_id(id,limits_.validation_steps);
             if (!index) return core_->effective_member_by_id(id,limits_.validation_steps)?Status::Unsupported:Status::BadParameter;
-            const auto kind=core_->get_kind();if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
+            const auto kind=core_->member_edit_kind(limits_.validation_steps);if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
             return apply_descriptor_annotation(*core_,kind==Kind::Structure?AnnotationSiteKind::StructMember:
                 kind==Kind::Annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::UnionBranch,*index,annotation,limits_);});
     }
@@ -427,9 +427,9 @@ public:
     // Native index-addressed extension for enumerated members (no MemberId).
     // It deliberately does not reinterpret an index as a standard MemberId.
     Status apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{const auto kind=core_->get_kind();
+        return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
             if (kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
-            if (index>=core_->declared_member_count()) return Status::BadParameter;
+            if (index>=core_->member_edit_count()) return Status::BadParameter;
             return apply_descriptor_annotation(*core_,kind==Kind::Enum?AnnotationSiteKind::EnumLiteral:AnnotationSiteKind::BitFlag,index,annotation,limits_);});
     }
     Status apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor* annotation) noexcept {
@@ -522,9 +522,9 @@ public:
     }
     Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
         return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
-            const auto index=core_->declared_member_index_by_id(id,limits_.validation_steps);
+            const auto index=core_->member_edit_index_by_id(id,limits_.validation_steps);
             if (!index) return core_->effective_member_by_id(id,limits_.validation_steps)?Status::Unsupported:Status::BadParameter;
-            const auto kind=core_->get_kind();if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
+            const auto kind=core_->member_edit_kind(limits_.validation_steps);if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
             auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
             core_->apply_annotation_to_member(kind==Kind::Structure?AnnotationSiteKind::StructMember:
                 kind==Kind::Annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::UnionBranch,
