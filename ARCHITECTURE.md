@@ -255,3 +255,6 @@ R0.34-Binary128Literal: portable C++17 exact finite decimal -> canonical MSB-fir
 
 ## R0.34-LexicalAttachments
 AppliedAnnotation retains optional immutable lexical map (unknown vs known empty distinct) in existing custom sidecar. ResolvedLexicalAnnotation private token connects string staging to typed Builder, no extra authoritative model. Preserve on remap only when bounded exact parameter schema remains unchanged; edited typed descriptor loses provenance. See docs/reviews/R0_34_LEXICAL_ATTACHMENTS.md.
+
+## R0.34-DescriptorProperties
+Opt-in internal property projection of Table 50/53 via existing TypeView/MemberView. Actual TypeRef and implicit primitive kind links share the existing model without another arena. Local subset validation and tri-state comparison remain distinct from public standard descriptor/deep equality. See docs/reviews/R0_34_DESCRIPTOR_PROPERTIES.md.

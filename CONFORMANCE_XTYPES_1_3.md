@@ -264,3 +264,6 @@ R0.34-Binary128Literal: portable C++17 exact finite decimal -> canonical MSB-fir
 
 ## R0.34-LexicalAttachments
 §7.5.2.3.2–5 and §7.5.2.9.5–7: native explicit map preserved on custom lexical application and immutable build/copy. Existing typed-only applications lack lexical provenance, builtin/source/TypeObject mapping still pending. Exact retained comparator is not normative equals; public ANNOTATION_TYPE and PSM remain open. Text inspected, screenshot inaccessible. See docs/reviews/R0_34_LEXICAL_ATTACHMENTS.md.
+
+## R0.34-DescriptorProperties
+Table 50/53 property mapping partially implemented: primitive/string names, array/collection bounds, enum bit_bound separate, alias/structure base and implicit character/Boolean element, member signed labels and default literal. Contextual consistency, exact enum/bitmask value mapping and recursive equals/PSM still pending. See docs/reviews/R0_34_DESCRIPTOR_PROPERTIES.md.
