@@ -46,11 +46,37 @@ int main() {
     auto choice=u->build();check(choice.get_member_by_index(0)->get_name()=="two");
     m.name="duplicate";rejects<std::invalid_argument>([&]{add_descriptor_member(*u,m,limits);});
     check(u->build().same_resolved_type(choice));
+    // Table 55 alias delegates member insertion to its actual base, without
+    // replacing the alias root, mutating the source snapshot or losing sidecars.
+    TypeDescriptorProperties ad;ad.kind=Kind::Alias;ad.name="RecordAlias";ad.base_type.type=old.model_type();
+    auto alias=create_descriptor_builder(ad,limits);alias->apply_annotation(ann);
+    const auto alias_before=alias->build();
+    TypeDescriptorProperties chained;chained.kind=Kind::Alias;chained.name="RecordAlias2";chained.base_type.type=alias_before.model_type();
+    auto chain=create_descriptor_builder(chained,limits);
+    MemberDescriptorProperties item;item.name="inserted";item.type.type=i;item.index=1;item.default_value="7";
+    add_descriptor_member(*chain,item,limits);
+    auto alias_after=chain->build();check(alias_after.get_kind()==Kind::Alias && alias_after.get_name()=="RecordAlias2");
+    check(alias_after.get_member_count()==3 && alias_after.get_member_by_index(1)->get_name()=="inserted");
+    check(alias_after.get_member_by_index(2)->builtin_text()->unit()=="m" && alias_after.get_member_by_index(2)->custom_annotations().size()==1);
+    const auto alias_ref=alias_after.model_type();
+    auto retained_base=alias_ref.related(std::get<AliasSpec>(alias_ref.spec()).base);
+    const TypeView retained_view(retained_base);check(retained_view.custom_annotations().size()==1);
+    check(alias_before.get_member_count()==2 && old.get_member_count()==2);
+    rejects<std::invalid_argument>([&]{add_descriptor_member(*chain,item,limits);});
+    check(chain->build().same_resolved_type(alias_after));
+    const auto alias_positions=sweep([&](std::size_t n){
+        auto target=TypeBuilderFactoryCore::create_type_copy(alias_before.model_type(),limits);
+        const bool failed=fail_at(n,[&]{add_descriptor_member(*target,item,limits);});
+        if (failed) {check(target->build().same_resolved_type(alias_before));add_descriptor_member(*target,item,limits);}
+        auto result=target->build();check(result.get_kind()==Kind::Alias && result.get_member_count()==3 && result.custom_annotations().size()==1);
+        check(result.get_member_by_index(2)->builtin_text()->unit()=="m");return failed;
+    });
+    std::cout<<"alias descriptor insertion allocation positions: "<<alias_positions<<'\n';
     const auto positions=sweep([&](std::size_t n){
         auto target=TypeBuilderFactoryCore::create_type_copy(old.model_type(),limits);
-        MemberDescriptorProperties item;item.name="new_member";item.type.type=i;item.index=0;item.default_value="5";
-        const bool failed=fail_at(n,[&]{add_descriptor_member(*target,item,limits);});
-        if (failed) {check(target->build().same_resolved_type(old));add_descriptor_member(*target,item,limits);}
+        MemberDescriptorProperties fresh;fresh.name="new_member";fresh.type.type=i;fresh.index=0;fresh.default_value="5";
+        const bool failed=fail_at(n,[&]{add_descriptor_member(*target,fresh,limits);});
+        if (failed) {check(target->build().same_resolved_type(old));add_descriptor_member(*target,fresh,limits);}
         auto result=target->build();check(result.get_member_count()==3 && result.get_member_by_index(2)->builtin_text()->unit()=="m");
         return failed;
     });

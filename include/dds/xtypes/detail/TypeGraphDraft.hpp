@@ -52,6 +52,30 @@ public:
         } else throw std::invalid_argument("builtin constant target");
         return build(Id(owner_,target));
     }
+    // Resolve the actual editable declaration without traversing inheritance.
+    // The result remains owner-bound to the same staging graph.
+    Id member_edit_target(const Id& root,std::size_t steps) const {
+        steps=(std::min)(steps,limits_.validation_steps);
+        const auto node=resolve_alias_node(local_id(root),[&](NodeId n)->const TypeSpec& {
+            return defined(state_,n);
+        },steps);
+        return Id(owner_,node);
+    }
+    // Materialize only a descriptor-level direct link of the root. A
+    // transitional root (e.g. an empty union) need not itself be publishable.
+    TypeRef build_descriptor_link(const Id& owner,NodeId node) const {
+        const auto& spec=defined(state_,local_id(owner));
+        const bool linked=std::visit([&](const auto& s) {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,AliasSpec> || std::is_same_v<T,StructSpec>) return s.base==node;
+            else if constexpr (std::is_same_v<T,UnionSpec>) return s.discriminator==node;
+            else if constexpr (std::is_same_v<T,SequenceSpec> || std::is_same_v<T,ArraySpec>) return s.element==node;
+            else if constexpr (std::is_same_v<T,MapSpec>) return s.key==node || s.element==node;
+            else return false;
+        },spec);
+        if (!linked) throw std::invalid_argument("not a descriptor dependency");
+        return build(Id(owner_,node));
+    }
     // Base-first declaring owners, also for incomplete drafts.
     std::vector<Id> member_owners(const Id& root,std::size_t& steps) const {
         steps=(std::min)(steps,limits_.validation_steps);
@@ -640,7 +664,10 @@ public:
     // member type, shifted sites, optional default and publication validation.
     template<class Member> void insert_resolved_member(const Id& id,std::size_t index,Member member,
             const TypeRef& type,const std::optional<AnnotationValue>& default_value={}) {
-        const auto slot=local_id(id);auto steps=limits_.validation_steps;
+        auto steps=limits_.validation_steps;
+        // The caller supplies one root. Editing and publication validation
+        // cannot be directed at unrelated nodes via separate handles.
+        const auto slot=local_id(member_edit_target(id,steps));
         debit_copy_work(steps);State candidate=state_;
         auto spec=copy_spec(defined(candidate,slot));
         auto& members=[&]() -> std::vector<Member>& {

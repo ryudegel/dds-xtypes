@@ -63,14 +63,26 @@ struct TypeDescriptorProperties {
     std::string name;
     DescriptorTypeLink base_type,discriminator_type,element_type,key_element_type;
     std::vector<std::uint32_t> bound;
-    static TypeDescriptorProperties from(const TypeDescriptorView& view) {
-        TypeDescriptorProperties out;out.kind=view.kind();out.name=view.name();
+    // One projection for immutable views and transitional builders. The
+    // resolver returns an owning TypeRef for a direct descriptor dependency.
+    template<class Resolve> static TypeDescriptorProperties from_spec(const TypeSpec& spec,Resolve&& resolve) {
+        TypeDescriptorProperties out;out.kind=binding_kind(spec);out.name=std::string(binding_name(spec));
         const auto fixed=predefined_descriptor_name(out.kind);if (!fixed.empty()) out.name=std::string(fixed);
-        if (out.kind==Kind::Structure || out.kind==Kind::Alias) out.base_type.type=view.base_type();
-        out.discriminator_type.type=view.discriminator_type();out.element_type.type=view.element_type();
-        out.element_type.implicit=view.implicit_element_kind();out.key_element_type.type=view.key_element_type();
-        if (out.kind!=Kind::Enum) out.bound=view.bounds();
+        std::visit([&](const auto& s){
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,AliasSpec>) out.base_type.type=resolve(s.base);
+            else if constexpr (std::is_same_v<T,StructSpec>) {if (s.base) out.base_type.type=resolve(*s.base);}
+            else if constexpr (std::is_same_v<T,UnionSpec>) out.discriminator_type.type=resolve(s.discriminator);
+            else if constexpr (std::is_same_v<T,StringSpec>) {out.bound={s.bound};out.element_type.implicit=s.element_kind();}
+            else if constexpr (std::is_same_v<T,SequenceSpec>) {out.bound={s.bound};out.element_type.type=resolve(s.element);}
+            else if constexpr (std::is_same_v<T,ArraySpec>) {out.bound=s.dimensions;out.element_type.type=resolve(s.element);}
+            else if constexpr (std::is_same_v<T,MapSpec>) {out.bound={s.bound};out.element_type.type=resolve(s.element);out.key_element_type.type=resolve(s.key);}
+            else if constexpr (std::is_same_v<T,BitmaskSpec>) {out.bound={s.bound};out.element_type.implicit=Kind::Boolean;}
+        },spec);
         return out;
+    }
+    static TypeDescriptorProperties from(const TypeDescriptorView& view) {
+        const auto type=view.type();return from_spec(view.spec(),[&](NodeId node){return type.related(node);});
     }
     DescriptorPropertyCheck check_properties(std::size_t steps=1000000) const {
         using C=DescriptorPropertyCheck;

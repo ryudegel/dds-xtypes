@@ -116,7 +116,7 @@ public:
     void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
     template<class Member> void insert_aggregate_member(std::size_t index,Member member,const TypeRef& type,
             const std::optional<AnnotationValue>& default_value={}) {
-        auto next=index<declared_member_count()?std::make_shared<const int>(0):epoch_;
+        auto next=index<member_edit_count()?std::make_shared<const int>(0):epoch_;
         graph_->insert_resolved_member(root_,index,std::move(member),type,default_value);
         epoch_=std::move(next);
     }
@@ -149,11 +149,11 @@ public:
     void assign_missing_annotation_member_ids() {graph_->assign_missing_annotation_member_ids(root_);}
     template<class Member> void insert_enumerated_member(std::size_t index,Member member) {
         static_assert(std::is_same_v<Member,EnumLiteral> || std::is_same_v<Member,BitFlag>);
-        const auto kind=get_kind();
+        const auto kind=member_edit_kind();
         if (kind!=(std::is_same_v<Member,EnumLiteral>?Kind::Enum:Kind::Bitmask))
             throw std::invalid_argument("enumerated insertion target");
-        index=(std::min)(index,declared_member_count());
-        auto next=index<declared_member_count()?std::make_shared<const int>(0):epoch_;
+        const auto count=member_edit_count();index=(std::min)(index,count);
+        auto next=index<count?std::make_shared<const int>(0):epoch_;
         graph_->insert_resolved_member(root_,index,std::move(member),TypeRef{});
         epoch_=std::move(next);
     }
@@ -226,7 +226,7 @@ public:
     // Compute the aggregate insertion position using one bounded base-first scan.
     std::pair<std::uint32_t,std::size_t> aggregate_insertion(std::string_view name,
             std::optional<std::uint32_t> id,std::size_t requested,std::size_t steps=1000000) const {
-        const auto spec=descriptor();const auto* u=std::get_if<UnionSpec>(spec.get());
+        const auto spec=member_edit_descriptor(steps);const auto* u=std::get_if<UnionSpec>(spec.get());
         if (!u && !std::holds_alternative<StructSpec>(*spec)) throw std::invalid_argument("aggregate insertion target");
         const bool reserve_zero=u && u->id_policy==UnionIdPolicy::ReserveZero;
         if (id && (!valid_member_id(*id,MemberIdRange::StrictV13) || (reserve_zero && *id==0)))
@@ -242,7 +242,7 @@ public:
             }
             return true;
         });
-        const auto prefix=count-declared_member_count(),index=(std::min)(count,requested);
+        const auto prefix=count-member_edit_count(),index=(std::min)(count,requested);
         if (index<prefix) throw std::logic_error("inherited-prefix insertion unsupported");
         if (!id) {
             if (largest && *largest>=max_application_member_id) throw std::invalid_argument("member ID exhaustion");
@@ -250,6 +250,17 @@ public:
         }
         return {*id,index-prefix};
     }
+    std::shared_ptr<const TypeSpec> member_edit_descriptor(std::size_t steps=1000000) const {
+        return graph_->descriptor(graph_->member_edit_target(root_,steps));
+    }
+    Kind member_edit_kind(std::size_t steps=1000000) const {return binding_kind(*member_edit_descriptor(steps));}
+    std::size_t member_edit_count() const {
+        return with_members(*member_edit_descriptor(),[](const auto& members){return members.size();});
+    }
+    TypeRef member_edit_type(std::size_t steps=1000000) const {
+        return graph_->build(graph_->member_edit_target(root_,steps));
+    }
+    TypeRef descriptor_link(NodeId node) const {return graph_->build_descriptor_link(root_,node);}
     std::shared_ptr<const TypeSpec> descriptor() const {return graph_->descriptor(root_);}
     Kind get_kind() const {return binding_kind(*descriptor());}
     std::string get_name() const {return std::string(binding_name(*descriptor()));}

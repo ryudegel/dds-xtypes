@@ -37,6 +37,11 @@ int main() {
     TypeDescriptorProperties ud;ud.kind=Kind::Union;ud.name="Choice";ud.discriminator_type.type=p->model_type();
     check(bc::modern::DynamicTypeBuilderFactory::create_type(ud,b,limits)==S::Ok);
     const auto before=other;check(b->build(other)!=S::Ok && other==before);
+    // Transitional union descriptor is available before the first branch.
+    TypeDescriptorProperties draft_desc;DescriptorConstructionOptions draft_flags;
+    check(b->get_descriptor(&draft_desc,&draft_flags)==S::Ok && draft_desc.kind==Kind::Union && draft_desc.name=="Choice");
+    check(draft_desc.discriminator_type.kind()==Kind::Int32 && b->get_member_count()==0);
+    check(b->build(other)!=S::Ok && other==before);
     m.name="branch";m.label={1};check(b->add_member(m)==S::Ok && b->build(other)==S::Ok);
     check(other->get_kind()==Kind::Union);
     // Both call styles delegate collection factory and descriptor projections.

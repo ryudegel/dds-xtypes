@@ -261,14 +261,16 @@ inline Status apply_descriptor_annotation(TypeBuilderCore& core,AnnotationSiteKi
     else core.apply_annotation_to_member(site,index,resolved.first,resolved.second);
     return Status::Ok;
 }
-inline DescriptorConstructionOptions projected_options(const TypeView& view) {
-    const auto type=view.model_type();const auto& spec=type.spec();
+inline DescriptorConstructionOptions projected_options(const TypeSpec& spec) {
     if (const auto* s=std::get_if<StructSpec>(&spec)) return {s->ext,s->nested};
     if (const auto* u=std::get_if<UnionSpec>(&spec)) return {u->ext,u->nested};
     const auto ext=[](Extensibility value){return value==Extensibility::Final?AggregateExt::Final:AggregateExt::Appendable;};
     if (const auto* e=std::get_if<EnumSpec>(&spec)) return {ext(e->ext),false};
     if (const auto* b=std::get_if<BitmaskSpec>(&spec)) return {ext(b->ext),false};
     return {};
+}
+inline DescriptorConstructionOptions projected_options(const TypeView& view) {
+    const auto type=view.model_type();return projected_options(type.spec());
 }
 class DynamicType final {
 public:
@@ -370,8 +372,17 @@ public:
     Kind get_kind() const {return core_->get_kind();}
     std::string get_name() const {const auto fixed=predefined_descriptor_name(get_kind());return fixed.empty()?core_->get_name():std::string(fixed);}
     Status get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept {
-        return boundary([&]{const auto view=core_->build();auto next=TypeDescriptorProperties::from(view.get_descriptor());
-            auto flags=projected_options(view);out=std::move(next);options=flags;return Status::Ok;});
+        return boundary([&]{const auto spec=core_->descriptor();
+            const auto* enumeration=std::get_if<EnumSpec>(spec.get());
+            const auto* union_type=std::get_if<UnionSpec>(spec.get());
+            // Only the known incomplete root forms bypass full publication.
+            // For valid roots keep all links in one shared arena snapshot;
+            // do not hide arbitrary build failures behind a local projection.
+            const bool incomplete=(enumeration && enumeration->literals.empty()) ||
+                (union_type && union_type->branches.empty());
+            auto next=incomplete?TypeDescriptorProperties::from_spec(*spec,[&](NodeId node){return core_->descriptor_link(node);})
+                :TypeDescriptorProperties::from(core_->build().get_descriptor());
+            auto flags=projected_options(*spec);out=std::move(next);options=flags;return Status::Ok;});
     }
     Status get_descriptor(TypeDescriptorProperties* out,DescriptorConstructionOptions* options) const noexcept {
         return out && options?get_descriptor(*out,*options):Status::BadParameter;
@@ -476,11 +487,11 @@ public:
         return core_->effective_member_count(limits_.validation_steps);
     }
     Status add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags={}) noexcept {
-        return boundary([&]{const auto kind=core_->get_kind();
-            // XTypes 1.3 §7.5.2.9.4 / Table 55: unsupported member-bearing
-            // kinds are a precondition failure, not malformed input.
+        return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
+            // XTypes 1.3 §7.5.2.9.4 / Table 55: resolve aliases before
+            // checking whether the underlying kind permits member addition.
             if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation &&
-                kind!=Kind::Enum && kind!=Kind::Bitmask && kind!=Kind::Alias) return Status::Precondition;
+                kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
             add_descriptor_member(*core_,member,limits_,flags);return Status::Ok;});
     }
     Status add_member(const MemberDescriptorProperties* member,MemberConstructionOptions flags={}) noexcept {

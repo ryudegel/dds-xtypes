@@ -136,11 +136,50 @@ int main() {
         auto builder=m::ReferenceFactory::create_type_copy(bits,limits);
         check(builder.member_count()==0 && builder.all_members_by_name().empty());
         rejects<m::InvalidArgumentError>([&]{(void)builder.member_by_index(0);});
-        if (node==bitset) rejects<m::PreconditionNotMetError>([&]{builder.add_member(md);});
+        rejects<m::PreconditionNotMetError>([&]{builder.add_member(md);});
     }
     auto scalar_builder=m::ReferenceFactory::create_type(primitive.descriptor(),limits);
     rejects<m::PreconditionNotMetError>([&]{scalar_builder.add_member(md);});
     check(t::return_code(scalar_builder.native()->add_member(&md.properties))==4);
+    // Alias delegation uses the same common engine on both call paths,
+    // even when the base is a union or a resolved enumerated declaration.
+    m::TypeDescriptorValue union_desc;union_desc.properties.kind=Kind::Union;union_desc.properties.name="Choice";
+    union_desc.properties.discriminator_type.type=primitive.native()->model_type();
+    auto union_builder=m::ReferenceFactory::create_type(union_desc,limits);
+    const auto draft_union=union_builder.descriptor();check(draft_union.properties.kind==Kind::Union && union_builder.member_count()==0);
+    auto query_allocations=sweep([&](std::size_t index){
+        auto output=td;S status=S::Ok;
+        const bool failed=fail_at(index,[&]{status=union_builder.native()->get_descriptor(&output.properties,&output.options);
+            if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {check(output.equals(td));output=union_builder.descriptor();}
+        else check(status==S::Ok);
+        check(output.properties.kind==Kind::Union && output.properties.name=="Choice" && output.properties.discriminator_type.kind()==Kind::Int32);
+        check(union_builder.member_count()==0);return failed;
+    });
+    std::cout<<"incomplete descriptor query allocation sites="<<query_allocations<<"\n";
+    auto branch=md;branch.properties.name="A";branch.properties.label={1};union_builder.add_member(branch);
+    const auto union_source=union_builder.build();
+    const auto make_alias=[&](std::string name,const m::TypeReference& base_type) {
+        m::TypeDescriptorValue d;d.properties.kind=Kind::Alias;d.properties.name=std::move(name);
+        d.properties.base_type.type=base_type.native()->model_type();return m::ReferenceFactory::create_type(d,limits);
+    };
+    auto alias_union=make_alias("ChoiceAlias",union_source);branch.properties.name="B";branch.properties.id=8;branch.properties.label={2};
+    check(alias_union.native()->add_member(&branch.properties,branch.options)==S::Ok);
+    const auto alias_union_type=alias_union.build();check(alias_union_type.kind()==Kind::Alias && alias_union_type.member_count()==2 && union_source.member_count()==1);
+    check(alias_union_type.member(8).descriptor().properties.label==std::vector<std::int64_t>{2});
+    m::TypeDescriptorValue enum_desc;enum_desc.properties.kind=Kind::Enum;enum_desc.properties.name="Colors";
+    auto enum_builder=m::ReferenceFactory::create_type(enum_desc,limits);enum_builder.add_enum_literal(EnumLiteral{"Red",4},0);
+    const auto enum_source=enum_builder.build();auto enum_alias=make_alias("ColorAlias",enum_source);
+    m::MemberDescriptorValue enum_member;enum_member.properties.name="Blue";enum_member.properties.type.type=enum_source.native()->model_type();enum_member.properties.index=10;
+    enum_alias.add_member(enum_member);const auto enum_result=enum_alias.build();
+    check(enum_result.kind()==Kind::Alias && enum_result.member_by_name("Blue").enum_literal().value==5 && enum_source.member_count()==1);
+    m::TypeDescriptorValue bit_desc;bit_desc.properties.kind=Kind::Bitmask;bit_desc.properties.name="Flags";bit_desc.properties.bound={8};bit_desc.properties.element_type.implicit=Kind::Boolean;
+    auto bit_builder=m::ReferenceFactory::create_type(bit_desc,limits);bit_builder.add_bit_flag(BitFlag{"Existing",3},0);
+    const auto bit_source=bit_builder.build();auto bit_alias=make_alias("FlagsAlias",bit_source);
+    m::MemberDescriptorValue bit_member;bit_member.properties.name="Added";bit_member.properties.type.implicit=Kind::Boolean;bit_member.properties.index=10;
+    bit_alias.add_member(bit_member);const auto bit_result=bit_alias.build();
+    check(bit_result.kind()==Kind::Alias && bit_result.member_by_name("Added").bit_flag().position==4 && bit_source.member_count()==1);
+    auto primitive_alias=make_alias("ScalarAlias",primitive);rejects<m::PreconditionNotMetError>([&]{primitive_alias.add_member(md);});
     m::TypeDescriptorValue large=td;large.properties.name=std::string(128,'x');
     auto allocations=sweep([&](std::size_t index){
         m::TypeDescriptorValue target=td;S status=S::Ok;

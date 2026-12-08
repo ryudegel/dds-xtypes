@@ -92,12 +92,38 @@ inline std::unique_ptr<TypeBuilderCore> create_descriptor_builder(const TypeDesc
 inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescriptorProperties& d,ArenaLimits limits,
         MemberConstructionOptions options={}) {
     using C=DescriptorPropertyCheck;
-    const auto kind=builder.get_kind();const auto check=d.check_properties(kind,true,limits.validation_steps);
+    const auto kind=builder.member_edit_kind(limits.validation_steps);const auto check=d.check_properties(kind,true,limits.validation_steps);
     if (check==C::Unsupported) throw UnsupportedDescriptorConstruction();
     if (check==C::Invalid) throw std::invalid_argument("inconsistent member descriptor");
     const auto option_check=check_member_descriptor_options(kind,options);
     if (option_check==C::Invalid) throw std::invalid_argument("inconsistent member flags");
     if (option_check==C::Unsupported) throw UnsupportedDescriptorConstruction();
+    if (kind==Kind::Enum || kind==Kind::Bitmask) {
+        // The descriptor index is declaration order, NOT the numeric value or
+        // bit position. Table 55 does not expose a separate value/position
+        // field. This candidate uses IDL implicit progression from the
+        // preceding declaration (without renumbering retained declarations).
+        // Native explicit-value insertion remains a separate operation.
+        if (d.default_value && !d.default_value->empty()) throw UnsupportedDescriptorConstruction();
+        const auto spec=builder.member_edit_descriptor(limits.validation_steps);
+        if (const auto* e=std::get_if<EnumSpec>(spec.get())) {
+            // Empty enum drafts cannot yet expose a validated enum TypeRef.
+            if (e->literals.empty()) throw UnsupportedDescriptorConstruction();
+            if (!same_resolved_declaration(d.type.type,builder.member_edit_type(limits.validation_steps),limits.validation_steps))
+                throw std::invalid_argument("enumeration descriptor owner");
+            const auto index=(std::min)(std::size_t(d.index),e->literals.size());
+            const auto value=index?std::int64_t(e->literals[index-1].value)+1:0;
+            if (value>(std::numeric_limits<std::int32_t>::max)()) throw std::invalid_argument("enum value exhaustion");
+            builder.insert_enumerated_member(index,EnumLiteral{d.name,static_cast<std::int32_t>(value)});
+        } else {
+            const auto& b=std::get<BitmaskSpec>(*spec);
+            const auto index=(std::min)(std::size_t(d.index),b.flags.size());
+            const auto position=index?std::uint64_t(b.flags[index-1].position)+1:0;
+            if (position>=b.bound) throw std::invalid_argument("bit position exhaustion");
+            builder.insert_enumerated_member(index,BitFlag{d.name,static_cast<std::uint32_t>(position)});
+        }
+        return;
+    }
     if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) throw UnsupportedDescriptorConstruction();
     const auto type=materialize_descriptor_link(d.type,limits);
     std::optional<AnnotationValue> value;

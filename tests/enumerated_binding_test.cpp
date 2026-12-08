@@ -45,6 +45,36 @@ int main() {
     check(bc::modern::MemberReference(live).bit_flag().position==7);
     check(live->check_descriptor_consistency(nullptr)==S::BadParameter);
     check(live->get_enum_literal(result)==S::Precondition);
+    // Descriptor-based implicit progression is a candidate policy; index
+    // remains declaration order and retained numeric values are not renumbered.
+    bc::modern::TypeDescriptorValue enum_desc;enum_desc.properties=d;
+    auto enum_builder=bc::modern::ReferenceFactory::create_type(enum_desc,limits);
+    const auto empty_desc=enum_builder.descriptor();check(empty_desc.properties.kind==Kind::Enum && empty_desc.properties.name=="Color");
+    check(enum_builder.member_count()==0);
+    enum_builder.add_enum_literal(EnumLiteral{"Seed",10},0);
+    auto seed=enum_builder.build();bc::modern::MemberDescriptorValue em;
+    em.properties.name="Next";em.properties.type.type=seed.native()->model_type();em.properties.index=99;
+    enum_builder.add_member(em);auto with_next=enum_builder.build();
+    check(with_next.member_by_name("Next").enum_literal().value==11);
+    em.properties.name="WrongOwner";check(enum_builder.native()->add_member(&em.properties)==S::BadParameter);
+    em.properties.type.type=with_next.native()->model_type();em.properties.name="First";em.properties.index=0;
+    enum_builder.add_member(em);auto with_first=enum_builder.build();
+    check(with_first.member_by_index(0).enum_literal().value==0 && with_first.member_by_name("Seed").enum_literal().value==10);
+    check(seed.member_count()==1);
+    auto enum_copy=bc::modern::ReferenceFactory::create_type_copy(with_first,limits);
+    em.properties.type.type=with_first.native()->model_type();em.properties.name="Last";em.properties.index=100;
+    check(enum_copy.native()->add_member(&em.properties)==S::Ok && enum_copy.build().member_by_name("Last").enum_literal().value==12);
+    bc::modern::TypeDescriptorValue mask_desc;mask_desc.properties=bm;
+    auto mask_builder=bc::modern::ReferenceFactory::create_type(mask_desc,limits);
+    bc::modern::MemberDescriptorValue bm_member;bm_member.properties.name="Zero";bm_member.properties.type.implicit=Kind::Boolean;
+    mask_builder.add_member(bm_member);mask_builder.add_bit_flag(BitFlag{"Seven",7},99);
+    auto mask_before=mask_builder.build();bm_member.properties.name="One";bm_member.properties.index=1;
+    check(mask_builder.native()->add_member(&bm_member.properties)==S::Ok);
+    auto mask_after=mask_builder.build();check(mask_after.member_by_index(1).bit_flag().position==1 && mask_after.member_by_name("Seven").bit_flag().position==7);
+    bm_member.properties.name="Overflow";bm_member.properties.index=100;check(mask_builder.native()->add_member(&bm_member.properties)==S::BadParameter);
+    check(mask_before.member_count()==2 && mask_builder.build().member_count()==3);
+    bm_member.properties.name="Collision";bm_member.properties.index=1;check(mask_builder.native()->add_member(&bm_member.properties)==S::BadParameter);
+    bm_member.properties.name="NonBoolean";bm_member.properties.type.implicit=Kind::UInt32;check(mask_builder.native()->add_member(&bm_member.properties)==S::BadParameter);
     auto i=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
     auto tag=std::make_shared<const AnnotationDeclaration>(i.arena(),"Tag",std::vector<AnnotationParameter>{{"x",i.node(),AnnotationValue{std::int64_t{1}}}});
     TypeBuilderCore e(limits);e.define_type(EnumSpec{"Tagged",8,Extensibility::Final,{{"A",1},{"B",2}}});
