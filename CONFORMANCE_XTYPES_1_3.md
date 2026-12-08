@@ -267,3 +267,6 @@ R0.34-Binary128Literal: portable C++17 exact finite decimal -> canonical MSB-fir
 
 ## R0.34-DescriptorProperties
 Table 50/53 property mapping partially implemented: primitive/string names, array/collection bounds, enum bit_bound separate, alias/structure base and implicit character/Boolean element, member signed labels and default literal. Contextual consistency, exact enum/bitmask value mapping and recursive equals/PSM still pending. See docs/reviews/R0_34_DESCRIPTOR_PROPERTIES.md.
+
+## R0.34-DescriptorContext
+§7.5.2.7.5–8 contextual ID/index/label checks for aggregate descriptors; §7.5.1.3 current key subset distinguished from unsupported shapes. Not complete normative consistency or add_member. See docs/reviews/R0_34_DESCRIPTOR_CONTEXT.md.

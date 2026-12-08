@@ -258,3 +258,6 @@ AppliedAnnotation retains optional immutable lexical map (unknown vs known empty
 
 ## R0.34-DescriptorProperties
 Opt-in internal property projection of Table 50/53 via existing TypeView/MemberView. Actual TypeRef and implicit primitive kind links share the existing model without another arena. Local subset validation and tri-state comparison remain distinct from public standard descriptor/deep equality. See docs/reviews/R0_34_DESCRIPTOR_PROPERTIES.md.
+
+## R0.34-DescriptorContext
+Read-only context assessment over TypeView/DescriptorProperties and existing DiscriminatorDomain. No mutation or new authoritative model. Local and effective insertion positions intentionally distinct; inherited-prefix insertion unsupported. See docs/reviews/R0_34_DESCRIPTOR_CONTEXT.md.

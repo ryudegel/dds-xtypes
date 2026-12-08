@@ -1,0 +1,87 @@
+#pragma once
+#include "DescriptorProperties.hpp"
+
+namespace dds::xtypes::detail {
+// Read-only contextual assessment. No mutation, no public ReturnCode mapping,
+// no assertion that graph-wide publication or add_member will succeed.
+struct MemberInsertionPlan {
+    DescriptorPropertyCheck status=DescriptorPropertyCheck::Invalid;
+    std::optional<std::uint32_t> id;
+    std::size_t local_index=0;
+    std::size_t effective_index=0;
+};
+inline void debit_descriptor_context(std::size_t& steps,std::size_t n=1) {
+    if (n>steps) throw std::length_error("descriptor context budget");
+    steps-=n;
+}
+inline DescriptorPropertyCheck check_type_descriptor_context(const TypeDescriptorProperties& descriptor,
+        std::size_t steps=1000000) {
+    using C=DescriptorPropertyCheck;
+    const auto local=descriptor.check_properties(steps);
+    if (local==C::Invalid || descriptor.kind!=Kind::Map) return local;
+    // Match the current arena-supported key subset, not every legal IDL key.
+    switch (descriptor.key_element_type.kind(steps)) {
+    case Kind::Int8:case Kind::UInt8:case Kind::Int16:case Kind::UInt16:
+    case Kind::Int32:case Kind::UInt32:case Kind::Int64:case Kind::UInt64:
+    case Kind::String8:case Kind::String16:return local;
+    default:return C::Unsupported;
+    }
+}
+inline MemberInsertionPlan assess_member_insertion(const TypeView& owner,const MemberDescriptorProperties& candidate,
+        std::size_t steps=3000000) {
+    using C=DescriptorPropertyCheck;
+    const auto root=owner.model_type();const auto kind=owner.get_kind();
+    if (kind!=Kind::Structure && kind!=Kind::Union) return {C::Unsupported,{},0,0};
+    const auto local=candidate.check_properties(kind,true,steps);
+    if (local!=C::ValidSubset) return {local,{},0,0};
+    const auto* structure=std::get_if<StructSpec>(&root.spec());
+    const auto* union_type=std::get_if<UnionSpec>(&root.spec());
+    const auto local_count=structure?structure->members.size():union_type->branches.size();
+    const auto siblings=owner.get_all_members(steps);
+    debit_descriptor_context(steps,siblings.size());
+    const auto prefix=siblings.size()-local_count;
+    const auto insertion=(std::min)(std::size_t(candidate.index),siblings.size());
+    // Existing base declarations cannot be shifted by editing the derived type.
+    if (insertion<prefix) return {C::Unsupported,{},0,0};
+    const bool reserve_zero=union_type && union_type->id_policy==UnionIdPolicy::ReserveZero;
+    if (union_type && ascii_iequals(candidate.name,"discriminator")) return {};
+    if (candidate.id && reserve_zero && *candidate.id==0) return {};
+    std::optional<std::uint32_t> largest;
+    std::optional<DiscriminatorDomain> domain;
+    std::unordered_set<std::uint64_t> proposed_labels;
+    try {
+        if (union_type) {
+            const auto disc=root.related(union_type->discriminator).resolve_alias(steps);
+            if (const auto* e=std::get_if<EnumSpec>(&disc.spec())) {
+                debit_descriptor_context(steps,e->literals.size());
+                domain=DiscriminatorDomain::enumeration(e->literals,e->literals.size());
+            } else domain=DiscriminatorDomain::primitive(binding_kind(disc.spec()));
+            for (auto label:candidate.label) {
+                debit_descriptor_context(steps);
+                proposed_labels.insert(domain->normalize(label));
+            }
+        }
+        for (const auto& sibling:siblings) {
+            const auto sid=sibling.get_id();
+            if (!sid) throw std::logic_error("aggregate sibling without ID");
+            if (candidate.id==sid || candidate.name==sibling.get_name()) return {};
+            if (!largest || *sid>*largest) largest=sid;
+            if (domain) {
+                const auto declaring=sibling.declaring_type();
+                const auto& branch=std::get<UnionSpec>(declaring.spec()).branches.at(sibling.site().index);
+                if (candidate.default_label && branch.cases.is_default) return {};
+                for (const auto& label:branch.cases.labels) {
+                    debit_descriptor_context(steps);
+                    if (proposed_labels.count(domain->normalize(label))) return {};
+                }
+            }
+        }
+    } catch (const std::invalid_argument&) {return {};}
+    auto id=candidate.id;
+    if (!id) {
+        if (largest && *largest>=max_application_member_id) return {};
+        id=largest?*largest+1u:(reserve_zero?1u:0u);
+    }
+    return {C::ValidSubset,id,insertion-prefix,insertion};
+}
+} // namespace dds::xtypes::detail
