@@ -1,10 +1,39 @@
 #include <dds/xtypes/detail/BuiltinResolver.hpp>
+#include <dds/xtypes/detail/BuiltinCatalog.hpp>
 #include <cstdlib>
 #include <iostream>
 using namespace dds::xtypes::detail;
 void check(bool ok) { if(!ok) {std::cerr<<"builtin resolver check failed\n";std::exit(1);} }
 template<class E,class F> void rejects(F f) {try{f();}catch(const E&){return;}check(false);}
 int main() {
+    const ArenaLimits catalog_limits{{8,16},10000};
+    std::size_t recognized=0,materialized=0;
+    for (const auto& entry:builtin_catalog) {
+        ++recognized;check(find_builtin_annotation(entry.name)==&entry);
+        auto decl=make_builtin_declaration(entry.name,catalog_limits);
+        check(bool(decl)==builtin_declaration_supported(entry.form));
+        if (decl) {++materialized;check(decl->name()==entry.name);}
+    }
+    check(recognized==28 && materialized==22);
+    check(!find_builtin_annotation("KEY") && !find_builtin_annotation("vendor"));
+    check(find_builtin_annotation("data_representation") && !make_builtin_declaration("data_representation",catalog_limits));
+    auto key=make_builtin_declaration("key",catalog_limits);
+    check(std::get<bool>(key->apply_bare()[0]));
+    auto id=make_builtin_declaration("id",catalog_limits);
+    rejects<std::invalid_argument>([&]{id->apply_bare(AnnotationOmissionPolicy::Idl42);});
+    check(std::get<std::uint64_t>(id->apply_positional(std::uint64_t{123})[0])==123);
+    auto hash=make_builtin_declaration("hashid",catalog_limits);
+    check(std::get<std::string>(hash->apply_bare()[0]).empty());
+    auto action=make_builtin_declaration("try_construct",catalog_limits);
+    check(std::get<std::int64_t>(action->apply_bare()[0])==1);
+    rejects<std::invalid_argument>([&]{action->apply_positional(std::int64_t{3});});
+    auto topic=make_builtin_declaration("topic",catalog_limits);
+    check(std::get<std::string>(topic->apply({})[1])=="*");
+    auto verbatim=make_builtin_declaration("verbatim",catalog_limits);
+    auto values=verbatim->apply({{2,std::string("text")}},AnnotationOmissionPolicy::Idl42);
+    check(std::get<std::string>(values[0])=="*" && std::get<std::int64_t>(values[1])==1 && std::get<std::string>(values[2])=="text");
+    rejects<std::invalid_argument>([&]{verbatim->apply({},AnnotationOmissionPolicy::Idl42);});
+    check(make_builtin_declaration("default_literal",catalog_limits)->parameters().empty());
     using B=AnnotationSetting<bool>;
     using A=AnnotationSetting<AutoId>;
     using T=AnnotationSetting<TryConstruct>;

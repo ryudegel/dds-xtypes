@@ -98,6 +98,55 @@ public:
         const auto* value=sidecar->explicit_at({source.node(),index});
         return value?std::shared_ptr<const AnnotationValue>(sidecar,value):nullptr;
     }
+    // Full native text snapshot replacement; an empty snapshot clears a site.
+    // Imported metadata is never modified. Tombstones retain a bounded charge.
+    void set_builtin_text(const Id& id,AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
+        const AnnotationSite site{local_id(id),kind,index};
+        validate_annotation_site(defined(state_,site.node),site);
+        const auto found=state_.text.find(site);
+        const auto prior=found==state_.text.end()?std::pair<std::size_t,std::size_t>{}:text_charge(*found->second);
+        const auto charge=text_charge(value);
+        const auto items=checked_add(state_.items-prior.first,charge.first,limits_.metadata_items);
+        const auto bytes=checked_add(state_.bytes-prior.second,charge.second,limits_.name_bytes);
+        auto retained=std::make_shared<const BuiltinTextDetails>(value);
+        state_.text.insert_or_assign(site,std::move(retained));state_.items=items;state_.bytes=bytes;
+    }
+    std::shared_ptr<const BuiltinTextDetails> builtin_text(const Id& id,AnnotationSiteKind kind,std::size_t index) const {
+        const AnnotationSite site{local_id(id),kind,index};
+        validate_annotation_site(defined(state_,site.node),site);
+        const auto pending=state_.text.find(site);
+        if (pending!=state_.text.end()) return empty_text(*pending->second)?nullptr:pending->second;
+        const auto& source=state_.slots[site.node].source;
+        if (!source || !source.metadata() || !source.metadata()->parts().builtin) return {};
+        const auto& sidecar=source.metadata()->parts().builtin;
+        const AnnotationSite old{source.node(),kind,index};
+        try {validate_annotation_site(source.spec(),old);}
+        catch (const std::invalid_argument&) {return {};}
+        const auto* value=sidecar->text_at(old);
+        return value?std::shared_ptr<const BuiltinTextDetails>(sidecar,value):nullptr;
+    }
+    void set_enum_setting(const Id& id,AnnotationSetting<bool> setting) {
+        const auto slot=local_id(id);require_enum(slot);
+        const auto items=checked_add(state_.items,state_.enums.count(slot)?0:1,limits_.metadata_items);
+        state_.enums.insert_or_assign(slot,setting);state_.items=items;
+    }
+    AnnotationSetting<bool> enum_setting(const Id& id) const {
+        const auto slot=local_id(id);require_enum(slot);
+        const auto pending=state_.enums.find(slot);
+        if (pending!=state_.enums.end()) return pending->second;
+        const auto& source=state_.slots[slot].source;
+        return source && source.metadata() && source.metadata()->parts().builtin?
+            source.metadata()->parts().builtin->enum_setting(source.node()):AnnotationSetting<bool>{};
+    }
+    // Select a single explicit default, or clear the selection (first literal
+    // becomes the implicit default). No value/position reassignment.
+    void set_default_literal(const Id& id,std::optional<std::size_t> index) {
+        const auto slot=local_id(id);require_enum(slot);auto spec=copy_spec(defined(state_,slot));
+        auto& literals=std::get<EnumSpec>(spec).literals;
+        if (index && *index>=literals.size()) throw std::out_of_range("default literal index");
+        for (std::size_t i=0;i<literals.size();++i) literals[i].is_default=index && i==*index;
+        replace(slot,std::move(spec));
+    }
     // Local custom metadata only; built-in annotations use semantic lowering.
     void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
                       std::shared_ptr<const AnnotationDeclaration> declaration,
@@ -108,6 +157,7 @@ public:
         if (!declaration) throw std::invalid_argument("null draft annotation");
         auto steps=limits_.validation_steps;
         debit(steps,size()); debit(steps,state_.edges); debit(steps,state_.applications.size()); debit(steps,state_.defaults.size());
+        debit(steps,state_.text.size()); debit(steps,state_.enums.size());
         State candidate=state_;
         auto values=declaration->apply(args);
         auto items=limits_.metadata_items-candidate.items;
@@ -164,6 +214,9 @@ public:
             throw std::logic_error("replace would retarget draft annotation");
         for (const auto& d:state_.defaults) if (d.first.owner==slot)
             throw std::logic_error("replace would retarget draft default");
+        for (const auto& t:state_.text) if (t.first.node==slot)
+            throw std::logic_error("replace would retarget draft text");
+        if (state_.enums.count(slot)) throw std::logic_error("replace would retarget enum setting");
         check_witnesses(spec,witnesses);
         stage(state_,slot,std::move(spec),{});
     }
@@ -279,6 +332,8 @@ public:
             validate_annotation_site(spec,a.site);
         for (const auto& d:state_.defaults) if (d.first.owner==slot)
             (void)member_default_target(spec,d.first);
+        for (const auto& t:state_.text) if (t.first.node==slot)
+            validate_annotation_site(spec,t.first);
         replace(slot,std::move(spec));
     }
     // Imported declaration indices remain stable: append only. Existing
@@ -307,6 +362,7 @@ public:
         debit(steps,size());
         debit(steps,state_.edges);
         debit(steps,state_.applications.size()); debit(steps,state_.defaults.size());
+        debit(steps,state_.text.size()); debit(steps,state_.enums.size());
         // Transactional copy of handles, not of existing descriptor payloads.
         State candidate=state_;
         const auto root=import_into(candidate,source,steps);
@@ -399,10 +455,13 @@ private:
         std::map<Key,NodeId> imports;
         std::vector<PendingApplication> applications;
         std::map<MemberDefaultSite,std::shared_ptr<const AnnotationValue>> defaults;
+        std::map<AnnotationSite,std::shared_ptr<const BuiltinTextDetails>> text;
+        std::map<NodeId,AnnotationSetting<bool>> enums;
         std::size_t items=0,bytes=0,edges=0;
         void swap(State& other) noexcept {
             slots.swap(other.slots);imports.swap(other.imports);
             applications.swap(other.applications);defaults.swap(other.defaults);
+            text.swap(other.text);enums.swap(other.enums);
             std::swap(items,other.items);std::swap(bytes,other.bytes);std::swap(edges,other.edges);
         }
     };
@@ -414,6 +473,23 @@ private:
     static std::size_t checked_add(std::size_t current,std::size_t amount,std::size_t limit) {
         if (current>limit || amount>limit-current) throw std::length_error("draft metadata budget");
         return current+amount;
+    }
+    static bool empty_text(const BuiltinTextDetails& value) noexcept {
+        return !value.unit() && value.verbatim().empty();
+    }
+    std::pair<std::size_t,std::size_t> text_charge(const BuiltinTextDetails& value) const {
+        auto steps=limits_.validation_steps;
+        auto items=checked_add(1,value.verbatim().size(),limits_.metadata_items);
+        items=checked_add(items,value.unit()?1:0,limits_.metadata_items);
+        std::size_t bytes=value.unit()?value.unit()->size():0;
+        for (const auto& v:value.verbatim()) {
+            debit(steps,1);bytes=checked_add(bytes,v.text.size(),limits_.name_bytes);
+            bytes=checked_add(bytes,v.language.size(),limits_.name_bytes);
+        }
+        return {items,bytes};
+    }
+    void require_enum(NodeId slot) const {
+        if (!std::holds_alternative<EnumSpec>(defined(state_,slot))) throw std::invalid_argument("enum annotation target");
     }
     static std::size_t value_bytes(const AnnotationValue& value) {
         if (const auto* s=std::get_if<std::string>(&value)) return s->size();
@@ -485,7 +561,7 @@ private:
             const auto& source=state_.slots[e.first].source;
             if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
         }
-        if (groups.empty() && state_.applications.empty() && state_.defaults.empty()) return {};
+        if (groups.empty() && state_.applications.empty() && state_.defaults.empty() && state_.text.empty() && state_.enums.empty()) return {};
         AnnotationAttachmentBuilder custom(arena);
         MemberDefaultBuilder defaults(arena);
         NumericRangeBuilder ranges(arena);
@@ -542,8 +618,14 @@ private:
             }
             if (p.builtin) {
                 b=true;
-                p.builtin->visit_text([&](AnnotationSite site,const BuiltinTextDetails& value){if (auto dest=selected(site.node)) {site.node=*dest;builtin.add_text(site,value);}});
-                p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) builtin.add_enum_setting(*dest,value);});
+                p.builtin->visit_text([&](AnnotationSite site,const BuiltinTextDetails& value){if (auto dest=selected(site.node)) {
+                    const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
+                    if (state_.text.count({old,site.kind,site.index})) return;
+                    site.node=*dest;builtin.add_text(site,value);
+                }});
+                p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) {
+                    if (!state_.enums.count(state_.imports.at({group.first->arena(),group.first,id}))) builtin.add_enum_setting(*dest,value);
+                }});
             }
         }
         std::map<std::shared_ptr<const AnnotationDeclaration>,std::shared_ptr<const AnnotationDeclaration>> new_declarations;
@@ -570,7 +652,17 @@ private:
             debit(steps,1);const auto dest=mapping.find(entry.first.owner);if (dest==mapping.end()) continue;
             defaults.add({dest->second,entry.first.index},*entry.second);d=true;
         }
-        if (groups.empty() && !c && !d) return {};
+        for (const auto& entry:state_.text) {
+            debit(steps,1);const auto dest=mapping.find(entry.first.node);
+            if (dest==mapping.end() || empty_text(*entry.second)) continue;
+            auto site=entry.first;site.node=dest->second;builtin.add_text(site,*entry.second);b=true;
+        }
+        for (const auto& entry:state_.enums) {
+            debit(steps,1);const auto dest=mapping.find(entry.first);
+            if (dest==mapping.end() || !entry.second.present()) continue;
+            builtin.add_enum_setting(dest->second,entry.second);b=true;
+        }
+        if (groups.empty() && !c && !d && !b) return {};
         return std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
             c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
             u?usage.freeze():nullptr,b?builtin.freeze():nullptr},steps);

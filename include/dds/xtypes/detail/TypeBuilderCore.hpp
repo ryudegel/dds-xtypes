@@ -192,6 +192,15 @@ public:
             const AnnotationDescriptorCore& descriptor) {
         apply_annotation_to_member(kind,local_index,descriptor.declaration(),descriptor.arguments());
     }
+    void set_builtin_text(AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
+        graph_->set_builtin_text(root_,kind,index,value);
+    }
+    std::shared_ptr<const BuiltinTextDetails> builtin_text(AnnotationSiteKind kind=AnnotationSiteKind::Type,std::size_t index=0) const {
+        return graph_->builtin_text(root_,kind,index);
+    }
+    void set_enum_setting(AnnotationSetting<bool> setting) {graph_->set_enum_setting(root_,setting);}
+    AnnotationSetting<bool> enum_setting() const {return graph_->enum_setting(root_);}
+    void set_default_literal(std::optional<std::size_t> index) {graph_->set_default_literal(root_,index);}
     void set_member_default(std::size_t local_index,const AnnotationValue& value) {
         graph_->set_member_default(root_,local_index,value);
     }
