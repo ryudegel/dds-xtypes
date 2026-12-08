@@ -60,6 +60,44 @@ public:
         std::reverse(chain.begin(),chain.end());
         return chain;
     }
+    // Imported applications precede newly staged ones, matching publication.
+    // Returned handles own immutable metadata, independent of graph lifetime.
+    std::vector<std::shared_ptr<const AppliedAnnotation>> custom_annotation_handles(const Id& id,
+            AnnotationSiteKind kind,std::size_t index,std::size_t steps=1000000) const {
+        const auto slot=local_id(id);const AnnotationSite site{slot,kind,index};
+        validate_annotation_site(defined(state_,slot),site);
+        steps=(std::min)(steps,limits_.validation_steps);
+        std::vector<std::shared_ptr<const AppliedAnnotation>> result;
+        const auto& source=state_.slots[slot].source;
+        if (source && source.metadata() && source.metadata()->parts().custom) {
+            const auto& sidecar=source.metadata()->parts().custom;
+            const AnnotationSite old{source.node(),kind,index};
+            bool existed=true;
+            try {validate_annotation_site(source.spec(),old);}
+            catch (const std::invalid_argument&) {existed=false;} // newly appended member
+            if (existed) for (const auto& item:sidecar->at(old)) {
+                debit(steps,1);result.emplace_back(sidecar,&item);
+            }
+        }
+        for (const auto& pending:state_.applications) {
+            debit(steps,1);
+            if (pending.site.node==slot && pending.site.kind==kind && pending.site.index==index)
+                result.push_back(pending.application);
+        }
+        return result;
+    }
+    // Direct explicit default only; not an implicit/alias default resolver.
+    std::shared_ptr<const AnnotationValue> explicit_member_default(const Id& id,std::size_t index) const {
+        const auto slot=local_id(id);const MemberDefaultSite site{slot,index};
+        (void)member_default_target(defined(state_,slot),site);
+        const auto pending=state_.defaults.find(site);
+        if (pending!=state_.defaults.end()) return pending->second;
+        const auto& source=state_.slots[slot].source;
+        if (!source || !source.metadata() || !source.metadata()->parts().defaults) return {};
+        const auto& sidecar=source.metadata()->parts().defaults;
+        const auto* value=sidecar->explicit_at({source.node(),index});
+        return value?std::shared_ptr<const AnnotationValue>(sidecar,value):nullptr;
+    }
     // Local custom metadata only; built-in annotations use semantic lowering.
     void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
                       std::shared_ptr<const AnnotationDeclaration> declaration,

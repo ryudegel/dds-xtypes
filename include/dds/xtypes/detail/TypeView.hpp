@@ -3,6 +3,77 @@
 #include "TypeEquality.hpp"
 
 namespace dds::xtypes::detail {
+// Native typed annotation descriptor. The public string-valued Annex C
+// mapping is separate. Copies share immutable values until a successful edit.
+class AnnotationDescriptorCore final {
+public:
+    AnnotationDescriptorCore(const AnnotationDescriptorCore&)=default;
+    AnnotationDescriptorCore& operator=(const AnnotationDescriptorCore&)=default;
+    explicit AnnotationDescriptorCore(std::shared_ptr<const AnnotationDeclaration> declaration,
+            const std::vector<AnnotationArgument>& args={}) {
+        if (!declaration) throw std::invalid_argument("null annotation declaration");
+        auto values=declaration->apply(args);
+        application_=std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values)});
+    }
+private:
+    friend class TypeView;
+    friend class MemberView;
+    friend class DraftMemberHandle;
+    friend class TypeBuilderCore;
+    // Construct from an already validated immutable attachment; no value copies.
+    static AnnotationDescriptorCore from_attachment(std::shared_ptr<const AppliedAnnotation> application) {
+        if (!application || !application->declaration ||
+            application->values.size()!=application->declaration->parameters().size())
+            throw std::invalid_argument("invalid annotation attachment");
+        return AnnotationDescriptorCore(std::move(application),Validated{});
+    }
+public:
+    std::shared_ptr<const AnnotationDeclaration> declaration() const {return application_->declaration;}
+    std::size_t parameter_count() const noexcept {return application_->values.size();}
+    std::optional<std::size_t> parameter_index(std::string_view name) const {
+        const auto& parameters=application_->declaration->parameters();
+        for (std::size_t i=0;i<parameters.size();++i) if (parameters[i].name==name) return i;
+        return {};
+    }
+    AnnotationValue parameter_value(std::size_t index) const {
+        return clone_annotation_value(application_->values.at(index));
+    }
+    std::vector<AnnotationArgument> arguments() const {
+        std::vector<AnnotationArgument> args;args.reserve(parameter_count());
+        for (std::size_t i=0;i<parameter_count();++i) args.push_back({i,parameter_value(i)});
+        return args;
+    }
+    void set_parameter(std::size_t index,const AnnotationValue& value) {
+        if (index>=parameter_count()) throw std::out_of_range("annotation parameter");
+        auto values=declaration()->replace_parameter_value(application_->values,index,value);
+        auto next=std::make_shared<const AppliedAnnotation>(AppliedAnnotation{declaration(),std::move(values)});
+        application_.swap(next);
+    }
+    void set_parameter(std::string_view name,const AnnotationValue& value) {
+        const auto index=parameter_index(name);
+        if (!index) throw std::invalid_argument("unknown annotation parameter");
+        set_parameter(*index,value);
+    }
+private:
+    struct Validated {};
+    AnnotationDescriptorCore(std::shared_ptr<const AppliedAnnotation> application,Validated)
+        :application_(std::move(application)) {}
+    std::shared_ptr<const AppliedAnnotation> application_;
+};
+// Own the existing immutable sidecar through an aliasing shared pointer.
+inline std::shared_ptr<const AppliedAnnotation> annotation_attachment(const TypeRef& owner,
+        AnnotationSite site,std::size_t index) {
+    const auto& list=owner.custom_annotations(site);
+    if (index>=list.size()) return {};
+    return std::shared_ptr<const AppliedAnnotation>(owner.metadata()->parts().custom,&list[index]);
+}
+inline std::shared_ptr<const BuiltinTextDetails> builtin_text_attachment(const TypeRef& owner,AnnotationSite site) {
+    const auto meta=owner.metadata();
+    if (!meta || !meta->parts().builtin) return {};
+    const auto& sidecar=meta->parts().builtin;
+    const auto* value=sidecar->text_at(site);
+    return value?std::shared_ptr<const BuiltinTextDetails>(sidecar,value):nullptr;
+}
 // Descriptor views keep ownership; the raw spec remains the only authority.
 class TypeDescriptorView final {
 public:
@@ -145,6 +216,12 @@ public:
     }
     const AnnotationAttachments::List& custom_annotations() const & { return owner_.custom_annotations(site_); }
     const AnnotationAttachments::List& custom_annotations() const && = delete;
+    std::optional<AnnotationDescriptorCore> custom_annotation(std::size_t index) const {
+        auto item=annotation_attachment(owner_,site_,index);
+        if (!item) return {};
+        return AnnotationDescriptorCore::from_attachment(std::move(item));
+    }
+    std::shared_ptr<const BuiltinTextDetails> builtin_text() const {return builtin_text_attachment(owner_,site_);}
     // Borrowed default pointer is valid while this member's snapshot is retained.
     MemberDefaultSelection default_selection(std::size_t steps=1000000) const & {
         if (site_.kind!=AnnotationSiteKind::StructMember && site_.kind!=AnnotationSiteKind::UnionBranch)
@@ -178,6 +255,14 @@ public:
         return type_.custom_annotations({type_.node(),AnnotationSiteKind::Type,0});
     }
     const AnnotationAttachments::List& custom_annotations() const && = delete;
+    std::optional<AnnotationDescriptorCore> custom_annotation(std::size_t index) const {
+        auto item=annotation_attachment(type_,{type_.node(),AnnotationSiteKind::Type,0},index);
+        if (!item) return {};
+        return AnnotationDescriptorCore::from_attachment(std::move(item));
+    }
+    std::shared_ptr<const BuiltinTextDetails> builtin_text() const {
+        return builtin_text_attachment(type_,{type_.node(),AnnotationSiteKind::Type,0});
+    }
     // The discriminator is separate from branch enumeration; its ID is a
     // profile-dependent logical value, not an invented wire MemberId.
     std::optional<MemberView> get_discriminator(std::size_t steps=1000000) const {

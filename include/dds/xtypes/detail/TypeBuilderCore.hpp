@@ -38,6 +38,29 @@ public:
             else return {};
         },definition());
     }
+    std::vector<AnnotationDescriptorCore> custom_annotations(std::size_t steps=1000000) const {
+        auto graph=graph_.lock();
+        if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
+        const auto spec=graph->descriptor(owner_);
+        const auto kind=std::visit([](const auto& s)->AnnotationSiteKind {
+            using T=std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T,StructSpec>) return AnnotationSiteKind::StructMember;
+            else if constexpr (std::is_same_v<T,UnionSpec>) return AnnotationSiteKind::UnionBranch;
+            else if constexpr (std::is_same_v<T,EnumSpec>) return AnnotationSiteKind::EnumLiteral;
+            else if constexpr (std::is_same_v<T,BitmaskSpec>) return AnnotationSiteKind::BitFlag;
+            else if constexpr (std::is_same_v<T,BitsetSpec>) return AnnotationSiteKind::Bitfield;
+            else throw std::logic_error("missing draft member");
+        },*spec);
+        std::vector<AnnotationDescriptorCore> result;
+        for (auto& item:graph->custom_annotation_handles(owner_,kind,local_,steps))
+            result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item)));
+        return result;
+    }
+    std::shared_ptr<const AnnotationValue> explicit_default() const {
+        auto graph=graph_.lock();
+        if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
+        return graph->explicit_member_default(owner_,local_);
+    }
     bool same_location(const DraftMemberHandle& other) const {
         const auto graph=graph_.lock(),rhs=other.graph_.lock();
         const auto epoch=epoch_.lock(),other_epoch=other.epoch_.lock();
@@ -155,6 +178,19 @@ public:
             std::shared_ptr<const AnnotationDeclaration> declaration,const std::vector<AnnotationArgument>& args={}) {
         if (kind==AnnotationSiteKind::Type) throw std::invalid_argument("not a member site");
         graph_->apply_custom(root_,kind,local_index,std::move(declaration),args);
+    }
+    std::vector<AnnotationDescriptorCore> custom_annotations(std::size_t steps=1000000) const {
+        std::vector<AnnotationDescriptorCore> result;
+        for (auto& item:graph_->custom_annotation_handles(root_,AnnotationSiteKind::Type,0,steps))
+            result.push_back(AnnotationDescriptorCore::from_attachment(std::move(item)));
+        return result;
+    }
+    void apply_annotation(const AnnotationDescriptorCore& descriptor) {
+        apply_annotation(descriptor.declaration(),descriptor.arguments());
+    }
+    void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,
+            const AnnotationDescriptorCore& descriptor) {
+        apply_annotation_to_member(kind,local_index,descriptor.declaration(),descriptor.arguments());
     }
     void set_member_default(std::size_t local_index,const AnnotationValue& value) {
         graph_->set_member_default(root_,local_index,value);

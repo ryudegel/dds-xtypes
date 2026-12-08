@@ -92,6 +92,18 @@ public:
         }
         return finish_apply(selected,policy,steps);
     }
+    // Validate replacement and aggregate byte limits before cloning any values.
+    // All selected parameters are explicit in an already resolved application.
+    std::vector<AnnotationValue> replace_parameter_value(const std::vector<AnnotationValue>& current,
+            std::size_t index,const AnnotationValue& value) const {
+        if (current.size()!=parameters_.size() || index>=current.size())
+            throw std::invalid_argument("annotation replacement index/count");
+        auto steps=limits_.steps;
+        std::vector<const AnnotationValue*> selected;
+        selected.reserve(current.size());
+        for (std::size_t i=0;i<current.size();++i) selected.push_back(i==index?&value:&current[i]);
+        return finish_apply(selected,AnnotationOmissionPolicy::XTypes13,steps);
+    }
     // Explicit named-argument source form. XTypes 1.3 permits case-insensitive
     // references; IDL 4.2 requires consistent spelling of a definition.
     std::vector<AnnotationValue> apply_named(const std::vector<NamedAnnotationArgument>& arguments,
