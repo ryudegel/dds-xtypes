@@ -55,6 +55,9 @@ inline std::unique_ptr<TypeBuilderCore> create_descriptor_builder(const TypeDesc
     } else if (d.kind==Kind::Union) {
         auto disc=b->import_type(materialize_descriptor_link(d.discriminator_type,limits));
         b->define_type(UnionSpec{d.name,options.extensibility,b->local_id(disc),{},false,options.nested},{disc});
+    } else if (d.kind==Kind::Annotation) {
+        if (options.nested || options.extensibility!=AggregateExt::Appendable) throw UnsupportedDescriptorConstruction();
+        b->define_type(AnnotationSpec{d.name,{}});
     } else if (d.kind==Kind::Enum || d.kind==Kind::Bitmask) {
         if (options.extensibility==AggregateExt::Mutable || options.nested) throw UnsupportedDescriptorConstruction();
         const auto ext=options.extensibility==AggregateExt::Final?Extensibility::Final:Extensibility::Appendable;
@@ -70,14 +73,19 @@ inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescripto
     const auto kind=builder.get_kind();const auto check=d.check_properties(kind,true,limits.validation_steps);
     if (check==C::Unsupported) throw UnsupportedDescriptorConstruction();
     if (check==C::Invalid) throw std::invalid_argument("inconsistent member descriptor");
-    if (kind!=Kind::Structure && kind!=Kind::Union) throw UnsupportedDescriptorConstruction();
-    const auto position=builder.aggregate_insertion(d.name,d.id,d.index,limits.validation_steps);
+    if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) throw UnsupportedDescriptorConstruction();
     const auto type=materialize_descriptor_link(d.type,limits);
     std::optional<AnnotationValue> value;
     if (d.default_value && !d.default_value->empty()) {
         auto steps=limits.validation_steps;
         value=AnnotationLiteral::parse(*type.arena(),type.node(),*d.default_value,steps);
     }
+    if (kind==Kind::Annotation) {
+        if (options.key || options.optional || options.must_understand || options.shared || options.try_construct!=TryConstruct::Discard)
+            throw std::invalid_argument("annotation member flags");
+        builder.insert_annotation_member(d.index,d.name,d.id,type,value,limits.validation_steps);return;
+    }
+    const auto position=builder.aggregate_insertion(d.name,d.id,d.index,limits.validation_steps);
     if (kind==Kind::Structure) {
         StructMember m{position.first,d.name,0,options.key,options.optional,
             options.key || options.must_understand,options.shared,options.try_construct};

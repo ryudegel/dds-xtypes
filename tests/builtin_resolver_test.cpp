@@ -12,7 +12,12 @@ int main() {
         ++recognized;check(find_builtin_annotation(entry.name)==&entry);
         auto decl=make_builtin_declaration(entry.name,catalog_limits);
         check(bool(decl)==builtin_declaration_supported(entry.form));
-        if (decl) {++materialized;check(decl->name()==entry.name);}
+        if (decl) {
+            ++materialized;check(decl->name()==entry.name && decl->annotation_node());
+            const auto& spec=std::get<AnnotationSpec>(decl->arena()->at(*decl->annotation_node()));
+            check(&spec.parameters==&decl->parameters());
+            for (std::size_t i=0;i<spec.parameters.size();++i) check(spec.parameters[i].member_id==i);
+        }
     }
     check(recognized==28 && materialized==22);
     check(!find_builtin_annotation("KEY") && !find_builtin_annotation("vendor"));

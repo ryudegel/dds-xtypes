@@ -63,20 +63,22 @@ private:
     void flags(const CollectionFlags& a,const CollectionFlags& b) {
         if (a.try_construct!=b.try_construct || a.external!=b.external) unavailable_=true;
     }
-    bool annotation_maps(const AnnotationAttachments::List& a,const AnnotationAttachments::List& b) {
+    bool annotation_maps(const AnnotationAttachments::List& a,const AnnotationAttachments::List& b,
+            const TypeRef& owner_a,const TypeRef& owner_b) {
         debit();if (a.size()!=b.size()) return false;
         for (std::size_t i=0;i<a.size();++i) {
             debit();const auto& x=a[i];const auto& y=b[i];
             if (!sequence(x.declaration->name(),y.declaration->name())) return false;
+            const auto lt=annotation_type_ref(*x.declaration,owner_a),rt=annotation_type_ref(*y.declaration,owner_b);
+            if (lt && rt) {if (!enqueue(lt,rt)) return false;}
+            else if (x.declaration!=y.declaration) unavailable_=true;
             if (!x.lexical || !y.lexical) {unavailable_=true;continue;}
             if (x.lexical->size()!=y.lexical->size()) return false;
             auto other=y.lexical->begin();for (const auto& entry:*x.lexical) {
                 if (!sequence(entry.first,other->first) || !sequence(entry.second,other->second)) return false;
                 ++other;
             }
-            // Public ANNOTATION_TYPE still lacks a model. Distinct declarations
-            // cannot yet be classified as fully equal by their name alone.
-            if (x.declaration!=y.declaration) unavailable_=true;
+            // Legacy schema references cannot be declared normatively equal by name alone.
         }
         return true;
     }
@@ -84,23 +86,25 @@ private:
         debit();const TypeView x(a),y(b);const auto kind=x.get_kind();
         if (kind!=y.get_kind()) return false;
         if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
-        if (!annotation_maps(x.custom_annotations(),y.custom_annotations())) return false;
+        if (!annotation_maps(x.custom_annotations(),y.custom_annotations(),a,b)) return false;
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
         if (a.metadata() || b.metadata()) unavailable_=true;
-        if (kind==Kind::Bitset || kind==Kind::Annotation) {
+        if (kind==Kind::Bitset) {
             unavailable_=true;return true;
         }
-        if (kind==Kind::Enum || kind==Kind::Bitmask) {
+        if (kind==Kind::Enum || kind==Kind::Bitmask || kind==Kind::Annotation) {
             // Compare observable member properties, but built-in value/position
             // provenance and full annotation reconstruction remain unavailable.
             const auto left=x.get_all_members(remaining_),right=y.get_all_members(remaining_);
             debit(left.size());debit(right.size());if (left.size()!=right.size()) return false;
             for (std::size_t i=0;i<left.size();++i) {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_)) ||
-                    !annotation_maps(left[i].custom_annotations(),right[i].custom_annotations())) return false;
+                    !annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
+                if (kind==Kind::Annotation && (!left[i].get_id() || !right[i].get_id())) unavailable_=true;
             }
-            unavailable_=true;return true;
+            if (kind!=Kind::Annotation) unavailable_=true;
+            return true;
         }
         if (kind==Kind::Sequence) flags(std::get<SequenceSpec>(a.spec()).element_flags,std::get<SequenceSpec>(b.spec()).element_flags);
         if (kind==Kind::Array) flags(std::get<ArraySpec>(a.spec()).element_flags,std::get<ArraySpec>(b.spec()).element_flags);
@@ -122,7 +126,7 @@ private:
         for (std::size_t i=0;i<left.size();++i) {
             const auto l=left[i].get_descriptor(),r=right[i].get_descriptor();
             if (l.site.kind!=r.site.kind) return false;
-            if (!annotation_maps(left[i].custom_annotations(),right[i].custom_annotations())) return false;
+            if (!annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
             try {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_))) return false;
             } catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}

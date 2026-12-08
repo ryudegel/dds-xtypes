@@ -21,6 +21,7 @@ public:
             else if constexpr (std::is_same_v<T,EnumSpec>) return s.literals.at(local_);
             else if constexpr (std::is_same_v<T,BitmaskSpec>) return s.flags.at(local_);
             else if constexpr (std::is_same_v<T,BitsetSpec>) return s.fields.at(local_);
+            else if constexpr (std::is_same_v<T,AnnotationSpec>) return s.parameters.at(local_);
             else throw std::logic_error("missing draft member");
         },*spec);
     }
@@ -35,6 +36,7 @@ public:
         return std::visit([](const auto& m)->std::optional<std::uint32_t> {
             using T=std::decay_t<decltype(m)>;
             if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) return m.id;
+            else if constexpr (std::is_same_v<T,AnnotationParameter>) return m.member_id;
             else return {};
         },definition());
     }
@@ -49,6 +51,7 @@ public:
             else if constexpr (std::is_same_v<T,EnumSpec>) return AnnotationSiteKind::EnumLiteral;
             else if constexpr (std::is_same_v<T,BitmaskSpec>) return AnnotationSiteKind::BitFlag;
             else if constexpr (std::is_same_v<T,BitsetSpec>) return AnnotationSiteKind::Bitfield;
+            else if constexpr (std::is_same_v<T,AnnotationSpec>) return AnnotationSiteKind::AnnotationParameter;
             else throw std::logic_error("missing draft member");
         },*spec);
         std::vector<AnnotationDescriptorCore> result;
@@ -59,6 +62,11 @@ public:
     std::shared_ptr<const AnnotationValue> explicit_default() const {
         auto graph=graph_.lock();
         if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
+        const auto spec=graph->descriptor(owner_);
+        if (const auto* a=std::get_if<AnnotationSpec>(spec.get())) {
+            const auto& value=a->parameters.at(local_).default_value;
+            return value?std::make_shared<const AnnotationValue>(clone_annotation_value(*value)):nullptr;
+        }
         return graph->explicit_member_default(owner_,local_);
     }
     std::shared_ptr<const NumericRange> declared_range() const {
@@ -112,6 +120,29 @@ public:
         graph_->insert_resolved_member(root_,index,std::move(member),type,default_value);
         epoch_=std::move(next);
     }
+    // Add a native annotation parameter with the same ID/order rules as aggregates.
+    void insert_annotation_member(std::size_t index,std::string name,std::optional<std::uint32_t> id,
+            const TypeRef& type,const std::optional<AnnotationValue>& value={},std::size_t steps=1000000) {
+        const auto spec=descriptor();const auto* a=std::get_if<AnnotationSpec>(spec.get());
+        if (!a) throw std::invalid_argument("annotation member target");
+        std::optional<std::uint32_t> largest;
+        for (const auto& p:a->parameters) {
+            if (!steps) throw std::length_error("annotation member work budget");
+            --steps;
+            if (!p.member_id) throw std::logic_error("annotation member ID unavailable");
+            if (ascii_iequals(p.name,name) || (id && id==p.member_id)) throw std::invalid_argument("duplicate annotation member");
+            if (!largest || *p.member_id>*largest) largest=p.member_id;
+        }
+        if (!id) {
+            if (largest && *largest>=max_application_member_id) throw std::invalid_argument("annotation member ID exhaustion");
+            id=largest?*largest+1u:0u;
+        }
+        if (!valid_member_id(*id,MemberIdRange::StrictV13)) throw std::invalid_argument("annotation member ID");
+        index=(std::min)(index,a->parameters.size());
+        auto next=index<a->parameters.size()?std::make_shared<const int>(0):epoch_;
+        graph_->insert_resolved_member(root_,index,AnnotationParameter{std::move(name),0,value,id},type);
+        epoch_=std::move(next);
+    }
     template<class Member> void insert_enumerated_member(std::size_t index,Member member) {
         static_assert(std::is_same_v<Member,EnumLiteral> || std::is_same_v<Member,BitFlag>);
         const auto kind=get_kind();
@@ -158,6 +189,13 @@ public:
                     if (members[i].id==id) return i;
                 }
             }
+            else if constexpr (std::is_same_v<T,AnnotationParameter>) {
+                for (std::size_t i=0;i<members.size();++i) {
+                    if (!steps) throw std::length_error("draft member query budget");
+                    --steps;
+                    if (members[i].member_id==id) return i;
+                }
+            }
             return {};
         });
     }
@@ -177,6 +215,7 @@ public:
         return find_effective(steps,[&](const auto& m,std::size_t){
             using T=std::decay_t<decltype(m)>;
             if constexpr (std::is_same_v<T,StructMember> || std::is_same_v<T,UnionBranch>) return m.id==id;
+            else if constexpr (std::is_same_v<T,AnnotationParameter>) return m.member_id==id;
             else return false;
         });
     }
@@ -219,6 +258,7 @@ public:
             else if constexpr (std::is_same_v<T,EnumSpec>) return s.literals.size();
             else if constexpr (std::is_same_v<T,BitmaskSpec>) return s.flags.size();
             else if constexpr (std::is_same_v<T,BitsetSpec>) return s.fields.size();
+            else if constexpr (std::is_same_v<T,AnnotationSpec>) return s.parameters.size();
             else return 0;
         },*descriptor());
     }
@@ -298,6 +338,7 @@ private:
             else if constexpr (std::is_same_v<T,EnumSpec>) return f(s.literals);
             else if constexpr (std::is_same_v<T,BitmaskSpec>) return f(s.flags);
             else if constexpr (std::is_same_v<T,BitsetSpec>) return f(s.fields);
+            else if constexpr (std::is_same_v<T,AnnotationSpec>) return f(s.parameters);
             else return {};
         },spec);
     }

@@ -1,6 +1,7 @@
 #pragma once
 #include "AnnotationLiteral.hpp"
 #include "AnnotationAttachments.hpp"
+#include "TypeRef.hpp"
 #include <map>
 
 namespace dds::xtypes::detail {
@@ -15,6 +16,14 @@ public:
     explicit AnnotationStringDescriptor(Declaration type):type_(std::move(type)) {}
     Declaration type() const noexcept {return type_;}
     void set_type(Declaration type) noexcept {type_=std::move(type);}
+    TypeRef type_ref() const {return type_?annotation_type_ref(*type_):TypeRef{};}
+    // This native bridge accepts bare semantic snapshots only. Do not silently
+    // discard a schema's sidecars until cross-snapshot provenance is supported.
+    void set_type_ref(const TypeRef& type) {
+        if (!type) {type_.reset();return;}
+        if (type.metadata()) throw std::logic_error("annotation descriptor schema metadata unsupported");
+        auto next=std::make_shared<const AnnotationDeclaration>(type.arena(),type.node());type_.swap(next);
+    }
     const Values& values() const & noexcept {return values_;}
     const Values& values() const && = delete;
     void set_value(std::string_view name,std::string_view literal) {
@@ -36,7 +45,9 @@ public:
     // Independent declarations require the future normative type comparator.
     AnnotationStringComparison compare(const AnnotationStringDescriptor* other) const {
         if (!other || values_!=other->values_ || bool(type_)!=bool(other->type_)) return AnnotationStringComparison::NotEqual;
-        return type_==other->type_?AnnotationStringComparison::Equal:AnnotationStringComparison::TypeComparisonRequired;
+        if (type_==other->type_) return AnnotationStringComparison::Equal;
+        const auto a=type_ref(),b=other->type_ref();
+        return a && a.same_snapshot(b)?AnnotationStringComparison::Equal:AnnotationStringComparison::TypeComparisonRequired;
     }
     AnnotationStringCheck check(std::size_t steps=1000000) const {
         try {(void)resolve_arguments(steps);return AnnotationStringCheck::Consistent;}

@@ -79,8 +79,8 @@ struct TypeDescriptorProperties {
         const bool collection=kind==Kind::Sequence || kind==Kind::Array || kind==Kind::Map;
         const bool bitmask=kind==Kind::Bitmask;
         if (kind==Kind::None) return C::Invalid;
-        if (kind==Kind::Bitset || kind==Kind::Annotation) return C::Unsupported;
-        if (!is_primitive(kind) && !string && !collection && !bitmask && kind!=Kind::Alias && kind!=Kind::Enum && kind!=Kind::Structure && kind!=Kind::Union) return C::Invalid;
+        if (kind==Kind::Bitset) return C::Unsupported;
+        if (!is_primitive(kind) && !string && !collection && !bitmask && kind!=Kind::Alias && kind!=Kind::Enum && kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return C::Invalid;
         if (kind==Kind::Alias ? !base_type.present() : kind!=Kind::Structure && base_type.present()) return C::Invalid;
         if (kind==Kind::Structure && base_type.present() && base_type.kind(steps)!=Kind::Structure) return C::Invalid;
         if (discriminator_type.present()!=(kind==Kind::Union) || element_type.present()!=(collection || string || bitmask) || key_element_type.present()!=(kind==Kind::Map)) return C::Invalid;
@@ -133,7 +133,7 @@ struct MemberDescriptorProperties {
                 }
             }
         }
-        if (d.site.kind==AnnotationSiteKind::StructMember || d.site.kind==AnnotationSiteKind::UnionBranch) {
+        if (d.site.kind==AnnotationSiteKind::StructMember || d.site.kind==AnnotationSiteKind::UnionBranch || d.site.kind==AnnotationSiteKind::AnnotationParameter) {
             const auto selected=view.default_selection(steps);
             if (selected.value) out.default_value=AnnotationLiteral::format(*d.owner.arena(),selected.type,*selected.value,steps);
         }
@@ -144,8 +144,8 @@ struct MemberDescriptorProperties {
     DescriptorPropertyCheck check_properties(Kind owner,bool adding,std::size_t steps=3000000) const {
         using C=DescriptorPropertyCheck;
         if (!descriptor_identifier(name,false) || !type.valid() || !type.present()) return C::Invalid;
-        if (owner==Kind::Annotation || owner==Kind::Alias || owner==Kind::Bitset) return C::Unsupported;
-        const bool aggregate=owner==Kind::Structure || owner==Kind::Union;
+        if (owner==Kind::Alias || owner==Kind::Bitset) return C::Unsupported;
+        const bool aggregate=owner==Kind::Structure || owner==Kind::Union || owner==Kind::Annotation;
         if (!aggregate && owner!=Kind::Enum && owner!=Kind::Bitmask) return C::Invalid;
         if (aggregate) {if (id?!valid_member_id(*id,MemberIdRange::StrictV13):!adding) return C::Invalid;}
         else if (id) return C::Invalid;
@@ -158,6 +158,10 @@ struct MemberDescriptorProperties {
             if (type.kind(steps)!=(owner==Kind::Enum?Kind::Enum:Kind::Boolean)) return C::Invalid;
             // Enum literal value and bit position mapping is still pending.
             return C::Unsupported;
+        }
+        if (owner==Kind::Annotation) {
+            const auto k=type.kind(steps);
+            if (!is_primitive(k) && k!=Kind::String8 && k!=Kind::String16 && k!=Kind::Enum) return C::Invalid;
         }
         if (default_value && !default_value->empty()) {
             if (!type.type) return C::Unsupported;

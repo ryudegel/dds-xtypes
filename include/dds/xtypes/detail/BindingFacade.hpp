@@ -224,8 +224,9 @@ public:
         return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
             const auto index=core_->declared_member_index_by_id(id,limits_.validation_steps);
             if (!index) return core_->effective_member_by_id(id,limits_.validation_steps)?Status::Unsupported:Status::BadParameter;
-            const auto kind=core_->get_kind();if (kind!=Kind::Structure && kind!=Kind::Union) return Status::Unsupported;
-            core_->apply_annotation_to_member(kind==Kind::Structure?AnnotationSiteKind::StructMember:AnnotationSiteKind::UnionBranch,
+            const auto kind=core_->get_kind();if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
+            core_->apply_annotation_to_member(kind==Kind::Structure?AnnotationSiteKind::StructMember:
+                kind==Kind::Annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::UnionBranch,
                 *index,annotation.resolve_application(limits_.validation_steps));return Status::Ok;});
     }
     Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
@@ -268,7 +269,8 @@ inline MemberView DynamicTypeMember::current() const {
 inline Status DynamicTypeMember::get_descriptor(MemberDescriptorProperties& out,MemberConstructionOptions& flags) const noexcept {
     return boundary([&]{const auto member=current();const auto d=member.get_descriptor();
         if (d.site.kind!=AnnotationSiteKind::StructMember && d.site.kind!=AnnotationSiteKind::UnionBranch &&
-            d.site.kind!=AnnotationSiteKind::EnumLiteral && d.site.kind!=AnnotationSiteKind::BitFlag) return Status::Unsupported;
+            d.site.kind!=AnnotationSiteKind::EnumLiteral && d.site.kind!=AnnotationSiteKind::BitFlag &&
+            d.site.kind!=AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
         auto next=MemberDescriptorProperties::from(member);MemberConstructionOptions options;
         if (const auto* s=std::get_if<StructMember>(&d.definition)) options={s->key,s->optional,s->must_understand,s->external,s->try_construct};
         else if (const auto* u=std::get_if<UnionBranch>(&d.definition)) options={false,false,u->must_understand,u->external,u->try_construct};

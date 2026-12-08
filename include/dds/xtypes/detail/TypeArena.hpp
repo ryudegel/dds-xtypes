@@ -8,6 +8,8 @@
 #include <unordered_map>
 #include <variant>
 #include <type_traits>
+#include "NameValidation.hpp"
+#include <array>
 
 namespace dds::xtypes::detail {
 // Internal resolved metadata. No wire identity or public binding contract.
@@ -95,8 +97,110 @@ struct BitsetSpec {
     std::vector<BitfieldSpec> fields;
     std::optional<NodeId> base = {};
 };
+// Resolved constants, not IDL expressions or Annex B wire discriminants.
+// Char8/16, Byte and unsigned integers use uint64_t; enum uses int64_t.
+// Float128 is canonical MSB-first binary128 bits, not native long double.
+using AnnotationValue = std::variant<bool, std::int64_t, std::uint64_t, float, double,
+    std::array<std::uint8_t,16>, std::string, std::u16string>;
+// Construct the held alternative directly, rather than copy-constructing a
+// variant containing an allocating string. This also avoids a reproduced
+// libstdc++ 14 variant-copy unwinding failure on std::bad_alloc.
+inline AnnotationValue clone_annotation_value(const AnnotationValue& value) {
+    return std::visit([](const auto& v) -> AnnotationValue {
+        using T=std::decay_t<decltype(v)>;
+        return AnnotationValue(std::in_place_type<T>,v);
+    },value);
+}
+struct AnnotationParameter {
+    std::string name;
+    NodeId type;
+    std::optional<AnnotationValue> default_value;
+    // Native dynamic identity; absent for declarations with no known MemberId.
+    // Annex B annotation parameters do not carry this field.
+    std::optional<std::uint32_t> member_id={};
+    AnnotationParameter(std::string n,NodeId t,const std::optional<AnnotationValue>& v={},
+            std::optional<std::uint32_t> id={}) :name(std::move(n)),type(t),member_id(id) {
+        if (v) default_value.emplace(clone_annotation_value(*v));
+    }
+    AnnotationParameter(const AnnotationParameter& p):AnnotationParameter(p.name,p.type,p.default_value,p.member_id) {}
+    AnnotationParameter(AnnotationParameter&&) noexcept=default;
+    AnnotationParameter& operator=(AnnotationParameter&&) noexcept=default;
+    AnnotationParameter& operator=(const AnnotationParameter& p) {
+        if (this!=&p) {AnnotationParameter next(p);*this=std::move(next);}return *this;
+    }
+};
+// Annotation is a semantic type node, not a serializable data aggregate.
+struct AnnotationSpec { std::string name; std::vector<AnnotationParameter> parameters; };
 using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
-                              MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec, BitsetSpec>;
+                              MapSpec, AliasSpec, EnumSpec, BitmaskSpec, StructSpec, UnionSpec, BitsetSpec, AnnotationSpec>;
+// Shared constant validation, used by both arena publication and annotation application.
+struct AnnotationConstant {
+    static void debit(std::size_t& remaining,std::size_t n) {
+        if (n>remaining) throw std::length_error("annotation budget");
+        remaining-=n;
+    }
+    static void charge_value(const AnnotationValue& v,std::size_t& bytes) {
+        if (const auto* s=std::get_if<std::string>(&v)) debit(bytes,s->size());
+        else if (const auto* w=std::get_if<std::u16string>(&v)) {
+            if (w->size()>bytes/2) throw std::length_error("annotation value budget");
+            debit(bytes,w->size()*2);
+        } else debit(bytes,16); // conservative logical scalar charge
+    }
+    static bool signed_kind(Kind k) noexcept {
+        return k==Kind::Int8 || k==Kind::Int16 || k==Kind::Int32 || k==Kind::Int64;
+    }
+    static AnnotationValue implicit_default(const TypeSpec& type,std::size_t& steps) {
+        if (const auto* p=std::get_if<PrimitiveSpec>(&type)) {
+            switch(p->kind) {
+            case Kind::Boolean: return false;
+            case Kind::Float32: return 0.0f;
+            case Kind::Float64: return 0.0;
+            case Kind::Float128: return std::array<std::uint8_t,16>{};
+            default: return signed_kind(p->kind)?AnnotationValue{std::int64_t{0}}:AnnotationValue{std::uint64_t{0}};
+            }
+        }
+        if (const auto* s=std::get_if<StringSpec>(&type))
+            return s->kind==Kind::String8?AnnotationValue{std::string{}}:AnnotationValue{std::u16string{}};
+        if (const auto* e=std::get_if<EnumSpec>(&type)) {
+            debit(steps,e->literals.size());
+            return std::int64_t(e->literals[default_literal_index(e->literals)].value);
+        }
+        throw std::invalid_argument("unsupported annotation parameter type");
+    }
+    static void validate(const TypeSpec& type,const AnnotationValue& v,std::size_t& steps) {
+        bool ok=false;
+        if (const auto* p=std::get_if<PrimitiveSpec>(&type)) {
+            switch(p->kind) {
+            case Kind::Boolean: ok=std::holds_alternative<bool>(v); break;
+            case Kind::Float32: ok=std::holds_alternative<float>(v); break;
+            case Kind::Float64: ok=std::holds_alternative<double>(v); break;
+            case Kind::Float128: ok=std::holds_alternative<std::array<std::uint8_t,16>>(v); break;
+            default:
+                if (signed_kind(p->kind)) {
+                    if (const auto* x=std::get_if<std::int64_t>(&v)) {
+                        DiscriminatorDomain::primitive(p->kind).normalize(*x); ok=true;
+                    }
+                } else if (const auto* x=std::get_if<std::uint64_t>(&v)) {
+                    DiscriminatorDomain::primitive(p->kind).normalize(*x); ok=true;
+                }
+            }
+        } else if (const auto* s=std::get_if<StringSpec>(&type)) {
+            // Local UTF-8 octet / UTF-16 code-unit bounds; validate encoded scalars.
+            if (s->kind==Kind::String8) {
+                if (const auto* x=std::get_if<std::string>(&v))
+                    ok=(!s->bound || x->size()<=s->bound) && valid_utf8_no_nul(*x);
+            } else if (const auto* x=std::get_if<std::u16string>(&v))
+                ok=(!s->bound || x->size()<=s->bound) && valid_utf16_no_nul(*x);
+        } else if (const auto* e=std::get_if<EnumSpec>(&type)) {
+            if (const auto* x=std::get_if<std::int64_t>(&v)) {
+                debit(steps,e->literals.size());
+                for (const auto& l : e->literals) if (*x==l.value) { ok=true; break; }
+            }
+        }
+        if (!ok) throw std::invalid_argument("annotation value type or range");
+    }
+ };
+
 // Shared bounded alias walk over the actual descriptor storage.
 template<class Read>
 inline NodeId resolve_alias_node(NodeId id, Read read, std::size_t& budget) {
@@ -277,6 +381,9 @@ public:
         std::unordered_map<NodeId, EffectiveUnion> cases;
         std::vector<TypeSpec> snapshot;
         snapshot.reserve(specs_.size());
+        const bool contains_annotation=std::any_of(specs_.begin(),specs_.end(),[](const auto& s){
+            return s && std::holds_alternative<AnnotationSpec>(*s);
+        });
         for (const auto& spec : specs_) {
             consume(budget);
             if (!spec) throw std::logic_error("unresolved type");
@@ -290,7 +397,23 @@ public:
                 const auto id = static_cast<NodeId>(snapshot.size());
                 cases.emplace(id, validate_union(id, budget));
             }
-            snapshot.push_back(*spec);
+            if (const auto* a=std::get_if<AnnotationSpec>(&*spec)) {
+                for (const auto& p:a->parameters) {
+                    consume(budget);
+                    const auto& type=resolve(p.type,budget);
+                    auto implicit=AnnotationConstant::implicit_default(type,budget);
+                    AnnotationConstant::validate(type,p.default_value?*p.default_value:implicit,budget);
+                }
+            }
+            // Annotation schemas are metadata roots, never ordinary data dependencies.
+            if (contains_annotation) for (const auto& dep:graph->dependencies(static_cast<NodeId>(snapshot.size()))) {
+                consume(budget);
+                if (std::holds_alternative<AnnotationSpec>(defined_at(dep.target)))
+                    throw std::invalid_argument("annotation used as data type");
+            }
+            snapshot.push_back(std::visit([](const auto& s)->TypeSpec {
+                return TypeSpec(std::in_place_type<std::decay_t<decltype(s)>>,s);
+            },*spec));
         }
         auto extents = validate_bitset_inheritance(budget);
         validate_key_shapes(keyed, key_roots, cases, budget);
@@ -345,6 +468,12 @@ private:
             for (const auto& b : s.branches) {
                 debit(items, b.cases.labels.size());
                 debit(bytes, b.name.size());
+            }
+        } else if constexpr (std::is_same_v<T, AnnotationSpec>) {
+            debit(items,s.parameters.size());debit(bytes,s.name.size());
+            for (const auto& p:s.parameters) {
+                debit(bytes,p.name.size());
+                if (p.default_value) AnnotationConstant::charge_value(*p.default_value,bytes);
             }
         } else if constexpr (std::is_same_v<T, BitsetSpec>) {
             debit(items, s.fields.size());
@@ -469,6 +598,16 @@ private:
         validate_bitset_layout(s.name, s.local_extent, s.fields,
                                {limits_.metadata_items, limits_.bitset_bits});
         if (s.base) d.push_back({*s.base, DependencyKind::Inline});
+    }
+    static void validate_local(const AnnotationSpec& s,Dependencies& d) {
+        if (!valid_complete_name(s.name)) throw std::invalid_argument("annotation name");
+        std::unordered_set<std::string> names;std::unordered_set<std::uint32_t> ids;
+        for (const auto& p:s.parameters) {
+            if (!valid_complete_name(p.name) || !names.insert(ascii_fold(p.name)).second ||
+                (p.member_id && (!valid_member_id(*p.member_id,MemberIdRange::StrictV13) || !ids.insert(*p.member_id).second)))
+                throw std::invalid_argument("annotation parameter name/ID");
+            d.push_back({p.type,DependencyKind::Inline});
+        }
     }
     // Explicitly resolved discriminator identity: primitive kind or identical
     // enum node after alias resolution. No structural equivalence/assignability.

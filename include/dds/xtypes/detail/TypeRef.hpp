@@ -46,6 +46,12 @@ private:
     NodeId id_=0;
 };
 
+// Recover a canonical annotation root in the same owning snapshot, if known.
+// Source-only declarations have no node yet and remain explicitly unavailable.
+inline TypeRef annotation_type_ref(const AnnotationDeclaration& declaration,const TypeRef& owner={}) {
+    const auto node=declaration.annotation_node();if (!node) return {};
+    return owner && owner.arena()==declaration.arena()?owner.related(*node):TypeRef(declaration.arena(),*node);
+}
 // Exact declaration kind; no alias collapsing or graph duplication.
 inline Kind binding_kind(const TypeSpec& spec) {
     return std::visit([](const auto& value)->Kind {
@@ -60,6 +66,7 @@ inline Kind binding_kind(const TypeSpec& spec) {
         else if constexpr (std::is_same_v<T,BitmaskSpec>) return Kind::Bitmask;
         else if constexpr (std::is_same_v<T,StructSpec>) return Kind::Structure;
         else if constexpr (std::is_same_v<T,UnionSpec>) return Kind::Union;
+        else if constexpr (std::is_same_v<T,AnnotationSpec>) return Kind::Annotation;
         else { static_assert(std::is_same_v<T,BitsetSpec>); return Kind::Bitset; }
     },spec);
 }

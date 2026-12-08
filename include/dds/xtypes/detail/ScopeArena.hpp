@@ -71,6 +71,8 @@ inline std::optional<std::pair<ScopeSymbolKind, std::string_view>> named_source_
 
 template<class Scope>
 inline void validate_source_binding(const Scope& scope, NodeId node, const TypeSpec& spec) {
+    if (std::holds_alternative<AnnotationSpec>(spec))
+        throw std::invalid_argument("annotation source binding requires declaration adapter");
     const auto symbol = scope.symbol_for(node);
     const auto named = named_source_type(spec);
     if (symbol.has_value() != named.has_value()) throw std::invalid_argument("named type binding required");

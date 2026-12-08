@@ -257,6 +257,9 @@ private:
             debit(steps,1);debit(items,1);debit(bytes,entry.first.size());debit(bytes,entry.second.size());
         }
         std::vector<NodeId> parameters;
+        std::optional<NodeId> annotation_type;
+        if (const auto node=declaration->annotation_node())
+            annotation_type=import_into(candidate,TypeRef(declaration->arena(),*node),steps);
         for (const auto& p:declaration->parameters()) {
             debit(steps,1); debit(items,1); debit(bytes,p.name.size());
             if (p.default_value) debit(bytes,value_bytes(*p.default_value));
@@ -273,7 +276,11 @@ private:
         candidate.edges=checked_add(candidate.edges,parameters.size(),limits_.graph.edges);
         target.edges+=parameters.size();
         target.annotation_deps.insert(target.annotation_deps.end(),parameters.begin(),parameters.end());
-        candidate.applications.push_back({site,std::move(parameters),std::move(application)});
+        if (annotation_type) {
+            candidate.edges=checked_add(candidate.edges,1,limits_.graph.edges);
+            ++target.edges;target.annotation_deps.push_back(*annotation_type);
+        }
+        candidate.applications.push_back({site,std::move(parameters),std::move(application),annotation_type});
         state_.swap(candidate);
     }
 public:
@@ -502,17 +509,20 @@ public:
             if constexpr (std::is_same_v<Member,StructMember>) return std::get<StructSpec>(spec).members;
             else if constexpr (std::is_same_v<Member,UnionBranch>) return std::get<UnionSpec>(spec).branches;
             else if constexpr (std::is_same_v<Member,EnumLiteral>) return std::get<EnumSpec>(spec).literals;
+            else if constexpr (std::is_same_v<Member,AnnotationParameter>) return std::get<AnnotationSpec>(spec).parameters;
             else {static_assert(std::is_same_v<Member,BitFlag>);return std::get<BitmaskSpec>(spec).flags;}
         }();
         if (index>members.size()) throw std::out_of_range("member insertion index");
         const bool shifts=index<members.size();
         constexpr bool aggregate=std::is_same_v<Member,StructMember> || std::is_same_v<Member,UnionBranch>;
-        if constexpr (aggregate) member.type=import_into(candidate,type,steps);
+        constexpr bool annotation=std::is_same_v<Member,AnnotationParameter>;
+        if constexpr (aggregate || annotation) member.type=import_into(candidate,type,steps);
         else if (type || default_value) throw std::invalid_argument("enumerated member type/default");
         if (shifts) {
             constexpr auto kind=std::is_same_v<Member,StructMember>?AnnotationSiteKind::StructMember:
                 std::is_same_v<Member,UnionBranch>?AnnotationSiteKind::UnionBranch:
-                std::is_same_v<Member,EnumLiteral>?AnnotationSiteKind::EnumLiteral:AnnotationSiteKind::BitFlag;
+                std::is_same_v<Member,EnumLiteral>?AnnotationSiteKind::EnumLiteral:
+                annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::BitFlag;
             for (auto& item:candidate.applications) {
                 debit(steps,1);if (item.site.node==slot && item.site.kind==kind && item.site.index>=index) ++item.site.index;
             }
@@ -531,7 +541,9 @@ public:
         }
         members.insert(members.begin()+static_cast<typename std::vector<Member>::difference_type>(index),std::move(member));
         const auto& old=candidate.slots[slot];stage(candidate,slot,std::move(spec),old.source,old.annotation_deps);
-        if (default_value) {
+        if constexpr (annotation) {
+            if (default_value) throw std::invalid_argument("annotation default belongs to parameter");
+        } else if (default_value) {
             const MemberDefaultSite site{slot,index};
             if (member_default_target(defined(candidate,slot),site).optional) throw std::invalid_argument("optional member explicit default");
             put_override(candidate,candidate.defaults,site,&*default_value,value_bytes,clone_annotation_value);
@@ -578,6 +590,11 @@ private:
         if (metadata && metadata->parts().custom)
             metadata->parts().custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a){
                 debit(steps,1);
+                if (const auto node=a.declaration->annotation_node()) {
+                    debit(steps,1);const auto& decl_arena=a.declaration->arena();
+                    annotation_deps[site.node].emplace_back(decl_arena,*node,
+                        decl_arena==source.arena()?metadata:DeclarationMetadata::Ref{});
+                }
                 for (const auto& p:a.declaration->parameters()) {
                     debit(steps,1);
                     const auto& decl_arena=a.declaration->arena();
@@ -649,6 +666,7 @@ private:
         AnnotationSite site;
         std::vector<NodeId> parameters;
         std::shared_ptr<const AppliedAnnotation> application;
+        std::optional<NodeId> annotation_type;
     };
     struct State {
         std::vector<Slot> slots;
@@ -687,7 +705,7 @@ private:
     }
     static bool indexed_member_site(AnnotationSiteKind kind) noexcept {
         return kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch ||
-            kind==AnnotationSiteKind::EnumLiteral || kind==AnnotationSiteKind::BitFlag;
+            kind==AnnotationSiteKind::EnumLiteral || kind==AnnotationSiteKind::BitFlag || kind==AnnotationSiteKind::AnnotationParameter;
     }
     static Key key(const TypeRef& source,NodeId id) { return {source.arena(),source.metadata(),id}; }
     static void debit(std::size_t& remaining,std::size_t amount) {
@@ -793,6 +811,8 @@ private:
             } else if constexpr (std::is_same_v<T,UnionSpec>) {
                 visit(s.discriminator);if (s.base) visit(*s.base);
                 for (auto& m:s.branches) visit(m.type);
+            } else if constexpr (std::is_same_v<T,AnnotationSpec>) {
+                for (auto& p:s.parameters) visit(p.type);
             } else if constexpr (std::is_same_v<T,BitsetSpec>) {if (s.base) visit(*s.base);}
         },spec);
     }
@@ -820,6 +840,20 @@ private:
     void replace(NodeId id,TypeSpec spec) {
         const auto& old=state_.slots.at(id);
         stage(state_,id,std::move(spec),old.source,old.annotation_deps);
+    }
+    static void check_annotation_remap(const AnnotationDeclaration& source,const AnnotationDeclaration& dest,
+            const std::vector<AnnotationParameter>& params,std::size_t& steps) {
+        ResolvedTypeComparison comparison(steps);
+        if (!comparison.compare(annotation_type_ref(source),annotation_type_ref(dest)))
+            throw std::invalid_argument("annotation declaration schema changed");
+        steps=comparison.remaining_steps();
+        if (source.name()!=dest.name() || params.size()!=dest.parameters().size())
+            throw std::invalid_argument("annotation declaration shape changed");
+        for (std::size_t i=0;i<params.size();++i) {
+            debit(steps,1);const auto& a=params[i];const auto& b=dest.parameters()[i];
+            if (a.name!=b.name || a.type!=b.type || a.member_id!=b.member_id)
+                throw std::invalid_argument("annotation declaration member changed");
+        }
     }
     // Lexical names (notably enum enumerators) must not resolve differently
     // after a draft edit to an annotation parameter type. Conservative exact
@@ -876,7 +910,13 @@ private:
                             if (param.default_value) next.default_value.emplace(clone_annotation_value(*param.default_value));
                             params.push_back(std::move(next));
                         }
-                        auto decl=std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params);
+                        std::shared_ptr<const AnnotationDeclaration> decl;
+                        if (const auto node=a.declaration->annotation_node()) {
+                            const auto& decl_arena=a.declaration->arena();
+                            const Key decl_key{decl_arena,decl_arena==group.first->arena()?group.first:DeclarationMetadata::Ref{},*node};
+                            decl=std::make_shared<const AnnotationDeclaration>(arena,mapping.at(state_.imports.at(decl_key)));
+                            check_annotation_remap(*a.declaration,*decl,params,steps);
+                        } else decl=std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params);
                         it=declarations.emplace(a.declaration,std::move(decl)).first;
                     }
                     std::vector<AnnotationArgument> args;
@@ -944,7 +984,12 @@ private:
                     if (p.default_value) next.default_value.emplace(clone_annotation_value(*p.default_value));
                     params.push_back(std::move(next));
                 }
-                it=new_declarations.emplace(a.declaration,std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params)).first;
+                std::shared_ptr<const AnnotationDeclaration> decl;
+                if (pending.annotation_type) {
+                    decl=std::make_shared<const AnnotationDeclaration>(arena,mapping.at(*pending.annotation_type));
+                    check_annotation_remap(*a.declaration,*decl,params,steps);
+                } else decl=std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params);
+                it=new_declarations.emplace(a.declaration,std::move(decl)).first;
             }
             std::vector<AnnotationArgument> args;
             for (std::size_t i=0;i<a.values.size();++i) {debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});}

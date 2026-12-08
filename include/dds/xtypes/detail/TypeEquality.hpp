@@ -65,7 +65,10 @@ private:
         for (std::size_t i=0;i<x.size();++i) {
             debit(); const auto& l=*x[i].declaration;const auto& r=*y[i].declaration;
             if (!text(l.name(),r.name()) || l.parameters().size()!=r.parameters().size() || x[i].values.size()!=y[i].values.size()) return false;
-            for (std::size_t j=0;j<l.parameters().size();++j) {
+            const auto lt=annotation_type_ref(l,a),rt=annotation_type_ref(r,b);
+            if (bool(lt)!=bool(rt)) return false;
+            if (lt && !enqueue(lt,rt)) return false;
+            if (!lt) for (std::size_t j=0;j<l.parameters().size();++j) {
                 debit(); const auto& p=l.parameters()[j];const auto& q=r.parameters()[j];
                 if (!text(p.name,q.name) || p.member_id!=q.member_id || !optional_value(p.default_value,q.default_value) ||
                     !enqueue(TypeRef(l.arena(),p.type),TypeRef(r.arena(),q.type))) return false;
@@ -145,6 +148,14 @@ private:
             } else if constexpr (std::is_same_v<T,BitmaskSpec>) {
                 if (x.bound!=y.bound || x.ext!=y.ext || x.flags.size()!=y.flags.size()) return false;
                 for (std::size_t i=0;i<x.flags.size();++i) if (x.flags[i].position!=y.flags[i].position || !text(x.flags[i].name,y.flags[i].name) || !site(a,b,AnnotationSiteKind::BitFlag,i)) return false;
+                return true;
+            } else if constexpr (std::is_same_v<T,AnnotationSpec>) {
+                if (x.parameters.size()!=y.parameters.size()) return false;
+                for (std::size_t i=0;i<x.parameters.size();++i) {
+                    const auto& p=x.parameters[i];const auto& q=y.parameters[i];
+                    if (p.member_id!=q.member_id || !text(p.name,q.name) || !ref(p.type,q.type) ||
+                        !optional_value(p.default_value,q.default_value) || !site(a,b,AnnotationSiteKind::AnnotationParameter,i)) return false;
+                }
                 return true;
             } else {
                 static_assert(std::is_same_v<T,BitsetSpec>);

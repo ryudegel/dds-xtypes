@@ -8,7 +8,7 @@ namespace dds::xtypes::detail {
 // addressed at their original declaring node.
 enum class AnnotationSiteKind {
     Type, StructMember, UnionBranch, Discriminator, CollectionElement,
-    MapKey, AliasBase, EnumLiteral, BitFlag, Bitfield
+    MapKey, AliasBase, EnumLiteral, BitFlag, Bitfield, AnnotationParameter
 };
 struct AnnotationSite {
     NodeId node;
@@ -42,6 +42,9 @@ inline void validate_annotation_site(const TypeSpec& spec, AnnotationSite site) 
         break;
     case AnnotationSiteKind::BitFlag:
         if (const auto* b=std::get_if<BitmaskSpec>(&spec)) ok=site.index<b->flags.size();
+        break;
+    case AnnotationSiteKind::AnnotationParameter:
+        if (const auto* a=std::get_if<AnnotationSpec>(&spec)) ok=site.index<a->parameters.size();
         break;
     case AnnotationSiteKind::Bitfield:
         if (const auto* b=std::get_if<BitsetSpec>(&spec)) ok=site.index<b->fields.size();

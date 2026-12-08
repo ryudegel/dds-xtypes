@@ -139,7 +139,7 @@ struct DiscriminatorDescriptor {
     TryConstruct try_construct;
     UnionIdPolicy id_policy;
 };
-using MemberDefinition=std::variant<StructMember,UnionBranch,EnumLiteral,BitFlag,BitfieldSpec,DiscriminatorDescriptor>;
+using MemberDefinition=std::variant<StructMember,UnionBranch,EnumLiteral,BitFlag,BitfieldSpec,DiscriminatorDescriptor,AnnotationParameter>;
 struct MemberViewDescriptor {
     TypeRef owner, type;
     AnnotationSite site;
@@ -174,6 +174,7 @@ private:
         case AnnotationSiteKind::EnumLiteral: return std::get<EnumSpec>(owner_.spec()).literals.at(site_.index).name;
         case AnnotationSiteKind::BitFlag: return std::get<BitmaskSpec>(owner_.spec()).flags.at(site_.index).name;
         case AnnotationSiteKind::Bitfield: return std::get<BitsetSpec>(owner_.spec()).fields.at(site_.index).name;
+        case AnnotationSiteKind::AnnotationParameter: return std::get<AnnotationSpec>(owner_.spec()).parameters.at(site_.index).name;
         case AnnotationSiteKind::Discriminator: return "discriminator";
         default: throw std::logic_error("unsupported member site");
         }
@@ -185,6 +186,7 @@ private:
         case AnnotationSiteKind::EnumLiteral: return std::get<EnumSpec>(owner_.spec()).literals.at(site_.index);
         case AnnotationSiteKind::BitFlag: return std::get<BitmaskSpec>(owner_.spec()).flags.at(site_.index);
         case AnnotationSiteKind::Bitfield: return std::get<BitsetSpec>(owner_.spec()).fields.at(site_.index);
+        case AnnotationSiteKind::AnnotationParameter: return std::get<AnnotationSpec>(owner_.spec()).parameters.at(site_.index);
         case AnnotationSiteKind::Discriminator: {
             const auto& u=std::get<UnionSpec>(owner_.spec());
             return DiscriminatorDescriptor{u.discriminator_key,owner_.arena()->union_discriminator_is_key(owner_.node()),
@@ -195,6 +197,7 @@ private:
     }
 public:
     std::optional<std::uint32_t> get_id() const {
+        if (site_.kind==AnnotationSiteKind::AnnotationParameter) return std::get<AnnotationSpec>(owner_.spec()).parameters.at(site_.index).member_id;
         if (site_.kind==AnnotationSiteKind::StructMember) return std::get<StructSpec>(owner_.spec()).members.at(site_.index).id;
         if (site_.kind==AnnotationSiteKind::UnionBranch) return std::get<UnionSpec>(owner_.spec()).branches.at(site_.index).id;
         if (site_.kind==AnnotationSiteKind::Discriminator &&
@@ -207,6 +210,7 @@ public:
         case AnnotationSiteKind::UnionBranch: return owner_.related(std::get<UnionSpec>(owner_.spec()).branches.at(site_.index).type);
         case AnnotationSiteKind::Discriminator: return owner_.related(std::get<UnionSpec>(owner_.spec()).discriminator);
         case AnnotationSiteKind::EnumLiteral: return owner_;
+        case AnnotationSiteKind::AnnotationParameter: return owner_.related(std::get<AnnotationSpec>(owner_.spec()).parameters.at(site_.index).type);
         default: return {};
         }
     }
@@ -225,6 +229,10 @@ public:
     std::shared_ptr<const BuiltinTextDetails> builtin_text() const {return builtin_text_attachment(owner_,site_);}
     // Borrowed default pointer is valid while this member's snapshot is retained.
     MemberDefaultSelection default_selection(std::size_t steps=1000000) const & {
+        if (site_.kind==AnnotationSiteKind::AnnotationParameter) {
+            const auto& p=std::get<AnnotationSpec>(owner_.spec()).parameters.at(site_.index);
+            return {p.default_value?MemberDefaultKind::Explicit:MemberDefaultKind::TypeDefault,p.type,p.default_value?&*p.default_value:nullptr};
+        }
         if (site_.kind!=AnnotationSiteKind::StructMember && site_.kind!=AnnotationSiteKind::UnionBranch)
             throw std::invalid_argument("default requires aggregate member");
         const auto metadata=owner_.metadata();
@@ -323,6 +331,7 @@ private:
             else if (const auto* e=std::get_if<EnumSpec>(&value)) {count=e->literals.size();role=AnnotationSiteKind::EnumLiteral;}
             else if (const auto* b=std::get_if<BitmaskSpec>(&value)) {count=b->flags.size();role=AnnotationSiteKind::BitFlag;}
             else if (const auto* bs=std::get_if<BitsetSpec>(&value)) {count=bs->fields.size();role=AnnotationSiteKind::Bitfield;}
+            else if (const auto* a=std::get_if<AnnotationSpec>(&value)) {count=a->parameters.size();role=AnnotationSiteKind::AnnotationParameter;}
             for (std::size_t i=0;i<count;++i) {
                 debit(steps);
                 if (!visit(MemberView(type_.related(*it),role,i,index++))) return;

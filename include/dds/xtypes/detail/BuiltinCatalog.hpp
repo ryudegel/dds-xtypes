@@ -44,7 +44,7 @@ inline std::shared_ptr<const AnnotationDeclaration> make_builtin_declaration(std
     std::vector<AnnotationParameter> params;
     const auto node=[&](TypeSpec spec) {auto id=arena.reserve_node();arena.define_node(id,std::move(spec));return id;};
     const auto param=[&](std::string key,NodeId type,std::optional<AnnotationValue> value={}) {
-        params.push_back({std::move(key),type,std::move(value)});
+        params.push_back({std::move(key),type,std::move(value),static_cast<std::uint32_t>(params.size())});
     };
     const auto enumeration=[&](std::string type,std::vector<EnumLiteral> values) {
         return node(EnumSpec{std::move(type),32,Extensibility::Appendable,std::move(values)});
@@ -79,6 +79,7 @@ inline std::shared_ptr<const AnnotationDeclaration> make_builtin_declaration(std
     }
     default: throw std::logic_error("unmaterialized builtin signature");
     }
-    return std::make_shared<const AnnotationDeclaration>(arena.freeze(),std::string(name),params,annotation_limits);
+    const auto annotation=node(AnnotationSpec{std::string(name),std::move(params)});
+    return std::make_shared<const AnnotationDeclaration>(arena.freeze(),annotation,annotation_limits);
 }
 } // namespace dds::xtypes::detail
