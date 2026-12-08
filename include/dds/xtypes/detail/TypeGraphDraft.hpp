@@ -147,6 +147,80 @@ public:
         for (std::size_t i=0;i<literals.size();++i) literals[i].is_default=index && i==*index;
         replace(slot,std::move(spec));
     }
+    // Native resolved metadata. Empty range / absent default / empty usage
+    // are bounded tombstones; type compatibility is checked at publication.
+    void set_alias_default(const Id& id,const std::optional<AnnotationValue>& value) {
+        const auto slot=local_id(id);require_alias(slot);
+        put_override(state_,state_.alias_defaults,slot,value?&*value:nullptr,
+            value_bytes,clone_annotation_value);
+    }
+    std::shared_ptr<const AnnotationValue> alias_default(const Id& id) const {
+        const auto slot=local_id(id);require_alias(slot);
+        const auto found=state_.alias_defaults.find(slot);
+        if (found!=state_.alias_defaults.end()) return found->second;
+        const auto& source=state_.slots[slot].source;
+        if (!source || !source.metadata() || !source.metadata()->parts().defaults) return {};
+        const auto& sidecar=source.metadata()->parts().defaults;
+        const auto* value=sidecar->explicit_alias(source.node());
+        return value?std::shared_ptr<const AnnotationValue>(sidecar,value):nullptr;
+    }
+    void set_alias_range(const Id& id,const NumericRange& value) {
+        const auto slot=local_id(id);require_alias(slot);
+        put_range(state_.alias_ranges,slot,value);
+    }
+    void set_member_range(const Id& id,std::size_t index,const NumericRange& value) {
+        const MemberDefaultSite site{local_id(id),index};
+        (void)member_default_target(defined(state_,site.owner),site);
+        put_range(state_.member_ranges,site,value);
+    }
+    std::shared_ptr<const NumericRange> alias_range(const Id& id) const {
+        const auto slot=local_id(id);require_alias(slot);
+        const auto found=state_.alias_ranges.find(slot);
+        if (found!=state_.alias_ranges.end()) return found->second;
+        const auto& source=state_.slots[slot].source;
+        if (!source || !source.metadata() || !source.metadata()->parts().ranges) return {};
+        const auto& sidecar=source.metadata()->parts().ranges;
+        const auto* value=sidecar->declared_alias(source.node());
+        return value?std::shared_ptr<const NumericRange>(sidecar,value):nullptr;
+    }
+    std::shared_ptr<const NumericRange> member_range(const Id& id,std::size_t index) const {
+        const MemberDefaultSite site{local_id(id),index};
+        (void)member_default_target(defined(state_,site.owner),site);
+        const auto found=state_.member_ranges.find(site);
+        if (found!=state_.member_ranges.end()) return found->second;
+        const auto& source=state_.slots[site.owner].source;
+        if (!source || !source.metadata() || !source.metadata()->parts().ranges) return {};
+        const auto& sidecar=source.metadata()->parts().ranges;
+        const auto* value=sidecar->declared_member({source.node(),index});
+        return value?std::shared_ptr<const NumericRange>(sidecar,value):nullptr;
+    }
+    // Topic lowering and metadata publication are one draft transaction.
+    // Clearing a topic does not reconstruct a previously overridden nested flag.
+    void set_usage(const Id& id,const TypeUsageMetadata& value) {
+        const auto slot=local_id(id);const auto& current=defined(state_,slot);
+        if (value.topic) {
+            (void)usage_bytes(value);
+            validate_topic_annotation(*value.topic);
+            if (!std::holds_alternative<StructSpec>(current) && !std::holds_alternative<UnionSpec>(current))
+                throw std::invalid_argument("topic requires aggregate declaration");
+        }
+        const auto* retained=empty_usage(value)?nullptr:&value;
+        if (!value.topic || topic_eligible(current)) {
+            put_override(state_,state_.usage,slot,retained,[&](const auto& v){return usage_bytes(v);},copy_usage);return;
+        }
+        auto steps=limits_.validation_steps;debit_copy_work(steps);
+        State candidate=state_;
+        auto spec=copy_spec(current);apply_topic_annotation(spec,*value.topic);
+        const auto& old=candidate.slots[slot];
+        stage(candidate,slot,std::move(spec),old.source,old.annotation_deps);
+        put_override(candidate,candidate.usage,slot,retained,[&](const auto& v){return usage_bytes(v);},copy_usage);
+        state_.swap(candidate);
+    }
+    TypeUsageMetadata usage(const Id& id) const {
+        const auto slot=local_id(id);(void)defined(state_,slot);
+        const auto* current=usage_ptr(slot);
+        return current?*current:TypeUsageMetadata{};
+    }
     // Local custom metadata only; built-in annotations use semantic lowering.
     void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
                       std::shared_ptr<const AnnotationDeclaration> declaration,
@@ -156,8 +230,7 @@ public:
         validate_annotation_site(defined(state_,slot),site);
         if (!declaration) throw std::invalid_argument("null draft annotation");
         auto steps=limits_.validation_steps;
-        debit(steps,size()); debit(steps,state_.edges); debit(steps,state_.applications.size()); debit(steps,state_.defaults.size());
-        debit(steps,state_.text.size()); debit(steps,state_.enums.size());
+        debit_copy_work(steps);
         State candidate=state_;
         auto values=declaration->apply(args);
         auto items=limits_.metadata_items-candidate.items;
@@ -217,6 +290,10 @@ public:
         for (const auto& t:state_.text) if (t.first.node==slot)
             throw std::logic_error("replace would retarget draft text");
         if (state_.enums.count(slot)) throw std::logic_error("replace would retarget enum setting");
+        if (state_.alias_defaults.count(slot) || state_.alias_ranges.count(slot) || state_.usage.count(slot))
+            throw std::logic_error("replace would retarget draft metadata");
+        for (const auto& r:state_.member_ranges) if (r.first.owner==slot)
+            throw std::logic_error("replace would retarget draft range");
         check_witnesses(spec,witnesses);
         stage(state_,slot,std::move(spec),{});
     }
@@ -228,7 +305,8 @@ public:
             const auto next=resolve_aggregate_annotations(a,{aggregate.autoid,aggregate.nested,all_representations},aggregate.ext);
             if (has_members && next.autoid!=aggregate.autoid)
                 throw std::invalid_argument("cannot reassign resolved member IDs");
-            aggregate.ext=next.ext;aggregate.autoid=next.autoid;aggregate.nested=next.nested;
+            const auto* current=usage_ptr(slot);
+            aggregate.ext=next.ext;aggregate.autoid=next.autoid;aggregate.nested=next.nested && !(current && current->topic);
         };
         if (auto* st=std::get_if<StructSpec>(&spec)) apply(*st,bool(st->base)||!st->members.empty());
         else if (auto* u=std::get_if<UnionSpec>(&spec)) apply(*u,bool(u->base)||!u->branches.empty());
@@ -334,6 +412,8 @@ public:
             (void)member_default_target(spec,d.first);
         for (const auto& t:state_.text) if (t.first.node==slot)
             validate_annotation_site(spec,t.first);
+        for (const auto& r:state_.member_ranges) if (r.first.owner==slot)
+            (void)member_default_target(spec,r.first);
         replace(slot,std::move(spec));
     }
     // Imported declaration indices remain stable: append only. Existing
@@ -359,10 +439,7 @@ public:
         const auto found=state_.imports.find(first);
         if (found!=state_.imports.end()) return Id(owner_,found->second);
         auto steps=limits_.validation_steps;
-        debit(steps,size());
-        debit(steps,state_.edges);
-        debit(steps,state_.applications.size()); debit(steps,state_.defaults.size());
-        debit(steps,state_.text.size()); debit(steps,state_.enums.size());
+        debit_copy_work(steps);
         // Transactional copy of handles, not of existing descriptor payloads.
         State candidate=state_;
         const auto root=import_into(candidate,source,steps);
@@ -457,11 +534,17 @@ private:
         std::map<MemberDefaultSite,std::shared_ptr<const AnnotationValue>> defaults;
         std::map<AnnotationSite,std::shared_ptr<const BuiltinTextDetails>> text;
         std::map<NodeId,AnnotationSetting<bool>> enums;
+        std::map<NodeId,std::shared_ptr<const AnnotationValue>> alias_defaults;
+        std::map<NodeId,std::shared_ptr<const NumericRange>> alias_ranges;
+        std::map<MemberDefaultSite,std::shared_ptr<const NumericRange>> member_ranges;
+        std::map<NodeId,std::shared_ptr<const TypeUsageMetadata>> usage;
         std::size_t items=0,bytes=0,edges=0;
         void swap(State& other) noexcept {
             slots.swap(other.slots);imports.swap(other.imports);
             applications.swap(other.applications);defaults.swap(other.defaults);
             text.swap(other.text);enums.swap(other.enums);
+            alias_defaults.swap(other.alias_defaults);alias_ranges.swap(other.alias_ranges);
+            member_ranges.swap(other.member_ranges);usage.swap(other.usage);
             std::swap(items,other.items);std::swap(bytes,other.bytes);std::swap(edges,other.edges);
         }
     };
@@ -474,6 +557,49 @@ private:
         if (current>limit || amount>limit-current) throw std::length_error("draft metadata budget");
         return current+amount;
     }
+    void debit_copy_work(std::size_t& steps) const {
+        debit(steps,size());debit(steps,state_.edges);
+        debit(steps,state_.applications.size());debit(steps,state_.defaults.size());
+        debit(steps,state_.text.size());debit(steps,state_.enums.size());
+        debit(steps,state_.alias_defaults.size());debit(steps,state_.alias_ranges.size());
+        debit(steps,state_.member_ranges.size());debit(steps,state_.usage.size());
+    }
+    template<class Map,class KeyType,class T,class Size,class Clone>
+    void put_override(State& state,Map& map,const KeyType& key_value,const T* value,Size bytes,Clone clone) const {
+        const auto found=map.find(key_value);
+        const auto prior=found!=map.end() && found->second?bytes(*found->second):0;
+        const auto charge=value?bytes(*value):0;
+        const auto next_bytes=checked_add(state.bytes-prior,charge,limits_.name_bytes);
+        const auto next_items=checked_add(state.items,found==map.end()?1:0,limits_.metadata_items);
+        auto retained=value?std::make_shared<const T>(clone(*value)):nullptr;
+        map.insert_or_assign(key_value,std::move(retained));state.bytes=next_bytes;state.items=next_items;
+    }
+    void require_alias(NodeId slot) const {
+        if (!std::holds_alternative<AliasSpec>(defined(state_,slot))) throw std::invalid_argument("alias metadata target");
+    }
+    template<class Map,class KeyType> void put_range(Map& map,const KeyType& key_value,const NumericRange& value) {
+        if (value.min) (void)compare_range_value(*value.min,*value.min);
+        if (value.max) (void)compare_range_value(*value.max,*value.max);
+        if (value.min && value.max && compare_range_value(*value.min,*value.max)>0)
+            throw std::invalid_argument("reversed numeric range");
+        put_override(state_,map,key_value,value.min || value.max?&value:nullptr,
+            [](const NumericRange& v){return std::size_t{16}*(std::size_t(bool(v.min))+std::size_t(bool(v.max)));},
+            [](const NumericRange& v){return v;});
+    }
+    const TypeUsageMetadata* usage_ptr(NodeId slot) const {
+        const auto found=state_.usage.find(slot);
+        if (found!=state_.usage.end()) return found->second.get();
+        const auto& source=state_.slots[slot].source;
+        return source && source.metadata() && source.metadata()->parts().usage?
+            &source.metadata()->parts().usage->at(source.node()):nullptr;
+    }
+    static bool empty_usage(const TypeUsageMetadata& value) noexcept {
+        return !value.topic && !value.representations.declared && value.representations.enclosing==all_representations;
+    }
+    std::size_t usage_bytes(const TypeUsageMetadata& value) const {
+        return value.topic?checked_add(value.topic->name.size(),value.topic->platform.size(),limits_.name_bytes):0;
+    }
+    static TypeUsageMetadata copy_usage(const TypeUsageMetadata& value) {return value;}
     static bool empty_text(const BuiltinTextDetails& value) noexcept {
         return !value.unit() && value.verbatim().empty();
     }
@@ -561,7 +687,8 @@ private:
             const auto& source=state_.slots[e.first].source;
             if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
         }
-        if (groups.empty() && state_.applications.empty() && state_.defaults.empty() && state_.text.empty() && state_.enums.empty()) return {};
+        if (groups.empty() && state_.applications.empty() && state_.defaults.empty() && state_.text.empty() && state_.enums.empty() &&
+            state_.alias_defaults.empty() && state_.alias_ranges.empty() && state_.member_ranges.empty() && state_.usage.empty()) return {};
         AnnotationAttachmentBuilder custom(arena);
         MemberDefaultBuilder defaults(arena);
         NumericRangeBuilder ranges(arena);
@@ -602,7 +729,9 @@ private:
             }
             if (p.defaults) {
                 d=true;
-                p.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value){if (auto dest=selected(id)) defaults.add_alias(*dest,value);});
+                p.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value){if (auto dest=selected(id)) {
+                    if (!state_.alias_defaults.count(state_.imports.at({group.first->arena(),group.first,id}))) defaults.add_alias(*dest,value);
+                }});
                 p.defaults->visit_explicit([&](MemberDefaultSite site,const AnnotationValue& value){if (auto dest=selected(site.owner)) {
                     if (state_.defaults.count({state_.imports.at({group.first->arena(),group.first,site.owner}),site.index})) return;
                     site.owner=*dest;defaults.add(site,value);
@@ -610,11 +739,18 @@ private:
             }
             if (p.ranges) {
                 r=true;
-                p.ranges->visit_aliases([&](NodeId id,const NumericRange& value){if (auto dest=selected(id)) ranges.add_alias(*dest,value);});
-                p.ranges->visit_members([&](MemberDefaultSite site,const NumericRange& value){if (auto dest=selected(site.owner)) {site.owner=*dest;ranges.add_member(site,value);}});
+                p.ranges->visit_aliases([&](NodeId id,const NumericRange& value){if (auto dest=selected(id)) {
+                    if (!state_.alias_ranges.count(state_.imports.at({group.first->arena(),group.first,id}))) ranges.add_alias(*dest,value);
+                }});
+                p.ranges->visit_members([&](MemberDefaultSite site,const NumericRange& value){if (auto dest=selected(site.owner)) {
+                    if (state_.member_ranges.count({state_.imports.at({group.first->arena(),group.first,site.owner}),site.index})) return;
+                    site.owner=*dest;ranges.add_member(site,value);
+                }});
             }
             if (p.usage) {
-                u=true;p.usage->visit_entries([&](NodeId id,const TypeUsageMetadata& value){if (auto dest=selected(id)) usage.add(*dest,value);});
+                u=true;p.usage->visit_entries([&](NodeId id,const TypeUsageMetadata& value){if (auto dest=selected(id)) {
+                    if (!state_.usage.count(state_.imports.at({group.first->arena(),group.first,id}))) usage.add(*dest,value);
+                }});
             }
             if (p.builtin) {
                 b=true;
@@ -662,7 +798,23 @@ private:
             if (dest==mapping.end() || !entry.second.present()) continue;
             builtin.add_enum_setting(dest->second,entry.second);b=true;
         }
-        if (groups.empty() && !c && !d && !b) return {};
+        for (const auto& entry:state_.alias_defaults) {
+            debit(steps,1);const auto dest=mapping.find(entry.first);
+            if (dest!=mapping.end() && entry.second) {defaults.add_alias(dest->second,*entry.second);d=true;}
+        }
+        for (const auto& entry:state_.alias_ranges) {
+            debit(steps,1);const auto dest=mapping.find(entry.first);
+            if (dest!=mapping.end() && entry.second) {ranges.add_alias(dest->second,*entry.second);r=true;}
+        }
+        for (const auto& entry:state_.member_ranges) {
+            debit(steps,1);const auto dest=mapping.find(entry.first.owner);
+            if (dest!=mapping.end() && entry.second) {ranges.add_member({dest->second,entry.first.index},*entry.second);r=true;}
+        }
+        for (const auto& entry:state_.usage) {
+            debit(steps,1);const auto dest=mapping.find(entry.first);
+            if (dest!=mapping.end() && entry.second) {usage.add(dest->second,*entry.second);u=true;}
+        }
+        if (groups.empty() && !c && !d && !b && !r && !u) return {};
         return std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
             c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
             u?usage.freeze():nullptr,b?builtin.freeze():nullptr},steps);

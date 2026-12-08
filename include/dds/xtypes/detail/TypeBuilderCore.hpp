@@ -61,6 +61,11 @@ public:
         if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
         return graph->explicit_member_default(owner_,local_);
     }
+    std::shared_ptr<const NumericRange> declared_range() const {
+        auto graph=graph_.lock();
+        if (!graph || epoch_.expired()) throw std::logic_error("expired draft member");
+        return graph->member_range(owner_,local_);
+    }
     bool same_location(const DraftMemberHandle& other) const {
         const auto graph=graph_.lock(),rhs=other.graph_.lock();
         const auto epoch=epoch_.lock(),other_epoch=other.epoch_.lock();
@@ -201,6 +206,13 @@ public:
     void set_enum_setting(AnnotationSetting<bool> setting) {graph_->set_enum_setting(root_,setting);}
     AnnotationSetting<bool> enum_setting() const {return graph_->enum_setting(root_);}
     void set_default_literal(std::optional<std::size_t> index) {graph_->set_default_literal(root_,index);}
+    void set_alias_default(const std::optional<AnnotationValue>& value) {graph_->set_alias_default(root_,value);}
+    std::shared_ptr<const AnnotationValue> alias_default() const {return graph_->alias_default(root_);}
+    void set_alias_range(const NumericRange& value) {graph_->set_alias_range(root_,value);}
+    std::shared_ptr<const NumericRange> alias_range() const {return graph_->alias_range(root_);}
+    void set_member_range(std::size_t index,const NumericRange& value) {graph_->set_member_range(root_,index,value);}
+    void set_usage(const TypeUsageMetadata& value) {graph_->set_usage(root_,value);}
+    TypeUsageMetadata usage() const {return graph_->usage(root_);}
     void set_member_default(std::size_t local_index,const AnnotationValue& value) {
         graph_->set_member_default(root_,local_index,value);
     }

@@ -66,6 +66,21 @@ int main() {
         check(!handle->valid() && builder.effective_member_count()==1);
         return failed;
     });
+    const auto topic_edits=sweep([&](std::size_t n){
+        TypeBuilderCore builder(limits);
+        auto member_type=builder.import_type(TypeRef(a,p));
+        builder.define_type(StructSpec{"Nested",AggregateExt::Final,{},{{1,"measurement",builder.local_id(member_type)}},true},{member_type});
+        const TypeUsageMetadata usage{TopicAnnotation{std::string(48,'x'),"DDS"},{all_representations,5u}};
+        const auto live=builder.effective_member_by_index(0).value();
+        const bool failed=fail_at(n,[&]{builder.set_usage(usage);});
+        if (failed) {
+            check(!builder.usage().topic && std::get<StructSpec>(*builder.descriptor()).nested && live.valid());
+            builder.set_usage(usage);
+        }
+        check(live.valid() && !std::get<StructSpec>(*builder.descriptor()).nested);
+        check(builder.build().get_descriptor().usage().topic->name==usage.topic->name);
+        return failed;
+    });
     std::cout<<"draft import allocation positions: "<<imports<<"; build positions: "<<builds
-        <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<"; undo positions: "<<undo<<'\n';
+        <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<"; undo positions: "<<undo<<"; topic positions: "<<topic_edits<<'\n';
 }
