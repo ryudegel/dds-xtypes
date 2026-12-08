@@ -94,14 +94,20 @@ public:
             try {validate_annotation_site(source.spec(),old);}
             catch (const std::invalid_argument&) {existed=false;} // newly appended member
             if (existed) for (const auto& item:sidecar->at(old)) {
-                debit(steps,1);result.push_back({std::shared_ptr<const AppliedAnnotation>(sidecar,&item),
-                    annotation_type_ref(*item.declaration,source)});
+                debit(steps,1);
+                auto schema=annotation_type_ref(*item.declaration,source);
+                auto application=std::shared_ptr<const AppliedAnnotation>(sidecar,&item);
+                if (schema) result.push_back({std::move(application),std::move(schema)});
+                else result.push_back(legacy_handle(*application,state_.legacy_schemas.at({source.metadata(),item.declaration}),steps));
             }
         }
         for (const auto& pending:state_.applications) {
             debit(steps,1);
-            if (pending.site.node==slot && pending.site.kind==kind && pending.site.index==index)
-                result.push_back({pending.application,pending.annotation_type?state_.slots[*pending.annotation_type].source:TypeRef{}});
+            if (pending.site.node==slot && pending.site.kind==kind && pending.site.index==index) {
+                const auto& schema=state_.slots.at(pending.annotation_type).source;
+                if (schema) result.push_back({pending.application,schema});
+                else result.push_back(legacy_handle(*pending.application,pending.annotation_type,steps));
+            }
         }
         return result;
     }
@@ -285,6 +291,7 @@ private:
             if (p.default_value) debit(bytes,value_bytes(*p.default_value));
             parameters.push_back(import_into(candidate,source_schema?source_schema.related(p.type):TypeRef(declaration->arena(),p.type),steps));
         }
+        if (!annotation_type) annotation_type=canonical_legacy(candidate,{},declaration,parameters,steps);
         // Imports may consume storage budget too; use the final accounting.
         const auto item_charge=limits_.metadata_items-state_.items-items;
         const auto byte_charge=limits_.name_bytes-state_.bytes-bytes;
@@ -296,11 +303,9 @@ private:
         candidate.edges=checked_add(candidate.edges,parameters.size(),limits_.graph.edges);
         target.edges+=parameters.size();
         target.annotation_deps.insert(target.annotation_deps.end(),parameters.begin(),parameters.end());
-        if (annotation_type) {
-            candidate.edges=checked_add(candidate.edges,1,limits_.graph.edges);
-            ++target.edges;target.annotation_deps.push_back(*annotation_type);
-        }
-        candidate.applications.push_back({site,std::move(parameters),std::move(application),annotation_type});
+        candidate.edges=checked_add(candidate.edges,1,limits_.graph.edges);
+        ++target.edges;target.annotation_deps.push_back(*annotation_type);
+        candidate.applications.push_back({site,std::move(parameters),std::move(application),*annotation_type});
         state_.swap(candidate);
     }
 public:
@@ -433,6 +438,71 @@ public:
         if (auto* st=std::get_if<StructSpec>(&spec)) st->members.at(index).id=value;
         else std::get<UnionSpec>(spec).branches.at(index).id=value;
         replace(slot,std::move(spec));
+    }
+    // Native annotation editor operations share the graph transaction and
+    // publication checks; no independently retained declaration schema.
+    void set_annotation_member_default(const Id& id,std::size_t index,
+            const std::optional<AnnotationValue>& value) {
+        const auto slot=local_id(id);
+        const auto* current=std::get_if<AnnotationSpec>(&defined(state_,slot));
+        if (!current) throw std::invalid_argument("annotation default target");
+        const auto& old=current->parameters.at(index);
+        auto steps=limits_.validation_steps;
+        debit_copy_work(steps);debit(steps,current->parameters.size());
+        if (value) {
+            // Validate the actual draft parameter type and logical bytes before
+            // making any retained copy of the supplied constant.
+            const auto& type=defined(state_,resolve_alias_node(old.type,[&](NodeId n)->const TypeSpec& {
+                return defined(state_,n);
+            },steps));
+            auto bytes=limits_.name_bytes-state_.bytes;
+            if (old.default_value) {
+                auto old_bytes=limits_.name_bytes;
+                AnnotationConstant::charge_value(*old.default_value,old_bytes);
+                bytes=checked_add(bytes,limits_.name_bytes-old_bytes,limits_.name_bytes);
+            }
+            AnnotationConstant::charge_value(*value,bytes);
+            AnnotationConstant::validate(type,*value,steps);
+        }
+        State candidate=state_;
+        auto spec=copy_spec(defined(candidate,slot));
+        auto& parameter=std::get<AnnotationSpec>(spec).parameters.at(index);
+        parameter.default_value.reset();
+        if (value) parameter.default_value.emplace(clone_annotation_value(*value));
+        const auto& prior=candidate.slots[slot];
+        stage(candidate,slot,std::move(spec),prior.source,prior.annotation_deps);
+        state_.swap(candidate);
+        try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
+    }
+    // Explicit native allocation of missing local IDs, never recovery of
+    // unknown remote IDs. One transaction for the complete ordered assignment.
+    void assign_missing_annotation_member_ids(const Id& id) {
+        const auto slot=local_id(id);
+        const auto* current=std::get_if<AnnotationSpec>(&defined(state_,slot));
+        if (!current) throw std::invalid_argument("annotation member ID target");
+        auto steps=limits_.validation_steps;
+        std::optional<std::uint32_t> largest;std::size_t missing=0;
+        for (const auto& p:current->parameters) {
+            debit(steps,1);
+            if (!p.member_id) ++missing;
+            else if (!valid_member_id(*p.member_id,MemberIdRange::StrictV13))
+                throw std::invalid_argument("annotation member ID range");
+            else if (!largest || *largest<*p.member_id) largest=p.member_id;
+        }
+        if (!missing) return;
+        const auto first=largest?std::uint64_t(*largest)+1u:0u;
+        if (first>max_application_member_id || missing-1u>max_application_member_id-first)
+            throw std::invalid_argument("annotation member ID exhaustion");
+        debit_copy_work(steps);debit(steps,current->parameters.size());
+        State candidate=state_;
+        auto spec=copy_spec(defined(candidate,slot));
+        auto next=first;
+        for (auto& p:std::get<AnnotationSpec>(spec).parameters)
+            if (!p.member_id) p.member_id=static_cast<std::uint32_t>(next++);
+        const auto& prior=candidate.slots[slot];
+        stage(candidate,slot,std::move(spec),prior.source,prior.annotation_deps);
+        state_.swap(candidate);
+        try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
     }
     void set_enum_value(const Id& id,std::size_t index,std::int64_t value) {
         const auto slot=local_id(id);const auto& current=defined(state_,slot);
@@ -605,22 +675,11 @@ private:
     NodeId import_into(State& candidate,const TypeRef& source,std::size_t& steps) const {
         const auto existing=candidate.imports.find(key(source,source.node()));
         if (existing!=candidate.imports.end()) return existing->second;
-        std::map<NodeId,std::vector<TypeRef>> annotation_deps;
+        std::map<NodeId,std::vector<const AppliedAnnotation*>> annotation_deps;
         const auto metadata=source.metadata();
         if (metadata && metadata->parts().custom)
             metadata->parts().custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a){
-                debit(steps,1);
-                if (const auto node=a.declaration->annotation_node()) {
-                    debit(steps,1);const auto& decl_arena=a.declaration->arena();
-                    annotation_deps[site.node].emplace_back(decl_arena,*node,
-                        decl_arena==source.arena()?metadata:DeclarationMetadata::Ref{});
-                }
-                for (const auto& p:a.declaration->parameters()) {
-                    debit(steps,1);
-                    const auto& decl_arena=a.declaration->arena();
-                    annotation_deps[site.node].emplace_back(decl_arena,p.type,
-                        decl_arena==source.arena()?metadata:DeclarationMetadata::Ref{});
-                }
+                debit(steps,1);annotation_deps[site.node].push_back(&a);
             });
         std::vector<TypeRef> work;
         const auto ensure=[&](TypeRef type) {
@@ -641,7 +700,20 @@ private:
             std::vector<NodeId> extra;
             if (current.arena()==source.arena() && current.metadata()==metadata) {
                 const auto it=annotation_deps.find(old);
-                if (it!=annotation_deps.end()) for (const auto& dep:it->second) extra.push_back(ensure(dep));
+                if (it!=annotation_deps.end()) for (const auto* app:it->second) {
+                    const auto& declaration=app->declaration;
+                    const auto& decl_arena=declaration->arena();
+                    const auto decl_metadata=decl_arena==source.arena()?metadata:DeclarationMetadata::Ref{};
+                    std::vector<NodeId> parameters;
+                    parameters.reserve(declaration->parameters().size());
+                    for (const auto& p:declaration->parameters()) {
+                        const auto dep=ensure(TypeRef(decl_arena,p.type,decl_metadata));
+                        parameters.push_back(dep);extra.push_back(dep);
+                    }
+                    if (const auto node=declaration->annotation_node())
+                        extra.push_back(ensure(TypeRef(decl_arena,*node,decl_metadata)));
+                    else extra.push_back(canonical_legacy(candidate,metadata,declaration,parameters,steps));
+                }
             }
             stage(candidate,slot,std::move(spec),current,std::move(extra));
         }
@@ -676,6 +748,9 @@ public:
     }
 private:
     using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
+    // Legacy input is not a published type. Keep a draft-local mapping from
+    // its declaration identity and metadata context to a real schema node.
+    using LegacyKey=std::pair<DeclarationMetadata::Ref,std::shared_ptr<const AnnotationDeclaration>>;
     struct Slot {
         std::shared_ptr<const TypeSpec> spec;
         TypeRef source;
@@ -686,11 +761,12 @@ private:
         AnnotationSite site;
         std::vector<NodeId> parameters;
         std::shared_ptr<const AppliedAnnotation> application;
-        std::optional<NodeId> annotation_type;
+        NodeId annotation_type;
     };
     struct State {
         std::vector<Slot> slots;
         std::map<Key,NodeId> imports;
+        std::map<LegacyKey,NodeId> legacy_schemas;
         std::vector<PendingApplication> applications;
         std::map<MemberDefaultSite,std::shared_ptr<const AnnotationValue>> defaults;
         std::map<AnnotationSite,std::shared_ptr<const BuiltinTextDetails>> text;
@@ -702,7 +778,7 @@ private:
         std::map<NodeId,std::vector<std::size_t>> insertions;
         std::size_t items=0,bytes=0,edges=0;
         void swap(State& other) noexcept {
-            slots.swap(other.slots);imports.swap(other.imports);
+            slots.swap(other.slots);imports.swap(other.imports);legacy_schemas.swap(other.legacy_schemas);
             applications.swap(other.applications);defaults.swap(other.defaults);
             text.swap(other.text);enums.swap(other.enums);
             alias_defaults.swap(other.alias_defaults);alias_ranges.swap(other.alias_ranges);
@@ -737,7 +813,7 @@ private:
         return current+amount;
     }
     void debit_copy_work(std::size_t& steps) const {
-        debit(steps,size());debit(steps,state_.edges);
+        debit(steps,size());debit(steps,state_.edges);debit(steps,state_.legacy_schemas.size());
         debit(steps,state_.applications.size());debit(steps,state_.defaults.size());
         debit(steps,state_.text.size());debit(steps,state_.enums.size());
         debit(steps,state_.alias_defaults.size());debit(steps,state_.alias_ranges.size());
@@ -857,6 +933,47 @@ private:
         state.items=limits_.metadata_items-items;state.bytes=limits_.name_bytes-bytes;state.edges=limits_.graph.edges-edges;
         previous=std::move(next);
     }
+    NodeId canonical_legacy(State& candidate,const DeclarationMetadata::Ref& context,
+            const std::shared_ptr<const AnnotationDeclaration>& declaration,
+            const std::vector<NodeId>& parameters,std::size_t& steps) const {
+        const LegacyKey k{context,declaration};
+        debit(steps,1);
+        const auto found=candidate.legacy_schemas.find(k);
+        if (found!=candidate.legacy_schemas.end()) return found->second;
+        if (declaration->annotation_node() || parameters.size()!=declaration->parameters().size())
+            throw std::logic_error("invalid legacy annotation schema");
+        auto items=limits_.metadata_items-candidate.items;
+        auto bytes=limits_.name_bytes-candidate.bytes;
+        debit(items,parameters.size());debit(bytes,declaration->name().size());
+        for (const auto& p:declaration->parameters()) {
+            debit(steps,1);debit(bytes,p.name.size());
+            if (p.default_value) AnnotationConstant::charge_value(*p.default_value,bytes);
+        }
+        AnnotationSpec spec{declaration->name(),{}};
+        spec.parameters.reserve(parameters.size());
+        for (std::size_t i=0;i<parameters.size();++i) {
+            debit(steps,1);const auto& p=declaration->parameters()[i];
+            spec.parameters.emplace_back(p.name,parameters[i],p.default_value,p.member_id);
+        }
+        const auto id=reserve(candidate);
+        stage(candidate,id,std::move(spec),{});
+        candidate.legacy_schemas.emplace(k,id);
+        return id;
+    }
+    // A legacy input queried before publication still returns an owning
+    // canonical schema. Only the schema closure is built, not the target.
+    AnnotationHandle legacy_handle(const AppliedAnnotation& source,NodeId slot,std::size_t& steps) const {
+        debit(steps,1);
+        auto schema=build(Id(owner_,slot));
+        auto declaration=std::make_shared<const AnnotationDeclaration>(schema.arena(),schema.node());
+        check_lexical_remap(source,*declaration,steps);
+        std::vector<AnnotationArgument> args;args.reserve(source.values.size());
+        for (std::size_t i=0;i<source.values.size();++i) {
+            debit(steps,1);args.push_back({i,clone_annotation_value(source.values[i])});
+        }
+        auto values=declaration->apply(args);
+        return {std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values),source.lexical}),std::move(schema)};
+    }
     void replace(NodeId id,TypeSpec spec) {
         const auto& old=state_.slots.at(id);
         stage(state_,id,std::move(spec),old.source,old.annotation_deps);
@@ -864,8 +981,17 @@ private:
     static void check_annotation_remap(const AnnotationDeclaration& source,const AnnotationDeclaration& dest,
             const std::vector<AnnotationParameter>& params,std::size_t& steps) {
         ResolvedTypeComparison comparison(steps);
-        if (!comparison.compare(annotation_type_ref(source),annotation_type_ref(dest)))
-            throw std::invalid_argument("annotation declaration schema changed");
+        if (source.annotation_node()) {
+            if (!comparison.compare(annotation_type_ref(source),annotation_type_ref(dest)))
+                throw std::invalid_argument("annotation declaration schema changed");
+        } else {
+            if (source.parameters().size()!=dest.parameters().size())
+                throw std::invalid_argument("annotation declaration shape changed");
+            for (std::size_t i=0;i<source.parameters().size();++i)
+                if (!comparison.compare(TypeRef(source.arena(),source.parameters()[i].type),
+                        TypeRef(dest.arena(),dest.parameters()[i].type)))
+                    throw std::invalid_argument("annotation declaration parameter type changed");
+        }
         steps=comparison.remaining_steps();
         if (source.name()!=dest.name() || params.size()!=dest.parameters().size())
             throw std::invalid_argument("annotation declaration shape changed");
@@ -930,13 +1056,14 @@ private:
                             if (param.default_value) next.default_value.emplace(clone_annotation_value(*param.default_value));
                             params.push_back(std::move(next));
                         }
-                        std::shared_ptr<const AnnotationDeclaration> decl;
+                        NodeId schema_slot;
                         if (const auto node=a.declaration->annotation_node()) {
                             const auto& decl_arena=a.declaration->arena();
                             const Key decl_key{decl_arena,decl_arena==group.first->arena()?group.first:DeclarationMetadata::Ref{},*node};
-                            decl=std::make_shared<const AnnotationDeclaration>(arena,mapping.at(state_.imports.at(decl_key)));
-                            check_annotation_remap(*a.declaration,*decl,params,steps);
-                        } else decl=std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params);
+                            schema_slot=state_.imports.at(decl_key);
+                        } else schema_slot=state_.legacy_schemas.at({group.first,a.declaration});
+                        auto decl=std::make_shared<const AnnotationDeclaration>(arena,mapping.at(schema_slot));
+                        check_annotation_remap(*a.declaration,*decl,params,steps);
                         it=declarations.emplace(a.declaration,std::move(decl)).first;
                     }
                     std::vector<AnnotationArgument> args;
@@ -992,7 +1119,7 @@ private:
         }
         // Same declaration adapter may refer to distinct metadata snapshots.
         // Dedup only when the actual imported schema slot also agrees.
-        using DeclarationKey=std::pair<std::shared_ptr<const AnnotationDeclaration>,std::optional<NodeId>>;
+        using DeclarationKey=std::pair<std::shared_ptr<const AnnotationDeclaration>,NodeId>;
         std::map<DeclarationKey,std::shared_ptr<const AnnotationDeclaration>> new_declarations;
         for (const auto& pending:state_.applications) {
             debit(steps,1);
@@ -1008,11 +1135,8 @@ private:
                     if (p.default_value) next.default_value.emplace(clone_annotation_value(*p.default_value));
                     params.push_back(std::move(next));
                 }
-                std::shared_ptr<const AnnotationDeclaration> decl;
-                if (pending.annotation_type) {
-                    decl=std::make_shared<const AnnotationDeclaration>(arena,mapping.at(*pending.annotation_type));
-                    check_annotation_remap(*a.declaration,*decl,params,steps);
-                } else decl=std::make_shared<const AnnotationDeclaration>(arena,a.declaration->name(),params);
+                auto decl=std::make_shared<const AnnotationDeclaration>(arena,mapping.at(pending.annotation_type));
+                check_annotation_remap(*a.declaration,*decl,params,steps);
                 it=new_declarations.emplace(declaration_key,std::move(decl)).first;
             }
             std::vector<AnnotationArgument> args;

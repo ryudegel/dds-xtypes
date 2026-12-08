@@ -58,6 +58,27 @@ private:
         static const DeclarationMetadataParts empty{};
         const auto metadata=t.metadata(); return metadata?metadata->parts():empty;
     }
+    // A legacy schema has no schema-local sidecars. Its conversion may add
+    // an arena node but must not change native retained declaration semantics.
+    bool empty_schema_sidecars(const TypeRef& schema) {
+        if (!schema) return true;
+        const auto& p=parts(schema);
+        const auto empty_site=[&](AnnotationSiteKind kind,std::size_t index) {
+            debit();const AnnotationSite site{schema.node(),kind,index};
+            return schema.custom_annotations(site).empty() && (!p.builtin || !p.builtin->text_at(site));
+        };
+        if (!empty_site(AnnotationSiteKind::Type,0)) return false;
+        if (p.usage) {
+            const auto& u=p.usage->at(schema.node());
+            if (u.topic || u.representations.declared || u.representations.enclosing!=all_representations) return false;
+        }
+        for (std::size_t i=0;i<std::get<AnnotationSpec>(schema.spec()).parameters.size();++i)
+            if (!empty_site(AnnotationSiteKind::AnnotationParameter,i)) return false;
+        return true;
+    }
+    static TypeRef parameter_ref(const AnnotationDeclaration& declaration,const TypeRef& owner,NodeId node) {
+        return declaration.arena()==owner.arena()?owner.related(node):TypeRef(declaration.arena(),node);
+    }
     bool site(const TypeRef& a,const TypeRef& b,AnnotationSiteKind kind,std::size_t index=0) {
         debit(); const AnnotationSite sa{a.node(),kind,index},sb{b.node(),kind,index};
         const auto& x=a.custom_annotations(sa); const auto& y=b.custom_annotations(sb);
@@ -66,12 +87,14 @@ private:
             debit(); const auto& l=*x[i].declaration;const auto& r=*y[i].declaration;
             if (!text(l.name(),r.name()) || l.parameters().size()!=r.parameters().size() || x[i].values.size()!=y[i].values.size()) return false;
             const auto lt=annotation_type_ref(l,a),rt=annotation_type_ref(r,b);
-            if (bool(lt)!=bool(rt)) return false;
-            if (lt && !enqueue(lt,rt)) return false;
-            if (!lt) for (std::size_t j=0;j<l.parameters().size();++j) {
-                debit(); const auto& p=l.parameters()[j];const auto& q=r.parameters()[j];
-                if (!text(p.name,q.name) || p.member_id!=q.member_id || !optional_value(p.default_value,q.default_value) ||
-                    !enqueue(TypeRef(l.arena(),p.type),TypeRef(r.arena(),q.type))) return false;
+            if (lt && rt) {if (!enqueue(lt,rt)) return false;}
+            else {
+                if (!empty_schema_sidecars(lt) || !empty_schema_sidecars(rt)) return false;
+                for (std::size_t j=0;j<l.parameters().size();++j) {
+                    debit(); const auto& p=l.parameters()[j];const auto& q=r.parameters()[j];
+                    if (!text(p.name,q.name) || p.member_id!=q.member_id || !optional_value(p.default_value,q.default_value) ||
+                        !enqueue(parameter_ref(l,a,p.type),parameter_ref(r,b,q.type))) return false;
+                }
             }
             for (std::size_t j=0;j<x[i].values.size();++j) if (!value(x[i].values[j],y[i].values[j])) return false;
             const auto& lx=x[i].lexical;const auto& ly=y[i].lexical;

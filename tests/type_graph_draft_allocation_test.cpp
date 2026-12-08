@@ -38,7 +38,7 @@ int main() {
         }
         auto result=graph.build(imported);
         const auto& applications=result.custom_annotations({result.node(),AnnotationSiteKind::Type});
-        check(graph.size()==3 && applications.size()==1 && std::get<std::string>(applications[0].values[0])==std::string(48,'y'));
+        check(graph.size()==4 && applications.size()==1 && applications[0].declaration->annotation_node() && std::get<std::string>(applications[0].values[0])==std::string(48,'y'));
         return failed;
     });
     const auto edits=sweep([&](std::size_t n){

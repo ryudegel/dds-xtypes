@@ -143,6 +143,10 @@ public:
         graph_->insert_resolved_member(root_,index,AnnotationParameter{std::move(name),0,value,id},type);
         epoch_=std::move(next);
     }
+    void set_annotation_member_default(std::size_t index,const std::optional<AnnotationValue>& value) {
+        graph_->set_annotation_member_default(root_,index,value);
+    }
+    void assign_missing_annotation_member_ids() {graph_->assign_missing_annotation_member_ids(root_);}
     template<class Member> void insert_enumerated_member(std::size_t index,Member member) {
         static_assert(std::is_same_v<Member,EnumLiteral> || std::is_same_v<Member,BitFlag>);
         const auto kind=get_kind();

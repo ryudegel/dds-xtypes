@@ -24,7 +24,10 @@ int main() {
     const auto staged=builder.custom_annotations();
     check(staged[0].lexical_values() && staged[0].lexical_values()->empty());
     check(staged[1].lexical_values()->at("value")=="0xA" && !staged[2].lexical_values());
-    for (const auto& item:staged) check(std::get<std::int64_t>(item.parameter_value(0))==10);
+    for (const auto& item:staged) {
+        check(std::get<std::int64_t>(item.parameter_value(0))==10);
+        check(item.type_ref() && item.declaration()->annotation_node());
+    }
     rejects<std::invalid_argument>([&]{builder.apply_annotation_to_member(Site::StructMember,1,token);});
     rejects<std::invalid_argument>([&]{builder.apply_annotation_to_member(Site::Type,0,token);});
     AnnotationStringDescriptor invalid(decl);invalid.set_value("value","10+2");

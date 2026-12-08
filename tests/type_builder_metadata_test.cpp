@@ -43,7 +43,7 @@ int main() {
     rejects<std::length_error>([&]{(void)live.custom_annotations(0);});
     check(builder->custom_annotations().size()==1);
     auto first=builder->build();
-    check(first.model_type().arena()->size()==3 && first.custom_annotations().size()==1);
+    check(first.model_type().arena()->size()==4 && first.custom_annotations().size()==1);
     auto member=first.get_member(7).value();
     check(member.custom_annotations().size()==2 && member.custom_annotations()[0].declaration==first.custom_annotations()[0].declaration);
     check(std::get<std::string>(member.custom_annotations()[0].values[0])=="member text");
