@@ -80,13 +80,41 @@ int main() {
         case BuiltinParameterForm::Empty:case BuiltinParameterForm::Boolean:
         case BuiltinParameterForm::String:case BuiltinParameterForm::UInt16:
         case BuiltinParameterForm::UInt32:case BuiltinParameterForm::Topic:
-        case BuiltinParameterForm::RepresentationBits: {
+        case BuiltinParameterForm::RepresentationBits:
+        case BuiltinParameterForm::AutoId:case BuiltinParameterForm::Extensibility:
+        case BuiltinParameterForm::TryConstruct:case BuiltinParameterForm::Verbatim: {
             const AnnotationStringDescriptor l(make_builtin_declaration(entry.name,limits)),r(make_builtin_declaration(entry.name,limits));
             check(DescriptorComparison().annotation_equality(l,r)==E::Equal);break;
         }
         default:break;
         }
     }
+    // A catalog name is not enough: check the entire schema, including the
+    // canonical parameter default, enum value domain and source sidecars.
+    const auto autoid=make_builtin_declaration("autoid",limits);
+    const AnnotationStringDescriptor canonical_autoid(autoid);
+    const auto altered_autoid=[&](bool change_default,bool annotate_enum) {
+        TypeArenaBuilder arena(limits);const auto domain=arena.reserve_node(),root=arena.reserve_node();
+        arena.define_node(domain,EnumSpec{"autoid::AutoidKind",32,Extensibility::Appendable,{{"SEQUENTIAL",0},{"HASH",1}}});
+        arena.define_node(root,AnnotationSpec{"autoid",{{"value",domain,AnnotationValue{std::int64_t{change_default?0:1}},0}}});
+        const auto frozen=arena.freeze();TypeRef ref(frozen,root);
+        if (annotate_enum) {
+            BuiltinTextBuilder text;text.add_verbatim("changed");BuiltinSiteBuilder details(frozen);
+            details.add_text({domain,AnnotationSiteKind::Type,0},text.freeze());
+            ref=TypeRef(frozen,root,std::make_shared<const DeclarationMetadata>(frozen,DeclarationMetadataParts{{},{},{},{},details.freeze()}));
+        }
+        AnnotationStringDescriptor result;result.set_type_ref(ref);return result;
+    };
+    const auto altered=altered_autoid(true,false),modified=altered_autoid(false,true);
+    check(DescriptorComparison().annotation_equality(canonical_autoid,altered)==E::NotEqual);
+    check(DescriptorComparison().annotation_equality(altered,altered_autoid(true,false))==E::Unavailable);
+    check(DescriptorComparison().annotation_equality(canonical_autoid,modified)==E::Unavailable);
+    check(DescriptorComparison().annotation_equality(modified,altered_autoid(false,true))==E::Unavailable);
+    auto explicit_autoid=canonical_autoid;explicit_autoid.set_value("value","HASH");
+    check(DescriptorComparison().annotation_equality(canonical_autoid,explicit_autoid)==E::NotEqual);
+    bool schema_budget=false;try {(void)DescriptorComparison(32).annotation_equality(canonical_autoid,
+        AnnotationStringDescriptor(make_builtin_declaration("autoid",limits)));}catch(const std::length_error&){schema_budget=true;}
+    check(schema_budget);
     // Native fixtures isolate order and retained-projection behavior from
     // semantic lowering (which is exercised by binding_mapping_test).
     for (const bool member_site:{false,true}) {
@@ -115,7 +143,7 @@ int main() {
         const AnnotationLexicalValues large{{"value",std::string(257,'a')}};
         check(DescriptorComparison().type_equality(mixed(0,1,large,"unit"),mixed(0,1,large,"unit"))==E::Unavailable);
         check(DescriptorComparison().type_equality(mixed(0,1,AnnotationLexicalValues{},"default"),mixed(0,1,AnnotationLexicalValues{},"default"))==E::Unavailable);
-        check(DescriptorComparison().type_equality(mixed(0,1,AnnotationLexicalValues{},"autoid"),mixed(0,1,AnnotationLexicalValues{},"autoid"))==E::Unavailable);
+        check(DescriptorComparison().type_equality(mixed(0,1,AnnotationLexicalValues{},"autoid"),mixed(0,1,AnnotationLexicalValues{},"autoid"))==E::Equal);
         check(DescriptorComparison().type_equality(first,mixed(0,1,AnnotationLexicalValues{{"value","TRUE"}}))==E::NotEqual);
         check(DescriptorComparison().type_equality(mixed({},0,AnnotationLexicalValues{},"nested",false),mixed({},1,AnnotationLexicalValues{},"nested",false))==E::Equal);
         check(DescriptorComparison().member_equality(*TypeView(first).get_member(7),*TypeView(gapped).get_member(7))==E::Equal);

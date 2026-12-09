@@ -14,6 +14,34 @@ template<class E,class F> void rejects(F&& f) {try {f();} catch (const E&) {retu
 }
 int main() {
     const auto p=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
+    // Independent enum-backed reflection schemas and actual semantic
+    // application share the same canonical catalog on both call paths.
+    const auto enum_annotations=[&](std::string_view action) {
+        auto owner=std::make_shared<bc::DynamicTypeBuilder>(record(p),limits);
+        AnnotationStringDescriptor autoid(make_builtin_declaration("autoid",limits));autoid.set_value("value","SEQUENTIAL");
+        AnnotationStringDescriptor ext(make_builtin_declaration("extensibility",limits));ext.set_value("value","APPENDABLE");
+        AnnotationStringDescriptor tc(make_builtin_declaration("try_construct",limits));tc.set_value("value",action);
+        check(owner->apply_annotation(&autoid)==S::Ok && owner->apply_annotation(ext)==S::Ok);
+        check(owner->apply_annotation_to_member(7,&tc)==S::Ok);
+        bc::TypeHandle out;check(owner->build(out)==S::Ok);return bc::modern::TypeReference(out);
+    };
+    const auto enum_left=enum_annotations("USE_DEFAULT"),enum_right=enum_annotations("USE_DEFAULT"),enum_other=enum_annotations("DISCARD");
+    check(enum_left.equals(enum_right) && !enum_left.equals(enum_other));
+    check(enum_left.member(7).equals(enum_right.member(7)) && !enum_left.member(7).equals(enum_other.member(7)));
+    for (std::size_t k=0;k<2;++k) {
+        auto a=enum_left.annotation(k),b=enum_right.annotation(k);bool equal=false;
+        check(bc::equal_annotation_descriptors(a,&b,equal)==S::Ok && equal);
+    }
+    auto enum_member_left=enum_left.member(7).annotation(0),enum_member_right=enum_right.member(7).annotation(0);
+    bool enum_equal=false;check(bc::equal_annotation_descriptors(enum_member_left,&enum_member_right,enum_equal)==S::Ok && enum_equal);
+    // Verbatim descriptor itself can be compared, while full type equality
+    // with an unprojected text sidecar is deliberately still unavailable.
+    auto v=record(p);apply_builtin_lexical_annotation(*v,Site::Type,0,"verbatim",{{"text","// retained"}},limits);
+    const auto v1=v->build(),v2=TypeBuilderFactoryCore::create_type_copy(v1.model_type(),limits)->build();
+    check(DescriptorComparison().type_equality(v1.model_type(),v2.model_type())==EqualityDecision::Unavailable);
+    const bc::DynamicType va(v1.model_type()),vb(v2.model_type());AnnotationStringDescriptor vd1,vd2;
+    check(va.get_annotation(vd1,0)==S::Ok && vb.get_annotation(vd2,0)==S::Ok);
+    enum_equal=false;check(bc::equal_annotation_descriptors(vd1,&vd2,enum_equal)==S::Ok && enum_equal);
     auto b=record(p);const auto old=b->build();
     apply_builtin_annotation(*b,Site::Type,0,"nested",{},limits);
     apply_builtin_lexical_annotation(*b,Site::StructMember,0,"id",{{"value","0xA"}},limits);

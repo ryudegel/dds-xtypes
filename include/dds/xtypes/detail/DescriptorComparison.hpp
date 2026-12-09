@@ -1,6 +1,7 @@
 #pragma once
 #include "DescriptorProperties.hpp"
 #include "AnnotationStringDescriptor.hpp"
+#include "BuiltinCatalog.hpp"
 
 namespace dds::xtypes::detail {
 // Table 50/53 property projection comparison. Unknown annotation provenance,
@@ -151,13 +152,45 @@ private:
         }
         return true;
     }
+    static bool enum_backed_builtin_projection(BuiltinParameterForm form) noexcept {
+        switch (form) {
+        case BuiltinParameterForm::AutoId:case BuiltinParameterForm::Extensibility:
+        case BuiltinParameterForm::TryConstruct:case BuiltinParameterForm::Verbatim:return true;
+        default:return false;
+        }
+    }
+    // Restrict the exception to the exact, fully materialized catalog
+    // annotation schema. Ordinary enums, aliases and modified builtin
+    // signatures still use the conservative general comparison. Reuse the
+    // same catalog and exact comparator as builtin application validation.
+    bool canonical_enum_builtin(const TypeRef& a,const TypeRef& b) {
+        const auto& l=std::get<AnnotationSpec>(a.spec());
+        const auto& r=std::get<AnnotationSpec>(b.spec());
+        if (l.name!=r.name) return false;
+        const auto* entry=find_builtin_annotation(l.name);
+        if (!entry || !enum_backed_builtin_projection(entry->form)) return false;
+        const std::size_t count=entry->form==BuiltinParameterForm::Verbatim?3u:1u;
+        if (l.parameters.size()!=count || r.parameters.size()!=count) return false;
+        // Fixed small schema construction has an explicit independent limit
+        // and conservative shared work charge; no global cache or retained
+        // duplicate schema. Exact comparison consumes the remaining budget.
+        debit(512);
+        const auto schema=make_builtin_declaration(entry->name,{{8,8},128,32,512},{4,512,128});
+        const auto canonical=annotation_type_ref(*schema);
+        ResolvedTypeComparison left(remaining_);
+        const bool left_equal=left.compare(a,canonical);remaining_=left.remaining_steps();
+        if (!left_equal) return false;
+        ResolvedTypeComparison right(remaining_);
+        const bool right_equal=right.compare(b,canonical);remaining_=right.remaining_steps();
+        return right_equal;
+    }
     static bool fixed_builtin_projection(BuiltinParameterForm form) noexcept {
         switch (form) {
         case BuiltinParameterForm::Empty:case BuiltinParameterForm::Boolean:
         case BuiltinParameterForm::String:case BuiltinParameterForm::UInt16:
         case BuiltinParameterForm::UInt32:case BuiltinParameterForm::Topic:
         case BuiltinParameterForm::RepresentationBits:return true;
-        default:return false;
+        default:return enum_backed_builtin_projection(form);
         }
     }
     bool builtin_maps(const BuiltinOccurrences& a,const BuiltinOccurrences& b) {
@@ -169,7 +202,7 @@ private:
             // These fixed catalog forms have complete supported canonical
             // type projections. A catalog name identifies the same schema
             // used by get_annotation; no per-occurrence arena is needed.
-            // Contextual any/range and enum-backed signatures remain unknown.
+            // Contextual any/range signatures remain unknown.
             const auto* entry=find_builtin_annotation(l.name);
             if (!entry || !fixed_builtin_projection(entry->form)) unavailable_=true;
             if (!l.lexical || !r.lexical) {unavailable_=true;continue;}
@@ -291,6 +324,7 @@ private:
     bool node(const TypeRef& a,const TypeRef& b) {
         debit();const TypeView x(a),y(b);const auto kind=x.get_kind();
         if (kind!=y.get_kind()) return false;
+        if (complete_ && kind==Kind::Annotation && canonical_enum_builtin(a,b)) return true;
         if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
         if (!retained_annotations(x,y,a,b)) return false;
         // Sparse sidecars can include source-only properties that are not yet
