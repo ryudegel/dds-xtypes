@@ -33,6 +33,7 @@ int main() {
     check(!copied->build().same_resolved_type(snapshot));
     const auto clone=TypeBuilderFactoryCore::create_type_copy(snapshot.model_type(),limits)->build();
     check(clone.same_resolved_type(snapshot));
+    check(DescriptorComparison().type_equality(snapshot.model_type(),clone.model_type())==EqualityDecision::Unavailable); // contextual default remains unprojected
     auto other=record(p);apply_builtin_annotation(*other,Site::Type,0,"nested",{{0,true}},limits);
     apply_builtin_lexical_annotation(*other,Site::StructMember,0,"id",{{"value","10"}},limits);
     apply_builtin_lexical_annotation(*other,Site::StructMember,0,"default",{{"value","15"}},limits);
@@ -73,7 +74,9 @@ int main() {
     check(modern->get_annotation_count(count)==S::Ok && count==1);
     bc::TypeHandle l,r;check(traditional->build(&l)==S::Ok && modern->build(r)==S::Ok && l->same_resolved_type(*r));
     bc::MemberRef a,c;check(l->get_member(a,10)==S::Ok && r->get_member(c,10)==S::Ok);
-    C compare=C::NotEqual;check(a->compare_properties(*c,compare)==S::Ok && compare==C::Unavailable);
+    C compare=C::NotEqual;check(a->compare_properties(*c,compare)==S::Ok && compare==C::EqualSubset);
+    bool known_equal=false;check(a->equal_to(c.get(),&known_equal)==S::Ok && known_equal);
+    known_equal=false;check(l->equal_to(r.get(),&known_equal)==S::Ok && known_equal);
     AnnotationStringDescriptor n1,n2;
     check(l->get_annotation(n1,0)==S::Ok && r->get_annotation(&n2,0)==S::Ok);
     check(bc::compare_annotation_descriptors(n1,n2,compare)==S::Ok && compare==C::EqualSubset);

@@ -147,39 +147,89 @@ private:
         }
         return true;
     }
+    static bool fixed_builtin_projection(BuiltinParameterForm form) noexcept {
+        switch (form) {
+        case BuiltinParameterForm::Empty:case BuiltinParameterForm::Boolean:
+        case BuiltinParameterForm::String:case BuiltinParameterForm::UInt16:
+        case BuiltinParameterForm::UInt32:case BuiltinParameterForm::Topic:
+        case BuiltinParameterForm::RepresentationBits:return true;
+        default:return false;
+        }
+    }
     bool builtin_maps(const BuiltinOccurrences& a,const BuiltinOccurrences& b) {
         debit();
         if (a.size()!=b.size()) {unavailable_=true;return true;}
         for (std::size_t i=0;i<a.size();++i) {
             debit();const auto& l=*a[i];const auto& r=*b[i];
             if (!sequence(l.name,r.name)) return false;
+            // These fixed catalog forms have complete supported canonical
+            // type projections. A catalog name identifies the same schema
+            // used by get_annotation; no per-occurrence arena is needed.
+            // Contextual any/range and enum-backed signatures remain unknown.
+            const auto* entry=find_builtin_annotation(l.name);
+            if (!entry || !fixed_builtin_projection(entry->form)) unavailable_=true;
             if (!l.lexical || !r.lexical) {unavailable_=true;continue;}
             if (l.lexical->size()!=r.lexical->size()) return false;
+            if (l.lexical->size()>1024) unavailable_=true;
             auto other=r.lexical->begin();for (const auto& e:*l.lexical) {
                 if (!sequence(e.first,other->first) || !sequence(e.second,other->second)) return false;
+                if (e.first.size()>256 || e.second.size()>256) unavailable_=true;
                 ++other;
             }
         }
         return true;
     }
+    // Compare the observable indexed annotation sequence, not the native
+    // absolute ordinal. Both categories have increasing, disjoint ordinals.
+    // Unknown historical mixed order is not evidence of equality. Scan
+    // once, sharing the comparison budget, rather than repeatedly selecting
+    // a merged index (which would be quadratic).
+    bool mixed_order(const AnnotationAttachments::List& ac,const BuiltinOccurrences& ab,
+            const AnnotationAttachments::List& bc,const BuiltinOccurrences& bb) {
+        debit();
+        if (ac.size()!=bc.size() || ab.size()!=bb.size() || ac.empty() || ab.empty()) return true;
+        if (!ac.front().order || !ab.front()->order || !bc.front().order || !bb.front()->order) {
+            unavailable_=true;return true;
+        }
+        std::size_t ci=0,bi=0,cj=0,bj=0;
+        while (ci<ac.size() || bi<ab.size()) {
+            debit();
+            const bool left=ci==ac.size() || (bi<ab.size() && *ab[bi]->order<*ac[ci].order);
+            const bool right=cj==bc.size() || (bj<bb.size() && *bb[bj]->order<*bc[cj].order);
+            if (left!=right) {
+                const auto& ln=left?ab[bi]->name:ac[ci].declaration->name();
+                const auto& rn=right?bb[bj]->name:bc[cj].declaration->name();
+                if (!sequence(ln,rn)) return false;
+                // Native-only attachments can use a reserved builtin name;
+                // category identity alone cannot disprove standard equality.
+                unavailable_=true;
+            }
+            if (left) ++bi;else ++ci;
+            if (right) ++bj;else ++cj;
+        }
+        return true;
+    }
+    template<class View> bool retained_annotations(const View& a,const View& b,const TypeRef& owner_a,const TypeRef& owner_b) {
+        const auto& ac=a.custom_annotations();const auto& bc=b.custom_annotations();
+        const auto& ab=a.builtin_occurrences();const auto& bb=b.builtin_occurrences();
+        return annotation_maps(ac,bc,owner_a,owner_b) && builtin_maps(ab,bb) && mixed_order(ac,ab,bc,bb);
+    }
     // Metadata ownership is arena-wide, but equality is scoped to the
     // compared declaration closure. Keep the existing conservative decision
     // for relevant retained facts; never let an unrelated node poison it.
     bool site_sidecars(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0,
-            bool custom_compared=false) {
+            bool annotations_compared=false) {
         const auto metadata=owner.metadata();if (!metadata) return false;
         debit();const AnnotationSite site{owner.node(),kind,index};
         const auto& p=metadata->parts();
-        // At projected type/member sites annotation_maps already checks
-        // canonical schema and exact lexical map. Do not mark those facts
-        // unavailable merely because they are stored in a sidecar. Other
-        // sites, builtins and source-only details remain conservative.
-        return (!custom_compared && !owner.custom_annotations(site).empty()) || !owner.builtin_occurrences(site).empty() ||
+        // At projected sites retained_annotations checks both categories.
+        // Other sites and source-only details remain conservative.
+        return (!annotations_compared && (!owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty())) ||
             (p.builtin && p.builtin->text_at(site));
     }
-    bool type_sidecars(const TypeRef& owner) {
+    bool type_sidecars(const TypeRef& owner,bool annotations_compared=false) {
         const auto metadata=owner.metadata();if (!metadata) return false;
-        if (site_sidecars(owner,AnnotationSiteKind::Type,0,true)) return true;
+        if (site_sidecars(owner,AnnotationSiteKind::Type,0,annotations_compared)) return true;
         const auto& p=metadata->parts();const auto id=owner.node();
         if (p.usage) {
             debit();const auto& u=p.usage->at(id);
@@ -211,8 +261,7 @@ private:
     // Member comparison does not compare unrelated siblings/containing types.
     bool member_properties(const MemberView& a,const MemberView& b) {
         if (!properties(MemberDescriptorProperties::from(a,remaining_),MemberDescriptorProperties::from(b,remaining_))) return false;
-        if (!annotation_maps(a.custom_annotations(),b.custom_annotations(),a.declaring_type(),b.declaring_type())) return false;
-        if (!builtin_maps(a.builtin_occurrences(),b.builtin_occurrences())) return false;
+        if (!retained_annotations(a,b,a.declaring_type(),b.declaring_type())) return false;
         if (member_sidecars(a) || member_sidecars(b)) unavailable_=true;
         const auto l=a.get_descriptor(),r=b.get_descriptor();
         if (l.site.kind!=r.site.kind) {unavailable_=true;return true;}
@@ -239,11 +288,10 @@ private:
         debit();const TypeView x(a),y(b);const auto kind=x.get_kind();
         if (kind!=y.get_kind()) return false;
         if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
-        if (!annotation_maps(x.custom_annotations(),y.custom_annotations(),a,b)) return false;
-        if (!builtin_maps(x.builtin_occurrences(),y.builtin_occurrences())) return false;
+        if (!retained_annotations(x,y,a,b)) return false;
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
-        if (type_sidecars(a) || type_sidecars(b)) unavailable_=true;
+        if (type_sidecars(a,true) || type_sidecars(b,true)) unavailable_=true;
         // Native anonymous collections do not retain the standard name, and
         // their full annotation projections are not yet available.
         if (complete_ && (kind==Kind::Sequence || kind==Kind::Array || kind==Kind::Map)) unavailable_=true;
@@ -276,8 +324,7 @@ private:
             debit(left.size());debit(right.size());if (left.size()!=right.size()) return false;
             for (std::size_t i=0;i<left.size();++i) {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_)) ||
-                    !annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
-                if (!builtin_maps(left[i].builtin_occurrences(),right[i].builtin_occurrences())) return false;
+                    !retained_annotations(left[i],right[i],left[i].declaring_type(),right[i].declaring_type())) return false;
                 if (member_sidecars(left[i]) || member_sidecars(right[i])) unavailable_=true;
                 if (kind==Kind::Annotation && (!left[i].get_id() || !right[i].get_id())) unavailable_=true;
             }
@@ -312,8 +359,7 @@ private:
         for (std::size_t i=0;i<left.size();++i) {
             const auto l=left[i].get_descriptor(),r=right[i].get_descriptor();
             if (l.site.kind!=r.site.kind) return false;
-            if (!annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
-            if (!builtin_maps(left[i].builtin_occurrences(),right[i].builtin_occurrences())) return false;
+            if (!retained_annotations(left[i],right[i],left[i].declaring_type(),right[i].declaring_type())) return false;
             if (member_sidecars(left[i]) || member_sidecars(right[i])) unavailable_=true;
             try {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_))) return false;

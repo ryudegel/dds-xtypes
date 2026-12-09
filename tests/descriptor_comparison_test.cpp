@@ -61,6 +61,53 @@ int main() {
         check(DescriptorComparison().member_equality(*left.get_member(7),*right.get_member(7))==E::Equal);
         check(DescriptorComparison().member_equality(*left.get_member(7),*different.get_member(7))==E::NotEqual);
     }
+    // Audit accepted catalog forms against independent schema projections.
+    for (const auto& entry:builtin_catalog) {
+        switch (entry.form) {
+        case BuiltinParameterForm::Empty:case BuiltinParameterForm::Boolean:
+        case BuiltinParameterForm::String:case BuiltinParameterForm::UInt16:
+        case BuiltinParameterForm::UInt32:case BuiltinParameterForm::Topic:
+        case BuiltinParameterForm::RepresentationBits: {
+            const AnnotationStringDescriptor l(make_builtin_declaration(entry.name,limits)),r(make_builtin_declaration(entry.name,limits));
+            check(DescriptorComparison().annotation_equality(l,r)==E::Equal);break;
+        }
+        default:break;
+        }
+    }
+    // Native fixtures isolate order and retained-projection behavior from
+    // semantic lowering (which is exercised by binding_mapping_test).
+    for (const bool member_site:{false,true}) {
+        const auto root=applied(hex,member_site).model_type();
+        const AnnotationSite site{root.node(),member_site?AnnotationSiteKind::StructMember:AnnotationSiteKind::Type,0};
+        const auto& original=root.custom_annotations(site).at(0);
+        const auto mixed=[&](AnnotationOrder custom_order,AnnotationOrder builtin_order,
+                std::optional<AnnotationLexicalValues> lexical=AnnotationLexicalValues{},std::string name="nested",bool custom=true) {
+            AnnotationAttachmentBuilder attachments(root.arena());
+            if (custom) {
+                auto descriptor=AnnotationStringDescriptor::restore(original.declaration,*original.lexical);
+                attachments.add_lexical(site,descriptor.resolve_application(),custom_order);
+            }
+            BuiltinSiteBuilder builtins(root.arena());
+            builtins.add_occurrence(site,std::make_shared<const BuiltinOccurrence>(std::move(name),std::move(lexical),builtin_order));
+            auto meta=std::make_shared<const DeclarationMetadata>(root.arena(),DeclarationMetadataParts{attachments.freeze(),{},{},{},builtins.freeze()});
+            return TypeRef(root.arena(),root.node(),std::move(meta));
+        };
+        const auto first=mixed(0,1),gapped=mixed(10,20),reverse=mixed(2,1);
+        check(DescriptorComparison().type_equality(first,gapped)==E::Equal);
+        check(DescriptorComparison().type_equality(first,reverse)==E::NotEqual);
+        check(DescriptorComparison().type_equality(reverse,first)==E::NotEqual);
+        check(DescriptorComparison().type_equality(first,mixed({},1))==E::Unavailable);
+        check(DescriptorComparison().type_equality(mixed({},{}),mixed({},{}))==E::Unavailable);
+        check(DescriptorComparison().type_equality(first,mixed(0,1,std::nullopt))==E::Unavailable);
+        const AnnotationLexicalValues large{{"value",std::string(257,'a')}};
+        check(DescriptorComparison().type_equality(mixed(0,1,large,"unit"),mixed(0,1,large,"unit"))==E::Unavailable);
+        check(DescriptorComparison().type_equality(mixed(0,1,AnnotationLexicalValues{},"default"),mixed(0,1,AnnotationLexicalValues{},"default"))==E::Unavailable);
+        check(DescriptorComparison().type_equality(mixed(0,1,AnnotationLexicalValues{},"autoid"),mixed(0,1,AnnotationLexicalValues{},"autoid"))==E::Unavailable);
+        check(DescriptorComparison().type_equality(first,mixed(0,1,AnnotationLexicalValues{{"value","TRUE"}}))==E::NotEqual);
+        check(DescriptorComparison().type_equality(mixed({},0,AnnotationLexicalValues{},"nested",false),mixed({},1,AnnotationLexicalValues{},"nested",false))==E::Equal);
+        check(DescriptorComparison().member_equality(*TypeView(first).get_member(7),*TypeView(gapped).get_member(7))==E::Equal);
+        check(DescriptorComparison().member_equality(*TypeView(first).get_member(7),*TypeView(reverse).get_member(7))==E::NotEqual);
+    }
     const auto unknown=applied(omitted,false,true),known_omitted=applied(omitted);
     check(DescriptorComparison().type_equality(unknown.model_type(),known_omitted.model_type())==E::Unavailable);
     auto unknown_id=std::make_shared<const AnnotationDeclaration>(i.arena(),"KnownTag",

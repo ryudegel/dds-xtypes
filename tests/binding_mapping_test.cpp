@@ -111,9 +111,9 @@ int main() {
     check(!before.member(7).equals(other_type.member(7)));
     auto plain_copy=m::ReferenceFactory::create_type_copy(before,limits).build();
     check(before.equals(plain_copy) && before.member(7).equals(plain_copy.member(7)));
-    rejects<m::UnsupportedError>([&]{(void)after.equals(copy);});
+    check(after.equals(copy) && after.member(10).equals(copy.member(10)));
     check(other_builder.member(7).equals(other_builder.member_by_name("field")));
-    bool equal=true;check(after.native()->equal_to(copy.native().get(),equal)==S::Unsupported && equal);
+    bool equal=false;check(after.native()->equal_to(copy.native().get(),equal)==S::Ok && equal);
     check(before.native()->equal_to(nullptr,&equal)==S::Ok && !equal);
     check(before.native()->equal_to(before.native().get(),&equal,0)==S::OutOfResources && !equal);
     check(before.native()->equal_to(before.native().get(),static_cast<bool*>(nullptr))==S::BadParameter);
@@ -376,6 +376,26 @@ int main() {
         });
         std::cout<<(is_union?"union":"struct")<<" inherited annotation allocation sites: custom="<<inherited_custom<<", builtin="<<inherited_builtin<<'\n';
     }
+    // Fully projected mixed annotations on both type and member sites.
+    auto known_tag=AnnotationStringDescriptor(std::make_shared<const AnnotationDeclaration>(primitive.native()->model_type().arena(),
+        "KnownMixedTag",std::vector<AnnotationParameter>{{"value",primitive.native()->model_type().node(),AnnotationValue{std::int64_t{5}},0}}));
+    known_tag.set_value("value","5");
+    AnnotationStringDescriptor mixed_key(make_builtin_declaration("key",limits));
+    const auto mixed_builder=[&](bool reversed_type,bool reversed_member) {
+        auto result=m::ReferenceFactory::create_type_copy(before,limits);
+        if (reversed_type) {result.apply_annotation(known_tag);result.apply_annotation(nested);}
+        else {result.apply_annotation(nested);result.apply_annotation(known_tag);}
+        if (reversed_member) {result.apply_annotation_to_member(7,known_tag);result.apply_annotation_to_member(7,mixed_key);}
+        else {result.apply_annotation_to_member(7,mixed_key);result.apply_annotation_to_member(7,known_tag);}
+        return result;
+    };
+    const auto mixed_left=mixed_builder(false,false),mixed_right=mixed_builder(false,false);
+    const auto mixed_frozen=mixed_left.build(),mixed_other=mixed_right.build();
+    check(mixed_left.equals_builder(mixed_right) && mixed_frozen.equals(mixed_other));
+    check(mixed_frozen.member(7).equals(mixed_other.member(7)));
+    check(!mixed_frozen.equals(mixed_builder(true,false).build()));
+    check(!mixed_frozen.equals(mixed_builder(false,true).build()));
+    equal=false;check(t::return_code(mixed_frozen.native()->equal_to(mixed_other.native().get(),&equal))==0 && equal);
     // Cross-category order: common builder, both candidate conventions, live
     // member, frozen snapshot, imported snapshot and unknown legacy prefix.
     auto ordered=m::ReferenceFactory::create_type_copy(before,limits);
