@@ -46,6 +46,38 @@ struct AnnotationDescriptorOperations {
         return return_code(d && out?equal_annotation_descriptors(*d,other,*out,steps):Status::BadParameter);
     }
 };
+// Preserve the shared status/out contract for unsupported comparisons and
+// checks. These are internal mapping candidates, not installed PSM APIs.
+struct TypeDescriptorOperations {
+    static ReturnCode copy_from(TypeDescriptorProperties* out,DescriptorConstructionOptions* options,
+            const TypeDescriptorProperties* other,const DescriptorConstructionOptions* other_options) noexcept {
+        return return_code(copy_descriptor_value(out,options,other,other_options));
+    }
+    static ReturnCode equals(const TypeDescriptorProperties* d,const DescriptorConstructionOptions* options,
+            const TypeDescriptorProperties* other,const DescriptorConstructionOptions* other_options,
+            bool* out,std::size_t steps=1000000) noexcept {
+        return return_code(d && options && out?equal_type_descriptors(*d,*options,other,other_options,*out,steps):Status::BadParameter);
+    }
+    static ReturnCode check_subset(const TypeDescriptorProperties* d,const DescriptorConstructionOptions* options,
+            bool* out,std::size_t steps=1000000) noexcept {
+        return return_code(d && options && out?check_type_descriptor(*d,*options,*out,steps):Status::BadParameter);
+    }
+};
+struct MemberDescriptorOperations {
+    static ReturnCode copy_from(MemberDescriptorProperties* out,MemberConstructionOptions* options,
+            const MemberDescriptorProperties* other,const MemberConstructionOptions* other_options) noexcept {
+        return return_code(copy_descriptor_value(out,options,other,other_options));
+    }
+    static ReturnCode equals(const MemberDescriptorProperties* d,const MemberConstructionOptions* options,
+            const MemberDescriptorProperties* other,const MemberConstructionOptions* other_options,
+            bool* out,std::size_t steps=1000000) noexcept {
+        return return_code(d && options && out?equal_member_descriptors(*d,*options,other,other_options,*out,steps):Status::BadParameter);
+    }
+    static ReturnCode check_subset(const MemberDescriptorProperties* d,const MemberConstructionOptions* options,
+            Kind owner,bool adding,bool* out,std::size_t steps=1000000) noexcept {
+        return return_code(d && options && out?check_member_descriptor(*d,*options,owner,adding,*out,steps):Status::BadParameter);
+    }
+};
 struct VerbatimDescriptorOperations {
     static ReturnCode copy_from(VerbatimDescriptorValue* out,const VerbatimDescriptorValue* other) noexcept {
         return return_code(copy_verbatim_descriptor(out,other));
@@ -174,6 +206,7 @@ public:
     BitFlag bit_flag() const {return result<BitFlag>([&](auto& out){return get().get_bit_flag(out);});}
     std::size_t annotation_count() const {return result<std::size_t>([&](auto& out){return get().get_annotation_count(out);});}
     AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
+    AnnotationDescriptorValue annotation_descriptor(std::size_t index) const {return {annotation(index)};}
     std::size_t verbatim_text_count() const {return result<std::size_t>([&](auto& out){return get().get_verbatim_text_count(out);});}
     VerbatimDescriptorValue verbatim_text(std::size_t index) const {return result<VerbatimDescriptorValue>([&](auto& out){return get().get_verbatim_text(out,index);});}
     // Candidate Boolean operation; unsupported projections are exceptions,
@@ -200,6 +233,7 @@ public:
     TypeDescriptorValue descriptor() const {return result<TypeDescriptorValue>([&](auto& out){return get().get_descriptor(out.properties,out.options);});}
     std::size_t annotation_count() const {return value<std::size_t>([&]{return get().get_annotation_count();});}
     AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
+    AnnotationDescriptorValue annotation_descriptor(std::size_t index) const {return {annotation(index)};}
     MemberReference member(std::uint32_t id) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member(out,id);},true));}
     MemberReference member_by_name(std::string_view name) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_name(out,name);},true));}
     MemberReference member_by_index(std::size_t index) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_index(out,index);},true));}
@@ -221,6 +255,7 @@ public:
     std::size_t member_count() const {return value<std::size_t>([&]{return get().get_member_count();});}
     std::size_t annotation_count() const {return result<std::size_t>([&](auto& out){return get().get_annotation_count(out);});}
     AnnotationStringDescriptor annotation(std::size_t index) const {return result<AnnotationStringDescriptor>([&](auto& out){return get().get_annotation(out,index);});}
+    AnnotationDescriptorValue annotation_descriptor(std::size_t index) const {return {annotation(index)};}
     MemberReference member(std::uint32_t id) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member(out,id);},true));}
     MemberReference member_by_name(std::string_view name) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_name(out,name);},true));}
     MemberReference member_by_index(std::size_t index) const {return MemberReference(result<MemberRef>([&](auto& out){return get().get_member_by_index(out,index);},true));}
@@ -228,7 +263,9 @@ public:
     MembersByNameValue all_members_by_name() const {return members<MembersByNameValue,MembersByName>(get(),[](const auto& object,auto& out){return object.get_all_members_by_name(out);});}
     void add_member(const MemberDescriptorValue& d) {require(edit().add_member(d.properties,d.options));}
     void apply_annotation(const AnnotationStringDescriptor& d) {require(edit().apply_annotation(d));}
+    void apply_annotation(const AnnotationDescriptorValue& d) {apply_annotation(d.properties);}
     void apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& d) {require(edit().apply_annotation_to_member(id,d));}
+    void apply_annotation_to_member(std::uint32_t id,const AnnotationDescriptorValue& d) {apply_annotation_to_member(id,d.properties);}
     // Native extension: enumerated members have no standard MemberId.
     void apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& d) {
         require(edit().apply_annotation_to_enumerated_member(index,d));

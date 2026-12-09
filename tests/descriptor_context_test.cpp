@@ -12,7 +12,7 @@ int main() {
     const auto u8=TypeBuilderFactoryCore::get_primitive_type(Kind::UInt8,limits);
     const auto f=TypeBuilderFactoryCore::get_primitive_type(Kind::Float32,limits);
     auto map=TypeDescriptorProperties::from(TypeBuilderFactoryCore::create_map_builder(i,i,0,limits)->build().get_descriptor());
-    map.name="Lookup";check(check_type_descriptor_context(map)==C::ValidSubset);
+    map.name="Lookup";check(check_type_descriptor_context(map)==C::Unsupported);
     map.key_element_type.type=f;check(check_type_descriptor_context(map)==C::Unsupported);
     map.key_element_type={};check(check_type_descriptor_context(map)==C::Invalid);
     TypeBuilderCore base(limits);auto bp=base.import_type(i);

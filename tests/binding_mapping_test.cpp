@@ -180,6 +180,47 @@ int main() {
     check(bc::copy_descriptor_value(&dest,&dest_flags,static_cast<const TypeDescriptorProperties*>(nullptr),&td.options)==S::BadParameter);
     check(dest.name==td.properties.name);
 
+    // Traditional descriptor operations use the same candidate semantics as
+    // Modern; errors must preserve caller-owned output and source values.
+    using TO=t::TypeDescriptorOperations;using MO=t::MemberDescriptorOperations;
+    bool parity=false;
+    check(TO::copy_from(&dest,&dest_flags,&td.properties,&td.options)==0);
+    check(TO::equals(&dest,&dest_flags,&td.properties,&td.options,&parity)==0 && parity==td.equals(td));
+    check(TO::equals(&dest,&dest_flags,nullptr,nullptr,&parity)==0 && !parity);
+    check(TO::equals(&dest,&dest_flags,&td.properties,nullptr,&parity)==3 && !parity);
+    check(TO::check_subset(&td.properties,&td.options,&parity)==0 && parity==td.check_subset());
+    check(TO::check_subset(&unsupported_type.properties,&unsupported_type.options,&parity)==2 && parity);
+    check(TO::check_subset(&inconsistent_type.properties,&inconsistent_type.options,&parity)==0 && !parity);
+    check(TO::check_subset(nullptr,&td.options,&parity)==3 && !parity);
+    for (auto collection:{seq,arr,collection_map}) {
+        auto d=collection.descriptor();
+        for (const auto* name:{"","M::Lookup"}) {
+            d.properties.name=name;parity=true;
+            check(TO::check_subset(&d.properties,&d.options,&parity)==2 && parity);
+            rejects<m::UnsupportedError>([&]{(void)d.check_subset();});
+        }
+        d.properties.name="bad-name";
+        check(TO::check_subset(&d.properties,&d.options,&parity)==0 && !parity && !d.check_subset());
+    }
+    MemberDescriptorProperties member_dest;MemberConstructionOptions member_flags;
+    check(MO::copy_from(&member_dest,&member_flags,&md.properties,&md.options)==0);
+    check(MO::equals(&member_dest,&member_flags,&md.properties,&md.options,&parity)==0 && parity==md.equals(md));
+    check(MO::equals(&member_dest,&member_flags,nullptr,nullptr,&parity)==0 && !parity);
+    check(MO::check_subset(&md.properties,&md.options,Kind::Structure,true,&parity)==0 && parity);
+    check(MO::check_subset(&unsupported_member.properties,&unsupported_member.options,Kind::Bitmask,true,&parity)==2 && parity);
+    check(MO::check_subset(&inconsistent_member.properties,&inconsistent_member.options,Kind::Bitmask,true,&parity)==0 && !parity);
+    check(MO::copy_from(&member_dest,&member_flags,nullptr,&md.options)==3 && member_dest.name==md.properties.name);
+    auto typed=m::ReferenceFactory::create_type_copy(before,limits);
+    typed.apply_annotation(m::AnnotationDescriptorValue{nested});
+    typed.apply_annotation_to_member(7,m::AnnotationDescriptorValue{id});
+    check(typed.annotation_descriptor(0).equals(m::AnnotationDescriptorValue{nested}));
+    const auto typed_result=typed.build();
+    check(typed_result.equals(after) && typed_result.annotation_descriptor(0).equals(m::AnnotationDescriptorValue{nested}));
+    auto typed_member=typed_result.member(10).annotation_descriptor(0);
+    check(typed_member.equals(annotation_value));typed_member.set_value("value","12");
+    check(typed_result.member(10).annotation_descriptor(0).get_value("value")=="10");
+    rejects<m::InvalidArgumentError>([&]{(void)typed_result.annotation_descriptor(10);});
+
     // Deep equality cannot be inferred from member-local fields, reference
     // identity, or an unsupported descriptor projection.
     auto p2=m::ReferenceFactory::get_primitive_type(Kind::Int32,limits);

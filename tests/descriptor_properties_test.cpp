@@ -21,13 +21,13 @@ int main() {
     auto array=TypeBuilderFactoryCore::create_array_builder(i,{3,2},limits)->build();
     auto a=TypeDescriptorProperties::from(array.get_descriptor());
     check(a.bound==std::vector<std::uint32_t>({3,2}) && a.check_properties()==C::Unsupported);
-    a.name="M::Grid";check(a.check_properties()==C::ValidSubset);
+    a.name="M::Grid";check(a.check_properties()==C::Unsupported);
     auto acopy=a;acopy.element_type.type=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
     check(a.compare_properties(&acopy)==E::TypeComparisonRequired);acopy.bound={3,3};check(a.compare_properties(&acopy)==E::NotEqual);
     a.bound[0]=0;check(a.check_properties()==C::Invalid);
     auto map=TypeBuilderFactoryCore::create_map_builder(i,i,8,limits)->build();
     auto m=TypeDescriptorProperties::from(map.get_descriptor());m.name="M::Lookup";
-    check(m.check_properties()==C::ValidSubset && m.key_element_type.kind()==Kind::Int32);
+    check(m.check_properties()==C::Unsupported && m.key_element_type.kind()==Kind::Int32);
     m.key_element_type={};check(m.check_properties()==C::Invalid);
     auto bitmask=TypeBuilderFactoryCore::create_bitmask_builder("Flags",8,Extensibility::Final,limits);
     bitmask->add_member(BitFlag{"Ready",1});auto bits=bitmask->build();

@@ -111,8 +111,10 @@ struct TypeDescriptorProperties {
         }
         const auto fixed=predefined_descriptor_name(kind);
         if (!fixed.empty()) return name==fixed?C::ValidSubset:C::Invalid;
-        // Native anonymous collections lack a stored standard name.
-        if (collection && name.empty()) return C::Unsupported;
+        // Table 7: collection names are assigned implicitly. A syntactically
+        // valid caller-supplied name is not proof of the implicit name.
+        // The native collection has no canonical name projection yet.
+        if (collection) return name.empty() || descriptor_identifier(name,true)?C::Unsupported:C::Invalid;
         return descriptor_identifier(name,true)?C::ValidSubset:C::Invalid;
     }
     DescriptorPropertyComparison compare_properties(const TypeDescriptorProperties* other) const {
