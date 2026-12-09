@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/DescriptorComparison.hpp>
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
+#include <dds/xtypes/detail/BuiltinApplication.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {void check(bool ok){if(!ok) std::abort();}}
@@ -107,7 +108,7 @@ int main() {
     };
     const auto altered=altered_autoid(true,false),modified=altered_autoid(false,true);
     check(DescriptorComparison().annotation_equality(canonical_autoid,altered)==E::NotEqual);
-    check(DescriptorComparison().annotation_equality(altered,altered_autoid(true,false))==E::Unavailable);
+    check(DescriptorComparison().annotation_equality(altered,altered_autoid(true,false))==E::Equal);
     check(DescriptorComparison().annotation_equality(canonical_autoid,modified)==E::Unavailable);
     check(DescriptorComparison().annotation_equality(modified,altered_autoid(false,true))==E::Unavailable);
     auto explicit_autoid=canonical_autoid;explicit_autoid.set_value("value","HASH");
@@ -194,6 +195,91 @@ int main() {
     check(DescriptorComparison().type_equality(bm1.model_type(),bm2.model_type())==E::NotEqual);
     check(DescriptorComparison().type_equality(bm1.model_type(),bm3.model_type())==E::Unavailable);
     check(DescriptorComparison().member_equality(*bm1.get_member_by_index(0),*bm2.get_member_by_index(0))==E::NotEqual);
+    // Independent ordinary enumerations: default facts need no synthetic
+    // annotation; explicit values, bounds and default markers need evidence.
+    using ES=AnnotationSiteKind;
+    const auto plain_enum=[&](bool explicit_zero=false) {
+        TypeBuilderCore owner(limits);owner.define_type(EnumSpec{"Plain",32,Extensibility::Appendable,{{"Zero",0},{"One",1}}});
+        if (explicit_zero) apply_builtin_lexical_annotation(owner,ES::EnumLiteral,0,"value",{{"value","0"}},limits);
+        return owner.build();
+    };
+    const auto pe1=plain_enum(),pe2=plain_enum(),pe3=plain_enum(true);
+    check(DescriptorComparison().type_equality(pe1.model_type(),pe2.model_type())==E::Equal);
+    check(DescriptorComparison().member_equality(*pe1.get_member_by_index(0),*pe2.get_member_by_index(0))==E::Equal);
+    check(DescriptorComparison().type_equality(pe1.model_type(),pe3.model_type())==E::NotEqual);
+    check(DescriptorComparison().member_equality(*pe1.get_member_by_index(0),*pe3.get_member_by_index(0))==E::NotEqual);
+    const auto explicit_enum=[&](std::string value,bool retain=true,bool first_default=false) {
+        TypeBuilderCore owner(limits);owner.define_type(EnumSpec{"Numbers",32,Extensibility::Appendable,{{"A",0},{"B",1}}});
+        if (retain) {
+            apply_builtin_lexical_annotation(owner,ES::Type,0,"bit_bound",{{"value","8"}},limits);
+            apply_builtin_lexical_annotation(owner,ES::EnumLiteral,1,"value",{{"value",std::move(value)}},limits);
+            apply_builtin_lexical_annotation(owner,ES::EnumLiteral,first_default?0:1,"default_literal",{},limits);
+        } else {owner.set_bound(8);owner.set_enum_value(1,-3);owner.set_default_literal(1);}
+        return owner.build();
+    };
+    const auto ee1=explicit_enum("-3"),ee2=explicit_enum("-3"),ee3=explicit_enum("-0x3"),ee4=explicit_enum("-3",false),ee5=explicit_enum("-3",true,true);
+    check(DescriptorComparison().type_equality(ee1.model_type(),ee2.model_type())==E::Equal);
+    check(DescriptorComparison().member_equality(*ee1.get_member_by_index(1),*ee2.get_member_by_index(1))==E::Equal);
+    check(DescriptorComparison().type_equality(ee1.model_type(),ee3.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(ee1.model_type(),ee4.model_type())==E::Unavailable);
+    check(DescriptorComparison().type_equality(ee4.model_type(),explicit_enum("-3",false).model_type())==E::Unavailable);
+    check(DescriptorComparison().type_equality(ee1.model_type(),ee5.model_type())==E::NotEqual);
+    const auto copied_enum=TypeBuilderFactoryCore::create_type_copy(ee1.model_type(),limits)->build();
+    check(DescriptorComparison().type_equality(ee1.model_type(),copied_enum.model_type())==E::Equal);
+    const auto masked=[&](bool retain=true,bool alternate=false) {
+        TypeBuilderCore owner(limits);owner.define_type(BitmaskSpec{"Flags",8,Extensibility::Appendable,{{"Ready",0},{"Busy",1}}});
+        if (retain) apply_builtin_lexical_annotation(owner,ES::BitFlag,1,"position",{{"value",alternate?"0x7":"7"}},limits);
+        else owner.set_bit_position(1,7);
+        return owner.build();
+    };
+    const auto bits1=masked(),bits2=masked(),bits3=masked(true,true),bits4=masked(false);
+    check(DescriptorComparison().type_equality(bits1.model_type(),bits2.model_type())==E::Equal);
+    check(DescriptorComparison().member_equality(*bits1.get_member_by_index(1),*bits2.get_member_by_index(1))==E::Equal);
+    check(DescriptorComparison().type_equality(bits1.model_type(),bits3.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(bits1.model_type(),bits4.model_type())==E::Unavailable);
+    const auto plain_mask=[&](std::uint32_t bound) {TypeBuilderCore owner(limits);owner.define_type(BitmaskSpec{"PlainMask",bound,Extensibility::Appendable,{{"A",0},{"B",1}}});return owner.build();};
+    check(DescriptorComparison().type_equality(plain_mask(8).model_type(),plain_mask(8).model_type())==E::Equal);
+    check(DescriptorComparison().type_equality(plain_mask(8).model_type(),plain_mask(16).model_type())==E::NotEqual);
+    // A raw sidecar with a contradictory or missing literal is not evidence.
+    const auto forged_enum=[&](std::optional<AnnotationLexicalValues> value) {
+        const auto ref=ee4.model_type();BuiltinSiteBuilder sidecar(ref.arena());
+        sidecar.add_occurrence({ref.node(),ES::Type,0},std::make_shared<const BuiltinOccurrence>("bit_bound",AnnotationLexicalValues{{"value","8"}}));
+        sidecar.add_occurrence({ref.node(),ES::EnumLiteral,1},std::make_shared<const BuiltinOccurrence>("value",std::move(value)));
+        sidecar.add_occurrence({ref.node(),ES::EnumLiteral,1},std::make_shared<const BuiltinOccurrence>("default_literal",AnnotationLexicalValues{}));
+        return TypeRef(ref.arena(),ref.node(),std::make_shared<const DeclarationMetadata>(ref.arena(),DeclarationMetadataParts{{},{},{},{},sidecar.freeze()}));
+    };
+    const auto invalid_enum=forged_enum(AnnotationLexicalValues{{"value","7"}});
+    check(DescriptorComparison().type_equality(invalid_enum,forged_enum(AnnotationLexicalValues{{"value","7"}}))==E::Unavailable);
+    check(DescriptorComparison().type_equality(forged_enum(std::nullopt),forged_enum(std::nullopt))==E::Unavailable);
+    const auto ignore_enum=[&](std::optional<bool> argument,bool retained=true) {
+        TypeBuilderCore owner(limits);owner.define_type(EnumSpec{"Ignore",32,Extensibility::Appendable,{{"A",0}}});
+        if (retained) {
+            AnnotationLexicalValues map;if (argument) map.emplace("value",*argument?"TRUE":"FALSE");
+            apply_builtin_lexical_annotation(owner,ES::Type,0,"ignore_literal_names",map,limits);
+        } else owner.set_enum_setting(AnnotationSetting<bool>::bare());
+        return owner.build();
+    };
+    const auto ignore1=ignore_enum({}),ignore2=ignore_enum({}),ignore3=ignore_enum(true),ignore4=ignore_enum(false),ignore5=ignore_enum({},false);
+    check(DescriptorComparison().type_equality(ignore1.model_type(),ignore2.model_type())==E::Equal);
+    check(DescriptorComparison().type_equality(ignore1.model_type(),ignore3.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(ignore3.model_type(),ignore4.model_type())==E::NotEqual);
+    check(DescriptorComparison().type_equality(ignore1.model_type(),ignore5.model_type())==E::Unavailable);
+    // The final enumerator may reach Int32 max and the final flag may reach
+    // bit 63. The progression uses wide arithmetic, never signed overflow.
+    const auto wide_enum=[&] {
+        TypeBuilderCore owner(limits);owner.define_type(EnumSpec{"Wide",32,Extensibility::Appendable,{{"First",0},{"Last",1}}});
+        apply_builtin_lexical_annotation(owner,ES::EnumLiteral,1,"value",{{"value","2147483647"}},limits);
+        return owner.build().model_type();
+    };
+    check(DescriptorComparison().type_equality(wide_enum(),wide_enum())==E::Equal);
+    const auto wide_mask=[&] {
+        TypeBuilderCore owner(limits);owner.define_type(BitmaskSpec{"WideMask",64,Extensibility::Appendable,{{"Last",0}}});
+        apply_builtin_lexical_annotation(owner,ES::BitFlag,0,"position",{{"value","63"}},limits);
+        return owner.build().model_type();
+    };
+    check(DescriptorComparison().type_equality(wide_mask(),wide_mask())==E::Equal);
+    bool exhausted=false;try {(void)DescriptorComparison(3).type_equality(ee1.model_type(),ee2.model_type());}catch(const std::length_error&){exhausted=true;}
+    check(exhausted);
     // Arena-wide ownership must not make unrelated declarations unequal.
     TypeArenaBuilder scoped(limits);
     const auto field=scoped.reserve_node(),record=scoped.reserve_node(),orphan=scoped.reserve_node(),

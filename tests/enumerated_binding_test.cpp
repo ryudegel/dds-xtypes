@@ -45,6 +45,31 @@ int main() {
     check(bc::modern::MemberReference(live).bit_flag().position==7);
     check(live->check_descriptor_consistency(nullptr)==S::BadParameter);
     check(live->get_enum_literal(result)==S::Precondition);
+    // Cross-binding equals uses the same verified enumeration projection.
+    // Explicit native edits lacking retained annotations stay unsupported.
+    const auto comparable=[&](bool mask,bool retain,std::string literal) {
+        TypeBuilderCore owner(limits);
+        if (mask) {
+            owner.define_type(BitmaskSpec{"ComparableMask",64,Extensibility::Appendable,{{"Flag",0}}});
+            if (retain) apply_builtin_lexical_annotation(owner,Site::BitFlag,0,"position",{{"value",std::move(literal)}},limits);
+            else owner.set_bit_position(0,63);
+        } else {
+            owner.define_type(EnumSpec{"ComparableEnum",32,Extensibility::Appendable,{{"Literal",0}}});
+            if (retain) apply_builtin_lexical_annotation(owner,Site::EnumLiteral,0,"value",{{"value",std::move(literal)}},limits);
+            else owner.set_enum_value(0,-3);
+        }
+        return bc::modern::TypeReference(std::make_shared<const bc::DynamicType>(owner.build().model_type()));
+    };
+    for (bool mask:{false,true}) {
+        const auto a=comparable(mask,true,mask?"63":"-3"),b=comparable(mask,true,mask?"63":"-3"),
+            c=comparable(mask,true,mask?"0x3f":"-0x3"),unknown=comparable(mask,false,"");
+        check(a.equals(b) && !a.equals(c));
+        check(a.member_by_index(0).equals(b.member_by_index(0)));
+        bool equal=false;check(bc::traditional::return_code(a.native()->equal_to(b.native().get(),&equal))==0 && equal);
+        check(bc::traditional::return_code(a.native()->equal_to(unknown.native().get(),&equal))==2 && equal);
+        bool unsupported=false;try {(void)a.equals(unknown);} catch(const bc::modern::UnsupportedError&) {unsupported=true;}
+        check(unsupported);
+    }
     // A prospective enum self reference must be a valid frozen enum and
     // exactly match the first-literal result, including retained metadata.
     // It is not a synthetic DynamicType for the incomplete builder.

@@ -200,9 +200,10 @@ private:
         default:return enum_backed_builtin_projection(form);
         }
     }
-    bool builtin_maps(const BuiltinOccurrences& a,const BuiltinOccurrences& b) {
+    bool builtin_maps(const BuiltinOccurrences& a,const BuiltinOccurrences& b,
+            bool enumerated_projection=false,bool enum_value=false) {
         debit();
-        if (a.size()!=b.size()) {unavailable_=true;return true;}
+        if (a.size()!=b.size()) {if (enumerated_projection) return false;unavailable_=true;return true;}
         for (std::size_t i=0;i<a.size();++i) {
             debit();const auto& l=*a[i];const auto& r=*b[i];
             if (!sequence(l.name,r.name)) return false;
@@ -211,7 +212,11 @@ private:
             // used by get_annotation; no per-occurrence arena is needed.
             // Contextual any/range signatures remain unknown.
             const auto* entry=find_builtin_annotation(l.name);
-            if (!entry || !fixed_builtin_projection(entry->form)) unavailable_=true;
+            // For a verified enum literal, @value names the same standard
+            // builtin on both sides. Its retained map has already been checked
+            // against the Int32 literal value. This does not expose a generic
+            // ANY DynamicType or prove arbitrary contextual descriptor equality.
+            if (!entry || (!fixed_builtin_projection(entry->form) && !(enum_value && l.name=="value"))) unavailable_=true;
             if (!l.lexical || !r.lexical) {unavailable_=true;continue;}
             if (l.lexical->size()!=r.lexical->size()) return false;
             if (l.lexical->size()>1024) unavailable_=true;
@@ -253,10 +258,11 @@ private:
         }
         return true;
     }
-    template<class View> bool retained_annotations(const View& a,const View& b,const TypeRef& owner_a,const TypeRef& owner_b) {
+    template<class View> bool retained_annotations(const View& a,const View& b,const TypeRef& owner_a,const TypeRef& owner_b,
+            bool enumerated_projection=false,bool enum_value=false) {
         const auto& ac=a.custom_annotations();const auto& bc=b.custom_annotations();
         const auto& ab=a.builtin_occurrences();const auto& bb=b.builtin_occurrences();
-        return annotation_maps(ac,bc,owner_a,owner_b) && builtin_maps(ab,bb) && mixed_order(ac,ab,bc,bb);
+        return annotation_maps(ac,bc,owner_a,owner_b) && builtin_maps(ab,bb,enumerated_projection,enum_value) && mixed_order(ac,ab,bc,bb);
     }
     // Metadata ownership is arena-wide, but equality is scoped to the
     // compared declaration closure. Keep the existing conservative decision
@@ -271,7 +277,7 @@ private:
         return (!annotations_compared && (!owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty())) ||
             (p.builtin && p.builtin->text_at(site));
     }
-    bool type_sidecars(const TypeRef& owner,bool annotations_compared=false) {
+    bool type_sidecars(const TypeRef& owner,bool annotations_compared=false,bool enumerated_verified=false) {
         const auto metadata=owner.metadata();if (!metadata) return false;
         if (site_sidecars(owner,AnnotationSiteKind::Type,0,annotations_compared)) return true;
         const auto& p=metadata->parts();const auto id=owner.node();
@@ -290,7 +296,7 @@ private:
             return site_sidecars(owner,AnnotationSiteKind::CollectionElement);
         case Kind::Union:return site_sidecars(owner,AnnotationSiteKind::Discriminator);
         case Kind::Enum:
-            debit();return p.builtin && p.builtin->enum_setting(id).present();
+            debit();return !enumerated_verified && p.builtin && p.builtin->enum_setting(id).present();
         default:return false; // member sites are checked separately below
         }
     }
@@ -302,10 +308,102 @@ private:
         debit();const auto& p=metadata->parts();const MemberDefaultSite member_site{site.node,site.index};
         return (p.defaults && p.defaults->explicit_at(member_site)) || (p.ranges && p.ranges->declared_member(member_site));
     }
+    // An independent enum/bitmask can be compared when every relevant
+    // resolved fact is either a descriptor property, a standard implicit
+    // value or is explained by a retained builtin occurrence. Do not guess
+    // lost source annotations from arbitrary native values/positions.
+    bool enumerated_integer(const BuiltinOccurrence& occurrence,std::int64_t expected,bool signed_value) {
+        if (!occurrence.lexical || occurrence.lexical->size()!=1) return false;
+        const auto it=occurrence.lexical->find("value");
+        if (it==occurrence.lexical->end() || it->second.size()>256) return false;
+        try {
+            const auto v=AnnotationLiteral::parse_integer(it->second,signed_value,remaining_);
+            return signed_value?std::get<std::int64_t>(v)==expected:
+                expected>=0 && std::get<std::uint64_t>(v)==static_cast<std::uint64_t>(expected);
+        } catch (const std::invalid_argument&) {return false;}
+    }
+    bool enumerated_root_projection(const TypeRef& owner,std::uint32_t bound,Extensibility ext,bool mask) {
+        bool bound_seen=false,ext_seen=false,ignore_seen=false;
+        const auto metadata=owner.metadata();
+        const auto ignore=!mask && metadata && metadata->parts().builtin?
+            metadata->parts().builtin->enum_setting(owner.node()):AnnotationSetting<bool>{};
+        for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::Type,0})) {
+            debit();const auto& o=*occurrence;
+            if (o.name=="bit_bound") {
+                if (bound_seen || !enumerated_integer(o,bound,false)) return false;
+                bound_seen=true;
+            } else if (o.name=="final" || o.name=="appendable" || o.name=="extensibility") {
+                if (ext_seen || !o.lexical) return false;
+                if (o.name=="extensibility") {
+                    if (o.lexical->size()!=1) return false;
+                    const auto it=o.lexical->find("value");
+                    if (it==o.lexical->end()) return false;
+                    debit(it->second.size());
+                    if (it->second!=(ext==Extensibility::Final?"FINAL":"APPENDABLE")) return false;
+                } else if (!o.lexical->empty() || (o.name=="final")!=(ext==Extensibility::Final)) return false;
+                ext_seen=true;
+            } else if (o.name=="ignore_literal_names" && !mask) {
+                if (ignore_seen || !ignore.present() || !o.lexical) return false;
+                if (o.lexical->empty()) {
+                    if (ignore.argument()) return false;
+                } else {
+                    if (o.lexical->size()!=1 || !ignore.argument()) return false;
+                    const auto it=o.lexical->find("value");if (it==o.lexical->end()) return false;
+                    debit(it->second.size());
+                    if (it->second!=(*ignore.argument()?"TRUE":"FALSE")) return false;
+                }
+                ignore_seen=true;
+            } else return false; // other source metadata is not yet proven
+        }
+        // Bitmask bound is a Table 50 property; enum bound is not.
+        return (mask || bound==32 || bound_seen) && (ext==Extensibility::Appendable || ext_seen) && ignore_seen==ignore.present();
+    }
+    bool enumerated_projection(const TypeRef& owner) {
+        debit();
+        if (const auto* e=std::get_if<EnumSpec>(&owner.spec())) {
+            if (!enumerated_root_projection(owner,e->bound,e->ext,false)) return false;
+            std::int64_t next=0;
+            for (std::size_t i=0;i<e->literals.size();++i) {
+                debit();const auto& literal=e->literals[i];bool value_seen=false,default_seen=false;
+                for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::EnumLiteral,i})) {
+                    debit();const auto& o=*occurrence;
+                    if (o.name=="value") {
+                        if (value_seen || !enumerated_integer(o,literal.value,true)) return false;
+                        value_seen=true;
+                    } else if (o.name=="default_literal") {
+                        if (default_seen || !o.lexical || !o.lexical->empty()) return false;
+                        default_seen=true;
+                    } else return false;
+                }
+                if ((!value_seen && literal.value!=next) || literal.is_default!=default_seen) return false;
+                next=static_cast<std::int64_t>(literal.value)+1;
+            }
+            return true;
+        }
+        if (const auto* b=std::get_if<BitmaskSpec>(&owner.spec())) {
+            if (!enumerated_root_projection(owner,b->bound,b->ext,true)) return false;
+            std::uint64_t next=0;
+            for (std::size_t i=0;i<b->flags.size();++i) {
+                debit();const auto& flag=b->flags[i];bool position_seen=false;
+                for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::BitFlag,i})) {
+                    debit();const auto& o=*occurrence;
+                    if (o.name!="position" || position_seen || !enumerated_integer(o,flag.position,false)) return false;
+                    position_seen=true;
+                }
+                if (!position_seen && flag.position!=next) return false;
+                next=static_cast<std::uint64_t>(flag.position)+1;
+            }
+            return true;
+        }
+        return false;
+    }
     // Member comparison does not compare unrelated siblings/containing types.
     bool member_properties(const MemberView& a,const MemberView& b) {
         if (!properties(MemberDescriptorProperties::from(a,remaining_),MemberDescriptorProperties::from(b,remaining_))) return false;
-        if (!retained_annotations(a,b,a.declaring_type(),b.declaring_type())) return false;
+        const bool enumerated=complete_ && (a.site().kind==AnnotationSiteKind::EnumLiteral || a.site().kind==AnnotationSiteKind::BitFlag) &&
+            a.site().kind==b.site().kind && enumerated_projection(a.declaring_type()) && enumerated_projection(b.declaring_type());
+        if (!retained_annotations(a,b,a.declaring_type(),b.declaring_type(),enumerated,
+                enumerated && a.site().kind==AnnotationSiteKind::EnumLiteral)) return false;
         if (member_sidecars(a) || member_sidecars(b)) unavailable_=true;
         const auto l=a.get_descriptor(),r=b.get_descriptor();
         if (l.site.kind!=r.site.kind) {unavailable_=true;return true;}
@@ -333,10 +431,12 @@ private:
         if (kind!=y.get_kind()) return false;
         if (complete_ && kind==Kind::Annotation && canonical_enum_builtin(a,b)) return true;
         if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
-        if (!retained_annotations(x,y,a,b)) return false;
+        const bool enumerated=complete_ && (kind==Kind::Enum || kind==Kind::Bitmask) &&
+            enumerated_projection(a) && enumerated_projection(b);
+        if (!retained_annotations(x,y,a,b,enumerated)) return false;
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
-        if (type_sidecars(a,true) || type_sidecars(b,true)) unavailable_=true;
+        if (type_sidecars(a,true,enumerated) || type_sidecars(b,true,enumerated)) unavailable_=true;
         // §7.5.2.2.1/.3/.4 defines ordinary collection equality by element/key
         // type and bounds. Absence of a native anonymous name alone must not
         // defeat equality. Unprojected metadata and flags remain conservative.
@@ -363,24 +463,20 @@ private:
                     debit();if (l.flags[i].position!=r.flags[i].position) {if (complete_) return false;unavailable_=true;}
                 }
             }
-            // Compare observable member properties, but built-in value/position
-            // provenance and full annotation reconstruction remain unavailable.
+            // Compare observable member properties. A verified enumerated
+            // projection permits a positive decision; unexplained provenance
+            // remains unavailable.
             const auto left=x.get_all_members(remaining_),right=y.get_all_members(remaining_);
             debit(left.size());debit(right.size());if (left.size()!=right.size()) return false;
             for (std::size_t i=0;i<left.size();++i) {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_)) ||
-                    !retained_annotations(left[i],right[i],left[i].declaring_type(),right[i].declaring_type())) return false;
+                    !retained_annotations(left[i],right[i],left[i].declaring_type(),right[i].declaring_type(),enumerated,
+                        enumerated && kind==Kind::Enum)) return false;
                 if (member_sidecars(left[i]) || member_sidecars(right[i])) unavailable_=true;
                 if (kind==Kind::Annotation && (!left[i].get_id() || !right[i].get_id())) unavailable_=true;
             }
             if (kind!=Kind::Annotation) {
-                // Only this concrete builtin bitmask has a fully audited
-                // position/bound signature. General enum/bitmask provenance
-                // still cannot be reconstructed from native resolved fields.
-                const bool fixed_mask=complete_ && kind==Kind::Bitmask &&
-                    representation_mask_parameter("data_representation",1,"allowed_kinds",a.spec()) &&
-                    representation_mask_parameter("data_representation",1,"allowed_kinds",b.spec());
-                if (!fixed_mask) unavailable_=true;
+                if (!enumerated) unavailable_=true;
             }
             return true;
         }
