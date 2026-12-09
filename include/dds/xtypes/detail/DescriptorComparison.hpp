@@ -136,7 +136,7 @@ private:
             if (!sequence(x.declaration->name(),y.declaration->name())) return false;
             const auto lt=annotation_type_ref(*x.declaration,owner_a),rt=annotation_type_ref(*y.declaration,owner_b);
             if (lt && rt) {if (!enqueue(lt,rt)) return false;}
-            else if (x.declaration!=y.declaration) unavailable_=true;
+            else unavailable_=true; // a legacy adapter is not a standard type reference
             if (!x.lexical || !y.lexical) {unavailable_=true;continue;}
             if (x.lexical->size()!=y.lexical->size()) return false;
             auto other=y.lexical->begin();for (const auto& entry:*x.lexical) {
@@ -165,16 +165,21 @@ private:
     // Metadata ownership is arena-wide, but equality is scoped to the
     // compared declaration closure. Keep the existing conservative decision
     // for relevant retained facts; never let an unrelated node poison it.
-    bool site_sidecars(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
+    bool site_sidecars(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0,
+            bool custom_compared=false) {
         const auto metadata=owner.metadata();if (!metadata) return false;
         debit();const AnnotationSite site{owner.node(),kind,index};
         const auto& p=metadata->parts();
-        return !owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty() ||
+        // At projected type/member sites annotation_maps already checks
+        // canonical schema and exact lexical map. Do not mark those facts
+        // unavailable merely because they are stored in a sidecar. Other
+        // sites, builtins and source-only details remain conservative.
+        return (!custom_compared && !owner.custom_annotations(site).empty()) || !owner.builtin_occurrences(site).empty() ||
             (p.builtin && p.builtin->text_at(site));
     }
     bool type_sidecars(const TypeRef& owner) {
         const auto metadata=owner.metadata();if (!metadata) return false;
-        if (site_sidecars(owner,AnnotationSiteKind::Type)) return true;
+        if (site_sidecars(owner,AnnotationSiteKind::Type,0,true)) return true;
         const auto& p=metadata->parts();const auto id=owner.node();
         if (p.usage) {
             debit();const auto& u=p.usage->at(id);
@@ -197,7 +202,7 @@ private:
     }
     bool member_sidecars(const MemberView& member) {
         const auto owner=member.declaring_type();const auto site=member.site();
-        if (site_sidecars(owner,site.kind,site.index)) return true;
+        if (site_sidecars(owner,site.kind,site.index,true)) return true;
         const auto metadata=owner.metadata();if (!metadata) return false;
         if (site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch) return false;
         debit();const auto& p=metadata->parts();const MemberDefaultSite member_site{site.node,site.index};

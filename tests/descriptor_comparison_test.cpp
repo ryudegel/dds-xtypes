@@ -35,6 +35,48 @@ int main() {
     check(DescriptorComparison().type_equality(a,b)==E::Unavailable); // anonymous collection names
     check(DescriptorComparison().type_equality(v,copied)==E::Unavailable);
     check(DescriptorComparison().type_equality(v,v)==E::Equal);
+    // §7.5.2.3.2: a known annotation descriptor is its type plus the
+    // exact string map, not its resolved value or sidecar pointer identity.
+    auto known_decl=std::make_shared<const AnnotationDeclaration>(i.arena(),"KnownTag",
+        std::vector<AnnotationParameter>{{"value",i.node(),AnnotationValue{std::int64_t{10}},17}});
+    AnnotationStringDescriptor hex(known_decl),decimal(known_decl),omitted(known_decl);
+    hex.set_value("value","0xA");decimal.set_value("value","10");
+    const auto applied=[&](const AnnotationStringDescriptor& annotation,bool on_member=false,bool unknown=false) {
+        TypeBuilderCore builder(limits);
+        auto scalar=builder.import_type(i);
+        builder.define_type(StructSpec{"Annotated",AggregateExt::Final,{},{{7,"field",builder.local_id(scalar)}}},{scalar});
+        if (on_member) builder.apply_annotation_to_member(AnnotationSiteKind::StructMember,0,annotation.resolve_application());
+        else if (unknown) builder.apply_annotation(annotation.type());
+        else builder.apply_annotation(annotation.resolve_application());
+        return builder.build();
+    };
+    for (const bool on_member:{false,true}) {
+        const auto left=applied(hex,on_member),right=applied(hex,on_member),different=applied(decimal,on_member),absent=applied(omitted,on_member);
+        const auto reimport=TypeBuilderFactoryCore::create_type_copy(left.model_type(),limits)->build();
+        check(!left.model_type().same_node(right.model_type()));
+        check(DescriptorComparison().type_equality(left.model_type(),right.model_type())==E::Equal);
+        check(DescriptorComparison().type_equality(left.model_type(),reimport.model_type())==E::Equal);
+        check(DescriptorComparison().type_equality(right.model_type(),different.model_type())==E::NotEqual);
+        check(DescriptorComparison().type_equality(different.model_type(),absent.model_type())==E::NotEqual);
+        check(DescriptorComparison().member_equality(*left.get_member(7),*right.get_member(7))==E::Equal);
+        check(DescriptorComparison().member_equality(*left.get_member(7),*different.get_member(7))==E::NotEqual);
+    }
+    const auto unknown=applied(omitted,false,true),known_omitted=applied(omitted);
+    check(DescriptorComparison().type_equality(unknown.model_type(),known_omitted.model_type())==E::Unavailable);
+    auto unknown_id=std::make_shared<const AnnotationDeclaration>(i.arena(),"KnownTag",
+        std::vector<AnnotationParameter>{{"value",i.node(),AnnotationValue{std::int64_t{10}}}});
+    AnnotationStringDescriptor missing_id(unknown_id);missing_id.set_value("value","0xA");
+    const auto unknown_left=applied(missing_id),unknown_right=applied(missing_id);
+    check(DescriptorComparison().type_equality(unknown_left.model_type(),unknown_right.model_type())==E::Unavailable);
+    // Lower-layer lexical attachments may refer to a legacy declaration,
+    // even if both snapshots share the very same adapter.
+    AnnotationAttachmentBuilder legacy(i.arena());
+    legacy.add_lexical({i.node(),AnnotationSiteKind::Type,0},hex.resolve_application());
+    auto legacy_custom=legacy.freeze();
+    const auto legacy_ref=[&]{return TypeRef(i.arena(),i.node(),std::make_shared<const DeclarationMetadata>(i.arena(),
+        DeclarationMetadataParts{legacy_custom,{},{},{},{}}));};
+    check(DescriptorComparison().type_equality(legacy_ref(),legacy_ref())==E::Unavailable);
+
     auto structure=[&](const char* name,const char* sibling){
         TypeArenaBuilder arena(limits);auto root=arena.reserve_node(),field=arena.reserve_node();
         arena.define_node(field,PrimitiveSpec{Kind::Int32});
