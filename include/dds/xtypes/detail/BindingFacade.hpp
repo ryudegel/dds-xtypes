@@ -101,12 +101,9 @@ inline Status equal_member_descriptors(const MemberDescriptorProperties& a,Membe
 }
 inline Status check_type_descriptor(const TypeDescriptorProperties& d,DescriptorConstructionOptions options,bool& out,
         std::size_t steps=1000000) noexcept {
-    const auto flags=check_type_descriptor_options(d.kind,options);
-    if (flags==DescriptorPropertyCheck::Invalid) {out=false;return Status::Ok;}
-    bool valid=false;const auto status=check_type_descriptor(d,valid,steps);
-    if (status!=Status::Ok) return status;
-    if (valid && flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
-    out=valid;return Status::Ok;
+    return boundary([&]{const auto result=check_type_descriptor_context(d,options,steps);
+        if (result==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+        out=result==DescriptorPropertyCheck::ValidSubset;return Status::Ok;});
 }
 inline Status check_member_descriptor(const MemberDescriptorProperties& d,MemberConstructionOptions options,Kind owner,bool adding,
         bool& out,std::size_t steps=1000000) noexcept {

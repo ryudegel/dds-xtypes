@@ -156,6 +156,18 @@ inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
         require(site==AnnotationSiteKind::BitFlag);
         builder.set_bit_position(index,std::get<std::uint64_t>(values.at(0)));return;
     }
+    // IDL 4.2 8.3.1.6-9 and XTypes 1.3 Table 12: enumerated types
+    // permit FINAL or APPENDABLE, not MUTABLE.
+    if (type && (std::holds_alternative<EnumSpec>(*spec) || std::holds_alternative<BitmaskSpec>(*spec)) &&
+            (name=="extensibility" || name=="final" || name=="appendable" || name=="mutable")) {
+        const auto ext=name=="extensibility"?static_cast<AggregateExt>(std::get<std::int64_t>(values.at(0))):
+            name=="final"?AggregateExt::Final:name=="appendable"?AggregateExt::Appendable:AggregateExt::Mutable;
+        require(ext==AggregateExt::Final || ext==AggregateExt::Appendable);
+        for (const auto& prior:builder.builtin_occurrences(AnnotationSiteKind::Type,0,limits.validation_steps))
+            require(prior->name!="extensibility" && prior->name!="final" && prior->name!="appendable" && prior->name!="mutable");
+        builder.set_enumerated_extensibility(ext==AggregateExt::Final?Extensibility::Final:Extensibility::Appendable);
+        return;
+    }
     if (name=="nested" || name=="autoid" || name=="extensibility" || name=="final" || name=="appendable" || name=="mutable") {
         require(type && (std::holds_alternative<StructSpec>(*spec) || std::holds_alternative<UnionSpec>(*spec)));
         AggregateAnnotations a;

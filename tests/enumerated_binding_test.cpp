@@ -70,6 +70,36 @@ int main() {
         bool unsupported=false;try {(void)a.equals(unknown);} catch(const bc::modern::UnsupportedError&) {unsupported=true;}
         check(unsupported);
     }
+    // Both enumerated kinds accept FINAL/APPENDABLE through the common
+    // annotation path and reject MUTABLE or duplicate extensibility.
+    for (bool mask:{false,true}) {
+        TypeBuilderCore owner(limits);
+        if (mask) owner.define_type(BitmaskSpec{"ExtensibleMask",8,Extensibility::Appendable,{{"A",0}}});
+        else owner.define_type(EnumSpec{"ExtensibleEnum",32,Extensibility::Appendable,{{"A",0}}});
+        const auto source=bc::modern::TypeReference(std::make_shared<const bc::DynamicType>(owner.build().model_type()));
+        const auto fresh=[&]{return bc::modern::ReferenceFactory::create_type_copy(source,limits);};
+        auto a=fresh(),b=fresh(),c=fresh(),appended=fresh();
+        AnnotationStringDescriptor final(make_builtin_declaration("final",limits)),app(make_builtin_declaration("appendable",limits)),
+            ext(make_builtin_declaration("extensibility",limits)),mut(make_builtin_declaration("mutable",limits));
+        ext.set_value("value","FINAL");
+        a.apply_annotation(final);check(b.native()->apply_annotation(&final)==S::Ok);
+        c.apply_annotation(ext);appended.apply_annotation(app);
+        const auto af=a.build(),bf=b.build(),cf=c.build();
+        check(af.descriptor().options.extensibility==AggregateExt::Final && af.equals(bf));
+        check(!af.equals(cf) && cf.equals(bc::modern::ReferenceFactory::create_type_copy(cf,limits).build()));
+        check(!source.equals(appended.build()) && !source.equals(af));
+        check(source.descriptor().options.extensibility==AggregateExt::Appendable && source.annotation_count()==0);
+        check(af.annotation_count()==1 && af.annotation(0).type()->name()=="final");
+        auto rejected=fresh();check(rejected.native()->apply_annotation(&mut)==S::BadParameter);
+        check(rejected.build().equals(source));
+        check(a.native()->apply_annotation(&app)==S::BadParameter && a.native()->apply_annotation(&final)==S::BadParameter);
+        check(a.build().equals(af));
+        auto bad=source.descriptor();bad.options.extensibility=AggregateExt::Mutable;
+        bool valid=true;check(bc::traditional::TypeDescriptorOperations::check_subset(&bad.properties,&bad.options,&valid)==0 && !valid);
+        check(!bad.check_subset());
+        bool invalid=false;try {(void)bc::modern::ReferenceFactory::create_type(bad,limits);}catch(const bc::modern::InvalidArgumentError&) {invalid=true;}
+        check(invalid);
+    }
     // A prospective enum self reference must be a valid frozen enum and
     // exactly match the first-literal result, including retained metadata.
     // It is not a synthetic DynamicType for the incomplete builder.

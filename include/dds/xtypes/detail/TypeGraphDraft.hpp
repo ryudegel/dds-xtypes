@@ -645,6 +645,15 @@ public:
         b->flags.push_back(std::move(member));
         replace(slot,std::move(spec));
     }
+    // Edit enumerated extensibility without replacing member sites.
+    void set_enumerated_extensibility(const Id& id,Extensibility ext) {
+        if (!valid_ext(ext)) throw std::invalid_argument("enumerated extensibility");
+        const auto slot=local_id(id);auto spec=copy_spec(defined(state_,slot));
+        if (auto* e=std::get_if<EnumSpec>(&spec)) e->ext=ext;
+        else if (auto* b=std::get_if<BitmaskSpec>(&spec)) b->ext=ext;
+        else throw std::invalid_argument("enumerated extensibility target");
+        replace(slot,std::move(spec));
+    }
     // Edit only the bound, retaining the type kind and all declaring sites.
     // Validation of dependent declarations remains at immutable publication.
     void set_bound(const Id& id,std::uint32_t bound) {

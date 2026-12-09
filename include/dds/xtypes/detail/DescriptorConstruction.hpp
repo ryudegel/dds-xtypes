@@ -18,8 +18,10 @@ inline DescriptorPropertyCheck check_type_descriptor_options(Kind kind,Descripto
     if (options.extensibility!=AggregateExt::Final && options.extensibility!=AggregateExt::Appendable &&
         options.extensibility!=AggregateExt::Mutable) return C::Invalid;
     if (kind==Kind::Structure || kind==Kind::Union) return C::ValidSubset;
-    if (kind==Kind::Enum || kind==Kind::Bitmask)
-        return options.nested || options.extensibility==AggregateExt::Mutable?C::Unsupported:C::ValidSubset;
+    if (kind==Kind::Enum || kind==Kind::Bitmask) {
+        if (options.extensibility==AggregateExt::Mutable) return C::Invalid;
+        return options.nested?C::Unsupported:C::ValidSubset;
+    }
     // No storage for these options on other kinds; report the gap.
     return options.nested || options.extensibility!=AggregateExt::Appendable?C::Unsupported:C::ValidSubset;
 }
@@ -34,6 +36,22 @@ inline DescriptorPropertyCheck check_member_descriptor_options(Kind owner,Member
     return options.key || options.optional || options.must_understand || options.shared ||
         options.try_construct!=TryConstruct::Discard?C::Unsupported:C::ValidSubset;
 }
+// Table 12 requires a derived structure to match its base extensibility.
+// Share the contextual check between construction and both bindings.
+inline DescriptorPropertyCheck check_type_descriptor_context(const TypeDescriptorProperties& d,
+        DescriptorConstructionOptions options,std::size_t steps=1000000) {
+    using C=DescriptorPropertyCheck;
+    const auto flags=check_type_descriptor_options(d.kind,options);
+    if (flags==C::Invalid) return C::Invalid;
+    const auto local=check_type_descriptor_context(d,steps);
+    if (local==C::Invalid) return C::Invalid;
+    if (d.kind==Kind::Structure && d.base_type.type) {
+        const auto base=d.base_type.type.resolve_alias(steps);
+        const auto* structure=std::get_if<StructSpec>(&base.spec());
+        if (!structure || structure->ext!=options.extensibility) return C::Invalid;
+    }
+    return local==C::Unsupported || flags==C::Unsupported?C::Unsupported:C::ValidSubset;
+}
 class UnsupportedDescriptorConstruction : public std::logic_error {
 public:
     UnsupportedDescriptorConstruction():std::logic_error("descriptor construction not supported") {}
@@ -45,7 +63,7 @@ inline TypeRef materialize_descriptor_link(const DescriptorTypeLink& link,ArenaL
 inline std::unique_ptr<TypeBuilderCore> create_descriptor_builder(const TypeDescriptorProperties& d,ArenaLimits limits,
         DescriptorConstructionOptions options={}) {
     using C=DescriptorPropertyCheck;
-    const auto check=check_type_descriptor_context(d,limits.validation_steps);
+    const auto check=check_type_descriptor_context(d,options,limits.validation_steps);
     const bool collection=d.kind==Kind::Array || d.kind==Kind::Sequence || d.kind==Kind::Map;
     if (check==C::Invalid) throw std::invalid_argument("inconsistent type descriptor");
     // Native anonymous collections are representable; arbitrary names are not.

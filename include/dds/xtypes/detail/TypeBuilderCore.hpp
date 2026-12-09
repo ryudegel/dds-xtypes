@@ -165,6 +165,7 @@ public:
     void set_enum_value(std::size_t index,std::int64_t value) {graph_->set_enum_value(graph_->annotation_owner(root_,AnnotationSiteKind::EnumLiteral),index,value);}
     void set_bit_position(std::size_t index,std::uint64_t value) {graph_->set_bit_position(graph_->annotation_owner(root_,AnnotationSiteKind::BitFlag),index,value);}
     void set_bound(std::uint32_t bound) {graph_->set_bound(root_,bound);}
+    void set_enumerated_extensibility(Extensibility ext) {graph_->set_enumerated_extensibility(root_,ext);}
     // Local declaration values, not live standard DynamicTypeMember references.
     // No build/freeze needed; incomplete and invalid drafts remain inspectable.
     std::optional<MemberDefinition> declared_member_by_index(std::size_t index) const {

@@ -156,6 +156,17 @@ int main() {
     rejects<m::InvalidArgumentError>([&]{(void)m::ReferenceFactory::create_type(invalid_type,limits);});
     auto unsupported_type=primitive.descriptor();unsupported_type.options.nested=true;
     rejects<m::UnsupportedError>([&]{(void)unsupported_type.check_subset();});
+    // A derived structure must match its base's extensibility.
+    m::TypeDescriptorValue derived;derived.properties.kind=Kind::Structure;derived.properties.name="DerivedConsistency";
+    derived.properties.base_type.type=before.native()->model_type();
+    check(derived.check_subset());
+    derived.options.extensibility=AggregateExt::Final;
+    bool base_consistent=true;
+    check(t::TypeDescriptorOperations::check_subset(&derived.properties,&derived.options,&base_consistent)==0 && !base_consistent);
+    check(!derived.check_subset());
+    rejects<m::InvalidArgumentError>([&]{(void)m::ReferenceFactory::create_type(derived,limits);});
+    derived.options.extensibility=AggregateExt::Appendable;
+    check(m::ReferenceFactory::create_type(derived,limits).build().member_count()==1);
     // Unsupported options cannot hide a definite property inconsistency.
     auto inconsistent_type=unsupported_type;inconsistent_type.properties.name="WrongPrimitive";
     check(!inconsistent_type.check_subset());
