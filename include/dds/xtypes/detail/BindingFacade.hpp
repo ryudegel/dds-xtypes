@@ -300,8 +300,11 @@ inline DescriptorConstructionOptions projected_options(const TypeView& view) {
     const auto type=view.model_type();return projected_options(type.spec());
 }
 class DynamicType final {
+    friend class FactoryCore;
+    struct FactoryPrimitiveTag {};
 public:
     explicit DynamicType(TypeRef type):view_(std::move(type)) {}
+    DynamicType(TypeRef type,FactoryPrimitiveTag):view_(std::move(type)),factory_primitive_(true) {}
     TypeRef model_type() const {return view_.model_type();}
     Kind get_kind() const {return view_.get_kind();}
     std::string get_name() const {return TypeDescriptorProperties::from(view_.get_descriptor()).name;}
@@ -389,6 +392,7 @@ private:
             auto next=std::make_shared<const DynamicTypeMember>(std::move(*member));out=std::move(next);return Status::Ok;});
     }
     TypeView view_;
+    bool factory_primitive_=false;
 };
 using TypeHandle=std::shared_ptr<const DynamicType>;
 class DynamicTypeBuilder final : public std::enable_shared_from_this<DynamicTypeBuilder> {
@@ -669,6 +673,28 @@ class FactoryCore final {
         return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(factory(),limits);out=std::move(next);return Status::Ok;});
     }
 public:
+    // Stateless factory: all ownership belongs to returned handles. There
+    // is no registry/cache to clear and no mutable singleton lifetime race.
+    static const FactoryCore* get_instance() noexcept {
+        static const FactoryCore instance{};return &instance;
+    }
+    static Status delete_instance() noexcept {return Status::Ok;}
+    // Candidate shared-reference deletion: release the supplied owning
+    // reference, not other references or dependent immutable snapshots.
+    // Nil and primitive deletion are required no-ops (XTypes 1.3 §7.5.2.2.10).
+    static Status delete_type(TypeHandle& type) noexcept {
+        if (type && !type->factory_primitive_) type.reset();
+        return Status::Ok;
+    }
+    static Status create_bitmask_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if (!bound || bound>64) return Status::BadParameter;
+        // The bound-only operation has no name/extensibility arguments.
+        // Use a deterministic valid native name and the existing default
+        // descriptor extensibility. This is a candidate policy, not a
+        // standardized spelling or a globally registered type name.
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_bitmask_builder(
+            std::string("Bitmask")+std::to_string(bound),bound,Extensibility::Appendable,limits);});
+    }
     static Status create_string_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
         return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String8,bound,limits);});
     }
@@ -699,13 +725,21 @@ public:
             out=std::move(next);return Status::Ok;});
     }
     static Status get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept {
-        return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits));
+        return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits),DynamicType::FactoryPrimitiveTag{});
             out=std::move(next);return Status::Ok;});
     }
 };
 namespace traditional {
 // Pointer argument style. Shared handles are provisional, not DDS _var ABI.
 struct DynamicTypeBuilderFactory {
+    static const DynamicTypeBuilderFactory* get_instance() noexcept {
+        static const DynamicTypeBuilderFactory instance{};return &instance;
+    }
+    static Status delete_instance() noexcept {return FactoryCore::delete_instance();}
+    static Status delete_type(TypeHandle* type) noexcept {return type?FactoryCore::delete_type(*type):Status::Ok;}
+    static Status create_bitmask_type(std::uint32_t bound,BuilderHandle* out,ArenaLimits limits) noexcept {
+        return out?FactoryCore::create_bitmask_type(bound,*out,limits):Status::BadParameter;
+    }
     static Status create_string_type(std::uint32_t bound,BuilderHandle* out,ArenaLimits limits) noexcept {
         return out?FactoryCore::create_string_type(bound,*out,limits):Status::BadParameter;
     }

@@ -218,6 +218,17 @@ private:
     DynamicTypeBuilder& edit() {if (!handle_) throw PreconditionNotMetError("nil XTypes builder");return *handle_;}
 };
 struct ReferenceFactory {
+    static const ReferenceFactory* get_instance() noexcept {
+        static const ReferenceFactory instance{};return &instance;
+    }
+    static void delete_instance() {require(FactoryCore::delete_instance());}
+    static void delete_type(TypeReference& type) {
+        auto handle=type.native();require(FactoryCore::delete_type(handle));
+        if (!handle) type.reset();
+    }
+    static BuilderReference create_bitmask_type(std::uint32_t bound,ArenaLimits limits) {
+        return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_bitmask_type(bound,out,limits);}));
+    }
     static TypeReference get_primitive_type(Kind kind,ArenaLimits limits) {return TypeReference(result<TypeHandle>([&](auto& out){return FactoryCore::get_primitive_type(kind,out,limits);}));}
     static BuilderReference create_type(const TypeDescriptorValue& d,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_type(d.properties,out,limits,d.options);}));}
     static BuilderReference create_type_copy(const TypeReference& source,ArenaLimits limits) {return BuilderReference(result<BuilderHandle>([&](auto& out){return FactoryCore::create_type_copy(source.native(),out,limits);}));}
