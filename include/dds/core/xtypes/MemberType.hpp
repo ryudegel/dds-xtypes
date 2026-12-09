@@ -1,0 +1,97 @@
+#pragma once
+#include "DynamicType.hpp"
+#include "Annotations.hpp"
+
+namespace dds::core::xtypes {
+class StructType;
+template<class T> class UnionType;
+// A detached member input, or an owning projection of a frozen declaration.
+// The latter retains the underlying MemberView and must not be silently
+// copied back as a detached input, which could lose source metadata.
+class MemberType {
+    using Access=preview_detail::AnnotationAccess;
+    using ModelMember=dds::xtypes::detail::MemberView;
+public:
+    MemberType(const std::string& name,const DynamicType& type):MemberType(name,type,std::vector<Annotation>{}) {}
+    MemberType(const std::string& name,const DynamicType& type,const Annotation& annotation)
+        :MemberType(name,type,std::vector<Annotation>{annotation}) {}
+    MemberType(const std::string& name,const DynamicType& type,const std::vector<Annotation>& annotations)
+        :name_(name),type_(type),annotations_(annotations) {
+        if (!dds::xtypes::detail::descriptor_identifier(name,false) || type.is_nil()) throw std::invalid_argument("member descriptor");
+        validate_annotations();
+    }
+    template<class Iter> MemberType(const std::string& name,const DynamicType& type,const Iter& begin,const Iter& end)
+        :MemberType(name,type,std::vector<Annotation>(begin,end)) {}
+    const std::string& name() const noexcept {return name_;}
+    const DynamicType& type() const noexcept {return type_;}
+    MemberType add_annotation(const Annotation& value) const {
+        require_detached();auto result=*this;result.annotations_.push_back(value);result.validate_annotations();return result;
+    }
+    MemberType remove_annotation(const Annotation& value) const {
+        require_detached();auto result=*this;
+        const auto it=std::find_if(result.annotations_.begin(),result.annotations_.end(),[&](const auto& a){return Access::same(a,value);});
+        if (it==result.annotations_.end()) throw std::invalid_argument("annotation not found");
+        result.annotations_.erase(it);return result;
+    }
+    // Explicit preview extensions for inspecting detached/reflected inputs.
+    const std::vector<Annotation>& annotations() const noexcept {return annotations_;}
+    std::uint32_t effective_id() const {
+        if (!view_) throw std::logic_error("detached member has no effective ID");
+        return view_->get_id().value();
+    }
+private:
+    friend class StructType;
+    template<class T> friend class UnionType;
+    void require_detached() const {if (view_) throw std::logic_error("reflected member edit not supported");}
+    void validate_annotations() const {
+        Access::validate_unique(annotations_);
+        for (const auto& a:annotations_) {
+            switch (a.annotation_kind()) {
+            case AnnotationKind::ID_ANNOTATION_TYPE:
+                if (!dds::xtypes::detail::valid_member_id(Access::value(a),dds::xtypes::detail::MemberIdRange::StrictV13))
+                    throw std::invalid_argument("member ID range");
+                break;
+            case AnnotationKind::KEY_ANNOTATION_TYPE:case AnnotationKind::MUST_UNDERSTAND_ANNOTATION_TYPE:break;
+            default:throw std::invalid_argument("member annotation target");
+            }
+        }
+    }
+    std::uint32_t choose_id(std::size_t ordinal) const {
+        require_detached();
+        for (const auto& a:annotations_) if (a.annotation_kind()==AnnotationKind::ID_ANNOTATION_TYPE) return Access::value(a);
+        if (ordinal>dds::xtypes::detail::max_application_member_id) throw std::length_error("member ID exhaustion");
+        return static_cast<std::uint32_t>(ordinal);
+    }
+    dds::xtypes::detail::TypeRef model_type() const {return DynamicType::native(type_).model_type();}
+    void apply(dds::xtypes::detail::TypeBuilderCore& builder,dds::xtypes::detail::AnnotationSiteKind kind,
+            std::size_t local,dds::xtypes::detail::ArenaLimits limits) const {
+        Access::apply(builder,kind,local,annotations_,limits);
+    }
+    static MemberType reflect(const ModelMember& view) {
+        const auto owner=view.declaring_type();
+        auto type=DynamicType::reflect(DynamicType::Native(view.get_type()));
+        MemberType member(view.get_name(),type,Access::reflect(owner,view.site()));
+        member.view_=view;
+        for (const auto& a:member.annotations_) if (a.annotation_kind()==AnnotationKind::ID_ANNOTATION_TYPE &&
+                Access::value(a)!=member.effective_id()) throw std::logic_error("member ID projection mismatch");
+        return member;
+    }
+    std::string name_;
+    DynamicType type_;
+    std::vector<Annotation> annotations_;
+    std::optional<ModelMember> view_;
+};
+// Historical helpers inspect explicit annotations, not inferred wire flags.
+inline bool has_annotation(const MemberType& member,AnnotationKind::type kind) {
+    for (const auto& a:member.annotations()) if (a.annotation_kind()==kind) return true;
+    return false;
+}
+inline bool isKey(const MemberType& member) {return has_annotation(member,AnnotationKind::KEY_ANNOTATION_TYPE);}
+inline bool isMustUnderstand(const MemberType& member) {return has_annotation(member,AnnotationKind::MUST_UNDERSTAND_ANNOTATION_TYPE);}
+inline bool hasId(const MemberType& member) {return has_annotation(member,AnnotationKind::ID_ANNOTATION_TYPE);}
+inline std::int32_t getId(const MemberType& member) {
+    for (const auto& a:member.annotations()) if (a.annotation_kind()==AnnotationKind::ID_ANNOTATION_TYPE)
+        return static_cast<std::int32_t>(preview_detail::AnnotationAccess::value(a));
+    throw std::logic_error("member has no explicit ID annotation");
+}
+} // namespace dds::core::xtypes

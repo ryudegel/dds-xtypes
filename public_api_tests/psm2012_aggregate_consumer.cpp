@@ -1,0 +1,97 @@
+#include <dds/core/xtypes/StructType.hpp>
+#include <dds/core/xtypes/UnionType.hpp>
+#include <dds/core/xtypes/CollectionTypes.hpp>
+#include <limits>
+#include <stdexcept>
+using namespace dds::core::xtypes;
+static void check(bool value) {if (!value) throw std::runtime_error("public aggregate consumer");}
+template<class F> static void rejects(F&& f) {try {f();} catch(const std::logic_error&) {return;} check(false);}
+int main() {
+    const auto i=PrimitiveType<std::int32_t>();
+    const auto b=PrimitiveType<bool>();
+    const auto u=PrimitiveType<std::uint64_t>();
+    const MemberType detached("value",i);
+    const auto identified=detached.add_annotation(annotation::Id(9));
+    const auto keyed=identified.add_annotation(annotation::Key());
+    check(!hasId(detached) && hasId(identified) && getId(identified)==9 && isKey(keyed));
+    check(!isKey(keyed.remove_annotation(annotation::Key())) && isKey(keyed));
+    rejects([&]{(void)keyed.add_annotation(annotation::Id(12));});
+    rejects([&]{(void)detached.remove_annotation(annotation::Key());});
+    rejects([&]{(void)MemberType("bad::name",i);});
+    rejects([&]{(void)MemberType("nil",DynamicType{});});
+    rejects([&]{(void)MemberType("bad",i,annotation::Nested());});
+    rejects([&]{(void)MemberType("bad",i,Annotation{});});
+    rejects([&]{(void)annotation::Id((std::numeric_limits<std::uint32_t>::max)());});
+    rejects([&]{(void)annotation::BitBound(0);});
+    rejects([&]{(void)annotation::Extensibility(ExtensibilityKind::EXTENSIBLE);});
+    check(annotation::BitBound(64).bound()==64 && annotation::Id(7).id()==7);
+    IdAnnotation typed(7);Annotation& annotation_base=typed;annotation_base=annotation::Key();
+    rejects([&]{(void)typed.id();});
+    const StructType empty("Empty");check(empty.members().empty() && empty.parent().is_nil());
+    const SequenceType seq(i,32);
+    const std::vector<MemberType> inputs{keyed,MemberType("samples",seq,annotation::MustUnderstand())};
+    const std::vector<Annotation> root_annotations{annotation::Final(),annotation::Nested()};
+    const StructType root("Record",StructType{},inputs.begin(),inputs.end(),root_annotations.begin(),root_annotations.end());
+    check(root.kind()==TypeKind::STRUCTURE_TYPE && root.name()=="Record" && isAggregationType(root));
+    check(root.members().size()==2 && root.member(9).name()=="value" && isKey(root.member(9)) && hasId(root.member(9)));
+    check(getId(root.member(9))==9 && root.member(9).effective_id()==9);
+    check(!hasId(root.member(1)) && isMustUnderstand(root.member(1)) && root.member(1).type().kind()==TypeKind::SEQUENCE_TYPE);
+    check(isFinal(root) && isNested(root) && !isMutable(root) && root.annotations().size()==2);
+    rejects([&]{(void)root.member(99);});
+    rejects([&]{(void)root.member("missing");});
+    rejects([&]{(void)root.add_member(MemberType("value",b));});
+    rejects([&]{(void)root.add_member(MemberType("new",i,annotation::Id(9)));});
+    rejects([&]{(void)root.add_member(root.member(9));});
+    rejects([&]{(void)root.add_annotation(annotation::Mutable());});
+    rejects([&]{(void)root.add_annotation(annotation::Key());});
+    const auto extended=root.add_member(MemberType("extra",b));
+    check(root.members().size()==2 && extended.members().size()==3 && extended.member(2).type().kind()==TypeKind::BOOLEAN_TYPE);
+    check(extended!=root && isFinal(extended));
+    const StructType derived("Derived",root,{MemberType("extra",b)});
+    check(derived.members().size()==3 && derived.member(9).name()=="value" && derived.member(2).name()=="extra");
+    check(derived.parent().name()=="Record" && derived.parent().members().size()==2 && isFinal(derived));
+    rejects([&]{(void)StructType("Bad",root,{MemberType("derivedKey",i,annotation::Key())});});
+    rejects([&]{(void)StructType("Bad",root,{MemberType("extra",i)},annotation::Mutable());});
+    rejects([&]{(void)StructType("Bad",root,{MemberType("extra",i,annotation::Id(9))});});
+    const StructType ordinal_collision("Collision",StructType{}, {MemberType("first",i,annotation::Id(1))});
+    rejects([&]{(void)ordinal_collision.add_member(MemberType("second",i));});
+    check(isMutable(empty.add_annotation(annotation::Mutable())) && !isMutable(empty));
+    // Reflected children and members own their snapshot after parent destruction.
+    const auto saved=[&]{const StructType temporary("Temporary",StructType{},inputs);return temporary.member(9);}();
+    check(saved.name()=="value" && saved.type().name()=="int32_t" && getId(saved)==9);
+    const SequenceType structures(root,4);check(structures.element_type().name()=="Record");
+    const StructType nested("Nested",StructType{}, {MemberType("record",root)});
+    check(nested.member(0).type().name()=="Record");
+    // A base-class assignment must replace the aggregate projection too.
+    StructType assigned=root;DynamicType& base=assigned;base=extended;
+    check(assigned.members().size()==3 && assigned.member(2).name()=="extra");
+    base=i;rejects([&]{(void)assigned.members();});
+    StructType moving=root;const auto moved=std::move(moving);
+    check(moving.is_nil() && moved.members().size()==2);rejects([&]{(void)moving.member(9);});
+    const DynamicType sliced=root;check(sliced==root);
+    base=sliced;check(assigned.members().size()==2);
+    // Union single labels, explicit IDs and shared validation.
+    using U=UnionType<std::int32_t>;
+    const UnionCase<std::int32_t> nil;check(nil.is_nil());rejects([&]{(void)nil.discriminator();});
+    const U choice("Choice",i,{{-3,MemberType("neg",i,annotation::Id(7))},{4,MemberType("pos",u)}},annotation::Final());
+    check(choice.members().size()==2 && choice.members()[0].discriminator()==-3 && choice.member(7).name()=="neg");
+    check(getId(choice.member(7))==7 && choice.annotations().size()==1);
+    const auto more=choice.add_member({5,MemberType("other",b,annotation::Id(10))});
+    check(choice.members().size()==2 && more.members().size()==3 && more.member(10).type().kind()==TypeKind::BOOLEAN_TYPE);
+    rejects([&]{(void)choice.add_member({4,MemberType("dup",b)});});
+    rejects([&]{(void)choice.add_member({5,MemberType("dup",b,annotation::Id(7))});});
+    rejects([&]{(void)choice.add_member({5,MemberType("pos",b)});});
+    rejects([&]{(void)choice.add_member({5,MemberType("discriminator",b)});});
+    rejects([&]{(void)choice.add_member({5,MemberType("key",b,annotation::Key())});});
+    rejects([&]{(void)choice.add_annotation(annotation::Mutable());});
+    rejects([&]{(void)U("Bad",i,{nil});});
+    const UnionType<std::uint64_t> wide("Wide",u,{{(std::numeric_limits<std::uint64_t>::max)(),MemberType("max",i)}});
+    check(wide.members()[0].discriminator()==(std::numeric_limits<std::uint64_t>::max)());
+    const UnionType<bool> flags("Flags",b,{{false,MemberType("off",i)},{true,MemberType("on",b)}});
+    check(!flags.members()[0].discriminator() && flags.members()[1].discriminator());
+    U union_assignment=choice;DynamicType& union_base=union_assignment;union_base=more;
+    check(union_assignment.members().size()==3);union_base=flags;
+    rejects([&]{(void)union_assignment.members();});
+    const auto saved_case=[&]{const U temp("Temp",i,{{1,MemberType("one",u)}});return temp.members()[0];}();
+    check(saved_case.discriminator()==1 && saved_case.member().type().kind()==TypeKind::UINT_64_TYPE);
+}

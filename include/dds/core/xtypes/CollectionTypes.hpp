@@ -11,19 +11,9 @@ public:
 protected:
     explicit CollectionType(Native value,std::vector<DynamicType> children={})
         :DynamicType(std::move(value),{},std::move(children)) {}
-    static DynamicType child(Native value,const DynamicType& source) {
-        // Preserve the public primitive name and the imported owning snapshot.
-        // Child wrappers do not borrow storage from the caller's type object.
-        return Child(std::move(value),name_if_available(source));
-    }
-private:
-    class Child : public DynamicType {
-    public:
-        Child(Native value,std::string name):DynamicType(std::move(value),std::move(name)) {}
-    };
-    static std::string name_if_available(const DynamicType& source) {
-        if (isPrimitiveType(source)) return source.name();
-        return {};
+    static DynamicType child(Native value,const DynamicType&) {
+        // Reflect the imported snapshot, including named aggregate types.
+        return reflect(std::move(value));
     }
 };
 class SequenceType : public CollectionType {

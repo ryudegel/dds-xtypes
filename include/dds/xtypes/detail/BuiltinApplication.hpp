@@ -213,10 +213,17 @@ inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
     }
     if (branch || collection) {
         require(name=="try_construct" || name=="external");
-        const auto a=name=="try_construct"?action():AnnotationSetting<TryConstruct>{};
-        const auto e=name=="external"?boolean():AnnotationSetting<bool>{};
-        if (branch) builder.apply_union_branch_annotations(index,a,e);
-        else builder.apply_collection_annotations(site,a,e);
+        // Keep the absent setting distinct from the populated setting.
+        // GCC Release inlining can misdiagnose conditional optional temporaries.
+        if (name=="try_construct") {
+            const auto a=action();
+            if (branch) builder.apply_union_branch_annotations(index,a,{});
+            else builder.apply_collection_annotations(site,a,{});
+        } else {
+            const auto e=boolean();
+            if (branch) builder.apply_union_branch_annotations(index,{},e);
+            else builder.apply_collection_annotations(site,{},e);
+        }
         return;
     }
     if (discriminator) {

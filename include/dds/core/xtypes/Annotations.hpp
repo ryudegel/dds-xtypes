@@ -1,0 +1,148 @@
+#pragma once
+#include <dds/xtypes/detail/Psm2012UnionAnnotation.hpp>
+#include <unordered_set>
+
+namespace dds::core::xtypes {
+// Preview values: the 2012 source inconsistently declares TAnnotation::kind
+// as TypeKind and lacks a BitBound enumerator. Keep annotation_kind() separate.
+struct AnnotationKind_def {
+    enum type {ID_ANNOTATION_TYPE, OPTIONAL_ANNOTATION_TYPE, KEY_ANNOTATION_TYPE,
+        SHARED_ANNOTATION_TYPE, NESTED_ANNOTATION_TYPE, EXTENSIBILITY_ANNOTATION_TYPE,
+        MUST_UNDERSTAND_ANNOTATION_TYPE, VERBATIM_ANNOTATION_TYPE, BITSET_ANNOTATION_TYPE,
+        BIT_BOUND_ANNOTATION_TYPE}; // preview extension, not a normative numeric code
+};
+struct ExtensibilityKind_def {enum type {FINAL, EXTENSIBLE, MUTABLE};};
+// Use explicit values pending the common DDS safe_enum mapping.
+using AnnotationKind=AnnotationKind_def;
+using ExtensibilityKind=ExtensibilityKind_def;
+namespace preview_detail {struct AnnotationAccess;}
+class Annotation {
+public:
+    Annotation()=default;
+    virtual ~Annotation()=default;
+    bool is_nil() const noexcept {return !kind_;}
+    AnnotationKind::type annotation_kind() const {
+        if (!kind_) throw std::invalid_argument("nil annotation");
+        return *kind_;
+    }
+protected:
+    Annotation(AnnotationKind::type kind,std::uint32_t value=0):kind_(kind),value_(value) {}
+    std::uint32_t value(AnnotationKind::type expected) const {
+        if (annotation_kind()!=expected) throw std::invalid_argument("annotation kind mismatch");
+        return value_;
+    }
+private:
+    friend struct preview_detail::AnnotationAccess;
+    std::optional<AnnotationKind::type> kind_;
+    std::uint32_t value_=0;
+};
+class IdAnnotation : public Annotation {
+public:
+    explicit IdAnnotation(std::uint32_t id):Annotation(AnnotationKind::ID_ANNOTATION_TYPE,id) {
+        if (!dds::xtypes::detail::valid_member_id(id,dds::xtypes::detail::MemberIdRange::StrictV13))
+            throw std::invalid_argument("annotation member ID");
+    }
+    std::uint32_t id() const {return value(AnnotationKind::ID_ANNOTATION_TYPE);}
+};
+class KeyAnnotation : public Annotation {
+public: KeyAnnotation():Annotation(AnnotationKind::KEY_ANNOTATION_TYPE) {}
+};
+class NestedAnnotation : public Annotation {
+public: NestedAnnotation():Annotation(AnnotationKind::NESTED_ANNOTATION_TYPE) {}
+};
+class MustUnderstandAnnotation : public Annotation {
+public: MustUnderstandAnnotation():Annotation(AnnotationKind::MUST_UNDERSTAND_ANNOTATION_TYPE) {}
+};
+class ExtensibilityAnnotation : public Annotation {
+public:
+    using ExtensibilityKind=dds::core::xtypes::ExtensibilityKind;
+    explicit ExtensibilityAnnotation(ExtensibilityKind::type kind):Annotation(AnnotationKind::EXTENSIBILITY_ANNOTATION_TYPE,static_cast<std::uint32_t>(kind)) {
+        if (kind!=ExtensibilityKind::FINAL && kind!=ExtensibilityKind::MUTABLE)
+            throw std::logic_error("historical extensibility mapping not supported");
+    }
+    ExtensibilityKind::type extensibility_kind() const {return static_cast<ExtensibilityKind::type>(value(AnnotationKind::EXTENSIBILITY_ANNOTATION_TYPE));}
+};
+class BitBoundAnnotation : public Annotation {
+public:
+    explicit BitBoundAnnotation(std::uint32_t bound):Annotation(AnnotationKind::BIT_BOUND_ANNOTATION_TYPE,bound) {
+        if (!bound || bound>64) throw std::invalid_argument("bit bound");
+    }
+    std::uint32_t bound() const {return value(AnnotationKind::BIT_BOUND_ANNOTATION_TYPE);}
+};
+namespace annotation {
+inline IdAnnotation Id(std::uint32_t id) {return IdAnnotation(id);}
+inline KeyAnnotation Key() {return KeyAnnotation();}
+inline NestedAnnotation Nested() {return NestedAnnotation();}
+inline MustUnderstandAnnotation MustUnderstand() {return MustUnderstandAnnotation();}
+inline ExtensibilityAnnotation Extensibility(ExtensibilityKind::type kind) {return ExtensibilityAnnotation(kind);}
+inline ExtensibilityAnnotation Final() {return Extensibility(ExtensibilityKind::FINAL);}
+inline ExtensibilityAnnotation Mutable() {return Extensibility(ExtensibilityKind::MUTABLE);}
+// The source declares BitBound() as returning BitsetAnnotation; the preview
+// deliberately returns the corresponding bound value, not a bitset marker.
+inline BitBoundAnnotation BitBound(std::uint32_t bound) {return BitBoundAnnotation(bound);}
+} // namespace annotation
+namespace preview_detail {
+namespace model=dds::xtypes::detail;
+namespace psm=dds::xtypes::detail::psm2012;
+struct AnnotationAccess {
+    static std::uint32_t value(const Annotation& a) {return a.value_;}
+    static bool same(const Annotation& a,const Annotation& b) {return a.kind_==b.kind_ && a.value_==b.value_;}
+    static void validate_unique(const std::vector<Annotation>& annotations) {
+        std::unordered_set<int> seen;
+        for (const auto& a:annotations) if (!seen.insert(a.annotation_kind()).second)
+            throw std::invalid_argument("duplicate annotation kind");
+    }
+    static psm::AnnotationInput input(const Annotation& a) {
+        switch (a.annotation_kind()) {
+        case AnnotationKind::ID_ANNOTATION_TYPE:return psm::AnnotationInput::id(a.value_);
+        case AnnotationKind::KEY_ANNOTATION_TYPE:return psm::AnnotationInput::key();
+        case AnnotationKind::NESTED_ANNOTATION_TYPE:return psm::AnnotationInput::nested();
+        case AnnotationKind::MUST_UNDERSTAND_ANNOTATION_TYPE:return psm::AnnotationInput::must_understand();
+        case AnnotationKind::EXTENSIBILITY_ANNOTATION_TYPE:
+            if (a.value_==ExtensibilityKind::FINAL) return psm::AnnotationInput::final_type();
+            if (a.value_==ExtensibilityKind::MUTABLE) return psm::AnnotationInput::mutable_type();
+            break;
+        case AnnotationKind::BIT_BOUND_ANNOTATION_TYPE:return psm::AnnotationInput::bit_bound(a.value_);
+        default:break;
+        }
+        throw psm::UnsupportedProjection();
+    }
+    static void apply(model::TypeBuilderCore& builder,model::AnnotationSiteKind site,std::size_t index,
+            const std::vector<Annotation>& annotations,model::ArenaLimits limits) {
+        validate_unique(annotations);
+        for (const auto& a:annotations) input(a).apply(builder,site,index,limits);
+    }
+    // Exact projection of the preview's retained builtin forms. Other source
+    // annotations are not silently dropped or replaced by resolved flags.
+    static Annotation reflect(const model::BuiltinOccurrence& o) {
+        if (!o.lexical) throw psm::UnsupportedProjection();
+        const auto& args=*o.lexical;
+        if (args.empty()) {
+            if (o.name=="key") return annotation::Key();
+            if (o.name=="nested") return annotation::Nested();
+            if (o.name=="must_understand") return annotation::MustUnderstand();
+            if (o.name=="final") return annotation::Final();
+            if (o.name=="mutable") return annotation::Mutable();
+        } else if (args.size()==1 && (o.name=="id" || o.name=="bit_bound")) {
+            const auto it=args.find("value");
+            if (it!=args.end()) {
+                std::size_t steps=1024;
+                const auto v=std::get<std::uint64_t>(model::AnnotationLiteral::parse_integer(it->second,false,steps));
+                if (v<=(std::numeric_limits<std::uint32_t>::max)()) {
+                    const auto n=static_cast<std::uint32_t>(v);
+                    if (o.name=="id") return annotation::Id(n);
+                    return annotation::BitBound(n);
+                }
+            }
+        }
+        throw psm::UnsupportedProjection();
+    }
+    static std::vector<Annotation> reflect(const model::TypeRef& owner,model::AnnotationSite site) {
+        if (!owner.custom_annotations(site).empty()) throw psm::UnsupportedProjection();
+        std::vector<Annotation> result;
+        for (const auto& occurrence:owner.builtin_occurrences(site)) result.push_back(reflect(*occurrence));
+        validate_unique(result);return result;
+    }
+};
+} // namespace preview_detail
+} // namespace dds::core::xtypes
