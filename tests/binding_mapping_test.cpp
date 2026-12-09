@@ -147,6 +147,21 @@ int main() {
     union_desc.properties.discriminator_type.type=primitive.native()->model_type();
     auto union_builder=m::ReferenceFactory::create_type(union_desc,limits);
     const auto draft_union=union_builder.descriptor();check(draft_union.properties.kind==Kind::Union && union_builder.member_count()==0);
+    // §7.5.2.9.2/.3: current member maps are readable even before the
+    // builder has enough members to publish an immutable DynamicType.
+    const auto check_empty_builder_maps=[&](const m::BuilderReference& builder) {
+        bc::MembersById ids;ids.emplace(10,saved);
+        bc::MembersByName named;named.emplace("prior",saved);
+        check(builder.member_count()==0);
+        check(builder.native()->get_all_members(&ids)==S::Ok && ids.empty());
+        check(builder.native()->get_all_members_by_name(&named)==S::Ok && named.empty());
+        check(builder.all_members().empty() && builder.all_members_by_name().empty());
+        bc::TypeHandle output=frozen;
+        check(builder.native()->build(&output)!=S::Ok && output==frozen);
+        check(builder.native()->get_all_members(static_cast<bc::MembersById*>(nullptr))==S::BadParameter);
+        check(builder.native()->get_all_members_by_name(static_cast<bc::MembersByName*>(nullptr))==S::BadParameter);
+    };
+    check_empty_builder_maps(union_builder);
     auto query_allocations=sweep([&](std::size_t index){
         auto output=td;S status=S::Ok;
         const bool failed=fail_at(index,[&]{status=union_builder.native()->get_descriptor(&output.properties,&output.options);
@@ -158,6 +173,7 @@ int main() {
     });
     std::cout<<"incomplete descriptor query allocation sites="<<query_allocations<<"\n";
     auto branch=md;branch.properties.name="A";branch.properties.label={1};union_builder.add_member(branch);
+    check(union_builder.all_members().at(7).name()=="A" && union_builder.all_members_by_name().at("A").id()==7);
     const auto union_source=union_builder.build();
     const auto make_alias=[&](std::string name,const m::TypeReference& base_type) {
         m::TypeDescriptorValue d;d.properties.kind=Kind::Alias;d.properties.name=std::move(name);
@@ -168,7 +184,10 @@ int main() {
     const auto alias_union_type=alias_union.build();check(alias_union_type.kind()==Kind::Alias && alias_union_type.member_count()==2 && union_source.member_count()==1);
     check(alias_union_type.member(8).descriptor().properties.label==std::vector<std::int64_t>{2});
     m::TypeDescriptorValue enum_desc;enum_desc.properties.kind=Kind::Enum;enum_desc.properties.name="Colors";
-    auto enum_builder=m::ReferenceFactory::create_type(enum_desc,limits);enum_builder.add_enum_literal(EnumLiteral{"Red",4},0);
+    auto enum_builder=m::ReferenceFactory::create_type(enum_desc,limits);
+    check_empty_builder_maps(enum_builder);
+    enum_builder.add_enum_literal(EnumLiteral{"Red",4},0);
+    check(enum_builder.all_members().empty() && enum_builder.all_members_by_name().at("Red").name()=="Red");
     const auto enum_source=enum_builder.build();auto enum_alias=make_alias("ColorAlias",enum_source);
     m::MemberDescriptorValue enum_member;enum_member.properties.name="Blue";enum_member.properties.type.type=enum_source.native()->model_type();enum_member.properties.index=10;
     enum_alias.add_member(enum_member);const auto enum_result=enum_alias.build();

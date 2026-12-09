@@ -446,6 +446,7 @@ public:
     }
     Status get_all_members(MembersById& out) const noexcept {
         return boundary([&]{MembersById next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
+            if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
             const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
                 const auto id=member.get_id();
                 if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
@@ -455,6 +456,7 @@ public:
     Status get_all_members(MembersById* out) const noexcept {return out?get_all_members(*out):Status::BadParameter;}
     Status get_all_members_by_name(MembersByName& out) const noexcept {
         return boundary([&]{MembersByName next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
+            if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
             const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
                 if (member.site().kind==AnnotationSiteKind::Bitfield) continue;
                 const auto name=member.get_name();next.emplace(name,MemberRef(new DynamicTypeMember(owner,name)));
@@ -552,6 +554,16 @@ public:
     Status get_member(MemberRef* out,std::uint32_t id) const noexcept {return out?get_member(*out,id):Status::BadParameter;}
 private:
     friend class DynamicTypeMember;
+    // An empty enum or union without a base is a legitimate transitional
+    // builder, but cannot yet publish a DynamicType. Its current member
+    // maps are empty. Never suppress other publication failures, including
+    // a union with inherited branches or an invalid nonempty declaration.
+    bool empty_transitional_members() const {
+        const auto spec=core_->descriptor();
+        if (const auto* e=std::get_if<EnumSpec>(spec.get())) return e->literals.empty();
+        if (const auto* u=std::get_if<UnionSpec>(spec.get())) return u->branches.empty() && !u->base;
+        return false;
+    }
     template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
         return boundary([&]{auto member=q();if (!member) return Status::BadParameter;
             const auto kind=core_->get_kind();
