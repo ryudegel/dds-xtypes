@@ -27,10 +27,54 @@ inline DescriptorPropertyCheck check_type_descriptor_context(const TypeDescripto
     default:return C::Unsupported;
     }
 }
+// Shared, bounded planning for implicit enumerated values/positions. The
+// caller supplies the current Enum owner (if already frozen); an empty
+// transitional Enum still requires the existing prospective-reference check
+// at transactional publication. No descriptor reference is invented here.
+struct EnumeratedInsertionPlan {
+    DescriptorPropertyCheck status=DescriptorPropertyCheck::Invalid;
+    std::size_t index=0;
+    std::int64_t value=0;
+};
+inline EnumeratedInsertionPlan plan_enumerated_insertion(const TypeSpec& spec,
+        const MemberDescriptorProperties& candidate,std::size_t steps=3000000) {
+    using C=DescriptorPropertyCheck;
+    const auto kind=binding_kind(spec);
+    if (kind!=Kind::Enum && kind!=Kind::Bitmask) return {C::Unsupported,0,0};
+    const auto local=candidate.check_properties(kind,true,steps);
+    if (local!=C::ValidSubset) return {local,0,0};
+    if (candidate.default_value && !candidate.default_value->empty()) return {C::Unsupported,0,0};
+    if (const auto* e=std::get_if<EnumSpec>(&spec)) {
+        const auto index=(std::min)(std::size_t(candidate.index),e->literals.size());
+        const auto value=index?std::int64_t(e->literals[index-1].value)+1:0;
+        if (value>(std::numeric_limits<std::int32_t>::max)() ||
+                !enum_fits_holder(e->bound,static_cast<std::int32_t>(value))) return {};
+        for (const auto& member:e->literals) {
+            debit_descriptor_context(steps);
+            if (member.name==candidate.name || member.value==value) return {};
+        }
+        return {C::ValidSubset,index,value};
+    }
+    const auto& b=std::get<BitmaskSpec>(spec);
+    const auto index=(std::min)(std::size_t(candidate.index),b.flags.size());
+    const auto position=index?std::uint64_t(b.flags[index-1].position)+1:0;
+    if (position>=b.bound || position>=64) return {};
+    for (const auto& member:b.flags) {
+        debit_descriptor_context(steps);
+        if (member.name==candidate.name || member.position==position) return {};
+    }
+    return {C::ValidSubset,index,static_cast<std::int64_t>(position)};
+}
 inline MemberInsertionPlan assess_member_insertion(const TypeView& owner,const MemberDescriptorProperties& candidate,
         std::size_t steps=3000000) {
     using C=DescriptorPropertyCheck;
     const auto root=owner.model_type();const auto kind=owner.get_kind();
+    if (kind==Kind::Enum || kind==Kind::Bitmask) {
+        const auto plan=plan_enumerated_insertion(root.spec(),candidate,steps);
+        if (plan.status!=C::ValidSubset) return {plan.status,{},0,0};
+        if (kind==Kind::Enum && !same_resolved_declaration(candidate.type.type,root,steps)) return {};
+        return {C::ValidSubset,{},plan.index,plan.index};
+    }
     if (kind!=Kind::Structure && kind!=Kind::Union) return {C::Unsupported,{},0,0};
     const auto local=candidate.check_properties(kind,true,steps);
     if (local!=C::ValidSubset) return {local,{},0,0};

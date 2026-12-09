@@ -141,29 +141,22 @@ inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescripto
         // preceding declaration (without renumbering retained declarations).
         // Native explicit-value insertion remains a separate operation.
         const auto spec=builder.member_edit_descriptor(limits.validation_steps);
+        const auto plan=plan_enumerated_insertion(*spec,d,limits.validation_steps);
+        if (plan.status==C::Invalid) throw std::invalid_argument("enumerated insertion");
+        if (plan.status==C::Unsupported) throw UnsupportedDescriptorConstruction();
         if (const auto* e=std::get_if<EnumSpec>(spec.get())) {
-            // Table 4 forbids a frozen empty enum, while Table 55 requires
-            // a non-nil self type. Restricted candidate bootstrap: a valid
-            // complete reference must exactly match the prospective result
-            // of inserting the first implicit literal. The graph checks it
-            // transactionally; no empty or fabricated DynamicType is exposed.
-            // The no-reference bootstrap remains the native explicit API.
+            // Table 4 forbids a frozen empty enum; the first descriptor must
+            // still have a non-nil type (7.5.2.7.10). The graph transaction
+            // validates the prospective result against that supplied type.
             if (e->literals.empty()) {
-                builder.insert_enumerated_member(0,EnumLiteral{d.name,0},d.type.type);
+                builder.insert_enumerated_member(plan.index,EnumLiteral{d.name,static_cast<std::int32_t>(plan.value)},d.type.type);
                 return;
             }
             if (!same_resolved_declaration(d.type.type,builder.member_edit_type(limits.validation_steps),limits.validation_steps))
                 throw std::invalid_argument("enumeration descriptor owner");
-            const auto index=(std::min)(std::size_t(d.index),e->literals.size());
-            const auto value=index?std::int64_t(e->literals[index-1].value)+1:0;
-            if (value>(std::numeric_limits<std::int32_t>::max)()) throw std::invalid_argument("enum value exhaustion");
-            builder.insert_enumerated_member(index,EnumLiteral{d.name,static_cast<std::int32_t>(value)});
+            builder.insert_enumerated_member(plan.index,EnumLiteral{d.name,static_cast<std::int32_t>(plan.value)});
         } else {
-            const auto& b=std::get<BitmaskSpec>(*spec);
-            const auto index=(std::min)(std::size_t(d.index),b.flags.size());
-            const auto position=index?std::uint64_t(b.flags[index-1].position)+1:0;
-            if (position>=b.bound) throw std::invalid_argument("bit position exhaustion");
-            builder.insert_enumerated_member(index,BitFlag{d.name,static_cast<std::uint32_t>(position)});
+            builder.insert_enumerated_member(plan.index,BitFlag{d.name,static_cast<std::uint32_t>(plan.value)});
         }
         return;
     }

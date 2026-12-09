@@ -65,6 +65,30 @@ int main() {
             c=comparable(mask,true,mask?"0x3f":"-0x3"),unknown=comparable(mask,false,"");
         check(a.equals(b) && !a.equals(c));
         check(a.member_by_index(0).equals(b.member_by_index(0)));
+        const auto av=a.member_by_index(0).annotation(0),bv=b.member_by_index(0).annotation(0),cv=c.member_by_index(0).annotation(0);
+        check(DescriptorComparison().annotation_equality(av,bv)==EqualityDecision::Equal);
+        check(DescriptorComparison().annotation_equality(av,cv)==EqualityDecision::NotEqual);
+        bool annotation_equal=false;
+        check(bc::traditional::AnnotationDescriptorOperations::equals(&av,&bv,&annotation_equal)==0 && annotation_equal);
+        check(a.member_by_index(0).annotation_descriptor(0).equals(b.member_by_index(0).annotation_descriptor(0)));
+        check(!a.member_by_index(0).annotation_descriptor(0).equals(c.member_by_index(0).annotation_descriptor(0)));
+        check(bc::traditional::AnnotationDescriptorOperations::equals(&av,&bv,&annotation_equal,0)==5 && annotation_equal);
+        if (!mask) {
+            auto copy=av;check(copy.is_contextual_builtin_projection());
+            check(DescriptorComparison().annotation_equality(av,copy)==EqualityDecision::Equal);
+            copy.set_type(av.type()); // same concrete schema, not verified contextual origin
+            check(DescriptorComparison().annotation_equality(av,copy)==EqualityDecision::Unavailable);
+            const auto wrong=make_contextual_builtin_declaration("default",TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits),limits);
+            check(DescriptorComparison().annotation_equality(av,AnnotationStringDescriptor::restore(wrong,av.values(),{},true))==EqualityDecision::NotEqual);
+            // Same spelling and contextual flag do not establish the schema.
+            TypeArenaBuilder forged(limits);const auto field=forged.reserve_node(),root=forged.reserve_node();
+            forged.define_node(field,PrimitiveSpec{Kind::UInt32});
+            forged.define_node(root,AnnotationSpec{"value",{{"value",field,{},0}}});
+            const auto wrong_domain=std::make_shared<const AnnotationDeclaration>(forged.freeze(),root);
+            const auto forged_value=AnnotationStringDescriptor::restore(wrong_domain,av.values(),{},true);
+            check(DescriptorComparison().annotation_equality(av,forged_value)==EqualityDecision::Unavailable);
+            check(bc::traditional::AnnotationDescriptorOperations::equals(&av,&forged_value,&annotation_equal)==2 && annotation_equal);
+        }
         bool equal=false;check(bc::traditional::return_code(a.native()->equal_to(b.native().get(),&equal))==0 && equal);
         check(bc::traditional::return_code(a.native()->equal_to(unknown.native().get(),&equal))==2 && equal);
         bool unsupported=false;try {(void)a.equals(unknown);} catch(const bc::modern::UnsupportedError&) {unsupported=true;}

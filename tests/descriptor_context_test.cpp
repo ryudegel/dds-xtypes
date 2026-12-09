@@ -70,5 +70,25 @@ int main() {
     m.default_label=false;plan=assess_member_insertion(derived,m);
     check(plan.status==C::ValidSubset && plan.id==12 && plan.local_index==1);
     m.index=0;check(assess_member_insertion(derived,m).status==C::Unsupported);
-    check(assess_member_insertion(e,m).status==C::Unsupported);
+    // Enum/Bitmask insertion assessment shares the actual builder's value
+    // progression, holder/bound, duplicate and owner checks.
+    m={};m.name="Next";m.type.type=e.model_type();m.index=100;
+    plan=assess_member_insertion(e,m);check(plan.status==C::ValidSubset && !plan.id && plan.local_index==3);
+    m.index=1;check(assess_member_insertion(e,m).status==C::ValidSubset);
+    m.index=0;check(assess_member_insertion(e,m).status==C::Invalid); // value zero already exists
+    m.index=100;m.name="A";check(assess_member_insertion(e,m).status==C::Invalid);
+    m.name="Next";m.type.type=i;check(assess_member_insertion(e,m).status==C::Invalid);
+    TypeBuilderCore small(limits);small.define_type(EnumSpec{"Small",8,Extensibility::Final,{{"Last",127}}});
+    const auto small_view=small.build();m.type.type=small_view.model_type();
+    check(assess_member_insertion(small_view,m).status==C::Invalid);
+    m.type.type=e.model_type();check(assess_member_insertion(small_view,m).status==C::Invalid);
+    m.type.type=e.model_type();m.default_value="A";check(assess_member_insertion(e,m).status==C::Unsupported);
+    TypeBuilderCore mask(limits);mask.define_type(BitmaskSpec{"Flags",8,Extensibility::Final,{{"Zero",0},{"Seven",7}}});
+    const auto mask_view=mask.build();m={};m.name="Next";m.type.implicit=Kind::Boolean;m.index=1;
+    plan=assess_member_insertion(mask_view,m);check(plan.status==C::ValidSubset && !plan.id && plan.local_index==1);
+    m.index=0;check(assess_member_insertion(mask_view,m).status==C::Invalid);
+    m.index=100;check(assess_member_insertion(mask_view,m).status==C::Invalid);
+    m.index=1;m.name="Zero";check(assess_member_insertion(mask_view,m).status==C::Invalid);
+    m.name="Next";rejects<std::length_error>([&]{assess_member_insertion(mask_view,m,0);});
+    check(e.get_member_count()==3 && mask_view.get_member_count()==2);
 }
