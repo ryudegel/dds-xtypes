@@ -75,3 +75,5 @@ if(XTYPES_BUILD_TESTS)
     set_tests_properties(module_inventory PROPERTIES LABELS module_contract)
   endif()
 endif()
+
+include(cmake/Psm2012Preview.cmake)
