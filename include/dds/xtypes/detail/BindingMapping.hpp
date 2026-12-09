@@ -24,6 +24,21 @@ inline constexpr ReturnCode member_lookup_code(Status status) noexcept {
 template<class F> ReturnCode invoke(F&& operation) noexcept {
     return return_code(boundary(std::forward<F>(operation)));
 }
+// Pointer/status candidate for Annex C AnnotationDescriptor operations.
+struct AnnotationDescriptorOperations {
+    static ReturnCode get_value(const AnnotationStringDescriptor* d,std::string* out,std::string_view key) noexcept {
+        return return_code(get_annotation_value(d,out,key));
+    }
+    static ReturnCode get_all_value(const AnnotationStringDescriptor* d,AnnotationStringDescriptor::Values* out) noexcept {
+        return return_code(get_all_annotation_values(d,out));
+    }
+    static ReturnCode set_value(AnnotationStringDescriptor* d,std::string_view key,std::string_view value) noexcept {
+        return return_code(set_annotation_value(d,key,value));
+    }
+    static ReturnCode copy_from(AnnotationStringDescriptor* out,const AnnotationStringDescriptor* other) noexcept {
+        return return_code(copy_annotation_descriptor(out,other));
+    }
+};
 }
 // Candidate reference handles and exception boundary. Exact OMG C++ PSM
 // declarations, namespace, nil sentinel and ABI require the normative headers.
@@ -71,6 +86,23 @@ protected:
         return *handle_;
     }
     Handle handle_;
+};
+// Value/exception candidate. Own the same native descriptor and lexical
+// map; no second schema or claim of final ISO C++ PSM signatures.
+struct AnnotationDescriptorValue {
+    AnnotationStringDescriptor properties;
+    std::string get_value(std::string_view key) const {
+        return result<std::string>([&](auto& out){return get_annotation_value(&properties,&out,key);});
+    }
+    AnnotationStringDescriptor::Values get_all_value() const {
+        return result<AnnotationStringDescriptor::Values>([&](auto& out){return get_all_annotation_values(&properties,&out);});
+    }
+    void set_value(std::string_view key,std::string_view literal) {require(set_annotation_value(&properties,key,literal));}
+    void copy_from(const AnnotationDescriptorValue& other) {require(copy_annotation_descriptor(&properties,&other.properties));}
+    bool equals(const AnnotationDescriptorValue& other) const {
+        return result<bool>([&](bool& out){return equal_annotation_descriptors(properties,&other.properties,out);});
+    }
+    bool check_subset() const {return result<bool>([&](bool& out){return check_annotation_descriptor(properties,out);});}
 };
 struct TypeDescriptorValue {
     TypeDescriptorProperties properties;

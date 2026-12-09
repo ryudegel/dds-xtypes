@@ -127,6 +127,10 @@ private:
     // Exact native flags are not a complete source-annotation projection.
     void flags(const CollectionFlags& a,const CollectionFlags& b) {
         if (a.try_construct!=b.try_construct || a.external!=b.external) unavailable_=true;
+        // Nondefault element/key policies without a complete annotation
+        // projection are not proven equal by resolved flags alone.
+        if (complete_ && (a.try_construct!=TryConstruct::Discard || b.try_construct!=TryConstruct::Discard ||
+                a.external || b.external)) unavailable_=true;
     }
     bool annotation_maps(const AnnotationAttachments::List& a,const AnnotationAttachments::List& b,
             const TypeRef& owner_a,const TypeRef& owner_b) {
@@ -292,9 +296,9 @@ private:
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
         if (type_sidecars(a,true) || type_sidecars(b,true)) unavailable_=true;
-        // Native anonymous collections do not retain the standard name, and
-        // their full annotation projections are not yet available.
-        if (complete_ && (kind==Kind::Sequence || kind==Kind::Array || kind==Kind::Map)) unavailable_=true;
+        // §7.5.2.2.1/.3/.4 defines ordinary collection equality by element/key
+        // type and bounds. Absence of a native anonymous name alone must not
+        // defeat equality. Unprojected metadata and flags remain conservative.
         if (kind==Kind::Bitset) {
             unavailable_=true;return true;
         }

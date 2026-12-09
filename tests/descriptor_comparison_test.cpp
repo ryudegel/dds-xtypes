@@ -32,7 +32,20 @@ int main() {
     using E=EqualityDecision;
     check(DescriptorComparison().type_equality(i,j)==E::Equal);
     check(DescriptorComparison().type_equality(i,f)==E::NotEqual);
-    check(DescriptorComparison().type_equality(a,b)==E::Unavailable); // anonymous collection names
+    check(DescriptorComparison().type_equality(a,b)==E::Equal);
+    const auto array_a=TypeBuilderFactoryCore::create_array_type(i,{2,3},limits),array_b=TypeBuilderFactoryCore::create_array_type(j,{2,3},limits);
+    check(DescriptorComparison().type_equality(array_a,array_b)==E::Equal);
+    check(DescriptorComparison().type_equality(array_a,TypeBuilderFactoryCore::create_array_type(j,{3,2},limits))==E::NotEqual);
+    const auto map_a=TypeBuilderFactoryCore::create_map_type(i,f,5,limits),map_b=TypeBuilderFactoryCore::create_map_type(j,f,5,limits);
+    check(DescriptorComparison().type_equality(map_a,map_b)==E::Equal);
+    check(DescriptorComparison().type_equality(map_a,TypeBuilderFactoryCore::create_map_type(j,j,5,limits))==E::NotEqual);
+    const auto nondefault_sequence=[&] {
+        TypeArenaBuilder arena(limits);const auto element=arena.reserve_node(),seq=arena.reserve_node();
+        arena.define_node(element,PrimitiveSpec{Kind::Int32});arena.define_node(seq,SequenceSpec{element,3,{TryConstruct::Trim,false}});
+        return TypeRef(arena.freeze(),seq);
+    };
+    check(DescriptorComparison().type_equality(nondefault_sequence(),nondefault_sequence())==E::Unavailable);
+    check(DescriptorComparison().type_equality(a,nondefault_sequence())==E::Unavailable);
     check(DescriptorComparison().type_equality(v,copied)==E::Unavailable);
     check(DescriptorComparison().type_equality(v,v)==E::Equal);
     // §7.5.2.3.2: a known annotation descriptor is its type plus the
@@ -138,7 +151,7 @@ int main() {
     check(DescriptorComparison().member_equality(m1,m4)==E::Equal);
     check(DescriptorComparison().member_equality(m1,*s1.get_member(2))==E::NotEqual);
     check(DescriptorComparison().type_equality(s1.model_type(),s4.model_type())==E::Equal);
-    check(DescriptorComparison().type_equality(recursive("next"),recursive("next"))==E::Unavailable);
+    check(DescriptorComparison().type_equality(recursive("next"),recursive("next"))==E::Equal);
     auto enum_type=[&](std::int32_t value,std::uint32_t bound,bool default_second) {
         TypeBuilderCore builder(limits);builder.define_type(EnumSpec{"E",bound,Extensibility::Final,{{"A",0},{"B",value,default_second}}});return builder.build();
     };

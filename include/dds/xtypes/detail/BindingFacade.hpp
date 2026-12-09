@@ -29,6 +29,30 @@ inline Status equal_annotation_descriptors(const AnnotationStringDescriptor& a,c
         bool& out,std::size_t steps=1000000) noexcept {
     return boundary([&]{return publish_equality(b?DescriptorComparison(steps).annotation_equality(a,*b):EqualityDecision::NotEqual,out);});
 }
+// Annex C explicit map operations. Missing key returns NoData in this
+// candidate (the IDL leaves the error code unspecified). Copy before swap
+// so caller-owned output remains unchanged on failure.
+inline Status get_annotation_value(const AnnotationStringDescriptor* d,std::string* out,std::string_view key) noexcept {
+    if (!d || !out) return Status::BadParameter;
+    return boundary([&]{
+        if (key.size()>256 || !valid_utf8_no_nul(key)) return Status::BadParameter;
+        const auto it=d->values().find(key);
+        if (it==d->values().end()) return Status::NoData;
+        std::string next=it->second;out->swap(next);return Status::Ok;
+    });
+}
+inline Status get_all_annotation_values(const AnnotationStringDescriptor* d,AnnotationStringDescriptor::Values* out) noexcept {
+    if (!d || !out) return Status::BadParameter;
+    return boundary([&]{auto next=d->values();out->swap(next);return Status::Ok;});
+}
+inline Status set_annotation_value(AnnotationStringDescriptor* d,std::string_view key,std::string_view value) noexcept {
+    if (!d) return Status::BadParameter;
+    return boundary([&]{d->set_value(key,value);return Status::Ok;});
+}
+inline Status copy_annotation_descriptor(AnnotationStringDescriptor* out,const AnnotationStringDescriptor* other) noexcept {
+    if (!out || !other) return Status::BadParameter;
+    return boundary([&]{out->copy_from(*other);return Status::Ok;});
+}
 // Candidate status-preserving descriptor operations. Unsupported projection
 // is distinguishable from a known false result. The standard Boolean return
 // cannot yet be exposed for every native kind.

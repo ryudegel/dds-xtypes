@@ -42,6 +42,50 @@ int main() {
     check(m::ReferenceFactory::create_map_type(primitive,seq,7,limits).build().descriptor().properties.bound.at(0)==7);
     check(m::ReferenceFactory::create_string_type(20,limits).build().kind()==Kind::String8);
     check(m::ReferenceFactory::create_wstring_type(20,limits).build().kind()==Kind::String16);
+    check(seq.equals(m::ReferenceFactory::create_sequence_type(primitive,12,limits).build()));
+    check(!seq.equals(m::ReferenceFactory::create_sequence_type(primitive,13,limits).build()));
+    auto arr=m::ReferenceFactory::create_array_type(primitive,{2,3},limits).build();
+    check(arr.equals(m::ReferenceFactory::create_array_type(primitive,{2,3},limits).build()));
+    auto collection_map=m::ReferenceFactory::create_map_type(primitive,seq,7,limits).build();
+    check(collection_map.equals(m::ReferenceFactory::create_map_type(primitive,seq,7,limits).build()));
+    using Ops=t::AnnotationDescriptorOperations;
+    std::string lexical="unchanged";AnnotationStringDescriptor::Values explicit_map{{"old","value"}};
+    check(Ops::get_value(&nested,&lexical,"value")==11 && lexical=="unchanged");
+    check(Ops::get_value(&applied,&lexical,"value")==0 && lexical=="10");
+    check(Ops::get_value(nullptr,&lexical,"value")==3 && lexical=="10");
+    check(Ops::get_value(&applied,nullptr,"value")==3);
+    check(Ops::get_all_value(&nested,&explicit_map)==0 && explicit_map.empty());
+    check(Ops::get_all_value(&applied,&explicit_map)==0 && explicit_map.at("value")=="10");
+    check(Ops::get_all_value(nullptr,&explicit_map)==3 && explicit_map.at("value")=="10");
+    AnnotationStringDescriptor detached;check(Ops::copy_from(&detached,&applied)==0);
+    check(Ops::copy_from(&detached,nullptr)==3 && detached.values().at("value")=="10");
+    check(Ops::set_value(&detached,"value","11")==0 && applied.values().at("value")=="10");
+    check(Ops::set_value(&detached,"value",std::string(257,'x'))==5 && detached.values().at("value")=="11");
+    check(Ops::set_value(&detached,"value",std::string(1,'\0'))==3 && detached.values().at("value")=="11");
+    m::AnnotationDescriptorValue annotation_value{applied},annotation_copy;
+    annotation_copy.copy_from(annotation_value);
+    check(annotation_copy.equals(annotation_value) && annotation_copy.check_subset());
+    check(annotation_copy.get_value("value")=="10" && annotation_copy.get_all_value().at("value")=="10");
+    rejects<m::Error>([&]{(void)annotation_copy.get_value("omitted");});
+    annotation_copy.set_value("value","11");check(!annotation_copy.equals(annotation_value));
+    check(annotation_value.get_value("value")=="10");
+    annotation_copy.set_value("value","bad");check(!annotation_copy.check_subset());
+    AnnotationStringDescriptor long_value(make_builtin_declaration("unit",limits));long_value.set_value("value",std::string(128,'v'));
+    const auto map_failures=sweep([&](std::size_t n){
+        AnnotationStringDescriptor::Values out{{"prior","saved"}};S status=S::Ok;
+        const auto failed=fail_at(n,[&]{status=bc::get_all_annotation_values(&long_value,&out);if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {check(out.size()==1 && out.at("prior")=="saved");check(bc::get_all_annotation_values(&long_value,&out)==S::Ok);}
+        else check(status==S::Ok);
+        check(out==long_value.values());return failed;
+    });
+    const auto copy_failures=sweep([&](std::size_t n){
+        AnnotationStringDescriptor out=applied;S status=S::Ok;
+        const auto failed=fail_at(n,[&]{status=bc::copy_annotation_descriptor(&out,&long_value);if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {check(out.compare(&applied)==AnnotationStringComparison::Equal);check(bc::copy_annotation_descriptor(&out,&long_value)==S::Ok);}
+        else check(status==S::Ok);
+        check(out.compare(&long_value)==AnnotationStringComparison::Equal);return failed;
+    });
+    std::cout<<"annotation descriptor map/copy allocation sites: "<<map_failures<<"/"<<copy_failures<<'\n';
     bc::BuilderHandle traditional;check(t::return_code(t::DynamicTypeBuilderFactory::create_type(&td.properties,&traditional,limits,td.options))==0);
     check(t::return_code(traditional->add_member(&md.properties,md.options))==0);
     check(t::return_code(traditional->apply_annotation(&nested))==0 && t::return_code(traditional->apply_annotation_to_member(7,&id))==0);
