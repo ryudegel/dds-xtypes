@@ -74,6 +74,18 @@ int main() {
     rejects<m::InvalidArgumentError>([&]{(void)m::ReferenceFactory::create_type(invalid_type,limits);});
     auto unsupported_type=primitive.descriptor();unsupported_type.options.nested=true;
     rejects<m::UnsupportedError>([&]{(void)unsupported_type.check_subset();});
+    // Unsupported options cannot hide a definite property inconsistency.
+    auto inconsistent_type=unsupported_type;inconsistent_type.properties.name="WrongPrimitive";
+    check(!inconsistent_type.check_subset());
+    bool consistency=true;
+    check(bc::check_type_descriptor(inconsistent_type.properties,inconsistent_type.options,consistency)==S::Ok && !consistency);
+    consistency=true;check(bc::check_type_descriptor(unsupported_type.properties,unsupported_type.options,consistency)==S::Unsupported && consistency);
+    m::MemberDescriptorValue unsupported_member;unsupported_member.properties.name="flag";
+    unsupported_member.properties.type.implicit=Kind::Boolean;unsupported_member.options.shared=true;
+    rejects<m::UnsupportedError>([&]{(void)unsupported_member.check_subset(Kind::Bitmask,true);});
+    auto inconsistent_member=unsupported_member;inconsistent_member.properties.type={};
+    check(!inconsistent_member.check_subset(Kind::Bitmask,true));
+    check(bc::check_member_descriptor(inconsistent_member.properties,inconsistent_member.options,Kind::Bitmask,true,consistency)==S::Ok && !consistency);
     rejects<m::UnsupportedError>([&]{(void)m::ReferenceFactory::create_type(unsupported_type,limits);});
     flags_builder.add_member(md);check(flags_builder.equals(before));
     auto flags_copy=m::ReferenceFactory::create_type_copy(before,limits);check(flags_builder.equals_builder(flags_copy));
@@ -175,6 +187,17 @@ int main() {
     auto branch=md;branch.properties.name="A";branch.properties.label={1};union_builder.add_member(branch);
     check(union_builder.all_members().at(7).name()=="A" && union_builder.all_members_by_name().at("A").id()==7);
     const auto union_source=union_builder.build();
+    auto empty_union=m::ReferenceFactory::create_type(union_desc,limits);
+    check(!empty_union.equals(union_source) && !empty_union.equals(primitive));
+    check(!empty_union.equals_builder(union_builder) && !union_builder.equals_builder(empty_union));
+    bool empty_equal=true;
+    check(empty_union.native()->equal_to(union_source.native().get(),&empty_equal,0)==S::OutOfResources && empty_equal);
+    check(empty_union.native()->equal_to(union_source.native().get(),&empty_equal)==S::Ok && !empty_equal);
+    auto independent_empty=m::ReferenceFactory::create_type(union_desc,limits);
+    empty_equal=true;check(empty_union.native()->equal_builder(independent_empty.native().get(),empty_equal)==S::Unsupported && empty_equal);
+    auto renamed_empty_desc=union_desc;renamed_empty_desc.properties.name="OtherChoice";
+    auto renamed_empty=m::ReferenceFactory::create_type(renamed_empty_desc,limits);
+    check(!empty_union.equals_builder(renamed_empty));
     const auto make_alias=[&](std::string name,const m::TypeReference& base_type) {
         m::TypeDescriptorValue d;d.properties.kind=Kind::Alias;d.properties.name=std::move(name);
         d.properties.base_type.type=base_type.native()->model_type();return m::ReferenceFactory::create_type(d,limits);
@@ -189,6 +212,10 @@ int main() {
     enum_builder.add_enum_literal(EnumLiteral{"Red",4},0);
     check(enum_builder.all_members().empty() && enum_builder.all_members_by_name().at("Red").name()=="Red");
     const auto enum_source=enum_builder.build();auto enum_alias=make_alias("ColorAlias",enum_source);
+    auto empty_enum=m::ReferenceFactory::create_type(enum_desc,limits);
+    check(!empty_enum.equals(enum_source) && !empty_enum.equals(union_source));
+    check(!empty_enum.equals_builder(enum_builder) && !empty_enum.equals_builder(empty_union));
+    check(empty_enum.equals_builder(empty_enum));
     m::MemberDescriptorValue enum_member;enum_member.properties.name="Blue";enum_member.properties.type.type=enum_source.native()->model_type();enum_member.properties.index=10;
     enum_alias.add_member(enum_member);const auto enum_result=enum_alias.build();
     check(enum_result.kind()==Kind::Alias && enum_result.member_by_name("Blue").enum_literal().value==5 && enum_source.member_count()==1);

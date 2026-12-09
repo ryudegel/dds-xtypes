@@ -79,8 +79,10 @@ inline Status check_type_descriptor(const TypeDescriptorProperties& d,Descriptor
         std::size_t steps=1000000) noexcept {
     const auto flags=check_type_descriptor_options(d.kind,options);
     if (flags==DescriptorPropertyCheck::Invalid) {out=false;return Status::Ok;}
-    if (flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
-    return check_type_descriptor(d,out,steps);
+    bool valid=false;const auto status=check_type_descriptor(d,valid,steps);
+    if (status!=Status::Ok) return status;
+    if (valid && flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+    out=valid;return Status::Ok;
 }
 inline Status check_member_descriptor(const MemberDescriptorProperties& d,MemberConstructionOptions options,Kind owner,bool adding,
         bool& out,std::size_t steps=1000000) noexcept {
@@ -88,8 +90,10 @@ inline Status check_member_descriptor(const MemberDescriptorProperties& d,Member
     if (flags==DescriptorPropertyCheck::Invalid || (owner==Kind::Structure && options.optional && d.default_value && !d.default_value->empty())) {
         out=false;return Status::Ok;
     }
-    if (flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
-    return check_member_descriptor(d,owner,adding,out,steps);
+    bool valid=false;const auto status=check_member_descriptor(d,owner,adding,valid,steps);
+    if (status!=Status::Ok) return status;
+    if (valid && flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+    out=valid;return Status::Ok;
 }
 // Annex C projection of retained VerbatimText. Source language metadata
 // stays in the underlying snapshot; the two-field descriptor omits it.
@@ -468,7 +472,14 @@ public:
     }
     Status equal_to(const DynamicType* other,bool& out,std::size_t steps=1000000) const noexcept {
         return boundary([&]{if (!other) {out=false;return Status::Ok;}
-            const auto view=core_->build();return publish_equality(DescriptorComparison((std::min)(steps,limits_.validation_steps)).type_equality(view.model_type(),other->model_type()),out);});
+            const auto budget=(std::min)(steps,limits_.validation_steps);
+            if (!budget) return Status::OutOfResources;
+            // A frozen enum or union always has members (arena invariant).
+            // A known empty transitional root cannot equal any frozen type:
+            // either its kind or its member properties differ. Do not attempt
+            // to publish the incomplete root merely to answer equals.
+            if (empty_transitional_members()) {out=false;return Status::Ok;}
+            const auto view=core_->build();return publish_equality(DescriptorComparison(budget).type_equality(view.model_type(),other->model_type()),out);});
     }
     Status equal_to(const DynamicType* other,bool* out,std::size_t steps=1000000) const noexcept {
         return out?equal_to(other,*out,steps):Status::BadParameter;
@@ -477,8 +488,18 @@ public:
         return boundary([&]{if (!other) {out=false;return Status::Ok;}
             if (!steps) return Status::OutOfResources;
             if (other==this) {out=true;return Status::Ok;}
+            const auto budget=(std::min)({steps,limits_.validation_steps,other->limits_.validation_steps});
+            if (!budget) return Status::OutOfResources;
+            if (empty_transitional_members() || other->empty_transitional_members()) {
+                if (get_kind()!=other->get_kind() || get_member_count()!=other->get_member_count()) {out=false;return Status::Ok;}
+                // The builder-to-builder operation is a native extension.
+                // Different names are conclusive, but an equal partial draft
+                // requires a complete draft property/provenance projection.
+                if (get_name()!=other->get_name()) {out=false;return Status::Ok;}
+                return Status::Unsupported;
+            }
             const auto a=core_->build(),b=other->core_->build();
-            return publish_equality(DescriptorComparison((std::min)({steps,limits_.validation_steps,other->limits_.validation_steps})).type_equality(a.model_type(),b.model_type()),out);});
+            return publish_equality(DescriptorComparison(budget).type_equality(a.model_type(),b.model_type()),out);});
     }
     std::size_t get_member_count() const {
         const auto kind=core_->get_kind();

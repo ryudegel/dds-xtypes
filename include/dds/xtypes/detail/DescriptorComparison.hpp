@@ -107,7 +107,10 @@ private:
         const auto& explicit_type=a.type?a.type:b.type;
         const auto implicit=a.implicit?a.implicit:b.implicit;
         if (binding_kind(explicit_type.spec())!=*implicit) return false;
-        if (explicit_type.metadata()) unavailable_=true;
+        // An implicit link denotes an unannotated primitive, not every
+        // declaration of that kind. Unrelated arena sidecars are immaterial.
+        if (!explicit_type.custom_annotations({explicit_type.node(),AnnotationSiteKind::Type,0}).empty()) return false;
+        if (type_sidecars(explicit_type)) unavailable_=true;
         return true;
     }
     bool properties(const TypeDescriptorProperties& a,const TypeDescriptorProperties& b) {
@@ -159,12 +162,53 @@ private:
         }
         return true;
     }
+    // Metadata ownership is arena-wide, but equality is scoped to the
+    // compared declaration closure. Keep the existing conservative decision
+    // for relevant retained facts; never let an unrelated node poison it.
+    bool site_sidecars(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
+        const auto metadata=owner.metadata();if (!metadata) return false;
+        debit();const AnnotationSite site{owner.node(),kind,index};
+        const auto& p=metadata->parts();
+        return !owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty() ||
+            (p.builtin && p.builtin->text_at(site));
+    }
+    bool type_sidecars(const TypeRef& owner) {
+        const auto metadata=owner.metadata();if (!metadata) return false;
+        if (site_sidecars(owner,AnnotationSiteKind::Type)) return true;
+        const auto& p=metadata->parts();const auto id=owner.node();
+        if (p.usage) {
+            debit();const auto& u=p.usage->at(id);
+            if (u.topic || u.representations.declared || u.representations.enclosing!=all_representations) return true;
+        }
+        switch (binding_kind(owner.spec())) {
+        case Kind::Alias:
+            debit();return site_sidecars(owner,AnnotationSiteKind::AliasBase) ||
+                (p.defaults && p.defaults->explicit_alias(id)) || (p.ranges && p.ranges->declared_alias(id));
+        case Kind::Map:
+            if (site_sidecars(owner,AnnotationSiteKind::MapKey)) return true;
+            [[fallthrough]];
+        case Kind::Array:case Kind::Sequence:
+            return site_sidecars(owner,AnnotationSiteKind::CollectionElement);
+        case Kind::Union:return site_sidecars(owner,AnnotationSiteKind::Discriminator);
+        case Kind::Enum:
+            debit();return p.builtin && p.builtin->enum_setting(id).present();
+        default:return false; // member sites are checked separately below
+        }
+    }
+    bool member_sidecars(const MemberView& member) {
+        const auto owner=member.declaring_type();const auto site=member.site();
+        if (site_sidecars(owner,site.kind,site.index)) return true;
+        const auto metadata=owner.metadata();if (!metadata) return false;
+        if (site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch) return false;
+        debit();const auto& p=metadata->parts();const MemberDefaultSite member_site{site.node,site.index};
+        return (p.defaults && p.defaults->explicit_at(member_site)) || (p.ranges && p.ranges->declared_member(member_site));
+    }
     // Member comparison does not compare unrelated siblings/containing types.
     bool member_properties(const MemberView& a,const MemberView& b) {
         if (!properties(MemberDescriptorProperties::from(a,remaining_),MemberDescriptorProperties::from(b,remaining_))) return false;
         if (!annotation_maps(a.custom_annotations(),b.custom_annotations(),a.declaring_type(),b.declaring_type())) return false;
         if (!builtin_maps(a.builtin_occurrences(),b.builtin_occurrences())) return false;
-        if (a.declaring_type().metadata() || b.declaring_type().metadata()) unavailable_=true;
+        if (member_sidecars(a) || member_sidecars(b)) unavailable_=true;
         const auto l=a.get_descriptor(),r=b.get_descriptor();
         if (l.site.kind!=r.site.kind) {unavailable_=true;return true;}
         if (const auto* s=std::get_if<StructMember>(&l.definition)) {
@@ -194,7 +238,7 @@ private:
         if (!builtin_maps(x.builtin_occurrences(),y.builtin_occurrences())) return false;
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
-        if (a.metadata() || b.metadata()) unavailable_=true;
+        if (type_sidecars(a) || type_sidecars(b)) unavailable_=true;
         // Native anonymous collections do not retain the standard name, and
         // their full annotation projections are not yet available.
         if (complete_ && (kind==Kind::Sequence || kind==Kind::Array || kind==Kind::Map)) unavailable_=true;
@@ -229,6 +273,7 @@ private:
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_)) ||
                     !annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
                 if (!builtin_maps(left[i].builtin_occurrences(),right[i].builtin_occurrences())) return false;
+                if (member_sidecars(left[i]) || member_sidecars(right[i])) unavailable_=true;
                 if (kind==Kind::Annotation && (!left[i].get_id() || !right[i].get_id())) unavailable_=true;
             }
             if (kind!=Kind::Annotation) {
@@ -264,6 +309,7 @@ private:
             if (l.site.kind!=r.site.kind) return false;
             if (!annotation_maps(left[i].custom_annotations(),right[i].custom_annotations(),left[i].declaring_type(),right[i].declaring_type())) return false;
             if (!builtin_maps(left[i].builtin_occurrences(),right[i].builtin_occurrences())) return false;
+            if (member_sidecars(left[i]) || member_sidecars(right[i])) unavailable_=true;
             try {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_))) return false;
             } catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}

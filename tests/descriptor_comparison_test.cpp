@@ -64,5 +64,59 @@ int main() {
     check(DescriptorComparison().type_equality(bm1.model_type(),bm2.model_type())==E::NotEqual);
     check(DescriptorComparison().type_equality(bm1.model_type(),bm3.model_type())==E::Unavailable);
     check(DescriptorComparison().member_equality(*bm1.get_member_by_index(0),*bm2.get_member_by_index(0))==E::NotEqual);
+    // Arena-wide ownership must not make unrelated declarations unequal.
+    TypeArenaBuilder scoped(limits);
+    const auto field=scoped.reserve_node(),record=scoped.reserve_node(),orphan=scoped.reserve_node(),
+        alias=scoped.reserve_node(),seq=scoped.reserve_node(),map=scoped.reserve_node(),choice=scoped.reserve_node();
+    scoped.define_node(field,PrimitiveSpec{Kind::Int32});
+    scoped.define_node(record,StructSpec{"Record",AggregateExt::Final,{},{{7,"field",field}}});
+    scoped.define_node(orphan,StructSpec{"Orphan",AggregateExt::Final,{},{{8,"extra",field}}});
+    scoped.define_node(alias,AliasSpec{"Alias",field});
+    scoped.define_node(seq,SequenceSpec{field,3});
+    scoped.define_node(map,MapSpec{field,field,3});
+    scoped.define_node(choice,UnionSpec{"Choice",AggregateExt::Final,field,{{1,"one",field,{{std::int64_t{1}}}}}});
+    const auto arena=scoped.freeze();
+    auto tag=std::make_shared<const AnnotationDeclaration>(arena,"Tag",std::vector<AnnotationParameter>{{"value",field}});
+    using Site=AnnotationSiteKind;
+    AnnotationAttachmentBuilder unrelated_custom(arena);
+    unrelated_custom.add_custom({orphan,Site::Type},tag);
+    MemberDefaultBuilder unrelated_default(arena);unrelated_default.add({orphan,0},std::int64_t{12});
+    BuiltinTextBuilder text;text.set_unit("m");BuiltinSiteBuilder unrelated_text(arena);
+    unrelated_text.add_text({orphan,Site::StructMember,0},text.freeze());
+    TypeUsageBuilder unrelated_usage(arena);unrelated_usage.add(orphan,{{},{all_representations,5u}});
+    auto metadata=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
+        unrelated_custom.freeze(),unrelated_default.freeze(),{},unrelated_usage.freeze(),unrelated_text.freeze()});
+    const TypeRef plain_field(arena,field),scoped_field(arena,field,metadata),plain_record(arena,record),scoped_record(arena,record,metadata);
+    check(DescriptorComparison().type_equality(plain_field,scoped_field)==E::Equal);
+    check(DescriptorComparison().type_equality(scoped_field,i)==E::Equal);
+    check(DescriptorComparison().type_equality(plain_record,scoped_record)==E::Equal);
+    check(DescriptorComparison().member_equality(*TypeView(plain_record).get_member(7),*TypeView(scoped_record).get_member(7))==E::Equal);
+    m.type={scoped_field,{}};n.type={{},Kind::Int32};
+    check(DescriptorComparison().member_descriptor_equality(m,n)==E::Equal);
+    AnnotationAttachmentBuilder local_custom(arena);local_custom.add_custom({field,Site::Type},tag);
+    const auto local=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{local_custom.freeze(),{},{},{},{}});
+    m.type={TypeRef(arena,field,local),{}};
+    check(DescriptorComparison().member_descriptor_equality(m,n)==E::NotEqual);
+    check(DescriptorComparison().type_equality(TypeRef(arena,record,local),plain_record)==E::NotEqual);
+    const auto verify_text_site=[&](NodeId node,Site site,std::size_t index=0) {
+        BuiltinSiteBuilder details(arena);details.add_text({node,site,index},text.freeze());
+        auto meta=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{{},{},{},{},details.freeze()});
+        check(DescriptorComparison().types(TypeRef(arena,node,meta),TypeRef(arena,node))==C::Unavailable);
+        if (node!=field) check(DescriptorComparison().type_equality(TypeRef(arena,field,meta),plain_field)==E::Equal);
+    };
+    verify_text_site(field,Site::Type);
+    verify_text_site(record,Site::StructMember);
+    verify_text_site(alias,Site::AliasBase);
+    verify_text_site(seq,Site::CollectionElement);
+    verify_text_site(map,Site::MapKey);
+    verify_text_site(choice,Site::Discriminator);
+    verify_text_site(choice,Site::UnionBranch);
+    NumericRangeBuilder ranges(arena);ranges.add_member({record,0},{std::int64_t{0},std::int64_t{100}});
+    auto range_meta=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{{},{},ranges.freeze(),{},{}});
+    check(DescriptorComparison().type_equality(TypeRef(arena,record,range_meta),plain_record)==E::Unavailable);
+    check(DescriptorComparison().type_equality(TypeRef(arena,field,range_meta),plain_field)==E::Equal);
+    TypeUsageBuilder usage(arena);usage.add(field,{{},{all_representations,5u}});
+    auto usage_meta=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{{},{},{},usage.freeze(),{}});
+    check(DescriptorComparison().type_equality(TypeRef(arena,field,usage_meta),plain_field)==E::Unavailable);
     bool budget=false;try {(void)DescriptorComparison(0).types(a,b);}catch(const std::length_error&){budget=true;}check(budget);
 }
