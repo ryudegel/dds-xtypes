@@ -1,0 +1,39 @@
+# R0.34 contextual descriptor decision and VerbatimTextDescriptor supported subset
+
+## R0.34 contextual descriptor decision and verbatim subset operations (2026-12-09)
+- Parent WIP 4a5dd015a4cf0d37f3944610c0dbcd0b1a93a02f; stable remains 664f4510a8510328a01d97d00143ac30fa4c05ea. Existing exact 131/131 parent build inputs and both CMake/Ninja caches retained. Supplied XTypes1.3 formal/2020-02-04 SHA256 7100e4761d0420774e4cf94d335285a624658b8b3b7f18016ab5ada82bda1aae; §7.5.2.3.2/.3 p185, §7.2.2.4.8.2 p52 (physical p68 rendered and inspected), Annex C pp294–295 checked.
+- Fixed complete annotation comparison for flagged contextual occurrence-domain projections: equal lexical map and name with differing concrete domains now remains Unavailable instead of incorrectly treating concrete domain mismatch as generic ANY inequality. Definite name/map mismatch remains NotEqual. Native subset comparison continues comparing concrete type properties. No generic ANY type fabricated and no new claim of full contextual equality or consistency. Traditional AnnotationDescriptorOperations now exposes equals/check_subset status/out wrappers to the same functions already used by Modern. Concrete lexical consistency is not site applicability; generic any provenance remains unresolved.
+- Added shared VerbatimDescriptorValue supported-subset validation with all six case-insensitive standard placement strings, existing local UTF-8/no-NUL policy, explicit byte/work cap and unsupported extension placement (including empty unknown string). Preserve spelling and literal text; exact field equality remains unchanged, not a claim of normative case-insensitive descriptor equality. Annex C declares is_consistent but no separate detailed VerbatimTextDescriptor operation contract was found in supplied clauses. Candidate status/out copy/equals/check_subset for Traditional and exception-based check_verbatim_subset for Modern. No final public PSM signature, extension registry, generated-code execution, new arena or CDR changes. Copy uses existing transaction and allocation failure recovery.
+- Final actual GCC14.2 Release and Clang17 Debug ASan/UBSan/LSan full CMake/Ninja CTest 85/85 each, no sanitizer diagnostics. Initial focused build interrupted by tool time limit after one successful OBJ each; resumed link/test and mapping build/test, focused 2/2 per compiler. Final 4 focused + 13 additional incremental tasks/compiler, 127 valid object dependency records and 75 executable/link outputs, 128 exact source paths in object dependencies plus three CMake configuration/check inputs; all 131/131 local manifest paths exact, final no-op Ninja. Verbatim copy allocation rollback 2 sites/compiler. Manifest docs/reviews/R0_34_CONTEXTUAL_VERBATIM_SOURCE_GIT_BLOBS.txt (9c08db3910d870a0fd1cabcacf74ce67be514c83), report docs/reviews/R0_34_CONTEXTUAL_VERBATIM.md.
+- NEXT residual consistency and equality (contextual ANY, enum/bitmask and source provenance, collection descriptors, incomplete first enum bootstrap), exact Traditional/Modern public mapping. Preserve candidate distinction: 23 fixed catalog signatures supported, 5 contextual generic signatures not closed. Pinned DDS-PSM-Cxx normative archives ptc/12-10-03 and 12-10-04 still unavailable; no new PSM conformance claimed. Stage 3–6 remain open. No stable/main/CDR/Actions/paid resources/external review/Windows/vendor execution.
+
+## Scope
+The standard AnnotationDescriptor equality rule compares the annotation type and lexical string map. The occurrence-domain projection exists to reflect and replay a concrete annotation on a target; its synthetic concrete parameter type is not evidence of the original generic ANY identity. The complete comparison therefore returns unavailable for a flagged projection if no conclusive lexical or annotation-name mismatch is found. The previous native subset comparison remains useful for concrete-domain comparisons. The existing contextual consistency operation validates the concrete typed literal projection, not the unresolved generic signature or cross-attribute/target applicability. Existing typed application validation remains authoritative for target compatibility. No blanket true/false decision for unresolved generic identity. A projection flag is retained by reflection/copy; a caller can explicitly replace the native type, which clears that flag.
+
+VerbatimText placement interpretation is case-insensitive; compiler extensions are permitted. The new subset checker validates local text encoding, checks six canonical placement names, returns Unsupported for unrecognized strings, and preserves the output on unsupported/resource failures. The cap counts placement plus text bytes; six placement checks are bounded. Empty text is allowed. Field equality remains exact as in the previous implementation, independent of the case-insensitive placement interpretation. The local no-NUL/UTF-8 validation is an implementation policy consistent with existing text metadata, not a claim that the cited clause defines encoding rules. Nil and allocation error behavior is a candidate boundary contract. No public PSM completion claim.
+
+## Actual verification
+All five changed production/test source blobs match the locally compiled bytes. Initial concurrent focused build stopped after one OBJ on each compiler due to execution time limit, not a compiler error. Resumed individual link and mapping compile/link; both focused tests passed on each compiler. Full 13 remaining incremental tasks each and actual CTest 85/85. 127 valid object records, 75 active executable outputs and no-op Ninja each. Exact 128 source dependencies plus the three CMake build/check inputs in 131-entry manifest. Verbatim copy allocation rollback 2 sites per compiler; existing inherited and factory regressions still pass. Clang Debug ASan/UBSan/LSan with halt on error, no sanitizer findings. No new clean build, native Windows, vendor execution or performance measurement.
+
+SHA256 logs:
+- GCC initial interrupted build db4c3c59eeab1dd7178fad9dfc5804743915e5493a5c8652a699459bb3b6a446
+- GCC focused builtin resumed build ca435bd8e0eebd1d4094daefd0ac54327939101fe211344a3f594c4bdcf5f5ee; CTest e5cc23e0935811d5ac8eb305a7a7665657582cdd56b438061f53d003d8cbad5f
+- GCC focused mapping build fd649454aa80031286d9ba46855a6aeddd8456e49e4801328a37bda643ebe7f5; CTest 52df07b7215e9005f326fc25acef010c97289a912dc148803783011f11ae9dca
+- GCC full build eafc6e2cba74526fdd6fad3b81ba120cefac77d84ca0425771439040ea0486e8; CTest cb9ff1bdb5ec1d40d9c8623d15bdca1ed62437eab815060848862bab8f073b7f
+- Clang initial interrupted build db4c3c59eeab1dd7178fad9dfc5804743915e5493a5c8652a699459bb3b6a446
+- Clang focused builtin resumed build cc836e76a5c8eb33784796b61a1a3ffe48fb5e8eccc6b4a298eef5b5c90a7e1b; CTest d0e9816854b25dcba1702a9ee021dc913849d45a4868de3ffb65dec0795453bc
+- Clang focused mapping build e4e525cd3efbebc5173c497778daa7fd1f412066ad0ad157d4ddaa22d898a4ad; CTest fd1b820b102fe2782a88da2ee3d9cdd55501a3cfcd0d65cd6fcd17d7d5d62785
+- Clang full build eafc6e2cba74526fdd6fad3b81ba120cefac77d84ca0425771439040ea0486e8; CTest 3d95ca53b575842e88a0e89982e55c9b8d8861e7364f6b3460db9389b89b5950
+
+Reproduce with the exact checkout and independent build directories:
+```sh
+cmake -S . -B build-gcc -G Ninja -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_MODULES=all -DCMAKE_BUILD_TYPE=Release
+cmake --build build-gcc -j2
+ctest --test-dir build-gcc -V
+ninja -C build-gcc -n
+cmake -S . -B build-clang -G Ninja -DXTYPES_BUILD_TESTS=ON -DXTYPES_TEST_MODULES=all -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ '-DCMAKE_CXX_FLAGS=-g0 -fsanitize=address,undefined -fno-omit-frame-pointer'
+cmake --build build-clang -j1
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-clang -V
+ninja -C build-clang -n
+```
+Stage 6 gate remains open. No independent acceptance requested or asserted.

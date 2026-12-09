@@ -137,6 +137,25 @@ inline std::string_view placement_name(VerbatimPlacement p) {
     }
     throw std::invalid_argument("verbatim placement");
 }
+// Annex C declares is_consistent but does not define a separate operation
+// contract for VerbatimTextDescriptor. Check the supported native subset
+// against §7.2.2.4.8.2. Extensions are not necessarily invalid. Keep the
+// original placement spelling and literal text, and never execute the text.
+inline Status check_verbatim_descriptor(const VerbatimDescriptorValue& d,bool& out,
+        std::size_t steps=1000000) noexcept {
+    if (d.placement.size()>steps || d.text.size()>steps-d.placement.size()) return Status::OutOfResources;
+    if (!valid_utf8_no_nul(d.placement) || !valid_utf8_no_nul(d.text)) {out=false;return Status::Ok;}
+    for (const auto p:{VerbatimPlacement::BeginFile,VerbatimPlacement::BeforeDeclaration,
+            VerbatimPlacement::BeginDeclaration,VerbatimPlacement::EndDeclaration,
+            VerbatimPlacement::AfterDeclaration,VerbatimPlacement::EndFile}) {
+        if (ascii_iequals(d.placement,placement_name(p))) {out=true;return Status::Ok;}
+    }
+    return Status::Unsupported;
+}
+inline Status copy_verbatim_descriptor(VerbatimDescriptorValue* out,const VerbatimDescriptorValue* other) noexcept {
+    if (!out || !other) return Status::BadParameter;
+    return boundary([&]{out->copy_from(*other);return Status::Ok;});
+}
 inline const BuiltinTextDetails* retained_text(const TypeRef& owner,AnnotationSite site) {
     // Caller holds the owning TypeRef for the duration of the borrowed view.
     const auto metadata=owner.metadata();return metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;

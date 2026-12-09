@@ -102,6 +102,44 @@ int main() {
     check(text_type.member(10).verbatim_text_count()==1 && text_type.member(10).verbatim_text(0).text=="// field");
     bc::VerbatimDescriptorValue text;check(text_type.native()->get_verbatim_text(&text,0)==S::Ok);
     check(text.equals(text_type.verbatim_text(0)));
+    using VO=t::VerbatimDescriptorOperations;
+    bool verbatim_valid=false;
+    check(VO::check_subset(&text,&verbatim_valid)==0 && verbatim_valid);
+    check(m::check_verbatim_subset(text));
+    for (const auto placement:{"begin-declaration-file","BEFORE-DECLARATION","Begin-Declaration",
+            "END-DECLARATION","After-Declaration","END-DECLARATION-FILE"}) {
+        const bc::VerbatimDescriptorValue descriptor{placement,""};
+        check(m::check_verbatim_subset(descriptor));
+    }
+    const bc::VerbatimDescriptorValue extension{"implementation-specific","// retained"};
+    check(VO::check_subset(&extension,&verbatim_valid)==2 && verbatim_valid);
+    rejects<m::UnsupportedError>([&]{(void)m::check_verbatim_subset(extension);});
+    const bc::VerbatimDescriptorValue empty_placement{"",""};
+    check(VO::check_subset(&empty_placement,&verbatim_valid)==2 && verbatim_valid);
+    const bc::VerbatimDescriptorValue bad_text{"before-declaration",std::string(1,'\0')};
+    check(VO::check_subset(&bad_text,&verbatim_valid)==0 && !verbatim_valid);
+    const bc::VerbatimDescriptorValue invalid_utf8{"before-declaration",std::string(1,static_cast<char>(0xff))};
+    check(!m::check_verbatim_subset(invalid_utf8));
+    check(VO::check_subset(&text,&verbatim_valid,0)==5 && !verbatim_valid);
+    rejects<m::OutOfResourcesError>([&]{(void)m::check_verbatim_subset(text,0);});
+    check(VO::check_subset(nullptr,&verbatim_valid)==3 && !verbatim_valid);
+    check(VO::check_subset(&text,nullptr)==3);
+    bc::VerbatimDescriptorValue copied_text;check(VO::copy_from(&copied_text,&text)==0 && copied_text.equals(text));
+    check(VO::copy_from(&copied_text,nullptr)==3 && copied_text.equals(text));
+    check(VO::equals(&copied_text,nullptr,&verbatim_valid)==0 && !verbatim_valid);
+    check(VO::equals(&copied_text,&text,&verbatim_valid)==0 && verbatim_valid);
+    const bc::VerbatimDescriptorValue upper{"BEGIN-DECLARATION-FILE",text.text};
+    check(m::check_verbatim_subset(upper) && !upper.equals(text)); // exact field equality, case-insensitive placement interpretation
+    const bc::VerbatimDescriptorValue large_verbatim{"before-declaration",std::string(128,'v')};
+    const auto verbatim_copy_sites=sweep([&](std::size_t n){
+        auto out=text;S status=S::Ok;
+        const bool failed=fail_at(n,[&]{status=bc::copy_verbatim_descriptor(&out,&large_verbatim);
+            if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {check(out.equals(text));check(bc::copy_verbatim_descriptor(&out,&large_verbatim)==S::Ok);}
+        else check(status==S::Ok);
+        check(out.equals(large_verbatim));return failed;
+    });
+    std::cout<<"verbatim copy allocation sites: "<<verbatim_copy_sites<<'\n';
     check(text_type.native()->get_verbatim_text(&text,1)==S::BadParameter && text.text=="// record");
     rejects<m::InvalidArgumentError>([&]{(void)text_type.member(10).verbatim_text(1);});
     b.reset();check(live.name()=="field");alias.reset();rejects<m::PreconditionNotMetError>([&]{(void)live.name();});

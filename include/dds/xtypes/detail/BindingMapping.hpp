@@ -38,6 +38,25 @@ struct AnnotationDescriptorOperations {
     static ReturnCode copy_from(AnnotationStringDescriptor* out,const AnnotationStringDescriptor* other) noexcept {
         return return_code(copy_annotation_descriptor(out,other));
     }
+    static ReturnCode check_subset(const AnnotationStringDescriptor* d,bool* out,std::size_t steps=1000000) noexcept {
+        return return_code(d && out?check_annotation_descriptor(*d,*out,steps):Status::BadParameter);
+    }
+    static ReturnCode equals(const AnnotationStringDescriptor* d,const AnnotationStringDescriptor* other,
+            bool* out,std::size_t steps=1000000) noexcept {
+        return return_code(d && out?equal_annotation_descriptors(*d,other,*out,steps):Status::BadParameter);
+    }
+};
+struct VerbatimDescriptorOperations {
+    static ReturnCode copy_from(VerbatimDescriptorValue* out,const VerbatimDescriptorValue* other) noexcept {
+        return return_code(copy_verbatim_descriptor(out,other));
+    }
+    static ReturnCode equals(const VerbatimDescriptorValue* d,const VerbatimDescriptorValue* other,bool* out) noexcept {
+        if (!d || !out) return return_code(Status::BadParameter);
+        *out=other && d->equals(*other);return return_code(Status::Ok);
+    }
+    static ReturnCode check_subset(const VerbatimDescriptorValue* d,bool* out,std::size_t steps=1000000) noexcept {
+        return return_code(d && out?check_verbatim_descriptor(*d,*out,steps):Status::BadParameter);
+    }
 };
 }
 // Candidate reference handles and exception boundary. Exact OMG C++ PSM
@@ -70,6 +89,11 @@ template<class T,class F> T result(F&& f,bool member_lookup=false) {
 }
 template<class T,class F> T value(F&& f) {
     return result<T>([&](T& out){out=f();return Status::Ok;});
+}
+// Both mappings expose the same supported subset check, not a fabricated
+// public PSM is_consistent signature.
+inline bool check_verbatim_subset(const VerbatimDescriptorValue& d,std::size_t steps=1000000) {
+    return result<bool>([&](bool& out){return check_verbatim_descriptor(d,out,steps);});
 }
 template<class Handle> class Reference {
 public:

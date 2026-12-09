@@ -172,6 +172,34 @@ int main() {
     const auto range_result=modern_target.build();check(range_result.native()->same_resolved_type(*ranged_type));
     // The projection cannot be forged or silently used on a different domain.
     const auto u=TypeBuilderFactoryCore::get_primitive_type(Kind::UInt32,limits);
+    // The same original builtin and lexical map may be reflected through
+    // different concrete occurrence domains. The native projection is
+    // different, but this does not prove standard generic ANY inequality.
+    auto unsigned_record=record(u);
+    apply_builtin_lexical_annotation(*unsigned_record,Site::StructMember,0,"default",{{"value","0xF"}},limits);
+    const bc::DynamicType unsigned_type(unsigned_record->build().model_type());
+    bc::MemberRef unsigned_member;check(unsigned_type.get_member(unsigned_member,7)==S::Ok);
+    AnnotationStringDescriptor unsigned_default;check(unsigned_member->get_annotation(unsigned_default,0)==S::Ok);
+    check(unsigned_default.is_contextual_builtin_projection());
+    using AO=bc::traditional::AnnotationDescriptorOperations;
+    bool domain_equal=true;
+    check(AO::equals(&contextual_default,&unsigned_default,&domain_equal)==2 && domain_equal);
+    check(DescriptorComparison().annotations(contextual_default,unsigned_default)==C::NotEqual);
+    auto changed_unsigned=unsigned_default;changed_unsigned.set_value("value","0x10");
+    check(AO::equals(&contextual_default,&changed_unsigned,&domain_equal)==0 && !domain_equal);
+    auto contextual_min=modern_range.annotation(0);contextual_min.set_value("value","0xF");
+    domain_equal=true;
+    check(AO::equals(&contextual_default,&contextual_min,&domain_equal)==0 && !domain_equal);
+    // Consistency here is deliberately only the concrete projection; it
+    // does not certify the missing generic ANY type or site applicability.
+    for (const auto* projection:{&contextual_default,&unsigned_default,&contextual_min}) {
+        bool valid=false;check(AO::check_subset(projection,&valid)==0 && valid);
+    }
+    auto negative=unsigned_default;negative.set_value("value","-1");
+    bool valid=true;check(AO::check_subset(&negative,&valid)==0 && !valid);
+    check(AO::check_subset(nullptr,&valid)==3 && !valid);
+    check(AO::equals(&contextual_default,nullptr,&domain_equal)==0 && !domain_equal);
+    check(AO::equals(&contextual_default,&unsigned_default,nullptr)==3);
     auto wrong=std::make_shared<bc::DynamicTypeBuilder>(record(u),limits);
     auto before_wrong=bc::modern::BuilderReference(wrong).build();
     check(wrong->apply_annotation_to_member(7,contextual_default)==S::BadParameter);

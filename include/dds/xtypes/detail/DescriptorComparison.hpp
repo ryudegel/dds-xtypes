@@ -80,7 +80,14 @@ private:
         // Concrete occurrence-domain schemas support native reflection and
         // replay; their equality is not proven to be the standard generic
         // any-valued annotation type identity.
-        if (complete_ && (a.is_contextual_builtin_projection() || b.is_contextual_builtin_projection())) unavailable_=true;
+        if (complete_ && (a.is_contextual_builtin_projection() || b.is_contextual_builtin_projection())) {
+            // Different occurrence domains do not disprove equality of the
+            // original generic ANY signature. Only actual lexical-map and
+            // annotation-name mismatches are conclusive here. The native
+            // subset operation still compares the concrete projections.
+            if (a.type() && b.type() && !sequence(a.type()->name(),b.type()->name())) return false;
+            unavailable_=true;return true;
+        }
         const auto l=a.type_ref(),r=b.type_ref();
         if (l && r) {if (!enqueue(l,r)) return false;}
         else if (a.type()!=b.type() || (complete_ && a.type())) unavailable_=true;
