@@ -3,6 +3,7 @@
 #include "TypeView.hpp"
 
 namespace dds::xtypes::detail {
+namespace binding_candidate {class DynamicTypeBuilder;}
 // Native live read handle; not a public DynamicTypeMember mapping. Like the
 // draft, it is thread-confined. Destructive native edits invalidate handles.
 class DraftMemberHandle final {
@@ -289,6 +290,26 @@ public:
             else return 0;
         },*descriptor());
     }
+private:
+    friend class binding_candidate::DynamicTypeBuilder;
+    // Resolve a standard MemberId to its declaring node, not to an effective
+    // index in the derived type. Preserve the local/alias fast path. The
+    // callback is limited to annotation operations and returns success only
+    // when the requested application was accepted.
+    template<class Apply> bool with_member_annotation_target(std::uint32_t id,std::size_t steps,Apply&& apply) {
+        const auto kind=member_edit_kind(steps);
+        if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return false;
+        const auto site=kind==Kind::Structure?AnnotationSiteKind::StructMember:
+            kind==Kind::Union?AnnotationSiteKind::UnionBranch:AnnotationSiteKind::AnnotationParameter;
+        if (const auto local=member_edit_index_by_id(id,steps)) return apply(*this,site,*local);
+        const auto member=effective_member_by_id(id,steps);
+        if (!member) return false;
+        // Only an owner obtained from this graph's effective lookup may be
+        // edited. The temporary core shares the graph, not a copied arena.
+        TypeBuilderCore target(graph_,member->owner_,epoch_);
+        return graph_->validate_inherited_annotation(root_,[&]{return apply(target,site,member->local_);});
+    }
+public:
     void apply_annotation(std::shared_ptr<const AnnotationDeclaration> declaration,const std::vector<AnnotationArgument>& args={}) {
         graph_->apply_custom(root_,AnnotationSiteKind::Type,0,std::move(declaration),args);
     }
@@ -362,6 +383,8 @@ public:
         return build().same_resolved_type(other,steps);
     }
 private:
+    TypeBuilderCore(std::shared_ptr<TypeGraphDraft> graph,TypeGraphDraft::Id root,std::shared_ptr<const int> epoch)
+        :graph_(std::move(graph)),epoch_(std::move(epoch)),root_(std::move(root)) {}
     template<class F> auto with_declared_members(F f) const
         -> decltype(f(std::declval<const std::vector<StructMember>&>())) {
         return with_members(*descriptor(),std::move(f));

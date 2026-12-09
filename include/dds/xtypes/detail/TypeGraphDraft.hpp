@@ -339,6 +339,19 @@ public:
         apply_resolved_custom(id,kind,index,resolved.application_,schema);
     }
 private:
+    friend class TypeBuilderCore;
+    // Inherited annotation lowering reuses the declaring node's native
+    // operations. Commit only if the original most-derived root is valid.
+    // Callback is private to the builder and may not publish external effects.
+    template<class Apply> bool validate_inherited_annotation(const Id& root,Apply&& apply) {
+        auto steps=limits_.validation_steps;debit_copy_work(steps);
+        State previous=state_;
+        try {
+            if (!apply()) {state_.swap(previous);return false;}
+            (void)build(root);
+            return true;
+        } catch (...) {state_.swap(previous);throw;}
+    }
     void apply_resolved_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
             std::shared_ptr<const AppliedAnnotation> application,const TypeRef& schema) {
         const auto slot=local_id(annotation_owner(id,kind));

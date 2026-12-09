@@ -420,11 +420,10 @@ public:
         return annotation?apply_annotation(*annotation):Status::BadParameter;
     }
     Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{const auto index=core_->member_edit_index_by_id(id,limits_.validation_steps);
-            if (!index) return core_->effective_member_by_id(id,limits_.validation_steps)?Status::Unsupported:Status::BadParameter;
-            const auto kind=core_->member_edit_kind(limits_.validation_steps);if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
-            return apply_descriptor_annotation(*core_,kind==Kind::Structure?AnnotationSiteKind::StructMember:
-                kind==Kind::Annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::UnionBranch,*index,annotation,limits_);});
+        return boundary([&]{Status status=Status::BadParameter;
+            core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
+                status=apply_descriptor_annotation(target,site,index,annotation,limits_);return status==Status::Ok;
+            });return status;});
     }
     Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_annotation_to_member(id,*annotation):Status::BadParameter;
@@ -546,13 +545,10 @@ public:
     }
     Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
         return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
-            const auto index=core_->member_edit_index_by_id(id,limits_.validation_steps);
-            if (!index) return core_->effective_member_by_id(id,limits_.validation_steps)?Status::Unsupported:Status::BadParameter;
-            const auto kind=core_->member_edit_kind(limits_.validation_steps);if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation) return Status::Unsupported;
-            auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
-            core_->apply_annotation_to_member(kind==Kind::Structure?AnnotationSiteKind::StructMember:
-                kind==Kind::Annotation?AnnotationSiteKind::AnnotationParameter:AnnotationSiteKind::UnionBranch,
-                *index,resolved.first,resolved.second);return Status::Ok;});
+            return core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
+                auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
+                target.apply_annotation_to_member(site,index,resolved.first,resolved.second);return true;
+            })?Status::Ok:Status::BadParameter;});
     }
     Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_custom_annotation_to_member(id,*annotation):Status::BadParameter;

@@ -305,6 +305,77 @@ int main() {
         return failed;
     });
     std::cout<<"alias custom annotation allocation sites="<<alias_custom_allocations<<"\n";
+    // Inherited MemberIds refer to the actual declaring node, not the
+    // derived declaration's local index. Test both struct and union paths,
+    // multiple inheritance levels, alias roots and original immutable bases.
+    for (bool is_union:{false,true}) {
+        TypeArenaBuilder inheritance(limits);
+        const auto scalar_id=inheritance.reserve_node(),base_id=inheritance.reserve_node(),
+            mid_id=inheritance.reserve_node(),derived_id=inheritance.reserve_node(),alias_id=inheritance.reserve_node();
+        inheritance.define_node(scalar_id,PrimitiveSpec{Kind::Int32});
+        const auto ext=AggregateExt::Mutable;
+        if (is_union) {
+            inheritance.define_node(base_id,UnionSpec{"RootUnion",ext,scalar_id,{{7,"inherited",scalar_id,{{std::int64_t{1}}}}}});
+            inheritance.define_node(mid_id,UnionSpec{"MidUnion",ext,scalar_id,{{8,"middle",scalar_id,{{std::int64_t{2}}}}},false,false,AutoId::Sequential,TryConstruct::Discard,base_id});
+            inheritance.define_node(derived_id,UnionSpec{"LeafUnion",ext,scalar_id,{{11,"local",scalar_id,{{std::int64_t{3}}}}},false,false,AutoId::Sequential,TryConstruct::Discard,mid_id});
+        } else {
+            inheritance.define_node(base_id,StructSpec{"RootStruct",ext,{},{{7,"inherited",scalar_id}}});
+            inheritance.define_node(mid_id,StructSpec{"MidStruct",ext,base_id,{{8,"middle",scalar_id}}});
+            inheritance.define_node(derived_id,StructSpec{"LeafStruct",ext,mid_id,{{11,"local",scalar_id}}});
+        }
+        inheritance.define_node(alias_id,AliasSpec{"LeafAlias",derived_id});
+        const auto inherited_arena=inheritance.freeze();
+        const m::TypeReference source_base(std::make_shared<const bc::DynamicType>(TypeRef(inherited_arena,base_id)));
+        const m::TypeReference source_leaf(std::make_shared<const bc::DynamicType>(TypeRef(inherited_arena,derived_id)));
+        const m::TypeReference source_alias(std::make_shared<const bc::DynamicType>(TypeRef(inherited_arena,alias_id)));
+        for (const auto& source:{source_leaf,source_alias}) {
+            auto editing=m::ReferenceFactory::create_type_copy(source,limits);
+            auto live_inherited=editing.member(7);
+            check(editing.native()->apply_custom_annotation_to_member(7,&tag)==S::Ok);
+            editing.apply_annotation_to_member(7,unit);
+            check(live_inherited.annotation_count()==2 && live_inherited.annotation(0).type()->name()=="AliasTag" && live_inherited.annotation(1).type()->name()=="unit");
+            editing.apply_annotation_to_member(7,def);
+            const auto inherited_default=live_inherited.annotation(2);check(inherited_default.values().at("value")=="15");
+            auto duplicate=id;duplicate.set_value("value","11");
+            const auto prior=editing.build();
+            check(editing.native()->apply_annotation_to_member(7,&duplicate)==S::BadParameter);
+            const auto after_failure=editing.build();check(after_failure.native()->same_resolved_type(*prior.native()));
+            check(live_inherited.annotation_count()==3 && live_inherited.id()==7);
+            check(t::return_code(editing.native()->apply_annotation_to_member(7,&id))==0);
+            check(live_inherited.id()==10 && live_inherited.annotation_count()==4);
+            check(editing.native()->apply_annotation_to_member(7,&tag)==S::BadParameter);
+            check(editing.native()->apply_annotation_to_member(10,static_cast<const AnnotationStringDescriptor*>(nullptr))==S::BadParameter);
+            editing.apply_annotation_to_member(8,tag);
+            const auto updated_inherited=editing.build();
+            check(updated_inherited.member(10).annotation(3).type()->name()=="id");
+            check(updated_inherited.member(8).annotation_count()==1 && updated_inherited.member(11).annotation_count()==0);
+            check(source_base.member(7).annotation_count()==0 && source.member(7).annotation_count()==0);
+            check(prior.member(7).annotation_count()==3 && source_leaf.member(8).annotation_count()==0);
+            const auto imported_inherited=m::ReferenceFactory::create_type_copy(updated_inherited,limits).build();
+            check(imported_inherited.native()->same_resolved_type(*updated_inherited.native()));
+        }
+        const auto inherited_custom=sweep([&](std::size_t index){
+            auto attempt=m::ReferenceFactory::create_type_copy(source_alias,limits);S status=S::Ok;
+            const bool failed=fail_at(index,[&]{status=attempt.native()->apply_custom_annotation_to_member(7,&tag);
+                if (status==S::OutOfResources) throw std::bad_alloc();});
+            if (failed) {
+                const auto after_failure=attempt.build();check(after_failure.native()->same_resolved_type(*source_alias.native()));
+                check(attempt.native()->apply_custom_annotation_to_member(7,&tag)==S::Ok);
+            } else check(status==S::Ok);
+            check(attempt.build().member(7).annotation_count()==1);return failed;
+        });
+        const auto inherited_builtin=sweep([&](std::size_t index){
+            auto attempt=m::ReferenceFactory::create_type_copy(source_alias,limits);S status=S::Ok;
+            const bool failed=fail_at(index,[&]{status=attempt.native()->apply_annotation_to_member(7,&id);
+                if (status==S::OutOfResources) throw std::bad_alloc();});
+            if (failed) {
+                const auto after_failure=attempt.build();check(after_failure.native()->same_resolved_type(*source_alias.native()));
+                check(attempt.native()->apply_annotation_to_member(7,&id)==S::Ok);
+            } else check(status==S::Ok);
+            check(attempt.build().member(10).annotation_count()==1);return failed;
+        });
+        std::cout<<(is_union?"union":"struct")<<" inherited annotation allocation sites: custom="<<inherited_custom<<", builtin="<<inherited_builtin<<'\n';
+    }
     // Cross-category order: common builder, both candidate conventions, live
     // member, frozen snapshot, imported snapshot and unknown legacy prefix.
     auto ordered=m::ReferenceFactory::create_type_copy(before,limits);
