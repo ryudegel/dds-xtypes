@@ -1,5 +1,4 @@
-#include <dds/xtypes/detail/DescriptorContext.hpp>
-#include <dds/xtypes/detail/TypeBuilderCore.hpp>
+#include <dds/xtypes/detail/DescriptorConstruction.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {
@@ -91,4 +90,47 @@ int main() {
     m.index=1;m.name="Zero";check(assess_member_insertion(mask_view,m).status==C::Invalid);
     m.name="Next";rejects<std::length_error>([&]{assess_member_insertion(mask_view,m,0);});
     check(e.get_member_count()==3 && mask_view.get_member_count()==2);
+    // Alias assessment and actual builder insertion agree (Table 55).
+    TypeDescriptorProperties alias;alias.kind=Kind::Alias;alias.name="ChildAlias";alias.base_type.type=frozen.model_type();
+    auto alias_builder=create_descriptor_builder(alias,limits);
+    const auto alias_before=alias_builder->build();
+    m={};m.name="next";m.type.type=i;m.index=100;
+    plan=assess_member_insertion(alias_before,m);
+    check(plan.status==C::ValidSubset && plan.id==10 && plan.local_index==1 && plan.effective_index==2);
+    add_descriptor_member(*alias_builder,m,limits);
+    check(alias_builder->build().get_member(10)->get_name()=="next" && alias_before.get_member_count()==2);
+    m.index=0;check(assess_member_insertion(alias_before,m).status==C::Unsupported);
+    m.index=100;m.name="own";check(assess_member_insertion(alias_before,m).status==C::Invalid);
+    alias.name="EnumAlias";alias.base_type.type=e.model_type();
+    auto alias_enum=create_descriptor_builder(alias,limits);m={};m.name="Next";m.type.type=e.model_type();m.index=100;
+    plan=assess_member_insertion(alias_enum->build(),m);check(plan.status==C::ValidSubset && plan.local_index==3);
+    add_descriptor_member(*alias_enum,m,limits);check(alias_enum->build().get_member_count()==4 && e.get_member_count()==3);
+    alias.name="ScalarAlias";alias.base_type.type=i;
+    check(assess_member_insertion(create_descriptor_builder(alias,limits)->build(),m).status==C::Unsupported);
+    // Annotation insertion preserves IDs and defaults when declarations shift.
+    TypeDescriptorProperties ad;ad.kind=Kind::Annotation;ad.name="Tag";
+    auto ann=create_descriptor_builder(ad,limits);m={};m.name="First";m.type.type=i;m.id=9;m.default_value="12";
+    plan=assess_member_insertion(ann->build(),m);check(plan.status==C::ValidSubset && plan.id==9 && plan.local_index==0);
+    add_descriptor_member(*ann,m,limits);const auto before=ann->build();
+    m.name="Second";m.id.reset();m.default_value="34";m.index=0;
+    plan=assess_member_insertion(before,m);check(plan.status==C::ValidSubset && plan.id==10 && plan.local_index==0);
+    add_descriptor_member(*ann,m,limits);const auto after=ann->build();
+    check(after.get_member_by_index(0)->get_id()==10 && after.get_member_by_index(1)->get_id()==9);
+    check(MemberDescriptorProperties::from(*after.get_member(9)).default_value=="12" && before.get_member_count()==1);
+    m.name="FIRST";check(assess_member_insertion(after,m).status==C::Invalid);
+    rejects<std::invalid_argument>([&]{add_descriptor_member(*ann,m,limits);});
+    m.name="Third";m.id=9;check(assess_member_insertion(after,m).status==C::Invalid);
+    m.id.reset();m.default_value="bad";check(assess_member_insertion(after,m).status==C::Invalid);
+    m.default_value.reset();m.index=100;plan=assess_member_insertion(after,m);check(plan.id==11 && plan.local_index==2);
+    rejects<std::length_error>([&]{assess_member_insertion(after,m,0);});
+    m.id=max_application_member_id;add_descriptor_member(*ann,m,limits);
+    m.id.reset();m.name="Exhausted";check(assess_member_insertion(ann->build(),m).status==C::Invalid);
+    rejects<std::invalid_argument>([&]{add_descriptor_member(*ann,m,limits);});
+    TypeBuilderCore incomplete(limits);const auto scalar=incomplete.import_type(i);
+    incomplete.define_type(AnnotationSpec{"Imported",{{"p",incomplete.local_id(scalar),{}, {}}}},{scalar});
+    const auto imported=incomplete.build();
+    check(assess_member_insertion(imported,m).status==C::Unsupported);
+    rejects<std::logic_error>([&]{add_descriptor_member(incomplete,m,limits);});
+    check(imported.get_member_count()==1 && after.get_member_count()==2);
+
 }

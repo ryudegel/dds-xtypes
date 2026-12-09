@@ -68,7 +68,18 @@ inline EnumeratedInsertionPlan plan_enumerated_insertion(const TypeSpec& spec,
 inline MemberInsertionPlan assess_member_insertion(const TypeView& owner,const MemberDescriptorProperties& candidate,
         std::size_t steps=3000000) {
     using C=DescriptorPropertyCheck;
-    const auto root=owner.model_type();const auto kind=owner.get_kind();
+    // Table 55: alias insertion has the behavior of the resolved base.
+    const auto root=owner.model_type().resolve_alias(steps);const auto kind=binding_kind(root.spec());
+    if (kind==Kind::Annotation) {
+        const auto local=candidate.check_properties(kind,true,steps);
+        if (local!=C::ValidSubset) return {local,{},0,0};
+        try {
+            const auto plan=plan_annotation_member_insertion(std::get<AnnotationSpec>(root.spec()),
+                candidate.name,candidate.id,candidate.index,steps);
+            if (!plan) return {C::Unsupported,{},0,0};
+            return {C::ValidSubset,plan->id,plan->index,plan->index};
+        } catch (const std::invalid_argument&) {return {};}
+    }
     if (kind==Kind::Enum || kind==Kind::Bitmask) {
         const auto plan=plan_enumerated_insertion(root.spec(),candidate,steps);
         if (plan.status!=C::ValidSubset) return {plan.status,{},0,0};

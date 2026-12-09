@@ -124,24 +124,12 @@ public:
     // Add a native annotation parameter with the same ID/order rules as aggregates.
     void insert_annotation_member(std::size_t index,std::string name,std::optional<std::uint32_t> id,
             const TypeRef& type,const std::optional<AnnotationValue>& value={},std::size_t steps=1000000) {
-        const auto spec=descriptor();const auto* a=std::get_if<AnnotationSpec>(spec.get());
+        const auto spec=member_edit_descriptor(steps);const auto* a=std::get_if<AnnotationSpec>(spec.get());
         if (!a) throw std::invalid_argument("annotation member target");
-        std::optional<std::uint32_t> largest;
-        for (const auto& p:a->parameters) {
-            if (!steps) throw std::length_error("annotation member work budget");
-            --steps;
-            if (!p.member_id) throw std::logic_error("annotation member ID unavailable");
-            if (ascii_iequals(p.name,name) || (id && id==p.member_id)) throw std::invalid_argument("duplicate annotation member");
-            if (!largest || *p.member_id>*largest) largest=p.member_id;
-        }
-        if (!id) {
-            if (largest && *largest>=max_application_member_id) throw std::invalid_argument("annotation member ID exhaustion");
-            id=largest?*largest+1u:0u;
-        }
-        if (!valid_member_id(*id,MemberIdRange::StrictV13)) throw std::invalid_argument("annotation member ID");
-        index=(std::min)(index,a->parameters.size());
-        auto next=index<a->parameters.size()?std::make_shared<const int>(0):epoch_;
-        graph_->insert_resolved_member(root_,index,AnnotationParameter{std::move(name),0,value,id},type);
+        const auto plan=plan_annotation_member_insertion(*a,name,id,index,steps);
+        if (!plan) throw std::logic_error("annotation member ID unavailable");
+        auto next=plan->index<a->parameters.size()?std::make_shared<const int>(0):epoch_;
+        graph_->insert_resolved_member(root_,plan->index,AnnotationParameter{std::move(name),0,value,plan->id},type);
         epoch_=std::move(next);
     }
     void set_annotation_member_default(std::size_t index,const std::optional<AnnotationValue>& value) {
