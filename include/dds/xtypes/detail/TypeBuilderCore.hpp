@@ -148,14 +148,15 @@ public:
         graph_->set_annotation_member_default(root_,index,value);
     }
     void assign_missing_annotation_member_ids() {graph_->assign_missing_annotation_member_ids(root_);}
-    template<class Member> void insert_enumerated_member(std::size_t index,Member member) {
+    template<class Member> void insert_enumerated_member(std::size_t index,Member member,
+            const TypeRef& expected_first_enum={}) {
         static_assert(std::is_same_v<Member,EnumLiteral> || std::is_same_v<Member,BitFlag>);
         const auto kind=member_edit_kind();
         if (kind!=(std::is_same_v<Member,EnumLiteral>?Kind::Enum:Kind::Bitmask))
             throw std::invalid_argument("enumerated insertion target");
         const auto count=member_edit_count();index=(std::min)(index,count);
         auto next=index<count?std::make_shared<const int>(0):epoch_;
-        graph_->insert_resolved_member(root_,index,std::move(member),TypeRef{});
+        graph_->insert_resolved_member(root_,index,std::move(member),TypeRef{}, {},expected_first_enum);
         epoch_=std::move(next);
     }
     void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}

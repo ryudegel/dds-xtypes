@@ -696,7 +696,8 @@ public:
     // Descriptor-driven member insertion is atomic, including imported
     // member type, shifted sites, optional default and publication validation.
     template<class Member> void insert_resolved_member(const Id& id,std::size_t index,Member member,
-            const TypeRef& type,const std::optional<AnnotationValue>& default_value={}) {
+            const TypeRef& type,const std::optional<AnnotationValue>& default_value={},
+            const TypeRef& expected_first_enum={}) {
         auto steps=limits_.validation_steps;
         // The caller supplies one root. Editing and publication validation
         // cannot be directed at unrelated nodes via separate handles.
@@ -711,6 +712,9 @@ public:
             else {static_assert(std::is_same_v<Member,BitFlag>);return std::get<BitmaskSpec>(spec).flags;}
         }();
         if (index>members.size()) throw std::out_of_range("member insertion index");
+        if (expected_first_enum && (!std::is_same_v<Member,EnumLiteral> || !members.empty() ||
+                binding_kind(expected_first_enum.spec())!=Kind::Enum))
+            throw std::invalid_argument("first enumeration owner");
         const bool shifts=index<members.size();
         constexpr bool aggregate=std::is_same_v<Member,StructMember> || std::is_same_v<Member,UnionBranch>;
         constexpr bool annotation=std::is_same_v<Member,AnnotationParameter>;
@@ -750,7 +754,15 @@ public:
             put_override(candidate,candidate.defaults,site,&*default_value,value_bytes,clone_annotation_value);
         }
         state_.swap(candidate);
-        try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
+        try {
+            const auto result=build(id);
+            // A complete prospective self reference is checked before commit.
+            // Never publish an empty enum or import the supplied enum as a
+            // second schema. Failed comparison (including budget/allocation)
+            // restores the entire draft, including annotations and remaps.
+            if (expected_first_enum && !same_resolved_declaration(result.resolve_alias(steps),expected_first_enum,steps))
+                throw std::invalid_argument("first enumeration descriptor owner");
+        } catch (...) {state_.swap(candidate);throw;}
     }
     // Imported declaration indices remain stable in the native append path. Existing
     // defaults/ranges/annotations therefore retain their declaring sites.

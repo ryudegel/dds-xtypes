@@ -107,8 +107,16 @@ inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescripto
         if (d.default_value && !d.default_value->empty()) throw UnsupportedDescriptorConstruction();
         const auto spec=builder.member_edit_descriptor(limits.validation_steps);
         if (const auto* e=std::get_if<EnumSpec>(spec.get())) {
-            // Empty enum drafts cannot yet expose a validated enum TypeRef.
-            if (e->literals.empty()) throw UnsupportedDescriptorConstruction();
+            // Table 4 forbids a frozen empty enum, while Table 55 requires
+            // a non-nil self type. Restricted candidate bootstrap: a valid
+            // complete reference must exactly match the prospective result
+            // of inserting the first implicit literal. The graph checks it
+            // transactionally; no empty or fabricated DynamicType is exposed.
+            // The no-reference bootstrap remains the native explicit API.
+            if (e->literals.empty()) {
+                builder.insert_enumerated_member(0,EnumLiteral{d.name,0},d.type.type);
+                return;
+            }
             if (!same_resolved_declaration(d.type.type,builder.member_edit_type(limits.validation_steps),limits.validation_steps))
                 throw std::invalid_argument("enumeration descriptor owner");
             const auto index=(std::min)(std::size_t(d.index),e->literals.size());

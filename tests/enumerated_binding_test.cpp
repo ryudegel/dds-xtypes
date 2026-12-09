@@ -45,6 +45,74 @@ int main() {
     check(bc::modern::MemberReference(live).bit_flag().position==7);
     check(live->check_descriptor_consistency(nullptr)==S::BadParameter);
     check(live->get_enum_literal(result)==S::Precondition);
+    // A prospective enum self reference must be a valid frozen enum and
+    // exactly match the first-literal result, including retained metadata.
+    // It is not a synthetic DynamicType for the incomplete builder.
+    const auto enum_ref=[&](std::string name,std::uint32_t bound,Extensibility ext,
+            std::vector<EnumLiteral> literals,bool tagged=false) {
+        TypeBuilderCore owner(limits);owner.define_type(EnumSpec{std::move(name),bound,ext,std::move(literals)});
+        if (tagged) {
+            BuiltinTextBuilder annotation;annotation.add_verbatim("keep","*",VerbatimPlacement::BeforeDeclaration);
+            owner.set_builtin_text(Site::Type,0,annotation.freeze());
+        }
+        return owner.build().model_type();
+    };
+    const auto expected=enum_ref("Color",32,Extensibility::Appendable,{{"First",0}});
+    bc::BuilderHandle initial;
+    check(bc::traditional::DynamicTypeBuilderFactory::create_type(&d,&initial,limits)==S::Ok);
+    MemberDescriptorProperties first;first.name="First";first.index=99;
+    const auto invalid_first=[&](const MemberDescriptorProperties& candidate) {
+        check(initial->add_member(&candidate)==S::BadParameter && initial->get_member_count()==0);
+        bc::TypeHandle preserved=old;check(initial->build(&preserved)!=S::Ok && preserved==old);
+    };
+    invalid_first(first); // nil type is never a self-reference shortcut
+    for (const auto& incorrect:{enum_ref("Other",32,Extensibility::Appendable,{{"First",0}}),
+            enum_ref("Color",8,Extensibility::Appendable,{{"First",0}}),
+            enum_ref("Color",32,Extensibility::Final,{{"First",0}}),
+            enum_ref("Color",32,Extensibility::Appendable,{{"Other",0}}),
+            enum_ref("Color",32,Extensibility::Appendable,{{"First",1}}),
+            enum_ref("Color",32,Extensibility::Appendable,{{"First",0,true}}),
+            enum_ref("Color",32,Extensibility::Appendable,{{"First",0},{"Next",1}}),
+            enum_ref("Color",32,Extensibility::Appendable,{{"First",0}},true)}) {
+        first.type.type=incorrect;invalid_first(first);
+    }
+    first.type.type=expected;first.id=1;invalid_first(first);first.id.reset();
+    check(initial->add_member(&first)==S::Ok && initial->get_member_count()==1);
+    bc::TypeHandle first_result;check(initial->build(&first_result)==S::Ok);
+    check(same_resolved_declaration(expected,first_result->model_type()));
+    check(!expected.same_node(first_result->model_type()));
+    bc::modern::TypeDescriptorValue first_desc;first_desc.properties=d;
+    auto first_builder=bc::modern::ReferenceFactory::create_type(first_desc,limits);
+    bc::modern::MemberDescriptorValue first_member;first_member.properties=first;
+    first_builder.add_member(first_member);const auto first_frozen=first_builder.build();
+    check(first_frozen.member_by_name("First").enum_literal().value==0);
+    first_member.properties.name="Next";first_member.properties.type.type=first_frozen.native()->model_type();
+    first_builder.add_member(first_member);
+    check(first_builder.build().member_by_name("Next").enum_literal().value==1 && first_frozen.member_count()==1);
+    // A mismatch must not discard already staged type metadata. Matching
+    // metadata is retained from the actual draft, not copied from the reference.
+    auto tagged_builder=create_descriptor_builder(d,limits);
+    BuiltinTextBuilder staged_text;staged_text.add_verbatim("keep","*",VerbatimPlacement::BeforeDeclaration);
+    tagged_builder->set_builtin_text(Site::Type,0,staged_text.freeze());
+    bool mismatch=false;try {add_descriptor_member(*tagged_builder,first,limits);}
+    catch (const std::invalid_argument&) {mismatch=true;}
+    check(mismatch && tagged_builder->member_edit_count()==0 && tagged_builder->builtin_text()->verbatim().at(0).text=="keep");
+    auto tagged_first=first;tagged_first.type.type=enum_ref("Color",32,Extensibility::Appendable,{{"First",0}},true);
+    add_descriptor_member(*tagged_builder,tagged_first,limits);
+    check(same_resolved_declaration(tagged_builder->build().model_type(),tagged_first.type.type));
+    const auto first_failures=sweep([&](std::size_t n){
+        auto attempt=bc::modern::ReferenceFactory::create_type(first_desc,limits);S status=S::Ok;
+        const bool failed=fail_at(n,[&]{status=attempt.native()->add_member(&first);
+            if (status==S::OutOfResources) throw std::bad_alloc();});
+        if (failed) {
+            check(attempt.member_count()==0);bc::TypeHandle preserved=old;
+            check(attempt.native()->build(&preserved)!=S::Ok && preserved==old);
+            check(attempt.native()->add_member(&first)==S::Ok);
+        } else check(status==S::Ok);
+        const auto result_type=attempt.build();
+        check(same_resolved_declaration(expected,result_type.native()->model_type()));return failed;
+    });
+    std::cout<<"first enumeration insertion allocation sites: "<<first_failures<<'\n';
     // Descriptor-based implicit progression is a candidate policy; index
     // remains declaration order and retained numeric values are not renumbered.
     bc::modern::TypeDescriptorValue enum_desc;enum_desc.properties=d;
