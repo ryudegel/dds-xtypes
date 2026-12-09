@@ -166,7 +166,31 @@ int main() {
     check(!derived.check_subset());
     rejects<m::InvalidArgumentError>([&]{(void)m::ReferenceFactory::create_type(derived,limits);});
     derived.options.extensibility=AggregateExt::Appendable;
-    check(m::ReferenceFactory::create_type(derived,limits).build().member_count()==1);
+    auto derived_builder=m::ReferenceFactory::create_type(derived,limits);
+    check(derived_builder.build().member_count()==1);
+    auto derived_key=md;derived_key.properties.name="new_key";derived_key.properties.id=8;
+    derived_key.properties.index=1;derived_key.options.key=true;
+    rejects<m::InvalidArgumentError>([&]{derived_builder.add_member(derived_key);});
+    check(derived_builder.native()->add_member(&derived_key.properties,derived_key.options)==S::BadParameter);
+    check(derived_builder.build().member_count()==1);
+    // Invalid flags win over an unsupported default projection in both bindings.
+    auto optional_default=md;optional_default.options.optional=true;optional_default.properties.default_value="42";
+    bool local_ok=true;
+    check(t::MemberDescriptorOperations::check_subset(&optional_default.properties,&optional_default.options,Kind::Structure,true,&local_ok)==0 && !local_ok);
+    check(!optional_default.check_subset(Kind::Structure,true));
+    rejects<m::InvalidArgumentError>([&]{flags_builder.add_member(optional_default);});
+    check(flags_builder.native()->add_member(&optional_default.properties,optional_default.options)==S::BadParameter);
+    check(flags_builder.member_count()==0);
+    m::MemberDescriptorValue reserved=md;reserved.properties.name="Discriminator";reserved.properties.label={1};
+    check(!reserved.check_subset(Kind::Union,true));
+    m::MemberDescriptorValue bit_default;bit_default.properties.name="Flag";bit_default.properties.type.implicit=Kind::Boolean;
+    bit_default.properties.default_value="TRUE";
+    check(t::MemberDescriptorOperations::check_subset(&bit_default.properties,&bit_default.options,Kind::Bitmask,true,&local_ok)==2 && !local_ok);
+    rejects<m::UnsupportedError>([&]{(void)bit_default.check_subset(Kind::Bitmask,true);});
+    auto bit_default_builder=m::ReferenceFactory::create_bitmask_type(8,limits);
+    rejects<m::UnsupportedError>([&]{bit_default_builder.add_member(bit_default);});
+    check(bit_default_builder.native()->add_member(&bit_default.properties,bit_default.options)==S::Unsupported);
+    check(bit_default_builder.member_count()==0);
     // Unsupported options cannot hide a definite property inconsistency.
     auto inconsistent_type=unsupported_type;inconsistent_type.properties.name="WrongPrimitive";
     check(!inconsistent_type.check_subset());

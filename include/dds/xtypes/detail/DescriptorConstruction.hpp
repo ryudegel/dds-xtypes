@@ -36,6 +36,22 @@ inline DescriptorPropertyCheck check_member_descriptor_options(Kind owner,Member
     return options.key || options.optional || options.must_understand || options.shared ||
         options.try_construct!=TryConstruct::Discard?C::Unsupported:C::ValidSubset;
 }
+// A single local assessment for status/out, exception, and construction paths.
+// This does not validate all contextual sibling or owner identity constraints.
+inline DescriptorPropertyCheck check_member_descriptor_properties(const MemberDescriptorProperties& d,
+        MemberConstructionOptions options,Kind owner,bool adding,std::size_t steps=3000000) {
+    using C=DescriptorPropertyCheck;
+    const auto flags=check_member_descriptor_options(owner,options);
+    if (flags==C::Invalid || (owner==Kind::Structure && options.optional && d.default_value && !d.default_value->empty()))
+        return C::Invalid;
+    const auto local=d.check_properties(owner,adding,steps);
+    if (local==C::Invalid) return C::Invalid;
+    // The current enumerated construction path cannot apply a descriptor
+    // default literal as a numeric value or a bit position.
+    if (adding && (owner==Kind::Enum || owner==Kind::Bitmask) && d.default_value && !d.default_value->empty())
+        return C::Unsupported;
+    return local==C::Unsupported || flags==C::Unsupported?C::Unsupported:C::ValidSubset;
+}
 // Table 12 requires a derived structure to match its base extensibility.
 // Share the contextual check between construction and both bindings.
 inline DescriptorPropertyCheck check_type_descriptor_context(const TypeDescriptorProperties& d,
@@ -110,19 +126,20 @@ inline std::unique_ptr<TypeBuilderCore> create_descriptor_builder(const TypeDesc
 inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescriptorProperties& d,ArenaLimits limits,
         MemberConstructionOptions options={}) {
     using C=DescriptorPropertyCheck;
-    const auto kind=builder.member_edit_kind(limits.validation_steps);const auto check=d.check_properties(kind,true,limits.validation_steps);
-    if (check==C::Unsupported) throw UnsupportedDescriptorConstruction();
+    const auto kind=builder.member_edit_kind(limits.validation_steps);
+    const auto check=check_member_descriptor_properties(d,options,kind,true,limits.validation_steps);
     if (check==C::Invalid) throw std::invalid_argument("inconsistent member descriptor");
-    const auto option_check=check_member_descriptor_options(kind,options);
-    if (option_check==C::Invalid) throw std::invalid_argument("inconsistent member flags");
-    if (option_check==C::Unsupported) throw UnsupportedDescriptorConstruction();
+    if (check==C::Unsupported) throw UnsupportedDescriptorConstruction();
+    if (kind==Kind::Structure && options.key) {
+        const auto spec=builder.member_edit_descriptor(limits.validation_steps);
+        if (std::get<StructSpec>(*spec).base) throw std::invalid_argument("derived structure declares key");
+    }
     if (kind==Kind::Enum || kind==Kind::Bitmask) {
         // The descriptor index is declaration order, NOT the numeric value or
         // bit position. Table 55 does not expose a separate value/position
         // field. This candidate uses IDL implicit progression from the
         // preceding declaration (without renumbering retained declarations).
         // Native explicit-value insertion remains a separate operation.
-        if (d.default_value && !d.default_value->empty()) throw UnsupportedDescriptorConstruction();
         const auto spec=builder.member_edit_descriptor(limits.validation_steps);
         if (const auto* e=std::get_if<EnumSpec>(spec.get())) {
             // Table 4 forbids a frozen empty enum, while Table 55 requires

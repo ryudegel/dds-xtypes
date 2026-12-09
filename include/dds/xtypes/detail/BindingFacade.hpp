@@ -107,14 +107,9 @@ inline Status check_type_descriptor(const TypeDescriptorProperties& d,Descriptor
 }
 inline Status check_member_descriptor(const MemberDescriptorProperties& d,MemberConstructionOptions options,Kind owner,bool adding,
         bool& out,std::size_t steps=1000000) noexcept {
-    const auto flags=check_member_descriptor_options(owner,options);
-    if (flags==DescriptorPropertyCheck::Invalid || (owner==Kind::Structure && options.optional && d.default_value && !d.default_value->empty())) {
-        out=false;return Status::Ok;
-    }
-    bool valid=false;const auto status=check_member_descriptor(d,owner,adding,valid,steps);
-    if (status!=Status::Ok) return status;
-    if (valid && flags==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
-    out=valid;return Status::Ok;
+    return boundary([&]{const auto result=check_member_descriptor_properties(d,options,owner,adding,steps);
+        if (result==DescriptorPropertyCheck::Unsupported) return Status::Unsupported;
+        out=result==DescriptorPropertyCheck::ValidSubset;return Status::Ok;});
 }
 // Annex C projection of retained VerbatimText. Source language metadata
 // stays in the underlying snapshot; the two-field descriptor omits it.

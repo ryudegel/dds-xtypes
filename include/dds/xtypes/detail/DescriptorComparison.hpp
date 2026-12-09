@@ -339,7 +339,13 @@ private:
                     const auto it=o.lexical->find("value");
                     if (it==o.lexical->end()) return false;
                     debit(it->second.size());
-                    if (it->second!=(ext==Extensibility::Final?"FINAL":"APPENDABLE")) return false;
+                    // Same evaluated enum-literal scope accepted by AnnotationLiteral.
+                    // Preserve lexical spelling for the later annotation-map comparison.
+                    auto literal=std::string_view(it->second);
+                    constexpr std::string_view absolute="::extensibility::", relative="extensibility::";
+                    if (literal.substr(0,absolute.size())==absolute) literal.remove_prefix(absolute.size());
+                    else if (literal.substr(0,relative.size())==relative) literal.remove_prefix(relative.size());
+                    if (literal!=(ext==Extensibility::Final?"FINAL":"APPENDABLE")) return false;
                 } else if (!o.lexical->empty() || (o.name=="final")!=(ext==Extensibility::Final)) return false;
                 ext_seen=true;
             } else if (o.name=="ignore_literal_names" && !mask) {

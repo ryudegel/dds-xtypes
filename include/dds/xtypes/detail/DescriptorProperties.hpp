@@ -168,7 +168,7 @@ struct MemberDescriptorProperties {
         if (aggregate) {if (id?!valid_member_id(*id,MemberIdRange::StrictV13):!adding) return C::Invalid;}
         else if (id) return C::Invalid;
         if (owner==Kind::Union) {
-            if (label.empty() && !default_label) return C::Invalid;
+            if (ascii_iequals(name,"discriminator") || (label.empty() && !default_label)) return C::Invalid;
             if (label.size()>steps) throw std::length_error("descriptor label budget");
             std::unordered_set<std::int64_t> seen;for (auto value:label) if (!seen.insert(value).second) return C::Invalid;
         } else if (!label.empty() || default_label) return C::Invalid;

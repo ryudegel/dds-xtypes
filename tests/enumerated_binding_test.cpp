@@ -87,6 +87,13 @@ int main() {
         const auto af=a.build(),bf=b.build(),cf=c.build();
         check(af.descriptor().options.extensibility==AggregateExt::Final && af.equals(bf));
         check(!af.equals(cf) && cf.equals(bc::modern::ReferenceFactory::create_type_copy(cf,limits).build()));
+        for (const auto spelling:{"extensibility::FINAL","::extensibility::FINAL"}) {
+            auto left=fresh(),right=fresh();ext.set_value("value",spelling);
+            left.apply_annotation(ext);check(right.native()->apply_annotation(&ext)==S::Ok);
+            const auto l=left.build(),r=right.build();
+            check(l.equals(r) && !l.equals(cf));
+            bool same=false;check(l.native()->equal_to(r.native().get(),&same)==S::Ok && same);
+        }
         check(!source.equals(appended.build()) && !source.equals(af));
         check(source.descriptor().options.extensibility==AggregateExt::Appendable && source.annotation_count()==0);
         check(af.annotation_count()==1 && af.annotation(0).type()->name()=="final");
