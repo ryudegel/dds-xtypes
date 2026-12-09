@@ -5,6 +5,11 @@
 #include <map>
 
 namespace dds::xtypes::detail {
+class AnnotationStringDescriptor;
+namespace binding_candidate {
+enum class Status;
+inline Status restore_builtin(const BuiltinOccurrenceRef&,AnnotationStringDescriptor&,ArenaLimits,const TypeRef&);
+}
 // Native lexical staging; not the public PSM.
 enum class AnnotationStringCheck { Consistent, Inconsistent, UnsupportedLiteral };
 enum class AnnotationStringComparison { Equal, NotEqual, TypeComparisonRequired };
@@ -15,16 +20,19 @@ public:
     AnnotationStringDescriptor()=default;
     explicit AnnotationStringDescriptor(Declaration type):type_(std::move(type)) {}
     Declaration type() const noexcept {return type_;}
-    void set_type(Declaration type) noexcept {type_=std::move(type);schema_=TypeRef{};contextual_projection_=false;}
+    void set_type(Declaration type) noexcept {type_=std::move(type);schema_=TypeRef{};contextual_projection_=false;retained_builtin_=false;}
     // Native occurrence-domain projection, never a generic IDL any schema.
     bool is_contextual_builtin_projection() const noexcept {return contextual_projection_;}
+    // Only canonical builtin reflection establishes declaration provenance.
+    // The public-in-detail restore flag alone is not evidence of that origin.
+    bool has_retained_builtin_signature() const noexcept {return retained_builtin_ && bool(type_);}
     TypeRef type_ref() const {return schema_?schema_:type_?annotation_type_ref(*type_):TypeRef{};}
     // Own the complete schema snapshot here; the lower-layer declaration
     // adapter intentionally has no metadata back-reference (no ownership cycle).
     void set_type_ref(const TypeRef& type) {
         if (!type) {set_type({});return;}
         auto next=std::make_shared<const AnnotationDeclaration>(type.arena(),type.node());
-        type_.swap(next);schema_=type;contextual_projection_=false;
+        type_.swap(next);schema_=type;contextual_projection_=false;retained_builtin_=false;
     }
     const Values& values() const & noexcept {return values_;}
     const Values& values() const && = delete;
@@ -43,7 +51,7 @@ public:
     }
     void copy_from(const AnnotationStringDescriptor& other) {
         AnnotationStringDescriptor next(other);type_.swap(next.type_);std::swap(schema_,next.schema_);values_.swap(next.values_);
-        std::swap(contextual_projection_,next.contextual_projection_);
+        std::swap(contextual_projection_,next.contextual_projection_);std::swap(retained_builtin_,next.retained_builtin_);
     }
     // Independent declarations require the future normative type comparator.
     AnnotationStringComparison compare(const AnnotationStringDescriptor* other) const {
@@ -82,6 +90,7 @@ public:
         return {std::move(token),type_ref()};
     }
 private:
+    friend binding_candidate::Status binding_candidate::restore_builtin(const BuiltinOccurrenceRef&,AnnotationStringDescriptor&,ArenaLimits,const TypeRef&);
     ResolvedLexicalAnnotation resolve_token(std::size_t steps) const {
         auto args=parse_explicit(steps);
         auto resolved=type_->apply(args,AnnotationOmissionPolicy::XTypes13);
@@ -122,5 +131,6 @@ private:
     TypeRef schema_;
     Values values_;
     bool contextual_projection_=false;
+    bool retained_builtin_=false;
 };
 } // namespace dds::xtypes::detail

@@ -77,41 +77,19 @@ private:
             if (!sequence(entry.first,it->first) || !sequence(entry.second,it->second)) return false;
             ++it;
         }
-        // Concrete occurrence-domain schemas support native reflection and
-        // replay; their equality is not proven to be the standard generic
-        // any-valued annotation type identity.
+        // IDL 4.2 §§8.3.1.5, 8.3.3.1–4 define one declaration per
+        // contextual builtin, independently of the constant domain at its
+        // application site. The retained canonical signature and exact map
+        // prove descriptor equality, not equality of native domain schemas.
         if (complete_ && (a.is_contextual_builtin_projection() || b.is_contextual_builtin_projection())) {
-            // Different occurrence domains do not disprove equality of the
-            // original generic ANY signature. Only actual lexical-map and
-            // annotation-name mismatches are conclusive here. The native
-            // subset operation still compares the concrete projections.
             if (a.type() && b.type() && !sequence(a.type()->name(),b.type()->name())) return false;
-            // @value has exactly one legal occurrence domain in this model:
-            // an EnumLiteral with an Int32 value. The standard builtin is
-            // the same on both sides, not a user-defined annotation named
-            // value. Compare the complete verified projection and the lexical
-            // map above; keep generic ANY and unverified projections open.
-            if (canonical_enum_value_projection(a) && canonical_enum_value_projection(b)) return true;
+            if (a.has_retained_builtin_signature() && b.has_retained_builtin_signature()) return true;
             unavailable_=true;return true;
         }
         const auto l=a.type_ref(),r=b.type_ref();
         if (l && r) {if (!enqueue(l,r)) return false;}
         else if (a.type()!=b.type() || (complete_ && a.type())) unavailable_=true;
         return true;
-    }
-    bool canonical_enum_value_projection(const AnnotationStringDescriptor& descriptor) {
-        debit();
-        if (!descriptor.is_contextual_builtin_projection() || !descriptor.type() ||
-                descriptor.type()->name()!="value") return false;
-        const auto schema=descriptor.type_ref();
-        if (!schema || schema.metadata()) return false;
-        const auto* annotation=std::get_if<AnnotationSpec>(&schema.spec());
-        if (!annotation || annotation->parameters.size()!=1) return false;
-        const auto& parameter=annotation->parameters.front();
-        const auto domain=schema.related(parameter.type);
-        const auto* primitive=std::get_if<PrimitiveSpec>(&domain.spec());
-        return parameter.name=="value" && parameter.member_id==0u && !parameter.default_value &&
-            primitive && primitive->kind==Kind::Int32;
     }
     void debit(std::size_t count=1) {
         if (count>remaining_) throw std::length_error("descriptor comparison budget");

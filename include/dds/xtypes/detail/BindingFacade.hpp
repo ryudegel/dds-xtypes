@@ -251,7 +251,12 @@ inline Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDesc
         declaration=make_contextual_builtin_declaration(a->name,contextual_target,limits);
     if (!declaration) return Status::Unsupported;
     for (const auto& e:*a->lexical) if (e.first.size()>256 || e.second.size()>256) return Status::Unsupported;
-    auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration),bool(contextual_target));
+    const auto* entry=find_builtin_annotation(a->name);
+    const bool contextual=entry && builtin_contextual_form(entry->form) && bool(contextual_target);
+    auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration),contextual);
+    // Only this canonical factory path may attest the original IDL signature.
+    // A caller-supplied contextual flag cannot establish builtin identity.
+    next.retained_builtin_=contextual;
     out=std::move(next);return Status::Ok;
 }
 template<class View> Status get_retained_annotation(const View& view,AnnotationStringDescriptor& out,std::size_t index,

@@ -80,8 +80,13 @@ int main() {
     AnnotationStringDescriptor projected_copy;projected_copy.copy_from(contextual_default);
     check(projected_copy.is_contextual_builtin_projection());
     bool projected_equal=false;
-    check(bc::equal_annotation_descriptors(contextual_default,&projected_copy,projected_equal)==S::Unsupported && !projected_equal);
-    projected_copy.set_type(contextual_default.type());check(!projected_copy.is_contextual_builtin_projection());
+    check(bc::equal_annotation_descriptors(contextual_default,&projected_copy,projected_equal)==S::Ok && projected_equal);
+    check(projected_copy.has_retained_builtin_signature());
+    projected_copy.set_type(contextual_default.type());check(!projected_copy.is_contextual_builtin_projection() && !projected_copy.has_retained_builtin_signature());
+    check(bc::equal_annotation_descriptors(contextual_default,&projected_copy,projected_equal)==S::Unsupported && projected_equal);
+    const auto unverified=AnnotationStringDescriptor::restore(contextual_default.type(),contextual_default.values(),{},true);
+    check(!unverified.has_retained_builtin_signature());
+    check(bc::equal_annotation_descriptors(contextual_default,&unverified,projected_equal)==S::Unsupported && projected_equal);
     const auto default_schema=contextual_default.type_ref();
     const auto default_domain=TypeView(default_schema).get_member_by_name("value")->get_type();
     check(binding_kind(default_domain.spec())==Kind::Int32);
@@ -174,7 +179,7 @@ int main() {
     const auto u=TypeBuilderFactoryCore::get_primitive_type(Kind::UInt32,limits);
     // The same original builtin and lexical map may be reflected through
     // different concrete occurrence domains. The native projection is
-    // different, but this does not prove standard generic ANY inequality.
+    // different; the verified original IDL declaration identity is the same.
     auto unsigned_record=record(u);
     apply_builtin_lexical_annotation(*unsigned_record,Site::StructMember,0,"default",{{"value","0xF"}},limits);
     const bc::DynamicType unsigned_type(unsigned_record->build().model_type());
@@ -183,8 +188,38 @@ int main() {
     check(unsigned_default.is_contextual_builtin_projection());
     using AO=bc::traditional::AnnotationDescriptorOperations;
     bool domain_equal=true;
-    check(AO::equals(&contextual_default,&unsigned_default,&domain_equal)==2 && domain_equal);
+    check(AO::equals(&contextual_default,&unsigned_default,&domain_equal)==0 && domain_equal);
     check(DescriptorComparison().annotations(contextual_default,unsigned_default)==C::NotEqual);
+    // Independent reflection, copy, native schema replacement and lexical
+    // mutation through both candidate mappings. Generic ANY reflection itself
+    // remains unavailable; this only compares the original declaration.
+    for (std::size_t k=0;k<4;++k) {
+        auto original=modern_range.annotation_descriptor(k);
+        auto reflected=modern_range.annotation_descriptor(k);
+        check(original.equals(reflected));
+        bc::modern::AnnotationDescriptorValue copy;copy.copy_from(original);
+        check(copy.equals(original));
+        auto raw=modern_range.annotation(k);auto changed=raw;
+        changed.set_value(k==2?"min":"value","0");
+        check(DescriptorComparison().annotation_equality(raw,changed)==EqualityDecision::NotEqual);
+        changed=raw;changed.set_type_ref(raw.type_ref());
+        check(!changed.has_retained_builtin_signature());
+        check(DescriptorComparison().annotation_equality(raw,changed)==EqualityDecision::Unavailable);
+    }
+    auto unsigned_ranges=record(u);
+    apply_builtin_lexical_annotation(*unsigned_ranges,Site::StructMember,0,"min",{{"value","1"}},limits);
+    apply_builtin_lexical_annotation(*unsigned_ranges,Site::StructMember,0,"max",{{"value","20"}},limits);
+    apply_builtin_lexical_annotation(*unsigned_ranges,Site::StructMember,0,"range",{{"min","1"},{"max","19"}},limits);
+    const bc::DynamicType unsigned_range_type(unsigned_ranges->build().model_type());
+    bc::MemberRef unsigned_range_member;check(unsigned_range_type.get_member(unsigned_range_member,7)==S::Ok);
+    const bc::modern::MemberReference unsigned_range(unsigned_range_member);
+    for (std::size_t k=0;k<3;++k) {
+        auto left=modern_range.annotation(k),right=unsigned_range.annotation(k);
+        if (k==0) left.set_value("value","1");
+        if (k==2) left.set_value("min","1");
+        check(DescriptorComparison().annotation_equality(left,right)==EqualityDecision::Equal);
+        check(DescriptorComparison().annotations(left,right)==C::NotEqual);
+    }
     auto changed_unsigned=unsigned_default;changed_unsigned.set_value("value","0x10");
     check(AO::equals(&contextual_default,&changed_unsigned,&domain_equal)==0 && !domain_equal);
     auto contextual_min=modern_range.annotation(0);contextual_min.set_value("value","0xF");
