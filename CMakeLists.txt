@@ -77,3 +77,5 @@ if(XTYPES_BUILD_TESTS)
 endif()
 
 include(cmake/Psm2012Preview.cmake)
+
+include(cmake/TraditionalPreview.cmake)
