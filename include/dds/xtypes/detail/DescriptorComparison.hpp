@@ -313,43 +313,95 @@ private:
         catch (const std::invalid_argument&) {return false;}
         catch (const std::overflow_error&) {return false;}
     }
-    // Table 21 permits @verbatim on all elements. Compare the retained
-    // arguments with the actual ordered text sidecar, using the same
-    // canonical declaration and IDL omission policy as builtin application.
-    // Native-only text, missing arguments and stale sidecars remain unknown.
-    bool verbatim_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
+    // Resolve only retained, bounded lexical arguments against the canonical
+    // builtin declaration. This does not reconstruct source expressions.
+    std::optional<std::vector<AnnotationValue>> retained_builtin_values(const BuiltinOccurrence& occurrence,
+            std::size_t max_arguments) {
+        if (!occurrence.lexical || occurrence.lexical->size()>max_arguments) return {};
+        debit(512);
+        const auto schema=make_builtin_declaration(occurrence.name,{{8,8},128,32,512},{4,1024,128});
+        std::vector<AnnotationArgument> args;
+        for (const auto& entry:*occurrence.lexical) {
+            if (entry.first.size()>256 || entry.second.size()>256) return {};
+            debit(entry.first.size());
+            const auto& params=schema->parameters();
+            std::size_t param=0;
+            for (;param<params.size();++param) {debit();if (params[param].name==entry.first) break;}
+            if (param==params.size()) return {};
+            auto value=AnnotationLiteral::parse_parameter(*schema,param,entry.second,remaining_);
+            args.push_back({param,std::move(value)});
+        }
+        return schema->apply(args,AnnotationOmissionPolicy::Idl42);
+    }
+    // XTypes 1.3 Table 21 and IDL 4.2 8.3.3.5: prove that retained
+    // text annotations explain the actual ordered verbatim and unit sidecar.
+    // Native-only, ambiguous, inapplicable and stale occurrences stay unknown.
+    bool text_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
         const AnnotationSite site{owner.node(),kind,index};
         const auto metadata=owner.metadata();
         const auto* actual=metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;
-        if (actual && actual->unit()) return false; // unit is a separate unresolved projection
-        std::size_t count=0;
+        std::size_t count=0;bool unit_seen=false;
         try {
             for (const auto& occurrence:owner.builtin_occurrences(site)) {
                 debit();const auto& o=*occurrence;
-                if (o.name!="verbatim") continue;
-                if (!actual || count>=actual->verbatim().size() || !o.lexical || o.lexical->size()>3) return false;
-                // Constant-size schema and bounded apply work, charged to the
-                // shared comparison budget, plus actual lexical/text bytes.
-                debit(512);
-                const auto schema=make_builtin_declaration("verbatim",{{8,8},128,32,512},{4,1024,128});
-                std::vector<AnnotationArgument> args;
-                for (const auto& entry:*o.lexical) {
-                    if (entry.first.size()>256 || entry.second.size()>256) return false;
-                    debit(entry.first.size());
-                    const auto& params=schema->parameters();
-                    std::size_t param=0;
-                    for (;param<params.size();++param) {debit();if (params[param].name==entry.first) break;}
-                    if (param==params.size()) return false;
-                    auto value=AnnotationLiteral::parse_parameter(*schema,param,entry.second,remaining_);
-                    args.push_back({param,std::move(value)});
+                if (o.name=="unit") {
+                    const bool supported_site=(kind==AnnotationSiteKind::Type && std::holds_alternative<AliasSpec>(owner.spec())) ||
+                        kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch;
+                    if (!supported_site || unit_seen || !actual || !actual->unit()) return false;
+                    const auto target=kind==AnnotationSiteKind::Type?std::get<AliasSpec>(owner.spec()).base:
+                        member_default_target(owner.spec(),{owner.node(),index}).type;
+                    const auto resolved=resolve_alias_node(target,[&](NodeId node)->const TypeSpec& {return owner.arena()->at(node);},remaining_);
+                    const auto target_kind=binding_kind(owner.arena()->at(resolved));
+                    if (!is_primitive(target_kind) && target_kind!=Kind::String8 && target_kind!=Kind::String16 && target_kind!=Kind::Enum) return false;
+                    const auto values=retained_builtin_values(o,1);
+                    if (!values || !sequence(*actual->unit(),std::get<std::string>((*values)[0]))) return false;
+                    unit_seen=true;
+                } else if (o.name=="verbatim") {
+                    if (!actual || count>=actual->verbatim().size()) return false;
+                    const auto values=retained_builtin_values(o,3);
+                    if (!values) return false;
+                    const auto& item=actual->verbatim()[count++];
+                    if (!sequence(item.language,std::get<std::string>((*values)[0])) ||
+                        item.placement!=static_cast<VerbatimPlacement>(std::get<std::int64_t>((*values)[1])) ||
+                        !sequence(item.text,std::get<std::string>((*values)[2]))) return false;
                 }
-                const auto values=schema->apply(args,AnnotationOmissionPolicy::Idl42);
-                const auto& item=actual->verbatim()[count++];
-                if (!sequence(item.language,std::get<std::string>(values[0])) ||
-                    item.placement!=static_cast<VerbatimPlacement>(std::get<std::int64_t>(values[1])) ||
-                    !sequence(item.text,std::get<std::string>(values[2]))) return false;
             }
-            return actual?count!=0 && count==actual->verbatim().size():count==0;
+            return actual?unit_seen==bool(actual->unit()) && count==actual->verbatim().size() && (unit_seen || count!=0):!unit_seen && count==0;
+        } catch (const UnsupportedAnnotationLiteral&) {return false;}
+        catch (const std::invalid_argument&) {return false;}
+        catch (const std::overflow_error&) {return false;}
+    }
+    // XTypes 1.3 7.3.1.2.1.15/16: direct topic and representation
+    // declarations can explain usage metadata. Enclosing module constraints
+    // are not reconstructible from this owner; do not infer their origin.
+    bool usage_projection(const TypeRef& owner) {
+        const auto metadata=owner.metadata();
+        const TypeUsageMetadata empty{};
+        const auto& actual=metadata && metadata->parts().usage?metadata->parts().usage->at(owner.node()):empty;
+        if (actual.representations.enclosing!=all_representations) return false;
+        bool topic_seen=false,representation_seen=false;
+        try {
+            for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::Type,0})) {
+                debit();const auto& o=*occurrence;
+                if (o.name=="topic") {
+                    if (topic_seen || !actual.topic || !topic_eligible(owner.spec())) return false;
+                    const auto values=retained_builtin_values(o,2);
+                    if (!values) return false;
+                    const TopicAnnotation expected{std::get<std::string>((*values)[0]),std::get<std::string>((*values)[1])};
+                    validate_topic_annotation(expected);
+                    if (!sequence(expected.name,actual.topic->name) || !sequence(expected.platform,actual.topic->platform)) return false;
+                    topic_seen=true;
+                } else if (o.name=="data_representation") {
+                    if (representation_seen || !actual.representations.declared || !o.lexical || o.lexical->size()!=1) return false;
+                    const auto found=o.lexical->find("allowed_kinds");
+                    if (found==o.lexical->end() || found->second.size()>256) return false;
+                    debit(found->first.size());
+                    const auto mask=AnnotationLiteral::parse_representation_mask(found->second,remaining_);
+                    if (std::get<std::uint64_t>(mask)!=*actual.representations.declared) return false;
+                    representation_seen=true;
+                }
+            }
+            return topic_seen==bool(actual.topic) && representation_seen==bool(actual.representations.declared);
         } catch (const UnsupportedAnnotationLiteral&) {return false;}
         catch (const std::invalid_argument&) {return false;}
         catch (const std::overflow_error&) {return false;}
@@ -364,7 +416,7 @@ private:
         const auto& p=metadata->parts();
         // At projected sites retained_annotations checks both categories.
         // Other sites and source-only details remain conservative.
-        if (annotations_compared && complete_) return !verbatim_projection(owner,kind,index);
+        if (annotations_compared && complete_) return !text_projection(owner,kind,index);
         return (!annotations_compared && (!owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty())) ||
             (p.builtin && p.builtin->text_at(site));
     }
@@ -372,7 +424,9 @@ private:
         const auto metadata=owner.metadata();if (!metadata) return false;
         if (site_sidecars(owner,AnnotationSiteKind::Type,0,annotations_compared)) return true;
         const auto& p=metadata->parts();const auto id=owner.node();
-        if (p.usage) {
+        if (complete_ && annotations_compared) {
+            if (!usage_projection(owner)) return true;
+        } else if (p.usage) {
             debit();const auto& u=p.usage->at(id);
             if (u.topic || u.representations.declared || u.representations.enclosing!=all_representations) return true;
         }
@@ -414,7 +468,7 @@ private:
         } catch (const std::invalid_argument&) {return false;}
     }
     bool enumerated_root_projection(const TypeRef& owner,std::uint32_t bound,Extensibility ext,bool mask) {
-        if (!verbatim_projection(owner,AnnotationSiteKind::Type)) return false;
+        if (!text_projection(owner,AnnotationSiteKind::Type)) return false;
         bool bound_seen=false,ext_seen=false,ignore_seen=false;
         const auto metadata=owner.metadata();
         const auto ignore=!mask && metadata && metadata->parts().builtin?
@@ -463,7 +517,7 @@ private:
             std::int64_t next=0;
             for (std::size_t i=0;i<e->literals.size();++i) {
                 debit();const auto& literal=e->literals[i];bool value_seen=false,default_seen=false;
-                if (!verbatim_projection(owner,AnnotationSiteKind::EnumLiteral,i)) return false;
+                if (!text_projection(owner,AnnotationSiteKind::EnumLiteral,i)) return false;
                 for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::EnumLiteral,i})) {
                     debit();const auto& o=*occurrence;
                     if (o.name=="value") {
@@ -484,7 +538,7 @@ private:
             std::uint64_t next=0;
             for (std::size_t i=0;i<b->flags.size();++i) {
                 debit();const auto& flag=b->flags[i];bool position_seen=false;
-                if (!verbatim_projection(owner,AnnotationSiteKind::BitFlag,i)) return false;
+                if (!text_projection(owner,AnnotationSiteKind::BitFlag,i)) return false;
                 for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::BitFlag,i})) {
                     debit();const auto& o=*occurrence;
                     if (o.name=="verbatim") continue;

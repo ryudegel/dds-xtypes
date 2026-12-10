@@ -150,6 +150,78 @@ int main() {
         check(DescriptorComparison().member_equality(*TypeView(first).get_member(7),*TypeView(gapped).get_member(7))==E::Equal);
         check(DescriptorComparison().member_equality(*TypeView(first).get_member(7),*TypeView(reverse).get_member(7))==E::NotEqual);
     }
+    // Direct text/usage annotations must explain the actual semantic sidecars.
+    // The native subset comparison is not promoted by this evidence.
+    using TextSite=AnnotationSiteKind;
+    const ArenaLimits text_limits{{128,512},3000000};
+    const auto with_unit=[&](TextSite site,std::string unit,bool native_only=false) {
+        TypeBuilderCore owner(text_limits);const auto scalar=owner.import_type(i);
+        if (site==TextSite::Type) owner.define_type(AliasSpec{"Quantity",owner.local_id(scalar)},{scalar});
+        else if (site==TextSite::StructMember) owner.define_type(StructSpec{"Quantity",AggregateExt::Appendable,{},
+            {{7,"value",owner.local_id(scalar)}}},{scalar});
+        else owner.define_type(UnionSpec{"Quantity",AggregateExt::Appendable,owner.local_id(scalar),
+            {{7,"value",owner.local_id(scalar),{{std::int64_t{1}}}}}},{scalar,scalar});
+        if (native_only) {BuiltinTextBuilder text;text.set_unit(unit);owner.set_builtin_text(site,0,text.freeze());}
+        else {
+            apply_builtin_lexical_annotation(owner,site,0,"unit",{{"value",std::move(unit)}},text_limits);
+            apply_builtin_lexical_annotation(owner,site,0,"verbatim",{{"text","retained"}},text_limits);
+        }
+        return owner.build().model_type();
+    };
+    for (const auto site:{TextSite::Type,TextSite::StructMember,TextSite::UnionBranch}) {
+        const auto left=with_unit(site,"m/s"),right=with_unit(site,"m/s"),other=with_unit(site,"km/h");
+        const auto cloned=TypeBuilderFactoryCore::create_type_copy(left,text_limits)->build().model_type();
+        check(DescriptorComparison().type_equality(left,right)==E::Equal);
+        check(DescriptorComparison().type_equality(left,cloned)==E::Equal);
+        check(DescriptorComparison().type_equality(left,other)==E::NotEqual);
+        check(DescriptorComparison().types(left,right)==C::Unavailable);
+        check(DescriptorComparison().type_equality(with_unit(site,"m/s",true),with_unit(site,"m/s",true))==E::Unavailable);
+        auto stale=TypeBuilderFactoryCore::create_type_copy(left,text_limits);
+        BuiltinTextBuilder wrong;wrong.set_unit("km/h");wrong.add_verbatim("retained");
+        stale->set_builtin_text(site,0,wrong.freeze());const auto stale_view=stale->build().model_type();
+        check(DescriptorComparison().type_equality(left,stale_view)==E::Unavailable);
+        if (site!=TextSite::Type) {
+            check(DescriptorComparison().member_equality(*TypeView(left).get_member(7),*TypeView(right).get_member(7))==E::Equal);
+            check(DescriptorComparison().member_equality(*TypeView(left).get_member(7),*TypeView(stale_view).get_member(7))==E::Unavailable);
+        }
+        auto duplicate=TypeBuilderFactoryCore::create_type_copy(left,text_limits);
+        apply_builtin_lexical_annotation(*duplicate,site,0,"unit",{{"value","m/s"}},text_limits);
+        const auto repeated=duplicate->build().model_type();
+        check(DescriptorComparison().type_equality(repeated,TypeBuilderFactoryCore::create_type_copy(repeated,text_limits)->build().model_type())==E::Unavailable);
+        bool limited=false;try {(void)DescriptorComparison(128).type_equality(left,right);}catch(const std::length_error&){limited=true;}
+        check(limited);
+    }
+    const auto with_usage=[&](AnnotationLexicalValues topic,std::string mask,bool native_only=false) {
+        TypeBuilderCore owner(text_limits);owner.define_type(StructSpec{"TopicRecord",AggregateExt::Appendable,{},{},true});
+        if (native_only) owner.set_usage({TopicAnnotation{"","*"},{all_representations,5u}});
+        else {
+            apply_builtin_lexical_annotation(owner,TextSite::Type,0,"topic",topic,text_limits);
+            apply_builtin_lexical_annotation(owner,TextSite::Type,0,"data_representation",{{"allowed_kinds",std::move(mask)}},text_limits);
+        }
+        return owner.build().model_type();
+    };
+    const auto usage_left=with_usage({},"5"),usage_right=with_usage({},"5");
+    check(DescriptorComparison().type_equality(usage_left,usage_right)==E::Equal);
+    check(DescriptorComparison().type_equality(usage_left,TypeBuilderFactoryCore::create_type_copy(usage_left,text_limits)->build().model_type())==E::Equal);
+    check(DescriptorComparison().type_equality(usage_left,with_usage({{"name",""}},"5"))==E::NotEqual); // explicit map differs
+    check(DescriptorComparison().type_equality(usage_left,with_usage({},"0x5"))==E::NotEqual);
+    check(DescriptorComparison().type_equality(usage_left,with_usage({},"4"))==E::NotEqual);
+    check(DescriptorComparison().type_equality(with_usage({{"platform","DDS"}},"XCDR2"),with_usage({{"platform","DDS"}},"XCDR2"))==E::Equal);
+    check(DescriptorComparison().type_equality(with_usage({},"0"),with_usage({},"0"))==E::Equal);
+    check(DescriptorComparison().type_equality(with_usage({},"0x80000000"),with_usage({},"0x80000000"))==E::Equal);
+    check(DescriptorComparison().type_equality(with_usage({},"5",true),with_usage({},"5",true))==E::Unavailable);
+    for (const auto& edited_usage:{TypeUsageMetadata{TopicAnnotation{"stale","*"},{all_representations,5u}},
+            TypeUsageMetadata{TopicAnnotation{"","*"},{all_representations,4u}},
+            TypeUsageMetadata{TopicAnnotation{"","*"},{1u,5u}},TypeUsageMetadata{}}) {
+        auto edited=TypeBuilderFactoryCore::create_type_copy(usage_left,text_limits);edited->set_usage(edited_usage);
+        check(DescriptorComparison().type_equality(usage_left,edited->build().model_type())==E::Unavailable);
+    }
+    // A retained occurrence without a direct usage sidecar is not evidence.
+    auto forged=TypeBuilderFactoryCore::create_type_copy(with_usage({},"5",true),text_limits);
+    forged->set_usage({});
+    forged->apply_builtin_occurrence(TextSite::Type,0,std::make_shared<const BuiltinOccurrence>("topic",AnnotationLexicalValues{}),[]{});
+    const auto forged_root=forged->build().model_type();
+    check(DescriptorComparison().type_equality(forged_root,TypeBuilderFactoryCore::create_type_copy(forged_root,text_limits)->build().model_type())==E::Unavailable);
     const auto unknown=applied(omitted,false,true),known_omitted=applied(omitted);
     check(DescriptorComparison().type_equality(unknown.model_type(),known_omitted.model_type())==E::Unavailable);
     auto unknown_id=std::make_shared<const AnnotationDeclaration>(i.arena(),"KnownTag",
