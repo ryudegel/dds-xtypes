@@ -136,6 +136,36 @@ int main() {
     const auto seq_root=native::CompleteObjectImport::import_component(seq_id,group,{},limits);
     check(std::get<native::SequenceSpec>(seq_root.spec()).bound==12);
 
+    // DEF-06: direct anonymous collection labels are owner.member, not
+    // an empty name. Keep graph edges correct while reversing slot order.
+    auto reversed_tree=tree;
+    reversed_tree.members[0].type={relative_tree};
+    auto reversed_children=children_spec;
+    reversed_children.element={wire::CompleteComponentMemberId{{},2,2}};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            seq_id,{{component_hash.bytes,{reversed_children,reversed_tree}}},{},limits);
+    });
+    // The equivalent direct union member rule is independent of the root slot.
+    const wire::CompleteUnionType union_owner{2,{"M::RecursiveChoice"},1,{Kind::Int32},
+        {{1,1,{seq_id},{1},"items"}}};
+    check(bool(native::CompleteObjectImport::import_component(
+        tree_id,{{component_hash.bytes,{union_owner,children_spec}}},{},limits)));
+    auto reversed_union=union_owner;
+    reversed_union.members[0].type={relative_tree};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            seq_id,{{component_hash.bytes,{reversed_children,reversed_union}}},{},limits);
+    });
+    // 1.3 does not give an unambiguous sorting label for typedef-owned
+    // anonymous collections. Preserve the existing decoded preview boundary.
+    const wire::CompleteAliasType alias_owner{{"M::Alias"},{wire::CompleteComponentMemberId{{},3,2}}};
+    const wire::CompleteSequenceType alias_children{0,7,{},1,{wire::CompleteComponentMemberId{{},3,3}}};
+    const wire::CompleteStructType alias_tree{2,{"M::Tree"},{},
+        {{1,1,{wire::CompleteComponentMemberId{{},3,1}},"items"}}};
+    check(bool(native::CompleteObjectImport::import_component({component_hash,3,3},
+        {{component_hash.bytes,{alias_owner,alias_children,alias_tree}}},{},limits)));
+
     const wire::CompleteAliasType outside{{"M::Forest"},{tree_id}};
     const auto alias_ref=native::CompleteObjectImport::import(outside,{},limits,group);
     const auto target=alias_ref.resolve_alias();
@@ -229,6 +259,18 @@ int main() {
     const auto map_child=map_tree.related(std::get<native::StructSpec>(map_tree.spec()).members[0].type);
     const auto& map_child_spec=std::get<native::MapSpec>(map_child.spec());
     check(map_child_spec.bound==0 && map_child.related(map_child_spec.element).same_node(map_tree));
+    auto reversed_map=recursive_map;
+    reversed_map.element={wire::CompleteComponentMemberId{{},2,2}};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            seq_id,{{component_hash.bytes,{reversed_map,reversed_tree}}},{},limits);
+    });
+    // Multiple direct references do not identify a unique containing member.
+    // The importer must not silently select a guessed sorting label.
+    auto ambiguous_tree=reversed_tree;
+    ambiguous_tree.members.push_back({10,1,{relative_tree},"otherChildren"});
+    check(bool(native::CompleteObjectImport::import_component(
+        seq_id,{{component_hash.bytes,{reversed_children,ambiguous_tree}}},{},limits)));
     check(bool(native::CompleteObjectImport::import(complete_map,deps,limits)));
     // DEF-07: malformed SCC input must not leak a programmer-error exception.
     wire::CompleteHash forward_hash{};forward_hash.bytes[0]=0x9c;

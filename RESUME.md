@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 SCC 직접 멤버 정렬 검증
+- 부모 `1643f7b3bd5c8f4014b16150f52cbe0eb5f739f6`, tree `44fdf3636142a421446f087bc56c3e164b28c88c`.
+- DEF-06 부분 수정: 동일 SCC 내부 참조가 하나이고 명명된 구조체/공용체의 직접 멤버인 익명 Sequence/Map에 대해서만 1.3 §7.3.4.9.2 Step 4(b)의 ContainingFQN.member 정렬 이름을 도출해 검증한다. 역순 입력을 거부하며 typedef·복수 참조 등 불명확한 이름을 추측하지 않는다. 추가 순회/이름 작업량 차감, 기존 그래프 불변성 및 이름 검증 유지.
+- GCC 14.2 및 Clang 17 ASan/UBSan/LSan CTest 집중 시험 각각 2/2, 별도 역순 재현은 부모 ACCEPTED → 수정본 REJECTED. [시험 근거](docs/reviews/R0_34_SCC_DIRECT_ORDER.md), [173개 입력 Git blob](docs/reviews/R0_34_SCC_DIRECT_ORDER_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 70%. NEXT: DEF-02/04/05 수신/정규 표현 계약, DEF-01/06 나머지 표준 모호성 및 wire/hash 경계, Complete/Minimal TypeObject 잔여 개발, DEF-15/17. 현재 전체 CTest/최종 설치 재시험/Windows/벤더 시험 미완료. 1.4 임의 채택 및 main/검증 브랜치/dds-cdr 변경, Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 독립 리뷰 3차 수정 체크포인트
 - 부모 `50283f2c5801d13f269e7d6eff9ed873fdec57e7`, 원본 ZIP SHA256 `c7c35315fa936f31327bf134616cd95c4713e96e31489f7f6fd02793825cbd21`, Git tree `2f45f9a508a6a4d59c909c8a4f6fcf68499cd96b` 일치.
 - DEF-16: 내부 투영/할당 실패 시험은 binding_internal_tests로 이동(내용 동일), 독립 설치 소비자 폴더에 미설정 TypeProvider 및 실제 XML 파일/문서 로딩 시험 추가. 기존 XML 등록 훅만 내부 의존, 최종 공개 ABI는 미완료. 복사한 소비자 폴더만으로 빌드 가능.

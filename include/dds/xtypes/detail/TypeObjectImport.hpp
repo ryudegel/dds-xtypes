@@ -134,23 +134,76 @@ private:
 
     TypeRef finish(NodeId root) {
         auto arena=arena_.freeze();
-        if (!component_nodes_.empty()) validate_components(arena->graph());
+        if (!component_nodes_.empty()) validate_components(*arena);
         return TypeRef(std::move(arena),root);
     }
 
-    void validate_components(const TypeGraph& graph) {
+    void validate_components(const TypeArena& arena) {
+        const auto& graph=arena.graph();
         debit(graph.size());
         for (std::size_t i=0;i<graph.size();++i)
             debit(graph.dependencies(static_cast<NodeId>(i)).size());
         const auto components=graph.components();
         std::vector<std::size_t> component_sizes(components.count,0);
         for (const auto label:components.label) ++component_sizes[label];
+        // Count all internal incoming edges, including aliases and nested collections.
+        // A direct aggregate member is a provable containing site only if unique.
+        debit(graph.size());
+        std::vector<std::size_t> incoming(graph.size(),0);
+        for (std::size_t i=0;i<graph.size();++i) {
+            const auto& edges=graph.dependencies(static_cast<NodeId>(i));
+            debit(edges.size());
+            for (const auto& edge:edges)
+                if (components.label[i]==components.label[edge.target]) ++incoming[edge.target];
+        }
         for (const auto& entry:component_nodes_) {
             const auto& nodes=entry.second;
             const auto label=components.label[nodes.front()];
             if (component_sizes[label]!=nodes.size() ||
                 !std::all_of(nodes.begin(),nodes.end(),[&](NodeId id){return components.label[id]==label;}))
                 throw std::invalid_argument("Annex B SCC does not match the imported graph");
+            validate_component_order(arena,nodes,components_.at(entry.first),incoming,components.label,label);
+        }
+    }
+
+    void validate_component_order(const TypeArena& arena,const std::vector<NodeId>& nodes,
+            const std::vector<Object>& objects,const std::vector<std::size_t>& incoming,
+            const std::vector<NodeId>& labels,NodeId component_label) {
+        // 1.3 section 7.3.4.9.2 step 4(b): ContainingFQN.member.
+        // Only infer labels for unambiguous direct aggregate members. The 1.3
+        // rule for anonymous typedef/nested collection sites is incomplete
+        // (DDSXTY14-35); never fabricate a label or claim full canonical proof.
+        std::map<NodeId,std::string> inferred;
+        const auto infer=[&](const std::string& owner,const auto& members) {
+            debit(members.size());
+            for (const auto& member:members) {
+                const auto id=member.type;
+                if (labels[id]!=component_label || incoming[id]!=1) continue;
+                const auto& spec=arena.at(id);
+                if (!std::holds_alternative<SequenceSpec>(spec) && !std::holds_alternative<MapSpec>(spec)) continue;
+                debit(owner.size()+member.name.size()+1);
+                inferred.emplace(id,owner+"."+member.name);
+            }
+        };
+        debit(nodes.size());
+        for (const auto id:nodes) {
+            const auto& spec=arena.at(id);
+            if (const auto* structure=std::get_if<StructSpec>(&spec)) infer(structure->name,structure->members);
+            else if (const auto* variant=std::get_if<UnionSpec>(&spec)) infer(variant->name,variant->branches);
+        }
+        debit(nodes.size());
+        std::string_view previous;
+        for (std::size_t i=0;i<nodes.size();++i) {
+            auto name=declared_name(objects[i]);
+            if (name.empty()) {
+                const auto found=inferred.find(nodes[i]);
+                if (found!=inferred.end()) name=found->second;
+            }
+            if (name.empty()) continue;
+            debit(name.size());
+            if (!previous.empty() && name<=previous)
+                throw std::invalid_argument("unordered or duplicate Annex B SCC sorting labels");
+            previous=name;
         }
     }
 
