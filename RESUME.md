@@ -1,3 +1,12 @@
+## 2026-12-11 — Stage 6 독립 리뷰 3차 수정 체크포인트
+- 부모 `50283f2c5801d13f269e7d6eff9ed873fdec57e7`, 원본 ZIP SHA256 `c7c35315fa936f31327bf134616cd95c4713e96e31489f7f6fd02793825cbd21`, Git tree `2f45f9a508a6a4d59c909c8a4f6fcf68499cd96b` 일치.
+- DEF-16: 내부 투영/할당 실패 시험은 binding_internal_tests로 이동(내용 동일), 독립 설치 소비자 폴더에 미설정 TypeProvider 및 실제 XML 파일/문서 로딩 시험 추가. 기존 XML 등록 훅만 내부 의존, 최종 공개 ABI는 미완료. 복사한 소비자 폴더만으로 빌드 가능.
+- GCC 14.2 내부 시험 2/2, 결합 설치 CTest 4/4, Modern 설치 실행 2/2(전체 Modern 헤더 빌드는 중단). Clang 17 ASan/UBSan/LSan 활성화 별도 설치 신규 소비자 2/2. [판정 및 시험](docs/reviews/R0_34_STAGE6_REMEDIATION3.md), [173개 입력 Git blob](docs/reviews/R0_34_STAGE6_REMEDIATION3_SOURCE_GIT_BLOBS.txt).
+- OMG DDSXTY14-35는 1.3 PlainCollection과 SCC 알고리즘의 모순 및 익명 정렬 이름 공백을 직접 기록한다. DEF-01/06은 표준 모호성/상호운용 검증 대상으로 유지, 무조건 PlainCollection 슬롯 제외하지 않음. DEF-02/04/05 및 VAL-01 미확정. XTypes 1.4 임의 채택 금지.
+- Stage 6 OPEN, 70%. NEXT: SCC 단일 자기 루프/해시/정규 표현 정책 및 확정 가능한 DEF-06 정렬 검증, Complete 잔여 변형/Minimal, dds-cdr wire/hash, DEF-15 formatter, DEF-17 추적표. 전체 CTest/설치 최종 동일 SHA/Windows/벤더/독립 검증 미완료. main/검증 브랜치/dds-cdr 및 Actions 변경 금지.
+
+---
+
 ## 2026-12-10 — Stage 6 독립 리뷰 2차 수정 체크포인트
 - 부모 `8235c796ebf2fb85e1ed90fa0511f2dff97cff2a`, 원본 ZIP SHA256 `0956960d5a6d255eec0781133d439075cff238b551088342a8c286feae6ba50d`, 원본 tree `9e42fa8c956d90787d0f09bfe00ebee1d089b5f6` 일치.
 - DEF-09: 확정적인 표준 aggregate/member 속성 불일치는 NotEqual; provenance 부족 및 내부 subset 비교 정책 유지. DEF-08: PSM 전용 헤더/테스트를 psm2012_bridge로 분리. DEF-13: XML backend 생성 시 libxml2 초기화 및 이전 버전 main-thread 선행 생성 계약, Threads 의존성 전달. DEF-13 TSan/전역 cleanup 검증은 미완료.

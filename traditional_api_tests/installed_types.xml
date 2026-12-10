@@ -1,0 +1,8 @@
+<types xmlns="http://www.omg.org/dds">
+  <module name="M">
+    <struct name="Record" extensibility="mutable">
+      <member name="value" type="int32" id="7"/>
+    </struct>
+    <struct name="Other"/>
+  </module>
+</types>
