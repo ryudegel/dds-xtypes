@@ -107,4 +107,79 @@ int main() {
         (void)native::CompleteObjectImport::import(root,deps,{{256,1024},3});
     });
     check(bool(native::CompleteObjectImport::import(root,deps,limits)));
+
+    // 7.3.4.9.2: the anonymous sequence has its own one-based SCC slot.
+    wire::CompleteHash component_hash{};
+    component_hash.bytes[0]=0xaa;
+    const wire::CompleteComponentMemberId tree_id{component_hash,2,1};
+    const wire::CompleteComponentMemberId seq_id{component_hash,2,2};
+    const wire::CompleteComponentMemberId relative_tree{{},2,1};
+    const wire::CompleteStructType tree{2,{"M::Tree"},{},
+        {{4,1,{seq_id},"children"},{8,1,{Kind::Int32},"value"}}};
+    const wire::CompleteSequenceType children_spec{0,12,{},1,{relative_tree}};
+    const wire::CompleteComponents group{{component_hash.bytes,{tree,children_spec}}};
+    const auto tree_ref=native::CompleteObjectImport::import_component(tree_id,group,{},limits);
+    const auto& tree_type=std::get<native::StructSpec>(tree_ref.spec());
+    const auto children_ref=tree_ref.related(tree_type.members[0].type);
+    const auto& sequence_type=std::get<native::SequenceSpec>(children_ref.spec());
+    check(sequence_type.bound==12 && children_ref.related(sequence_type.element).same_node(tree_ref));
+    const auto seq_root=native::CompleteObjectImport::import_component(seq_id,group,{},limits);
+    check(std::get<native::SequenceSpec>(seq_root.spec()).bound==12);
+
+    const wire::CompleteAliasType outside{{"M::Forest"},{tree_id}};
+    const auto alias_ref=native::CompleteObjectImport::import(outside,{},limits,group);
+    const auto target=alias_ref.resolve_alias();
+    const auto sub=target.related(std::get<native::StructSpec>(target.spec()).members[0].type);
+    check(sub.related(std::get<native::SequenceSpec>(sub.spec()).element).same_node(target));
+
+    for (const auto bad_id: {wire::CompleteComponentMemberId{component_hash,2,0},
+                             wire::CompleteComponentMemberId{component_hash,2,3},
+                             wire::CompleteComponentMemberId{component_hash,3,1},
+                             relative_tree}) {
+        rejects<std::invalid_argument>([&] {
+            (void)native::CompleteObjectImport::import_component(bad_id,group,{},limits);
+        });
+    }
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(tree_id,{}, {},limits);
+    });
+    auto invalid_children=children_spec;
+    invalid_children.element={Kind::UInt32};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            tree_id,{{component_hash.bytes,{tree,invalid_children}}},{},limits);
+    });
+    auto inconsistent_length=children_spec;
+    inconsistent_length.element={wire::CompleteComponentMemberId{{},3,1}};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            tree_id,{{component_hash.bytes,{tree,inconsistent_length}}},{},limits);
+    });
+    // An inline-only cycle is rejected by the same shared semantic graph.
+    const wire::CompleteStructType inline_loop{2,{"M::Second"},{},{{1,1,{tree_id},"first"}}};
+    auto inline_tree=tree;
+    inline_tree.detail.type_name="M::First";
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            tree_id,{{component_hash.bytes,{inline_tree,inline_loop}}},{},limits);
+    });
+    const wire::CompleteStructType later_name{2,{"M::ZFirst"},{},{{1,9,{seq_id},"second"}}};
+    const wire::CompleteStructType earlier_name{2,{"M::ASecond"},{},{{1,9,{tree_id},"first"}}};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            tree_id,{{component_hash.bytes,{later_name,earlier_name}}},{},limits);
+    });
+    // A zero hash inside a separate direct dependency must never borrow its caller's SCC.
+    auto scoped_tree=tree;
+    scoped_tree.members.push_back({10,1,{alias_id},"unscoped"});
+    const wire::CompleteAliasType unscoped{{"M::Unscoped"},{relative_tree}};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            tree_id,{{component_hash.bytes,{scoped_tree,children_spec}}},{{alias_id.bytes,unscoped}},limits);
+    });
+
+    rejects<std::length_error>([&] {
+        (void)native::CompleteObjectImport::import_component(tree_id,group,{},{{256,1024},2});
+    });
+    check(bool(native::CompleteObjectImport::import_component(tree_id,group,{},limits)));
 }

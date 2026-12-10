@@ -12,6 +12,12 @@ namespace dds::xtypes::type_object_preview {
 struct CompleteHash {
     std::array<std::uint8_t,14> bytes{};
 };
+// Annex B의 EK_COMPLETE SCC 멤버 식별자.
+struct CompleteComponentMemberId {
+    CompleteHash component;
+    std::int32_t length;
+    std::int32_t index;
+};
 struct StringIdentifier {
     std::uint8_t discriminator;
     std::uint32_t bound;
@@ -27,7 +33,7 @@ struct TypeIdentifier {
         // 맵은 값, 키 순서이며 시퀀스·배열에는 원소 식별자 하나가 있다.
         std::vector<TypeIdentifier> children;
     };
-    std::variant<detail::Kind,StringIdentifier,PlainCollection,CompleteHash> value;
+    std::variant<detail::Kind,StringIdentifier,PlainCollection,CompleteHash,CompleteComponentMemberId> value;
 };
 struct CompleteTypeDetail {
     std::string type_name;
@@ -68,9 +74,19 @@ struct CompleteUnionType {
     std::vector<CompleteUnionMember> members;
     bool has_discriminator_annotations=false;
 };
-using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType>;
+struct CompleteSequenceType {
+    std::uint16_t flags;
+    std::uint32_t bound;
+    std::optional<CompleteTypeDetail> detail;
+    std::uint16_t element_flags;
+    TypeIdentifier element;
+    bool has_element_annotations=false;
+};
+using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType,CompleteSequenceType>;
 // 호출자가 출처 및 해시 일치 여부를 검증한 Complete 객체 저장소.
 using CompleteDependencies=std::map<std::array<std::uint8_t,14>,CompleteTypeObject>;
+// 해시를 확인한 TypeObjectSeq를 Annex B의 1기반 인덱스 순서로 제공한다.
+using CompleteComponents=std::map<std::array<std::uint8_t,14>,std::vector<CompleteTypeObject>>;
 
 } // namespace dds::xtypes::type_object_preview
 
@@ -84,15 +100,44 @@ class CompleteObjectImport final {
 
 public:
     static TypeRef import(const Object& root,const type_object_preview::CompleteDependencies& dependencies,
-                          ArenaLimits limits) {
-        CompleteObjectImport session(dependencies,limits);
-        const auto id=session.object(root,0);
-        return TypeRef(session.arena_.freeze(),id);
+                          ArenaLimits limits,const type_object_preview::CompleteComponents& components={}) {
+        CompleteObjectImport session(dependencies,components,limits);
+        return session.finish(session.define(session.object(root,0,nullptr)));
+    }
+
+    static TypeRef import_component(const type_object_preview::CompleteComponentMemberId& root,
+            const type_object_preview::CompleteComponents& components,
+            const type_object_preview::CompleteDependencies& dependencies,ArenaLimits limits) {
+        CompleteObjectImport session(dependencies,components,limits);
+        return session.finish(session.component(root,0,nullptr));
     }
 
 private:
-    CompleteObjectImport(const type_object_preview::CompleteDependencies& dependencies,ArenaLimits limits)
-        :dependencies_(dependencies),arena_(limits),steps_(limits.validation_steps) {}
+    CompleteObjectImport(const type_object_preview::CompleteDependencies& dependencies,
+            const type_object_preview::CompleteComponents& components,ArenaLimits limits)
+        :dependencies_(dependencies),components_(components),arena_(limits),steps_(limits.validation_steps) {}
+
+    TypeRef finish(NodeId root) {
+        auto arena=arena_.freeze();
+        if (!component_nodes_.empty()) validate_components(arena->graph());
+        return TypeRef(std::move(arena),root);
+    }
+
+    void validate_components(const TypeGraph& graph) {
+        debit(graph.size());
+        for (std::size_t i=0;i<graph.size();++i)
+            debit(graph.dependencies(static_cast<NodeId>(i)).size());
+        const auto components=graph.components();
+        std::vector<std::size_t> component_sizes(components.count,0);
+        for (const auto label:components.label) ++component_sizes[label];
+        for (const auto& entry:component_nodes_) {
+            const auto& nodes=entry.second;
+            const auto label=components.label[nodes.front()];
+            if (component_sizes[label]!=nodes.size() ||
+                !std::all_of(nodes.begin(),nodes.end(),[&](NodeId id){return components.label[id]==label;}))
+                throw std::invalid_argument("Annex B SCC does not match the imported graph");
+        }
+    }
 
     static void validate_name(std::string_view name,bool member) {
         if (name.size()>max_name_bytes) throw std::invalid_argument("Annex B name length");
@@ -159,12 +204,13 @@ private:
     }
 
     static bool uses_complete_hash(const Identifier& id) {
-        if (std::holds_alternative<Hash>(id.value)) return true;
+        if (std::holds_alternative<Hash>(id.value) ||
+            std::holds_alternative<type_object_preview::CompleteComponentMemberId>(id.value)) return true;
         const auto* collection=std::get_if<Collection>(&id.value);
         return collection && collection->equivalence_kind==0xf2;
     }
 
-    NodeId collection(const Collection& input,std::size_t depth) {
+    NodeId collection(const Collection& input,std::size_t depth,const HashKey* enclosing) {
         const bool sequence=input.discriminator==0x80 || input.discriminator==0x81;
         const bool array=input.discriminator==0x90 || input.discriminator==0x91;
         const bool map=input.discriminator==0xa0 || input.discriminator==0xa1;
@@ -184,15 +230,15 @@ private:
         if (input.equivalence_kind!=(complete?0xf2:0xf3))
             throw std::invalid_argument("inconsistent plain collection equivalence kind");
         const auto element_flags=collection_flags(input.element_flags);
-        const auto element=identifier(input.children.front(),depth+1);
+        const auto element=identifier(input.children.front(),depth+1,enclosing);
         if (sequence) return define(SequenceSpec{element,input.bounds.front(),element_flags});
         if (array) return define(ArraySpec{element,input.bounds,element_flags});
         const auto key_flags=collection_flags(input.key_flags);
-        const auto key=identifier(input.children[1],depth+1);
+        const auto key=identifier(input.children[1],depth+1,enclosing);
         return define(MapSpec{key,element,input.bounds.front(),key_flags,element_flags});
     }
 
-    NodeId identifier(const Identifier& input,std::size_t depth) {
+    NodeId identifier(const Identifier& input,std::size_t depth,const HashKey* enclosing) {
         if (depth>64) throw std::length_error("Complete TypeObject reference nesting");
         debit(1);
         if (const auto* kind=std::get_if<Kind>(&input.value)) {
@@ -204,39 +250,96 @@ private:
         if (const auto* value=std::get_if<type_object_preview::StringIdentifier>(&input.value))
             return string(*value);
         if (const auto* value=std::get_if<Collection>(&input.value))
-            return collection(*value,depth);
+            return collection(*value,depth,enclosing);
+        if (const auto* value=std::get_if<type_object_preview::CompleteComponentMemberId>(&input.value))
+            return component(*value,depth,enclosing);
         const auto& key=std::get<Hash>(input.value).bytes;
         const auto cached=resolved_.find(key);
         if (cached!=resolved_.end()) return cached->second;
         const auto dependency=dependencies_.find(key);
         if (dependency==dependencies_.end()) throw std::invalid_argument("missing Complete TypeObject dependency");
         if (!active_.insert(key).second) throw std::invalid_argument("recursive direct TypeObject hash");
-        const auto id=object(dependency->second,depth);
+        const auto id=define(object(dependency->second,depth,nullptr));
         active_.erase(key);
         resolved_.emplace(key,id);
         return id;
     }
 
-    NodeId object(const Object& input,std::size_t depth) {
+    static std::string_view declared_name(const Object& object) {
+        return std::visit([](const auto& value) -> std::string_view {
+            using T=std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T,type_object_preview::CompleteSequenceType>)
+                return value.detail?std::string_view(value.detail->type_name):std::string_view{};
+            else
+                return value.detail.type_name;
+        },object);
+    }
+
+    NodeId component(const type_object_preview::CompleteComponentMemberId& input,
+                     std::size_t depth,const HashKey* enclosing) {
+        if (input.length<2 || input.index<1 || input.index>input.length)
+            throw std::invalid_argument("invalid Annex B SCC member index or length");
+        const auto& raw=input.component.bytes;
+        if (raw==HashKey{} && !enclosing)
+            throw std::invalid_argument("unscoped zero Annex B SCC hash");
+        const auto& key=raw==HashKey{}?*enclosing:raw;
+        const auto length=static_cast<std::size_t>(input.length);
+        const auto offset=static_cast<std::size_t>(input.index-1);
+        const auto found=component_nodes_.find(key);
+        if (found!=component_nodes_.end()) {
+            if (found->second.size()!=length)
+                throw std::invalid_argument("inconsistent Annex B SCC length");
+            return found->second[offset];
+        }
+        const auto declared=components_.find(key);
+        if (declared==components_.end() || declared->second.size()!=length)
+            throw std::invalid_argument("missing or inconsistent Annex B SCC closure");
+        debit(length);
+        std::vector<NodeId> nodes;
+        // 예약을 먼저 완료하여 순환 참조가 바로 같은 노드를 가리키게 한다.
+        for (std::size_t i=0;i<length;++i) nodes.push_back(arena_.reserve_node());
+        const auto& slots=component_nodes_.emplace(key,std::move(nodes)).first->second;
+        std::string_view previous;
+        for (std::size_t i=0;i<length;++i) {
+            const auto& entry=declared->second[i];
+            const auto name=declared_name(entry);
+            if (!name.empty()) {
+                if (!previous.empty() && name<=previous)
+                    throw std::invalid_argument("unordered or duplicate Annex B SCC type names");
+                previous=name;
+            }
+            arena_.define_node(slots[i],object(entry,depth,&key));
+        }
+        return slots[offset];
+    }
+
+    TypeSpec object(const Object& input,std::size_t depth,const HashKey* enclosing) {
         debit(1);
         if (const auto* alias=std::get_if<type_object_preview::CompleteAliasType>(&input)) {
             validate_detail(alias->detail);
             if (alias->has_body_annotations) throw std::invalid_argument("unsupported Annex B alias annotations");
-            return define(AliasSpec{alias->detail.type_name,identifier(alias->related_type,depth+1)});
+            return AliasSpec{alias->detail.type_name,identifier(alias->related_type,depth+1,enclosing)};
         }
         if (const auto* structure=std::get_if<type_object_preview::CompleteStructType>(&input))
-            return import_structure(*structure,depth);
-        return import_union(std::get<type_object_preview::CompleteUnionType>(input),depth);
+            return import_structure(*structure,depth,enclosing);
+        if (const auto* sequence=std::get_if<type_object_preview::CompleteSequenceType>(&input)) {
+            if (sequence->flags || sequence->detail || sequence->has_element_annotations)
+                throw std::invalid_argument("unsupported Complete sequence flags, name or annotations");
+            return SequenceSpec{identifier(sequence->element,depth+1,enclosing),
+                                sequence->bound,collection_flags(sequence->element_flags)};
+        }
+        return import_union(std::get<type_object_preview::CompleteUnionType>(input),depth,enclosing);
     }
 
-    NodeId import_structure(const type_object_preview::CompleteStructType& structure,std::size_t depth) {
+    StructSpec import_structure(const type_object_preview::CompleteStructType& structure,
+                                std::size_t depth,const HashKey* enclosing) {
         validate_detail(structure.detail);
         if (structure.flags & ~0x1fu) throw std::invalid_argument("invalid Annex B struct flags");
         const auto ext=aggregate_ext(structure.flags);
         debit(structure.members.size());
         std::optional<NodeId> base;
         const auto* base_kind=std::get_if<Kind>(&structure.base.value);
-        if (!base_kind || *base_kind!=Kind::None) base=identifier(structure.base,depth+1);
+        if (!base_kind || *base_kind!=Kind::None) base=identifier(structure.base,depth+1,enclosing);
         StructSpec spec{structure.detail.type_name,ext,base,{},
             bool(structure.flags & 0x8u),(structure.flags & 0x10u)?AutoId::Hash:AutoId::Sequential};
         spec.members.reserve(structure.members.size());
@@ -245,14 +348,15 @@ private:
             if (member.has_annotations || (member.flags & ~0x3fu))
                 throw std::invalid_argument("unsupported Annex B struct member");
             const auto action=try_construct(member.flags);
-            spec.members.push_back({member.id,member.name,identifier(member.type,depth+1),
+            spec.members.push_back({member.id,member.name,identifier(member.type,depth+1,enclosing),
                 bool(member.flags & 0x20u),bool(member.flags & 0x8u),bool(member.flags & 0x10u),
                 bool(member.flags & 0x4u),action});
         }
-        return define(std::move(spec));
+        return spec;
     }
 
-    NodeId import_union(const type_object_preview::CompleteUnionType& input,std::size_t depth) {
+    UnionSpec import_union(const type_object_preview::CompleteUnionType& input,
+                           std::size_t depth,const HashKey* enclosing) {
         validate_detail(input.detail);
         if ((input.flags & ~0x1fu) || (input.discriminator_flags & ~0x23u) ||
             input.has_discriminator_annotations)
@@ -260,7 +364,7 @@ private:
         const auto ext=aggregate_ext(input.flags);
         const auto action=try_construct(input.discriminator_flags);
         debit(input.members.size());
-        const auto discriminator=identifier(input.discriminator,depth+1);
+        const auto discriminator=identifier(input.discriminator,depth+1,enclosing);
         const auto resolved=resolve_alias_node(discriminator,[&](NodeId id) -> const TypeSpec& {
             return arena_.defined_at(id);
         },steps_);
@@ -287,10 +391,10 @@ private:
                 if (signed_labels) cases.labels.emplace_back(std::int64_t{label});
                 else cases.labels.emplace_back(normalized);
             }
-            result.branches.push_back({member.id,member.name,identifier(member.type,depth+1),std::move(cases),
+            result.branches.push_back({member.id,member.name,identifier(member.type,depth+1,enclosing),std::move(cases),
                 bool(member.flags & 0x4u),false,try_construct(member.flags)});
         }
-        return define(std::move(result));
+        return result;
     }
 
     static void validate_detail(const type_object_preview::CompleteTypeDetail& value) {
@@ -308,6 +412,8 @@ private:
     }
 
     const type_object_preview::CompleteDependencies& dependencies_;
+    const type_object_preview::CompleteComponents& components_;
+    std::map<HashKey,std::vector<NodeId>> component_nodes_;
     TypeArenaBuilder arena_;
     std::size_t steps_;
     std::map<std::pair<Kind,std::uint32_t>,NodeId> scalars_;

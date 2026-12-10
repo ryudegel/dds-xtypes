@@ -399,14 +399,31 @@ public:
     }
     static DynamicTypeBuilderRef create_type(const TypeDescriptor* d) noexcept {return d?make([&](auto& h){return bc::FactoryCore::create_type(A::properties(*d),h,preview_detail::limits(),A::options(*d));}):DynamicTypeBuilderRef{};}
     static DynamicTypeBuilderRef create_type_copy(const DynamicTypeRef& t) noexcept {return make([&](auto& h){return bc::FactoryCore::create_type_copy(A::get(t),h,preview_detail::limits());});}
-    // 지원 범위는 디코딩된 Complete 별칭, 구조체, 공용체이다. 미등록 의존성,
-    // 유효하지 않은 플래그, 표현할 수 없는 메타데이터는 nil을 반환한다.
+    // 지원 범위는 디코딩된 Complete 별칭, 구조체, 공용체, 익명 시퀀스이다.
+    // 의존성이나 메타데이터가 프로젝션 계약을 충족하지 못하면 nil을 반환한다.
     static DynamicTypeBuilderRef create_type_w_type_object(
             const type_object_preview::CompleteTypeObject& object,
             const type_object_preview::CompleteDependencies& dependencies={}) noexcept {
+        return create_type_w_type_object(object,dependencies,{});
+    }
+    static DynamicTypeBuilderRef create_type_w_type_object(
+            const type_object_preview::CompleteTypeObject& object,
+            const type_object_preview::CompleteDependencies& dependencies,
+            const type_object_preview::CompleteComponents& components) noexcept {
         return make([&](auto& out) {
             const auto limits=preview_detail::limits();
-            const auto ref=native::CompleteObjectImport::import(object,dependencies,limits);
+            const auto ref=native::CompleteObjectImport::import(object,dependencies,limits,components);
+            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),out,limits);
+        });
+    }
+    // 디코딩된 SCC의 특정 루트를 고르는 프리뷰 확장.
+    static DynamicTypeBuilderRef create_type_from_complete_component(
+            const type_object_preview::CompleteComponentMemberId& root,
+            const type_object_preview::CompleteComponents& components,
+            const type_object_preview::CompleteDependencies& dependencies={}) noexcept {
+        return make([&](auto& out) {
+            const auto limits=preview_detail::limits();
+            const auto ref=native::CompleteObjectImport::import_component(root,components,dependencies,limits);
             return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),out,limits);
         });
     }

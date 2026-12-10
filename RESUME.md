@@ -1,3 +1,10 @@
+## 2026-12-10 — Stage 6 SCC 복구 및 집중 재검증
+- 부모 `8c93d2f5bac5a362c30c4406493266879850f330`, WIP 전용. 사용자 복구 ZIP SHA256 c032e78073d888a33690f7442d29bc242034550c136d65a73b97ec760f26b9f7 일치. 기존 변경 4개를 원본과 바이트 대조, 빌드 입력 170/170 Git blob 일치. 기존 XML 상수, Complete import, 공통 annotations() 재구현 없음.
+- 새 GCC 14.2 Release 및 Clang 17 Debug ASan/UBSan 빌드 각각 35/35 동작, 집중 CTest 11/11 각각 통과 (XML 포함). ASan detect_leaks=0, UBSan halt_on_error=1; LSan 미실행. 이전 중단된 Clang 로그는 통과로 계산하지 않음. [근거](docs/reviews/R0_34_SCC_RECOVERY.md), [입력](docs/reviews/R0_34_SCC_RECOVERY_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 사용자 진척 70% 유지. NEXT: Complete 나머지 형태/Minimal, 적용 주석과 wire/hash, imported provenance/편집 제한, generic ANY, 정확한 DDS Core/IDL 및 Modern PSM 계약. 최종 동일 소스의 전체 CTest, sanitizer, 분리 설치와 결합 소비자, 독립 리뷰 준비. Windows/벤더 미실행. main, 검증 브랜치, dds-cdr 및 Actions 변경 금지.
+
+---
+
 ## 2026-12-10 — Modern 공통 DynamicType 주석 조회와 Annex B 기본형 경계
 - 부모 `67b62877ee30243f143dae297fcb55109561576e`. 공급된 ptc/12-10-03, ptc/12-10-04 SHA256을 df18866 감사 기록과 재대조했다. 원본 `TDynamicType.hpp`의 `const std::vector<Annotation>& annotations() const`를 Modern 프리뷰의 공통 DynamicType에서 사용할 수 있다. 구조체와 공용체의 조회를 같은 불변 뷰에 연결했다. 프로젝션이 불가능한 원본 주석은 참조에 보존하며 조회 시 거부한다.
 - Annex B 1.3 기계 판독 IDL에는 Int8/UInt8 기본형 식별자가 없으므로 디코딩된 Complete 입력에서 거부한다. Annex C와 공유 모델의 Kind는 유지한다.

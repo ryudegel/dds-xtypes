@@ -1,3 +1,10 @@
+## 2026-12-10 — Stage 6 SCC 복구 및 집중 재검증
+- 부모 `8c93d2f5bac5a362c30c4406493266879850f330`, WIP 전용. 사용자 복구 ZIP SHA256 c032e78073d888a33690f7442d29bc242034550c136d65a73b97ec760f26b9f7 일치. 기존 변경 4개를 원본과 바이트 대조, 빌드 입력 170/170 Git blob 일치. 기존 XML 상수, Complete import, 공통 annotations() 재구현 없음.
+- 새 GCC 14.2 Release 및 Clang 17 Debug ASan/UBSan 빌드 각각 35/35 동작, 집중 CTest 11/11 각각 통과 (XML 포함). ASan detect_leaks=0, UBSan halt_on_error=1; LSan 미실행. 이전 중단된 Clang 로그는 통과로 계산하지 않음. [근거](docs/reviews/R0_34_SCC_RECOVERY.md), [입력](docs/reviews/R0_34_SCC_RECOVERY_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 사용자 진척 70% 유지. NEXT: Complete 나머지 형태/Minimal, 적용 주석과 wire/hash, imported provenance/편집 제한, generic ANY, 정확한 DDS Core/IDL 및 Modern PSM 계약. 최종 동일 소스의 전체 CTest, sanitizer, 분리 설치와 결합 소비자, 독립 리뷰 준비. Windows/벤더 미실행. main, 검증 브랜치, dds-cdr 및 Actions 변경 금지.
+
+---
+
 # 2026-12-06 checkpoint R0.1
 Scope: clean redesign, initial independent internal model; phase 0/1 started, not complete. Legacy main retained; no DSS work. CDR integration not started.
 Implemented: immutable TypeNode, 15 primitive kinds, narrow/wide string, bounded/unbounded sequence, multidimensional arrays, input shape checks and checked uint64 extent for storage planning. Extent overflow is a local resource issue, not rejection of type definition. No alias, map, named type, recursive type, flags or public DynamicType API yet.

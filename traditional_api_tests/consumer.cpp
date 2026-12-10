@@ -77,6 +77,36 @@ int main() {
     object::CompleteHash unresolved;
     unresolved.bytes[0]=1;
     check(!factory->create_type_w_type_object(object::CompleteAliasType{{"Missing"},{unresolved}}));
+    {
+        object::CompleteHash hash{};
+        hash.bytes[0]=0x12;
+        const object::CompleteComponentMemberId root_id{hash,2,1};
+        const object::CompleteComponentMemberId sequence_id{hash,2,2};
+        const object::CompleteStructType recursive{2,{"Recursive"},{},{{1,1,{sequence_id},"children"}}};
+        const object::CompleteSequenceType sequence{0,32,{},1,{object::CompleteComponentMemberId{{},2,1}}};
+        const object::CompleteComponents closure{{hash.bytes,{recursive,sequence}}};
+        auto recursive_builder=factory->create_type_from_complete_component(root_id,closure);
+        check(bool(recursive_builder));
+        const auto original=recursive_builder->build();
+        check(original && original->get_member_count()==1);
+        DynamicTypeMemberRef children;
+        MemberDescriptor descriptor;
+        TypeDescriptor collection;
+        check(original->get_member(children,1)==RETCODE_OK && children->get_descriptor(descriptor)==RETCODE_OK);
+        check(descriptor.type->get_descriptor(collection)==RETCODE_OK &&
+              collection.bound==BoundSeq{32} && collection.element_type->get_name()=="Recursive");
+        MemberDescriptor new_value;
+        new_value.name="value";new_value.id=2;new_value.type=i;
+        check(recursive_builder->add_member(&new_value)==RETCODE_OK);
+        const auto edited_type=recursive_builder->build();
+        check(edited_type && edited_type->get_member_count()==2 && original->get_member_count()==1);
+        check(edited_type->get_member(children,1)==RETCODE_OK && children->get_descriptor(descriptor)==RETCODE_OK &&
+              descriptor.type->get_descriptor(collection)==RETCODE_OK && collection.element_type->get_member_count()==2);
+        const object::CompleteAliasType alias{{"Forest"},{root_id}};
+        const auto alias_builder=factory->create_type_w_type_object(alias,{},closure);
+        check(alias_builder && alias_builder->build()->get_kind()==TK_ALIAS);
+        check(!factory->create_type_from_complete_component(root_id,{}));
+    }
     // Annotation schema and value APIs, including copied values and output preservation.
     TypeDescriptor tag;tag.kind=TK_ANNOTATION;tag.name="Tag";
     auto annotation=factory->create_type(&tag);check(bool(annotation));
