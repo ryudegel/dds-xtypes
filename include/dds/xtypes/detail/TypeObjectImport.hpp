@@ -2,6 +2,7 @@
 #include "TypeRef.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -107,7 +108,71 @@ struct CompleteArrayType {
     TypeIdentifier element;
     bool has_element_annotations=false;
 };
-using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType,CompleteSequenceType,CompleteMapType,CompleteArrayType>;
+// Annex B의 정렬된 배열에는 원래 선언 순서와 extensibility가 없다.
+// 아래 projection은 wire 필드가 아니며 호출자가 검증한 원본 정보다.
+struct EnumeratedProjection {
+    detail::Extensibility extensibility;
+    std::vector<std::size_t> declaration_order;
+};
+struct CompleteEnumeratedLiteral {
+    std::int32_t value;
+    std::uint16_t flags;
+    std::string name;
+    bool has_annotations=false;
+};
+struct CompleteEnumeratedType {
+    std::uint16_t flags;
+    std::uint16_t bit_bound;
+    CompleteTypeDetail detail;
+    std::vector<CompleteEnumeratedLiteral> literals;
+    std::optional<EnumeratedProjection> projection={};
+};
+struct CompleteBitflag {
+    std::uint16_t position;
+    std::uint16_t flags;
+    std::string name;
+    bool has_annotations=false;
+};
+struct CompleteBitmaskType {
+    std::uint16_t flags;
+    std::uint16_t bit_bound;
+    CompleteTypeDetail detail;
+    std::vector<CompleteBitflag> bits;
+    std::optional<EnumeratedProjection> projection={};
+};
+struct CompleteBitfield {
+    std::uint16_t position;
+    std::uint16_t flags;
+    std::uint8_t bitcount;
+    detail::Kind holder_type;
+    std::string name;
+    bool has_annotations=false;
+};
+struct CompleteBitsetType {
+    std::uint16_t flags;
+    CompleteTypeDetail detail;
+    std::vector<CompleteBitfield> fields;
+    // 상속이 없음을 검증한 원본의 전체 extent(마지막 예약 비트 포함).
+    std::optional<std::uint32_t> unbased_extent={};
+};
+struct CompleteAnnotationParameter {
+    std::uint16_t flags;
+    TypeIdentifier type;
+    std::string name;
+    detail::Kind value_kind;
+    detail::AnnotationValue default_value;
+    // Annex B 값만으로는 원본 default 구문의 존재 여부를 알 수 없다.
+    std::optional<bool> explicit_default={};
+};
+struct CompleteAnnotationType {
+    std::uint16_t flags;
+    CompleteTypeDetail detail;
+    std::vector<CompleteAnnotationParameter> parameters;
+    std::optional<std::vector<std::size_t>> declaration_order={};
+};
+using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType,
+    CompleteSequenceType,CompleteMapType,CompleteArrayType,CompleteEnumeratedType,
+    CompleteBitmaskType,CompleteBitsetType,CompleteAnnotationType>;
 // 호출자가 출처 및 해시 일치 여부를 검증한 Complete 객체 저장소.
 using CompleteDependencies=std::map<std::array<std::uint8_t,14>,CompleteTypeObject>;
 // 해시를 확인한 TypeObjectSeq를 Annex B의 1기반 인덱스 순서로 제공한다.
@@ -458,7 +523,141 @@ private:
             const auto element=identifier(array->element,depth+1,enclosing);
             return ArraySpec{element,array->dimensions,flags};
         }
+        if (const auto* enumeration=std::get_if<type_object_preview::CompleteEnumeratedType>(&input))
+            return import_enumeration(*enumeration);
+        if (const auto* mask=std::get_if<type_object_preview::CompleteBitmaskType>(&input))
+            return import_bitmask(*mask);
+        if (const auto* bitset=std::get_if<type_object_preview::CompleteBitsetType>(&input))
+            return import_bitset(*bitset);
+        if (const auto* annotation=std::get_if<type_object_preview::CompleteAnnotationType>(&input))
+            return import_annotation(*annotation,depth,enclosing);
         return import_union(std::get<type_object_preview::CompleteUnionType>(input),depth,enclosing);
+    }
+
+    // 원본 선언 순서가 wire 정렬 순서의 정확한 순열인지 검증한다.
+    void validate_order(const std::vector<std::size_t>& order,std::size_t count) {
+        if (order.size()!=count) throw std::invalid_argument("incomplete declaration order witness");
+        debit(count);
+        std::vector<bool> seen(count,false);
+        for (const auto index:order) {
+            if (index>=count || seen[index]) throw std::invalid_argument("invalid declaration order witness");
+            seen[index]=true;
+        }
+    }
+
+    EnumSpec import_enumeration(const type_object_preview::CompleteEnumeratedType& input) {
+        validate_detail(input.detail);
+        if (input.flags || !input.projection || !valid_ext(input.projection->extensibility))
+            throw std::invalid_argument("unsupported Complete enum flags or unknown provenance");
+        debit(input.literals.size());
+        validate_order(input.projection->declaration_order,input.literals.size());
+        std::optional<std::int32_t> previous;
+        for (const auto& literal:input.literals) {
+            validate_name(literal.name,true);
+            if ((literal.flags & ~0x40u) || literal.has_annotations ||
+                (previous && literal.value<=*previous))
+                throw std::invalid_argument("invalid Complete enumerated literal");
+            previous=literal.value;
+        }
+        EnumSpec result{input.detail.type_name,input.bit_bound,input.projection->extensibility,{}};
+        result.literals.reserve(input.literals.size());
+        for (const auto index:input.projection->declaration_order) {
+            const auto& literal=input.literals[index];
+            result.literals.push_back({literal.name,literal.value,bool(literal.flags & 0x40u)});
+        }
+        return result;
+    }
+
+    BitmaskSpec import_bitmask(const type_object_preview::CompleteBitmaskType& input) {
+        validate_detail(input.detail);
+        if (input.flags || !input.projection || !valid_ext(input.projection->extensibility))
+            throw std::invalid_argument("unsupported Complete bitmask flags or unknown provenance");
+        debit(input.bits.size());
+        validate_order(input.projection->declaration_order,input.bits.size());
+        std::optional<std::uint16_t> previous;
+        for (const auto& bit:input.bits) {
+            validate_name(bit.name,true);
+            if (bit.flags || bit.has_annotations || (previous && bit.position<=*previous))
+                throw std::invalid_argument("invalid Complete bitflag");
+            previous=bit.position;
+        }
+        BitmaskSpec result{input.detail.type_name,input.bit_bound,input.projection->extensibility,{}};
+        result.flags.reserve(input.bits.size());
+        for (const auto index:input.projection->declaration_order) {
+            const auto& bit=input.bits[index];
+            result.flags.push_back({bit.name,bit.position});
+        }
+        return result;
+    }
+
+    BitsetSpec import_bitset(const type_object_preview::CompleteBitsetType& input) {
+        validate_detail(input.detail);
+        if (input.flags || !input.unbased_extent)
+            throw std::invalid_argument("unsupported Complete bitset flags or unknown provenance");
+        debit(input.fields.size());
+        BitsetSpec result{input.detail.type_name,*input.unbased_extent,{}};
+        result.fields.reserve(input.fields.size());
+        std::optional<std::uint16_t> previous;
+        for (const auto& field:input.fields) {
+            validate_name(field.name,true);
+            if (field.flags || field.has_annotations || (previous && field.position<=*previous) ||
+                !bitfield_holder_width(field.holder_type) || field.holder_type==Kind::Boolean)
+                throw std::invalid_argument("unsupported Complete bitfield");
+            previous=field.position;
+            result.fields.push_back({field.name,field.position,field.bitcount,field.holder_type});
+        }
+        return result;
+    }
+
+    AnnotationSpec import_annotation(const type_object_preview::CompleteAnnotationType& input,
+                                     std::size_t depth,const HashKey* enclosing) {
+        validate_detail(input.detail);
+        if (input.flags || !input.declaration_order)
+            throw std::invalid_argument("unsupported Complete annotation flags or unknown provenance");
+        debit(input.parameters.size());
+        validate_order(*input.declaration_order,input.parameters.size());
+        AnnotationSpec result{input.detail.type_name,{}};
+        result.parameters.reserve(input.parameters.size());
+        for (const auto index:*input.declaration_order) {
+            const auto& parameter=input.parameters[index];
+            validate_name(parameter.name,true);
+            if (parameter.flags || !parameter.explicit_default)
+                throw std::invalid_argument("unsupported annotation parameter flags or unknown default provenance");
+            const auto id=identifier(parameter.type,depth+1,enclosing);
+            const auto resolved=resolve_alias_node(id,[&](NodeId node) -> const TypeSpec& {
+                const auto* value=arena_.try_defined_at(node);
+                if (!value) throw std::invalid_argument("unresolved annotation parameter type");
+                return *value;
+            },steps_);
+            const auto& type=arena_.defined_at(resolved);
+            const auto kind=[&] {
+                if (const auto* primitive=std::get_if<PrimitiveSpec>(&type)) return primitive->kind;
+                if (const auto* string=std::get_if<StringSpec>(&type)) return string->kind;
+                if (std::holds_alternative<EnumSpec>(type)) return Kind::Enum;
+                throw std::invalid_argument("unsupported Complete annotation parameter type");
+            }();
+            if (kind!=parameter.value_kind) throw std::invalid_argument("annotation value discriminator mismatch");
+            if (const auto* value=std::get_if<std::string>(&parameter.default_value)) {
+                if (value->size()>128) throw std::invalid_argument("annotation string bound");
+                debit(value->size());
+            } else if (const auto* wide=std::get_if<std::u16string>(&parameter.default_value)) {
+                if (wide->size()>128) throw std::invalid_argument("annotation wide string bound");
+                debit(wide->size());
+            }
+            AnnotationConstant::validate(type,parameter.default_value,steps_);
+            if (*parameter.explicit_default) {
+                const std::optional<AnnotationValue> value{clone_annotation_value(parameter.default_value)};
+                result.parameters.emplace_back(parameter.name,id,value);
+            } else {
+                const auto implicit=AnnotationConstant::implicit_default(type,steps_);
+                const auto* f=std::get_if<float>(&parameter.default_value);
+                const auto* d=std::get_if<double>(&parameter.default_value);
+                if (parameter.default_value!=implicit || (f && std::signbit(*f)) || (d && std::signbit(*d)))
+                    throw std::invalid_argument("annotation implicit default witness mismatch");
+                result.parameters.emplace_back(parameter.name,id);
+            }
+        }
+        return result;
     }
 
     StructSpec import_structure(const type_object_preview::CompleteStructType& structure,
@@ -500,10 +699,17 @@ private:
             if (!spec) throw std::invalid_argument("unresolved Annex B discriminator type");
             return *spec;
         },steps_);
-        const auto* primitive=std::get_if<PrimitiveSpec>(&arena_.defined_at(resolved));
-        if (!primitive) throw std::invalid_argument("unsupported Annex B discriminator type");
-        const auto domain=DiscriminatorDomain::primitive(primitive->kind);
-        const bool signed_labels=AnnotationConstant::signed_kind(primitive->kind);
+        const auto& discriminator_type=arena_.defined_at(resolved);
+        const auto* primitive=std::get_if<PrimitiveSpec>(&discriminator_type);
+        const auto domain=[&] {
+            if (primitive) return DiscriminatorDomain::primitive(primitive->kind);
+            if (const auto* enumeration=std::get_if<EnumSpec>(&discriminator_type)) {
+                debit(enumeration->literals.size());
+                return DiscriminatorDomain::enumeration(enumeration->literals,enumeration->literals.size());
+            }
+            throw std::invalid_argument("unsupported Annex B discriminator type");
+        }();
+        const bool signed_labels=!primitive || AnnotationConstant::signed_kind(primitive->kind);
         UnionSpec result{input.detail.type_name,ext,discriminator,{},
             bool(input.discriminator_flags & 0x20u),bool(input.flags & 0x8u),
             (input.flags & 0x10u)?AutoId::Hash:AutoId::Sequential,action};

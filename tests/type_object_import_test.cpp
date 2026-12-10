@@ -269,6 +269,67 @@ int main() {
         }
     }
 
+    // 원본 선언 순서/extent/default를 추측하지 않고 Annex B 값과 검증한다.
+    const wire::EnumeratedProjection reversed{native::Extensibility::Appendable,{1,0}};
+    const wire::CompleteEnumeratedType enumeration{0,8,{"M::Enum"},{{-3,0,"Negative"},{8,0,"First"}},reversed};
+    const auto enumeration_ref=native::CompleteObjectImport::import(enumeration,{},limits);
+    const auto& enumeration_spec=std::get<native::EnumSpec>(enumeration_ref.spec());
+    check(enumeration_spec.literals[0].value==8 && enumeration_spec.ext==native::Extensibility::Appendable &&
+          native::default_literal_index(enumeration_spec.literals)==0);
+    auto default_enum=enumeration;
+    default_enum.literals[0].flags=0x40;
+    const auto default_ref=native::CompleteObjectImport::import(default_enum,{},limits);
+    check(native::default_literal_index(std::get<native::EnumSpec>(default_ref.spec()).literals)==1);
+    auto invalid_enum=enumeration;
+    invalid_enum.projection.reset();
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_enum,{},limits); });
+    invalid_enum=enumeration;invalid_enum.projection->declaration_order={0,0};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_enum,{},limits); });
+    invalid_enum=enumeration;std::swap(invalid_enum.literals[0],invalid_enum.literals[1]);
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_enum,{},limits); });
+    invalid_enum=enumeration;invalid_enum.literals[0].flags=1;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_enum,{},limits); });
+    wire::CompleteHash enum_hash{};enum_hash.bytes[0]=0x39;
+    auto enum_choice=choice;enum_choice.discriminator={enum_hash};
+    const wire::CompleteDependencies enum_deps{{enum_hash.bytes,enumeration}};
+    check(bool(native::CompleteObjectImport::import(enum_choice,enum_deps,limits)));
+    enum_choice.members[0].labels={-4};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(enum_choice,enum_deps,limits); });
+    const wire::CompleteBitmaskType mask{0,64,{"M::Mask"},{{1,0,"Low"},{63,0,"High"}},reversed};
+    const auto mask_ref=native::CompleteObjectImport::import(mask,{},limits);
+    check(std::get<native::BitmaskSpec>(mask_ref.spec()).flags[0].position==63);
+    auto invalid_mask=mask;invalid_mask.bits[1].position=64;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_mask,{},limits); });
+    invalid_mask=mask;invalid_mask.projection.reset();
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_mask,{},limits); });
+    const wire::CompleteBitsetType bitset{0,{"M::Bits"},{{2,0,4,Kind::UInt8,"Small"},
+        {16,0,8,Kind::UInt16,"Large"}},32};
+    const auto bitset_ref=native::CompleteObjectImport::import(bitset,{},limits);
+    const auto& bitset_spec=std::get<native::BitsetSpec>(bitset_ref.spec());
+    check(bitset_spec.local_extent==32 && !bitset_spec.base && bitset_spec.fields[1].position==16);
+    auto invalid_bitset=bitset;invalid_bitset.unbased_extent.reset();
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_bitset,{},limits); });
+    invalid_bitset=bitset;invalid_bitset.fields[1].position=4;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_bitset,{},limits); });
+    const wire::CompleteAnnotationType annotation{0,{"M::Note"},{{0,{Kind::Int32},"count",Kind::Int32,
+        std::int64_t{3},true},{0,{enum_hash},"mode",Kind::Enum,std::int64_t{8},false}},
+        std::vector<std::size_t>{1,0}};
+    const auto annotation_ref=native::CompleteObjectImport::import(annotation,enum_deps,limits);
+    const auto& annotation_spec=std::get<native::AnnotationSpec>(annotation_ref.spec());
+    check(annotation_spec.parameters[0].name=="mode" && !annotation_spec.parameters[0].default_value &&
+          !annotation_spec.parameters[0].member_id &&
+          std::get<std::int64_t>(*annotation_spec.parameters[1].default_value)==3);
+    auto invalid_annotation=annotation;invalid_annotation.parameters[0].value_kind=Kind::Int16;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_annotation,enum_deps,limits); });
+    invalid_annotation=annotation;invalid_annotation.parameters[1].default_value=std::int64_t{-3};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_annotation,enum_deps,limits); });
+    invalid_annotation=annotation;invalid_annotation.parameters[1].explicit_default.reset();
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_annotation,enum_deps,limits); });
+    invalid_annotation=annotation;invalid_annotation.parameters[0].type={wire::StringIdentifier{0x70,0}};
+    invalid_annotation.parameters[0].value_kind=Kind::String8;
+    invalid_annotation.parameters[0].default_value=std::string(129,'a');
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_annotation,enum_deps,limits); });
+
     // Complete map has a separate key and value descriptor, including flags.
     const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};
     const auto complete_map_ref=native::CompleteObjectImport::import(complete_map,deps,limits);

@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 decoded enumerated/bitset/annotation projection
+- 부모 `5edea1aa11bb64a42db11765d7def23cde58e480`, tree `1078fb264fd1a8909cc266b56029a63d31ff1061`.
+- Complete Enum/Bitmask/Bitset/Annotation decoded preview 추가. 호출자가 제공하는 원본 선언 순서/extensibility/extent/default 증거를 검사하며 누락 시 거부. Enum discriminator 지원. 단일 TypeArena 유지.
+- GCC 14.2 및 Clang 17 ASan/UBSan/LSan 각각 집중 직접 시험 2/2. [시험 근거](docs/reviews/R0_34_COMPLETE_ENUMERATED_ANNOTATION.md), [173개 입력 Git blob](docs/reviews/R0_34_COMPLETE_ENUMERATED_ANNOTATION_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 70%. NEXT: 원본 정보 없는 TypeObject의 안전한 표현 및 적용 Annotation/provenance, Minimal, dds-cdr wire/hash, DEF-01/02/04/05/06 잔여 계약, PSM/DEF-15/17. 전체 CTest/설치/Windows/벤더/최종 독립 검증 미완료. main/안정화 브랜치/dds-cdr 변경 및 Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 SCC decoded input policy
 - 부모 `e19f1b6d66a20df3c483aa69e5a8d0f537f4c9dd`, 복원 tree `e1d59f1c4c28e2e91b38bad444cb2ab136214936`. 기존 173개 입력 blob 일치.
 - DEF-04/05/06 부분: HashInput/Resolved 참조 정책 분리, 선택적 정규 문자열 bound 및 확인 가능한 SCC 정렬 검사. 기존 decoded preview 유지. DEF-02/VAL-01 singleton 제한 유지; 1.3 모호성 및 실제 수신/wire/hash 미해결.
