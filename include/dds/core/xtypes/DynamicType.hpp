@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeKind.hpp"
+#include "Annotations.hpp"
 #include <dds/xtypes/detail/Psm2012Reference.hpp>
 
 namespace dds::xtypes::extensions { struct BindingInteropAccess; }
@@ -26,6 +27,13 @@ public:
         if (name_.empty()) throw std::logic_error("implicit PSM type name not mapped");
         return name_;
     }
+    const std::vector<Annotation>& annotations() const {
+        if (is_nil()) throw std::invalid_argument("nil type reference");
+        if (!annotation_projection_available_)
+            throw dds::xtypes::detail::psm2012::UnsupportedProjection();
+        static const std::vector<Annotation> empty;
+        return annotations_?*annotations_:empty;
+    }
     // Explicit preview policy: Reference identity, not Annex C equals().
     bool operator==(const DynamicType& b) const {return reference_.same_reference(b.reference_);}
     bool operator!=(const DynamicType& b) const {return !(*this==b);}
@@ -36,7 +44,19 @@ protected:
     struct Projection {virtual ~Projection()=default;};
     explicit DynamicType(Native reference,std::string name={},std::vector<DynamicType> children={},
             std::shared_ptr<const Projection> projection={})
-        :reference_(std::move(reference)),name_(std::move(name)),children_(std::move(children)),projection_(std::move(projection)) {}
+        :reference_(std::move(reference)),name_(std::move(name)),children_(std::move(children)),projection_(std::move(projection)) {
+        if (is_nil()) return;
+        const auto type=reference_.model_type();
+        using namespace dds::xtypes::detail;
+        try {
+            auto values=preview_detail::AnnotationAccess::reflect(type,{type.node(),AnnotationSiteKind::Type,0});
+            if (!values.empty()) annotations_=std::make_shared<const std::vector<Annotation>>(std::move(values));
+        } catch (const psm2012::UnsupportedProjection&) {
+            // 일반 참조는 변환이 불가능한 원본 주석도 소유한다. 조회 시
+            // 부분 목록으로 숨기지 않고 프로젝션 오류를 보고한다.
+            annotation_projection_available_=false;
+        }
+    }
     template<class P> const P& projection_as(TypeKind expected) const {
         if (kind()!=expected) throw std::invalid_argument("aggregate reference kind mismatch");
         const auto* result=dynamic_cast<const P*>(projection_.get());
@@ -70,6 +90,8 @@ private:
     std::string name_;
     std::vector<DynamicType> children_;
     std::shared_ptr<const Projection> projection_;
+    std::shared_ptr<const std::vector<Annotation>> annotations_;
+    bool annotation_projection_available_=true;
 };
 inline bool isPrimitiveType(const DynamicType& t) {return (t.kind().underlying()&TypeKind::PRIMITIVE_TYPE)!=0;}
 inline bool isConstructedType(const DynamicType& t) {return (t.kind().underlying()&TypeKind::CONSTRUCTED_TYPE)!=0;}

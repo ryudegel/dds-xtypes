@@ -1,3 +1,10 @@
+## 2026-12-10 — Modern 공통 DynamicType 주석 조회와 Annex B 기본형 경계
+- 부모 `67b62877ee30243f143dae297fcb55109561576e`. 공급된 ptc/12-10-03, ptc/12-10-04 SHA256을 df18866 감사 기록과 재대조했다. 원본 `TDynamicType.hpp`의 `const std::vector<Annotation>& annotations() const`를 Modern 프리뷰의 공통 DynamicType에서 사용할 수 있다. 구조체와 공용체의 조회를 같은 불변 뷰에 연결했다. 프로젝션이 불가능한 원본 주석은 참조에 보존하며 조회 시 거부한다.
+- Annex B 1.3 기계 판독 IDL에는 Int8/UInt8 기본형 식별자가 없으므로 디코딩된 Complete 입력에서 거부한다. Annex C와 공유 모델의 Kind는 유지한다.
+- GCC 14.2 Release와 Clang 19.1.7 Debug ASan/UBSan 집중 CTest 각각 8/8, Modern·Traditional·결합 독립 헤더 컴파일 완료. [소스 입력과 검증](docs/reviews/R0_34_PUBLIC_ANNOTATION_CONTRACT.md). Stage 6 계속 진행 중이다. 정확한 DDS Core Traditional·Modern 위임자 ABI, generic ANY, 가져온 타입의 출처/편집과 TypeObject의 나머지 범위가 남아 있다.
+
+---
+
 ## 2026-12-10 — Complete TypeObject 가져오기와 Traditional 팩터리 프리뷰
 - 부모 `101d8eef24183b54e7ecde08a57a1ed4d97a0443`. DDS-XTypes 1.3 §7.5.2.2.8 및 Annex B에서 디코딩된 Complete 별칭·구조체·기본형 판별자 공용체와 원시형/문자열/plain 컬렉션 식별자를 공통 TypeArena로 가져온다. 기존 복사 빌더를 통해 독립 수정과 기존 스냅샷의 불변성을 검증했다.
 - GCC 14.2 Release와 Clang 19.1.7 Debug ASan/UBSan 집중 CTest 각각 3/3과 독립 헤더 컴파일 완료. 부모 소스와 대조한 빌드 입력 170개 및 변경 7개는 [Git blob 목록](docs/reviews/R0_34_TYPE_OBJECT_IMPORT_SOURCE_GIT_BLOBS.txt)에 기록했다. LSan은 실행 환경의 스레드 attach 제한으로 결과가 없다. 전체 회귀·설치 소비자는 이 소스 기준 미실행이다.

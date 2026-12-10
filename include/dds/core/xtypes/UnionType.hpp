@@ -15,10 +15,8 @@ template<class T> class UnionType : public DynamicType {
         explicit State(const Ref& root,bool known_defaults):plain_root_defaults(known_defaults) {
             const auto all=NativeUnion(root).cases();members.reserve(all.size());
             for (const auto& item:all) members.emplace_back(item.discriminator,MemberType::reflect(item.member,known_defaults && item.member.declaring_type().same_snapshot(root)));
-            annotations=Access::reflect(root,{root.node(),Site::Type,0});
         }
         std::vector<UnionCase<T>> members;
-        std::vector<Annotation> annotations;
         // Source scope defaults are not recoverable from an imported TypeRef.
         bool plain_root_defaults;
     };
@@ -38,7 +36,10 @@ public:
         for (const auto& c:members()) if (c.member().name()==name) return c.member();
         throw std::out_of_range("union member name");
     }
-    const std::vector<Annotation>& annotations() const {return state().annotations;}
+    const std::vector<Annotation>& annotations() const {
+        (void)state();
+        return DynamicType::annotations();
+    }
     UnionType add_member(const UnionCase<T>& input) const {
         using namespace dds::xtypes::detail;
         const auto root=model_type();const auto& spec=std::get<Model>(root.spec());
@@ -74,7 +75,7 @@ public:
     }
 private:
     friend struct dds::xtypes::extensions::BindingInteropAccess;
-    explicit UnionType(const Ref& root,bool known_defaults=false):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root,known_defaults)) {}
+    explicit UnionType(const Ref& root,bool known_defaults=false):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root,known_defaults)) { (void)annotations(); }
     const State& state() const {return projection_as<State>(TypeKind::UNION_TYPE);}
     Ref model_type() const {(void)state();return native(*this).model_type();}
     static dds::xtypes::detail::UnionBranch branch(const UnionCase<T>& c,std::size_t ordinal,dds::xtypes::detail::NodeId node) {

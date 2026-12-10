@@ -73,6 +73,9 @@ int main() {
 
     rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(root,{},limits); });
     auto invalid=root;
+    invalid.members[0].type={Kind::Int8};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid,deps,limits); });
+    invalid=root;
     invalid.flags=3;
     rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid,deps,limits); });
     invalid=root;

@@ -87,6 +87,7 @@ int main() {
     check(edited->apply_annotation(&custom)==t::RETCODE_OK);auto annotated=edited->build();
     const auto retained=x::to_modern(annotated);auto roundtrip=x::to_traditional(retained);
     check(roundtrip->get_annotation_count()==annotated->get_annotation_count());
+    rejects([&]{(void)retained.annotations();});
     rejects([&]{(void)x::to_modern_struct(annotated);});
     annotated.reset();edited.reset();
     bool found=false;for(std::uint32_t i=0;i<roundtrip->get_annotation_count();++i) {

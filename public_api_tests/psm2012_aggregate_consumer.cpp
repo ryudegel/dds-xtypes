@@ -37,6 +37,11 @@ int main() {
     check(getId(root.member(9))==9 && root.member(9).effective_id()==9);
     check(!hasId(root.member(1)) && isMustUnderstand(root.member(1)) && root.member(1).type().kind()==TypeKind::SEQUENCE_TYPE);
     check(isFinal(root) && isNested(root) && !isMutable(root) && root.annotations().size()==2);
+    static_assert(std::is_same_v<decltype(std::declval<const DynamicType&>().annotations()),const std::vector<Annotation>&>);
+    const DynamicType base_reference=root;
+    check(base_reference.annotations().size()==2 && &base_reference.annotations()==&root.annotations());
+    check(PrimitiveType<std::int32_t>().annotations().empty());
+    rejects([&]{(void)DynamicType{}.annotations();});
     rejects([&]{(void)root.member(99);});
     rejects([&]{(void)root.member("missing");});
     rejects([&]{(void)root.add_member(MemberType("value",b));});

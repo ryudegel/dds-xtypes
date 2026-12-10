@@ -16,10 +16,8 @@ class StructType : public DynamicType {
             using namespace dds::xtypes::detail;
             const auto all=TypeView(root).get_all_members();members.reserve(all.size());
             for (const auto& member:all) members.push_back(MemberType::reflect(member,known_defaults && member.declaring_type().same_snapshot(root)));
-            annotations=Access::reflect(root,{root.node(),Site::Type,0});
         }
         std::vector<MemberType> members;
-        std::vector<Annotation> annotations;
         // Source scope defaults are not recoverable from an imported TypeRef.
         bool plain_root_defaults;
     };
@@ -50,7 +48,10 @@ public:
         for (const auto& m:members()) if (m.name()==name) return m;
         throw std::out_of_range("struct member name");
     }
-    const std::vector<Annotation>& annotations() const {return state().annotations;}
+    const std::vector<Annotation>& annotations() const {
+        (void)state();
+        return DynamicType::annotations();
+    }
     StructType add_member(const MemberType& member) const {
         using namespace dds::xtypes::detail;
         const auto root=model_type();const auto& spec=std::get<Model>(root.spec());
@@ -91,7 +92,7 @@ private:
     friend bool isFinal(const StructType&);
     friend bool isMutable(const StructType&);
     friend bool isNested(const StructType&);
-    explicit StructType(const Ref& root,bool known_defaults=false):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root,known_defaults)) {}
+    explicit StructType(const Ref& root,bool known_defaults=false):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root,known_defaults)) { (void)annotations(); }
     const State& state() const {return projection_as<State>(TypeKind::STRUCTURE_TYPE);}
     Ref model_type() const {
         (void)state();return native(*this).model_type();

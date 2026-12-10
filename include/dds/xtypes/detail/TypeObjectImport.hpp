@@ -196,7 +196,9 @@ private:
         if (depth>64) throw std::length_error("Complete TypeObject reference nesting");
         debit(1);
         if (const auto* kind=std::get_if<Kind>(&input.value)) {
-            if (!is_primitive(*kind)) throw std::invalid_argument("invalid primitive identifier");
+            // Int8/UInt8은 Annex C Kind에 있고 Annex B 1.3 식별자에는 없다.
+            if (!is_primitive(*kind) || *kind==Kind::Int8 || *kind==Kind::UInt8)
+                throw std::invalid_argument("invalid Annex B primitive identifier");
             return scalar(*kind);
         }
         if (const auto* value=std::get_if<type_object_preview::StringIdentifier>(&input.value))
