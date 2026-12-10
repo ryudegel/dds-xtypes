@@ -61,7 +61,7 @@ int main() {
     check(!copied->build().same_resolved_type(snapshot));
     const auto clone=TypeBuilderFactoryCore::create_type_copy(snapshot.model_type(),limits)->build();
     check(clone.same_resolved_type(snapshot));
-    check(DescriptorComparison().type_equality(snapshot.model_type(),clone.model_type())==EqualityDecision::Unavailable); // contextual default remains unprojected
+    check(DescriptorComparison().type_equality(snapshot.model_type(),clone.model_type())==EqualityDecision::Equal); // retained default explains the sidecar
     auto other=record(p);apply_builtin_annotation(*other,Site::Type,0,"nested",{{0,true}},limits);
     apply_builtin_lexical_annotation(*other,Site::StructMember,0,"id",{{"value","10"}},limits);
     apply_builtin_lexical_annotation(*other,Site::StructMember,0,"default",{{"value","15"}},limits);
@@ -175,6 +175,43 @@ int main() {
         modern_target.apply_annotation_to_member(7,desc);
     }
     const auto range_result=modern_target.build();check(range_result.native()->same_resolved_type(*ranged_type));
+    // The complete owner and member compare equal only after lexical replay
+    // proves the direct default/range sidecars at each site.
+    check(range_result.equals(bc::modern::TypeReference(ranged_type)));
+    check(range_result.member(7).equals(modern_range));
+    const auto changed_range=[&](std::string min) {
+        auto candidate=record(p);
+        apply_builtin_lexical_annotation(*candidate,Site::StructMember,0,"min",{{"value",std::move(min)}},limits);
+        apply_builtin_lexical_annotation(*candidate,Site::StructMember,0,"max",{{"value","20"}},limits);
+        apply_builtin_lexical_annotation(*candidate,Site::StructMember,0,"range",{{"min","-1"},{"max","19"}},limits);
+        apply_builtin_lexical_annotation(*candidate,Site::StructMember,0,"default",{{"value","15"}},limits);
+        return candidate->build();
+    };
+    const auto changed_owner=changed_range("-3");
+    check(DescriptorComparison().type_equality(rr.model_type(),changed_owner.model_type())==EqualityDecision::NotEqual);
+    // A subsequent native edit cannot be explained by the retained lexical map.
+    auto stale=TypeBuilderFactoryCore::create_type_copy(rr.model_type(),limits);
+    stale->set_member_range(0,NumericRange{std::int64_t{-1},std::int64_t{18}});
+    const auto stale_view=stale->build();
+    check(DescriptorComparison().type_equality(rr.model_type(),stale_view.model_type())==EqualityDecision::Unavailable);
+    check(DescriptorComparison().member_equality(*rr.get_member(7),*stale_view.get_member(7))==EqualityDecision::Unavailable);
+    const auto ranged_union=[&] {
+        TypeBuilderCore choice(limits);const auto scalar=choice.import_type(p);
+        choice.define_type(UnionSpec{"RangedChoice",AggregateExt::Appendable,choice.local_id(scalar),
+            {{7,"value",choice.local_id(scalar),{{std::int64_t{1}}}}}},{scalar,scalar});
+        apply_builtin_lexical_annotation(choice,Site::UnionBranch,0,"range",{{"min","0"},{"max","10"}},limits);
+        apply_builtin_lexical_annotation(choice,Site::UnionBranch,0,"default",{{"value","5"}},limits);
+        return choice.build();
+    };
+    const auto union_left=ranged_union(),union_right=ranged_union();
+    check(DescriptorComparison().type_equality(union_left.model_type(),union_right.model_type())==EqualityDecision::Equal);
+    check(DescriptorComparison().member_equality(*union_left.get_member(7),*union_right.get_member(7))==EqualityDecision::Equal);
+    bool contextual_budget=false;
+    try {(void)DescriptorComparison(16).type_equality(rr.model_type(),range_result.native()->model_type());}
+    catch (const std::length_error&) {contextual_budget=true;}
+    check(contextual_budget);
+
+
     // The projection cannot be forged or silently used on a different domain.
     const auto u=TypeBuilderFactoryCore::get_primitive_type(Kind::UInt32,limits);
     // The same original builtin and lexical map may be reflected through
@@ -267,6 +304,12 @@ int main() {
     AnnotationStringDescriptor alias_desc;check(alias_builder->get_annotation(&alias_desc,0)==S::Ok);
     auto alias_frozen=bc::modern::BuilderReference(alias_builder).build();
     const auto frozen_alias_desc=alias_frozen.annotation(0);check(frozen_alias_desc.values().at("value")=="8");
+    const auto alias_copy=TypeBuilderFactoryCore::create_type_copy(alias_frozen.native()->model_type(),limits)->build();
+    check(DescriptorComparison().type_equality(alias_frozen.native()->model_type(),alias_copy.model_type())==EqualityDecision::Equal);
+    auto stale_alias=TypeBuilderFactoryCore::create_type_copy(alias_copy.model_type(),limits);
+    stale_alias->set_alias_default(std::int64_t{9});
+    check(DescriptorComparison().type_equality(alias_copy.model_type(),stale_alias->build().model_type())==EqualityDecision::Unavailable);
+
 
     // Contextual default schema also preserves string bounds and enum identity.
     const auto str=TypeBuilderFactoryCore::create_string_builder(Kind::String8,8,limits)->build().model_type();

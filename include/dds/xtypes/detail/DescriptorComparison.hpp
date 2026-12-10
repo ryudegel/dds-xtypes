@@ -199,7 +199,7 @@ private:
         }
     }
     bool builtin_maps(const BuiltinOccurrences& a,const BuiltinOccurrences& b,
-            bool enumerated_projection=false,bool enum_value=false) {
+            bool enumerated_projection=false,bool enum_value=false,bool contextual=false) {
         debit();
         if (a.size()!=b.size()) {if (enumerated_projection) return false;unavailable_=true;return true;}
         for (std::size_t i=0;i<a.size();++i) {
@@ -214,7 +214,8 @@ private:
             // builtin on both sides. Its retained map has already been checked
             // against the Int32 literal value. This does not expose a generic
             // ANY DynamicType or prove arbitrary contextual descriptor equality.
-            if (!entry || (!fixed_builtin_projection(entry->form) && !(enum_value && l.name=="value"))) unavailable_=true;
+            if (!entry || (!fixed_builtin_projection(entry->form) && !(enum_value && l.name=="value") &&
+                    !(contextual && contextual_value_name(l.name)))) unavailable_=true;
             if (!l.lexical || !r.lexical) {unavailable_=true;continue;}
             if (l.lexical->size()!=r.lexical->size()) return false;
             if (l.lexical->size()>1024) unavailable_=true;
@@ -257,10 +258,60 @@ private:
         return true;
     }
     template<class View> bool retained_annotations(const View& a,const View& b,const TypeRef& owner_a,const TypeRef& owner_b,
-            bool enumerated_projection=false,bool enum_value=false) {
+            bool enumerated_projection=false,bool enum_value=false,bool contextual=false) {
         const auto& ac=a.custom_annotations();const auto& bc=b.custom_annotations();
         const auto& ab=a.builtin_occurrences();const auto& bb=b.builtin_occurrences();
-        return annotation_maps(ac,bc,owner_a,owner_b) && builtin_maps(ab,bb,enumerated_projection,enum_value) && mixed_order(ac,ab,bc,bb);
+        return annotation_maps(ac,bc,owner_a,owner_b) && builtin_maps(ab,bb,enumerated_projection,enum_value,contextual) && mixed_order(ac,ab,bc,bb);
+    }
+    static bool contextual_value_name(std::string_view name) noexcept {
+        return name=="default" || name=="min" || name=="max" || name=="range";
+    }
+    // Prove that the retained lexical sequence explains every direct default
+    // and range sidecar at this site. This is a checked projection, not a
+    // claim to reconstruct source annotations from evaluated native values.
+    bool contextual_site_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
+        if (!complete_) return false;
+        const bool alias=kind==AnnotationSiteKind::Type && std::holds_alternative<AliasSpec>(owner.spec());
+        if (!alias && kind!=AnnotationSiteKind::StructMember && kind!=AnnotationSiteKind::UnionBranch) return false;
+        debit();const auto metadata=owner.metadata();
+        const MemberDefaultSite site{owner.node(),index};
+        const auto target=alias?std::get<AliasSpec>(owner.spec()).base:member_default_target(owner.spec(),site).type;
+        const AnnotationValue* actual_default=nullptr;const NumericRange* actual_range=nullptr;
+        if (metadata) {
+            const auto& p=metadata->parts();
+            if (p.defaults) actual_default=alias?p.defaults->explicit_alias(owner.node()):p.defaults->explicit_at(site);
+            if (p.ranges) actual_range=alias?p.ranges->declared_alias(owner.node()):p.ranges->declared_member(site);
+        }
+        std::optional<AnnotationValue> expected_default;NumericRange expected_range;
+        try {
+            for (const auto& occurrence:owner.builtin_occurrences({owner.node(),kind,index})) {
+                debit();const auto& o=*occurrence;
+                if (!contextual_value_name(o.name)) continue;
+                if (!o.lexical || o.lexical->size()!=(o.name=="range"?2u:1u)) return false;
+                const auto parse=[&](const char* key)->AnnotationValue {
+                    const auto it=o.lexical->find(key);
+                    if (it==o.lexical->end() || it->second.size()>256) throw std::invalid_argument("contextual lexical projection");
+                    auto value=AnnotationLiteral::parse(*owner.arena(),target,it->second,remaining_);
+                    std::size_t bytes=1024;
+                    AnnotationDeclaration::validate_constant(*owner.arena(),target,value,bytes,remaining_);
+                    return value;
+                };
+                if (o.name=="default") expected_default=parse("value");
+                else {
+                    if (o.name=="range") {expected_range.min=parse("min");expected_range.max=parse("max");}
+                    else if (o.name=="min") expected_range.min=parse("value");
+                    else expected_range.max=parse("value");
+                    validate_numeric_range(*owner.arena(),target,expected_range,remaining_);
+                }
+            }
+            if (bool(expected_default)!=bool(actual_default) ||
+                    (actual_default && *expected_default!=*actual_default)) return false;
+            const bool has_range=bool(expected_range.min) || bool(expected_range.max);
+            return has_range==bool(actual_range) && (!actual_range ||
+                (expected_range.min==actual_range->min && expected_range.max==actual_range->max));
+        } catch (const UnsupportedAnnotationLiteral&) {return false;}
+        catch (const std::invalid_argument&) {return false;}
+        catch (const std::overflow_error&) {return false;}
     }
     // Metadata ownership is arena-wide, but equality is scoped to the
     // compared declaration closure. Keep the existing conservative decision
@@ -275,7 +326,7 @@ private:
         return (!annotations_compared && (!owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty())) ||
             (p.builtin && p.builtin->text_at(site));
     }
-    bool type_sidecars(const TypeRef& owner,bool annotations_compared=false,bool enumerated_verified=false) {
+    bool type_sidecars(const TypeRef& owner,bool annotations_compared=false,bool enumerated_verified=false,bool contextual=false) {
         const auto metadata=owner.metadata();if (!metadata) return false;
         if (site_sidecars(owner,AnnotationSiteKind::Type,0,annotations_compared)) return true;
         const auto& p=metadata->parts();const auto id=owner.node();
@@ -286,7 +337,7 @@ private:
         switch (binding_kind(owner.spec())) {
         case Kind::Alias:
             debit();return site_sidecars(owner,AnnotationSiteKind::AliasBase) ||
-                (p.defaults && p.defaults->explicit_alias(id)) || (p.ranges && p.ranges->declared_alias(id));
+                (!contextual && ((p.defaults && p.defaults->explicit_alias(id)) || (p.ranges && p.ranges->declared_alias(id))));
         case Kind::Map:
             if (site_sidecars(owner,AnnotationSiteKind::MapKey)) return true;
             [[fallthrough]];
@@ -298,13 +349,13 @@ private:
         default:return false; // member sites are checked separately below
         }
     }
-    bool member_sidecars(const MemberView& member) {
+    bool member_sidecars(const MemberView& member,bool contextual=false) {
         const auto owner=member.declaring_type();const auto site=member.site();
         if (site_sidecars(owner,site.kind,site.index,true)) return true;
         const auto metadata=owner.metadata();if (!metadata) return false;
         if (site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch) return false;
         debit();const auto& p=metadata->parts();const MemberDefaultSite member_site{site.node,site.index};
-        return (p.defaults && p.defaults->explicit_at(member_site)) || (p.ranges && p.ranges->declared_member(member_site));
+        return !contextual && ((p.defaults && p.defaults->explicit_at(member_site)) || (p.ranges && p.ranges->declared_member(member_site)));
     }
     // An independent enum/bitmask can be compared when every relevant
     // resolved fact is either a descriptor property, a standard implicit
@@ -406,9 +457,11 @@ private:
         if (!properties(MemberDescriptorProperties::from(a,remaining_),MemberDescriptorProperties::from(b,remaining_))) return false;
         const bool enumerated=complete_ && (a.site().kind==AnnotationSiteKind::EnumLiteral || a.site().kind==AnnotationSiteKind::BitFlag) &&
             a.site().kind==b.site().kind && enumerated_projection(a.declaring_type()) && enumerated_projection(b.declaring_type());
+        const bool contextual_a=contextual_site_projection(a.declaring_type(),a.site().kind,a.site().index);
+        const bool contextual_b=contextual_site_projection(b.declaring_type(),b.site().kind,b.site().index);
         if (!retained_annotations(a,b,a.declaring_type(),b.declaring_type(),enumerated,
-                enumerated && a.site().kind==AnnotationSiteKind::EnumLiteral)) return false;
-        if (member_sidecars(a) || member_sidecars(b)) unavailable_=true;
+                enumerated && a.site().kind==AnnotationSiteKind::EnumLiteral,contextual_a && contextual_b)) return false;
+        if (member_sidecars(a,contextual_a) || member_sidecars(b,contextual_b)) unavailable_=true;
         const auto l=a.get_descriptor(),r=b.get_descriptor();
         if (l.site.kind!=r.site.kind) {unavailable_=true;return true;}
         if (const auto* s=std::get_if<StructMember>(&l.definition)) {
@@ -437,10 +490,12 @@ private:
         if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
         const bool enumerated=complete_ && (kind==Kind::Enum || kind==Kind::Bitmask) &&
             enumerated_projection(a) && enumerated_projection(b);
-        if (!retained_annotations(x,y,a,b,enumerated)) return false;
+        const bool contextual_a=contextual_site_projection(a,AnnotationSiteKind::Type);
+        const bool contextual_b=contextual_site_projection(b,AnnotationSiteKind::Type);
+        if (!retained_annotations(x,y,a,b,enumerated,false,contextual_a && contextual_b)) return false;
         // Sparse sidecars can include source-only properties that are not yet
         // reconstructable as standard annotations; keep the result conservative.
-        if (type_sidecars(a,true,enumerated) || type_sidecars(b,true,enumerated)) unavailable_=true;
+        if (type_sidecars(a,true,enumerated,contextual_a) || type_sidecars(b,true,enumerated,contextual_b)) unavailable_=true;
         // §7.5.2.2.1/.3/.4 defines ordinary collection equality by element/key
         // type and bounds. Absence of a native anonymous name alone must not
         // defeat equality. Unprojected metadata and flags remain conservative.
@@ -504,8 +559,11 @@ private:
         for (std::size_t i=0;i<left.size();++i) {
             const auto l=left[i].get_descriptor(),r=right[i].get_descriptor();
             if (l.site.kind!=r.site.kind) return false;
-            if (!retained_annotations(left[i],right[i],left[i].declaring_type(),right[i].declaring_type())) return false;
-            if (member_sidecars(left[i]) || member_sidecars(right[i])) unavailable_=true;
+            const auto& lm=left[i];const auto& rm=right[i];
+            const bool lc=contextual_site_projection(lm.declaring_type(),lm.site().kind,lm.site().index);
+            const bool rc=contextual_site_projection(rm.declaring_type(),rm.site().kind,rm.site().index);
+            if (!retained_annotations(lm,rm,lm.declaring_type(),rm.declaring_type(),false,false,lc && rc)) return false;
+            if (member_sidecars(lm,lc) || member_sidecars(rm,rc)) unavailable_=true;
             try {
                 if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_))) return false;
             } catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}
