@@ -38,8 +38,45 @@ int main() {
     const auto generic=x::to_modern(collection);
     check(generic.kind()==m::TypeKind::SEQUENCE_TYPE);
     t::TypeDescriptor td;check(x::to_traditional(generic)->get_descriptor(td)==t::RETCODE_OK && td.bound==t::BoundSeq{20});
+    // Typed collection projections retain the original child references and bounds.
+    const auto sequence=x::to_modern_sequence(collection);
+    check(sequence==generic && sequence.bounds()==20 && sequence.element_type().kind()==m::TypeKind::INT_32_TYPE);
+    collection.reset();check(sequence.element_type().name()=="int32_t");
+    auto unbounded=t::DynamicTypeBuilderFactory::create_sequence_type(p,0)->build();
+    check(x::to_modern_sequence(unbounded).bounds()==m::CollectionType::UNBOUNDED);
+    auto ambiguous=t::DynamicTypeBuilderFactory::create_sequence_type(p,(std::numeric_limits<std::uint32_t>::max)())->build();
+    check(bool(ambiguous));rejects([&]{(void)x::to_modern_sequence(ambiguous);});
+    rejects([&]{(void)x::to_modern_sequence({});});
+    rejects([&]{(void)x::to_modern_sequence(p);});
+    m::MapType map(primitive,sequence,12);
+    auto typed_map=x::to_modern_map(x::to_traditional(map));
+    check(typed_map==map && typed_map.bounds()==12 && typed_map.key_type()==map.key_type());
+    check(x::to_modern_sequence(x::to_traditional(typed_map.value_type())).bounds()==20);
+    rejects([&]{(void)x::to_modern_map(unbounded);});
+    const auto string=x::to_modern_string(t::DynamicTypeBuilderFactory::create_string_type(32)->build());
+    check(string.kind()==m::TypeKind::STRING_TYPE && string.bounds()==32);
+    rejects([&]{(void)x::to_modern_string(t::DynamicTypeBuilderFactory::create_wstring_type(8)->build());});
+    // Union single-label projection uses the existing typed native domain checks.
+    const m::UnionType<std::int32_t> choice("Choice",primitive,{{-4,m::MemberType("one",primitive,m::annotation::Id(5))}});
+    auto choice_classic=x::to_traditional(choice);
+    const auto choice_modern=x::to_modern_union<std::int32_t>(choice_classic);
+    check(choice_modern==choice && choice_modern.members()[0].discriminator()==-4 && choice_modern.member(5).name()=="one");
+    rejects([&]{(void)x::to_modern_union<std::uint32_t>(choice_classic);});
+    rejects([&]{(void)x::to_modern_union<std::int32_t>({});});
+    auto union_builder=t::DynamicTypeBuilderFactory::create_type_copy(choice_classic);
+    t::MemberDescriptor multi;multi.name="multi";multi.type=p;multi.label={1,2};multi.index=100;
+    check(union_builder->add_member(&multi)==t::RETCODE_OK);
+    const auto multi_type=union_builder->build();
+    check(x::to_modern(multi_type).kind()==m::TypeKind::UNION_TYPE);
+    rejects([&]{(void)x::to_modern_union<std::int32_t>(multi_type);});
+    const auto u64=m::PrimitiveType<std::uint64_t>();
+    const m::UnionType<std::uint64_t> wide("Wide",u64,{{(std::numeric_limits<std::uint64_t>::max)(),m::MemberType("max",primitive)}});
+    const auto wide_roundtrip=x::to_modern_union<std::uint64_t>(x::to_traditional(wide));
+    check(wide_roundtrip==wide && wide_roundtrip.members()[0].discriminator()==(std::numeric_limits<std::uint64_t>::max)());
     auto mask=t::DynamicTypeBuilderFactory::create_bitmask_type(8)->build();
     check(bool(mask));rejects([&]{(void)x::to_modern(mask);});
+    auto unsupported_child=t::DynamicTypeBuilderFactory::create_sequence_type(mask,8)->build();
+    check(bool(unsupported_child));rejects([&]{(void)x::to_modern_sequence(unsupported_child);});
     // Custom annotation survives generic roundtrip; typed reflection rejects.
     t::TypeDescriptor tag;tag.kind=t::TK_ANNOTATION;tag.name="Tag";
     auto schema=t::DynamicTypeBuilderFactory::create_type(&tag);

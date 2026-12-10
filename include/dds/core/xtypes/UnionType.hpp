@@ -55,6 +55,7 @@ public:
         return UnionType(builder->build().model_type());
     }
 private:
+    friend struct dds::xtypes::extensions::BindingInteropAccess;
     explicit UnionType(const Ref& root):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root)) {}
     const State& state() const {return projection_as<State>(TypeKind::UNION_TYPE);}
     Ref model_type() const {(void)state();return native(*this).model_type();}
