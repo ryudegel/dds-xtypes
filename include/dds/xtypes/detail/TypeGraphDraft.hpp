@@ -804,14 +804,19 @@ public:
         return Id(owner_,root);
     }
 private:
-    NodeId import_into(State& candidate,const TypeRef& source,std::size_t& steps) const {
+    // Import a closure with one optional local aggregate member omitted.
+    // Only the fresh, functional edit entry point supplies the filter.
+    NodeId import_into(State& candidate,const TypeRef& source,std::size_t& steps,
+            const std::optional<AnnotationSite>& removed={}) const {
         const auto existing=candidate.imports.find(key(source,source.node()));
         if (existing!=candidate.imports.end()) return existing->second;
         std::map<NodeId,std::vector<const AppliedAnnotation*>> annotation_deps;
         const auto metadata=source.metadata();
         if (metadata && metadata->parts().custom)
             metadata->parts().custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a){
-                debit(steps,1);annotation_deps[site.node].push_back(&a);
+                debit(steps,1);
+                if (removed && site.node==removed->node && site.kind==removed->kind && site.index==removed->index) return;
+                annotation_deps[site.node].push_back(&a);
             });
         std::vector<TypeRef> work;
         const auto ensure=[&](TypeRef type) {
@@ -828,6 +833,13 @@ private:
             const auto current=work[i]; // owns its snapshot even if ensure reallocates work
             const auto old=current.node(), slot=candidate.imports.at(key(current,old));
             auto spec=copy_spec(current.spec());
+            if (removed && current.same_node(source) && current.metadata()==source.metadata()) {
+                const auto erase=[&](auto& members) {
+                    members.erase(members.begin()+static_cast<typename std::decay_t<decltype(members)>::difference_type>(removed->index));
+                };
+                if (auto* st=std::get_if<StructSpec>(&spec)) erase(st->members);
+                else erase(std::get<UnionSpec>(spec).branches);
+            }
             refs(spec,[&](NodeId& dep){dep=ensure(current.related(dep));});
             std::vector<NodeId> extra;
             if (current.arena()==source.arena() && current.metadata()==metadata) {
@@ -852,7 +864,26 @@ private:
         return root;
     }
 public:
-    TypeRef build(const Id& root) const {
+    // Functional deletion on a complete immutable source. Preserve wire IDs,
+    // recursive identity and every surviving declaring-site sidecar. No
+    // mutation of the source or a live builder; failed validation publishes nothing.
+    static TypeRef without_aggregate_member(const TypeRef& source,std::size_t index,ArenaLimits limits) {
+        AnnotationSiteKind kind;
+        std::size_t count;
+        if (const auto* st=std::get_if<StructSpec>(&source.spec())) {
+            kind=AnnotationSiteKind::StructMember;count=st->members.size();
+        } else if (const auto* u=std::get_if<UnionSpec>(&source.spec())) {
+            kind=AnnotationSiteKind::UnionBranch;count=u->branches.size();
+        } else throw std::invalid_argument("aggregate member removal target");
+        if (index>=count) throw std::out_of_range("local member removal index");
+        TypeGraphDraft draft(limits);
+        auto steps=limits.validation_steps;
+        const auto root=draft.import_into(draft.state_,source,steps,AnnotationSite{source.node(),kind,index});
+        return draft.build_filtered(Id(draft.owner_,root),AnnotationSite{root,kind,index});
+    }
+    TypeRef build(const Id& root) const {return build_filtered(root,{});}
+private:
+    TypeRef build_filtered(const Id& root,const std::optional<AnnotationSite>& removed) const {
         auto steps=limits_.validation_steps;
         const auto old_root=local_id(root);
         std::map<NodeId,NodeId> mapping;
@@ -875,7 +906,7 @@ public:
             arena.define_node(mapping.at(old),std::move(spec));
         }
         auto frozen=arena.freeze();
-        auto metadata=copy_metadata(frozen,mapping,steps);
+        auto metadata=copy_metadata(frozen,mapping,steps,removed);
         return TypeRef(std::move(frozen),new_root,std::move(metadata));
     }
 private:
@@ -1176,7 +1207,22 @@ private:
             debit(steps,1);debit(steps,entry.first.size());debit(steps,entry.second.size());
         }
     }
-    DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps) const {
+    DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps,
+            const std::optional<AnnotationSite>& removed) const {
+        const auto surviving_index=[&](NodeId slot,std::size_t index)->std::optional<std::size_t> {
+            auto adjusted=current_index(slot,index,steps);
+            if (removed && slot==removed->node) {
+                if (adjusted==removed->index) return {};
+                if (adjusted>removed->index) --adjusted;
+            }
+            return adjusted;
+        };
+        const auto remap_site=[&](AnnotationSite& site,NodeId slot) {
+            if (!indexed_member_site(site.kind)) return true;
+            const auto index=surviving_index(slot,site.index);
+            if (!index) return false;
+            site.index=*index;return true;
+        };
         using SourceMap=std::map<NodeId,NodeId>;
         std::map<DeclarationMetadata::Ref,SourceMap> groups;
         for (const auto& e:mapping) {
@@ -1203,6 +1249,7 @@ private:
                 std::map<std::shared_ptr<const AnnotationDeclaration>,std::shared_ptr<const AnnotationDeclaration>> declarations;
                 p.custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a) {
                     const auto dest=selected(site.node);if (!dest) return;
+                    if (!remap_site(site,state_.imports.at({group.first->arena(),group.first,site.node}))) return;
                     auto it=declarations.find(a.declaration);
                     if (it==declarations.end()) {
                         std::vector<AnnotationParameter> params;
@@ -1228,7 +1275,6 @@ private:
                     for (std::size_t i=0;i<a.values.size();++i) {
                         debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});
                     }
-                    if (indexed_member_site(site.kind)) site.index=current_index(state_.imports.at({group.first->arena(),group.first,site.node}),site.index,steps);
                     site.node=*dest;check_lexical_remap(a,*it->second,steps);
                     custom.add_remapped(site,it->second,args,a.lexical,a.order);
                 });
@@ -1240,7 +1286,8 @@ private:
                 }});
                 p.defaults->visit_explicit([&](MemberDefaultSite site,const AnnotationValue& value){if (auto dest=selected(site.owner)) {
                     const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
-                    site.index=current_index(slot,site.index,steps);
+                    const auto index=surviving_index(slot,site.index);if (!index) return;
+                    site.index=*index;
                     if (state_.defaults.count({slot,site.index})) return;
                     site.owner=*dest;defaults.add(site,value);
                 }});
@@ -1252,7 +1299,8 @@ private:
                 }});
                 p.ranges->visit_members([&](MemberDefaultSite site,const NumericRange& value){if (auto dest=selected(site.owner)) {
                     const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
-                    site.index=current_index(slot,site.index,steps);
+                    const auto index=surviving_index(slot,site.index);if (!index) return;
+                    site.index=*index;
                     if (state_.member_ranges.count({slot,site.index})) return;
                     site.owner=*dest;ranges.add_member(site,value);
                 }});
@@ -1266,13 +1314,13 @@ private:
                 b=true;
                 p.builtin->visit_text([&](AnnotationSite site,const BuiltinTextDetails& value){if (auto dest=selected(site.node)) {
                     const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
-                    if (indexed_member_site(site.kind)) site.index=current_index(old,site.index,steps);
+                    if (!remap_site(site,old)) return;
                     if (state_.text.count({old,site.kind,site.index})) return;
                     site.node=*dest;builtin.add_text(site,value);
                 }});
                 p.builtin->visit_occurrences([&](AnnotationSite site,const BuiltinOccurrenceRef& occurrence){if (auto dest=selected(site.node)) {
                     const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
-                    if (indexed_member_site(site.kind)) site.index=current_index(old,site.index,steps);
+                    if (!remap_site(site,old)) return;
                     site.node=*dest;builtin.add_occurrence(site,occurrence);
                 }});
                 p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) {

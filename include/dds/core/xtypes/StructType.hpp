@@ -60,6 +60,19 @@ public:
         member.apply(*builder,Site::StructMember,local,cfg);
         return StructType(builder->build().model_type());
     }
+    StructType remove_member(const MemberType& member) const {
+        using namespace dds::xtypes::detail;
+        const auto root=model_type();
+        for (const auto& current:members()) {
+            if (!member.matches_removal(current)) continue;
+            const auto& view=*current.view_;
+            // Removing an inherited declaration would implicitly edit its
+            // base type. This operation is local to the requested aggregate.
+            if (!view.declaring_type().same_snapshot(root)) throw psm2012::UnsupportedProjection();
+            return StructType(TypeGraphDraft::without_aggregate_member(root,view.site().index,limits()));
+        }
+        throw std::invalid_argument("member not found in struct snapshot");
+    }
     StructType add_annotation(const Annotation& annotation) const {
         using namespace dds::xtypes::detail;
         auto combined=annotations();combined.push_back(annotation);Access::validate_unique(combined);

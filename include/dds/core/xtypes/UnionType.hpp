@@ -47,6 +47,18 @@ public:
         input.member().apply(*builder,Site::UnionBranch,local,limits());
         return UnionType(builder->build().model_type());
     }
+    UnionType remove_member(const UnionCase<T>& input) const {
+        using namespace dds::xtypes::detail;
+        const auto root=model_type();
+        if (input.is_nil()) throw std::invalid_argument("nil union case");
+        for (const auto& current:members()) {
+            if (current.discriminator()!=input.discriminator() || !input.member().matches_removal(current.member())) continue;
+            const auto& view=*current.member().view_;
+            if (!view.declaring_type().same_snapshot(root)) throw psm2012::UnsupportedProjection();
+            return UnionType(TypeGraphDraft::without_aggregate_member(root,view.site().index,limits()));
+        }
+        throw std::invalid_argument("case not found in union snapshot");
+    }
     UnionType add_annotation(const Annotation& annotation) const {
         using namespace dds::xtypes::detail;
         auto combined=annotations();combined.push_back(annotation);Access::validate_unique(combined);

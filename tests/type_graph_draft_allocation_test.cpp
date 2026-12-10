@@ -81,6 +81,17 @@ int main() {
         check(builder.build().get_descriptor().usage().topic->name==usage.topic->name);
         return failed;
     });
+    const auto removals=sweep([&](std::size_t n){
+        TypeRef output=source;
+        const bool failed=fail_at(n,[&]{output=TypeGraphDraft::without_aggregate_member(source,0,limits);});
+        if (failed) {
+            check(output.same_snapshot(source) && TypeView(source).get_member_count()==1);
+            output=TypeGraphDraft::without_aggregate_member(source,0,limits);
+        }
+        check(TypeView(output).get_member_count()==0 && TypeView(source).get_member_count()==1);
+        return failed;
+    });
+    std::cout<<"functional removal allocation positions: "<<removals<<'\n';
     std::cout<<"draft import allocation positions: "<<imports<<"; build positions: "<<builds
         <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<"; undo positions: "<<undo<<"; topic positions: "<<topic_edits<<'\n';
 }

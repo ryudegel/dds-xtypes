@@ -42,6 +42,17 @@ public:
 private:
     friend class StructType;
     template<class T> friend class UnionType;
+    // A reflected argument must identify the exact declaring snapshot. A
+    // detached input must match the current member's name, type and ordered
+    // explicit annotations. Never remove a different member by name alone.
+    bool matches_removal(const MemberType& candidate) const {
+        if (!candidate.view_) return false;
+        if (view_) return view_->same_declaration(*candidate.view_);
+        if (name_!=candidate.name_ || annotations_.size()!=candidate.annotations_.size()) return false;
+        for (std::size_t i=0;i<annotations_.size();++i)
+            if (!Access::same(annotations_[i],candidate.annotations_[i])) return false;
+        return dds::xtypes::detail::same_resolved_declaration(model_type(),candidate.model_type());
+    }
     void require_detached() const {if (view_) throw std::logic_error("reflected member edit not supported");}
     void validate_annotations() const {
         Access::validate_unique(annotations_);

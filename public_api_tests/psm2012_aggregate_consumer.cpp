@@ -47,9 +47,30 @@ int main() {
     const auto extended=root.add_member(MemberType("extra",b));
     check(root.members().size()==2 && extended.members().size()==3 && extended.member(2).type().kind()==TypeKind::BOOLEAN_TYPE);
     check(extended!=root && isFinal(extended));
+    // Functional removal keeps the original type and member reference alive,
+    // preserves surviving IDs (not their old local indices) and annotations.
+    const auto removed=root.remove_member(keyed);
+    check(root.members().size()==2 && removed.members().size()==1 && removed.member(1).name()=="samples");
+    check(isMustUnderstand(removed.member(1)) && isFinal(removed) && isNested(removed));
+    check(root.member(9).name()=="value" && isKey(root.member(9)));
+    const auto removed_middle=extended.remove_member(extended.member(1));
+    check(removed_middle.members().size()==2 && removed_middle.member(2).name()=="extra" && removed_middle.member(9).name()=="value");
+    rejects([&]{(void)extended.remove_member(root.member(9));}); // stale snapshot
+    rejects([&]{(void)root.remove_member(MemberType("value",b));});
+    rejects([&]{(void)root.remove_member(MemberType("value",i));}); // annotations differ
+    rejects([&]{(void)removed.remove_member(keyed);});
+    check(removed.remove_member(removed.member(1)).members().empty());
     const StructType derived("Derived",root,{MemberType("extra",b)});
     check(derived.members().size()==3 && derived.member(9).name()=="value" && derived.member(2).name()=="extra");
     check(derived.parent().name()=="Record" && derived.parent().members().size()==2 && isFinal(derived));
+    rejects([&]{(void)derived.remove_member(derived.member(9));});
+    const auto derived_removed=derived.remove_member(derived.member(2));
+    check(derived_removed.members().size()==2 && derived.members().size()==3);
+    // Modern Reference equality is identity, not a deep schema comparison.
+    const auto retained_parent=derived_removed.parent();
+    check(retained_parent.name()==root.name() && retained_parent.members().size()==2 &&
+        isFinal(retained_parent) && isNested(retained_parent) && isKey(retained_parent.member(9)) &&
+        isMustUnderstand(retained_parent.member(1)));
     rejects([&]{(void)StructType("Bad",root,{MemberType("derivedKey",i,annotation::Key())});});
     rejects([&]{(void)StructType("Bad",root,{MemberType("extra",i)},annotation::Mutable());});
     rejects([&]{(void)StructType("Bad",root,{MemberType("extra",i,annotation::Id(9))});});
@@ -78,6 +99,15 @@ int main() {
     check(getId(choice.member(7))==7 && choice.annotations().size()==1);
     const auto more=choice.add_member({5,MemberType("other",b,annotation::Id(10))});
     check(choice.members().size()==2 && more.members().size()==3 && more.member(10).type().kind()==TypeKind::BOOLEAN_TYPE);
+    const auto removed_case=more.remove_member(more.members()[1]);
+    check(removed_case.members().size()==2 && removed_case.members()[0].discriminator()==-3 && removed_case.member(10).name()=="other");
+    check(more.members().size()==3 && removed_case.annotations().size()==1);
+    const auto one_case=choice.remove_member({-3,MemberType("neg",i,annotation::Id(7))});
+    check(one_case.members().size()==1 && one_case.member(1).name()=="pos");
+    rejects([&]{(void)one_case.remove_member(one_case.members()[0]);}); // empty union forbidden
+    rejects([&]{(void)more.remove_member(choice.members()[0]);});
+    rejects([&]{(void)choice.remove_member({-4,MemberType("neg",i,annotation::Id(7))});});
+    rejects([&]{(void)choice.remove_member(nil);});
     rejects([&]{(void)choice.add_member({4,MemberType("dup",b)});});
     rejects([&]{(void)choice.add_member({5,MemberType("dup",b,annotation::Id(7))});});
     rejects([&]{(void)choice.add_member({5,MemberType("pos",b)});});
