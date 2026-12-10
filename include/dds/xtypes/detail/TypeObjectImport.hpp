@@ -57,10 +57,26 @@ struct AppliedAnnotation {
     std::optional<std::vector<AppliedAnnotationParameter>> param_seq={};
 };
 using AppliedAnnotationSeq=std::vector<AppliedAnnotation>;
+struct AppliedVerbatimAnnotation {
+    std::string placement,language,text;
+};
+struct AppliedBuiltinTypeAnnotations {
+    std::optional<AppliedVerbatimAnnotation> verbatim={};
+};
+struct BuiltinNumericValue {
+    detail::Kind value_kind;
+    detail::AnnotationValue value;
+};
+struct AppliedBuiltinMemberAnnotations {
+    std::optional<std::string> unit={};
+    std::optional<BuiltinNumericValue> min={},max={};
+    std::optional<std::string> hash_id={};
+};
 struct CompleteTypeDetail {
     std::string type_name;
     // 선택적 주석이 있는 원본을 이 부분 프로젝션으로 가져올 수 없다.
     bool has_annotations=false;
+    std::optional<AppliedBuiltinTypeAnnotations> ann_builtin={};
 };
 struct CompleteAliasType {
     CompleteTypeDetail detail;
@@ -71,6 +87,7 @@ struct CompleteAliasType {
     std::uint16_t related_flags=0;
     AppliedAnnotationSeq ann_custom={};
     AppliedAnnotationSeq related_ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> related_ann_builtin={};
 };
 struct CompleteStructMember {
     std::uint32_t id;
@@ -79,6 +96,7 @@ struct CompleteStructMember {
     std::string name;
     bool has_annotations=false;
     AppliedAnnotationSeq ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> ann_builtin={};
 };
 struct CompleteStructType {
     std::uint16_t flags;
@@ -95,6 +113,7 @@ struct CompleteUnionMember {
     std::string name;
     bool has_annotations=false;
     AppliedAnnotationSeq ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> ann_builtin={};
 };
 struct CompleteUnionType {
     std::uint16_t flags;
@@ -105,6 +124,7 @@ struct CompleteUnionType {
     bool has_discriminator_annotations=false;
     AppliedAnnotationSeq ann_custom={};
     AppliedAnnotationSeq discriminator_ann_custom={};
+    std::optional<AppliedBuiltinTypeAnnotations> discriminator_ann_builtin={};
 };
 struct CompleteSequenceType {
     std::uint16_t flags;
@@ -262,7 +282,7 @@ private:
     TypeRef finish(NodeId root) {
         auto arena=arena_.freeze();
         if (!component_nodes_.empty()) validate_components(*arena);
-        if (pending_.empty()) return TypeRef(std::move(arena),root);
+        if (pending_.empty() && builtin_types_.empty() && builtin_members_.empty()) return TypeRef(std::move(arena),root);
         AnnotationAttachmentBuilder attachments(arena);
         std::map<NodeId,std::shared_ptr<const AnnotationDeclaration>> declarations;
         for (const auto& item:pending_) {
@@ -275,7 +295,8 @@ private:
             attachments.add_custom(item.site,found->second,item.arguments);
         }
         DeclarationMetadataParts parts{};
-        parts.custom=attachments.freeze();
+        if (!pending_.empty()) parts.custom=attachments.freeze();
+        publish_builtin(arena,parts);
         auto metadata=std::make_shared<const DeclarationMetadata>(arena,std::move(parts));
         return TypeRef(std::move(arena),root,std::move(metadata));
     }
@@ -463,21 +484,98 @@ private:
         }
     }
 
+    using BuiltinType=type_object_preview::AppliedBuiltinTypeAnnotations;
+    using BuiltinMember=type_object_preview::AppliedBuiltinMemberAnnotations;
+    void collect_builtin(AnnotationSite site,const std::optional<BuiltinType>& value) {
+        if (!value) return;
+        debit(1);
+        if (!value->verbatim) return;
+        const auto& v=*value->verbatim;
+        if (v.placement.size()>32 || v.language.size()>32)
+            throw std::invalid_argument("Annex B verbatim bound");
+        debit(v.placement.size());debit(v.language.size());debit(v.text.size());
+        builtin_types_.emplace_back(site,&*value);
+    }
+    void collect_builtin(AnnotationSite site,const std::optional<BuiltinMember>& value) {
+        if (!value) return;
+        debit(1);
+        if (value->hash_id) throw std::invalid_argument("unprojected Annex B hash_id provenance");
+        if (value->unit) debit(value->unit->size());
+        for (const auto* bound:{&value->min,&value->max})
+            if (*bound) debit_annotation_value((*bound)->value);
+        if (value->unit || value->min || value->max) builtin_members_.emplace_back(site,&*value);
+    }
+    static VerbatimPlacement verbatim_placement(std::string_view value) {
+        constexpr std::string_view names[]={"BEGIN_FILE","BEFORE_DECLARATION","BEGIN_DECLARATION",
+            "END_DECLARATION","AFTER_DECLARATION","END_FILE"};
+        for (std::size_t i=0;i<6;++i) if (value==names[i]) return static_cast<VerbatimPlacement>(i);
+        throw std::invalid_argument("unknown Annex B verbatim placement");
+    }
+    void publish_builtin(const TypeArena::Ref& arena,DeclarationMetadataParts& parts) {
+        if (builtin_types_.empty() && builtin_members_.empty()) return;
+        BuiltinSiteBuilder text(arena);
+        NumericRangeBuilder ranges(arena,100000,steps_);
+        bool has_ranges=false;
+        // Merge alias body unit with type-level verbatim at the existing source site.
+        std::map<AnnotationSite,BuiltinTextBuilder> combined;
+        for (const auto& entry:builtin_types_) {
+            const auto& v=*entry.second->verbatim;
+            combined[entry.first].add_verbatim(v.text,v.language,verbatim_placement(v.placement));
+        }
+        for (const auto& entry:builtin_members_) {
+            const auto site=entry.first;
+            const auto& value=*entry.second;
+            if (value.unit) combined[site].set_unit(*value.unit);
+            if (!value.min && !value.max) continue;
+            const bool alias=site.kind==AnnotationSiteKind::Type;
+            const auto target=alias?site.node:member_default_target(*arena,{site.node,site.index}).type;
+            const auto resolved=resolve_alias_node(target,[&](NodeId id)->const TypeSpec& {return arena->at(id);},steps_);
+            const auto kind=binding_kind(arena->at(resolved));
+            NumericRange range;
+            const auto convert=[&](const auto& bound)->std::optional<AnnotationValue> {
+                if (!bound) return {};
+                if (bound->value_kind!=kind) throw std::invalid_argument("Annex B range discriminator mismatch");
+                return clone_annotation_value(bound->value);
+            };
+            range.min=convert(value.min);range.max=convert(value.max);
+            if (alias) ranges.add_alias(site.node,range);
+            else ranges.add_member({site.node,site.index},range);
+            has_ranges=true;
+        }
+        for (const auto& entry:combined) text.add_text(entry.first,entry.second.freeze());
+        if (!combined.empty()) parts.builtin=text.freeze();
+        if (has_ranges) parts.ranges=ranges.freeze(steps_);
+        // No source occurrences: spelling, @range versus @min/@max and order are unknown.
+    }
+
     void collect_annotations(NodeId node,const Object& input,std::size_t depth,const HashKey* enclosing) {
+        std::visit([&](const auto& value) {
+            using T=std::decay_t<decltype(value)>;
+            if constexpr (!std::is_same_v<T,type_object_preview::CompleteSequenceType> &&
+                          !std::is_same_v<T,type_object_preview::CompleteMapType> &&
+                          !std::is_same_v<T,type_object_preview::CompleteAnnotationType>)
+                collect_builtin({node,AnnotationSiteKind::Type},value.detail.ann_builtin);
+        },input);
         if (const auto* structure=std::get_if<type_object_preview::CompleteStructType>(&input)) {
             collect_custom({node,AnnotationSiteKind::Type},structure->ann_custom,depth,enclosing);
             debit(structure->members.size());
-            for (std::size_t i=0;i<structure->members.size();++i)
+            for (std::size_t i=0;i<structure->members.size();++i) {
                 collect_custom({node,AnnotationSiteKind::StructMember,i},structure->members[i].ann_custom,depth,enclosing);
+                collect_builtin({node,AnnotationSiteKind::StructMember,i},structure->members[i].ann_builtin);
+            }
         } else if (const auto* variant=std::get_if<type_object_preview::CompleteUnionType>(&input)) {
             collect_custom({node,AnnotationSiteKind::Type},variant->ann_custom,depth,enclosing);
             collect_custom({node,AnnotationSiteKind::Discriminator},variant->discriminator_ann_custom,depth,enclosing);
+            collect_builtin({node,AnnotationSiteKind::Discriminator},variant->discriminator_ann_builtin);
             debit(variant->members.size());
-            for (std::size_t i=0;i<variant->members.size();++i)
+            for (std::size_t i=0;i<variant->members.size();++i) {
                 collect_custom({node,AnnotationSiteKind::UnionBranch,i},variant->members[i].ann_custom,depth,enclosing);
+                collect_builtin({node,AnnotationSiteKind::UnionBranch,i},variant->members[i].ann_builtin);
+            }
         } else if (const auto* alias=std::get_if<type_object_preview::CompleteAliasType>(&input)) {
             collect_custom({node,AnnotationSiteKind::Type},alias->ann_custom,depth,enclosing);
             collect_custom({node,AnnotationSiteKind::AliasBase},alias->related_ann_custom,depth,enclosing);
+            collect_builtin({node,AnnotationSiteKind::Type},alias->related_ann_builtin);
         } else if (const auto* sequence=std::get_if<type_object_preview::CompleteSequenceType>(&input)) {
             collect_custom({node,AnnotationSiteKind::CollectionElement},sequence->element_ann_custom,depth,enclosing);
         } else if (const auto* map=std::get_if<type_object_preview::CompleteMapType>(&input)) {
@@ -782,7 +880,7 @@ private:
     AnnotationSpec import_annotation(const type_object_preview::CompleteAnnotationType& input,
                                      std::size_t depth,const HashKey* enclosing) {
         validate_detail(input.detail);
-        if (input.flags || !input.declaration_order)
+        if (input.flags || input.detail.ann_builtin || !input.declaration_order)
             throw std::invalid_argument("unsupported Complete annotation flags or unknown provenance");
         debit(input.parameters.size());
         validate_order(*input.declaration_order,input.parameters.size());
@@ -929,5 +1027,7 @@ private:
     std::map<HashKey,NodeId> resolved_;
     std::set<HashKey> active_;
     std::vector<PendingApplication> pending_;
+    std::vector<std::pair<AnnotationSite,const BuiltinType*>> builtin_types_;
+    std::vector<std::pair<AnnotationSite,const BuiltinMember*>> builtin_members_;
 };
 } // namespace dds::xtypes::detail

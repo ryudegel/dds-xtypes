@@ -416,6 +416,49 @@ int main() {
     annotated_enum.literals[0].has_annotations=true;
     rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(annotated_enum,simple_deps,limits); });
 
+    // Builtin semantic metadata: no IDL occurrence or spelling is fabricated.
+    auto builtin=annotated;
+    builtin.detail.ann_builtin=wire::AppliedBuiltinTypeAnnotations{
+        wire::AppliedVerbatimAnnotation{"BEFORE_DECLARATION","cpp","text"}};
+    builtin.members[0].ann_builtin=wire::AppliedBuiltinMemberAnnotations{
+        std::string("m"),wire::BuiltinNumericValue{Kind::Int32,std::int64_t{-2}},
+        wire::BuiltinNumericValue{Kind::Int32,std::int64_t{5}}};
+    const auto builtin_ref=native::CompleteObjectImport::import(builtin,note_deps,limits);
+    const auto& parts=builtin_ref.metadata()->parts();
+    const auto type_site=native::AnnotationSite{builtin_ref.node(),Site::Type};
+    const auto member_site=native::AnnotationSite{builtin_ref.node(),Site::StructMember};
+    check(parts.builtin->text_at(type_site)->verbatim()[0].text=="text");
+    check(parts.builtin->text_at(member_site)->unit()==std::optional<std::string>{"m"});
+    check(parts.ranges->contains({builtin_ref.node(),0},std::int64_t{5}));
+    check(!parts.ranges->contains({builtin_ref.node(),0},std::int64_t{6}));
+    check(builtin_ref.builtin_occurrences(type_site).empty() && builtin_ref.custom_annotations(type_site).size()==1);
+    auto invalid_builtin=builtin;
+    invalid_builtin.members[0].ann_builtin->min->value_kind=Kind::Int16;
+    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
+    invalid_builtin=builtin;invalid_builtin.members[0].ann_builtin->min->value=std::int64_t{6};
+    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
+    invalid_builtin=builtin;invalid_builtin.members[0].ann_builtin->hash_id="id";
+    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
+    invalid_builtin=builtin;invalid_builtin.detail.ann_builtin->verbatim->placement="unknown";
+    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
+    invalid_builtin=builtin;invalid_builtin.detail.ann_builtin->verbatim->language=std::string(33,'a');
+    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
+    invalid_builtin=builtin;invalid_builtin.detail.ann_builtin->verbatim->text=std::string(10001,'a');
+    rejects<std::length_error>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
+    wire::CompleteAliasType builtin_alias{{"M::Measure"},{Kind::Int32}};
+    builtin_alias.detail.ann_builtin=builtin.detail.ann_builtin;
+    builtin_alias.related_ann_builtin=builtin.members[0].ann_builtin;
+    const auto measure=native::CompleteObjectImport::import(builtin_alias,{},limits);
+    const auto* measure_text=measure.metadata()->parts().builtin->text_at({measure.node(),Site::Type});
+    check(measure_text->unit()==std::optional<std::string>{"m"} && measure_text->verbatim().size()==1);
+    check(measure.metadata()->parts().ranges->declared_alias(measure.node())!=nullptr);
+    auto builtin_union=choice;
+    builtin_union.discriminator_ann_builtin=builtin.detail.ann_builtin;
+    builtin_union.members[0].ann_builtin=wire::AppliedBuiltinMemberAnnotations{std::string("s")};
+    const auto builtin_choice=native::CompleteObjectImport::import(builtin_union,{},limits);
+    check(builtin_choice.metadata()->parts().builtin->text_at({builtin_choice.node(),Site::Discriminator})->verbatim().size()==1);
+    check(builtin_choice.metadata()->parts().builtin->text_at({builtin_choice.node(),Site::UnionBranch})->unit()==std::optional<std::string>{"s"});
+
     // Complete map has a separate key and value descriptor, including flags.
     const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};
     const auto complete_map_ref=native::CompleteObjectImport::import(complete_map,deps,limits);

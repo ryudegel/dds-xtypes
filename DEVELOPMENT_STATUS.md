@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 decoded builtin annotation projection
+- 부모 `a453b7079af6a756bd2630ecf6f897303524092a`, tree `650bcb19af28e40987bfcd09ca02e1c676cd3c86`.
+- Annex B type verbatim 및 Struct/Union member/Alias body unit/min/max의 기존 BuiltinSiteDetails/NumericRanges 투영. hash_id 및 미지원 사이트는 거부, 원본 lexical/occurrence/optional presence 미복원.
+- GCC 14.2 및 Clang 17 ASan/UBSan/LSan 직접 집중 시험 각각 2/2. [시험 근거](docs/reviews/R0_34_BUILTIN_ANNOTATION_IMPORT.md), [173개 입력 Git blob](docs/reviews/R0_34_BUILTIN_ANNOTATION_IMPORT_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 70%. NEXT: builtin 잔여 사이트/hash_id/provenance, 원본 보충 정보 없는 Complete, Minimal, dds-cdr XCDR2 및 hash 검증, SCC/PSM 잔여 계약. DEF-15 집중 수정 및 DEF-17 최신 추적표 유지. 전체 CTest/설치/Windows/벤더/최종 독립 검증 미완료. main/안정화 브랜치/dds-cdr 변경 및 Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 shared MD5 / EquivalenceHash bytes
 - 부모 `d1c00fb5c6eeb13a5df4b5ededa8d6e71da2e1d1`, tree `b48007be5417a5aed6b949d2618ad1c27a84b272`.
 - 기존 MD5 전체 16바이트 digest 재사용, NameHash/MemberId 유지, EquivalenceHash 14바이트 helper 추가. 호출자 제공 정규 XCDR2 LE 범위만 해시하며 wire/encapsulation/closure 검증 아님.
