@@ -229,10 +229,12 @@ int main() {
     check(TO::check_subset(nullptr,&td.options,&parity)==3 && !parity);
     for (auto collection:{seq,arr,collection_map}) {
         auto d=collection.descriptor();
+        check(TO::check_subset(&d.properties,&d.options,&parity)==0 && parity && d.check_subset());
+        const auto recreated=m::ReferenceFactory::create_type(d,limits).build();
+        check(recreated.equals(collection));
         for (const auto* name:{"","M::Lookup"}) {
             d.properties.name=name;parity=true;
-            check(TO::check_subset(&d.properties,&d.options,&parity)==2 && parity);
-            rejects<m::UnsupportedError>([&]{(void)d.check_subset();});
+            check(TO::check_subset(&d.properties,&d.options,&parity)==0 && !parity && !d.check_subset());
         }
         d.properties.name="bad-name";
         check(TO::check_subset(&d.properties,&d.options,&parity)==0 && !parity && !d.check_subset());

@@ -44,6 +44,59 @@ struct DescriptorTypeLink {
         const auto resolved=type.resolve_alias(steps);return binding_kind(resolved.spec());
     }
 };
+inline bool descriptor_collection(Kind kind) noexcept {
+    return kind==Kind::Sequence || kind==Kind::Array || kind==Kind::Map;
+}
+// SMART DDS implicit naming policy for Table 7. Names are bounded identifiers,
+// not type fingerprints or the XCDR1 equivalent-IDL map spelling. Stop at a
+// named declaration (including aliases), so recursive aggregates do not recurse.
+// Each collection component has an explicit kind/arity; named bytes are hex
+// encoded to avoid collisions between scope separators and underscores.
+inline std::optional<std::string> implicit_collection_descriptor_name(Kind kind,
+        const std::vector<std::uint32_t>& bound,const DescriptorTypeLink& element,
+        const DescriptorTypeLink& key,std::size_t steps=1000000) {
+    std::string name;
+    const auto append=[&](std::string_view part) {
+        if (part.size()>256-name.size()) return false;
+        if (part.size()>steps) throw std::length_error("collection name budget");
+        steps-=part.size();name.append(part);return true;
+    };
+    const auto number=[&](std::uint64_t value) {return append(std::to_string(value)) && append("_");};
+    const auto header=[&](Kind k,const std::vector<std::uint32_t>& bounds) {
+        if (!descriptor_collection(k) || bounds.empty() ||
+                (k!=Kind::Array && bounds.size()!=1)) return false;
+        if (!append(k==Kind::Sequence?"Sequence_":k==Kind::Array?"Array_":"Map_")) return false;
+        if (k==Kind::Array && !number(bounds.size())) return false;
+        for (auto b:bounds) if ((k==Kind::Array && !b) || !number(b)) return false;
+        return true;
+    };
+    const auto child=[&](auto&& self,const DescriptorTypeLink& link)->bool {
+        if (!link.valid() || !link.present()) return false;
+        if (link.implicit) return append("P_") && append(predefined_descriptor_name(*link.implicit)) && append("_");
+        const auto& spec=link.type.spec();const auto k=binding_kind(spec);
+        if (is_primitive(k)) return append("P_") && append(predefined_descriptor_name(k)) && append("_");
+        if (const auto* s=std::get_if<StringSpec>(&spec))
+            return append("S_") && append(predefined_descriptor_name(k)) && append("_") && number(s->bound);
+        if (const auto* s=std::get_if<SequenceSpec>(&spec))
+            return header(k,{s->bound}) && self(self,{link.type.related(s->element),{}});
+        if (const auto* a=std::get_if<ArraySpec>(&spec))
+            return header(k,a->dimensions) && self(self,{link.type.related(a->element),{}});
+        if (const auto* m=std::get_if<MapSpec>(&spec))
+            return header(k,{m->bound}) && self(self,{link.type.related(m->key),{}}) && self(self,{link.type.related(m->element),{}});
+        const auto named=binding_name(spec);
+        if (named.size()>256 || !descriptor_identifier(named,true) || !append("N_") ||
+                !number(static_cast<std::uint8_t>(k)) || !number(named.size())) return false;
+        constexpr char hex[]="0123456789ABCDEF";
+        for (unsigned char c:named) {
+            const char bytes[]={hex[c>>4],hex[c&15]};if (!append(std::string_view(bytes,2))) return false;
+        }
+        return append("_");
+    };
+    // Every recursive level appends a nonempty header before descending;
+    // the 256-byte cap bounds recursion even for malformed/deep input.
+    if (!header(kind,bound) || (kind==Kind::Map && !child(child,key)) || !child(child,element)) return {};
+    name.pop_back();return name;
+}
 inline DescriptorPropertyComparison compare_descriptor_link(const DescriptorTypeLink& a,const DescriptorTypeLink& b) {
     using C=DescriptorPropertyComparison;
     if (!a.valid() || !b.valid()) return C::TypeComparisonRequired;
@@ -79,6 +132,10 @@ struct TypeDescriptorProperties {
             else if constexpr (std::is_same_v<T,MapSpec>) {out.bound={s.bound};out.element_type.type=resolve(s.element);out.key_element_type.type=resolve(s.key);}
             else if constexpr (std::is_same_v<T,BitmaskSpec>) {out.bound={s.bound};out.element_type.implicit=Kind::Boolean;}
         },spec);
+        if (descriptor_collection(out.kind)) {
+            const auto implicit=implicit_collection_descriptor_name(out.kind,out.bound,out.element_type,out.key_element_type);
+            if (implicit) out.name=*implicit;
+        }
         return out;
     }
     static TypeDescriptorProperties from(const TypeDescriptorView& view) {
@@ -111,10 +168,11 @@ struct TypeDescriptorProperties {
         }
         const auto fixed=predefined_descriptor_name(kind);
         if (!fixed.empty()) return name==fixed?C::ValidSubset:C::Invalid;
-        // Table 7: collection names are assigned implicitly. A syntactically
-        // valid caller-supplied name is not proof of the implicit name.
-        // The native collection has no canonical name projection yet.
-        if (collection) return name.empty() || descriptor_identifier(name,true)?C::Unsupported:C::Invalid;
+        if (collection) {
+            const auto implicit=implicit_collection_descriptor_name(kind,bound,element_type,key_element_type,steps);
+            if (!implicit) return name.empty() || descriptor_identifier(name,true)?C::Unsupported:C::Invalid;
+            return name==*implicit?C::ValidSubset:C::Invalid;
+        }
         return descriptor_identifier(name,true)?C::ValidSubset:C::Invalid;
     }
     DescriptorPropertyComparison compare_properties(const TypeDescriptorProperties* other) const {

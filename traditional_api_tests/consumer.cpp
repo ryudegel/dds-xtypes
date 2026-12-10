@@ -45,7 +45,9 @@ int main() {
     const auto str=factory->create_string_type(16)->build();check(str->get_descriptor(type)==RETCODE_OK && type.bound==BoundSeq{16} && type.element_type->get_kind()==TK_CHAR8);
     check(factory->create_wstring_type(0)->build()->get_kind()==TK_STRING16);
     const auto seq=factory->create_sequence_type(i,20)->build();check(seq->get_descriptor(type)==RETCODE_OK && type.element_type->equals(i));
-    consistent=true;check(type.check_consistency(consistent)==RETCODE_UNSUPPORTED && consistent);
+    consistent=false;check(type.check_consistency(consistent)==RETCODE_OK && consistent && seq->get_name()==type.name);
+    const auto recreated=factory->create_type(&type);check(recreated && recreated->build()->equals(seq));
+    type.name="Other";check(!type.is_consistent() && !factory->create_type(&type));
     check(factory->create_array_type(b,{2,3})->build()->get_descriptor(type)==RETCODE_OK && type.bound==BoundSeq({2,3}));
     check(factory->create_map_type(i,b,7)->build()->get_descriptor(type)==RETCODE_OK && type.key_element_type->equals(i));
     check(!factory->create_sequence_type({},1) && !factory->create_array_type(i,{0}));

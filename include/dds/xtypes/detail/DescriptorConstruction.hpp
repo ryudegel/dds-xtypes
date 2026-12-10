@@ -4,7 +4,7 @@
 
 namespace dds::xtypes::detail {
 // Internal construction options for Annex C fields absent from Tables 50/53.
-// Not a public C++ mapping; no collection name or annotation type is invented.
+// Not a public C++ mapping; collection names follow the explicit local policy.
 struct DescriptorConstructionOptions {
     AggregateExt extensibility=AggregateExt::Appendable;
     bool nested=false;
@@ -79,12 +79,21 @@ inline TypeRef materialize_descriptor_link(const DescriptorTypeLink& link,ArenaL
 inline std::unique_ptr<TypeBuilderCore> create_descriptor_builder(const TypeDescriptorProperties& d,ArenaLimits limits,
         DescriptorConstructionOptions options={}) {
     using C=DescriptorPropertyCheck;
-    const auto check=check_type_descriptor_context(d,options,limits.validation_steps);
-    const bool collection=d.kind==Kind::Array || d.kind==Kind::Sequence || d.kind==Kind::Map;
+    const bool collection=descriptor_collection(d.kind);
+    // Empty name on creation is the existing native automatic-name extension.
+    // A detached reflected descriptor must carry the actual generated name.
+    const auto check=[&] {
+        if (collection && d.name.empty()) {
+            const auto name=implicit_collection_descriptor_name(d.kind,d.bound,d.element_type,d.key_element_type,limits.validation_steps);
+            if (name) {
+                auto normalized=d;normalized.name=*name;
+                return check_type_descriptor_context(normalized,options,limits.validation_steps);
+            }
+        }
+        return check_type_descriptor_context(d,options,limits.validation_steps);
+    }();
     if (check==C::Invalid) throw std::invalid_argument("inconsistent type descriptor");
-    // Native anonymous collections are representable; arbitrary names are not.
-    if (collection && !d.name.empty()) throw UnsupportedDescriptorConstruction();
-    if (check==C::Unsupported && !collection) throw UnsupportedDescriptorConstruction();
+    if (check==C::Unsupported && (!collection || !d.name.empty())) throw UnsupportedDescriptorConstruction();
     const auto option_check=check_type_descriptor_options(d.kind,options);
     if (option_check==C::Invalid) throw std::invalid_argument("descriptor extensibility");
     if (option_check==C::Unsupported) throw UnsupportedDescriptorConstruction();

@@ -57,7 +57,12 @@ int main() {
     check(s1->compare_properties(*s2)==DescriptorComparisonResult::NotEqual);
     DescriptorConstructionOptions opt;
     check(array->get_descriptor(&td,&opt)==S::Ok && td.bound==bounds);
-    check(seq->get_name().empty());
+    check(seq->get_name()=="Sequence_8_P_Int32");
+    check(seq->get_descriptor(td,opt)==S::Ok && td.name==seq->get_name());
+    bc::BuilderHandle regenerated;check(bc::FactoryCore::create_type(td,regenerated,limits,opt)==S::Ok);
+    check(regenerated->get_name()==td.name);
+    td.name.clear();check(bc::FactoryCore::create_type(td,regenerated,limits,opt)==S::Ok);
+    check(regenerated->get_name()==seq->get_name());
     // Descriptor/member query, annotation lookup and live view through both styles.
     auto tag=std::make_shared<const AnnotationDeclaration>(p->model_type().arena(),"Tag",std::vector<AnnotationParameter>{{"value",p->model_type().node(),{}}});
     AnnotationStringDescriptor annotation(tag);annotation.set_value("value","0xA");

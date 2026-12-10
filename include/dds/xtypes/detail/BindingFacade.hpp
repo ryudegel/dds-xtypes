@@ -417,7 +417,11 @@ public:
         if (!core_) throw std::invalid_argument("nil builder core");
     }
     Kind get_kind() const {return core_->get_kind();}
-    std::string get_name() const {const auto fixed=predefined_descriptor_name(get_kind());return fixed.empty()?core_->get_name():std::string(fixed);}
+    std::string get_name() const {
+        const auto kind=get_kind();
+        if (descriptor_collection(kind)) return TypeDescriptorProperties::from(core_->build().get_descriptor()).name;
+        const auto fixed=predefined_descriptor_name(kind);return fixed.empty()?core_->get_name():std::string(fixed);
+    }
     Status get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept {
         return boundary([&]{const auto spec=core_->descriptor();
             const auto* enumeration=std::get_if<EnumSpec>(spec.get());
