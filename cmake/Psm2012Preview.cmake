@@ -7,7 +7,7 @@ if(XTYPES_ENABLE_PSM2012_PREVIEW)
   target_include_directories(xtypes_psm2012_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
   target_link_libraries(xtypes_psm2012_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>")
-  set(psm_headers TypeKind.hpp DynamicType.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp)
+  set(psm_headers TypeKind.hpp DynamicType.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp TypeProvider.hpp)
   foreach(header IN LISTS psm_headers)
     install(FILES "include/dds/core/xtypes/${header}" DESTINATION include/dds/core/xtypes COMPONENT psm2012_preview)
   endforeach()

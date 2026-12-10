@@ -1,5 +1,6 @@
 #pragma once
 #include <dds/xtypes/detail/BindingMapping.hpp>
+#include <dds/xtypes/detail/ExternalTypeSource.hpp>
 
 // Annex C 독립 프리뷰. DDS Core의 IDL C++ ABI와 _ptr/_var 매핑은
 // 확정되지 않았으므로 별도 이름공간과 명시적 소유 참조를 사용한다.
@@ -20,6 +21,7 @@ using MemberId=std::uint32_t;
 inline constexpr MemberId MEMBER_ID_INVALID=0xffffffffu;
 using ObjectName=std::string;
 using BoundSeq=std::vector<std::uint32_t>;
+using IncludePathSeq=std::vector<std::string>;
 using UnionCaseLabelSeq=std::vector<std::int32_t>;
 using Parameters=std::map<ObjectName,ObjectName,std::less<>>;
 enum ExtensibilityKind { FINAL, APPENDABLE, MUTABLE };
@@ -131,6 +133,13 @@ struct MemberDescriptor {
     ReturnCode_t compare(const MemberDescriptor* other,bool& out) const noexcept;
     // 소유 타입 문맥이 없으면 전체 Table 53 일관성을 결정할 수 없다.
     ReturnCode_t check_consistency(TypeKind owner,bool adding,bool& out) const noexcept;
+    // Table 53 depends on the containing type. An ownerless descriptor
+    // can prove invalidity, but cannot prove all contextual constraints.
+    ReturnCode_t check_consistency(bool& out) const noexcept;
+    bool is_consistent() const {bool out=false;const auto rc=check_consistency(out);if(rc) throw preview_detail::StatusError(rc);return out;}
+    // Context-aware, read-only assessment. Adding checks sibling constraints;
+    // existing checks the actual reflected declaration, without mutating it.
+    ReturnCode_t check_consistency(const DynamicTypeRef& owner,bool adding,bool& out) const noexcept;
     bool equals(const MemberDescriptor* other) const {bool out=false;const auto rc=compare(other,out);if(rc) throw preview_detail::StatusError(rc);return out;}
 };
 class AnnotationDescriptor {
@@ -161,6 +170,10 @@ public:
     ObjectName get_name() const {ObjectName out;preview_detail::require(handle_->get_name(out));return out;}
     MemberId get_id() const {std::optional<MemberId> out;preview_detail::require(handle_->get_id(out));return out.value_or(MEMBER_ID_INVALID);}
     ReturnCode_t get_descriptor(MemberDescriptor& out) const noexcept;
+    // Resolved-value preview extensions: neither field is represented by
+    // Annex C MemberDescriptor. Wrong kind leaves caller output unchanged.
+    ReturnCode_t get_enum_literal_value(std::int32_t& out) const noexcept;
+    ReturnCode_t get_bit_flag_position(std::uint32_t& out) const noexcept;
     std::uint32_t get_annotation_count() const {std::size_t out=0;preview_detail::require(handle_->get_annotation_count(out));return preview_detail::count(out);}
     ReturnCode_t get_annotation(AnnotationDescriptor& out,std::uint32_t index) const noexcept;
     std::uint32_t get_verbatim_text_count() const {std::size_t out=0;preview_detail::require(handle_->get_verbatim_text_count(out));return preview_detail::count(out);}
@@ -182,6 +195,10 @@ public:
     // index는 선언 순서이며 범위를 넘으면 마지막에 추가한다.
     ReturnCode_t add_enum_literal(const ObjectName& name,std::int32_t value,std::uint32_t index) noexcept;
     ReturnCode_t apply_annotation(const AnnotationDescriptor* descriptor) noexcept;
+    // XTypes 1.3 section 7.5.2.9.6 (omitted from Annex C IDL).
+    ReturnCode_t apply_annotation_to_member(MemberId id,const AnnotationDescriptor* descriptor) noexcept;
+    // Nonstandard extension for enumerated declarations without MemberId.
+    ReturnCode_t apply_annotation_to_enumerated_member(std::uint32_t index,const AnnotationDescriptor* descriptor) noexcept;
     DynamicTypeRef build() const noexcept;
     ReturnCode_t build(DynamicTypeRef& out) const noexcept; // 상태 보존 확장
 private:
@@ -280,6 +297,45 @@ inline ReturnCode_t MemberDescriptor::compare(const MemberDescriptor* other,bool
         const auto b=A::properties(*other);const auto o=A::options(*other);return bc::equal_member_descriptors(A::properties(*this),A::options(*this),&b,&o,out);});
 }
 inline ReturnCode_t MemberDescriptor::check_consistency(TypeKind owner,bool adding,bool& out) const noexcept {return preview_detail::boundary([&]{return bc::check_member_descriptor(preview_detail::Access::properties(*this),preview_detail::Access::options(*this),static_cast<native::Kind>(owner),adding,out);});}
+inline ReturnCode_t MemberDescriptor::check_consistency(bool& out) const noexcept {
+    return preview_detail::boundary([&]{
+        const auto p=preview_detail::Access::properties(*this);const auto o=preview_detail::Access::options(*this);
+        // Table 55 kinds; alias behavior is that of its resolved base.
+        for (auto kind:{native::Kind::Structure,native::Kind::Union,native::Kind::Annotation,native::Kind::Enum,native::Kind::Bitmask}) {
+            const auto result=native::check_member_descriptor_properties(p,o,kind,true);
+            if (result!=native::DescriptorPropertyCheck::Invalid) return bc::Status::Unsupported;
+        }
+        out=false;return bc::Status::Ok;
+    });
+}
+inline ReturnCode_t MemberDescriptor::check_consistency(const DynamicTypeRef& owner,bool adding,bool& out) const noexcept {
+    if (!owner) return RETCODE_BAD_PARAMETER;
+    return preview_detail::boundary([&]{
+        using C=native::DescriptorPropertyCheck;
+        const auto p=preview_detail::Access::properties(*this);const auto o=preview_detail::Access::options(*this);
+        const auto root=preview_detail::Access::get(owner)->model_type().resolve_alias();const auto kind=native::binding_kind(root.spec());
+        const native::TypeView view(root);
+        if (adding) {
+            const auto local=native::check_member_descriptor_properties(p,o,kind,true);
+            if (local==C::Unsupported) return bc::Status::Unsupported;
+            if (local==C::Invalid || (kind==native::Kind::Structure && o.key && std::get<native::StructSpec>(root.spec()).base)) {
+                out=false;return bc::Status::Ok;
+            }
+            const auto plan=native::assess_member_insertion(view,p);
+            if (plan.status==C::Unsupported) return bc::Status::Unsupported;
+            out=plan.status==C::ValidSubset;return bc::Status::Ok;
+        }
+        const auto actual=view.get_member_by_index(index);
+        if (!actual) {out=false;return bc::Status::Ok;}
+        const auto result=native::check_existing_member_descriptor(*actual);
+        if (result==C::Unsupported) return bc::Status::Unsupported;
+        if (result==C::Invalid) {out=false;return bc::Status::Ok;}
+        native::MemberDescriptorProperties properties;native::MemberConstructionOptions options;
+        const auto rc=bc::DynamicTypeMember(*actual).get_descriptor(properties,options);
+        if (rc!=bc::Status::Ok) return rc;
+        return bc::equal_member_descriptors(p,o,&properties,&options,out);
+    });
+}
 inline DynamicTypeRef AnnotationDescriptor::type() const {
     if(value_.is_contextual_builtin_projection())throw preview_detail::StatusError(RETCODE_UNSUPPORTED);
     const auto t=value_.type_ref();return t?preview_detail::Access::wrap(std::make_shared<const bc::DynamicType>(t)):DynamicTypeRef{};
@@ -292,6 +348,16 @@ inline ReturnCode_t DynamicTypeMember::get_descriptor(MemberDescriptor& out) con
     return preview_detail::boundary([&]{native::MemberDescriptorProperties p;native::MemberConstructionOptions o;const auto s=handle_->get_descriptor(p,o);
         if(s==bc::Status::Ok)out=preview_detail::Access::project(p,o);
         return s;});
+}
+inline ReturnCode_t DynamicTypeMember::get_enum_literal_value(std::int32_t& out) const noexcept {
+    return preview_detail::boundary([&]{native::EnumLiteral literal;const auto rc=handle_->get_enum_literal(literal);
+        if(rc==bc::Status::Ok)out=literal.value;
+        return rc;});
+}
+inline ReturnCode_t DynamicTypeMember::get_bit_flag_position(std::uint32_t& out) const noexcept {
+    return preview_detail::boundary([&]{native::BitFlag flag;const auto rc=handle_->get_bit_flag(flag);
+        if(rc==bc::Status::Ok)out=flag.position;
+        return rc;});
 }
 inline ReturnCode_t DynamicTypeMember::get_annotation(AnnotationDescriptor& out,std::uint32_t index) const noexcept {return preview_detail::code(handle_->get_annotation(preview_detail::Access::annotation(out),index));}
 inline ReturnCode_t DynamicTypeMember::get_verbatim_text(VerbatimTextDescriptor& out,std::uint32_t index) const noexcept {return preview_detail::verbatim(handle_,out,index);}
@@ -306,6 +372,12 @@ inline ReturnCode_t DynamicTypeBuilder::add_enum_literal(const ObjectName& name,
     });
 }
 inline ReturnCode_t DynamicTypeBuilder::apply_annotation(const AnnotationDescriptor* d) noexcept {return d?preview_detail::code(handle_->apply_annotation(preview_detail::Access::annotation(*d))):RETCODE_BAD_PARAMETER;}
+inline ReturnCode_t DynamicTypeBuilder::apply_annotation_to_member(MemberId id,const AnnotationDescriptor* d) noexcept {
+    return d?preview_detail::code(handle_->apply_annotation_to_member(id,preview_detail::Access::annotation(*d))):RETCODE_BAD_PARAMETER;
+}
+inline ReturnCode_t DynamicTypeBuilder::apply_annotation_to_enumerated_member(std::uint32_t index,const AnnotationDescriptor* d) noexcept {
+    return d?preview_detail::code(handle_->apply_annotation_to_enumerated_member(index,preview_detail::Access::annotation(*d))):RETCODE_BAD_PARAMETER;
+}
 inline ReturnCode_t DynamicTypeBuilder::build(DynamicTypeRef& out) const noexcept {
     return preview_detail::boundary([&]{bc::TypeHandle h;const auto s=handle_->build(h);if(s==bc::Status::Ok)out=preview_detail::Access::wrap(std::move(h));return s;});
 }
@@ -331,6 +403,17 @@ public:
     static DynamicTypeBuilderRef create_sequence_type(const DynamicTypeRef& element,std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_sequence_type(A::get(element),bound,h,preview_detail::limits());});}
     static DynamicTypeBuilderRef create_array_type(const DynamicTypeRef& element,const BoundSeq& bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_array_type(A::get(element),bound,h,preview_detail::limits());});}
     static DynamicTypeBuilderRef create_map_type(const DynamicTypeRef& key,const DynamicTypeRef& element,std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_map_type(A::get(key),A::get(element),bound,h,preview_detail::limits());});}
+    // Annex C URI/document entry points share the configured frontend with
+    // Modern TypeProvider. In the absence of a frontend, return nil; do
+    // not manufacture a type or silently treat the document as another format.
+    static DynamicTypeBuilderRef create_type_w_uri(const std::string& uri,const std::string& name,const IncludePathSeq& paths) noexcept {
+        return make([&](auto& h){const auto ref=native::ExternalTypeLoading::load_named_uri(uri,name,paths);
+            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),h,preview_detail::limits());});
+    }
+    static DynamicTypeBuilderRef create_type_w_document(const std::string& document,const std::string& name,const IncludePathSeq& paths) noexcept {
+        return make([&](auto& h){const auto ref=native::ExternalTypeLoading::load_named_document(document,name,paths);
+            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),h,preview_detail::limits());});
+    }
     static DynamicTypeBuilderRef create_bitmask_type(std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_bitmask_type(bound,h,preview_detail::limits());});}
 private:
     DynamicTypeBuilderFactory()=default;

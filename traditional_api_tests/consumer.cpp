@@ -19,11 +19,22 @@ int main() {
     auto builder=factory->create_type(&type);check(builder && builder->get_member_count()==0 && builder->get_kind()==TK_STRUCTURE);
     MemberDescriptor m;m.name="value";m.id=9;m.type=i;m.default_value="42";m.is_key=true;m.is_must_understand=true;
     bool consistent=false;check(m.check_consistency(TK_STRUCTURE,true,consistent)==RETCODE_OK && consistent);
+    check(m.check_consistency(consistent)==RETCODE_UNSUPPORTED && consistent);
+    bool ownerless=false;try {(void)m.is_consistent();}catch(const preview_detail::StatusError& e){ownerless=e.code==RETCODE_UNSUPPORTED;}check(ownerless);
+    MemberDescriptor invalid;consistent=true;check(invalid.check_consistency(consistent)==RETCODE_OK && !consistent && !invalid.is_consistent());
+    consistent=false;check(m.check_consistency(builder->build(),true,consistent)==RETCODE_OK && consistent);
     check(builder->add_member(&m)==RETCODE_OK);
     DynamicTypeMemberRef live;check(builder->get_member(live,9)==RETCODE_OK && live->get_id()==9);
     auto root=builder->build();check(root && root->get_member_count()==1 && root->get_name()=="Record");
     DynamicTypeMemberRef member;check(root->get_member_by_name(member,"value")==RETCODE_OK);
     MemberDescriptor reflected;check(member->get_descriptor(reflected)==RETCODE_OK && reflected.equals(&m));
+    consistent=false;check(reflected.check_consistency(root,false,consistent)==RETCODE_OK && consistent);
+    check(reflected.check_consistency(root,true,consistent)==RETCODE_OK && !consistent);
+    auto edited_descriptor=reflected;edited_descriptor.index=99;
+    check(edited_descriptor.check_consistency(root,false,consistent)==RETCODE_OK && !consistent);
+    edited_descriptor=reflected;edited_descriptor.name="other";
+    check(edited_descriptor.check_consistency(root,false,consistent)==RETCODE_OK && !consistent);
+    check(reflected.check_consistency(DynamicTypeRef{},false,consistent)==RETCODE_BAD_PARAMETER && !consistent);
     check(root->get_member_by_index(member,99)==RETCODE_BAD_PARAMETER && member->get_id()==9);
     check(builder->add_member(&m)==RETCODE_BAD_PARAMETER && builder->get_member_count()==1);
     m.name="second";m.id=MEMBER_ID_INVALID;m.default_value.clear();m.is_key=false;m.is_must_understand=false;m.type=b;m.index=0;
@@ -63,6 +74,11 @@ int main() {
     check(ac.get_value(value,"value")==RETCODE_OK && value=="5");
     Parameters all;check(ac.get_all_value(all)==RETCODE_OK && all.at("value")=="5");
     check(clone->apply_annotation(&a)==RETCODE_OK && clone->get_annotation_count()==1);
+    check(clone->apply_annotation_to_member(9,&a)==RETCODE_OK);
+    check(clone->apply_annotation_to_member(99,&a)==RETCODE_BAD_PARAMETER && clone->apply_annotation_to_member(9,nullptr)==RETCODE_BAD_PARAMETER);
+    check(member->get_annotation_count()==0);
+    DynamicTypeMemberRef tagged;check(clone->get_member(tagged,9)==RETCODE_OK && tagged->get_annotation_count()==1);
+    check(tagged->get_annotation(ac,0)==RETCODE_OK && ac.equals(&a));
     auto annotated=clone->build();check(annotated->get_annotation_count()==1 && annotated->get_annotation(ac,0)==RETCODE_OK && ac.equals(&a));
     check(annotated->get_annotation(ac,1)==RETCODE_BAD_PARAMETER && ac.equals(&a));
     VerbatimTextDescriptor v{"before-declaration","text"},vc;check(vc.copy_from(&v)==RETCODE_OK && vc.equals(&v) && vc.is_consistent());
@@ -78,6 +94,9 @@ int main() {
     auto mask=factory->create_bitmask_type(8);check(mask && !factory->create_bitmask_type(65));
     MemberDescriptor flag;flag.name="flag";flag.type=b;check(mask->add_member(&flag)==RETCODE_OK);
     auto flags=mask->build();check(flags && flags->get_member_by_index(member,0)==RETCODE_OK && member->get_id()==MEMBER_ID_INVALID);
+    std::uint32_t position=99;std::int32_t numeric=99;
+    check(member->get_bit_flag_position(position)==RETCODE_OK && position==0);
+    check(member->get_enum_literal_value(numeric)==RETCODE_PRECONDITION_NOT_MET && numeric==99);
     TypeDescriptor en;en.kind=TK_ENUM;en.name="E";auto eb=factory->create_type(&en);check(eb && !eb->build());
     flag.type.reset();check(eb->add_member(&flag)==RETCODE_BAD_PARAMETER);
     // The explicitly named extension bootstraps a valid nonempty enum.
@@ -89,6 +108,8 @@ int main() {
     check(eb->add_enum_literal("First",0,99)==RETCODE_OK);
     const auto seed=eb->build();check(seed && seed->get_kind()==TK_ENUM && seed->get_member_count()==1);
     check(seed->get_member_by_index(member,0)==RETCODE_OK && member->get_name()=="First");
+    check(member->get_enum_literal_value(numeric)==RETCODE_OK && numeric==0);
+    position=99;check(member->get_bit_flag_position(position)==RETCODE_PRECONDITION_NOT_MET && position==99);
     check(member->get_descriptor(reflected)==RETCODE_OK && reflected.type && reflected.type->equals(seed));
     check(eb->add_enum_literal("First",1,99)==RETCODE_BAD_PARAMETER);
     check(eb->add_enum_literal("DuplicateValue",0,99)==RETCODE_BAD_PARAMETER && eb->get_member_count()==1);
@@ -99,6 +120,12 @@ int main() {
     check(eb->add_enum_literal("Negative",-1,0)==RETCODE_OK);
     const auto expanded=eb->build();check(expanded && expanded->get_member_count()==3 && seed->get_member_count()==1);
     check(expanded->get_member_by_index(member,0)==RETCODE_OK && member->get_name()=="Negative");
+    check(member->get_enum_literal_value(numeric)==RETCODE_OK && numeric==-1);
+    check(eb->apply_annotation_to_enumerated_member(0,&a)==RETCODE_OK);
+    check(eb->apply_annotation_to_enumerated_member(99,&a)==RETCODE_BAD_PARAMETER && eb->apply_annotation_to_enumerated_member(0,nullptr)==RETCODE_BAD_PARAMETER);
+    check(eb->apply_annotation_to_member(0,&a)!=RETCODE_OK && member->get_annotation_count()==0);
+    check(eb->get_member_by_index(tagged,0)==RETCODE_OK && tagged->get_annotation_count()==1 && tagged->get_annotation(ac,0)==RETCODE_OK && ac.equals(&a));
+    check(tagged->get_enum_literal_value(numeric)==RETCODE_OK && numeric==-1);
     check(expanded->get_member_by_index(member,2)==RETCODE_OK && member->get_name()=="Next");
     check(eb->add_enum_literal("DuplicateImplicit",1,99)==RETCODE_BAD_PARAMETER && eb->get_member_count()==3);
     // A second empty builder can use a complete prospective self-type via
