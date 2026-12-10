@@ -114,7 +114,21 @@ int main() {
     check(binary("6.47517511943802511092443895822764655e-4966")==min_subnormal);
     check(binary("3.36210314311209350626267781732175260e-4932")==min_normal);
     check(binary("1.18973149535723176508575932662800702e4932")==max_finite);
-    for (const auto& bits:{Bits{},neg_zero,one,two,next,min_subnormal,min_normal,max_finite}) check(binary(binary_text(bits))==bits);
+    for (const auto& bits:{Bits{},neg_zero,one,two,next,min_subnormal,min_normal,max_finite}) {
+        std::size_t format_budget=250000;
+        const auto text=Binary128Literal::format(bits,format_budget);
+        check(binary(text)==bits && text==binary_text(bits));
+    }
+    check(binary_text(min_subnormal)=="6.47517511943802511092443895822764655e-4966");
+    check(binary_text(min_normal)=="3.3621031431120935062626778173217526e-4932");
+    check(binary_text(max_finite)=="1.18973149535723176508575932662800702e4932");
+    // Decimal exponent correction and carry across powers of ten.
+    for (const auto* decimal:{"1e-4932","1e-1000","1e-36","1e-1","1e0","1e1","1e36","1e1000","1e4932"}) {
+        const auto bits=binary(decimal);
+        check(binary(binary_text(bits))==bits);
+    }
+    std::size_t tiny_format_budget=20;
+    rejects<std::length_error>([&]{(void)Binary128Literal::format(min_subnormal,tiny_format_budget);});
     for (const auto* bad:{"1e4933","1e-4967","1.2e4932","2e-4966","nan","inf","1","1e","0x1p0"," 1.0"})
         rejects<std::invalid_argument>([&]{binary(bad);});
     rejects<std::invalid_argument>([&]{binary_text(Bits{0x7f,0xff});});

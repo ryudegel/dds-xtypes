@@ -1,5 +1,49 @@
-# Current Stage 6 review checkpoint (not certification)
-Current decoded import supports the 1.3 PDF Int8/UInt8 identifiers; older status and policy text below is historical, not a current support claim. See [current disposition](docs/reviews/R0_34_STAGE6_REVIEW_TRIAGE.md). Complete table consolidation remains DEF-17.
+# DDS-XTypes 1.3 — current Stage 6 trace (not certification)
+
+Baseline: formal/2020-02-04, not XTypes 1.4. This table supersedes historical status below. Status is scoped to implemented/tested preview, not a claim of an OMG conformance profile. Evidence links refer to the exact source checkpoints recorded in those reports; earlier passing tests are not a final-candidate regression.
+
+| Normative area | Current implementation | Remaining / evidence |
+|---|---|---|
+| §2 conformance profiles | No profile claimed | Full clause audit, final independent review and vendor/Windows gates open |
+| §7.2.2.1–.7 type system | Primitive (including 1.3 Int8/UInt8), string, alias, collection, enum/bitmask/bitset, struct/union, annotations, immutable TypeArena | Partial semantics and provenance; model tests; [review triage](docs/reviews/R0_34_STAGE6_REVIEW_TRIAGE.md) |
+| §7.2.3–.4 extensibility/compatibility | Local extensibility, checked inheritance, key and equality subset | General assignability, coercion and wire compatibility not complete; [remediation 2](docs/reviews/R0_34_STAGE6_REMEDIATION2.md) |
+| §7.3.1 IDL representation | Resolved declarations, scope, builtin/custom annotation semantics | Complete parser/codegen and grammar coverage open |
+| §7.3.2 / Annex A XML | Optional bounded local URI/document frontend | Full schema, annotations, syntax and host lifecycle open; [XML frontend](docs/reviews/R0_34_XML_FRONTEND.md) |
+| §7.3.3 XSD representation | Not complete | XSD mapping open; JSON is a separate project extension, not this 1.3 clause |
+| §7.3.4.1–.2 / Annex B TypeIdentifier | Decoded Complete primitive/string/plain collection/hash/SCC subset | Canonical width/receiver policy, Minimal identifiers, verified bytes/hash open; [SCC policy](docs/reviews/R0_34_SCC_INPUT_POLICY.md) |
+| §7.3.4.3–.4 Complete and Minimal | Complete alias/struct/union/sequence/map/array, enum/bitmask/bitset/annotation decoded subset; custom aggregate attachments | Missing source witnesses and annotation/builtin/wire fidelity; Minimal not implemented; [enumerated projection](docs/reviews/R0_34_COMPLETE_ENUMERATED_ANNOTATION.md), [custom applications](docs/reviews/R0_34_APPLIED_CUSTOM_ANNOTATION.md) |
+| §7.3.4.5–.9 serialization, equivalence and SCC | Partial graph and reference-form validation | No canonical TypeObject serialization, 14-byte EquivalenceHash, full SCC naming/identity or vendor verification; [SCC policy](docs/reviews/R0_34_SCC_INPUT_POLICY.md) |
+| §7.4 data representation | dds-cdr boundary defined | XTypes integration, XCDR1/2 samples, XML data and golden bytes open |
+| §7.5.1 plain language binding | Not complete | Static mapping/codegen and sample runtime open |
+| §7.5.2 / Annex C dynamic language binding | Traditional and Modern preview, shared TypeRef, descriptors, builder, optional frontend | Exact public ABI, remaining descriptor/annotation operations, DynamicData/TypeSupport and lifecycle conformance open; [API ledger](docs/reviews/R0_34_STAGE6_API_CLOSURE.md) |
+| §7.6 DDS integration | Local topic/representation/key metadata subset | TypeLookup, endpoint matching, TypeConsistencyEnforcement, keyhash and DDS integration open |
+| Annex D/E built-in topic/types | Not complete | DDS integration open |
+| Local performance/safety gate | DEF-15 exact binary128 formatter optimization and bounded regression | Final full regression/installation, Windows, vendor and independent review remain open; [formatter evidence](docs/reviews/R0_34_DEF15_DEF17.md) |
+
+## Current independent review disposition
+
+| Finding | Current status | Evidence / remaining gate |
+|---|---|---|
+| DEF-01 | Open standard ambiguity | Plain collection SCC graph; [remediation 3](docs/reviews/R0_34_STAGE6_REMEDIATION3.md) |
+| DEF-02 | Open | Singleton SCC and VAL-01; [SCC policy](docs/reviews/R0_34_SCC_INPUT_POLICY.md) |
+| DEF-03 | Corrected preview | 1.3 PDF Int8/UInt8, standalone IDL omission; triage |
+| DEF-04 | Partial | Decoded HashInput/Resolved forms; actual wire/hash open |
+| DEF-05 | Partial | Optional canonical string bound check; collection/receiver contract open |
+| DEF-06 | Partial | Direct member SCC ordering; unknown anonymous names and canonical generation open |
+| DEF-07 | Corrected preview | Invalid discriminator slot; triage |
+| DEF-08 | Corrected module split | PSM bridge independent; remediation 2 |
+| DEF-09 | Partial | Definite property mismatch returns NotEqual; unprojected equality remains open |
+| DEF-10 | Corrected preview | Scoped ASCII name checks; triage |
+| DEF-11 | Corrected preview | Const MapType access; exact PSM signature VAL-04 |
+| DEF-12 | Unresolved standard evidence | XML union direct id vs generic annotation; VAL-02 |
+| DEF-13 | Partial | XML initialization lifecycle; TSan and native Windows open |
+| DEF-14 | Corrected preview | Unfinished enum bound; triage |
+| DEF-15 | Corrected focused scope | Exact formatter, retained typed fallback and comparison; final regression open |
+| DEF-16 | Corrected consumer separation | Independent combined install evidence at earlier checkpoint; final identical-tree install open |
+| DEF-17 | Consolidated current trace | Historical records clearly separated; exhaustive clause-level audit and final evidence still open |
+| VAL-01–05 | Open | Original triage and subsequent reports; no unrecorded reviewer approval |
+
+## Historical conformance records (not current status)
 
 # Initial conformance trace (not certification)
 Reference: https://www.omg.org/spec/DDS-XTypes/1.3/PDF (formal/2020-02-04).

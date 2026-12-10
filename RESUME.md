@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 DEF-15 formatter / DEF-17 trace
+- 부모 `770bca64c4b279566522763d519d787e27410743`, tree `170cf4fcd8254fafee94e03ac46c91190a78036e`.
+- DEF-15: 기존 짧은 전개와 정확한 36자리 유리수 계산을 결합. 3003 finite 입력 기존 출력 일치/round-trip, 극단 지수 작업량 감소, 낮은 예산에서 typed fallback 유지.
+- GCC 14.2 및 Clang 17 ASan/UBSan/LSan 집중 직접 시험 각각 2/2. GCC -O2 비교와 로그는 [시험 근거](docs/reviews/R0_34_DEF15_DEF17.md), [173개 입력 Git blob](docs/reviews/R0_34_DEF15_DEF17_SOURCE_GIT_BLOBS.txt).
+- DEF-17: CONFORMANCE_XTYPES_1_3.md 최신 영역/DEF 추적표와 이력 분리. 전 조항 감사 및 최종 후보 증거 미완료. Stage 6 OPEN, 70%. NEXT: custom 나머지 사이트/builtin/provenance, 원본 보충 정보 없는 Complete, Minimal, dds-cdr XCDR2/MD5, SCC 및 PSM 잔여 계약. 전체 CTest/설치/Windows/벤더/최종 독립 검증 미완료. main/안정화 브랜치/dds-cdr 변경 및 Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 applied custom annotation projection
 - 부모 `6c3379f368205a95aff95fe321f281e07d8b53a0`, tree `1ceb20dcbe68cedd553ca0d492597fddb5ec540c`. 기존 173개 빌드 입력 중 의도한 두 파일만 변경.
 - Annex B decoded ann_custom을 Struct/Union 타입, 멤버, discriminator에 투영. NameHash 충돌/미등록/중복 및 값 종류, 순서, 의존성, 작업량 검증. 기존 AnnotationAttachments와 단일 TypeArena 사용. 원본 IDL lexical/order 미확인, built-in 및 wire 원형 미보존.

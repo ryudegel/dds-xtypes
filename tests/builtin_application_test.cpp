@@ -68,19 +68,28 @@ int main() {
     rejects<std::invalid_argument>([&]{(void)pending.build();});
     check(pending_snapshot.get_member_count()==1);
     pending.remove_last_member();check(pending.build().get_member_count()==1);
-    // DEF-15: optional formatting exhaustion cannot discard the exact typed value.
+    // DEF-15: extreme finite values now render within the normal work budget.
     const ArenaLimits quad_limits{{32,128},1000000};
     auto quad=TypeBuilderFactoryCore::get_primitive_type(Kind::Float128,quad_limits);
     TypeBuilderCore qb(quad_limits);auto qi=qb.import_type(quad);
     qb.define_type(StructSpec{"Quad",AggregateExt::Final,{},{{1,"value",qb.local_id(qi)}}},{qi});
     Binary128Literal::Bits tiny{};tiny.back()=1;
     std::size_t render_steps=quad_limits.validation_steps;
-    rejects<std::length_error>([&]{(void)Binary128Literal::format(tiny,render_steps);});
+    const auto tiny_text=Binary128Literal::format(tiny,render_steps);
+    check(!tiny_text.empty());
     apply_builtin_annotation(qb,Site::StructMember,0,"default",{{0,tiny}},quad_limits);
     check(std::get<Binary128Literal::Bits>(*qb.effective_member_by_index(0)->explicit_default())==tiny);
     const auto occurrences=qb.builtin_occurrences(Site::StructMember,0);
-    check(occurrences.size()==1 && !occurrences.front()->lexical);
+    check(occurrences.size()==1 && occurrences.front()->lexical);
     check(qb.build().get_member_count()==1);
+    // Retain the typed-value fallback under an explicitly tighter render budget.
+    TypeBuilderCore limited_quad(quad_limits);auto lqi=limited_quad.import_type(quad);
+    limited_quad.define_type(StructSpec{"LimitedQuad",AggregateExt::Final,{},{{1,"value",limited_quad.local_id(lqi)}}},{lqi});
+    auto render_limits=quad_limits;render_limits.validation_steps=10000;
+    apply_builtin_annotation(limited_quad,Site::StructMember,0,"default",{{0,tiny}},render_limits);
+    check(std::get<Binary128Literal::Bits>(*limited_quad.effective_member_by_index(0)->explicit_default())==tiny);
+    const auto limited_occurrences=limited_quad.builtin_occurrences(Site::StructMember,0);
+    check(limited_occurrences.size()==1 && !limited_occurrences.front()->lexical);
     TypeBuilderCore enumeration(limits);enumeration.define_type(EnumSpec{"E",32,Extensibility::Final,{{"A",0},{"B",1}}});
     apply_builtin_annotation(enumeration,Site::EnumLiteral,1,"default_literal",{},limits);
     apply_builtin_annotation(enumeration,Site::Type,0,"ignore_literal_names",{},limits);
