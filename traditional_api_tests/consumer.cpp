@@ -67,7 +67,7 @@ int main() {
     check(annotated->get_annotation(ac,1)==RETCODE_BAD_PARAMETER && ac.equals(&a));
     VerbatimTextDescriptor v{"before-declaration","text"},vc;check(vc.copy_from(&v)==RETCODE_OK && vc.equals(&v) && vc.is_consistent());
     check(annotated->get_verbatim_text_count()==0 && annotated->get_verbatim_text(vc,0)==RETCODE_BAD_PARAMETER && vc.equals(&v));
-    // Union and bitmask member construction; enum bootstrap remains restricted.
+    // Union, bitmask and enumeration construction.
     TypeDescriptor u;u.kind=TK_UNION;u.name="Choice";u.discriminator_type=i;
     auto ub=factory->create_type(&u);check(bool(ub));
     DynamicTypeRef keep=annotated;check(ub->build(keep)!=RETCODE_OK && keep==annotated);
@@ -80,5 +80,34 @@ int main() {
     auto flags=mask->build();check(flags && flags->get_member_by_index(member,0)==RETCODE_OK && member->get_id()==MEMBER_ID_INVALID);
     TypeDescriptor en;en.kind=TK_ENUM;en.name="E";auto eb=factory->create_type(&en);check(eb && !eb->build());
     flag.type.reset();check(eb->add_member(&flag)==RETCODE_BAD_PARAMETER);
+    // The explicitly named extension bootstraps a valid nonempty enum.
+    // The standard descriptor path still rejects nil and mismatched types.
+    check(eb->add_enum_literal("bad name",0,0)==RETCODE_BAD_PARAMETER && eb->get_member_count()==0);
+    keep=choice;check(eb->build(keep)!=RETCODE_OK && keep==choice);
+    check(ub->add_enum_literal("WrongKind",0,0)==RETCODE_PRECONDITION_NOT_MET);
+    check(mask->add_enum_literal("WrongKind",0,0)==RETCODE_PRECONDITION_NOT_MET);
+    check(eb->add_enum_literal("First",0,99)==RETCODE_OK);
+    const auto seed=eb->build();check(seed && seed->get_kind()==TK_ENUM && seed->get_member_count()==1);
+    check(seed->get_member_by_index(member,0)==RETCODE_OK && member->get_name()=="First");
+    check(member->get_descriptor(reflected)==RETCODE_OK && reflected.type && reflected.type->equals(seed));
+    check(eb->add_enum_literal("First",1,99)==RETCODE_BAD_PARAMETER);
+    check(eb->add_enum_literal("DuplicateValue",0,99)==RETCODE_BAD_PARAMETER && eb->get_member_count()==1);
+    MemberDescriptor next;next.name="Next";next.index=99;next.type=i;
+    check(eb->add_member(&next)==RETCODE_BAD_PARAMETER);
+    next.type=seed;check(eb->add_member(&next)==RETCODE_OK && eb->get_member_count()==2);
+    next.name="Stale";check(eb->add_member(&next)==RETCODE_BAD_PARAMETER && eb->get_member_count()==2);
+    check(eb->add_enum_literal("Negative",-1,0)==RETCODE_OK);
+    const auto expanded=eb->build();check(expanded && expanded->get_member_count()==3 && seed->get_member_count()==1);
+    check(expanded->get_member_by_index(member,0)==RETCODE_OK && member->get_name()=="Negative");
+    check(expanded->get_member_by_index(member,2)==RETCODE_OK && member->get_name()=="Next");
+    check(eb->add_enum_literal("DuplicateImplicit",1,99)==RETCODE_BAD_PARAMETER && eb->get_member_count()==3);
+    // A second empty builder can use a complete prospective self-type via
+    // standard add_member. No incomplete DynamicType is ever published.
+    auto same=factory->create_type(&en);next.name="First";next.type=seed;
+    check(same->add_member(&next)==RETCODE_OK && same->build()->equals(seed));
+    auto maximum=factory->create_type(&en);
+    check(maximum->add_enum_literal("Max",(std::numeric_limits<std::int32_t>::max)(),0)==RETCODE_OK);
+    const auto max_type=maximum->build();next.name="Overflow";next.type=max_type;
+    check(maximum->add_member(&next)==RETCODE_BAD_PARAMETER && maximum->get_member_count()==1);
     check(factory->delete_instance()==RETCODE_OK && factory->get_instance()==factory);
 }

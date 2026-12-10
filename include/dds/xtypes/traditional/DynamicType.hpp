@@ -177,6 +177,10 @@ private:
 class DynamicTypeBuilder final : public preview_detail::TypeQueries<bc::BuilderHandle> {
 public:
     ReturnCode_t add_member(const MemberDescriptor* member) noexcept;
+    // 비표준 프리뷰 확장: 첫 Enum 리터럴 생성 및 명시적 Int32 값 삽입.
+    // 표준 add_member의 non-nil self-type 조건은 그대로 유지한다.
+    // index는 선언 순서이며 범위를 넘으면 마지막에 추가한다.
+    ReturnCode_t add_enum_literal(const ObjectName& name,std::int32_t value,std::uint32_t index) noexcept;
     ReturnCode_t apply_annotation(const AnnotationDescriptor* descriptor) noexcept;
     DynamicTypeRef build() const noexcept;
     ReturnCode_t build(DynamicTypeRef& out) const noexcept; // 상태 보존 확장
@@ -294,6 +298,12 @@ inline ReturnCode_t DynamicTypeMember::get_verbatim_text(VerbatimTextDescriptor&
 inline ReturnCode_t DynamicTypeBuilder::add_member(const MemberDescriptor* member) noexcept {
     if(!member)return RETCODE_BAD_PARAMETER;
     return preview_detail::boundary([&]{return handle_->add_member(preview_detail::Access::properties(*member),preview_detail::Access::options(*member));});
+}
+inline ReturnCode_t DynamicTypeBuilder::add_enum_literal(const ObjectName& name,std::int32_t value,std::uint32_t index) noexcept {
+    return preview_detail::boundary([&]{
+        if (get_kind()!=TK_ENUM) return bc::Status::Precondition;
+        return handle_->add_enum_literal(native::EnumLiteral{name,value},index);
+    });
 }
 inline ReturnCode_t DynamicTypeBuilder::apply_annotation(const AnnotationDescriptor* d) noexcept {return d?preview_detail::code(handle_->apply_annotation(preview_detail::Access::annotation(*d))):RETCODE_BAD_PARAMETER;}
 inline ReturnCode_t DynamicTypeBuilder::build(DynamicTypeRef& out) const noexcept {
