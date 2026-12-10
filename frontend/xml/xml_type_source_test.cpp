@@ -1,0 +1,136 @@
+#include <dds/xtypes/frontend/XmlTypeSource.hpp>
+#include <dds/core/xtypes/TypeProvider.hpp>
+#include <dds/xtypes/extensions/BindingInterop.hpp>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+
+namespace model=dds::xtypes::detail;
+namespace modern=dds::core::xtypes;
+namespace classic=dds::xtypes::traditional;
+namespace fs=std::filesystem;
+using Loading=model::ExternalTypeLoading;
+using Source=dds::xtypes::frontend::XmlTypeSource;
+void check(bool value) {if(!value)throw std::runtime_error("XML check failed");}
+template<class E,class F> void rejects(F&& f) {bool caught=false;try{f();}catch(const E&){caught=true;}check(caught);}
+struct Temp {
+    fs::path path;
+    Temp() {
+        const auto seed=std::chrono::steady_clock::now().time_since_epoch().count();
+        for(unsigned i=0;i<100;++i){auto p=fs::temp_directory_path()/("dds-xml-test-"+std::to_string(seed)+"-"+std::to_string(i));
+            if(fs::create_directory(p)){path=std::move(p);return;}}
+        throw std::runtime_error("cannot create temp directory");
+    }
+    ~Temp(){std::error_code ec;fs::remove_all(path,ec);}
+};
+void write(const fs::path& path,std::string_view text) {std::ofstream out(path,std::ios::binary);out<<text;check(bool(out));}
+std::string uri(const fs::path& p) {
+    const auto s=p.generic_u8string();std::string result="file://";
+#ifdef _WIN32
+    result+='/';
+#endif
+    for(unsigned char c:s) {
+        if(c==' '||c=='%'||c=='#'||c=='?'||c>=128){constexpr char hex[]="0123456789ABCDEF";result+='%';result+=hex[c>>4];result+=hex[c&15];}
+        else result+=static_cast<char>(c);
+    }
+    return result;
+}
+struct Guard {
+    std::shared_ptr<const model::ExternalTypeSource> old;
+    explicit Guard(std::shared_ptr<const model::ExternalTypeSource> s):old(Loading::exchange_source(std::move(s))){}
+    ~Guard(){(void)Loading::exchange_source(std::move(old));}
+};
+int main(){
+    Source source;const model::ExternalTypeLimits limits;
+    const std::string doc=R"xml(<types xmlns="http://www.omg.org/dds">
+      <module name="M" autoid="hash">
+        <enum name="Mode" bitBound="16"><enumerator name="First" value="-1"/><enumerator name="Second" defaultLiteral="true"/></enum>
+        <bitmask name="Flags" bitBound="64"><flag name="High" position="63"/></bitmask>
+        <typedef name="Matrix" type="string" stringMaxLength="32" sequenceMaxLength="-1" arrayDimensions="2, 3" mapKeyType="uint32" mapMaxLength="16"/>
+        <struct name="Base" extensibility="mutable"><member name="ident" type="uint64" key="true" id="7"/></struct>
+        <struct name="Record" baseType="Base" nested="true"><member name="modeValue" type="nonBasic" nonBasicTypeName="Mode"/>
+          <member name="matrixValue" type="nonBasic" nonBasicTypeName="::M::Matrix"/><member name="flagsValue" type="nonBasic" nonBasicTypeName="Flags" optional="true"/></struct>
+      </module>
+      <struct name="Tree"><member name="children" type="nonBasic" nonBasicTypeName="Tree" sequenceMaxLength="-1"/></struct>
+    </types>)xml";
+    const auto types=source.load_document(doc,{},limits);check(types.size()==6);
+    const auto mode=types[0],flags=types[1],matrix=types[2],base=types[3],record=types[4],tree=types[5];
+    check(mode.arena()==tree.arena());const auto& e=std::get<model::EnumSpec>(mode.spec());
+    check(e.name=="M::Mode"&&e.bound==16&&e.literals[0].value==-1&&e.literals[1].value==0&&e.literals[1].is_default);
+    check(std::get<model::BitmaskSpec>(flags.spec()).flags[0].position==63);
+    const auto map=matrix.resolve_alias();const auto& map_spec=std::get<model::MapSpec>(map.spec());
+    const auto array=map.related(map_spec.element);const auto& arr=std::get<model::ArraySpec>(array.spec());
+    const auto seq=array.related(arr.element);const auto& sequence=std::get<model::SequenceSpec>(seq.spec());
+    const auto string=seq.related(sequence.element);check(map_spec.bound==16&&arr.dimensions==std::vector<std::uint32_t>({2,3})&&sequence.bound==0&&std::get<model::StringSpec>(string.spec()).bound==32);
+    const auto& st=std::get<model::StructSpec>(record.spec());check(st.base==base.node()&&st.ext==model::AggregateExt::Mutable&&st.nested);
+    check(st.members[0].id==model::hash_member_id("modeValue")&&st.members[2].optional&&model::TypeView(record).get_member_count()==4);
+    const auto tree_seq=tree.related(std::get<model::StructSpec>(tree.spec()).members[0].type);
+    check(tree_seq.related(std::get<model::SequenceSpec>(tree_seq.spec()).element).same_node(tree));
+    const auto unions=source.load_document(R"xml(<types>
+      <module name="U">
+        <enum name="Choice"><enumerator name="First"/><enumerator name="Second"/><enumerator name="Third"/></enum>
+        <union name="Variant"><discriminator type="nonBasic" nonBasicTypeName="Choice"/>
+          <case><caseDiscriminator value="First"/><caseDiscriminator value="::U::Second"/><member name="smallValue" type="int32"/></case>
+          <case><caseDiscriminator value="default"/><member name="otherValue" type="string" stringMaxLength="4"/></case></union>
+        <union name="Wide"><discriminator type="uint64"/><case><caseDiscriminator value="18446744073709551615"/><member name="largeValue" type="uint64"/></case></union>
+      </module>
+      <forward_dcl name="Other" kind="struct"/>
+      <struct name="Peer"><member name="items" type="nonBasic" nonBasicTypeName="Other" sequenceMaxLength="4"/></struct>
+      <struct name="Other"><member name="peers" type="nonBasic" nonBasicTypeName="Peer" sequenceMaxLength="-1"/></struct>
+    </types>)xml",{},limits);
+    check(unions.size()==5);const auto& variant=std::get<model::UnionSpec>(unions[1].spec());
+    check(variant.branches.size()==2&&variant.branches[0].cases.labels.size()==2&&variant.branches[1].cases.is_default);
+    const auto& wide=std::get<model::UnionSpec>(unions[2].spec());
+    check(std::get<std::uint64_t>(wide.branches[0].cases.labels[0])==(std::numeric_limits<std::uint64_t>::max)());
+    const auto peer=unions[3],other=unions[4];const auto peer_items=peer.related(std::get<model::StructSpec>(peer.spec()).members[0].type);
+    check(peer_items.related(std::get<model::SequenceSpec>(peer_items.spec()).element).same_node(other));
+    Source final_default(model::AggregateExt::Final);const auto f=final_default.load_document("<types><struct name='Empty'/></types>",{},limits);
+    check(std::get<model::StructSpec>(f[0].spec()).ext==model::AggregateExt::Final);
+    for(const auto* bad:{"<types><struct name='Bad'><member name='x' type='int32' stringMaxLength='5'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='int32' sequenceMaxLength='2+3'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='nonBasic' nonBasicTypeName='Missing'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='nonBasic' nonBasicTypeName='Bad'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='int32' key='true' optional='true'/></struct></types>",
+        "<types><struct name='Bad' bogus='true'/></types>","<types><struct name='A'/><struct name='A'/></types>",
+        "<types><union name='U'/></types>",
+        "<types><forward_dcl name='X' kind='struct'/></types>",
+        "<types><forward_dcl name='X' kind='struct'/><union name='X'/></types>",
+        "<types><union name='U'><discriminator type='uint8'/><case><caseDiscriminator value='256'/><member name='x' type='int32'/></case></union></types>",
+        "<types><union name='U'><discriminator type='int32'/><case><caseDiscriminator value='1'/><member name='x' type='int32'/></case><case><caseDiscriminator value='1'/><member name='y' type='int32'/></case></union></types>","<types><struct name='Bad'><annotate name='X'/></struct></types>",
+        "<types xmlns='http://example.invalid'/>","<types><struct xmlns='http://example.invalid' name='A'/></types>",
+        "<types><struct name='A'>text</struct></types>","<types><struct name='A'","<!DOCTYPE types SYSTEM 'file:///etc/passwd'><types/>"}) {
+        bool failed=false;try{(void)source.load_document(bad,{},limits);}catch(const std::exception&){failed=true;}check(failed);
+    }
+    rejects<std::length_error>([&]{(void)source.load_document(doc,{},model::ExternalTypeLimits{10,4096,256,4096});});
+    rejects<std::length_error>([&]{(void)source.load_document(doc,{},model::ExternalTypeLimits{65536,4096,256,1});});
+    Temp temp;const auto include=temp.path/"include";fs::create_directory(include);
+    const auto path=temp.path/"root types.xml";
+    const std::string included="<types><struct name='Item'><member name='value' type='int32'/></struct></types>";
+    const std::string root="<types><include file='items.xml'/><include2 file='items.xml'/><struct name='Batch'><member name='items' type='nonBasic' nonBasicTypeName='Item' sequenceMaxLength='12'/></struct></types>";
+    write(temp.path/"items.xml",included);write(path,root);
+    const auto from_file=source.load_uri(uri(path),{},limits);check(from_file.size()==2&&model::binding_name(from_file[1].spec())=="Batch");
+    fs::rename(temp.path/"items.xml",include/"items.xml");
+    Guard guard(std::make_shared<const Source>());
+    const auto builder=classic::DynamicTypeBuilderFactory::create_type_w_uri(uri(path),"Batch",{uri(include)});
+    check(builder&&builder->build()->get_name()=="Batch");
+    check(!classic::DynamicTypeBuilderFactory::create_type_w_uri(uri(path),"Batch",{}));
+    const auto by_document=classic::DynamicTypeBuilderFactory::create_type_w_document(root,"Item",{uri(include)});
+    check(by_document&&by_document->build()->get_name()=="Item");
+    // Modern TypeProvider uses the exact same configured XML source.
+    write(temp.path/"items.xml",included);
+    const auto all=modern::TypeProvider::load_types(uri(path));check(all.size()==2&&all[0].name()=="Item"&&all[1].name()=="Batch");
+    check(modern::TypeProvider::load_type(uri(path),"Batch").name()=="Batch");
+    const auto record_builder=classic::DynamicTypeBuilderFactory::create_type_w_document(doc,"::M::Record",{});
+    check(record_builder&&record_builder->build()->get_member_count()==4);
+    rejects<std::length_error>([&]{(void)source.load_uri(uri(path),{},model::ExternalTypeLimits{root.size()+included.size()-1,4096,256,4096});});
+    rejects<std::length_error>([&]{(void)source.load_uri(uri(path),{},model::ExternalTypeLimits{65536,4096,1,4096});});
+    write(temp.path/"items.xml","<types><include file='root types.xml'/></types>");
+    rejects<std::invalid_argument>([&]{(void)source.load_uri(uri(path),{},limits);});
+    check(!classic::DynamicTypeBuilderFactory::create_type_w_uri("https://example.invalid/types.xml","Batch",{}));
+    rejects<std::invalid_argument>([&]{(void)source.load_uri("file://remote/types.xml",{},limits);});
+    rejects<std::invalid_argument>([&]{(void)source.load_uri("file:///%00",{},limits);});
+    check(all[1].name()=="Batch"&&builder->build()->get_member_count()==1);
+    std::cout<<"XML frontend document and local URI integration passed\n";
+}
