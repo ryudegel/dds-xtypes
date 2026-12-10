@@ -1,3 +1,9 @@
+## 2026-12-10 — XML integer expression recovery verified (private evaluator only)
+- Parent e677506f4323dd7676cb89609fdd77db453f485b. Recovered exact header 11ff06b45d8a172d219c7b255fdf41165302f48a; added standalone frontend/xml/integer_expression_test.cpp, blob 3703136463cda1d40abcb7f4e5e15c4faf8d1aa1. GCC and Clang ASan/UBSan/LSan each 1/1 direct executable passed, 52 positive/rejection checks; exact 15 dependency paths verified against candidate inventory. See docs/reviews/R0_34_INTEGER_EXPRESSION.md. No CMake wiring or XML integration yet.
+- Candidate inventory 165 paths eec0611626ee53dc4de289affec289ad46b033bd; tested dependency manifest 64eb7b305299a153735988a511e0f04e994545ca. Historical whole regression 95/95 each at 8e47683, not rerun. Restored only required dependencies from earlier archive; lost interrupted workspace not claimed verified. Next: use scope registry for typed integer constants and XML bounds/labels; test actual URI/document integration and CMake targets. Stage 6 OPEN; independent review not requested.
+
+---
+
 ## 2026-12-10 — XML integer expression recovery checkpoint (unverified WIP)
 - Parent 8e476831d95ce5b61eb3d031b092b2b1080ef94c. Restore the previously created Git blob 11ff06b45d8a172d219c7b255fdf41165302f48a as frontend/xml/IntegerExpression.hpp. Private bounded integer parser, not yet connected to XML loader. Prior interrupted local workspace and exact test inputs are not available; do not attribute historical pass to this checkpoint.
 - Last fully tested source remains 8e476831d95ce5b61eb3d031b092b2b1080ef94c, 163-path manifest 1b88340e980932da15afef7d2582ee831905c052; GCC/Clang 95/95 historical. Next: exact dependency recovery, validate arithmetic/shift/overflow and scope tests; integrate constants/bounds/labels; commit test evidence. Stage 6 remains OPEN; no independent review request, main/CDR change or Actions.
