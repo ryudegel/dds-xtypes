@@ -182,4 +182,43 @@ int main() {
         (void)native::CompleteObjectImport::import_component(tree_id,group,{},{{256,1024},2});
     });
     check(bool(native::CompleteObjectImport::import_component(tree_id,group,{},limits)));
+
+    // Complete map has a separate key and value descriptor, including flags.
+    const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};
+    const auto complete_map_ref=native::CompleteObjectImport::import(complete_map,deps,limits);
+    const auto& complete_map_spec=std::get<native::MapSpec>(complete_map_ref.spec());
+    check(complete_map_spec.bound==17 && !complete_map_spec.key_flags.external &&
+          complete_map_spec.element_flags.external &&
+          complete_map_spec.element_flags.try_construct==native::TryConstruct::UseDefault);
+    check(std::get<native::PrimitiveSpec>(complete_map_ref.arena()->at(complete_map_spec.key)).kind==Kind::UInt32);
+    check(std::get<native::AliasSpec>(complete_map_ref.arena()->at(complete_map_spec.element)).name=="M::Name");
+    auto bad_map=complete_map;
+    bad_map.key_flags=0;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_map,deps,limits); });
+    bad_map=complete_map;bad_map.element_flags=0x81;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_map,deps,limits); });
+    bad_map=complete_map;bad_map.has_key_annotations=true;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_map,deps,limits); });
+    bad_map=complete_map;bad_map.has_element_annotations=true;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_map,deps,limits); });
+    bad_map=complete_map;bad_map.detail=wire::CompleteTypeDetail{"M::NamedMap"};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_map,deps,limits); });
+    bad_map=complete_map;bad_map.flags=1;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_map,deps,limits); });
+    bad_map=complete_map;bad_map.key={Kind::Float32};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_map,deps,limits); });
+    auto bad_alias=alias;bad_alias.flags=1;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_alias,deps,limits); });
+    bad_alias=alias;bad_alias.related_flags=1;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(bad_alias,deps,limits); });
+
+    // Recursive map values are represented by the same component slots.
+    const wire::CompleteMapType recursive_map{0,0,{},1,{Kind::UInt32},1,{relative_tree}};
+    const auto map_tree=native::CompleteObjectImport::import_component(
+        tree_id,{{component_hash.bytes,{tree,recursive_map}}},{},limits);
+    const auto map_child=map_tree.related(std::get<native::StructSpec>(map_tree.spec()).members[0].type);
+    const auto& map_child_spec=std::get<native::MapSpec>(map_child.spec());
+    check(map_child_spec.bound==0 && map_child.related(map_child_spec.element).same_node(map_tree));
+    check(bool(native::CompleteObjectImport::import(complete_map,deps,limits)));
+
 }

@@ -107,6 +107,18 @@ int main() {
         check(alias_builder && alias_builder->build()->get_kind()==TK_ALIAS);
         check(!factory->create_type_from_complete_component(root_id,{}));
     }
+    {
+        const object::CompleteMapType map{0,23,{},1,{native::Kind::UInt32},1,{native::Kind::Int32}};
+        const auto map_builder=factory->create_type_w_type_object(map);
+        check(bool(map_builder));
+        const auto map_type=map_builder->build();
+        TypeDescriptor descriptor;
+        check(map_type && map_type->get_kind()==TK_MAP && map_type->get_descriptor(descriptor)==RETCODE_OK &&
+              descriptor.bound==BoundSeq{23} && descriptor.key_element_type->get_kind()==TK_UINT32 &&
+              descriptor.element_type->get_kind()==TK_INT32);
+        auto invalid_map=map;invalid_map.has_key_annotations=true;
+        check(!factory->create_type_w_type_object(invalid_map));
+    }
     // Annotation schema and value APIs, including copied values and output preservation.
     TypeDescriptor tag;tag.kind=TK_ANNOTATION;tag.name="Tag";
     auto annotation=factory->create_type(&tag);check(bool(annotation));

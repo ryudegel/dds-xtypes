@@ -1,3 +1,10 @@
+## 2026-12-10 — Complete Map 가져오기 및 Alias 플래그 검증
+- 부모 `93358dadef9de527887e430fcb3e08fccb3a2b7b`. 디코딩된 익명 Complete Map의 독립 key/value 플래그와 bound를 단일 TypeArena로 가져온다. SCC 순환 map과 Traditional 팩터리 반영을 시험했다. 이름/적용 주석/미사용 플래그를 유실하지 않고 거부한다. Alias의 미사용 플래그도 검사한다.
+- GCC 14.2 Release와 Clang 17 ASan/UBSan 집중 CTest 각각 11/11 PASS. 초기 테스트 변수 shadow 경고 수정 후 재빌드; Ninja 변경 입력 추적, 170개 빌드 입력 Git blob 대조. LSan 미실행. [근거](docs/reviews/R0_34_COMPLETE_MAP.md).
+- Stage 6 OPEN, 70% 유지. NEXT: 나머지 Complete/Minimal, canonical SCC 순서 및 wire/hash, 주석과 provenance/편집 제한, generic ANY 및 정확한 DDS Core/IDL·Modern PSM 계약. 설치 소비자 및 전체 회귀 근거 별도 기록. Windows/벤더 미실행. main/검증 브랜치/dds-cdr 변경 금지, Actions 강제 실행 금지.
+
+---
+
 ## 2026-12-10 — Stage 6 SCC 복구 및 집중 재검증
 - 부모 `8c93d2f5bac5a362c30c4406493266879850f330`, WIP 전용. 사용자 복구 ZIP SHA256 c032e78073d888a33690f7442d29bc242034550c136d65a73b97ec760f26b9f7 일치. 기존 변경 4개를 원본과 바이트 대조, 빌드 입력 170/170 Git blob 일치. 기존 XML 상수, Complete import, 공통 annotations() 재구현 없음.
 - 새 GCC 14.2 Release 및 Clang 17 Debug ASan/UBSan 빌드 각각 35/35 동작, 집중 CTest 11/11 각각 통과 (XML 포함). ASan detect_leaks=0, UBSan halt_on_error=1; LSan 미실행. 이전 중단된 Clang 로그는 통과로 계산하지 않음. [근거](docs/reviews/R0_34_SCC_RECOVERY.md), [입력](docs/reviews/R0_34_SCC_RECOVERY_SOURCE_GIT_BLOBS.txt).

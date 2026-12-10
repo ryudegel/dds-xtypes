@@ -44,6 +44,9 @@ struct CompleteAliasType {
     CompleteTypeDetail detail;
     TypeIdentifier related_type;
     bool has_body_annotations=false;
+    // Annex B의 미사용 플래그도 입력 경계에서 검증한다.
+    std::uint16_t flags=0;
+    std::uint16_t related_flags=0;
 };
 struct CompleteStructMember {
     std::uint32_t id;
@@ -82,7 +85,19 @@ struct CompleteSequenceType {
     TypeIdentifier element;
     bool has_element_annotations=false;
 };
-using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType,CompleteSequenceType>;
+// 익명 Complete map: 키와 원소의 플래그 및 주석 유무는 독립적이다.
+struct CompleteMapType {
+    std::uint16_t flags;
+    std::uint32_t bound;
+    std::optional<CompleteTypeDetail> detail;
+    std::uint16_t key_flags;
+    TypeIdentifier key;
+    std::uint16_t element_flags;
+    TypeIdentifier element;
+    bool has_key_annotations=false;
+    bool has_element_annotations=false;
+};
+using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType,CompleteSequenceType,CompleteMapType>;
 // 호출자가 출처 및 해시 일치 여부를 검증한 Complete 객체 저장소.
 using CompleteDependencies=std::map<std::array<std::uint8_t,14>,CompleteTypeObject>;
 // 해시를 확인한 TypeObjectSeq를 Annex B의 1기반 인덱스 순서로 제공한다.
@@ -268,7 +283,8 @@ private:
     static std::string_view declared_name(const Object& object) {
         return std::visit([](const auto& value) -> std::string_view {
             using T=std::decay_t<decltype(value)>;
-            if constexpr (std::is_same_v<T,type_object_preview::CompleteSequenceType>)
+            if constexpr (std::is_same_v<T,type_object_preview::CompleteSequenceType> ||
+                          std::is_same_v<T,type_object_preview::CompleteMapType>)
                 return value.detail?std::string_view(value.detail->type_name):std::string_view{};
             else
                 return value.detail.type_name;
@@ -317,7 +333,8 @@ private:
         debit(1);
         if (const auto* alias=std::get_if<type_object_preview::CompleteAliasType>(&input)) {
             validate_detail(alias->detail);
-            if (alias->has_body_annotations) throw std::invalid_argument("unsupported Annex B alias annotations");
+            if (alias->flags || alias->related_flags || alias->has_body_annotations)
+                throw std::invalid_argument("unsupported Annex B alias flags or annotations");
             return AliasSpec{alias->detail.type_name,identifier(alias->related_type,depth+1,enclosing)};
         }
         if (const auto* structure=std::get_if<type_object_preview::CompleteStructType>(&input))
@@ -327,6 +344,15 @@ private:
                 throw std::invalid_argument("unsupported Complete sequence flags, name or annotations");
             return SequenceSpec{identifier(sequence->element,depth+1,enclosing),
                                 sequence->bound,collection_flags(sequence->element_flags)};
+        }
+        if (const auto* map=std::get_if<type_object_preview::CompleteMapType>(&input)) {
+            if (map->flags || map->detail || map->has_key_annotations || map->has_element_annotations)
+                throw std::invalid_argument("unsupported Complete map flags, name or annotations");
+            const auto key_flags=collection_flags(map->key_flags);
+            const auto element_flags=collection_flags(map->element_flags);
+            const auto key=identifier(map->key,depth+1,enclosing);
+            const auto element=identifier(map->element,depth+1,enclosing);
+            return MapSpec{key,element,map->bound,key_flags,element_flags};
         }
         return import_union(std::get<type_object_preview::CompleteUnionType>(input),depth,enclosing);
     }

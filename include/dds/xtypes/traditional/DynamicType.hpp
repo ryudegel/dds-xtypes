@@ -399,7 +399,7 @@ public:
     }
     static DynamicTypeBuilderRef create_type(const TypeDescriptor* d) noexcept {return d?make([&](auto& h){return bc::FactoryCore::create_type(A::properties(*d),h,preview_detail::limits(),A::options(*d));}):DynamicTypeBuilderRef{};}
     static DynamicTypeBuilderRef create_type_copy(const DynamicTypeRef& t) noexcept {return make([&](auto& h){return bc::FactoryCore::create_type_copy(A::get(t),h,preview_detail::limits());});}
-    // 지원 범위는 디코딩된 Complete 별칭, 구조체, 공용체, 익명 시퀀스이다.
+    // 지원 범위는 디코딩된 Complete 별칭, 구조체, 공용체, 익명 시퀀스·맵이다.
     // 의존성이나 메타데이터가 프로젝션 계약을 충족하지 못하면 nil을 반환한다.
     static DynamicTypeBuilderRef create_type_w_type_object(
             const type_object_preview::CompleteTypeObject& object,
