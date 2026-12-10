@@ -330,6 +330,42 @@ int main() {
     invalid_annotation.parameters[0].default_value=std::string(129,'a');
     rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_annotation,enum_deps,limits); });
 
+    // Annex B custom applications resolve NameHash against the imported declaration.
+    wire::CompleteHash note_hash{};note_hash.bytes[0]=0x41;
+    const wire::CompleteDependencies note_deps{{note_hash.bytes,annotation},{enum_hash.bytes,enumeration}};
+    const wire::AppliedAnnotation note{note_hash,std::vector<wire::AppliedAnnotationParameter>{
+        {native::name_hash_bytes("count"),Kind::Int32,std::int64_t{42}}}};
+    auto annotated=base;
+    annotated.ann_custom={note};
+    annotated.members[0].ann_custom={{note_hash,{}}};
+    const auto annotated_ref=native::CompleteObjectImport::import(annotated,note_deps,limits);
+    const auto& type_notes=annotated_ref.custom_annotations({annotated_ref.node(),native::AnnotationSiteKind::Type});
+    const auto& member_notes=annotated_ref.custom_annotations({annotated_ref.node(),native::AnnotationSiteKind::StructMember});
+    check(type_notes.size()==1 && member_notes.size()==1 && !type_notes[0].lexical && !type_notes[0].order);
+    check(type_notes[0].declaration==member_notes[0].declaration &&
+          type_notes[0].declaration->arena()==annotated_ref.arena());
+    check(std::get<std::int64_t>(type_notes[0].values[0])==8 &&
+          std::get<std::int64_t>(type_notes[0].values[1])==42 &&
+          std::get<std::int64_t>(member_notes[0].values[1])==3);
+    auto annotated_union=choice;
+    annotated_union.discriminator_ann_custom={note};
+    annotated_union.members[1].ann_custom={note};
+    const auto union_notes=native::CompleteObjectImport::import(annotated_union,note_deps,limits);
+    check(union_notes.custom_annotations({union_notes.node(),native::AnnotationSiteKind::Discriminator}).size()==1);
+    check(union_notes.custom_annotations({union_notes.node(),native::AnnotationSiteKind::UnionBranch,1}).size()==1);
+    auto invalid_note=annotated;
+    invalid_note.ann_custom[0].param_seq->front().paramname_hash={};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_note,note_deps,limits); });
+    invalid_note=annotated;invalid_note.ann_custom[0].param_seq->front().value_kind=Kind::Int16;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_note,note_deps,limits); });
+    invalid_note=annotated;invalid_note.ann_custom[0].annotation_typeid=enum_hash;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_note,note_deps,limits); });
+    invalid_note=annotated;invalid_note.ann_custom[0].param_seq->push_back(note.param_seq->front());
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_note,note_deps,limits); });
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(annotated,{},limits); });
+    auto low_annotation_budget=limits;low_annotation_budget.validation_steps=20;
+    rejects<std::length_error>([&] { (void)native::CompleteObjectImport::import(annotated,note_deps,low_annotation_budget); });
+
     // Complete map has a separate key and value descriptor, including flags.
     const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};
     const auto complete_map_ref=native::CompleteObjectImport::import(complete_map,deps,limits);

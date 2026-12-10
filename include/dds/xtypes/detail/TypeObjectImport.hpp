@@ -49,18 +49,31 @@ struct CompleteAliasType {
     std::uint16_t flags=0;
     std::uint16_t related_flags=0;
 };
+// Annex B ann_custom의 decoded 부분집합. 해시와 값은 검증 전 입력이다.
+struct AppliedAnnotationParameter {
+    detail::NameHash paramname_hash;
+    detail::Kind value_kind;
+    detail::AnnotationValue value;
+};
+struct AppliedAnnotation {
+    CompleteHash annotation_typeid;
+    std::optional<std::vector<AppliedAnnotationParameter>> param_seq={};
+};
+using AppliedAnnotationSeq=std::vector<AppliedAnnotation>;
 struct CompleteStructMember {
     std::uint32_t id;
     std::uint16_t flags;
     TypeIdentifier type;
     std::string name;
     bool has_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
 };
 struct CompleteStructType {
     std::uint16_t flags;
     CompleteTypeDetail detail;
     TypeIdentifier base;
     std::vector<CompleteStructMember> members;
+    AppliedAnnotationSeq ann_custom={};
 };
 struct CompleteUnionMember {
     std::uint32_t id;
@@ -69,6 +82,7 @@ struct CompleteUnionMember {
     std::vector<std::int32_t> labels;
     std::string name;
     bool has_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
 };
 struct CompleteUnionType {
     std::uint16_t flags;
@@ -77,6 +91,8 @@ struct CompleteUnionType {
     TypeIdentifier discriminator;
     std::vector<CompleteUnionMember> members;
     bool has_discriminator_annotations=false;
+    AppliedAnnotationSeq ann_custom={};
+    AppliedAnnotationSeq discriminator_ann_custom={};
 };
 struct CompleteSequenceType {
     std::uint16_t flags;
@@ -201,7 +217,7 @@ public:
                           ArenaLimits limits,const type_object_preview::CompleteComponents& components={},
                           type_object_preview::ImportPolicy policy={}) {
         CompleteObjectImport session(dependencies,components,limits,policy);
-        return session.finish(session.define(session.object(root,0,nullptr)));
+        return session.finish(session.define_object(root,0,nullptr));
     }
 
     static TypeRef import_component(const type_object_preview::CompleteComponentMemberId& root,
@@ -222,7 +238,22 @@ private:
     TypeRef finish(NodeId root) {
         auto arena=arena_.freeze();
         if (!component_nodes_.empty()) validate_components(*arena);
-        return TypeRef(std::move(arena),root);
+        if (pending_.empty()) return TypeRef(std::move(arena),root);
+        AnnotationAttachmentBuilder attachments(arena);
+        std::map<NodeId,std::shared_ptr<const AnnotationDeclaration>> declarations;
+        for (const auto& item:pending_) {
+            auto found=declarations.find(item.declaration);
+            if (found==declarations.end()) {
+                auto declaration=std::make_shared<const AnnotationDeclaration>(arena,item.declaration);
+                found=declarations.emplace(item.declaration,std::move(declaration)).first;
+            }
+            // IDL lexical spelling, omitted arguments and source chronology are not recoverable.
+            attachments.add_custom(item.site,found->second,item.arguments);
+        }
+        DeclarationMetadataParts parts{};
+        parts.custom=attachments.freeze();
+        auto metadata=std::make_shared<const DeclarationMetadata>(arena,std::move(parts));
+        return TypeRef(std::move(arena),root,std::move(metadata));
     }
 
     void validate_components(const TypeArena& arena) {
@@ -343,6 +374,92 @@ private:
         return id;
     }
 
+    struct PendingApplication {
+        AnnotationSite site;
+        NodeId declaration;
+        std::vector<AnnotationArgument> arguments;
+    };
+
+    void debit_annotation_value(const AnnotationValue& value) {
+        if (const auto* text=std::get_if<std::string>(&value)) {
+            if (text->size()>128) throw std::invalid_argument("annotation string bound");
+            debit(text->size());
+        } else if (const auto* text16=std::get_if<std::u16string>(&value)) {
+            if (text16->size()>128) throw std::invalid_argument("annotation wide string bound");
+            debit(text16->size()*2);
+        } else debit(16);
+    }
+
+    void collect_custom(AnnotationSite site,const type_object_preview::AppliedAnnotationSeq& applications,
+                        std::size_t depth,const HashKey* enclosing) {
+        debit(applications.size());
+        std::optional<HashKey> previous;
+        for (const auto& app:applications) {
+            if (previous && app.annotation_typeid.bytes<*previous)
+                throw std::invalid_argument("unordered Annex B applied annotations");
+            previous=app.annotation_typeid.bytes;
+            const auto node=identifier(Identifier{app.annotation_typeid},depth+1,enclosing);
+            const auto* declaration=std::get_if<AnnotationSpec>(&arena_.defined_at(node));
+            if (!declaration) throw std::invalid_argument("applied annotation is not an annotation declaration");
+            std::map<NameHash,std::size_t> hashes;
+            debit(declaration->parameters.size());
+            for (std::size_t i=0;i<declaration->parameters.size();++i) {
+                const auto& parameter=declaration->parameters[i];
+                debit(parameter.name.size());
+                if (!hashes.emplace(name_hash_bytes(parameter.name),i).second)
+                    throw std::invalid_argument("ambiguous annotation parameter NameHash");
+                if (parameter.default_value) debit_annotation_value(*parameter.default_value);
+            }
+            PendingApplication pending{site,node,{}};
+            if (app.param_seq) {
+                if (app.param_seq->size()>hashes.size())
+                    throw std::invalid_argument("applied annotation parameter count");
+                debit(app.param_seq->size());
+                pending.arguments.reserve(app.param_seq->size());
+                std::optional<NameHash> prior_hash;
+                for (const auto& parameter:*app.param_seq) {
+                    if (prior_hash && parameter.paramname_hash<=*prior_hash)
+                        throw std::invalid_argument("unordered or duplicate annotation parameter NameHash");
+                    prior_hash=parameter.paramname_hash;
+                    const auto match=hashes.find(parameter.paramname_hash);
+                    if (match==hashes.end()) throw std::invalid_argument("unknown annotation parameter NameHash");
+                    const auto& declared=declaration->parameters[match->second];
+                    const auto resolved=resolve_alias_node(declared.type,[&](NodeId id) -> const TypeSpec& {
+                        return arena_.defined_at(id);
+                    },steps_);
+                    const auto& type=arena_.defined_at(resolved);
+                    if (binding_kind(type)!=parameter.value_kind)
+                        throw std::invalid_argument("applied annotation value discriminator mismatch");
+                    debit_annotation_value(parameter.value);
+                    AnnotationConstant::validate(type,parameter.value,steps_);
+                    pending.arguments.push_back({match->second,clone_annotation_value(parameter.value)});
+                }
+            }
+            pending_.push_back(std::move(pending));
+        }
+    }
+
+    void collect_annotations(NodeId node,const Object& input,std::size_t depth,const HashKey* enclosing) {
+        if (const auto* structure=std::get_if<type_object_preview::CompleteStructType>(&input)) {
+            collect_custom({node,AnnotationSiteKind::Type},structure->ann_custom,depth,enclosing);
+            debit(structure->members.size());
+            for (std::size_t i=0;i<structure->members.size();++i)
+                collect_custom({node,AnnotationSiteKind::StructMember,i},structure->members[i].ann_custom,depth,enclosing);
+        } else if (const auto* variant=std::get_if<type_object_preview::CompleteUnionType>(&input)) {
+            collect_custom({node,AnnotationSiteKind::Type},variant->ann_custom,depth,enclosing);
+            collect_custom({node,AnnotationSiteKind::Discriminator},variant->discriminator_ann_custom,depth,enclosing);
+            debit(variant->members.size());
+            for (std::size_t i=0;i<variant->members.size();++i)
+                collect_custom({node,AnnotationSiteKind::UnionBranch,i},variant->members[i].ann_custom,depth,enclosing);
+        }
+    }
+
+    NodeId define_object(const Object& input,std::size_t depth,const HashKey* enclosing) {
+        const auto id=define(object(input,depth,enclosing));
+        collect_annotations(id,input,depth,enclosing);
+        return id;
+    }
+
     NodeId scalar(Kind kind,std::uint32_t bound=0) {
         const auto key=std::make_pair(kind,bound);
         const auto cached=scalars_.find(key);
@@ -424,7 +541,7 @@ private:
         const auto dependency=dependencies_.find(key);
         if (dependency==dependencies_.end()) throw std::invalid_argument("missing Complete TypeObject dependency");
         if (!active_.insert(key).second) throw std::invalid_argument("recursive direct TypeObject hash");
-        const auto id=define(object(dependency->second,depth,nullptr));
+        const auto id=define_object(dependency->second,depth,nullptr);
         active_.erase(key);
         resolved_.emplace(key,id);
         return id;
@@ -481,6 +598,7 @@ private:
                 previous=name;
             }
             arena_.define_node(slots[i],object(entry,depth,&key));
+            collect_annotations(slots[i],entry,depth,&key);
         }
         return slots[offset];
     }
@@ -758,5 +876,6 @@ private:
     std::map<std::pair<Kind,std::uint32_t>,NodeId> scalars_;
     std::map<HashKey,NodeId> resolved_;
     std::set<HashKey> active_;
+    std::vector<PendingApplication> pending_;
 };
 } // namespace dds::xtypes::detail

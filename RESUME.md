@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 applied custom annotation projection
+- 부모 `6c3379f368205a95aff95fe321f281e07d8b53a0`, tree `1ceb20dcbe68cedd553ca0d492597fddb5ec540c`. 기존 173개 빌드 입력 중 의도한 두 파일만 변경.
+- Annex B decoded ann_custom을 Struct/Union 타입, 멤버, discriminator에 투영. NameHash 충돌/미등록/중복 및 값 종류, 순서, 의존성, 작업량 검증. 기존 AnnotationAttachments와 단일 TypeArena 사용. 원본 IDL lexical/order 미확인, built-in 및 wire 원형 미보존.
+- GCC 14.2 직접 집중 시험 2/2, Clang 17 ASan/UBSan/LSan TypeObject 시험 1/1; Clang 소비자 컴파일은 실행 제한 중단, 미검증. [시험 근거](docs/reviews/R0_34_APPLIED_CUSTOM_ANNOTATION.md), [173개 입력 Git blob](docs/reviews/R0_34_APPLIED_CUSTOM_ANNOTATION_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 70%. NEXT: custom 나머지 사이트/builtin/provenance, 원본 보충 정보 없는 Complete 표현, Minimal, dds-cdr XCDR2/MD5, SCC 잔여 계약, PSM/DEF-15/17. 전체 CTest/설치/Windows/벤더/최종 독립 검증 미완료. main/안정화 브랜치/dds-cdr 변경 및 Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 decoded enumerated/bitset/annotation projection
 - 부모 `5edea1aa11bb64a42db11765d7def23cde58e480`, tree `1078fb264fd1a8909cc266b56029a63d31ff1061`.
 - Complete Enum/Bitmask/Bitset/Annotation decoded preview 추가. 호출자가 제공하는 원본 선언 순서/extensibility/extent/default 증거를 검사하며 누락 시 거부. Enum discriminator 지원. 단일 TypeArena 유지.
