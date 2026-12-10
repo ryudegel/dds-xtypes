@@ -1,3 +1,11 @@
+## 2026-12-10 — Stage 6 독립 리뷰 2차 수정 체크포인트
+- 부모 `8235c796ebf2fb85e1ed90fa0511f2dff97cff2a`, 원본 ZIP SHA256 `0956960d5a6d255eec0781133d439075cff238b551088342a8c286feae6ba50d`, 원본 tree `9e42fa8c956d90787d0f09bfe00ebee1d089b5f6` 일치.
+- DEF-09: 확정적인 표준 aggregate/member 속성 불일치는 NotEqual; provenance 부족 및 내부 subset 비교 정책 유지. DEF-08: PSM 전용 헤더/테스트를 psm2012_bridge로 분리. DEF-13: XML backend 생성 시 libxml2 초기화 및 이전 버전 main-thread 선행 생성 계약, Threads 의존성 전달. DEF-13 TSan/전역 cleanup 검증은 미완료.
+- GCC 14.2 Debug 집중 CTest 8/8 및 descriptor 직접 시험 1/1; Clang 17 ASan/UBSan/LSan descriptor/XML 직접 시험 2/2. GCC 별도 설치 Traditional 1/1, Modern 2/2, XML standalone 1/1; 헤더 45/56/44개 바이트 일치. 모듈 전체 inventory 검사 통과. [판정 및 시험](docs/reviews/R0_34_STAGE6_REMEDIATION2.md), [170개 입력 Git blob](docs/reviews/R0_34_STAGE6_REMEDIATION2_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 70%. NEXT: DEF-16 독립 결합 소비자 테스트 경계, DEF-01/02/04/05/06 SCC와 TypeObject 표준 계약, DEF-15 formatter, DEF-17 추적표, 잔여 Complete/Minimal 및 dds-cdr wire/hash. VAL-01~05, 최종 동일 SHA 전체 CTest/설치/Windows/벤더/독립 검증 미완료. main/검증 브랜치/dds-cdr 및 Actions 변경 금지.
+
+---
+
 ## 2026-12-10 — Stage 6 독립 리뷰 1차 수정 체크포인트
 - 부모 `4f35b259f699f755131b460e33f75162e9dad4a3`, WIP 전용. Gemini 170/170 정적 감사(직접 실행 없음), Claude 부분 실행 리뷰 수신. 보고서 DEF-01~17 및 VAL-01~05를 [판정표](docs/reviews/R0_34_STAGE6_REVIEW_TRIAGE.md)에 기록했다.
 - DEF-03(Int8/UInt8), DEF-07(미정의 SCC 판별자 예외), DEF-10(이름 경계), DEF-11(Map const), DEF-14(미완성 Enum bound), DEF-15(선택적 lexical 변환 실패 시 정확한 typed 값 보존) 수정. DEF-15 포매터 최적화 및 전체 표준/설치 게이트는 미완료다.

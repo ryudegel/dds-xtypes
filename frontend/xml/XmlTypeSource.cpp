@@ -10,6 +10,7 @@
 #include <fstream>
 #include <initializer_list>
 #include <map>
+#include <mutex>
 #include <set>
 
 namespace dds::xtypes::frontend {
@@ -416,6 +417,10 @@ public:
 } // namespace
 XmlTypeSource::XmlTypeSource(detail::AggregateExt default_ext):default_ext_(default_ext) {
     if(default_ext!=detail::AggregateExt::Final&&default_ext!=detail::AggregateExt::Appendable&&default_ext!=detail::AggregateExt::Mutable)invalid("invalid XML default extensibility");
+    // For older libxml2, construct the first backend on the main thread
+    // before starting worker threads. Never call process-global cleanup here.
+    static std::once_flag initialized;
+    std::call_once(initialized,[] {xmlInitParser();});
 }
 std::vector<detail::TypeRef> XmlTypeSource::load_uri(std::string_view uri,const std::vector<std::string>& includes,const detail::ExternalTypeLimits& limits) const {
     Session session(limits,default_ext_,includes);session.file(file_uri(uri,limits));return session.finish();

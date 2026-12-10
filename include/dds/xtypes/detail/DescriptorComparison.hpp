@@ -567,10 +567,11 @@ private:
         if (const auto* s=std::get_if<StructMember>(&l.definition)) {
             const auto& t=std::get<StructMember>(r.definition);
             if (s->key!=t.key || s->optional!=t.optional || s->must_understand!=t.must_understand ||
-                s->external!=t.external || s->try_construct!=t.try_construct || s->non_serialized!=t.non_serialized) unavailable_=true;
+                s->external!=t.external || s->try_construct!=t.try_construct) {if (complete_) return false;unavailable_=true;}
+            if (s->non_serialized!=t.non_serialized) unavailable_=true;
         } else if (const auto* u=std::get_if<UnionBranch>(&l.definition)) {
             const auto& v=std::get<UnionBranch>(r.definition);
-            if (u->external!=v.external || u->must_understand!=v.must_understand || u->try_construct!=v.try_construct) unavailable_=true;
+            if (u->external!=v.external || u->must_understand!=v.must_understand || u->try_construct!=v.try_construct) {if (complete_) return false;unavailable_=true;}
         } else if (const auto* e=std::get_if<EnumLiteral>(&l.definition)) {
             const auto& f=std::get<EnumLiteral>(r.definition);
             if (e->value!=f.value && complete_) return false;
@@ -647,10 +648,12 @@ private:
         if (kind!=Kind::Structure && kind!=Kind::Union) return true;
         if (kind==Kind::Structure) {
             const auto& l=std::get<StructSpec>(a.spec());const auto& r=std::get<StructSpec>(b.spec());
-            if (l.ext!=r.ext || l.nested!=r.nested || l.autoid!=r.autoid) unavailable_=true;
+            if (l.ext!=r.ext || l.nested!=r.nested) {if (complete_) return false;unavailable_=true;}
+            if (l.autoid!=r.autoid) unavailable_=true;
         } else {
             const auto& l=std::get<UnionSpec>(a.spec());const auto& r=std::get<UnionSpec>(b.spec());
-            if (l.base || r.base || l.ext!=r.ext || l.nested!=r.nested || l.autoid!=r.autoid ||
+            if (l.ext!=r.ext || l.nested!=r.nested) {if (complete_) return false;unavailable_=true;}
+            if (l.base || r.base || l.autoid!=r.autoid ||
                 l.id_policy!=r.id_policy || l.discriminator_key!=r.discriminator_key ||
                 l.discriminator_try_construct!=r.discriminator_try_construct) unavailable_=true;
         }
@@ -672,10 +675,11 @@ private:
             if (const auto* s=std::get_if<StructMember>(&l.definition)) {
                 const auto& t=std::get<StructMember>(r.definition);
                 if (s->key!=t.key || s->optional!=t.optional || s->must_understand!=t.must_understand ||
-                    s->external!=t.external || s->try_construct!=t.try_construct || s->non_serialized!=t.non_serialized) unavailable_=true;
+                    s->external!=t.external || s->try_construct!=t.try_construct) {if (complete_) return false;unavailable_=true;}
+                if (s->non_serialized!=t.non_serialized) unavailable_=true;
             } else {
                 const auto& u=std::get<UnionBranch>(l.definition);const auto& v=std::get<UnionBranch>(r.definition);
-                if (u.external!=v.external || u.must_understand!=v.must_understand || u.try_construct!=v.try_construct) unavailable_=true;
+                if (u.external!=v.external || u.must_understand!=v.must_understand || u.try_construct!=v.try_construct) {if (complete_) return false;unavailable_=true;}
             }
         }
         return true;

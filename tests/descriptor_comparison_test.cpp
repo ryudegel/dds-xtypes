@@ -31,6 +31,38 @@ int main() {
     check(DescriptorComparison().types(v,copied)==C::Unavailable);
     check(DescriptorComparison().types(v,i)==C::NotEqual);
     using E=EqualityDecision;
+    // DEF-09: observable mismatches dominate missing annotation provenance.
+    const auto aggregate=[&](AggregateExt ext,bool nested,unsigned flags,bool union_type=false) {
+        TypeArenaBuilder arena(limits);const auto scalar=arena.reserve_node(),root=arena.reserve_node();
+        arena.define_node(scalar,PrimitiveSpec{Kind::Int32});
+        if (union_type) {
+            UnionBranch branch{7,"field",scalar,{{std::int64_t{1}},false}};
+            branch.external=bool(flags&1u);branch.must_understand=bool(flags&2u);
+            branch.try_construct=(flags&4u)?TryConstruct::UseDefault:TryConstruct::Discard;
+            UnionSpec spec{"Same",ext,scalar,{branch}};spec.nested=nested;
+            arena.define_node(root,std::move(spec));
+        } else {
+            StructMember member{7,"field",scalar};member.key=bool(flags&1u);member.optional=bool(flags&2u);
+            member.must_understand=member.key || bool(flags&4u);member.external=bool(flags&8u);
+            member.try_construct=(flags&16u)?TryConstruct::UseDefault:TryConstruct::Discard;
+            StructSpec spec{"Same",ext,{}, {member}};spec.nested=nested;
+            arena.define_node(root,std::move(spec));
+        }
+        return TypeRef(arena.freeze(),root);
+    };
+    for (bool is_union:{false,true}) {
+        const auto plain=aggregate(AggregateExt::Mutable,false,0,is_union);
+        const auto mismatch=[&](const TypeRef& other) {
+            check(DescriptorComparison().type_equality(plain,other)==E::NotEqual);
+            check(DescriptorComparison().type_equality(other,plain)==E::NotEqual);
+            check(DescriptorComparison().member_equality(*TypeView(plain).get_member(7),*TypeView(other).get_member(7))==E::NotEqual);
+        };
+        mismatch(aggregate(AggregateExt::Final,false,0,is_union));
+        mismatch(aggregate(AggregateExt::Mutable,true,0,is_union));
+        for(unsigned flag=1;flag<=(is_union?4u:16u);flag*=2)
+            if (!is_union || flag!=2u) mismatch(aggregate(AggregateExt::Mutable,false,flag,is_union));
+        if (!is_union) check(DescriptorComparison().type_equality(aggregate(AggregateExt::Mutable,false,4),aggregate(AggregateExt::Mutable,false,5))==E::NotEqual);
+    }
     check(DescriptorComparison().type_equality(i,j)==E::Equal);
     check(DescriptorComparison().type_equality(i,f)==E::NotEqual);
     check(DescriptorComparison().type_equality(a,b)==E::Equal);

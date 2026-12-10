@@ -16,6 +16,12 @@ int main() {
     TypeDescriptor copied;check(copied.copy_from(&type)==RETCODE_OK && copied.equals(&type));
     check(copied.copy_from(nullptr)==RETCODE_BAD_PARAMETER && copied.equals(&type));
     type.kind=TK_STRUCTURE;type.name="Record";type.extensibility_kind=MUTABLE;
+    // DEF-09: public type and descriptor equality agree on a definite mismatch.
+    auto final_desc=type;final_desc.extensibility_kind=FINAL;
+    const auto final_type=factory->create_type(&final_desc)->build();
+    const auto mutable_type=factory->create_type(&type)->build();
+    bool mismatch=true;check(final_type->compare(mutable_type,mismatch)==RETCODE_OK && !mismatch);
+    mismatch=true;check(final_desc.compare(&type,mismatch)==RETCODE_OK && !mismatch);
     auto builder=factory->create_type(&type);check(builder && builder->get_member_count()==0 && builder->get_kind()==TK_STRUCTURE);
     MemberDescriptor m;m.name="value";m.id=9;m.type=i;m.default_value="42";m.is_key=true;m.is_must_understand=true;
     bool consistent=false;check(m.check_consistency(TK_STRUCTURE,true,consistent)==RETCODE_OK && consistent);

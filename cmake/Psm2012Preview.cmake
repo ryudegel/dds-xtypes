@@ -6,14 +6,14 @@ if(XTYPES_ENABLE_PSM2012_PREVIEW)
   target_compile_features(xtypes_psm2012_preview INTERFACE cxx_std_17)
   target_include_directories(xtypes_psm2012_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
-  target_link_libraries(xtypes_psm2012_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>")
+  target_link_libraries(xtypes_psm2012_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_psm2012_bridge>")
   set(psm_headers TypeKind.hpp DynamicType.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp TypeProvider.hpp)
   foreach(header IN LISTS psm_headers)
     install(FILES "include/dds/core/xtypes/${header}" DESTINATION include/dds/core/xtypes COMPONENT psm2012_preview)
   endforeach()
   # Header-only implementation requires the transitive internal closure.
   # These files are installed dependencies, not supported public API.
-  set(psm_modules foundation graph arena annotations model_ref dynamic_type)
+  set(psm_modules foundation graph arena annotations model_ref dynamic_type psm2012_bridge)
   foreach(module IN LISTS psm_modules)
     foreach(header IN LISTS xtypes_headers_${module})
       install(FILES "include/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT psm2012_preview)

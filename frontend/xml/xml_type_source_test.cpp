@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <stdexcept>
 
@@ -44,6 +45,15 @@ struct Guard {
 };
 int main(){
     Source source;const model::ExternalTypeLimits limits;
+    // DEF-13: initialize before spawning concurrent independent parse sessions.
+    std::vector<std::future<void>> jobs;
+    for (int worker=0;worker<4;++worker) jobs.push_back(std::async(std::launch::async,[&] {
+        for (int iteration=0;iteration<20;++iteration) {
+            const auto loaded=source.load_document("<types><struct name=\"Concurrent\"><member name=\"value\" type=\"int32\"/></struct></types>",{},limits);
+            check(loaded.size()==1 && std::get<model::StructSpec>(loaded[0].spec()).name=="Concurrent");
+        }
+    }));
+    for (auto& job:jobs) job.get();
     const std::string doc=R"xml(<types xmlns="http://www.omg.org/dds">
       <const name="RootSize" type="uint32" value="2 + 2"/>
       <module name="M" autoid="hash">
