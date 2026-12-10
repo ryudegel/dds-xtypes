@@ -134,6 +134,7 @@ struct CompleteSequenceType {
     TypeIdentifier element;
     bool has_element_annotations=false;
     AppliedAnnotationSeq element_ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> element_ann_builtin={};
 };
 // 익명 Complete map: 키와 원소의 플래그 및 주석 유무는 독립적이다.
 struct CompleteMapType {
@@ -148,6 +149,7 @@ struct CompleteMapType {
     bool has_element_annotations=false;
     AppliedAnnotationSeq key_ann_custom={};
     AppliedAnnotationSeq element_ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> key_ann_builtin={},element_ann_builtin={};
 };
 // Annex B array detail is mandatory (unlike sequence/map). The current
 // unnamed model accepts only an empty name; supported custom annotations
@@ -161,6 +163,7 @@ struct CompleteArrayType {
     bool has_element_annotations=false;
     AppliedAnnotationSeq ann_custom={};
     AppliedAnnotationSeq element_ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> element_ann_builtin={};
 };
 // Annex B의 정렬된 배열에는 원래 선언 순서와 extensibility가 없다.
 // 아래 projection은 wire 필드가 아니며 호출자가 검증한 원본 정보다.
@@ -174,6 +177,7 @@ struct CompleteEnumeratedLiteral {
     std::string name;
     bool has_annotations=false;
     AppliedAnnotationSeq ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> ann_builtin={};
 };
 struct CompleteEnumeratedType {
     std::uint16_t flags;
@@ -189,6 +193,7 @@ struct CompleteBitflag {
     std::string name;
     bool has_annotations=false;
     AppliedAnnotationSeq ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> ann_builtin={};
 };
 struct CompleteBitmaskType {
     std::uint16_t flags;
@@ -206,6 +211,7 @@ struct CompleteBitfield {
     std::string name;
     bool has_annotations=false;
     AppliedAnnotationSeq ann_custom={};
+    std::optional<AppliedBuiltinMemberAnnotations> ann_builtin={};
 };
 struct CompleteBitsetType {
     std::uint16_t flags;
@@ -528,6 +534,8 @@ private:
             if (value.unit) combined[site].set_unit(*value.unit);
             if (!value.min && !value.max) continue;
             const bool alias=site.kind==AnnotationSiteKind::Type;
+            if (!alias && site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch)
+                throw std::invalid_argument("unprojected Annex B range site");
             const auto target=alias?site.node:member_default_target(*arena,{site.node,site.index}).type;
             const auto resolved=resolve_alias_node(target,[&](NodeId id)->const TypeSpec& {return arena->at(id);},steps_);
             const auto kind=binding_kind(arena->at(resolved));
@@ -578,29 +586,39 @@ private:
             collect_builtin({node,AnnotationSiteKind::Type},alias->related_ann_builtin);
         } else if (const auto* sequence=std::get_if<type_object_preview::CompleteSequenceType>(&input)) {
             collect_custom({node,AnnotationSiteKind::CollectionElement},sequence->element_ann_custom,depth,enclosing);
+            collect_builtin({node,AnnotationSiteKind::CollectionElement},sequence->element_ann_builtin);
         } else if (const auto* map=std::get_if<type_object_preview::CompleteMapType>(&input)) {
             collect_custom({node,AnnotationSiteKind::MapKey},map->key_ann_custom,depth,enclosing);
+            collect_builtin({node,AnnotationSiteKind::MapKey},map->key_ann_builtin);
             collect_custom({node,AnnotationSiteKind::CollectionElement},map->element_ann_custom,depth,enclosing);
+            collect_builtin({node,AnnotationSiteKind::CollectionElement},map->element_ann_builtin);
         } else if (const auto* array=std::get_if<type_object_preview::CompleteArrayType>(&input)) {
             collect_custom({node,AnnotationSiteKind::Type},array->ann_custom,depth,enclosing);
             collect_custom({node,AnnotationSiteKind::CollectionElement},array->element_ann_custom,depth,enclosing);
+            collect_builtin({node,AnnotationSiteKind::CollectionElement},array->element_ann_builtin);
         } else if (const auto* enumeration=std::get_if<type_object_preview::CompleteEnumeratedType>(&input)) {
             collect_custom({node,AnnotationSiteKind::Type},enumeration->ann_custom,depth,enclosing);
             const auto& order=enumeration->projection->declaration_order; // validated by object()
             debit(order.size());
-            for (std::size_t i=0;i<order.size();++i)
+            for (std::size_t i=0;i<order.size();++i) {
                 collect_custom({node,AnnotationSiteKind::EnumLiteral,i},enumeration->literals[order[i]].ann_custom,depth,enclosing);
+                collect_builtin({node,AnnotationSiteKind::EnumLiteral,i},enumeration->literals[order[i]].ann_builtin);
+            }
         } else if (const auto* mask=std::get_if<type_object_preview::CompleteBitmaskType>(&input)) {
             collect_custom({node,AnnotationSiteKind::Type},mask->ann_custom,depth,enclosing);
             const auto& order=mask->projection->declaration_order;
             debit(order.size());
-            for (std::size_t i=0;i<order.size();++i)
+            for (std::size_t i=0;i<order.size();++i) {
                 collect_custom({node,AnnotationSiteKind::BitFlag,i},mask->bits[order[i]].ann_custom,depth,enclosing);
+                collect_builtin({node,AnnotationSiteKind::BitFlag,i},mask->bits[order[i]].ann_builtin);
+            }
         } else if (const auto* bitset=std::get_if<type_object_preview::CompleteBitsetType>(&input)) {
             collect_custom({node,AnnotationSiteKind::Type},bitset->ann_custom,depth,enclosing);
             debit(bitset->fields.size());
-            for (std::size_t i=0;i<bitset->fields.size();++i)
+            for (std::size_t i=0;i<bitset->fields.size();++i) {
                 collect_custom({node,AnnotationSiteKind::Bitfield,i},bitset->fields[i].ann_custom,depth,enclosing);
+                collect_builtin({node,AnnotationSiteKind::Bitfield,i},bitset->fields[i].ann_builtin);
+            }
         }
     }
 

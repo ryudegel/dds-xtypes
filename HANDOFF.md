@@ -1,3 +1,9 @@
+## 2026-12-11 — Stage 6 builtin unit sites and incremental build
+- 부모 `f157970bfb5c1e5ff4271465114c0ba5c9f41045`, tree `beefc682ce5e270d2b961fea82775f8cec80488d`. Collection element/Map key/Enum literal/Bitflag/Bitfield unit 투영, 미지원 range/hash_id 명시적 거부. GCC/Clang 집중 시험 각각 2/2, 증분 Ninja 재사용 가능. [시험 및 빌드 근거](docs/reviews/R0_34_BUILTIN_UNIT_INCREMENTAL.md).
+- Stage 6 OPEN, 70%. NEXT: hash_id/범위/provenance 및 원본 보충 정보 없는 Complete, Minimal, dds-cdr XCDR2/MD5 검증, SCC/PSM 잔여 계약. 기능 배치별 시험 및 커밋, 변경 없는 입력/빌드 재사용. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 decoded builtin annotation projection
 - 부모 `a453b7079af6a756bd2630ecf6f897303524092a`, tree `650bcb19af28e40987bfcd09ca02e1c676cd3c86`.
 - Annex B type verbatim 및 Struct/Union member/Alias body unit/min/max의 기존 BuiltinSiteDetails/NumericRanges 투영. hash_id 및 미지원 사이트는 거부, 원본 lexical/occurrence/optional presence 미복원.

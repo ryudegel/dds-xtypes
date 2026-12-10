@@ -459,6 +459,34 @@ int main() {
     check(builtin_choice.metadata()->parts().builtin->text_at({builtin_choice.node(),Site::Discriminator})->verbatim().size()==1);
     check(builtin_choice.metadata()->parts().builtin->text_at({builtin_choice.node(),Site::UnionBranch})->unit()==std::optional<std::string>{"s"});
 
+    // Builtin units follow the same projected site indices as custom annotations.
+    const wire::AppliedBuiltinMemberAnnotations unit_only{std::string("m")};
+    const auto check_unit=[](const native::TypeRef& ref,Site site,std::size_t index=0) {
+        const auto* text=ref.metadata()->parts().builtin->text_at({ref.node(),site,index});
+        check(text && text->unit()==std::optional<std::string>{"m"});
+    };
+    annotated_sequence.element_ann_builtin=unit_only;
+    check_unit(native::CompleteObjectImport::import(annotated_sequence,simple_deps,limits),Site::CollectionElement);
+    annotated_map.key_ann_custom={note};
+    annotated_map.key_ann_builtin=unit_only;annotated_map.element_ann_builtin=unit_only;
+    const auto unit_map=native::CompleteObjectImport::import(annotated_map,simple_deps,limits);
+    check_unit(unit_map,Site::MapKey);check_unit(unit_map,Site::CollectionElement);
+    annotated_array.element_ann_builtin=unit_only;
+    check_unit(native::CompleteObjectImport::import(annotated_array,simple_deps,limits),Site::CollectionElement);
+    annotated_enum.literals[0].has_annotations=false;
+    annotated_enum.literals[0].ann_builtin=unit_only;
+    const auto unit_enum=native::CompleteObjectImport::import(annotated_enum,simple_deps,limits);
+    check_unit(unit_enum,Site::EnumLiteral,1);
+    check(!unit_enum.metadata()->parts().builtin->text_at({unit_enum.node(),Site::EnumLiteral,0}));
+    annotated_mask.bits[0].ann_builtin=unit_only;
+    check_unit(native::CompleteObjectImport::import(annotated_mask,simple_deps,limits),Site::BitFlag,1);
+    annotated_bitset.fields[1].ann_builtin=unit_only;
+    check_unit(native::CompleteObjectImport::import(annotated_bitset,simple_deps,limits),Site::Bitfield,1);
+    annotated_sequence.element_ann_builtin->min=wire::BuiltinNumericValue{Kind::Int32,std::int64_t{0}};
+    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(annotated_sequence,simple_deps,limits);});
+    annotated_mask.bits[0].ann_builtin->hash_id="unsupported";
+    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(annotated_mask,simple_deps,limits);});
+
     // Complete map has a separate key and value descriptor, including flags.
     const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};
     const auto complete_map_ref=native::CompleteObjectImport::import(complete_map,deps,limits);
