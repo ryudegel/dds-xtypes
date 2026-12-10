@@ -2,6 +2,8 @@
 #include "TypeKind.hpp"
 #include <dds/xtypes/detail/Psm2012Reference.hpp>
 
+namespace dds::xtypes::extensions { struct BindingInteropAccess; }
+
 namespace dds::core::xtypes {
 class MemberType;
 // Opt-in public API preview: concrete owning reference, not the final DDS
@@ -63,6 +65,7 @@ protected:
     static dds::xtypes::detail::ArenaLimits limits() noexcept {return {{65536,262144},1000000};}
 private:
     friend class MemberType;
+    friend struct dds::xtypes::extensions::BindingInteropAccess;
     Native reference_;
     std::string name_;
     std::vector<DynamicType> children_;

@@ -68,6 +68,7 @@ public:
         return StructType(builder->build().model_type());
     }
 private:
+    friend struct dds::xtypes::extensions::BindingInteropAccess;
     friend bool isFinal(const StructType&);
     friend bool isMutable(const StructType&);
     friend bool isNested(const StructType&);
