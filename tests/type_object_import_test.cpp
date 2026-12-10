@@ -366,6 +366,52 @@ int main() {
     auto low_annotation_budget=limits;low_annotation_budget.validation_steps=20;
     rejects<std::length_error>([&] { (void)native::CompleteObjectImport::import(annotated,note_deps,low_annotation_budget); });
 
+    // Remaining Annex B custom sites; enum/bitmask attachment indices must
+    // follow the projected declaration order, not the wire sorted order.
+    using Site=native::AnnotationSiteKind;
+    const wire::CompleteAnnotationType simple_note{0,{"M::SimpleNote"},
+        {{0,{Kind::Int32},"count",Kind::Int32,std::int64_t{3},true}},std::vector<std::size_t>{0}};
+    const wire::CompleteDependencies simple_deps{{note_hash.bytes,simple_note}};
+    const auto check_site=[](const native::TypeRef& ref,Site site,std::size_t index=0) {
+        const auto& notes=ref.custom_annotations({ref.node(),site,index});
+        check(notes.size()==1 && notes[0].declaration->arena()==ref.arena() &&
+              std::get<std::int64_t>(notes[0].values[0])==42 && !notes[0].lexical && !notes[0].order);
+    };
+    auto annotated_alias=alias;
+    annotated_alias.ann_custom={note};annotated_alias.related_ann_custom={note};
+    const auto alias_notes=native::CompleteObjectImport::import(annotated_alias,simple_deps,limits);
+    check_site(alias_notes,Site::Type);check_site(alias_notes,Site::AliasBase);
+    wire::CompleteSequenceType annotated_sequence{0,7,{},1,{Kind::Int32}};
+    annotated_sequence.element_ann_custom={note};
+    const auto sequence_notes=native::CompleteObjectImport::import(annotated_sequence,simple_deps,limits);
+    check_site(sequence_notes,Site::CollectionElement);
+    wire::CompleteMapType annotated_map{0,7,{},1,{Kind::UInt32},1,{Kind::Int32}};
+    annotated_map.key_ann_custom={note};annotated_map.element_ann_custom={note};
+    const auto map_notes=native::CompleteObjectImport::import(annotated_map,simple_deps,limits);
+    check_site(map_notes,Site::MapKey);check_site(map_notes,Site::CollectionElement);
+    wire::CompleteArrayType annotated_array{0,{2,3},{},1,{Kind::Int32}};
+    annotated_array.ann_custom={note};annotated_array.element_ann_custom={note};
+    const auto array_notes=native::CompleteObjectImport::import(annotated_array,simple_deps,limits);
+    check_site(array_notes,Site::Type);check_site(array_notes,Site::CollectionElement);
+    auto annotated_enum=enumeration;
+    annotated_enum.ann_custom={note};annotated_enum.literals[0].ann_custom={note};
+    const auto enum_notes=native::CompleteObjectImport::import(annotated_enum,simple_deps,limits);
+    check_site(enum_notes,Site::Type);check_site(enum_notes,Site::EnumLiteral,1);
+    check(enum_notes.custom_annotations({enum_notes.node(),Site::EnumLiteral,0}).empty());
+    auto annotated_mask=mask;
+    annotated_mask.ann_custom={note};annotated_mask.bits[0].ann_custom={note};
+    const auto mask_notes=native::CompleteObjectImport::import(annotated_mask,simple_deps,limits);
+    check_site(mask_notes,Site::Type);check_site(mask_notes,Site::BitFlag,1);
+    check(mask_notes.custom_annotations({mask_notes.node(),Site::BitFlag,0}).empty());
+    auto annotated_bitset=bitset;
+    annotated_bitset.ann_custom={note};annotated_bitset.fields[1].ann_custom={note};
+    const auto bitset_notes=native::CompleteObjectImport::import(annotated_bitset,simple_deps,limits);
+    check_site(bitset_notes,Site::Type);check_site(bitset_notes,Site::Bitfield,1);
+    annotated_map.key_ann_custom[0].param_seq->front().paramname_hash={};
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(annotated_map,simple_deps,limits); });
+    annotated_enum.literals[0].has_annotations=true;
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(annotated_enum,simple_deps,limits); });
+
     // Complete map has a separate key and value descriptor, including flags.
     const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};
     const auto complete_map_ref=native::CompleteObjectImport::import(complete_map,deps,limits);
