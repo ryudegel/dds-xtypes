@@ -34,11 +34,10 @@ int main() {
     }
     auto enum_member_left=enum_left.member(7).annotation(0),enum_member_right=enum_right.member(7).annotation(0);
     bool enum_equal=false;check(bc::equal_annotation_descriptors(enum_member_left,&enum_member_right,enum_equal)==S::Ok && enum_equal);
-    // Verbatim descriptor itself can be compared, while full type equality
-    // with an unprojected text sidecar is deliberately still unavailable.
+    // Verified lexical verbatim explains the retained ordered text sidecar.
     auto v=record(p);apply_builtin_lexical_annotation(*v,Site::Type,0,"verbatim",{{"text","// retained"}},limits);
     const auto v1=v->build(),v2=TypeBuilderFactoryCore::create_type_copy(v1.model_type(),limits)->build();
-    check(DescriptorComparison().type_equality(v1.model_type(),v2.model_type())==EqualityDecision::Unavailable);
+    check(DescriptorComparison().type_equality(v1.model_type(),v2.model_type())==EqualityDecision::Equal);
     const bc::DynamicType va(v1.model_type()),vb(v2.model_type());AnnotationStringDescriptor vd1,vd2;
     check(va.get_annotation(vd1,0)==S::Ok && vb.get_annotation(vd2,0)==S::Ok);
     enum_equal=false;check(bc::equal_annotation_descriptors(vd1,&vd2,enum_equal)==S::Ok && enum_equal);

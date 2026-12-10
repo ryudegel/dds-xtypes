@@ -313,6 +313,47 @@ private:
         catch (const std::invalid_argument&) {return false;}
         catch (const std::overflow_error&) {return false;}
     }
+    // Table 21 permits @verbatim on all elements. Compare the retained
+    // arguments with the actual ordered text sidecar, using the same
+    // canonical declaration and IDL omission policy as builtin application.
+    // Native-only text, missing arguments and stale sidecars remain unknown.
+    bool verbatim_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
+        const AnnotationSite site{owner.node(),kind,index};
+        const auto metadata=owner.metadata();
+        const auto* actual=metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;
+        if (actual && actual->unit()) return false; // unit is a separate unresolved projection
+        std::size_t count=0;
+        try {
+            for (const auto& occurrence:owner.builtin_occurrences(site)) {
+                debit();const auto& o=*occurrence;
+                if (o.name!="verbatim") continue;
+                if (!actual || count>=actual->verbatim().size() || !o.lexical || o.lexical->size()>3) return false;
+                // Constant-size schema and bounded apply work, charged to the
+                // shared comparison budget, plus actual lexical/text bytes.
+                debit(512);
+                const auto schema=make_builtin_declaration("verbatim",{{8,8},128,32,512},{4,1024,128});
+                std::vector<AnnotationArgument> args;
+                for (const auto& entry:*o.lexical) {
+                    if (entry.first.size()>256 || entry.second.size()>256) return false;
+                    debit(entry.first.size());
+                    const auto& params=schema->parameters();
+                    std::size_t param=0;
+                    for (;param<params.size();++param) {debit();if (params[param].name==entry.first) break;}
+                    if (param==params.size()) return false;
+                    auto value=AnnotationLiteral::parse_parameter(*schema,param,entry.second,remaining_);
+                    args.push_back({param,std::move(value)});
+                }
+                const auto values=schema->apply(args,AnnotationOmissionPolicy::Idl42);
+                const auto& item=actual->verbatim()[count++];
+                if (!sequence(item.language,std::get<std::string>(values[0])) ||
+                    item.placement!=static_cast<VerbatimPlacement>(std::get<std::int64_t>(values[1])) ||
+                    !sequence(item.text,std::get<std::string>(values[2]))) return false;
+            }
+            return actual?count!=0 && count==actual->verbatim().size():count==0;
+        } catch (const UnsupportedAnnotationLiteral&) {return false;}
+        catch (const std::invalid_argument&) {return false;}
+        catch (const std::overflow_error&) {return false;}
+    }
     // Metadata ownership is arena-wide, but equality is scoped to the
     // compared declaration closure. Keep the existing conservative decision
     // for relevant retained facts; never let an unrelated node poison it.
@@ -323,6 +364,7 @@ private:
         const auto& p=metadata->parts();
         // At projected sites retained_annotations checks both categories.
         // Other sites and source-only details remain conservative.
+        if (annotations_compared && complete_) return !verbatim_projection(owner,kind,index);
         return (!annotations_compared && (!owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty())) ||
             (p.builtin && p.builtin->text_at(site));
     }
@@ -372,6 +414,7 @@ private:
         } catch (const std::invalid_argument&) {return false;}
     }
     bool enumerated_root_projection(const TypeRef& owner,std::uint32_t bound,Extensibility ext,bool mask) {
+        if (!verbatim_projection(owner,AnnotationSiteKind::Type)) return false;
         bool bound_seen=false,ext_seen=false,ignore_seen=false;
         const auto metadata=owner.metadata();
         const auto ignore=!mask && metadata && metadata->parts().builtin?
@@ -408,7 +451,7 @@ private:
                     if (it->second!=(*ignore.argument()?"TRUE":"FALSE")) return false;
                 }
                 ignore_seen=true;
-            } else return false; // other source metadata is not yet proven
+            } else if (o.name!="verbatim") return false; // other source metadata is not yet proven
         }
         // Bitmask bound is a Table 50 property; enum bound is not.
         return (mask || bound==32 || bound_seen) && (ext==Extensibility::Appendable || ext_seen) && ignore_seen==ignore.present();
@@ -420,6 +463,7 @@ private:
             std::int64_t next=0;
             for (std::size_t i=0;i<e->literals.size();++i) {
                 debit();const auto& literal=e->literals[i];bool value_seen=false,default_seen=false;
+                if (!verbatim_projection(owner,AnnotationSiteKind::EnumLiteral,i)) return false;
                 for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::EnumLiteral,i})) {
                     debit();const auto& o=*occurrence;
                     if (o.name=="value") {
@@ -428,7 +472,7 @@ private:
                     } else if (o.name=="default_literal") {
                         if (default_seen || !o.lexical || !o.lexical->empty()) return false;
                         default_seen=true;
-                    } else return false;
+                    } else if (o.name!="verbatim") return false;
                 }
                 if ((!value_seen && literal.value!=next) || literal.is_default!=default_seen) return false;
                 next=static_cast<std::int64_t>(literal.value)+1;
@@ -440,8 +484,10 @@ private:
             std::uint64_t next=0;
             for (std::size_t i=0;i<b->flags.size();++i) {
                 debit();const auto& flag=b->flags[i];bool position_seen=false;
+                if (!verbatim_projection(owner,AnnotationSiteKind::BitFlag,i)) return false;
                 for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::BitFlag,i})) {
                     debit();const auto& o=*occurrence;
+                    if (o.name=="verbatim") continue;
                     if (o.name!="position" || position_seen || !enumerated_integer(o,flag.position,false)) return false;
                     position_seen=true;
                 }

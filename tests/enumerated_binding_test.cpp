@@ -94,6 +94,39 @@ int main() {
         bool unsupported=false;try {(void)a.equals(unknown);} catch(const bc::modern::UnsupportedError&) {unsupported=true;}
         check(unsupported);
     }
+    // Retain verbatim at the declaration and enumerator/flag, including
+    // defaulted language/placement, explicit scope and application order.
+    for (bool mask:{false,true}) {
+        const auto site=mask?Site::BitFlag:Site::EnumLiteral;
+        const auto annotated=[&](std::string text,bool reverse=false) {
+            TypeBuilderCore owner(limits);
+            if (mask) owner.define_type(BitmaskSpec{"TextMask",64,Extensibility::Appendable,{{"Flag",0}}});
+            else owner.define_type(EnumSpec{"TextEnum",32,Extensibility::Appendable,{{"Literal",0}}});
+            apply_builtin_lexical_annotation(owner,Site::Type,0,"verbatim",{{"text","root"}},limits);
+            apply_builtin_lexical_annotation(owner,site,0,mask?"position":"value",{{"value",mask?"63":"-3"}},limits);
+            const AnnotationLexicalValues first_text{{"text",std::move(text)}};
+            const AnnotationLexicalValues second_text{{"text","second"},{"language","C++"},{"placement","::verbatim::AFTER_DECLARATION"}};
+            apply_builtin_lexical_annotation(owner,site,0,"verbatim",reverse?second_text:first_text,limits);
+            apply_builtin_lexical_annotation(owner,site,0,"verbatim",reverse?first_text:second_text,limits);
+            return owner.build();
+        };
+        const auto left=annotated("first"),right=annotated("first"),changed=annotated("different"),reordered=annotated("first",true);
+        const auto copy=TypeBuilderFactoryCore::create_type_copy(left.model_type(),limits)->build();
+        check(DescriptorComparison().type_equality(left.model_type(),right.model_type())==EqualityDecision::Equal);
+        check(DescriptorComparison().type_equality(left.model_type(),copy.model_type())==EqualityDecision::Equal);
+        check(DescriptorComparison().member_equality(*left.get_member_by_index(0),*right.get_member_by_index(0))==EqualityDecision::Equal);
+        check(DescriptorComparison().type_equality(left.model_type(),changed.model_type())==EqualityDecision::NotEqual);
+        check(DescriptorComparison().type_equality(left.model_type(),reordered.model_type())==EqualityDecision::NotEqual);
+        auto stale=TypeBuilderFactoryCore::create_type_copy(left.model_type(),limits);
+        BuiltinTextBuilder edited;edited.add_verbatim("stale");stale->set_builtin_text(site,0,edited.freeze());
+        const auto stale_view=stale->build();
+        check(DescriptorComparison().type_equality(left.model_type(),stale_view.model_type())==EqualityDecision::Unavailable);
+        check(DescriptorComparison().member_equality(*left.get_member_by_index(0),*stale_view.get_member_by_index(0))==EqualityDecision::Unavailable);
+        bool exhausted=false;
+        try {(void)DescriptorComparison(512).type_equality(left.model_type(),right.model_type());}
+        catch (const std::length_error&) {exhausted=true;}
+        check(exhausted);
+    }
     // Both enumerated kinds accept FINAL/APPENDABLE through the common
     // annotation path and reject MUTABLE or duplicate extensibility.
     for (bool mask:{false,true}) {
