@@ -1,3 +1,10 @@
+## 2026-12-10 — Complete TypeObject 가져오기와 Traditional 팩터리 프리뷰
+- 부모 `101d8eef24183b54e7ecde08a57a1ed4d97a0443`. DDS-XTypes 1.3 §7.5.2.2.8 및 Annex B에서 디코딩된 Complete 별칭·구조체·기본형 판별자 공용체와 원시형/문자열/plain 컬렉션 식별자를 공통 TypeArena로 가져온다. 기존 복사 빌더를 통해 독립 수정과 기존 스냅샷의 불변성을 검증했다.
+- GCC 14.2 Release와 Clang 19.1.7 Debug ASan/UBSan 집중 CTest 각각 3/3과 독립 헤더 컴파일 완료. 부모 소스와 대조한 빌드 입력 170개 및 변경 7개는 [Git blob 목록](docs/reviews/R0_34_TYPE_OBJECT_IMPORT_SOURCE_GIT_BLOBS.txt)에 기록했다. LSan은 실행 환경의 스레드 attach 제한으로 결과가 없다. 전체 회귀·설치 소비자는 이 소스 기준 미실행이다.
+- Stage 6는 진행 중이다. Annex B의 나머지 형태, 적용 주석, SCC 및 Minimal, dds-cdr 기반 wire/hash 검증, 정확한 Traditional DDS Core/IDL·Modern 위임자 계약과 provenance/ANY를 계속 검증한다. [구현과 검증 범위](docs/reviews/R0_34_TYPE_OBJECT_IMPORT.md).
+
+---
+
 ## 2026-12-10 — XML 정수 상수 연결 및 설치 경계 체크포인트
 - WIP 기준 `4b55f050aa5a94462bfe3f603b0077f63c5a7e8e`. DDS-XTypes 1.3 §7.3.2.1.3, §7.3.2.3–.4, §7.3.2.7.1 및 Annex A에 따라 전역·모듈·구조체 정수 상수를 소스 순서대로 평가한다. 문자열·시퀀스·배열·맵 경계, enum 값 및 정수 union 레이블에 같은 평가기를 사용한다. 정수 별칭 상수는 허용하고 상수마다 타입 노드를 만들지 않는다. 유한 경계는 양의 uint32 범위를 검사하며 컬렉션의 리터럴 `-1`은 무한 경계를 표현한다.
 - XML 정적 라이브러리 설치 export와 LibXml2 의존성 검색을 추가했다. Traditional·Modern 설치 소비자에 공개 헤더별 독립 번역 단위와 결합 XML 소비자 검사를 추가했다. 실제 설치 및 전체 회귀의 결과는 별도 검증 체크포인트에 기록한다.

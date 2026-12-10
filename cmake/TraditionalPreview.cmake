@@ -6,9 +6,10 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
   target_compile_features(xtypes_traditional_preview INTERFACE cxx_std_17)
   target_include_directories(xtypes_traditional_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
-  target_link_libraries(xtypes_traditional_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>")
+  target_link_libraries(xtypes_traditional_preview INTERFACE
+    "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_type_object>")
   install(FILES include/dds/xtypes/traditional/DynamicType.hpp DESTINATION include/dds/xtypes/traditional COMPONENT traditional_preview)
-  foreach(module foundation graph arena annotations model_ref dynamic_type)
+  foreach(module foundation graph arena annotations model_ref dynamic_type type_object)
     foreach(header IN LISTS xtypes_headers_${module})
       install(FILES "include/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT traditional_preview)
     endforeach()

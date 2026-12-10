@@ -813,3 +813,8 @@ Actual repository CMake/Ninja annotations + model_ref + declaration_model: GCC14
 - XML 정적 라이브러리 설치 export와 LibXml2 의존성 검색을 추가했다. Traditional·Modern 설치 소비자에 공개 헤더별 독립 번역 단위와 결합 XML 소비자 검사를 추가했다. 실제 설치 및 전체 회귀의 결과는 별도 검증 체크포인트에 기록한다.
 - 컴파일 입력 168개와 실제 변경된 6개 Git blob은 `docs/reviews/R0_34_XML_CONSTANTS_INSTALL_SOURCE_GIT_BLOBS.txt`에서 확인할 수 있다. 기존 캐시는 없었으며, 초기 집중 컴파일에서 테스트 코드가 임시 TypeRef에서 spec을 조회하던 오류를 수정했다. GCC 14.2 Release 집중 CTest 3/3 PASS. Clang 19.1.7 Debug ASan/UBSan 집중 CTest 3/3 PASS. LSan은 스레드 attach errno 1로 시작할 수 없어 누수 검사 결과는 얻지 못했다. `docs/reviews/R0_34_XML_CONSTANTS_INSTALL.md` 참조.
 - Stage 6 OPEN. 아직 정확한 DDS Core Traditional/Modern ABI, TypeObject 팩터리, generic ANY 및 일부 가져온 타입의 원본 메타데이터와 XML 규격 전체 범위를 닫지 않았다. Windows·벤더·독립 리뷰 증거는 대기 중이다.
+
+## 2026-12-10 — Complete TypeObject 가져오기와 Traditional 팩터리 프리뷰
+- 부모 `101d8eef24183b54e7ecde08a57a1ed4d97a0443`. DDS-XTypes 1.3 §7.5.2.2.8 및 Annex B에서 디코딩된 Complete 별칭·구조체·기본형 판별자 공용체와 원시형/문자열/plain 컬렉션 식별자를 공통 TypeArena로 가져온다. 기존 복사 빌더를 통해 독립 수정과 기존 스냅샷의 불변성을 검증했다.
+- GCC 14.2 Release와 Clang 19.1.7 Debug ASan/UBSan 집중 CTest 각각 3/3과 독립 헤더 컴파일 완료. 부모 소스와 대조한 빌드 입력 170개 및 변경 7개는 [Git blob 목록](docs/reviews/R0_34_TYPE_OBJECT_IMPORT_SOURCE_GIT_BLOBS.txt)에 기록했다. LSan은 실행 환경의 스레드 attach 제한으로 결과가 없다. 전체 회귀·설치 소비자는 이 소스 기준 미실행이다.
+- Stage 6는 진행 중이다. Annex B의 나머지 형태, 적용 주석, SCC 및 Minimal, dds-cdr 기반 wire/hash 검증, 정확한 Traditional DDS Core/IDL·Modern 위임자 계약과 provenance/ANY를 계속 검증한다. [구현과 검증 범위](docs/reviews/R0_34_TYPE_OBJECT_IMPORT.md).

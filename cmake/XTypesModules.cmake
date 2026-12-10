@@ -1,6 +1,6 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
-set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model dynamic_type)
+set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model dynamic_type type_object)
 set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
@@ -32,3 +32,7 @@ set(xtypes_tests_model_ref type_ref_test)
 set(xtypes_headers_dynamic_type TypeView.hpp TypeGraphDraft.hpp TypeBuilderCore.hpp BuiltinApplication.hpp Binary128Literal.hpp AnnotationLiteral.hpp AnnotationStringDescriptor.hpp DescriptorProperties.hpp DescriptorContext.hpp DescriptorConstruction.hpp BindingFacade.hpp DescriptorComparison.hpp BindingMapping.hpp Psm2012TypeKind.hpp Psm2012Reference.hpp Psm2012UnionAnnotation.hpp ExternalTypeSource.hpp)
 set(xtypes_deps_dynamic_type model_ref annotations)
 set(xtypes_tests_dynamic_type annotation_type_view_test type_view_test type_graph_draft_test type_graph_draft_allocation_test type_builder_metadata_test type_equality_test type_builder_builtin_test type_builder_queries_test builtin_application_test annotation_string_descriptor_test annotation_lexical_attachment_test descriptor_properties_test descriptor_context_test descriptor_construction_test binding_facade_test descriptor_comparison_test enumerated_binding_test annotation_member_id_graph_test annotation_type_ref_test builtin_occurrence_test binding_mapping_test annotation_order_graph_test factory_lifecycle_test psm2012_type_kind_test psm2012_reference_test psm2012_union_annotation_test)
+
+set(xtypes_headers_type_object TypeObjectImport.hpp)
+set(xtypes_deps_type_object model_ref foundation)
+set(xtypes_tests_type_object type_object_import_test)

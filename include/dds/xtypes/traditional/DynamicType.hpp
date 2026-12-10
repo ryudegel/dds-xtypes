@@ -1,6 +1,7 @@
 #pragma once
 #include <dds/xtypes/detail/BindingMapping.hpp>
 #include <dds/xtypes/detail/ExternalTypeSource.hpp>
+#include <dds/xtypes/detail/TypeObjectImport.hpp>
 
 // Annex C 독립 프리뷰. DDS Core의 IDL C++ ABI와 _ptr/_var 매핑은
 // 확정되지 않았으므로 별도 이름공간과 명시적 소유 참조를 사용한다.
@@ -398,6 +399,17 @@ public:
     }
     static DynamicTypeBuilderRef create_type(const TypeDescriptor* d) noexcept {return d?make([&](auto& h){return bc::FactoryCore::create_type(A::properties(*d),h,preview_detail::limits(),A::options(*d));}):DynamicTypeBuilderRef{};}
     static DynamicTypeBuilderRef create_type_copy(const DynamicTypeRef& t) noexcept {return make([&](auto& h){return bc::FactoryCore::create_type_copy(A::get(t),h,preview_detail::limits());});}
+    // 지원 범위는 디코딩된 Complete 별칭, 구조체, 공용체이다. 미등록 의존성,
+    // 유효하지 않은 플래그, 표현할 수 없는 메타데이터는 nil을 반환한다.
+    static DynamicTypeBuilderRef create_type_w_type_object(
+            const type_object_preview::CompleteTypeObject& object,
+            const type_object_preview::CompleteDependencies& dependencies={}) noexcept {
+        return make([&](auto& out) {
+            const auto limits=preview_detail::limits();
+            const auto ref=native::CompleteObjectImport::import(object,dependencies,limits);
+            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),out,limits);
+        });
+    }
     static DynamicTypeBuilderRef create_string_type(std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_string_type(bound,h,preview_detail::limits());});}
     static DynamicTypeBuilderRef create_wstring_type(std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_wstring_type(bound,h,preview_detail::limits());});}
     static DynamicTypeBuilderRef create_sequence_type(const DynamicTypeRef& element,std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_sequence_type(A::get(element),bound,h,preview_detail::limits());});}

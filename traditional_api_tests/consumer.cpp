@@ -62,6 +62,21 @@ int main() {
     check(factory->create_array_type(b,{2,3})->build()->get_descriptor(type)==RETCODE_OK && type.bound==BoundSeq({2,3}));
     check(factory->create_map_type(i,b,7)->build()->get_descriptor(type)==RETCODE_OK && type.key_element_type->equals(i));
     check(!factory->create_sequence_type({},1) && !factory->create_array_type(i,{0}));
+    // 가져온 Complete 객체와 기존 스냅샷은 빌더 수정의 영향을 받지 않는다.
+    namespace object=dds::xtypes::type_object_preview;
+    const object::CompleteStructType external{4,{"Import::Record"},{},
+        {{4,1,{native::Kind::Int32},"original"}}};
+    auto imported=factory->create_type_w_type_object(external);
+    check(imported && imported->get_name()=="Import::Record");
+    const auto imported_before=imported->build();
+    check(imported_before && imported_before->get_member_count()==1);
+    MemberDescriptor added;
+    added.name="added";added.id=7;added.type=b;
+    check(imported->add_member(&added)==RETCODE_OK && imported->build()->get_member_count()==2);
+    check(imported_before->get_member_count()==1 && external.members.size()==1);
+    object::CompleteHash unresolved;
+    unresolved.bytes[0]=1;
+    check(!factory->create_type_w_type_object(object::CompleteAliasType{{"Missing"},{unresolved}}));
     // Annotation schema and value APIs, including copied values and output preservation.
     TypeDescriptor tag;tag.kind=TK_ANNOTATION;tag.name="Tag";
     auto annotation=factory->create_type(&tag);check(bool(annotation));
