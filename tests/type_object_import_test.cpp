@@ -223,6 +223,52 @@ int main() {
     });
     check(bool(native::CompleteObjectImport::import_component(tree_id,group,{},limits)));
 
+    // DEF-04: 명시된 단계의 참조 형식을 검증하고 기존 preview는 유지한다.
+    using Form=wire::SccReferenceForm;
+    const wire::ImportPolicy hash_input{Form::HashInput,true,true};
+    const wire::ImportPolicy resolved_input{Form::Resolved,true,true};
+    auto hash_tree=tree;
+    hash_tree.members[0].type={wire::CompleteComponentMemberId{{},2,2}};
+    auto resolved_children=children_spec;
+    resolved_children.element={tree_id};
+    const wire::CompleteComponents hash_group{{component_hash.bytes,{hash_tree,children_spec}}};
+    const wire::CompleteComponents resolved_group{{component_hash.bytes,{tree,resolved_children}}};
+    for (const auto& entry:{std::make_pair(hash_group,hash_input),
+                            std::make_pair(resolved_group,resolved_input)}) {
+        const auto ref=native::CompleteObjectImport::import_component(tree_id,entry.first,{},limits,entry.second);
+        const auto child=ref.related(std::get<native::StructSpec>(ref.spec()).members[0].type);
+        check(child.related(std::get<native::SequenceSpec>(child.spec()).element).same_node(ref));
+        check(bool(native::CompleteObjectImport::import(outside,{},limits,entry.first,entry.second)));
+        rejects<std::invalid_argument>([&] {
+            (void)native::CompleteObjectImport::import_component(tree_id,group,{},limits,entry.second);
+        });
+    }
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component({component_hash,1,1},
+            {{component_hash.bytes,{tree}}},{},limits,hash_input);
+    });
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component({component_hash,3,3},
+            {{component_hash.bytes,{alias_owner,alias_children,alias_tree}}},{},limits,hash_input);
+    });
+    // DEF-05: 수신 preview와 정규 문자열 생성 검증의 경계를 구분한다.
+    for (const auto discriminator:{std::uint8_t{0x71},std::uint8_t{0x73}}) {
+        for (const auto bound:{0u,1u,255u,256u}) {
+            const wire::CompleteAliasType large{{"Large"},{wire::StringIdentifier{discriminator,bound}}};
+            const auto ref=native::CompleteObjectImport::import(large,{},limits).resolve_alias();
+            check(std::get<native::StringSpec>(ref.spec()).bound==bound);
+            if (bound<=255) rejects<std::invalid_argument>([&] {
+                (void)native::CompleteObjectImport::import(large,{},limits,{},hash_input);
+            });
+            else check(bool(native::CompleteObjectImport::import(large,{},limits,{},hash_input)));
+            if (bound<=255) {
+                const wire::CompleteAliasType small{{"Small"},{wire::StringIdentifier{
+                    static_cast<std::uint8_t>(discriminator-1),bound}}};
+                check(bool(native::CompleteObjectImport::import(small,{},limits,{},hash_input)));
+            }
+        }
+    }
+
     // Complete map has a separate key and value descriptor, including flags.
     const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};
     const auto complete_map_ref=native::CompleteObjectImport::import(complete_map,deps,limits);

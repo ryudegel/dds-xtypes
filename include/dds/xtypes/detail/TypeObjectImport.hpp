@@ -113,6 +113,14 @@ using CompleteDependencies=std::map<std::array<std::uint8_t,14>,CompleteTypeObje
 // 해시를 확인한 TypeObjectSeq를 Annex B의 1기반 인덱스 순서로 제공한다.
 using CompleteComponents=std::map<std::array<std::uint8_t,14>,std::vector<CompleteTypeObject>>;
 
+// 내부 디코딩 계약이며 OMG 수신 형식 또는 해시 검증을 보증하지 않는다.
+enum class SccReferenceForm { DecodedPreview, HashInput, Resolved };
+struct ImportPolicy {
+    SccReferenceForm scc_references=SccReferenceForm::DecodedPreview;
+    bool require_canonical_string_bounds=false;
+    bool require_known_scc_order=false;
+};
+
 } // namespace dds::xtypes::type_object_preview
 
 namespace dds::xtypes::detail {
@@ -125,22 +133,26 @@ class CompleteObjectImport final {
 
 public:
     static TypeRef import(const Object& root,const type_object_preview::CompleteDependencies& dependencies,
-                          ArenaLimits limits,const type_object_preview::CompleteComponents& components={}) {
-        CompleteObjectImport session(dependencies,components,limits);
+                          ArenaLimits limits,const type_object_preview::CompleteComponents& components={},
+                          type_object_preview::ImportPolicy policy={}) {
+        CompleteObjectImport session(dependencies,components,limits,policy);
         return session.finish(session.define(session.object(root,0,nullptr)));
     }
 
     static TypeRef import_component(const type_object_preview::CompleteComponentMemberId& root,
             const type_object_preview::CompleteComponents& components,
-            const type_object_preview::CompleteDependencies& dependencies,ArenaLimits limits) {
-        CompleteObjectImport session(dependencies,components,limits);
+            const type_object_preview::CompleteDependencies& dependencies,ArenaLimits limits,
+            type_object_preview::ImportPolicy policy={}) {
+        CompleteObjectImport session(dependencies,components,limits,policy);
         return session.finish(session.component(root,0,nullptr));
     }
 
 private:
     CompleteObjectImport(const type_object_preview::CompleteDependencies& dependencies,
-            const type_object_preview::CompleteComponents& components,ArenaLimits limits)
-        :dependencies_(dependencies),components_(components),arena_(limits),steps_(limits.validation_steps) {}
+            const type_object_preview::CompleteComponents& components,ArenaLimits limits,
+            type_object_preview::ImportPolicy policy)
+        :dependencies_(dependencies),components_(components),policy_(policy),arena_(limits),
+         steps_(limits.validation_steps) {}
 
     TypeRef finish(NodeId root) {
         auto arena=arena_.freeze();
@@ -210,7 +222,11 @@ private:
                 const auto found=inferred.find(nodes[i]);
                 if (found!=inferred.end()) name=found->second;
             }
-            if (name.empty()) continue;
+            if (name.empty()) {
+                if (policy_.require_known_scc_order)
+                    throw std::invalid_argument("unproven Annex B SCC sorting label");
+                continue;
+            }
             debit(name.size());
             if (!previous.empty() && name<=previous)
                 throw std::invalid_argument("unordered or duplicate Annex B SCC sorting labels");
@@ -277,7 +293,11 @@ private:
         case 0x70:case 0x72:
             if (id.bound>255) throw std::invalid_argument("invalid short string bound");
             break;
-        case 0x71:case 0x73:break;
+        case 0x71:case 0x73:
+            // Table 29: 정규 문자열 생성 시 unbounded 및 255 이하에는 SMALL.
+            if (policy_.require_canonical_string_bounds && id.bound<=255)
+                throw std::invalid_argument("noncanonical Annex B string bound discriminator");
+            break;
         default:throw std::invalid_argument("invalid string identifier discriminator");
         }
         return scalar(id.discriminator<=0x71?Kind::String8:Kind::String16,id.bound);
@@ -361,9 +381,15 @@ private:
         if (input.length<2 || input.index<1 || input.index>input.length)
             throw std::invalid_argument("invalid Annex B SCC member index or length");
         const auto& raw=input.component.bytes;
-        if (raw==HashKey{} && !enclosing)
+        const bool relative=raw==HashKey{};
+        if (relative && !enclosing)
             throw std::invalid_argument("unscoped zero Annex B SCC hash");
-        const auto& key=raw==HashKey{}?*enclosing:raw;
+        using Form=type_object_preview::SccReferenceForm;
+        if (relative && policy_.scc_references==Form::Resolved)
+            throw std::invalid_argument("relative SCC hash in resolved input");
+        if (!relative && enclosing && raw==*enclosing && policy_.scc_references==Form::HashInput)
+            throw std::invalid_argument("resolved SCC hash in hash input");
+        const auto& key=relative?*enclosing:raw;
         const auto length=static_cast<std::size_t>(input.length);
         const auto offset=static_cast<std::size_t>(input.index-1);
         const auto found=component_nodes_.find(key);
@@ -519,6 +545,7 @@ private:
 
     const type_object_preview::CompleteDependencies& dependencies_;
     const type_object_preview::CompleteComponents& components_;
+    type_object_preview::ImportPolicy policy_;
     std::map<HashKey,std::vector<NodeId>> component_nodes_;
     TypeArenaBuilder arena_;
     std::size_t steps_;

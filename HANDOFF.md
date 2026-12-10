@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 SCC decoded input policy
+- 부모 `e19f1b6d66a20df3c483aa69e5a8d0f537f4c9dd`, 복원 tree `e1d59f1c4c28e2e91b38bad444cb2ab136214936`. 기존 173개 입력 blob 일치.
+- DEF-04/05/06 부분: HashInput/Resolved 참조 정책 분리, 선택적 정규 문자열 bound 및 확인 가능한 SCC 정렬 검사. 기존 decoded preview 유지. DEF-02/VAL-01 singleton 제한 유지; 1.3 모호성 및 실제 수신/wire/hash 미해결.
+- GCC 14.2, Clang 17 ASan/UBSan/LSan 각각 집중 직접 시험 2/2. [시험 근거](docs/reviews/R0_34_SCC_INPUT_POLICY.md), [173개 입력 Git blob](docs/reviews/R0_34_SCC_INPUT_POLICY_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 70%. NEXT: Complete Enum/Bitmask/Bitset/Annotation의 보존 가능한 decoded 형태 및 provenance, Minimal, dds-cdr wire/hash, DEF-01/02/04/05/06 잔여 계약, DEF-15/17. 전체 CTest/설치/Windows/벤더/최종 독립 검증 미완료. main/안정화 브랜치/dds-cdr 변경 및 Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 decoded Complete Array
 - 부모 `f137a8c19846fb56fecd9b58ff8b8dc9245a3a6c`, tree `b63e4393a1126f77cf5541d5938f4d6c8a52d4f5`, ZIP SHA256 `589417a0193c74c6122322cb7456760fe257bef4aa2fd4757c63651b1ab2a5f1`.
 - Annex B CompleteArrayType decoded preview 추가: 다차원 경계 및 원소 flags 보존, 빈 mandatory detail의 익명 배열만 지원, 이름/주석 손실 방지 및 잘못된 flags/차원/작업량 거부. 직접 멤버 SCC 정렬 검증을 ArraySpec까지 확장. 단일 TypeArena 유지.
