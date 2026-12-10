@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 shared MD5 / EquivalenceHash bytes
+- 부모 `d1c00fb5c6eeb13a5df4b5ededa8d6e71da2e1d1`, tree `b48007be5417a5aed6b949d2618ad1c27a84b272`.
+- 기존 MD5 전체 16바이트 digest 재사용, NameHash/MemberId 유지, EquivalenceHash 14바이트 helper 추가. 호출자 제공 정규 XCDR2 LE 범위만 해시하며 wire/encapsulation/closure 검증 아님.
+- Python hashlib 13개 독립 골든 벡터, GCC 14.2 및 Clang 17 ASan/UBSan/LSan 집중 직접 시험 각각 2/2. [시험 근거](docs/reviews/R0_34_EQUIVALENCE_HASH_BYTES.md), [173개 입력 Git blob](docs/reviews/R0_34_EQUIVALENCE_HASH_BYTES_SOURCE_GIT_BLOBS.txt).
+- Stage 6 OPEN, 70%. NEXT: builtin/provenance, 원본 보충 정보 없는 Complete, Minimal, dds-cdr XCDR2 실제 직렬화 및 해시 검증, SCC 및 PSM 잔여 계약. DEF-15 집중 수정 및 DEF-17 최신 추적표 유지. 전체 CTest/설치/Windows/벤더/최종 독립 검증 미완료. main/안정화 브랜치/dds-cdr 변경 및 Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 custom annotation site expansion
 - 부모 `7e313de679ba56c5b5b29c6093bd4addcacb1a88`, tree `3b45fbc79acec3a3d0bf9c3eb036db3058b372ea`.
 - Alias/Sequence/Map/Array/Enum/Bitmask/Bitset의 Annex B custom 적용 사이트 확장. Enum/Bitmask 선언 순서 매핑 및 동일 TypeArena 보존, 기존 이름/원본 보충 정보 제한 유지.

@@ -26,8 +26,10 @@ inline constexpr bool valid_member_id(std::uint32_t id, MemberIdRange range) noe
 }
 // MD5 is required for DDS name identity, not for cryptographic security.
 using NameHash = std::array<std::uint8_t,4>;
-// Raw digest prefix accepts arbitrary bytes for independent oracle tests.
-inline NameHash name_hash_bytes(std::string_view text) noexcept {
+// One MD5 implementation for the DDS NameHash, MemberId and EquivalenceHash.
+// The byte range may contain NUL and non-text octets.
+using Md5Digest = std::array<std::uint8_t,16>;
+inline Md5Digest md5_digest(std::string_view text) noexcept {
     static constexpr std::uint32_t k[64] = {
         0xd76aa478,0xe8c7b756,0x242070db,0xc1bdceee,0xf57c0faf,0x4787c62a,0xa8304613,0xfd469501,
         0x698098d8,0x8b44f7af,0xffff5bb1,0x895cd7be,0x6b901122,0xfd987193,0xa679438e,0x49b40821,
@@ -65,8 +67,14 @@ inline NameHash name_hash_bytes(std::string_view text) noexcept {
     if (text.size()>=56) { block(tail.data()); tail.fill(0); }
     for (unsigned i=0;i<8;++i) tail[56+i]=static_cast<unsigned char>(bit_length>>(8*i));
     block(tail.data());
-    return {static_cast<std::uint8_t>(h0),static_cast<std::uint8_t>(h0>>8),
-            static_cast<std::uint8_t>(h0>>16),static_cast<std::uint8_t>(h0>>24)};
+    Md5Digest digest{};
+    const std::uint32_t words[]={h0,h1,h2,h3};
+    for (unsigned i=0;i<16;++i) digest[i]=static_cast<std::uint8_t>(words[i/4]>>(8*(i%4)));
+    return digest;
+}
+inline NameHash name_hash_bytes(std::string_view text) noexcept {
+    const auto digest=md5_digest(text);
+    return {digest[0],digest[1],digest[2],digest[3]};
 }
 inline std::uint32_t name_hash_word(std::string_view text) noexcept {
     const auto bytes = name_hash_bytes(text);

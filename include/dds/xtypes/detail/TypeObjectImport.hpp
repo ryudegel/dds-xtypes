@@ -8,10 +8,20 @@
 
 namespace dds::xtypes::type_object_preview {
 
-// Annex B의 디코딩된 입력 중 현재 지원하는 형태. CDR, 해시 계산 및
-// DDS 생성 타입은 이 입력 경계 밖에 있으며 LE 바이트를 재구성하지 않는다.
+// Annex B: MD5의 처음 14바이트. 입력은 호출자가 별도로 검증한
+// TypeObject 또는 SCC TypeObjectSeq의 정규 XCDR2 LE 직렬화 범위다.
+// 이 함수는 직렬화 형식/encapsulation/정규성 자체를 검증하지 않는다.
+using EquivalenceHash=std::array<std::uint8_t,14>;
+inline EquivalenceHash equivalence_hash_bytes(std::string_view serialized) noexcept {
+    const auto digest=detail::md5_digest(serialized);
+    EquivalenceHash result{};
+    std::copy_n(digest.begin(),result.size(),result.begin());
+    return result;
+}
+// Decoded preview still requires externally verified identity; it does not
+// reconstruct the serialized bytes or authenticate a dependency closure.
 struct CompleteHash {
-    std::array<std::uint8_t,14> bytes{};
+    EquivalenceHash bytes{};
 };
 // Annex B의 EK_COMPLETE SCC 멤버 식별자.
 struct CompleteComponentMemberId {

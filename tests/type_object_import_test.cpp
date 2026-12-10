@@ -19,6 +19,10 @@ constexpr native::ArenaLimits limits{{256,1024},10000};
 }
 
 int main() {
+    // Raw digest prefix only; these are not claimed to be TypeObject wire fixtures.
+    check(wire::equivalence_hash_bytes("abc")==wire::EquivalenceHash({0x90,0x01,0x50,0x98,0x3c,0xd2,0x4f,0xb0,0xd6,0x96,0x3f,0x7d,0x28,0xe1}));
+    const std::string octets("a\0b\xff",4);
+    check(wire::equivalence_hash_bytes(octets)==wire::EquivalenceHash({0x0d,0xd4,0xdf,0x5b,0x5b,0xe5,0x3b,0x95,0x66,0xc5,0x33,0x87,0xec,0x9a}));
     wire::CompleteHash base_id{}, alias_id{};
     base_id.bytes[0]=1;
     alias_id.bytes[0]=2;
