@@ -82,6 +82,35 @@ int main() {
     check(!sidecars->parts().ranges->contains({copied.node(),0},std::int64_t{19}));
     check(view.get_descriptor().usage().representations.effective()==4u);
     check(sidecars->parts().builtin->text_at({copied.node(),AnnotationSiteKind::StructMember,0})->unit()=="m");
+    // Removing a root occurrence preserves unrelated metadata and the
+    // original recursive root, not a detached copy of its member graph.
+    auto annotated=TypeBuilderFactoryCore::create_type_copy(original,limits);
+    annotated->apply_builtin_occurrence(AnnotationSiteKind::Type,0,
+        std::make_shared<const BuiltinOccurrence>("final",AnnotationLexicalValues{}),[]{});
+    const auto annotated_source=annotated->build().model_type();
+    const auto unannotated=TypeGraphDraft::without_aggregate_annotation(annotated_source,"final",limits);
+    check(std::get<StructSpec>(unannotated.spec()).ext==AggregateExt::Appendable);
+    check(std::get<StructSpec>(annotated_source.spec()).ext==AggregateExt::Final);
+    check(unannotated.builtin_occurrences({unannotated.node(),AnnotationSiteKind::Type,0}).empty() && annotated_source.builtin_occurrences({annotated_source.node(),AnnotationSiteKind::Type,0}).size()==1);
+    const auto retained_member=TypeView(unannotated).get_member(7).value();
+    check(retained_member.custom_annotations().size()==1 && unannotated.custom_annotations({unannotated.node(),AnnotationSiteKind::Type,0}).size()==2);
+    check(std::get<std::int64_t>(*retained_member.default_selection().value)==9);
+    check(unannotated.metadata()->parts().ranges->contains({unannotated.node(),0},std::int64_t{10}));
+    check(retained_member.builtin_text()->unit()=="m" && TypeView(unannotated).get_descriptor().usage().representations.effective()==4u);
+    rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_annotation(unannotated,"final",limits);});
+    rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_annotation(annotated_source,"key",limits);});
+    auto stale=TypeBuilderFactoryCore::create_type_copy(unannotated,limits);
+    stale->apply_builtin_occurrence(AnnotationSiteKind::Type,0,
+        std::make_shared<const BuiltinOccurrence>("final",AnnotationLexicalValues{}),[]{});
+    const auto stale_root=stale->build().model_type();
+    rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_annotation(stale_root,"final",limits);});
+    auto recursive_annotated=TypeBuilderFactoryCore::create_type_copy(first,limits);
+    recursive_annotated->apply_builtin_occurrence(AnnotationSiteKind::Type,0,
+        std::make_shared<const BuiltinOccurrence>("final",AnnotationLexicalValues{}),[]{});
+    const auto recursive_source=recursive_annotated->build().model_type();
+    const auto recursive_unannotated=TypeGraphDraft::without_aggregate_annotation(recursive_source,"final",limits);
+    check(TypeDescriptorView(TypeView(recursive_unannotated).get_member(2)->get_type()).element_type().same_node(recursive_unannotated));
+    check(std::get<StructSpec>(recursive_unannotated.spec()).ext==AggregateExt::Appendable);
     auto b=TypeBuilderFactoryCore::create_type_copy(original,limits);
     auto t=b->import_type(original.related(prim));
     b->add_member(StructMember{8,"extra",b->local_id(t)},t);

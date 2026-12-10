@@ -12,13 +12,15 @@ template<class T> class UnionType : public DynamicType {
     using Site=dds::xtypes::detail::AnnotationSiteKind;
     using NativeUnion=dds::xtypes::detail::psm2012::UnionReference<T>;
     struct State final:Projection {
-        explicit State(const Ref& root) {
+        explicit State(const Ref& root,bool known_defaults):plain_root_defaults(known_defaults) {
             const auto all=NativeUnion(root).cases();members.reserve(all.size());
-            for (const auto& item:all) members.emplace_back(item.discriminator,MemberType::reflect(item.member));
+            for (const auto& item:all) members.emplace_back(item.discriminator,MemberType::reflect(item.member,known_defaults && item.member.declaring_type().same_snapshot(root)));
             annotations=Access::reflect(root,{root.node(),Site::Type,0});
         }
         std::vector<UnionCase<T>> members;
         std::vector<Annotation> annotations;
+        // Source scope defaults are not recoverable from an imported TypeRef.
+        bool plain_root_defaults;
     };
 public:
     UnionType(const std::string& name,const TPrimitiveType<T>& discriminator,const std::vector<UnionCase<T>>& members)
@@ -26,7 +28,7 @@ public:
     UnionType(const std::string& name,const TPrimitiveType<T>& discriminator,const std::vector<UnionCase<T>>& members,const Annotation& annotation)
         :UnionType(name,discriminator,members,std::vector<Annotation>{annotation}) {}
     UnionType(const std::string& name,const TPrimitiveType<T>& discriminator,const std::vector<UnionCase<T>>& members,const std::vector<Annotation>& annotations)
-        :UnionType(make(name,discriminator,members,annotations,limits())) {}
+        :UnionType(make(name,discriminator,members,annotations,limits()),true) {}
     const std::vector<UnionCase<T>>& members() const {return state().members;}
     const MemberType& member(std::uint32_t id) const {
         for (const auto& c:members()) if (c.member().effective_id()==id) return c.member();
@@ -45,7 +47,7 @@ public:
         const auto local=spec.branches.size();
         builder->insert_aggregate_member(local,branch(input,local,0),input.member().model_type());
         input.member().apply(*builder,Site::UnionBranch,local,limits());
-        return UnionType(builder->build().model_type());
+        return UnionType(builder->build().model_type(),state().plain_root_defaults);
     }
     UnionType remove_member(const UnionCase<T>& input) const {
         using namespace dds::xtypes::detail;
@@ -55,7 +57,7 @@ public:
             if (current.discriminator()!=input.discriminator() || !input.member().matches_removal(current.member())) continue;
             const auto& view=*current.member().view_;
             if (!view.declaring_type().same_snapshot(root)) throw psm2012::UnsupportedProjection();
-            return UnionType(TypeGraphDraft::without_aggregate_member(root,view.site().index,limits()));
+            return UnionType(TypeGraphDraft::without_aggregate_member(root,view.site().index,limits()),state().plain_root_defaults);
         }
         throw std::invalid_argument("case not found in union snapshot");
     }
@@ -64,11 +66,15 @@ public:
         auto combined=annotations();combined.push_back(annotation);Access::validate_unique(combined);
         auto builder=TypeBuilderFactoryCore::create_type_copy(model_type(),limits());
         Access::apply(*builder,Site::Type,0,{annotation},limits());
-        return UnionType(builder->build().model_type());
+        return UnionType(builder->build().model_type(),state().plain_root_defaults);
+    }
+    UnionType remove_annotation(const Annotation& annotation) const {
+        if (!state().plain_root_defaults) throw dds::xtypes::detail::psm2012::UnsupportedProjection();
+        return UnionType(Access::remove_root(model_type(),annotation,limits()),true);
     }
 private:
     friend struct dds::xtypes::extensions::BindingInteropAccess;
-    explicit UnionType(const Ref& root):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root)) {}
+    explicit UnionType(const Ref& root,bool known_defaults=false):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root,known_defaults)) {}
     const State& state() const {return projection_as<State>(TypeKind::UNION_TYPE);}
     Ref model_type() const {(void)state();return native(*this).model_type();}
     static dds::xtypes::detail::UnionBranch branch(const UnionCase<T>& c,std::size_t ordinal,dds::xtypes::detail::NodeId node) {

@@ -44,6 +44,30 @@ int main() {
     rejects([&]{(void)root.add_member(root.member(9));});
     rejects([&]{(void)root.add_annotation(annotation::Mutable());});
     rejects([&]{(void)root.add_annotation(annotation::Key());});
+    // A member edit returns a detached input, never mutates its owner.
+    const auto unkeyed=root.member(9).remove_annotation(annotation::Key());
+    check(!isKey(unkeyed) && getId(unkeyed)==9 && isKey(root.member(9)));
+    rejects([&]{(void)unkeyed.effective_id();});
+    const auto unkeyed_owner=root.remove_member(root.member(9)).add_member(unkeyed);
+    check(!isKey(unkeyed_owner.member(9)) && isKey(root.member(9)));
+    const auto new_id=root.member(1).add_annotation(annotation::Id(13));
+    check(getId(new_id)==13 && !hasId(root.member(1)));
+    const auto no_id=root.member(9).remove_annotation(annotation::Id(9));
+    check(!hasId(no_id) && getId(root.member(9))==9);
+    const auto non_nested=root.remove_annotation(annotation::Nested());
+    check(!isNested(non_nested) && isFinal(non_nested) && non_nested.annotations().size()==1);
+    check(non_nested.member(9).effective_id()==9 && isKey(non_nested.member(9)) && isNested(root));
+    const auto appendable=non_nested.remove_annotation(annotation::Final());
+    check(!isFinal(appendable) && !isMutable(appendable) && appendable.annotations().empty());
+    check(appendable.members().size()==2 && isMustUnderstand(appendable.member(1)));
+    check(isFinal(appendable.add_annotation(annotation::Final())) && isFinal(root));
+    check(!isNested(root.add_member(MemberType("extra",b)).remove_annotation(annotation::Nested())));
+    check(!isFinal(root.remove_member(keyed).remove_annotation(annotation::Final())));
+    rejects([&]{(void)root.remove_annotation(annotation::Mutable());});
+    rejects([&]{(void)root.remove_annotation(Annotation{});});
+    rejects([&]{(void)appendable.remove_annotation(annotation::Final());});
+    const auto mutable_root=empty.add_annotation(annotation::Mutable());
+    check(!isMutable(mutable_root.remove_annotation(annotation::Mutable())) && isMutable(mutable_root));
     const auto extended=root.add_member(MemberType("extra",b));
     check(root.members().size()==2 && extended.members().size()==3 && extended.member(2).type().kind()==TypeKind::BOOLEAN_TYPE);
     check(extended!=root && isFinal(extended));
@@ -63,7 +87,15 @@ int main() {
     const StructType derived("Derived",root,{MemberType("extra",b)});
     check(derived.members().size()==3 && derived.member(9).name()=="value" && derived.member(2).name()=="extra");
     check(derived.parent().name()=="Record" && derived.parent().members().size()==2 && isFinal(derived));
+    rejects([&]{(void)derived.parent().remove_annotation(annotation::Final());}); // unknown source scope defaults
+    rejects([&]{(void)derived.parent().member(9).remove_annotation(annotation::Key());});
+    rejects([&]{(void)derived.member(9).remove_annotation(annotation::Key());});
+    check(getId(derived.member(2).add_annotation(annotation::Id(12)))==12);
     rejects([&]{(void)derived.remove_member(derived.member(9));});
+    const auto explicit_derived=derived.add_annotation(annotation::Final());
+    const auto inherited_final=explicit_derived.remove_annotation(annotation::Final());
+    check(isFinal(inherited_final) && inherited_final.annotations().empty() && isFinal(inherited_final.parent()));
+    check(inherited_final.members().size()==3 && explicit_derived.annotations().size()==1);
     const auto derived_removed=derived.remove_member(derived.member(2));
     check(derived_removed.members().size()==2 && derived.members().size()==3);
     // Modern Reference equality is identity, not a deep schema comparison.
@@ -97,6 +129,15 @@ int main() {
     const U choice("Choice",i,{{-3,MemberType("neg",i,annotation::Id(7))},{4,MemberType("pos",u)}},annotation::Final());
     check(choice.members().size()==2 && choice.members()[0].discriminator()==-3 && choice.member(7).name()=="neg");
     check(getId(choice.member(7))==7 && choice.annotations().size()==1);
+    const auto case_edited=choice.member(7).remove_annotation(annotation::Id(7)).add_annotation(annotation::Id(11));
+    const auto edited_choice=choice.remove_member(choice.members()[0]).add_member({-3,case_edited});
+    check(edited_choice.member(11).name()=="neg" && getId(choice.member(7))==7);
+    const auto no_final=choice.remove_annotation(annotation::Final());
+    check(no_final.annotations().empty() && choice.annotations().size()==1);
+    check(no_final.members().size()==2 && no_final.members()[0].discriminator()==-3 && getId(no_final.member(7))==7);
+    const auto nested_choice=no_final.add_annotation(annotation::Nested());
+    check(nested_choice.remove_annotation(annotation::Nested()).annotations().empty());
+    rejects([&]{(void)choice.remove_annotation(annotation::Nested());});
     const auto more=choice.add_member({5,MemberType("other",b,annotation::Id(10))});
     check(choice.members().size()==2 && more.members().size()==3 && more.member(10).type().kind()==TypeKind::BOOLEAN_TYPE);
     const auto removed_case=more.remove_member(more.members()[1]);

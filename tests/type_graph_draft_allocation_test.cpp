@@ -91,6 +91,24 @@ int main() {
         check(TypeView(output).get_member_count()==0 && TypeView(source).get_member_count()==1);
         return failed;
     });
+    auto annotation_builder=TypeBuilderFactoryCore::create_type_copy(source,limits);
+    annotation_builder->apply_builtin_occurrence(AnnotationSiteKind::Type,0,
+        std::make_shared<const BuiltinOccurrence>("final",AnnotationLexicalValues{}),[]{});
+    const auto annotated=annotation_builder->build().model_type();
+    const auto annotation_removals=sweep([&](std::size_t n){
+        TypeRef output=annotated;
+        const bool failed=fail_at(n,[&]{output=TypeGraphDraft::without_aggregate_annotation(annotated,"final",limits);});
+        if (failed) {
+            check(output.same_snapshot(annotated));
+            output=TypeGraphDraft::without_aggregate_annotation(annotated,"final",limits);
+        }
+        check(std::get<StructSpec>(output.spec()).ext==AggregateExt::Appendable);
+        check(std::get<StructSpec>(annotated.spec()).ext==AggregateExt::Final);
+        check(output.builtin_occurrences({output.node(),AnnotationSiteKind::Type,0}).empty() && annotated.builtin_occurrences({annotated.node(),AnnotationSiteKind::Type,0}).size()==1);
+        check(std::get<std::int64_t>(*TypeView(output).get_member(1)->default_selection().value)==42);
+        return failed;
+    });
+    std::cout<<"annotation removal allocation positions: "<<annotation_removals<<'\n';
     std::cout<<"functional removal allocation positions: "<<removals<<'\n';
     std::cout<<"draft import allocation positions: "<<imports<<"; build positions: "<<builds
         <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<"; undo positions: "<<undo<<"; topic positions: "<<topic_edits<<'\n';

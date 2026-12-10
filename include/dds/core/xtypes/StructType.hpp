@@ -12,14 +12,16 @@ class StructType : public DynamicType {
     using Limits=dds::xtypes::detail::ArenaLimits;
     using Site=dds::xtypes::detail::AnnotationSiteKind;
     struct State final:Projection {
-        explicit State(const Ref& root) {
+        explicit State(const Ref& root,bool known_defaults):plain_root_defaults(known_defaults) {
             using namespace dds::xtypes::detail;
             const auto all=TypeView(root).get_all_members();members.reserve(all.size());
-            for (const auto& member:all) members.push_back(MemberType::reflect(member));
+            for (const auto& member:all) members.push_back(MemberType::reflect(member,known_defaults && member.declaring_type().same_snapshot(root)));
             annotations=Access::reflect(root,{root.node(),Site::Type,0});
         }
         std::vector<MemberType> members;
         std::vector<Annotation> annotations;
+        // Source scope defaults are not recoverable from an imported TypeRef.
+        bool plain_root_defaults;
     };
 public:
     StructType()=default; // nil parent/reference preview
@@ -29,7 +31,7 @@ public:
     StructType(const std::string& name,const StructType& parent,const std::vector<MemberType>& members,const Annotation& annotation)
         :StructType(name,parent,members,std::vector<Annotation>{annotation}) {}
     StructType(const std::string& name,const StructType& parent,const std::vector<MemberType>& members,const std::vector<Annotation>& annotations)
-        :StructType(make(name,parent,members,annotations,limits())) {}
+        :StructType(make(name,parent,members,annotations,limits()),true) {}
     template<class Iter> StructType(const std::string& name,const StructType& parent,const Iter& begin,const Iter& end)
         :StructType(name,parent,std::vector<MemberType>(begin,end)) {}
     template<class MemberIter,class AnnotationIter> StructType(const std::string& name,const StructType& parent,
@@ -58,7 +60,7 @@ public:
         const auto local=spec.members.size();
         builder->insert_aggregate_member(local,StructMember{id,member.name(),0},member.model_type());
         member.apply(*builder,Site::StructMember,local,cfg);
-        return StructType(builder->build().model_type());
+        return StructType(builder->build().model_type(),state().plain_root_defaults);
     }
     StructType remove_member(const MemberType& member) const {
         using namespace dds::xtypes::detail;
@@ -69,7 +71,7 @@ public:
             // Removing an inherited declaration would implicitly edit its
             // base type. This operation is local to the requested aggregate.
             if (!view.declaring_type().same_snapshot(root)) throw psm2012::UnsupportedProjection();
-            return StructType(TypeGraphDraft::without_aggregate_member(root,view.site().index,limits()));
+            return StructType(TypeGraphDraft::without_aggregate_member(root,view.site().index,limits()),state().plain_root_defaults);
         }
         throw std::invalid_argument("member not found in struct snapshot");
     }
@@ -78,14 +80,18 @@ public:
         auto combined=annotations();combined.push_back(annotation);Access::validate_unique(combined);
         auto builder=TypeBuilderFactoryCore::create_type_copy(model_type(),limits());
         Access::apply(*builder,Site::Type,0,{annotation},limits());
-        return StructType(builder->build().model_type());
+        return StructType(builder->build().model_type(),state().plain_root_defaults);
+    }
+    StructType remove_annotation(const Annotation& annotation) const {
+        if (!state().plain_root_defaults) throw dds::xtypes::detail::psm2012::UnsupportedProjection();
+        return StructType(Access::remove_root(model_type(),annotation,limits()),true);
     }
 private:
     friend struct dds::xtypes::extensions::BindingInteropAccess;
     friend bool isFinal(const StructType&);
     friend bool isMutable(const StructType&);
     friend bool isNested(const StructType&);
-    explicit StructType(const Ref& root):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root)) {}
+    explicit StructType(const Ref& root,bool known_defaults=false):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root,known_defaults)) {}
     const State& state() const {return projection_as<State>(TypeKind::STRUCTURE_TYPE);}
     Ref model_type() const {
         (void)state();return native(*this).model_type();

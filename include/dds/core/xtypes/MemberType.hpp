@@ -25,10 +25,10 @@ public:
     const std::string& name() const noexcept {return name_;}
     const DynamicType& type() const noexcept {return type_;}
     MemberType add_annotation(const Annotation& value) const {
-        require_detached();auto result=*this;result.annotations_.push_back(value);result.validate_annotations();return result;
+        auto result=annotation_edit_input();result.annotations_.push_back(value);result.validate_annotations();return result;
     }
     MemberType remove_annotation(const Annotation& value) const {
-        require_detached();auto result=*this;
+        auto result=annotation_edit_input();
         const auto it=std::find_if(result.annotations_.begin(),result.annotations_.end(),[&](const auto& a){return Access::same(a,value);});
         if (it==result.annotations_.end()) throw std::invalid_argument("annotation not found");
         result.annotations_.erase(it);return result;
@@ -53,7 +53,17 @@ private:
             if (!Access::same(annotations_[i],candidate.annotations_[i])) return false;
         return dds::xtypes::detail::same_resolved_declaration(model_type(),candidate.model_type());
     }
-    void require_detached() const {if (view_) throw std::logic_error("reflected member edit not supported");}
+    // The historical member operation returns a member value, not an edit
+    // to its owner. Only preview-created local declarations are known to be
+    // losslessly representable as a detached input. Imported/inherited
+    // declarations may carry unprojected metadata and remain unsupported.
+    MemberType annotation_edit_input() const {
+        if (view_ && !plain_local_input_) throw dds::xtypes::detail::psm2012::UnsupportedProjection();
+        auto result=*this;
+        result.view_.reset();result.plain_local_input_=false;
+        return result;
+    }
+    void require_detached() const {if (view_) throw std::logic_error("reflected member insertion not supported");}
     void validate_annotations() const {
         Access::validate_unique(annotations_);
         for (const auto& a:annotations_) {
@@ -78,11 +88,11 @@ private:
             std::size_t local,dds::xtypes::detail::ArenaLimits limits) const {
         Access::apply(builder,kind,local,annotations_,limits);
     }
-    static MemberType reflect(const ModelMember& view) {
+    static MemberType reflect(const ModelMember& view,bool plain_local_input=false) {
         const auto owner=view.declaring_type();
         auto type=DynamicType::reflect(DynamicType::Native(view.get_type()));
         MemberType member(view.get_name(),type,Access::reflect(owner,view.site()));
-        member.view_=view;
+        member.view_=view;member.plain_local_input_=plain_local_input;
         for (const auto& a:member.annotations_) if (a.annotation_kind()==AnnotationKind::ID_ANNOTATION_TYPE &&
                 Access::value(a)!=member.effective_id()) throw std::logic_error("member ID projection mismatch");
         return member;
@@ -91,6 +101,7 @@ private:
     DynamicType type_;
     std::vector<Annotation> annotations_;
     std::optional<ModelMember> view_;
+    bool plain_local_input_=false;
 };
 // Historical helpers inspect explicit annotations, not inferred wire flags.
 inline bool has_annotation(const MemberType& member,AnnotationKind::type kind) {

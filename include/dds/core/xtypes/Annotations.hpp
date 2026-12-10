@@ -112,6 +112,22 @@ struct AnnotationAccess {
         validate_unique(annotations);
         for (const auto& a:annotations) input(a).apply(builder,site,index,limits);
     }
+    static model::TypeRef remove_root(const model::TypeRef& owner,const Annotation& a,model::ArenaLimits limits) {
+        const auto all=reflect(owner,{owner.node(),model::AnnotationSiteKind::Type,0});
+        if (std::none_of(all.begin(),all.end(),[&](const auto& current){return same(a,current);}))
+            throw std::invalid_argument("annotation not found");
+        const char* name=nullptr;
+        switch (a.annotation_kind()) {
+        case AnnotationKind::NESTED_ANNOTATION_TYPE:name="nested";break;
+        case AnnotationKind::EXTENSIBILITY_ANNOTATION_TYPE:
+            if (a.value_==ExtensibilityKind::FINAL) name="final";
+            else if (a.value_==ExtensibilityKind::MUTABLE) name="mutable";
+            break;
+        default:break;
+        }
+        if (!name) throw psm::UnsupportedProjection();
+        return model::TypeGraphDraft::without_aggregate_annotation(owner,name,limits);
+    }
     // Exact projection of the preview's retained builtin forms. Other source
     // annotations are not silently dropped or replaced by resolved flags.
     static Annotation reflect(const model::BuiltinOccurrence& o) {

@@ -881,9 +881,58 @@ public:
         const auto root=draft.import_into(draft.state_,source,steps,AnnotationSite{source.node(),kind,index});
         return draft.build_filtered(Id(draft.owner_,root),AnnotationSite{root,kind,index});
     }
+    // Preview policy for removing a direct, argument-free aggregate builtin.
+    // Reset the corresponding semantic field; do not merely erase provenance.
+    // Enclosing declaration defaults are not represented by TypeRef. This
+    // operation is restricted to the plain Modern preview defaults.
+    static TypeRef without_aggregate_annotation(const TypeRef& source,std::string_view name,ArenaLimits limits) {
+        if (name!="nested" && name!="final" && name!="mutable")
+            throw std::invalid_argument("unsupported aggregate annotation removal");
+        const auto site=AnnotationSite{source.node(),AnnotationSiteKind::Type,0};
+        BuiltinOccurrenceRef selected;
+        const auto is_ext=[](std::string_view n) {return n=="final" || n=="mutable" || n=="appendable" || n=="extensibility";};
+        auto steps=limits.validation_steps;
+        for (const auto& occurrence:source.builtin_occurrences(site)) {
+            debit(steps,1);
+            if (occurrence->name==name) {
+                if (selected || !occurrence->lexical || !occurrence->lexical->empty())
+                    throw std::invalid_argument("ambiguous aggregate annotation removal");
+                selected=occurrence;
+            } else if (is_ext(name) && is_ext(occurrence->name))
+                throw std::invalid_argument("conflicting extensibility provenance");
+        }
+        if (!selected) throw std::invalid_argument("annotation not found");
+        auto spec=copy_spec(source.spec());
+        const auto reset=[&](auto& aggregate) {
+            using A=std::decay_t<decltype(aggregate)>;
+            if (name=="nested") {
+                if (!aggregate.nested) throw std::invalid_argument("stale nested provenance");
+                aggregate.nested=false;
+            } else {
+                if (aggregate.ext!=(name=="final"?AggregateExt::Final:AggregateExt::Mutable))
+                    throw std::invalid_argument("stale extensibility provenance");
+                aggregate.ext=aggregate.base?std::get<A>(source.arena()->at(*aggregate.base)).ext:AggregateExt::Appendable;
+            }
+        };
+        if (auto* st=std::get_if<StructSpec>(&spec)) reset(*st);
+        else if (auto* u=std::get_if<UnionSpec>(&spec)) reset(*u);
+        else throw std::invalid_argument("aggregate annotation removal target");
+        // A fresh graph imports the original closure (including recursive
+        // edges) and resets only the selected root. Validation is atomic.
+        TypeGraphDraft draft(limits);
+        const auto root=draft.import_into(draft.state_,source,steps);
+        auto remapped=copy_spec(defined(draft.state_,root));
+        if (const auto* st=std::get_if<StructSpec>(&spec)) {
+            auto& dst=std::get<StructSpec>(remapped);dst.ext=st->ext;dst.nested=st->nested;
+        } else {
+            const auto& u=std::get<UnionSpec>(spec);auto& dst=std::get<UnionSpec>(remapped);dst.ext=u.ext;dst.nested=u.nested;
+        }
+        draft.replace(root,std::move(remapped));
+        return draft.build_filtered(Id(draft.owner_,root),{},selected.get());
+    }
     TypeRef build(const Id& root) const {return build_filtered(root,{});}
 private:
-    TypeRef build_filtered(const Id& root,const std::optional<AnnotationSite>& removed) const {
+    TypeRef build_filtered(const Id& root,const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr) const {
         auto steps=limits_.validation_steps;
         const auto old_root=local_id(root);
         std::map<NodeId,NodeId> mapping;
@@ -906,7 +955,7 @@ private:
             arena.define_node(mapping.at(old),std::move(spec));
         }
         auto frozen=arena.freeze();
-        auto metadata=copy_metadata(frozen,mapping,steps,removed);
+        auto metadata=copy_metadata(frozen,mapping,steps,removed,old_root,removed_annotation);
         return TypeRef(std::move(frozen),new_root,std::move(metadata));
     }
 private:
@@ -1208,7 +1257,7 @@ private:
         }
     }
     DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps,
-            const std::optional<AnnotationSite>& removed) const {
+            const std::optional<AnnotationSite>& removed,NodeId root,const BuiltinOccurrence* removed_annotation) const {
         const auto surviving_index=[&](NodeId slot,std::size_t index)->std::optional<std::size_t> {
             auto adjusted=current_index(slot,index,steps);
             if (removed && slot==removed->node) {
@@ -1321,6 +1370,7 @@ private:
                 p.builtin->visit_occurrences([&](AnnotationSite site,const BuiltinOccurrenceRef& occurrence){if (auto dest=selected(site.node)) {
                     const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
                     if (!remap_site(site,old)) return;
+                    if (old==root && site.kind==AnnotationSiteKind::Type && site.index==0 && occurrence.get()==removed_annotation) return;
                     site.node=*dest;builtin.add_occurrence(site,occurrence);
                 }});
                 p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) {
