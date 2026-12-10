@@ -1095,13 +1095,17 @@ private:
     }
     static TypeUsageMetadata copy_usage(const TypeUsageMetadata& value) {return value;}
     static bool empty_text(const BuiltinTextDetails& value) noexcept {
-        return !value.unit() && value.verbatim().empty();
+        return !value.unit() && !value.decoded_hash_id() && value.verbatim().empty();
     }
     std::pair<std::size_t,std::size_t> text_charge(const BuiltinTextDetails& value) const {
         auto steps=limits_.validation_steps;
         auto items=checked_add(1,value.verbatim().size(),limits_.metadata_items);
         items=checked_add(items,value.unit()?1:0,limits_.metadata_items);
         std::size_t bytes=value.unit()?value.unit()->size():0;
+        if (value.decoded_hash_id()) {
+            items=checked_add(items,1,limits_.metadata_items);
+            bytes=checked_add(bytes,value.decoded_hash_id()->size(),limits_.name_bytes);
+        }
         for (const auto& v:value.verbatim()) {
             debit(steps,1);bytes=checked_add(bytes,v.text.size(),limits_.name_bytes);
             bytes=checked_add(bytes,v.language.size(),limits_.name_bytes);

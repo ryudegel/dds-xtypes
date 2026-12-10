@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 decoded hash_id retention
+- 부모 `5b4e89aa80e45b205d68273fce401f3c7159959f`, tree `35190f9658da6611203d8245981f4ca52ead561a`. Annex B decoded hash_id의 빈 값/누락 구분, 기존 sidecar 보존, 복사/비교/텍스트 편집 및 입력 예산 반영. MemberId 재산출 및 원본 IDL 발생 복원 아님.
+- GCC/Clang sanitizer 집중 시험 각각 5/5, 증분 재빌드 1개 및 최종 no-op 확인. [시험 근거](docs/reviews/R0_34_DECODED_HASH_ID.md).
+- Stage 6 OPEN, 70%. NEXT: 미지원 range site 및 wire optional/custom provenance, 원본 보충 정보 없는 Complete, Minimal, dds-cdr XCDR2/MD5 검증, SCC/PSM 잔여 계약. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 builtin unit sites and incremental build
 - 부모 `f157970bfb5c1e5ff4271465114c0ba5c9f41045`, tree `beefc682ce5e270d2b961fea82775f8cec80488d`. Collection element/Map key/Enum literal/Bitflag/Bitfield unit 투영, 미지원 range/hash_id 명시적 거부. GCC/Clang 집중 시험 각각 2/2, 증분 Ninja 재사용 가능. [시험 및 빌드 근거](docs/reviews/R0_34_BUILTIN_UNIT_INCREMENTAL.md).
 - Stage 6 OPEN, 70%. NEXT: hash_id/범위/provenance 및 원본 보충 정보 없는 Complete, Minimal, dds-cdr XCDR2/MD5 검증, SCC/PSM 잔여 계약. 기능 배치별 시험 및 커밋, 변경 없는 입력/빌드 재사용. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.

@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
+#include <dds/xtypes/detail/TypeGraphDraft.hpp>
 #include <cstdlib>
 
 namespace native=dds::xtypes::detail;
@@ -437,7 +438,21 @@ int main() {
     rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
     invalid_builtin=builtin;invalid_builtin.members[0].ann_builtin->min->value=std::int64_t{6};
     rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
-    invalid_builtin=builtin;invalid_builtin.members[0].ann_builtin->hash_id="id";
+    auto hashed_builtin=builtin;hashed_builtin.members[0].ann_builtin->hash_id="id";
+    const auto hashed_ref=native::CompleteObjectImport::import(hashed_builtin,note_deps,limits);
+    const auto hashed_site=native::AnnotationSite{hashed_ref.node(),Site::StructMember};
+    check(hashed_ref.metadata()->parts().builtin->text_at(hashed_site)->decoded_hash_id()==std::optional<std::string>{"id"});
+    check(std::get<native::StructSpec>(hashed_ref.spec()).members[0].id==1);
+    check(hashed_ref.builtin_occurrences(hashed_site).empty());
+    check(!native::same_resolved_declaration(hashed_ref,builtin_ref));
+    native::TypeGraphDraft hash_copy(limits);
+    const auto copied_hash=hash_copy.build(hash_copy.import_type(hashed_ref));
+    check(native::same_resolved_declaration(hashed_ref,copied_hash));
+    hashed_builtin.members[0].ann_builtin->hash_id="";
+    const auto empty_hash=native::CompleteObjectImport::import(hashed_builtin,note_deps,limits);
+    check(empty_hash.metadata()->parts().builtin->text_at({empty_hash.node(),Site::StructMember})->decoded_hash_id()==std::optional<std::string>{""});
+    check(!native::same_resolved_declaration(empty_hash,builtin_ref));
+    invalid_builtin=builtin;invalid_builtin.members[0].ann_builtin->hash_id=std::string(1,'\0');
     rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
     invalid_builtin=builtin;invalid_builtin.detail.ann_builtin->verbatim->placement="unknown";
     rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(invalid_builtin,note_deps,limits);});
@@ -484,8 +499,9 @@ int main() {
     check_unit(native::CompleteObjectImport::import(annotated_bitset,simple_deps,limits),Site::Bitfield,1);
     annotated_sequence.element_ann_builtin->min=wire::BuiltinNumericValue{Kind::Int32,std::int64_t{0}};
     rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(annotated_sequence,simple_deps,limits);});
-    annotated_mask.bits[0].ann_builtin->hash_id="unsupported";
-    rejects<std::invalid_argument>([&]{(void)native::CompleteObjectImport::import(annotated_mask,simple_deps,limits);});
+    annotated_mask.bits[0].ann_builtin->hash_id="retained";
+    const auto hash_mask=native::CompleteObjectImport::import(annotated_mask,simple_deps,limits);
+    check(hash_mask.metadata()->parts().builtin->text_at({hash_mask.node(),Site::BitFlag,1})->decoded_hash_id()==std::optional<std::string>{"retained"});
 
     // Complete map has a separate key and value descriptor, including flags.
     const wire::CompleteMapType complete_map{0,17,{},1,{Kind::UInt32},6,{alias_id}};

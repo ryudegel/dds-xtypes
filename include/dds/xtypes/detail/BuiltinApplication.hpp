@@ -202,6 +202,7 @@ inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
         const auto old=builder.builtin_text(site,index);BuiltinTextBuilder text;
         if (name=="unit") text.set_unit(std::get<std::string>(values[0]));
         else if (old && old->unit()) text.set_unit(*old->unit());
+        if (old && old->decoded_hash_id()) text.set_decoded_hash_id(*old->decoded_hash_id());
         if (old) for (const auto& v:old->verbatim()) text.add_verbatim(v.text,v.language,v.placement);
         if (name=="verbatim") text.add_verbatim(std::get<std::string>(values[2]),std::get<std::string>(values[0]),
             static_cast<VerbatimPlacement>(std::get<std::int64_t>(values[1])));

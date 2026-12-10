@@ -340,6 +340,8 @@ private:
         const AnnotationSite site{owner.node(),kind,index};
         const auto metadata=owner.metadata();
         const auto* actual=metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;
+        // Decoded hash_id is not evidence of an equivalent source occurrence.
+        if (actual && actual->decoded_hash_id()) return false;
         std::size_t count=0;bool unit_seen=false;
         try {
             for (const auto& occurrence:owner.builtin_occurrences(site)) {

@@ -34,13 +34,17 @@ struct TextAnnotationLimits {
 class BuiltinTextDetails final {
 public:
     const std::optional<std::string>& unit() const noexcept { return unit_; }
+    // Decoded Annex B value only; not a recovered source occurrence.
+    const std::optional<std::string>& decoded_hash_id() const noexcept { return decoded_hash_id_; }
     const std::vector<VerbatimText>& verbatim() const noexcept { return verbatim_; }
 private:
     friend class BuiltinTextBuilder;
-    BuiltinTextDetails(std::optional<std::string> unit,std::vector<VerbatimText> verbatim)
-        :unit_(std::move(unit)),verbatim_(std::move(verbatim)) {}
+    BuiltinTextDetails(std::optional<std::string> unit,std::vector<VerbatimText> verbatim,
+                       std::optional<std::string> hash_id)
+        :unit_(std::move(unit)),verbatim_(std::move(verbatim)),decoded_hash_id_(std::move(hash_id)) {}
     std::optional<std::string> unit_;
     std::vector<VerbatimText> verbatim_;
+    std::optional<std::string> decoded_hash_id_;
 };
 // Logical per-declaration count/UTF-8 byte budgets, not exact RSS bounds.
 // Unit text is metadata, not an automatic conversion or unit vocabulary.
@@ -66,7 +70,13 @@ public:
         verbatim_.push_back({std::string(text),std::string(language),placement});
         remaining_=budget;
     }
-    BuiltinTextDetails freeze() const { return BuiltinTextDetails(unit_,verbatim_); }
+    void set_decoded_hash_id(std::string_view value) {
+        if (decoded_hash_id_) throw std::invalid_argument("duplicate decoded hash_id");
+        auto budget=remaining_;
+        debit_entry(budget);debit_text(budget,value);
+        decoded_hash_id_.emplace(value);remaining_=budget;
+    }
+    BuiltinTextDetails freeze() const { return BuiltinTextDetails(unit_,verbatim_,decoded_hash_id_); }
 private:
     static void debit_entry(TextAnnotationLimits& limits) {
         if (!limits.entries) throw std::length_error("text annotation entry budget");
@@ -80,6 +90,7 @@ private:
     TextAnnotationLimits remaining_;
     std::optional<std::string> unit_;
     std::vector<VerbatimText> verbatim_;
+    std::optional<std::string> decoded_hash_id_;
 };
 // Source resolver supplies nullopt for omission, true for bare application,
 // or the explicit boolean. Both sides must opt in to suppress name checks.

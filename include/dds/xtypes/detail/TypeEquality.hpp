@@ -126,6 +126,8 @@ private:
         if (bool(tx)!=bool(ty)) return false;
         if (tx) {
             if (bool(tx->unit())!=bool(ty->unit()) || (tx->unit() && !text(*tx->unit(),*ty->unit())) || tx->verbatim().size()!=ty->verbatim().size()) return false;
+            if (bool(tx->decoded_hash_id())!=bool(ty->decoded_hash_id()) ||
+                (tx->decoded_hash_id() && !text(*tx->decoded_hash_id(),*ty->decoded_hash_id()))) return false;
             for (std::size_t i=0;i<tx->verbatim().size();++i) {
                 const auto& l=tx->verbatim()[i];const auto& r=ty->verbatim()[i];
                 if (l.placement!=r.placement || !text(l.language,r.language) || !text(l.text,r.text)) return false;

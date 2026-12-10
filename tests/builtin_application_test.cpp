@@ -35,6 +35,8 @@ int main() {
     check(std::get<std::int64_t>(*m.declared_range()->min)==12 && std::get<std::int64_t>(*m.declared_range()->max)==20);
     rejects<std::invalid_argument>([&]{apply(Site::StructMember,0,"range",{{0,std::int64_t{1}},{0,std::int64_t{2}}});});
     rejects<std::invalid_argument>([&]{apply(Site::StructMember,0,"max",{{0,std::int64_t{11}}});});
+    BuiltinTextBuilder decoded_text;decoded_text.set_decoded_hash_id("original");
+    b.set_builtin_text(Site::StructMember,0,decoded_text.freeze());
     apply(Site::StructMember,0,"unit",{{0,std::string("m")}});
     apply(Site::StructMember,0,"verbatim",{{2,std::string("text")}});
     apply(Site::Type,0,"topic",{{0,std::string("record")}});
@@ -43,6 +45,7 @@ int main() {
     rejects<std::invalid_argument>([&]{apply(Site::Type,0,"data_representation",{{0,std::uint64_t{1}<<32}});});
     auto snapshot=b.build();check(snapshot.get_descriptor().usage().representations.effective()==5);
     check(snapshot.get_member(7)->builtin_text()->unit()=="m" && snapshot.get_member(7)->builtin_text()->verbatim().size()==1);
+    check(snapshot.get_member(7)->builtin_text()->decoded_hash_id()==std::optional<std::string>{"original"});
     check(!std::get<StructMember>(old.get_member(7)->get_descriptor().definition).key);
     check(b.custom_annotations().empty() && m.custom_annotations().empty());
     TypeBuilderCore alias(limits);auto ap=alias.import_type(primitive);

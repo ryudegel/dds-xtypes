@@ -88,7 +88,7 @@ public:
     void add_text(AnnotationSite site, const BuiltinTextDetails& details) {
         validate_annotation_site(*arena_, site);
         if (text_.count(site)) throw std::invalid_argument("duplicate builtin text site");
-        if (!details.unit() && details.verbatim().empty())
+        if (!details.unit() && !details.decoded_hash_id() && details.verbatim().empty())
             throw std::invalid_argument("empty builtin text site");
         auto budget = remaining_;
         debit(budget.sites, 1);
@@ -96,6 +96,10 @@ public:
         if (details.unit()) {
             debit(budget.applications, 1);
             debit(budget.text_bytes, details.unit()->size());
+        }
+        if (details.decoded_hash_id()) {
+            debit(budget.applications,1);
+            debit(budget.text_bytes,details.decoded_hash_id()->size());
         }
         for (const auto& v : details.verbatim()) {
             debit(budget.text_bytes, v.text.size());

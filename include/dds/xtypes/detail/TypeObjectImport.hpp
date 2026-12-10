@@ -505,11 +505,11 @@ private:
     void collect_builtin(AnnotationSite site,const std::optional<BuiltinMember>& value) {
         if (!value) return;
         debit(1);
-        if (value->hash_id) throw std::invalid_argument("unprojected Annex B hash_id provenance");
+        if (value->hash_id) debit(value->hash_id->size());
         if (value->unit) debit(value->unit->size());
         for (const auto* bound:{&value->min,&value->max})
             if (*bound) debit_annotation_value((*bound)->value);
-        if (value->unit || value->min || value->max) builtin_members_.emplace_back(site,&*value);
+        if (value->unit || value->min || value->max || value->hash_id) builtin_members_.emplace_back(site,&*value);
     }
     static VerbatimPlacement verbatim_placement(std::string_view value) {
         constexpr std::string_view names[]={"BEGIN_FILE","BEFORE_DECLARATION","BEGIN_DECLARATION",
@@ -532,6 +532,7 @@ private:
             const auto site=entry.first;
             const auto& value=*entry.second;
             if (value.unit) combined[site].set_unit(*value.unit);
+            if (value.hash_id) combined[site].set_decoded_hash_id(*value.hash_id);
             if (!value.min && !value.max) continue;
             const bool alias=site.kind==AnnotationSiteKind::Type;
             if (!alias && site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch)
