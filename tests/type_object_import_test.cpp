@@ -73,7 +73,17 @@ int main() {
 
     rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(root,{},limits); });
     auto invalid=root;
-    invalid.members[0].type={Kind::Int8};
+    // DEF-03: signed and unsigned 8-bit kinds from the 1.3 PDF.
+    for (const auto kind:{Kind::Int8,Kind::UInt8}) {
+        invalid.members[0].type={kind};
+        const auto eight=native::CompleteObjectImport::import(invalid,deps,limits);
+        const auto& member=std::get<native::StructSpec>(eight.spec()).members[0];
+        const auto member_type=eight.related(member.type);
+        check(std::get<native::PrimitiveSpec>(member_type.spec()).kind==kind);
+    }
+    invalid=root;invalid.detail.type_name="M::_Record";
+    rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid,deps,limits); });
+    invalid=root;invalid.members[0].name="_field";
     rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid,deps,limits); });
     invalid=root;
     invalid.flags=3;
@@ -220,5 +230,13 @@ int main() {
     const auto& map_child_spec=std::get<native::MapSpec>(map_child.spec());
     check(map_child_spec.bound==0 && map_child.related(map_child_spec.element).same_node(map_tree));
     check(bool(native::CompleteObjectImport::import(complete_map,deps,limits)));
+    // DEF-07: malformed SCC input must not leak a programmer-error exception.
+    wire::CompleteHash forward_hash{};forward_hash.bytes[0]=0x9c;
+    const wire::CompleteUnionType forward{1,{"A::U"},1,{wire::CompleteComponentMemberId{{},2,2}},{}};
+    const wire::CompleteAliasType later{{"B::Alias"},{Kind::Int32}};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component({forward_hash,2,1},
+            {{forward_hash.bytes,{forward,later}}},{},limits);
+    });
 
 }

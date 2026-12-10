@@ -1,3 +1,10 @@
+## 2026-12-10 — Stage 6 독립 리뷰 1차 수정 체크포인트
+- 부모 `4f35b259f699f755131b460e33f75162e9dad4a3`, WIP 전용. Gemini 170/170 정적 감사(직접 실행 없음), Claude 부분 실행 리뷰 수신. 보고서 DEF-01~17 및 VAL-01~05를 [판정표](docs/reviews/R0_34_STAGE6_REVIEW_TRIAGE.md)에 기록했다.
+- DEF-03(Int8/UInt8), DEF-07(미정의 SCC 판별자 예외), DEF-10(이름 경계), DEF-11(Map const), DEF-14(미완성 Enum bound), DEF-15(선택적 lexical 변환 실패 시 정확한 typed 값 보존) 수정. DEF-15 포매터 최적화 및 전체 표준/설치 게이트는 미완료다.
+- GCC 14.2 및 Clang 17 ASan/UBSan/LSan 활성화, 각각 3/3 직접 컴파일·실행 통과. CTest 전체 및 설치 시험 아님. [170개 입력 Git blob](docs/reviews/R0_34_STAGE6_REVIEW_TRIAGE_SOURCE_GIT_BLOBS.txt). Stage 6 OPEN, 70%. NEXT: DEF-09의 명확한 속성 불일치, DEF-08/13/16 패키징·XML 안전성, DEF-01/02/04/05/06 SCC/표준 및 잔여 기능, DEF-17 추적표 정리. Annex A 인쇄 XSD는 unionMemberDecl에 id 속성을 명시하지 않으므로 DEF-12의 직접 속성 패치는 보류(VAL-02). Windows/벤더/wire/full regression 미실행. main/검증 브랜치/dds-cdr 및 Actions 변경 금지.
+
+---
+
 ## 2026-12-10 — Complete Map 가져오기 및 Alias 플래그 검증
 - 부모 `93358dadef9de527887e430fcb3e08fccb3a2b7b`. 디코딩된 익명 Complete Map의 독립 key/value 플래그와 bound를 단일 TypeArena로 가져온다. SCC 순환 map과 Traditional 팩터리 반영을 시험했다. 이름/적용 주석/미사용 플래그를 유실하지 않고 거부한다. Alias의 미사용 플래그도 검사한다.
 - GCC 14.2 Release와 Clang 17 ASan/UBSan 집중 CTest 각각 11/11 PASS. 초기 테스트 변수 shadow 경고 수정 후 재빌드; Ninja 변경 입력 추적, 170개 빌드 입력 Git blob 대조. LSan 미실행. [근거](docs/reviews/R0_34_COMPLETE_MAP.md).

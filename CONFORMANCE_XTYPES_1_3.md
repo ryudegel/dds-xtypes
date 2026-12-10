@@ -1,3 +1,6 @@
+# Current Stage 6 review checkpoint (not certification)
+Current decoded import supports the 1.3 PDF Int8/UInt8 identifiers; older status and policy text below is historical, not a current support claim. See [current disposition](docs/reviews/R0_34_STAGE6_REVIEW_TRIAGE.md). Complete table consolidation remains DEF-17.
+
 # Initial conformance trace (not certification)
 Reference: https://www.omg.org/spec/DDS-XTypes/1.3/PDF (formal/2020-02-04).
 Annex B machine-readable: https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtypes_typeobject.idl

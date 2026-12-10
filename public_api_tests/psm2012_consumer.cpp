@@ -17,7 +17,7 @@ int main() {
     check(isCollectionType(s) && isConstructedType(s) && !isAggregationType(s));
     check(s.element_type().kind()==i.kind() && s.element_type().name()==i.name());
     const DynamicType copy=s;check(copy==s && s!=SequenceType(i,32));
-    MapType m(i,s,4);check(m.key_type().name()=="int32_t" && m.value_type().kind()==TypeKind::SEQUENCE_TYPE);
+    const MapType m(i,s,4);check(m.key_type().name()=="int32_t" && m.value_type().kind()==TypeKind::SEQUENCE_TYPE);
     check(m.bounds()==4);
     const TStringType<char> str(CollectionType::UNBOUNDED);check(str.kind()==TypeKind::STRING_TYPE);
     const DynamicType saved=[] {MapType temporary(PrimitiveType<std::int16_t>(),PrimitiveType<bool>());return temporary.key_type();}();

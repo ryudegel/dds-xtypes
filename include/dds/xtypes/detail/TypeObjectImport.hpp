@@ -159,7 +159,8 @@ private:
         for (;;) {
             const auto separator=name.find("::");
             const auto part=name.substr(0,separator);
-            if (part.empty() || (part.front()>='0' && part.front()<='9'))
+            const auto first=part.empty()?'\0':ascii_lower(part.front());
+            if (part.empty() || first<'a' || first>'z')
                 throw std::invalid_argument("invalid Annex B name component");
             for (const auto ch:part) {
                 const auto lower=ascii_lower(ch);
@@ -257,8 +258,8 @@ private:
         if (depth>64) throw std::length_error("Complete TypeObject reference nesting");
         debit(1);
         if (const auto* kind=std::get_if<Kind>(&input.value)) {
-            // Int8/UInt8은 Annex C Kind에 있고 Annex B 1.3 식별자에는 없다.
-            if (!is_primitive(*kind) || *kind==Kind::Int8 || *kind==Kind::UInt8)
+            // 1.3 PDF Table 29 includes Int8/UInt8; standalone IDL omission: DDSXTY14-52.
+            if (!is_primitive(*kind))
                 throw std::invalid_argument("invalid Annex B primitive identifier");
             return scalar(*kind);
         }
@@ -392,7 +393,9 @@ private:
         debit(input.members.size());
         const auto discriminator=identifier(input.discriminator,depth+1,enclosing);
         const auto resolved=resolve_alias_node(discriminator,[&](NodeId id) -> const TypeSpec& {
-            return arena_.defined_at(id);
+            const auto* spec=arena_.try_defined_at(id);
+            if (!spec) throw std::invalid_argument("unresolved Annex B discriminator type");
+            return *spec;
         },steps_);
         const auto* primitive=std::get_if<PrimitiveSpec>(&arena_.defined_at(resolved));
         if (!primitive) throw std::invalid_argument("unsupported Annex B discriminator type");

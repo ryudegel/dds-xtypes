@@ -34,8 +34,8 @@ public:
     MapType(const DynamicType& key,const DynamicType& value):MapType(key,value,UNBOUNDED) {}
     MapType(const DynamicType& key,const DynamicType& value,std::uint32_t bound)
         :MapType(dds::xtypes::detail::psm2012::MapReference(native(key),native(value),bound,limits())) {}
-    const DynamicType& key_type() {return child_at(TypeKind::MAP_TYPE,0);}
-    const DynamicType& value_type() {return child_at(TypeKind::MAP_TYPE,1);}
+    const DynamicType& key_type() const {return child_at(TypeKind::MAP_TYPE,0);}
+    const DynamicType& value_type() const {return child_at(TypeKind::MAP_TYPE,1);}
 private:
     friend struct dds::xtypes::extensions::BindingInteropAccess;
     explicit MapType(const dds::xtypes::detail::psm2012::MapReference& ref)

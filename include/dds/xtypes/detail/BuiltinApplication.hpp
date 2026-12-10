@@ -180,7 +180,11 @@ inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind
     if (name=="bit_bound") {
         require(type && (std::holds_alternative<EnumSpec>(*spec) || std::holds_alternative<BitmaskSpec>(*spec)));
         const auto bound=static_cast<std::uint32_t>(std::get<std::uint64_t>(values.at(0)));
-        if (const auto* e=std::get_if<EnumSpec>(spec.get())) validate_enum(e->name,bound,e->ext,e->literals);
+        if (const auto* e=std::get_if<EnumSpec>(spec.get())) {
+            // An unfinished enum may receive its bound before its literals.
+            if (bound==0 || bound>32) throw std::invalid_argument("invalid enum bit_bound");
+            if (!e->literals.empty()) validate_enum(e->name,bound,e->ext,e->literals);
+        }
         else {const auto& b=std::get<BitmaskSpec>(*spec);validate_bitmask(b.name,bound,b.ext,b.flags);}
         builder.set_bound(bound);return;
     }
@@ -262,6 +266,7 @@ inline std::optional<AnnotationLexicalValues> format_builtin_arguments(const Typ
         }
     } catch (const UnsupportedAnnotationLiteral&) {return std::nullopt;}
       catch (const std::invalid_argument&) {return std::nullopt;} // e.g. typed NaN
+      catch (const std::length_error&) {return std::nullopt;} // optional lexical rendering budget
     return result;
 }
 inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
