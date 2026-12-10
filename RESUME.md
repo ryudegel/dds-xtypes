@@ -1,3 +1,11 @@
+## 2026-12-10 — XML 정수 상수 연결 및 설치 경계 체크포인트
+- WIP 기준 `4b55f050aa5a94462bfe3f603b0077f63c5a7e8e`. DDS-XTypes 1.3 §7.3.2.1.3, §7.3.2.3–.4, §7.3.2.7.1 및 Annex A에 따라 전역·모듈·구조체 정수 상수를 소스 순서대로 평가한다. 문자열·시퀀스·배열·맵 경계, enum 값 및 정수 union 레이블에 같은 평가기를 사용한다. 정수 별칭 상수는 허용하고 상수마다 타입 노드를 만들지 않는다. 유한 경계는 양의 uint32 범위를 검사하며 컬렉션의 리터럴 `-1`은 무한 경계를 표현한다.
+- XML 정적 라이브러리 설치 export와 LibXml2 의존성 검색을 추가했다. Traditional·Modern 설치 소비자에 공개 헤더별 독립 번역 단위와 결합 XML 소비자 검사를 추가했다. 실제 설치 및 전체 회귀의 결과는 별도 검증 체크포인트에 기록한다.
+- 컴파일 입력 168개와 실제 변경된 6개 Git blob은 `docs/reviews/R0_34_XML_CONSTANTS_INSTALL_SOURCE_GIT_BLOBS.txt`에서 확인할 수 있다. 기존 캐시는 없었으며, 초기 집중 컴파일에서 테스트 코드가 임시 TypeRef에서 spec을 조회하던 오류를 수정했다. GCC 14.2 Release 집중 CTest 3/3 PASS. Clang 19.1.7 Debug ASan/UBSan 집중 CTest 3/3 PASS. LSan은 스레드 attach errno 1로 시작할 수 없어 누수 검사 결과는 얻지 못했다. `docs/reviews/R0_34_XML_CONSTANTS_INSTALL.md` 참조.
+- Stage 6 OPEN. 아직 정확한 DDS Core Traditional/Modern ABI, TypeObject 팩터리, generic ANY 및 일부 가져온 타입의 원본 메타데이터와 XML 규격 전체 범위를 닫지 않았다. Windows·벤더·독립 리뷰 증거는 대기 중이다.
+
+---
+
 ## 2026-12-10 — XML scoped integer constants source-session foundation
 - Parent 5f92eefaa04c8e57bf1ee2970da8f369d6ca72bf; XTypes 1.3 §7.3.2.1.3: constants are compile-time evaluated, not Type System nodes. New private ScopedIntegerConstants uses existing ScopeRegistry and bounded IntegerExpression, source-order declarations, qualified lookup, declared integer type validation (8/16/32/64, Byte), rollback of unpublished value on registry failure. Negative bitwise and full IDL promotions/noninteger expressions remain outside supported subset. Whole failed parse must discard session including any introduced-name guards.
 - GCC and Clang ASan/UBSan/LSan each direct scoped_integer_constants_test PASS, previous evaluator unchanged and its 1/1 each retained. Tests include nested modules, qualified and inherited lexical lookup, struct scope, range/overflow, duplicate, unresolved and self-references, shared budget and retry. 18 actual combined dependency hashes match candidate inventory; derived 167-path inventory 823958ada10656133a6e66f904e3a96930d90eab, tested manifest afc99b6dd3106504d92be62b37a5ebcf61afd897. No XML loader wiring or CMake target registration yet. Historical whole CTest 95/95 at 8e47683 not rerun. See docs/reviews/R0_34_SCOPED_INTEGER_CONSTANTS.md.

@@ -45,15 +45,18 @@ struct Guard {
 int main(){
     Source source;const model::ExternalTypeLimits limits;
     const std::string doc=R"xml(<types xmlns="http://www.omg.org/dds">
+      <const name="RootSize" type="uint32" value="2 + 2"/>
       <module name="M" autoid="hash">
-        <enum name="Mode" bitBound="16"><enumerator name="First" value="-1"/><enumerator name="Second" defaultLiteral="true"/></enum>
+        <const name="Size" type="int32" value="(::RootSize * 4)"/>
+        <enum name="Mode" bitBound="16"><enumerator name="First" value="15-Size"/><enumerator name="Second" defaultLiteral="true"/></enum>
         <bitmask name="Flags" bitBound="64"><flag name="High" position="63"/></bitmask>
-        <typedef name="Matrix" type="string" stringMaxLength="32" sequenceMaxLength="-1" arrayDimensions="2, 3" mapKeyType="uint32" mapMaxLength="16"/>
+        <typedef name="Matrix" type="string" stringMaxLength="Size * 2" sequenceMaxLength="-1" arrayDimensions="2, ::RootSize-1" mapKeyType="string" mapKeyStringMaxLength="::RootSize + 1" mapMaxLength="Size"/>
         <struct name="Base" extensibility="mutable"><member name="ident" type="uint64" key="true" id="7"/></struct>
-        <struct name="Record" baseType="Base" nested="true"><member name="modeValue" type="nonBasic" nonBasicTypeName="Mode"/>
+        <struct name="Record" baseType="Base" nested="true"><const name="LocalLimit" type="uint32" value="Size + 1"/><member name="modeValue" type="nonBasic" nonBasicTypeName="Mode"/>
           <member name="matrixValue" type="nonBasic" nonBasicTypeName="::M::Matrix"/><member name="flagsValue" type="nonBasic" nonBasicTypeName="Flags" optional="true"/></struct>
       </module>
-      <struct name="Tree"><member name="children" type="nonBasic" nonBasicTypeName="Tree" sequenceMaxLength="-1"/></struct>
+      <struct name="Tree"><const name="LocalLimit" type="uint32" value="::M::Record::LocalLimit - 16"/>
+        <member name="children" type="nonBasic" nonBasicTypeName="Tree" sequenceMaxLength="LocalLimit"/></struct>
     </types>)xml";
     const auto types=source.load_document(doc,{},limits);check(types.size()==6);
     const auto mode=types[0],flags=types[1],matrix=types[2],base=types[3],record=types[4],tree=types[5];
@@ -63,18 +66,23 @@ int main(){
     const auto map=matrix.resolve_alias();const auto& map_spec=std::get<model::MapSpec>(map.spec());
     const auto array=map.related(map_spec.element);const auto& arr=std::get<model::ArraySpec>(array.spec());
     const auto seq=array.related(arr.element);const auto& sequence=std::get<model::SequenceSpec>(seq.spec());
-    const auto string=seq.related(sequence.element);check(map_spec.bound==16&&arr.dimensions==std::vector<std::uint32_t>({2,3})&&sequence.bound==0&&std::get<model::StringSpec>(string.spec()).bound==32);
+    const auto string=seq.related(sequence.element);
+    check(map_spec.bound==16&&arr.dimensions==std::vector<std::uint32_t>({2,3})&&sequence.bound==0&&std::get<model::StringSpec>(string.spec()).bound==32);
+    const auto map_key=map.related(map_spec.key);
+    check(std::get<model::StringSpec>(map_key.spec()).bound==5);
     const auto& st=std::get<model::StructSpec>(record.spec());check(st.base==base.node()&&st.ext==model::AggregateExt::Mutable&&st.nested);
     check(st.members[0].id==model::hash_member_id("modeValue")&&st.members[2].optional&&model::TypeView(record).get_member_count()==4);
     const auto tree_seq=tree.related(std::get<model::StructSpec>(tree.spec()).members[0].type);
-    check(tree_seq.related(std::get<model::SequenceSpec>(tree_seq.spec()).element).same_node(tree));
+    const auto& children=std::get<model::SequenceSpec>(tree_seq.spec());
+    check(children.bound==1&&tree_seq.related(children.element).same_node(tree));
     const auto unions=source.load_document(R"xml(<types>
       <module name="U">
         <enum name="Choice"><enumerator name="First"/><enumerator name="Second"/><enumerator name="Third"/></enum>
         <union name="Variant"><discriminator type="nonBasic" nonBasicTypeName="Choice"/>
           <case><caseDiscriminator value="First"/><caseDiscriminator value="::U::Second"/><member name="smallValue" type="int32"/></case>
           <case><caseDiscriminator value="default"/><member name="otherValue" type="string" stringMaxLength="4"/></case></union>
-        <union name="Wide"><discriminator type="uint64"/><case><caseDiscriminator value="18446744073709551615"/><member name="largeValue" type="uint64"/></case></union>
+        <const name="WideMax" type="uint64" value="0xffffffffffffffff"/>
+        <union name="Wide"><discriminator type="uint64"/><case><caseDiscriminator value="WideMax | 0"/><member name="largeValue" type="uint64"/></case></union>
       </module>
       <forward_dcl name="Other" kind="struct"/>
       <struct name="Peer"><member name="items" type="nonBasic" nonBasicTypeName="Other" sequenceMaxLength="4"/></struct>
@@ -86,10 +94,31 @@ int main(){
     check(std::get<std::uint64_t>(wide.branches[0].cases.labels[0])==(std::numeric_limits<std::uint64_t>::max)());
     const auto peer=unions[3],other=unions[4];const auto peer_items=peer.related(std::get<model::StructSpec>(peer.spec()).members[0].type);
     check(peer_items.related(std::get<model::SequenceSpec>(peer_items.spec()).element).same_node(other));
+    const auto aliased=source.load_document(R"xml(<types>
+      <typedef name="Small" type="int8"/>
+      <const name="SignedLabel" type="nonBasic" nonBasicTypeName="Small" value="-128"/>
+      <union name="SignedChoice"><discriminator type="nonBasic" nonBasicTypeName="Small"/>
+        <case><caseDiscriminator value="SignedLabel + 1"/><member name="entry" type="int16"/></case>
+      </union>
+    </types>)xml",{},limits);
+    check(aliased.size()==2);
+    const auto& signed_union=std::get<model::UnionSpec>(aliased[1].spec());
+    check(std::get<std::int64_t>(signed_union.branches[0].cases.labels[0])==-127);
+    check(source.load_document("<types><const name='Size' type='uint64' value='1'/></types>",{},limits).empty());
     Source final_default(model::AggregateExt::Final);const auto f=final_default.load_document("<types><struct name='Empty'/></types>",{},limits);
     check(std::get<model::StructSpec>(f[0].spec()).ext==model::AggregateExt::Final);
     for(const auto* bad:{"<types><struct name='Bad'><member name='x' type='int32' stringMaxLength='5'/></struct></types>",
-        "<types><struct name='Bad'><member name='x' type='int32' sequenceMaxLength='2+3'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='int32' sequenceMaxLength='2-3'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='int32' sequenceMaxLength='1-1'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='int32' arrayDimensions='1,-1'/></struct></types>",
+        "<types><struct name='Bad'><member name='x' type='int32' mapKeyType='uint32' mapMaxLength='1&lt;&lt;32'/></struct></types>",
+        "<types><const name='Size' type='int8' value='127+1'/></types>",
+        "<types><const name='First' type='int32' value='Later'/><const name='Later' type='int32' value='1'/></types>",
+        "<types><const name='Self' type='int32' value='Self+1'/></types>",
+        "<types><const name='Size' type='int32' value='4'/><const name='Size' type='int32' value='3'/></types>",
+        "<types><struct name='Bad'><const name='Item' type='int32' value='3'/><member name='Item' type='int32'/></struct></types>",
+        "<types><const name='Size' type='float32' value='1.5'/></types>",
+        "<types><const name='Size' type='nonBasic' value='5'/></types>",
         "<types><struct name='Bad'><member name='x' type='nonBasic' nonBasicTypeName='Missing'/></struct></types>",
         "<types><struct name='Bad'><member name='x' type='nonBasic' nonBasicTypeName='Bad'/></struct></types>",
         "<types><struct name='Bad'><member name='x' type='int32' key='true' optional='true'/></struct></types>",
@@ -107,8 +136,8 @@ int main(){
     rejects<std::length_error>([&]{(void)source.load_document(doc,{},model::ExternalTypeLimits{65536,4096,256,1});});
     Temp temp;const auto include=temp.path/"include";fs::create_directory(include);
     const auto path=temp.path/"root types.xml";
-    const std::string included="<types><struct name='Item'><member name='value' type='int32'/></struct></types>";
-    const std::string root="<types><include file='items.xml'/><include2 file='items.xml'/><struct name='Batch'><member name='items' type='nonBasic' nonBasicTypeName='Item' sequenceMaxLength='12'/></struct></types>";
+    const std::string included="<types><const name='ChunkSize' type='uint16' value='3'/><struct name='Item'><member name='value' type='int32'/></struct></types>";
+    const std::string root="<types><include file='items.xml'/><include2 file='items.xml'/><struct name='Batch'><member name='items' type='nonBasic' nonBasicTypeName='Item' sequenceMaxLength='ChunkSize*4'/></struct></types>";
     write(temp.path/"items.xml",included);write(path,root);
     const auto from_file=source.load_uri(uri(path),{},limits);check(from_file.size()==2&&model::binding_name(from_file[1].spec())=="Batch");
     fs::rename(temp.path/"items.xml",include/"items.xml");
@@ -122,6 +151,9 @@ int main(){
     write(temp.path/"items.xml",included);
     const auto all=modern::TypeProvider::load_types(uri(path));check(all.size()==2&&all[0].name()=="Item"&&all[1].name()=="Batch");
     check(modern::TypeProvider::load_type(uri(path),"Batch").name()=="Batch");
+    const auto& batch_member=std::get<model::StructSpec>(from_file[1].spec()).members[0];
+    const auto batch_sequence=from_file[1].related(batch_member.type);
+    check(std::get<model::SequenceSpec>(batch_sequence.spec()).bound==12);
     const auto record_builder=classic::DynamicTypeBuilderFactory::create_type_w_document(doc,"::M::Record",{});
     check(record_builder&&record_builder->build()->get_member_count()==4);
     rejects<std::length_error>([&]{(void)source.load_uri(uri(path),{},model::ExternalTypeLimits{root.size()+included.size()-1,4096,256,4096});});

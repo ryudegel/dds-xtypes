@@ -1,7 +1,7 @@
 #include <dds/xtypes/frontend/XmlTypeSource.hpp>
 #include <dds/xtypes/detail/AggregateResolver.hpp>
 #include <dds/xtypes/detail/EnumeratedResolver.hpp>
-#include <dds/xtypes/detail/ScopeRegistry.hpp>
+#include "ScopedIntegerConstants.hpp"
 #include <libxml/parser.h>
 #include <algorithm>
 #include <array>
@@ -63,9 +63,13 @@ template<class T> T number(std::string_view text) {
     if(parsed.ec!=std::errc{} || parsed.ptr!=text.data()+text.size())invalid("unsupported or out-of-range decimal literal");
     return value;
 }
-std::uint32_t bound(std::string_view text) {
-    if(trim(text)=="-1") return 0;
-    const auto n=number<std::uint32_t>(text);if(!n)invalid("zero XML bound");return n;
+Kind primitive_kind(std::string_view text) {
+    constexpr std::pair<std::string_view,Kind> kinds[]={{"boolean",Kind::Boolean},{"byte",Kind::Byte},
+        {"char8",Kind::Char8},{"char16",Kind::Char16},{"int8",Kind::Int8},{"uint8",Kind::UInt8},
+        {"int16",Kind::Int16},{"uint16",Kind::UInt16},{"int32",Kind::Int32},{"uint32",Kind::UInt32},
+        {"int64",Kind::Int64},{"uint64",Kind::UInt64},{"float32",Kind::Float32},{"float64",Kind::Float64},{"float128",Kind::Float128}};
+    for(const auto& entry:kinds) if(text==entry.first)return entry.second;
+    invalid("unknown XML primitive type");
 }
 AnnotationSetting<bool> boolean(Node n,const char* key) {
     const auto a=attr(n,key);if(!a)return {};
@@ -122,6 +126,7 @@ class Session {
     std::size_t bytes_, elements_=65536, include_calls_=0;
     TypeArenaBuilder arena_{{{65536,262144},4000000}};
     ScopeRegistry scope_{{65536,16u*1024u*1024u,4096,4096}};
+    xml_detail::ScopedIntegerConstants constants_{scope_};
     std::vector<NodeId> declarations_;
     std::vector<fs::path> include_dirs_;
     std::set<fs::path> active_,loaded_;
@@ -151,6 +156,38 @@ class Session {
         const auto id=existing?*existing:arena_.reserve_node();
         return {id,scope_.declare(parent,token,kind,id,forward)};
     }
+    template<class T> T integer(ScopeSymbolId owner,std::string_view text,unsigned width=64) {
+        return xml_detail::IntegerExpression::narrow<T>(constants_.evaluate(owner,text,width));
+    }
+    std::uint32_t bound(ScopeSymbolId owner,std::string_view text,bool allow_unbounded) {
+        // 문자열, 시퀀스, 맵에서 리터럴 -1은 길이 제한이 없음을 뜻한다.
+        if(allow_unbounded&&trim(text)=="-1")return 0;
+        const auto value=integer<std::uint32_t>(owner,text);
+        if(!value)invalid("zero XML bound");
+        return value;
+    }
+    NodeId resolve_alias(NodeId node) const {
+        std::size_t budget=4096;
+        return resolve_alias_node(node,[&](NodeId id)->const TypeSpec& {return arena_.defined_at(id);},budget);
+    }
+    void constant(Node n,ScopeSymbolId owner) {
+        attrs(n,{"name","type","nonBasicTypeName","value"});
+        leaf(n);
+        const auto type=required(n,"type");
+        const auto alias_name=attr(n,"nonBasicTypeName");
+        Kind kind;
+        if(type=="nonBasic") {
+            if(!alias_name)invalid("missing XML constant type name");
+            const auto node=resolve_alias(lookup(owner,*alias_name));
+            const auto* primitive=std::get_if<PrimitiveSpec>(&arena_.defined_at(node));
+            if(!primitive)invalid("XML constant type is not an integer primitive or alias");
+            kind=primitive->kind;
+        } else {
+            if(alias_name)invalid("unexpected XML constant type name");
+            kind=primitive_kind(type);
+        }
+        constants_.declare(owner,required(n,"name"),kind,required(n,"value"));
+    }
     NodeId simple(Node n,ScopeSymbolId owner,const char* type_key,const char* name_key,const char* string_key) {
         const auto t=required(n,type_key);const auto name=attr(n,name_key);const auto length=attr(n,string_key);
         if(t=="nonBasic") {
@@ -158,33 +195,31 @@ class Session {
             return lookup(owner,*name);
         }
         if(name)invalid("unexpected nonBasic name");
-        if(t=="string"||t=="wstring")return add(StringSpec{t=="string"?Kind::String8:Kind::String16,length?bound(*length):0u});
+        if(t=="string"||t=="wstring")return add(StringSpec{t=="string"?Kind::String8:Kind::String16,length?bound(owner,*length,true):0u});
         if(length)invalid("string bound on non-string");
-        constexpr std::pair<std::string_view,Kind> kinds[]={{"boolean",Kind::Boolean},{"byte",Kind::Byte},
-            {"char8",Kind::Char8},{"char16",Kind::Char16},{"int8",Kind::Int8},{"uint8",Kind::UInt8},
-            {"int16",Kind::Int16},{"uint16",Kind::UInt16},{"int32",Kind::Int32},{"uint32",Kind::UInt32},
-            {"int64",Kind::Int64},{"uint64",Kind::UInt64},{"float32",Kind::Float32},{"float64",Kind::Float64},{"float128",Kind::Float128}};
-        for(const auto& k:kinds) if(t==k.first) {
-            const auto it=primitives_.find(k.second);if(it!=primitives_.end())return it->second;
-            const auto id=add(PrimitiveSpec{k.second});primitives_.emplace(k.second,id);return id;
-        }
-        invalid("unknown XML type");
+        const auto kind=primitive_kind(t);
+        const auto existing=primitives_.find(kind);
+        if(existing!=primitives_.end())return existing->second;
+        const auto id=add(PrimitiveSpec{kind});
+        primitives_.emplace(kind,id);
+        return id;
     }
     NodeId member_type(Node n,ScopeSymbolId owner) {
         auto id=simple(n,owner,"type","nonBasicTypeName","stringMaxLength");
-        if(const auto a=attr(n,"sequenceMaxLength"))id=add(SequenceSpec{id,bound(*a)});
+        if(const auto a=attr(n,"sequenceMaxLength"))id=add(SequenceSpec{id,bound(owner,*a,true)});
         if(const auto a=attr(n,"arrayDimensions")) {
             std::vector<std::uint32_t> dims;std::string_view rest=*a;
-            for(;;) {const auto sep=rest.find(',');const auto v=number<std::uint32_t>(rest.substr(0,sep));
-                if(!v||dims.size()>=32)invalid("invalid XML array dimensions");
-                dims.push_back(v);
+            for(;;) {
+                if(dims.size()>=32)invalid("invalid XML array dimensions");
+                const auto sep=rest.find(',');
+                dims.push_back(bound(owner,rest.substr(0,sep),false));
                 if(sep==std::string_view::npos)break;
                 rest.remove_prefix(sep+1);}
             id=add(ArraySpec{id,std::move(dims)});
         }
         if(const auto a=attr(n,"mapMaxLength")) {
             const auto key=simple(n,owner,"mapKeyType","mapKeyNonBasicTypeName","mapKeyStringMaxLength");
-            id=add(MapSpec{key,id,bound(*a)});
+            id=add(MapSpec{key,id,bound(owner,*a,true)});
         } else if(attr(n,"mapKeyType")||attr(n,"mapKeyNonBasicTypeName")||attr(n,"mapKeyStringMaxLength"))invalid("map key without map bound");
         return id;
     }
@@ -197,7 +232,10 @@ class Session {
         AggregateAnnotations annotations;annotations.autoid=autoid(n);annotations.nested=boolean(n,"nested");
         if(const auto a=attr(n,"extensibility"))annotations.extensibility=extensibility(*a);
         std::vector<StructMemberDeclaration> members;std::vector<std::string> tokens;
-        elements(n,[&](Node m){debit_element();if(tag(m)!="member")invalid("unsupported struct child");
+        elements(n,[&](Node m){
+            debit_element();
+            if(tag(m)=="const") {constant(m,owner);return;}
+            if(tag(m)!="member")invalid("unsupported struct child");
             attrs(m,{"name","type","nonBasicTypeName","stringMaxLength","sequenceMaxLength","arrayDimensions","mapMaxLength",
                 "mapKeyType","mapKeyNonBasicTypeName","mapKeyStringMaxLength","id","key","optional","mustUnderstand","nonSerialized","external","tryConstruct"});
             leaf(m);auto mt=required(m,"name");const auto type=member_type(m,owner);
@@ -217,8 +255,7 @@ class Session {
         scope_.finish(owner);publish(id);
     }
     DiscriminatorValue label(NodeId disc,ScopeSymbolId owner,std::string_view text) {
-        std::size_t budget=4096;
-        const auto resolved=resolve_alias_node(disc,[&](NodeId id)->const TypeSpec& {return arena_.defined_at(id);},budget);
+        const auto resolved=resolve_alias(disc);
         const auto& spec=arena_.defined_at(resolved);
         if(const auto* en=std::get_if<EnumSpec>(&spec)) {
             const auto& literal=scope_.at(scope_.resolve(owner,trim(text)));
@@ -227,16 +264,16 @@ class Session {
         }
         const auto* p=std::get_if<PrimitiveSpec>(&spec);
         if(!p)invalid("invalid XML discriminator type");
-        // The shared frozen arena checks width, Unicode scalar domain,
-        // duplicates and enum labels. The literal subset deliberately does
-        // not evaluate arbitrary IDL source expressions.
+        // 공통 TypeArena가 판별자 범위와 중복 레이블을 검사한다.
         switch(p->kind) {
         case Kind::Boolean:
             if(trim(text)=="TRUE")return std::uint64_t{1};
             if(trim(text)=="FALSE")return std::uint64_t{0};
             invalid("invalid Boolean discriminator label");
-        case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:return number<std::int64_t>(text);
-        case Kind::Byte:case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:return number<std::uint64_t>(text);
+        case Kind::Int8:case Kind::Int16:case Kind::Int32:return integer<std::int64_t>(owner,text,32);
+        case Kind::Int64:return integer<std::int64_t>(owner,text);
+        case Kind::Byte:case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:return integer<std::uint64_t>(owner,text,32);
+        case Kind::UInt64:return integer<std::uint64_t>(owner,text);
         default:invalid("unsupported XML discriminator literal domain");
         }
     }
@@ -293,7 +330,7 @@ class Session {
         std::vector<std::string> tokens;std::vector<EnumLiteralDeclaration> values;
         elements(n,[&](Node m){debit_element();if(tag(m)!="enumerator")invalid("unsupported enum child");
             attrs(m,{"name","value","defaultLiteral"});leaf(m);auto name=required(m,"name");
-            const auto v=attr(m,"value");values.push_back({idl_identifier(name),v?std::optional<std::int64_t>{number<std::int64_t>(*v)}:std::nullopt,boolean(m,"defaultLiteral").resolve(false,true)});tokens.push_back(std::move(name));});
+            const auto v=attr(m,"value");values.push_back({idl_identifier(name),v?std::optional<std::int64_t>{integer<std::int32_t>(parent,*v,32)}:std::nullopt,boolean(m,"defaultLiteral").resolve(false,true)});tokens.push_back(std::move(name));});
         const auto id=arena_.reserve_node();std::vector<std::string_view> names;for(const auto& t:tokens)names.push_back(t);
         scope_.declare_enumeration(parent,token,id,names,[&](const ScopeRegistry& registry,ScopeSymbolId owner){
             auto name=registry.qualified_name(owner);name.erase(0,2);arena_.define_node(id,resolve_enum(std::move(name),values,bits));});publish(id);
@@ -327,6 +364,7 @@ class Session {
                 // whole types library inside a module needs source-scope semantics.
                 if(owner)invalid("module-scoped include unsupported");
                 file(find_include(required(child,"file"),directory),depth+1);}
+            else if(t=="const")constant(child,owner);
             else if(t=="struct")structure(child,owner);
             else if(t=="union")union_type(child,owner);
             else if(t=="forward_dcl") {attrs(child,{"name","kind"});leaf(child);const auto kind=required(child,"kind");
