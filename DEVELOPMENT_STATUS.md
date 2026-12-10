@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 decoded Complete Array
+- 부모 `f137a8c19846fb56fecd9b58ff8b8dc9245a3a6c`, tree `b63e4393a1126f77cf5541d5938f4d6c8a52d4f5`, ZIP SHA256 `589417a0193c74c6122322cb7456760fe257bef4aa2fd4757c63651b1ab2a5f1`.
+- Annex B CompleteArrayType decoded preview 추가: 다차원 경계 및 원소 flags 보존, 빈 mandatory detail의 익명 배열만 지원, 이름/주석 손실 방지 및 잘못된 flags/차원/작업량 거부. 직접 멤버 SCC 정렬 검증을 ArraySpec까지 확장. 단일 TypeArena 유지.
+- GCC 14.2 및 Clang 17 ASan/UBSan/LSan 직접 집중 시험 각각 2/2, 실제 source hash 및 로그는 [시험 근거](docs/reviews/R0_34_COMPLETE_ARRAY.md), [173개 입력 Git blob](docs/reviews/R0_34_COMPLETE_ARRAY_SOURCE_GIT_BLOBS.txt). CTest 전체 및 설치 재시험 아님.
+- Stage 6 OPEN, 70%. NEXT: DEF-02/04/05 수신 및 canonical 계약 검증, DEF-01/06 나머지 SCC 모호성, Complete Enum/Bitmask/Bitset/Annotation 및 annotation fidelity, Minimal, dds-cdr wire/hash, DEF-15/17. Enum 선언 순서/default와 미투영 ext/provenance를 추측하지 말 것. 마지막 동일 SHA 전체 CTest/설치/Windows/벤더/독립 검증 미완료. main/안정화 브랜치/dds-cdr 변경 및 Actions 실행 금지.
+
+---
+
 ## 2026-12-11 — Stage 6 SCC 직접 멤버 정렬 검증
 - 부모 `1643f7b3bd5c8f4014b16150f52cbe0eb5f739f6`, tree `44fdf3636142a421446f087bc56c3e164b28c88c`.
 - DEF-06 부분 수정: 동일 SCC 내부 참조가 하나이고 명명된 구조체/공용체의 직접 멤버인 익명 Sequence/Map에 대해서만 1.3 §7.3.4.9.2 Step 4(b)의 ContainingFQN.member 정렬 이름을 도출해 검증한다. 역순 입력을 거부하며 typedef·복수 참조 등 불명확한 이름을 추측하지 않는다. 추가 순회/이름 작업량 차감, 기존 그래프 불변성 및 이름 검증 유지.

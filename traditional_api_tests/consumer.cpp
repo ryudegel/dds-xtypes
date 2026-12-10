@@ -125,6 +125,17 @@ int main() {
         auto invalid_map=map;invalid_map.has_key_annotations=true;
         check(!factory->create_type_w_type_object(invalid_map));
     }
+    {
+        const object::CompleteArrayType array{0,{2,256},{},1,{native::Kind::Int32}};
+        const auto array_builder=factory->create_type_w_type_object(array);
+        check(bool(array_builder));
+        const auto array_type=array_builder->build();
+        TypeDescriptor descriptor;
+        check(array_type && array_type->get_kind()==TK_ARRAY && array_type->get_descriptor(descriptor)==RETCODE_OK &&
+              descriptor.bound==BoundSeq{2,256} && descriptor.element_type->get_kind()==TK_INT32);
+        auto invalid_array=array;invalid_array.dimensions={0};
+        check(!factory->create_type_w_type_object(invalid_array));
+    }
     // Annotation schema and value APIs, including copied values and output preservation.
     TypeDescriptor tag;tag.kind=TK_ANNOTATION;tag.name="Tag";
     auto annotation=factory->create_type(&tag);check(bool(annotation));

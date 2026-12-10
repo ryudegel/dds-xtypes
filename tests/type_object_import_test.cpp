@@ -272,6 +272,37 @@ int main() {
     check(bool(native::CompleteObjectImport::import_component(
         seq_id,{{component_hash.bytes,{reversed_children,ambiguous_tree}}},{},limits)));
     check(bool(native::CompleteObjectImport::import(complete_map,deps,limits)));
+    // Complete array uses a mandatory empty type detail for the anonymous subset.
+    const wire::CompleteArrayType complete_array{0,{32,256},{},6,{alias_id}};
+    const auto array_ref=native::CompleteObjectImport::import(complete_array,deps,limits);
+    const auto& array_spec=std::get<native::ArraySpec>(array_ref.spec());
+    check(array_spec.dimensions==std::vector<std::uint32_t>{32,256} &&
+          array_spec.element_flags.external && array_spec.element_flags.try_construct==native::TryConstruct::UseDefault);
+    const auto array_element=array_ref.related(array_spec.element);
+    check(std::get<native::AliasSpec>(array_element.spec()).name=="M::Name");
+    const auto reject_array=[&](const wire::CompleteArrayType& invalid_array) {
+        rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_array,deps,limits); });
+    };
+    auto bad_array=complete_array;bad_array.dimensions={};reject_array(bad_array);
+    bad_array=complete_array;bad_array.dimensions={1,0};reject_array(bad_array);
+    bad_array=complete_array;bad_array.dimensions.assign(33,1);reject_array(bad_array);
+    bad_array=complete_array;bad_array.flags=1;reject_array(bad_array);
+    bad_array=complete_array;bad_array.element_flags=0;reject_array(bad_array);
+    bad_array=complete_array;bad_array.element_flags=0x81;reject_array(bad_array);
+    bad_array=complete_array;bad_array.detail.type_name="M::NamedArray";reject_array(bad_array);
+    bad_array=complete_array;bad_array.detail.has_annotations=true;reject_array(bad_array);
+    bad_array=complete_array;bad_array.has_element_annotations=true;reject_array(bad_array);
+    rejects<std::length_error>([&] { (void)native::CompleteObjectImport::import(complete_array,deps,{{256,1024},2}); });
+    const wire::CompleteArrayType recursive_array{0,{4},{},5,{relative_tree}};
+    const auto array_tree=native::CompleteObjectImport::import_component(
+        tree_id,{{component_hash.bytes,{tree,recursive_array}}},{},limits);
+    const auto array_child=array_tree.related(std::get<native::StructSpec>(array_tree.spec()).members[0].type);
+    check(array_child.related(std::get<native::ArraySpec>(array_child.spec()).element).same_node(array_tree));
+    auto reversed_array=recursive_array;reversed_array.element={wire::CompleteComponentMemberId{{},2,2}};
+    rejects<std::invalid_argument>([&] {
+        (void)native::CompleteObjectImport::import_component(
+            seq_id,{{component_hash.bytes,{reversed_array,reversed_tree}}},{},limits);
+    });
     // DEF-07: malformed SCC input must not leak a programmer-error exception.
     wire::CompleteHash forward_hash{};forward_hash.bytes[0]=0x9c;
     const wire::CompleteUnionType forward{1,{"A::U"},1,{wire::CompleteComponentMemberId{{},2,2}},{}};

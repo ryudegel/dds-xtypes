@@ -97,7 +97,17 @@ struct CompleteMapType {
     bool has_key_annotations=false;
     bool has_element_annotations=false;
 };
-using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType,CompleteSequenceType,CompleteMapType>;
+// Annex B array detail is mandatory (unlike sequence/map). The current
+// unnamed model accepts only an empty name and no applied annotations.
+struct CompleteArrayType {
+    std::uint16_t flags;
+    std::vector<std::uint32_t> dimensions;
+    CompleteTypeDetail detail;
+    std::uint16_t element_flags;
+    TypeIdentifier element;
+    bool has_element_annotations=false;
+};
+using CompleteTypeObject=std::variant<CompleteAliasType,CompleteStructType,CompleteUnionType,CompleteSequenceType,CompleteMapType,CompleteArrayType>;
 // 호출자가 출처 및 해시 일치 여부를 검증한 Complete 객체 저장소.
 using CompleteDependencies=std::map<std::array<std::uint8_t,14>,CompleteTypeObject>;
 // 해시를 확인한 TypeObjectSeq를 Annex B의 1기반 인덱스 순서로 제공한다.
@@ -180,7 +190,8 @@ private:
                 const auto id=member.type;
                 if (labels[id]!=component_label || incoming[id]!=1) continue;
                 const auto& spec=arena.at(id);
-                if (!std::holds_alternative<SequenceSpec>(spec) && !std::holds_alternative<MapSpec>(spec)) continue;
+                if (!std::holds_alternative<SequenceSpec>(spec) && !std::holds_alternative<MapSpec>(spec) &&
+                    !std::holds_alternative<ArraySpec>(spec)) continue;
                 debit(owner.size()+member.name.size()+1);
                 inferred.emplace(id,owner+"."+member.name);
             }
@@ -407,6 +418,19 @@ private:
             const auto key=identifier(map->key,depth+1,enclosing);
             const auto element=identifier(map->element,depth+1,enclosing);
             return MapSpec{key,element,map->bound,key_flags,element_flags};
+        }
+        if (const auto* array=std::get_if<type_object_preview::CompleteArrayType>(&input)) {
+            if (array->flags || !array->detail.type_name.empty() || array->detail.has_annotations ||
+                array->has_element_annotations)
+                throw std::invalid_argument("unsupported Complete array flags, name or annotations");
+            if (array->dimensions.empty() || array->dimensions.size()>32)
+                throw std::invalid_argument("invalid Complete array dimensions");
+            debit(array->dimensions.size());
+            for (const auto bound:array->dimensions)
+                if (!bound) throw std::invalid_argument("invalid Complete array bound");
+            const auto flags=collection_flags(array->element_flags);
+            const auto element=identifier(array->element,depth+1,enclosing);
+            return ArraySpec{element,array->dimensions,flags};
         }
         return import_union(std::get<type_object_preview::CompleteUnionType>(input),depth,enclosing);
     }
