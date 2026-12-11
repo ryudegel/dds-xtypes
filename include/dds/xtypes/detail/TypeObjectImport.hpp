@@ -535,9 +535,11 @@ private:
             if (value.hash_id) combined[site].set_decoded_hash_id(*value.hash_id);
             if (!value.min && !value.max) continue;
             const bool alias=site.kind==AnnotationSiteKind::Type;
-            if (!alias && site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch)
+            const bool collection=site.kind==AnnotationSiteKind::CollectionElement || site.kind==AnnotationSiteKind::MapKey;
+            if (!alias && !collection && site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch)
                 throw std::invalid_argument("unprojected Annex B range site");
-            const auto target=alias?site.node:member_default_target(*arena,{site.node,site.index}).type;
+            const auto target=alias?site.node:collection?collection_range_target(*arena,site):
+                member_default_target(*arena,{site.node,site.index}).type;
             const auto resolved=resolve_alias_node(target,[&](NodeId id)->const TypeSpec& {return arena->at(id);},steps_);
             const auto kind=binding_kind(arena->at(resolved));
             NumericRange range;
@@ -548,6 +550,7 @@ private:
             };
             range.min=convert(value.min);range.max=convert(value.max);
             if (alias) ranges.add_alias(site.node,range);
+            else if (collection) ranges.add_collection(site,range);
             else ranges.add_member({site.node,site.index},range);
             has_ranges=true;
         }

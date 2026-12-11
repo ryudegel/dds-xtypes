@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 collection numeric ranges
+- 부모 `6651922289be741a52c5b5552cdb5638e15d3195`, tree `0760d112e0ea3034b7eab428704af29f3061adee`. Sequence/Array element 및 Map key/value 범위 보존, Alias 교집합, 타입/범위/예산 검증, 그래프 복사/비교 반영. 열거/비트 필드의 range 및 원본 구문은 미투영.
+- GCC 14.2 / Clang 17 ASan/UBSan/LSan 각각 10/10 집중 시험 통과. Ninja 증분 재사용 및 no-op 확인. [시험 근거](docs/reviews/R0_34_COLLECTION_NUMERIC_RANGES.md).
+- Stage 6 OPEN, 70%. NEXT: decoded optional/custom provenance 및 원본 보충 정보 없는 Complete, Minimal, dds-cdr XCDR2/MD5, SCC/PSM 잔여 계약. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 decoded hash_id retention
 - 부모 `5b4e89aa80e45b205d68273fce401f3c7159959f`, tree `35190f9658da6611203d8245981f4ca52ead561a`. Annex B decoded hash_id의 빈 값/누락 구분, 기존 sidecar 보존, 복사/비교/텍스트 편집 및 입력 예산 반영. MemberId 재산출 및 원본 IDL 발생 복원 아님.
 - GCC/Clang sanitizer 집중 시험 각각 5/5, 증분 재빌드 1개 및 최종 no-op 확인. [시험 근거](docs/reviews/R0_34_DECODED_HASH_ID.md).

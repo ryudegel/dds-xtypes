@@ -418,6 +418,8 @@ private:
         const auto& p=metadata->parts();
         // At projected sites retained_annotations checks both categories.
         // Other sites and source-only details remain conservative.
+        if ((kind==AnnotationSiteKind::CollectionElement || kind==AnnotationSiteKind::MapKey) &&
+            p.ranges && p.ranges->declared_collection(site)) return true;
         if (annotations_compared && complete_) return !text_projection(owner,kind,index);
         return (!annotations_compared && (!owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty())) ||
             (p.builtin && p.builtin->text_at(site));

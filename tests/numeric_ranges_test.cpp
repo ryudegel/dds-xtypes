@@ -52,5 +52,26 @@ int main(){
     limited.add_member({7,2},{u(0),{}});
     rejects<std::length_error>([&]{limited.add_member({7,4},{V{0.0},{}});});
     check(limited.freeze()->contains({7,2},u(0)));
+    TypeArenaBuilder cb({{5,10},300});for(int i=0;i<5;++i)cb.reserve_node();
+    cb.define_node(0,PrimitiveSpec{Kind::Int32});cb.define_node(1,AliasSpec{"C",0});
+    cb.define_node(2,SequenceSpec{1,8});cb.define_node(3,MapSpec{0,1,4});
+    cb.define_node(4,ArraySpec{1,{2,3}});
+    const auto ca=cb.freeze();NumericRangeBuilder cr(ca);
+    using Site=AnnotationSiteKind;
+    cr.add_alias(1,{s(0),s(10)});
+    cr.add_collection({2,Site::CollectionElement},{s(-5),s(6)});
+    cr.add_collection({3,Site::MapKey},{s(2),s(4)});
+    cr.add_collection({3,Site::CollectionElement},{s(5),s(12)});
+    cr.add_collection({4,Site::CollectionElement},{s(1),s(9)});
+    rejects<std::invalid_argument>([&]{cr.add_collection({2,Site::MapKey},{s(0),{}});});
+    rejects<std::invalid_argument>([&]{cr.add_collection({2,Site::CollectionElement},{s(0),{}});});
+    auto cs=cr.freeze();
+    check(cs->contains_collection({2,Site::CollectionElement},s(0)) && !cs->contains_collection({2,Site::CollectionElement},s(-1)));
+    check(cs->contains_collection({3,Site::MapKey},s(2)) && !cs->contains_collection({3,Site::MapKey},s(5)));
+    check(cs->contains_collection({3,Site::CollectionElement},s(10)) && !cs->contains_collection({3,Site::CollectionElement},s(11)));
+    check(cs->contains_collection({4,Site::CollectionElement},s(9)));
+    NumericRangeBuilder cc(ca);cc.add_alias(1,{s(0),s(1)});cc.add_collection({2,Site::CollectionElement},{s(2),{}});
+    rejects<std::invalid_argument>([&]{cc.freeze();});
+    rejects<std::length_error>([&]{cr.freeze(1);});
     std::cout<<"numeric_ranges_test: PASS\n";
 }

@@ -435,6 +435,11 @@ int main() {
     auto range_meta=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{{},{},ranges.freeze(),{},{}});
     check(DescriptorComparison().type_equality(TypeRef(arena,record,range_meta),plain_record)==E::Unavailable);
     check(DescriptorComparison().type_equality(TypeRef(arena,field,range_meta),plain_field)==E::Equal);
+    NumericRangeBuilder collection_ranges(arena);
+    collection_ranges.add_collection({seq,Site::CollectionElement},{std::int64_t{0},std::int64_t{100}});
+    auto collection_meta=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{{},{},collection_ranges.freeze(),{}, {}});
+    check(DescriptorComparison().type_equality(TypeRef(arena,seq,collection_meta),TypeRef(arena,seq))==E::Unavailable);
+    check(DescriptorComparison().type_equality(TypeRef(arena,field,collection_meta),plain_field)==E::Equal);
     TypeUsageBuilder usage(arena);usage.add(field,{{},{all_representations,5u}});
     auto usage_meta=std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{{},{},{},usage.freeze(),{}});
     check(DescriptorComparison().type_equality(TypeRef(arena,field,usage_meta),plain_field)==E::Unavailable);

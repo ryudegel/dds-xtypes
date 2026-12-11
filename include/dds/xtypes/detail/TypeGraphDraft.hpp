@@ -1357,6 +1357,9 @@ private:
                     if (state_.member_ranges.count({slot,site.index})) return;
                     site.owner=*dest;ranges.add_member(site,value);
                 }});
+                p.ranges->visit_collections([&](AnnotationSite site,const NumericRange& value){if (auto dest=selected(site.node)) {
+                    debit(steps,1);site.node=*dest;ranges.add_collection(site,value);
+                }});
             }
             if (p.usage) {
                 u=true;p.usage->visit_entries([&](NodeId id,const TypeUsageMetadata& value){if (auto dest=selected(id)) {

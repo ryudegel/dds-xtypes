@@ -133,6 +133,9 @@ private:
                 if (l.placement!=r.placement || !text(l.language,r.language) || !text(l.text,r.text)) return false;
             }
         }
+        if (kind==AnnotationSiteKind::CollectionElement || kind==AnnotationSiteKind::MapKey) {
+            if (!range(ap.ranges?ap.ranges->declared_collection(sa):nullptr,bp.ranges?bp.ranges->declared_collection(sb):nullptr)) return false;
+        }
         if (kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch) {
             const MemberDefaultSite ma{a.node(),index},mb{b.node(),index};
             if (!optional_value(ap.defaults?ap.defaults->explicit_at(ma):nullptr,bp.defaults?bp.defaults->explicit_at(mb):nullptr)) return false;

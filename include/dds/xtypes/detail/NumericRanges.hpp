@@ -1,5 +1,6 @@
 #pragma once
 #include "MemberDefaults.hpp"
+#include "AnnotationAttachments.hpp"
 #include <algorithm>
 #include <cmath>
 
@@ -64,6 +65,18 @@ inline void validate_numeric_range(const TypeArena& arena,NodeId type,const Nume
     if (r.min && r.max && compare_range_value(*r.min,*r.max)>0)
         throw std::invalid_argument("reversed numeric range");
 }
+// Collection constraints use existing arena sites, not synthetic members.
+inline NodeId collection_range_target(const TypeArena& arena,AnnotationSite site) {
+    validate_annotation_site(arena,site);
+    const auto& spec=arena.at(site.node);
+    if (site.kind==AnnotationSiteKind::MapKey) return std::get<MapSpec>(spec).key;
+    if (site.kind==AnnotationSiteKind::CollectionElement) {
+        if (const auto* sequence=std::get_if<SequenceSpec>(&spec)) return sequence->element;
+        if (const auto* array=std::get_if<ArraySpec>(&spec)) return array->element;
+        return std::get<MapSpec>(spec).element;
+    }
+    throw std::invalid_argument("not a collection range site");
+}
 // A declaration-level diagnostic, not a runtime initializer or validation policy.
 // An absent optional has no value; an unconstrained default need not be numeric.
 enum class DefaultRangeStatus { Absent, Unconstrained, WithinRange, OutsideRange };
@@ -81,6 +94,21 @@ public:
     }
     template<class Visitor> void visit_members(Visitor&& v) const {
         for (const auto& e:members_) v(e.first,e.second);
+    }
+    template<class Visitor> void visit_collections(Visitor&& v) const {
+        for (const auto& e:collections_) v(e.first,e.second);
+    }
+    const NumericRange* declared_collection(AnnotationSite site) const {
+        (void)collection_range_target(*arena_,site);
+        const auto it=collections_.find(site);return it==collections_.end()?nullptr:&it->second;
+    }
+    NumericRange effective_collection(AnnotationSite site,std::size_t steps=1000000) const {
+        return collection_effective(site,steps);
+    }
+    bool contains_collection(AnnotationSite site,const AnnotationValue& value,std::size_t steps=1000000) const {
+        const auto r=collection_effective(site,steps);
+        if (!r.min && !r.max) throw std::invalid_argument("no numeric range constraint");
+        return contains_type_range(collection_range_target(*arena_,site),value,r,steps);
     }
     const NumericRange* declared_member(MemberDefaultSite site) const {
         const auto it=members_.find(site);return it==members_.end()?nullptr:&it->second;
@@ -144,8 +172,9 @@ private:
     friend class NumericRangeBuilder;
     using Aliases=std::map<NodeId,NumericRange>;
     using Members=std::map<MemberDefaultSite,NumericRange>;
-    NumericRanges(TypeArena::Ref arena,Aliases aliases,Members members)
-        :arena_(std::move(arena)),aliases_(std::move(aliases)),members_(std::move(members)) {}
+    using Collections=std::map<AnnotationSite,NumericRange>;
+    NumericRanges(TypeArena::Ref arena,Aliases aliases,Members members,Collections collections)
+        :arena_(std::move(arena)),aliases_(std::move(aliases)),members_(std::move(members)),collections_(std::move(collections)) {}
     NumericRange effective_type(NodeId id,std::size_t& steps) const {
         NumericRange out;
         for (;;) {
@@ -163,9 +192,17 @@ private:
         if (it!=members_.end()) intersect_range(out,it->second);
         return out;
     }
+    NumericRange collection_effective(AnnotationSite site,std::size_t& steps) const {
+        range_step(steps);
+        auto out=effective_type(collection_range_target(*arena_,site),steps);
+        const auto it=collections_.find(site);
+        if (it!=collections_.end()) intersect_range(out,it->second);
+        return out;
+    }
     const TypeArena::Ref arena_;
     const Aliases aliases_;
     const Members members_;
+    const Collections collections_;
 };
 class NumericRangeBuilder final {
 public:
@@ -182,10 +219,14 @@ public:
     void add_member(MemberDefaultSite site,const NumericRange& r) {
         add(members_,site,member_default_target(*arena_,site).type,r);
     }
+    void add_collection(AnnotationSite site,const NumericRange& r) {
+        add(collections_,site,collection_range_target(*arena_,site),r);
+    }
     NumericRanges::Ref freeze(std::size_t steps=1000000) const {
-        auto result=NumericRanges::Ref(new NumericRanges(arena_,aliases_,members_));
+        auto result=NumericRanges::Ref(new NumericRanges(arena_,aliases_,members_,collections_));
         for (const auto& e:aliases_) result->effective_type(e.first,steps);
         for (const auto& e:members_) result->effective_member(e.first,steps);
+        for (const auto& e:collections_) result->collection_effective(e.first,steps);
         return result;
     }
 private:
@@ -201,5 +242,6 @@ private:
     std::size_t entries_,steps_;
     NumericRanges::Aliases aliases_;
     NumericRanges::Members members_;
+    NumericRanges::Collections collections_;
 };
 } // namespace dds::xtypes::detail
