@@ -236,4 +236,55 @@ int main() {
     Validator::validate_objects({h2},annotation_data);
     Validator::validate_objects(c1,deps,groups);
     rejects<std::length_error>([&]{Validator::validate_objects({h1},semantics,{},1);});
+    // Base assignability is distinct from sample construction and QoS.
+    using Compatibility=w::MinimalCompatibility;
+    const auto assign=[](const w::TypeIdentifier& r,const w::TypeIdentifier& s) {
+        return w::MinimalAssignability::check_non_aggregate(r,{},s,{});
+    };
+    const auto yes=Compatibility::Assignable,no=Compatibility::NotAssignable,unknown=Compatibility::Indeterminate;
+    check(assign({Kind::Int16},{Kind::Int16})==yes);
+    check(assign({Kind::Int32},{Kind::Int16})==no);
+    check(assign({Kind::UInt32},{Kind::Int32})==no);
+    check(assign({Kind::Char8},{Kind::Byte})==no);
+    check(assign({w::StringIdentifier{0x70,2}},{w::StringIdentifier{0x71,1000}})==yes);
+    check(assign({w::StringIdentifier{0x72,0}},{w::StringIdentifier{0x70,0}})==no);
+    const w::TypeIdentifier seq_small{w::TypeIdentifier::PlainCollection{0x80,0xf3,1,0,{2},{{Kind::Int32}}}};
+    const w::TypeIdentifier seq_large{w::TypeIdentifier::PlainCollection{0x81,0xf3,1,0,{1000},{{Kind::Int32}}}};
+    check(assign(seq_small,seq_large)==yes && assign(seq_large,seq_small)==yes);
+    const w::TypeIdentifier arr_a{w::TypeIdentifier::PlainCollection{0x90,0xf3,1,0,{2,3},{{Kind::Int32}}}};
+    const w::TypeIdentifier arr_b{w::TypeIdentifier::PlainCollection{0x90,0xf3,1,0,{3,2},{{Kind::Int32}}}};
+    check(assign(arr_a,arr_a)==yes && assign(arr_a,arr_b)==no);
+    check(assign(seq_small,arr_a)==no);
+    const w::TypeIdentifier map_a{w::TypeIdentifier::PlainCollection{0xa0,0xf3,1,1,{2},{{Kind::Int32},{Kind::UInt32}}}};
+    const w::TypeIdentifier map_b{w::TypeIdentifier::PlainCollection{0xa1,0xf3,1,1,{1000},{{Kind::Int32},{Kind::UInt32}}}};
+    const w::TypeIdentifier map_c{w::TypeIdentifier::PlainCollection{0xa0,0xf3,1,1,{2},{{Kind::Int32},{Kind::Int32}}}};
+    check(assign(map_a,map_b)==yes && assign(map_a,map_c)==no);
+    w::MinimalDependencies reader_deps{{h1.bytes,w::MinimalAliasType{0,0,{h2}}},
+        {h2.bytes,w::MinimalSequenceType{0,10,1,{Kind::Int32}}}};
+    w::MinimalDependencies writer_deps{{h1.bytes,w::MinimalSequenceType{0,20,1,{Kind::Int32}}}};
+    const auto compare_deps=[&] {
+        return w::MinimalAssignability::check_non_aggregate({h1},reader_deps,{h1},writer_deps);
+    };
+    check(compare_deps()==yes);
+    std::get<w::MinimalSequenceType>(writer_deps[h1.bytes]).element={Kind::Int16};
+    check(compare_deps()==no); // Equal received hash is not verified identity.
+    writer_deps[h1.bytes]=valid_struct;
+    check(compare_deps()==unknown);
+    writer_deps[h1.bytes]=w::MinimalSequenceType{0,8,1,{h2}};
+    writer_deps[h2.bytes]=valid_struct;
+    check(compare_deps()==unknown);
+    reader_deps[h1.bytes]=w::MinimalBitmaskType{0,16,{{0,0,{}}}};
+    writer_deps[h1.bytes]=w::MinimalBitmaskType{0,16,{{3,0,{}}}};
+    check(compare_deps()==yes);
+    writer_deps[h1.bytes]=w::MinimalBitmaskType{0,9,{{3,0,{}}}};
+    check(compare_deps()==no);
+    check(w::MinimalAssignability::check_non_aggregate({Kind::UInt16},{},{h1},writer_deps)==yes);
+    check(w::MinimalAssignability::check_non_aggregate({h1},reader_deps,{Kind::UInt16},{})==yes);
+    check(w::MinimalAssignability::check_non_aggregate({Kind::UInt32},{},{h1},writer_deps)==no);
+    reader_deps[h1.bytes]=w::MinimalEnumeratedType{0,8,{{0,0,{}}}};
+    writer_deps[h1.bytes]=reader_deps[h1.bytes];
+    check(compare_deps()==unknown);
+    check(w::MinimalAssignability::check_non_aggregate(c1,deps,c1,deps,groups,groups)==unknown);
+    rejects<std::invalid_argument>([&]{(void)w::MinimalAssignability::check_non_aggregate({h1},{},{Kind::Int32},{});});
+    rejects<std::length_error>([&]{(void)w::MinimalAssignability::check_non_aggregate(seq_small,{},seq_large,{}, {},{},3);});
 }

@@ -260,6 +260,7 @@ public:
         session.identifier(root,0,nullptr);
     }
 private:
+    friend class MinimalAssignability;
     MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps,
             std::optional<MinimalProjectionPolicy> policy={})
         :objects_(objects),components_(components),steps_(steps),policy_(policy) {}
@@ -543,5 +544,99 @@ private:
     std::size_t steps_;
     std::optional<MinimalProjectionPolicy> policy_;
     States object_states_,component_states_;
+};
+// Decoded non-aggregate subset of 1.3 Tables 14–18. Received hashes
+// are not verified identities and are never used as an equality shortcut.
+enum class MinimalCompatibility { Assignable, NotAssignable, Indeterminate };
+class MinimalAssignability final {
+    using Validator=MinimalDependencyValidator;
+    using Result=MinimalCompatibility;
+    using Kind=detail::Kind;
+    struct CollectionView {
+        Kind kind;
+        const TypeIdentifier* element;
+        const TypeIdentifier* key=nullptr;
+        const std::vector<std::uint32_t>* dimensions=nullptr;
+    };
+public:
+    // Reader <- writer. Base compatibility, not QoS or sample construction.
+    // Positive results in this subset are also strong: writer leaves and
+    // compatible collections are delimited. Budget is per validation pass
+    // and comparison, not a global CPU-time bound.
+    static Result check_non_aggregate(const TypeIdentifier& reader,const MinimalDependencies& reader_objects,
+            const TypeIdentifier& writer,const MinimalDependencies& writer_objects,
+            const MinimalComponents& reader_components={},const MinimalComponents& writer_components={},
+            std::size_t steps=1000000,MinimalProjectionPolicy policy={}) {
+        Validator::validate_objects(reader,reader_objects,reader_components,steps,policy);
+        Validator::validate_objects(writer,writer_objects,writer_components,steps,policy);
+        MinimalAssignability session(reader_objects,reader_components,writer_objects,writer_components,steps);
+        return session.compare(reader,writer,0);
+    }
+private:
+    MinimalAssignability(const MinimalDependencies& rd,const MinimalComponents& rc,
+            const MinimalDependencies& wd,const MinimalComponents& wc,std::size_t steps)
+        :reader_(rd,rc,steps),writer_(wd,wc,steps),steps_(steps) {}
+    void debit(std::size_t count=1) {
+        if (count>steps_) throw std::length_error("Minimal assignability work limit");
+        steps_-=count;
+    }
+    Validator::Resolved resolve(Validator& validator,const TypeIdentifier& id) {
+        validator.steps_=steps_;
+        const auto result=validator.resolve(id);
+        steps_=validator.steps_;
+        return result;
+    }
+    static std::optional<CollectionView> collection(const Validator::Resolved& v) {
+        if (v.object) {
+            if (const auto* s=std::get_if<MinimalSequenceType>(v.object)) return CollectionView{Kind::Sequence,&s->element};
+            if (const auto* m=std::get_if<MinimalMapType>(v.object)) return CollectionView{Kind::Map,&m->element,&m->key};
+            if (const auto* a=std::get_if<MinimalArrayType>(v.object)) return CollectionView{Kind::Array,&a->element,nullptr,&a->dimensions};
+        } else if (const auto* c=std::get_if<TypeIdentifier::PlainCollection>(&v.id->value)) {
+            const auto d=c->discriminator;
+            if (d==0x80 || d==0x81) return CollectionView{Kind::Sequence,&c->children[0]};
+            if (d==0x90 || d==0x91) return CollectionView{Kind::Array,&c->children[0],nullptr,&c->bounds};
+            return CollectionView{Kind::Map,&c->children[0],&c->children[1]};
+        }
+        return {};
+    }
+    static Kind bitmask_holder(std::uint16_t bound) noexcept {
+        return bound<=8?Kind::UInt8:bound<=16?Kind::UInt16:bound<=32?Kind::UInt32:Kind::UInt64;
+    }
+    static Result yes_no(bool v) noexcept {return v?Result::Assignable:Result::NotAssignable;}
+    static Result combine(Result a,Result b) noexcept {
+        if (a==Result::NotAssignable || b==Result::NotAssignable) return Result::NotAssignable;
+        if (a==Result::Indeterminate || b==Result::Indeterminate) return Result::Indeterminate;
+        return Result::Assignable;
+    }
+    Result compare(const TypeIdentifier& reader,const TypeIdentifier& writer,std::size_t depth) {
+        if (depth>64) throw std::length_error("Minimal assignability depth limit");
+        debit();
+        const auto r=resolve(reader_,reader),w=resolve(writer_,writer);
+        const auto* rp=std::get_if<Kind>(&r.id->value);
+        const auto* wp=std::get_if<Kind>(&w.id->value);
+        const auto* rs=std::get_if<StringIdentifier>(&r.id->value);
+        const auto* ws=std::get_if<StringIdentifier>(&w.id->value);
+        const auto* rb=r.object?std::get_if<MinimalBitmaskType>(r.object):nullptr;
+        const auto* wb=w.object?std::get_if<MinimalBitmaskType>(w.object):nullptr;
+        const auto rc=collection(r),wc=collection(w);
+        // Aggregate, enum, bitset and annotation require additional rules.
+        if (!(rp || rs || rb || rc) || !(wp || ws || wb || wc)) return Result::Indeterminate;
+        if (rp && wp) return yes_no(*rp==*wp);
+        if (rs && ws) return yes_no((rs->discriminator<=0x71)==(ws->discriminator<=0x71));
+        if (rb && wb) return yes_no(rb->bit_bound==wb->bit_bound);
+        if (rp && wb) return yes_no(*rp==bitmask_holder(wb->bit_bound));
+        if (rb && wp) return yes_no(bitmask_holder(rb->bit_bound)==*wp);
+        if (!rc || !wc || rc->kind!=wc->kind) return Result::NotAssignable;
+        if (rc->kind==Kind::Array) {
+            debit(rc->dimensions->size());debit(wc->dimensions->size());
+            if (*rc->dimensions!=*wc->dimensions) return Result::NotAssignable;
+        }
+        // Tables 16–17 do not constrain string/sequence/map bounds here.
+        const auto element=compare(*rc->element,*wc->element,depth+1);
+        if (element==Result::NotAssignable || !rc->key) return element;
+        return combine(element,compare(*rc->key,*wc->key,depth+1));
+    }
+    Validator reader_,writer_;
+    std::size_t steps_;
 };
 } // namespace dds::xtypes::type_object_preview

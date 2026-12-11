@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 non-aggregate Minimal assignability
+- 부모 `3b8e7542892bd09b4ee22d72d36cee327c140494`, tree `e9e04ee72ba8c826de50d18d747b70a5d596b9fc`. `MinimalAssignability::check_non_aggregate`로 reader <- writer Primitive/Alias/String/Sequence/Array/Map/Bitmask의 decoded 일반 할당 가능성 검사. 확인되지 않은 hash 동일성으로 승인하지 않음. Struct/Union/Enum/Bitset/Annotation 등 잔여 규칙은 Indeterminate. 실제 sample construction/QoS/wire 검증과 분리.
+- GCC14.2 / Clang17 ASan/UBSan/LSan 집중 CTest 각각 5/5, 독립 헤더/전체 module inventory 통과. 기존 소스 467개와 빌드 캐시 재사용, 컴파일 대상 2개 및 링크 1개씩. [시험 근거](docs/reviews/R0_34_MINIMAL_ASSIGNABILITY_LEAVES.md).
+- Stage 6 OPEN, 70%. NEXT: aggregate/key/recursive assignability 및 storage provenance, Complete witness-free TypeRef 및 optional provenance, dds-cdr XCDR2/MD5, SCC/PSM 잔여 계약. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 decoded Minimal object validation
 - 부모 `d61c0a407029eac67de569fb6d82bced1d02c4d8`, tree `16d024460231cf3085f845a226d9ed92c3f95f72`. `MinimalDependencyValidator::validate_objects`로 10개 Minimal 변형의 decoded 필드와 선택된 참조 대상 의미 검증을 추가. 기존 closure-only API 유지. 1.3 정렬/마스크 모호성의 기존 명시적 정책 유지. Alias/base 순환, 상속 ID, union label, annotation default 및 지원 map key 검사.
 - GCC 14.2 / Clang 17 ASan/UBSan/LSan CMake/Ninja 집중 CTest 각각 5/5, 독립 헤더 컴파일 및 전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_OBJECT_VALIDATION.md).
