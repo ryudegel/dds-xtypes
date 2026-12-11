@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 decoded Minimal object validation
+- 부모 `d61c0a407029eac67de569fb6d82bced1d02c4d8`, tree `16d024460231cf3085f845a226d9ed92c3f95f72`. `MinimalDependencyValidator::validate_objects`로 10개 Minimal 변형의 decoded 필드와 선택된 참조 대상 의미 검증을 추가. 기존 closure-only API 유지. 1.3 정렬/마스크 모호성의 기존 명시적 정책 유지. Alias/base 순환, 상속 ID, union label, annotation default 및 지원 map key 검사.
+- GCC 14.2 / Clang 17 ASan/UBSan/LSan CMake/Ninja 집중 CTest 각각 5/5, 독립 헤더 컴파일 및 전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_OBJECT_VALIDATION.md).
+- Stage 6 OPEN, 70%. NEXT: Minimal 재귀 storage/assignability, Complete witness-free TypeRef 및 optional provenance, dds-cdr XCDR2/MD5, SCC/PSM 잔여 계약. 해시/전체 의미/전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지. 다음 세션에서 동일 source/build snapshot 및 Git blob 목록 재사용 시 반복 패치 복원 생략 가능.
+
+---
+
 ## 2026-12-11 — Stage 6 Minimal decoded dependency closure
 - 부모 `678ea725e62c241e9b4485605cf2c76de7dae22d`, tree `bbcc1d97dba635982eec88ca6985b45c18c98eff`. 독립 Minimal 수신 참조 closure, EK 도메인, plain collection 식별자, SCC 길이/인덱스/강연결성 및 그룹 간 순환 거부, 작업량/재귀 제한. 원본 IDL/Complete 불필요. 전체 객체 의미 및 wire/hash 검증 아님.
 - GCC 14.2 / Clang 17 ASan/UBSan/LSan 집중 직접 시험 각각 2/2, 전체 모듈 의존성 검사 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_DEPENDENCY_CLOSURE.md).

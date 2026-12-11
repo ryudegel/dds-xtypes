@@ -137,4 +137,103 @@ int main() {
     leaves[h3.bytes]=w::MinimalArrayType{0,{2,3},1,{Kind::Int32}};Validator::validate({h1},leaves);
     rejects<std::length_error>([&]{Validator::validate(c1,deps,groups,1);});
     rejects<std::length_error>([&]{Validator::validate(deep,{});});
+
+    // Object checks are opt-in in addition to reference closure checks.
+    // Validate decoded fields directly; no original IDL or Complete witnesses.
+    const auto validate_object=[&](const w::MinimalTypeObject& obj,w::MinimalProjectionPolicy policy={}) {
+        Validator::validate_objects({h1},{{h1.bytes,obj}}, {},10000,policy);
+    };
+    const auto bad_object=[&](const w::MinimalTypeObject& obj,w::MinimalProjectionPolicy policy={}) {
+        rejects<std::invalid_argument>([&]{validate_object(obj,policy);});
+    };
+    validate_object(w::MinimalAliasType{0,0,{Kind::Int32}});
+    bad_object(w::MinimalAliasType{1,0,{Kind::Int32}});
+    bad_object(w::MinimalAliasType{0,1,{Kind::Int32}});
+    w::MinimalStructType valid_struct{2,{},{{1,0x31,{Kind::Int32},{}},{2,1,{Kind::Boolean},{}}}};
+    validate_object(valid_struct);
+    auto bad_struct=valid_struct;bad_struct.flags=3;bad_object(bad_struct);
+    bad_struct=valid_struct;bad_struct.members[1].id=1;bad_object(bad_struct);
+    bad_struct=valid_struct;bad_struct.members[1].id=0x10000000u;bad_object(bad_struct);
+    bad_struct=valid_struct;bad_struct.members[0].flags=0x39;bad_object(bad_struct);
+    bad_struct=valid_struct;bad_struct.members[0].flags=0;bad_object(bad_struct);
+    bad_struct=valid_struct;std::swap(bad_struct.members[0],bad_struct.members[1]);
+    bad_object(bad_struct);validate_object(bad_struct,declaration);
+    bad_struct=valid_struct;bad_struct.base={Kind::Int32};bad_object(bad_struct);
+    w::MinimalUnionType valid_union{2,1,{Kind::Boolean},{{1,1,{Kind::Int32},{0},{}},{2,1,{Kind::Int32},{1},{}}}};
+    validate_object(valid_union);
+    auto bad_union=valid_union;bad_union.members[1].labels={0};bad_object(bad_union);
+    bad_union=valid_union;bad_union.members[1].labels={2};bad_object(bad_union);
+    bad_union=valid_union;bad_union.discriminator={Kind::Float64};bad_object(bad_union);
+    bad_union=valid_union;bad_union.discriminator_flags=3;bad_object(bad_union);
+    bad_union=valid_union;bad_union.members.clear();bad_object(bad_union);
+    auto default_union=valid_union;default_union.members[1].labels.clear();default_union.members[1].flags=0x41;
+    bad_object(default_union);validate_object(default_union,named);
+    default_union.members[1].flags=1;validate_object(default_union,numeric);bad_object(default_union,named);
+    default_union.members[0].labels.clear();bad_object(default_union,numeric);
+    validate_object(w::MinimalSequenceType{0,0,1,{Kind::Int32}});
+    bad_object(w::MinimalSequenceType{0,0,0,{Kind::Int32}});
+    bad_object(w::MinimalSequenceType{0,0,5,{Kind::Int32}});
+    validate_object(w::MinimalSequenceType{0,0,5,{Kind::Int32}},numeric);
+    bad_object(w::MinimalSequenceType{0,0,5,{Kind::Int32}},named);
+    validate_object(w::MinimalMapType{0,1,1,{Kind::UInt32},1,{Kind::Int32}});
+    bad_object(w::MinimalMapType{0,1,8,{Kind::UInt32},1,{Kind::Int32}});
+    validate_object(w::MinimalArrayType{0,{2,3},1,{Kind::Int32}});
+    bad_object(w::MinimalArrayType{0,{2,0},1,{Kind::Int32}});
+    bad_object(w::MinimalArrayType{0,{},1,{Kind::Int32}});
+    validate_object(w::MinimalEnumeratedType{0,8,{{-1,0,{}},{127,0,{}}}});
+    bad_object(w::MinimalEnumeratedType{0,8,{{128,0,{}}}});
+    bad_object(w::MinimalEnumeratedType{0,8,{{0,0,{}},{0,0,{}}}});
+    bad_object(w::MinimalEnumeratedType{0,0,{{0,0,{}}}});
+    bad_object(w::MinimalEnumeratedType{0,8,{{0,64,{}},{1,64,{}}}},named);
+    validate_object(w::MinimalBitmaskType{0,64,{{0,0,{}},{63,0,{}}}});
+    bad_object(w::MinimalBitmaskType{0,64,{{64,0,{}}}});
+    bad_object(w::MinimalBitmaskType{0,8,{{2,0,{}},{1,0,{}}}});
+    validate_object(w::MinimalBitsetType{0,{{0,0,4,Kind::UInt8,{}},{4,0,16,Kind::UInt16,{}}}});
+    bad_object(w::MinimalBitsetType{0,{{0,0,5,Kind::UInt8,{}},{4,0,16,Kind::UInt16,{}}}});
+    bad_object(w::MinimalBitsetType{0,{{0,0,9,Kind::UInt8,{}}}});
+    w::MinimalAnnotationType valid_annotation{0,{{0,{Kind::Int32},{},Kind::Int32,std::int64_t{3}}}};
+    validate_object(valid_annotation);
+    auto bad_annotation=valid_annotation;bad_annotation.parameters[0].value_kind=Kind::Int16;bad_object(bad_annotation);
+    bad_annotation=valid_annotation;bad_annotation.parameters[0].default_value=true;bad_object(bad_annotation);
+    bad_annotation=valid_annotation;bad_annotation.parameters.push_back(bad_annotation.parameters[0]);bad_object(bad_annotation);
+    bad_annotation=valid_annotation;bad_annotation.parameters[0].type={w::StringIdentifier{0x70,2}};
+    bad_annotation.parameters[0].value_kind=Kind::String8;bad_annotation.parameters[0].default_value=std::string("abc");bad_object(bad_annotation);
+
+    // Dependent types: bounded aliases, base kind/extensibility and inherited
+    // IDs, enum discriminator labels, enum-valued annotation defaults.
+    w::MinimalDependencies semantics{{h1.bytes,w::MinimalStructType{2,{h2},{{2,1,{Kind::Int32},{}}}}},
+        {h2.bytes,w::MinimalAliasType{0,0,{h3}}},{h3.bytes,w::MinimalStructType{2,{},{{1,1,{Kind::Int32},{}}}}}};
+    const auto validate_semantics=[&]{Validator::validate_objects({h1},semantics);};
+    validate_semantics();
+    std::get<w::MinimalStructType>(semantics[h3.bytes]).members[0].id=2;
+    rejects<std::invalid_argument>(validate_semantics);
+    std::get<w::MinimalStructType>(semantics[h3.bytes]).members[0].id=1;
+    std::get<w::MinimalStructType>(semantics[h3.bytes]).flags=4;
+    rejects<std::invalid_argument>(validate_semantics);
+    semantics[h3.bytes]=w::MinimalEnumeratedType{0,8,{{-1,0,{}},{2,0,{}}}};
+    rejects<std::invalid_argument>(validate_semantics);
+    semantics[h1.bytes]=w::MinimalUnionType{2,1,{h2},{{1,1,{Kind::Int32},{-1},{}},{2,1,{Kind::Boolean},{2},{}}}};
+    validate_semantics();
+    std::get<w::MinimalUnionType>(semantics[h1.bytes]).members[1].labels={3};
+    rejects<std::invalid_argument>(validate_semantics);
+    semantics[h1.bytes]=w::MinimalAnnotationType{0,{{0,{h2},{},Kind::Enum,std::int64_t{-1}}}};
+    validate_semantics();
+    std::get<w::MinimalAnnotationType>(semantics[h1.bytes]).parameters[0].default_value=std::int64_t{3};
+    rejects<std::invalid_argument>(validate_semantics);
+    w::MinimalComponents alias_cycle{{group.bytes,{w::MinimalAliasType{0,0,c2},w::MinimalAliasType{0,0,c1}}}};
+    Validator::validate(c1,{},alias_cycle);
+    rejects<std::invalid_argument>([&]{Validator::validate_objects(c1,{},alias_cycle);});
+    w::MinimalComponents base_cycle{{group.bytes,{w::MinimalStructType{2,c2,{}},w::MinimalStructType{2,c1,{}}}}};
+    Validator::validate(c1,{},base_cycle);
+    rejects<std::invalid_argument>([&]{Validator::validate_objects(c1,{},base_cycle);});
+    bad_object(w::MinimalMapType{0,1,1,{Kind::Float32},1,{Kind::Int32}});
+    const w::TypeIdentifier wrong_key{w::TypeIdentifier::PlainCollection{0xa0,0xf3,1,1,{1},{{Kind::Int32},{Kind::Float32}}}};
+    Validator::validate(wrong_key,{});
+    rejects<std::invalid_argument>([&]{Validator::validate_objects(wrong_key,{});});
+    w::MinimalDependencies annotation_data{{h1.bytes,w::MinimalSequenceType{0,8,1,{h2}}},{h2.bytes,valid_annotation}};
+    Validator::validate({h1},annotation_data);
+    rejects<std::invalid_argument>([&]{Validator::validate_objects({h1},annotation_data);});
+    Validator::validate_objects({h2},annotation_data);
+    Validator::validate_objects(c1,deps,groups);
+    rejects<std::length_error>([&]{Validator::validate_objects({h1},semantics,{},1);});
 }

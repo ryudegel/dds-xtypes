@@ -247,9 +247,22 @@ public:
         MinimalDependencyValidator session(objects,components,steps);
         session.identifier(root,0,nullptr);
     }
+    // The receiver can validate the decoded object fields without inventing
+    // source names, declaration order or a second TypeArena.
+    static void validate_objects(const TypeIdentifier& root,const MinimalDependencies& objects,
+            const MinimalComponents& components={},std::size_t steps=1000000,
+            MinimalProjectionPolicy policy={}) {
+        if (policy.order!=MinimalMemberOrder::RequireAgreement && policy.order!=MinimalMemberOrder::AnnexBMemberId &&
+            policy.order!=MinimalMemberOrder::DeclarationOrder) throw std::invalid_argument("unknown Minimal order policy");
+        if (policy.flags!=MinimalMemberFlags::RequireAgreement && policy.flags!=MinimalMemberFlags::AnnexBNumericMask &&
+            policy.flags!=MinimalMemberFlags::NamedBits) throw std::invalid_argument("unknown Minimal flag policy");
+        MinimalDependencyValidator session(objects,components,steps,policy);
+        session.identifier(root,0,nullptr);
+    }
 private:
-    MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps)
-        :objects_(objects),components_(components),steps_(steps) {}
+    MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps,
+            std::optional<MinimalProjectionPolicy> policy={})
+        :objects_(objects),components_(components),steps_(steps),policy_(policy) {}
     static void require(bool ok) {
         if (!ok) throw std::invalid_argument("invalid Minimal dependency closure");
     }
@@ -258,7 +271,7 @@ private:
         steps_-=count;
     }
     // True for a Minimal-dependent identifier, false for an EK_BOTH leaf.
-    bool identifier(const TypeIdentifier& id,std::size_t depth,Edges* local,bool none=false) {
+    bool identifier(const TypeIdentifier& id,std::size_t depth,Edges* local,bool none=false,bool root=true) {
         if (depth>64) throw std::length_error("Minimal dependency depth limit");
         debit(1);
         if (const auto* k=std::get_if<detail::Kind>(&id.value)) {
@@ -268,12 +281,15 @@ private:
             require(s->discriminator>=0x70 && s->discriminator<=0x73 && ((s->discriminator&1u) || s->bound<=255));return false;
         }
         if (const auto* h=std::get_if<MinimalHash>(&id.value)) {
-            visit_object(h->bytes,depth);return true;
+            visit_object(h->bytes,depth);
+            if (policy_ && !root) require(!std::holds_alternative<MinimalAnnotationType>(objects_.at(h->bytes)));
+            return true;
         }
         if (const auto* c=std::get_if<MinimalComponentMemberId>(&id.value)) {
             require(c->length>=2 && c->index>=1 && c->index<=c->length && c->component.bytes!=EquivalenceHash{});
             const auto found=components_.find(c->component.bytes);
             require(found!=components_.end() && found->second.size()==static_cast<std::size_t>(c->length));
+            if (policy_ && !root) require(!std::holds_alternative<MinimalAnnotationType>(found->second[static_cast<std::size_t>(c->index-1)]));
             if (local && local->key==c->component.bytes) {
                 debit(2);const auto to=static_cast<std::size_t>(c->index-1);
                 local->forward[local->from].push_back(to);local->reverse[to].push_back(local->from);
@@ -291,12 +307,194 @@ private:
         debit(c->bounds.size());
         for (auto b:c->bounds) require((!array || b!=0) && (!small || b<=255));
         bool dependent=false;
-        for (const auto& child:c->children) if (identifier(child,depth+1,local)) dependent=true;
+        for (const auto& child:c->children) if (identifier(child,depth+1,local,false,false)) dependent=true;
+        if (policy_ && map) map_key(c->children[1]);
         require(c->equivalence_kind==(dependent?0xf1:0xf3));return dependent;
+    }
+    using Kind=detail::Kind;
+    void flags(std::uint16_t value,std::uint16_t allowed,bool action=true) const {
+        const auto mask=[&] {
+            switch (policy_->flags) {
+            case MinimalMemberFlags::RequireAgreement:return 0x003bu;
+            case MinimalMemberFlags::AnnexBNumericMask:return 0x003fu;
+            case MinimalMemberFlags::NamedBits:return 0x007bu;
+            }
+            throw std::invalid_argument("unknown Minimal flag policy");
+        }();
+        require(!(value&~(allowed&mask)) && (!action || (value&3u)));
+    }
+    template<class Members> void member_ids(const Members& members) {
+        std::set<std::uint32_t> seen;
+        std::optional<std::uint32_t> last;
+        debit(members.size());
+        for (const auto& m:members) {
+            require(detail::valid_member_id(m.id,detail::MemberIdRange::StrictV13) && seen.insert(m.id).second);
+            if (policy_->order!=MinimalMemberOrder::DeclarationOrder) require(!last || m.id>*last);
+            last=m.id;
+        }
+    }
+    // Resolve only bounded alias chains for fields whose target kind matters.
+    // Reference validation runs first, but do not assume SCC peers were visited.
+    const MinimalTypeObject* target(const TypeIdentifier& id) {
+        debit(1);
+        if (const auto* hash=std::get_if<MinimalHash>(&id.value)) {
+            const auto it=objects_.find(hash->bytes);require(it!=objects_.end());return &it->second;
+        }
+        if (const auto* c=std::get_if<MinimalComponentMemberId>(&id.value)) {
+            const auto it=components_.find(c->component.bytes);
+            require(c->length>=2 && c->index>=1 && c->index<=c->length && it!=components_.end() &&
+                it->second.size()==static_cast<std::size_t>(c->length));
+            return &it->second[static_cast<std::size_t>(c->index-1)];
+        }
+        return nullptr;
+    }
+    struct Resolved {const TypeIdentifier* id;const MinimalTypeObject* object;};
+    Resolved resolve(const TypeIdentifier& id) {
+        auto current=&id;
+        std::set<const MinimalTypeObject*> aliases;
+        for (unsigned depth=0;depth<=64;++depth) {
+            const auto* obj=target(*current);
+            const auto* alias=obj?std::get_if<MinimalAliasType>(obj):nullptr;
+            if (!alias) return {current,obj};
+            require(aliases.insert(obj).second);
+            current=&alias->related_type;
+        }
+        throw std::length_error("Minimal alias resolution limit");
+    }
+    // Same supported key subset as the shared TypeArena preview.
+    void map_key(const TypeIdentifier& id) {
+        const auto key=resolve(id);
+        if (std::holds_alternative<StringIdentifier>(key.id->value)) return;
+        const auto* kind=std::get_if<Kind>(&key.id->value);
+        require(kind && (*kind==Kind::Int8 || *kind==Kind::UInt8 || *kind==Kind::Int16 || *kind==Kind::UInt16 ||
+            *kind==Kind::Int32 || *kind==Kind::UInt32 || *kind==Kind::Int64 || *kind==Kind::UInt64));
+    }
+    void array_bounds(const std::vector<std::uint32_t>& bounds) {
+        require(!bounds.empty() && bounds.size()<=32);debit(bounds.size());
+        for (const auto n:bounds) require(n!=0);
+    }
+    void annotation_default(const MinimalAnnotationParameter& p) {
+        const auto resolved=resolve(p.type);
+        if (const auto* str=std::get_if<std::string>(&p.default_value)) require(str->size()<=128);
+        if (const auto* wide=std::get_if<std::u16string>(&p.default_value)) require(wide->size()<=128);
+        detail::AnnotationConstant::charge_value(p.default_value,steps_);
+        if (const auto* k=std::get_if<Kind>(&resolved.id->value)) {
+            require(detail::is_primitive(*k) && p.value_kind==*k);
+            detail::AnnotationConstant::validate(detail::PrimitiveSpec{*k},p.default_value,steps_);
+        } else if (const auto* s=std::get_if<StringIdentifier>(&resolved.id->value)) {
+            require(s->discriminator>=0x70 && s->discriminator<=0x73);
+            const auto kind=s->discriminator<=0x71?Kind::String8:Kind::String16;
+            require(p.value_kind==kind);
+            detail::AnnotationConstant::validate(detail::StringSpec{kind,s->bound},p.default_value,steps_);
+        } else {
+            const auto* en=resolved.object?std::get_if<MinimalEnumeratedType>(resolved.object):nullptr;
+            const auto* val=std::get_if<std::int64_t>(&p.default_value);
+            require(en && val && p.value_kind==Kind::Enum);
+            debit(en->literals.size());
+            require(std::any_of(en->literals.begin(),en->literals.end(),[&](const auto& l){return l.value==*val;}));
+        }
+    }
+    void union_checks(const MinimalUnionType& v) {
+        require(!v.members.empty());flags(v.discriminator_flags,0x23u);
+        require((v.discriminator_flags&3u)!=3u);
+        member_ids(v.members);
+        const auto disc=resolve(v.discriminator);
+        const auto* primitive=std::get_if<Kind>(&disc.id->value);
+        const auto* en=disc.object?std::get_if<MinimalEnumeratedType>(disc.object):nullptr;
+        require(primitive || en);
+        std::optional<detail::DiscriminatorDomain> domain;
+        std::set<std::int32_t> enum_values;
+        if (primitive) domain=detail::DiscriminatorDomain::primitive(*primitive);
+        else {
+            debit(en->literals.size());require(!en->literals.empty());
+            for (const auto& l:en->literals) require(enum_values.insert(l.value).second);
+        }
+        std::set<std::int32_t> labels;
+        bool seen_default=false;
+        for (const auto& m:v.members) {
+            flags(m.flags,0x47u);debit(m.labels.size());
+            // The numeric mask loses the default bit. An empty label sequence
+            // can be a default-only branch under that explicit policy.
+            const bool is_default=(m.flags&0x40u) || (m.labels.empty() && policy_->flags==MinimalMemberFlags::AnnexBNumericMask);
+            require(!m.labels.empty() || is_default);
+            require(!(seen_default && is_default));seen_default=seen_default || is_default;
+            require(std::is_sorted(m.labels.begin(),m.labels.end()));
+            for (const auto label:m.labels) {
+                require(labels.insert(label).second);
+                if (domain) (void)domain->normalize(std::int64_t{label});
+                else require(enum_values.count(label)!=0);
+            }
+        }
+    }
+    void struct_checks(const MinimalStructType& v) {
+        member_ids(v.members);
+        const auto* k=std::get_if<Kind>(&v.base.value);
+        const bool has_base=!k || *k!=Kind::None;
+        for (const auto& m:v.members) {
+            flags(m.flags,0x3fu);
+            require(!(m.flags&0x20u) || (!(m.flags&8u) && (m.flags&0x10u) && !has_base));
+        }
+        if (!has_base) return;
+        std::set<const MinimalStructType*> bases{&v};
+        std::set<std::uint32_t> ids;
+        debit(v.members.size());for (const auto& m:v.members) ids.insert(m.id);
+        auto current=&v.base;
+        for (;;) {
+            const auto base=resolve(*current);
+            const auto* structure=base.object?std::get_if<MinimalStructType>(base.object):nullptr;
+            require(structure && structure->flags==v.flags && bases.insert(structure).second);
+            debit(structure->members.size());
+            for (const auto& m:structure->members) require(ids.insert(m.id).second);
+            current=&structure->base;
+            const auto* kind=std::get_if<Kind>(&current->value);
+            if (kind && *kind==Kind::None) return;
+        }
+    }
+    void object_checks(const MinimalTypeObject& value) {
+        std::visit([&](const auto& v) {
+            using T=std::decay_t<decltype(v)>;
+            if constexpr (std::is_same_v<T,MinimalStructType> || std::is_same_v<T,MinimalUnionType>)
+                require(v.flags==1 || v.flags==2 || v.flags==4);
+            else require(v.flags==0);
+            if constexpr (std::is_same_v<T,MinimalAliasType>) {require(v.related_flags==0);(void)resolve(v.related_type);}
+            else if constexpr (std::is_same_v<T,MinimalStructType>) struct_checks(v);
+            else if constexpr (std::is_same_v<T,MinimalUnionType>) union_checks(v);
+            else if constexpr (std::is_same_v<T,MinimalSequenceType>) flags(v.element_flags,7u);
+            else if constexpr (std::is_same_v<T,MinimalArrayType>) {flags(v.element_flags,7u);array_bounds(v.dimensions);}
+            else if constexpr (std::is_same_v<T,MinimalMapType>) {flags(v.key_flags,7u);flags(v.element_flags,7u);map_key(v.key);}
+            else if constexpr (std::is_same_v<T,MinimalEnumeratedType>) {
+                require(v.bit_bound>=1 && v.bit_bound<=32 && !v.literals.empty());debit(v.literals.size());
+                std::optional<std::int32_t> last;bool seen_default=false;
+                for (const auto& m:v.literals) {
+                    flags(m.flags,0x40u,false);
+                    require(detail::enum_fits_holder(v.bit_bound,m.value) && (!last || m.value>*last));last=m.value;
+                    require(!(seen_default && (m.flags&0x40u)));seen_default=seen_default || (m.flags&0x40u);
+                }
+            } else if constexpr (std::is_same_v<T,MinimalBitmaskType>) {
+                require(v.bit_bound>=1 && v.bit_bound<=64);debit(v.bits.size());
+                std::optional<std::uint16_t> last;
+                for (const auto& m:v.bits) {
+                    require(m.flags==0 && m.position<v.bit_bound && (!last || m.position>*last));last=m.position;
+                }
+            } else if constexpr (std::is_same_v<T,MinimalBitsetType>) {
+                debit(v.fields.size());std::uint32_t end=0;
+                for (const auto& m:v.fields) {
+                    require(m.flags==0 && m.holder_type!=Kind::Boolean && m.bitcount &&
+                        m.bitcount<=detail::bitfield_holder_width(m.holder_type) && m.position>=end);
+                    end=std::uint32_t(m.position)+m.bitcount;
+                }
+            } else if constexpr (std::is_same_v<T,MinimalAnnotationType>) {
+                debit(v.parameters.size());std::optional<detail::NameHash> last;
+                for (const auto& p:v.parameters) {
+                    require(p.flags==0 && (!last || p.name_hash>*last));last=p.name_hash;
+                    annotation_default(p);
+                }
+            }
+        },value);
     }
     void object(const MinimalTypeObject& value,std::size_t depth,Edges* local) {
         debit(1);
-        const auto ref=[&](const TypeIdentifier& id,bool none=false){identifier(id,depth+1,local,none);};
+        const auto ref=[&](const TypeIdentifier& id,bool none=false){identifier(id,depth+1,local,none,false);};
         std::visit([&](const auto& v) {
             using T=std::decay_t<decltype(v)>;
             if constexpr (std::is_same_v<T,MinimalAliasType>) ref(v.related_type);
@@ -311,6 +509,7 @@ private:
             }
             // Enum/bitmask/bitset have no TypeIdentifier references.
         },value);
+        if (policy_) object_checks(value);
     }
     void visit_object(const EquivalenceHash& key,std::size_t depth) {
         const auto previous=object_states_.find(key);
@@ -342,6 +541,7 @@ private:
     const MinimalDependencies& objects_;
     const MinimalComponents& components_;
     std::size_t steps_;
+    std::optional<MinimalProjectionPolicy> policy_;
     States object_states_,component_states_;
 };
 } // namespace dds::xtypes::type_object_preview
