@@ -29,6 +29,13 @@ struct CompleteComponentMemberId {
     std::int32_t length;
     std::int32_t index;
 };
+// Separate equivalence domains: equal digest bytes do not imply type identity.
+struct MinimalHash { EquivalenceHash bytes{}; };
+struct MinimalComponentMemberId {
+    MinimalHash component;
+    std::int32_t length;
+    std::int32_t index;
+};
 struct StringIdentifier {
     std::uint8_t discriminator;
     std::uint32_t bound;
@@ -44,7 +51,7 @@ struct TypeIdentifier {
         // 맵은 값, 키 순서이며 시퀀스·배열에는 원소 식별자 하나가 있다.
         std::vector<TypeIdentifier> children;
     };
-    std::variant<detail::Kind,StringIdentifier,PlainCollection,CompleteHash,CompleteComponentMemberId> value;
+    std::variant<detail::Kind,StringIdentifier,PlainCollection,CompleteHash,CompleteComponentMemberId,MinimalHash,MinimalComponentMemberId> value;
 };
 // Annex B ann_custom의 decoded 부분집합. 해시와 값은 검증 전 입력이다.
 struct AppliedAnnotationParameter {
@@ -710,7 +717,9 @@ private:
             return collection(*value,depth,enclosing);
         if (const auto* value=std::get_if<type_object_preview::CompleteComponentMemberId>(&input.value))
             return component(*value,depth,enclosing);
-        const auto& key=std::get<Hash>(input.value).bytes;
+        const auto* hash=std::get_if<Hash>(&input.value);
+        if (!hash) throw std::invalid_argument("Minimal identifier in Complete import");
+        const auto& key=hash->bytes;
         const auto cached=resolved_.find(key);
         if (cached!=resolved_.end()) return cached->second;
         const auto dependency=dependencies_.find(key);

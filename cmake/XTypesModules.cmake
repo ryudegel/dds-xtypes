@@ -37,6 +37,6 @@ set(xtypes_headers_psm2012_bridge Psm2012TypeKind.hpp Psm2012Reference.hpp Psm20
 set(xtypes_deps_psm2012_bridge model_ref dynamic_type)
 set(xtypes_tests_psm2012_bridge psm2012_type_kind_test psm2012_reference_test psm2012_union_annotation_test)
 
-set(xtypes_headers_type_object TypeObjectImport.hpp)
+set(xtypes_headers_type_object TypeObjectImport.hpp MinimalTypeObject.hpp)
 set(xtypes_deps_type_object model_ref foundation)
-set(xtypes_tests_type_object type_object_import_test)
+set(xtypes_tests_type_object type_object_import_test minimal_type_object_test)

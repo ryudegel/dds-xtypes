@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 Minimal decoded projection
+- 부모 `0edde59da822aed3bd1d2c21967b1e7ea4568327`, tree `ad790309e0d02d9a555b67f13b1aeaa0735195d9`. Complete→Minimal 10개 변형의 decoded 투영, 원본 선언 witness 불필요. Minimal hash/SCC와 Complete domain 분리, 호출자 제공 identity mapping, 1.3 정렬/마스크 불일치는 기본 거부 및 명시적 비교 정책. 실제 wire/hash/assignability 아님.
+- TypeObject 독립 모듈 시험의 기존 역방향 include 결함 수정: metadata copy는 결합 시험으로 분리, 생산 모듈 의존성 불변. GCC/Clang sanitizer 집중 CTest 각각 5/5, 전체 module inventory 통과, 설치 신규 헤더 smoke 통과. [근거](docs/reviews/R0_34_MINIMAL_DECODED_PROJECTION.md).
+- Stage 6 OPEN, 70%. NEXT: Minimal 수신/의존성 검증 및 assignability, Complete witness-free TypeRef와 optional provenance, dds-cdr XCDR2/MD5, SCC/PSM 잔여 계약. 전체 회귀/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 decoded custom annotation provenance
 - 부모 `aae7d9377965b4d97c179a9c5fdd81063291680f`, tree `f521332031c4fabdc80dfc34b2a6b793ad15764a`. 수신 Complete annotation 해시, param_seq 누락/빈 목록/명시 인덱스 보존, 기존 불변 sidecar 재사용, 그래프 복사/정확 비교/예산 반영. 원본 IDL 및 실제 wire/hash 검증 아님.
 - GCC 14.2 / Clang 17 ASan/UBSan/LSan 각각 11/11 집중 시험 통과. Ninja 증분 재사용, 분할 빌드 및 no-op 확인. [시험 근거](docs/reviews/R0_34_CUSTOM_ANNOTATION_ORIGIN.md).

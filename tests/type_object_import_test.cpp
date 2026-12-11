@@ -1,5 +1,5 @@
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
-#include <dds/xtypes/detail/TypeGraphDraft.hpp>
+#include <dds/xtypes/detail/TypeEquality.hpp>
 #include <cstdlib>
 
 namespace native=dds::xtypes::detail;
@@ -372,9 +372,6 @@ int main() {
     other_hash.ann_custom[0].annotation_typeid=other_id;
     const auto other_ref=native::CompleteObjectImport::import(other_hash,other_deps,limits);
     check(!native::same_resolved_declaration(annotated_ref,other_ref));
-    native::TypeGraphDraft origin_copy(limits);
-    const auto copied_origin=origin_copy.build(origin_copy.import_type(annotated_ref));
-    check(native::same_resolved_declaration(annotated_ref,copied_origin));
     auto annotated_union=choice;
     annotated_union.discriminator_ann_custom={note};
     annotated_union.members[1].ann_custom={note};
@@ -468,9 +465,6 @@ int main() {
     check(std::get<native::StructSpec>(hashed_ref.spec()).members[0].id==1);
     check(hashed_ref.builtin_occurrences(hashed_site).empty());
     check(!native::same_resolved_declaration(hashed_ref,builtin_ref));
-    native::TypeGraphDraft hash_copy(limits);
-    const auto copied_hash=hash_copy.build(hash_copy.import_type(hashed_ref));
-    check(native::same_resolved_declaration(hashed_ref,copied_hash));
     hashed_builtin.members[0].ann_builtin->hash_id="";
     const auto empty_hash=native::CompleteObjectImport::import(hashed_builtin,note_deps,limits);
     check(empty_hash.metadata()->parts().builtin->text_at({empty_hash.node(),Site::StructMember})->decoded_hash_id()==std::optional<std::string>{""});
@@ -528,9 +522,6 @@ int main() {
     check(seq_ranges->contains_collection(sequence_site,std::int64_t{0}));
     check(seq_ranges->contains_collection(sequence_site,std::int64_t{10}));
     check(!seq_ranges->contains_collection(sequence_site,std::int64_t{11}));
-    native::TypeGraphDraft range_copy(limits);
-    const auto copied_range=range_copy.build(range_copy.import_type(range_seq));
-    check(native::same_resolved_declaration(range_seq,copied_range));
     auto plain_sequence=annotated_sequence;plain_sequence.element_ann_builtin=unit_only;
     check(!native::same_resolved_declaration(range_seq,native::CompleteObjectImport::import(plain_sequence,simple_deps,limits)));
     annotated_array.element_ann_builtin=annotated_sequence.element_ann_builtin;

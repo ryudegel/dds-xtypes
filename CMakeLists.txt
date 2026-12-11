@@ -68,6 +68,14 @@ if(XTYPES_BUILD_TESTS)
       set_tests_properties(${test_name} PROPERTIES LABELS ${module})
     endforeach()
   endforeach()
+  # Cross-layer regression is explicitly separate from either module contract.
+  if("type_object" IN_LIST selected_modules AND "dynamic_type" IN_LIST selected_modules)
+    add_executable(type_object_metadata_copy_test binding_internal_tests/type_object_metadata_copy_test.cpp)
+    target_link_libraries(type_object_metadata_copy_test PRIVATE dds::xtypes_type_object dds::xtypes_dynamic_type)
+    xtypes_strict(type_object_metadata_copy_test)
+    add_test(NAME type_object_metadata_copy_test COMMAND type_object_metadata_copy_test)
+    set_tests_properties(type_object_metadata_copy_test PROPERTIES LABELS "integration;type_object;dynamic_type")
+  endif()
   if(XTYPES_TEST_MODULES STREQUAL "all")
     add_test(NAME module_inventory
       COMMAND ${CMAKE_COMMAND} "-DXTYPES_HEADER_ROOT=${CMAKE_CURRENT_SOURCE_DIR}/include/dds/xtypes/detail"
