@@ -1214,7 +1214,7 @@ private:
             debit(steps,1);args.push_back({i,clone_annotation_value(source.values[i])});
         }
         auto values=declaration->apply(args);
-        return {std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values),source.lexical,source.order}),std::move(schema)};
+        return {std::make_shared<const AppliedAnnotation>(AppliedAnnotation{std::move(declaration),std::move(values),source.lexical,source.order,source.decoded_origin}),std::move(schema)};
     }
     void replace(NodeId id,TypeSpec spec) {
         const auto& old=state_.slots.at(id);
@@ -1247,7 +1247,7 @@ private:
     // after a draft edit to an annotation parameter type. Conservative exact
     // schema comparison, with the publication work budget shared across calls.
     static void check_lexical_remap(const AppliedAnnotation& source,const AnnotationDeclaration& target,std::size_t& steps) {
-        if (!source.lexical) return;
+        if (!source.lexical && !source.decoded_origin) return;
         ResolvedTypeComparison comparison(steps);
         const auto& old=source.declaration->parameters();const auto& next=target.parameters();
         if (old.size()!=next.size()) throw std::logic_error("annotation remap parameter count");
@@ -1256,7 +1256,7 @@ private:
                 throw std::invalid_argument("lexical annotation parameter schema changed");
         }
         steps=comparison.remaining_steps();
-        for (const auto& entry:*source.lexical) {
+        if (source.lexical) for (const auto& entry:*source.lexical) {
             debit(steps,1);debit(steps,entry.first.size());debit(steps,entry.second.size());
         }
     }
@@ -1329,7 +1329,7 @@ private:
                         debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});
                     }
                     site.node=*dest;check_lexical_remap(a,*it->second,steps);
-                    custom.add_remapped(site,it->second,args,a.lexical,a.order);
+                    custom.add_remapped(site,it->second,args,a.lexical,a.order,a.decoded_origin);
                 });
             }
             if (p.defaults) {
@@ -1410,7 +1410,7 @@ private:
             std::vector<AnnotationArgument> args;
             for (std::size_t i=0;i<a.values.size();++i) {debit(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});}
             auto site=pending.site;site.node=dest->second;check_lexical_remap(a,*it->second,steps);
-            custom.add_remapped(site,it->second,args,a.lexical,a.order);c=true;
+            custom.add_remapped(site,it->second,args,a.lexical,a.order,a.decoded_origin);c=true;
         }
         for (const auto& entry:state_.defaults) {
             debit(steps,1);const auto dest=mapping.find(entry.first.owner);if (dest==mapping.end()) continue;

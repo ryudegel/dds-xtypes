@@ -97,6 +97,17 @@ private:
                 }
             }
             for (std::size_t j=0;j<x[i].values.size();++j) if (!value(x[i].values[j],y[i].values[j])) return false;
+            const auto& ox=x[i].decoded_origin;const auto& oy=y[i].decoded_origin;
+            if (bool(ox)!=bool(oy)) return false;
+            if (ox && ox!=oy) {
+                debit();
+                if (ox->type_hash!=oy->type_hash || bool(ox->parameter_indices)!=bool(oy->parameter_indices)) return false;
+                if (ox->parameter_indices) {
+                    const auto& oi=*ox->parameter_indices;const auto& oj=*oy->parameter_indices;
+                    if (oi.size()!=oj.size()) return false;
+                    for (std::size_t k=0;k<oi.size();++k) {debit();if (oi[k]!=oj[k]) return false;}
+                }
+            }
             const auto& lx=x[i].lexical;const auto& ly=y[i].lexical;
             if (x[i].order!=y[i].order || bool(lx)!=bool(ly)) return false;
             if (lx && lx!=ly) {

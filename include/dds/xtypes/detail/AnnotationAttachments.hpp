@@ -59,11 +59,18 @@ inline void validate_annotation_site(const TypeArena& arena, AnnotationSite site
 // Null means lexical provenance is unavailable; a non-null empty map means
 // every parameter was omitted. The map owns no arena or declaration.
 using AnnotationLexicalValues=std::map<std::string,std::string,std::less<>>;
+// Received Complete annotation identity and parameter-list presence. These
+// are decoded observations, not verified wire bytes or IDL source omission.
+struct DecodedAnnotationOrigin {
+    std::array<std::uint8_t,14> type_hash;
+    std::optional<std::vector<std::size_t>> parameter_indices;
+};
 struct AppliedAnnotation {
     std::shared_ptr<const AnnotationDeclaration> declaration;
     std::vector<AnnotationValue> values;
     std::shared_ptr<const AnnotationLexicalValues> lexical={};
     AnnotationOrder order={};
+    std::shared_ptr<const DecodedAnnotationOrigin> decoded_origin={};
 };
 // Only the lexical descriptor can validate and create this immutable token.
 // No public constructor from arbitrary strings plus independently typed values.
@@ -97,7 +104,8 @@ public:
     AnnotationApplicationStorage& operator=(const AnnotationApplicationStorage&)=delete;
     template<class Apply>
     void add(Site site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,
-            std::shared_ptr<const AnnotationLexicalValues> lexical={},AnnotationOrder order={}) {
+            std::shared_ptr<const AnnotationLexicalValues> lexical={},AnnotationOrder order={},
+            std::shared_ptr<const DecodedAnnotationOrigin> origin={}) {
         if (!declaration) throw std::invalid_argument("null annotation declaration");
         auto it=entries_.find(site);
         validate_annotation_order_append(it==entries_.end()?AnnotationOrder{}:it->second.back().order,order);
@@ -117,7 +125,16 @@ public:
         if (lexical) for (const auto& entry:*lexical) {
             debit(budget.value_bytes,entry.first.size());debit(budget.value_bytes,entry.second.size());
         }
-        AppliedAnnotation item{std::move(declaration),std::move(values),std::move(lexical),order};
+        if (origin) {
+            debit(budget.value_bytes,14);
+            if (origin->parameter_indices) {
+                const auto count=origin->parameter_indices->size();
+                debit(budget.parameters,count);
+                if (count>budget.value_bytes/sizeof(std::size_t)) throw std::length_error("annotation origin budget");
+                debit(budget.value_bytes,count*sizeof(std::size_t));
+            }
+        }
+        AppliedAnnotation item{std::move(declaration),std::move(values),std::move(lexical),order,std::move(origin)};
         static_assert(std::is_nothrow_move_constructible_v<AppliedAnnotation>);
         if (it==entries_.end()) {
             List list;
@@ -132,7 +149,7 @@ public:
             List list;
             list.reserve(entry.second.size());
             for (const auto& applied : entry.second) {
-                AppliedAnnotation copy{applied.declaration,{},applied.lexical,applied.order};
+                AppliedAnnotation copy{applied.declaration,{},applied.lexical,applied.order,applied.decoded_origin};
                 copy.values.reserve(applied.values.size());
                 for (const auto& value : applied.values)
                     copy.values.push_back(clone_annotation_value(value));
@@ -215,11 +232,27 @@ public:
     }
 private:
     friend class TypeGraphDraft;
+    friend class CompleteObjectImport;
+    // Only the decoded import boundary can create received provenance.
+    void add_decoded(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+            const std::vector<AnnotationArgument>& args,const std::array<std::uint8_t,14>& hash,bool present) {
+        validate_annotation_site(*arena_,site);
+        if (!present && !args.empty()) throw std::invalid_argument("absent annotation parameter list");
+        DecodedAnnotationOrigin origin{hash,{}};
+        if (present) {
+            origin.parameter_indices.emplace();
+            origin.parameter_indices->reserve(args.size());
+            for (const auto& arg:args) origin.parameter_indices->push_back(arg.index);
+        }
+        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},
+            {},{},std::make_shared<const DecodedAnnotationOrigin>(std::move(origin)));
+    }
     // Draft publication has already verified the remapped constant schemas.
     void add_remapped(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
-            const std::vector<AnnotationArgument>& args,std::shared_ptr<const AnnotationLexicalValues> lexical,AnnotationOrder order) {
+            const std::vector<AnnotationArgument>& args,std::shared_ptr<const AnnotationLexicalValues> lexical,AnnotationOrder order,
+            std::shared_ptr<const DecodedAnnotationOrigin> origin={}) {
         validate_annotation_site(*arena_,site);
-        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},std::move(lexical),order);
+        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},std::move(lexical),order,std::move(origin));
     }
     template<class Apply>
     void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,AnnotationOrder order) {

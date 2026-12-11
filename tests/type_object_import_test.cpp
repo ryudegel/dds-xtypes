@@ -352,6 +352,29 @@ int main() {
     check(std::get<std::int64_t>(type_notes[0].values[0])==8 &&
           std::get<std::int64_t>(type_notes[0].values[1])==42 &&
           std::get<std::int64_t>(member_notes[0].values[1])==3);
+    check(type_notes[0].decoded_origin && type_notes[0].decoded_origin->type_hash==note_hash.bytes);
+    check(type_notes[0].decoded_origin->parameter_indices==std::optional<std::vector<std::size_t>>{{1}});
+    check(member_notes[0].decoded_origin && !member_notes[0].decoded_origin->parameter_indices);
+    auto empty_params=annotated;
+    empty_params.members[0].ann_custom[0].param_seq.emplace();
+    const auto empty_params_ref=native::CompleteObjectImport::import(empty_params,note_deps,limits);
+    const auto& empty_notes=empty_params_ref.custom_annotations({empty_params_ref.node(),native::AnnotationSiteKind::StructMember});
+    check(empty_notes[0].decoded_origin->parameter_indices && empty_notes[0].decoded_origin->parameter_indices->empty());
+    check(!native::same_resolved_declaration(annotated_ref,empty_params_ref));
+    auto explicit_default=annotated;
+    explicit_default.members[0].ann_custom[0].param_seq=std::vector<wire::AppliedAnnotationParameter>{
+        {native::name_hash_bytes("count"),Kind::Int32,std::int64_t{3}}};
+    const auto explicit_ref=native::CompleteObjectImport::import(explicit_default,note_deps,limits);
+    check(!native::same_resolved_declaration(annotated_ref,explicit_ref));
+    auto other_hash=annotated;
+    auto other_id=note_hash;other_id.bytes[1]=0x22;
+    auto other_deps=note_deps;other_deps.emplace(other_id.bytes,annotation);
+    other_hash.ann_custom[0].annotation_typeid=other_id;
+    const auto other_ref=native::CompleteObjectImport::import(other_hash,other_deps,limits);
+    check(!native::same_resolved_declaration(annotated_ref,other_ref));
+    native::TypeGraphDraft origin_copy(limits);
+    const auto copied_origin=origin_copy.build(origin_copy.import_type(annotated_ref));
+    check(native::same_resolved_declaration(annotated_ref,copied_origin));
     auto annotated_union=choice;
     annotated_union.discriminator_ann_custom={note};
     annotated_union.members[1].ann_custom={note};

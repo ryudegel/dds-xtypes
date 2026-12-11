@@ -298,7 +298,7 @@ private:
                 found=declarations.emplace(item.declaration,std::move(declaration)).first;
             }
             // IDL lexical spelling, omitted arguments and source chronology are not recoverable.
-            attachments.add_custom(item.site,found->second,item.arguments);
+            attachments.add_decoded(item.site,found->second,item.arguments,item.hash,item.parameters_present);
         }
         DeclarationMetadataParts parts{};
         if (!pending_.empty()) parts.custom=attachments.freeze();
@@ -429,6 +429,8 @@ private:
         AnnotationSite site;
         NodeId declaration;
         std::vector<AnnotationArgument> arguments;
+        HashKey hash;
+        bool parameters_present;
     };
 
     void debit_annotation_value(const AnnotationValue& value) {
@@ -461,7 +463,8 @@ private:
                     throw std::invalid_argument("ambiguous annotation parameter NameHash");
                 if (parameter.default_value) debit_annotation_value(*parameter.default_value);
             }
-            PendingApplication pending{site,node,{}};
+            debit(14);
+            PendingApplication pending{site,node,{},app.annotation_typeid.bytes,bool(app.param_seq)};
             if (app.param_seq) {
                 if (app.param_seq->size()>hashes.size())
                     throw std::invalid_argument("applied annotation parameter count");

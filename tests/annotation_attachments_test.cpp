@@ -72,6 +72,22 @@ int main() {
       limited.add_custom(sites[0],txt); // legacy XTypes 1.3 omission
       check(saved->at(sites[0]).size()==1 && limited.freeze()->at(sites[0]).size()==2);
       rejects<std::length_error>([&]{limited.add_custom(sites[0],txt);}); }
+    { // Retained decoded-origin budgets include the hash and explicit indices.
+      using Storage=AnnotationApplicationStorage<AnnotationSite>;
+      const auto origin=std::make_shared<const DecodedAnnotationOrigin>(DecodedAnnotationOrigin{{},std::vector<std::size_t>{0}});
+      const auto apply=[](const AnnotationDeclaration& declaration){return declaration.apply({{0,std::int64_t{5}}});};
+      Storage low_bytes({2,2,29+sizeof(std::size_t)});
+      rejects<std::length_error>([&]{low_bytes.add(sites[0],ann,apply,{},{},origin);});
+      check(low_bytes.snapshot().empty());
+      low_bytes.add(sites[0],ann,apply);
+      check(!low_bytes.snapshot().at(sites[0])[0].decoded_origin);
+      Storage low_items({2,1,100});
+      rejects<std::length_error>([&]{low_items.add(sites[0],ann,apply,{},{},origin);});
+      check(low_items.snapshot().empty());
+      Storage exact({1,2,30+sizeof(std::size_t)});
+      exact.add(sites[0],ann,apply,{},{},origin);
+      check(exact.snapshot().at(sites[0])[0].decoded_origin==origin);
+    }
     // Declaration NodeIds refer to their own arena, not the target arena.
     { TypeArenaBuilder other({{1,0},16});other.reserve_node();other.define_node(0,PrimitiveSpec{Kind::Boolean});
       auto foreign=std::make_shared<const AnnotationDeclaration>(other.freeze(),"Foreign",std::vector<AnnotationParameter>{{"v",0,{}}});

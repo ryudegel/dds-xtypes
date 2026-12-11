@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 decoded custom annotation provenance
+- 부모 `aae7d9377965b4d97c179a9c5fdd81063291680f`, tree `f521332031c4fabdc80dfc34b2a6b793ad15764a`. 수신 Complete annotation 해시, param_seq 누락/빈 목록/명시 인덱스 보존, 기존 불변 sidecar 재사용, 그래프 복사/정확 비교/예산 반영. 원본 IDL 및 실제 wire/hash 검증 아님.
+- GCC 14.2 / Clang 17 ASan/UBSan/LSan 각각 11/11 집중 시험 통과. Ninja 증분 재사용, 분할 빌드 및 no-op 확인. [시험 근거](docs/reviews/R0_34_CUSTOM_ANNOTATION_ORIGIN.md).
+- Stage 6 OPEN, 70%. NEXT: builtin optional/custom-list presence 및 source-witness-free Complete, Minimal, dds-cdr XCDR2/MD5, SCC/PSM 잔여 계약. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 collection numeric ranges
 - 부모 `6651922289be741a52c5b5552cdb5638e15d3195`, tree `0760d112e0ea3034b7eab428704af29f3061adee`. Sequence/Array element 및 Map key/value 범위 보존, Alias 교집합, 타입/범위/예산 검증, 그래프 복사/비교 반영. 열거/비트 필드의 range 및 원본 구문은 미투영.
 - GCC 14.2 / Clang 17 ASan/UBSan/LSan 각각 10/10 집중 시험 통과. Ninja 증분 재사용 및 no-op 확인. [시험 근거](docs/reviews/R0_34_COLLECTION_NUMERIC_RANGES.md).
