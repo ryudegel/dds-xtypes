@@ -86,4 +86,55 @@ int main() {
     for (unsigned i=0;i<65;++i) deep={w::TypeIdentifier::PlainCollection{0x80,0xf3,1,0,{1},{std::move(deep)}}};
     rejects<std::length_error>([&]{(void)project(w::CompleteAliasType{{"Deep"},deep});});
     rejects<std::length_error>([&]{(void)w::MinimalProjection::project(st,ids,1,sorted);});
+
+    // Independent received Minimal references, without Complete objects or IDL.
+    using Validator=w::MinimalDependencyValidator;
+    w::MinimalHash h1{},h2{},h3{},group{},other{};
+    h1.bytes[0]=11;h2.bytes[0]=12;h3.bytes[0]=13;group.bytes[0]=21;other.bytes[0]=22;
+    w::MinimalDependencies deps{{h1.bytes,w::MinimalAliasType{0,0,{h2}}},
+        {h2.bytes,w::MinimalMapType{0,8,1,{Kind::UInt32},1,{h3}}},
+        {h3.bytes,w::MinimalEnumeratedType{0,8,{{0,0,{}}}}}};
+    Validator::validate({h1},deps);
+    Validator::validate({Kind::Int32},{});
+    Validator::validate({w::StringIdentifier{0x70,255}},{});
+    Validator::validate({w::TypeIdentifier::PlainCollection{0xa0,0xf1,1,1,{8},{{h1},{Kind::UInt32}}}},deps);
+    rejects<std::invalid_argument>([&]{Validator::validate({w::TypeIdentifier::PlainCollection{0xa0,0xf3,1,1,{8},{{h1},{Kind::UInt32}}}},deps);});
+    rejects<std::invalid_argument>([&]{Validator::validate({w::TypeIdentifier::PlainCollection{0x90,0xf3,1,0,{0},{{Kind::Int32}}}},{});});
+    rejects<std::invalid_argument>([&]{Validator::validate({w::StringIdentifier{0x70,256}},{});});
+    rejects<std::invalid_argument>([&]{Validator::validate({Kind::None},{});});
+    rejects<std::invalid_argument>([&]{Validator::validate({ch},deps);});
+    auto missing=deps;missing.erase(h3.bytes);
+    rejects<std::invalid_argument>([&]{Validator::validate({h1},missing);});
+    auto cycle=deps;cycle[h3.bytes]=w::MinimalAliasType{0,0,{h1}};
+    rejects<std::invalid_argument>([&]{Validator::validate({h1},cycle);});
+    auto unrelated=deps;unrelated[h3.bytes]=w::MinimalAliasType{0,0,{ch}};
+    Validator::validate({Kind::Int32},unrelated); // Only reachable entries are checked.
+    const w::TypeIdentifier c1{w::MinimalComponentMemberId{group,2,1}},c2{w::MinimalComponentMemberId{group,2,2}};
+    const w::TypeIdentifier o1{w::MinimalComponentMemberId{other,2,1}},o2{w::MinimalComponentMemberId{other,2,2}};
+    const w::TypeIdentifier recursive_seq{w::TypeIdentifier::PlainCollection{0x80,0xf1,1,0,{8},{c2}}};
+    w::MinimalComponents groups{{group.bytes,{w::MinimalStructType{4,{},{{1,1,recursive_seq,{}},{2,1,{h1},{}}}},
+        w::MinimalSequenceType{0,8,1,c1}}}};
+    Validator::validate(c1,deps,groups);Validator::validate(c2,deps,groups);
+    rejects<std::invalid_argument>([&]{Validator::validate(c1,deps);});
+    rejects<std::invalid_argument>([&]{Validator::validate({w::MinimalComponentMemberId{group,3,1}},deps,groups);});
+    rejects<std::invalid_argument>([&]{Validator::validate({w::MinimalComponentMemberId{group,2,0}},deps,groups);});
+    rejects<std::invalid_argument>([&]{Validator::validate({w::MinimalComponentMemberId{group,1,1}},deps,groups);});
+    rejects<std::invalid_argument>([&]{Validator::validate({w::MinimalComponentMemberId{{},2,1}},deps,groups);});
+    auto disconnected=groups;disconnected[group.bytes][1]=w::MinimalSequenceType{0,8,1,{Kind::Int32}};
+    rejects<std::invalid_argument>([&]{Validator::validate(c1,deps,disconnected);});
+    auto one_way=groups;one_way[group.bytes][0]=w::MinimalSequenceType{0,8,1,{Kind::Int32}};
+    rejects<std::invalid_argument>([&]{Validator::validate(c1,deps,one_way);});
+    auto cross=groups;cross[other.bytes]={w::MinimalMapType{0,8,1,o2,1,c1},w::MinimalSequenceType{0,8,1,o1}};
+    std::get<w::MinimalStructType>(cross[group.bytes][0]).members.push_back({3,1,o1,{}});
+    rejects<std::invalid_argument>([&]{Validator::validate(c1,deps,cross);});
+    auto mixed=deps;mixed[h3.bytes]=w::MinimalAliasType{0,0,c1};
+    rejects<std::invalid_argument>([&]{Validator::validate(c1,mixed,groups);});
+    auto leaves=deps;leaves[h1.bytes]=w::MinimalAnnotationType{0,{{0,{h2},{},Kind::Int32,std::int64_t{0}}}};
+    leaves[h2.bytes]=w::MinimalUnionType{2,1,{h3},{{1,1,{Kind::Int32},{1},{}}}};
+    leaves[h3.bytes]=w::MinimalBitmaskType{0,8,{{0,0,{}}}};
+    Validator::validate({h1},leaves);
+    leaves[h3.bytes]=w::MinimalBitsetType{0,{}};Validator::validate({h1},leaves);
+    leaves[h3.bytes]=w::MinimalArrayType{0,{2,3},1,{Kind::Int32}};Validator::validate({h1},leaves);
+    rejects<std::length_error>([&]{Validator::validate(c1,deps,groups,1);});
+    rejects<std::length_error>([&]{Validator::validate(deep,{});});
 }

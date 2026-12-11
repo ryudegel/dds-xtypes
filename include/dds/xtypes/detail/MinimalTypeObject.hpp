@@ -225,4 +225,123 @@ private:
     std::size_t steps_;
     MinimalProjectionPolicy policy_;
 };
+
+using MinimalDependencies=std::map<EquivalenceHash,MinimalTypeObject>;
+using MinimalComponents=std::map<EquivalenceHash,std::vector<MinimalTypeObject>>;
+
+// Validate the reachable decoded reference closure only, not object semantics,
+// canonical hash bytes, SCC order or assignability.
+class MinimalDependencyValidator final {
+    using Collection=TypeIdentifier::PlainCollection;
+    enum class State { Active, Done };
+    using States=std::map<EquivalenceHash,State>;
+    struct Edges {
+        const EquivalenceHash& key;
+        std::vector<std::vector<std::size_t>> forward,reverse;
+        std::size_t from=0;
+        Edges(const EquivalenceHash& id,std::size_t size):key(id),forward(size),reverse(size) {}
+    };
+public:
+    static void validate(const TypeIdentifier& root,const MinimalDependencies& objects,
+            const MinimalComponents& components={},std::size_t steps=1000000) {
+        MinimalDependencyValidator session(objects,components,steps);
+        session.identifier(root,0,nullptr);
+    }
+private:
+    MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps)
+        :objects_(objects),components_(components),steps_(steps) {}
+    static void require(bool ok) {
+        if (!ok) throw std::invalid_argument("invalid Minimal dependency closure");
+    }
+    void debit(std::size_t count) {
+        if (count>steps_) throw std::length_error("Minimal dependency work limit");
+        steps_-=count;
+    }
+    // True for a Minimal-dependent identifier, false for an EK_BOTH leaf.
+    bool identifier(const TypeIdentifier& id,std::size_t depth,Edges* local,bool none=false) {
+        if (depth>64) throw std::length_error("Minimal dependency depth limit");
+        debit(1);
+        if (const auto* k=std::get_if<detail::Kind>(&id.value)) {
+            require(detail::is_primitive(*k) || (none && *k==detail::Kind::None));return false;
+        }
+        if (const auto* s=std::get_if<StringIdentifier>(&id.value)) {
+            require(s->discriminator>=0x70 && s->discriminator<=0x73 && ((s->discriminator&1u) || s->bound<=255));return false;
+        }
+        if (const auto* h=std::get_if<MinimalHash>(&id.value)) {
+            visit_object(h->bytes,depth);return true;
+        }
+        if (const auto* c=std::get_if<MinimalComponentMemberId>(&id.value)) {
+            require(c->length>=2 && c->index>=1 && c->index<=c->length && c->component.bytes!=EquivalenceHash{});
+            const auto found=components_.find(c->component.bytes);
+            require(found!=components_.end() && found->second.size()==static_cast<std::size_t>(c->length));
+            if (local && local->key==c->component.bytes) {
+                debit(2);const auto to=static_cast<std::size_t>(c->index-1);
+                local->forward[local->from].push_back(to);local->reverse[to].push_back(local->from);
+            } else visit_component(found->first,found->second,depth);
+            return true;
+        }
+        const auto* c=std::get_if<Collection>(&id.value);require(c!=nullptr);
+        const auto disc=c->discriminator;const bool small=(disc&1u)==0;
+        const bool array=disc==0x90 || disc==0x91,map=disc==0xa0 || disc==0xa1;
+        require(array || map || disc==0x80 || disc==0x81);
+        require(c->children.size()==(map?2u:1u) && (map || c->key_flags==0));
+        require(!(c->element_flags&~7u) && (c->element_flags&3u) &&
+            (!map || (!(c->key_flags&~7u) && (c->key_flags&3u))));
+        require(array?(!c->bounds.empty() && c->bounds.size()<=32):c->bounds.size()==1);
+        debit(c->bounds.size());
+        for (auto b:c->bounds) require((!array || b!=0) && (!small || b<=255));
+        bool dependent=false;
+        for (const auto& child:c->children) if (identifier(child,depth+1,local)) dependent=true;
+        require(c->equivalence_kind==(dependent?0xf1:0xf3));return dependent;
+    }
+    void object(const MinimalTypeObject& value,std::size_t depth,Edges* local) {
+        debit(1);
+        const auto ref=[&](const TypeIdentifier& id,bool none=false){identifier(id,depth+1,local,none);};
+        std::visit([&](const auto& v) {
+            using T=std::decay_t<decltype(v)>;
+            if constexpr (std::is_same_v<T,MinimalAliasType>) ref(v.related_type);
+            else if constexpr (std::is_same_v<T,MinimalStructType>) {
+                ref(v.base,true);debit(v.members.size());for (const auto& m:v.members) ref(m.type);
+            } else if constexpr (std::is_same_v<T,MinimalUnionType>) {
+                ref(v.discriminator);debit(v.members.size());for (const auto& m:v.members) ref(m.type);
+            } else if constexpr (std::is_same_v<T,MinimalSequenceType> || std::is_same_v<T,MinimalArrayType>) ref(v.element);
+            else if constexpr (std::is_same_v<T,MinimalMapType>) {ref(v.key);ref(v.element);}
+            else if constexpr (std::is_same_v<T,MinimalAnnotationType>) {
+                debit(v.parameters.size());for (const auto& m:v.parameters) ref(m.type);
+            }
+            // Enum/bitmask/bitset have no TypeIdentifier references.
+        },value);
+    }
+    void visit_object(const EquivalenceHash& key,std::size_t depth) {
+        const auto previous=object_states_.find(key);
+        if (previous!=object_states_.end()) {require(previous->second==State::Done);return;}
+        const auto found=objects_.find(key);require(found!=objects_.end());
+        debit(1);object_states_.emplace(key,State::Active);
+        object(found->second,depth,nullptr);object_states_.at(key)=State::Done;
+    }
+    void connected(const std::vector<std::vector<std::size_t>>& edges) {
+        debit(edges.size());std::vector<bool> seen(edges.size());
+        std::vector<std::size_t> pending{0};seen[0]=true;std::size_t count=0;
+        while (!pending.empty()) {
+            const auto from=pending.back();pending.pop_back();++count;
+            debit(edges[from].size());
+            for (const auto to:edges[from]) if (!seen[to]) {seen[to]=true;pending.push_back(to);}
+        }
+        require(count==edges.size());
+    }
+    void visit_component(const EquivalenceHash& key,const std::vector<MinimalTypeObject>& members,std::size_t depth) {
+        const auto previous=component_states_.find(key);
+        if (previous!=component_states_.end()) {require(previous->second==State::Done);return;}
+        // Charge before allocating per-member graph storage; SCC traversal is iterative.
+        debit(members.size());debit(members.size());
+        component_states_.emplace(key,State::Active);Edges local(key,members.size());
+        for (std::size_t i=0;i<members.size();++i) {local.from=i;object(members[i],depth,&local);}
+        connected(local.forward);connected(local.reverse);
+        component_states_.at(key)=State::Done;
+    }
+    const MinimalDependencies& objects_;
+    const MinimalComponents& components_;
+    std::size_t steps_;
+    States object_states_,component_states_;
+};
 } // namespace dds::xtypes::type_object_preview
