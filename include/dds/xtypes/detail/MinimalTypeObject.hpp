@@ -548,10 +548,12 @@ private:
 // Decoded non-aggregate subset of 1.3 Tables 14–18. Received hashes
 // are not verified identities and are never used as an equality shortcut.
 enum class MinimalCompatibility { Assignable, NotAssignable, Indeterminate };
+enum class MinimalEncodingVersion { Xcdr1, Xcdr2 };
 class MinimalAssignability final {
     using Validator=MinimalDependencyValidator;
     using Result=MinimalCompatibility;
     using Kind=detail::Kind;
+    enum class View { Normal, KeyErased, KeyHolder };
     struct CollectionView {
         Kind kind;
         const TypeIdentifier* element;
@@ -593,6 +595,21 @@ public:
         if (rs || ws || ru || wu) return Result::NotAssignable;
         return session.compare(reader,writer,0);
     }
+    // Opt-in nested comparison. Strong compatibility is encoding-dependent;
+    // verified Minimal equivalence is not available at this decoded boundary.
+    static Result check_nested(const TypeIdentifier& reader,const MinimalDependencies& reader_objects,
+            const TypeIdentifier& writer,const MinimalDependencies& writer_objects,
+            MinimalEncodingVersion encoding,const MinimalComponents& reader_components={},
+            const MinimalComponents& writer_components={},std::size_t steps=1000000,
+            MinimalProjectionPolicy policy={}) {
+        if (encoding!=MinimalEncodingVersion::Xcdr1 && encoding!=MinimalEncodingVersion::Xcdr2)
+            throw std::invalid_argument("unknown Minimal encoding version");
+        Validator::validate_objects(reader,reader_objects,reader_components,steps,policy);
+        Validator::validate_objects(writer,writer_objects,writer_components,steps,policy);
+        MinimalAssignability session(reader_objects,reader_components,writer_objects,writer_components,steps);
+        session.nested_=true;session.encoding_=encoding;session.policy_=policy;
+        return session.compare(reader,writer,0);
+    }
 private:
     MinimalAssignability(const MinimalDependencies& rd,const MinimalComponents& rc,
             const MinimalDependencies& wd,const MinimalComponents& wc,std::size_t steps)
@@ -629,8 +646,33 @@ private:
         if (a==Result::Indeterminate || b==Result::Indeterminate) return Result::Indeterminate;
         return Result::Assignable;
     }
-    Result compare(const TypeIdentifier& reader,const TypeIdentifier& writer,std::size_t depth) {
-        if (depth>64) throw std::length_error("Minimal assignability depth limit");
+    bool delimited(const TypeIdentifier& writer,std::size_t depth) {
+        if (depth>64) return false;
+        debit();const auto w=resolve(writer_,writer);
+        if (std::holds_alternative<Kind>(w.id->value) || std::holds_alternative<StringIdentifier>(w.id->value)) return true;
+        if (w.object) {
+            if (std::holds_alternative<MinimalBitmaskType>(*w.object) || std::holds_alternative<MinimalEnumeratedType>(*w.object)) return true;
+            const auto ext=[&]() -> std::uint16_t {
+                if (const auto* v=std::get_if<MinimalStructType>(w.object)) return v->flags;
+                if (const auto* v=std::get_if<MinimalUnionType>(w.object)) return v->flags;
+                return 0;
+            }();
+            if (ext) return ext==4 || (ext==2 && encoding_==MinimalEncodingVersion::Xcdr2);
+        }
+        const auto c=collection(w);
+        return c && delimited(*c->element,depth+1) && (!c->key || delimited(*c->key,depth+1));
+    }
+    Result strong(const TypeIdentifier& r,const TypeIdentifier& w,std::size_t depth) {
+        const auto result=compare(r,w,depth);
+        if (result!=Result::Assignable || !nested_) return result;
+        // A non-delimited writer might still be equivalent; do not guess.
+        return delimited(w,depth)?result:Result::Indeterminate;
+    }
+    Result compare(const TypeIdentifier& reader,const TypeIdentifier& writer,std::size_t depth,View view=View::Normal) {
+        if (depth>64) {
+            if (nested_) return Result::Indeterminate;
+            throw std::length_error("Minimal assignability depth limit");
+        }
         debit();
         const auto r=resolve(reader_,reader),w=resolve(writer_,writer);
         const auto* rp=std::get_if<Kind>(&r.id->value);
@@ -640,7 +682,23 @@ private:
         const auto* rb=r.object?std::get_if<MinimalBitmaskType>(r.object):nullptr;
         const auto* wb=w.object?std::get_if<MinimalBitmaskType>(w.object):nullptr;
         const auto rc=collection(r),wc=collection(w);
-        // Aggregate, enum, bitset and annotation require additional rules.
+        if (nested_) {
+            const auto* rstruct=r.object?std::get_if<MinimalStructType>(r.object):nullptr;
+            const auto* wstruct=w.object?std::get_if<MinimalStructType>(w.object):nullptr;
+            const auto* runion=r.object?std::get_if<MinimalUnionType>(r.object):nullptr;
+            const auto* wunion=w.object?std::get_if<MinimalUnionType>(w.object):nullptr;
+            if ((rstruct && wstruct) || (runion && wunion)) {
+                debit(active_.size());
+                for (const auto& a:active_)
+                    if (a.reader==r.object && a.writer==w.object && a.view==view) return Result::Indeterminate;
+                active_.push_back({r.object,w.object,view});
+                struct Pop {std::vector<ActivePair>& active;~Pop(){active.pop_back();}} pop{active_};
+                if (rstruct) return structure(*rstruct,*wstruct,policy_,depth,view);
+                return union_type(*runion,*wunion,policy_,depth,view);
+            }
+            if (rstruct || wstruct || runion || wunion) return Result::NotAssignable;
+        }
+        // Unsupported enum, bitset and annotation require additional rules.
         if (!(rp || rs || rb || rc) || !(wp || ws || wb || wc)) return Result::Indeterminate;
         if (rp && wp) return yes_no(*rp==*wp);
         if (rs && ws) return yes_no((rs->discriminator<=0x71)==(ws->discriminator<=0x71));
@@ -653,9 +711,9 @@ private:
             if (*rc->dimensions!=*wc->dimensions) return Result::NotAssignable;
         }
         // Tables 16–17 do not constrain string/sequence/map bounds here.
-        const auto element=compare(*rc->element,*wc->element,depth+1);
+        const auto element=strong(*rc->element,*wc->element,depth+1);
         if (element==Result::NotAssignable || !rc->key) return element;
-        return combine(element,compare(*rc->key,*wc->key,depth+1));
+        return combine(element,strong(*rc->key,*wc->key,depth+1));
     }
     template<class Member> using MemberIndex=std::map<std::uint32_t,const Member*>;
     template<class Member> MemberIndex<Member> index(const std::vector<const Member*>& members) {
@@ -701,8 +759,22 @@ private:
         }
         return result;
     }
-    static bool required(const MinimalStructMember& m) noexcept {
-        return (m.flags&0x20u) || ((m.flags&0x10u) && !(m.flags&8u));
+    static std::uint16_t viewed_flags(const MinimalStructMember& m,View view) noexcept {
+        if (view==View::KeyErased) return static_cast<std::uint16_t>(m.flags&~0x20u);
+        if (view==View::KeyHolder) return static_cast<std::uint16_t>(m.flags|0x20u);
+        return m.flags;
+    }
+    static bool required(const MinimalStructMember& m,View view) noexcept {
+        const auto flags=viewed_flags(m,view);
+        return (flags&0x20u) || ((flags&0x10u) && !(flags&8u));
+    }
+    void filter_holder(std::vector<const MinimalStructMember*>& members,View view) {
+        if (view!=View::KeyHolder) return;
+        debit(members.size());
+        if (std::any_of(members.begin(),members.end(),[](const auto* m){return (m->flags&0x20u)!=0;})) {
+            debit(members.size());
+            members.erase(std::remove_if(members.begin(),members.end(),[](const auto* m){return !(m->flags&0x20u);}),members.end());
+        }
     }
     static std::optional<std::uint32_t> length_bound(const Validator::Resolved& v) {
         if (const auto* s=std::get_if<StringIdentifier>(&v.id->value)) return s->bound;
@@ -723,9 +795,11 @@ private:
         if (!rb) return Result::Indeterminate;
         return yes_no(*rb==0 || (*wb!=0 && *rb>=*wb));
     }
-    Result structure(const MinimalStructType& reader,const MinimalStructType& writer,MinimalProjectionPolicy policy) {
+    Result structure(const MinimalStructType& reader,const MinimalStructType& writer,MinimalProjectionPolicy policy,
+            std::size_t depth=0,View view=View::Normal) {
         if (reader.flags!=writer.flags) return Result::NotAssignable;
-        const auto r=flatten(reader_,reader),w=flatten(writer_,writer);
+        auto r=flatten(reader_,reader),w=flatten(writer_,writer);
+        filter_holder(r,view);filter_holder(w,view);
         const auto ri=index(r),wi=index(w);
         auto result=names(ri,wi);
         if (result==Result::NotAssignable) return result;
@@ -733,21 +807,31 @@ private:
         bool common=false;
         for (const auto& e:ri) {
             debit();
-            if (wi.find(e.first)==wi.end() && (required(*e.second) || reader.flags==1)) return Result::NotAssignable;
+            if (wi.find(e.first)==wi.end() && (required(*e.second,view) || reader.flags==1)) return Result::NotAssignable;
         }
         for (const auto& e:wi) {
             debit();const auto i=ri.find(e.first);
             if (i==ri.end()) {
-                if (required(*e.second) || reader.flags==1) return Result::NotAssignable;
+                if (required(*e.second,view) || reader.flags==1) return Result::NotAssignable;
                 continue;
             }
             common=true;
             const auto& rm=*i->second;const auto& wm=*e.second;
-            const auto member=compare(rm.type,wm.type,0);
+            const auto member=compare(rm.type,wm.type,depth+1,View::KeyErased);
             result=combine(result,member);
             if (result==Result::NotAssignable) return result;
-            // KeyErased/KeyHolder for nested aggregates is not implemented.
-            if ((wm.flags&0x20u) && member==Result::Assignable) result=combine(result,key_bounds(rm.type,wm.type));
+            if ((viewed_flags(wm,view)&0x20u) && (member==Result::Assignable || (nested_ && member!=Result::NotAssignable))) {
+                result=combine(result,key_bounds(rm.type,wm.type));
+                if (nested_) {
+                    const auto wt=resolve(writer_,wm.type);
+                    if (wt.object && std::holds_alternative<MinimalStructType>(*wt.object))
+                        result=combine(result,compare(rm.type,wm.type,depth+1,View::KeyHolder));
+                    // Union keys require full discriminator-domain coverage,
+                    // including defaults and branch KeyHolder relationships.
+                    if (wt.object && std::holds_alternative<MinimalUnionType>(*wt.object))
+                        result=combine(result,Result::Indeterminate);
+                }
+            }
             if (result==Result::NotAssignable) return result;
         }
         if (!common) return Result::NotAssignable;
@@ -756,8 +840,8 @@ private:
             const auto count=(std::min)(r.size(),w.size());debit(count);
             for (std::size_t i=0;i<count;++i) {
                 if (r[i]->id!=w[i]->id || ((r[i]->flags^w[i]->flags)&8u)) return Result::NotAssignable;
+                if (nested_) result=combine(result,strong(r[i]->type,w[i]->type,depth+1));
             }
-            // Supported non-aggregate member positives are strong as well.
         }
         return result;
     }
@@ -780,10 +864,12 @@ private:
         }
         return result;
     }
-    Result union_type(const MinimalUnionType& reader,const MinimalUnionType& writer,MinimalProjectionPolicy policy) {
-        if (reader.flags!=writer.flags || ((reader.discriminator_flags^writer.discriminator_flags)&0x20u))
+    Result union_type(const MinimalUnionType& reader,const MinimalUnionType& writer,MinimalProjectionPolicy policy,
+            std::size_t depth=0,View view=View::Normal) {
+        if (view==View::KeyHolder) return Result::Indeterminate;
+        if (reader.flags!=writer.flags || (view!=View::KeyErased && ((reader.discriminator_flags^writer.discriminator_flags)&0x20u)))
             return Result::NotAssignable;
-        auto result=compare(reader.discriminator,writer.discriminator,0);
+        auto result=strong(reader.discriminator,writer.discriminator,depth+1);
         if (result==Result::NotAssignable) return result;
         // Only the named-bit policy retains the default designation even
         // when the branch also has explicit labels.
@@ -796,7 +882,7 @@ private:
         const auto pair=[&](const MinimalUnionMember* rm,const MinimalUnionMember* wm) {
             debit();
             if (rm && wm && compared.emplace(rm->id,wm->id).second)
-                result=combine(result,compare(rm->type,wm->type,0));
+                result=combine(result,compare(rm->type,wm->type,depth+1));
         };
         for (const auto& e:w.labels) {
             debit();const bool explicit_match=r.labels.count(e.first)!=0;
@@ -816,7 +902,12 @@ private:
         pair(r.fallback,w.fallback);
         return result;
     }
+    struct ActivePair {const MinimalTypeObject* reader;const MinimalTypeObject* writer;View view;};
+    std::vector<ActivePair> active_;
     Validator reader_,writer_;
     std::size_t steps_;
+    bool nested_=false;
+    MinimalEncodingVersion encoding_=MinimalEncodingVersion::Xcdr2;
+    MinimalProjectionPolicy policy_={};
 };
 } // namespace dds::xtypes::type_object_preview

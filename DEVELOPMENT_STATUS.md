@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 nested Minimal assignability subset
+- 부모 `0f01d6919821f49bfa1283333f631904d2ba1450`, tree `9d7a1b02015880c66d8cfea91f351df491a7966f`. `MinimalAssignability::check_nested`에서 nested Struct/Union, KeyErased, Struct KeyHolder, XCDR1/2별 delimited/strong 규칙 일부 구현. 원본 metadata 변경 없음. 동일 비교 쌍 재진입 및 깊이 제한은 Indeterminate; 미검증 MINIMAL 동일성으로 승인하지 않음.
+- GCC14.2 / Clang17 ASan/UBSan/LSan 각각 집중 직접 시험 2/2, 독립 헤더 및 전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_ASSIGNABILITY_NESTED.md).
+- Stage 6 OPEN, 70%. NEXT: Union KeyHolder/domain coverage, Enum/Bitset 및 verified MINIMAL equivalence, recursive storage/assignability, Complete witness-free TypeRef/optional provenance, dds-cdr XCDR2/MD5, SCC/PSM 잔여 계약. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 decoded aggregate assignability subset
 - 부모 `97201f6a0e94ecf94c0696340c230a59a249b59e`, tree `20e9a05b3f0fb2bd7514b1f934b6c31a26c01be2`. `MinimalAssignability::check_aggregate`로 Struct/Union의 FINAL/APPENDABLE/MUTABLE 일부 규칙, 상속 확장, MemberId/NameHash, 필수 멤버, 직접 key bound, discriminator 및 case/default 대응 검사. 원본 순서 또는 default 플래그 해석 불명 시 Indeterminate. 기존 non-aggregate API 유지.
 - GCC14.2 / Clang17 ASan/UBSan/LSan 집중 CTest 각각 5/5, 독립 TypeObject 헤더/전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_ASSIGNABILITY_AGGREGATES.md).

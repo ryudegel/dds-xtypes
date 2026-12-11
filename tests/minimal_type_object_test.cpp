@@ -349,4 +349,54 @@ int main() {
     rr.members[1].flags=1;rr.members[1].labels={2};ww.members[1]=rr.members[1];
     check(aggregate()==unknown); // absence of default bit is ambiguous
     check(aggregate(named)==yes);
+    // Explicit encoding-dependent nested compatibility. No unverified
+    // hash equivalence shortcut for non-delimited FINAL types.
+    using Encoding=w::MinimalEncodingVersion;
+    const auto nested=[&](Encoding encoding=Encoding::Xcdr2,w::MinimalProjectionPolicy policy={}) {
+        return w::MinimalAssignability::check_nested({h1},ar,{h1},aw,encoding,{}, {},1000000,policy);
+    };
+    auto nested_member=x;nested_member.type={h2};
+    ar[h1.bytes]=w::MinimalStructType{4,{}, {nested_member}};
+    aw[h1.bytes]=ar[h1.bytes];
+    ar[h2.bytes]=w::MinimalStructType{4,{}, {x}};
+    aw[h2.bytes]=w::MinimalStructType{4,{}, {x,y}};
+    check(nested()==yes);
+    auto& nr=std::get<w::MinimalStructType>(ar.at(h2.bytes));
+    auto& nw=std::get<w::MinimalStructType>(aw.at(h2.bytes));
+    nr.members[0].type={w::StringIdentifier{0x70,2}};
+    nw.members[0].type={w::StringIdentifier{0x70,4}};
+    nw.members[0].flags=0x31;check(nested()==yes); // KeyErased: bound not constrained
+    nw.members[1].flags=0x11;check(nested()==no); // MU is not erased
+    nr.members[0]=x;nw.members[0]=x;nw.members[1]=y;
+    std::get<w::MinimalStructType>(ar.at(h1.bytes)).members[0].flags=0x31;
+    std::get<w::MinimalStructType>(aw.at(h1.bytes)).members[0].flags=0x31;
+    check(nested()==no); // implicit KeyHolder selects all members
+    nr.members[0].flags=0x31;nw.members[0].flags=0x31;
+    check(nested()==yes); // explicit key: non-key addition is irrelevant
+    nr.members[0].type={w::StringIdentifier{0x70,2}};
+    nw.members[0].type={w::StringIdentifier{0x70,4}};check(nested()==no);
+    nr.members[0]=x;nw.members[0]=x;
+    ar[h1.bytes]=w::MinimalSequenceType{0,8,1,{h2}};
+    aw[h1.bytes]=ar[h1.bytes];
+    check(nested(Encoding::Xcdr1)==yes);
+    nr.flags=2;nw.flags=2;
+    check(nested(Encoding::Xcdr2,declaration)==yes);
+    check(nested(Encoding::Xcdr1,declaration)==unknown);
+    // Positional struct members require strong compatibility too.
+    ar[h1.bytes]=w::MinimalStructType{2,{}, {nested_member}};aw[h1.bytes]=ar[h1.bytes];
+    check(nested(Encoding::Xcdr2,declaration)==yes);
+    check(nested(Encoding::Xcdr1,declaration)==unknown);
+    ar[h1.bytes]=w::MinimalSequenceType{0,8,1,{h2}};aw[h1.bytes]=ar[h1.bytes];
+    nr.flags=1;nw.flags=1;nw.members={x};
+    check(nested(Encoding::Xcdr2,declaration)==unknown);
+    nr.flags=4;nw.flags=4;nw.members[0].type={Kind::Int16};
+    check(nested()==no);
+    ar[h1.bytes]=w::MinimalStructType{4,{}, {nested_member}};aw[h1.bytes]=ar[h1.bytes];
+    ar[h2.bytes]=ur;aw[h2.bytes]=ur;
+    std::get<w::MinimalUnionType>(aw.at(h2.bytes)).discriminator_flags=0x21;
+    check(nested(Encoding::Xcdr2,named)==yes); // nested union discriminator key erased
+    std::get<w::MinimalStructType>(aw.at(h1.bytes)).members[0].flags=0x31;
+    check(nested(Encoding::Xcdr2,named)==unknown); // union key coverage unresolved
+    rejects<std::invalid_argument>([&]{(void)nested(static_cast<Encoding>(99));});
+    check(w::MinimalAssignability::check_nested(c1,deps,c1,deps,Encoding::Xcdr2,groups,groups)==unknown);
 }
