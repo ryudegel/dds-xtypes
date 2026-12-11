@@ -396,7 +396,68 @@ int main() {
     std::get<w::MinimalUnionType>(aw.at(h2.bytes)).discriminator_flags=0x21;
     check(nested(Encoding::Xcdr2,named)==yes); // nested union discriminator key erased
     std::get<w::MinimalStructType>(aw.at(h1.bytes)).members[0].flags=0x31;
-    check(nested(Encoding::Xcdr2,named)==unknown); // union key coverage unresolved
+    check(nested(Encoding::Xcdr2,named)==no); // mismatched discriminator key in KeyHolder
+    auto& kr=std::get<w::MinimalUnionType>(ar.at(h2.bytes));
+    auto& kw=std::get<w::MinimalUnionType>(aw.at(h2.bytes));
+    kr.discriminator_flags=0x21;
+    check(nested(Encoding::Xcdr2,named)==yes);
+    kr.discriminator_flags=1;kw.discriminator_flags=1;
+    check(nested(Encoding::Xcdr2,named)==yes);
+    // Losing a selected writer branch is permitted for ordinary unions,
+    // but not for a union used as a key.
+    kr.members.pop_back();
+    check(nested(Encoding::Xcdr2,named)==no);
+    kr=ur;kw=ur;kr.members.pop_back();kw.members[1].flags=1;kw.members[1].labels={1};
+    check(nested(Encoding::Xcdr2,named)==no); // explicit writer label missing
+    kr=ur;kw=ur;
+    // Boolean finite domain: explicit labels exhaust the domain, so a
+    // missing reader default is not itself a loss of writer coverage.
+    kr.discriminator={Kind::Boolean};kw.discriminator={Kind::Boolean};
+    kr.members[1].flags=1;kr.members[1].labels={1};
+    check(nested(Encoding::Xcdr2,named)==yes);
+    kr.members[1].type={Kind::Int32};check(nested(Encoding::Xcdr2,named)==no);
+    kr.members[1].type={Kind::Int16};kr.discriminator={Kind::Int32};kw.discriminator={Kind::Int32};
+    check(nested(Encoding::Xcdr2,named)==no); // residual integer default domain
+    kr=ur;kw=ur;
+    // Branch KeyHolder: implicit all-key writer cannot lose a member.
+    kr.members[0].type={h3};kw.members[0].type={h3};
+    ar[h3.bytes]=w::MinimalStructType{4,{}, {x}};
+    aw[h3.bytes]=w::MinimalStructType{4,{}, {x,y}};
+    check(nested(Encoding::Xcdr2,named)==no);
+    std::get<w::MinimalStructType>(ar[h3.bytes]).members[0].flags=0x31;
+    std::get<w::MinimalStructType>(aw[h3.bytes]).members[0].flags=0x31;
+    check(nested(Encoding::Xcdr2,named)==yes);
     rejects<std::invalid_argument>([&]{(void)nested(static_cast<Encoding>(99));});
     check(w::MinimalAssignability::check_nested(c1,deps,c1,deps,Encoding::Xcdr2,groups,groups)==unknown);
+    // Explicit source witnesses for information absent from Annex B enum_flags.
+    using Ext=n::Extensibility;
+    w::MinimalEnumEvidenceCatalog revidence{{h1.bytes,{Ext::Appendable,false}}},wevidence=revidence;
+    const w::MinimalEnumeratedLiteral ea{0,0,nm("A")},eb{1,0,nm("B")},ec{2,0,nm("C")};
+    ar[h1.bytes]=w::MinimalEnumeratedType{0,8,{ea,eb}};
+    aw[h1.bytes]=w::MinimalEnumeratedType{0,8,{ea,ec}};
+    const auto enum_compare=[&] {
+        return w::MinimalAssignability::check_nested({h1},ar,{h1},aw,Encoding::Xcdr2,
+            {},{},1000000,{},revidence,wevidence);
+    };
+    check(nested()==unknown);check(enum_compare()==yes);
+    revidence.at(h1.bytes).extensibility=Ext::Final;check(enum_compare()==no);
+    wevidence.at(h1.bytes).extensibility=Ext::Final;check(enum_compare()==no);
+    aw[h1.bytes]=ar[h1.bytes];check(enum_compare()==yes);
+    auto& enum_writer=std::get<w::MinimalEnumeratedType>(aw.at(h1.bytes));
+    enum_writer.literals[0].name_hash=nm("Different");check(enum_compare()==no);
+    revidence.at(h1.bytes).ignore_literal_names=true;check(enum_compare()==no);
+    wevidence.at(h1.bytes).ignore_literal_names=true;check(enum_compare()==yes);
+    revidence.at(h1.bytes).ignore_literal_names=false;wevidence.at(h1.bytes).ignore_literal_names=false;
+    enum_writer.literals[0].name_hash=nm("B");check(enum_compare()==unknown); // hash collision
+    // Enum key literal inclusion is stricter than appendable assignability.
+    ar[h2.bytes]=w::MinimalEnumeratedType{0,8,{ea,eb}};
+    aw[h2.bytes]=w::MinimalEnumeratedType{0,8,{ea,ec}};
+    revidence[h2.bytes]={Ext::Appendable,false};wevidence[h2.bytes]={Ext::Appendable,false};
+    auto enum_key=x;enum_key.flags=0x31;enum_key.type={h2};
+    ar[h1.bytes]=w::MinimalStructType{4,{}, {enum_key}};aw[h1.bytes]=ar[h1.bytes];
+    check(enum_compare()==no);
+    std::get<w::MinimalEnumeratedType>(ar.at(h2.bytes)).literals.push_back(ec);
+    check(enum_compare()==yes);
+    ar[h1.bytes]=w::MinimalBitsetType{0,{{0,0,1,Kind::UInt8,nm("f")}}};aw[h1.bytes]=ar[h1.bytes];
+    check(enum_compare()==unknown); // no normative general bitset rule claimed
 }

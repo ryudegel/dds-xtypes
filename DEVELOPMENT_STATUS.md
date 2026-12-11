@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 union key coverage and witnessed enum comparison
+- 부모 `d6e1f59ce82bf8d83bc15c6b2f7c2e35475756df`, tree `b26e2ece95c234383974dd0e71fb8df81ead2ba6`. Union KeyHolder 및 기본형 discriminator 전체 case/default coverage, branch KeyHolder 구현. Enum은 별도 caller-supplied source evidence catalog의 extensibility/ignore_literal_names를 이용해 비교하며 key literal inclusion 검사 추가. 원본/해시 인증 아님. Bitset 및 enum discriminator union key coverage는 Indeterminate 유지.
+- GCC14.2 / Clang17 ASan/UBSan/LSan 집중 직접 시험 각각 2/2, 독립 헤더 및 전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_UNION_KEY_ENUM.md).
+- Stage 6 OPEN, 70%. NEXT: enum discriminator union key coverage, MINIMAL equivalence, recursive storage/assignability, Complete witness-free TypeRef/optional provenance, dds-cdr XCDR2/MD5 및 SCC/PSM 잔여 계약. Bitset 일반 assignability는 1.3 규칙/동등성 근거 필요. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 nested Minimal assignability subset
 - 부모 `0f01d6919821f49bfa1283333f631904d2ba1450`, tree `9d7a1b02015880c66d8cfea91f351df491a7966f`. `MinimalAssignability::check_nested`에서 nested Struct/Union, KeyErased, Struct KeyHolder, XCDR1/2별 delimited/strong 규칙 일부 구현. 원본 metadata 변경 없음. 동일 비교 쌍 재진입 및 깊이 제한은 Indeterminate; 미검증 MINIMAL 동일성으로 승인하지 않음.
 - GCC14.2 / Clang17 ASan/UBSan/LSan 각각 집중 직접 시험 2/2, 독립 헤더 및 전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_ASSIGNABILITY_NESTED.md).

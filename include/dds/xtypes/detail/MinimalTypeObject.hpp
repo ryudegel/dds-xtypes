@@ -549,6 +549,14 @@ private:
 // are not verified identities and are never used as an equality shortcut.
 enum class MinimalCompatibility { Assignable, NotAssignable, Indeterminate };
 enum class MinimalEncodingVersion { Xcdr1, Xcdr2 };
+// Caller-supplied source evidence, not a field of the Annex B Minimal record.
+// Each catalog belongs to one side of the comparison; a received hash does
+// not authenticate this evidence or the associated TypeObject.
+struct MinimalEnumEvidence {
+    detail::Extensibility extensibility;
+    bool ignore_literal_names;
+};
+using MinimalEnumEvidenceCatalog=std::map<EquivalenceHash,MinimalEnumEvidence>;
 class MinimalAssignability final {
     using Validator=MinimalDependencyValidator;
     using Result=MinimalCompatibility;
@@ -601,13 +609,15 @@ public:
             const TypeIdentifier& writer,const MinimalDependencies& writer_objects,
             MinimalEncodingVersion encoding,const MinimalComponents& reader_components={},
             const MinimalComponents& writer_components={},std::size_t steps=1000000,
-            MinimalProjectionPolicy policy={}) {
+            MinimalProjectionPolicy policy={},const MinimalEnumEvidenceCatalog& reader_enums={},
+            const MinimalEnumEvidenceCatalog& writer_enums={}) {
         if (encoding!=MinimalEncodingVersion::Xcdr1 && encoding!=MinimalEncodingVersion::Xcdr2)
             throw std::invalid_argument("unknown Minimal encoding version");
         Validator::validate_objects(reader,reader_objects,reader_components,steps,policy);
         Validator::validate_objects(writer,writer_objects,writer_components,steps,policy);
         MinimalAssignability session(reader_objects,reader_components,writer_objects,writer_components,steps);
         session.nested_=true;session.encoding_=encoding;session.policy_=policy;
+        session.reader_enums_=&reader_enums;session.writer_enums_=&writer_enums;
         return session.compare(reader,writer,0);
     }
 private:
@@ -645,6 +655,50 @@ private:
         if (a==Result::NotAssignable || b==Result::NotAssignable) return Result::NotAssignable;
         if (a==Result::Indeterminate || b==Result::Indeterminate) return Result::Indeterminate;
         return Result::Assignable;
+    }
+    const MinimalEnumEvidence* enum_evidence(const Validator::Resolved& v,const MinimalEnumEvidenceCatalog* catalog) {
+        debit();
+        if (!catalog) return nullptr;
+        const auto* h=std::get_if<MinimalHash>(&v.id->value);
+        if (!h) return nullptr;
+        const auto i=catalog->find(h->bytes);
+        if (i==catalog->end()) return nullptr;
+        const auto ext=i->second.extensibility;
+        if (ext!=detail::Extensibility::Final && ext!=detail::Extensibility::Appendable)
+            throw std::invalid_argument("invalid enum extensibility evidence");
+        return &i->second;
+    }
+    Result enumeration(const Validator::Resolved& r,const Validator::Resolved& w,
+            const MinimalEnumeratedType& re,const MinimalEnumeratedType& we) {
+        const auto* a=enum_evidence(r,reader_enums_);
+        const auto* b=enum_evidence(w,writer_enums_);
+        if (!a || !b) return Result::Indeterminate;
+        if (a->extensibility!=b->extensibility) return Result::NotAssignable;
+        const bool ignore=a->ignore_literal_names && b->ignore_literal_names;
+        const bool final=a->extensibility==detail::Extensibility::Final;
+        if (final && re.literals.size()!=we.literals.size()) return Result::NotAssignable;
+        debit(re.literals.size());debit(we.literals.size());
+        if (!ignore) {
+            std::map<detail::NameHash,std::int32_t> names;
+            std::set<detail::NameHash> writer_names;
+            for (const auto& l:re.literals)
+                if (!names.emplace(l.name_hash,l.value).second) return Result::Indeterminate;
+            for (const auto& l:we.literals) {
+                if (!writer_names.insert(l.name_hash).second) return Result::Indeterminate;
+                const auto i=names.find(l.name_hash);
+                // Different values under a compact name hash may be a collision.
+                if (i!=names.end() && i->second!=l.value) return Result::Indeterminate;
+            }
+        }
+        auto i=re.literals.begin(),j=we.literals.begin();
+        while (i!=re.literals.end() && j!=we.literals.end()) {
+            debit();
+            if (i->value<j->value) {if (final) return Result::NotAssignable;++i;continue;}
+            if (j->value<i->value) {if (final) return Result::NotAssignable;++j;continue;}
+            if (!ignore && i->name_hash!=j->name_hash) return Result::NotAssignable;
+            ++i;++j;
+        }
+        return yes_no(!final || (i==re.literals.end() && j==we.literals.end()));
     }
     bool delimited(const TypeIdentifier& writer,std::size_t depth) {
         if (depth>64) return false;
@@ -698,7 +752,12 @@ private:
             }
             if (rstruct || wstruct || runion || wunion) return Result::NotAssignable;
         }
-        // Unsupported enum, bitset and annotation require additional rules.
+        if (nested_) {
+            const auto* re=r.object?std::get_if<MinimalEnumeratedType>(r.object):nullptr;
+            const auto* we=w.object?std::get_if<MinimalEnumeratedType>(w.object):nullptr;
+            if (re && we) return enumeration(r,w,*re,*we);
+        }
+        // Unwitnessed enum, bitset and annotation remain conservative.
         if (!(rp || rs || rb || rc) || !(wp || ws || wb || wc)) return Result::Indeterminate;
         if (rp && wp) return yes_no(*rp==*wp);
         if (rs && ws) return yes_no((rs->discriminator<=0x71)==(ws->discriminator<=0x71));
@@ -789,6 +848,24 @@ private:
     }
     Result key_bounds(const TypeIdentifier& r,const TypeIdentifier& w) {
         const auto reader=resolve(reader_,r),writer=resolve(writer_,w);
+        if (nested_ && writer.object) {
+            if (const auto* we=std::get_if<MinimalEnumeratedType>(writer.object)) {
+                const auto* re=reader.object?std::get_if<MinimalEnumeratedType>(reader.object):nullptr;
+                if (!re) return Result::Indeterminate;
+                // Table 19 additionally requires every writer key literal.
+                debit(re->literals.size());debit(we->literals.size());
+                auto i=re->literals.begin();
+                Result result=Result::Assignable;
+                for (const auto& l:we->literals) {
+                    while (i!=re->literals.end() && i->value<l.value) ++i;
+                    if (i==re->literals.end() || i->value!=l.value) return Result::NotAssignable;
+                    // The meaning of literal identity with ignored names is
+                    // not inferred from the numeric value alone for keys.
+                    if (i->name_hash!=l.name_hash) result=Result::Indeterminate;
+                }
+                return result;
+            }
+        }
         const auto wb=length_bound(writer);
         if (!wb) return Result::Assignable; // other supported leaves have no length rule
         const auto rb=length_bound(reader);
@@ -826,10 +903,14 @@ private:
                     const auto wt=resolve(writer_,wm.type);
                     if (wt.object && std::holds_alternative<MinimalStructType>(*wt.object))
                         result=combine(result,compare(rm.type,wm.type,depth+1,View::KeyHolder));
-                    // Union keys require full discriminator-domain coverage,
-                    // including defaults and branch KeyHolder relationships.
-                    if (wt.object && std::holds_alternative<MinimalUnionType>(*wt.object))
-                        result=combine(result,Result::Indeterminate);
+                    if (wt.object && std::holds_alternative<MinimalUnionType>(*wt.object)) {
+                        const auto rt=resolve(reader_,rm.type);
+                        const auto* ru=rt.object?std::get_if<MinimalUnionType>(rt.object):nullptr;
+                        if (!ru) return Result::NotAssignable;
+                        result=combine(result,compare(rm.type,wm.type,depth+1,View::KeyHolder));
+                        if (result!=Result::NotAssignable)
+                            result=combine(result,union_key_coverage(*ru,std::get<MinimalUnionType>(*wt.object),depth+1));
+                    }
                 }
             }
             if (result==Result::NotAssignable) return result;
@@ -864,9 +945,55 @@ private:
         }
         return result;
     }
+    // Table 19: every writer discriminator selecting a branch must select
+    // a reader branch whose KeyHolder is assignable. Partition the primitive
+    // domain by the union of explicit labels and one residual default region.
+    // No iteration over the potentially 64-bit discriminator domain.
+    Result union_key_coverage(const MinimalUnionType& reader,const MinimalUnionType& writer,std::size_t depth) {
+        if (depth>64 || policy_.flags!=MinimalMemberFlags::NamedBits) return Result::Indeterminate;
+        const auto rd=resolve(reader_,reader.discriminator),wd=resolve(writer_,writer.discriminator);
+        const auto* rk=std::get_if<Kind>(&rd.id->value);
+        const auto* wk=std::get_if<Kind>(&wd.id->value);
+        // Enum discriminator evolution requires source extensibility/name
+        // evidence that the current Minimal DTO does not preserve.
+        if (!rk || !wk) return Result::Indeterminate;
+        if (*rk!=*wk) return Result::NotAssignable;
+        const auto domain=detail::DiscriminatorDomain::primitive(*wk);
+        const auto r=branches(reader),w=branches(writer);
+        Result result=Result::Assignable;
+        std::set<std::pair<std::uint32_t,std::uint32_t>> compared;
+        const auto pair=[&](const MinimalUnionMember* rm,const MinimalUnionMember* wm) {
+            debit();
+            if (!wm) return;
+            if (!rm) {result=Result::NotAssignable;return;}
+            if (compared.emplace(rm->id,wm->id).second)
+                result=combine(result,compare(rm->type,wm->type,depth+1,View::KeyHolder));
+        };
+        std::size_t distinct=w.labels.size();
+        for (const auto& e:w.labels) {
+            pair(r.select(e.first),e.second);
+            if (result==Result::NotAssignable) return result;
+        }
+        for (const auto& e:r.labels) {
+            debit();
+            if (w.labels.count(e.first)) continue;
+            ++distinct;
+            pair(e.second,w.fallback);
+            if (result==Result::NotAssignable) return result;
+        }
+        if (!domain.all_values_covered(distinct)) pair(r.fallback,w.fallback);
+        return result;
+    }
     Result union_type(const MinimalUnionType& reader,const MinimalUnionType& writer,MinimalProjectionPolicy policy,
             std::size_t depth=0,View view=View::Normal) {
-        if (view==View::KeyHolder) return Result::Indeterminate;
+        if (view==View::KeyHolder) {
+            // §7.2.2.4.7: if the discriminator is key, remove all branches;
+            // otherwise the union holder is the original union.
+            const bool rk=(reader.discriminator_flags&0x20u)!=0;
+            const bool wk=(writer.discriminator_flags&0x20u)!=0;
+            if (rk!=wk || reader.flags!=writer.flags) return Result::NotAssignable;
+            if (rk) return strong(reader.discriminator,writer.discriminator,depth+1);
+        }
         if (reader.flags!=writer.flags || (view!=View::KeyErased && ((reader.discriminator_flags^writer.discriminator_flags)&0x20u)))
             return Result::NotAssignable;
         auto result=strong(reader.discriminator,writer.discriminator,depth+1);
@@ -909,5 +1036,7 @@ private:
     bool nested_=false;
     MinimalEncodingVersion encoding_=MinimalEncodingVersion::Xcdr2;
     MinimalProjectionPolicy policy_={};
+    const MinimalEnumEvidenceCatalog* reader_enums_=nullptr;
+    const MinimalEnumEvidenceCatalog* writer_enums_=nullptr;
 };
 } // namespace dds::xtypes::type_object_preview
