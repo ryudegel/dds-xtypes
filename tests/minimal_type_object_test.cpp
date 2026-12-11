@@ -287,4 +287,66 @@ int main() {
     check(w::MinimalAssignability::check_non_aggregate(c1,deps,c1,deps,groups,groups)==unknown);
     rejects<std::invalid_argument>([&]{(void)w::MinimalAssignability::check_non_aggregate({h1},{},{Kind::Int32},{});});
     rejects<std::length_error>([&]{(void)w::MinimalAssignability::check_non_aggregate(seq_small,{},seq_large,{}, {},{},3);});
+    // Aggregate compatibility is opt-in; preserve the previous leaf API.
+    const auto nm=[](const char* text){return n::name_hash_bytes(text);};
+    const w::MinimalStructMember x{1,1,{Kind::Int32},nm("x")};
+    const w::MinimalStructMember y{2,1,{Kind::Boolean},nm("y")};
+    const w::MinimalStructMember z{3,1,{Kind::Int16},nm("z")};
+    w::MinimalDependencies ar{{h1.bytes,w::MinimalStructType{4,{}, {x,y}}}},
+        aw{{h1.bytes,w::MinimalStructType{4,{}, {x,y,z}}}};
+    const auto aggregate=[&](w::MinimalProjectionPolicy policy={}) {
+        return w::MinimalAssignability::check_aggregate({h1},ar,{h1},aw,{}, {},1000000,policy);
+    };
+    check(aggregate()==yes);
+    auto& sr=std::get<w::MinimalStructType>(ar.at(h1.bytes));
+    auto& sw=std::get<w::MinimalStructType>(aw.at(h1.bytes));
+    sw.members[2].flags=0x11;check(aggregate()==no);
+    sw.members[2].flags=0x19;check(aggregate()==yes); // optional MU need not be present
+    sw.members[2].flags=0x31;check(aggregate()==no); // missing writer key
+    sw.members[2]=z;sw.members[0].name_hash=nm("different");check(aggregate()==no);
+    sw.members[0]=x;sw.members[2].name_hash=nm("x");check(aggregate()==unknown);
+    sw.members[2]=z;sw.members[0].type={Kind::Int16};check(aggregate()==no);
+    sw.members[0]=x;sr.members={x};sw.members={z};check(aggregate()==no);
+    sr.members={x,y};sw.members={x,y,z};sr.flags=2;sw.flags=2;
+    check(aggregate()==unknown); // ID order is not proof of declaration order
+    check(aggregate(declaration)==yes);
+    std::swap(sw.members[0],sw.members[1]);check(aggregate(declaration)==no);
+    std::swap(sw.members[0],sw.members[1]);sw.members[1].flags=9;check(aggregate(declaration)==no);
+    sw.members[1]=y;sr.flags=1;sw.flags=1;check(aggregate(declaration)==no);
+    sw.members.pop_back();check(aggregate(declaration)==yes);
+    sw.flags=4;check(aggregate(declaration)==no);
+    sr.flags=4;sr.members={x};sw.members={x};
+    sr.members[0].flags=0x31;sw.members[0].flags=0x31;
+    sr.members[0].type={w::StringIdentifier{0x70,3}};
+    sw.members[0].type={w::StringIdentifier{0x70,5}};check(aggregate()==no);
+    sr.members[0].type={w::StringIdentifier{0x70,0}};check(aggregate()==yes);
+    sr.members[0].type=seq_small;sw.members[0].type=seq_large;check(aggregate()==no);
+    sr.members[0].type=map_b;sw.members[0].type=map_a;check(aggregate()==yes);
+    // Inherited members participate as an expanded prefix.
+    sr.members={y};sr.base={h2};ar[h2.bytes]=w::MinimalStructType{4,{}, {x}};
+    sw.members={x,y};check(aggregate()==yes);
+    sr.members={y};sr.base={Kind::None};sr.members[0].type={h2};
+    sw.members={y};sw.members[0].type={h2};aw[h2.bytes]=ar[h2.bytes];check(aggregate()==unknown);
+    // Explicit case/default correspondence for all aggregate extensibilities.
+    w::MinimalUnionType ur{4,1,{Kind::Int32},{{1,1,{Kind::Int32},{0},nm("x")},
+        {2,0x41,{Kind::Int16},{},nm("y")}}};
+    auto uw=ur;
+    ar[h1.bytes]=ur;aw[h1.bytes]=uw;
+    auto& rr=std::get<w::MinimalUnionType>(ar[h1.bytes]);
+    auto& ww=std::get<w::MinimalUnionType>(aw[h1.bytes]);
+    check(aggregate(named)==yes);
+    ww.members[1].type={Kind::Int32};check(aggregate(named)==no);ww.members[1].type={Kind::Int16};
+    ww.members.push_back({3,1,{Kind::Int16},{1},nm("z")});check(aggregate(named)==yes);
+    ww.members.back().type={Kind::Int32};check(aggregate(named)==no);ww.members.pop_back();
+    rr.members.push_back({3,1,{Kind::Int16},{1},nm("z")});check(aggregate(named)==yes);
+    rr.members.back().type={Kind::Int32};check(aggregate(named)==no);rr.members.pop_back();
+    rr.flags=1;ww.flags=1;check(aggregate(named)==yes);
+    ww.members[0].labels={0,1};check(aggregate(named)==no);ww.members[0].labels={0};
+    ww.members.pop_back();check(aggregate(named)==no);ww=ur;rr=ur;
+    ww.members[0].labels={1};check(aggregate(named)==no);ww=ur;
+    ww.discriminator_flags=0x21;check(aggregate(named)==no);ww=ur;
+    rr.flags=2;ww.flags=2;check(aggregate(named)==yes);
+    rr.members[1].flags=1;rr.members[1].labels={2};ww.members[1]=rr.members[1];
+    check(aggregate()==unknown); // absence of default bit is ambiguous
+    check(aggregate(named)==yes);
 }

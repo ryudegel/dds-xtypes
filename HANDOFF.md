@@ -1,3 +1,10 @@
+## 2026-12-11 — Stage 6 decoded aggregate assignability subset
+- 부모 `97201f6a0e94ecf94c0696340c230a59a249b59e`, tree `20e9a05b3f0fb2bd7514b1f934b6c31a26c01be2`. `MinimalAssignability::check_aggregate`로 Struct/Union의 FINAL/APPENDABLE/MUTABLE 일부 규칙, 상속 확장, MemberId/NameHash, 필수 멤버, 직접 key bound, discriminator 및 case/default 대응 검사. 원본 순서 또는 default 플래그 해석 불명 시 Indeterminate. 기존 non-aggregate API 유지.
+- GCC14.2 / Clang17 ASan/UBSan/LSan 집중 CTest 각각 5/5, 독립 TypeObject 헤더/전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_ASSIGNABILITY_AGGREGATES.md).
+- Stage 6 OPEN, 70%. NEXT: nested aggregate KeyErased/KeyHolder/strong 및 재귀/enum/bitset 규칙, storage provenance, Complete witness-free TypeRef 및 optional provenance, dds-cdr XCDR2/MD5, SCC/PSM 잔여 계약. 전체 회귀/설치/Windows/벤더/독립 리뷰 미완료. 기존 금지사항 유지.
+
+---
+
 ## 2026-12-11 — Stage 6 non-aggregate Minimal assignability
 - 부모 `3b8e7542892bd09b4ee22d72d36cee327c140494`, tree `e9e04ee72ba8c826de50d18d747b70a5d596b9fc`. `MinimalAssignability::check_non_aggregate`로 reader <- writer Primitive/Alias/String/Sequence/Array/Map/Bitmask의 decoded 일반 할당 가능성 검사. 확인되지 않은 hash 동일성으로 승인하지 않음. Struct/Union/Enum/Bitset/Annotation 등 잔여 규칙은 Indeterminate. 실제 sample construction/QoS/wire 검증과 분리.
 - GCC14.2 / Clang17 ASan/UBSan/LSan 집중 CTest 각각 5/5, 독립 헤더/전체 module inventory 통과. 기존 소스 467개와 빌드 캐시 재사용, 컴파일 대상 2개 및 링크 1개씩. [시험 근거](docs/reviews/R0_34_MINIMAL_ASSIGNABILITY_LEAVES.md).
