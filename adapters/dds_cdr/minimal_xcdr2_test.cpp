@@ -55,7 +55,7 @@ int main() {
     const auto final_leaf_id=check_vector(final_leaf,
         "23000000f1510100010000000000000013000000010000000b00000001000000010004aabbccdd",
         "96d08fce79f15b46ca279c59628c");
-    check_vector(w::MinimalUnionType{1,1,boolean,{{1,1,integer,{1},member_name}}},
+    const auto union_id=check_vector(w::MinimalUnionType{1,1,boolean,{{1,1,integer,{1},member_name}}},
         "30000000f15201000000000003000000010001001c000000010000001400000001000000010004000100000001000000aabbccdd",
         "6bf2fa057491c64f333be9c9f3ba");
     const auto array_id=check_vector(w::MinimalArrayType{0,{2,3},1,integer},
@@ -97,8 +97,24 @@ int main() {
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(sequence_id,alias_wire);});
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire.substr(0,18));});
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(alias_id,wire("0f000000f13000000100000003000000000004"));});
-    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(final_leaf_id,
-        wire("23000000f1510100010000000000000013000000010000000b00000001000000010004aabbccdd"));});
+    const auto struct_wire=wire("23000000f1510100010000000000000013000000010000000b00000001000000010004aabbccdd");
+    const auto union_wire=wire(
+        "30000000f15201000000000003000000010001001c000000010000001400000001000000010004000100000001000000aabbccdd");
+    const auto decoded_struct=std::get<w::MinimalStructType>(w::MinimalXcdr2::decode_object(final_leaf_id,struct_wire));
+    check(std::get<Kind>(decoded_struct.base.value)==Kind::None && decoded_struct.members.size()==1 &&
+        decoded_struct.members.front().id==1 && decoded_struct.members.front().name_hash==member_name);
+    const auto decoded_union=std::get<w::MinimalUnionType>(w::MinimalXcdr2::decode_object(union_id,union_wire));
+    check(std::get<Kind>(decoded_union.discriminator.value)==Kind::Boolean && decoded_union.members.size()==1 &&
+        decoded_union.members.front().labels==std::vector<std::int32_t>{1});
+    auto excess_members=struct_wire;
+    excess_members[20]=100;
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(final_leaf_id,excess_members);});
+    auto wrong_label=union_wire;
+    wrong_label[44]=2;
+    const w::MinimalHash invalid_label_id{w::equivalence_hash_bytes(wrong_label)};
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(invalid_label_id,wrong_label);});
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(enum_id,
+        wire("26000000f1400000020000000800000016000000010000000e00000006000000ffffffff0000aabbccdd"));});
     rejects<std::length_error>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire,{},18);});
     rejects<std::length_error>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire,{},19,0);});
 

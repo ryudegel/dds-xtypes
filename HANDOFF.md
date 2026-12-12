@@ -1,3 +1,11 @@
+## 2026-12-11 — Minimal Struct/Union XCDR2 수신
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 8f7ee60df0b9943c8543d2b7df832c5272123adf. 푸시 없음.
+- Struct/Union XCDR2 LE 수신 및 정규 본문/의존성 hash 검사. GCC/Clang ASan/UBSan 집중 CTest 각각 5/5. [근거](docs/reviews/R0_34_MINIMAL_AGGREGATE_RECEIVER.md).
+- Stage 6 OPEN, 70%. 다음은 Minimal Enum/Bitmask/Bitset/Annotation 수신, SCC/Complete 및 PSM 계약. Windows/벤더/독립 리뷰 미실행.
+
+---
+
 ## 2026-12-11 — Minimal Alias 및 collection TypeObject 수신
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 59d2301c4a425ddea82521646a922fe32523e29d. 푸시 없음.

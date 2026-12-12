@@ -40,7 +40,7 @@ public:
         return std::move(decoded.id);
     }
 
-    // Alias 및 collection TypeObject는 검증된 본문과 identity만 게시한다.
+    // 지원하는 ordinary TypeObject는 검증된 본문과 identity만 게시한다.
     static MinimalTypeObject decode_object(const MinimalHash& id,std::string_view received,
             const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
             std::size_t steps=1000000) {
@@ -194,10 +194,10 @@ private:
         require_valid_wire(buffer_.read_scalar(&value,sizeof(value)));
         return value;
     }
-    EquivalenceHash read_hash() {
-        EquivalenceHash hash{};
-        require_valid_wire(buffer_.read_bytes(hash.data(),hash.size()));
-        return hash;
+    template<std::size_t Size> std::array<std::uint8_t,Size> read_octets() {
+        std::array<std::uint8_t,Size> bytes{};
+        require_valid_wire(buffer_.read_bytes(bytes.data(),bytes.size()));
+        return bytes;
     }
     template<class Body> void read_frame(Body read_body) {
         std::size_t end=0;
@@ -211,7 +211,7 @@ private:
         MinimalComponentMemberId result{};
         read_frame([&] {
             require_valid_wire(read_scalar<std::uint8_t>()==0xf1);
-            result.component.bytes=read_hash();
+            result.component.bytes=read_octets<14>();
             result.length=read_scalar<std::int32_t>();
             result.index=read_scalar<std::int32_t>();
             require_valid_wire(result.length>=2 && result.index>=1 && result.index<=result.length &&
@@ -236,13 +236,13 @@ private:
         TypeIdentifier id;
         bool hash_dependent;
     };
-    DecodedIdentifier read_identifier(std::size_t depth,std::size_t& steps) {
+    DecodedIdentifier read_identifier(std::size_t depth,std::size_t& steps,bool allow_none=false) {
         if (depth>64) throw std::length_error("Minimal TypeIdentifier decode depth limit");
         debit_read(steps,1);
         const auto tag=read_scalar<std::uint8_t>();
         const auto kind_tag=static_cast<Kind>(tag);
-        if (detail::is_primitive(kind_tag)) return {{kind_tag},false};
-        if (tag==0xf1) return {{MinimalHash{read_hash()}},true};
+        if (detail::is_primitive(kind_tag) || (allow_none && kind_tag==Kind::None)) return {{kind_tag},false};
+        if (tag==0xf1) return {{MinimalHash{read_octets<14>()}},true};
         if (tag==0xb0) return {{read_component_identifier()},true};
         const bool large=(tag&1u)!=0;
         if (tag>=0x70 && tag<=0x73) {
@@ -282,6 +282,55 @@ private:
             type=read_identifier(0,steps).id;
         });
     }
+    std::uint32_t read_sequence_count(std::size_t& steps) {
+        const auto count=read_scalar<std::uint32_t>();
+        // 이 수신 경로의 모든 sequence 원소에는 DHEADER 또는 32비트 값이 있다.
+        require_valid_wire(count<=buffer_.remaining()/4);
+        debit_read(steps,count);
+        return count;
+    }
+    template<class Member,class ReadMember>
+    std::vector<Member> read_members(std::size_t& steps,ReadMember read_member) {
+        std::vector<Member> members;
+        read_frame([&] {
+            const auto count=read_sequence_count(steps);
+            members.reserve(count);
+            for (std::uint32_t i=0;i<count;++i) {
+                Member member{};
+                read_frame([&] {read_member(member);});
+                members.push_back(std::move(member));
+            }
+        });
+        return members;
+    }
+    MinimalStructType read_structure(std::size_t& steps) {
+        MinimalStructType structure{};
+        structure.flags=read_scalar<std::uint16_t>();
+        read_frame([&] {structure.base=read_identifier(0,steps,true).id;});
+        structure.members=read_members<MinimalStructMember>(steps,[&](auto& member) {
+            member.id=read_scalar<std::uint32_t>();
+            member.flags=read_scalar<std::uint16_t>();
+            member.type=read_identifier(0,steps).id;
+            member.name_hash=read_octets<4>();
+        });
+        return structure;
+    }
+    MinimalUnionType read_union(std::size_t& steps) {
+        MinimalUnionType union_type{};
+        union_type.flags=read_scalar<std::uint16_t>();
+        read_frame([] {});
+        read_element(union_type.discriminator_flags,union_type.discriminator,steps);
+        union_type.members=read_members<MinimalUnionMember>(steps,[&](auto& member) {
+            member.id=read_scalar<std::uint32_t>();
+            member.flags=read_scalar<std::uint16_t>();
+            member.type=read_identifier(0,steps).id;
+            const auto count=read_sequence_count(steps);
+            member.labels.reserve(count);
+            for (std::uint32_t i=0;i<count;++i) member.labels.push_back(read_scalar<std::int32_t>());
+            member.name_hash=read_octets<4>();
+        });
+        return union_type;
+    }
     MinimalTypeObject read_type_object(std::size_t& steps) {
         MinimalTypeObject decoded;
         debit_read(steps,1);
@@ -289,6 +338,8 @@ private:
             require_valid_wire(read_scalar<std::uint8_t>()==0xf1);
             const auto tag=static_cast<Kind>(read_scalar<std::uint8_t>());
             switch (tag) {
+            case Kind::Structure: decoded=read_structure(steps); break;
+            case Kind::Union: decoded=read_union(steps); break;
             case Kind::Alias: {
                 MinimalAliasType alias{};
                 alias.flags=read_scalar<std::uint16_t>();
