@@ -1,3 +1,13 @@
+## 2026-12-12 — T1/T3 복구 반영 및 T4 제한된 실제 KeyHash 구현
+
+- 복구 후보 tree `22c99904f1bfc4001781500050e6f61d77287c50`를 검증 후 원격 `2c4d1481fefedbafbd10289b551fac510e7de2d4`에 반영했다. GCC 14.2 Release 전체 110/110, Clang 17 ASan/UBSan 영향 범위 10/10, 독립 설치 소비자 4/4, 설계 컴파일 22/22 통과.
+- T4 소스 커밋 `b171b0121230fe8440d51b39482f2cc30c68cf0c`, tree `1779fe0c9a2b45cfdc95aa62454a251ee03e6452`. 공통 KeyHash 마무리, 독립 key_layout 모듈, Boolean/Int32 고정 구조체 동적 KeyHash adapter, 동일 snapshot dense slot 읽기 및 loan 할당 실패 회귀 추가. 기존 TypeArena 및 고정 dds-cdr `f9363e7a68124da5746da2ca1a2cc6383116c353` 재사용.
+- 최종 GCC 14.2 Release 전체 116/116, 영향 범위 Clang 17 ASan/UBSan 10/10 및 마지막 수명 계약 수정 후 관련 2/2 통과. 전체 신규 sanitizer, Windows, vendor, UMAA, 성능, 독립 리뷰는 미검증. 표준 §7.6.8의 세 가지 이미 lowering된 fixture 바이트 시험 통과(예제 3 bound 불일치는 두 최대 크기 모두 MD5 선택함을 시험); 일반 lowering 완료를 의미하지 않는다.
+- T0 OPEN(나머지 IR/plan/TypeSupport DAG), T1/T2 진행 중(다른 타입 저장 및 공개 PSM), T3 진행 중(named collection wire-only 완료, native 의미/TypeInformation/SCC 미완료), T4 진행 중(일반 recursive KeyHolder, 정적 생성/동적 plan/TypeSupport 연결 미완료). 다음은 남은 계약과 의존 DAG를 준수해 위 항목을 독립 배치로 구현하고 모듈 및 통합 검증한다. T4 전체 완료를 선언하지 않는다.
+- main/stable/dds-cdr 변경 및 수동 Actions 없음. 클래스/블록 다이어그램은 독립 리뷰 직전에 실제 라이브러리 소스와 설계 인터페이스만 대상으로 갱신하며 시험/소비자/사용 예제는 제외한다.
+
+---
+
 ## 2026-12-12 — Codex 5시간 잔여 20% 인계
 
 - 이 시점에 신규 구현을 멈췄다. 신호 전에 시작한 소스 후보 원격 `4001290652c41bc18b4fd16c15fc89652226e346`, 로컬 `01592aafb89547b9b348df7917cd30731a75febf`, 공유 tree `06489c7eacb507ca8940717cf0c4637492ae9559`의 실행 결과를 회수했다.

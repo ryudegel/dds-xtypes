@@ -1,3 +1,7 @@
+## 다이어그램 갱신 규칙 (2026-12-12)
+
+- 클래스 및 블록 다이어그램은 실제 라이브러리 소스와 설계 인터페이스만 대상으로 한다. 시험 프로그램, 시험 소비자, 설계 사용 예제는 제외한다. 매 배치 갱신은 불필요하며 독립 리뷰 직전에 갱신한다.
+
 ## Latest owner direction — SOLID, contract-first multi-module batches (2026-12-12)
 
 - Use SOLID as a practical C++17 design discipline: SRP (one semantic responsibility/authority), OCP (extend through stable contracts without needless core edits), LSP (substitutable implementations must satisfy identical behavioral, ownership, lifetime, error and resource contracts), ISP (narrow consumer-specific interfaces), DIP (depend on stable abstractions/contracts; no reverse dependencies). Apply high cohesion, loose coupling, SSOT, DRY, RAII, immutability, KISS/YAGNI and measured performance. Do not equate SOLID with mandatory inheritance, virtual calls, heap allocations, PIMPL, or DLL proliferation. Preserve static direct CDR and dynamic compiled/bound access.
