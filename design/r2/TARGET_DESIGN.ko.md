@@ -77,3 +77,6 @@ Named/nonplain collection은 alias가 아닌 원래 collection kind와 FQN/flags
 
 ## 8. DCR-002 상세 후보
 [WIRE_DAT_DETAIL.ko.md](WIRE_DAT_DETAIL.ko.md)와 변경 manifest를 함께 읽는다. DCR-001 DAT 상태/주소/intent 선언, wire/schema/IR/profile/allowance 후보를 반영. 기존 도식과 컴파일 증거는 이전 후보에 한정. D1 No-Go.
+
+## 9. DCR-003 독립 DTO 후보
+[TYPEOBJECT_DTO_DETAIL.ko.md](TYPEOBJECT_DTO_DETAIL.ko.md): TOBJ_DTO leaf 설계 선언에서 실제 native include 제거. 선언 격리 확인; production 이관 및 byte/semantic parity 미완. D1 No-Go.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reproducible generation of split draft headers, diagrams and dependency audit.
-This is not production CMake, link or ABI verification. Existing DTO dependency leak is deliberately retained as an explicit migration gate.
+This is not production CMake, link or ABI verification. R2 draft DTO is isolated; production DTO migration remains an explicit gate.
 """
 import argparse, html, json, re, subprocess
 from pathlib import Path
@@ -11,7 +11,7 @@ raw=(P/'CONTRACTS.md').read_text(); mods=OrderedDict()
 for m in re.finditer(r'^## (\w+) \| ([^\n]+?) \| ([^\n]+)\n```cpp\n(.*?)\n```',raw,re.M|re.S):
     n,d,r,c=m.groups();mods[n]=(d.split(',') if d!='-' else [],r,c)
 assert len(mods)==39
-extras={'FND_GRAPH':['dds/xtypes/detail/TypeGraph.hpp'],'MDL':['dds/xtypes/detail/TypeArena.hpp','dds/xtypes/detail/DeclarationMetadata.hpp'],'VIEW':['dds/xtypes/detail/TypeRef.hpp','dds/xtypes/detail/TypeView.hpp'],'BLD_CORE':['dds/xtypes/detail/TypeGraphDraft.hpp','dds/xtypes/detail/TypeBuilderCore.hpp'],'BLD_SCOPE':['dds/xtypes/detail/ScopeRegistry.hpp'],'TOBJ_DTO':['dds/xtypes/detail/MinimalTypeObject.hpp']}
+extras={'FND_GRAPH':['dds/xtypes/detail/TypeGraph.hpp'],'MDL':['dds/xtypes/detail/TypeArena.hpp','dds/xtypes/detail/DeclarationMetadata.hpp'],'VIEW':['dds/xtypes/detail/TypeRef.hpp','dds/xtypes/detail/TypeView.hpp'],'BLD_CORE':['dds/xtypes/detail/TypeGraphDraft.hpp','dds/xtypes/detail/TypeBuilderCore.hpp'],'BLD_SCOPE':['dds/xtypes/detail/ScopeRegistry.hpp']}
 for d in ('contracts','diagrams','audit'): (P/d).mkdir(exist_ok=True)
 def closure(n,trail=()):
     assert n not in trail,trail+(n,)
@@ -88,7 +88,7 @@ if args.check:
     def one(pair):
         compiler,n=pair
         cmd=[compiler,'-std=c++17','-Wall','-Wextra','-Werror','-fsyntax-only','-x','c++','-I',str(P/'contracts')]
-        if n not in ('COMMON','CDR','STAT','SUP_STATIC'):cmd+=['-I',str(args.source/'include')]
+        if n not in ('COMMON','CDR','STAT','SUP_STATIC','TOBJ_DTO','TW','TYPEID','LOOK'):cmd+=['-I',str(args.source/'include')]
         r=subprocess.run(cmd+['-'],input=f'#include "{n}.hpp"\n',text=True,capture_output=True)
         return f'{compiler} {n}: '+('PASS' if r.returncode==0 else 'FAIL\n'+r.stderr),bool(r.returncode)
     pairs=[(compiler,n) for compiler in ('g++','clang++') for n in mods]

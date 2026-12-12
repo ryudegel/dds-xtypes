@@ -10,3 +10,6 @@
 
 ## DCR-002 후속 재개
 - WIRE_DAT_DETAIL.ko.md 및 manifest 변경 선언 확인. 2012 PSM 기존 원문 감사 기록 docs/reviews/R0_34_PSM2012_REFERENCE.md 활용, 원본 archive 복구 및 전수 검증 필요. 다음 DTO leaf / exact PSM / LOOK/REGISTRY/GEN/front 계약, 물리 target 및 클래스 이관, 전체 생성 도식/검증. 구현·독립 리뷰 제출 금지(D1 No-Go).
+
+## DCR-003 후속
+- TYPEOBJECT_DTO_DETAIL.ko.md 및 계약 manifest 확인. draft DTO leaf 격리 8/8 각 compiler. 다음 TW/TYPEID wire contracts 및 sidecar, LOOK/REGISTRY/MATCH, GEN/front/support, exact PSM 및 physical targets, full diagrams/syntax/migration gate. 리뷰 제출/제품 구현 보류.

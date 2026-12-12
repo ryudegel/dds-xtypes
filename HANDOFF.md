@@ -1,3 +1,10 @@
+## 2026-12-12 — R2 DCR-003 TypeObject 독립 DTO 설계
+
+- 부모 `2c5e05fa91901f46ee31b2d780619954cf58225c`. [DCR-003](design/r2/TYPEOBJECT_DTO_DETAIL.ko.md): Complete/Minimal 각 10개 wire record 및 TypeIdentifier/Annotation/TypeInformation leaf 선언, optional absent/present-empty 분리, non-wire provenance 분리 후보. 실제 제품 헤더 수정 없음.
+- 새 설계 TOBJ_DTO는 COMMON만 include. 정확한 8개 설계 헤더를 별도 디렉터리에서 GCC14.2/Clang17 각각 8/8 C++17 strict syntax 통과, 제품/CDR include path 없음. CDR placeholder이므로 link/codec 시험 아님. 전체 generator/도식·물리 target/PSM/remaining contracts 및 독립 리뷰 OPEN, D1 No-Go.
+
+---
+
 ## 2026-12-12 — R2 DCR-002 DAT/Wire/Core 상세 설계 후보
 
 - 부모 `749a1ad6ee61bac2da0d909d38d2aab7f50c5952`. [DCR-002](design/r2/WIRE_DAT_DETAIL.ko.md) 및 CONTRACTS.md/생성 헤더 8개 갱신. DAT instance/intent/state, WireSchema/IR/plan, evidence scope, bare decode, explicit profile, Core allowance 후보 반영. XTypes 1.3 Table 60 vs RTPS 2.5 Table 10.3 식별자 불일치 확인; 고정 Core 5개 헤더 원문 확인. 논리 39개/84개 및 필수 폐포 재검사.

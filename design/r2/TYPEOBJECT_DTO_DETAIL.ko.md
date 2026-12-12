@@ -1,0 +1,19 @@
+# R2 DCR-003 — TOBJ_DTO 독립 leaf 설계 및 검증
+부모 2c5e05fa91901f46ee31b2d780619954cf58225c; 기존 제품 8ba382ce139f1b791b26e330bd7e0680174f4572. 설계 선언만 변경. D1 No-Go.
+
+## 1. 범위와 책임
+Normative IDL: https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtypes_typeobject.idl (XTypes 1.3 Annex B). 기존 제품 TypeObjectImport.hpp와 MinimalTypeObject.hpp의 decoded records를 검토하여 R2 leaf 후보를 작성했다. 공통 design_r2 namespace에만 존재하는 목표 선언으로, 제품의 기존 선언·함수·CDR 코드는 수정하지 않았다. production semantic Kind를 복제한 enum 대신 raw discriminator octet를 사용한다. TYPEID 및 adapters가 의미 변환/검증 책임. 기존 DTO와 새 DTO가 제품에 영구 병존하는 구조를 목표로 하지 않는다.
+TypeIdentifier: invalid monostate와 TK_NONE sentinel을 구분한다. PrimitiveIdentifier, StringIdentifier, PlainCollection, Complete/Minimal Hash, Complete/Minimal SCC member. PlainCollection의 child vector order는 element, key; bounds/width/discriminator/equivalence/flags 검증 필수. Unknown future branches는 현재 명시 Unsupported; silent decode/re-encode 금지.
+TypeObject: Complete/Minimal 각 10개 알려진 kind (alias, annotation, struct, union, bitset, sequence, array, map, enum, bitmask). Top-level EK_COMPLETE/EK_MINIMAL만. inner future extension은 Unsupported로 보고하며 새 top-level Extended arm 추가 금지. variant index는 wire discriminant가 아니다. C++ memory layout/order는 wire layout이 아니며 Annex B framing과 field order는 TW 책임.
+Annotation: AppliedAnnotation의 annotation_typeid는 일반 TypeIdentifier로 보존(기존 CompleteHash 전용보다 넓음); 실제 허용 semantic domain은 검증해야 한다. Built-in/custom/param sequence의 optional absent와 present-empty를 별도 보존한다. Canonical bytes 해시가 달라질 수 있으므로 동일화 금지. Annotation float32/64/128 raw bits는 endian-normalized bit-pattern 후보(최종 bit-order 명시 필요); native 변환에서 NaN/negative-zero bit preservation, char width, range 및 type discriminator 검증. Unknown extension payload는 검증 전 Unsupported, int8/uint8 body vs normative IDL 불일치도 OPEN.
+Complete collection: sequence/map detail optional, array detail mandatory; map key/element flags와 annotations 각각 독립. Alias/union discriminator/member/type annotations 각각 해당 detail site. Complete enum/bitmask/bitset는 flags와 raw bit bound/positions; 기존 EnumeratedProjection, explicit_default, unbased_extent, declaration_order 등 non-wire provenance는 raw DTO에서 제거. native import용 source witness는 별도 설계해야 함. Annotation name은 CompleteAnnotationHeader의 이름만 저장.
+Minimal: name hash, flags 및 numeric fields만; source name/default/order 근거 없으면 WireSchema에서 Unknown 또는 보류.
+TypeInformation: serialized size uint32, dependency count int32, partial list 별도; Annex B 원래 오탈자 TypeIdentfierWithSize에 대한 공개 표준 이름 정책 OPEN.
+ObjectRecord canonical은 untrusted candidate bytes. TYPEID가 canonical encode/hash/equivalence/closure 검증하기 전 VerifiedTypeEvidence 발급 금지. ObjectGraph roots 및 SCC indices graph-local. IdentityPlan source-name witness는 wire serialization 대상 아님.
+
+## 2. 설계 헤더 격리 검증
+generate.py의 TOBJ_DTO production include 삭제. no-source include path 대상에 TOBJ_DTO/TW/TYPEID/LOOK 추가. 변경 DTO blob 309db6fa6bef0c920ebee93e99f31738f66aa114. 기존 parent exact blob 7개와 새 DTO를 별도 임시 디렉터리에서 byte identity 확인 후 GCC14.2 및 Clang17 C++17 -Wall -Wextra -Werror -fsyntax-only 각각 8/8: COMMON, CDR, TOBJ_DTO, TW, TYPEID, LOOK, STAT, SUP_STATIC. 제품 include path와 CDR headers 없음. 각 TU는 해당 헤더 단독 include. 이는 선언/설계 leaf include isolation 검증이다. CDR.hpp는 external boundary placeholder이며 실제 CDR link/codec semantics를 증명하지 않음. 생성기 전체 및 diagram regeneration, production include migration, CMake/install/ABI/runtime/vendor 미실행.
+
+## 3. 다음 작업
+- TW actual wire framing/optional presence, TypeIdentifier direct/indirect/SCC, inner union unknown, TypeObjectSeq and TypeInformation codecs의 상세 함수 계약 및 fixtures. Annex B CompleteArray/Bitmask/Bitset APPENDABLE vs MinimalArray FINAL 등 framing table 검증. Source witness sidecar와 migration paths 확정. 기존 제품 leaf 이관은 승인 이후.
+- LOOK/REGISTRY/MATCH와 GEN/frontend/support 상태 및 전체 PSM 정확한 declarations 검증, all gate coverage, design generator/diagram/syntax matrix, independent reviewer package. Exact Modern archive 재확보 미완. D1 No-Go.
