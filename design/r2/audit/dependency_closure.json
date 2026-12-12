@@ -114,6 +114,7 @@
     "FND_GRAPH",
     "IR",
     "MDL",
+    "SIZE",
     "VIEW",
     "WIRE_SCHEMA"
   ],
@@ -155,6 +156,7 @@
     "IR",
     "MDL",
     "SCHEMA_NATIVE",
+    "SIZE",
     "TOBJ_DTO",
     "TOBJ_PROJECT",
     "TW",
@@ -280,6 +282,7 @@
     "MDL",
     "REGISTRY",
     "SCHEMA_NATIVE",
+    "SIZE",
     "TOBJ_DTO",
     "TOBJ_PROJECT",
     "TW",
@@ -329,6 +332,7 @@
     "REGISTRY",
     "SCHEMA_EVIDENCE",
     "SCHEMA_NATIVE",
+    "SIZE",
     "STAT",
     "SUP_DYNAMIC",
     "SUP_STATIC",
@@ -337,6 +341,12 @@
     "TW",
     "TYPEID",
     "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "SIZE": [
+    "CDR",
+    "COMMON",
+    "IR",
     "WIRE_SCHEMA"
   ]
 }

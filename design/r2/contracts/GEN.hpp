@@ -6,6 +6,7 @@
 #include "TOBJ_PROJECT.hpp"
 #include "TYPEID.hpp"
 #include "CDR.hpp"
+#include "SIZE.hpp"
 namespace dds::xtypes::design_r2 {
 enum class CppMapping { Traditional, Modern };
 struct GeneratorOptions { CppMapping mapping; std::string namespace_prefix; };

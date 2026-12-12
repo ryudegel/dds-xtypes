@@ -4,12 +4,20 @@
 #include "DAT.hpp"
 #include "COMP_NATIVE.hpp"
 #include "CDR.hpp"
+#include "SIZE.hpp"
 namespace dds::xtypes::design_r2 {
-enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, RecursiveCall };
-struct Instruction { Opcode op; std::uint32_t ir_node, next, failure_exit; MemberId id; std::optional<std::uint32_t> child_entry, branch_table, fixed_wire_size; std::uint8_t length_code; };
+enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, Call, Return };
+using InstructionIndex = std::uint32_t;
+using EntryIndex = std::uint32_t;
+struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; };
+struct WireEntry { std::uint32_t ir_node; InstructionIndex first; };
 struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; };
 struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
-struct SlotBinding { std::uint32_t instruction, layout_node; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; };
+struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; };
+enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue };
+struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; };
+struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; };
+struct ExecutionFrame { std::uint32_t context; InstructionIndex pc; std::optional<std::uint64_t> instance; std::size_t collection_index, collection_count; std::optional<InstructionIndex> return_pc; };
 class WirePlan final {
 public:
     static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;
@@ -18,7 +26,7 @@ public:
     ValidatedProfile profile() const noexcept;
     SerializationIR ir() const noexcept;
 private:
-    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; std::uint32_t entry; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
     std::shared_ptr<const State> state_;
 };
 class DynamicEncoder final {
@@ -28,7 +36,7 @@ public:
     Status encode_atomic(const NativeData&, OperationBudget&, Bytes&) const noexcept;
     Status encode_direct(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
 private:
-    struct State { WirePlan plan; ValueLayout layout; std::vector<SlotBinding> bindings; };
+    struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
 class DynamicDecoder final {
@@ -38,9 +46,8 @@ public:
     Status decode_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status decode_with_staging(ByteView, NativeData&, NativeData& staging, OperationBudget&) const noexcept;
 private:
-    struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; std::vector<SlotBinding> bindings; };
+    struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
-Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
 Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
 }

@@ -1,3 +1,7 @@
+## DCR-013 — 재귀 실행 및 최대 크기 단일 권위
+
+- [상세 설계](DCR_013_RECURSIVE_EXECUTION_SIZE.ko.md): recursive entry/context/frame 및 Return, SIZE(IR,CDR) shared size/key branch authority. 40 nodes/89 edges(외부 CDR 포함), acyclic, GEN excludes DAT/DYN, static leaf and TW isolation unchanged. Manifest/5 headers/physical target/generator synced. No product code or compile. S07 and final diagrams remain OPEN. D1 No-Go.
+
 ## 2026-12-12 — DCR-011/012 PSM 및 wire binding 상세 보강
 
 - DCR-011 e67b0ea33ea4c9463081bb83bca361364d53d902: Annex C 182/182 normalized count/checksum, Traditional 182 signature candidates (51 flagged), Modern 17 source surfaces. Exact ABI/API docs/semantic decisions OPEN.

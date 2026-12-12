@@ -53,7 +53,7 @@ enum class MapProfile { NotApplicable, PrintedV13, Counted };
 enum class HeaderEdition { None, XTypes13, Rtps25 };
 enum class WireFormat { Plain, Delimited, ParameterList };
 enum class RootExtensibility { Final, Appendable, Mutable };
-enum class SampleProjection { FullSample, KeyHolder, KeyErased };
+enum class SampleProjection { FullSample, KeyHolder, KeyErased, CanonicalKeyHash };
 struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; bool legacy_padded_length; };
 struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; bool allow_legacy_padded_length; bool strict_options; };
 class ValidatedProfile final {
