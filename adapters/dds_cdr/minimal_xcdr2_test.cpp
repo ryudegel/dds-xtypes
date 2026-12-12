@@ -20,6 +20,13 @@ template<class Range> std::string hex(const Range& bytes) {
     }
     return result;
 }
+std::string wire(std::string_view digits) {
+    const auto nibble=[](char ch) {return ch<='9'?ch-'0':ch-'a'+10;};
+    std::string bytes;
+    for (std::size_t i=0;i<digits.size();i+=2)
+        bytes.push_back(static_cast<char>((nibble(digits[i])<<4)|nibble(digits[i+1])));
+    return bytes;
+}
 w::MinimalHash check_vector(const w::MinimalTypeObject& object,std::string_view expected_bytes,
         std::string_view expected_hash,const w::MinimalDependencies& dependencies={}) {
     const auto bytes=w::MinimalXcdr2::encode_object(object,dependencies);
@@ -197,6 +204,35 @@ int main() {
     });
     const w::TypeIdentifier large_small{w::StringIdentifier{0x71,255}};
     rejects<std::invalid_argument>([&] {check_id(large_small,{},large_small,{},{},{},100,128);});
+
+    using Collection=w::TypeIdentifier::PlainCollection;
+    const auto decode=[](std::string_view digits) {return w::MinimalXcdr2::decode_identifier(wire(digits));};
+    check(std::get<Kind>(decode("04").value)==Kind::Int32);
+    const auto large_wide=std::get<w::StringIdentifier>(decode("7300000000010000").value);
+    check(large_wide.discriminator==0x73 && large_wide.bound==256);
+    const auto sequence_identifier=std::get<Collection>(decode("80f301000804").value);
+    check(sequence_identifier.bounds==std::vector<std::uint32_t>{8} &&
+        std::get<Kind>(sequence_identifier.children.at(0).value)==Kind::Int32);
+    const auto hashed_array=std::get<Collection>(
+        decode("91f10100020000000100000000010000f18ea97f4529a6c07cb8096e567bd3").value);
+    check(hashed_array.bounds==std::vector<std::uint32_t>({1,256}) &&
+        std::get<w::MinimalHash>(hashed_array.children.at(0).value).bytes==alias_id.bytes);
+    const auto map_identifier=std::get<Collection>(decode("a0f3010002700800010004").value);
+    check(std::get<w::StringIdentifier>(map_identifier.children.at(0).value).bound==8 &&
+        map_identifier.key_flags==1 && std::get<Kind>(map_identifier.children.at(1).value)==Kind::Int32);
+    const auto member_identifier=std::get<w::MinimalComponentMemberId>(
+        decode("b000000018000000f18ea97f4529a6c07cb8096e567bd3000200000001000000").value);
+    check(member_identifier.component.bytes==alias_id.bytes && member_identifier.length==2 && member_identifier.index==1);
+    rejects<std::invalid_argument>([&] {decode("0400");}); // trailing octet
+    rejects<std::invalid_argument>([&] {decode("73000000ff000000");}); // wrong width
+    rejects<std::invalid_argument>([&] {decode("a0f3010002700801010004");}); // noncanonical padding
+    rejects<std::invalid_argument>([&] {decode("90f3010021000000");}); // too many dimensions
+    rejects<std::invalid_argument>([&] {decode("80f101000804");}); // wrong equivalence domain
+    rejects<std::invalid_argument>([&] {decode("b000000018000000f18ea97f4529a6c07cb8096e567bd3000200000003000000");});
+    rejects<std::invalid_argument>([&] {decode("b000000018000000f10000000000000000000000000000000200000001000000");});
+    rejects<std::invalid_argument>([&] {decode("b000000018000000f18ea97f4529a6c07cb8096e567bd30002000000");});
+    rejects<std::length_error>([&] {w::MinimalXcdr2::decode_identifier(wire("a0f3010002700800010004"),64,1);});
+    rejects<std::length_error>([&] {w::MinimalXcdr2::decode_identifier(wire("a0f3010002700800010004"),6);});
 
     const auto component=[](w::MinimalHash id) {
         const w::TypeIdentifier first{w::MinimalComponentMemberId{id,2,1}};

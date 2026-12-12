@@ -24,6 +24,22 @@ public:
         return encode_validated(object,max_bytes);
     }
 
+    // Minimal 도메인의 TypeIdentifier 한 개를 바이트 범위 전체에서 읽는다.
+    // 참조 대상의 도달성 및 hash 검증은 객체 수신 후 수행한다.
+    static TypeIdentifier decode_identifier(std::string_view received,std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        if (received.size()>max_bytes) throw std::length_error("Minimal TypeIdentifier received byte limit");
+        MinimalXcdr2 reader(max_bytes);
+        require_valid_wire(reader.buffer_.borrow_input(
+            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
+        auto decoded=reader.read_identifier(0,steps);
+        require_valid_wire(reader.buffer_.remaining()==0);
+        MinimalXcdr2 writer(max_bytes);
+        writer.identifier(decoded.id);
+        require_valid_wire(matches_received(writer.output(),received));
+        return std::move(decoded.id);
+    }
+
     // 별도 수신기에서 해석한 ordinary TypeObject와 수신 본문을 대조한다.
     // hash는 본문 전체에 적용하며, 도달 가능한 ordinary 의존성도 검증한다.
     static void verify_object_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,std::string_view received,
@@ -34,8 +50,7 @@ public:
         Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
         validator.object(decoded,0,nullptr);
         const auto canonical=encode_validated(decoded,max_bytes);
-        if (canonical.size()!=received.size() ||
-            std::memcmp(canonical.data(),received.data(),canonical.size())!=0)
+        if (!matches_received(canonical,received))
             throw std::invalid_argument("received Minimal TypeObject differs from its canonical XCDR2 value");
         verify_hash(id.bytes,canonical);
         max_bytes-=canonical.size();
@@ -146,6 +161,90 @@ private:
         std::vector<std::uint8_t> bytes;
         if (!buffer_.exchange_output(bytes)) throw std::logic_error("Minimal TypeObject output state");
         return bytes;
+    }
+
+    static bool matches_received(const std::vector<std::uint8_t>& canonical,std::string_view received) {
+        return canonical.size()==received.size() && (canonical.empty() ||
+            std::memcmp(canonical.data(),received.data(),canonical.size())==0);
+    }
+    static void require_valid_wire(bool valid) {
+        if (!valid) throw std::invalid_argument("invalid or unsupported Minimal TypeIdentifier wire data");
+    }
+    static void debit_read(std::size_t& steps,std::size_t count) {
+        if (steps<count) throw std::length_error("Minimal TypeIdentifier decode work limit");
+        steps-=count;
+    }
+    template<class Scalar> Scalar read_scalar() {
+        Scalar value{};
+        require_valid_wire(buffer_.read_scalar(&value,sizeof(value)));
+        return value;
+    }
+    EquivalenceHash read_hash() {
+        EquivalenceHash hash{};
+        require_valid_wire(buffer_.read_bytes(hash.data(),hash.size()));
+        return hash;
+    }
+    MinimalComponentMemberId read_component_identifier() {
+        std::size_t end=0;
+        require_valid_wire(cdr::Xcdr2Codec::read_delimited(buffer_,end));
+        const cdr::CdrBuffer::ScopedReadLimit limit(buffer_,end);
+        require_valid_wire(limit.valid() && read_scalar<std::uint8_t>()==0xf1);
+        const auto hash=read_hash();
+        const auto length=read_scalar<std::int32_t>(),index=read_scalar<std::int32_t>();
+        require_valid_wire(length>=2 && index>=1 && index<=length &&
+            hash!=EquivalenceHash{} && buffer_.remaining()==0);
+        return {{hash},length,index};
+    }
+    struct DecodedIdentifier {
+        TypeIdentifier id;
+        bool hash_dependent;
+    };
+    DecodedIdentifier read_identifier(std::size_t depth,std::size_t& steps) {
+        if (depth>64) throw std::length_error("Minimal TypeIdentifier decode depth limit");
+        debit_read(steps,1);
+        const auto tag=read_scalar<std::uint8_t>();
+        const auto kind_tag=static_cast<Kind>(tag);
+        if (detail::is_primitive(kind_tag)) return {{kind_tag},false};
+        if (tag==0xf1) return {{MinimalHash{read_hash()}},true};
+        if (tag==0xb0) return {{read_component_identifier()},true};
+        const bool large=(tag&1u)!=0;
+        if (tag>=0x70 && tag<=0x73) {
+            const auto bound=large?read_scalar<std::uint32_t>():read_scalar<std::uint8_t>();
+            require_valid_wire(!large || bound>255);
+            return {{StringIdentifier{tag,bound}},false};
+        }
+
+        const auto family=tag&0xfeu;
+        const bool map=family==0xa0u,array=family==0x90u;
+        require_valid_wire(map || array || family==0x80u);
+        TypeIdentifier::PlainCollection collection{
+            tag,read_scalar<std::uint8_t>(),read_scalar<std::uint16_t>(),0,{},{}};
+        require_valid_wire(valid_collection_flags(collection.element_flags));
+        const auto count=array?read_scalar<std::uint32_t>():1u;
+        require_valid_wire(count>=1 && count<=32);
+        debit_read(steps,count);
+        collection.bounds.reserve(count);
+        for (std::uint32_t i=0;i<count;++i) {
+            const auto bound=large?read_scalar<std::uint32_t>():read_scalar<std::uint8_t>();
+            require_valid_wire(!array || bound>0);
+            collection.bounds.push_back(bound);
+        }
+
+        auto element=read_identifier(depth+1,steps);
+        collection.children.push_back(std::move(element.id));
+        bool hash_dependent=element.hash_dependent;
+        if (map) {
+            collection.key_flags=read_scalar<std::uint16_t>();
+            require_valid_wire(valid_collection_flags(collection.key_flags));
+            auto key=read_identifier(depth+1,steps);
+            collection.children.push_back(std::move(key.id));
+            hash_dependent=hash_dependent || key.hash_dependent;
+        }
+        require_valid_wire(collection.equivalence_kind==(hash_dependent?0xf1:0xf3));
+        return {{std::move(collection)},hash_dependent};
+    }
+    static bool valid_collection_flags(std::uint16_t flags) {
+        return !(flags&~7u) && (flags&3u)!=0;
     }
 
     static void require_room(bool written) {
