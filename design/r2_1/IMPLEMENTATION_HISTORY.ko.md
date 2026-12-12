@@ -117,3 +117,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - 상태 **신규 구현 미검증**. 두 도메인의 mapping·TypeInformation wire·광고는 별도이며 결과를 native 승인으로 사용하지 않는다.
 
 - [TypeInformation evidence·광고 클래스/시퀀스](implementation/TYPE_INFORMATION.ko.md)를 추가했다. paired advertisement의 동일 타입 검증 및 S09 SCC size가 선행한다. codec과 Discovery 연결은 미구현이다.
+
+## T3 closure-free ordinary leaf의 동일 타입 증거 · 구현, 검증 대기
+
+- 상위 adapter `OrdinaryLeafIdentifierMapping.hpp`에서 두 exact wire evidence를 받는다. 도달 dependency가 없는 경우 기존 RequireAgreement Minimal projection과 canonical bytes가 일치하면 두 hash의 범위 한정 mapping을 만든다. 논리 판정·SCC 및 비어 있지 않은 closure는 이후 계약이다.
+- 상태 **신규 구현 미검증**. [TypeInformation 설계](implementation/TYPE_INFORMATION.ko.md), paired 광고 codec 및 Lookup은 보류한다.
