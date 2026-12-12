@@ -1,0 +1,23 @@
+{
+  "basis": "50ec0378906a75bc53b4d3284e39fed93d0cc083",
+  "modules": 41,
+  "edges": 92,
+  "acyclic": true,
+  "design_declaration_records": 271,
+  "legacy_canonical_records": 325,
+  "historical_records": 382,
+  "historical_draft": 55,
+  "excluded_duplicate": 2,
+  "legacy_full_path_qualified_unique": 325,
+  "design_qualified_unique": 271,
+  "declared_reference_or_containment_edges": 512,
+  "ambiguous_text_reference_entries": 13,
+  "orphan_inventory_nodes": 0,
+  "per_module_svg": 41,
+  "overview_svg": 2,
+  "explicit_relation_svg": 4,
+  "sequence_svg": 8,
+  "state_svg": 4,
+  "svg_total": 59,
+  "design_only": true
+}
