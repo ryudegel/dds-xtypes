@@ -147,3 +147,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `Int32SequenceSample::ReadLease`가 owner state와 범위·serial을 보유한다. root 파괴 후 권한을 revoke하지만 pin을 내릴 때까지 실제 할당을 유지한다. 직접 쓰기와 decoded stage 교체에서 공통 mutation gate를 적용한다.
 - 상태 **신규 구현 미검증**. wrong owner·재반환·root revoke·예산 수명, Boolean/array 및 generic/nested loan과 PSM은 이후 검증 또는 구현이다.
+
+## T4 정적 고정 Int32 array payload · 구현, 검증 대기
+
+- `Int32ArrayXcdr2.hpp`는 고정 extent와 endian을 받아 Core primitive array sizing/read/write를 호출한다. 표본 값, TypeArena 및 동적 plan의 include 없이 flat 순서를 처리한다.
+- 상태 **신규 구현 미검증**. array dynamic 바인딩, 일반 generator, 설치·부정 의존·exact byte 시험은 후속이다.
