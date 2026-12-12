@@ -34,3 +34,7 @@
 - 각 finding: ID, P0/P1/P2/P3, 기준 commit, 정확한 path/section/declaration, 표준 조항 또는 설계 근거, 반례, 영향 모듈, 수정 제안, D1 blocker 여부, 기존 R1 finding 연관성.
 - G1~G7별 DESIGN_SUFFICIENT / CONDITIONAL / INSUFFICIENT 및 근거.
 - 전체 판단: GO / CONDITIONAL GO / NO-GO for implementation after owner approval. 실제 Core ABI 등 조건을 명시. 리뷰 결과는 Markdown(.md)로 작성. 독립 리뷰 결과 반영 및 사용자 D1 Go 전 제품 수정·컴파일 금지.
+
+## 필수 추가 검토 — 구조 단순화와 유지보수성 (DCR-020)
+
+**[DCR-020 모듈 단순화 및 타 벤더 비교](../DCR_020_SIMPLIFICATION_REVIEW.ko.md)를 반드시 읽고 검토하십시오.** 41개 논리 모듈/물리 타깃 후보가 XTypes 규모에 비해 과도한지, Fast DDS와 Cyclone DDS의 실제 고정 커밋 소스 구조를 비교하여 평가합니다. 12개 상위 관리 그룹 + 외부 dds-cdr 후보를 포함하되 숫자를 강제하지 않습니다. 별도 관리/빌드 타깃이 꼭 필요한 경계와 내부 클래스/함수로 충분한 경계를 구분하고, 권고 모듈·의존 DAG·기존 클래스 재사용/신규/삭제 후보·빌드 경계·유지보수 및 성능 영향과 D1 blocker 여부를 결과에 추가하십시오. 기존 기능, static/dual PSM/TW/host 격리, 단일 TypeArena, dds-cdr 재사용을 보존해야 합니다. 단순화를 별도 필수 평가 항목으로 다루고 G1/G2/G4/G7 및 최종 권고에 반영하십시오.

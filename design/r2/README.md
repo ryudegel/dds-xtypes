@@ -1,3 +1,5 @@
+> 최신 리뷰 필수 추가 항목: [DCR-020 구조 단순화 검토](DCR_020_SIMPLIFICATION_REVIEW.ko.md). 기존 41개 계약은 비교 기준으로 유지하며, 리뷰에서 상위 기능 그룹/최소 실제 타깃 권고를 받는다.
+
 # 현재 독립 리뷰 제출 자료
 
 [review_final/README.ko.md](review_final/README.ko.md) · [G1~G7](review_final/GATE_STATUS.ko.md) · [전체 도식](review_final/index.html) · [모듈별 재사용 대응](R2_EXISTING_IMPLEMENTATION_MAP.ko.md). 기준 50ec0378906a75bc53b4d3284e39fed93d0cc083; 41 modules/92 edges; 59 SVGs. REVIEW_READY_WITH_LIMITATIONS, D1 No-Go. review_candidate와 diagrams는 역사적 자료. 실제 Core ABI와 규범 결정 등은 독립 검토 조건.
