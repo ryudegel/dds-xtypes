@@ -99,6 +99,21 @@ int main() {
     w::CompleteSequenceType seq{0,7,{},1,{Kind::Int32}};
     seq.element_ann_builtin=st.members[0].ann_builtin;
     seq.element_ann_custom=st.ann_custom;
+    w::CompleteStructType sample_schema{4,{"M::SampleView"},{},{{11,1,{Kind::Int32},"number"},
+        {12,9,{Kind::Boolean},"optional_flag"}}};
+    const auto imported_sample=n::CompleteObjectImport::import(sample_schema,{},limits);
+    n::TypeGraphDraft sample_draft(limits);
+    const auto copied_sample=sample_draft.build(sample_draft.import_type(imported_sample));
+    for (const auto& ref:{imported_sample,copied_sample}) {
+        const n::StructureSlotLayout layout(ref);
+        const auto number=layout.find_slot(n::StructureSlotLayout::MemberId{11});
+        const auto optional_flag=layout.find_slot(n::StructureSlotLayout::MemberId{12});
+        if (!number || !optional_flag) std::abort();
+        const n::StructureSampleIndexView visible(layout,{*number});
+        const auto number_index=visible.find_index(*number);
+        if (!number_index || visible.find_index(*optional_flag) ||
+            layout.member_at(visible.slot_at(*number_index)).get_id()!=11) std::abort();
+    }
     const auto sequence=n::CompleteObjectImport::import(seq,deps,limits);
     check_copy(sequence);
     n::TypeGraphDraft collection_draft(limits);

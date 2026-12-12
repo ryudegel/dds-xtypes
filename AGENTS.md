@@ -10,7 +10,7 @@
 
 ## 현재 개발 체크포인트 (2026-12-12)
 
-T0 가변 컬렉션 표본 주소의 실제 검증과 다음 순서는 [RESUME.md](RESUME.md)와 [시험 근거](docs/reviews/R0_34_T0_VARIABLE_COLLECTION_ADDRESS.md)를 참조한다. 위 개발·검증 계약을 적용한다.
+T0 가변 컬렉션 표본 주소의 실제 검증과 다음 순서는 [RESUME.md](RESUME.md)와 [가변 컬렉션](docs/reviews/R0_34_T0_VARIABLE_COLLECTION_ADDRESS.md) 및 [구조 표본 순서](docs/reviews/R0_34_T0_STRUCTURE_SAMPLE_INDEX.md)를 참조한다. 위 개발·검증 계약을 적용한다.
 
 ---
 

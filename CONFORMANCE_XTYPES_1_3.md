@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 구조 표본 순서 및 슬롯 조회
+
+- 원격 부모 5ae241ec4a0b666023a9759a0323dc3536c345df. 실제 가시 순서와 선언/슬롯 주소를 분리한 StructureSampleIndexView, 가변 컬렉션과 공유하는 내부 SampleIndex. Optional 생략을 포함해 범위, 중복, 소유권을 검증했다.
+- GCC 14.2 및 Clang 19.1.7 ASan/UBSan 증분: 모듈/격리/의존성 각각 3/3, 같은 후보 import/draft 통합 1/1, 내부 모듈 inventory 통과. [근거](docs/reviews/R0_34_T0_STRUCTURE_SAMPLE_INDEX.md). 전체 회귀/설치/LSan/Windows/vendor/독립 리뷰 미실행.
+- T0 OPEN, T1 미착수. 다음은 value/loan 및 Unknown 초기화, native/import 공통 발행 실패와 DAG. 관련 계약 이후 T1 scalar/structure.
+
+---
+
 ## 2026-12-12 — T0 가변 컬렉션 표본 주소
 
 - 원격 부모 f081588bf61af94b4f7b594f312bbce0415bbda9. TypeView 가변 컬렉션 순서 주소의 실제 길이, 선언/로컬 한도 및 map 키 경계를 확인했다. TypeArena와 공개 API/CDR 경계는 유지된다.

@@ -462,6 +462,48 @@ private:
     std::vector<MemberView> members_;
     std::map<std::uint32_t,std::size_t> by_id_;
 };
+// 표본 안의 현재 노출 순서. 선언 순서 및 저장 슬롯 주소와 독립적이다.
+struct SampleIndex { std::uint64_t value; };
+
+class StructureSampleIndexView final {
+public:
+    using SlotIndex=StructureSlotLayout::SlotIndex;
+
+    // 현재 표본의 노출 여부와 정렬 순서를 저장소가 제공한다. 뷰는 원본
+    // 표본에서 값을 읽거나 존재 여부를 추론하지 않으며 schema snapshot만 보유한다.
+    StructureSampleIndexView(const StructureSlotLayout& schema,
+            const std::vector<SlotIndex>& visible,std::size_t max_items=100000,std::size_t steps=1000000)
+        : type_(schema.model_type()) {
+        if (visible.size()>max_items || visible.size()>steps)
+            throw std::length_error("structure sample index budget");
+        if (visible.size()>schema.slot_count())
+            throw std::invalid_argument("structure sample item count");
+        for (std::size_t i=0;i<visible.size();++i) {
+            const auto slot=visible[i].value;
+            if (slot>=schema.slot_count()) throw std::out_of_range("structure sample slot");
+            if (!by_slot_.emplace(slot,i).second)
+                throw std::invalid_argument("duplicate structure sample slot");
+        }
+        slots_=visible;
+    }
+
+    bool matches_schema(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+    std::size_t size() const noexcept { return slots_.size(); }
+    SlotIndex slot_at(SampleIndex index) const {
+        if (index.value>=slots_.size()) throw std::out_of_range("structure sample index");
+        return slots_[static_cast<std::size_t>(index.value)];
+    }
+    std::optional<SampleIndex> find_index(SlotIndex slot) const {
+        const auto found=by_slot_.find(slot.value);
+        if (found==by_slot_.end()) return {};
+        return SampleIndex{static_cast<std::uint64_t>(found->second)};
+    }
+private:
+    TypeRef type_;
+    std::vector<SlotIndex> slots_;
+    std::map<std::size_t,std::size_t> by_slot_;
+};
+
 // Fixed-array schema addressing; not a DynamicData MemberId or sample index.
 class ArrayIndexLayout final {
 public:
@@ -526,7 +568,7 @@ private:
 // 값 저장소가 현재 크기 및 순서를 제공하며, 이 뷰는 표본 수명이나 epoch를 소유하지 않는다.
 class VariableCollectionIndexLayout final {
 public:
-    struct SampleIndex { std::uint64_t value; };
+    using SampleIndex=dds::xtypes::detail::SampleIndex;
 
     explicit VariableCollectionIndexLayout(TypeRef type,std::uint64_t sample_size,
             std::uint64_t max_elements=(std::numeric_limits<std::uint64_t>::max)(),
