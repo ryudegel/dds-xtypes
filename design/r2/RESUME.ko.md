@@ -4,3 +4,6 @@
 - R2는 아직 D1 No-Go. `CONTRACTS.md`, `TARGET_DESIGN.ko.md`, `generate.py`, `audit/`의 원본 리뷰 65건/21묶음 및 표준 결정 OPEN 추적을 읽는다. `python3 generate.py --source <checkout> --check`는 설계 선언 문법/DAG 검사이며 제품 구현, ABI, 런타임 통과가 아니다. Graphviz dot 및 GCC/Clang 필요.
 - 우선순위: (1) Annex C/Traditional/Modern PSM 원문 정확한 시그니처/오류/nil/수명 전수 매핑, (2) DAT storage private fields, mutable access/insertion 및 default/promotion/bitset/map, (3) DTO leaf extraction 설계와 identity/closure/wire schema/IR 완전 필드, (4) profile legality, Core budget bridge/Key sizing, (5) 독립 include/install/link 검증용 설계 harness 및 전체 기존 클래스 매핑, (6) 전체 및 모듈별 class/sequence/state diagrams와 계약별 gate 확인. 필요 자료가 없으면 정확한 파일/커밋과 이유 기록. R2 완료 후 재리뷰용 동일 커밋 고정, 사용자가 리뷰 전달. 사용자 D1 승인 전 구현 재개 금지.
 - Codex 사용량 직접 확인 불가: 임의 추정 금지. 현재 소스 이전 GCC116/116 등은 이전 구현 증거이며 R2 검증이 아니다.
+
+## DCR-001 후속 재개
+- [DAT/PSM 상세 후보](DAT_PSM_DETAIL.ko.md), [PSM inventory](audit/PSM_MAPPING.tsv), [검증](audit/VERIFICATION.md) 참조. 83 DAT operation/property routing 완료(정확한 PSM 매핑 아님). 다음은 공식 Modern archive 확보 및 Traditional/Modern 전수 signature/error/lifetime audit, 이후 DCR의 DAT 상태·selector를 manifest/생성 헤더에 동기화. D1 No-Go.

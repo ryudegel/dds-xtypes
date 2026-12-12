@@ -71,3 +71,6 @@ Named/nonplain collection은 alias가 아닌 원래 collection kind와 FQN/flags
 | G7 추적/이관 | 기존 소스 후보 매핑, 리뷰 trace와 DCR 규칙. 기존 record별 최종 disposition, 실제 old/new parity 미완 |
 
 모든 G1~G7 승인 전 신규 제품 구현 금지(사용자 지시가 기존 병렬 기능 개발 규칙보다 우선). 다음 작업: 정확한 PSM 원문 확보/감사, DTO/State/selector/IR 완성, 실제 target install graph의 설계 검증, profile/표준 결정, 생성 다이어그램과 추적표 점검, 동결 후보를 3개 리뷰에 동일하게 제공. 리뷰 결과 반영 및 사용자 D1 승인 이후 T0~T5 모듈별 구현. 기존 ScalarSample/StructureScalarSample/FixedScalarKey*/TypeObject codecs 삭제 전 독립 바이트/동작/성능 parity. Windows, vendor, UMAA, full sanitizer, 성능 및 출시 리뷰는 별도.
+
+## 7. DCR-001 상세 후보 연결
+[DAT/PSM 상세 설계 DCR-001](DAT_PSM_DETAIL.ko.md)에서 instance/layout identity, selector intent, staging/loan/factory 상태 및 11개 acceptance 조건을 상세화하였다. 기존 manifest의 최종 선언 변경에 앞선 검토 후보로서 충돌 가능성을 명시한다. G2/G3/G4/G6는 계속 OPEN.

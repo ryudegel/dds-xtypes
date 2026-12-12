@@ -1,3 +1,11 @@
+## 2026-12-12 — R2 DCR-001 DAT/PSM 상세 계약 후보
+
+- 부모 `d3870f47858d40b2975d123c091f02e7f0016d66`. [DCR-001](design/r2/DAT_PSM_DETAIL.ko.md): instance/layout/address identity, collection insertion intent, storage/loan/staging state, promotion/bulk/factory/error 경계 및 DAT-A01~A11 acceptance 명세를 추가했다. 기존 선언은 동결되지 않았으며 다음 manifest 동기화 대상으로 남겼다.
+- [PSM mapping](design/r2/audit/PSM_MAPPING.tsv)의 182행(157 operations/25 attributes) 중 DynamicData 83행을 native 책임별로 정리. C++ signature/오류/수명 전수 매핑은 OPEN. [검증 기록](design/r2/audit/VERIFICATION.md): 현행 manifest 39 nodes/84 edges DAG 및 SUP_STATIC/DAT/TW 논리 전이 경계 재검사 통과; 생성 헤더/컴파일/런타임 재시험 없음.
+- Modern 규범 archive ptc/12-10-03, ptc/12-10-04의 공식 위치 확인, 실제 archive 전수 검증 미완. D1 No-Go 유지. 다음: exact PSM source audit → DAT manifest/생성 선언 동기화 → DTO/IR/profile/Core/physical DAG 및 이관 감사. 제품 코드/main/stable/CDR 및 수동 Actions 변경 금지.
+
+---
+
 ## 2026-12-12 — 최신 사용자 지시: R2 전체 상세 설계 우선, 구현 보류
 
 - 기존 제품 구현 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572` 유지. 3개 R1 독립 리뷰 65건/21묶음 통합. R2 상세 설계 후보와 선언은 [design/r2/TARGET_DESIGN.ko.md](design/r2/TARGET_DESIGN.ko.md), [계약 manifest](design/r2/CONTRACTS.md), [재개 지침](design/r2/RESUME.ko.md).
