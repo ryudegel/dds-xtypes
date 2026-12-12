@@ -73,3 +73,18 @@ stateDiagram-v2
 StructureScalarSample::replace_values_from은 다른 표본에서 같은 schema snapshot의 기존 값과 presence를 가져온다. 자신을 source로 받거나 다른 TypeRef snapshot이면 오류다. target에 활성 loan이 있으면 모든 교체를 거부한다. source의 loan은 호출자가 직렬화하는 동안 읽기 snapshot으로 사용한다. 후보 vector는 target의 allocator를 명시해 생성하므로 old capacity와 후보 capacity가 같은 바이트 상한을 소비한다. 성공하면 동일 allocator의 vector를 swap하고 범위를 벗어날 때 old allocation을 반환한다. allocation 실패 시 기존 target, source, loan gate를 보존한다.
 
 기존 preview의 단일 필드 write/clear 및 loan ABI를 확장하지 않는다. 이 API는 다중 타입/Decoder staging, 교체 중 target loan을 허용하는 pinned storage, 범용 revision을 도입하기 전에 검증할 첫 경로다.
+
+## 고정 Int32 array slice
+
+Int32ArraySample은 기존 ArrayIndexLayout과 하나의 Int32 block을 소유한다. 스키마의 rank·dimension·flat extent 및 local element cap은 현재 layout으로 확인하고 선택한 byte cap은 해당 allocation에 적용한다. 소유자가 타입을 복사하거나 arena를 다시 만들지 않는다.
+
+```mermaid
+classDiagram
+    class Int32ArraySample
+    class ArrayIndexLayout
+    class SampleStorageAllocator
+    Int32ArraySample *-- ArrayIndexLayout : immutable schema and coordinates
+    Int32ArraySample --> SampleStorageAllocator : typed block capacity
+```
+
+첫 API는 전체 값을 명시 입력한다. 요구한 extent가 다르거나 타입이 Int32 배열이 아니면 생성 전 오류를 낸다. 배열은 크기가 고정된다. 좌표를 계산할 때 IDL dimension 순서와 현재 layout의 work limit을 그대로 사용한다. flat read/write와 전체 bulk output에는 길이를 검사한다. 생성과 복사는 내부 raw storage를 내보내지 않는다. alias Default/Unknown을 통한 암묵적인 물질화, 대여 및 CDR는 별도 구현이다.
