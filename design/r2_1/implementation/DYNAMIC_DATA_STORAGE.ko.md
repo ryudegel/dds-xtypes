@@ -67,3 +67,9 @@ stateDiagram-v2
     Empty --> Empty: empty or failed operation
     Filled --> Filled: invalid extent or quota retains values
 ```
+
+## 고정 구조 교체의 staging 입구
+
+StructureScalarSample::replace_values_from은 다른 표본에서 같은 schema snapshot의 기존 값과 presence를 가져온다. 자신을 source로 받거나 다른 TypeRef snapshot이면 오류다. target에 활성 loan이 있으면 모든 교체를 거부한다. source의 loan은 호출자가 직렬화하는 동안 읽기 snapshot으로 사용한다. 후보 vector는 target의 allocator를 명시해 생성하므로 old capacity와 후보 capacity가 같은 바이트 상한을 소비한다. 성공하면 동일 allocator의 vector를 swap하고 범위를 벗어날 때 old allocation을 반환한다. allocation 실패 시 기존 target, source, loan gate를 보존한다.
+
+기존 preview의 단일 필드 write/clear 및 loan ABI를 확장하지 않는다. 이 API는 다중 타입/Decoder staging, 교체 중 target loan을 허용하는 pinned storage, 범용 revision을 도입하기 전에 검증할 첫 경로다.
