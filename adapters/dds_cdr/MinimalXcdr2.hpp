@@ -1,5 +1,6 @@
 #pragma once
 
+#include <dds/cdr/ValueCodec.h>
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MinimalTypeObject.hpp>
 
@@ -16,19 +17,42 @@ public:
             const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
             std::size_t steps=1000000) {
         const MinimalComponents components;
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{});
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
         validator.object(object,0,nullptr);
         return encode_validated(object,max_bytes);
     }
 
-    // 양쪽의 도달 가능한 ordinary 해시를 각각 재계산한다. SCC 및
-    // annotation은 아직 이 절차에 포함되지 않는다.
+    // §7.3.4.9.2의 전달 순서와 index를 사용한다. Minimal 레코드에는
+    // 정규 이름 순서를 독립 검증하는 데 필요한 FQN이 없다.
+    static std::vector<std::uint8_t> encode_ordered_component_for_hash(const MinimalComponentMemberId& member,
+            const MinimalDependencies& dependencies,const MinimalComponents& components,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
+        validator.identifier({member},0,nullptr);
+        return encode_ordered_component(components.at(member.component.bytes),member.component.bytes,max_bytes);
+    }
+
+    static void verify_ordered_component(const MinimalComponentMemberId& member,
+            const MinimalDependencies& dependencies,const MinimalComponents& components,
+            std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u) {
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
+        validator.identifier({member},0,nullptr);
+        verify_objects(validator,max_bytes);
+        for (const auto& state:validator.component_states_) {
+            const auto bytes=encode_ordered_component(components.at(state.first),state.first,max_bytes);
+            verify_hash(state.first,bytes);
+            max_bytes-=bytes.size();
+        }
+    }
+
+    // 양쪽의 도달 가능한 일반 TypeObject 해시를 각각 재계산한다.
+    // SCC는 아직 이 절차에 포함되지 않는다.
     static Result check_equivalence(const TypeIdentifier& left,const MinimalDependencies& left_objects,
             const TypeIdentifier& right,const MinimalDependencies& right_objects,
             const MinimalComponents& left_components={},const MinimalComponents& right_components={},
             std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u) {
-        Validator l(left_objects,left_components,steps,MinimalProjectionPolicy{});
-        Validator r(right_objects,right_components,steps,MinimalProjectionPolicy{});
+        Validator l(left_objects,left_components,steps,MinimalProjectionPolicy{},true);
+        Validator r(right_objects,right_components,steps,MinimalProjectionPolicy{},true);
         l.identifier(left,0,nullptr);
         r.identifier(right,0,nullptr);
         const bool left_verified=verify_closure(l,max_bytes);
@@ -37,30 +61,50 @@ public:
         return MinimalEquivalence::equal_identifiers(left,right)?Result::Equivalent:Result::NotEquivalent;
     }
 private:
-    explicit MinimalXcdr2(std::size_t max_bytes):buffer_(cdr::CdrVersion::XCDR2,cdr::Endianness::LITTLE,max_bytes) {}
+    explicit MinimalXcdr2(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr)
+        :buffer_(cdr::CdrVersion::XCDR2,cdr::Endianness::LITTLE,max_bytes),local_component_(local_component) {}
 
-    static bool verify_closure(const Validator& validator,std::size_t remaining_bytes) {
-        if (!validator.component_states_.empty()) return false;
+    static void verify_hash(const EquivalenceHash& expected,const std::vector<std::uint8_t>& bytes) {
+        const std::string_view range(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        if (equivalence_hash_bytes(range)!=expected)
+            throw std::invalid_argument("Minimal TypeObject EquivalenceHash mismatch");
+    }
+    static void verify_objects(const Validator& validator,std::size_t& remaining_bytes) {
         for (const auto& state:validator.object_states_) {
-            const auto& object=validator.objects_.at(state.first);
-            if (std::holds_alternative<MinimalAnnotationType>(object)) return false;
-            const auto bytes=encode_validated(object,remaining_bytes);
-            const std::string_view range(reinterpret_cast<const char*>(bytes.data()),bytes.size());
-            if (equivalence_hash_bytes(range)!=state.first)
-                throw std::invalid_argument("Minimal TypeObject EquivalenceHash mismatch");
+            const auto bytes=encode_validated(validator.objects_.at(state.first),remaining_bytes);
+            verify_hash(state.first,bytes);
             remaining_bytes-=bytes.size();
         }
+    }
+    static bool verify_closure(const Validator& validator,std::size_t remaining_bytes) {
+        if (!validator.component_states_.empty()) return false;
+        verify_objects(validator,remaining_bytes);
         return true;
     }
 
     static std::vector<std::uint8_t> encode_validated(const MinimalTypeObject& object,std::size_t max_bytes) {
         MinimalXcdr2 writer(max_bytes);
+        writer.type_object(object);
+        return writer.output();
+    }
+    static std::vector<std::uint8_t> encode_ordered_component(const std::vector<MinimalTypeObject>& objects,
+            const EquivalenceHash& local_component,std::size_t max_bytes) {
+        MinimalXcdr2 writer(max_bytes,&local_component);
         writer.delimited([&] {
-            writer.scalar(std::uint8_t{0xf1});
-            std::visit([&](const auto& value) {writer.write(value);},object);
+            writer.count(objects.size());
+            for (const auto& object:objects) writer.type_object(object);
         });
+        return writer.output();
+    }
+    void type_object(const MinimalTypeObject& object) {
+        delimited([&] {
+            scalar(std::uint8_t{0xf1});
+            std::visit([&](const auto& value) {write(value);},object);
+        });
+    }
+    std::vector<std::uint8_t> output() {
         std::vector<std::uint8_t> bytes;
-        if (!writer.buffer_.exchange_output(bytes)) throw std::logic_error("Minimal TypeObject output state");
+        if (!buffer_.exchange_output(bytes)) throw std::logic_error("Minimal TypeObject output state");
         return bytes;
     }
 
@@ -103,12 +147,21 @@ private:
             kind(*primitive);
         } else if (const auto* str=std::get_if<StringIdentifier>(&id.value)) {
             const bool large=(str->discriminator&1u)!=0;
-            if (large && str->bound<=255) throw std::invalid_argument("non-canonical large string TypeIdentifier");
             scalar(str->discriminator);
             bound(str->bound,large);
         } else if (const auto* hash=std::get_if<MinimalHash>(&id.value)) {
             scalar(std::uint8_t{0xf1});
             octets(hash->bytes);
+        } else if (const auto* member=std::get_if<MinimalComponentMemberId>(&id.value)) {
+            scalar(std::uint8_t{0xb0});
+            delimited([&] {
+                scalar(std::uint8_t{0xf1});
+                const auto& bytes=member->component.bytes;
+                if (local_component_ && *local_component_==bytes) octets(EquivalenceHash{});
+                else octets(bytes);
+                scalar(member->length);
+                scalar(member->index);
+            });
         } else if (const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value)) {
             const auto discriminator=collection->discriminator;
             const bool large=(discriminator&1u)!=0;
@@ -216,11 +269,54 @@ private:
             });
         });
     }
-    void write(const MinimalAnnotationType&) {
-        throw std::invalid_argument("Minimal annotation XCDR2 encoding is unsupported");
+    template<class Target,class Source> void numeric_annotation(const detail::AnnotationValue& value) {
+        scalar(static_cast<Target>(std::get<Source>(value)));
+    }
+    void annotation_value(Kind tag,const detail::AnnotationValue& value) {
+        using cdr::ValueCodec;
+        kind(tag);
+        switch (tag) {
+        case Kind::Boolean: require_room(ValueCodec::write_bool(buffer_,std::get<bool>(value))); break;
+        case Kind::Int8: numeric_annotation<std::int8_t,std::int64_t>(value); break;
+        case Kind::Int16: numeric_annotation<std::int16_t,std::int64_t>(value); break;
+        case Kind::Int32:
+        case Kind::Enum: numeric_annotation<std::int32_t,std::int64_t>(value); break;
+        case Kind::Int64: scalar(std::get<std::int64_t>(value)); break;
+        case Kind::Byte:
+        case Kind::Char8:
+        case Kind::UInt8: numeric_annotation<std::uint8_t,std::uint64_t>(value); break;
+        case Kind::Char16:
+        case Kind::UInt16: numeric_annotation<std::uint16_t,std::uint64_t>(value); break;
+        case Kind::UInt32: numeric_annotation<std::uint32_t,std::uint64_t>(value); break;
+        case Kind::UInt64: scalar(std::get<std::uint64_t>(value)); break;
+        case Kind::Float32: scalar(std::get<float>(value)); break;
+        case Kind::Float64: scalar(std::get<double>(value)); break;
+        case Kind::Float128: require_room(ValueCodec::write_float128(buffer_,std::get<ValueCodec::Float128>(value))); break;
+        case Kind::String8: require_room(ValueCodec::write_string(buffer_,std::get<std::string>(value),128)); break;
+        case Kind::String16: {
+            const auto& text=std::get<std::u16string>(value);
+            if (!text.empty() && (text.front()==0xfeff || text.front()==0xfffe))
+                throw std::invalid_argument("Minimal annotation wstring starts with a byte order marker");
+            require_room(ValueCodec::write_wstring(buffer_,text,128));
+            break;
+        }
+        default: throw std::invalid_argument("unsupported Minimal AnnotationParameterValue discriminator");
+        }
+    }
+    void write(const MinimalAnnotationType& v) {
+        kind(Kind::Annotation);
+        scalar(v.flags);
+        delimited([] {});
+        member_sequence(v.parameters,[&](const auto& parameter) {
+            scalar(parameter.flags);
+            identifier(parameter.type);
+            octets(parameter.name_hash);
+            annotation_value(parameter.value_kind,parameter.default_value);
+        });
     }
 
     cdr::CdrBuffer buffer_;
+    const EquivalenceHash* local_component_;
 };
 
 } // namespace dds::xtypes::type_object_preview

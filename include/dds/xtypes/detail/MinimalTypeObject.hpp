@@ -264,8 +264,8 @@ private:
     friend class MinimalEquivalence;
     friend class MinimalXcdr2;
     MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps,
-            std::optional<MinimalProjectionPolicy> policy={})
-        :objects_(objects),components_(components),steps_(steps),policy_(policy) {}
+            std::optional<MinimalProjectionPolicy> policy={},bool canonical_strings=false)
+        :objects_(objects),components_(components),steps_(steps),policy_(policy),canonical_strings_(canonical_strings) {}
     static void require(bool ok) {
         if (!ok) throw std::invalid_argument("invalid Minimal dependency closure");
     }
@@ -281,7 +281,10 @@ private:
             require(detail::is_primitive(*k) || (none && *k==detail::Kind::None));return false;
         }
         if (const auto* s=std::get_if<StringIdentifier>(&id.value)) {
-            require(s->discriminator>=0x70 && s->discriminator<=0x73 && ((s->discriminator&1u) || s->bound<=255));return false;
+            require(s->discriminator>=0x70 && s->discriminator<=0x73);
+            const bool large=(s->discriminator&1u)!=0;
+            require(large?(!canonical_strings_ || s->bound>255):s->bound<=255);
+            return false;
         }
         if (const auto* h=std::get_if<MinimalHash>(&id.value)) {
             visit_object(h->bytes,depth);
@@ -545,6 +548,7 @@ private:
     const MinimalComponents& components_;
     std::size_t steps_;
     std::optional<MinimalProjectionPolicy> policy_;
+    bool canonical_strings_;
     States object_states_,component_states_;
 };
 enum class MinimalEquivalenceResult { Equivalent, NotEquivalent, Indeterminate };
@@ -558,8 +562,8 @@ public:
             const MinimalDependencies& left_objects={},const MinimalDependencies& right_objects={},
             const MinimalComponents& left_components={},const MinimalComponents& right_components={},
             std::size_t steps=1000000) {
-        MinimalDependencyValidator l(left_objects,left_components,steps);
-        MinimalDependencyValidator r(right_objects,right_components,steps);
+        MinimalDependencyValidator l(left_objects,left_components,steps,MinimalProjectionPolicy{},true);
+        MinimalDependencyValidator r(right_objects,right_components,steps,MinimalProjectionPolicy{},true);
         const bool left_hashed=l.identifier(left,0,nullptr);
         const bool right_hashed=r.identifier(right,0,nullptr);
         if (left_hashed || right_hashed) return Result::Indeterminate;

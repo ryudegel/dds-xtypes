@@ -21,8 +21,8 @@ template<class Range> std::string hex(const Range& bytes) {
     return result;
 }
 w::MinimalHash check_vector(const w::MinimalTypeObject& object,std::string_view expected_bytes,
-        std::string_view expected_hash) {
-    const auto bytes=w::MinimalXcdr2::encode_object(object);
+        std::string_view expected_hash,const w::MinimalDependencies& dependencies={}) {
+    const auto bytes=w::MinimalXcdr2::encode_object(object,dependencies);
     const auto actual=hex(bytes);
     if (actual!=expected_bytes) {
         std::cerr<<"XCDR2 fixture mismatch\nexpected "<<expected_bytes<<"\nactual   "<<actual<<'\n';
@@ -54,7 +54,8 @@ int main() {
         "1b000000f16100000c00000002000000020000000300000003000000010004","d4711d363aceb43ac804fc9a9b70");
     check_vector(w::MinimalMapType{0,8,1,integer,1,boolean},
         "1b000000f16200000400000008000000030000000100040003000000010001","a83843e487d849844432b13bf162");
-    check_vector(w::MinimalEnumeratedType{0,8,{{-1,0,member_name}}},
+    const w::MinimalEnumeratedType enumeration{0,8,{{-1,0,member_name}}};
+    const auto enum_id=check_vector(enumeration,
         "26000000f1400000020000000800000016000000010000000e00000006000000ffffffff0000aabbccdd",
         "c16d4a2c5f2318b91bd72266a70f");
     check_vector(w::MinimalBitmaskType{0,8,{{2,0,member_name}}},
@@ -95,11 +96,88 @@ int main() {
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::encode_object(w::MinimalAliasType{0,1,integer});});
     check(w::MinimalXcdr2::encode_object(alias).size()==19);
 
-    const w::MinimalDependencies unsupported{{alias_id.bytes,w::MinimalAnnotationType{0,{}}}};
-    check(check_id({alias_id},unsupported,{alias_id},unsupported,{},{},100,64)==Result::Indeterminate);
-    const w::TypeIdentifier first{w::MinimalComponentMemberId{alias_id,2,1}};
-    const w::TypeIdentifier second{w::MinimalComponentMemberId{alias_id,2,2}};
-    const w::MinimalComponents recursive{{alias_id.bytes,{w::MinimalSequenceType{0,8,1,second},
-        w::MinimalSequenceType{0,8,1,first}}}};
-    check(check_id(first,{},first,{},recursive,recursive,100,64)==Result::Indeterminate);
+    const auto annotation=[&](w::TypeIdentifier type,Kind kind,const dds::xtypes::detail::AnnotationValue& value) {
+        return w::MinimalAnnotationType{0,{{0,std::move(type),member_name,kind,
+            dds::xtypes::detail::clone_annotation_value(value)}}};
+    };
+    const auto scalar_annotation=[&](Kind kind,const dds::xtypes::detail::AnnotationValue& value,
+            std::string_view bytes,std::string_view hash) {
+        check_vector(annotation({kind},kind,value),bytes,hash);
+    };
+    scalar_annotation(Kind::Boolean,true,
+        "1d000000f150000000000000110000000100000009000000000001aabbccdd0101","5f0b4ca44a2e0c726f1a034d0003");
+    scalar_annotation(Kind::Byte,std::uint64_t{0x81},
+        "1d000000f150000000000000110000000100000009000000000002aabbccdd0281","46a8bc5b11fa8cb83b6c48204c9b");
+    scalar_annotation(Kind::Int16,std::int64_t{-129},
+        "1e000000f15000000000000012000000010000000a000000000003aabbccdd037fff","00b0e444d30720f693f028295242");
+    scalar_annotation(Kind::Int32,std::int64_t{-65537},
+        "20000000f15000000000000014000000010000000c000000000004aabbccdd04fffffeff","6e431f9384f7410aa73dbe41e66e");
+    scalar_annotation(Kind::Int64,std::int64_t{-4294967297},
+        "24000000f150000000000000180000000100000010000000000005aabbccdd05fffffffffeffffff","02fbac9621594098516f8c2ca36a");
+    scalar_annotation(Kind::UInt16,std::uint64_t{0xfedc},
+        "1e000000f15000000000000012000000010000000a000000000006aabbccdd06dcfe","02924bd18fee1f9601fb2e6cb222");
+    scalar_annotation(Kind::UInt32,std::uint64_t{0xfedcba98},
+        "20000000f15000000000000014000000010000000c000000000007aabbccdd0798badcfe","615383af08dd5bfc2c26f4ecafff");
+    scalar_annotation(Kind::UInt64,std::uint64_t{0xfedcba9876543210},
+        "24000000f150000000000000180000000100000010000000000008aabbccdd081032547698badcfe","acdfa6bd7d2ea9138f16289eff9c");
+    scalar_annotation(Kind::Float32,1.25f,
+        "20000000f15000000000000014000000010000000c000000000009aabbccdd090000a03f","c622bb38861eb15325b003fc82b2");
+    scalar_annotation(Kind::Float64,-1.25,
+        "24000000f15000000000000018000000010000001000000000000aaabbccdd0a000000000000f4bf","11aba954735d763d7c70f0735374");
+    scalar_annotation(Kind::Float128,std::array<std::uint8_t,16>{0x3f,0xff},
+        "2c000000f15000000000000020000000010000001800000000000baabbccdd0b0000000000000000000000000000ff3f",
+        "0e1a6f1a108c22fa657f135b2af2");
+    scalar_annotation(Kind::Int8,std::int64_t{-2},
+        "1d000000f15000000000000011000000010000000900000000000caabbccdd0cfe","cf1c166cba81f88591f23fc5e0aa");
+    scalar_annotation(Kind::UInt8,std::uint64_t{0xf9},
+        "1d000000f15000000000000011000000010000000900000000000daabbccdd0df9","4fef20cb80275d9c532ee2e3aa6b");
+    scalar_annotation(Kind::Char8,std::uint64_t{65},
+        "1d000000f150000000000000110000000100000009000000000010aabbccdd1041","509bd957eb71aab20e650fa90c04");
+    scalar_annotation(Kind::Char16,std::uint64_t{0x03a9},
+        "1e000000f15000000000000012000000010000000a000000000011aabbccdd11a903","de70502b9d1a02174aa8d1ae16db");
+    check_vector(annotation({w::StringIdentifier{0x70,0}},Kind::String8,std::string("abc")),
+        "28000000f1500000000000001c000000010000001400000000007000aabbccdd200000000400000061626300",
+        "df1f988a71b61a0c881c86b198e8");
+    check_vector(annotation({w::StringIdentifier{0x72,0}},Kind::String16,std::u16string(u"A\u03a9")),
+        "28000000f1500000000000001c000000010000001400000000007200aabbccdd21000000040000004100a903",
+        "89530409e2f44820df8c061c5830");
+    const auto annotated_enum=annotation({enum_id},Kind::Enum,std::int64_t{-1});
+    const w::MinimalDependencies enums{{enum_id.bytes,enumeration}};
+    const auto ann_id=check_vector(annotated_enum,
+        "30000000f15000000000000024000000010000001c0000000000f1c16d4a2c5f2318b91bd72266a70faabbccdd400000ffffffff",
+        "e54ac0c65048abd1a927ec49d8b3",enums);
+    auto annotation_closure=enums;
+    annotation_closure.emplace(ann_id.bytes,annotated_enum);
+    check(check_id({ann_id},annotation_closure,{ann_id},annotation_closure,{},{},100,128)==Result::Equivalent);
+    rejects<std::invalid_argument>([&] {
+        w::MinimalXcdr2::encode_object(annotation({w::StringIdentifier{0x72,0}},Kind::String16,std::u16string(u"\ufeffA")));
+    });
+    rejects<std::invalid_argument>([&] {
+        w::MinimalXcdr2::encode_object(annotation({w::StringIdentifier{0x70,0}},Kind::String8,std::string(129,'a')));
+    });
+    const w::TypeIdentifier large_small{w::StringIdentifier{0x71,255}};
+    rejects<std::invalid_argument>([&] {check_id(large_small,{},large_small,{},{},{},100,128);});
+
+    const auto component=[](w::MinimalHash id) {
+        const w::TypeIdentifier first{w::MinimalComponentMemberId{id,2,1}};
+        const w::TypeIdentifier second{w::MinimalComponentMemberId{id,2,2}};
+        return w::MinimalComponents{{id.bytes,{w::MinimalSequenceType{0,8,1,second},
+            w::MinimalSequenceType{0,9,1,first}}}};
+    };
+    const auto component_bytes=w::MinimalXcdr2::encode_ordered_component_for_hash(
+        {alias_id,2,1},{},component(alias_id),112);
+    check(hex(component_bytes)==
+        "6c0000000200000030000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000002000000"
+        "30000000f16000000400000009000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
+    const std::string_view component_range(reinterpret_cast<const char*>(component_bytes.data()),component_bytes.size());
+    const w::MinimalHash group_id{w::equivalence_hash_bytes(component_range)};
+    check(hex(group_id.bytes)=="27389d781f71b4a7d3c88bacf0e2");
+    const w::MinimalComponentMemberId first{group_id,2,1};
+    auto recursive=component(group_id);
+    check(w::MinimalXcdr2::encode_ordered_component_for_hash(first,{},recursive,112)==component_bytes);
+    w::MinimalXcdr2::verify_ordered_component(first,{},recursive,100,112);
+    check(check_id({first},{},{first},{},recursive,recursive,100,112)==Result::Indeterminate);
+    rejects<std::length_error>([&] {w::MinimalXcdr2::verify_ordered_component(first,{},recursive,100,111);});
+    std::get<w::MinimalSequenceType>(recursive.at(group_id.bytes).front()).bound=10;
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_ordered_component(first,{},recursive,100,112);});
 }

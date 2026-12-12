@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 Minimal Annotation 및 순서가 주어진 SCC XCDR2
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 e1d5338adfe9b2a7d28e22be7d7194e9a323f16a. GitHub 푸시 없음.
+- Minimal Annotation 값 18종의 XCDR2 LE와 §7.3.4.9.2의 순서가 주어진 SCC TypeObjectSeq hash, 내부 참조 zero-hash, string width 검증. GCC 14.2 / Clang 19.1.7 ASan/UBSan 집중 CTest 각각 5/5, 독립 헤더와 dependency inventory 통과. LSan 환경 차단. [검증 근거](docs/reviews/R0_34_MINIMAL_ANNOTATION_SCC_XCDR2.md).
+- Stage 6 OPEN, 70%. 다음은 검증된 일반 동등성과 strong assignability 연결, 수신/Complete wire, SCC 이름 순서 검증과 남은 Complete TypeRef/PSM 계약. 전체 회귀와 설치 결과는 실행 SHA별로 구분한다.
+
+---
+
 ## 2026-12-11 — Stage 6 MINIMAL 동등성과 일반 XCDR2 체크포인트
 
 - 원격 WIP 확인 SHA `9977f25eedea26349c989bcf3f0498d6c41c9a58`, 원격 tree `cb2706dd840e004eda00cfc1d2471ca67a83ce49`. 같은 tree를 가진 로컬 재구성 부모 `80e4ac3f66913e634e9dcb56ef9455bbaa947dbe`. 소스/시험 변경은 로컬 전용이다.
