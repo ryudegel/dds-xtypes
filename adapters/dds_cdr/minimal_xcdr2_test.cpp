@@ -378,6 +378,47 @@ int main() {
     check(hex(w::MinimalXcdr2::encode_ordered_component_for_hash(legal_first,{},received_components,128))=="7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
     rejects<std::invalid_argument>([&] {receive(resolved);});
     check(hex(w::MinimalXcdr2::encode_ordered_component_for_hash(legal_first,{},received_components,128))=="7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
+    // Independent MD5(items)[:4] and zero-hash SCC digest. Complete
+    // hash is a placeholder under the decoded-only witness contract.
+    const auto witness_zero=wire("7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000691d502c30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
+    const auto witness_resolved=wire("7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f16abbe34341f8a7ab2ce9244be50e000200000002000000691d502c30000000f16000000400000008000000200000000100b00018000000f16abbe34341f8a7ab2ce9244be50e000200000001000000");
+    const w::MinimalHash witness_hash{w::equivalence_hash_bytes(witness_zero)};
+    check(hex(witness_hash.bytes)=="6abbe34341f8a7ab2ce9244be50e");
+    const w::MinimalComponentMemberId witness_member{witness_hash,2,1};
+    w::MinimalComponents witness_minimal;
+    w::MinimalXcdr2::receive_ordered_component(witness_member,witness_resolved,{},witness_minimal);
+    w::CompleteHash complete_hash{};complete_hash.bytes[0]=0xaa;
+    const w::CompleteComponentMemberId owner_id{complete_hash,2,1},complete_sequence_id{complete_hash,2,2};
+    const w::CompleteStructType owner{1,{"M::Owner"},{},{{1,1,{complete_sequence_id},"items"}}};
+    const w::CompleteSequenceType complete_sequence{0,8,{},1,{owner_id}};
+    const w::CompleteComponents witness_complete{{complete_hash.bytes,{owner,complete_sequence}}};
+    const dds::xtypes::detail::ArenaLimits witness_limits{{128,512},10000};
+    const auto verify_witness=[&](const w::CompleteComponents& c,const w::MinimalComponents& m,
+            w::CompleteComponentMemberId ci,w::MinimalComponentMemberId mi,
+            std::size_t budget=128,std::size_t work=10000) {
+        w::MinimalXcdr2::verify_closed_component_projection(ci,c,mi,m,witness_limits,budget,work);
+    };
+    verify_witness(witness_complete,witness_minimal,owner_id,witness_member);
+    verify_witness(witness_complete,witness_minimal,complete_sequence_id,{witness_hash,2,2});
+    rejects<std::invalid_argument>([&] {verify_witness(witness_complete,witness_minimal,complete_sequence_id,witness_member);});
+    rejects<std::invalid_argument>([&] {verify_witness({},witness_minimal,owner_id,witness_member);});
+    rejects<std::length_error>([&] {verify_witness(witness_complete,witness_minimal,owner_id,witness_member,127);});
+    rejects<std::length_error>([&] {verify_witness(witness_complete,witness_minimal,owner_id,witness_member,128,1);});
+    auto wrong_name=owner;wrong_name.members[0].name="different";
+    rejects<std::invalid_argument>([&] {verify_witness({{complete_hash.bytes,{wrong_name,complete_sequence}}},witness_minimal,owner_id,witness_member);});
+    auto wrong_bound=complete_sequence;wrong_bound.bound=9;
+    rejects<std::invalid_argument>([&] {verify_witness({{complete_hash.bytes,{owner,wrong_bound}}},witness_minimal,owner_id,witness_member);});
+    auto relative_sequence=complete_sequence;relative_sequence.element={w::CompleteComponentMemberId{{},2,1}};
+    rejects<std::invalid_argument>([&] {verify_witness({{complete_hash.bytes,{owner,relative_sequence}}},witness_minimal,owner_id,witness_member);});
+    auto reverse_owner=owner;reverse_owner.members[0].type={owner_id};
+    auto reverse_sequence=complete_sequence;reverse_sequence.element={complete_sequence_id};
+    rejects<std::invalid_argument>([&] {verify_witness({{complete_hash.bytes,{reverse_sequence,reverse_owner}}},witness_minimal,owner_id,witness_member);});
+    const w::CompleteStructType inline_owner{1,{"M::Second"},{},{{1,1,{owner_id},"items"}}};
+    rejects<std::invalid_argument>([&] {verify_witness({{complete_hash.bytes,{owner,inline_owner}}},witness_minimal,owner_id,witness_member);});
+    auto wrong_minimal=witness_minimal;
+    std::get<w::MinimalSequenceType>(wrong_minimal.at(witness_hash.bytes)[1]).bound=9;
+    rejects<std::invalid_argument>([&] {verify_witness(witness_complete,wrong_minimal,owner_id,witness_member);});
+    verify_witness(witness_complete,witness_minimal,owner_id,witness_member);
     std::get<w::MinimalSequenceType>(recursive.at(group_id.bytes).front()).bound=10;
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_ordered_component(first,{},recursive,100,112);});
 }

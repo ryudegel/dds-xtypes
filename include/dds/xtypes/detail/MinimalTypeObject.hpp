@@ -43,6 +43,19 @@ public:
         MinimalProjection session(ids,steps,policy);
         return std::visit([&](const auto& v)->MinimalTypeObject {return session.object(v);},input);
     }
+    // 순서를 바꾸지 않고 동일한 작업량 예산으로 SCC 전체를 투영한다.
+    // 이름 정렬과 Complete identity 검증은 별도의 호출자 계약이다.
+    static std::vector<MinimalTypeObject> project_ordered_component(
+            const std::vector<CompleteTypeObject>& input,const CompleteToMinimalIds& ids,
+            std::size_t steps=1000000,MinimalProjectionPolicy policy={}) {
+        MinimalProjection session(ids,steps,policy);
+        session.debit(input.size());
+        std::vector<MinimalTypeObject> result;
+        result.reserve(input.size());
+        for (const auto& object:input)
+            result.push_back(std::visit([&](const auto& v)->MinimalTypeObject {return session.object(v);},object));
+        return result;
+    }
 private:
     MinimalProjection(const CompleteToMinimalIds& ids,std::size_t steps,MinimalProjectionPolicy policy)
         :ids_(ids),steps_(steps),policy_(policy) {}

@@ -1,3 +1,11 @@
+## Stage 6 — Complete decoded SCC / Minimal wire projection 연계
+
+- 부모 `1f4a0fa8529ea1482f0fd35c39fd8ef9e1a34519`. 외부 TypeObject 의존성 없는 단일 resolved SCC의 Complete 이름 순서·기존 TypeArena 재귀 검증과 Minimal projection/정규 wire/hash 검증을 연계했다. 순서 보존 공유 projection 작업량 예산을 추가했다. Complete identity는 호출자 검증 계약이고 SCC equivalence는 계속 Indeterminate. singleton/anonymous ambiguity/external flag-mask 불일치/다른 그룹 의존성은 범위 제한 유지.
+- GCC 14.2 및 Clang 17 ASan/UBSan/LSan 집중 CTest 각각 4/4, header/module 검사 통과. 독립 Python fixture MD5 및 128-byte wire 대조. [근거](docs/reviews/R0_34_SCC_COMPLETE_PROJECTION.md). 전체 CTest 103/103 및 설치 소비자 시험은 f491768 과거 결과만 존재.
+- Stage 6 OPEN **70%**. 다음: Complete wire TypeIdentifier/TypeObject codec 및 hash, 실제 Complete 증거 연계, 잔여 SCC 정책, Complete TypeRef, Traditional/Modern API. Windows/벤더/최종 독립 리뷰 미검증. 푸시/Actions 없음. Codex 잔여량 직접 확인 불가.
+
+---
+
 ## Stage 6 — Minimal SCC aggregate recursion gate
 
 - 부모 8829f1f6039d7581a42a19a8b15cc8504b9b54bf. `MinimalDependencyValidator::validate_objects` 및 resolved wire receiver에 SCC의 aggregate 없는 cycle 거부를 추가했다. 기존 forward graph의 non-aggregate induced subgraph를 bounded iterative Kahn 검사한다. 구조체/Union 종류만 확인하며 Minimal에서 사라진 FQN/external 정보나 inline cycle의 완전한 합법성을 증명하지 않는다. Graph-only `validate` 및 ordered hash 검증 기본 계약은 보존하며, SCC equivalence는 계속 Indeterminate.
