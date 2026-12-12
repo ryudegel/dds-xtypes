@@ -38,3 +38,25 @@ sequenceDiagram
 ```
 
 Writer는 호출 하나의 buffer를 소유하며 payload를 공개하지 않는다. 실패에는 사용자 출력 작성이 발생하지 않는다. schema 및 output extent 불일치는 오류다. writer에 이미 canonical order로 전달된 값을 기대하고, 순서를 고치거나 wire profile을 추정하지 않는다. Annex B TypeObject EquivalenceHash와 KeyHash를 구분한다. 실제 정적 링크 격리, bytes parity와 성능은 구현 이후 검증에 남긴다.
+
+## 첫 고정 profile 표본 경로 · Int32 sequence 인코딩
+
+정적 typed 입력용 Int32SequenceXcdr2는 endian, 허용 원소 수, 바이트 상한을 구성에 보유한다. XCDR2 primitive sequence의 payload만 계산하고 Core `CdrSizeCalculator`와 `ValueCodec::write_primitive_sequence`에 직접 위임한다. CDR wire version·endian은 명시한다. 캡슐화, key mode, 동적 TypeRef/IR 바인딩과 decode는 다른 경계다. 정적 입력은 호출 중 살아 있는 host-order Int32 배열을 제공한다. encoder가 caller pointer를 보관하지 않는다.
+
+```mermaid
+sequenceDiagram
+    participant S as Static typed caller
+    participant P as Int32SequenceXcdr2
+    participant C as Pinned Core
+    S->>P: input span with existing storage
+    P->>C: checked count and payload size
+    alt invalid extent or budget
+        P-->>S: explicit failure
+    else supported extent
+        P->>C: write primitive sequence in chosen endian
+        P->>P: confirm exact payload size
+        P-->>S: owned byte vector
+    end
+```
+
+이 slice는 와이어 framing 선택을 추가하지 않는다. 동적 경로는 layout과 profile을 바인딩하고 lease로 타입화한 값을 읽을 수 있을 때 같은 경로를 독립적으로 검토한다. 쓰기 실패 시 local owned output이 해제된다. static consumer 링크·golden parity는 나중에 검증한다.
