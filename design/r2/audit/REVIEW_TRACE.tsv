@@ -1,66 +1,66 @@
-review	original_id	severity	primary_cluster	related_clusters	status	note
-A	P0-01	P0	D02	D03,D15	OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P0-02	P0	D03		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P0-03	P0	D04		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P0-04	P0	D06		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P0-05	P0	D07		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-01	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-02	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-03	P1	D08	D06	OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-04	P1	D05		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-05	P1	D04		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-06	P1	D09		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-07	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-08	P1	D10		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P1-09	P1	D11		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-01	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-02	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-03	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-04	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-05	P2	D17		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-06	P2	D19		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-07	P2	D08	D09,D07	OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-08	P2	D08		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-09	P2	D03		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-10	P2	D15		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-11	P2	D20		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-12	P2	D20		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-13	P2	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P2-14	P2	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P3-01	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P3-02	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P3-03	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P3-04	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P3-05	P3	D18		OPEN	설계 대응 후보; 구현/검증 종료 아님
-A	P3-06	P3	D19	D01	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-01	P0	D02	D03	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-02	P0	D05	D13,D14	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-03	P0	D07	D14	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-04	P0	D01	D19	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-05	P0	D09	D08,D10	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-06	P1	D03	D07,D17	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-07	P1	D12	D05,D17	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-08	P1	D05	D14,D13	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-09	P1	D04	D13,D08	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-10	P1	D11		OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-11	P1	D13	D18	OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-12	P2	D19		OPEN	설계 대응 후보; 구현/검증 종료 아님
-B	R1-13	P2	D16	D15	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F01	P0	D01	D19	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F02	P0	D01	D19,D07	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F03	P0	D02	D03,D08	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F04	P0	D08		OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F05	P0	D04	D09,D11	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F06	P0	D19	D05,D08,D13,D16,D18	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F07	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F08	P1	D12	D11,D14,D17	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F09	P1	D06	D10,D11	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F10	P1	D13	D05,D07	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F11	P1	D07	D01,D14,D17,D03	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F12	P1	D15	D08	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F13	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F14	P2	D18		OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F15	P2	D19	D20	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F16	P2	D20		OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F17	P3	D09	D13,D14	OPEN	설계 대응 후보; 구현/검증 종료 아님
-C	R1-F18	P3	D19	D02,D04,D05	OPEN	설계 대응 후보; 구현/검증 종료 아님
+review	original_id	severity	primary_cluster	related_clusters	status	note	design_evidence_candidate
+A	P0-01	P0	D02	D03,D15	OPEN	설계 대응 후보; 구현/검증 종료 아님	D02: DCR-001/009 DAT lifetime/quota; D03: DCR-009/012 selector and bound access; D15: DCR-008 physical boundary
+A	P0-02	P0	D03		OPEN	설계 대응 후보; 구현/검증 종료 아님	D03: DCR-009/012 selector and bound access
+A	P0-03	P0	D04		OPEN	설계 대응 후보; 구현/검증 종료 아님	D04: DCR-012 schema/conversion/binding
+A	P0-04	P0	D06		OPEN	설계 대응 후보; 구현/검증 종료 아님	D06: DCR-002/010 Core boundary
+A	P0-05	P0	D07		OPEN	설계 대응 후보; 구현/검증 종료 아님	D07: DCR-011 PSM mapping
+A	P1-01	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG
+A	P1-02	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG
+A	P1-03	P1	D08	D06	OPEN	설계 대응 후보; 구현/검증 종료 아님	D08: COMMON OperationBudget; DCR-009/012 quotas/transaction; D06: DCR-002/010 Core boundary
+A	P1-04	P1	D05		OPEN	설계 대응 후보; 구현/검증 종료 아님	D05: DCR-003/007 verified evidence
+A	P1-05	P1	D04		OPEN	설계 대응 후보; 구현/검증 종료 아님	D04: DCR-012 schema/conversion/binding
+A	P1-06	P1	D09		OPEN	설계 대응 후보; 구현/검증 종료 아님	D09: DCR-002/012 wire plan
+A	P1-07	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG
+A	P1-08	P1	D10		OPEN	설계 대응 후보; 구현/검증 종료 아님	D10: DCR-012 staging contract
+A	P1-09	P1	D11		OPEN	설계 대응 후보; 구현/검증 종료 아님	D11: DCR-010/012 key purpose
+A	P2-01	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님	D16: CONTRACTS immutable state; DCR-012
+A	P2-02	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님	D16: CONTRACTS immutable state; DCR-012
+A	P2-03	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님	D16: CONTRACTS immutable state; DCR-012
+A	P2-04	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님	D16: CONTRACTS immutable state; DCR-012
+A	P2-05	P2	D17		OPEN	설계 대응 후보; 구현/검증 종료 아님	D17: DCR-009/012 layout/IR
+A	P2-06	P2	D19		OPEN	설계 대응 후보; 구현/검증 종료 아님	D19: DCR-008/012 manifest; final generator pending
+A	P2-07	P2	D08	D09,D07	OPEN	설계 대응 후보; 구현/검증 종료 아님	D08: COMMON OperationBudget; DCR-009/012 quotas/transaction; D09: DCR-002/012 wire plan; D07: DCR-011 PSM mapping
+A	P2-08	P2	D08		OPEN	설계 대응 후보; 구현/검증 종료 아님	D08: COMMON OperationBudget; DCR-009/012 quotas/transaction
+A	P2-09	P2	D03		OPEN	설계 대응 후보; 구현/검증 종료 아님	D03: DCR-009/012 selector and bound access
+A	P2-10	P2	D15		OPEN	설계 대응 후보; 구현/검증 종료 아님	D15: DCR-008 physical boundary
+A	P2-11	P2	D20		OPEN	설계 대응 후보; 구현/검증 종료 아님	D20: DCR-008 source path coverage; class disposition pending
+A	P2-12	P2	D20		OPEN	설계 대응 후보; 구현/검증 종료 아님	D20: DCR-008 source path coverage; class disposition pending
+A	P2-13	P2	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님	D21: COMMON Status; DCR-009/011/012
+A	P2-14	P2	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG
+A	P3-01	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님	D21: COMMON Status; DCR-009/011/012
+A	P3-02	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님	D21: COMMON Status; DCR-009/011/012
+A	P3-03	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님	D21: COMMON Status; DCR-009/011/012
+A	P3-04	P3	D21		OPEN	설계 대응 후보; 구현/검증 종료 아님	D21: COMMON Status; DCR-009/011/012
+A	P3-05	P3	D18		OPEN	설계 대응 후보; 구현/검증 종료 아님	D18: CONTRACTS FRONT/TXT; DCR-006
+A	P3-06	P3	D19	D01	OPEN	설계 대응 후보; 구현/검증 종료 아님	D19: DCR-008/012 manifest; final generator pending; D01: DCR-008 physical targets/DAG
+B	R1-01	P0	D02	D03	OPEN	설계 대응 후보; 구현/검증 종료 아님	D02: DCR-001/009 DAT lifetime/quota; D03: DCR-009/012 selector and bound access
+B	R1-02	P0	D05	D13,D14	OPEN	설계 대응 후보; 구현/검증 종료 아님	D05: DCR-003/007 verified evidence; D13: DCR-007 LOOK/REGISTRY/MATCH; D14: DCR-010/012 standard decisions
+B	R1-03	P0	D07	D14	OPEN	설계 대응 후보; 구현/검증 종료 아님	D07: DCR-011 PSM mapping; D14: DCR-010/012 standard decisions
+B	R1-04	P0	D01	D19	OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG; D19: DCR-008/012 manifest; final generator pending
+B	R1-05	P0	D09	D08,D10	OPEN	설계 대응 후보; 구현/검증 종료 아님	D09: DCR-002/012 wire plan; D08: COMMON OperationBudget; DCR-009/012 quotas/transaction; D10: DCR-012 staging contract
+B	R1-06	P1	D03	D07,D17	OPEN	설계 대응 후보; 구현/검증 종료 아님	D03: DCR-009/012 selector and bound access; D07: DCR-011 PSM mapping; D17: DCR-009/012 layout/IR
+B	R1-07	P1	D12	D05,D17	OPEN	설계 대응 후보; 구현/검증 종료 아님	D12: DCR-003/009 model/default; D05: DCR-003/007 verified evidence; D17: DCR-009/012 layout/IR
+B	R1-08	P1	D05	D14,D13	OPEN	설계 대응 후보; 구현/검증 종료 아님	D05: DCR-003/007 verified evidence; D14: DCR-010/012 standard decisions; D13: DCR-007 LOOK/REGISTRY/MATCH
+B	R1-09	P1	D04	D13,D08	OPEN	설계 대응 후보; 구현/검증 종료 아님	D04: DCR-012 schema/conversion/binding; D13: DCR-007 LOOK/REGISTRY/MATCH; D08: COMMON OperationBudget; DCR-009/012 quotas/transaction
+B	R1-10	P1	D11		OPEN	설계 대응 후보; 구현/검증 종료 아님	D11: DCR-010/012 key purpose
+B	R1-11	P1	D13	D18	OPEN	설계 대응 후보; 구현/검증 종료 아님	D13: DCR-007 LOOK/REGISTRY/MATCH; D18: CONTRACTS FRONT/TXT; DCR-006
+B	R1-12	P2	D19		OPEN	설계 대응 후보; 구현/검증 종료 아님	D19: DCR-008/012 manifest; final generator pending
+B	R1-13	P2	D16	D15	OPEN	설계 대응 후보; 구현/검증 종료 아님	D16: CONTRACTS immutable state; DCR-012; D15: DCR-008 physical boundary
+C	R1-F01	P0	D01	D19	OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG; D19: DCR-008/012 manifest; final generator pending
+C	R1-F02	P0	D01	D19,D07	OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG; D19: DCR-008/012 manifest; final generator pending; D07: DCR-011 PSM mapping
+C	R1-F03	P0	D02	D03,D08	OPEN	설계 대응 후보; 구현/검증 종료 아님	D02: DCR-001/009 DAT lifetime/quota; D03: DCR-009/012 selector and bound access; D08: COMMON OperationBudget; DCR-009/012 quotas/transaction
+C	R1-F04	P0	D08		OPEN	설계 대응 후보; 구현/검증 종료 아님	D08: COMMON OperationBudget; DCR-009/012 quotas/transaction
+C	R1-F05	P0	D04	D09,D11	OPEN	설계 대응 후보; 구현/검증 종료 아님	D04: DCR-012 schema/conversion/binding; D09: DCR-002/012 wire plan; D11: DCR-010/012 key purpose
+C	R1-F06	P0	D19	D05,D08,D13,D16,D18	OPEN	설계 대응 후보; 구현/검증 종료 아님	D19: DCR-008/012 manifest; final generator pending; D05: DCR-003/007 verified evidence; D08: COMMON OperationBudget; DCR-009/012 quotas/transaction; D13: DCR-007 LOOK/REGISTRY/MATCH; D16: CONTRACTS immutable state; DCR-012; D18: CONTRACTS FRONT/TXT; DCR-006
+C	R1-F07	P1	D01		OPEN	설계 대응 후보; 구현/검증 종료 아님	D01: DCR-008 physical targets/DAG
+C	R1-F08	P1	D12	D11,D14,D17	OPEN	설계 대응 후보; 구현/검증 종료 아님	D12: DCR-003/009 model/default; D11: DCR-010/012 key purpose; D14: DCR-010/012 standard decisions; D17: DCR-009/012 layout/IR
+C	R1-F09	P1	D06	D10,D11	OPEN	설계 대응 후보; 구현/검증 종료 아님	D06: DCR-002/010 Core boundary; D10: DCR-012 staging contract; D11: DCR-010/012 key purpose
+C	R1-F10	P1	D13	D05,D07	OPEN	설계 대응 후보; 구현/검증 종료 아님	D13: DCR-007 LOOK/REGISTRY/MATCH; D05: DCR-003/007 verified evidence; D07: DCR-011 PSM mapping
+C	R1-F11	P1	D07	D01,D14,D17,D03	OPEN	설계 대응 후보; 구현/검증 종료 아님	D07: DCR-011 PSM mapping; D01: DCR-008 physical targets/DAG; D14: DCR-010/012 standard decisions; D17: DCR-009/012 layout/IR; D03: DCR-009/012 selector and bound access
+C	R1-F12	P1	D15	D08	OPEN	설계 대응 후보; 구현/검증 종료 아님	D15: DCR-008 physical boundary; D08: COMMON OperationBudget; DCR-009/012 quotas/transaction
+C	R1-F13	P2	D16		OPEN	설계 대응 후보; 구현/검증 종료 아님	D16: CONTRACTS immutable state; DCR-012
+C	R1-F14	P2	D18		OPEN	설계 대응 후보; 구현/검증 종료 아님	D18: CONTRACTS FRONT/TXT; DCR-006
+C	R1-F15	P2	D19	D20	OPEN	설계 대응 후보; 구현/검증 종료 아님	D19: DCR-008/012 manifest; final generator pending; D20: DCR-008 source path coverage; class disposition pending
+C	R1-F16	P2	D20		OPEN	설계 대응 후보; 구현/검증 종료 아님	D20: DCR-008 source path coverage; class disposition pending
+C	R1-F17	P3	D09	D13,D14	OPEN	설계 대응 후보; 구현/검증 종료 아님	D09: DCR-002/012 wire plan; D13: DCR-007 LOOK/REGISTRY/MATCH; D14: DCR-010/012 standard decisions
+C	R1-F18	P3	D19	D02,D04,D05	OPEN	설계 대응 후보; 구현/검증 종료 아님	D19: DCR-008/012 manifest; final generator pending; D02: DCR-001/009 DAT lifetime/quota; D04: DCR-012 schema/conversion/binding; D05: DCR-003/007 verified evidence

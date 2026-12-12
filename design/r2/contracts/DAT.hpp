@@ -41,6 +41,10 @@ public:
     static Status compile(const TypeRef&, OperationBudget&, ValueLayout&) noexcept;
     Status resolve_declared(MemberId, LayoutAddress&) const noexcept;
     TypeRef model_type() const noexcept;
+    std::uint64_t identity() const noexcept;
+    std::uint32_t root() const noexcept;
+    const std::vector<LayoutNode>& nodes() const &;
+    const std::vector<LayoutNode>& nodes() const && = delete;
     explicit operator bool() const noexcept;
 private:
     struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };
@@ -138,6 +142,12 @@ private:
 class ConstBoundAccess final {
 public:
     Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;
+    Status root_instance(std::uint64_t&) const noexcept;
+    Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;
+    Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;
+    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
+    Status map_entry(std::uint64_t instance, std::size_t index, MapKey&, std::uint64_t&, OperationBudget&) const noexcept;
+    Status union_discriminator(std::uint64_t instance, ValueInput&, OperationBudget&) const noexcept;
 private:
     friend class NativeData;
     std::shared_ptr<const LoanLease::StorageState> pin_;
@@ -151,6 +161,13 @@ public:
     ~StagedWrite() noexcept;
     Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;
     Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
+    Status root_instance(std::uint64_t&) const noexcept;
+    Status prepare_child(std::uint64_t parent, LayoutAddress, std::uint64_t&, OperationBudget&) noexcept;
+    Status clear_optional(std::uint64_t parent, LayoutAddress, OperationBudget&) noexcept;
+    Status prepare_collection(std::uint64_t instance, std::size_t count, OperationBudget&) noexcept;
+    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
+    Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept;
+    Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;
     Status commit() noexcept;
     void abort() noexcept;
 private:

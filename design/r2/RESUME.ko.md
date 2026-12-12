@@ -1,3 +1,8 @@
+## 2026-12-12 — DCR-011/012 PSM 및 wire binding 상세 보강
+
+- DCR-011 e67b0ea33ea4c9463081bb83bca361364d53d902: Annex C 182/182 normalized count/checksum, Traditional 182 signature candidates (51 flagged), Modern 17 source surfaces. Exact ABI/API docs/semantic decisions OPEN.
+- DCR-012: WireSchema/ConversionPlan/DYN/SUP_DYNAMIC private states, DAT binding/transaction boundary 및 quota propagation; 5 headers + manifest synchronized. Annex B mask conflict S04 and DTO legality audited. 65 review rows linked to candidate design evidence, status unchanged OPEN. DAG 39 modules/85 edges, acyclic; static and TW closures checked. No compilation/implementation. D1 No-Go; final diagrams not regenerated yet. Remaining: exact PSM/ABI, standard decisions, recursive execution/binding, 382 class disposition, individual review original comparison and final G1–G7 audit.
+
 ## DCR-011 — PSM 매핑 원문 감사
 
 - [설계](DCR_011_PSM_CONTRACT_MAPPING.ko.md): Annex C 182/182 inventory normalized count/checksum match, 182 Traditional signature candidate rows, 17 Modern archive source surfaces. C++1.2 text Table4.2 verified; screenshot inaccessible, actual DDS Core ABI and exact Modern API-doc/semantic decisions OPEN. D1 No-Go.

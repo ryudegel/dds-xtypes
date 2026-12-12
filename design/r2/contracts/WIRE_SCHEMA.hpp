@@ -32,6 +32,7 @@ public:
     std::uint32_t root() const noexcept;
     static Status validate_graph(std::vector<WireNode>, std::uint32_t, OperationBudget&, WireSchema&) noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { std::uint32_t root; std::vector<WireNode> nodes; };
+    std::shared_ptr<const State> state_;
 };
 }

@@ -131,6 +131,10 @@ public:
     static Status compile(const TypeRef&, OperationBudget&, ValueLayout&) noexcept;
     Status resolve_declared(MemberId, LayoutAddress&) const noexcept;
     TypeRef model_type() const noexcept;
+    std::uint64_t identity() const noexcept;
+    std::uint32_t root() const noexcept;
+    const std::vector<LayoutNode>& nodes() const &;
+    const std::vector<LayoutNode>& nodes() const && = delete;
     explicit operator bool() const noexcept;
 private:
     struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };
@@ -228,6 +232,12 @@ private:
 class ConstBoundAccess final {
 public:
     Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;
+    Status root_instance(std::uint64_t&) const noexcept;
+    Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;
+    Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;
+    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
+    Status map_entry(std::uint64_t instance, std::size_t index, MapKey&, std::uint64_t&, OperationBudget&) const noexcept;
+    Status union_discriminator(std::uint64_t instance, ValueInput&, OperationBudget&) const noexcept;
 private:
     friend class NativeData;
     std::shared_ptr<const LoanLease::StorageState> pin_;
@@ -241,6 +251,13 @@ public:
     ~StagedWrite() noexcept;
     Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;
     Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
+    Status root_instance(std::uint64_t&) const noexcept;
+    Status prepare_child(std::uint64_t parent, LayoutAddress, std::uint64_t&, OperationBudget&) noexcept;
+    Status clear_optional(std::uint64_t parent, LayoutAddress, OperationBudget&) noexcept;
+    Status prepare_collection(std::uint64_t instance, std::size_t count, OperationBudget&) noexcept;
+    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
+    Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept;
+    Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;
     Status commit() noexcept;
     void abort() noexcept;
 private:
@@ -409,7 +426,8 @@ public:
     std::uint32_t root() const noexcept;
     static Status validate_graph(std::vector<WireNode>, std::uint32_t, OperationBudget&, WireSchema&) noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { std::uint32_t root; std::vector<WireNode> nodes; };
+    std::shared_ptr<const State> state_;
 };
 ```
 ## SCHEMA_NATIVE | WIRE_SCHEMA,VIEW | Native TypeRef to wire-only view
@@ -426,14 +444,19 @@ enum class Verdict { Assignable, NotAssignable, Indeterminate };
 struct AssignabilityPolicy { bool ignore_member_names, ignore_string_bounds, ignore_sequence_bounds, prevent_type_widening; };
 struct CompatibilityResult { Verdict verdict; bool strong; std::vector<MemberId> path; };
 enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
-struct ConversionStep { std::uint32_t source_node, target_node; MemberId source_member, target_member; ConvertAction action; std::optional<std::uint32_t> nested_plan; std::uint8_t try_construct; };
+struct ConversionStep { std::optional<std::uint32_t> source_node, target_node; std::optional<MemberId> source_member, target_member; ConvertAction action; std::optional<std::uint32_t> nested_plan; std::uint8_t try_construct; };
+struct ConversionNode { std::uint32_t source_node; TypeRef target_type; std::vector<ConversionStep> steps; };
 class ConversionPlan final {
 public:
     explicit operator bool() const noexcept;
     WireSchema source() const noexcept;
     TypeRef target() const noexcept;
+    std::uint32_t root() const noexcept;
+    const std::vector<ConversionNode>& nodes() const &;
+    const std::vector<ConversionNode>& nodes() const && = delete;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; };
+    std::shared_ptr<const State> state_;
     friend Status compile_conversion(const WireSchema&,const TypeRef&,const AssignabilityPolicy&,OperationBudget&,ConversionPlan&) noexcept;
 };
 Status check_wire_assignability(const WireSchema& target, const WireSchema& source, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
@@ -479,6 +502,8 @@ private:
 enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, RecursiveCall };
 struct Instruction { Opcode op; std::uint32_t ir_node, next, failure_exit; MemberId id; std::optional<std::uint32_t> child_entry, branch_table, fixed_wire_size; std::uint8_t length_code; };
 struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; };
+struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
+struct SlotBinding { std::uint32_t instruction, layout_node; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; };
 class WirePlan final {
 public:
     static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;
@@ -487,7 +512,7 @@ public:
     ValidatedProfile profile() const noexcept;
     SerializationIR ir() const noexcept;
 private:
-    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; std::uint32_t entry; std::vector<Instruction> instructions; std::vector<BranchTarget> branches; };
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; std::uint32_t entry; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
     std::shared_ptr<const State> state_;
 };
 class DynamicEncoder final {
@@ -497,7 +522,8 @@ public:
     Status encode_atomic(const NativeData&, OperationBudget&, Bytes&) const noexcept;
     Status encode_direct(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { WirePlan plan; ValueLayout layout; std::vector<SlotBinding> bindings; };
+    std::shared_ptr<const State> state_;
 };
 class DynamicDecoder final {
 public:
@@ -506,7 +532,8 @@ public:
     Status decode_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status decode_with_staging(ByteView, NativeData&, NativeData& staging, OperationBudget&) const noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; std::vector<SlotBinding> bindings; };
+    std::shared_ptr<const State> state_;
 };
 Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
 Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
@@ -660,13 +687,14 @@ template<class T> struct StaticTypeSupport {
 class DynamicTypeSupport final {
 public:
     static Status create(const TypeRef&, const ValidatedProfile&, OperationBudget&, DynamicTypeSupport&) noexcept;
-    Status create_sample(OperationBudget&, NativeData&) const noexcept;
+    Status create_sample(DataAccessLimits, OperationBudget&, NativeData&) const noexcept;
     Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
     Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept;
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
     Status type_information(OperationBudget&, TypeInformation&) const noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DynamicEncoder encoder; DynamicDecoder decoder; KeyProjection key; TypeInformation information; };
+    std::shared_ptr<const State> state_;
 };
 ```
 ## SUP_CONVERT | DAT,STAT,COMP_NATIVE,SCHEMA_NATIVE | Explicit static/dynamic bridge

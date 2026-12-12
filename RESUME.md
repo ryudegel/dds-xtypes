@@ -1,3 +1,8 @@
+## 2026-12-12 — DCR-011/012 PSM 및 wire binding 상세 보강
+
+- DCR-011 e67b0ea33ea4c9463081bb83bca361364d53d902: Annex C 182/182 normalized count/checksum, Traditional 182 signature candidates (51 flagged), Modern 17 source surfaces. Exact ABI/API docs/semantic decisions OPEN.
+- DCR-012: WireSchema/ConversionPlan/DYN/SUP_DYNAMIC private states, DAT binding/transaction boundary 및 quota propagation; 5 headers + manifest synchronized. Annex B mask conflict S04 and DTO legality audited. 65 review rows linked to candidate design evidence, status unchanged OPEN. DAG 39 modules/85 edges, acyclic; static and TW closures checked. No compilation/implementation. D1 No-Go; final diagrams not regenerated yet. Remaining: exact PSM/ABI, standard decisions, recursive execution/binding, 382 class disposition, individual review original comparison and final G1–G7 audit.
+
 ## 2026-12-12 — DCR-009/010 DAT 및 Beta 확장 설계
 
 - DCR-009 83a7a6f4d8161ce8d2ba5176216fad6e1c1c5fdc: DAT contract/header, native MemberId handle/selector, map key domain, explicit promotion allowlist, storage quota, 83 PSM rows의 의미 근거 보강. 1.3 p39/205–209 및 Beta p255–256 실제 첨부 확인. S08/PSM exact mapping OPEN.
