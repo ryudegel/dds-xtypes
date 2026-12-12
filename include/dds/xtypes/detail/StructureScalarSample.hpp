@@ -1,4 +1,5 @@
 #pragma once
+#include "SampleStorageAllocator.hpp"
 #include "ScalarSample.hpp"
 #include <limits>
 #include <memory>
@@ -9,6 +10,7 @@ struct StructureSampleLimits {
     std::size_t slots=100000;
     std::size_t layout_steps=1000000;
     std::size_t value_steps=1000000;
+    std::optional<std::size_t> field_storage_bytes={};
 };
 
 // 고정 구조체의 Boolean/Int32 필드와 optional 존재 상태를 보관한다.
@@ -21,8 +23,11 @@ class StructureScalarSample final {
         std::optional<ScalarSampleValue> value;
     };
     struct State {
+        explicit State(std::optional<std::size_t> byte_limit)
+            : fields(SampleStorageAllocator<Field>(byte_limit)) {}
+
         std::shared_ptr<const StructureSlotLayout> layout;
-        std::vector<Field> fields;
+        std::vector<Field,SampleStorageAllocator<Field>> fields;
         std::optional<std::size_t> loan_slot;
         std::uint64_t epoch=0;
     };
@@ -68,7 +73,7 @@ public:
 
     explicit StructureScalarSample(TypeRef type,const std::vector<InitialValue>& initial={},
                                    StructureSampleLimits limits={})
-        : state_(std::make_shared<State>()) {
+        : state_(std::make_shared<State>(limits.field_storage_bytes)) {
         auto& state=*state_;
         state.layout=std::make_shared<const StructureSlotLayout>(std::move(type),limits.slots,limits.layout_steps);
         state.fields.reserve(state.layout->slot_count());
@@ -127,7 +132,7 @@ public:
     }
     // 값은 깊게 복제하고 불변 스키마만 공유한다. 대여 상태는 복제하지 않는다.
     StructureScalarSample clone() const {
-        auto copy=std::make_shared<State>();
+        auto copy=std::make_shared<State>(state().fields.get_allocator().limit());
         copy->layout=state().layout;
         copy->fields=state().fields;
         return StructureScalarSample(std::move(copy));
