@@ -1,3 +1,11 @@
+## 2026-12-12 — T1 고정 구조의 scalar·optional 저장
+
+- 원격 부모 `a8f2f182f4bb68bed89f26789d725d0705a77867`. 동일 TypeRef의 기존 StructureSlotLayout과 MemberView 선택을 재사용했다. Boolean/Int32 필드, 상속 기본값, optional 유무와 현재 표본 인덱스를 실제 저장 값에 연결했다. Complete Unknown 필수 필드의 명시 입력과 실패 후 값 보존을 검증했다.
+- Linux GCC 14.2 Release 및 Clang 19.1.7 ASan/UBSan 집중 CTest 각 7/7, 두 모듈 header check 및 전체 내부 의존성 inventory 통과. [근거](docs/reviews/R0_35_T1_STRUCTURE_SCALAR_SAMPLE.md).
+- T0 OPEN, T1·T2 진행 중. 다음은 현재 전체 Linux 및 설치 회귀, 실제 loan·epoch, 나머지 설계 DAG. T3·T4 OPEN.
+
+---
+
 ## 2026-12-12 — T0 값·loan 계약 및 T1 native Boolean/Int32 시작
 
 - 원격 부모 `30e904b76a89c8a77c7df533dee27080e9ff6589`. 초기화/clear/Unknown·loan 상태와 수명은 [T0 계약](docs/development/DYNAMIC_DATA_VALUE_CONTRACT.ko.md)에 기록했다. 독립 dynamic_data 내부 모듈에 Boolean/Int32 scalar 읽기·쓰기·clear를 연결했다. Complete alias의 Unknown 생략과 clear를 거부하고 명시값 사용을 검증했다.

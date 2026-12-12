@@ -33,7 +33,7 @@ set(xtypes_headers_type_view TypeView.hpp)
 set(xtypes_deps_type_view model_ref)
 set(xtypes_tests_type_view type_view_test)
 
-set(xtypes_headers_dynamic_data ScalarSample.hpp)
+set(xtypes_headers_dynamic_data ScalarSample.hpp StructureScalarSample.hpp)
 set(xtypes_deps_dynamic_data type_view)
 set(xtypes_tests_dynamic_data scalar_sample_test)
 

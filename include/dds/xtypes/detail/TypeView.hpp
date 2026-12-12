@@ -248,6 +248,10 @@ public:
     std::shared_ptr<const BuiltinTextDetails> builtin_text() const {return builtin_text_attachment(owner_,site_);}
     // Borrowed default pointer is valid while this member's snapshot is retained.
     MemberDefaultSelection default_selection(std::size_t steps=1000000) const & {
+        return default_selection_with_budget(steps);
+    }
+    MemberDefaultSelection default_selection(std::size_t=1000000) const && = delete;
+    MemberDefaultSelection default_selection_with_budget(std::size_t& steps) const & {
         if (site_.kind==AnnotationSiteKind::AnnotationParameter) {
             const auto& p=std::get<AnnotationSpec>(owner_.spec()).parameters.at(site_.index);
             return {p.default_value?MemberDefaultKind::Explicit:MemberDefaultKind::TypeDefault,p.type,p.default_value?&*p.default_value:nullptr};
@@ -255,11 +259,11 @@ public:
         if (site_.kind!=AnnotationSiteKind::StructMember && site_.kind!=AnnotationSiteKind::UnionBranch)
             throw std::invalid_argument("default requires aggregate member");
         const auto metadata=owner_.metadata();
-        if (metadata && metadata->parts().defaults) return metadata->parts().defaults->lookup({site_.node,site_.index},steps);
+        if (metadata && metadata->parts().defaults) return metadata->parts().defaults->lookup_with_budget({site_.node,site_.index},steps);
         const auto target=member_default_target(*owner_.arena(),{site_.node,site_.index});
         return {target.optional ? MemberDefaultKind::Absent : MemberDefaultKind::TypeDefault,target.type,nullptr};
     }
-    MemberDefaultSelection default_selection(std::size_t=1000000) const && = delete;
+    MemberDefaultSelection default_selection_with_budget(std::size_t&) const && = delete;
     // Use the declaring site, not the flattened member index.
     NumericRange effective_numeric_range(std::size_t steps=1000000) const {
         const auto site=aggregate_default_site();

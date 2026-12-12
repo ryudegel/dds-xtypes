@@ -1,4 +1,4 @@
-#include <dds/xtypes/detail/ScalarSample.hpp>
+#include <dds/xtypes/detail/StructureScalarSample.hpp>
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
 #include <cstdlib>
 
@@ -21,4 +21,25 @@ int main() {
         std::abort();
     } catch (const std::domain_error&) {}
     if (sample.read()!=n::ScalarSampleValue{std::int32_t{25}}) std::abort();
+
+    const w::CompleteStructType object{4,{"M::Value"},{},{{18,1,{n::Kind::Int32},"required_number"},
+        {5,9,{n::Kind::Boolean},"optional_flag"}}};
+    const auto type=n::CompleteObjectImport::import(object,{},{{16,32},10000});
+    try {
+        n::StructureScalarSample unsupported(type);
+        std::abort();
+    } catch (const std::domain_error&) {}
+    n::StructureScalarSample record(type,{{{18},std::int32_t{-2}}});
+    if (record.read({18})!=n::ScalarSampleValue{std::int32_t{-2}} ||
+        record.read({5}) || record.sample_indices().size()!=1) std::abort();
+    record.write({5},false);
+    try {
+        record.clear({18});
+        std::abort();
+    } catch (const std::domain_error&) {}
+    if (record.read({18})!=n::ScalarSampleValue{std::int32_t{-2}} ||
+        record.read({5})!=n::ScalarSampleValue{false} ||
+        record.member_at({1}).value!=5) std::abort();
+    record.clear({5});
+    if (record.read({5}) || record.sample_indices().size()!=1) std::abort();
 }

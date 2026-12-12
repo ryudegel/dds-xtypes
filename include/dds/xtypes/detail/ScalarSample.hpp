@@ -7,6 +7,7 @@
 #include <variant>
 
 namespace dds::xtypes::detail {
+class StructureScalarSample;
 using ScalarSampleValue=std::variant<bool,std::int32_t>;
 
 // 기존 불변 선언을 소유하는 독립 Boolean/Int32 표본이다.
@@ -15,7 +16,7 @@ public:
     explicit ScalarSample(TypeRef type,std::optional<ScalarSampleValue> initial={},
                           std::size_t steps=1000000)
         : type_(std::move(type)),
-          kind_(TypeView(type_.resolve_alias(steps)).get_kind()),
+          kind_(value_kind(type_,steps)),
           default_(find_default(type_,kind_,steps)),
           value_(initial?validated(kind_,*initial):require_default(default_)) {}
 
@@ -25,6 +26,17 @@ public:
     void clear() { value_=require_default(default_); }
 
 private:
+    friend class StructureScalarSample;
+
+    static Kind value_kind(const TypeRef& type,std::size_t& steps) {
+        const auto arena=type.arena();
+        const auto id=resolve_alias_node(type.node(),[&](NodeId node)->const TypeSpec& { return arena->at(node); },steps);
+        const auto kind=binding_kind(arena->at(id));
+        if (kind!=Kind::Boolean && kind!=Kind::Int32)
+            throw std::domain_error("scalar sample type is unsupported");
+        return kind;
+    }
+
     static ScalarSampleValue validated(Kind kind,ScalarSampleValue value) {
         if ((kind==Kind::Boolean)!=std::holds_alternative<bool>(value))
             throw std::invalid_argument("scalar sample value kind");
@@ -36,20 +48,27 @@ private:
         return *value;
     }
 
-    static std::optional<ScalarSampleValue> find_default(const TypeRef& type,Kind kind,std::size_t steps) {
-        if (kind!=Kind::Boolean && kind!=Kind::Int32)
-            throw std::domain_error("scalar sample type is unsupported");
-        const auto metadata=type.metadata();
-        if (metadata && metadata->parts().defaults && TypeView(type).get_kind()==Kind::Alias) {
-            const auto selected=metadata->parts().defaults->lookup_alias(type.node(),steps);
-            if (selected.kind==MemberDefaultKind::Unknown) return std::nullopt;
-            if (selected.kind==MemberDefaultKind::AliasDefault) {
-                if (kind==Kind::Boolean) return std::get<bool>(*selected.value);
-                return static_cast<std::int32_t>(std::get<std::int64_t>(*selected.value));
-            }
+    static std::optional<ScalarSampleValue> declared_default(Kind kind,const MemberDefaultSelection& selected) {
+        switch (selected.kind) {
+        case MemberDefaultKind::Absent:
+        case MemberDefaultKind::Unknown:
+            return std::nullopt;
+        case MemberDefaultKind::Explicit:
+        case MemberDefaultKind::AliasDefault:
+            if (kind==Kind::Boolean) return std::get<bool>(*selected.value);
+            return static_cast<std::int32_t>(std::get<std::int64_t>(*selected.value));
+        case MemberDefaultKind::TypeDefault:
+            if (kind==Kind::Boolean) return false;
+            return std::int32_t{0};
         }
-        if (kind==Kind::Boolean) return false;
-        return std::int32_t{0};
+        throw std::logic_error("unknown member default policy");
+    }
+
+    static std::optional<ScalarSampleValue> find_default(const TypeRef& type,Kind kind,std::size_t steps) {
+        const auto metadata=type.metadata();
+        if (metadata && metadata->parts().defaults && TypeView(type).get_kind()==Kind::Alias)
+            return declared_default(kind,metadata->parts().defaults->lookup_alias(type.node(),steps));
+        return declared_default(kind,{MemberDefaultKind::TypeDefault,type.node(),nullptr});
     }
 
     TypeRef type_;
