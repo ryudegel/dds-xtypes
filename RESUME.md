@@ -1,3 +1,11 @@
+## Stage 6 — Complete wire Traditional/Modern 설치 소비자 검증
+
+- 부모 `4bf012a`. 기존 고정 dds-cdr Core OBJECT를 한 개의 선택적 static archive로 링크. `complete_binding_preview` 설치 컴포넌트 및 relocatable CMake target `dds::xtypes_complete_binding_preview`, 독립 설치 소비자 시험 추가. 기존 독립 preview는 CDR 불필요. 표준 공개 ABI 완성이나 wire 전체 지원을 주장하지 않는다.
+- GCC14.2 Debug 및 Clang17 ASan/UBSan/LSan 집중 CTest 각 6/6; relocation 후 독립 설치 각 1/1. 헤더 바이트 동일 및 export 경로 확인. [근거](docs/reviews/R0_34_COMPLETE_BINDING_INSTALL.md). 전체 회귀·Windows·벤더·독립 리뷰 미검증. Stage 6 OPEN. 다음: present builtin/custom annotation 및 named collection, Complete SCC group/hash 및 source provenance/recursive 규칙, 공개 API 전체 및 통합 시험.
+- 최신 지시: 활성 WIP 브랜치 검증분 fast-forward push 허용; main/stable/CDR 변경 및 수동 Actions 금지. 로컬 직접 git 네트워크 DNS 실패; 원격 반영은 확인된 경우에만 성공 표시. Codex 잔여량 확인 불가.
+
+---
+
 ## Stage 6 — Complete ordinary enum/bitmask/bitset/annotation wire 및 명시적 원본 증거
 
 - 부모 `44b3cec`. 10개 ordinary Complete 변형의 제한된 wire 경로, root-only canonical/hash와 semantic import를 분리. `verify_projected_type_ref` 및 Traditional/Modern preview `receive_projected`로 원본 선언 증거와 wire 일치를 대조하고 동일 TypeRef 사용. wire에 없는 원본 속성은 추정하거나 인증하지 않음.
