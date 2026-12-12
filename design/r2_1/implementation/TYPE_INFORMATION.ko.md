@@ -41,3 +41,7 @@ sequenceDiagram
 ```
 
 Ordinary 크기 증거는 로컬 구현에 있고 시험 대기다. 해시가 같거나 같은 순서로 수신했다는 이유로 cross-domain mapping을 합성하지 않는다. SCC member index 1..N과 group query index 0, 개별 body와 group sequence의 크기는 S09의 별도 판단이다. 이 설계는 S09나 Lookup/제품 등록을 닫지 않는다. 첫 신규 코드 후보는 ordinary Complete→Minimal mapping을 기존 MinimalProjection과 canonical re-encode로 제한적으로 검증하는 경로다.
+
+## 첫 동일 타입 증거 · ordinary leaf
+
+사용 후보 두 root에서 도달한 hash dependency가 없어야 한다. 기존 MinimalProjection의 기본 RequireAgreement로 Complete DTO를 Minimal 표현에 내리고 양쪽의 canonical bytes를 기존 MinimalXcdr2Wire로 비교한다. 일치할 때만 두 hash 도메인의 scoped mapping 값을 생성한다. 불일치와 현재 정책으로 처리할 수 없는 경우에는 proof를 제공하지 않으며 일반 semantic incompatibility를 판정하지 않는다. 이 함수의 step 상한은 기존 각 검증 단계에 적용한다. canonical byte 상한은 비교 대상의 두 encoded body를 합산한다. 전체 그래프/정책/출처 order 및 TypeInformation codec의 증거와 구분한다.
