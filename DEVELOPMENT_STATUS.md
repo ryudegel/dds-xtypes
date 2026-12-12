@@ -1,3 +1,12 @@
+## Stage 6 — Minimal SCC aggregate recursion gate
+
+- 부모 8829f1f6039d7581a42a19a8b15cc8504b9b54bf. `MinimalDependencyValidator::validate_objects` 및 resolved wire receiver에 SCC의 aggregate 없는 cycle 거부를 추가했다. 기존 forward graph의 non-aggregate induced subgraph를 bounded iterative Kahn 검사한다. 구조체/Union 종류만 확인하며 Minimal에서 사라진 FQN/external 정보나 inline cycle의 완전한 합법성을 증명하지 않는다. Graph-only `validate` 및 ordered hash 검증 기본 계약은 보존하며, SCC equivalence는 계속 Indeterminate.
+- 기존 두 Sequence golden은 wire/hash mechanics 시험에 보존하고 strict receiver에서는 거부한다. 독립 Python 128바이트 Struct–Sequence golden hash `8d009b29a698a411b3656bad4429` 수신, 128개 prefix truncation, byte/work budget, 패딩, 연결성, hash, rollback, duplicate 검증 통과. plain array/map 중첩 재귀 검증도 통과.
+- GCC 14.2 Debug 및 Clang 17 Debug ASan/UBSan/LSan type_object 집중 CTest 각각 4/4, 독립 헤더 및 module dependency 통과. 초기 GCC 테스트 fixture의 map key/element 순서 오류 수정 후 재검증. [근거](docs/reviews/R0_34_SCC_AGGREGATE_RECURSION.md). 전체 회귀 및 별도 공개 API 설치 시험은 f491768 과거 결과만 존재. 현재 Stage 6 OPEN **70%**.
+- 다음: Complete 측 이름/재귀 증거 및 Minimal projection 연계(순서의 독립 증명과 singleton/inline/external/anonymous ambiguity 처리), Complete wire/TypeRef, Traditional·Modern 공개 API. Windows/벤더/최종 독립 리뷰 미실행. 원격 push/Actions 없음. Codex 5시간 잔량과 High 설정 직접 확인 불가.
+
+---
+
 ## Stage 6 — SCC ordered sequence resolved 수신 집중 검증 완료
 
 - 기존 복구 HEAD e0316cdc46d93bd908ff07a30734e481199ebad5, 후보 tree 5600d8fafbec736d169bea8ac74badbb647a00f8. ZIP 17개 체크섬 및 고정 dds-cdr Core 입력 23/23 Git blob 일치.

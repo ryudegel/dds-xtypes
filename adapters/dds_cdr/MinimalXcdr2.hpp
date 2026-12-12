@@ -85,8 +85,9 @@ public:
 
     static void verify_ordered_component(const MinimalComponentMemberId& member,
             const MinimalDependencies& dependencies,const MinimalComponents& components,
-            std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u) {
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
+            std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u,
+            bool require_aggregate_recursion=false) {
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,require_aggregate_recursion);
         validator.identifier({member},0,nullptr);
         verify_objects(validator,max_bytes);
         for (const auto& state:validator.component_states_) {
@@ -122,7 +123,7 @@ public:
         const auto inserted=components.emplace(member.component.bytes,std::move(decoded));
         require_valid_wire(inserted.second);
         try {
-            verify_ordered_component(member,dependencies,components,steps,max_bytes);
+            verify_ordered_component(member,dependencies,components,steps,max_bytes,true);
             const auto canonical=encode_component(inserted.first->second,nullptr,max_bytes);
             require_valid_wire(matches_received(canonical,received));
         } catch (...) {

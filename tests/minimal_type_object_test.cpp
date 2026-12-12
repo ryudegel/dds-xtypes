@@ -255,6 +255,20 @@ int main() {
     rejects<std::invalid_argument>([&]{Validator::validate_objects({h1},annotation_data);});
     Validator::validate_objects({h2},annotation_data);
     Validator::validate_objects(c1,deps,groups);
+    w::MinimalComponents nonaggregate{{group.bytes,{w::MinimalSequenceType{0,8,1,c2},w::MinimalSequenceType{0,8,1,c1}}}};
+    Validator::validate(c1,{},nonaggregate); // graph-only contract unchanged
+    rejects<std::invalid_argument>([&]{Validator::validate_objects(c1,{},nonaggregate);});
+    // A recursive path through an aggregate and nested plain collections is legal in this check.
+    const w::TypeIdentifier s1{w::MinimalComponentMemberId{group,3,1}},s2{w::MinimalComponentMemberId{group,3,2}},s3{w::MinimalComponentMemberId{group,3,3}};
+    const w::TypeIdentifier array_of_s1{w::TypeIdentifier::PlainCollection{0x90,0xf1,1,0,{2},{s1}}};
+    const w::TypeIdentifier map_to_s3{w::TypeIdentifier::PlainCollection{0xa0,0xf1,1,1,{4},{s3,{Kind::Int32}}}};
+    w::MinimalComponents mixed_cycle{{group.bytes,{w::MinimalStructType{1,{},{{1,1,s2,{}}}},
+        w::MinimalSequenceType{0,8,1,s3},w::MinimalSequenceType{0,8,1,s2}}}};
+    std::get<w::MinimalSequenceType>(mixed_cycle[group.bytes][2]).element=array_of_s1;
+    Validator::validate_objects(s1,{},mixed_cycle);
+    std::get<w::MinimalSequenceType>(mixed_cycle[group.bytes][1]).element=map_to_s3;
+    Validator::validate_objects(s1,{},mixed_cycle);
+
     rejects<std::length_error>([&]{Validator::validate_objects({h1},semantics,{},1);});
     // Base assignability is distinct from sample construction and QoS.
     using Compatibility=w::MinimalCompatibility;

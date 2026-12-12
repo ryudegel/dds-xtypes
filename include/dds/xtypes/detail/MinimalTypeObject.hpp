@@ -256,7 +256,7 @@ public:
             policy.order!=MinimalMemberOrder::DeclarationOrder) throw std::invalid_argument("unknown Minimal order policy");
         if (policy.flags!=MinimalMemberFlags::RequireAgreement && policy.flags!=MinimalMemberFlags::AnnexBNumericMask &&
             policy.flags!=MinimalMemberFlags::NamedBits) throw std::invalid_argument("unknown Minimal flag policy");
-        MinimalDependencyValidator session(objects,components,steps,policy);
+        MinimalDependencyValidator session(objects,components,steps,policy,false,true);
         session.identifier(root,0,nullptr);
     }
 private:
@@ -264,8 +264,9 @@ private:
     friend class MinimalEquivalence;
     friend class MinimalXcdr2;
     MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps,
-            std::optional<MinimalProjectionPolicy> policy={},bool canonical_strings=false)
-        :objects_(objects),components_(components),steps_(steps),policy_(policy),canonical_strings_(canonical_strings) {}
+            std::optional<MinimalProjectionPolicy> policy={},bool canonical_strings=false,bool require_aggregate_recursion=false)
+        :objects_(objects),components_(components),steps_(steps),policy_(policy),canonical_strings_(canonical_strings),
+         require_aggregate_recursion_(require_aggregate_recursion) {}
     static void require(bool ok) {
         if (!ok) throw std::invalid_argument("invalid Minimal dependency closure");
     }
@@ -534,6 +535,32 @@ private:
         }
         require(count==edges.size());
     }
+    // Like TypeArena's recursive-shape check, every cycle must pass a
+    // struct/union. A Minimal record has no FQN; this proves aggregate kind
+    // only, not name order or inline-vs-external legality. The induced graph
+    // catches aggregate-free subcycles even inside a larger aggregate SCC.
+    void validate_aggregate_cycles(const Edges& local,const std::vector<MinimalTypeObject>& members) {
+        const auto n=members.size();
+        debit(n);debit(n);debit(n);
+        std::vector<bool> included(n);
+        std::vector<std::size_t> incoming(n,0),ready;
+        std::size_t count=0;
+        for (std::size_t i=0;i<n;++i) {
+            included[i]=!std::holds_alternative<MinimalStructType>(members[i]) &&
+                !std::holds_alternative<MinimalUnionType>(members[i]);
+            if (included[i]) ++count;
+        }
+        for (std::size_t i=0;i<n;++i) if (included[i]) {
+            debit(local.forward[i].size());
+            for (const auto to:local.forward[i]) if (included[to]) ++incoming[to];
+        }
+        for (std::size_t i=0;i<n;++i) if (included[i] && incoming[i]==0) ready.push_back(i);
+        for (std::size_t i=0;i<ready.size();++i) {
+            debit(local.forward[ready[i]].size());
+            for (const auto to:local.forward[ready[i]]) if (included[to] && --incoming[to]==0) ready.push_back(to);
+        }
+        require(ready.size()==count);
+    }
     void visit_component(const EquivalenceHash& key,const std::vector<MinimalTypeObject>& members,std::size_t depth) {
         const auto previous=component_states_.find(key);
         if (previous!=component_states_.end()) {require(previous->second==State::Done);return;}
@@ -542,6 +569,7 @@ private:
         component_states_.emplace(key,State::Active);Edges local(key,members.size());
         for (std::size_t i=0;i<members.size();++i) {local.from=i;object(members[i],depth,&local);}
         connected(local.forward);connected(local.reverse);
+        if (require_aggregate_recursion_) validate_aggregate_cycles(local,members);
         component_states_.at(key)=State::Done;
     }
     const MinimalDependencies& objects_;
@@ -549,6 +577,7 @@ private:
     std::size_t steps_;
     std::optional<MinimalProjectionPolicy> policy_;
     bool canonical_strings_;
+    bool require_aggregate_recursion_;
     States object_states_,component_states_;
 };
 enum class MinimalEquivalenceResult { Equivalent, NotEquivalent, Indeterminate };

@@ -324,53 +324,60 @@ int main() {
     w::MinimalXcdr2::verify_ordered_component(first,{},recursive,100,112);
     check(check_id({first},{},{first},{},recursive,recursive,100,112)==Result::Indeterminate);
     rejects<std::length_error>([&] {w::MinimalXcdr2::verify_ordered_component(first,{},recursive,100,111);});
-    // 독립 fixture: SCC 내부 참조의 실제 group hash를 사용한 resolved 수신 본문.
-    const auto resolved=wire(
+    // The old two-sequence fixture is an encoding/hash graph, not a legal
+    // recursive type: no aggregate vertex. Strict receive must reject it.
+    const auto sequence_cycle=wire(
         "6c0000000200000030000000f16000000400000008000000200000000100b00018000000f127389d781f71b4a7d3c88bacf0e2000200000002000000"
         "30000000f16000000400000009000000200000000100b00018000000f127389d781f71b4a7d3c88bacf0e2000200000001000000");
-    check(resolved.size()==112);
     w::MinimalComponents received_components;
-    const auto receive=[&](std::string_view bytes,std::size_t budget=112,std::size_t work=100) {
-        w::MinimalXcdr2::receive_ordered_component(first,bytes,{},received_components,budget,work);
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::receive_ordered_component(first,sequence_cycle,{},received_components,112,200);});
+    check(received_components.empty());
+    // Independent fixture: one struct and one sequence, in resolved form.
+    const auto zero=wire("7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
+    const auto resolved=wire("7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f18d009b29a698a411b3656bad4429000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f18d009b29a698a411b3656bad4429000200000001000000");
+    check(resolved.size()==128);
+    const w::MinimalHash legal_group{w::equivalence_hash_bytes(zero)};
+    check(hex(legal_group.bytes)=="8d009b29a698a411b3656bad4429");
+    const w::MinimalComponentMemberId legal_first{legal_group,2,1};
+    const auto receive=[&](std::string_view bytes,std::size_t budget=128,std::size_t work=200) {
+        w::MinimalXcdr2::receive_ordered_component(legal_first,bytes,{},received_components,budget,work);
     };
-    rejects<std::invalid_argument>([&] {receive(component_range);}); // zero hash is not resolved form
+    rejects<std::invalid_argument>([&] {receive(zero);});
     check(received_components.empty());
     for (std::size_t n=0;n<resolved.size();++n) {
         rejects<std::invalid_argument>([&] {receive(std::string_view(resolved).substr(0,n));});
         check(received_components.empty());
     }
-    rejects<std::length_error>([&] {receive(resolved,111);});
-    rejects<std::length_error>([&] {receive(resolved,112,1);});
-    rejects<std::invalid_argument>([&] {receive(resolved+std::string(1,'\0'),113);});
+    rejects<std::length_error>([&] {receive(resolved,127);});
+    rejects<std::length_error>([&] {receive(resolved,128,1);});
+    rejects<std::invalid_argument>([&] {receive(resolved+std::string(1,'\0'),129);});
     auto mutated=resolved;
-    mutated[4]=3; // count differs from advertised SCC length
+    mutated[4]=3;
     rejects<std::invalid_argument>([&] {receive(mutated);});
     mutated=resolved;
-    mutated[20]=10; // valid object, wrong group hash
+    mutated[88]=10; // sequence bound: valid object, wrong group hash
     rejects<std::invalid_argument>([&] {receive(mutated);});
     mutated=resolved;
-    mutated[31]=1; // noncanonical padding in nested identifier
+    mutated[21]=1; // padding after base kind
     rejects<std::invalid_argument>([&] {receive(mutated);});
     mutated=resolved;
-    mutated[56]=1; // first component points to itself
-    mutated[108]=2; // second component points to itself
+    mutated[68]=1; // first component points to itself
+    mutated[124]=2; // second component points to itself
     rejects<std::invalid_argument>([&] {receive(mutated);});
     check(received_components.empty());
-    // 기존 카탈로그 항목은 수신 실패 시에도 그대로 보존한다.
     auto existing_id=group_id.bytes;
-    existing_id[0]^=1;
     received_components.emplace(existing_id,std::vector<w::MinimalTypeObject>{alias});
     mutated=resolved;
-    mutated[20]=10;
+    mutated[88]=10;
     rejects<std::invalid_argument>([&] {receive(mutated);});
     check(received_components.size()==1 && received_components.count(existing_id)==1);
     check(std::holds_alternative<w::MinimalAliasType>(received_components.at(existing_id).front()));
     received_components.erase(existing_id);
     receive(resolved);
-    check(received_components.size()==1 && received_components.at(group_id.bytes).size()==2);
-    check(w::MinimalXcdr2::encode_ordered_component_for_hash(first,{},received_components,112)==component_bytes);
-    rejects<std::invalid_argument>([&] {receive(resolved);}); // duplicate is not replacement
-    check(w::MinimalXcdr2::encode_ordered_component_for_hash(first,{},received_components,112)==component_bytes);
+    check(received_components.size()==1 && received_components.at(legal_group.bytes).size()==2);
+    check(hex(w::MinimalXcdr2::encode_ordered_component_for_hash(legal_first,{},received_components,128))=="7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
+    rejects<std::invalid_argument>([&] {receive(resolved);});
+    check(hex(w::MinimalXcdr2::encode_ordered_component_for_hash(legal_first,{},received_components,128))=="7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
     std::get<w::MinimalSequenceType>(recursive.at(group_id.bytes).front()).bound=10;
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_ordered_component(first,{},recursive,100,112);});
 }
