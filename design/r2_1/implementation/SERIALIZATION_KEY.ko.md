@@ -96,3 +96,32 @@ classDiagram
 ```
 
 동적 decode는 계속 보류한다. 정적 decode의 Core byte vector와 typed vector를 DAT staging에 그대로 넘기면 모든 후보 할당이 DAT 계정에 포함되지 않는다. 공통 peak에 실제 allocation을 넣는 경계가 닫힌 뒤 구현한다.
+
+### 동적 Int32 exact decode의 단일 candidate
+
+고정 Int32 profile의 decode는 Core로 uint32 count를 읽고 `encoded_size(count)`로 정확한 전체 payload 및 element/byte cap을 확인한다. 하나의 typed candidate를 만든 뒤 같은 Core의 primitive array read를 그 candidate에 직접 적용한다. 앞서 기록한 정적 double staging 경로를 이 범위에서는 대체한다. codec은 callback을 동기 호출하며 input pointer를 보관하지 않는다. Static은 C++ vector를, dynamic은 대상 표본 allocator를 후보로 제공한다.
+
+```mermaid
+sequenceDiagram
+    participant B as Int32SequenceXcdr2Binding
+    participant P as Int32SequenceXcdr2
+    participant D as DAT candidate owner
+    participant C as Pinned CDR Core
+    B->>B: match native snapshot and explicit profile
+    B->>P: exact payload bytes
+    P->>C: read uint32 count and check full extent
+    alt invalid header or extent
+        P-->>B: unchanged sample
+    else valid input
+        P->>D: reserve typed candidate from target owner
+        D->>P: supply one writable candidate span
+        P->>C: read primitive array, check end
+        alt allocation, cap or read failed
+            D->>D: discard candidate, prior sample retained
+        else success
+            D->>D: no-throw swap, release old payload
+        end
+    end
+```
+
+원소 폭은 PLAIN XCDR2 Int32만 해당한다. byte cap은 read payload, DAT의 field storage cap은 old/candidate capacity를 계산한다. separate staging vector, 새 parser, 외부 callback 또는 raw buffer compatibility fallback을 도입하지 않는다. 시퀀스 loan과 concurrent mutation은 현재 scope 밖이며 호출자가 직렬화한다. generic profile/IR·실제 parity는 추후 확인한다.
