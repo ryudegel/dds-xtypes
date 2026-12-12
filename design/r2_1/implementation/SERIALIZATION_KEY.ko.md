@@ -79,3 +79,20 @@ sequenceDiagram
         P-->>Caller: typed result
     end
 ```
+
+### 동적 Int32 encode의 미리 바인딩한 경로
+
+Int32SequenceXcdr2Binding은 immutable TypeRef snapshot, 투입 profile 및 cap을 보관한다. 생성은 이미 검증한 Int32SequenceSample을 기준으로 한다. encode는 전달된 표본의 정확한 arena/node/metadata를 비교하고 DAT의 동기 내부 read access에서 기존 연속 Int32를 읽는다. 원소별 lookup과 primitive boxing을 하지 않는다. callback은 범위를 저장·반환하거나 표본을 수정하지 않으며 호출자가 표본 접근을 직렬화한다. 별도 DAT loan은 제공하지 않는다.
+
+```mermaid
+classDiagram
+    class Int32SequenceXcdr2Binding
+    class Int32SequenceXcdr2
+    class Int32SequenceSample
+    class Int32SequenceReadAccess
+    Int32SequenceXcdr2Binding --> Int32SequenceXcdr2 : immutable profile and limits
+    Int32SequenceXcdr2Binding ..> Int32SequenceReadAccess : synchronous read
+    Int32SequenceReadAccess ..> Int32SequenceSample : scoped contiguous Int32
+```
+
+동적 decode는 계속 보류한다. 정적 decode의 Core byte vector와 typed vector를 DAT staging에 그대로 넘기면 모든 후보 할당이 DAT 계정에 포함되지 않는다. 공통 peak에 실제 allocation을 넣는 경계가 닫힌 뒤 구현한다.
