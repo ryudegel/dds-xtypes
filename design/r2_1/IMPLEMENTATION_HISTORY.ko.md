@@ -201,3 +201,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `String8Sample.hpp`는 기존 native UTF-8·octet bound·alias default를 재사용한다. 명시값과 Unknown을 구분하고 새 payload를 같은 예산에 보관한 뒤 swap한다. raw 문자 index/borrow 및 String16·물리 wire는 별도다.
 - 상태 **신규 구현 미검증**. UTF-8/경계·allocator·alias provenance 및 공용 PSM 적용은 이후다.
+
+## DAT native String16와 공용 문자열 저장 · 구현, 검증 대기
+
+- `BasicStringSample.hpp`에 기존 String8 storage/Unknown 처리와 String16 UTF-16 code unit 검사·typed allocation을 공용으로 두었다. 두 타입의 진입점과 한도 단위는 구분한다.
+- 상태 **신규 구현 미검증**. surrogate 경계, UTF 변경의 native byte/storage cap, 기존 String8 parity 및 wire/public 적용은 후속이다.
