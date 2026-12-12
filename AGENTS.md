@@ -1,3 +1,8 @@
+## 2026-12-12 — R2 DCR-006 규범 및 게이트 상세 후보
+
+- [DCR-006](design/r2/DCR_006_NORMATIVE_GATE_DETAIL.ko.md) (commit `34642ba6972075ce93b8084dc5c65d36402a88ff`): XTypes 1.3 TypeLookup 다중 root/opaque continuation/SCC 및 MATCH reader policy, writer offered representation 대조. 인터페이스와 상태/시퀀스 상세 후보, FRONT/GEN/SUP 계약 및 G1~G7 종료 근거 추가. 논리 DAG 39 nodes/84 edges, 선택 헤더 10/10 manifest 본문 일치, Annex C inventory 157 operations+25 properties 확인. 컴파일/런타임 검증 아님.
+- D1 No-Go. 다음: DCR-006 선언 동기화 → 정확한 PSM/archive/remaining DAT/Core 설계 → 물리 target/클래스별 이관 및 전체 generator 검증 → 동일 review candidate 동결. 제품 소스 수정 및 독립 리뷰 제출 금지. Codex 사용량 직접 확인 불가.
+
 ## 2026-12-12 — 최신 사용자 지시: R2 전체 상세 설계 우선, 구현 보류
 
 - 기존 제품 구현 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572` 유지. 3개 R1 독립 리뷰 65건/21묶음 통합. R2 상세 설계 후보와 선언은 [design/r2/TARGET_DESIGN.ko.md](design/r2/TARGET_DESIGN.ko.md), [계약 manifest](design/r2/CONTRACTS.md), [재개 지침](design/r2/RESUME.ko.md).

@@ -1,3 +1,8 @@
+## 2026-12-12 — R2 DCR-006 규범 및 게이트 상세 후보
+
+- [DCR-006](DCR_006_NORMATIVE_GATE_DETAIL.ko.md) (commit `34642ba6972075ce93b8084dc5c65d36402a88ff`): XTypes 1.3 TypeLookup 다중 root/opaque continuation/SCC 및 MATCH reader policy, writer offered representation 대조. 인터페이스와 상태/시퀀스 상세 후보, FRONT/GEN/SUP 계약 및 G1~G7 종료 근거 추가. 논리 DAG 39 nodes/84 edges, 선택 헤더 10/10 manifest 본문 일치, Annex C inventory 157 operations+25 properties 확인. 컴파일/런타임 검증 아님.
+- D1 No-Go. 다음: DCR-006 선언 동기화 → 정확한 PSM/archive/remaining DAT/Core 설계 → 물리 target/클래스별 이관 및 전체 generator 검증 → 동일 review candidate 동결. 제품 소스 수정 및 독립 리뷰 제출 금지. Codex 사용량 직접 확인 불가.
+
 ## DCR-005 — LOOK/REGISTRY/MATCH declaration synchronization
 - Added store incarnation and retained-byte/pinned-snapshot limits, explicit registration root, endpoint participant incarnation and pending policy revision/requested root. Manifest and three header bodies checked for exact agreement. These fields are design candidates; native-evidence proof, token uniqueness, normative QoS/wire mapping and implementation semantics remain OPEN. No compiler/runtime test in this batch. D1 No-Go.
 

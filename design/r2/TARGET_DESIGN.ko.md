@@ -1,3 +1,8 @@
+## 2026-12-12 — R2 DCR-006 규범 및 게이트 상세 후보
+
+- [DCR-006](DCR_006_NORMATIVE_GATE_DETAIL.ko.md) (commit `34642ba6972075ce93b8084dc5c65d36402a88ff`): XTypes 1.3 TypeLookup 다중 root/opaque continuation/SCC 및 MATCH reader policy, writer offered representation 대조. 인터페이스와 상태/시퀀스 상세 후보, FRONT/GEN/SUP 계약 및 G1~G7 종료 근거 추가. 논리 DAG 39 nodes/84 edges, 선택 헤더 10/10 manifest 본문 일치, Annex C inventory 157 operations+25 properties 확인. 컴파일/런타임 검증 아님.
+- D1 No-Go. 다음: DCR-006 선언 동기화 → 정확한 PSM/archive/remaining DAT/Core 설계 → 물리 target/클래스별 이관 및 전체 generator 검증 → 동일 review candidate 동결. 제품 소스 수정 및 독립 리뷰 제출 금지. Codex 사용량 직접 확인 불가.
+
 # DDS XTypes R2 — 상세 설계 후보 (D1 미승인)
 
 기준 제품 소스 `8ba382ce139f1b791b26e330bd7e0680174f4572`; 외부 Core `f9363e7a68124da5746da2ca1a2cc6383116c353`. R1 독립 리뷰 3건, 원본 65건, 통합 D01~D21. **설계만 변경. 구현 재개 금지.** `CONTRACTS.md`가 모듈 DAG, 신규/유지 클래스의 선언 기준이다. `generate.py`로 선언 헤더 및 도식을 재생성한다. 이 후보는 PSM 정확한 매핑, 내부 저장 및 IR 필드, 규범 불일치, 실제 제품 타깃 분리 등이 아직 닫히지 않았으므로 재리뷰 최종 제출본이 아니다.
