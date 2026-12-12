@@ -96,6 +96,13 @@ public:
 
     TypeRef model_type() const { return state().layout->model_type(); }
     std::optional<ScalarSampleValue> read(MemberId id) const { return state().fields[slot_of(id)].value; }
+    // 동일 불변 schema에 바인딩된 dense slot 읽기. 이름/MemberId 검색 없음.
+    // snapshot 일치 및 범위는 매 호출 검사한다. 임의 slot을 다른 schema에 사용하지 않는다.
+    std::optional<ScalarSampleValue> read_slot(const TypeRef& schema,StructureSlotLayout::SlotIndex slot) const {
+        const auto& s=state();
+        if (!s.layout->belongs_to(schema)) throw std::invalid_argument("structure sample slot schema mismatch");
+        return s.fields.at(slot.value).value;
+    }
     void write(MemberId id,ScalarSampleValue value) {
         auto& field=editable_field(id);
         field.value=ScalarSample::validated(field.kind,value);

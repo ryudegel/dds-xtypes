@@ -1,7 +1,7 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
-set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view dynamic_data dynamic_type psm2012_bridge type_object)
-set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
+set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view key_layout dynamic_data dynamic_type psm2012_bridge type_object)
+set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp KeyHash.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
 set(xtypes_headers_arena TypeArena.hpp TopicPolicy.hpp RelatedKeyView.hpp)
@@ -17,7 +17,7 @@ set(xtypes_deps_annotations foundation arena)
 set(xtypes_deps_declaration_model scope_binding annotations model_ref)
 
 # Test ownership is shared by build and dependency checks.
-set(xtypes_tests_foundation member_id_test union_cases_test bitset_layout_test union_member_ids_test name_validation_test idl_union_default_test)
+set(xtypes_tests_foundation member_id_test key_hash_test union_cases_test bitset_layout_test union_member_ids_test name_validation_test idl_union_default_test)
 set(xtypes_tests_graph graph_test)
 set(xtypes_tests_scope scope_registry_test scope_potential_test scope_session_test module_defaults_test annotation_namespace_test)
 set(xtypes_tests_arena arena_test union_arena_test union_inheritance_test bitset_arena_test arena_model_test model_property_test key_projection_test related_key_view_test)
@@ -33,9 +33,13 @@ set(xtypes_headers_type_view TypeView.hpp)
 set(xtypes_deps_type_view model_ref)
 set(xtypes_tests_type_view type_view_test)
 
+set(xtypes_headers_key_layout FixedScalarKeyLayout.hpp)
+set(xtypes_deps_key_layout foundation arena model_ref type_view)
+set(xtypes_tests_key_layout fixed_scalar_key_layout_test)
+
 set(xtypes_headers_dynamic_data ScalarSample.hpp StructureScalarSample.hpp)
 set(xtypes_deps_dynamic_data type_view)
-set(xtypes_tests_dynamic_data scalar_sample_test)
+set(xtypes_tests_dynamic_data scalar_sample_test loan_clone_allocation_test)
 
 set(xtypes_headers_dynamic_type AnnotationMemberInsertion.hpp TypeGraphDraft.hpp TypeBuilderCore.hpp BuiltinApplication.hpp Binary128Literal.hpp AnnotationLiteral.hpp AnnotationStringDescriptor.hpp DescriptorProperties.hpp DescriptorContext.hpp DescriptorConstruction.hpp BindingFacade.hpp DescriptorComparison.hpp BindingMapping.hpp ExternalTypeSource.hpp)
 set(xtypes_deps_dynamic_type model_ref annotations type_view)
