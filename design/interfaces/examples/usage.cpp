@@ -5,7 +5,8 @@
 #include <dds/xtypes/draft/Codegen.hpp>
 #include <dds/xtypes/draft/TypeRegistration.hpp>
 #include <dds/xtypes/draft/TypeLookupStore.hpp>
-#include <dds/xtypes/draft/KeyHash.hpp>
+#include <dds/xtypes/draft/StaticKeyHash.hpp>
+#include <dds/xtypes/draft/DynamicKeyHash.hpp>
 #include <dds/xtypes/draft/TypeFrontend.hpp>
 #include <dds/xtypes/draft/TextDataCodec.hpp>
 #include <type_traits>
@@ -55,6 +56,12 @@ Status example_static(Sample& value, ByteView input) {
     static_member<Sample,7>(value)=42;
     const WireOptions wire{Encoding::Xcdr2,Endian::Little,Framing::RtpsEncapsulation,Projection::Sample,MapProfile::NotApplicable};
     return StaticCodec<Sample>::deserialize(input,wire,value);
+}
+Status example_static_key(const Sample& value, KeyHash& out) {
+    return StaticKeyHash<Sample>::calculate(value,out);
+}
+Status example_dynamic_key(const DynamicData& value, KeyHash& out) {
+    return calculate_dynamic_key_hash(value,out);
 }
 Status example_frontend(const SourceText& text, std::vector<GeneratedFile>& files) {
     ModelDocument model;

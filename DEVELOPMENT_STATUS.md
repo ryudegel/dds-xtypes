@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 설계 DAG의 정적·동적 KeyHash 경계
+
+- 원격 부모 `39706a782bf8f951a504e0782c16719835ee7ed5`. 공통 hash 마무리 계약은 canonical 바이트와 schema 최대 크기만 받는다. 정적 typed access와 동적 storage 접근을 별도 초안으로 나누고 정적 경로의 동적·plan 전이 의존을 금지했다.
+- 독립 draft CMake에서 Linux GCC/Clang 각 22/22 컴파일 완료, 격리 복사본에 주입한 동적 전이 포함을 구성 단계에서 거부. [근거](docs/reviews/R0_34_T0_DRAFT_KEY_BOUNDARY.md). 실제 KeyHash 바이트 실행은 T4 범위다.
+- T0 OPEN, T1 미착수, T2 진행 중. 다음은 Unknown 초기화, value/loan·epoch 및 나머지 read-only, IR/plan, TypeObject DTO/wire, TypeSupport DAG. 관련 계약 확보 후 T1 scalar/structure.
+
+---
+
 ## 2026-12-12 — T0 Complete import·draft 발행 실패와 재시도
 
 - 원격 부모 `e6a585c08140fc6950fd0a66f4bfb83156767106`. 기존 발행자의 통합 시험에서 이전 TypeRef snapshot 보존, 동일 입력 재시도, 새 arena 및 typed range·기본값 provenance를 확인했다.

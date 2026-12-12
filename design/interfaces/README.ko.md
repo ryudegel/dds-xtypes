@@ -1,3 +1,5 @@
+> **T0 KeyHash DAG (2026-12-12)**. 현재 21개 헤더와 compile-only 예제. 공통 KeyHash 입력, 정적 typed access, 동적 storage 어댑터를 분리했다. 정적 KeyHash의 동적 read-only/data/codec 및 runtime plan 전이 의존은 구성 실패다. 소스 manifest와 [검증 근거](../../docs/reviews/R0_34_T0_DRAFT_KEY_BOUNDARY.md)를 참조한다.
+
 > **R0.34-EqualityBuiltin:** Native exact resolved comparison and major builtin edit paths implemented; see [checkpoint](../../docs/reviews/R0_34_EQUALITY_BUILTIN.md). Public standard equals and remaining operation mapping still pending.
 
 > **R0.34-BuilderMetadata:** Native custom annotations, member defaults and incomplete-draft descriptor queries implemented. See [metadata checkpoint](../../docs/reviews/R0_34_BUILDER_METADATA.md). Exact standard facade, builtin annotations and equality remain pending.
