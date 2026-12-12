@@ -57,3 +57,7 @@ sequenceDiagram
 DYN cache key 후보는 schema identity, immutable layout revision, explicit profile, projection과 rule version이다. 읽기 공유 plan state는 immutable이다. OperationBudget은 frame·elements·work를 공유하며 DAT old/candidate의 retained bytes를 포함하는 allocator 상한은 별도다. Key profile의 canonical BE와 sample caller-selected LE/BE는 각각 검증한다.
 
 S02 map, S03 RTPS context, S04 Minimal union 증거, S10 XCDR1 및 해당 표준 fixture가 미결이다. 다음은 supported exact primitive를 포함한 typed schema/proof, IR/plan 및 생성기 metadata다. 현재 fixed slice와 공개 ABI는 그대로다. 설치·Windows·벤더 및 측정은 승인된 전체 구현 뒤에 진행한다.
+
+### 첫 정적·동적 빌드 경계의 작성 범위
+
+초기 primitive slice의 static target은 승인된 adapter·foundation 헤더만 만드는 별도 include root와 고정 Core를 노출한다. dynamic target은 adapter 원본 및 native DAT를 사용하고, 격리 root 사본과 같은 헤더를 한 TU에 섞지 않는다. 두 target은 build-only 후보이며 기존 PSM preview 설치와 9개 런타임 전체 목표를 변경하지 않는다. 실제 CMake 생성, standalone/negative include, 링크와 설치 검증은 컴파일·시험 단계에서 한다.
