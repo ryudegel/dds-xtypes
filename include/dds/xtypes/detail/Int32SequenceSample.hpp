@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SampleStorageAllocator.hpp"
-#include "TypeView.hpp"
+#include "ScalarSample.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -25,7 +25,7 @@ struct Int32SequenceLimits {
 class Int32SequenceSample final {
 public:
     explicit Int32SequenceSample(TypeRef type,Int32SequenceLimits limits={})
-        : type_(std::move(type)),limit_(validated_limit(type_,limits)),
+        : type_(std::move(type)),layout_(validated_layout(type_,limits)),
           values_(SampleStorageAllocator<std::int32_t>(limits.storage_bytes)) {}
 
     Int32SequenceSample(const Int32SequenceSample&)=delete;
@@ -33,7 +33,7 @@ public:
 
     TypeRef model_type() const { return type_; }
     std::size_t size() const noexcept { return values_.size(); }
-    std::size_t element_limit() const noexcept { return limit_; }
+    std::size_t element_limit() const noexcept { return layout_.limit; }
 
     void read_into(SampleIndex first,std::int32_t* out,std::size_t count) const {
         const auto pos=checked_range(first,count);
@@ -49,21 +49,34 @@ public:
 
     void append_from(const std::int32_t* input,std::size_t count) {
         require_buffer(input,count);
-        if (count>limit_-values_.size() || count>values_.max_size()-values_.size())
+        if (count>layout_.limit-values_.size() || count>values_.max_size()-values_.size())
             throw std::length_error("Int32 sequence element limit");
         if (count) values_.insert(values_.end(),input,input+count);
+    }
+
+    void resize(std::size_t size,std::size_t steps=1000000) {
+        if (size>layout_.limit || size>values_.max_size())
+            throw std::length_error("Int32 sequence element limit");
+        if (size<=values_.size()) {
+            values_.resize(size);
+            return;
+        }
+        const auto value=std::get<std::int32_t>(ScalarSample(layout_.element,{},steps).read());
+        values_.resize(size,value);
     }
 
 private:
     friend class Int32SequenceReadAccess;
 
-    static std::size_t validated_limit(const TypeRef& type,Int32SequenceLimits limits) {
+    struct Layout { TypeRef element; std::size_t limit; };
+
+    static Layout validated_layout(const TypeRef& type,Int32SequenceLimits limits) {
         const VariableCollectionIndexLayout layout(type,0,limits.elements,limits.type_steps);
         const auto descriptor=layout.descriptor();
         if (descriptor.kind()!=Kind::Sequence ||
                 TypeView(descriptor.element_type().resolve_alias(limits.type_steps)).get_kind()!=Kind::Int32)
             throw std::invalid_argument("Int32 sequence type required");
-        return static_cast<std::size_t>(layout.element_limit());
+        return {descriptor.element_type(),static_cast<std::size_t>(layout.element_limit())};
     }
 
     static void require_buffer(const std::int32_t* data,std::size_t count) {
@@ -80,7 +93,7 @@ private:
     }
 
     TypeRef type_;
-    std::size_t limit_;
+    Layout layout_;
     std::vector<std::int32_t,SampleStorageAllocator<std::int32_t>> values_;
 };
 

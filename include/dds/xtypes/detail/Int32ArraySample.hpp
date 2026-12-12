@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SampleStorageAllocator.hpp"
-#include "TypeView.hpp"
+#include "ScalarSample.hpp"
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -27,11 +27,18 @@ public:
     Int32ArraySample(TypeRef type,const std::int32_t* initial,std::size_t count,Int32ArrayLimits limits={})
         : layout_(std::move(type),limits.elements,limits.type_steps),
           values_(SampleStorageAllocator<std::int32_t>(limits.storage_bytes)) {
-        if (TypeView(layout_.element_type().resolve_alias(limits.type_steps)).get_kind()!=Kind::Int32)
-            throw std::invalid_argument("Int32 array type required");
+        require_int32(limits.type_steps);
         if (!initial || count!=layout_.extent())
             throw std::invalid_argument("Int32 array initialization extent");
         values_.assign(initial,initial+count);
+    }
+
+    explicit Int32ArraySample(TypeRef type,Int32ArrayLimits limits={})
+        : layout_(std::move(type),limits.elements,limits.type_steps),
+          values_(SampleStorageAllocator<std::int32_t>(limits.storage_bytes)) {
+        require_int32(limits.type_steps);
+        const auto value=std::get<std::int32_t>(ScalarSample(layout_.element_type(),{},limits.type_steps).read());
+        values_.assign(static_cast<std::size_t>(layout_.extent()),value);
     }
 
     Int32ArraySample(const Int32ArraySample&)=delete;
@@ -53,6 +60,11 @@ public:
     }
 
 private:
+    void require_int32(std::size_t steps) const {
+        if (TypeView(layout_.element_type().resolve_alias(steps)).get_kind()!=Kind::Int32)
+            throw std::invalid_argument("Int32 array type required");
+    }
+
     std::size_t checked_index(FlatIndex index) const {
         if (!layout_.contains(index)) throw std::out_of_range("Int32 array flat position");
         return static_cast<std::size_t>(index.value);

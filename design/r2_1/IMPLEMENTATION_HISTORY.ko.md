@@ -122,3 +122,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - 상위 adapter `OrdinaryLeafIdentifierMapping.hpp`에서 두 exact wire evidence를 받는다. 도달 dependency가 없는 경우 기존 RequireAgreement Minimal projection과 canonical bytes가 일치하면 두 hash의 범위 한정 mapping을 만든다. 논리 판정·SCC 및 비어 있지 않은 closure는 이후 계약이다.
 - 상태 **신규 구현 미검증**. [TypeInformation 설계](implementation/TYPE_INFORMATION.ko.md), paired 광고 codec 및 Lookup은 보류한다.
+
+## DAT Int32 collection의 선언 기본값 · 구현, 검증 대기
+
+- fixed array의 implicit 생성과 sequence의 grow는 기존 ScalarSample에서 원소 TypeRef의 type/alias default를 받는다. Unknown 오류는 새로운 값 allocation·발행 전 반환한다. shrink와 명시 값 경로는 기본값이 필요 없다.
+- 상태 **신규 구현 미검증**. 일반 구조·map·union 기본값, 외부 공용 PSM과 loan은 다음 범위다.
