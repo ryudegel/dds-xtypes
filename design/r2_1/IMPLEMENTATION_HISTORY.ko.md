@@ -127,3 +127,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - fixed array의 implicit 생성과 sequence의 grow는 기존 ScalarSample에서 원소 TypeRef의 type/alias default를 받는다. Unknown 오류는 새로운 값 allocation·발행 전 반환한다. shrink와 명시 값 경로는 기본값이 필요 없다.
 - 상태 **신규 구현 미검증**. 일반 구조·map·union 기본값, 외부 공용 PSM과 loan은 다음 범위다.
+
+## T4 동적 Int32 exact decode · 구현, 검증 대기
+
+- 기존 static/dynamic profile에서 Core count/primitive array 읽기를 공유한다. 동적 경로는 대상 snapshot을 비교한 뒤 old/candidate를 같은 값 계정에 넣고 exact read 성공 후 교체한다. 정적 경로도 이 한정 profile에서 typed candidate 한 개를 사용한다.
+- 상태 **신규 구현 미검증**. C++ 컴파일, 독립 static/DAT, corrupt-count·trailing·allocation rollback 및 LE/BE byte parity는 나중에 검증한다. 일반 plan, streaming prefix 및 loan은 이번 경로의 범위 밖이다.

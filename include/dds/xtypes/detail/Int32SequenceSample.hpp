@@ -14,6 +14,7 @@
 namespace dds::xtypes::detail {
 
 class Int32SequenceReadAccess;
+class Int32SequenceWriteAccess;
 
 struct Int32SequenceLimits {
     std::size_t elements=1000000;
@@ -67,6 +68,7 @@ public:
 
 private:
     friend class Int32SequenceReadAccess;
+    friend class Int32SequenceWriteAccess;
 
     struct Layout { TypeRef element; std::size_t limit; };
 
@@ -107,6 +109,19 @@ public:
         static_assert(!std::is_pointer_v<Result> && !std::is_reference_v<Result>,
                       "Sequence access must return an owned result");
         return std::forward<Consumer>(consume)(sample.values_.data(),sample.values_.size());
+    }
+};
+
+// A new typed block is charged to the same owner as the published values.
+class Int32SequenceWriteAccess final {
+public:
+    template<class Reader>
+    static void replace(Int32SequenceSample& sample,std::size_t count,Reader&& read) {
+        if (count>sample.layout_.limit || count>sample.values_.max_size())
+            throw std::length_error("Int32 sequence staging limit");
+        decltype(sample.values_) candidate(count,sample.values_.get_allocator());
+        std::forward<Reader>(read)(candidate.data());
+        sample.values_.swap(candidate);
     }
 };
 
