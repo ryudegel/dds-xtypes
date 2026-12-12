@@ -151,3 +151,7 @@ Int32ArrayXcdr2Binding은 기존 Int32ArraySample의 TypeRef와 고정 flat exte
 PrimitiveSequenceXcdr2는 현재 Int32 및 canonical Boolean byte를 한 payload executor로 다룬다. 이전 Int32 진입점은 같은 타입화 프로필을 계속 제공한다. Boolean static caller의 저장 원소는 0/1 byte이며 C++ bool object layout을 wire byte로 가정하지 않는다. `ValueCodec::read_bool`의 strict 조건을 따라 2 이상은 전체 후보 발행 전에 거부한다. count·array 크기·endian·byte cap과 exact frame 확인은 Int32와 공유한다. 첫 구현은 static 진입점만이며 Boolean DAT binding은 다음 계약이다.
 
 BooleanSequenceXcdr2Binding은 Int32 바인딩과 같이 TypeRef snapshot, profile 및 정상 typed source를 검증한다. Boolean sample의 기존 0/1 block을 encode에 사용한다. decode 후보는 동일 표본 예산을 사용한다. wire validation에서 생긴 typed 값과 상관없이 native 후보도 0/1 불변식을 확인한 뒤 publish한다. 현재는 검증 단계가 각각 scan을 수행한다. 비용 최적화는 확인된 실제 CPU 및 실패 계약을 기준으로 이후 결정한다.
+
+### Boolean 고정 배열의 정적·동적 재사용
+
+PrimitiveArrayXcdr2는 기존 exact fixed Int32 path의 Core 경계를 Boolean octet과 공유한다. Array에는 sequence count prefix가 없다. static 호출은 typed 0/1 값 및 고정 extent를 제공한다. dynamic 호출은 동일 snapshot을 확인하고 기존 native 0/1 저장을 대여하지 않는 동기 범위로 전달한다. decode는 candidate를 동일 cap으로 준비하며 Boolean canonical 검사와 exact end 이후만 publish한다. pinned Core의 0/1 정책과 같은 값을 확인하고 wire와 storage 사이의 검사 코드는 공유한다. 두 경계의 실측 재검사 비용은 이후 검증한다.
