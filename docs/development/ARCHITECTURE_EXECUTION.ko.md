@@ -1,3 +1,9 @@
+## 2026-12-12 — 최신 T0 Default provenance 체크포인트
+
+[실제 구현/재검토/검증](../reviews/R0_34_T0_DEFAULT_PROVENANCE.md). 기존 슬롯/독립 TypeView 유지. MemberDefaults Unknown, Complete import/draft remap, exact equality, range 진단 구현. 최신 전체 ZIP tree 일치 및 pinned CDR GCC 연계; 집중 CTest 29/29, Clang sanitizer 4/4. T0 OPEN/T1 미착수. NEXT range/key provenance, common publication parity, union/collection 주소, sample index/value/loan 및 Unknown runtime policy와 draft DAG, 최신 전체 Linux/설치 gate. DSS 범위 제외 유지.
+
+---
+
 ## 2026-12-12 — 최신 T0 구조체 슬롯 체크포인트
 
 [구현·검증·잔여 계약](../reviews/R0_34_T0_STRUCTURE_SLOT_CONTRACT.md). StructureSlotLayout 구현 및 격리 GCC/Clang sanitizer 각 1/1. T0 OPEN. 다음은 의미 provenance 및 typed default/range/key, common publish, value/loan/draft DAG와 전체 Linux/설치 gate. 이전 11-module 설명은 아키텍처 반영 시점 기록이며 이후 독립 type_view 추가됨. Native T1 미착수.

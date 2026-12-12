@@ -79,7 +79,7 @@ inline NodeId collection_range_target(const TypeArena& arena,AnnotationSite site
 }
 // A declaration-level diagnostic, not a runtime initializer or validation policy.
 // An absent optional has no value; an unconstrained default need not be numeric.
-enum class DefaultRangeStatus { Absent, Unconstrained, WithinRange, OutsideRange };
+enum class DefaultRangeStatus { Absent, Unconstrained, WithinRange, OutsideRange, Unknown };
 struct DefaultRangeAssessment {
     MemberDefaultKind kind;
     DefaultRangeStatus status;
@@ -137,6 +137,8 @@ public:
             target.type,nullptr};
         if (selected.kind==MemberDefaultKind::Absent)
             return {selected.kind,DefaultRangeStatus::Absent};
+        if (selected.kind==MemberDefaultKind::Unknown)
+            return {selected.kind,DefaultRangeStatus::Unknown};
         const auto r=effective_member(site,steps);
         if (!r.min && !r.max) return {selected.kind,DefaultRangeStatus::Unconstrained};
         const bool within=selected.value

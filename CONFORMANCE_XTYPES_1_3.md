@@ -1,3 +1,9 @@
+## T0 Default provenance checkpoint — 2026-12-12
+
+Owner formal/2020-02-04, printed pp.46–47 Default Member Value (heading 7.2.2.4.4.4.9), Table 9, Annex B pp.272–273 AppliedBuiltinMemberAnnotations/CompleteMemberDetail and CompleteAliasBody. Optional absence remains known; lack of a reconstructed member/alias default is not proof of absence in original declaration. Internal Unknown is not an OMG enum, a runtime initializer, or a wire policy. Exact declaration comparison and range diagnostic updated; Complete import/draft copy tested. Runtime fallback, other provenance, common publication and final profile validation remain open. [Evidence](docs/reviews/R0_34_T0_DEFAULT_PROVENANCE.md).
+
+---
+
 ## T0 checkpoint — 2026-12-12
 
 §7.2.2.4.4.3/.4 and §7.5.2.5 inform the tested internal structure ID/index/slot distinction; §7.5.2.11.1 explicitly prevents treating a declaration index or slot as a sample index. This is internal implementation evidence only; the remaining default/range/key, publish and DynamicData contracts are open. [Evidence](docs/reviews/R0_34_T0_STRUCTURE_SLOT_CONTRACT.md). No new OMG profile claim.

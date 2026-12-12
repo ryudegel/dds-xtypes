@@ -290,12 +290,16 @@ private:
             const type_object_preview::CompleteComponents& components,ArenaLimits limits,
             type_object_preview::ImportPolicy policy)
         :dependencies_(dependencies),components_(components),policy_(policy),arena_(limits),
-         steps_(limits.validation_steps) {}
+         steps_(limits.validation_steps),
+         default_entries_((std::min)(limits.metadata_items,MemberDefaultLimits{}.entries)) {}
 
     TypeRef finish(NodeId root) {
         auto arena=arena_.freeze();
         if (!component_nodes_.empty()) validate_components(*arena);
-        if (pending_.empty() && builtin_types_.empty() && builtin_members_.empty()) return TypeRef(std::move(arena),root);
+        DeclarationMetadataParts parts{};
+        publish_unknown_defaults(arena,parts);
+        if (!parts.defaults && pending_.empty() && builtin_types_.empty() && builtin_members_.empty())
+            return TypeRef(std::move(arena),root);
         AnnotationAttachmentBuilder attachments(arena);
         std::map<NodeId,std::shared_ptr<const AnnotationDeclaration>> declarations;
         for (const auto& item:pending_) {
@@ -307,7 +311,6 @@ private:
             // IDL lexical spelling, omitted arguments and source chronology are not recoverable.
             attachments.add_decoded(item.site,found->second,item.arguments,item.hash,item.parameters_present);
         }
-        DeclarationMetadataParts parts{};
         if (!pending_.empty()) parts.custom=attachments.freeze();
         publish_builtin(arena,parts);
         auto metadata=std::make_shared<const DeclarationMetadata>(arena,std::move(parts));
@@ -527,6 +530,31 @@ private:
         for (std::size_t i=0;i<6;++i) if (value==names[i]) return static_cast<VerbatimPlacement>(i);
         throw std::invalid_argument("unknown Annex B verbatim placement");
     }
+    // Annex B AppliedBuiltinMemberAnnotations has no @default value. Keep
+    // uncertainty at the declaring site, including all dependency nodes.
+    void publish_unknown_defaults(const TypeArena::Ref& arena,DeclarationMetadataParts& parts) {
+        MemberDefaultBuilder defaults(arena,{default_entries_,0,steps_});
+        bool any=false;
+        for (std::size_t i=0;i<arena->size();++i) {
+            debit(1);
+            const auto id=static_cast<NodeId>(i);
+            const auto& spec=arena->at(id);
+            if (std::holds_alternative<AliasSpec>(spec)) {
+                debit(1);defaults.mark_unknown_alias(id);any=true;
+            } else if (const auto* st=std::get_if<StructSpec>(&spec)) {
+                for (std::size_t j=0;j<st->members.size();++j) {
+                    debit(1);
+                    if (!st->members[j].optional) {defaults.mark_unknown_member({id,j});any=true;}
+                }
+            } else if (const auto* u=std::get_if<UnionSpec>(&spec)) {
+                for (std::size_t j=0;j<u->branches.size();++j) {
+                    debit(1);defaults.mark_unknown_member({id,j});any=true;
+                }
+            }
+        }
+        if (any) parts.defaults=defaults.freeze();
+    }
+
     void publish_builtin(const TypeArena::Ref& arena,DeclarationMetadataParts& parts) {
         if (builtin_types_.empty() && builtin_members_.empty()) return;
         BuiltinSiteBuilder text(arena);
@@ -1057,6 +1085,7 @@ private:
     std::map<HashKey,std::vector<NodeId>> component_nodes_;
     TypeArenaBuilder arena_;
     std::size_t steps_;
+    std::size_t default_entries_;
     std::map<std::pair<Kind,std::uint32_t>,NodeId> scalars_;
     std::map<HashKey,NodeId> resolved_;
     std::set<HashKey> active_;

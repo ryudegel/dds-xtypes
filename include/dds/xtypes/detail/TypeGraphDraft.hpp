@@ -1334,6 +1334,16 @@ private:
             }
             if (p.defaults) {
                 d=true;
+                p.defaults->visit_unknown_aliases([&](NodeId id){if (auto dest=selected(id)) {
+                    if (!state_.alias_defaults.count(state_.imports.at({group.first->arena(),group.first,id})))
+                        defaults.mark_unknown_alias(*dest);
+                }});
+                p.defaults->visit_unknown_members([&](MemberDefaultSite site){if (auto dest=selected(site.owner)) {
+                    const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
+                    const auto index=surviving_index(slot,site.index);if (!index) return;
+                    if (!state_.defaults.count({slot,*index}) && !member_default_target(*arena,{*dest,*index}).optional)
+                        defaults.mark_unknown_member({*dest,*index});
+                }});
                 p.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value){if (auto dest=selected(id)) {
                     if (!state_.alias_defaults.count(state_.imports.at({group.first->arena(),group.first,id}))) defaults.add_alias(*dest,value);
                 }});

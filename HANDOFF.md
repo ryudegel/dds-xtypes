@@ -1,3 +1,12 @@
+## 2026-12-12 — T0 Default provenance 및 이전 작업 재검토
+
+- 부모 35d80d38cdaa2608ed8e99c794d82f04b22a189f, 전체 ZIP 515 files의 raw Git tree e8a6bf4a5d0cd7f9eebcfdcbf23e863acc73bb75 정확히 일치. 기존 pinned CDR f9363e7a 사용. 전체 소스 복원 장애 해소. [상세 재검토/시험/정확한 blob](docs/reviews/R0_34_T0_DEFAULT_PROVENANCE.md).
+- MemberDefaults 내부 Unknown, Complete import의 원본 default 정보 유실 보존, optional Absent, draft remap/override, exact declaration equality 및 range diagnostic. 새로운 PSM/wire/CDR 변경 없음. Native TypeArena/TypeView/StructureSlotLayout 유지. DSS 범위 제외 재확인.
+- 최종 GCC Release CTest 29/29 (16 executable, 13 module/inventory), Clang17 ASan/UBSan/LSan direct 4/4, TypeView header isolation 및 allocation failure retry PASS. 최신 전체 107/107/설치/Windows/vendor/성능/독립 리뷰 미실행. T0 OPEN, T1 미착수.
+- NEXT: typed range/key provenance, common publication parity/fault-injection, union/collection 주소, sample index/value/loan 및 draft DAG, Unknown runtime initialization policy 확정, 최신 전체 Linux/설치 gate. 필요한 subset 확보 후 T1. main/stable/CDR 수정·수동 Actions 금지.
+
+---
+
 ## 2026-12-12 — T0 구조체 슬롯 계약 (집중 시험)
 
 - 부모 `eac2c5262dcb39aced38c0213f0445c63cc43114` / tree `257ff1ea8b066f0e1503cdf571e01a957e11cf36`. StructureSlotLayout 내부 MemberId/MemberIndex/SlotIndex 강타입 분리, base-first/alias/optional 슬롯, snapshot identity, bounded build 및 failure-retry. 공개 PSM/CDR 변경 없음. [구현·정적 의미 점검·시험](docs/reviews/R0_34_T0_STRUCTURE_SLOT_CONTRACT.md).

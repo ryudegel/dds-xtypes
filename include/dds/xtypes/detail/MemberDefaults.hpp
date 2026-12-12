@@ -1,6 +1,7 @@
 #pragma once
 #include "Annotation.hpp"
 #include <map>
+#include <set>
 #include <tuple>
 
 namespace dds::xtypes::detail {
@@ -24,7 +25,9 @@ inline MemberDefaultTarget member_default_target(const TypeSpec& spec, MemberDef
 inline MemberDefaultTarget member_default_target(const TypeArena& arena, MemberDefaultSite site) {
     return member_default_target(arena.at(site.owner),site);
 }
-enum class MemberDefaultKind { Absent, TypeDefault, Explicit, AliasDefault };
+// Unknown: the original declaration default cannot be reconstructed.
+// This is not a runtime fallback policy.
+enum class MemberDefaultKind { Absent, TypeDefault, Explicit, AliasDefault, Unknown };
 struct MemberDefaultSelection {
     MemberDefaultKind kind;
     NodeId type;
@@ -49,6 +52,14 @@ public:
     template<class Visitor> void visit_alias_explicit(Visitor&& visitor) const {
         for (const auto& entry : aliases_) visitor(entry.first, entry.second);
     }
+    template<class Visitor> void visit_unknown_members(Visitor&& visitor) const {
+        for (const auto& site:unknown_members_) visitor(site);
+    }
+    template<class Visitor> void visit_unknown_aliases(Visitor&& visitor) const {
+        for (auto id:unknown_aliases_) visitor(id);
+    }
+    bool unknown_member(MemberDefaultSite site) const {return unknown_members_.count(site)!=0;}
+    bool unknown_alias(NodeId id) const {return unknown_aliases_.count(id)!=0;}
     const AnnotationValue* explicit_at(MemberDefaultSite site) const {
         const auto it=entries_.find(site);return it==entries_.end()?nullptr:&it->second;
     }
@@ -63,6 +74,7 @@ public:
         if (target.optional) return {MemberDefaultKind::Absent,target.type,nullptr};
         const auto it=entries_.find(site);
         if (it!=entries_.end()) return {MemberDefaultKind::Explicit,target.type,&it->second};
+        if (unknown_member(site)) return {MemberDefaultKind::Unknown,target.type,nullptr};
         return resolve_type_default(target.type,steps);
     }
     MemberDefaultSelection lookup_alias(NodeId id,std::size_t steps=1000000) const {
@@ -74,12 +86,16 @@ private:
     friend class MemberDefaultBuilder;
     using Entries=std::map<MemberDefaultSite,AnnotationValue>;
     using Aliases=std::map<NodeId,AnnotationValue>;
-    MemberDefaults(TypeArena::Ref arena, Entries entries, Aliases aliases)
-        : arena_(std::move(arena)), entries_(std::move(entries)), aliases_(std::move(aliases)) {}
+    using UnknownMembers=std::set<MemberDefaultSite>;
+    using UnknownAliases=std::set<NodeId>;
+    MemberDefaults(TypeArena::Ref arena, Entries entries, Aliases aliases,
+                   UnknownMembers unknown_members, UnknownAliases unknown_aliases)
+        : arena_(std::move(arena)), entries_(std::move(entries)), aliases_(std::move(aliases)),
+          unknown_members_(std::move(unknown_members)), unknown_aliases_(std::move(unknown_aliases)) {}
     // IDL typedef metadata: nearest annotated alias wins; a direct member
     // default overrides it. Optional absence is handled before traversal.
     MemberDefaultSelection resolve_type_default(NodeId type,std::size_t& steps) const {
-        if (!aliases_.empty()) {
+        if (!aliases_.empty() || !unknown_aliases_.empty()) {
             auto id=type;
             for (;;) {
                 if (!steps) throw std::length_error("alias default work budget");
@@ -88,6 +104,7 @@ private:
                 if (!alias) break;
                 const auto it=aliases_.find(id);
                 if (it!=aliases_.end()) return {MemberDefaultKind::AliasDefault,type,&it->second,id};
+                if (unknown_alias(id)) return {MemberDefaultKind::Unknown,type,nullptr,id};
                 id=alias->base;
             }
         }
@@ -96,6 +113,8 @@ private:
     const TypeArena::Ref arena_;
     const Entries entries_;
     const Aliases aliases_;
+    const UnknownMembers unknown_members_;
+    const UnknownAliases unknown_aliases_;
 };
 class MemberDefaultBuilder final {
 public:
@@ -110,12 +129,26 @@ public:
     void add(MemberDefaultSite site, const AnnotationValue& value) {
         const auto target=member_default_target(*arena_,site);
         if (target.optional) throw std::invalid_argument("optional member explicit default");
+        if (unknown_members_.count(site)) throw std::invalid_argument("conflicting default knowledge");
         add_value(entries_,site,target.type,value);
     }
     void add_alias(NodeId id,const AnnotationValue& value) {
         if (!std::holds_alternative<AliasSpec>(arena_->at(id)))
             throw std::invalid_argument("default target is not alias");
+        if (unknown_aliases_.count(id)) throw std::invalid_argument("conflicting default knowledge");
         add_value(aliases_,id,id,value);
+    }
+    // Record a lost declaration fact, not a guessed value. Optional members
+    // cannot have explicit defaults, hence their absence is always known.
+    void mark_unknown_member(MemberDefaultSite site) {
+        if (member_default_target(*arena_,site).optional || entries_.count(site))
+            throw std::invalid_argument("invalid unknown member default");
+        add_unknown(unknown_members_,site);
+    }
+    void mark_unknown_alias(NodeId id) {
+        if (!std::holds_alternative<AliasSpec>(arena_->at(id)) || aliases_.count(id))
+            throw std::invalid_argument("invalid unknown alias default");
+        add_unknown(unknown_aliases_,id);
     }
     MemberDefaults::Ref freeze() const {
         MemberDefaults::Entries snapshot;
@@ -124,9 +157,16 @@ public:
             snapshot.emplace(entry.first,clone_annotation_value(entry.second));
         for (const auto& entry : aliases_)
             aliases.emplace(entry.first,clone_annotation_value(entry.second));
-        return MemberDefaults::Ref(new MemberDefaults(arena_,std::move(snapshot),std::move(aliases)));
+        return MemberDefaults::Ref(new MemberDefaults(arena_,std::move(snapshot),std::move(aliases),unknown_members_,unknown_aliases_));
     }
 private:
+    template<class Set,class Key> void add_unknown(Set& set,Key key) {
+        if (set.count(key)) throw std::invalid_argument("duplicate unknown default");
+        if (!remaining_.entries || !remaining_.steps) throw std::length_error("member default budget");
+        set.insert(key); // allocate before committing budget
+        --remaining_.entries;
+        --remaining_.steps;
+    }
     template<class Map,class Key>
     void add_value(Map& map,Key key,NodeId type,const AnnotationValue& value) {
         if (map.count(key)) throw std::invalid_argument("duplicate default");
@@ -142,5 +182,7 @@ private:
     MemberDefaultLimits remaining_;
     MemberDefaults::Entries entries_;
     MemberDefaults::Aliases aliases_;
+    MemberDefaults::UnknownMembers unknown_members_;
+    MemberDefaults::UnknownAliases unknown_aliases_;
 };
 } // namespace dds::xtypes::detail

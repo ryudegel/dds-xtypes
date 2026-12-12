@@ -57,10 +57,18 @@ int main() {
     const auto mapped_array=mapped.related(map_spec.element);
     check(std::get<native::ArraySpec>(mapped_array.spec()).dimensions==
           std::vector<std::uint32_t>({32,256}));
-    check(!imported.metadata());
+    using K=native::MemberDefaultKind;
+    check(imported.metadata() && imported.metadata()->parts().defaults);
+    const auto defaults=imported.metadata()->parts().defaults;
+    check(defaults->lookup({inherited.node(),0}).kind==K::Unknown);
+    check(defaults->lookup({imported.node(),0}).kind==K::Absent);
+    check(defaults->lookup({imported.node(),1}).kind==K::Unknown);
+    check(defaults->lookup_alias(seq_spec.element).kind==K::Unknown);
+    check(!native::same_resolved_declaration(imported,native::TypeRef(imported.arena(),imported.node())));
     const wire::CompleteUnionType choice{2,{"M::Choice"},0x21,{Kind::Int16},
         {{7,1,{Kind::Boolean},{-3,8},"selected"},{2,0x41,{Kind::Int32},{},"fallback"}}};
     const auto union_ref=native::CompleteObjectImport::import(choice,{},limits);
+    check(union_ref.metadata()->parts().defaults->lookup({union_ref.node(),0}).kind==K::Unknown);
     const auto& choice_spec=std::get<native::UnionSpec>(union_ref.spec());
     check(choice_spec.discriminator_key && choice_spec.branches[0].id==7 &&
           std::get<std::int64_t>(choice_spec.branches[0].cases.labels[0])==-3 &&

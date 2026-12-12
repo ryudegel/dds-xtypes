@@ -149,6 +149,7 @@ private:
         }
         if (kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch) {
             const MemberDefaultSite ma{a.node(),index},mb{b.node(),index};
+            if (bool(ap.defaults && ap.defaults->unknown_member(ma))!=bool(bp.defaults && bp.defaults->unknown_member(mb))) return false;
             if (!optional_value(ap.defaults?ap.defaults->explicit_at(ma):nullptr,bp.defaults?bp.defaults->explicit_at(mb):nullptr)) return false;
             if (!range(ap.ranges?ap.ranges->declared_member(ma):nullptr,bp.ranges?bp.ranges->declared_member(mb):nullptr)) return false;
         }
@@ -173,6 +174,7 @@ private:
             if constexpr (std::is_same_v<T,PrimitiveSpec>) return x.kind==y.kind;
             else if constexpr (std::is_same_v<T,StringSpec>) return x.kind==y.kind && x.bound==y.bound;
             else if constexpr (std::is_same_v<T,AliasSpec>) return ref(x.base,y.base) && site(a,b,AnnotationSiteKind::AliasBase) &&
+                bool(ap.defaults && ap.defaults->unknown_alias(a.node()))==bool(bp.defaults && bp.defaults->unknown_alias(b.node())) &&
                 optional_value(ap.defaults?ap.defaults->explicit_alias(a.node()):nullptr,bp.defaults?bp.defaults->explicit_alias(b.node()):nullptr) &&
                 range(ap.ranges?ap.ranges->declared_alias(a.node()):nullptr,bp.ranges?bp.ranges->declared_alias(b.node()):nullptr);
             else if constexpr (std::is_same_v<T,SequenceSpec> || std::is_same_v<T,ArraySpec> || std::is_same_v<T,MapSpec>) {

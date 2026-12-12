@@ -147,11 +147,31 @@ int main() {
         check(*snapshot->lookup_alias(1).value==member_value);
         return failed;
     });
+    const auto unknown_add=sweep([&](std::size_t n) {
+        MemberDefaultBuilder target(arena,{1,0,1});
+        const bool failed=fail_at(n,[&]{target.mark_unknown_member(member_site);});
+        if (failed) {
+            check(target.freeze()->lookup(member_site).kind==MemberDefaultKind::TypeDefault);
+            target.mark_unknown_member(member_site);
+        }
+        check(target.freeze()->lookup(member_site).kind==MemberDefaultKind::Unknown);
+        return failed;
+    });
+    const auto unknown_freeze=sweep([&](std::size_t n) {
+        MemberDefaultBuilder target(alias_arena,{1,0,1});
+        target.mark_unknown_alias(1);
+        MemberDefaults::Ref snapshot;
+        const bool failed=fail_at(n,[&]{snapshot=target.freeze();});
+        if (failed) { check(!snapshot); snapshot=target.freeze(); }
+        check(snapshot->lookup_alias(1).kind==MemberDefaultKind::Unknown);
+        return failed;
+    });
     std::cout << "allocation failure sites: reserve=" << reserve_failures
               << " define=" << define_failures << " arena_freeze=" << freeze_failures
               << " declaration=" << declaration_failures
               << " attachment_new=" << attachments_new << " attachment_existing=" << attachments_existing
               << " attachment_freeze=" << attachments_freeze
               << " default_add=" << defaults_add << " default_freeze=" << defaults_freeze
-              << " alias_add=" << alias_add << " alias_freeze=" << alias_freeze << '\n';
+              << " alias_add=" << alias_add << " alias_freeze=" << alias_freeze
+              << " unknown_add=" << unknown_add << " unknown_freeze=" << unknown_freeze << '\n';
 }
