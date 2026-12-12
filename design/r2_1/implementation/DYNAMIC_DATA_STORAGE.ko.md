@@ -92,3 +92,9 @@ classDiagram
 ### typed collection의 기본값
 
 고정 배열의 기본 생성 및 Int32 sequence의 grow는 동일 원소 TypeRef에 기존 ScalarSample 기본값 resolver를 사용한다. 알려진 type/alias default만 복제한다. Unknown은 값 없는 grow/배열 생성을 거부하고 명시 입력 경로를 그대로 제공한다. shrink와 동일 길이 resize는 기본값이 필요 없다. shape/한도를 먼저 검사하고 allocation/publish 전에 기본값을 해소한다.
+
+## Boolean sequence와 재사용할 typed layout
+
+TypedSequenceLayout은 sequence TypeRef, resolved element TypeRef 및 선언/local element cap을 소유한다. Int32와 Boolean storage가 같은 bounds/subrange 검사를 사용한다. 실제 표본의 현재 길이는 값 저장소에서 전달한다. 각 builder의 alias·default 해석은 기존 TypeRef와 ScalarSample에서 가져오며 element별 schema 조회가 없다.
+
+BooleanSequenceSample은 연속 byte block에 0/1을 보관한다. bool buffer의 값을 경계에서 변환하며 vector<bool> proxy를 공개하지 않는다. write/append는 입력 조건 및 cap을 먼저 확인한다. append allocation이 실패하면 이전 상태를 유지하고, 성공 이후 변환은 값을 대입하는 단계다. 명시 값, 기본값 grow 및 shrink는 Int32와 같은 의미다. Boolean wire conversion은 별도 검증 범위다.
