@@ -48,6 +48,21 @@ public:
     static CompleteTypeObject decode_object(const CompleteHash& id,std::string_view received,
             detail::ArenaLimits limits,const CompleteDependencies& dependencies={},
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return decode_verified(id,received,limits,dependencies,max_bytes,steps).first;
+    }
+
+    // 검증과 의미 import를 한 번만 수행한다. 공개 바인딩은 동일한 불변
+    // TypeRef를 공유하고, 검증되지 않은 decoded DTO를 다시 import하지 않는다.
+    static detail::TypeRef decode_type_ref(const CompleteHash& id,std::string_view received,
+            detail::ArenaLimits limits,const CompleteDependencies& dependencies={},
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return decode_verified(id,received,limits,dependencies,max_bytes,steps).second;
+    }
+
+private:
+    static std::pair<CompleteTypeObject,detail::TypeRef> decode_verified(const CompleteHash& id,
+            std::string_view received,detail::ArenaLimits limits,const CompleteDependencies& dependencies,
+            std::size_t max_bytes,std::size_t steps) {
         Wire reader(max_bytes);
         borrow(reader,received,max_bytes);
         verify_hash(id.bytes,received);
@@ -58,11 +73,10 @@ public:
         require(Wire::matches_received(canonical,received));
         max_bytes-=canonical.size();
         verify_dependencies(dependencies,max_bytes,steps);
-        validate_semantics(object,dependencies,limits,steps);
-        return object;
+        auto ref=validate_semantics(object,dependencies,limits,steps);
+        return {std::move(object),std::move(ref)};
     }
 
-private:
     static void require(bool valid) {
         if (!valid) throw std::invalid_argument("invalid or unsupported Complete XCDR2 wire data");
     }
@@ -88,10 +102,10 @@ private:
             bytes-=encoded.size();
         }
     }
-    static void validate_semantics(const CompleteTypeObject& object,const CompleteDependencies& dependencies,
+    static detail::TypeRef validate_semantics(const CompleteTypeObject& object,const CompleteDependencies& dependencies,
             detail::ArenaLimits limits,std::size_t steps) {
         limits.validation_steps=(std::min)(limits.validation_steps,steps);
-        (void)detail::CompleteObjectImport::import(object,dependencies,limits,{},
+        return detail::CompleteObjectImport::import(object,dependencies,limits,{},
             {SccReferenceForm::Resolved,true,true});
     }
     // 쓰기 전에 variant shape와 작업/깊이 상한을 확인한다. 반환값은

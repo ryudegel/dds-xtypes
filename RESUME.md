@@ -1,3 +1,10 @@
+## Stage 6 — 검증된 ordinary Complete TypeRef / 공개 binding preview
+
+- 부모 `09d0de4`. 검증된 ordinary Complete 수신 결과의 TypeRef를 재사용하는 선택적 Traditional/Modern build-tree 확장. GCC·Clang ASan/UBSan/LSan 집중 CTest 각각 6/6. [근거](docs/reviews/R0_34_COMPLETE_WIRE_BINDING.md). 일반 Minimal 재개발 없음.
+- Stage 6 OPEN. 공개 API 전체 및 설치 완료를 주장하지 않음. 다음: Complete enum/bitmask/bitset/annotation wire와 명시적 provenance → applied annotations → Complete SCC group/hash/재귀 및 이름 규칙 → 공개 API 확장/설치/전체 시험. Windows/벤더/독립 리뷰 미검증. push/Actions/main/stable/CDR 변경 없음.
+
+---
+
 ## Stage 6 — Complete ordinary collection wire
 
 - 부모 `0a97e53683c1897a31d297235554c301b76cd7f7`. 부모 복구 SHA256 37/37, Git tree/blob 일치, dds-cdr Core 23/23. `CompleteXcdr2` 주석 없는 익명 Sequence/Array/Map XCDR2 LE 송수신과 canonical/hash 검증, 기존 TypeArena 의미 검증 및 ordinary dependency closure 연계. CompleteArrayType 자체 APPENDABLE, Array 필수 빈 이름 detail, Map key→element 순서. named collection 및 present annotation은 손실 없이 거부. Core/Minimal 코드 변경 없음.
