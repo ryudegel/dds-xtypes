@@ -145,3 +145,7 @@ sequenceDiagram
 ### 고정 배열의 native snapshot 바인딩
 
 Int32ArrayXcdr2Binding은 기존 Int32ArraySample의 TypeRef와 고정 flat extent를 대상으로 한다. encode는 동기 read span에서 동일 direct Core 코드를 사용한다. decode는 정확한 size를 확인한 뒤 표본의 기존 allocator에 새로운 typed array block을 준비하고 그곳에 직접 읽는다. 하나의 bounded storage helper를 sequence stage와 재사용한다. 원본과 후보는 같은 cap이며 성공 후에만 swap한다. 잘못된 타입/shape/extent, budget 및 read 오류에서는 이전 배열 값을 보존한다. array loan과 일반 field plan은 아직 범위가 아니다.
+
+### Boolean sequence의 static profile
+
+PrimitiveSequenceXcdr2는 현재 Int32 및 canonical Boolean byte를 한 payload executor로 다룬다. 이전 Int32 진입점은 같은 타입화 프로필을 계속 제공한다. Boolean static caller의 저장 원소는 0/1 byte이며 C++ bool object layout을 wire byte로 가정하지 않는다. `ValueCodec::read_bool`의 strict 조건을 따라 2 이상은 전체 후보 발행 전에 거부한다. count·array 크기·endian·byte cap과 exact frame 확인은 Int32와 공유한다. 첫 구현은 static 진입점만이며 Boolean DAT binding은 다음 계약이다.
