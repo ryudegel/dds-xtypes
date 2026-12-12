@@ -8,6 +8,26 @@ void check(bool ok) {if (!ok) std::abort();}
 template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} std::abort();}
 }
 int main() {
+    using Equivalence=w::MinimalEquivalenceResult;
+    const auto equivalent=Equivalence::Equivalent, different=Equivalence::NotEquivalent;
+    const w::TypeIdentifier integer{Kind::Int32},string_id{w::StringIdentifier{0x70,16}};
+    check(w::MinimalEquivalence::check(integer,integer)==equivalent);
+    check(w::MinimalEquivalence::check(integer,string_id)==different);
+    check(w::MinimalEquivalence::check(string_id,{w::StringIdentifier{0x70,17}})==different);
+    const w::TypeIdentifier vector{w::TypeIdentifier::PlainCollection{0x80,0xf3,1,0,{5},{integer}}};
+    const w::TypeIdentifier matrix{w::TypeIdentifier::PlainCollection{0x90,0xf3,1,0,{2,3},{vector}}};
+    check(w::MinimalEquivalence::check(matrix,matrix)==equivalent);
+    auto changed=matrix;
+    std::get<w::TypeIdentifier::PlainCollection>(changed.value).bounds[1]=4;
+    check(w::MinimalEquivalence::check(changed,matrix)==different);
+    check(w::MinimalEquivalence::check(matrix,changed)==different);
+    std::get<w::TypeIdentifier::PlainCollection>(changed.value).equivalence_kind=0xf1;
+    rejects<std::invalid_argument>([&]{(void)w::MinimalEquivalence::check(changed,matrix);});
+    rejects<std::length_error>([&]{(void)w::MinimalEquivalence::check(matrix,matrix,{},{},{},{},1);});
+    const w::MinimalHash unhashed{};
+    const w::MinimalDependencies unverified{{unhashed.bytes,w::MinimalAliasType{0,0,integer}}};
+    check(w::MinimalEquivalence::check({unhashed},{unhashed},unverified,unverified)==Equivalence::Indeterminate);
+
     w::CompleteToMinimalIds ids;
     w::CompleteHash ch{};ch.bytes[0]=1;
     w::MinimalHash mh{};mh.bytes[0]=2;

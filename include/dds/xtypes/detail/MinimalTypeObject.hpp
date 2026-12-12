@@ -261,6 +261,8 @@ public:
     }
 private:
     friend class MinimalAssignability;
+    friend class MinimalEquivalence;
+    friend class MinimalXcdr2;
     MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps,
             std::optional<MinimalProjectionPolicy> policy={})
         :objects_(objects),components_(components),steps_(steps),policy_(policy) {}
@@ -545,6 +547,49 @@ private:
     std::optional<MinimalProjectionPolicy> policy_;
     States object_states_,component_states_;
 };
+enum class MinimalEquivalenceResult { Equivalent, NotEquivalent, Indeterminate };
+
+class MinimalEquivalence final {
+    using Result=MinimalEquivalenceResult;
+public:
+    // §7.3.4.7. 자체 기술 식별자는 직접 비교한다. 해시가 필요한 경우에는
+    // 수신 객체의 구조 검사만으로 동등성을 확정할 수 없다.
+    static Result check(const TypeIdentifier& left,const TypeIdentifier& right,
+            const MinimalDependencies& left_objects={},const MinimalDependencies& right_objects={},
+            const MinimalComponents& left_components={},const MinimalComponents& right_components={},
+            std::size_t steps=1000000) {
+        MinimalDependencyValidator l(left_objects,left_components,steps);
+        MinimalDependencyValidator r(right_objects,right_components,steps);
+        const bool left_hashed=l.identifier(left,0,nullptr);
+        const bool right_hashed=r.identifier(right,0,nullptr);
+        if (left_hashed || right_hashed) return Result::Indeterminate;
+        return equal_identifiers(left,right)?Result::Equivalent:Result::NotEquivalent;
+    }
+private:
+    friend class MinimalXcdr2;
+    // 두 식별자의 형태/깊이 검증 후 호출한다. 해시 경로는 두 전체
+    // 의존성 집합의 정규 표현이 검증된 경우에만 이 비교에 넘긴다.
+    static bool equal_identifiers(const TypeIdentifier& left,const TypeIdentifier& right) {
+        if (left.value.index()!=right.value.index()) return false;
+        if (const auto* kind=std::get_if<detail::Kind>(&left.value))
+            return *kind==std::get<detail::Kind>(right.value);
+        if (const auto* str=std::get_if<StringIdentifier>(&left.value)) {
+            const auto& other=std::get<StringIdentifier>(right.value);
+            return str->discriminator==other.discriminator && str->bound==other.bound;
+        }
+        if (const auto* hash=std::get_if<MinimalHash>(&left.value))
+            return hash->bytes==std::get<MinimalHash>(right.value).bytes;
+        using Collection=TypeIdentifier::PlainCollection;
+        const auto& collection=std::get<Collection>(left.value);
+        const auto& other=std::get<Collection>(right.value);
+        return collection.discriminator==other.discriminator &&
+            collection.equivalence_kind==other.equivalence_kind &&
+            collection.element_flags==other.element_flags && collection.key_flags==other.key_flags &&
+            collection.bounds==other.bounds && std::equal(collection.children.begin(),collection.children.end(),
+                other.children.begin(),other.children.end(),equal_identifiers);
+    }
+};
+
 // Decoded non-aggregate subset of 1.3 Tables 14–18. Received hashes
 // are not verified identities and are never used as an equality shortcut.
 enum class MinimalCompatibility { Assignable, NotAssignable, Indeterminate };

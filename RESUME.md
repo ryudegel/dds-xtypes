@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 MINIMAL 동등성과 일반 XCDR2 체크포인트
+
+- 원격 WIP 확인 SHA `9977f25eedea26349c989bcf3f0498d6c41c9a58`, 원격 tree `cb2706dd840e004eda00cfc1d2471ca67a83ce49`. 같은 tree를 가진 로컬 재구성 부모 `80e4ac3f66913e634e9dcb56ef9455bbaa947dbe`. 소스/시험 변경은 로컬 전용이다.
+- Fully-descriptive MINIMAL 동등성 및 dds-cdr XCDR2 LE의 9개 일반 Minimal TypeObject, 14바이트 hash와 전이 의존성 검증. GCC 14.2 및 Clang 19.1.7 ASan/UBSan 집중 CTest 각각 5/5, 독립 헤더 및 전체 모듈 의존성 통과. LSan 환경 차단. [검증 근거](docs/reviews/R0_34_MINIMAL_XCDR2_EQUIVALENCE.md).
+- Stage 6 OPEN, 70%. 다음은 SCC TypeObjectSeq/정규 순서, Annotation 값 wire, Complete wire 및 strong assignability 연결. 전체 회귀와 별도 설치 및 Windows/벤더/독립 리뷰는 이 검증 배치 범위 밖이다.
+
+---
+
 ## 2026-12-11 — Stage 6 union key coverage and witnessed enum comparison
 - 부모 `d6e1f59ce82bf8d83bc15c6b2f7c2e35475756df`, tree `b26e2ece95c234383974dd0e71fb8df81ead2ba6`. Union KeyHolder 및 기본형 discriminator 전체 case/default coverage, branch KeyHolder 구현. Enum은 별도 caller-supplied source evidence catalog의 extensibility/ignore_literal_names를 이용해 비교하며 key literal inclusion 검사 추가. 원본/해시 인증 아님. Bitset 및 enum discriminator union key coverage는 Indeterminate 유지.
 - GCC14.2 / Clang17 ASan/UBSan/LSan 집중 직접 시험 각각 2/2, 독립 헤더 및 전체 module inventory 통과. [시험 근거](docs/reviews/R0_34_MINIMAL_UNION_KEY_ENUM.md).

@@ -135,3 +135,9 @@ if(XTYPES_ENABLE_XML_FRONTEND)
     endif()
   endif()
 endif()
+
+# 선택적 TypeObject 코덱은 고정된 로컬 dds-cdr Core만 사용한다.
+set(XTYPES_DDS_CDR_SOURCE_DIR "" CACHE PATH "Path to the pinned local dds-cdr source")
+if(XTYPES_DDS_CDR_SOURCE_DIR)
+  add_subdirectory(adapters/dds_cdr)
+endif()
