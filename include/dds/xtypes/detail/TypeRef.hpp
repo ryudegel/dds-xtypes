@@ -22,6 +22,11 @@ public:
     DeclarationMetadata::Ref metadata() const { require(); return metadata_; }
     const TypeSpec& spec() const & { require(); return arena_->at(id_); }
     const TypeSpec& spec() const && = delete;
+    std::string_view collection_name() const & {
+        require();
+        return metadata_ && metadata_->parts().collections?metadata_->parts().collections->name(id_):std::string_view{};
+    }
+    std::string_view collection_name() const && = delete;
     TypeRef related(NodeId id) const { require(); return TypeRef(arena_,id,metadata_); }
     TypeRef resolve_alias(std::size_t steps=1000000) const {
         require(); return related(arena_->resolve_alias(id_,steps));

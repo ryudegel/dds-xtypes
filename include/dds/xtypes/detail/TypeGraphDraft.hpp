@@ -1290,6 +1290,8 @@ private:
         NumericRangeBuilder ranges(arena);
         TypeUsageBuilder usage(arena);
         BuiltinSiteBuilder builtin(arena);
+        CollectionDeclarationIdentity::Names collection_names;
+        auto collection_name_bytes=limits_.name_bytes;
         bool c=false,d=false,r=false,u=false,b=false;
         for (const auto& group:groups) {
             const auto& p=group.first->parts();const auto& ids=group.second;
@@ -1297,6 +1299,18 @@ private:
                 debit(steps,1);const auto it=ids.find(old);
                 return it==ids.end()?std::nullopt:std::optional<NodeId>{it->second};
             };
+            if (p.collections) {
+                p.collections->visit([&](NodeId old,const std::string& name) {
+                    const auto dest=selected(old);
+                    if (!dest) return;
+                    if (collection_names.size()>=limits_.metadata_items || name.size()>collection_name_bytes)
+                        throw std::length_error("collection identity copy limit");
+                    debit(steps,name.size());
+                    collection_name_bytes-=name.size();
+                    if (!collection_names.emplace(*dest,name).second)
+                        throw std::invalid_argument("duplicate collection identity copy");
+                });
+            }
             if (p.custom) {
                 c=true;
                 std::map<std::shared_ptr<const AnnotationDeclaration>,std::shared_ptr<const AnnotationDeclaration>> declarations;
@@ -1459,7 +1473,9 @@ private:
         if (groups.empty() && !c && !d && !b && !r && !u) return {};
         return std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
             c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
-            u?usage.freeze():nullptr,b?builtin.freeze():nullptr},steps);
+            u?usage.freeze():nullptr,b?builtin.freeze():nullptr,
+            collection_names.empty()?nullptr:std::make_shared<const CollectionDeclarationIdentity>(
+                arena,std::move(collection_names),limits_.metadata_items,limits_.name_bytes)},steps);
     }
     const ArenaLimits limits_;
     const std::shared_ptr<const int> owner_=std::make_shared<const int>(0);

@@ -4,7 +4,7 @@
 
 | 클래스 | 소유 및 검증 |
 | --- | --- |
-| CompleteObjectImport | 첫 범위는 ordinary, annotation-free named sequence/array/map. canonical name 및 기존 shape 검사 후 발행 후보에 이름 추가. SCC·unsupported source evidence에서는 이전 오류 계약. |
+| CompleteObjectImport | 첫 범위는 명시 opt-in의 ordinary, annotation-free named sequence/array/map. 기존 importer의 기본 policy는 이전 거부 동작을 유지한다. canonical name 및 기존 shape 검사 후 발행 후보에 이름 추가. SCC·unsupported source evidence에서는 이전 오류 계약. |
 | CollectionDeclarationIdentity | NodeId와 name/form record를 하나의 frozen arena와 소유한다. 중복·kind·canonical 이름·logical count/names budget 검증. |
 | DeclarationMetadata | 같은 arena에 sidecar와 기존 attachments/defaults 등을 묶는다. |
 | TypeGraphDraft | 기존 group-by-source remap을 사용해 실제 살아남은 NodeId들의 record만 복제한다. source arena 숫자 ID를 바로 재사용하지 않는다. |

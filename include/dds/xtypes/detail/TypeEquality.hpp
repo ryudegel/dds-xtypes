@@ -161,7 +161,10 @@ private:
     static bool flags(CollectionFlags a,CollectionFlags b) {return a.external==b.external && a.try_construct==b.try_construct;}
     bool node(const TypeRef& a,const TypeRef& b) {
         debit();const auto& l=a.spec();const auto& r=b.spec();
-        if (l.index()!=r.index() || !text(binding_name(l),binding_name(r)) || !site(a,b,AnnotationSiteKind::Type)) return false;
+        if (l.index()!=r.index() || !text(binding_name(l),binding_name(r))) return false;
+        const auto left_collection=a.collection_name(),right_collection=b.collection_name();
+        if ((!left_collection.empty() || !right_collection.empty()) && !text(left_collection,right_collection)) return false;
+        if (!site(a,b,AnnotationSiteKind::Type)) return false;
         const auto& ap=parts(a);const auto& bp=parts(b);
         const auto& u=ap.usage?ap.usage->at(a.node()):empty_usage_;
         const auto& v=bp.usage?bp.usage->at(b.node()):empty_usage_;

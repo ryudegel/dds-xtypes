@@ -4,6 +4,7 @@
 #include "NumericRanges.hpp"
 #include "TypeUsage.hpp"
 #include "BuiltinSiteDetails.hpp"
+#include "CollectionDeclarationIdentity.hpp"
 
 namespace dds::xtypes::detail {
 struct DeclarationMetadataParts {
@@ -12,6 +13,7 @@ struct DeclarationMetadataParts {
     NumericRanges::Ref ranges;
     TypeUsage::Ref usage;
     BuiltinSiteDetails::Ref builtin = {};
+    CollectionDeclarationIdentity::Ref collections = {};
 };
 
 // Immutable composition root over one frozen semantic arena. Sparse sidecars
@@ -23,7 +25,7 @@ public:
     explicit DeclarationMetadata(TypeArena::Ref arena, DeclarationMetadataParts parts = {},
                                  std::size_t consistency_steps = 1000000)
         : arena_(std::move(arena)), parts_(std::move(parts)) {
-        require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage, parts_.builtin);
+        require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage, parts_.builtin, parts_.collections);
         if (parts_.custom && parts_.builtin) {
             parts_.builtin->visit_occurrence_sites([&](AnnotationSite site,const BuiltinOccurrences& builtins) {
                 if (!consistency_steps) throw std::length_error("metadata consistency work budget");

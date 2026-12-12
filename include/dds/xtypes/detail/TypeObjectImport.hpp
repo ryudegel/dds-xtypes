@@ -14,6 +14,7 @@ struct ImportPolicy {
     SccReferenceForm scc_references=SccReferenceForm::DecodedPreview;
     bool require_canonical_string_bounds=false;
     bool require_known_scc_order=false;
+    bool accept_named_collections=false;
 };
 
 } // namespace dds::xtypes::type_object_preview
@@ -48,14 +49,18 @@ private:
             type_object_preview::ImportPolicy policy)
         :dependencies_(dependencies),components_(components),policy_(policy),arena_(limits),
          steps_(limits.validation_steps),
-         sidecar_entries_((std::min)(limits.metadata_items,MemberDefaultLimits{}.entries)) {}
+         sidecar_entries_((std::min)(limits.metadata_items,MemberDefaultLimits{}.entries)),
+         collection_name_limit_(limits.name_bytes),remaining_collection_name_bytes_(limits.name_bytes) {}
 
     TypeRef finish(NodeId root) {
         auto arena=arena_.freeze();
         if (!component_nodes_.empty()) validate_components(*arena);
         DeclarationMetadataParts parts{};
         publish_unknown_defaults(arena,parts);
-        if (!parts.defaults && pending_.empty() && builtin_types_.empty() && builtin_members_.empty())
+        if (!collection_names_.empty())
+            parts.collections=std::make_shared<const CollectionDeclarationIdentity>(
+                arena,std::move(collection_names_),sidecar_entries_,collection_name_limit_);
+        if (!parts.defaults && !parts.collections && pending_.empty() && builtin_types_.empty() && builtin_members_.empty())
             return TypeRef(std::move(arena),root);
         AttachmentLimits attachment_limits;
         attachment_limits.applications=sidecar_entries_;
@@ -364,6 +369,21 @@ private:
         // No source occurrences: spelling, @range versus @min/@max and order are unknown.
     }
 
+    void require_named_collection(const type_object_preview::CompleteTypeDetail& def,const HashKey* enclosing) {
+        if (!policy_.accept_named_collections || enclosing || def.ann_builtin)
+            throw std::invalid_argument("unsupported Complete named collection");
+        validate_detail(def);
+    }
+
+    void remember_collection_name(NodeId node,const std::string& name) {
+        if (collection_names_.size()>=sidecar_entries_ || name.size()>remaining_collection_name_bytes_)
+            throw std::length_error("Complete collection declaration identity limit");
+        debit(name.size());
+        remaining_collection_name_bytes_-=name.size();
+        if (!collection_names_.emplace(node,name).second)
+            throw std::invalid_argument("duplicate Complete collection declaration identity");
+    }
+
     void collect_annotations(NodeId node,const Object& input,std::size_t depth,const HashKey* enclosing) {
         std::visit([&](const auto& value) {
             using T=std::decay_t<decltype(value)>;
@@ -393,14 +413,17 @@ private:
             collect_custom({node,AnnotationSiteKind::AliasBase},alias->related_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::Type},alias->related_ann_builtin);
         } else if (const auto* sequence=std::get_if<type_object_preview::CompleteSequenceType>(&input)) {
+            if (sequence->detail) remember_collection_name(node,sequence->detail->type_name);
             collect_custom({node,AnnotationSiteKind::CollectionElement},sequence->element_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::CollectionElement},sequence->element_ann_builtin);
         } else if (const auto* map=std::get_if<type_object_preview::CompleteMapType>(&input)) {
+            if (map->detail) remember_collection_name(node,map->detail->type_name);
             collect_custom({node,AnnotationSiteKind::MapKey},map->key_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::MapKey},map->key_ann_builtin);
             collect_custom({node,AnnotationSiteKind::CollectionElement},map->element_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::CollectionElement},map->element_ann_builtin);
         } else if (const auto* array=std::get_if<type_object_preview::CompleteArrayType>(&input)) {
+            if (!array->detail.type_name.empty()) remember_collection_name(node,array->detail.type_name);
             collect_custom({node,AnnotationSiteKind::Type},array->ann_custom,depth,enclosing);
             collect_custom({node,AnnotationSiteKind::CollectionElement},array->element_ann_custom,depth,enclosing);
             collect_builtin({node,AnnotationSiteKind::CollectionElement},array->element_ann_builtin);
@@ -592,14 +615,25 @@ private:
         if (const auto* structure=std::get_if<type_object_preview::CompleteStructType>(&input))
             return import_structure(*structure,depth,enclosing);
         if (const auto* sequence=std::get_if<type_object_preview::CompleteSequenceType>(&input)) {
-            if (sequence->flags || sequence->detail || !sequence->ann_custom.empty() || sequence->has_element_annotations)
-                throw std::invalid_argument("unsupported Complete sequence flags, name or annotations");
+            if (sequence->flags || !sequence->ann_custom.empty() || sequence->has_element_annotations)
+                throw std::invalid_argument("unsupported Complete sequence flags or annotations");
+            if (sequence->detail) {
+                require_named_collection(*sequence->detail,enclosing);
+                if (!sequence->element_ann_custom.empty() || sequence->element_ann_builtin)
+                    throw std::invalid_argument("unsupported Complete named sequence annotations");
+            }
             return SequenceSpec{identifier(sequence->element,depth+1,enclosing),
                                 sequence->bound,collection_flags(sequence->element_flags)};
         }
         if (const auto* map=std::get_if<type_object_preview::CompleteMapType>(&input)) {
-            if (map->flags || map->detail || !map->ann_custom.empty() || map->has_key_annotations || map->has_element_annotations)
-                throw std::invalid_argument("unsupported Complete map flags, name or annotations");
+            if (map->flags || !map->ann_custom.empty() || map->has_key_annotations || map->has_element_annotations)
+                throw std::invalid_argument("unsupported Complete map flags or annotations");
+            if (map->detail) {
+                require_named_collection(*map->detail,enclosing);
+                if (!map->key_ann_custom.empty() || !map->element_ann_custom.empty() ||
+                        map->key_ann_builtin || map->element_ann_builtin)
+                    throw std::invalid_argument("unsupported Complete named map annotations");
+            }
             const auto key_flags=collection_flags(map->key_flags);
             const auto element_flags=collection_flags(map->element_flags);
             const auto key=identifier(map->key,depth+1,enclosing);
@@ -607,9 +641,13 @@ private:
             return MapSpec{key,element,map->bound,key_flags,element_flags};
         }
         if (const auto* array=std::get_if<type_object_preview::CompleteArrayType>(&input)) {
-            if (array->flags || !array->detail.type_name.empty() || array->detail.has_annotations ||
-                array->has_element_annotations)
-                throw std::invalid_argument("unsupported Complete array flags, name or annotations");
+            if (array->flags || array->detail.has_annotations || array->has_element_annotations)
+                throw std::invalid_argument("unsupported Complete array flags or annotations");
+            if (!array->detail.type_name.empty()) {
+                require_named_collection(array->detail,enclosing);
+                if (!array->ann_custom.empty() || !array->element_ann_custom.empty() || array->element_ann_builtin)
+                    throw std::invalid_argument("unsupported Complete named array annotations");
+            }
             if (array->dimensions.empty() || array->dimensions.size()>32)
                 throw std::invalid_argument("invalid Complete array dimensions");
             debit(array->dimensions.size());
@@ -852,6 +890,9 @@ private:
     TypeArenaBuilder arena_;
     std::size_t steps_;
     std::size_t sidecar_entries_;
+    const std::size_t collection_name_limit_;
+    std::size_t remaining_collection_name_bytes_;
+    CollectionDeclarationIdentity::Names collection_names_;
     std::map<std::pair<Kind,std::uint32_t>,NodeId> scalars_;
     std::map<HashKey,NodeId> resolved_;
     std::set<HashKey> active_;

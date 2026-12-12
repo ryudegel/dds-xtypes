@@ -89,7 +89,10 @@ public:
     const TypeSpec& spec() const & { return type_.spec(); }
     const TypeSpec& spec() const && = delete;
     Kind kind() const { return binding_kind(type_.spec()); }
-    std::string name() const { return std::string(binding_name(type_.spec())); }
+    std::string name() const {
+        const auto collection=type_.collection_name();
+        return std::string(collection.empty()?binding_name(type_.spec()):collection);
+    }
     // Native bounds: empty for kinds without bounds; array dimensions retained.
     std::vector<std::uint32_t> bounds() const {
         return std::visit([](const auto& s)->std::vector<std::uint32_t> {
@@ -312,7 +315,10 @@ public:
         return type_.arena()->key_projection_status(type_.node(),steps);
     }
     Kind get_kind() const { return binding_kind(type_.spec()); }
-    std::string get_name() const { return std::string(binding_name(type_.spec())); }
+    std::string get_name() const {
+        const auto collection=type_.collection_name();
+        return std::string(collection.empty()?binding_name(type_.spec()):collection);
+    }
     const BuiltinOccurrences& builtin_occurrences() const & {return type_.builtin_occurrences({type_.node(),AnnotationSiteKind::Type,0});}
     const BuiltinOccurrences& builtin_occurrences() const && = delete;
     const AnnotationAttachments::List& custom_annotations() const & {
