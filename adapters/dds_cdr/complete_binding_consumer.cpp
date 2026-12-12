@@ -61,6 +61,28 @@ int main() {
     auto enum_type=x::VerifiedCompleteType::receive_projected(enum_id,body(enum_bytes),enumeration,limits);
     check(enum_type.traditional_type()->get_kind()==t::TK_ENUM && enum_type.traditional_type()->get_member_count()==2);
     check(enum_type.modern_type().name()=="M::Enum");
+    // A verified wire custom annotation is retained through both public views.
+    // The Modern typed annotation projection still rejects unsupported custom schemas.
+    const w::TypeIdentifier integer{d::Kind::Int32};
+    const w::CompleteAnnotationType schema{0,{"M::Tag"},{{0,integer,"value",d::Kind::Int32,std::int64_t{3},true}},std::vector<std::size_t>{0}};
+    const auto schema_bytes=w::CompleteXcdr2::encode_object(schema,limits);
+    const w::CompleteHash schema_id{w::equivalence_hash_bytes(body(schema_bytes))};
+    const w::CompleteDependencies schema_deps{{schema_id.bytes,schema}};
+    auto annotated=input;
+    annotated.ann_custom={{schema_id,std::vector<w::AppliedAnnotationParameter>{{d::name_hash_bytes("value"),d::Kind::Int32,std::int64_t{42}}}}};
+    annotated.members[0].ann_custom={{schema_id,{}}};
+    const auto annotated_bytes=w::CompleteXcdr2::encode_object(annotated,limits,schema_deps);
+    const auto annotated_type=x::VerifiedCompleteType::receive({w::equivalence_hash_bytes(body(annotated_bytes))},body(annotated_bytes),limits,schema_deps);
+    auto annotated_classic=annotated_type.traditional_type();
+    t::AnnotationDescriptor descriptor;
+    // Lexical source spelling is unavailable on wire; do not invent it.
+    check(annotated_classic->get_annotation_count()==1 && annotated_classic->get_annotation(descriptor,0)==t::RETCODE_UNSUPPORTED);
+    const auto retained=annotated_type.modern_type();
+    auto restored=x::to_traditional(retained);
+    check(restored->get_annotation_count()==1 && restored->get_member(member,7)==t::RETCODE_OK);
+    check(member->get_annotation_count()==1 && member->get_annotation(descriptor,0)==t::RETCODE_UNSUPPORTED);
+    bool unsupported=false;try {(void)retained.annotations();}catch(const std::logic_error&){unsupported=true;}
+    check(unsupported);
     auto wrong=sid;wrong.bytes[0]^=1;
     rejects([&]{(void)x::VerifiedCompleteType::receive(wrong,body(seq_bytes),limits,deps);});
     seq_bytes.pop_back();

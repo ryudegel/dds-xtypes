@@ -96,7 +96,7 @@ int main() {
     rejects<std::invalid_argument>([&]{(void)X::decode_object(seqid,range(seqbytes),limits);});
     auto bad_sequence=sequence;bad_sequence.detail=w::CompleteTypeDetail{"M::Named"};
     rejects<std::invalid_argument>([&]{(void)X::encode_object(bad_sequence,limits,deps);});
-    bad_sequence=sequence;bad_sequence.element_ann_builtin=w::AppliedBuiltinMemberAnnotations{};
+    bad_sequence=sequence;bad_sequence.has_element_annotations=true;
     rejects<std::invalid_argument>([&]{(void)X::encode_object(bad_sequence,limits,deps);});
     bad_sequence=sequence;bad_sequence.element_flags=0;
     rejects<std::invalid_argument>([&]{(void)X::encode_object(bad_sequence,limits,deps);});
@@ -122,6 +122,76 @@ int main() {
     const w::CompleteAnnotationType annotation{0,{"M::Note"},{{0,integer,"count",Kind::Int32,std::int64_t{3},true},
         {0,integer,"level",Kind::Int32,std::int64_t{-8},true}},std::vector<std::size_t>{1,0}};
     witnessed_fixture(annotation,"4c000000f25000000c000000080000004d3a3a4e6f7465003400000002000000140000000000040006000000636f756e74000400030000001400000000000400060000006c6576656c000400f8ffffff","6c674da01afeda2057407592b359");
+    // Annex B applied annotation fixtures, independent Python bytes and MD5.
+    namespace d=dds::xtypes::detail;
+    w::CompleteAliasType measure{{"M::Measure"},integer};
+    measure.detail.ann_builtin=w::AppliedBuiltinTypeAnnotations{w::AppliedVerbatimAnnotation{"BEFORE_DECLARATION","cpp","text"}};
+    measure.related_ann_builtin=w::AppliedBuiltinMemberAnnotations{std::string("m"),
+        w::BuiltinNumericValue{Kind::Int32,std::int64_t{-2}},w::BuiltinNumericValue{Kind::Int32,std::int64_t{5}}};
+    const auto measure_id=fixture(measure,"76000000f230000047000000010000002d00000001000000130000004245464f52455f4445434c41524154494f4e000004000000637070000500000074657874000000000b0000004d3a3a4d656173757265000022000000000004011900000001000000020000006d000104feffffff01040000050000000000","b2b0d0bafa5125f6a2a1507fed3d");
+    const auto measure_bytes=X::encode_object(measure,limits);
+    const auto measure_ref=X::decode_type_ref(measure_id,range(measure_bytes),limits);
+    const auto measure_site=d::AnnotationSite{measure_ref.node(),d::AnnotationSiteKind::Type};
+    const auto* measure_text=measure_ref.metadata()->parts().builtin->text_at(measure_site);
+    check(measure_text && measure_text->unit()==std::optional<std::string>{"m"} && measure_text->verbatim()[0].text=="text");
+    check(measure_ref.metadata()->parts().ranges->declared_alias(measure_ref.node())!=nullptr);
+    const auto note_bytes=X::encode_object(annotation,limits);
+    const w::CompleteHash note_id{w::equivalence_hash_bytes(range(note_bytes))};
+    const w::CompleteDependencies note_deps{{note_id.bytes,annotation}};
+    const w::AppliedAnnotation note{note_id,std::vector<w::AppliedAnnotationParameter>{
+        {d::name_hash_bytes("count"),Kind::Int32,std::int64_t{42}}}};
+    w::CompleteStructType applied{1,{"M::Applied"},{Kind::None},{{1,1,integer,"x"}},{note}};
+    applied.members[0].ann_custom={{note_id,{}}};
+    const auto applied_id=fixture(applied,"88000000f25101004700000000000100300000000100000028000000f26c674da01afeda2057407592b3590114000000010000000c000000e2942a04040000002a0000000b0000004d3a3a4170706c696564000034000000010000002c00000001000000010004000200000078000001180000000100000010000000f26c674da01afeda2057407592b35900","65c4ec3265339637c4e05dfb95dc",note_deps);
+    const auto applied_bytes=X::encode_object(applied,limits,note_deps);
+    const auto applied_ref=X::decode_type_ref(applied_id,range(applied_bytes),limits,note_deps);
+    const auto& root_notes=applied_ref.custom_annotations({applied_ref.node(),d::AnnotationSiteKind::Type});
+    const auto& member_notes=applied_ref.custom_annotations({applied_ref.node(),d::AnnotationSiteKind::StructMember});
+    check(root_notes.size()==1 && member_notes.size()==1 && root_notes[0].decoded_origin && member_notes[0].decoded_origin);
+    check(std::get<std::int64_t>(root_notes[0].values[1])==42 && !member_notes[0].decoded_origin->parameter_indices);
+    rejects<std::invalid_argument>([&]{(void)X::decode_object(applied_id,range(applied_bytes),limits);});
+    auto corrupt=applied;corrupt.ann_custom[0].param_seq->front().paramname_hash={};
+    rejects<std::invalid_argument>([&]{(void)X::encode_object(corrupt,limits,note_deps);});
+    corrupt=applied;corrupt.ann_custom[0].param_seq->push_back(corrupt.ann_custom[0].param_seq->front());
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(corrupt);});
+    corrupt=applied;corrupt.ann_custom[0].param_seq->front().value_kind=Kind::Int8;
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(corrupt);});
+    auto wrong_annotation=note_deps;std::get<w::CompleteAnnotationType>(wrong_annotation.begin()->second).detail.type_name="M::Other";
+    rejects<std::invalid_argument>([&]{(void)X::decode_object(applied_id,range(applied_bytes),limits,wrong_annotation);});
+    auto empty=applied;empty.members[0].ann_custom[0].param_seq.emplace();
+    const auto empty_bytes=X::encode_object(empty,limits,note_deps);
+    check(empty_bytes!=applied_bytes);
+    const auto empty_decoded=std::get<w::CompleteStructType>(X::decode_object({w::equivalence_hash_bytes(range(empty_bytes))},range(empty_bytes),limits,note_deps));
+    check(empty_decoded.members[0].ann_custom[0].param_seq && empty_decoded.members[0].ann_custom[0].param_seq->empty());
+    auto bad_measure=measure;bad_measure.related_ann_builtin->unit=std::string(1,static_cast<char>(0xff));
+    rejects<std::length_error>([&]{(void)X::encode_wire_object(bad_measure);});
+    bad_measure=measure;bad_measure.detail.ann_builtin->verbatim->language=std::string(33,'a');
+    rejects<std::length_error>([&]{(void)X::encode_wire_object(bad_measure);});
+    // Every modeled annotation site shares the codec, and decoded semantic
+    // types continue to require explicit missing declaration witnesses.
+    auto annotated_union=u;annotated_union.discriminator_ann_builtin=measure.detail.ann_builtin;
+    annotated_union.members[0].ann_builtin=w::AppliedBuiltinMemberAnnotations{std::string("s")};
+    annotated_union.ann_custom={note};annotated_union.discriminator_ann_custom={note};
+    auto annotated_alias=alias;annotated_alias.ann_custom={note};annotated_alias.related_ann_custom={note};
+    auto annotated_seq=sequence;annotated_seq.element_ann_custom={note};annotated_seq.element_ann_builtin=measure.related_ann_builtin;
+    auto annotated_arr=array;annotated_arr.ann_custom={note};annotated_arr.element_ann_custom={note};
+    auto annotated_map=map;annotated_map.key_ann_custom={note};annotated_map.element_ann_custom={note};
+    annotated_map.key_ann_builtin=w::AppliedBuiltinMemberAnnotations{std::string("")};
+    auto annotated_enum=enumeration;annotated_enum.ann_custom={note};annotated_enum.literals[0].ann_custom={note};
+    auto annotated_mask=mask;annotated_mask.bits[0].ann_custom={note};
+    auto annotated_bitset=bitset;annotated_bitset.fields[1].ann_custom={note};
+    auto all_deps=note_deps;all_deps.insert(deps.begin(),deps.end());
+    const auto verify_sites=[&](const w::CompleteTypeObject& v,bool needs_witness) {
+        const auto bytes=X::encode_object(v,limits,all_deps);
+        const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};
+        const auto decoded=X::decode_wire_object(id,range(bytes));check(X::encode_wire_object(decoded)==bytes);
+        if (needs_witness) check(bool(X::verify_projected_type_ref(id,range(bytes),v,limits,all_deps)));
+        else check(bool(X::decode_type_ref(id,range(bytes),limits,all_deps)));
+    };
+    for (const w::CompleteTypeObject& v:{w::CompleteTypeObject{annotated_union},w::CompleteTypeObject{annotated_alias},
+        w::CompleteTypeObject{annotated_seq},w::CompleteTypeObject{annotated_arr},w::CompleteTypeObject{annotated_map}}) verify_sites(v,false);
+    for (const w::CompleteTypeObject& v:{w::CompleteTypeObject{annotated_enum},w::CompleteTypeObject{annotated_mask},
+        w::CompleteTypeObject{annotated_bitset}}) verify_sites(v,true);
     auto invalid_enum=enumeration;std::swap(invalid_enum.literals[0],invalid_enum.literals[1]);
     rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_enum);});
     auto invalid_mask=mask;invalid_mask.bits[1].position=64;
@@ -168,7 +238,7 @@ int main() {
     auto forged=alias;forged.detail.type_name="M::B";
     rejects<std::invalid_argument>([&]{(void)X::decode_object(sid,range(sbytes),limits,{{aid.bytes,forged}});});
     rejects<std::length_error>([&]{(void)X::decode_object(sid,range(sbytes),limits,deps,sbytes.size());});
-    auto annotated=alias;annotated.related_ann_builtin=w::AppliedBuiltinMemberAnnotations{};
+    auto annotated=alias;annotated.has_body_annotations=true;
     rejects<std::invalid_argument>([&]{(void)X::encode_object(annotated,limits);});
     auto unsorted=u;unsorted.members.front().labels={3,-2};
     rejects<std::invalid_argument>([&]{(void)X::encode_object(unsorted,limits);});

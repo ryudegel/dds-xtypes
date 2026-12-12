@@ -6,7 +6,7 @@ namespace dds::xtypes::type_object_preview {
 
 // Annex B Complete 도메인의 정규 XCDR2 LE 본문. 현재 ordinary alias,
 // struct, union, 익명 collection 및 enumerated/bitset/annotation 선언의
-// 적용 주석 없는 부분집합을 지원한다. SCC identifier는 읽고
+// 지원되는 builtin/custom 적용 주석을 포함한다. SCC identifier는 읽고
 // 쓸 수 있지만 SCC TypeObject 그룹의 검증은 별도 계약이다.
 // 동일한 Core 및 기존 identifier/framing 경로를 사용한다.
 class CompleteXcdr2 final {
@@ -181,15 +181,21 @@ private:
         validate_identifier(id,steps,0,allow_none,false);
         writer.identifier(id,true);
     }
-    static void absent_annotations(Wire& writer) {
-        // XCDR2 PLAIN/DELIMITED optional의 부재 표시: 각 boolean false.
-        writer.scalar(std::uint8_t{0});
-        writer.scalar(std::uint8_t{0});
+    // Annex B optional fields in FINAL/APPENDABLE XCDR2 use a Boolean presence byte.
+    static void presence(Wire& w,bool present) {w.scalar(static_cast<std::uint8_t>(present));}
+    static bool present(Wire& r) {
+        const auto value=r.read_scalar<std::uint8_t>();require(value<=1);return value!=0;
     }
-    static void read_absent_annotations(Wire& reader) {
-        require(reader.read_scalar<std::uint8_t>()==0);
-        require(reader.read_scalar<std::uint8_t>()==0);
+    static void text(Wire& w,const std::string& value,std::size_t bound,std::size_t& steps) {
+        debit(steps,value.size());
+        Wire::require_room(cdr::ValueCodec::write_string(w.buffer_,value,bound));
     }
+    static std::string read_text(Wire& r,std::size_t bound,std::size_t& steps) {
+        std::string value;
+        require(cdr::ValueCodec::read_string(r.buffer_,value,(std::min)(bound,steps)));
+        debit(steps,value.size());return value;
+    }
+    static constexpr std::size_t unbounded_text=(std::numeric_limits<std::uint32_t>::max)()-1u;
     static void name(Wire& writer,const std::string& value) {
         require(detail::valid_complete_name(value));
         Wire::require_room(cdr::ValueCodec::write_string(writer.buffer_,value,256));
@@ -199,28 +205,103 @@ private:
         require(cdr::ValueCodec::read_string(reader.buffer_,value,256) && detail::valid_complete_name(value));
         return value;
     }
-    static void type_detail(Wire& writer,const CompleteTypeDetail& value,const AppliedAnnotationSeq& custom) {
-        require(!value.has_annotations && !value.ann_builtin && custom.empty());
-        absent_annotations(writer);
-        name(writer,value.type_name);
+    static BuiltinNumericValue read_value(Wire& r,std::size_t& steps) {
+        const auto kind=static_cast<Kind>(r.read_scalar<std::uint8_t>());
+        require(kind!=Kind::Int8 && kind!=Kind::UInt8);
+        auto value=r.read_annotation_value(kind);
+        detail::AnnotationConstant::charge_value(value,steps);
+        return {kind,std::move(value)};
     }
-    static CompleteTypeDetail read_type_detail(Wire& reader) {
-        read_absent_annotations(reader);
-        return {read_name(reader)};
+    static void builtin(Wire& w,const std::optional<AppliedBuiltinTypeAnnotations>& value,std::size_t& steps) {
+        presence(w,bool(value));if (!value) return;
+        debit(steps);
+        w.delimited([&] {
+            presence(w,bool(value->verbatim));
+            if (value->verbatim) {
+                text(w,value->verbatim->placement,32,steps);
+                text(w,value->verbatim->language,32,steps);
+                text(w,value->verbatim->text,unbounded_text,steps);
+            }
+        });
     }
-    template<class Member> static void member_detail(Wire& writer,const Member& value) {
-        require(!value.has_annotations && !value.ann_builtin && value.ann_custom.empty());
-        name(writer,value.name);
-        absent_annotations(writer);
+    static void builtin(Wire& w,const std::optional<AppliedBuiltinMemberAnnotations>& value,std::size_t& steps) {
+        presence(w,bool(value));if (!value) return;
+        debit(steps);
+        w.delimited([&] {
+            presence(w,bool(value->unit));if (value->unit) text(w,*value->unit,unbounded_text,steps);
+            for (const auto* bound:{&value->min,&value->max}) {
+                presence(w,bool(*bound));if (*bound) annotation_value(w,(*bound)->value_kind,(*bound)->value,steps);
+            }
+            presence(w,bool(value->hash_id));if (value->hash_id) text(w,*value->hash_id,unbounded_text,steps);
+        });
     }
-    template<class Member> static void read_member_detail(Wire& reader,Member& value) {
-        value.name=read_name(reader);
-        read_absent_annotations(reader);
+    static std::optional<AppliedBuiltinTypeAnnotations> read_builtin_type(Wire& r,std::size_t& steps) {
+        if (!present(r)) return {};
+        debit(steps);AppliedBuiltinTypeAnnotations value;
+        r.read_frame([&] {
+            if (present(r)) value.verbatim=AppliedVerbatimAnnotation{
+                read_text(r,32,steps),read_text(r,32,steps),read_text(r,unbounded_text,steps)};
+        });return value;
+    }
+    static std::optional<AppliedBuiltinMemberAnnotations> read_builtin_member(Wire& r,std::size_t& steps) {
+        if (!present(r)) return {};
+        debit(steps);AppliedBuiltinMemberAnnotations value;
+        r.read_frame([&] {
+            if (present(r)) value.unit=read_text(r,unbounded_text,steps);
+            if (present(r)) value.min=read_value(r,steps);
+            if (present(r)) value.max=read_value(r,steps);
+            if (present(r)) value.hash_id=read_text(r,unbounded_text,steps);
+        });return value;
+    }
+    static void custom_annotations(Wire& w,const AppliedAnnotationSeq& values,std::size_t& steps) {
+        // The DTO has no outer optional presence; present-empty is not representable.
+        presence(w,!values.empty());if (values.empty()) return;
+        debit(steps,values.size());std::optional<EquivalenceHash> previous;
+        w.member_sequence(values,[&](const auto& app) {
+            require(!previous || *previous<=app.annotation_typeid.bytes);previous=app.annotation_typeid.bytes;
+            identifier(w,TypeIdentifier{app.annotation_typeid},steps);
+            presence(w,bool(app.param_seq));if (!app.param_seq) return;
+            debit(steps,app.param_seq->size());std::optional<detail::NameHash> prior;
+            w.member_sequence(*app.param_seq,[&](const auto& parameter) {
+                require(!prior || *prior<parameter.paramname_hash);prior=parameter.paramname_hash;
+                w.octets(parameter.paramname_hash);
+                annotation_value(w,parameter.value_kind,parameter.value,steps);
+            });
+        });
+    }
+    static AppliedAnnotationSeq read_custom_annotations(Wire& r,std::size_t& steps) {
+        if (!present(r)) return {};
+        auto values=r.read_members<AppliedAnnotation>(steps,[&](auto& app) {
+            auto id=r.read_identifier(0,steps,false,true).id;
+            const auto* hash=std::get_if<CompleteHash>(&id.value);require(hash!=nullptr);app.annotation_typeid=*hash;
+            if (present(r)) app.param_seq=r.read_members<AppliedAnnotationParameter>(steps,[&](auto& parameter) {
+                parameter.paramname_hash=r.read_octets<4>();auto v=read_value(r,steps);
+                parameter.value_kind=v.value_kind;parameter.value=std::move(v.value);
+            });
+        });
+        require(!values.empty());return values;
+    }
+    static void type_detail(Wire& w,const CompleteTypeDetail& value,const AppliedAnnotationSeq& custom,std::size_t& steps) {
+        require(!value.has_annotations);
+        builtin(w,value.ann_builtin,steps);custom_annotations(w,custom,steps);
+        name(w,value.type_name);
+    }
+    static CompleteTypeDetail read_type_detail(Wire& r,AppliedAnnotationSeq& custom,std::size_t& steps) {
+        auto annotations=read_builtin_type(r,steps);custom=read_custom_annotations(r,steps);
+        return {read_name(r),false,std::move(annotations)};
+    }
+    template<class Member> static void member_detail(Wire& w,const Member& value,std::size_t& steps) {
+        require(!value.has_annotations);name(w,value.name);
+        builtin(w,value.ann_builtin,steps);custom_annotations(w,value.ann_custom,steps);
+    }
+    template<class Member> static void read_member_detail(Wire& r,Member& value,std::size_t& steps) {
+        value.name=read_name(r);value.ann_builtin=read_builtin_member(r,steps);value.ann_custom=read_custom_annotations(r,steps);
     }
     static std::vector<std::uint8_t> encode_body(const CompleteTypeObject& object,std::size_t max_bytes,
             std::size_t& steps) {
         debit(steps);
         Wire writer(max_bytes);
+        require(writer.buffer_.set_string_validation(cdr::StringValidation::Strict));
         writer.delimited([&] {
             writer.scalar(std::uint8_t{0xf2});
             std::visit([&](const auto& value) {
@@ -230,29 +311,28 @@ private:
         return writer.output();
     }
     static void write(Wire& w,const CompleteAliasType& v,std::size_t& steps) {
-        require(!v.flags && !v.related_flags && !v.has_body_annotations &&
-            !v.related_ann_builtin && v.related_ann_custom.empty());
+        require(!v.flags && !v.related_flags && !v.has_body_annotations);
         w.kind(Kind::Alias);
         w.scalar(v.flags);
-        w.delimited([&] {type_detail(w,v.detail,v.ann_custom);});
-        w.delimited([&] {w.scalar(v.related_flags);identifier(w,v.related_type,steps);absent_annotations(w);});
+        w.delimited([&] {type_detail(w,v.detail,v.ann_custom,steps);});
+        w.delimited([&] {w.scalar(v.related_flags);identifier(w,v.related_type,steps);builtin(w,v.related_ann_builtin,steps);custom_annotations(w,v.related_ann_custom,steps);});
     }
     static void write(Wire& w,const CompleteStructType& v,std::size_t& steps) {
         w.kind(Kind::Structure);
         w.scalar(v.flags);
-        w.delimited([&] {identifier(w,v.base,steps,true);type_detail(w,v.detail,v.ann_custom);});
+        w.delimited([&] {identifier(w,v.base,steps,true);type_detail(w,v.detail,v.ann_custom,steps);});
         debit(steps,v.members.size());
         w.member_sequence(v.members,[&](const auto& member) {
-            w.scalar(member.id);w.scalar(member.flags);identifier(w,member.type,steps);member_detail(w,member);
+            w.scalar(member.id);w.scalar(member.flags);identifier(w,member.type,steps);member_detail(w,member,steps);
         });
     }
     static void write(Wire& w,const CompleteUnionType& v,std::size_t& steps) {
-        require(!v.has_discriminator_annotations && !v.discriminator_ann_builtin && v.discriminator_ann_custom.empty());
+        require(!v.has_discriminator_annotations);
         w.kind(Kind::Union);
         w.scalar(v.flags);
-        w.delimited([&] {type_detail(w,v.detail,v.ann_custom);});
+        w.delimited([&] {type_detail(w,v.detail,v.ann_custom,steps);});
         w.delimited([&] {
-            w.scalar(v.discriminator_flags);identifier(w,v.discriminator,steps);absent_annotations(w);
+            w.scalar(v.discriminator_flags);identifier(w,v.discriminator,steps);builtin(w,v.discriminator_ann_builtin,steps);custom_annotations(w,v.discriminator_ann_custom,steps);
         });
         debit(steps,v.members.size());
         w.member_sequence(v.members,[&](const auto& member) {
@@ -262,23 +342,24 @@ private:
                 std::adjacent_find(member.labels.begin(),member.labels.end())==member.labels.end());
             w.count(member.labels.size());
             for (const auto label:member.labels) w.scalar(label);
-            member_detail(w,member);
+            member_detail(w,member,steps);
         });
     }
     // 현재 TypeArena는 collection의 이름을 보존하지 않는다. 따라서
     // sequence/map의 선택적 detail은 부재만, array의 필수 detail은 빈 이름만 허용한다.
     static void collection_element(Wire& w,std::uint16_t flags,const TypeIdentifier& type,
             bool has_annotations,const AppliedAnnotationSeq& custom,
-            const std::optional<AppliedBuiltinMemberAnnotations>& builtin,std::size_t& steps) {
-        require(Wire::valid_collection_flags(flags) && !has_annotations && custom.empty() && !builtin);
-        w.delimited([&] {w.scalar(flags);identifier(w,type,steps);absent_annotations(w);});
+            const std::optional<AppliedBuiltinMemberAnnotations>& annotations,std::size_t& steps) {
+        require(Wire::valid_collection_flags(flags) && !has_annotations);
+        w.delimited([&] {w.scalar(flags);identifier(w,type,steps);builtin(w,annotations,steps);custom_annotations(w,custom,steps);});
     }
-    static void read_collection_element(Wire& r,std::uint16_t& flags,TypeIdentifier& type,std::size_t& steps) {
+    static void read_collection_element(Wire& r,std::uint16_t& flags,TypeIdentifier& type,
+            std::optional<AppliedBuiltinMemberAnnotations>& annotations,AppliedAnnotationSeq& custom,std::size_t& steps) {
         r.read_frame([&] {
             flags=r.read_scalar<std::uint16_t>();
             require(Wire::valid_collection_flags(flags));
             type=r.read_identifier(0,steps,false,true).id;
-            read_absent_annotations(r);
+            annotations=read_builtin_member(r,steps);custom=read_custom_annotations(r,steps);
         });
     }
     static void collection_header(Wire& w,std::uint32_t bound) {
@@ -303,7 +384,7 @@ private:
     }
     static void write(Wire& w,const CompleteArrayType& v,std::size_t& steps) {
         require(!v.flags && v.detail.type_name.empty() && !v.detail.has_annotations &&
-                !v.detail.ann_builtin && v.ann_custom.empty() && !v.dimensions.empty() && v.dimensions.size()<=32);
+                !v.dimensions.empty() && v.dimensions.size()<=32);
         debit(steps,v.dimensions.size());
         // Annex B CompleteArrayType 자체가 APPENDABLE (MinimalArrayType은 FINAL).
         w.kind(Kind::Array);
@@ -312,7 +393,7 @@ private:
             w.delimited([&] {
                 w.count(v.dimensions.size());
                 for (auto dimension:v.dimensions) {require(dimension>0);w.scalar(dimension);}
-                absent_annotations(w);
+                builtin(w,v.detail.ann_builtin,steps);custom_annotations(w,v.ann_custom,steps);
                 Wire::require_room(cdr::ValueCodec::write_string(w.buffer_,v.detail.type_name,256));
             });
             collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
@@ -327,7 +408,7 @@ private:
         require(v.flags==0 && v.bit_bound>=1 && v.bit_bound<=32 && !v.literals.empty());
         debit(steps,v.literals.size());
         w.kind(Kind::Enum);w.scalar(v.flags);
-        w.delimited([&] {w.scalar(v.bit_bound);type_detail(w,v.detail,v.ann_custom);});
+        w.delimited([&] {w.scalar(v.bit_bound);type_detail(w,v.detail,v.ann_custom,steps);});
         std::optional<std::int32_t> previous;
         bool seen_default=false;
         std::set<std::string> names;
@@ -337,7 +418,7 @@ private:
                 !(literal.flags&~0x40u) && !(seen_default && (literal.flags&0x40u)));
             previous=literal.value;seen_default=seen_default || (literal.flags&0x40u);
             w.delimited([&] {w.scalar(literal.value);w.scalar(literal.flags);});
-            member_detail(w,literal);
+            member_detail(w,literal,steps);
         });
     }
     static void write(Wire& w,const CompleteBitmaskType& v,std::size_t& steps) {
@@ -345,21 +426,21 @@ private:
         debit(steps,v.bits.size());w.kind(Kind::Bitmask);
         w.delimited([&] {
             w.scalar(v.flags);
-            w.delimited([&] {w.scalar(v.bit_bound);type_detail(w,v.detail,v.ann_custom);});
+            w.delimited([&] {w.scalar(v.bit_bound);type_detail(w,v.detail,v.ann_custom,steps);});
             std::optional<std::uint16_t> previous;
             std::set<std::string> names;
             w.member_sequence(v.bits,[&](const auto& bit) {
                 unique_member_name(bit.name,names);
                 require(bit.flags==0 && bit.position<v.bit_bound && (!previous || bit.position>*previous));
                 previous=bit.position;
-                w.scalar(bit.position);w.scalar(bit.flags);member_detail(w,bit);
+                w.scalar(bit.position);w.scalar(bit.flags);member_detail(w,bit,steps);
             });
         });
     }
     static void write(Wire& w,const CompleteBitsetType& v,std::size_t& steps) {
         require(v.flags==0);debit(steps,v.fields.size());w.kind(Kind::Bitset);
         w.delimited([&] {
-            w.scalar(v.flags);w.delimited([&] {type_detail(w,v.detail,v.ann_custom);});
+            w.scalar(v.flags);w.delimited([&] {type_detail(w,v.detail,v.ann_custom,steps);});
             std::uint32_t end=0;
             std::set<std::string> names;
             w.member_sequence(v.fields,[&](const auto& field) {
@@ -368,11 +449,13 @@ private:
                     field.bitcount<=detail::bitfield_holder_width(field.holder_type) && field.position>=end);
                 end=std::uint32_t(field.position)+field.bitcount;
                 w.scalar(field.position);w.scalar(field.flags);w.scalar(field.bitcount);w.kind(field.holder_type);
-                member_detail(w,field);
+                member_detail(w,field,steps);
             });
         });
     }
     static void annotation_value(Wire& w,Kind tag,const detail::AnnotationValue& value,std::size_t& steps) {
+        // Annex B 1.3 AnnotationParameterValue has BYTE but no Int8/UInt8 arms.
+        require(tag!=Kind::Int8 && tag!=Kind::UInt8);
         detail::AnnotationConstant::charge_value(value,steps);
         if (detail::is_primitive(tag)) detail::AnnotationConstant::validate(detail::PrimitiveSpec{tag},value,steps);
         else if (tag==Kind::String8 || tag==Kind::String16)
@@ -413,11 +496,11 @@ private:
             case Kind::Alias: {
                 CompleteAliasType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
-                r.read_frame([&] {v.detail=read_type_detail(r);});
+                r.read_frame([&] {v.detail=read_type_detail(r,v.ann_custom,steps);});
                 r.read_frame([&] {
                     v.related_flags=r.read_scalar<std::uint16_t>();
                     v.related_type=r.read_identifier(0,steps,false,true).id;
-                    read_absent_annotations(r);
+                    v.related_ann_builtin=read_builtin_member(r,steps);v.related_ann_custom=read_custom_annotations(r,steps);
                 });
                 object=std::move(v);
                 break;
@@ -425,10 +508,10 @@ private:
             case Kind::Structure: {
                 CompleteStructType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
-                r.read_frame([&] {v.base=r.read_identifier(0,steps,true,true).id;v.detail=read_type_detail(r);});
+                r.read_frame([&] {v.base=r.read_identifier(0,steps,true,true).id;v.detail=read_type_detail(r,v.ann_custom,steps);});
                 v.members=r.read_members<CompleteStructMember>(steps,[&](auto& member) {
                     member.id=r.read_scalar<std::uint32_t>();member.flags=r.read_scalar<std::uint16_t>();
-                    member.type=r.read_identifier(0,steps,false,true).id;read_member_detail(r,member);
+                    member.type=r.read_identifier(0,steps,false,true).id;read_member_detail(r,member,steps);
                 });
                 object=std::move(v);
                 break;
@@ -436,11 +519,11 @@ private:
             case Kind::Union: {
                 CompleteUnionType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
-                r.read_frame([&] {v.detail=read_type_detail(r);});
+                r.read_frame([&] {v.detail=read_type_detail(r,v.ann_custom,steps);});
                 r.read_frame([&] {
                     v.discriminator_flags=r.read_scalar<std::uint16_t>();
                     v.discriminator=r.read_identifier(0,steps,false,true).id;
-                    read_absent_annotations(r);
+                    v.discriminator_ann_builtin=read_builtin_type(r,steps);v.discriminator_ann_custom=read_custom_annotations(r,steps);
                 });
                 v.members=r.read_members<CompleteUnionMember>(steps,[&](auto& member) {
                     member.id=r.read_scalar<std::uint32_t>();member.flags=r.read_scalar<std::uint16_t>();
@@ -448,7 +531,7 @@ private:
                     const auto count=r.read_sequence_count(steps);
                     member.labels.reserve(count);
                     for (std::uint32_t i=0;i<count;++i) member.labels.push_back(r.read_scalar<std::int32_t>());
-                    read_member_detail(r,member);
+                    read_member_detail(r,member,steps);
                 });
                 object=std::move(v);
                 break;
@@ -457,7 +540,7 @@ private:
                 CompleteSequenceType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
                 v.bound=read_collection_header(r);
-                read_collection_element(r,v.element_flags,v.element,steps);
+                read_collection_element(r,v.element_flags,v.element,v.element_ann_builtin,v.element_ann_custom,steps);
                 object=std::move(v);
                 break;
             }
@@ -465,8 +548,8 @@ private:
                 CompleteMapType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
                 v.bound=read_collection_header(r);
-                read_collection_element(r,v.key_flags,v.key,steps);
-                read_collection_element(r,v.element_flags,v.element,steps);
+                read_collection_element(r,v.key_flags,v.key,v.key_ann_builtin,v.key_ann_custom,steps);
+                read_collection_element(r,v.element_flags,v.element,v.element_ann_builtin,v.element_ann_custom,steps);
                 object=std::move(v);
                 break;
             }
@@ -476,10 +559,10 @@ private:
                     v.flags=r.read_scalar<std::uint16_t>();
                     r.read_frame([&] {
                         v.dimensions=r.read_bounds(true,true,steps);
-                        read_absent_annotations(r);
+                        v.detail.ann_builtin=read_builtin_type(r,steps);v.ann_custom=read_custom_annotations(r,steps);
                         require(cdr::ValueCodec::read_string(r.buffer_,v.detail.type_name,256) && v.detail.type_name.empty());
                     });
-                    read_collection_element(r,v.element_flags,v.element,steps);
+                    read_collection_element(r,v.element_flags,v.element,v.element_ann_builtin,v.element_ann_custom,steps);
                 });
                 object=std::move(v);
                 break;
@@ -487,10 +570,10 @@ private:
             case Kind::Enum: {
                 CompleteEnumeratedType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
-                r.read_frame([&] {v.bit_bound=r.read_scalar<std::uint16_t>();v.detail=read_type_detail(r);});
+                r.read_frame([&] {v.bit_bound=r.read_scalar<std::uint16_t>();v.detail=read_type_detail(r,v.ann_custom,steps);});
                 v.literals=r.read_members<CompleteEnumeratedLiteral>(steps,[&](auto& literal) {
                     r.read_frame([&] {literal.value=r.read_scalar<std::int32_t>();literal.flags=r.read_scalar<std::uint16_t>();});
-                    read_member_detail(r,literal);
+                    read_member_detail(r,literal,steps);
                 });
                 object=std::move(v);break;
             }
@@ -498,9 +581,9 @@ private:
                 CompleteBitmaskType v{};
                 r.read_frame([&] {
                     v.flags=r.read_scalar<std::uint16_t>();
-                    r.read_frame([&] {v.bit_bound=r.read_scalar<std::uint16_t>();v.detail=read_type_detail(r);});
+                    r.read_frame([&] {v.bit_bound=r.read_scalar<std::uint16_t>();v.detail=read_type_detail(r,v.ann_custom,steps);});
                     v.bits=r.read_members<CompleteBitflag>(steps,[&](auto& bit) {
-                        bit.position=r.read_scalar<std::uint16_t>();bit.flags=r.read_scalar<std::uint16_t>();read_member_detail(r,bit);
+                        bit.position=r.read_scalar<std::uint16_t>();bit.flags=r.read_scalar<std::uint16_t>();read_member_detail(r,bit,steps);
                     });
                 });
                 object=std::move(v);break;
@@ -508,11 +591,11 @@ private:
             case Kind::Bitset: {
                 CompleteBitsetType v{};
                 r.read_frame([&] {
-                    v.flags=r.read_scalar<std::uint16_t>();r.read_frame([&] {v.detail=read_type_detail(r);});
+                    v.flags=r.read_scalar<std::uint16_t>();r.read_frame([&] {v.detail=read_type_detail(r,v.ann_custom,steps);});
                     v.fields=r.read_members<CompleteBitfield>(steps,[&](auto& field) {
                         field.position=r.read_scalar<std::uint16_t>();field.flags=r.read_scalar<std::uint16_t>();
                         field.bitcount=r.read_scalar<std::uint8_t>();field.holder_type=static_cast<Kind>(r.read_scalar<std::uint8_t>());
-                        read_member_detail(r,field);
+                        read_member_detail(r,field,steps);
                     });
                 });
                 object=std::move(v);break;

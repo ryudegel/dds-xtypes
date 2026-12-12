@@ -1,3 +1,11 @@
+## Stage 6 — Complete 적용 Annotation wire 및 설치 소비자 검증 (2026-12-12)
+
+- 원격 부모 `f04cd927b2a2304b1ce20f7629f8520d405edd11`, 로컬 부모 `8ce4133`. Complete builtin/custom 적용 주석의 XCDR2 LE encode/decode, canonical/hash/ordinary dependency/TypeArena 연계. Alias·Struct·Union·Collection·Enum·Bitmask·Bitset의 기존 DTO 적용 위치에 공통 codec, parameter 순서/optional presence, UTF-8/budget 검증. Core/Minimal 변경 없음. Named collection 및 Complete SCC group/hash는 미완료. Outer ann_custom present-empty와 non-CompleteHash annotation identifier는 현재 거부.
+- GCC 14.2 Debug 및 Clang 17 ASan/UBSan/LSan 집중 CTest 각 6/6, 설치 소비자 각 1/1 PASS. 독립 Python golden Alias 122B/Struct 140B. 공개 API custom annotation 보존은 확인했으나 source lexical 정보가 없어 Traditional 조회 RETCODE_UNSUPPORTED 및 Modern typed annotation projection 거부는 유지. [근거](docs/reviews/R0_34_COMPLETE_APPLIED_ANNOTATION_WIRE.md). 전체 회귀 최신 소스 미실행; 과거 103/103은 f491768 기준. Windows/vendor/최종 독립 리뷰 미검증.
+- Stage 6 OPEN, 90% 달성 주장 없음. NEXT named collection, Complete SCC group/hash/이름/재귀, decoded annotation 표준 조회 및 provenance, 전체 Traditional/Modern PSM, 통합 시험. 활성 WIP에 검증된 변경만 non-force fast-forward, main/stable/CDR 변경 및 수동 Actions 금지.
+
+---
+
 ## Stage 6 — Complete wire Traditional/Modern 설치 소비자 검증
 
 - 부모 `4bf012a`. 기존 고정 dds-cdr Core OBJECT를 한 개의 선택적 static archive로 링크. `complete_binding_preview` 설치 컴포넌트 및 relocatable CMake target `dds::xtypes_complete_binding_preview`, 독립 설치 소비자 시험 추가. 기존 독립 preview는 CDR 불필요. 표준 공개 ABI 완성이나 wire 전체 지원을 주장하지 않는다.
