@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 MINIMAL Linux 전체 검증
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 실행 로컬 24c7a9d219c4f5339f73cceb0847c61e2915116c. 푸시 없음.
+- GCC 14.2 / Clang 19.1.7 ASan/UBSan 전체 CTest 각각 103/103. 독립 설치 Traditional 1/1, Modern 2/2 각각 통과 및 헤더 46/56개 바이트 확인. LSan 환경 차단. [검증 근거](docs/reviews/R0_34_MINIMAL_LINUX_GATE.md).
+- Stage 6 OPEN, 70%. 다음은 수신/Complete XCDR2, Complete TypeRef, SCC/PSM 잔여 계약. Windows/벤더/독립 리뷰 미실행.
+
+---
+
 ## 2026-12-11 — Stage 6 검증된 일반 MINIMAL strong assignability
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 f3aa319e9a59d17f5b929fa26e1637f9dc2743c1. 원격 푸시 없음.
