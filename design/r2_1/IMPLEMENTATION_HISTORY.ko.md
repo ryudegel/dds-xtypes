@@ -103,3 +103,5 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - 상태 **신규 구현 미검증**. [이름·형식 소유 설계](implementation/NAMED_COLLECTION_MODEL.ko.md). anonymous nonplain/복잡한 named metadata, SCC, native→TypeObject 및 Public PSM 연결과 후속 시험은 남아 있다.
 
 - ordinary named collection의 내부 wire→native 입구 `CompleteXcdr2::decode_type_ref_with_named_collections`를 연결했다. 기존 canonical bytes·hash·supplied catalog 검증을 재사용하며, 별도 TypeRef 결과를 반환하는 native 경계에서만 opt-in을 전달한다. 기본 Complete preview 및 wire leaf는 기존 정책을 제공한다. 이 입구의 시험도 보류다.
+
+- Complete ordinary 증거가 각 검증 ID와 canonical body 크기를 함께 보관하도록 확장했다. 동일 ID를 두 번 청구하지 않으며 dependency writer buffer는 재귀 전에 해제한다. TypeInformation과 SCC 크기 정책은 구현 범위 밖이며 새 크기 증거는 미검증이다.

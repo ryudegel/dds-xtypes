@@ -2,6 +2,7 @@
 
 #include "MinimalXcdr2Wire.hpp"
 #include <map>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -11,20 +12,24 @@ namespace dds::xtypes::type_object_preview {
 // hashes. No native semantics, source witnesses, or borrowed catalog lifetime.
 class CompleteOrdinaryWireEvidence final {
 public:
+    struct Dependency { CompleteHash id; std::size_t serialized_body_size; };
+
     CompleteHash root_id() const noexcept { return id_; }
+    std::size_t root_serialized_body_size() const noexcept { return root_size_; }
     const CompleteTypeObject& root() const & noexcept { return object_; }
     const CompleteTypeObject& root() const && = delete;
-    const std::vector<EquivalenceHash>& dependencies() const & noexcept { return dependencies_; }
-    const std::vector<EquivalenceHash>& dependencies() const && = delete;
+    const std::vector<Dependency>& dependencies() const & noexcept { return dependencies_; }
+    const std::vector<Dependency>& dependencies() const && = delete;
 private:
     friend class CompleteXcdr2Wire;
-    CompleteOrdinaryWireEvidence(CompleteHash id,CompleteTypeObject object,
-            std::vector<EquivalenceHash> dependencies)
-        : id_(id),object_(std::move(object)),dependencies_(std::move(dependencies)) {}
+    CompleteOrdinaryWireEvidence(CompleteHash id,std::size_t root_size,CompleteTypeObject object,
+            std::vector<Dependency> dependencies)
+        : id_(id),root_size_(root_size),object_(std::move(object)),dependencies_(std::move(dependencies)) {}
 
     CompleteHash id_;
+    std::size_t root_size_;
     CompleteTypeObject object_;
-    std::vector<EquivalenceHash> dependencies_;
+    std::vector<Dependency> dependencies_;
 };
 
 // Annex B Complete 도메인의 정규 XCDR2 LE 본문. 현재 ordinary alias,
@@ -72,19 +77,19 @@ public:
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         std::vector<EquivalenceHash> references;
         auto object=decode_canonical(id,received,max_bytes,steps,&references);
-        VisitStates states{{id.bytes,VisitState::Active}};
+        VisitStates states{{id.bytes,std::nullopt}};
         for (const auto& child:references)
             verify_ordinary(child,dependencies,states,max_bytes,steps,1);
-        std::vector<EquivalenceHash> reachable;
+        std::vector<CompleteOrdinaryWireEvidence::Dependency> reachable;
         reachable.reserve(states.size()-1);
         for (const auto& entry:states)
-            if (entry.first!=id.bytes) reachable.push_back(entry.first);
-        return CompleteOrdinaryWireEvidence(id,std::move(object),std::move(reachable));
+            if (entry.first!=id.bytes) reachable.push_back({CompleteHash{entry.first},entry.second.value()});
+        return CompleteOrdinaryWireEvidence(id,received.size(),std::move(object),std::move(reachable));
     }
 
 private:
-    enum class VisitState { Active, Verified };
-    using VisitStates=std::map<EquivalenceHash,VisitState>;
+    // Missing extent denotes a hash currently active on the recursion path.
+    using VisitStates=std::map<EquivalenceHash,std::optional<std::size_t>>;
 
     static void verify_ordinary(const EquivalenceHash& hash,const CompleteDependencies& dependencies,
             VisitStates& states,std::size_t& bytes,std::size_t& steps,std::size_t depth) {
@@ -92,20 +97,24 @@ private:
         debit(steps);
         const auto known=states.find(hash);
         if (known!=states.end()) {
-            if (known->second==VisitState::Active)
+            if (!known->second)
                 throw std::invalid_argument("recursive direct Complete hash");
             return;
         }
         const auto entry=dependencies.find(hash);
         if (entry==dependencies.end()) throw std::invalid_argument("missing Complete wire dependency");
-        const auto visited=states.emplace(hash,VisitState::Active).first;
+        const auto visited=states.emplace(hash,std::nullopt).first;
         std::vector<EquivalenceHash> references;
-        const auto encoded=encode_body(entry->second,bytes,steps,&references);
-        verify_hash(hash,range(encoded));
-        bytes-=encoded.size();
+        std::size_t extent;
+        {
+            const auto encoded=encode_body(entry->second,bytes,steps,&references);
+            verify_hash(hash,range(encoded));
+            extent=encoded.size();
+            bytes-=extent;
+        }
         for (const auto& child:references)
             verify_ordinary(child,dependencies,states,bytes,steps,depth+1);
-        visited->second=VisitState::Verified;
+        visited->second=extent;
     }
 
     friend class CompleteXcdr2;
