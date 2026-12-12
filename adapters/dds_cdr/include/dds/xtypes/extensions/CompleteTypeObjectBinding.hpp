@@ -15,6 +15,15 @@ public:
         return VerifiedCompleteType(type_object_preview::CompleteXcdr2::decode_type_ref(
             id,body,limits,dependencies,max_bytes,steps));
     }
+    // 명시적 원본 증거가 필요한 선언의 wire 필드를 대조한다. 증거 중
+    // wire에 없는 속성은 호출자가 책임지며 hash로 인증되지 않는다.
+    static VerifiedCompleteType receive_projected(const type_object_preview::CompleteHash& id,
+            std::string_view body,const type_object_preview::CompleteTypeObject& witnessed,detail::ArenaLimits limits,
+            const type_object_preview::CompleteDependencies& dependencies={},
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return VerifiedCompleteType(type_object_preview::CompleteXcdr2::verify_projected_type_ref(
+            id,body,witnessed,limits,dependencies,max_bytes,steps));
+    }
     // 같은 snapshot으로 Traditional 참조를 만든다. 수정은 독립 copy builder로 수행한다.
     classic::DynamicTypeRef traditional_type() const {
         return classic::preview_detail::Access::wrap(std::make_shared<const classic::bc::DynamicType>(ref_));

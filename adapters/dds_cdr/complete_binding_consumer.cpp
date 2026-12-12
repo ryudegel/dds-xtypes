@@ -53,6 +53,14 @@ int main() {
     const auto choice_type=x::VerifiedCompleteType::receive({w::equivalence_hash_bytes(body(choice_bytes))},body(choice_bytes),limits);
     check(choice_type.modern_union<std::int32_t>().members()[0].discriminator()==-2);
     check(choice_type.traditional_type()->get_kind()==t::TK_UNION);
+    const w::CompleteEnumeratedType enumeration{0,8,{"M::Enum"},{{-3,0,"Negative"},{8,0x40,"First"}},
+        w::EnumeratedProjection{d::Extensibility::Appendable,{1,0}}};
+    const auto enum_bytes=w::CompleteXcdr2::encode_object(enumeration,limits);
+    const w::CompleteHash enum_id{w::equivalence_hash_bytes(body(enum_bytes))};
+    rejects([&]{(void)x::VerifiedCompleteType::receive(enum_id,body(enum_bytes),limits);});
+    auto enum_type=x::VerifiedCompleteType::receive_projected(enum_id,body(enum_bytes),enumeration,limits);
+    check(enum_type.traditional_type()->get_kind()==t::TK_ENUM && enum_type.traditional_type()->get_member_count()==2);
+    check(enum_type.modern_type().name()=="M::Enum");
     auto wrong=sid;wrong.bytes[0]^=1;
     rejects([&]{(void)x::VerifiedCompleteType::receive(wrong,body(seq_bytes),limits,deps);});
     seq_bytes.pop_back();

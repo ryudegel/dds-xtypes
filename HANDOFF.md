@@ -1,3 +1,10 @@
+## Stage 6 — Complete ordinary enum/bitmask/bitset/annotation wire 및 명시적 원본 증거
+
+- 부모 `44b3cec`. 10개 ordinary Complete 변형의 제한된 wire 경로, root-only canonical/hash와 semantic import를 분리. `verify_projected_type_ref` 및 Traditional/Modern preview `receive_projected`로 원본 선언 증거와 wire 일치를 대조하고 동일 TypeRef 사용. wire에 없는 원본 속성은 추정하거나 인증하지 않음.
+- GCC·Clang ASan/UBSan/LSan 집중 CTest 6/6씩, 독립 Python golden 4종. [근거](docs/reviews/R0_34_COMPLETE_WIRE_ENUMERATED.md). Stage 6 OPEN. 다음: present builtin/custom annotation, named collection 정책, Complete SCC group/hash/재귀 및 이름 규칙, 공개 API/설치/전체 시험. Windows/벤더/독립 리뷰 미검증. No push/Actions/main/stable/CDR change.
+
+---
+
 ## Stage 6 — 검증된 ordinary Complete TypeRef / 공개 binding preview
 
 - 부모 `09d0de4`. 검증된 ordinary Complete 수신 결과의 TypeRef를 재사용하는 선택적 Traditional/Modern build-tree 확장. GCC·Clang ASan/UBSan/LSan 집중 CTest 각각 6/6. [근거](docs/reviews/R0_34_COMPLETE_WIRE_BINDING.md). 일반 Minimal 재개발 없음.

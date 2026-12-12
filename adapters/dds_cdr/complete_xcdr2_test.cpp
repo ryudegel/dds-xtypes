@@ -40,6 +40,31 @@ w::CompleteHash fixture(const w::CompleteTypeObject& obj,std::string_view expect
     rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2::decode_object(wrong,range(bytes),limits,deps);});
     return id;
 }
+void witnessed_fixture(const w::CompleteTypeObject& obj,std::string_view expected,std::string_view hash) {
+    using X=w::CompleteXcdr2;
+    const auto bytes=X::encode_object(obj,limits);
+    if (hex(range(bytes))!=expected) {std::cerr<<"expected "<<expected<<"\nactual   "<<hex(range(bytes))<<'\n';std::abort();}
+    const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};
+    check(hex({reinterpret_cast<const char*>(id.bytes.data()),id.bytes.size()})==hash);
+    const auto decoded=X::decode_wire_object(id,range(bytes));
+    check(X::encode_wire_object(decoded)==bytes);
+    check(bool(X::verify_projected_type_ref(id,range(bytes),obj,limits)));
+    rejects<std::invalid_argument>([&]{(void)X::decode_type_ref(id,range(bytes),limits);});
+    for (std::size_t i=0;i<bytes.size();++i) {
+        const auto truncated=range(bytes).substr(0,i);
+        rejects<std::invalid_argument>([&]{(void)X::decode_wire_object({w::equivalence_hash_bytes(truncated)},truncated);});
+    }
+    auto wrong=id;wrong.bytes[0]^=1;
+    rejects<std::invalid_argument>([&]{(void)X::decode_wire_object(wrong,range(bytes));});
+    rejects<std::length_error>([&]{(void)X::decode_wire_object(id,range(bytes),bytes.size()-1);});
+    rejects<std::length_error>([&]{(void)X::decode_wire_object(id,range(bytes),bytes.size(),0);});
+    std::visit([](const auto& v) {
+        using T=std::decay_t<decltype(v)>;
+        if constexpr (std::is_same_v<T,w::CompleteEnumeratedType> || std::is_same_v<T,w::CompleteBitmaskType>) check(!v.projection);
+        else if constexpr (std::is_same_v<T,w::CompleteBitsetType>) check(!v.unbased_extent);
+        else if constexpr (std::is_same_v<T,w::CompleteAnnotationType>) {check(!v.declaration_order);for (const auto& p:v.parameters) check(!p.explicit_default);}
+    },decoded);
+}
 void id_fixture(const w::TypeIdentifier& id,std::string_view expected) {
     const auto bytes=w::CompleteXcdr2::encode_identifier(id);
     check(range(bytes)==wire(expected));
@@ -87,6 +112,30 @@ int main() {
     rejects<std::invalid_argument>([&]{(void)X::decode_object({w::equivalence_hash_bytes(mutated_collection)},mutated_collection,limits,deps);});
     mutated_collection=std::string(range(seqbytes));mutated_collection[17]=1;
     rejects<std::invalid_argument>([&]{(void)X::decode_object({w::equivalence_hash_bytes(mutated_collection)},mutated_collection,limits,deps);});
+    const w::EnumeratedProjection order{dds::xtypes::detail::Extensibility::Appendable,{1,0}};
+    const w::CompleteEnumeratedType enumeration{0,8,{"M::Enum"},{{-3,0,"Negative"},{8,0x40,"First"}},order};
+    witnessed_fixture(enumeration,"5c000000f24000001000000008000000080000004d3a3a456e756d0040000000020000001b00000006000000fdffffff00000000090000004e656761746976650000000018000000060000000800000040000000060000004669727374000000","5b6b6c31ae2a25bdbad709e9f1a1");
+    const w::CompleteBitmaskType mask{0,64,{"M::Mask"},{{1,0,"Low"},{63,0,"High"}},order};
+    witnessed_fixture(mask,"4f000000f241000047000000000000001000000040000000080000004d3a3a4d61736b002b000000020000000e00000001000000040000004c6f7700000000000f0000003f0000000500000048696768000000","835a17e34cc7826fcac1f422524b");
+    const w::CompleteBitsetType bitset{0,{"M::Bits"},{{2,0,4,Kind::UInt8,"Small"},{16,0,8,Kind::UInt16,"Large"}},32};
+    witnessed_fixture(bitset,"58000000f253000050000000000000001000000000000000080000004d3a3a426974730034000000020000001400000002000000040d000006000000536d616c6c000000140000001000000008060000060000004c61726765000000","826899a7e681c5938d73de712f69");
+    const w::CompleteAnnotationType annotation{0,{"M::Note"},{{0,integer,"count",Kind::Int32,std::int64_t{3},true},
+        {0,integer,"level",Kind::Int32,std::int64_t{-8},true}},std::vector<std::size_t>{1,0}};
+    witnessed_fixture(annotation,"4c000000f25000000c000000080000004d3a3a4e6f7465003400000002000000140000000000040006000000636f756e74000400030000001400000000000400060000006c6576656c000400f8ffffff","6c674da01afeda2057407592b359");
+    auto invalid_enum=enumeration;std::swap(invalid_enum.literals[0],invalid_enum.literals[1]);
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_enum);});
+    auto invalid_mask=mask;invalid_mask.bits[1].position=64;
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_mask);});
+    auto invalid_bitset=bitset;invalid_bitset.fields[1].position=4;
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_bitset);});
+    auto invalid_annotation=annotation;invalid_annotation.parameters[0].default_value=std::int64_t{1}<<40;
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_annotation);});
+    const auto enum_bytes=X::encode_wire_object(enumeration);
+    const w::CompleteHash enum_id{w::equivalence_hash_bytes(range(enum_bytes))};
+    invalid_enum=enumeration;invalid_enum.projection->declaration_order={0,0};
+    rejects<std::invalid_argument>([&]{(void)X::verify_projected_type_ref(enum_id,range(enum_bytes),invalid_enum,limits);});
+    invalid_enum=enumeration;invalid_enum.literals[0].name="Different";
+    rejects<std::invalid_argument>([&]{(void)X::verify_projected_type_ref(enum_id,range(enum_bytes),invalid_enum,limits);});
     id_fixture(integer,"04");
     id_fixture({w::StringIdentifier{0x71,256}},"7100000000010000");
     id_fixture({aid},"f2da50296609906a172b59297a27bf");
