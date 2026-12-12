@@ -321,18 +321,19 @@ Status encode_object(const TypeObject&, OperationBudget&, Bytes&) noexcept;
 Status encode_object_seq(const std::vector<TypeObject>&, OperationBudget&, Bytes&) noexcept;
 Status decode_object_exact(ByteView, OperationBudget&, TypeObject&) noexcept;
 Status decode_object_prefix(ByteView, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;
+Status decode_object_seq_exact(ByteView, OperationBudget&, std::vector<TypeObject>&) noexcept;
+Status decode_object_seq_prefix(ByteView, OperationBudget&, std::vector<TypeObject>&, std::size_t& consumed) noexcept;
 ```
 ## TYPEID | TW,TOBJ_DTO | Verify identity and closure; mint immutable evidence only
 ```cpp
-enum class EvidenceLevel { IdentityOnly, VerifiedClosure };
 enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
 struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; std::uint32_t canonical_profile; };
 struct IdentityPolicy { std::uint32_t canonical_profile; bool require_source_order_proof; };
+// Only verify_closure may mint a nonempty handle. Incomplete input is never evidence.
 class VerifiedTypeEvidence final {
 public:
     VerifiedTypeEvidence() noexcept = default;
     explicit operator bool() const noexcept;
-    EvidenceLevel level() const noexcept;
     EvidenceScope scope() const noexcept;
     Status contains_root(const TypeIdentifier&, bool&) const noexcept;
     const ObjectGraph& graph() const &;
@@ -344,6 +345,7 @@ private:
 Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 Status finalize_identity(const ObjectGraph&, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&) noexcept;
 Status describe_information(const VerifiedTypeEvidence&, OperationBudget&, TypeInformation&) noexcept;
+Status compare_minimal_identity(const VerifiedTypeEvidence&, const TypeIdentifier&, const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, bool&) noexcept;
 ```
 ## TOBJ_IMPORT | TOBJ_DTO,TYPEID,BLD_CORE | Verified Complete to native publication only
 ```cpp
@@ -560,10 +562,26 @@ struct BindingContext { Limits limits; };
 ```
 ## LOOK | TYPEID | Verified immutable evidence, SCC atomicity, bounded pagination
 ```cpp
-struct LookupPolicy { std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots; std::uint64_t ttl_ticks; };
-struct ContinuationToken { std::uint64_t store_incarnation, snapshot, session, cursor, expiry; };
-struct DependencyRequest { TypeIdentifier root; std::optional<ContinuationToken> continuation; };
-struct DependencyReply { std::vector<TypeIdentifierWithSize> ids; std::optional<ContinuationToken> continuation; };
+struct LookupPolicy { std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; };
+struct WireContinuation { Bytes bytes; }; // 1..32 when present; empty wire sequence maps to absent
+struct LookupPeer { std::array<std::uint8_t,16> participant_guid; std::uint64_t incarnation; };
+struct DependencyQuery { std::vector<TypeIdentifier> roots; std::optional<WireContinuation> continuation; };
+struct DependencyPage { std::vector<TypeIdentifierWithSize> ids; std::optional<WireContinuation> continuation; };
+struct TypeObjectQuery { std::vector<TypeIdentifier> roots; };
+struct IdentifierMapping { TypeIdentifier complete, minimal; };
+struct TypeObjectReply { std::vector<ObjectRecord> objects; std::vector<IdentifierMapping> mappings; };
+struct AssemblyTicket { std::uint64_t store_incarnation, serial; };
+class LookupAdvertisementLease final {
+public:
+    LookupAdvertisementLease() noexcept = default;
+    LookupAdvertisementLease(LookupAdvertisementLease&&) noexcept;
+    LookupAdvertisementLease& operator=(LookupAdvertisementLease&&) noexcept;
+    ~LookupAdvertisementLease() noexcept;
+    explicit operator bool() const noexcept;
+private:
+    struct State; std::shared_ptr<const State> state_;
+    friend class TypeLookupStore;
+};
 class TypeLookupStore final {
 public:
     explicit TypeLookupStore(std::uint64_t store_incarnation, LookupPolicy);
@@ -571,13 +589,20 @@ public:
     Status insert(const VerifiedTypeEvidence&, OperationBudget&) noexcept;
     Status find(const TypeIdentifier&, OperationBudget&, VerifiedTypeEvidence&) const noexcept;
     Status find_minimal_for_complete(const TypeIdentifier&, OperationBudget&, TypeIdentifier&) const noexcept;
-    Status get_dependencies(const DependencyRequest&, std::uint64_t now, OperationBudget&, DependencyReply&) noexcept;
+    Status get_dependencies(const LookupPeer&, const DependencyQuery&, std::uint64_t now, OperationBudget&, DependencyPage&) noexcept;
+    Status get_types(const TypeObjectQuery&, OperationBudget&, TypeObjectReply&) const noexcept;
+    Status pin_advertisement(const std::vector<TypeIdentifier>&, OperationBudget&, LookupAdvertisementLease&) noexcept;
+    Status begin_assembly(const LookupPeer&, const TypeObjectQuery&, std::uint64_t now, OperationBudget&, AssemblyTicket&) noexcept;
+    Status stage_reply(AssemblyTicket, const LookupPeer&, const TypeObjectQuery&, const TypeObjectReply&, std::uint64_t now, OperationBudget&) noexcept;
+    Status missing(AssemblyTicket, OperationBudget&, std::vector<TypeIdentifier>&) const noexcept;
+    Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, std::uint64_t now, OperationBudget&, VerifiedTypeEvidence&) noexcept;
+    Status cancel(AssemblyTicket) noexcept;
     Status erase(const TypeIdentifier&, OperationBudget&) noexcept;
 private:
     struct State; std::unique_ptr<State> state_;
 };
 ```
-## REGISTRY | LOOK,VIEW | Participant-scoped registration and pinning
+## REGISTRY | LOOK,VIEW,TOBJ_PROJECT | Participant-scoped registration and pinning
 ```cpp
 struct RegistrationToken { std::uint64_t participant, generation, serial; };
 struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
@@ -585,6 +610,7 @@ class TypeRegistry final {
 public:
     explicit TypeRegistry(std::uint64_t participant);
     ~TypeRegistry() noexcept;
+    // Verify native projection against expected root and evidence internally; caller cannot assert proof.
     Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
     Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
     Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;
@@ -624,12 +650,19 @@ template<class T> Status from_native_data(const NativeData&, T&, OperationBudget
 ```
 ## MATCH | LOOK,COMP_EVIDENCE | DDS consistency policy and pending revision check
 ```cpp
-struct EndpointTypeInfo { std::uint64_t participant_incarnation, endpoint, revision; TypeIdentifier id; std::uint32_t representations; };
-struct TypeConsistencyPolicy { AssignabilityPolicy assignability; bool allow_coercion, force_validation; std::uint64_t revision; };
-struct PendingMatch { EndpointTypeInfo reader, writer; std::uint64_t request, policy_revision; TypeIdentifier requested_root; };
-struct MatchDecision { Verdict verdict; std::optional<Encoding> encoding; std::optional<PendingMatch> pending; };
-Status match(const EndpointTypeInfo&, const EndpointTypeInfo&, const TypeConsistencyPolicy&, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
-Status resolve_pending(const PendingMatch&, const EndpointTypeInfo&, const EndpointTypeInfo&, const VerifiedTypeEvidence&, const TypeConsistencyPolicy&, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
+enum class AdvertisementState { Absent, Advertised, Invalid };
+struct EndpointAdvertisement { std::uint64_t participant_incarnation, endpoint, revision; std::string type_name; AdvertisementState state; std::optional<TypeInformation> type_information; };
+struct WriterRepresentation { std::uint16_t offered; };
+struct ReaderRepresentation { std::vector<std::uint16_t> accepted; };
+enum class TypeConsistencyKind { DisallowCoercion, AllowCoercion };
+struct TypeConsistencyPolicy { AssignabilityPolicy assignability; TypeConsistencyKind kind; bool force_validation; std::uint64_t revision; };
+struct ReaderEndpoint { EndpointAdvertisement type; ReaderRepresentation representation; TypeConsistencyPolicy policy; };
+struct WriterEndpoint { EndpointAdvertisement type; WriterRepresentation representation; };
+enum class MatchReason { Equivalent, Assignable, LegacyName, MissingEvidence, InvalidEvidence, InconsistentType, IncompatibleRepresentation, Stale };
+struct PendingMatch { ReaderEndpoint reader; WriterEndpoint writer; std::uint64_t request; std::vector<TypeIdentifier> requested_roots; };
+struct MatchDecision { Verdict type_verdict; MatchReason reason; bool representation_compatible; std::optional<std::uint16_t> selected_representation; std::optional<PendingMatch> pending; };
+Status match(const ReaderEndpoint&, const WriterEndpoint&, std::uint64_t request, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
+Status resolve_pending(const PendingMatch&, const ReaderEndpoint&, const WriterEndpoint&, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
 ```
 ## DDS_COMPOSE | SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY | DDS product wiring; optional built-in types registration
 ```cpp

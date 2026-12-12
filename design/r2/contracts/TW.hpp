@@ -8,4 +8,6 @@ Status encode_object(const TypeObject&, OperationBudget&, Bytes&) noexcept;
 Status encode_object_seq(const std::vector<TypeObject>&, OperationBudget&, Bytes&) noexcept;
 Status decode_object_exact(ByteView, OperationBudget&, TypeObject&) noexcept;
 Status decode_object_prefix(ByteView, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;
+Status decode_object_seq_exact(ByteView, OperationBudget&, std::vector<TypeObject>&) noexcept;
+Status decode_object_seq_prefix(ByteView, OperationBudget&, std::vector<TypeObject>&, std::size_t& consumed) noexcept;
 }

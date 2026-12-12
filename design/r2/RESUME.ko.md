@@ -1,3 +1,7 @@
+## DCR-007 — TypeLookup/Match 계약 동기화
+
+- [상세 설계](DCR_007_LOOKUP_MATCH_CONTRACTS.ko.md): TW/TYPEID/LOOK/REGISTRY/MATCH 선언 및 5개 header 동기화. 39 nodes/85 edges DAG 검사, static 및 TW leaf 유지. 1.3 원본 재확인; SCC group index=0, multi-root, pending staging, native root proof, strict equivalence/reader QoS. D1 No-Go. 잔여 G1~G7/PSM/1.4 차이/전체 다이어그램은 완료 전까지 OPEN. 컴파일은 D1 Go 이후.
+
 ## 2026-12-12 — 원본 기준 자료 재확보 및 1.4 Beta 추적
 
 - 사용자 업로드 XTypes 1.3 PDF 및 Modern PSM 소스/API 아카이브 SHA-256 기존 기준과 3/3 일치. 기존 프로젝트 1.4 Beta PDF도 해시 확인. [자료 확인 및 버전 추적 방침](audit/REFERENCE_INPUTS_2026-12-12.ko.md). 1.3 정식 적합성 유지, 1.4 Beta 변경 영향은 별도 추적하고 기존 동작 변경은 승인 후 결정. 원본은 Git에 복제하지 않았으며 새 작업 환경은 첨부 접근 확인 필요. G6 전체 매핑/버전 차이 감사 미완료, D1 No-Go. 설계 완료 및 독립 리뷰 직전 전체 다이어그램 생성, D1 Go 이후 실제 구현/컴파일.
