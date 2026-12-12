@@ -199,6 +199,13 @@ public:
     Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
     Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;
     Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
+    Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;
+    Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
+    Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
+    Status clone(OperationBudget&, NativeData&) const noexcept;
 private:
     friend class NativeData;
     friend class ConstBoundAccess;
@@ -300,6 +307,9 @@ private:
     };
     std::unique_ptr<State> state_;
 };
+// Non-owning, call-local views only; caller pins lifetime and excludes concurrent mutation.
+using ConstDataView = std::variant<const NativeData*,const LoanLease*>;
+Status equal_data_views(ConstDataView, ConstDataView, OperationBudget&, bool&) noexcept;
 ```
 ## TOBJ_DTO | COMMON | Annex B decoded records; extract existing DTO declarations from importer
 ```cpp
@@ -681,14 +691,46 @@ private:
     std::shared_ptr<State> state_;
 };
 // PSM singleton handle is a binding-owned context adapter, not a native global TypeArena.
+// Native PSM dispatch; reference copies share owner/lease, not a second sample model.
+class BindingDataReference final {
+public:
+    explicit operator bool() const noexcept;
+    static Status make_root(NativeData&&, OperationBudget&, BindingDataReference&) noexcept;
+    Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
+    Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
+    Status loan(const DataMemberHandle&, OperationBudget&, BindingDataReference&) noexcept;
+    Status return_loan(BindingDataReference&) noexcept;
+    Status clone(OperationBudget&, BindingDataReference&) const noexcept;
+    Status equals(const BindingDataReference&, OperationBudget&, bool&) const noexcept;
+    Status describe(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status read_complex(const DataMemberHandle&, OperationBudget&, BindingDataReference&) const noexcept;
+    Status write_complex(const DataMemberHandle&, const BindingDataReference&, OperationBudget&) noexcept;
+    Status read_values(const DataMemberHandle&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(OperationBudget&, std::size_t&) const noexcept;
+    TypeRef type() const noexcept;
+private:
+    std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
+};
 ```
 ## API_TRAD | API_COMMON | Independent Traditional PSM; exact Annex C mapping gate open
 ```cpp
-// Existing Traditional classes retained; public signatures determined by audited mapping, not by native method names.
+// Public signature authority: audit/TRADITIONAL_SIGNATURES.tsv (182 records).
+// Existing preview is preserved; actual DDS Core adapter binds public ref/allocator/error types.
+struct TraditionalTypeReference { TypeRef native; };
+struct TraditionalDataReference { BindingDataReference native; };
+// Annex C methods delegate to API_COMMON/BLD_CORE/VIEW; no Modern dependency.
 ```
 ## API_MODERN | API_COMMON | Independent Modern PSM; official archive audit open
 ```cpp
-// Existing dds/core/xtypes classes retained; Modern public signatures must not mirror Annex C automatically.
+// Public source-level signature authority: audit/MODERN_SIGNATURES.ko.md.
+// 2012 Reference/DELEGATE mapping is independent of Annex C.
+struct ModernTypeDelegate { TypeRef native; };
+struct ModernDataDelegate { BindingDataReference native; };
+// 2012 value() wrappers use common typed access. Additional operations explicit extensions.
 ```
 ## API_INTEROP | API_TRAD,API_MODERN | Optional explicit interop, not required by either PSM
 ```cpp
@@ -710,13 +752,41 @@ private:
 // Existing dual PSM projection extension is implemented by API_INTEROP, using model_type().
 ```
 
-## API_TRAD_FULL | API_TRAD,TOBJ_IMPORT,FRONT_IDL,FRONT_XML | Traditional explicit provider composition
+## API_TRAD_FULL | API_TRAD,TOBJ_IMPORT,FRONT_SPI | Traditional explicit provider/import composition; backend injected
 ```cpp
-// Factory provider wiring here; no static initialization registration.
+class TraditionalFullContext final {
+public:
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, TraditionalFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
+    Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
+private:
+    struct State {
+        std::shared_ptr<FactoryContext> factory;
+        std::shared_ptr<const ExternalTypeSource> provider;
+        std::shared_ptr<SourceResolver> resolver;
+        ParseOptions options;
+    };
+    std::shared_ptr<const State> state_;
+};
 ```
-## API_MODERN_FULL | API_MODERN,TOBJ_IMPORT,FRONT_IDL,FRONT_XML | Modern explicit provider composition
+## API_MODERN_FULL | API_MODERN,TOBJ_IMPORT,FRONT_SPI | Modern explicit provider/import composition; backend injected
 ```cpp
-// Separate composition; exact PSM factory availability is still an audit item.
+class ModernFullContext final {
+public:
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, ModernFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
+    Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
+private:
+    struct State {
+        std::shared_ptr<FactoryContext> factory;
+        std::shared_ptr<const ExternalTypeSource> provider;
+        std::shared_ptr<SourceResolver> resolver;
+        ParseOptions options;
+    };
+    std::shared_ptr<const State> state_;
+};
 ```
 ## LOOK | TYPEID | Verified immutable evidence, SCC atomicity, bounded pagination
 ```cpp

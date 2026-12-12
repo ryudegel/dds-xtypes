@@ -26,4 +26,28 @@ private:
     std::shared_ptr<State> state_;
 };
 // PSM singleton handle is a binding-owned context adapter, not a native global TypeArena.
+// Native PSM dispatch; reference copies share owner/lease, not a second sample model.
+class BindingDataReference final {
+public:
+    explicit operator bool() const noexcept;
+    static Status make_root(NativeData&&, OperationBudget&, BindingDataReference&) noexcept;
+    Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
+    Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
+    Status loan(const DataMemberHandle&, OperationBudget&, BindingDataReference&) noexcept;
+    Status return_loan(BindingDataReference&) noexcept;
+    Status clone(OperationBudget&, BindingDataReference&) const noexcept;
+    Status equals(const BindingDataReference&, OperationBudget&, bool&) const noexcept;
+    Status describe(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status read_complex(const DataMemberHandle&, OperationBudget&, BindingDataReference&) const noexcept;
+    Status write_complex(const DataMemberHandle&, const BindingDataReference&, OperationBudget&) noexcept;
+    Status read_values(const DataMemberHandle&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(OperationBudget&, std::size_t&) const noexcept;
+    TypeRef type() const noexcept;
+private:
+    std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
+};
 }

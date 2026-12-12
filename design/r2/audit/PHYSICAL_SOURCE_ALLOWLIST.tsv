@@ -1,0 +1,105 @@
+source_path	owner_candidates	canonical_class_records	candidate_private_roots	migration_policy	evidence_scope	install_policy
+adapters/dds_cdr/CompleteXcdr2.hpp	TW	1	internal/tw/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+adapters/dds_cdr/FixedScalarKeyHash.hpp	DYN	1	internal/dyn/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+adapters/dds_cdr/MinimalXcdr2.hpp	TW	2	internal/tw/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp	API_INTEROP_FULL	1	internal/api_interop_full/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:c9bbb680ef3e1dc5abb0b2882081e4ea93087062	export only approved public facade; no global root
+design/interfaces/include/dds/xtypes/draft/Assignability.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/Buffer.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/Codegen.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/DynamicCodec.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/DynamicData.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/DynamicKeyHash.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/DynamicType.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/KeyHash.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/Model.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/ModelAccess.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/ModelDocument.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/SerializationPlan.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/StaticBinding.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/StaticCodec.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/StaticKeyHash.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/TextDataCodec.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/TextSource.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/TypeFrontend.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/TypeLookupStore.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/TypeObject.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+design/interfaces/include/dds/xtypes/draft/TypeRegistration.hpp	DRAFT_RETAIN	0	-	HISTORICAL_EXCLUDE	INVENTORY_ROUTED_ONLY	not installed
+frontend/xml/IntegerExpression.hpp	FRONT_XML	2	internal/front_xml/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+frontend/xml/ScopedIntegerConstants.hpp	FRONT_XML	1	internal/front_xml/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+frontend/xml/XmlTypeSource.cpp	FRONT_XML	2	internal/front_xml/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:9a30cdab464010a5186c3ac623781cf4fcf353cb	export only approved public facade; no global root
+include/dds/core/xtypes/Annotations.hpp	API_MODERN	10	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/CollectionTypes.hpp	API_MODERN	4	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/DynamicType.hpp	API_MODERN	2	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/MemberType.hpp	API_MODERN	1	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/PrimitiveTypes.hpp	API_MODERN	1	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/StructType.hpp	API_MODERN	2	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/TypeKind.hpp	API_MODERN	2	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/TypeProvider.hpp	API_MODERN_FULL	2	internal/api_modern_full/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:6b986a675d984041b15f6b7b4db38cbd430188eb	export only approved public facade; no global root
+include/dds/core/xtypes/UnionCase.hpp	API_MODERN	1	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/core/xtypes/UnionType.hpp	API_MODERN	2	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/AggregateResolver.hpp	MDL	3	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/Annotation.hpp	MDL	4	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/AnnotationAttachments.hpp	MDL	8	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/AnnotationLiteral.hpp	BLD_CORE	2	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	BLD_CORE	1	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/AnnotationOrder.hpp	MDL	2	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/AnnotationStringDescriptor.hpp	BLD_CORE	1	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/Binary128Literal.hpp	BLD_CORE	2	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/BindingFacade.hpp	API_COMMON	7	internal/api_common/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:e14b4a2fded3225a3d29a4a638fa1fe1d72e7b47	export only approved public facade; no global root
+include/dds/xtypes/detail/BindingMapping.hpp	API_COMMON,API_MODERN	17	internal/api_common/include,internal/api_modern/include	SPLIT_BY_CLASS_AND_FREE_FUNCTION_OWNER	SOURCE_HEADER_INSPECTED:ce3990ab3a561b27b174f9fc237a17d891fda11c	export only approved public facade; no global root
+include/dds/xtypes/detail/BitsetLayout.hpp	FND_GRAPH	2	internal/fnd_graph/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/BuiltinApplication.hpp	BLD_CORE	0	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/BuiltinCatalog.hpp	MDL	1	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/BuiltinDetails.hpp	MDL	5	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/BuiltinResolver.hpp	MDL	4	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	MDL	4	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/DeclarationMetadata.hpp	MDL	2	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/DescriptorComparison.hpp	BLD_CORE	1	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/DescriptorConstruction.hpp	BLD_CORE	3	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/DescriptorContext.hpp	BLD_CORE	2	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/DescriptorProperties.hpp	BLD_CORE	3	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/EnumeratedResolver.hpp	MDL	3	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ExternalTypeSource.hpp	FRONT_SPI	4	internal/front_spi/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:7b3bdd454b05659c26fb256966fd4db2aa8d1c6d	export only approved public facade; no global root
+include/dds/xtypes/detail/FixedScalarKeyLayout.hpp	IR	2	internal/ir/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:4fe867f8e8b7a819ad637b378f968b8c8162dd05	export only approved public facade; no global root
+include/dds/xtypes/detail/KeyHash.hpp	COMMON	0	internal/common/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:d5b971c2a6c16c267c884402f4cb300c0be96592	export only approved public facade; no global root
+include/dds/xtypes/detail/MemberDefaults.hpp	MDL	6	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/MemberId.hpp	COMMON	1	internal/common/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/MetadataContracts.hpp	MDL	0	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/MinimalTypeObject.hpp	COMP_EVIDENCE,SCHEMA_EVIDENCE,TOBJ_DTO,TYPEID	28	internal/comp_evidence/include,internal/schema_evidence/include,internal/tobj_dto/include,internal/typeid/include	SPLIT_BY_CLASS_AND_FREE_FUNCTION_OWNER	SOURCE_HEADER_INSPECTED:dd81b9d104164881b78d88ad8a5ef401738d6435	export only approved public facade; no global root
+include/dds/xtypes/detail/NameValidation.hpp	FND_GRAPH	0	internal/fnd_graph/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/NumericRanges.hpp	MDL	4	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/Psm2012Reference.hpp	API_MODERN	9	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/Psm2012TypeKind.hpp	API_MODERN	0	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/Psm2012UnionAnnotation.hpp	API_MODERN	4	internal/api_modern/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/RelatedKeyView.hpp	MDL	2	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/Representation.hpp	FND_GRAPH	1	internal/fnd_graph/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScalarSample.hpp	DAT	1	internal/dat/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:b1c8f2cc309b1b6911aba9a3dd2a2d610504c17e	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopeArena.hpp	BLD_SCOPE	8	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopeDefaults.hpp	BLD_SCOPE	4	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopeRegistry.hpp	BLD_SCOPE	6	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopeSession.hpp	BLD_SCOPE	1	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	BLD_SCOPE	0	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	BLD_SCOPE	3	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	BLD_SCOPE	1	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	BLD_SCOPE	3	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	BLD_SCOPE	0	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/SourceCompleteness.hpp	BLD_SCOPE	2	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/SourceNames.hpp	BLD_SCOPE	1	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/SourceUsage.hpp	BLD_SCOPE	3	internal/bld_scope/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/StructureScalarSample.hpp	DAT	6	internal/dat/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:795c7da578fc42bae8106dbd07c524ddb8347dd4	export only approved public facade; no global root
+include/dds/xtypes/detail/TopicPolicy.hpp	MDL	0	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeArena.hpp	BLD_CORE,MDL	21	internal/bld_core/include,internal/mdl/include	SPLIT_BY_CLASS_AND_FREE_FUNCTION_OWNER	SOURCE_HEADER_INSPECTED:bc21521dca05ca79eb696180e85ba94bb76a78d3	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeBuilderCore.hpp	BLD_CORE	3	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeEquality.hpp	VIEW	1	internal/view/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeGraph.hpp	FND_GRAPH	5	internal/fnd_graph/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeGraphDraft.hpp	BLD_CORE	6	internal/bld_core/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeMetadata.hpp	FND_GRAPH	3	internal/fnd_graph/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeObjectImport.hpp	TOBJ_DTO,TOBJ_IMPORT,TOBJ_PROJECT	34	internal/tobj_dto/include,internal/tobj_import/include,internal/tobj_project/include	SPLIT_BY_CLASS_AND_FREE_FUNCTION_OWNER	SOURCE_HEADER_INSPECTED:611353e1b6a3bd88472e931bc39bbedb4831ec54	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeRef.hpp	VIEW	1	internal/view/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeUsage.hpp	MDL	4	internal/mdl/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/TypeView.hpp	DAT,VIEW	16	internal/dat/include,internal/view/include	SPLIT_BY_CLASS_AND_FREE_FUNCTION_OWNER	SOURCE_HEADER_INSPECTED:4a939567eb27ffcf89b1645f1d41b32ecc8ac495	export only approved public facade; no global root
+include/dds/xtypes/detail/UnionCases.hpp	FND_GRAPH	4	internal/fnd_graph/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/detail/UnionMemberIds.hpp	FND_GRAPH	0	internal/fnd_graph/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/extensions/BindingInterop.hpp	API_INTEROP	1	internal/api_interop/include	MOVE_OR_FORWARD_AFTER_PARITY	SOURCE_HEADER_INSPECTED:f43cdb86780fa5073662fa585aa91bcc698801da	export only approved public facade; no global root
+include/dds/xtypes/frontend/XmlTypeSource.hpp	FRONT_XML	1	internal/front_xml/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root
+include/dds/xtypes/traditional/DynamicType.hpp	API_TRAD	11	internal/api_trad/include	MOVE_OR_FORWARD_AFTER_PARITY	INVENTORY_ROUTED_ONLY	export only approved public facade; no global root

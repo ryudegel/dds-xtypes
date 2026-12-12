@@ -26,7 +26,7 @@ design/interfaces/include/dds/xtypes/draft/TypeObject.hpp	DRAFT	DRAFT_RETAIN	Tru
 design/interfaces/include/dds/xtypes/draft/TypeRegistration.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
 frontend/xml/IntegerExpression.hpp	FRONT	FRONT_XML	True	2	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
 frontend/xml/ScopedIntegerConstants.hpp	FRONT	FRONT_XML	True	1	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
-frontend/xml/XmlTypeSource.cpp	FRONT	FRONT_XML	True	4	preserve until parity; candidate assignment	OPEN class-level audit	SOURCE_HEADER_INSPECTED:9a30cdab464010a5186c3ac623781cf4fcf353cb	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	2 (4 historical records)
+frontend/xml/XmlTypeSource.cpp	FRONT	FRONT_XML	True	4	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	SOURCE_HEADER_INSPECTED:9a30cdab464010a5186c3ac623781cf4fcf353cb	KEEP_UNTIL_PARITY	2 (4 historical records)
 include/dds/core/xtypes/Annotations.hpp	API	API_MODERN	True	10	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
 include/dds/core/xtypes/CollectionTypes.hpp	API	API_MODERN	True	4	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
 include/dds/core/xtypes/DynamicType.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED

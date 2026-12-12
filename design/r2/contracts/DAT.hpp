@@ -82,6 +82,13 @@ public:
     Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
     Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;
     Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
+    Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;
+    Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
+    Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
+    Status clone(OperationBudget&, NativeData&) const noexcept;
 private:
     friend class NativeData;
     friend class ConstBoundAccess;
@@ -183,4 +190,7 @@ private:
     };
     std::unique_ptr<State> state_;
 };
+// Non-owning, call-local views only; caller pins lifetime and excludes concurrent mutation.
+using ConstDataView = std::variant<const NativeData*,const LoanLease*>;
+Status equal_data_views(ConstDataView, ConstDataView, OperationBudget&, bool&) noexcept;
 }

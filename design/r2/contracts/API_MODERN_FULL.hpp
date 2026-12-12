@@ -1,9 +1,22 @@
 #pragma once
-// R2 DESIGN ONLY: Modern explicit provider composition
+// R2 DESIGN ONLY: Modern explicit provider/import composition; backend injected
 #include "API_MODERN.hpp"
 #include "TOBJ_IMPORT.hpp"
-#include "FRONT_IDL.hpp"
-#include "FRONT_XML.hpp"
+#include "FRONT_SPI.hpp"
 namespace dds::xtypes::design_r2 {
-// Separate composition; exact PSM factory availability is still an audit item.
+class ModernFullContext final {
+public:
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, ModernFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
+    Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
+private:
+    struct State {
+        std::shared_ptr<FactoryContext> factory;
+        std::shared_ptr<const ExternalTypeSource> provider;
+        std::shared_ptr<SourceResolver> resolver;
+        ParseOptions options;
+    };
+    std::shared_ptr<const State> state_;
+};
 }

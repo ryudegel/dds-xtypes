@@ -29,8 +29,8 @@ API_COMMON	xtypes_r2_api_common	OBJECT	BLD_CORE,DAT,VIEW	internal/api_common/inc
 API_TRAD	xtypes_r2_api_trad	OBJECT	API_COMMON	internal/api_trad/include	export selected facade/typed interface only	Independent Traditional PSM; exact Annex C mapping gate open
 API_MODERN	xtypes_r2_api_modern	OBJECT	API_COMMON	internal/api_modern/include	export selected facade/typed interface only	Independent Modern PSM; official archive audit open
 API_INTEROP	xtypes_r2_api_interop	OBJECT	API_TRAD,API_MODERN	internal/api_interop/include	export selected facade/typed interface only	Optional explicit interop, not required by either PSM
-API_TRAD_FULL	xtypes_r2_api_trad_full	OBJECT	API_TRAD,TOBJ_IMPORT,FRONT_IDL,FRONT_XML	internal/api_trad_full/include	export selected facade/typed interface only	Traditional explicit provider composition
-API_MODERN_FULL	xtypes_r2_api_modern_full	OBJECT	API_MODERN,TOBJ_IMPORT,FRONT_IDL,FRONT_XML	internal/api_modern_full/include	export selected facade/typed interface only	Modern explicit provider composition
+API_TRAD_FULL	xtypes_r2_api_trad_full	OBJECT	API_TRAD,TOBJ_IMPORT,FRONT_SPI	internal/api_trad_full/include	export selected facade/typed interface only	Traditional explicit provider/import composition; backend injected
+API_MODERN_FULL	xtypes_r2_api_modern_full	OBJECT	API_MODERN,TOBJ_IMPORT,FRONT_SPI	internal/api_modern_full/include	export selected facade/typed interface only	Modern explicit provider/import composition; backend injected
 LOOK	xtypes_r2_look	OBJECT	TYPEID	internal/look/include	internal/host	Verified immutable evidence, SCC atomicity, bounded pagination
 REGISTRY	xtypes_r2_registry	OBJECT	LOOK,VIEW,TOBJ_PROJECT	internal/registry/include	internal/host	Participant-scoped registration and pinning
 SUP_STATIC	xtypes_r2_sup_static	HEADER_TEMPLATE_PLUS_OBJECT	STAT	internal/sup_static/include	export selected facade/typed interface only	Minimal static support; registration adapter separate
