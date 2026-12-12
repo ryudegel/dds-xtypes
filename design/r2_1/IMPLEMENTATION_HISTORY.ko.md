@@ -189,3 +189,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `PrimitiveArrayXcdr2.hpp`에서 기존 Int32 고정 array와 Boolean의 exact Core read/write를 공유한다. `CanonicalBoolean.hpp`가 array/sequence의 wire 및 storage 검사 권위를 공유한다. `BooleanArrayXcdr2Binding.hpp`는 동일 native snapshot을 확인하고 동일 예산에서 새 값을 단계 발행한다.
 - 상태 **신규 구현 미검증**. static isolation, strict 값·다차원 flat 순서·LE/BE 바이트 및 예산 실패 검증, 일반 plan은 남아 있다.
+
+## T4 primitive standalone 구성의 소스 경계 · 구현, 검증 대기
+
+- `dds::xtypes_static_primitive_xcdr2`는 allowlist가 있는 별도 include root와 고정 Core만 보도록 작성했다. `dds::xtypes_dynamic_primitive_xcdr2`는 원본 adapter, DAT 및 같은 Core를 선택한다. 기존 TypeObject 빌드 격리 경로와 staging 규칙을 재사용한다.
+- 상태 **이관 구현 미검증**. 새 후보들은 build-only이며 기존 설치/공개 PSM과 독립이다. CMake 생성·standalone compile/link/negative include와 실제 packaging 검증은 전체 승인 범위 이후다.

@@ -12,26 +12,47 @@ target_include_directories(xtypes_type_object_xcdr2 INTERFACE
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>" "$<INSTALL_INTERFACE:include/dds/xtypes/wire>")
 target_link_libraries(xtypes_type_object_xcdr2 INTERFACE
   "$<BUILD_INTERFACE:dds::xtypes_type_object>" xtypes_wire_core)
-# Build-only wire leaf. Its include path contains the exact source allowlist
-# so an isolated consumer cannot reach native headers through the project root.
+# Use one staging rule for independently consumable adapter header sets.
+# Do not link both copies and original project headers into the same consumer.
+function(xtypes_stage_cdr_headers root adapter_headers detail_headers)
+  file(MAKE_DIRECTORY "${root}/dds/xtypes/wire" "${root}/dds/xtypes/detail")
+  foreach(header IN LISTS adapter_headers)
+    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${header}" "${root}/dds/xtypes/wire/${header}" COPYONLY)
+  endforeach()
+  foreach(header IN LISTS detail_headers)
+    configure_file("${PROJECT_SOURCE_DIR}/include/dds/xtypes/detail/${header}"
+      "${root}/dds/xtypes/detail/${header}" COPYONLY)
+  endforeach()
+endfunction()
+
+# Build-only wire leaf. The include path contains the exact XTypes allowlist.
 set(wire_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/type_object_wire/include")
 set(wire_leaf_headers CompleteXcdr2Wire.hpp MinimalXcdr2Wire.hpp OrdinaryWireEvidence.hpp TypeIdentifierWireExtent.hpp)
 set(wire_leaf_detail_headers AnnotationValue.hpp BitsetLayout.hpp MemberId.hpp
   MinimalTypeObject.hpp NameValidation.hpp Representation.hpp ScopeDefaults.hpp
   TypeMetadata.hpp TypeObjectDto.hpp UnionCases.hpp)
-file(MAKE_DIRECTORY "${wire_leaf_root}/dds/xtypes/wire" "${wire_leaf_root}/dds/xtypes/detail")
-foreach(header IN LISTS wire_leaf_headers)
-  configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${header}"
-    "${wire_leaf_root}/dds/xtypes/wire/${header}" COPYONLY)
-endforeach()
-foreach(header IN LISTS wire_leaf_detail_headers)
-  configure_file("${PROJECT_SOURCE_DIR}/include/dds/xtypes/detail/${header}"
-    "${wire_leaf_root}/dds/xtypes/detail/${header}" COPYONLY)
-endforeach()
+xtypes_stage_cdr_headers("${wire_leaf_root}" "${wire_leaf_headers}" "${wire_leaf_detail_headers}")
 add_library(xtypes_type_object_wire INTERFACE)
 add_library(dds::xtypes_type_object_wire ALIAS xtypes_type_object_wire)
 target_include_directories(xtypes_type_object_wire INTERFACE "${wire_leaf_root}")
 target_link_libraries(xtypes_type_object_wire INTERFACE xtypes_wire_core)
+
+# Initial typed primitive codec boundaries. These targets are build-only.
+set(static_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/primitive_xcdr2_static/include")
+set(static_leaf_headers FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
+  Int32SequenceXcdr2.hpp BooleanSequenceXcdr2.hpp Int32ArrayXcdr2.hpp BooleanArrayXcdr2.hpp)
+set(static_leaf_detail_headers CanonicalBoolean.hpp KeyHash.hpp MemberId.hpp NameValidation.hpp
+  Representation.hpp ScopeDefaults.hpp)
+xtypes_stage_cdr_headers("${static_leaf_root}" "${static_leaf_headers}" "${static_leaf_detail_headers}")
+add_library(xtypes_static_primitive_xcdr2 INTERFACE)
+add_library(dds::xtypes_static_primitive_xcdr2 ALIAS xtypes_static_primitive_xcdr2)
+target_include_directories(xtypes_static_primitive_xcdr2 INTERFACE "${static_leaf_root}")
+target_link_libraries(xtypes_static_primitive_xcdr2 INTERFACE xtypes_wire_core)
+
+add_library(xtypes_dynamic_primitive_xcdr2 INTERFACE)
+add_library(dds::xtypes_dynamic_primitive_xcdr2 ALIAS xtypes_dynamic_primitive_xcdr2)
+target_include_directories(xtypes_dynamic_primitive_xcdr2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE dds::xtypes_dynamic_data xtypes_wire_core)
 
 add_library(xtypes_fixed_scalar_key_hash INTERFACE)
 add_library(dds::xtypes_fixed_scalar_key_hash ALIAS xtypes_fixed_scalar_key_hash)
