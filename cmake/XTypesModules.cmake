@@ -1,7 +1,7 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
 set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view key_layout dynamic_data dynamic_type psm2012_bridge type_object)
-set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp KeyHash.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
+set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp KeyHash.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp AnnotationValue.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
 set(xtypes_headers_arena TypeArena.hpp TopicPolicy.hpp RelatedKeyView.hpp)
@@ -49,6 +49,6 @@ set(xtypes_headers_psm2012_bridge Psm2012TypeKind.hpp Psm2012Reference.hpp Psm20
 set(xtypes_deps_psm2012_bridge model_ref dynamic_type)
 set(xtypes_tests_psm2012_bridge psm2012_type_kind_test psm2012_reference_test psm2012_union_annotation_test)
 
-set(xtypes_headers_type_object TypeObjectImport.hpp MinimalTypeObject.hpp)
+set(xtypes_headers_type_object TypeObjectDto.hpp TypeObjectImport.hpp MinimalTypeObject.hpp)
 set(xtypes_deps_type_object model_ref foundation)
 set(xtypes_tests_type_object type_object_import_test minimal_type_object_test)

@@ -40,3 +40,10 @@
 ## 다음 배치와 기록 방식
 
 T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설치, T3 TypeInformation·evidence·named native, T4 정적/동적 codec·key, T5 제품 등록/LOOK·Windows/vendor 및 출시 순서는 [설계](DESIGN.ko.md#5-새-창에서-구현을-재개하는-순서)를 따른다. 대응되는 과거 소스와 검증이 있으면 먼저 인용하고 변경한 경계만 검증한다. 후속 항목은 날짜·기반 SHA·파일·기존/새 소유권·실제 시험 범위·미검증 항목을 이 문서에 덧붙인다. 첫 배치의 컴파일, CTest, 독립 소비자, 기존 golden 비교와 전체 회귀는 연기됐다.
+
+## 첫 배치 · wire 이관 구현, 검증 대기
+
+- `TypeObjectImport.hpp`와 `MinimalTypeObject.hpp`의 Annex B 레코드·ID·catalog DTO를 `TypeObjectDto.hpp`에서 공유한다. `TypeArena.hpp`에서 primitive/string 상수 검사와 값 표현을 `AnnotationValue.hpp`로 추출했다. 원래 예산, 범위, 문자열 검사와 반환/예외 종류를 재사용한다. enum 및 native type 발행은 기존 arena가 소유한다.
+- `CompleteXcdr2Wire.hpp`와 `MinimalXcdr2Wire.hpp`가 기존 identifier 및 body codec·hash를 소유한다. 기존 `CompleteXcdr2.hpp`와 `MinimalXcdr2.hpp`는 이전 진입점을 제공하며 Complete 의미 발행 및 Minimal closed-component 원본 검증에만 `CompleteObjectImport`를 호출한다. 기존 Minimal closure/compatibility 판정은 `MinimalTypeObject.hpp`에서 DTO만 사용한다.
+- `dds::xtypes_type_object_wire`는 고정 Core와 12개 XTypes 헤더의 빌드용 allowlist를 물리적으로 분리한다. 기존 `dds::xtypes_type_object_xcdr2`와 설치 preview는 기존 경로와 새 wire 헤더를 제공한다. 이 CMake 경로는 작성 및 정적 대조만 했다.
+- 상태 **이관 구현 미검증**. 정적 include 재귀 목록과 CMake allowlist 일치, wire leaf에서 model/import/Builder/PSM include가 없는 것을 소스로 확인했다. 컴파일, 링크, 별도 설치, 기존 golden 및 CTest는 이번 작업에서 미실행이다.

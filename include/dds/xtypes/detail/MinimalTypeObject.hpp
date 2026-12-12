@@ -1,26 +1,11 @@
 #pragma once
-#include "TypeObjectImport.hpp"
+#include "TypeObjectDto.hpp"
+#include "BitsetLayout.hpp"
+#include <limits>
+#include <set>
+#include <utility>
 
 namespace dds::xtypes::type_object_preview {
-// Decoded Annex B records, not a second semantic model or a codec.
-struct MinimalAliasType { std::uint16_t flags,related_flags; TypeIdentifier related_type; };
-struct MinimalStructMember { std::uint32_t id; std::uint16_t flags; TypeIdentifier type; detail::NameHash name_hash; };
-struct MinimalStructType { std::uint16_t flags; TypeIdentifier base; std::vector<MinimalStructMember> members; };
-struct MinimalUnionMember { std::uint32_t id; std::uint16_t flags; TypeIdentifier type; std::vector<std::int32_t> labels; detail::NameHash name_hash; };
-struct MinimalUnionType { std::uint16_t flags,discriminator_flags; TypeIdentifier discriminator; std::vector<MinimalUnionMember> members; };
-struct MinimalSequenceType { std::uint16_t flags; std::uint32_t bound; std::uint16_t element_flags; TypeIdentifier element; };
-struct MinimalMapType { std::uint16_t flags; std::uint32_t bound; std::uint16_t key_flags; TypeIdentifier key; std::uint16_t element_flags; TypeIdentifier element; };
-struct MinimalArrayType { std::uint16_t flags; std::vector<std::uint32_t> dimensions; std::uint16_t element_flags; TypeIdentifier element; };
-struct MinimalEnumeratedLiteral { std::int32_t value; std::uint16_t flags; detail::NameHash name_hash; };
-struct MinimalEnumeratedType { std::uint16_t flags,bit_bound; std::vector<MinimalEnumeratedLiteral> literals; };
-struct MinimalBitflag { std::uint16_t position,flags; detail::NameHash name_hash; };
-struct MinimalBitmaskType { std::uint16_t flags,bit_bound; std::vector<MinimalBitflag> bits; };
-struct MinimalBitfield { std::uint16_t position,flags; std::uint8_t bitcount; detail::Kind holder_type; detail::NameHash name_hash; };
-struct MinimalBitsetType { std::uint16_t flags; std::vector<MinimalBitfield> fields; };
-struct MinimalAnnotationParameter { std::uint16_t flags; TypeIdentifier type; detail::NameHash name_hash; detail::Kind value_kind; detail::AnnotationValue default_value; };
-struct MinimalAnnotationType { std::uint16_t flags; std::vector<MinimalAnnotationParameter> parameters; };
-using MinimalTypeObject=std::variant<MinimalAliasType,MinimalStructType,MinimalUnionType,MinimalSequenceType,
-    MinimalMapType,MinimalArrayType,MinimalEnumeratedType,MinimalBitmaskType,MinimalBitsetType,MinimalAnnotationType>;
 struct CompleteToMinimalIds {
     std::map<EquivalenceHash,MinimalHash> objects,components;
 };
@@ -212,17 +197,17 @@ private:
             else debit(16);
             if (const auto* k=std::get_if<Kind>(&m.type.value)) {
                 require(*k==m.value_kind && detail::is_primitive(*k));
-                detail::AnnotationConstant::validate(detail::PrimitiveSpec{*k},m.default_value,steps_);
+                detail::AnnotationScalarConstant::validate_primitive(*k,m.default_value);
             } else if (const auto* s=std::get_if<StringIdentifier>(&m.type.value)) {
                 const auto kind=s->discriminator<=0x71?Kind::String8:Kind::String16;
-                require(m.value_kind==kind);detail::AnnotationConstant::validate(detail::StringSpec{kind,s->bound},m.default_value,steps_);
+                require(m.value_kind==kind);detail::AnnotationScalarConstant::validate_string(kind,s->bound,m.default_value);
             } else {
                 require(std::holds_alternative<CompleteHash>(m.type.value) || std::holds_alternative<CompleteComponentMemberId>(m.type.value));
                 // Validate the discriminator/value pair even if the referenced type is unresolved.
                 const auto value_kind=m.value_kind;
-                if (detail::is_primitive(value_kind)) detail::AnnotationConstant::validate(detail::PrimitiveSpec{value_kind},m.default_value,steps_);
+                if (detail::is_primitive(value_kind)) detail::AnnotationScalarConstant::validate_primitive(value_kind,m.default_value);
                 else if (value_kind==Kind::String8 || value_kind==Kind::String16)
-                    detail::AnnotationConstant::validate(detail::StringSpec{value_kind,128},m.default_value,steps_);
+                    detail::AnnotationScalarConstant::validate_string(value_kind,128,m.default_value);
                 else if (value_kind==Kind::Enum) {
                     const auto* value=std::get_if<std::int64_t>(&m.default_value);
                     require(value && *value>=(std::numeric_limits<std::int32_t>::min)() && *value<=(std::numeric_limits<std::int32_t>::max)());
@@ -238,9 +223,6 @@ private:
     std::size_t steps_;
     MinimalProjectionPolicy policy_;
 };
-
-using MinimalDependencies=std::map<EquivalenceHash,MinimalTypeObject>;
-using MinimalComponents=std::map<EquivalenceHash,std::vector<MinimalTypeObject>>;
 
 // Validate the reachable decoded reference closure only, not object semantics,
 // canonical hash bytes, SCC order or assignability.
@@ -275,7 +257,7 @@ public:
 private:
     friend class MinimalAssignability;
     friend class MinimalEquivalence;
-    friend class MinimalXcdr2;
+    friend class MinimalXcdr2Wire;
     MinimalDependencyValidator(const MinimalDependencies& objects,const MinimalComponents& components,std::size_t steps,
             std::optional<MinimalProjectionPolicy> policy={},bool canonical_strings=false,bool require_aggregate_recursion=false)
         :objects_(objects),components_(components),steps_(steps),policy_(policy),canonical_strings_(canonical_strings),
@@ -397,15 +379,15 @@ private:
         const auto resolved=resolve(p.type);
         if (const auto* str=std::get_if<std::string>(&p.default_value)) require(str->size()<=128);
         if (const auto* wide=std::get_if<std::u16string>(&p.default_value)) require(wide->size()<=128);
-        detail::AnnotationConstant::charge_value(p.default_value,steps_);
+        detail::AnnotationScalarConstant::charge_value(p.default_value,steps_);
         if (const auto* k=std::get_if<Kind>(&resolved.id->value)) {
             require(detail::is_primitive(*k) && p.value_kind==*k);
-            detail::AnnotationConstant::validate(detail::PrimitiveSpec{*k},p.default_value,steps_);
+            detail::AnnotationScalarConstant::validate_primitive(*k,p.default_value);
         } else if (const auto* s=std::get_if<StringIdentifier>(&resolved.id->value)) {
             require(s->discriminator>=0x70 && s->discriminator<=0x73);
             const auto kind=s->discriminator<=0x71?Kind::String8:Kind::String16;
             require(p.value_kind==kind);
-            detail::AnnotationConstant::validate(detail::StringSpec{kind,s->bound},p.default_value,steps_);
+            detail::AnnotationScalarConstant::validate_string(kind,s->bound,p.default_value);
         } else {
             const auto* en=resolved.object?std::get_if<MinimalEnumeratedType>(resolved.object):nullptr;
             const auto* val=std::get_if<std::int64_t>(&p.default_value);
@@ -612,7 +594,7 @@ public:
         return equal_identifiers(left,right,steps)?Result::Equivalent:Result::NotEquivalent;
     }
 private:
-    friend class MinimalXcdr2;
+    friend class MinimalXcdr2Wire;
     friend class MinimalAssignability;
     // 두 식별자의 형태/깊이 검증 후 호출한다. 해시 경로는 두 전체
     // 의존성 집합의 정규 표현이 검증된 경우에만 이 비교에 넘긴다.
@@ -713,7 +695,7 @@ public:
         return session.compare_nested(reader,writer,encoding,policy,reader_enums,writer_enums);
     }
 private:
-    friend class MinimalXcdr2;
+    friend class MinimalXcdr2Wire;
     static void validate_encoding(MinimalEncodingVersion encoding) {
         if (encoding!=MinimalEncodingVersion::Xcdr1 && encoding!=MinimalEncodingVersion::Xcdr2)
             throw std::invalid_argument("unknown Minimal encoding version");

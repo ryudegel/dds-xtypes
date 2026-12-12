@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/MinimalTypeObject.hpp>
+#include <dds/xtypes/detail/TypeObjectImport.hpp>
 #include <cstdlib>
 namespace w=dds::xtypes::type_object_preview;
 namespace n=dds::xtypes::detail;

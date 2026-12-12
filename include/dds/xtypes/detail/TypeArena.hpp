@@ -1,4 +1,5 @@
 #pragma once
+#include "AnnotationValue.hpp"
 #include "TypeGraph.hpp"
 #include "TypeMetadata.hpp"
 #include "MemberId.hpp"
@@ -97,20 +98,6 @@ struct BitsetSpec {
     std::vector<BitfieldSpec> fields;
     std::optional<NodeId> base = {};
 };
-// Resolved constants, not IDL expressions or Annex B wire discriminants.
-// Char8/16, Byte and unsigned integers use uint64_t; enum uses int64_t.
-// Float128 is canonical MSB-first binary128 bits, not native long double.
-using AnnotationValue = std::variant<bool, std::int64_t, std::uint64_t, float, double,
-    std::array<std::uint8_t,16>, std::string, std::u16string>;
-// Construct the held alternative directly, rather than copy-constructing a
-// variant containing an allocating string. This also avoids a reproduced
-// libstdc++ 14 variant-copy unwinding failure on std::bad_alloc.
-inline AnnotationValue clone_annotation_value(const AnnotationValue& value) {
-    return std::visit([](const auto& v) -> AnnotationValue {
-        using T=std::decay_t<decltype(v)>;
-        return AnnotationValue(std::in_place_type<T>,v);
-    },value);
-}
 struct AnnotationParameter {
     std::string name;
     NodeId type;
@@ -146,21 +133,7 @@ inline bool representation_mask_parameter(std::string_view annotation,std::size_
         mask->flags[2].name=="XCDR2" && mask->flags[2].position==2;
 }
 // Shared constant validation, used by both arena publication and annotation application.
-struct AnnotationConstant {
-    static void debit(std::size_t& remaining,std::size_t n) {
-        if (n>remaining) throw std::length_error("annotation budget");
-        remaining-=n;
-    }
-    static void charge_value(const AnnotationValue& v,std::size_t& bytes) {
-        if (const auto* s=std::get_if<std::string>(&v)) debit(bytes,s->size());
-        else if (const auto* w=std::get_if<std::u16string>(&v)) {
-            if (w->size()>bytes/2) throw std::length_error("annotation value budget");
-            debit(bytes,w->size()*2);
-        } else debit(bytes,16); // conservative logical scalar charge
-    }
-    static bool signed_kind(Kind k) noexcept {
-        return k==Kind::Int8 || k==Kind::Int16 || k==Kind::Int32 || k==Kind::Int64;
-    }
+struct AnnotationConstant : AnnotationScalarConstant {
     static AnnotationValue implicit_default(const TypeSpec& type,std::size_t& steps) {
         if (const auto* p=std::get_if<PrimitiveSpec>(&type)) {
             switch(p->kind) {
@@ -191,30 +164,16 @@ struct AnnotationConstant {
         validate(type,v,steps);
     }
     static void validate(const TypeSpec& type,const AnnotationValue& v,std::size_t& steps) {
-        bool ok=false;
         if (const auto* p=std::get_if<PrimitiveSpec>(&type)) {
-            switch(p->kind) {
-            case Kind::Boolean: ok=std::holds_alternative<bool>(v); break;
-            case Kind::Float32: ok=std::holds_alternative<float>(v); break;
-            case Kind::Float64: ok=std::holds_alternative<double>(v); break;
-            case Kind::Float128: ok=std::holds_alternative<std::array<std::uint8_t,16>>(v); break;
-            default:
-                if (signed_kind(p->kind)) {
-                    if (const auto* x=std::get_if<std::int64_t>(&v)) {
-                        DiscriminatorDomain::primitive(p->kind).normalize(*x); ok=true;
-                    }
-                } else if (const auto* x=std::get_if<std::uint64_t>(&v)) {
-                    DiscriminatorDomain::primitive(p->kind).normalize(*x); ok=true;
-                }
-            }
-        } else if (const auto* s=std::get_if<StringSpec>(&type)) {
-            // Local UTF-8 octet / UTF-16 code-unit bounds; validate encoded scalars.
-            if (s->kind==Kind::String8) {
-                if (const auto* x=std::get_if<std::string>(&v))
-                    ok=(!s->bound || x->size()<=s->bound) && valid_utf8_no_nul(*x);
-            } else if (const auto* x=std::get_if<std::u16string>(&v))
-                ok=(!s->bound || x->size()<=s->bound) && valid_utf16_no_nul(*x);
-        } else if (const auto* e=std::get_if<EnumSpec>(&type)) {
+            validate_primitive(p->kind,v);
+            return;
+        }
+        if (const auto* s=std::get_if<StringSpec>(&type)) {
+            validate_string(s->kind,s->bound,v);
+            return;
+        }
+        bool ok=false;
+        if (const auto* e=std::get_if<EnumSpec>(&type)) {
             if (const auto* x=std::get_if<std::int64_t>(&v)) {
                 debit(steps,e->literals.size());
                 for (const auto& l : e->literals) if (*x==l.value) { ok=true; break; }

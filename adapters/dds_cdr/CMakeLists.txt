@@ -12,6 +12,27 @@ target_include_directories(xtypes_type_object_xcdr2 INTERFACE
   "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>" "$<INSTALL_INTERFACE:include/dds/xtypes/wire>")
 target_link_libraries(xtypes_type_object_xcdr2 INTERFACE
   "$<BUILD_INTERFACE:dds::xtypes_type_object>" xtypes_wire_core)
+# Build-only wire leaf. Its include path contains the exact source allowlist
+# so an isolated consumer cannot reach native headers through the project root.
+set(wire_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/type_object_wire/include")
+set(wire_leaf_headers CompleteXcdr2Wire.hpp MinimalXcdr2Wire.hpp)
+set(wire_leaf_detail_headers AnnotationValue.hpp BitsetLayout.hpp MemberId.hpp
+  MinimalTypeObject.hpp NameValidation.hpp Representation.hpp ScopeDefaults.hpp
+  TypeMetadata.hpp TypeObjectDto.hpp UnionCases.hpp)
+file(MAKE_DIRECTORY "${wire_leaf_root}/dds/xtypes/wire" "${wire_leaf_root}/dds/xtypes/detail")
+foreach(header IN LISTS wire_leaf_headers)
+  configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${header}"
+    "${wire_leaf_root}/dds/xtypes/wire/${header}" COPYONLY)
+endforeach()
+foreach(header IN LISTS wire_leaf_detail_headers)
+  configure_file("${PROJECT_SOURCE_DIR}/include/dds/xtypes/detail/${header}"
+    "${wire_leaf_root}/dds/xtypes/detail/${header}" COPYONLY)
+endforeach()
+add_library(xtypes_type_object_wire INTERFACE)
+add_library(dds::xtypes_type_object_wire ALIAS xtypes_type_object_wire)
+target_include_directories(xtypes_type_object_wire INTERFACE "${wire_leaf_root}")
+target_link_libraries(xtypes_type_object_wire INTERFACE xtypes_wire_core)
+
 add_library(xtypes_fixed_scalar_key_hash INTERFACE)
 add_library(dds::xtypes_fixed_scalar_key_hash ALIAS xtypes_fixed_scalar_key_hash)
 target_include_directories(xtypes_fixed_scalar_key_hash INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -54,7 +75,7 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
   # Standalone component: both binding header closures plus the optional wire archive.
   set(component complete_binding_preview)
   set(root "${PROJECT_SOURCE_DIR}/include")
-  install(FILES MinimalXcdr2.hpp CompleteXcdr2.hpp DESTINATION include/dds/xtypes/wire COMPONENT ${component})
+  install(FILES MinimalXcdr2.hpp CompleteXcdr2.hpp ${wire_leaf_headers} DESTINATION include/dds/xtypes/wire COMPONENT ${component})
   install(FILES include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp
     "${root}/dds/xtypes/extensions/BindingInterop.hpp" DESTINATION include/dds/xtypes/extensions COMPONENT ${component})
   install(FILES "${root}/dds/xtypes/traditional/DynamicType.hpp"
