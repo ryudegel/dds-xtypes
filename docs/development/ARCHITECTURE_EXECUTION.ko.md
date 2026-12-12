@@ -1,3 +1,9 @@
+## 2026-12-12 — T0 배열 주소 계약 / T3 Range 한도 시험
+
+[구현 및 검증](../reviews/R0_34_T0_ARRAY_ADDRESS.md). ArrayIndexLayout, IDL 순서, alias/snapshot, uint64 extent 및 budget, Complete import/draft 연계; GCC/Clang 집중 및 격리/의존성 시험 통과. T0 OPEN, T1 미착수. 기존 SOLID 개발 순서 유지; T4 완료 기준 별도 변경 없음.
+
+---
+
 ## 2026-12-12 — SOLID 기반 계약 우선 다중 모듈 개발 (최신 사용자 지시)
 
 AGENTS.md의 SOLID/contract-first multi-module batches를 적용한다. 모듈의 책임·의존·의미 계약·소유권·수명·오류·budget·rollback을 먼저 정의하고 독립 write set을 배치 개발한다. 각 모듈 집중 검증 → 변경 edge의 실제 통합 시험 → 주요 gate 전체 회귀 순서. 계약 변경은 근거/영향 분석 및 소비자 재검증. 독립 기능은 선행 가능하되 미확정 계약의 의존 구현은 차단. 불필요한 추상 클래스/가상 호출/DLL 금지, 단일 의미 모델/고정 CDR 유지. 상세 보고는 저장소에 기록하고 사용자 중간 보고 최소화. T4 1주 목표는 계획이며 완료 보장/검증 면제 아님. [이번 배치 증거](../reviews/R0_34_SOLID_BATCH_UNION_IMPORT.md).

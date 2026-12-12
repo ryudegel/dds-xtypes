@@ -1,3 +1,9 @@
+## T0 fixed-array addressing checkpoint — 2026-12-12
+
+ArrayIndexLayout provides bounded, snapshot-owning fixed-array coordinate/flat address conversion over existing ArraySpec extent; no sample index or storage policy. [Evidence](docs/reviews/R0_34_T0_ARRAY_ADDRESS.md). T0 OPEN.
+
+---
+
 ## SOLID batch checkpoint — 2026-12-12
 
 Contract-first independent modules, per-module and changed-edge integration gates; see AGENTS.md and docs/reviews/R0_34_SOLID_BATCH_UNION_IMPORT.md. Union declaration view and Complete import sidecar bounds are implemented; no new runtime layers. T0 OPEN.

@@ -16,6 +16,9 @@ int main() {
     auto seq=add(b,SequenceSpec{p,65536});
     auto arr=add(b,ArraySpec{str,{2,3}});
     auto map=add(b,MapSpec{p,arr,8});
+    auto array_alias=add(b,AliasSpec{"ArrayAlias",arr});
+    auto wide_array=add(b,ArraySpec{p,{65536,65536}});
+    auto overflowing_array=add(b,ArraySpec{p,{0xffffffffu,0xffffffffu,2}});
     auto base=add(b,StructSpec{"Base",ext,{},{{7,"key",p,true,false,true},{3,"optional",str,false,true}}});
     auto ba=add(b,AliasSpec{"BaseAlias",base});
     auto derived=add(b,StructSpec{"Derived",ext,ba,{{1,"values",seq}}});
@@ -130,6 +133,36 @@ int main() {
     check(type(arr).get_descriptor().element_type().node()==str);
     check(type(map).get_descriptor().key_element_type().node()==p);
     check(type(map).get_descriptor().element_type().node()==arr);
+    using AL=ArrayIndexLayout;
+    static_assert(!std::is_convertible_v<AL::FlatIndex,Layout::SlotIndex>);
+    static_assert(!std::is_convertible_v<AL::FlatIndex,Layout::MemberId>);
+    const AL array_layout(type(array_alias).model_type(),6,4);
+    check(array_layout.rank()==2 && array_layout.extent()==6);
+    check(array_layout.element_type().node()==str);
+    check(array_layout.belongs_to(type(array_alias).model_type()));
+    check(!array_layout.belongs_to(type(arr).model_type()));
+    check(!array_layout.belongs_to(TypeRef(foreign,array_alias)));
+    for (std::uint32_t i=0;i<2;++i) for (std::uint32_t j=0;j<3;++j) {
+        const auto flat=array_layout.flatten({i,j},2);
+        check(flat.value==3*i+j && array_layout.contains(flat));
+        check(array_layout.coordinates(flat,2)==std::vector<std::uint32_t>({i,j}));
+    }
+    check(!array_layout.contains({6}));
+    rejects<std::invalid_argument>([&]{array_layout.flatten({1});});
+    rejects<std::out_of_range>([&]{array_layout.flatten({2,0});});
+    rejects<std::out_of_range>([&]{array_layout.flatten({0,3});});
+    rejects<std::out_of_range>([&]{array_layout.coordinates({6});});
+    rejects<std::length_error>([&]{array_layout.flatten({0,0},1);});
+    rejects<std::length_error>([&]{array_layout.coordinates({0},1);});
+    rejects<std::length_error>([&]{AL invalid(type(array_alias).model_type(),5);});
+    rejects<std::length_error>([&]{AL invalid(type(array_alias).model_type(),6,3);});
+    rejects<std::invalid_argument>([&]{AL invalid(type(seq).model_type());});
+    rejects<std::invalid_argument>([&]{AL invalid(type(map).model_type());});
+    rejects<std::overflow_error>([&]{AL invalid(type(overflowing_array).model_type());});
+    const AL wide(type(wide_array).model_type());
+    check(wide.extent()==(std::uint64_t{1}<<32));
+    check(wide.flatten({65535,65535}).value==0xffffffffu);
+    check(wide.coordinates({0xffffffffu})==std::vector<std::uint32_t>({65535,65535}));
     check(type(derived).get_descriptor().usage().representations.effective()==4u);
     auto literal=type(en).get_member_by_name("Minus").value();
     check(!literal.get_id() && literal.get_type().node()==en);

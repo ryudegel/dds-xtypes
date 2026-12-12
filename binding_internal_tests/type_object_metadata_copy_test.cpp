@@ -85,6 +85,17 @@ int main() {
             selected->default_selection().kind!=n::MemberDefaultKind::Unknown ||
             !fallback || fallback->get_id()!=2 || fallback->index()!=1) std::abort();
     }
+    const w::CompleteArrayType array{0,{2,3,4},{},1,{Kind::Int32}};
+    const auto array_ref=n::CompleteObjectImport::import(array,{},limits);
+    n::TypeGraphDraft array_draft(limits);
+    const auto array_copy=array_draft.build(array_draft.import_type(array_ref));
+    for (const auto& ref:{array_ref,array_copy}) {
+        const n::ArrayIndexLayout layout(ref,24);
+        if (layout.extent()!=24 || layout.rank()!=3 ||
+            n::TypeView(layout.element_type()).get_kind()!=Kind::Int32 ||
+            layout.flatten({1,2,3}).value!=23 ||
+            layout.coordinates({17})!=std::vector<std::uint32_t>({1,1,1})) std::abort();
+    }
     w::CompleteSequenceType seq{0,7,{},1,{Kind::Int32}};
     seq.element_ann_builtin=st.members[0].ann_builtin;
     seq.element_ann_custom=st.ann_custom;

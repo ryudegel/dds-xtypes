@@ -437,6 +437,23 @@ int main() {
     rejects<std::length_error>([&]{(void)native::CompleteObjectImport::import(two_builtin,{},sidecar_limit);});
     two_builtin.key_ann_builtin.reset();
     check(bool(native::CompleteObjectImport::import(two_builtin,{},sidecar_limit)));
+    // Range-only sites consume their own sidecar cap, without text or custom entries.
+    auto two_ranges=annotated_map;
+    two_ranges.key_ann_custom.clear();two_ranges.element_ann_custom.clear();
+    two_ranges.key_ann_builtin=wire::AppliedBuiltinMemberAnnotations{{},
+        wire::BuiltinNumericValue{Kind::UInt32,std::uint64_t{1}},
+        wire::BuiltinNumericValue{Kind::UInt32,std::uint64_t{5}}, {}};
+    two_ranges.element_ann_builtin=wire::AppliedBuiltinMemberAnnotations{{},
+        wire::BuiltinNumericValue{Kind::Int32,std::int64_t{-3}},
+        wire::BuiltinNumericValue{Kind::Int32,std::int64_t{9}}, {}};
+    sidecar_limit.metadata_items=1;
+    rejects<std::length_error>([&]{(void)native::CompleteObjectImport::import(two_ranges,{},sidecar_limit);});
+    sidecar_limit.metadata_items=2;
+    const auto bounded_ranges=native::CompleteObjectImport::import(two_ranges,{},sidecar_limit);
+    const auto bounded_parts=bounded_ranges.metadata()->parts();
+    check(!bounded_parts.custom && !bounded_parts.builtin && bounded_parts.ranges);
+    check(bounded_parts.ranges->effective_collection({bounded_ranges.node(),Site::MapKey}).min==native::AnnotationValue{std::uint64_t{1}});
+    check(bounded_parts.ranges->effective_collection({bounded_ranges.node(),Site::CollectionElement}).max==native::AnnotationValue{std::int64_t{9}});
     wire::CompleteArrayType annotated_array{0,{2,3},{},1,{Kind::Int32}};
     annotated_array.ann_custom={note};annotated_array.element_ann_custom={note};
     const auto array_notes=native::CompleteObjectImport::import(annotated_array,simple_deps,limits);

@@ -462,4 +462,64 @@ private:
     std::vector<MemberView> members_;
     std::map<std::uint32_t,std::size_t> by_id_;
 };
+// Fixed-array schema addressing; not a DynamicData MemberId or sample index.
+class ArrayIndexLayout final {
+public:
+    struct FlatIndex { std::uint64_t value; };
+    explicit ArrayIndexLayout(TypeRef type,
+            std::uint64_t max_elements=(std::numeric_limits<std::uint64_t>::max)(),
+            std::size_t steps=1000000)
+        : type_(std::move(type)) {
+        const auto arena=type_.arena();
+        const auto root=resolve_alias_node(type_.node(),[&](NodeId id)->const TypeSpec& {
+            return arena->at(id);
+        },steps);
+        resolved_=type_.related(root);
+        const auto* spec=std::get_if<ArraySpec>(&resolved_.spec());
+        if (!spec) throw std::invalid_argument("array index layout requires array");
+        debit(spec->dimensions.size(),steps);
+        extent_=spec->array_extent();
+        if (extent_>max_elements) throw std::length_error("array element limit");
+    }
+    TypeRef model_type() const { return type_; }
+    TypeRef element_type() const { return resolved_.related(array().element); }
+    bool belongs_to(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+    std::size_t rank() const { return array().dimensions.size(); }
+    std::uint64_t extent() const noexcept { return extent_; }
+    bool contains(FlatIndex index) const noexcept { return index.value<extent_; }
+    // IDL order: first dimension slowest, last fastest. The checked full
+    // extent guarantees that every valid prefix product/add fits uint64_t.
+    FlatIndex flatten(const std::vector<std::uint32_t>& indices,
+                      std::size_t steps=1000000) const {
+        const auto& dims=array().dimensions;
+        if (indices.size()!=dims.size()) throw std::invalid_argument("array index rank");
+        debit(dims.size(),steps);
+        std::uint64_t flat=0;
+        for (std::size_t i=0;i<dims.size();++i) {
+            if (indices[i]>=dims[i]) throw std::out_of_range("array coordinate");
+            flat=flat*dims[i]+indices[i];
+        }
+        return {flat};
+    }
+    std::vector<std::uint32_t> coordinates(FlatIndex index,
+                                          std::size_t steps=1000000) const {
+        if (!contains(index)) throw std::out_of_range("array flat index");
+        const auto& dims=array().dimensions;
+        debit(dims.size(),steps);
+        std::vector<std::uint32_t> result(dims.size());
+        for (auto i=dims.size();i>0;--i) {
+            result[i-1]=static_cast<std::uint32_t>(index.value%dims[i-1]);
+            index.value/=dims[i-1];
+        }
+        return result;
+    }
+private:
+    const ArraySpec& array() const { return std::get<ArraySpec>(resolved_.spec()); }
+    static void debit(std::size_t work,std::size_t& steps) {
+        if (work>steps) throw std::length_error("array index work budget");
+        steps-=work;
+    }
+    TypeRef type_,resolved_;
+    std::uint64_t extent_=0;
+};
 } // namespace dds::xtypes::detail

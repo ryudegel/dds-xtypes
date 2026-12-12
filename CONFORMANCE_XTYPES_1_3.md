@@ -1,3 +1,9 @@
+## T0 fixed-array address checkpoint — 2026-12-12
+
+Owner DDS-XTypes 1.3 printed p.139 and §7.5.2.11.1 pp.205–206: internal array flat address in IDL order, separate from runtime sample MemberId. Native/Complete import/draft tests; no new public API/wire claim. [Evidence](docs/reviews/R0_34_T0_ARRAY_ADDRESS.md).
+
+---
+
 ## T0 typed range/key read checkpoint — 2026-12-12
 
 Existing §7.2.2 / §7.3.4 and Annex B semantic authorities exposed through TypeView typed member/collection range, diagnostic and top-level key projection. No new standard mapping or conformance claim. Native and supported Complete import/draft copy tested. [Evidence](docs/reviews/R0_34_T0_TYPED_RANGE_KEY_VIEW.md). Full runtime key/range policy, remaining import sites and profile gates open.

@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 fixed-array addressing / T3 range cap test
+
+- Parent 8f07192bfd4f39b03d1094c6cb0f80402804ba8b. ArrayIndexLayout uses existing ArraySpec checked extent and original snapshot, bounded rank/element cap and IDL-order coordinate/flat conversion. Runtime sample IDs/sequence/map storage remain separate. T3 range-only import cap regression, native/Complete import/draft integration. [Evidence](docs/reviews/R0_34_T0_ARRAY_ADDRESS.md).
+- GCC direct TypeView and Complete import 2/2, Clang direct TypeView 1/1, Clang ASan/UBSan/LSan integration 1/1, CMake isolated consumer 1/1, module dependency/inventory 13/13 PASS. Previous GCC import direct verification gap addressed (not full Release CMake). Changed blobs verified. Whole current suite/install/Windows/vendor/performance/independent review not rerun.
+- T0 OPEN, T1 not started. NEXT sequence/string/map runtime addresses, sample index/value/loan, Unknown initialization, common publication/failure and DAG, relevant subset before T1 scalar/structure. Existing SOLID multi-module plan unchanged; accidental T4 criteria request does not change scope or order. No main/stable/CDR modifications or manual Actions.
+
+---
+
 ## 2026-12-12 — SOLID multi-module batch / Union view and import limits
 
 - Parent f03848c13c1d58e346c0e459296bb11f8e7b4793. Owner-approved SOLID/contract-first batch rules in AGENTS.md and execution guide: module-local validation first, then changed-edge integration on same candidate; no unnecessary stage serialization or gate waiver.
