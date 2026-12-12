@@ -88,3 +88,7 @@ classDiagram
 ```
 
 첫 API는 전체 값을 명시 입력한다. 요구한 extent가 다르거나 타입이 Int32 배열이 아니면 생성 전 오류를 낸다. 배열은 크기가 고정된다. 좌표를 계산할 때 IDL dimension 순서와 현재 layout의 work limit을 그대로 사용한다. flat read/write와 전체 bulk output에는 길이를 검사한다. 생성과 복사는 내부 raw storage를 내보내지 않는다. alias Default/Unknown을 통한 암묵적인 물질화, 대여 및 CDR는 별도 구현이다.
+
+### typed collection의 기본값
+
+고정 배열의 기본 생성 및 Int32 sequence의 grow는 동일 원소 TypeRef에 기존 ScalarSample 기본값 resolver를 사용한다. 알려진 type/alias default만 복제한다. Unknown은 값 없는 grow/배열 생성을 거부하고 명시 입력 경로를 그대로 제공한다. shrink와 동일 길이 resize는 기본값이 필요 없다. shape/한도를 먼저 검사하고 allocation/publish 전에 기본값을 해소한다.
