@@ -194,3 +194,7 @@ sequenceDiagram
 ```
 
 Allocator cap은 실제 payload 할당을 포함한다. 호스트 short-string 내부 storage 및 외부 반환용 복사, 장래 String16·wire와 public Char8 index 의미는 별도다. raw byte index를 문자 접근으로 해석하지 않는다.
+
+### String16과 문자열 공용 저장 경계
+
+String16Sample은 String8과 동일한 owner/default/staged allocation을 사용하되 선언 bound를 UTF-16 code unit으로 검증한다. 기존 UTF-16/NUL 검사와 type default를 사용하고, 잘린 surrogate 또는 알려지지 않은 기본값은 후보 발행을 차단한다. allocator가 실제 Char 크기로 byte를 청구한다. String8의 octet 단위와 String16의 code unit 단위는 options에서 구별한다. 각 타입 별자리를 유지하고 중립 wire/codegen은 이후 배치다.
