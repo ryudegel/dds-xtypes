@@ -1,3 +1,7 @@
+## 2026-12-12 — DCR-007/008 독립 리뷰 설계 보강
+
+- DCR-007 (0018148c6b2046a0c2dfb4d9a8f4dbeedad42c27): TW/TYPEID/LOOK/REGISTRY/MATCH 설계 계약 5개와 manifest 동기화; 39 modules/85 edges, no cycle. DCR-008: physical target 39개 후보, baseline source tree 경로 104/104 및 382 class record path coverage, 대상 제품 소스 baseline 차이 0. Modern 2012 원본 source/doc 초기 대조, 정확한 전체 매핑은 OPEN. Changebar 63 issue markers 확보. 독립 리뷰 요청서 초안: design/r2/INDEPENDENT_REVIEW_REQUEST_DRAFT.ko.md. D1 No-Go: G1~G7 전체 상세 설계 완성/최종 다이어그램 재생성 후 단일 commit 리뷰. 실제 구현/컴파일은 D1 Go 이후. 새 파일: design/r2/DCR_008_PHYSICAL_BOUNDARIES.ko.md, audit/PHYSICAL_TARGETS.tsv, audit/PSM2012_SOURCE_CHECK.ko.md. 기존 도식 및 dependency_closure.json은 이전 기준이며 최종 갱신 전 최신 증거로 사용 금지.
+
 ## 2026-12-12 — 원본 기준 자료 재확보 및 1.4 Beta 추적
 
 - 사용자 업로드 XTypes 1.3 PDF 및 Modern PSM 소스/API 아카이브 SHA-256 기존 기준과 3/3 일치. 기존 프로젝트 1.4 Beta PDF도 해시 확인. [자료 확인 및 버전 추적 방침](design/r2/audit/REFERENCE_INPUTS_2026-12-12.ko.md). 1.3 정식 적합성 유지, 1.4 Beta 변경 영향은 별도 추적하고 기존 동작 변경은 승인 후 결정. 원본은 Git에 복제하지 않았으며 새 작업 환경은 첨부 접근 확인 필요. G6 전체 매핑/버전 차이 감사 미완료, D1 No-Go. 설계 완료 및 독립 리뷰 직전 전체 다이어그램 생성, D1 Go 이후 실제 구현/컴파일.

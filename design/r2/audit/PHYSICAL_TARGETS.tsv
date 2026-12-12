@@ -1,0 +1,40 @@
+module	candidate_target	build_kind	direct_dependencies	header_allowlist_root	public_boundary	responsibility
+COMMON	xtypes_r2_common	OBJECT	-	internal/common/include	internal/host	Shared value types, profile and budget; no model dependency
+CDR	dds_cdr	PINNED_OBJECT	-	pinned Core include	internal/host	External pinned engine, not implemented here
+FND_GRAPH	xtypes_r2_fnd_graph	OBJECT	COMMON	internal/fnd_graph/include	internal/host	Existing graph and SCC algorithms; no parser or storage
+MDL	xtypes_r2_mdl	OBJECT	FND_GRAPH,COMMON	internal/mdl/include	internal/host	Existing immutable arena and declaration metadata
+VIEW	xtypes_r2_view	OBJECT	MDL	internal/view/include	internal/host	Existing read-only type handles; sample indices belong to DAT
+BLD_CORE	xtypes_r2_bld_core	OBJECT	VIEW,MDL	internal/bld_core/include	internal/host	Existing transactional type construction and publication
+BLD_SCOPE	xtypes_r2_bld_scope	OBJECT	BLD_CORE	internal/bld_scope/include	internal/host	Existing namespace, declarations, source-site metadata
+DAT	xtypes_r2_dat	OBJECT	VIEW,COMMON	internal/dat/include	internal/host	Sample ownership, layout, selector, loan and mutation
+TOBJ_DTO	xtypes_r2_tobj_dto	INTERFACE	COMMON	internal/tobj_dto/include	internal/host	Annex B decoded records; extract existing DTO declarations from importer
+TOBJ_PROJECT	xtypes_r2_tobj_project	OBJECT	TOBJ_DTO,VIEW	internal/tobj_project/include	internal/host	Native projection without builder
+TW	xtypes_r2_tw	OBJECT	TOBJ_DTO,CDR,COMMON	internal/tw/include	internal/host	Canonical TypeObject and TypeObjectSeq bytes via CDR
+TYPEID	xtypes_r2_typeid	OBJECT	TW,TOBJ_DTO	internal/typeid/include	internal/host	Verify identity and closure; mint immutable evidence only
+TOBJ_IMPORT	xtypes_r2_tobj_import	OBJECT	TOBJ_DTO,TYPEID,BLD_CORE	internal/tobj_import/include	internal/host	Verified Complete to native publication only
+WIRE_SCHEMA	xtypes_r2_wire_schema	INTERFACE	COMMON	internal/wire_schema/include	internal/host	Immutable name-independent wire semantic projection
+SCHEMA_NATIVE	xtypes_r2_schema_native	OBJECT	WIRE_SCHEMA,VIEW	internal/schema_native/include	internal/host	Native TypeRef to wire-only view
+SCHEMA_EVIDENCE	xtypes_r2_schema_evidence	OBJECT	WIRE_SCHEMA,TYPEID	internal/schema_evidence/include	internal/host	Verified remote evidence to wire-only view
+COMP_NATIVE	xtypes_r2_comp_native	OBJECT	WIRE_SCHEMA,VIEW	internal/comp_native/include	internal/host	Assignability and target<-source conversion plan
+COMP_EVIDENCE	xtypes_r2_comp_evidence	OBJECT	COMP_NATIVE,SCHEMA_EVIDENCE	internal/comp_evidence/include	internal/host	Remote evidence matching; not data execution
+IR	xtypes_r2_ir	OBJECT	WIRE_SCHEMA,COMMON	internal/ir/include	internal/host	Shared semantic lowering; not byte algorithm
+DYN	xtypes_r2_dyn	OBJECT	IR,DAT,COMP_NATIVE,CDR	internal/dyn/include	internal/host	Compiled writer plan and reader layout; CDR orchestration
+STAT	xtypes_r2_stat	HEADER_TEMPLATE_PLUS_OBJECT	COMMON,CDR	internal/stat/include	internal/host	Host-generated typed direct CDR; no TypeRef
+FRONT_SPI	xtypes_r2_front_spi	OBJECT	BLD_CORE,COMMON	internal/front_spi/include	internal/host	Explicit injected source resolver and owning result
+FRONT_IDL	xtypes_r2_front_idl	HOST_OBJECT	FRONT_SPI,BLD_SCOPE	internal/front_idl/include	internal/host	IDL adapter; no runtime dependency
+FRONT_XML	xtypes_r2_front_xml	HOST_OBJECT	FRONT_SPI,BLD_SCOPE	internal/front_xml/include	internal/host	DDS XML adapter; XSD/JSON optional profiles
+GEN	xtypes_r2_gen	HOST_OBJECT	FRONT_SPI,IR,SCHEMA_NATIVE,TOBJ_PROJECT,TYPEID,CDR	internal/gen/include	internal/host	Host code generator; shares semantic IR
+TXT	xtypes_r2_txt	OBJECT	DAT	internal/txt/include	internal/host	Optional typed sample text exchange
+API_COMMON	xtypes_r2_api_common	OBJECT	BLD_CORE,DAT,VIEW	internal/api_common/include	internal/host	Internal mapping and status translation only
+API_TRAD	xtypes_r2_api_trad	OBJECT	API_COMMON	internal/api_trad/include	export selected facade/typed interface only	Independent Traditional PSM; exact Annex C mapping gate open
+API_MODERN	xtypes_r2_api_modern	OBJECT	API_COMMON	internal/api_modern/include	export selected facade/typed interface only	Independent Modern PSM; official archive audit open
+API_INTEROP	xtypes_r2_api_interop	OBJECT	API_TRAD,API_MODERN	internal/api_interop/include	export selected facade/typed interface only	Optional explicit interop, not required by either PSM
+API_TRAD_FULL	xtypes_r2_api_trad_full	OBJECT	API_TRAD,TOBJ_IMPORT,FRONT_IDL,FRONT_XML	internal/api_trad_full/include	export selected facade/typed interface only	Traditional explicit provider composition
+API_MODERN_FULL	xtypes_r2_api_modern_full	OBJECT	API_MODERN,TOBJ_IMPORT,FRONT_IDL,FRONT_XML	internal/api_modern_full/include	export selected facade/typed interface only	Modern explicit provider composition
+LOOK	xtypes_r2_look	OBJECT	TYPEID	internal/look/include	internal/host	Verified immutable evidence, SCC atomicity, bounded pagination
+REGISTRY	xtypes_r2_registry	OBJECT	LOOK,VIEW,TOBJ_PROJECT	internal/registry/include	internal/host	Participant-scoped registration and pinning
+SUP_STATIC	xtypes_r2_sup_static	HEADER_TEMPLATE_PLUS_OBJECT	STAT	internal/sup_static/include	export selected facade/typed interface only	Minimal static support; registration adapter separate
+SUP_DYNAMIC	xtypes_r2_sup_dynamic	OBJECT	DYN,SCHEMA_NATIVE,REGISTRY,TOBJ_PROJECT,TYPEID	internal/sup_dynamic/include	export selected facade/typed interface only	Dynamic support composition
+SUP_CONVERT	xtypes_r2_sup_convert	OBJECT	DAT,STAT,COMP_NATIVE,SCHEMA_NATIVE	internal/sup_convert/include	export selected facade/typed interface only	Explicit static/dynamic bridge
+MATCH	xtypes_r2_match	OBJECT	LOOK,COMP_EVIDENCE	internal/match/include	internal/host	DDS consistency policy and pending revision check
+DDS_COMPOSE	xtypes_r2_dds_compose	OBJECT	SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY	internal/dds_compose/include	export selected facade/typed interface only	DDS product wiring; optional built-in types registration

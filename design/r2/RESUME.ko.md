@@ -1,3 +1,7 @@
+## 2026-12-12 — DCR-007/008 독립 리뷰 설계 보강
+
+- DCR-007 (0018148c6b2046a0c2dfb4d9a8f4dbeedad42c27): TW/TYPEID/LOOK/REGISTRY/MATCH 설계 계약 5개와 manifest 동기화; 39 modules/85 edges, no cycle. DCR-008: physical target 39개 후보, baseline source tree 경로 104/104 및 382 class record path coverage, 대상 제품 소스 baseline 차이 0. Modern 2012 원본 source/doc 초기 대조, 정확한 전체 매핑은 OPEN. Changebar 63 issue markers 확보. 독립 리뷰 요청서 초안: design/r2/INDEPENDENT_REVIEW_REQUEST_DRAFT.ko.md. D1 No-Go: G1~G7 전체 상세 설계 완성/최종 다이어그램 재생성 후 단일 commit 리뷰. 실제 구현/컴파일은 D1 Go 이후. 새 파일: design/r2/DCR_008_PHYSICAL_BOUNDARIES.ko.md, audit/PHYSICAL_TARGETS.tsv, audit/PSM2012_SOURCE_CHECK.ko.md. 기존 도식 및 dependency_closure.json은 이전 기준이며 최종 갱신 전 최신 증거로 사용 금지.
+
 ## DCR-007 — TypeLookup/Match 계약 동기화
 
 - [상세 설계](DCR_007_LOOKUP_MATCH_CONTRACTS.ko.md): TW/TYPEID/LOOK/REGISTRY/MATCH 선언 및 5개 header 동기화. 39 nodes/85 edges DAG 검사, static 및 TW leaf 유지. 1.3 원본 재확인; SCC group index=0, multi-root, pending staging, native root proof, strict equivalence/reader QoS. D1 No-Go. 잔여 G1~G7/PSM/1.4 차이/전체 다이어그램은 완료 전까지 OPEN. 컴파일은 D1 Go 이후.
