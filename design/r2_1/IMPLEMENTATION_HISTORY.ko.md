@@ -47,3 +47,10 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - `CompleteXcdr2Wire.hpp`와 `MinimalXcdr2Wire.hpp`가 기존 identifier 및 body codec·hash를 소유한다. 기존 `CompleteXcdr2.hpp`와 `MinimalXcdr2.hpp`는 이전 진입점을 제공하며 Complete 의미 발행 및 Minimal closed-component 원본 검증에만 `CompleteObjectImport`를 호출한다. 기존 Minimal closure/compatibility 판정은 `MinimalTypeObject.hpp`에서 DTO만 사용한다.
 - `dds::xtypes_type_object_wire`는 고정 Core와 12개 XTypes 헤더의 빌드용 allowlist를 물리적으로 분리한다. 기존 `dds::xtypes_type_object_xcdr2`와 설치 preview는 기존 경로와 새 wire 헤더를 제공한다. 이 CMake 경로는 작성 및 정적 대조만 했다.
 - 상태 **이관 구현 미검증**. 정적 include 재귀 목록과 CMake allowlist 일치, wire leaf에서 model/import/Builder/PSM include가 없는 것을 소스로 확인했다. 컴파일, 링크, 별도 설치, 기존 golden 및 CTest는 이번 작업에서 미실행이다.
+
+## 23:51 KST · 내부 설계 및 구현 계속 승인
+
+최신 설계 안내 `6008d1a89e148a60ec54e3b0ebe74e19bd3145db`의 START_HERE와 이관 문서를 읽고 기존 작업 부모 `1e6f196…`을 유지했다. 최신 사용자 지시대로 클래스·시퀀스 계약을 먼저 정리하고 설계가 닫힌 내부 범위를 구현한다. 전체 승인 범위 구현 → 컴파일 → 모듈별 시험 → 통합시험 순이다. 미검증 구현과 설계 문서도 Git에 저장한다. 계정 잔여 20% 신호에서는 즉시 저장 및 인계로 전환한다.
+
+- [TypeObject 증거 클래스·시퀀스](implementation/TYPEOBJECT_EVIDENCE.ko.md) — codec/DTO/import 재사용과 TypeObject 증거 범위. S01·S04·S09 미결.
+- [DAT 저장·대여·staging 클래스·시퀀스](implementation/DYNAMIC_DATA_STORAGE.ko.md) — Boolean/Int32 preview와 새 공유 byte allocation 경계. S05/S08 제품 연동 보류.
