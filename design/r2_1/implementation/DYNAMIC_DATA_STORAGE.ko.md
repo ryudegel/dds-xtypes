@@ -115,3 +115,39 @@ stateDiagram-v2
 ```
 
 소유자 또는 serial이 다르거나 이미 반환한 lease는 명시 반환 실패다. 활성 lease 중 기존 값 쓰기부터 append, resize, decode stage replacement까지 동일 mutation precondition을 따른다. 표본 접근을 호출자가 직렬화한다. nested loan 및 동시 independent field mutation은 이 slice가 보장하지 않는다.
+
+## Int32→Int32 Map의 내부 주소와 수명
+
+기존 VariableCollectionIndexLayout이 선언 bound와 local cap을 확인한다. MapSample의 내부 주소는 map owner, typed key 및 삽입 serial을 묶는다. 조회는 실제 entry에서 token을 계산하고 별도 테이블이나 새 heap 객체를 붙이지 않는다. erase 후 같은 키가 삽입되면 serial이 달라져 이전 주소는 무효다. owner가 제거되면 모든 주소 access가 실패한다. 일반 MemberId/문자 key 문법 및 PSM mapping은 별도다.
+
+```mermaid
+classDiagram
+    class Int32MapSample
+    class EntryHandle
+    class Entry
+    class SampleStorageAllocator
+    Int32MapSample *-- Entry : key, serial and Int32 value
+    EntryHandle ..> Int32MapSample : weak owner
+    EntryHandle ..> Entry : key and serial
+    Int32MapSample --> SampleStorageAllocator : charged nodes
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant M as Int32MapSample
+    participant A as Owner byte budget
+    C->>M: insert explicit key/value
+    M->>M: check duplicate, count and next serial
+    M->>A: allocate node under owner cap
+    alt rejected or allocation failed
+        M-->>C: previous entries and serial preserved
+    else success
+        M-->>C: new owner/key/serial handle
+    end
+    C->>M: read, write or erase using handle
+    M->>M: compare owner, key and live serial
+    M-->>C: current value or stale handle error
+```
+
+시퀀스·배열의 표본 index와 map의 entry identity를 혼용하지 않는다. 최초 slice는 ordinary Int32 key 및 Int32 value, explicit insertion, typed lookup과 mutation만 다룬다. alias 순회는 생성 단계에 있다. map CDR profile, published key grammar, 대여와 nested allocation은 이 scope 밖이다.
