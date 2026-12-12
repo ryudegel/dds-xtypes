@@ -60,3 +60,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - `SampleStorageAllocator.hpp`의 계정은 vector payload 예약분을 allocate 전에 청구하고 실패 또는 실제 deallocate 후 반환한다. 같은 owner의 allocator 복사본은 account를 공유한다.
 - 기존 `StructureScalarSample` 생성에 선택적 `field_storage_bytes`를 연결했다. 동일 state를 유지하는 내부 loan에 capacity 청구가 따라가고, clone은 같은 cap의 독립 account를 만든다. 기본 경로는 선택 예산 없이 기존 allocator를 사용한다. 현재 cap 범위는 field allocation이다.
 - 상태 **신규 구현 미검증**. 적용한 상태 규칙은 [DAT 설계](implementation/DYNAMIC_DATA_STORAGE.ko.md)에 있다. 일반 StagedWrite, typed blocks와 새 LoanLease의 구현으로 계수하지 않는다. 새 컴파일·시험은 실행하지 않았다.
+
+## DAT 첫 typed sequence · 구현, 검증 대기
+
+- `Int32SequenceSample.hpp`의 동일 TypeRef, 선언/local bound와 payload capacity 상한. 기존 variable collection layout/descriptor와 shared allocator를 사용하며 bulk read/write/append는 연속 Int32 block에 연결했다.
+- 상태 **신규 구현 미검증**. 배열, 다른 타입, type default growth, loan, Decoder/PSM 및 staged replacement는 후속 범위다. [연산과 상태 설계](implementation/DYNAMIC_DATA_STORAGE.ko.md#첫-typed-block--명시-int32-시퀀스).

@@ -37,7 +37,7 @@ set(xtypes_headers_key_layout FixedScalarKeyLayout.hpp)
 set(xtypes_deps_key_layout foundation arena model_ref type_view)
 set(xtypes_tests_key_layout fixed_scalar_key_layout_test)
 
-set(xtypes_headers_dynamic_data ScalarSample.hpp StructureScalarSample.hpp SampleStorageAllocator.hpp)
+set(xtypes_headers_dynamic_data ScalarSample.hpp StructureScalarSample.hpp SampleStorageAllocator.hpp Int32SequenceSample.hpp)
 set(xtypes_deps_dynamic_data type_view)
 set(xtypes_tests_dynamic_data scalar_sample_test loan_clone_allocation_test)
 
