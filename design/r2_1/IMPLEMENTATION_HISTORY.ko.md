@@ -212,3 +212,9 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - [host generator 책임 및 시퀀스](implementation/HOST_CODEGEN.ko.md)를 따라 `tools/codegen/PrimitiveCodecGenerator.hpp`가 기존 TypeView와 array/variable layout을 사용한다. Boolean·Int32의 array extent 또는 bounded sequence cap을 C++17 정적 codec 진입으로 산출한다.
 - generator는 host-only이며 헤더 이름과 owned text만 반환한다. 출력은 별도 Core-backed static include root를 사용한다. topic/representation·명명 정책, 파일 발행, 설치 target, 일반 IR·generator 및 생성 헤더 컴파일은 후속이다.
 - 상태 **신규 구현 미검증**. 지원 타입, alias, 한도, 이름 및 반복 출력의 실제 컴파일·시험은 전체 승인 범위 구현 후다.
+
+## DAT 공용 sequence loan과 Boolean 읽기 대여 · 구현, 검증 대기
+
+- 기존 Int32 sequence의 serial, 범위, revoke 및 allocation pin을 `TypedSequenceReadStorage.hpp`로 이관했다. Int32 API 이름을 유지하고 Boolean sequence도 bool 복사 읽기 및 동일한 owner 경계를 제공한다.
+- 두 타입의 직접 변경과 wire에서 가져오는 staged 교체를 같은 활성 lease guard로 검사한다. 배열·map·중첩 대여와 공개 PSM의 범위는 별도다.
+- 상태 **기존 경로 이관 및 Boolean 신규 구현 미검증**. wrong owner, 반환/폐기, 상한, candidate 보존과 기존 Int32 동작의 컴파일·시험은 후속이다.
