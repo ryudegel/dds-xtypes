@@ -1,0 +1,42 @@
+# R2.1 구현 이력
+
+## 2026-12-12 KST · 첫 TypeObject wire 배치 승인
+
+사용자는 기존 TypeIdentifier·TypeObject XCDR2 구현을 보존하는 최소 wire 분리와 이력 정리를 승인했다. 이후 구현을 먼저 하고 비교 빌드와 시험은 추후에 하도록 요청했다. 이 배치의 원격 기준은 설계 전용 브랜치의 `1e6f196597b302ab97cc63497c6a3914b030da0d` (tree `9188354c2e68665e9ee12515497f720c2ad12771`)이며, 변경용 브랜치는 `xtypes-redesign-r2-1-impl-wire`다. 전체 D1 판정은 **NO-GO**다.
+
+## 모듈 수를 다시 정한 이유
+
+| 시점과 기준 | 숫자가 뜻하는 것 | 근거 |
+| --- | --- | --- |
+| R1 제품 `8ba382ce139f1b791b26e330bd7e0680174f4572` | 기존 내부 CMake INTERFACE 모듈 14개 | `cmake/XTypesModules.cmake`의 `xtypes_modules`, [R1 원본 확인](../r2/audit/R1_ORIGINAL_INPUTS.ko.md) |
+| R2 계약 `50ec0378906a75bc53b4d3284e39fed93d0cc083`, 독립 리뷰 입력 `98edc572ca58788be9ca34fec10f1329fbaf7574` | 41개 논리 책임과 92개 간선. 제품/빌드/시험 215개 경로의 제품 기준 비교가 동일하다고 당시 기록됨 | [R2 리뷰 패키지](../r2/review_final/README.ko.md), [DCR-020](../r2/DCR_020_SIMPLIFICATION_REVIEW.ko.md) |
+| R2.1 `1e6f196597b302ab97cc63497c6a3914b030da0d` | 12개 관리 그룹, 런타임 CMake 타깃 9개 출발안, 고정 외부 dds-cdr 별도 | [통합 설계](DESIGN.ko.md), [리뷰 F11](IMPLEMENTATION_HANDOFF.ko.md#1-첨부-리뷰-r2-f01f18-처분), [104개 파일 처분](SOURCE_DISPOSITION.tsv) |
+
+41개 책임은 설계 추적, 검증과 담당자 지정을 위해 보존한다. 12개 그룹은 연관 코드의 소유권을 묶고 9개 출발안은 독립 소비자가 요구하는 물리 경계를 표현한다. 함수 단위 타깃과 빈 파일은 만들 필요가 없다. 정적 직접 codec, 동적 plan, wire leaf, 두 PSM의 독립 설치, host 도구의 격리는 실제 include·링크·설치 근거로 확인한다. 이 배치에서 9개 타깃 전체를 만들거나 배포 방식을 변경하지 않는다.
+
+## 기능별 재사용 장부
+
+상태는 **기존 검증 완료(한정)**, **기존 부분 구현**, **이관 검증**, **신규 개발**, **미검증**, **보류**로 기록한다. `이관 검증`에는 실제 시험 결과 또는 대기 상태를 붙인다. 아래 파일 소유 후보는 R2.1 관리 그룹이며 승인 전에는 현재 소스 자리를 유지한다. 과거 설계 변경 문서와 시험 로그를 삭제하거나 현재 결과로 승계하지 않는다.
+
+- **A · 과거 직접 회귀 증거** — 원격 `4001290652c41bc18b4fd16c15fc89652226e346`, tree `06489c7eacb507ca8940717cf0c4637492ae9559`. GCC 14.2 Release 및 Clang 19.1.7 ASan/UBSan 각 110/110. 전체 설치와 LSan·Windows·vendor·UMAA·성능 미검증. [시험 기록](../../docs/reviews/R0_35_20_PERCENT_CHECKPOINT.md)
+- **B · 제품 기준 과거 집계** — 제품 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572`. [당시 인계](../../RESUME.md)의 T1/T3 복구 및 제한 T4 절이 최종 GCC 116/116, Clang 집중 10/10 및 마지막 수명 수정 2/2를 보고한다. 그 절이 명시한 KeyHash 소스 커밋은 `b171b0121230fe8440d51b39482f2cc30c68cf0c`, 앞선 복구 후보는 `2c4d1481fefedbafbd10289b551fac510e7de2d4`(GCC 전체 110/110)이다. 이 표는 리뷰 스냅샷의 제품 비교와 당시 보고를 연결하며 원본 116개 실행 로그 재현을 주장하지 않는다. [제품 기준 비교](../r2/review_final/README.ko.md)
+
+| 관리 그룹 | 기존 기능, 파일과 근거 | 남은 기능과 처리 |
+| --- | --- | --- |
+| Common | **기존 검증 완료(한정)** — `MemberId.hpp` ID 범위와 hash, `KeyHash.hpp`의 16바이트 마무리. foundation→Common, A/B 중 해당 시험. | **신규 개발** — 공용 내부 operation/depth budget, 첫 실패 진단 및 profile 값. |
+| TypeModel | **기존 검증 완료(한정)** — `TypeGraph.hpp`, `TypeArena.hpp`, `TypeRef.hpp`, `TypeView.hpp`, 기본값/range·layout. arena/model_ref/type_view→TypeModel, A. | **신규 개발** — named collection 의미와 metadata owner 검증 보강. |
+| TypeBuilder | **기존 검증 완료(한정)** — `TypeGraphDraft.hpp`의 owner-bound ID, `TypeBuilderCore.hpp`, `ScopeArena.hpp`, 발행/재시도. dynamic_type/scope→TypeBuilder, A의 이번 발행 fixture. | **신규 개발** — 같은 owner 계약에 named metadata 연결. |
+| DynamicData | **기존 부분 구현** — `ScalarSample.hpp`, `StructureScalarSample.hpp`의 Boolean/Int32·optional·Unknown과 한정 loan. dynamic_data→DynamicData, A/B의 해당 기능. | **신규 개발** — typed bulk/복합 storage, 공통 peak 회계, 일반 LoanLease·staging. |
+| TypeObject | **기존 검증 완료(한정)** — `CompleteXcdr2.hpp`, `MinimalXcdr2.hpp` ID/Object, 카탈로그 검증, 기존 SCC 제한 경로 및 B의 named wire-only. **기존 부분 구현** — `TypeObjectImport.hpp` native projection 범위. type_object와 dds_cdr adapter→TypeObject wire/native. A/B 및 [Minimal 증거](../../docs/reviews/R0_34_MINIMAL_XCDR2_EQUIVALENCE.md), [SCC 수신](../../docs/reviews/R0_34_SCC_RECEIVER.md). | **이관 검증 대기** — 첫 배치의 DTO/byte leaf와 native bridge. **신규 개발** — TypeInformation, 부족한 수신/closure evidence 및 named native. |
+| TypeCompatibility | **기존 부분 구현** — `TypeEquality.hpp`, `MinimalTypeObject.hpp` 기존 assignability 및 `RelatedKeyView.hpp`. model_ref/type_object→TypeCompatibility, A 및 [Minimal nested 증거](../../docs/reviews/R0_34_MINIMAL_ASSIGNABILITY_NESTED.md). | **신규 개발** — evidence→wire schema, 방향 고정 conversion plan과 적용 bridge. |
+| Serialization | **기존 검증 완료(한정)** — `FixedScalarKeyLayout.hpp`·`FixedScalarKeyHash.hpp` 및 공통 KeyHash, B의 한정 fixture. key_layout/adapter→Serialization. | **신규 개발** — 범용 IR/SIZE, 정적 생성·직접 경로와 동적 compiled/bound codec, 일반 key lowering. TXT는 선택 항목. |
+| TypeDiscovery | **기존 부분 구현** — TypeObject에서 identity와 closure 비교를 재사용할 수 있음(A). LOOK/REGISTRY/MATCH 설계 있음. | **신규 개발** — evidence store, 등록 pin, bounded lookup 및 matcher. 제품 연동 **보류**. |
+| TypeSupport | **기존 부분 구현** — 한정 key/codec와 `CompleteTypeObjectBinding.hpp` preview 조합을 재사용(A/B). | **신규 개발** — 정적/동적 support 및 명시 변환. 제품 ABI·등록·네 builtin 연동 **보류**. |
+| TypeParser | **기존 검증 완료(한정)** — `frontend/xml/XmlTypeSource.cpp`, 정수식·scope, 외부 provider 경계. XML frontend→TypeParser, A 및 [XML 설치 근거](../../docs/reviews/R0_34_XML_CONSTANTS_INSTALL.md). | **신규 개발** — 미지원 IDL, 선택 JSON/XSD. 기존 XML 재사용. |
+| CodeGenerator | **기존 부분 구현** — 설계와 재사용할 model/parser가 있음. 실제 generator는 **미검증**에 해당하며 완료 근거 없음. | **신규 개발** — host generator, typed traits/codec/type-info 출력과 결정성. |
+| LanguageBinding | **기존 검증 완료(한정)** — `traditional/DynamicType.hpp`, `include/dds/core/xtypes/`, `BindingInterop.hpp` 및 Complete preview. 두 preview→LanguageBinding, A 및 [Complete 별도 설치](../../docs/reviews/R0_34_COMPLETE_BINDING_INSTALL.md). | **신규 개발 / 보류** — 실제 Core ABI(S05) 후 공개 DAT/loan과 제품 연결. |
+| 외부 dds-cdr | 고정 `f9363e7a68124da5746da2ca1a2cc6383116c353` Core를 기존 byte engine으로 재사용. A/B는 통합 사용 증거. | 이번 배치에서 Core 변경 제외. |
+
+## 다음 배치와 기록 방식
+
+T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설치, T3 TypeInformation·evidence·named native, T4 정적/동적 codec·key, T5 제품 등록/LOOK·Windows/vendor 및 출시 순서는 [설계](DESIGN.ko.md#5-새-창에서-구현을-재개하는-순서)를 따른다. 대응되는 과거 소스와 검증이 있으면 먼저 인용하고 변경한 경계만 검증한다. 후속 항목은 날짜·기반 SHA·파일·기존/새 소유권·실제 시험 범위·미검증 항목을 이 문서에 덧붙인다. 첫 배치의 컴파일, CTest, 독립 소비자, 기존 golden 비교와 전체 회귀는 연기됐다.
