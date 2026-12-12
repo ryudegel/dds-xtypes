@@ -1,3 +1,21 @@
+## Stage 6 — SCC ordered sequence resolved 수신 집중 검증 완료
+
+- 기존 복구 HEAD e0316cdc46d93bd908ff07a30734e481199ebad5, 후보 tree 5600d8fafbec736d169bea8ac74badbb647a00f8. ZIP 17개 체크섬 및 고정 dds-cdr Core 입력 23/23 Git blob 일치.
+- GCC 14.2 Debug, Clang 17 Debug ASan/UBSan/LSan 각각 type_object 집중 CTest 4/4, 독립 헤더 컴파일 통과. resolved 112바이트 golden, zero form/잘림/해시/패딩/연결성/예산/롤백/중복 테스트 통과. [시험 근거](docs/reviews/R0_34_SCC_RECEIVER.md).
+- Stage 6 OPEN 70%. 현재는 ordered decoded graph 및 hash 검증이며 정규 이름 증명과 재귀 타입의 합법성(특히 aggregate 없는 cycle, inline cycle, 소실된 external 정보) 검증은 별도 과제. 다음 SCC 재귀 정책/이름 → Complete wire/TypeRef → PSM. 전체 회귀는 f491768의 과거 103/103; Windows/벤더/독립 리뷰 미검증. 푸시 및 Actions 없음.
+
+---
+
+## Stage 6 — SCC ordered sequence resolved 수신 구현 후보 (미검증)
+
+- 기준 로컬 HEAD `e0316cdc46d93bd908ff07a30734e481199ebad5`, tree `894b983f353b1422ab45be6b0c2071797be3b48a`; 원격 WIP `9977f25eedea26349c989bcf3f0498d6c41c9a58`. 기존 12개 로컬 커밋 보존. 새 변경은 미커밋이며 복구 ZIP의 `unstaged.patch`에 포함한다.
+- `adapters/dds_cdr/MinimalXcdr2.hpp`: 기존 §7.3.4.9.2/.3 감사 및 제한된 resolved 입력 정책을 따르는 `receive_ordered_component` 후보. 단일 dds-cdr XCDR2 LE Core reader, sequence DHEADER/count, length/index, Strict 문자열, 전체 입력 소진 검사. 기존 validator로 SCC 연결성 및 도달 일반/SCC 해시 검증; canonical resolved 재직렬화 대조. 검증 중 예외 발생 시 새 카탈로그 항목을 제거한다. 카탈로그 배타적 접근은 호출자 책임이며 중복 수신은 교체하지 않고 거부한다. singleton, hash-input zero form 수신, 이름 정렬 증명, 재귀 합법성 확대 및 SCC equivalence 승격은 이번 후보에서 제외한다. 이 제한은 완전한 1.3 수신 규격이라고 주장하지 않는다.
+- `adapters/dds_cdr/minimal_xcdr2_test.cpp`: resolved 112바이트 golden, zero form, 모든 prefix truncation, byte/work budget, trailing byte, count, hash, padding, SCC 비연결, 기존 항목 보존과 중복 거부 시험 후보를 추가했다. Python 독립 fixture 검사에서 DHEADER/count, 112바이트, 두 SCC 참조의 hash/length/index와 zero-hash MD5 prefix `27389d781f71b4a7d3c88bacf0e2` 일치. C++ 실행 결과가 아니다.
+- 차단: 복구 ZIP에 dds-cdr `f9363e7a68124da5746da2ca1a2cc6383116c353`의 실제 Core 파일은 없고 23개 입력 Git blob 목록만 존재한다. Git clone은 DNS 실패, 기존 GitHub Actions artifact 조회 결과 0개. CMake configure는 지정된 CDR 디렉터리 부재로 실패(exit 1). 새 C++ 후보 컴파일/CTest/ASan/UBSan은 미실행이다. 원격 변경, Actions 및 CDR 수정 없음. Codex 사용량 및 High 설정 확인/변경 불가.
+- Stage 6 OPEN, **70% 유지**. 다음: 정확한 고정 CDR 소스와 23개 blob 대조 → 이 패치 적용 → GCC/Clang ASan/UBSan 집중 SCC wire 시험 및 관련 dependency/header 시험 → 통과 시 로컬 커밋. 일반 Minimal 기능은 재개발하지 않는다. 이후 SCC 이름/재귀 규칙 → Complete wire/TypeRef → Traditional/Modern PSM 계약. Windows, 벤더, 최종 독립 리뷰는 여전히 미검증.
+
+---
+
 ## 2026-12-11 — ordinary Minimal 전체 Linux 게이트
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 실행 로컬 f491768694eaf1ee93cc898702f8d8e70d8d4d19, tree 2043ad2cd100a22fd37173b5b81b6108afc1a43f. 푸시 없음.

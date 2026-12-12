@@ -96,6 +96,41 @@ public:
         }
     }
 
+    // 순서가 주어진 resolved SCC 본문을 기존 카탈로그에 수신한다.
+    // zero-hash는 해시 계산용 표현이며 이 수신 계약에서는 허용하지 않는다.
+    // 호출자는 카탈로그의 배타적 접근을 보장한다. 실패 시 기존 상태를 복원한다.
+    // FQN이 없는 Minimal 본문만으로는 이름 기반 정규 순서를 증명하지 않는다.
+    static void receive_ordered_component(const MinimalComponentMemberId& member,
+            std::string_view received,const MinimalDependencies& dependencies,MinimalComponents& components,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        if (received.size()>max_bytes) throw std::length_error("Minimal SCC received byte limit");
+        require_valid_wire(member.length>=2 && member.index>=1 && member.index<=member.length &&
+            member.component.bytes!=EquivalenceHash{} && components.find(member.component.bytes)==components.end());
+        MinimalXcdr2 reader(max_bytes);
+        require_valid_wire(reader.buffer_.borrow_input(
+            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
+        require_valid_wire(reader.buffer_.set_string_validation(cdr::StringValidation::Strict));
+        auto read_steps=steps;
+        std::vector<MinimalTypeObject> decoded;
+        reader.read_frame([&] {
+            const auto count=reader.read_sequence_count(read_steps);
+            require_valid_wire(count==static_cast<std::uint32_t>(member.length));
+            decoded.reserve(count);
+            for (std::uint32_t i=0;i<count;++i) decoded.push_back(reader.read_type_object(read_steps));
+        });
+        require_valid_wire(reader.buffer_.remaining()==0);
+        const auto inserted=components.emplace(member.component.bytes,std::move(decoded));
+        require_valid_wire(inserted.second);
+        try {
+            verify_ordered_component(member,dependencies,components,steps,max_bytes);
+            const auto canonical=encode_component(inserted.first->second,nullptr,max_bytes);
+            require_valid_wire(matches_received(canonical,received));
+        } catch (...) {
+            components.erase(inserted.first);
+            throw;
+        }
+    }
+
     // 양쪽의 도달 가능한 일반 TypeObject 해시를 각각 재계산한다.
     // SCC는 아직 이 절차에 포함되지 않는다.
     static Result check_equivalence(const TypeIdentifier& left,const MinimalDependencies& left_objects,
@@ -160,7 +195,11 @@ private:
     }
     static std::vector<std::uint8_t> encode_ordered_component(const std::vector<MinimalTypeObject>& objects,
             const EquivalenceHash& local_component,std::size_t max_bytes) {
-        MinimalXcdr2 writer(max_bytes,&local_component);
+        return encode_component(objects,&local_component,max_bytes);
+    }
+    static std::vector<std::uint8_t> encode_component(const std::vector<MinimalTypeObject>& objects,
+            const EquivalenceHash* local_component,std::size_t max_bytes) {
+        MinimalXcdr2 writer(max_bytes,local_component);
         writer.delimited([&] {
             writer.count(objects.size());
             for (const auto& object:objects) writer.type_object(object);
