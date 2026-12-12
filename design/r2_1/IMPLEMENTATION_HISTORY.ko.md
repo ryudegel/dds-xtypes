@@ -65,3 +65,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `Int32SequenceSample.hpp`의 동일 TypeRef, 선언/local bound와 payload capacity 상한. 기존 variable collection layout/descriptor와 shared allocator를 사용하며 bulk read/write/append는 연속 Int32 block에 연결했다.
 - 상태 **신규 구현 미검증**. 배열, 다른 타입, type default growth, loan, Decoder/PSM 및 staged replacement는 후속 범위다. [연산과 상태 설계](implementation/DYNAMIC_DATA_STORAGE.ko.md#첫-typed-block--명시-int32-시퀀스).
+
+## DAT 첫 staging 교체 · 구현, 검증 대기
+
+- `StructureScalarSample::replace_values_from`은 동일 snapshot, 독립 source와 target의 활성 loan을 검사한다. 기존 값과 후보가 동일 target account를 사용하며 후보 복사가 성공한 뒤 swap한다.
+- 상태 **신규 구현 미검증**. 범용 StagedWrite, epoch/alias registry, Decoder, 대형 recursive storage는 후속 범위다. 이전 fixed scalar helper는 재사용한다.

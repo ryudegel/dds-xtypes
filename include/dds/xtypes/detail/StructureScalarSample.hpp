@@ -138,6 +138,17 @@ public:
         return StructureScalarSample(std::move(copy));
     }
 
+    // Candidate and old values charge the same account until old storage is freed.
+    void replace_values_from(const StructureScalarSample& source) {
+        auto& target=state();
+        const auto& incoming=source.state();
+        if (&target==&incoming || !target.layout->belongs_to(incoming.layout->model_type()))
+            throw std::invalid_argument("structure replacement source or schema mismatch");
+        if (target.loan_slot) throw std::logic_error("structure replacement with active loan");
+        decltype(target.fields) candidate(incoming.fields,target.fields.get_allocator());
+        target.fields.swap(candidate);
+    }
+
     // 이 저장소는 현재 존재하는 값을 슬롯 순서로 노출한다.
     StructureSampleIndexView sample_indices() const {
         const auto& s=state();
