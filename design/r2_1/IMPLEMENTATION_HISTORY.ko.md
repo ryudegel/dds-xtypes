@@ -85,3 +85,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `adapters/dds_cdr/Int32SequenceXcdr2.hpp`는 명시 endian·원소·바이트 상한의 헤더 없는 static sample encode를 제공한다. TypeRef/DAT 및 runtime IR 없이 고정 Core size·typed bulk·output exchange를 호출한다.
 - 상태 **신규 구현 미검증**. 독립 consumer·LE/BE golden, decode, 동적 bind와 범용 generated codec 및 framing은 남아 있다. [설계](implementation/SERIALIZATION_KEY.ko.md#첫-고정-profile-표본-경로--int32-sequence-인코딩).
+
+## T4 정적 Int32 sequence exact decode · 구현, 검증 대기
+
+- 같은 고정 profile의 Core read primitive sequence를 호출한다. 전체 payload를 소비한 뒤 독립 Int32 결과를 반환한다. Core host-order staging과 typed output은 변환 시 따로 존재한다.
+- 상태 **신규 구현 미검증**. static LINK/LE·BE byte parity 및 실제 모듈 시험, DAT 바인딩과 Core staging 비용 검증은 이후에 수행한다.

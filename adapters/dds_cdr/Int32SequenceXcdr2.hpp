@@ -4,6 +4,7 @@
 #include <dds/cdr/ValueCodec.h>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -40,6 +41,21 @@ public:
         std::vector<std::uint8_t> output;
         if (!buffer.exchange_output(output)) throw std::logic_error("Int32 sequence XCDR2 output state");
         return output;
+    }
+
+    std::vector<std::int32_t> decode_exact(const std::uint8_t* input,std::size_t size) const {
+        if (size>max_bytes_) throw std::length_error("Int32 sequence XCDR2 byte limit");
+        if (!input || size<sizeof(std::uint32_t))
+            throw std::invalid_argument("Int32 sequence XCDR2 payload extent");
+        cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,max_bytes_);
+        if (!buffer.borrow_input(input,size)) throw std::invalid_argument("Int32 sequence XCDR2 input");
+        std::vector<std::uint8_t> host_order;
+        if (!cdr::ValueCodec::read_primitive_sequence(buffer,host_order,sizeof(std::int32_t),max_elements_) ||
+                buffer.remaining()!=0)
+            throw std::invalid_argument("Int32 sequence XCDR2 payload");
+        std::vector<std::int32_t> values(host_order.size()/sizeof(std::int32_t));
+        if (!host_order.empty()) std::memcpy(values.data(),host_order.data(),host_order.size());
+        return values;
     }
 
 private:
