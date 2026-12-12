@@ -54,3 +54,9 @@ sequenceDiagram
 Hash는 canonical 본문을 증명한다. SCC 공급 순서와 FQN 원본 정렬 증거, member index 1..N과 group query index 0을 구분한다. Minimal default branch는 **확정 없음 / 확정 분기 / 정보 없음**을 저장한다. profile에서 default bit가 손실되면 관계를 Indeterminate로 반환하거나 Complete를 요구한다. identity가 일치해도 unknown provenance를 복원하지 않는다. 잘못된 extent, root, 누락 catalog, budget 및 지원 범위 밖 의미는 이전 snapshot을 보존한다. 이 경계에서 외부 IO·등록을 수행하지 않는다.
 
 첫 구현 후보는 ordinary root를 소유하는 구조적 증거다. S04 정책 및 S09 SCC 광고 크기, TypeInformation codec, SCC 확장에 필요한 근거는 따로 닫는다. 이 문서의 취급 범위는 설계이며 G2·G4·G6·G7 검증은 남는다.
+
+## 첫 내부 증거 · ordinary Complete
+
+CompleteOrdinaryWireEvidence는 검증한 root hash·decoded root DTO와 도달한 ordinary dependency hash들의 집합을 값으로 소유한다. Complete의 현행 XCDR2 LE exact 경로만 대상이다. 독립 객체 지원과 SCC wire 지원을 섞지 않는다. 이 값은 supplied catalog를 참조하거나 native snapshot/원본 순서 증거를 포함하지 않는다. 따라서 이 반환 자체로 native import를 승인하지 않는다.
+
+기존 canonical identifier writer에서 발생한 Complete hash 참조를 옵션으로 기록한다. 구조/union/collection/annotation의 참조 탐색을 두 번째 DTO 방문자로 재구현하지 않는다. root bytes 확인 후 받은 catalog에서 도달한 ID만 canonical encode와 hash 대조를 한 번씩 수행한다. 이미 확인한 ID는 재사용하고, 현재 경로의 동일 hash는 direct cycle 오류다. 누락 catalog, depth·bytes·steps 한도 위반과 실패에서 새 evidence는 발행되지 않는다. 기존 wire-only 및 native 경로는 동일한 호출 계약을 유지한다. TypeInformation, SCC group size, semantic projection과 public PSM에는 연결하지 않는다.
