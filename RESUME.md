@@ -1,3 +1,11 @@
+## 2026-12-12 — T2 Complete import의 Modern 직접 투영
+
+- 원격 부모 f7a654c06716fbc562b6c50e14712067c1389344. 검증된 Complete import에서 동일한 native TypeRef로 Modern generic/typed view를 생성한다. 독립 Traditional/Modern 설치와 선택적 결합 확장의 경계를 보존했다.
+- GCC 14.2 Release와 Clang 19.1.7 ASan/UBSan에서 관련 CTest 각각 5/5. Clang의 별도 설치 소비자 Traditional 1/1, Modern 2/2, Complete 확장 1/1. 전체 회귀, LSan, Windows 및 독립 구현 리뷰는 이 배치에서 미실행. [근거](docs/reviews/R0_34_T2_DIRECT_MODERN_PROJECTION.md).
+- T0 OPEN, T1 미착수, T2 진행 중. T0의 Unknown 초기화, 값과 loan, native/import 발행 실패 및 DAG부터 이어 간다.
+
+---
+
 ## 2026-12-12 — T0 구조 표본 순서 및 슬롯 조회
 
 - 원격 부모 5ae241ec4a0b666023a9759a0323dc3536c345df. 실제 가시 순서와 선언/슬롯 주소를 분리한 StructureSampleIndexView, 가변 컬렉션과 공유하는 내부 SampleIndex. Optional 생략을 포함해 범위, 중복, 소유권을 검증했다.

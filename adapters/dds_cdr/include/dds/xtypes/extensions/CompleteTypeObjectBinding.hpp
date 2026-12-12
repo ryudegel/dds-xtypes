@@ -28,11 +28,11 @@ public:
     classic::DynamicTypeRef traditional_type() const {
         return classic::preview_detail::Access::wrap(std::make_shared<const classic::bc::DynamicType>(ref_));
     }
-    modern::DynamicType modern_type() const {return to_modern(traditional_type());}
-    modern::StructType modern_struct() const {return to_modern_struct(traditional_type());}
-    modern::SequenceType modern_sequence() const {return to_modern_sequence(traditional_type());}
-    modern::MapType modern_map() const {return to_modern_map(traditional_type());}
-    template<class T> modern::UnionType<T> modern_union() const {return to_modern_union<T>(traditional_type());}
+    modern::DynamicType modern_type() const {return BindingInteropAccess::project_modern(ref_);}
+    modern::StructType modern_struct() const {return BindingInteropAccess::project_struct(ref_);}
+    modern::SequenceType modern_sequence() const {return BindingInteropAccess::project_sequence(ref_);}
+    modern::MapType modern_map() const {return BindingInteropAccess::project_map(ref_);}
+    template<class T> modern::UnionType<T> modern_union() const {return BindingInteropAccess::project_union<T>(ref_);}
 private:
     explicit VerifiedCompleteType(detail::TypeRef ref):ref_(std::move(ref)) {}
     detail::TypeRef ref_;

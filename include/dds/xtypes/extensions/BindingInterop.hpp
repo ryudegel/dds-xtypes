@@ -11,12 +11,34 @@ namespace classic=dds::xtypes::traditional;
 namespace modern=dds::core::xtypes;
 struct BindingInteropAccess {
 private:
-    // Typed views without a nil constructor reject nil and wrong kinds.
-    static detail::TypeRef require_type(const classic::DynamicTypeRef& source,detail::Kind kind) {
-        if (!source) throw std::invalid_argument("nil type reference");
-        const auto ref=classic::preview_detail::Access::get(source)->model_type();
+    friend class VerifiedCompleteType;
+
+    static detail::TypeRef native_ref(const classic::DynamicTypeRef& source) {
+        return source?classic::preview_detail::Access::get(source)->model_type():detail::TypeRef{};
+    }
+    static detail::TypeRef require_type(const detail::TypeRef& ref,detail::Kind kind) {
+        if (!ref) throw std::invalid_argument("nil type reference");
         if (detail::binding_kind(ref.spec())!=kind) throw std::invalid_argument("type kind mismatch");
         return ref;
+    }
+
+    // 선택적 PSM 확장은 동일한 native snapshot을 기존 Modern 투영에 넘긴다.
+    static modern::DynamicType project_modern(const detail::TypeRef& ref) {
+        if (!ref) return {};
+        return modern::DynamicType::reflect(modern::DynamicType::Native(ref));
+    }
+    static modern::StructType project_struct(const detail::TypeRef& ref) {
+        if (!ref) return {};
+        return modern::StructType(require_type(ref,detail::Kind::Structure));
+    }
+    static modern::SequenceType project_sequence(const detail::TypeRef& ref) {
+        return modern::SequenceType(detail::psm2012::SequenceReference(require_type(ref,detail::Kind::Sequence)));
+    }
+    static modern::MapType project_map(const detail::TypeRef& ref) {
+        return modern::MapType(detail::psm2012::MapReference(require_type(ref,detail::Kind::Map)));
+    }
+    template<class T> static modern::UnionType<T> project_union(const detail::TypeRef& ref) {
+        return modern::UnionType<T>(require_type(ref,detail::Kind::Union));
     }
 public:
     static classic::DynamicTypeRef to_traditional(const modern::DynamicType& source) {
@@ -25,25 +47,22 @@ public:
             std::make_shared<const classic::bc::DynamicType>(modern::DynamicType::native(source).model_type()));
     }
     static modern::DynamicType to_modern(const classic::DynamicTypeRef& source) {
-        if (!source) return {};
-        return modern::DynamicType::reflect(modern::DynamicType::Native(
-            classic::preview_detail::Access::get(source)->model_type()));
+        return project_modern(native_ref(source));
     }
     static modern::StructType to_modern_struct(const classic::DynamicTypeRef& source) {
-        if (!source) return {};
-        return modern::StructType(require_type(source,detail::Kind::Structure));
+        return project_struct(native_ref(source));
     }
     static modern::SequenceType to_modern_sequence(const classic::DynamicTypeRef& source) {
-        return modern::SequenceType(detail::psm2012::SequenceReference(require_type(source,detail::Kind::Sequence)));
+        return project_sequence(native_ref(source));
     }
     static modern::MapType to_modern_map(const classic::DynamicTypeRef& source) {
-        return modern::MapType(detail::psm2012::MapReference(require_type(source,detail::Kind::Map)));
+        return project_map(native_ref(source));
     }
     static modern::TStringType<char> to_modern_string(const classic::DynamicTypeRef& source) {
-        return modern::TStringType<char>(detail::psm2012::StringReference(require_type(source,detail::Kind::String8)));
+        return modern::TStringType<char>(detail::psm2012::StringReference(require_type(native_ref(source),detail::Kind::String8)));
     }
     template<class T> static modern::UnionType<T> to_modern_union(const classic::DynamicTypeRef& source) {
-        return modern::UnionType<T>(require_type(source,detail::Kind::Union));
+        return project_union<T>(native_ref(source));
     }
 };
 inline classic::DynamicTypeRef to_traditional(const modern::DynamicType& source) {

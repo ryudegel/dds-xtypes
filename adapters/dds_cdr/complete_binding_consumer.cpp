@@ -15,8 +15,10 @@ int main() {
     auto bytes=w::CompleteXcdr2::encode_object(input,limits);
     const w::CompleteHash id{w::equivalence_hash_bytes(body(bytes))};
     auto verified=x::VerifiedCompleteType::receive(id,body(bytes),limits);
-    auto classic=verified.traditional_type();
+    const auto generic=verified.modern_type();
     auto modern=verified.modern_struct();
+    check(!generic.is_nil() && generic==modern && modern.member(7).name()=="value");
+    auto classic=verified.traditional_type();
     check(classic->get_name()=="M::Record" && classic->get_kind()==t::TK_STRUCTURE);
     check(classic->get_member_count()==1 && modern.members().size()==1);
     check(modern.member(7).name()=="value" && modern==verified.modern_type());
@@ -31,6 +33,8 @@ int main() {
     bytes.clear();classic.reset();builder.reset();
     check(modern.member(7).name()=="value" && member->get_name()=="value");
     rejects([&]{(void)verified.modern_sequence();});
+    rejects([&]{(void)verified.modern_map();});
+    rejects([&]{(void)verified.modern_union<std::int32_t>();});
     const w::CompleteAliasType alias{{"M::A"},{d::Kind::Int32}};
     auto alias_bytes=w::CompleteXcdr2::encode_object(alias,limits);
     const w::CompleteHash aid{w::equivalence_hash_bytes(body(alias_bytes))};

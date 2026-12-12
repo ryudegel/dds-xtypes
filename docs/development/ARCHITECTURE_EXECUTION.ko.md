@@ -112,7 +112,7 @@ TypeSupport의 정적↔동적 변환은 선택한 통합 경계에 위치한다
 
 ### 실제 현재 모듈과 목표의 구분
 
-`cmake/XTypesModules.cmake`에 11개 내부 INTERFACE 모듈이 정의되어 있다: foundation, graph, scope, arena, scope_binding, annotations, model_ref, declaration_model, dynamic_type, psm2012_bridge, type_object. `design/interfaces/`의 19개 선언 초안은 별도 compile-only 검증이며 production 구현 수에 합산하지 않는다. `TypeView.hpp`는 TypeRef/TypeEquality를 include하고 Builder를 직접 include하지 않는다. 편집 가능한 AnnotationDescriptorCore의 경계와 실제 소비자 include/link closure는 T0에서 검증한다. Traditional preview는 현재 TypeObjectImport를 직접 포함하고, Complete binding extension은 Modern 래핑에 Traditional을 경유한다. 선택적 XML/TypeObject wire 및 두 PSM preview가 존재하나 최종 ABI는 아니다.
+`cmake/XTypesModules.cmake`에 11개 내부 INTERFACE 모듈이 정의되어 있다: foundation, graph, scope, arena, scope_binding, annotations, model_ref, declaration_model, dynamic_type, psm2012_bridge, type_object. `design/interfaces/`의 19개 선언 초안은 별도 compile-only 검증이며 production 구현 수에 합산하지 않는다. `TypeView.hpp`는 TypeRef/TypeEquality를 include하고 Builder를 직접 include하지 않는다. 편집 가능한 AnnotationDescriptorCore의 경계와 실제 소비자 include/link closure는 T0에서 검증한다. Traditional preview는 현재 TypeObjectImport를 직접 포함한다. 선택형 Complete binding 확장은 검증된 동일 native TypeRef를 Traditional 및 Modern 뷰에 직접 전달하며, 결합 설치 패키지는 두 매핑을 제공한다. 선택적 XML/TypeObject wire 및 두 PSM preview가 존재하나 최종 ABI는 아니다.
 
 논리 모듈은 독립성/시험을 위해 유지한다. 배포 후보는 core, wire, 선택적 frontend 및 host codegen 도구이며, core/wire를 하나의 제품 바이너리로 합칠 수 있다. 3개 DLL로 확정하지 않는다. 실제 링크 맵, CDR 중복 링크, CRT/allocator/ownership/registry 인스턴스, 단일·복수 라이브러리의 ABI/성능 증거로 결정한다. 모듈 수 자체를 성능 저하로 간주하거나 근거 없이 PIMPL/전역 cache/COW/pool/lock-free 구조를 도입하지 않는다.
 
