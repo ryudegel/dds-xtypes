@@ -159,3 +159,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - 상태 **신규 구현 미검증**. array loan, 다차원 실제 바이트, 독립 소비자 및 기존 array/sequence 영향 시험은 이후다.
 
 - [T4 전체 profile·static/dynamic plan 클래스 및 시퀀스](implementation/WIRE_PLAN_BOUNDARIES.ko.md)에서 기존 fixed proof와 새 IR/plan·generator 책임을 연결했다. S02/S03/S04/S10 및 canonical fixture가 관련 기능의 남은 gate다.
+
+## T4 정적 Boolean sequence · 구현, 검증 대기
+
+- `PrimitiveSequenceXcdr2.hpp`에서 Int32/Boolean exact profile의 count, size, endian, Core bulk 경로를 공유한다. `BooleanSequenceXcdr2.hpp`는 strict 0/1 octet만 허용한다. 기존 이름의 Int32 static/dynamic 진입은 유지한다.
+- 상태 **신규 구현 미검증**. Boolean DAT 실연결·부정 값/정규 parity 시험은 후속이다.
