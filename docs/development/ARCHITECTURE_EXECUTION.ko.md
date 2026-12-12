@@ -125,3 +125,26 @@ TypeSupport의 정적↔동적 변환은 선택한 통합 경계에 위치한다
 활성 브랜치 최신 HEAD와 `AGENTS.md`, `RESUME.md`, 이 문서, 상세 통합 r2, `HANDOFF.md`, `DEVELOPMENT_STATUS.md`, `ARCHITECTURE.md`, `CONFORMANCE_XTYPES_1_3.md`를 읽고 T0의 실제 미검증 계약부터 작업한다. 더 최신 실행 증거가 있으면 그것을 우선하며 과거 검증된 기능을 반복 개발하지 않는다. 변경 영향 기반 incremental 시험, major gate 전체 회귀, 검증된 소스/시험/문서를 함께 커밋. 활성 WIP만 expected HEAD 확인 후 non-force fast-forward 및 원격 확인. main/stable redesign/dds-cdr 변경 및 수동 Actions/외부 리뷰 자동 전송 금지. Codex 잔여 한도는 실제 확인 가능한 경우에만 적용하며 관측 불가 시 추정하지 않는다. 임의 진척률이나 90% 달성 선언 금지.
 
 재개 프롬프트: `ryudegel/dds-xtypes의 xtypes-redesign-wip-annotation-type 최신 HEAD에서 AGENTS.md 및 RESUME.md를 읽고, ARCHITECTURE_EXECUTION.ko.md의 T0~T5 개발 기준에 따라 검증되지 않은 다음 작업부터 실제 개발을 계속해줘.`
+
+
+## 8. 작업 종료 및 새 채팅 재개 프롬프트
+
+사용자 요구사항(2026-12-12): 매 개발 작업 세션이 끝날 때 복사하여 새 채팅창에 바로 붙여넣을 수 있는 한국어 프롬프트를 최종 응답에 포함한다. 부분 완료, 작업 중단, 차단, 관측 가능한 한도 도달도 포함한다. 작은 내부 체크포인트마다 대화를 종료할 필요는 없다.
+
+종료 순서: (1) 실제 작업 트리/검증 결과 확인, (2) RESUME/HANDOFF/DEVELOPMENT_STATUS에 완료·잔여·근거 갱신, (3) 검증된 소스/시험/문서 WIP non-force checkpoint 및 원격 HEAD 확인, (4) 미반영분이 있으면 복구 자료와 제약 기록, (5) 아래 프롬프트의 자리표시자를 실제 확인된 값으로 치환하여 사용자에게 전달. 미검증을 통과로 표시하지 않는다. 확인 불가능한 한도는 추정하지 않는다.
+
+```text
+ryudegel/dds-xtypes 저장소의 xtypes-redesign-wip-annotation-type 브랜치에서 XTypes 개발을 이어서 진행해줘.
+
+마지막 확인 원격 HEAD: [SHA]
+현재 개발 트랙/완료 범위: [T0~T5 및 완료 계약]
+실제 검증 결과: [시험 대상 SHA/환경/통과 수 및 미검증]
+미반영 변경 및 복구: [없음 또는 실제 로컬 SHA/복구 자료/차단 사유]
+다음 작업: [구체적인 미완료 구현·검증 배치]
+
+먼저 최신 원격 HEAD를 확인하고 AGENTS.md, RESUME.md, docs/development/ARCHITECTURE_EXECUTION.ko.md, docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md 및 관련 인수인계·검증 문서를 읽어줘. 더 최신 검증된 체크포인트를 우선하고 기존 완료 기능을 반복 개발하지 마.
+OMG DDS-XTypes 1.3, C++17, Windows/Linux, Traditional/Modern 공통 모델, 단일 TypeArena 의미 모델 및 고정 dds-cdr Core를 유지해. 최신 T0~T5 기준으로 독립 가능한 모듈을 개발하고 실제 영향 범위 시험을 수행해. 검증된 개발분과 관련 MD를 활성 WIP에 non-force 반영하고 원격 HEAD를 확인해. main, stable redesign, dds-cdr은 변경하지 말고 수동 Actions도 실행하지 마.
+작업 종료 시 이번 결과에 맞는 새로운 채팅창용 재개 프롬프트를 다시 생성해줘.
+```
+
+실제 사용자에게 제공하는 프롬프트는 위 예시를 그대로 복제하지 말고 당시의 상태로 갱신한다. 원격보다 새로운 로컬 작업이 남아 있다면 원격만으로 재개 가능하다고 주장하지 않는다.

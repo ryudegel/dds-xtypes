@@ -1,3 +1,9 @@
+## 2026-12-12 — 작업 종료 시 새 채팅 재개 프롬프트 필수
+
+사용자 지시: 매 개발 작업 세션 종료(부분 완료·차단·한도 도달 포함) 시 실제 최신 GitHub HEAD와 검증 범위, 미완료/미푸시 상태 및 다음 작업을 반영한 복사 가능한 한국어 새 채팅창용 프롬프트를 최종 응답에 제공한다. AGENTS.md의 최신 규칙 및 [실행 기준 §8](docs/development/ARCHITECTURE_EXECUTION.ko.md#8-작업-종료-및-새-채팅-재개-프롬프트)을 적용한다. 검증된 변경을 활성 WIP에 반영하고 원격을 확인하며, 실패 시 복구본/미반영 상태를 명시한다. 이 문서 변경은 C++ 코드나 기존 검증 결과를 변경하지 않으며 다음 실제 작업은 아래 T0 계약 검증이다.
+
+---
+
 ## 2026-12-12 — 아키텍처 리뷰 r2 반영 / 재개 기준 (현재 우선 적용)
 
 - 사용자 요청에 따라 Gemini·Claude·Codex 전달 리뷰 통합 결과를 [상세 판정 r2](docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md)와 [현재 아키텍처 및 실행 기준](docs/development/ARCHITECTURE_EXECUTION.ko.md)에 등록했다. 기존 Stage 6의 모든 잔여 기능을 선행 완료하는 방식 대신 T0 공통 모델 계약 → T1 DynamicData / T2 PSM / T3 TypeObject·Assignability·Frontend의 독립 작업 → 관련 T4 serialization/key/codegen → T5 통합 검증 순서를 적용한다. 기존 Stage 기록 및 미완료 요구사항은 유지한다.
