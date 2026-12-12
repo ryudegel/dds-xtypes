@@ -60,3 +60,22 @@ sequenceDiagram
 ```
 
 이 slice는 와이어 framing 선택을 추가하지 않는다. 동적 경로는 layout과 profile을 바인딩하고 lease로 타입화한 값을 읽을 수 있을 때 같은 경로를 독립적으로 검토한다. 쓰기 실패 시 local owned output이 해제된다. static consumer 링크·golden parity는 나중에 검증한다.
+
+### 같은 profile의 exact decode
+
+decode_exact는 별도 호출이다. 호출자 bytes를 동기적으로 빌려 읽고 고정 Core read_primitive_sequence에 원소 cap과 폭을 넘긴다. Core가 내놓는 host-order bytes와 typed Int32 목적지를 별도 staging하므로 전환 동안 두 payload가 공존한다. 각 payload는 입력 wire cap과 원소 cap에 의해 제한된다. 결합 RSS나 DAT owner byte 상한으로 해석하지 않는다. 받은 extent가 exact인지 확인하기 전 typed output을 발행하지 않는다. callback·framed prefix·dynamic target 개입은 없다.
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant P as Int32SequenceXcdr2
+    participant Core
+    Caller->>P: exact payload bytes
+    P->>Core: borrow input and read sequence with limits
+    alt malformed, over limit or trailing
+        P-->>Caller: error with no published output
+    else valid range
+        P->>P: copy host-order bytes to owned Int32 values
+        P-->>Caller: typed result
+    end
+```
