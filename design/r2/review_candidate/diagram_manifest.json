@@ -1,0 +1,14 @@
+{
+  "basis": "aae04ae61971af7b6644d71cce60bdb85317ce16",
+  "modules": 41,
+  "edges": 94,
+  "design_declaration_records": 252,
+  "source_migration_records": 382,
+  "product_migration_records": 327,
+  "draft_records": 55,
+  "local_text_reference_edges": 302,
+  "per_module_svg": 41,
+  "sequence_svg": 6,
+  "state_svg": 4,
+  "design_only": true
+}

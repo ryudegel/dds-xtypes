@@ -1,0 +1,1514 @@
+[
+  {
+    "module": "COMMON",
+    "qualified": "ByteView",
+    "kind": "struct",
+    "declaration": "struct ByteView { const std::uint8_t* data; std::size_t size; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "MutableByteView",
+    "kind": "struct",
+    "declaration": "struct MutableByteView { std::uint8_t* data; std::size_t size; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "Status",
+    "kind": "enum class",
+    "declaration": "enum class [[nodiscard]] Status { Ok, InvalidArgument, NotFound, Precondition, Unsupported, BudgetExceeded, LimitExceeded, NoMemory, Malformed, InsufficientInformation, Error }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "Limits",
+    "kind": "struct",
+    "declaration": "struct Limits { std::size_t steps, items, depth, bytes; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "Binary128",
+    "kind": "struct",
+    "declaration": "struct Binary128 { std::array<std::uint8_t,16> bits; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "ErrorContext",
+    "kind": "struct",
+    "declaration": "struct ErrorContext { Status code; std::size_t offset; std::vector<MemberId> path; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "OperationBudget",
+    "kind": "class",
+    "declaration": "class OperationBudget final {\npublic:\n    explicit OperationBudget(Limits) noexcept;\n    OperationBudget(const OperationBudget&) = delete;\n    OperationBudget& operator=(const OperationBudget&) = delete;\n    Status charge(std::size_t steps, std::size_t items, std::size_t bytes) noexcept;\n    Status enter() noexcept;\n    void leave() noexcept;\n    Limits remaining() const noexcept;\nprivate:\n    Limits remaining_;\n    std::size_t active_depth_ = 0;\n}"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "DepthGuard",
+    "kind": "class",
+    "declaration": "class DepthGuard final {\npublic:\n    explicit DepthGuard(OperationBudget&) noexcept;\n    ~DepthGuard() noexcept;\n    DepthGuard(const DepthGuard&) = delete;\n    DepthGuard& operator=(const DepthGuard&) = delete;\n    Status status() const noexcept;\nprivate:\n    OperationBudget* entered_ = nullptr;\n    Status status_;\n}"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "CoreDecodeAllowance",
+    "kind": "struct",
+    "declaration": "struct CoreDecodeAllowance { std::size_t callback_elements, bulk_bytes, guard_depth; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "Encoding",
+    "kind": "enum class",
+    "declaration": "enum class Encoding { Xcdr1, Xcdr2 }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "Endian",
+    "kind": "enum class",
+    "declaration": "enum class Endian { Little, Big }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "Framing",
+    "kind": "enum class",
+    "declaration": "enum class Framing { BarePayload, RtpsEncapsulation }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "MapProfile",
+    "kind": "enum class",
+    "declaration": "enum class MapProfile { NotApplicable, PrintedV13, Counted }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "HeaderEdition",
+    "kind": "enum class",
+    "declaration": "enum class HeaderEdition { None, XTypes13, Rtps25 }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "WireFormat",
+    "kind": "enum class",
+    "declaration": "enum class WireFormat { Plain, Delimited, ParameterList }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "RootExtensibility",
+    "kind": "enum class",
+    "declaration": "enum class RootExtensibility { Final, Appendable, Mutable }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "SampleProjection",
+    "kind": "enum class",
+    "declaration": "enum class SampleProjection { FullSample, KeyHolder, KeyErased, CanonicalKeyHash }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "SampleProfile",
+    "kind": "struct",
+    "declaration": "struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; bool legacy_padded_length; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "DecodePolicy",
+    "kind": "struct",
+    "declaration": "struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; bool allow_legacy_padded_length; bool strict_options; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "ValidatedProfile",
+    "kind": "class",
+    "declaration": "class ValidatedProfile final {\npublic:\n    ValidatedProfile() noexcept = default;\n    static Status validate(SampleProfile, RootExtensibility, bool has_nonprimitive_map, ValidatedProfile&) noexcept;\n    explicit operator bool() const noexcept;\n    SampleProfile value() const noexcept;\nprivate:\n    std::optional<SampleProfile> profile_;\n}"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "FrameInfo",
+    "kind": "struct",
+    "declaration": "struct FrameInfo { std::uint16_t identifier; std::uint8_t padding; std::size_t payload_offset, payload_size; ValidatedProfile profile; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "SizeKind",
+    "kind": "enum class",
+    "declaration": "enum class SizeKind { Finite, Unbounded, Unknown }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "SizeBound",
+    "kind": "struct",
+    "declaration": "struct SizeBound { SizeKind kind; std::size_t bytes; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "FailureGuarantee",
+    "kind": "enum class",
+    "declaration": "enum class FailureGuarantee { Strong, Basic }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "Digest128",
+    "kind": "struct",
+    "declaration": "struct Digest128 { std::array<std::uint8_t,16> bytes; }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "KeyHashMode",
+    "kind": "enum class",
+    "declaration": "enum class KeyHashMode { Inline16, Md5 }"
+  },
+  {
+    "module": "COMMON",
+    "qualified": "KeySizeDecision",
+    "kind": "struct",
+    "declaration": "struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; }"
+  },
+  {
+    "module": "FND_GRAPH",
+    "qualified": "TypeGraph",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeGraph;"
+  },
+  {
+    "module": "FND_GRAPH",
+    "qualified": "TypeGraphBuilder",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeGraphBuilder;"
+  },
+  {
+    "module": "MDL",
+    "qualified": "TypeArena",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeArena;"
+  },
+  {
+    "module": "MDL",
+    "qualified": "DeclarationMetadata",
+    "kind": "retained_reference",
+    "declaration": "using detail::DeclarationMetadata;"
+  },
+  {
+    "module": "VIEW",
+    "qualified": "TypeRef",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeRef;"
+  },
+  {
+    "module": "VIEW",
+    "qualified": "TypeView",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeView;"
+  },
+  {
+    "module": "VIEW",
+    "qualified": "MemberView",
+    "kind": "retained_reference",
+    "declaration": "using detail::MemberView;"
+  },
+  {
+    "module": "VIEW",
+    "qualified": "Kind",
+    "kind": "retained_reference",
+    "declaration": "using detail::Kind;"
+  },
+  {
+    "module": "VIEW",
+    "qualified": "NodeId",
+    "kind": "retained_reference",
+    "declaration": "using detail::NodeId;"
+  },
+  {
+    "module": "BLD_CORE",
+    "qualified": "TypeArenaBuilder",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeArenaBuilder;"
+  },
+  {
+    "module": "BLD_CORE",
+    "qualified": "TypeGraphDraft",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeGraphDraft;"
+  },
+  {
+    "module": "BLD_CORE",
+    "qualified": "TypeBuilderCore",
+    "kind": "retained_reference",
+    "declaration": "using detail::TypeBuilderCore;"
+  },
+  {
+    "module": "BLD_SCOPE",
+    "qualified": "ScopeRegistry",
+    "kind": "retained_reference",
+    "declaration": "using detail::ScopeRegistry;"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LayoutAddress",
+    "kind": "struct",
+    "declaration": "struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_t slot; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "ValueAddress",
+    "kind": "struct",
+    "declaration": "struct ValueAddress { std::uint64_t storage_id, instance_id; std::uint32_t slot; std::uint64_t epoch; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "MemberSelector",
+    "kind": "struct",
+    "declaration": "struct MemberSelector { MemberId id; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "IndexSelector",
+    "kind": "struct",
+    "declaration": "struct IndexSelector { std::uint64_t index; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "MapKey",
+    "kind": "struct",
+    "declaration": "struct MapKey { Kind kind; ScalarValue value; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "DiscriminatorSelector",
+    "kind": "struct",
+    "declaration": "struct DiscriminatorSelector {}"
+  },
+  {
+    "module": "DAT",
+    "qualified": "AccessDirection",
+    "kind": "enum class",
+    "declaration": "enum class AccessDirection { Read, Write }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "MemberLookupMode",
+    "kind": "enum class",
+    "declaration": "enum class MemberLookupMode { ExistingOnly, AllowInsertReservation }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "DataMemberHandle",
+    "kind": "struct",
+    "declaration": "struct DataMemberHandle { std::uint64_t storage_id, view_id, serial, epoch; MemberId public_id; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "RuntimeMemberInfo",
+    "kind": "struct",
+    "declaration": "struct RuntimeMemberInfo {\n    DataMemberHandle handle; TypeRef declared_type;\n    std::optional<MemberId> declaration_id;\n    bool present, key, optional;\n}"
+  },
+  {
+    "module": "DAT",
+    "qualified": "ValueSelector",
+    "kind": "struct",
+    "declaration": "struct ValueSelector { std::vector<SelectorStep> path; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "ValueInput",
+    "kind": "struct",
+    "declaration": "struct ValueInput { Kind kind; ScalarValue scalar; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "WriteIntentKind",
+    "kind": "enum class",
+    "declaration": "enum class WriteIntentKind { Existing, OptionalCreate, Append, MapInsert, UnionSelect }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "WriteIntent",
+    "kind": "struct",
+    "declaration": "struct WriteIntent { WriteIntentKind kind; std::uint64_t storage_id, parent_instance_id, epoch; ValueSelector selector; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "InitialValue",
+    "kind": "struct",
+    "declaration": "struct InitialValue { ValueSelector selector; ValueInput value; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "BulkRequest",
+    "kind": "struct",
+    "declaration": "struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "BulkResult",
+    "kind": "struct",
+    "declaration": "struct BulkResult { std::size_t needed, actual; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "MutationKind",
+    "kind": "enum class",
+    "declaration": "enum class MutationKind { Write, Insert, Resize, Erase, SelectUnion, Clear, ClearAll, ClearNonKey, Replace }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "ClearMode",
+    "kind": "enum class",
+    "declaration": "enum class ClearMode { Value, All, NonKey }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LoanToken",
+    "kind": "struct",
+    "declaration": "struct LoanToken { std::uint64_t storage_id, view_id, parent_view_id, serial; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LayoutSlot",
+    "kind": "struct",
+    "declaration": "struct LayoutSlot { MemberId member; std::uint32_t declaration_index, slot, child; bool optional, key; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "BitfieldSlot",
+    "kind": "struct",
+    "declaration": "struct BitfieldSlot { MemberId member; std::uint32_t offset, width; Kind holder; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LayoutNode",
+    "kind": "struct",
+    "declaration": "struct LayoutNode { Kind kind; std::vector<LayoutSlot> slots; std::vector<BitfieldSlot> bitfields; std::vector<std::uint32_t> dimensions; std::uint64_t bound; std::optional<std::uint32_t> element, key, discriminator, related; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "ValueLayout",
+    "kind": "class",
+    "declaration": "class ValueLayout final {\npublic:\n    static Status compile(const TypeRef&, OperationBudget&, ValueLayout&) noexcept;\n    Status resolve_declared(MemberId, LayoutAddress&) const noexcept;\n    TypeRef model_type() const noexcept;\n    std::uint64_t identity() const noexcept;\n    std::uint32_t root() const noexcept;\n    const std::vector<LayoutNode>& nodes() const &;\n    const std::vector<LayoutNode>& nodes() const && = delete;\n    explicit operator bool() const noexcept;\nprivate:\n    struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "DAT",
+    "qualified": "ValueLayout::State",
+    "kind": "struct",
+    "declaration": "struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "AggregateValueSlots",
+    "kind": "struct",
+    "declaration": "struct AggregateValueSlots { std::vector<std::optional<std::uint64_t>> children; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "UnionValueSlots",
+    "kind": "struct",
+    "declaration": "struct UnionValueSlots { ValueInput discriminator; std::optional<std::uint64_t> branch; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "CollectionValueSlots",
+    "kind": "struct",
+    "declaration": "struct CollectionValueSlots { std::vector<std::uint64_t> elements; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "MapValueEntry",
+    "kind": "struct",
+    "declaration": "struct MapValueEntry { MapKey key; std::uint64_t value_instance; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "MapValueSlots",
+    "kind": "struct",
+    "declaration": "struct MapValueSlots { std::vector<MapValueEntry> entries; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "BitValueSlots",
+    "kind": "struct",
+    "declaration": "struct BitValueSlots { std::vector<std::uint64_t> words; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "InstanceRecord",
+    "kind": "struct",
+    "declaration": "struct InstanceRecord { std::uint64_t id, parent, epoch; std::uint32_t layout_node; bool alive; InstancePayload payload; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LoanRecord",
+    "kind": "struct",
+    "declaration": "struct LoanRecord { LoanToken token; ValueAddress address; bool active; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LookupToken",
+    "kind": "struct",
+    "declaration": "struct LookupToken { DataMemberHandle handle; WriteIntent intent; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "DataAccessLimits",
+    "kind": "struct",
+    "declaration": "struct DataAccessLimits { std::size_t max_live_instances, max_lookup_tokens, max_live_loans, max_storage_bytes; }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LoanLease",
+    "kind": "class",
+    "declaration": "class LoanLease final {\npublic:\n    LoanLease() noexcept = default;\n    LoanLease(LoanLease&&) noexcept;\n    LoanLease& operator=(LoanLease&&) noexcept;\n    ~LoanLease() noexcept;\n    LoanLease(const LoanLease&) = delete;\n    LoanLease& operator=(const LoanLease&) = delete;\n    Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;\n    Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;\n    Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;\n    Status return_loan(LoanLease&) noexcept;\n    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;\n    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;\n    Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;\n    Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;\n    Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;\nprivate:\n    friend class NativeData;\n    friend class ConstBoundAccess;\n    friend class StagedWrite;\n    struct StorageState {\n        ValueLayout layout;\n        DataAccessLimits limits;\n        std::size_t live_instances, retained_bytes;\n        std::uint64_t storage_id, root_instance, next_instance, next_serial, revision;\n        bool root_alive, mutation_in_progress;\n        std::vector<InstanceRecord> instances;\n        std::vector<LoanRecord> loans;\n        std::vector<LookupToken> lookup_tokens;\n    };\n    std::shared_ptr<StorageState> pin_;\n    ValueAddress address_{}; LoanToken token_{};\n}"
+  },
+  {
+    "module": "DAT",
+    "qualified": "LoanLease::StorageState",
+    "kind": "struct",
+    "declaration": "struct StorageState {\n        ValueLayout layout;\n        DataAccessLimits limits;\n        std::size_t live_instances, retained_bytes;\n        std::uint64_t storage_id, root_instance, next_instance, next_serial, revision;\n        bool root_alive, mutation_in_progress;\n        std::vector<InstanceRecord> instances;\n        std::vector<LoanRecord> loans;\n        std::vector<LookupToken> lookup_tokens;\n    }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "NativeData",
+    "kind": "class",
+    "declaration": "class NativeData final {\npublic:\n    NativeData() noexcept = default;\n    NativeData(NativeData&&) noexcept;\n    NativeData& operator=(NativeData&&) noexcept;\n    ~NativeData() noexcept;\n    NativeData(const NativeData&) = delete;\n    NativeData& operator=(const NativeData&) = delete;\n    static Status create(const ValueLayout&, const InitialValues&, DataAccessLimits, OperationBudget&, NativeData&) noexcept;\n    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;\n    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;\n    Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;\n    Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;\n    Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;\n    Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;\n    Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;\n    Status resolve_existing(const ValueSelector&, ValueAddress&, OperationBudget&) const noexcept;\n    Status resolve_for_write(const ValueSelector&, WriteIntent&, OperationBudget&) const noexcept;\n    Status apply_write(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;\n    Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;\n    Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;\n    Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;\n    Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;\n    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept;\n    Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;\n    Status erase(const ValueSelector&, OperationBudget&) noexcept;\n    Status select_union(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;\n    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;\n    Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;\n    Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;\n    Status return_loan(LoanLease&) noexcept;\n    Status clone(OperationBudget&, NativeData&) const noexcept;\n    Status equals(const NativeData&, bool&, OperationBudget&) const noexcept;\n    Status bind_read(const ValueLayout&, ConstBoundAccess&) const noexcept;\n    Status begin_write(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;\n    Status replace_from_staging(NativeData&) noexcept;\n    ValueLayout layout() const noexcept;\n    explicit operator bool() const noexcept;\nprivate:\n    std::shared_ptr<LoanLease::StorageState> state_;\n}"
+  },
+  {
+    "module": "DAT",
+    "qualified": "ConstBoundAccess",
+    "kind": "class",
+    "declaration": "class ConstBoundAccess final {\npublic:\n    Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;\n    Status root_instance(std::uint64_t&) const noexcept;\n    Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;\n    Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;\n    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;\n    Status map_entry(std::uint64_t instance, std::size_t index, MapKey&, std::uint64_t&, OperationBudget&) const noexcept;\n    Status union_discriminator(std::uint64_t instance, ValueInput&, OperationBudget&) const noexcept;\nprivate:\n    friend class NativeData;\n    std::shared_ptr<const LoanLease::StorageState> pin_;\n    std::uint64_t layout_id_ = 0, revision_ = 0;\n}"
+  },
+  {
+    "module": "DAT",
+    "qualified": "StagedWrite",
+    "kind": "class",
+    "declaration": "class StagedWrite final {\npublic:\n    StagedWrite() noexcept = default;\n    StagedWrite(StagedWrite&&) noexcept;\n    StagedWrite& operator=(StagedWrite&&) noexcept;\n    ~StagedWrite() noexcept;\n    Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;\n    Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;\n    Status root_instance(std::uint64_t&) const noexcept;\n    Status prepare_child(std::uint64_t parent, LayoutAddress, std::uint64_t&, OperationBudget&) noexcept;\n    Status clear_optional(std::uint64_t parent, LayoutAddress, OperationBudget&) noexcept;\n    Status prepare_collection(std::uint64_t instance, std::size_t count, OperationBudget&) noexcept;\n    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;\n    Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept;\n    Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;\n    Status commit() noexcept;\n    void abort() noexcept;\nprivate:\n    friend class NativeData;\n    enum class Phase { Open, Committed, Aborted };\n    struct State {\n        std::shared_ptr<LoanLease::StorageState> target, candidate;\n        std::uint64_t expected_storage_id, expected_layout_id, expected_revision;\n        std::vector<std::uint64_t> affected_instances;\n        Phase phase;\n    };\n    std::unique_ptr<State> state_;\n}"
+  },
+  {
+    "module": "DAT",
+    "qualified": "StagedWrite::Phase",
+    "kind": "enum class",
+    "declaration": "enum class Phase { Open, Committed, Aborted }"
+  },
+  {
+    "module": "DAT",
+    "qualified": "StagedWrite::State",
+    "kind": "struct",
+    "declaration": "struct State {\n        std::shared_ptr<LoanLease::StorageState> target, candidate;\n        std::uint64_t expected_storage_id, expected_layout_id, expected_revision;\n        std::vector<std::uint64_t> affected_instances;\n        Phase phase;\n    }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "PrimitiveIdentifier",
+    "kind": "struct",
+    "declaration": "struct PrimitiveIdentifier { std::uint8_t kind; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "StringIdentifier",
+    "kind": "struct",
+    "declaration": "struct StringIdentifier { std::uint8_t discriminator; std::uint32_t bound; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteHash",
+    "kind": "struct",
+    "declaration": "struct CompleteHash { EquivalenceHash bytes; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalHash",
+    "kind": "struct",
+    "declaration": "struct MinimalHash { EquivalenceHash bytes; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteComponentMemberId",
+    "kind": "struct",
+    "declaration": "struct CompleteComponentMemberId { CompleteHash component; std::int32_t length, index; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalComponentMemberId",
+    "kind": "struct",
+    "declaration": "struct MinimalComponentMemberId { MinimalHash component; std::int32_t length, index; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "TypeIdentifier",
+    "kind": "struct",
+    "declaration": "struct TypeIdentifier {\n    struct PlainCollection {\n        std::uint8_t discriminator, equivalence_kind;\n        std::uint16_t element_flags, key_flags;\n        std::vector<std::uint32_t> bounds;\n        std::vector<TypeIdentifier> children;\n    };\n    std::variant<std::monostate,PrimitiveIdentifier,StringIdentifier,PlainCollection,CompleteHash,MinimalHash,CompleteComponentMemberId,MinimalComponentMemberId> value;\n}"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "TypeIdentifier::PlainCollection",
+    "kind": "struct",
+    "declaration": "struct PlainCollection {\n        std::uint8_t discriminator, equivalence_kind;\n        std::uint16_t element_flags, key_flags;\n        std::vector<std::uint32_t> bounds;\n        std::vector<TypeIdentifier> children;\n    }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AnnotationFloat32",
+    "kind": "struct",
+    "declaration": "struct AnnotationFloat32 { std::array<std::uint8_t,4> bits; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AnnotationFloat64",
+    "kind": "struct",
+    "declaration": "struct AnnotationFloat64 { std::array<std::uint8_t,8> bits; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AnnotationParameterValue",
+    "kind": "struct",
+    "declaration": "struct AnnotationParameterValue { std::uint8_t kind; AnnotationPayload value; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AppliedAnnotationParameter",
+    "kind": "struct",
+    "declaration": "struct AppliedAnnotationParameter { NameHash paramname_hash; AnnotationParameterValue value; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AppliedAnnotation",
+    "kind": "struct",
+    "declaration": "struct AppliedAnnotation { TypeIdentifier annotation_typeid; std::optional<std::vector<AppliedAnnotationParameter>> param_seq; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AppliedVerbatimAnnotation",
+    "kind": "struct",
+    "declaration": "struct AppliedVerbatimAnnotation { std::string placement, language, text; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AppliedBuiltinTypeAnnotations",
+    "kind": "struct",
+    "declaration": "struct AppliedBuiltinTypeAnnotations { std::optional<AppliedVerbatimAnnotation> verbatim; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "AppliedBuiltinMemberAnnotations",
+    "kind": "struct",
+    "declaration": "struct AppliedBuiltinMemberAnnotations { std::optional<std::string> unit, hash_id; std::optional<AnnotationParameterValue> min, max; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteTypeDetail",
+    "kind": "struct",
+    "declaration": "struct CompleteTypeDetail { std::optional<AppliedBuiltinTypeAnnotations> ann_builtin; std::optional<AppliedAnnotationSeq> ann_custom; std::string type_name; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteMemberDetail",
+    "kind": "struct",
+    "declaration": "struct CompleteMemberDetail { std::string name; std::optional<AppliedBuiltinMemberAnnotations> ann_builtin; std::optional<AppliedAnnotationSeq> ann_custom; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteElementDetail",
+    "kind": "struct",
+    "declaration": "struct CompleteElementDetail { std::optional<AppliedBuiltinMemberAnnotations> ann_builtin; std::optional<AppliedAnnotationSeq> ann_custom; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteCollectionElement",
+    "kind": "struct",
+    "declaration": "struct CompleteCollectionElement { std::uint16_t flags; TypeIdentifier type; CompleteElementDetail detail; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalCollectionElement",
+    "kind": "struct",
+    "declaration": "struct MinimalCollectionElement { std::uint16_t flags; TypeIdentifier type; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteAliasType",
+    "kind": "struct",
+    "declaration": "struct CompleteAliasType { std::uint16_t flags, related_flags; CompleteTypeDetail detail; TypeIdentifier related_type; CompleteElementDetail body; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalAliasType",
+    "kind": "struct",
+    "declaration": "struct MinimalAliasType { std::uint16_t flags, related_flags; TypeIdentifier related_type; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteStructMember",
+    "kind": "struct",
+    "declaration": "struct CompleteStructMember { MemberId id; std::uint16_t flags; TypeIdentifier type; CompleteMemberDetail detail; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalStructMember",
+    "kind": "struct",
+    "declaration": "struct MinimalStructMember { MemberId id; std::uint16_t flags; TypeIdentifier type; NameHash name_hash; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteStructType",
+    "kind": "struct",
+    "declaration": "struct CompleteStructType { std::uint16_t flags; TypeIdentifier base; CompleteTypeDetail detail; std::vector<CompleteStructMember> members; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalStructType",
+    "kind": "struct",
+    "declaration": "struct MinimalStructType { std::uint16_t flags; TypeIdentifier base; std::vector<MinimalStructMember> members; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteUnionMember",
+    "kind": "struct",
+    "declaration": "struct CompleteUnionMember { MemberId id; std::uint16_t flags; TypeIdentifier type; std::vector<std::int32_t> labels; CompleteMemberDetail detail; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalUnionMember",
+    "kind": "struct",
+    "declaration": "struct MinimalUnionMember { MemberId id; std::uint16_t flags; TypeIdentifier type; std::vector<std::int32_t> labels; NameHash name_hash; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteUnionType",
+    "kind": "struct",
+    "declaration": "struct CompleteUnionType { std::uint16_t flags, discriminator_flags; CompleteTypeDetail detail; TypeIdentifier discriminator; std::optional<AppliedBuiltinTypeAnnotations> discriminator_builtin; std::optional<AppliedAnnotationSeq> discriminator_custom; std::vector<CompleteUnionMember> members; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalUnionType",
+    "kind": "struct",
+    "declaration": "struct MinimalUnionType { std::uint16_t flags, discriminator_flags; TypeIdentifier discriminator; std::vector<MinimalUnionMember> members; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteAnnotationParameter",
+    "kind": "struct",
+    "declaration": "struct CompleteAnnotationParameter { std::uint16_t flags; TypeIdentifier type; std::string name; AnnotationParameterValue default_value; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalAnnotationParameter",
+    "kind": "struct",
+    "declaration": "struct MinimalAnnotationParameter { std::uint16_t flags; TypeIdentifier type; NameHash name_hash; AnnotationParameterValue default_value; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteAnnotationType",
+    "kind": "struct",
+    "declaration": "struct CompleteAnnotationType { std::uint16_t flags; std::string annotation_name; std::vector<CompleteAnnotationParameter> parameters; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalAnnotationType",
+    "kind": "struct",
+    "declaration": "struct MinimalAnnotationType { std::uint16_t flags; std::vector<MinimalAnnotationParameter> parameters; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteSequenceType",
+    "kind": "struct",
+    "declaration": "struct CompleteSequenceType { std::uint16_t flags; std::uint32_t bound; std::optional<CompleteTypeDetail> detail; CompleteCollectionElement element; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalSequenceType",
+    "kind": "struct",
+    "declaration": "struct MinimalSequenceType { std::uint16_t flags; std::uint32_t bound; MinimalCollectionElement element; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteArrayType",
+    "kind": "struct",
+    "declaration": "struct CompleteArrayType { std::uint16_t flags; std::vector<std::uint32_t> dimensions; CompleteTypeDetail detail; CompleteCollectionElement element; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalArrayType",
+    "kind": "struct",
+    "declaration": "struct MinimalArrayType { std::uint16_t flags; std::vector<std::uint32_t> dimensions; MinimalCollectionElement element; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteMapType",
+    "kind": "struct",
+    "declaration": "struct CompleteMapType { std::uint16_t flags; std::uint32_t bound; std::optional<CompleteTypeDetail> detail; CompleteCollectionElement key, element; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalMapType",
+    "kind": "struct",
+    "declaration": "struct MinimalMapType { std::uint16_t flags; std::uint32_t bound; MinimalCollectionElement key, element; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteEnumeratedLiteral",
+    "kind": "struct",
+    "declaration": "struct CompleteEnumeratedLiteral { std::int32_t value; std::uint16_t flags; CompleteMemberDetail detail; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalEnumeratedLiteral",
+    "kind": "struct",
+    "declaration": "struct MinimalEnumeratedLiteral { std::int32_t value; std::uint16_t flags; NameHash name_hash; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteEnumeratedType",
+    "kind": "struct",
+    "declaration": "struct CompleteEnumeratedType { std::uint16_t flags, bit_bound; CompleteTypeDetail detail; std::vector<CompleteEnumeratedLiteral> literals; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalEnumeratedType",
+    "kind": "struct",
+    "declaration": "struct MinimalEnumeratedType { std::uint16_t flags, bit_bound; std::vector<MinimalEnumeratedLiteral> literals; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteBitflag",
+    "kind": "struct",
+    "declaration": "struct CompleteBitflag { std::uint16_t position, flags; CompleteMemberDetail detail; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalBitflag",
+    "kind": "struct",
+    "declaration": "struct MinimalBitflag { std::uint16_t position, flags; NameHash name_hash; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteBitmaskType",
+    "kind": "struct",
+    "declaration": "struct CompleteBitmaskType { std::uint16_t flags, bit_bound; CompleteTypeDetail detail; std::vector<CompleteBitflag> bits; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalBitmaskType",
+    "kind": "struct",
+    "declaration": "struct MinimalBitmaskType { std::uint16_t flags, bit_bound; std::vector<MinimalBitflag> bits; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteBitfield",
+    "kind": "struct",
+    "declaration": "struct CompleteBitfield { std::uint16_t position, flags; std::uint8_t bitcount, holder_type; CompleteMemberDetail detail; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalBitfield",
+    "kind": "struct",
+    "declaration": "struct MinimalBitfield { std::uint16_t position, flags; std::uint8_t bitcount, holder_type; NameHash name_hash; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CompleteBitsetType",
+    "kind": "struct",
+    "declaration": "struct CompleteBitsetType { std::uint16_t flags; CompleteTypeDetail detail; std::vector<CompleteBitfield> fields; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalBitsetType",
+    "kind": "struct",
+    "declaration": "struct MinimalBitsetType { std::uint16_t flags; std::vector<MinimalBitfield> fields; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "ObjectRecord",
+    "kind": "struct",
+    "declaration": "struct ObjectRecord { TypeIdentifier id; TypeObject object; Bytes canonical; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "ObjectGraph",
+    "kind": "struct",
+    "declaration": "struct ObjectGraph { std::vector<ObjectRecord> records; std::vector<TypeIdentifier> roots; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "TypeIdentifierWithSize",
+    "kind": "struct",
+    "declaration": "struct TypeIdentifierWithSize { TypeIdentifier id; std::uint32_t serialized_size; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "TypeIdentifierWithDependencies",
+    "kind": "struct",
+    "declaration": "struct TypeIdentifierWithDependencies { TypeIdentifierWithSize root; std::int32_t dependent_count; std::vector<TypeIdentifierWithSize> dependencies; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "TypeInformation",
+    "kind": "struct",
+    "declaration": "struct TypeInformation { TypeIdentifierWithDependencies minimal, complete; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "ParsedTypeObjectSet",
+    "kind": "struct",
+    "declaration": "struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "EquivalenceSelection",
+    "kind": "enum class",
+    "declaration": "enum class EquivalenceSelection { Minimal, Complete, Both }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalMemberOrder",
+    "kind": "enum class",
+    "declaration": "enum class MinimalMemberOrder { RequireAgreement, DeclarationIndex, MemberId }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "MinimalMemberFlags",
+    "kind": "enum class",
+    "declaration": "enum class MinimalMemberFlags { RequireAgreement, NumericMask, NamedBits }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "TypeObjectIdlEdition",
+    "kind": "enum class",
+    "declaration": "enum class TypeObjectIdlEdition { RequireAgreement, PdfAnnexB13, MachineIdl20190301 }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "SccSingletonPolicy",
+    "kind": "enum class",
+    "declaration": "enum class SccSingletonPolicy { RejectAmbiguousSelfCycle, ExplicitSelfCycleComponent }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "CanonicalIdentityProfile",
+    "kind": "struct",
+    "declaration": "struct CanonicalIdentityProfile {\n    MinimalMemberOrder member_order;\n    MinimalMemberFlags member_flags;\n    TypeObjectIdlEdition idl_edition;\n    SccSingletonPolicy singleton;\n}"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "IdentifierMapping",
+    "kind": "struct",
+    "declaration": "struct IdentifierMapping { TypeIdentifier complete, minimal; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "IdentityName",
+    "kind": "struct",
+    "declaration": "struct IdentityName { std::uint32_t record; std::string canonical_name; }"
+  },
+  {
+    "module": "TOBJ_DTO",
+    "qualified": "IdentityPlan",
+    "kind": "struct",
+    "declaration": "struct IdentityPlan { std::vector<std::vector<std::uint32_t>> groups; std::vector<IdentityName> source_names; EquivalenceSelection selection; }"
+  },
+  {
+    "module": "TYPEID",
+    "qualified": "OrderingEvidence",
+    "kind": "enum class",
+    "declaration": "enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven }"
+  },
+  {
+    "module": "TYPEID",
+    "qualified": "EvidenceScope",
+    "kind": "struct",
+    "declaration": "struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; }"
+  },
+  {
+    "module": "TYPEID",
+    "qualified": "IdentityPolicy",
+    "kind": "struct",
+    "declaration": "struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; }"
+  },
+  {
+    "module": "TYPEID",
+    "qualified": "VerifiedTypeEvidence",
+    "kind": "class",
+    "declaration": "class VerifiedTypeEvidence final {\npublic:\n    VerifiedTypeEvidence() noexcept = default;\n    explicit operator bool() const noexcept;\n    EvidenceScope scope() const noexcept;\n    Status contains_root(const TypeIdentifier&, bool&) const noexcept;\n    const ObjectGraph& graph() const &;\n    const ObjectGraph& graph() const && = delete;\nprivate:\n    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; };\n    std::shared_ptr<const State> state_;\n    friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;\n}"
+  },
+  {
+    "module": "TYPEID",
+    "qualified": "VerifiedTypeEvidence::State",
+    "kind": "struct",
+    "declaration": "struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; }"
+  },
+  {
+    "module": "TYPEID",
+    "qualified": "TypeInformationRequest",
+    "kind": "struct",
+    "declaration": "struct TypeInformationRequest { TypeIdentifier minimal_root, complete_root; std::size_t max_advertised_dependencies; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireKind",
+    "kind": "enum class",
+    "declaration": "enum class WireKind : std::uint8_t { Primitive, String, Enum, Bitmask, Bitset, Array, Sequence, Map, Structure, Union, Alias, Unsupported }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireExt",
+    "kind": "enum class",
+    "declaration": "enum class WireExt { Final, Appendable, Mutable }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "DefaultKnowledge",
+    "kind": "enum class",
+    "declaration": "enum class DefaultKnowledge { Absent, Explicit, TypeDefault, Unknown }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireDefault",
+    "kind": "struct",
+    "declaration": "struct WireDefault { DefaultKnowledge knowledge; std::optional<ScalarValue> value; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "NameKnowledge",
+    "kind": "enum class",
+    "declaration": "enum class NameKnowledge { Absent, FullName, HashOnly }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireName",
+    "kind": "struct",
+    "declaration": "struct WireName { NameKnowledge knowledge; std::string full_name; std::array<std::uint8_t,4> hash; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireFlags",
+    "kind": "struct",
+    "declaration": "struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireCaseLabel",
+    "kind": "struct",
+    "declaration": "struct WireCaseLabel { std::uint8_t type_kind; ScalarValue value; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireMember",
+    "kind": "struct",
+    "declaration": "struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireLiteral",
+    "kind": "struct",
+    "declaration": "struct WireLiteral { std::int32_t value; bool is_default; WireName name; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireBitflag",
+    "kind": "struct",
+    "declaration": "struct WireBitflag { std::uint32_t position; WireName name; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireBitfield",
+    "kind": "struct",
+    "declaration": "struct WireBitfield { std::uint32_t position, width; std::uint8_t holder_kind; WireName name; }"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireNode",
+    "kind": "struct",
+    "declaration": "struct WireNode {\n    WireKind kind; std::uint8_t type_kind; WireExt extensibility;\n    bool extensibility_known; WireName name;\n    std::optional<std::uint32_t> base, discriminator, element, key, related;\n    WireFlags discriminator_flags, element_flags, key_flags;\n    std::vector<WireMember> members; std::vector<WireLiteral> literals;\n    std::vector<WireBitflag> bitflags; std::vector<WireBitfield> bitfields;\n    std::vector<std::uint32_t> bounds; std::uint32_t bit_bound;\n    bool declaration_order_known; WireDefault initial;\n}"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireSchema",
+    "kind": "class",
+    "declaration": "class WireSchema final {\npublic:\n    explicit operator bool() const noexcept;\n    const std::vector<WireNode>& nodes() const &;\n    const std::vector<WireNode>& nodes() const && = delete;\n    std::uint32_t root() const noexcept;\n    static Status validate_graph(std::vector<WireNode>, std::uint32_t, OperationBudget&, WireSchema&) noexcept;\nprivate:\n    struct State { std::uint32_t root; std::vector<WireNode> nodes; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "WIRE_SCHEMA",
+    "qualified": "WireSchema::State",
+    "kind": "struct",
+    "declaration": "struct State { std::uint32_t root; std::vector<WireNode> nodes; }"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "Verdict",
+    "kind": "enum class",
+    "declaration": "enum class Verdict { Assignable, NotAssignable, Indeterminate }"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "AssignabilityPolicy",
+    "kind": "struct",
+    "declaration": "struct AssignabilityPolicy { bool ignore_member_names, ignore_string_bounds, ignore_sequence_bounds, prevent_type_widening; }"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "CompatibilityResult",
+    "kind": "struct",
+    "declaration": "struct CompatibilityResult { Verdict verdict; bool strong; std::vector<MemberId> path; }"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "ConvertAction",
+    "kind": "enum class",
+    "declaration": "enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject }"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "ConversionStep",
+    "kind": "struct",
+    "declaration": "struct ConversionStep { std::optional<std::uint32_t> source_node, target_node; std::optional<MemberId> source_member, target_member; ConvertAction action; std::optional<std::uint32_t> nested_plan; std::uint8_t try_construct; }"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "ConversionNode",
+    "kind": "struct",
+    "declaration": "struct ConversionNode { std::uint32_t source_node; TypeRef target_type; std::vector<ConversionStep> steps; }"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "ConversionPlan",
+    "kind": "class",
+    "declaration": "class ConversionPlan final {\npublic:\n    explicit operator bool() const noexcept;\n    WireSchema source() const noexcept;\n    TypeRef target() const noexcept;\n    std::uint32_t root() const noexcept;\n    const std::vector<ConversionNode>& nodes() const &;\n    const std::vector<ConversionNode>& nodes() const && = delete;\nprivate:\n    struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; };\n    std::shared_ptr<const State> state_;\n    friend Status compile_conversion(const WireSchema&,const TypeRef&,const AssignabilityPolicy&,OperationBudget&,ConversionPlan&) noexcept;\n}"
+  },
+  {
+    "module": "COMP_NATIVE",
+    "qualified": "ConversionPlan::State",
+    "kind": "struct",
+    "declaration": "struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; }"
+  },
+  {
+    "module": "IR",
+    "qualified": "IROp",
+    "kind": "enum class",
+    "declaration": "enum class IROp { Primitive, String, Enum, Bitmask, Bitset, Struct, Union, Array, Sequence, Map, Alias, RecursiveRef }"
+  },
+  {
+    "module": "IR",
+    "qualified": "IRMember",
+    "kind": "struct",
+    "declaration": "struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; }"
+  },
+  {
+    "module": "IR",
+    "qualified": "IRNode",
+    "kind": "struct",
+    "declaration": "struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; }"
+  },
+  {
+    "module": "IR",
+    "qualified": "SerializationIR",
+    "kind": "class",
+    "declaration": "class SerializationIR final {\npublic:\n    static Status lower(const WireSchema&, SampleProjection, OperationBudget&, SerializationIR&) noexcept;\n    explicit operator bool() const noexcept;\n    WireSchema schema() const noexcept;\n    SampleProjection projection() const noexcept;\n    std::uint32_t root() const noexcept;\n    const std::vector<IRNode>& nodes() const &;\n    const std::vector<IRNode>& nodes() const && = delete;\nprivate:\n    struct State { WireSchema schema; SampleProjection projection; std::uint32_t root; std::vector<IRNode> nodes; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "IR",
+    "qualified": "SerializationIR::State",
+    "kind": "struct",
+    "declaration": "struct State { WireSchema schema; SampleProjection projection; std::uint32_t root; std::vector<IRNode> nodes; }"
+  },
+  {
+    "module": "IR",
+    "qualified": "KeyProjection",
+    "kind": "class",
+    "declaration": "class KeyProjection final {\npublic:\n    // Canonical KeyHash projection (1.3 §7.6.8), not a general KeyHolder type.\n    static Status lower(const WireSchema&, OperationBudget&, KeyProjection&) noexcept;\n    explicit operator bool() const noexcept;\n    bool keyless() const noexcept;\n    SerializationIR ir() const noexcept;\nprivate:\n    struct State { bool keyless; SerializationIR ir; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "IR",
+    "qualified": "KeyProjection::State",
+    "kind": "struct",
+    "declaration": "struct State { bool keyless; SerializationIR ir; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "Opcode",
+    "kind": "enum class",
+    "declaration": "enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, Call, Return }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "Instruction",
+    "kind": "struct",
+    "declaration": "struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "WireEntry",
+    "kind": "struct",
+    "declaration": "struct WireEntry { std::uint32_t ir_node; InstructionIndex first; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "BranchTarget",
+    "kind": "struct",
+    "declaration": "struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "BranchTable",
+    "kind": "struct",
+    "declaration": "struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "SlotBinding",
+    "kind": "struct",
+    "declaration": "struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "BoundAction",
+    "kind": "enum class",
+    "declaration": "enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "BoundCall",
+    "kind": "struct",
+    "declaration": "struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "BindingContextNode",
+    "kind": "struct",
+    "declaration": "struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "ExecutionFrame",
+    "kind": "struct",
+    "declaration": "struct ExecutionFrame { std::uint32_t context; InstructionIndex pc; std::optional<std::uint64_t> instance; std::size_t collection_index, collection_count; std::optional<InstructionIndex> return_pc; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "WirePlan",
+    "kind": "class",
+    "declaration": "class WirePlan final {\npublic:\n    static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;\n    SizeBound maximum_size() const noexcept;\n    explicit operator bool() const noexcept;\n    ValidatedProfile profile() const noexcept;\n    SerializationIR ir() const noexcept;\nprivate:\n    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "DYN",
+    "qualified": "WirePlan::State",
+    "kind": "struct",
+    "declaration": "struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "DynamicEncoder",
+    "kind": "class",
+    "declaration": "class DynamicEncoder final {\npublic:\n    static Status bind(const WirePlan&, const ValueLayout&, OperationBudget&, DynamicEncoder&) noexcept;\n    Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;\n    Status encode_atomic(const NativeData&, OperationBudget&, Bytes&) const noexcept;\n    Status encode_direct(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;\nprivate:\n    struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "DYN",
+    "qualified": "DynamicEncoder::State",
+    "kind": "struct",
+    "declaration": "struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; }"
+  },
+  {
+    "module": "DYN",
+    "qualified": "DynamicDecoder",
+    "kind": "class",
+    "declaration": "class DynamicDecoder final {\npublic:\n    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, OperationBudget&, DynamicDecoder&) noexcept;\n    Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;\n    Status decode_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;\n    Status decode_with_staging(ByteView, NativeData&, NativeData& staging, OperationBudget&) const noexcept;\nprivate:\n    struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "DYN",
+    "qualified": "DynamicDecoder::State",
+    "kind": "struct",
+    "declaration": "struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; std::uint32_t root_context; std::vector<BindingContextNode> contexts; }"
+  },
+  {
+    "module": "STAT",
+    "qualified": "StaticCodec",
+    "kind": "struct",
+    "declaration": "struct StaticCodec {\n    static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;\n    static Status encode_direct(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t&) noexcept;\n    static Status encode_atomic(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;\n    static Status decode_exact(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;\n    static Status decode_bare_exact(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;\n    static Status decode_prefix(ByteView, const DecodePolicy&, T&, OperationBudget&, std::size_t&) noexcept;\n    static Status decode_bare_prefix(ByteView, const ValidatedProfile&, T&, OperationBudget&, std::size_t&) noexcept;\n    static Status decode_with_staging(ByteView, const DecodePolicy&, T&, T&, OperationBudget&) noexcept;\n}"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "TypeSyntax",
+    "kind": "enum class",
+    "declaration": "enum class TypeSyntax { Idl, Xml, Xsd, Json }"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "SourceText",
+    "kind": "struct",
+    "declaration": "struct SourceText { std::string uri, text; }"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "ParseLimits",
+    "kind": "struct",
+    "declaration": "struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; }"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "ParseOptions",
+    "kind": "struct",
+    "declaration": "struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; }"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "Diagnostic",
+    "kind": "struct",
+    "declaration": "struct Diagnostic { Status status; std::string uri, message; std::size_t line, column; }"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "ModelDocument",
+    "kind": "struct",
+    "declaration": "struct ModelDocument { std::vector<TypeRef> roots; std::vector<Diagnostic> diagnostics; }"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "SourceResolver",
+    "kind": "class",
+    "declaration": "class SourceResolver {\npublic:\n    virtual ~SourceResolver() = default;\n    virtual Status resolve(std::string_view, std::string_view, OperationBudget&, SourceText&) noexcept = 0;\n}"
+  },
+  {
+    "module": "FRONT_SPI",
+    "qualified": "ExternalTypeSource",
+    "kind": "class",
+    "declaration": "class ExternalTypeSource {\npublic:\n    virtual ~ExternalTypeSource() = default;\n    virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;\n    virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;\n}"
+  },
+  {
+    "module": "GEN",
+    "qualified": "CppMapping",
+    "kind": "enum class",
+    "declaration": "enum class CppMapping { Traditional, Modern }"
+  },
+  {
+    "module": "GEN",
+    "qualified": "GeneratorOptions",
+    "kind": "struct",
+    "declaration": "struct GeneratorOptions { CppMapping mapping; std::string namespace_prefix; IdentityPolicy identity; }"
+  },
+  {
+    "module": "GEN",
+    "qualified": "GeneratedFile",
+    "kind": "struct",
+    "declaration": "struct GeneratedFile { std::string path, text; }"
+  },
+  {
+    "module": "TXT",
+    "qualified": "DataSyntax",
+    "kind": "enum class",
+    "declaration": "enum class DataSyntax { Xml, Json }"
+  },
+  {
+    "module": "API_COMMON",
+    "qualified": "BindingContext",
+    "kind": "struct",
+    "declaration": "struct BindingContext { Limits limits; DataAccessLimits data_limits; }"
+  },
+  {
+    "module": "API_COMMON",
+    "qualified": "BindingFailureKind",
+    "kind": "enum class",
+    "declaration": "enum class BindingFailureKind { BadParameter, Precondition, Unsupported, OutOfResources, NoData, Error }"
+  },
+  {
+    "module": "API_COMMON",
+    "qualified": "BindingResultKind",
+    "kind": "enum class",
+    "declaration": "enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValue }"
+  },
+  {
+    "module": "API_COMMON",
+    "qualified": "BindingFailure",
+    "kind": "struct",
+    "declaration": "struct BindingFailure { BindingFailureKind kind; Status native_status; }"
+  },
+  {
+    "module": "API_INTEROP_FULL",
+    "qualified": "VerifiedCompleteType",
+    "kind": "class",
+    "declaration": "class VerifiedCompleteType final {\npublic:\n    VerifiedCompleteType() noexcept = default;\n    static Status receive(const ParsedTypeObjectSet&, const TypeIdentifier&, const IdentityPolicy&, OperationBudget&, VerifiedCompleteType&) noexcept;\n    TypeRef model_type() const noexcept;\n    explicit operator bool() const noexcept;\nprivate:\n    struct State { TypeRef native; VerifiedTypeEvidence evidence; TypeIdentifier root; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "API_INTEROP_FULL",
+    "qualified": "VerifiedCompleteType::State",
+    "kind": "struct",
+    "declaration": "struct State { TypeRef native; VerifiedTypeEvidence evidence; TypeIdentifier root; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "LookupPolicy",
+    "kind": "struct",
+    "declaration": "struct LookupPolicy { CanonicalIdentityProfile profile; std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "WireContinuation",
+    "kind": "struct",
+    "declaration": "struct WireContinuation { Bytes bytes; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "LookupPeer",
+    "kind": "struct",
+    "declaration": "struct LookupPeer { std::array<std::uint8_t,16> participant_guid; std::uint64_t incarnation; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "DependencyQuery",
+    "kind": "struct",
+    "declaration": "struct DependencyQuery { std::vector<TypeIdentifier> roots; std::optional<WireContinuation> continuation; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "DependencyPage",
+    "kind": "struct",
+    "declaration": "struct DependencyPage { std::vector<TypeIdentifierWithSize> ids; std::optional<WireContinuation> continuation; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "TypeObjectQuery",
+    "kind": "struct",
+    "declaration": "struct TypeObjectQuery { std::vector<TypeIdentifier> roots; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "TypeObjectReply",
+    "kind": "struct",
+    "declaration": "struct TypeObjectReply { std::vector<ObjectRecord> objects; std::vector<IdentifierMapping> mappings; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "AssemblyTicket",
+    "kind": "struct",
+    "declaration": "struct AssemblyTicket { std::uint64_t store_incarnation, serial; }"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "LookupAdvertisementLease",
+    "kind": "class",
+    "declaration": "class LookupAdvertisementLease final {\npublic:\n    LookupAdvertisementLease() noexcept = default;\n    LookupAdvertisementLease(LookupAdvertisementLease&&) noexcept;\n    LookupAdvertisementLease& operator=(LookupAdvertisementLease&&) noexcept;\n    ~LookupAdvertisementLease() noexcept;\n    explicit operator bool() const noexcept;\nprivate:\n    struct State; std::shared_ptr<const State> state_;\n    friend class TypeLookupStore;\n}"
+  },
+  {
+    "module": "LOOK",
+    "qualified": "TypeLookupStore",
+    "kind": "class",
+    "declaration": "class TypeLookupStore final {\npublic:\n    explicit TypeLookupStore(std::uint64_t store_incarnation, LookupPolicy);\n    ~TypeLookupStore() noexcept;\n    Status insert(const VerifiedTypeEvidence&, OperationBudget&) noexcept;\n    Status find(const TypeIdentifier&, OperationBudget&, VerifiedTypeEvidence&) const noexcept;\n    Status find_minimal_for_complete(const TypeIdentifier&, OperationBudget&, TypeIdentifier&) const noexcept;\n    Status get_dependencies(const LookupPeer&, const DependencyQuery&, std::uint64_t now, OperationBudget&, DependencyPage&) noexcept;\n    Status get_types(const TypeObjectQuery&, OperationBudget&, TypeObjectReply&) const noexcept;\n    Status pin_advertisement(const std::vector<TypeIdentifier>&, OperationBudget&, LookupAdvertisementLease&) noexcept;\n    Status begin_assembly(const LookupPeer&, const TypeObjectQuery&, std::uint64_t now, OperationBudget&, AssemblyTicket&) noexcept;\n    Status stage_reply(AssemblyTicket, const LookupPeer&, const TypeObjectQuery&, const TypeObjectReply&, std::uint64_t now, OperationBudget&) noexcept;\n    Status missing(AssemblyTicket, OperationBudget&, std::vector<TypeIdentifier>&) const noexcept;\n    Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, std::uint64_t now, OperationBudget&, VerifiedTypeEvidence&) noexcept;\n    Status cancel(AssemblyTicket) noexcept;\n    Status erase(const TypeIdentifier&, OperationBudget&) noexcept;\nprivate:\n    struct State; std::unique_ptr<State> state_;\n}"
+  },
+  {
+    "module": "REGISTRY",
+    "qualified": "RegistrationToken",
+    "kind": "struct",
+    "declaration": "struct RegistrationToken { std::uint64_t participant, generation, serial; }"
+  },
+  {
+    "module": "REGISTRY",
+    "qualified": "RegistrationRequest",
+    "kind": "struct",
+    "declaration": "struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; }"
+  },
+  {
+    "module": "REGISTRY",
+    "qualified": "RegistrationRecord",
+    "kind": "struct",
+    "declaration": "struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; }"
+  },
+  {
+    "module": "REGISTRY",
+    "qualified": "TypeRegistry",
+    "kind": "class",
+    "declaration": "class TypeRegistry final {\npublic:\n    explicit TypeRegistry(std::uint64_t participant, CanonicalIdentityProfile);\n    ~TypeRegistry() noexcept;\n    // Verify native projection against expected root and evidence internally; caller cannot assert proof.\n    Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;\n    Status register_batch(const std::vector<RegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;\n    Status unregister_type(RegistrationToken, OperationBudget&) noexcept;\n    Status unregister_batch(const std::vector<RegistrationToken>&, OperationBudget&) noexcept;\n    Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;\n    Status find_names(const TypeIdentifier&, OperationBudget&, std::vector<std::string>&) const noexcept;\nprivate:\n    struct State; std::unique_ptr<State> state_;\n}"
+  },
+  {
+    "module": "SUP_STATIC",
+    "qualified": "StaticTypeSupport",
+    "kind": "struct",
+    "declaration": "struct StaticTypeSupport {\n    static std::string_view type_name() noexcept;\n    static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;\n    static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;\n    static Status deserialize(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;\n    static Status key_hash(const T&, OperationBudget&, KeyHash&) noexcept;\n}"
+  },
+  {
+    "module": "SUP_DYNAMIC",
+    "qualified": "DynamicTypeSupport",
+    "kind": "class",
+    "declaration": "class DynamicTypeSupport final {\npublic:\n    static Status create(const TypeRef&, const ValidatedProfile&, const IdentityPolicy&, OperationBudget&, DynamicTypeSupport&) noexcept;\n    Status create_sample(DataAccessLimits, OperationBudget&, NativeData&) const noexcept;\n    Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;\n    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept;\n    Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;\n    Status type_information(OperationBudget&, TypeInformation&) const noexcept;\nprivate:\n    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DynamicEncoder encoder; DynamicDecoder decoder; KeyProjection key; TypeInformation information; };\n    std::shared_ptr<const State> state_;\n}"
+  },
+  {
+    "module": "SUP_DYNAMIC",
+    "qualified": "DynamicTypeSupport::State",
+    "kind": "struct",
+    "declaration": "struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DynamicEncoder encoder; DynamicDecoder decoder; KeyProjection key; TypeInformation information; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "AdvertisementState",
+    "kind": "enum class",
+    "declaration": "enum class AdvertisementState { Absent, Advertised, Invalid }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "EndpointAdvertisement",
+    "kind": "struct",
+    "declaration": "struct EndpointAdvertisement { std::uint64_t participant_incarnation, endpoint, revision; std::string type_name; AdvertisementState state; std::optional<TypeInformation> type_information; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "WriterRepresentation",
+    "kind": "struct",
+    "declaration": "struct WriterRepresentation { std::uint16_t offered; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "ReaderRepresentation",
+    "kind": "struct",
+    "declaration": "struct ReaderRepresentation { std::vector<std::uint16_t> accepted; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "TypeConsistencyKind",
+    "kind": "enum class",
+    "declaration": "enum class TypeConsistencyKind { DisallowCoercion, AllowCoercion }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "TypeConsistencyPolicy",
+    "kind": "struct",
+    "declaration": "struct TypeConsistencyPolicy { AssignabilityPolicy assignability; TypeConsistencyKind kind; bool force_validation; std::uint64_t revision; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "ReaderEndpoint",
+    "kind": "struct",
+    "declaration": "struct ReaderEndpoint { EndpointAdvertisement type; ReaderRepresentation representation; TypeConsistencyPolicy policy; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "WriterEndpoint",
+    "kind": "struct",
+    "declaration": "struct WriterEndpoint { EndpointAdvertisement type; WriterRepresentation representation; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "MatchReason",
+    "kind": "enum class",
+    "declaration": "enum class MatchReason { Equivalent, Assignable, LegacyName, MissingEvidence, InvalidEvidence, InconsistentType, IncompatibleRepresentation, Stale }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "PendingMatch",
+    "kind": "struct",
+    "declaration": "struct PendingMatch { ReaderEndpoint reader; WriterEndpoint writer; std::uint64_t request; std::vector<TypeIdentifier> requested_roots; }"
+  },
+  {
+    "module": "MATCH",
+    "qualified": "MatchDecision",
+    "kind": "struct",
+    "declaration": "struct MatchDecision { Verdict type_verdict; MatchReason reason; bool representation_compatible; std::optional<std::uint16_t> selected_representation; std::optional<PendingMatch> pending; }"
+  },
+  {
+    "module": "DDS_COMPOSE",
+    "qualified": "BuiltinTypeKind",
+    "kind": "enum class",
+    "declaration": "enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes }"
+  },
+  {
+    "module": "DDS_COMPOSE",
+    "qualified": "BuiltinTypeDefinition",
+    "kind": "struct",
+    "declaration": "struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; }"
+  },
+  {
+    "module": "DDS_COMPOSE",
+    "qualified": "BuiltinTypeSet",
+    "kind": "struct",
+    "declaration": "struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; }"
+  }
+]

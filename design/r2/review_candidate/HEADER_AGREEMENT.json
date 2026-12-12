@@ -1,0 +1,255 @@
+{
+  "basis": "aae04ae61971af7b6644d71cce60bdb85317ce16",
+  "algorithm": "Git blob SHA-1 calculated from exact manifest header generator format; compared with Git tree blob SHA",
+  "matched": 41,
+  "total": 41,
+  "physicalMatches": true,
+  "headers": [
+    {
+      "module": "COMMON",
+      "expected": "4e92ac3ac211fa5919b49fbc5da958d5981ba1f4",
+      "actual": "4e92ac3ac211fa5919b49fbc5da958d5981ba1f4",
+      "match": true
+    },
+    {
+      "module": "CDR",
+      "expected": "b66341d68c0ff8bf58eb46595755a0dedef9c78e",
+      "actual": "b66341d68c0ff8bf58eb46595755a0dedef9c78e",
+      "match": true
+    },
+    {
+      "module": "FND_GRAPH",
+      "expected": "efdd1e31c3ed89da62faddf0d6f93afd0d40697d",
+      "actual": "efdd1e31c3ed89da62faddf0d6f93afd0d40697d",
+      "match": true
+    },
+    {
+      "module": "MDL",
+      "expected": "ddf3286e7cf663593c3c0aceda5e80bdf71086b7",
+      "actual": "ddf3286e7cf663593c3c0aceda5e80bdf71086b7",
+      "match": true
+    },
+    {
+      "module": "VIEW",
+      "expected": "0f1880feb9f3e16376b3ccb91f5c2b0f1eafc9cf",
+      "actual": "0f1880feb9f3e16376b3ccb91f5c2b0f1eafc9cf",
+      "match": true
+    },
+    {
+      "module": "BLD_CORE",
+      "expected": "6e08d58364230746e545f9608ca254d607cef9bd",
+      "actual": "6e08d58364230746e545f9608ca254d607cef9bd",
+      "match": true
+    },
+    {
+      "module": "BLD_SCOPE",
+      "expected": "6e325d781d91743ac6074fd6b4ce0e89051e70c8",
+      "actual": "6e325d781d91743ac6074fd6b4ce0e89051e70c8",
+      "match": true
+    },
+    {
+      "module": "DAT",
+      "expected": "f865b584bba59c47e126e229d18c96558ad678e8",
+      "actual": "f865b584bba59c47e126e229d18c96558ad678e8",
+      "match": true
+    },
+    {
+      "module": "TOBJ_DTO",
+      "expected": "6d973ca5f7a4ae7746504fe5f93c82ab67d7fe57",
+      "actual": "6d973ca5f7a4ae7746504fe5f93c82ab67d7fe57",
+      "match": true
+    },
+    {
+      "module": "TOBJ_PROJECT",
+      "expected": "d2828fa6cba7dfeeffcd61b084b8788008d4b388",
+      "actual": "d2828fa6cba7dfeeffcd61b084b8788008d4b388",
+      "match": true
+    },
+    {
+      "module": "TW",
+      "expected": "05b20c77ecf7f8e1e8bfbfeabf97889790b3d0e4",
+      "actual": "05b20c77ecf7f8e1e8bfbfeabf97889790b3d0e4",
+      "match": true
+    },
+    {
+      "module": "TYPEID",
+      "expected": "e4d06701c33b54dc6febf3cd855c3245dec4815c",
+      "actual": "e4d06701c33b54dc6febf3cd855c3245dec4815c",
+      "match": true
+    },
+    {
+      "module": "TOBJ_IMPORT",
+      "expected": "31699a5076a75d2ca3761e2764b8c8f8d81fcd2d",
+      "actual": "31699a5076a75d2ca3761e2764b8c8f8d81fcd2d",
+      "match": true
+    },
+    {
+      "module": "WIRE_SCHEMA",
+      "expected": "9626ca8eea8a37a28bdae6f67222095f887aec31",
+      "actual": "9626ca8eea8a37a28bdae6f67222095f887aec31",
+      "match": true
+    },
+    {
+      "module": "SCHEMA_NATIVE",
+      "expected": "602550a1d664c041b405baba8ce1e1be2ac6855b",
+      "actual": "602550a1d664c041b405baba8ce1e1be2ac6855b",
+      "match": true
+    },
+    {
+      "module": "SCHEMA_EVIDENCE",
+      "expected": "91a2b658a04a27095df662cabe58cb4a668d4ac9",
+      "actual": "91a2b658a04a27095df662cabe58cb4a668d4ac9",
+      "match": true
+    },
+    {
+      "module": "COMP_NATIVE",
+      "expected": "535d243915dbce07aaf00c4350477910562d34ff",
+      "actual": "535d243915dbce07aaf00c4350477910562d34ff",
+      "match": true
+    },
+    {
+      "module": "COMP_EVIDENCE",
+      "expected": "cd4846f5317169f2ce4a7b06dd38b2da78c7ea65",
+      "actual": "cd4846f5317169f2ce4a7b06dd38b2da78c7ea65",
+      "match": true
+    },
+    {
+      "module": "IR",
+      "expected": "79007a1d3e0b144b3720253189f682591c621148",
+      "actual": "79007a1d3e0b144b3720253189f682591c621148",
+      "match": true
+    },
+    {
+      "module": "SIZE",
+      "expected": "11f849efa33781dae2d1a9bf0b5ce523da4249e5",
+      "actual": "11f849efa33781dae2d1a9bf0b5ce523da4249e5",
+      "match": true
+    },
+    {
+      "module": "DYN",
+      "expected": "ec094b7ae73fbcf8026b9604978c80e1693a2c1a",
+      "actual": "ec094b7ae73fbcf8026b9604978c80e1693a2c1a",
+      "match": true
+    },
+    {
+      "module": "STAT",
+      "expected": "f9fd67902af21997799aaded10cf6b43b066143a",
+      "actual": "f9fd67902af21997799aaded10cf6b43b066143a",
+      "match": true
+    },
+    {
+      "module": "FRONT_SPI",
+      "expected": "cd83df8ab0d27beb9dc2737191bd2e177029387f",
+      "actual": "cd83df8ab0d27beb9dc2737191bd2e177029387f",
+      "match": true
+    },
+    {
+      "module": "FRONT_IDL",
+      "expected": "d428c308220ee083c6d64d7e3ba5253322710bda",
+      "actual": "d428c308220ee083c6d64d7e3ba5253322710bda",
+      "match": true
+    },
+    {
+      "module": "FRONT_XML",
+      "expected": "24c3250b16bc34b6e50ad4f133bdc9b97671a3a9",
+      "actual": "24c3250b16bc34b6e50ad4f133bdc9b97671a3a9",
+      "match": true
+    },
+    {
+      "module": "GEN",
+      "expected": "aa07c6b4dff2f3148c1fba3e1d508856e25bba37",
+      "actual": "aa07c6b4dff2f3148c1fba3e1d508856e25bba37",
+      "match": true
+    },
+    {
+      "module": "TXT",
+      "expected": "314aedc3e7f91561f7dec8d807d3cb76f270df80",
+      "actual": "314aedc3e7f91561f7dec8d807d3cb76f270df80",
+      "match": true
+    },
+    {
+      "module": "API_COMMON",
+      "expected": "52d1c9625462c911b2d04031faedd95eb4958a58",
+      "actual": "52d1c9625462c911b2d04031faedd95eb4958a58",
+      "match": true
+    },
+    {
+      "module": "API_TRAD",
+      "expected": "72b3349b9a55d028669f602e0b3eb804bce5b644",
+      "actual": "72b3349b9a55d028669f602e0b3eb804bce5b644",
+      "match": true
+    },
+    {
+      "module": "API_MODERN",
+      "expected": "a26655cbe2f8ce67eea8697fc7046c2a69752dfd",
+      "actual": "a26655cbe2f8ce67eea8697fc7046c2a69752dfd",
+      "match": true
+    },
+    {
+      "module": "API_INTEROP",
+      "expected": "f027d0730ae9e5e042ff4601772b5acc9f912676",
+      "actual": "f027d0730ae9e5e042ff4601772b5acc9f912676",
+      "match": true
+    },
+    {
+      "module": "API_INTEROP_FULL",
+      "expected": "d5984d8e5edc1c97f49776f5a75e9f543f65e592",
+      "actual": "d5984d8e5edc1c97f49776f5a75e9f543f65e592",
+      "match": true
+    },
+    {
+      "module": "API_TRAD_FULL",
+      "expected": "1ef148968c72cf122b4513f83acfd599d0d1e0b4",
+      "actual": "1ef148968c72cf122b4513f83acfd599d0d1e0b4",
+      "match": true
+    },
+    {
+      "module": "API_MODERN_FULL",
+      "expected": "61f737fadcb772b27b72e9328c1924163649e57b",
+      "actual": "61f737fadcb772b27b72e9328c1924163649e57b",
+      "match": true
+    },
+    {
+      "module": "LOOK",
+      "expected": "f30418e16dc13da521c18e663a79b451d6672905",
+      "actual": "f30418e16dc13da521c18e663a79b451d6672905",
+      "match": true
+    },
+    {
+      "module": "REGISTRY",
+      "expected": "ca67091b35a4b862f70774262d396ab5a30db22e",
+      "actual": "ca67091b35a4b862f70774262d396ab5a30db22e",
+      "match": true
+    },
+    {
+      "module": "SUP_STATIC",
+      "expected": "757ef9993bbcc5599cd425d1f0724696828aef59",
+      "actual": "757ef9993bbcc5599cd425d1f0724696828aef59",
+      "match": true
+    },
+    {
+      "module": "SUP_DYNAMIC",
+      "expected": "595675ac8e11bafbc21d3c2663bc78794599b3ad",
+      "actual": "595675ac8e11bafbc21d3c2663bc78794599b3ad",
+      "match": true
+    },
+    {
+      "module": "SUP_CONVERT",
+      "expected": "2ee8bdeb701d574bb54451a4dffe31dd3b290084",
+      "actual": "2ee8bdeb701d574bb54451a4dffe31dd3b290084",
+      "match": true
+    },
+    {
+      "module": "MATCH",
+      "expected": "1578c2c15dddee3ffa43086db5fecae664c2dd27",
+      "actual": "1578c2c15dddee3ffa43086db5fecae664c2dd27",
+      "match": true
+    },
+    {
+      "module": "DDS_COMPOSE",
+      "expected": "3a9b8a6c27943e433c5c9ddf736b35829228d1a8",
+      "actual": "3a9b8a6c27943e433c5c9ddf736b35829228d1a8",
+      "match": true
+    }
+  ]
+}
