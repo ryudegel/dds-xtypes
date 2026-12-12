@@ -1,3 +1,6 @@
+## DCR-004 — 상태 계약 후보
+- [LOOK/REGISTRY/MATCH 상세 설계](design/r2/LOOK_REGISTRY_MATCH_DETAIL.ko.md) 추가. 선언 보강 및 표준 대조/검증 미완. D1 No-Go, 제품 변경 없음. 다음: 계약 manifest 동기화 및 G1~G7 잔여 설계.
+
 ## 2026-12-12 — R2 DCR-003 TypeObject 독립 DTO 설계
 
 - 부모 `2c5e05fa91901f46ee31b2d780619954cf58225c`. [DCR-003](design/r2/TYPEOBJECT_DTO_DETAIL.ko.md): Complete/Minimal 각 10개 wire record 및 TypeIdentifier/Annotation/TypeInformation leaf 선언, optional absent/present-empty 분리, non-wire provenance 분리 후보. 실제 제품 헤더 수정 없음.

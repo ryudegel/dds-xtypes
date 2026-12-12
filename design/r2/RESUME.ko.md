@@ -1,3 +1,6 @@
+## DCR-004 — 상태 계약 후보
+- [LOOK/REGISTRY/MATCH 상세 설계](LOOK_REGISTRY_MATCH_DETAIL.ko.md) 추가. 선언 보강 및 표준 대조/검증 미완. D1 No-Go, 제품 변경 없음. 다음: 계약 manifest 동기화 및 G1~G7 잔여 설계.
+
 # R2 설계 재개 체크포인트
 - 활성 브랜치 `xtypes-redesign-wip-annotation-type`, 기존 구현 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572`, Core `f9363e7a68124da5746da2ca1a2cc6383116c353` (dds-cdr Space 우선 사용).
 - 사용자 최신 지시: 전체 상세 클래스/함수/모듈 인터페이스 설계를 먼저 완성하고 독립 리뷰를 다시 받은 뒤 구현 시작. 설계 변경도 GitHub 활성 브랜치에 커밋. 새 창은 HEAD와 root AGENTS/RESUME/HANDOFF/DEVELOPMENT_STATUS부터 읽기. 기존 제품 코드 변경 금지, main/stable/CDR 변경 금지, 수동 Actions 금지.
