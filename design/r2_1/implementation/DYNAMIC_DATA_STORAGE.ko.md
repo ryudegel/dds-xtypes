@@ -151,3 +151,19 @@ sequenceDiagram
 ```
 
 시퀀스·배열의 표본 index와 map의 entry identity를 혼용하지 않는다. 최초 slice는 ordinary Int32 key 및 Int32 value, explicit insertion, typed lookup과 mutation만 다룬다. alias 순회는 생성 단계에 있다. map CDR profile, published key grammar, 대여와 nested allocation은 이 scope 밖이다.
+
+## Int32 discriminator와 scalar union 가지
+
+Int32DiscriminatedUnionSample은 동일 TypeRef, discriminator 값 및 가시적인 active branch 하나를 소유한다. TypeView의 기존 selector가 branch, default 또는 no-active를 결정한다. 첫 구현은 Int32 discriminator와 선택된 Boolean/Int32 branch의 값을 처리한다. 명시값으로 branch를 준비하고, 생략 시 해당 선언 기본값을 기존 MemberView/ScalarSample 권위에서 구한다. default가 Unknown이면 기존 discriminator와 branch를 함께 보존한다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Select
+    Select --> NoBranch: no explicit or default branch
+    Select --> ActiveBranch: validate explicit or selected default
+    NoBranch --> Select: change discriminator
+    ActiveBranch --> Select: change discriminator
+    ActiveBranch --> ActiveBranch: selected branch unchanged or typed write
+```
+
+기존과 같은 branch로 discriminator가 이동할 때 값 생략은 값을 유지한다. 다른 branch의 준비는 실패할 수 있는 validation이 끝난 뒤 한 단계로 발행한다. no-active는 정상 상태이며 discriminator만 가시적이다. 공개 MemberId 정책, union branch loan, 임의 discriminator promotion 및 wire plan은 별도 범위다.
