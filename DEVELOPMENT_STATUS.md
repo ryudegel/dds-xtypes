@@ -1,3 +1,11 @@
+## 2026-12-12 — Codex 5시간 잔여 20% 인계
+
+- 이 시점에 신규 구현을 멈췄다. 신호 전에 시작한 소스 후보 원격 `4001290652c41bc18b4fd16c15fc89652226e346`, 로컬 `01592aafb89547b9b348df7917cd30731a75febf`, 공유 tree `06489c7eacb507ca8940717cf0c4637492ae9559`의 실행 결과를 회수했다.
+- 전체 현행 Linux CMake/CTest GCC 14.2 Release 110/110 통과, Clang 19.1.7 ASan/UBSan 110/110 통과. 공개 preview, 고정 CDR 및 LibXml2를 활성화했다. [검증 기록](docs/reviews/R0_35_20_PERCENT_CHECKPOINT.md).
+- T0 OPEN, T1·T2 진행 중, T3·T4 OPEN. 다음은 실제 loan/epoch와 나머지 DAG, T3 named collection의 wire-only 및 TypeInformation, 관련 계약을 기반으로 한 T4다. 재개할 때 새 한도 신호와 원격을 확인한다.
+
+---
+
 ## 2026-12-12 — T1 고정 구조의 scalar·optional 저장
 
 - 원격 부모 `a8f2f182f4bb68bed89f26789d725d0705a77867`. 동일 TypeRef의 기존 StructureSlotLayout과 MemberView 선택을 재사용했다. Boolean/Int32 필드, 상속 기본값, optional 유무와 현재 표본 인덱스를 실제 저장 값에 연결했다. Complete Unknown 필수 필드의 명시 입력과 실패 후 값 보존을 검증했다.
