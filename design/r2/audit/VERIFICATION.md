@@ -1,3 +1,8 @@
+## 2026-12-12 — DCR-009/010 DAT 및 Beta 확장 설계
+
+- DCR-009 83a7a6f4d8161ce8d2ba5176216fad6e1c1c5fdc: DAT contract/header, native MemberId handle/selector, map key domain, explicit promotion allowlist, storage quota, 83 PSM rows의 의미 근거 보강. 1.3 p39/205–209 및 Beta p255–256 실제 첨부 확인. S08/PSM exact mapping OPEN.
+- DCR-010: 1.4 changebar 63/63 issue별 영향 모듈/대응 후보 매트릭스; clean Beta의 fixed decimal, key payload, QoS 옵션, RTPS ID 차이, discriminator, XML/profile 원문 주요 부분 대조. S14–S16 OPEN_BETA. 1.3 정식 기준 유지; 1.4 전체 규범 및 IDL exact mapping 미완. 독립 리뷰 제출 전 G1~G7 미결 및 최종 도식 재생성 필요. D1 No-Go, 제품 코드/컴파일 없음.
+
 ## 2026-12-12 — DCR-007/008 독립 리뷰 설계 보강
 
 - DCR-007 (0018148c6b2046a0c2dfb4d9a8f4dbeedad42c27): TW/TYPEID/LOOK/REGISTRY/MATCH 설계 계약 5개와 manifest 동기화; 39 modules/85 edges, no cycle. DCR-008: physical target 39개 후보, baseline source tree 경로 104/104 및 382 class record path coverage, 대상 제품 소스 baseline 차이 0. Modern 2012 원본 source/doc 초기 대조, 정확한 전체 매핑은 OPEN. Changebar 63 issue markers 확보. 독립 리뷰 요청서 초안: design/r2/INDEPENDENT_REVIEW_REQUEST_DRAFT.ko.md. D1 No-Go: G1~G7 전체 상세 설계 완성/최종 다이어그램 재생성 후 단일 commit 리뷰. 실제 구현/컴파일은 D1 Go 이후. 새 파일: design/r2/DCR_008_PHYSICAL_BOUNDARIES.ko.md, audit/PHYSICAL_TARGETS.tsv, audit/PSM2012_SOURCE_CHECK.ko.md. 기존 도식 및 dependency_closure.json은 이전 기준이며 최종 갱신 전 최신 증거로 사용 금지.

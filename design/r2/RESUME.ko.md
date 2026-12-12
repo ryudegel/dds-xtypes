@@ -1,3 +1,8 @@
+## 2026-12-12 — DCR-009/010 DAT 및 Beta 확장 설계
+
+- DCR-009 83a7a6f4d8161ce8d2ba5176216fad6e1c1c5fdc: DAT contract/header, native MemberId handle/selector, map key domain, explicit promotion allowlist, storage quota, 83 PSM rows의 의미 근거 보강. 1.3 p39/205–209 및 Beta p255–256 실제 첨부 확인. S08/PSM exact mapping OPEN.
+- DCR-010: 1.4 changebar 63/63 issue별 영향 모듈/대응 후보 매트릭스; clean Beta의 fixed decimal, key payload, QoS 옵션, RTPS ID 차이, discriminator, XML/profile 원문 주요 부분 대조. S14–S16 OPEN_BETA. 1.3 정식 기준 유지; 1.4 전체 규범 및 IDL exact mapping 미완. 독립 리뷰 제출 전 G1~G7 미결 및 최종 도식 재생성 필요. D1 No-Go, 제품 코드/컴파일 없음.
+
 ## DCR-009 — DAT 접근 및 자원 계약
 
 - [DAT 상세 설계](DCR_009_DAT_ACCESS_DETAIL.ko.md), DAT manifest/header 동기화. 실제 1.3 인쇄 p39/205–209 및 1.4 p255–256 원문 확인. 83 DAT PSM inventory routing 상태에 근거 추가; native map key domain, promotion allowlist, member handle, discriminator selector, storage quota. 미결 S08 및 정확한 PSM 매핑 OPEN. D1 No-Go, 컴파일 없음.

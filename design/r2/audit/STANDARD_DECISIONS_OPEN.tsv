@@ -12,3 +12,6 @@ S10	XCDR1 appendable, PL length and header options	XTypes 1.3 §7.4 / RTPS	stric
 S11	Built-in 4 types / XSD / JSON	XTypes 1.3 §7.6.5 / §7.3.3 / external DDS-JSON	separate profiles	OPEN
 S12	TypeLookup multi-root / continuation / SCC response	XTypes 1.3 §7.6.3.3.4.1–.2	opaque wire up to 32 octets, no struct copy; whole SCC; verified mapping; DCR-006	OPEN
 S13	Consistency policy, advertised evidence and representation	XTypes 1.3 §§7.6.3.1.1, 7.6.3.4.1–.2	reader equivalence/coercion, absent vs pending, writer offer; text contradiction on ignore_member_names; DCR-006	OPEN
+S14	Beta fixed decimal capability	XTypes 1.4 §7.2.3.1.3 and §7.4.3.5.3	version-specific exact coefficient and pinned Core extension review; 1.3 unchanged	OPEN_BETA
+S15	Beta serialized key purpose	XTypes 1.4 §7.6.8 and RTPS2.5 §9.6.4.8/§9.4.2.12	separate keyhash canonical and serialized payload; 1.3 unchanged	OPEN_BETA
+S16	Beta assignability options/metadata and IDL	XTypes 1.4 §7.2.5.4/§7.6.3.4 and Annex B/C/D	separate edition, preserve knowledge, exact normative IDL audit	OPEN_BETA

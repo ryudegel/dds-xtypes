@@ -1,0 +1,64 @@
+issue	changebar_pdf_pages	change_topic	impact_owner_candidates	proposed_design_response	status
+DDSXTY14-1	344	union query/filter	DDS_COMPOSE	DDS product query engine scope; no parser/core dependency	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-2	48,49,50,51,61,69,79,84,91	anonymous/named types and namespace	MDL,BLD_SCOPE,VIEW,TOBJ_PROJECT,TYPEID	distinguish absent name from synthetic identity witness; no global FQN uniqueness	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-4	322	QoS field spelling	MATCH,DDS_COMPOSE	version-specific DTO mapping; no native name changes by typo alone	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-5	26,175,176,177,352	DDS-XML references	FRONT_XML,TXT	keep resolver and external schema profile separated	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-8	92	member ID editorial residue	MDL,BLD_CORE	verify valid ID domain against clean text	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-12	338,339,433	enum literal name option	COMP_NATIVE,COMP_EVIDENCE,MATCH	new reader-policy field only in Beta profile; keep old policy distinct	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-13	68,69,70,71,237	string length/bound units	DAT,IR,DYN,STAT,CDR	explicit octet/code-unit count vs Unicode scalar	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-15	113,151	FINAL semantics	MDL,COMP_NATIVE,IR	review extensibility rules, no silent profile change	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-16	117,118,119,120,153,335,336,337	literal names/member names interpretation	COMP_NATIVE,COMP_EVIDENCE,MATCH	separate literal and member name flags; retain 1.3 discrepancy	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-18	233	encoding OPTIONS	COMMON,CDR	framing policy includes validated options; no silent inference	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-20	233	RTPS encapsulation definitions	COMMON,CDR	separate framing context from canonical bytes	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-21	177,185	structure constant text removal	FRONT_IDL,FRONT_XML,MDL	source declaration scope not member layout	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-23	246,248	XCDR1 mutable sentinel alignment	CDR,DYN,STAT,TW	Core-owned alignment, independent byte fixture	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-25	241	collection VM contradiction	CDR,IR,DYN,STAT	explicit map/collection wire profile, no trial decode	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-26	329	TypeLookup topic names	DDS_COMPOSE,LOOK	transport topic names at product adapter boundary	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-27	315,316,317,322	collection representation contradictions	COMMON,CDR,DYN,STAT	profile and representation legality matrix	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-28	61,64,71,72,124,172,180,182,197,237,249	fixed decimal	COMMON,MDL,DAT,FRONT_IDL,FRONT_XML,GEN,TOBJ_DTO,TW,TYPEID,IR,DYN,STAT,CDR	exact decimal tagged value; Core extension decision required	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-29	327,329	TypeLookup uses XCDR2	LOOK,TW,DDS_COMPOSE	RPC wire mapping distinct from sample representation	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-33	127	enum bit bound compatibility	COMP_NATIVE,COMP_EVIDENCE	explicit versioned bit-bound relation	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-35	206,207,208,211	anonymous SCC types	TYPEID,TOBJ_PROJECT	source witness names separate from wire DTO; verify lexicographic ordering	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-36	373,408	union case labels representation	TOBJ_DTO,TW,TYPEID,MDL	typed label union vs 1.3 wire field, version-specific DTO boundary	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-37	169	annotation on multiple declarations	FRONT_IDL,BLD_SCOPE	resolve source annotation application per declarator	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-38	26,346,350	RTPS serialized key	IR,DYN,STAT,SUP_STATIC,SUP_DYNAMIC,CDR	separate keyhash from serialized key purpose	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-39	329	TypeLookup IDL inconsistency	LOOK,DDS_COMPOSE	use edition-specific normative machine-readable mapping	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-41	94,102,147,173,174,187,188	explicit negated nested key	MDL,VIEW,IR,GEN	retain annotation presence and effective key separately	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-42	319	RTPS identifier table	COMMON,CDR	explicit header edition and table conflict decision	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-45	173	string key types	MDL,IR	verify allowed key domain and sizing	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-46	44,91,101,102,104,106,163,172,201,224,232,237,241,297,319,323,327,353,373	multiple editorial fixes	MDL,TOBJ_DTO,TW,TYPEID,FRONT_IDL,CDR,MATCH,LOOK	audit each occurrence; no global editorial-only assumption	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-47	326	SEDP TypeInformation encoding	LOOK,DDS_COMPOSE,TW	separate discovery parameter serialization from TypeObject canonical hash	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-48	88,90,101,102	8-bit/enum/union inheritance text	MDL,BLD_CORE,COMP_NATIVE	compare type kinds and inheritance constraints	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-49	166,167,168,170	IDL4.2 annotation references	FRONT_IDL,BLD_SCOPE	use applicable IDL normative semantics, no duplicate annotation authority	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-51	101	inherited structure extensibility	MDL,BLD_CORE,COMP_NATIVE	validate base/derived extensibility relation	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-53	333	RPC Participant GUID	DDS_COMPOSE,LOOK	RPC identity mapping separate from internal incarnation	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-54	128	must_understand + optional	MDL,COMP_NATIVE,IR,CDR	profile-specific valid combination and reader behavior	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-59	313	DynamicData discriminator access	DAT,API_TRAD,API_MODERN	native discriminator selector distinct; 1.4 public ID 0 mapping	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-60	93	bitmask table omission	MDL,BLD_CORE	type-kind allowlist review	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-64	199	key must-understand flags in TypeObject	TOBJ_PROJECT,TOBJ_DTO,TYPEID	raw flag projection and canonical hash edition	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-67	308	DynamicData UML typo	DAT,API_TRAD	verify clean UML vs normative IDL before changing signatures	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-68	373	TypeIdentifier union update	TOBJ_DTO,TW,TYPEID	edition-specific wire discriminator validation	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-72	244	nontrivial map serialization	CDR,IR,DYN,STAT	compare printed vs counted encoding independently	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-73	230,241,247	PUSH origin definition	CDR,DYN,STAT,TW	Core alignment origin rules; no local byte engine	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-74	88	union discriminator MemberId	DAT,MDL,TOBJ_DTO	reserved discriminator ID separate from branch ID	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-76	93,123	TRIM preserves UTF	DAT,DYN,STAT,CDR	trim to legal code-unit boundary; no invalid UTF publication	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-77	101	inheritance key rule	MDL,BLD_CORE,IR	explicit inherited key validation/projection	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-80	55,58,59,60,80,81,82,97,98,99,119,120,121,122,123,125,127,128,152,165,337,427	unit/range assignability	MDL,WIRE_SCHEMA,COMP_NATIVE,COMP_EVIDENCE,MATCH,DAT	metadata knowledge and versioned reader options; no 1.3 behavior change	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-87	211,213,334	SCC serialized size	TYPEID,LOOK,TW	distinguish group sequence size from member size	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-88	373	MinimalStructMember comment	TOBJ_DTO,TYPEID	verify actual IDL semantics; comment alone no wire change	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-89	373	range/unit details	TOBJ_DTO,TYPEID,WIRE_SCHEMA	metadata wire field and knowledge mapping	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-90	319,320	RTPS cross-reference	COMMON,CDR	validate two editions independently, no reference cycle	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-95	165	union optional member contradiction	MDL,BLD_CORE,COMP_NATIVE,IR	review legality and encoding rules	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-96	89	union discriminator default	MDL,DAT,IR	known default source and active branch derivation	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-97	227	XCDR1 appendable truncation	COMMON,IR,DYN,STAT,CDR	explicit interoperability limitation, reject unsupported profile use	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-104	92,94,173,186,187	must_understand/optional designation	MDL,BLD_CORE,TOBJ_PROJECT,IR	effective flag resolution vs source annotation presence	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-107	120,128,133,134,135,146,174,337	union assignability revision	COMP_NATIVE,COMP_EVIDENCE,MATCH	retain 1.3 relation, separate new rule policy	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-108	47,60,75,76,77,78,79,96,108,143,144,178	annotation definition/application	MDL,BLD_SCOPE,TOBJ_DTO,TOBJ_PROJECT,TYPEID,LOOK	single TypeArena; definitions and applied instances different authorities	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-131	41	informative overview	DOCS	no contract change unless normative text also changes	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-142	26,51,52,53,159,160,165,190,191,192,213,214,215,373	documentation/license metadata	MDL,BLD_SCOPE,FRONT_IDL,FRONT_XML,GEN,TOBJ_DTO	source-site metadata with explicit wire presence only when normative fields exist	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-164	92,144,147,149,150,151,152,154,159,162,163	duplicate IDL info removal	FRONT_IDL,BLD_SCOPE,MDL	one normative annotation mapping; retain 1.3 behavior	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-179	75	enum literal signed values	MDL,TOBJ_DTO,COMP_NATIVE,CDR	signed integer invariant and holder-width fixtures	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-180	95	refined issue resolutions	MDL,BLD_CORE	inspect changed rule before classification	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-182	325,326	serialization detail variants	DDS_COMPOSE,COMMON,LOOK,TW	explicit advertised variant policy; no heuristic negotiation	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-187	21,22,23,24,25,138,140,250,251,252,253,316,445	XSD deprecation and profile restructuring	FRONT_XML,TXT,GEN,DDS_COMPOSE	retain 1.3 profile commitments; separate 1.4 profile matrix	TRIAGED_NOT_NORMATIVELY_CLOSED
+DDSXTY14-190	23	conformance profiles	API_TRAD,API_MODERN,DDS_COMPOSE	separate profile declaration from full product conformance	TRIAGED_NOT_NORMATIVELY_CLOSED
