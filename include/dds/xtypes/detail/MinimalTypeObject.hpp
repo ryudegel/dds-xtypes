@@ -567,13 +567,16 @@ public:
         const bool left_hashed=l.identifier(left,0,nullptr);
         const bool right_hashed=r.identifier(right,0,nullptr);
         if (left_hashed || right_hashed) return Result::Indeterminate;
-        return equal_identifiers(left,right)?Result::Equivalent:Result::NotEquivalent;
+        return equal_identifiers(left,right,steps)?Result::Equivalent:Result::NotEquivalent;
     }
 private:
     friend class MinimalXcdr2;
+    friend class MinimalAssignability;
     // 두 식별자의 형태/깊이 검증 후 호출한다. 해시 경로는 두 전체
     // 의존성 집합의 정규 표현이 검증된 경우에만 이 비교에 넘긴다.
-    static bool equal_identifiers(const TypeIdentifier& left,const TypeIdentifier& right) {
+    static bool equal_identifiers(const TypeIdentifier& left,const TypeIdentifier& right,std::size_t& steps) {
+        if (steps==0) throw std::length_error("Minimal equivalence work limit");
+        --steps;
         if (left.value.index()!=right.value.index()) return false;
         if (const auto* kind=std::get_if<detail::Kind>(&left.value))
             return *kind==std::get<detail::Kind>(right.value);
@@ -586,11 +589,12 @@ private:
         using Collection=TypeIdentifier::PlainCollection;
         const auto& collection=std::get<Collection>(left.value);
         const auto& other=std::get<Collection>(right.value);
-        return collection.discriminator==other.discriminator &&
-            collection.equivalence_kind==other.equivalence_kind &&
-            collection.element_flags==other.element_flags && collection.key_flags==other.key_flags &&
-            collection.bounds==other.bounds && std::equal(collection.children.begin(),collection.children.end(),
-                other.children.begin(),other.children.end(),equal_identifiers);
+        if (collection.discriminator!=other.discriminator || collection.equivalence_kind!=other.equivalence_kind ||
+            collection.element_flags!=other.element_flags || collection.key_flags!=other.key_flags ||
+            collection.bounds!=other.bounds || collection.children.size()!=other.children.size()) return false;
+        for (std::size_t i=0;i<collection.children.size();++i)
+            if (!equal_identifiers(collection.children[i],other.children[i],steps)) return false;
+        return true;
     }
 };
 
@@ -660,16 +664,28 @@ public:
             const MinimalComponents& writer_components={},std::size_t steps=1000000,
             MinimalProjectionPolicy policy={},const MinimalEnumEvidenceCatalog& reader_enums={},
             const MinimalEnumEvidenceCatalog& writer_enums={}) {
-        if (encoding!=MinimalEncodingVersion::Xcdr1 && encoding!=MinimalEncodingVersion::Xcdr2)
-            throw std::invalid_argument("unknown Minimal encoding version");
+        validate_encoding(encoding);
         Validator::validate_objects(reader,reader_objects,reader_components,steps,policy);
         Validator::validate_objects(writer,writer_objects,writer_components,steps,policy);
         MinimalAssignability session(reader_objects,reader_components,writer_objects,writer_components,steps);
-        session.nested_=true;session.encoding_=encoding;session.policy_=policy;
-        session.reader_enums_=&reader_enums;session.writer_enums_=&writer_enums;
-        return session.compare(reader,writer,0);
+        return session.compare_nested(reader,writer,encoding,policy,reader_enums,writer_enums);
     }
 private:
+    friend class MinimalXcdr2;
+    static void validate_encoding(MinimalEncodingVersion encoding) {
+        if (encoding!=MinimalEncodingVersion::Xcdr1 && encoding!=MinimalEncodingVersion::Xcdr2)
+            throw std::invalid_argument("unknown Minimal encoding version");
+    }
+    Result compare_nested(const TypeIdentifier& reader,const TypeIdentifier& writer,MinimalEncodingVersion encoding,
+            MinimalProjectionPolicy policy,const MinimalEnumEvidenceCatalog& reader_enums,
+            const MinimalEnumEvidenceCatalog& writer_enums) {
+        nested_=true;encoding_=encoding;policy_=policy;
+        reader_enums_=&reader_enums;writer_enums_=&writer_enums;
+        return compare(reader,writer,0);
+    }
+    bool same_verified_identifier(const TypeIdentifier& reader,const TypeIdentifier& writer) {
+        return verified_equivalence_ && MinimalEquivalence::equal_identifiers(reader,writer,steps_);
+    }
     MinimalAssignability(const MinimalDependencies& rd,const MinimalComponents& rc,
             const MinimalDependencies& wd,const MinimalComponents& wc,std::size_t steps)
         :reader_(rd,rc,steps),writer_(wd,wc,steps),steps_(steps) {}
@@ -766,6 +782,7 @@ private:
         return c && delimited(*c->element,depth+1) && (!c->key || delimited(*c->key,depth+1));
     }
     Result strong(const TypeIdentifier& r,const TypeIdentifier& w,std::size_t depth) {
+        if (depth<=64 && same_verified_identifier(r,w)) return Result::Assignable;
         const auto result=compare(r,w,depth);
         if (result!=Result::Assignable || !nested_) return result;
         // A non-delimited writer might still be equivalent; do not guess.
@@ -778,6 +795,8 @@ private:
         }
         debit();
         const auto r=resolve(reader_,reader),w=resolve(writer_,writer);
+        if (view==View::Normal && (!r.object || !std::holds_alternative<MinimalAnnotationType>(*r.object)) &&
+            same_verified_identifier(reader,writer)) return Result::Assignable;
         const auto* rp=std::get_if<Kind>(&r.id->value);
         const auto* wp=std::get_if<Kind>(&w.id->value);
         const auto* rs=std::get_if<StringIdentifier>(&r.id->value);
@@ -1083,6 +1102,7 @@ private:
     Validator reader_,writer_;
     std::size_t steps_;
     bool nested_=false;
+    bool verified_equivalence_=false;
     MinimalEncodingVersion encoding_=MinimalEncodingVersion::Xcdr2;
     MinimalProjectionPolicy policy_={};
     const MinimalEnumEvidenceCatalog* reader_enums_=nullptr;

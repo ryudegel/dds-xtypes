@@ -58,7 +58,27 @@ public:
         const bool left_verified=verify_closure(l,max_bytes);
         const bool right_verified=verify_closure(r,max_bytes);
         if (!left_verified || !right_verified) return Result::Indeterminate;
-        return MinimalEquivalence::equal_identifiers(left,right)?Result::Equivalent:Result::NotEquivalent;
+        return MinimalEquivalence::equal_identifiers(left,right,steps)?Result::Equivalent:Result::NotEquivalent;
+    }
+    // §7.2.4.3–4. 두 도달 그래프의 hash를 검증한 경우에만 동일
+    // TypeIdentifier가 일반/strong assignability의 긍정 근거가 된다.
+    static MinimalCompatibility check_nested_assignability(const TypeIdentifier& reader,
+            const MinimalDependencies& reader_objects,const TypeIdentifier& writer,
+            const MinimalDependencies& writer_objects,MinimalEncodingVersion encoding,
+            const MinimalComponents& reader_components={},const MinimalComponents& writer_components={},
+            std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u,
+            const MinimalEnumEvidenceCatalog& reader_enums={},const MinimalEnumEvidenceCatalog& writer_enums={}) {
+        MinimalAssignability::validate_encoding(encoding);
+        const MinimalProjectionPolicy policy;
+        Validator r(reader_objects,reader_components,steps,policy,true);
+        Validator w(writer_objects,writer_components,steps,policy,true);
+        r.identifier(reader,0,nullptr);
+        w.identifier(writer,0,nullptr);
+        const bool reader_verified=verify_closure(r,max_bytes);
+        const bool writer_verified=verify_closure(w,max_bytes);
+        MinimalAssignability session(reader_objects,reader_components,writer_objects,writer_components,steps);
+        session.verified_equivalence_=reader_verified && writer_verified;
+        return session.compare_nested(reader,writer,encoding,policy,reader_enums,writer_enums);
     }
 private:
     explicit MinimalXcdr2(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr)

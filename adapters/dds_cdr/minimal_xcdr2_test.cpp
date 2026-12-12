@@ -44,7 +44,8 @@ int main() {
     const auto alias_id=check_vector(alias,"0f000000f13000000000000003000000000004","8ea97f4529a6c07cb8096e567bd3");
     const w::MinimalSequenceType sequence{0,8,1,integer};
     const auto sequence_id=check_vector(sequence,"13000000f1600000040000000800000003000000010004","e0879de94c0edf987d75536688dd");
-    check_vector(w::MinimalStructType{1,{},{{1,1,integer,member_name}}},
+    const w::MinimalStructType final_leaf{1,{},{{1,1,integer,member_name}}};
+    const auto final_leaf_id=check_vector(final_leaf,
         "23000000f1510100010000000000000013000000010000000b00000001000000010004aabbccdd",
         "96d08fce79f15b46ca279c59628c");
     check_vector(w::MinimalUnionType{1,1,boolean,{{1,1,integer,{1},member_name}}},
@@ -95,6 +96,26 @@ int main() {
     rejects<std::length_error>([&] {w::MinimalXcdr2::encode_object(alias,{},19,1);});
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::encode_object(w::MinimalAliasType{0,1,integer});});
     check(w::MinimalXcdr2::encode_object(alias).size()==19);
+
+    // 서로 다른 outer 식별자의 비교가 non-delimited FINAL 원소의 strong 검사로 들어간다.
+    const w::MinimalDependencies leaves{{final_leaf_id.bytes,final_leaf}};
+    const w::TypeIdentifier left_sequence{
+        w::TypeIdentifier::PlainCollection{0x80,0xf1,1,0,{8},{{final_leaf_id}}}};
+    const w::TypeIdentifier right_sequence{
+        w::TypeIdentifier::PlainCollection{0x80,0xf1,1,0,{9},{{final_leaf_id}}}};
+    const auto encoding=w::MinimalEncodingVersion::Xcdr2;
+    check(check_id(left_sequence,leaves,right_sequence,leaves,{},{},100,64)==Result::NotEquivalent);
+    check(w::MinimalAssignability::check_nested(left_sequence,leaves,right_sequence,leaves,encoding)
+        ==w::MinimalCompatibility::Indeterminate);
+    check(w::MinimalXcdr2::check_nested_assignability(left_sequence,leaves,right_sequence,leaves,encoding)
+        ==w::MinimalCompatibility::Assignable);
+    check(w::MinimalXcdr2::check_nested_assignability(left_sequence,leaves,right_sequence,leaves,
+        w::MinimalEncodingVersion::Xcdr1)==w::MinimalCompatibility::Assignable);
+    auto wrong_leaves=leaves;
+    std::get<w::MinimalStructType>(wrong_leaves.at(final_leaf_id.bytes)).members[0].type=boolean;
+    rejects<std::invalid_argument>([&] {
+        w::MinimalXcdr2::check_nested_assignability(left_sequence,leaves,right_sequence,wrong_leaves,encoding);
+    });
 
     const auto annotation=[&](w::TypeIdentifier type,Kind kind,const dds::xtypes::detail::AnnotationValue& value) {
         return w::MinimalAnnotationType{0,{{0,std::move(type),member_name,kind,
@@ -149,6 +170,8 @@ int main() {
     auto annotation_closure=enums;
     annotation_closure.emplace(ann_id.bytes,annotated_enum);
     check(check_id({ann_id},annotation_closure,{ann_id},annotation_closure,{},{},100,128)==Result::Equivalent);
+    check(w::MinimalXcdr2::check_nested_assignability({ann_id},annotation_closure,{ann_id},annotation_closure,encoding)
+        ==w::MinimalCompatibility::Indeterminate);
     rejects<std::invalid_argument>([&] {
         w::MinimalXcdr2::encode_object(annotation({w::StringIdentifier{0x72,0}},Kind::String16,std::u16string(u"\ufeffA")));
     });
