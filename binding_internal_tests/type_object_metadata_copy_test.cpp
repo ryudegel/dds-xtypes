@@ -1,7 +1,7 @@
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
 #include <dds/xtypes/detail/TypeGraphDraft.hpp>
 #include <dds/xtypes/detail/TypeView.hpp>
-#include <cstdlib>
+#include "../tests/allocation_failure_fixture.hpp"
 namespace n=dds::xtypes::detail;
 namespace w=dds::xtypes::type_object_preview;
 using n::Kind;
@@ -72,6 +72,38 @@ int main() {
     range_draft.set_member_default(ranged_root,0,std::int64_t{5});
     check_range(range_draft.build(ranged_root),n::DefaultRangeStatus::WithinRange);
     check_range(ranged,n::DefaultRangeStatus::Unknown);
+
+    // Failed publication must leave the previously published declaration available.
+    const w::CompleteTypeObject ranged_object=st;
+    const auto import_failures=sweep([&](std::size_t allocation) {
+        auto published=imported;
+        const auto publish=[&] { published=n::CompleteObjectImport::import(ranged_object,deps,limits); };
+        const bool failed=fail_at(allocation,publish);
+        if (failed) {
+            check(published.same_snapshot(imported));
+            publish();
+        }
+        check(published.arena()!=imported.arena() && n::same_resolved_declaration(published,ranged));
+        check_range(published,n::DefaultRangeStatus::Unknown);
+        return failed;
+    });
+    const auto expected_edit=range_draft.build(ranged_root);
+    const auto draft_failures=sweep([&](std::size_t allocation) {
+        auto published=ranged;
+        const auto publish=[&] { published=range_draft.build(ranged_root); };
+        const bool failed=fail_at(allocation,publish);
+        if (failed) {
+            check(published.same_snapshot(ranged));
+            check_range(published,n::DefaultRangeStatus::Unknown);
+            publish();
+        }
+        check(published.arena()!=ranged.arena() && n::same_resolved_declaration(published,expected_edit));
+        check_range(published,n::DefaultRangeStatus::WithinRange);
+        return failed;
+    });
+    std::cout << "publication allocation failures: Complete " << import_failures
+              << ", draft " << draft_failures << '\n';
+
     const w::CompleteUnionType choice{2,{"M::Choice"},0x21,{Kind::Int16},
         {{7,1,{Kind::Boolean},{-3,8},"selected"},{2,0x41,{Kind::Int32},{},"fallback"}}};
     const auto union_ref=n::CompleteObjectImport::import(choice,{},limits);

@@ -10,7 +10,7 @@
 
 ## 현재 개발 체크포인트 (2026-12-12)
 
-활성 체크포인트와 다음 순서는 [RESUME.md](RESUME.md)를 참조한다. 검증 근거는 [T0 가변 컬렉션](docs/reviews/R0_34_T0_VARIABLE_COLLECTION_ADDRESS.md), [T0 구조 표본 순서](docs/reviews/R0_34_T0_STRUCTURE_SAMPLE_INDEX.md), [T2 Modern 직접 투영](docs/reviews/R0_34_T2_DIRECT_MODERN_PROJECTION.md)에 기록했다. 위 개발·검증 계약을 적용한다.
+활성 체크포인트와 다음 순서는 [RESUME.md](RESUME.md)를 참조한다. 검증 근거는 [T0 가변 컬렉션](docs/reviews/R0_34_T0_VARIABLE_COLLECTION_ADDRESS.md), [T0 구조 표본 순서](docs/reviews/R0_34_T0_STRUCTURE_SAMPLE_INDEX.md), [T0 발행 재시도](docs/reviews/R0_34_T0_PUBLICATION_RETRY.md), [T2 Modern 직접 투영](docs/reviews/R0_34_T2_DIRECT_MODERN_PROJECTION.md)에 기록했다. 위 개발·검증 계약을 적용한다.
 
 ---
 

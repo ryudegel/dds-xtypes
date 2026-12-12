@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 Complete import·draft 발행 실패와 재시도
+
+- 원격 부모 `e6a585c08140fc6950fd0a66f4bfb83156767106`. 기존 발행자의 통합 시험에서 이전 TypeRef snapshot 보존, 동일 입력 재시도, 새 arena 및 typed range·기본값 provenance를 확인했다.
+- Linux GCC 14.2 Release 및 Clang 19.1.7 ASan/UBSan 집중 CTest 각각 4/4. 컴파일러별 Complete import 실패 92개 및 동일 draft build 실패 99개 위치 검증. [근거](docs/reviews/R0_34_T0_PUBLICATION_RETRY.md).
+- T0 OPEN, T1 미착수, T2 진행 중. 다음은 Unknown 초기화, value/loan·epoch와 draft DAG. 관련 T0 계약 뒤 T1 scalar/structure. 전체 회귀는 주요 gate에서 수행한다.
+
+---
+
 ## 2026-12-12 — T2 Complete import의 Modern 직접 투영
 
 - 원격 부모 f7a654c06716fbc562b6c50e14712067c1389344. 검증된 Complete import에서 동일한 native TypeRef로 Modern generic/typed view를 생성한다. 독립 Traditional/Modern 설치와 선택적 결합 확장의 경계를 보존했다.
