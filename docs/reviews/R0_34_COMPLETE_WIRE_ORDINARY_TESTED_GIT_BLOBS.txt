@@ -1,0 +1,5 @@
+100644 313fdf5afd7b6dfcebccee61f2fd6c12730076d8 0	adapters/dds_cdr/CMakeLists.txt
+100644 97b9ebd73794112c97623c5e4b96609a28db4e5f 0	adapters/dds_cdr/CompleteXcdr2.hpp
+100644 2fccba09b2ed264026ec58457cfc315162f04b77 0	adapters/dds_cdr/MinimalXcdr2.hpp
+100644 f925e7f1f5ee42adab3db66fdb1562479ebbfa53 0	adapters/dds_cdr/complete_xcdr2_test.cpp
+100644 f3a09541e5d3e80ab34aaf61169d4c9e9ebb473d 0	adapters/dds_cdr/minimal_xcdr2_test.cpp

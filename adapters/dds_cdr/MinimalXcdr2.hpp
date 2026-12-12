@@ -202,6 +202,8 @@ public:
         return session.compare_nested(reader,writer,encoding,policy,reader_enums,writer_enums);
     }
 private:
+    // 동일한 Core framing/identifier 경로를 Complete adapter에서도 재사용한다.
+    friend class CompleteXcdr2;
     explicit MinimalXcdr2(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr)
         :buffer_(cdr::CdrVersion::XCDR2,cdr::Endianness::LITTLE,max_bytes),local_component_(local_component) {}
 
@@ -258,10 +260,10 @@ private:
             std::memcmp(canonical.data(),received.data(),canonical.size())==0);
     }
     static void require_valid_wire(bool valid) {
-        if (!valid) throw std::invalid_argument("invalid or unsupported Minimal XCDR2 wire data");
+        if (!valid) throw std::invalid_argument("invalid or unsupported TypeObject XCDR2 wire data");
     }
     static void debit_read(std::size_t& steps,std::size_t count) {
-        if (steps<count) throw std::length_error("Minimal TypeIdentifier decode work limit");
+        if (steps<count) throw std::length_error("TypeIdentifier decode work limit");
         steps-=count;
     }
     template<class Scalar> Scalar read_scalar() {
@@ -282,10 +284,10 @@ private:
         read_body();
         require_valid_wire(buffer_.remaining()==0);
     }
-    MinimalComponentMemberId read_component_identifier() {
-        MinimalComponentMemberId result{};
+    template<class Member> Member read_component_identifier(std::uint8_t domain) {
+        Member result{};
         read_frame([&] {
-            require_valid_wire(read_scalar<std::uint8_t>()==0xf1);
+            require_valid_wire(read_scalar<std::uint8_t>()==domain);
             result.component.bytes=read_octets<14>();
             result.length=read_scalar<std::int32_t>();
             result.index=read_scalar<std::int32_t>();
@@ -311,14 +313,19 @@ private:
         TypeIdentifier id;
         bool hash_dependent;
     };
-    DecodedIdentifier read_identifier(std::size_t depth,std::size_t& steps,bool allow_none=false) {
-        if (depth>64) throw std::length_error("Minimal TypeIdentifier decode depth limit");
+    DecodedIdentifier read_identifier(std::size_t depth,std::size_t& steps,bool allow_none=false,
+            bool complete=false) {
+        if (depth>64) throw std::length_error("TypeIdentifier decode depth limit");
         debit_read(steps,1);
         const auto tag=read_scalar<std::uint8_t>();
         const auto kind_tag=static_cast<Kind>(tag);
         if (detail::is_primitive(kind_tag) || (allow_none && kind_tag==Kind::None)) return {{kind_tag},false};
-        if (tag==0xf1) return {{MinimalHash{read_octets<14>()}},true};
-        if (tag==0xb0) return {{read_component_identifier()},true};
+        if (!complete && tag==0xf1) return {{MinimalHash{read_octets<14>()}},true};
+        if (complete && tag==0xf2) return {{CompleteHash{read_octets<14>()}},true};
+        if (tag==0xb0) {
+            if (complete) return {{read_component_identifier<CompleteComponentMemberId>(0xf2)},true};
+            return {{read_component_identifier<MinimalComponentMemberId>(0xf1)},true};
+        }
         const bool large=(tag&1u)!=0;
         if (tag>=0x70 && tag<=0x73) {
             const auto bound=large?read_scalar<std::uint32_t>():read_scalar<std::uint8_t>();
@@ -334,17 +341,17 @@ private:
         require_valid_wire(valid_collection_flags(collection.element_flags));
         collection.bounds=read_bounds(large,array,steps);
 
-        auto element=read_identifier(depth+1,steps);
+        auto element=read_identifier(depth+1,steps,false,complete);
         collection.children.push_back(std::move(element.id));
         bool hash_dependent=element.hash_dependent;
         if (map) {
             collection.key_flags=read_scalar<std::uint16_t>();
             require_valid_wire(valid_collection_flags(collection.key_flags));
-            auto key=read_identifier(depth+1,steps);
+            auto key=read_identifier(depth+1,steps,false,complete);
             collection.children.push_back(std::move(key.id));
             hash_dependent=hash_dependent || key.hash_dependent;
         }
-        require_valid_wire(collection.equivalence_kind==(hash_dependent?0xf1:0xf3));
+        require_valid_wire(collection.equivalence_kind==(hash_dependent?(complete?0xf2:0xf1):0xf3));
         return {{std::move(collection)},hash_dependent};
     }
     static bool valid_collection_flags(std::uint16_t flags) {
@@ -558,7 +565,7 @@ private:
     }
 
     static void require_room(bool written) {
-        if (!written) throw std::length_error("Minimal TypeObject XCDR2 byte limit");
+        if (!written) throw std::length_error("TypeObject XCDR2 byte limit");
     }
     template<class Scalar> void scalar(Scalar value) {
         require_room(buffer_.write_scalar(&value,sizeof(value)));
@@ -577,7 +584,7 @@ private:
     }
     void count(std::size_t size) {
         if (size>(std::numeric_limits<std::uint32_t>::max)())
-            throw std::length_error("Minimal TypeObject XCDR2 sequence length");
+            throw std::length_error("TypeObject XCDR2 sequence length");
         scalar(static_cast<std::uint32_t>(size));
     }
     template<class Members,class WriteMember>
@@ -591,7 +598,18 @@ private:
         if (large) scalar(value);
         else scalar(static_cast<std::uint8_t>(value));
     }
-    void identifier(const TypeIdentifier& id) {
+    template<class Member> void component_identifier(const Member& member,std::uint8_t domain) {
+        scalar(std::uint8_t{0xb0});
+        delimited([&] {
+            scalar(domain);
+            const auto& bytes=member.component.bytes;
+            if (local_component_ && *local_component_==bytes) octets(EquivalenceHash{});
+            else octets(bytes);
+            scalar(member.length);
+            scalar(member.index);
+        });
+    }
+    void identifier(const TypeIdentifier& id,bool complete=false) {
         if (const auto* primitive=std::get_if<Kind>(&id.value)) {
             kind(*primitive);
         } else if (const auto* str=std::get_if<StringIdentifier>(&id.value)) {
@@ -599,18 +617,19 @@ private:
             scalar(str->discriminator);
             bound(str->bound,large);
         } else if (const auto* hash=std::get_if<MinimalHash>(&id.value)) {
+            require_valid_wire(!complete);
             scalar(std::uint8_t{0xf1});
             octets(hash->bytes);
         } else if (const auto* member=std::get_if<MinimalComponentMemberId>(&id.value)) {
-            scalar(std::uint8_t{0xb0});
-            delimited([&] {
-                scalar(std::uint8_t{0xf1});
-                const auto& bytes=member->component.bytes;
-                if (local_component_ && *local_component_==bytes) octets(EquivalenceHash{});
-                else octets(bytes);
-                scalar(member->length);
-                scalar(member->index);
-            });
+            require_valid_wire(!complete);
+            component_identifier(*member,0xf1);
+        } else if (const auto* complete_hash=std::get_if<CompleteHash>(&id.value)) {
+            require_valid_wire(complete);
+            scalar(std::uint8_t{0xf2});
+            octets(complete_hash->bytes);
+        } else if (const auto* complete_member=std::get_if<CompleteComponentMemberId>(&id.value)) {
+            require_valid_wire(complete);
+            component_identifier(*complete_member,0xf2);
         } else if (const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value)) {
             const auto discriminator=collection->discriminator;
             const bool large=(discriminator&1u)!=0;
@@ -619,12 +638,12 @@ private:
             scalar(collection->element_flags);
             if ((discriminator&0xfeu)==0x90u) count(collection->bounds.size());
             for (const auto value:collection->bounds) bound(value,large);
-            identifier(collection->children.front());
+            identifier(collection->children.front(),complete);
             if (collection->children.size()==2) {
                 scalar(collection->key_flags);
-                identifier(collection->children.back());
+                identifier(collection->children.back(),complete);
             }
-        } else throw std::invalid_argument("unsupported Minimal TypeIdentifier for XCDR2 encoding");
+        } else throw std::invalid_argument("unsupported TypeIdentifier for XCDR2 encoding");
     }
 
     void element(std::uint16_t flags,const TypeIdentifier& type) {

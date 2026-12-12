@@ -1,3 +1,11 @@
+## Stage 6 — Complete TypeIdentifier 및 ordinary alias/struct/union wire
+
+- 부모 `29faeb92d6175fb41bb4a6a9225d5e412d37dcce`. 복구 ZIP 29/29 및 부모 Git blob, dds-cdr Core 23/23 검증. `CompleteXcdr2`에서 primitive/string/plain collection/Complete hash/resolved SCC member identifier, 주석 없는 ordinary Alias/Struct/Union XCDR2 LE 송수신, canonical bytes/EquivalenceHash 및 ordinary catalog hash 검증 구현. Root 의미는 기존 Complete importer/TypeArena 사용. Core 변경 없음. SCC identifier의 대상 hash, present annotations, 나머지 Complete 객체 변형, SCC group wire는 미지원. Minimal 공개 계약 유지, 공통 helper만 확장.
+- GCC 14.2 Debug, Clang 17 ASan/UBSan/LSan 집중 CTest 각각 5/5; 독립 Python golden Alias 37B/Struct 97B/Union 80B 및 MD5 prefix 대조. 기존 Minimal 영향 시험 통과. [근거](docs/reviews/R0_34_COMPLETE_WIRE_ORDINARY.md). 전체 CTest 103/103 및 설치 소비자 시험은 f491768 과거 결과. Stage 6 OPEN **70%**.
+- 다음: Complete collection/enum/bitmask/bitset/annotation wire 및 present builtin/custom annotations → SCC group hash/실제 Complete 증거 연계와 잔여 SCC 규칙 → TypeRef, Traditional/Modern 공개 API. Windows/벤더/최종 독립 리뷰 미검증. 푸시/Actions 없음, main/stable/CDR 변경 없음. Codex 잔여량 직접 확인 불가.
+
+---
+
 ## Stage 6 — Complete decoded SCC / Minimal wire projection 연계
 
 - 부모 `1f4a0fa8529ea1482f0fd35c39fd8ef9e1a34519`. 외부 TypeObject 의존성 없는 단일 resolved SCC의 Complete 이름 순서·기존 TypeArena 재귀 검증과 Minimal projection/정규 wire/hash 검증을 연계했다. 순서 보존 공유 projection 작업량 예산을 추가했다. Complete identity는 호출자 검증 계약이고 SCC equivalence는 계속 Indeterminate. singleton/anonymous ambiguity/external flag-mask 불일치/다른 그룹 의존성은 범위 제한 유지.

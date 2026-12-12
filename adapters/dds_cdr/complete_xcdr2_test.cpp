@@ -1,0 +1,107 @@
+#include "CompleteXcdr2.hpp"
+#include <cstdlib>
+#include <iostream>
+
+namespace w=dds::xtypes::type_object_preview;
+using dds::xtypes::detail::Kind;
+namespace {
+void check(bool ok) {if (!ok) std::abort();}
+template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} std::abort();}
+std::string wire(std::string_view digits) {
+    auto nibble=[](char c){return c<='9'?c-'0':c-'a'+10;};
+    std::string result;
+    for (std::size_t i=0;i<digits.size();i+=2) result.push_back(static_cast<char>((nibble(digits[i])<<4)|nibble(digits[i+1])));
+    return result;
+}
+std::string hex(std::string_view bytes) {
+    std::string result;
+    for (const char c:bytes) {const auto b=static_cast<unsigned char>(c);result+="0123456789abcdef"[b>>4];result+="0123456789abcdef"[b&15];}
+    return result;
+}
+std::string_view range(const std::vector<std::uint8_t>& bytes) {return {reinterpret_cast<const char*>(bytes.data()),bytes.size()};}
+const dds::xtypes::detail::ArenaLimits limits{{1000,4000},100000};
+w::CompleteHash fixture(const w::CompleteTypeObject& obj,std::string_view expected,std::string_view hash,
+        const w::CompleteDependencies& deps={}) {
+    const auto bytes=w::CompleteXcdr2::encode_object(obj,limits,deps);
+    if (hex(range(bytes))!=expected) {std::cerr<<"expected "<<expected<<"\nactual   "<<hex(range(bytes))<<'\n';std::abort();}
+    const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};
+    check(hex({reinterpret_cast<const char*>(id.bytes.data()),id.bytes.size()})==hash);
+    const auto decoded=w::CompleteXcdr2::decode_object(id,range(bytes),limits,deps);
+    check(w::CompleteXcdr2::encode_object(decoded,limits,deps)==bytes);
+    for (std::size_t i=0;i<bytes.size();++i) {
+        const auto truncated=range(bytes).substr(0,i);
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2::decode_object({w::equivalence_hash_bytes(truncated)},truncated,limits,deps);});
+    }
+    auto trailing=std::string(range(bytes));trailing+='\0';
+    rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2::decode_object({w::equivalence_hash_bytes(trailing)},trailing,limits,deps);});
+    rejects<std::length_error>([&]{(void)w::CompleteXcdr2::decode_object(id,range(bytes),limits,deps,bytes.size()-1);});
+    rejects<std::length_error>([&]{(void)w::CompleteXcdr2::decode_object(id,range(bytes),limits,deps,1000,0);});
+    auto wrong=id;wrong.bytes[0]^=1;
+    rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2::decode_object(wrong,range(bytes),limits,deps);});
+    return id;
+}
+void id_fixture(const w::TypeIdentifier& id,std::string_view expected) {
+    const auto bytes=w::CompleteXcdr2::encode_identifier(id);
+    check(range(bytes)==wire(expected));
+    check(w::CompleteXcdr2::encode_identifier(w::CompleteXcdr2::decode_identifier(range(bytes)))==bytes);
+    for (std::size_t i=0;i<bytes.size();++i) rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2::decode_identifier(range(bytes).substr(0,i));});
+}
+}
+int main() {
+    using X=w::CompleteXcdr2;
+    const w::TypeIdentifier integer{Kind::Int32};
+    const w::CompleteAliasType alias{{"M::A"},integer};
+    const auto aid=fixture(alias,"21000000f23000000d00000000000000050000004d3a3a4100000000050000000000040000","da50296609906a172b59297a27bf");
+    const w::CompleteDependencies deps{{aid.bytes,alias}};
+    const w::CompleteStructType structure{1,{"M::S"},{Kind::None},{{9,1,{aid},"value"},{2,1,{Kind::Boolean},"ok"}}};
+    const auto sid=fixture(structure,"5d000000f25101000d00000000000000050000004d3a3a5300000000410000000200000024000000090000000100f2da50296609906a172b59297a27bf0000000600000076616c7565000000110000000200000001000100030000006f6b000000","69416584cfc462075a6408f91b49",deps);
+    const w::CompleteUnionType u{1,{"M::U"},1,integer,{{7,1,integer,{-2,3},"x"}}};
+    fixture(u,"4c000000f25201000d00000000000000050000004d3a3a550000000005000000010004000000000024000000010000001c000000070000000100040002000000feffffff030000000200000078000000","7bb95ee07b460bd7f39dcd36d4d1");
+    id_fixture(integer,"04");
+    id_fixture({w::StringIdentifier{0x71,256}},"7100000000010000");
+    id_fixture({aid},"f2da50296609906a172b59297a27bf");
+    id_fixture({w::CompleteComponentMemberId{aid,2,1}},"b000000018000000f2da50296609906a172b59297a27bf000200000001000000");
+    id_fixture({w::TypeIdentifier::PlainCollection{0x80,0xf3,1,0,{8},{integer}}},"80f301000804");
+    id_fixture({w::TypeIdentifier::PlainCollection{0xa0,0xf2,1,1,{8},{{aid},integer}}},"a0f2010008f2da50296609906a172b59297a27bf010004");
+    id_fixture({w::StringIdentifier{0x70,255}},"70ff");
+    id_fixture({w::StringIdentifier{0x72,0}},"7200");
+    id_fixture({w::StringIdentifier{0x73,256}},"7300000000010000");
+    id_fixture({w::TypeIdentifier::PlainCollection{0x81,0xf3,1,0,{256},{integer}}},"81f301000001000004");
+    id_fixture({w::TypeIdentifier::PlainCollection{0x90,0xf3,1,0,{2,3},{integer}}},"90f3010002000000020304");
+    id_fixture({w::TypeIdentifier::PlainCollection{0x91,0xf3,1,0,{256,3},{integer}}},"91f3010002000000000100000300000004");
+    id_fixture({w::TypeIdentifier::PlainCollection{0xa1,0xf3,1,1,{256},{integer,integer}}},"a1f30100000100000400010004");
+    rejects<std::invalid_argument>([&]{(void)X::decode_identifier(wire("7101000000010000"));});
+    rejects<std::invalid_argument>([&]{(void)X::encode_identifier({w::StringIdentifier{0x70,256}});});
+    rejects<std::invalid_argument>([&]{(void)X::encode_identifier({w::TypeIdentifier::PlainCollection{0x90,0xf3,1,0,{0},{integer}}});});
+    w::TypeIdentifier deep=integer;
+    for (int i=0;i<66;++i) deep={w::TypeIdentifier::PlainCollection{0x80,0xf3,1,0,{1},{std::move(deep)}}};
+    rejects<std::length_error>([&]{(void)X::encode_identifier(deep);});
+    rejects<std::invalid_argument>([&]{(void)X::encode_identifier({w::MinimalHash{aid.bytes}});});
+    rejects<std::invalid_argument>([&]{(void)X::decode_identifier(wire("f1da50296609906a172b59297a27bf"));});
+    rejects<std::invalid_argument>([&]{(void)X::decode_identifier(wire("b000000018000000f1da50296609906a172b59297a27bf000200000001000000"));});
+    rejects<std::invalid_argument>([&]{(void)X::encode_identifier({w::CompleteComponentMemberId{aid,2,0}});});
+    rejects<std::invalid_argument>([&]{(void)X::encode_identifier({w::TypeIdentifier::PlainCollection{0x80,0xf2,1,0,{8},{integer}}});});
+    rejects<std::invalid_argument>([&]{(void)X::encode_identifier({w::TypeIdentifier::PlainCollection{0x80,0xf3,1,0,{8},{}}});});
+    rejects<std::length_error>([&]{(void)X::encode_identifier(integer,100,0);});
+    rejects<std::length_error>([&]{(void)X::decode_identifier(wire("04"),100,0);});
+    const auto sbytes=X::encode_object(structure,limits,deps);
+    rejects<std::invalid_argument>([&]{(void)X::decode_object(sid,range(sbytes),limits);});
+    auto forged=alias;forged.detail.type_name="M::B";
+    rejects<std::invalid_argument>([&]{(void)X::decode_object(sid,range(sbytes),limits,{{aid.bytes,forged}});});
+    rejects<std::length_error>([&]{(void)X::decode_object(sid,range(sbytes),limits,deps,sbytes.size());});
+    auto annotated=alias;annotated.related_ann_builtin=w::AppliedBuiltinMemberAnnotations{};
+    rejects<std::invalid_argument>([&]{(void)X::encode_object(annotated,limits);});
+    auto unsorted=u;unsorted.members.front().labels={3,-2};
+    rejects<std::invalid_argument>([&]{(void)X::encode_object(unsorted,limits);});
+    auto invalid=structure;invalid.members[0].type={w::CompleteComponentMemberId{aid,2,1}};
+    rejects<std::invalid_argument>([&]{(void)X::encode_object(invalid,limits,deps);});
+    auto abytes=X::encode_object(alias,limits);
+    auto mutated=std::string(range(abytes));mutated[12]=1;
+    rejects<std::invalid_argument>([&]{(void)X::decode_object({w::equivalence_hash_bytes(mutated)},mutated,limits);});
+    mutated=std::string(range(abytes));mutated[14]=1;
+    rejects<std::invalid_argument>([&]{(void)X::decode_object({w::equivalence_hash_bytes(mutated)},mutated,limits);});
+    mutated=std::string(range(abytes));mutated[20]=static_cast<char>(0xff);
+    rejects<std::invalid_argument>([&]{(void)X::decode_object({w::equivalence_hash_bytes(mutated)},mutated,limits);});
+    check(X::encode_object(alias,limits)==abytes);
+    std::cout<<"Complete identifier and ordinary alias/struct/union fixtures passed\n";
+}
