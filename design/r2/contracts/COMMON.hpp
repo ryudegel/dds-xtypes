@@ -72,5 +72,7 @@ struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };
 struct Digest128 { std::array<std::uint8_t,16> bytes; };
 Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;
-Status finish_key_hash(ByteView canonical, SizeBound proven_maximum, OperationBudget&, KeyHash&) noexcept;
+enum class KeyHashMode { Inline16, Md5 };
+struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; };
+Status finish_key_hash(ByteView canonical, const KeySizeDecision&, OperationBudget&, KeyHash&) noexcept;
 }

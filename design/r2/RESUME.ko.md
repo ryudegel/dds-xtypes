@@ -1,3 +1,7 @@
+## DCR-016 — KeyHash/PSM/Built-in 계약
+
+- [설계](DCR_016_KEY_PSM_BUILTINS.ko.md): threshold proof shared SIZE/COMMON, DAT Byte/descriptor/append choices, built-in exact Annex E shapes + atomic registry batch, 1.3 profile boundary. 5 design headers synchronized. S07/S08/S11 proposal with limitations; S05 exact DDS ABI/Modern signature still open. D1 No-Go, no compilation.
+
 ## DCR-015 — 표준 결정/CanonicalIdentityProfile
 
 - [상세 설계](DCR_015_CANONICAL_PROFILE_DECISIONS.ko.md), S01–S16 concrete design decisions matrix, typed identity profile & TW edition, pure TYPEID projection, explicit TypeInformation roots. Correct PDF vs machine IDL Int8/UInt8 discrepancy. 41 nodes/94 edges acyclic, 8 headers synced. S05/S07/S08/S11 full design blockers remain; no product code/compile. D1 No-Go.

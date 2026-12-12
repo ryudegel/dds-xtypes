@@ -66,7 +66,9 @@ struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };
 struct Digest128 { std::array<std::uint8_t,16> bytes; };
 Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;
-Status finish_key_hash(ByteView canonical, SizeBound proven_maximum, OperationBudget&, KeyHash&) noexcept;
+enum class KeyHashMode { Inline16, Md5 };
+struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; };
+Status finish_key_hash(ByteView canonical, const KeySizeDecision&, OperationBudget&, KeyHash&) noexcept;
 ```
 ## CDR | - | External pinned engine, not implemented here
 ```cpp
@@ -519,8 +521,6 @@ private:
 ```
 ## SIZE | IR,CDR | Shared maximum size and key-hash branch decision; no DAT or PSM
 ```cpp
-enum class KeyHashMode { Inline16, Md5 };
-struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; };
 Status maximum_serialized_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeBound&) noexcept;
 Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
 Status decide_key_hash(const KeyProjection&, OperationBudget&, KeySizeDecision&) noexcept;
@@ -634,7 +634,12 @@ Status write_text(DataSyntax, const NativeData&, OperationBudget&, std::string&)
 ```
 ## API_COMMON | BLD_CORE,DAT,VIEW | Internal mapping and status translation only
 ```cpp
-struct BindingContext { Limits limits; };
+struct BindingContext { Limits limits; DataAccessLimits data_limits; };
+enum class BindingFailureKind { BadParameter, Precondition, Unsupported, OutOfResources, NoData, Error };
+enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValue };
+struct BindingFailure { BindingFailureKind kind; Status native_status; };
+Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
+// Operation-specific nil/exception contract overrides generic classification; no false result on errors.
 ```
 ## API_TRAD | API_COMMON | Independent Traditional PSM; exact Annex C mapping gate open
 ```cpp
@@ -716,6 +721,7 @@ private:
 ## REGISTRY | LOOK,VIEW,TOBJ_PROJECT | Participant-scoped registration and pinning
 ```cpp
 struct RegistrationToken { std::uint64_t participant, generation, serial; };
+struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 class TypeRegistry final {
 public:
@@ -723,7 +729,9 @@ public:
     ~TypeRegistry() noexcept;
     // Verify native projection against expected root and evidence internally; caller cannot assert proof.
     Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
+    Status register_batch(const std::vector<RegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
     Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
+    Status unregister_batch(const std::vector<RegistrationToken>&, OperationBudget&) noexcept;
     Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;
     Status find_names(const TypeIdentifier&, OperationBudget&, std::vector<std::string>&) const noexcept;
 private:
@@ -778,5 +786,9 @@ Status resolve_pending(const PendingMatch&, const ReaderEndpoint&, const WriterE
 ```
 ## DDS_COMPOSE | SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY | DDS product wiring; optional built-in types registration
 ```cpp
-Status register_builtin_types(TypeRegistry&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
+enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
+struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
+struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };
+Status register_builtin_types(TypeRegistry&, const BuiltinTypeSet&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
+// DDS participant enable is the owning lifecycle boundary; no partial publication.
 ```
