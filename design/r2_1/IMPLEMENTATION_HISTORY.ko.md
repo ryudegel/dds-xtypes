@@ -179,3 +179,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `Int32DiscriminatedUnionSample.hpp`는 기존 TypeView selector와 선언 기본값 권위를 사용한다. Int32 discriminator 및 Boolean/Int32 branch 선택, 동일 branch 값 보존, no-active와 Unknown 실패를 분리한다.
 - 상태 **신규 구현 미검증**. 다른 discriminator, 일반 branch storage·loan·public PSM·CDR은 후속이다.
+
+## DAT Boolean 고정 배열 · 구현, 검증 대기
+
+- `TypedArrayLayout.hpp`가 Int32·Boolean의 기존 ArrayIndexLayout 및 element 검사를 공유한다. `BooleanArraySample.hpp`는 명시·기본 초기화, typed flat 및 bulk를 0/1 byte storage에서 제공한다.
+- 상태 **신규 구현 미검증**. Boolean array wire와 loan, 배열 불변식·여러 차원·`Unknown` 시험은 후속이다.
