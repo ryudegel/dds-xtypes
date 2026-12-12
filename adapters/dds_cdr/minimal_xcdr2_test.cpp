@@ -66,10 +66,10 @@ int main() {
     const auto enum_id=check_vector(enumeration,
         "26000000f1400000020000000800000016000000010000000e00000006000000ffffffff0000aabbccdd",
         "c16d4a2c5f2318b91bd72266a70f");
-    check_vector(w::MinimalBitmaskType{0,8,{{2,0,member_name}}},
+    const auto bitmask_id=check_vector(w::MinimalBitmaskType{0,8,{{2,0,member_name}}},
         "28000000f14100002000000000000000020000000800000010000000010000000800000002000000aabbccdd",
         "0cbaebc6b5a1c754ad2d38f9f500");
-    check_vector(w::MinimalBitsetType{0,{{2,0,2,Kind::UInt8,member_name}}},
+    const auto bitset_id=check_vector(w::MinimalBitsetType{0,{{2,0,2,Kind::UInt8,member_name}}},
         "26000000f15300001e000000000000000000000012000000010000000a00000002000000020daabbccdd",
         "c0c0f8844d1397c99ce02f00e004");
 
@@ -113,8 +113,21 @@ int main() {
     wrong_label[44]=2;
     const w::MinimalHash invalid_label_id{w::equivalence_hash_bytes(wrong_label)};
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(invalid_label_id,wrong_label);});
-    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(enum_id,
-        wire("26000000f1400000020000000800000016000000010000000e00000006000000ffffffff0000aabbccdd"));});
+    const auto decoded_enum=std::get<w::MinimalEnumeratedType>(w::MinimalXcdr2::decode_object(enum_id,
+        wire("26000000f1400000020000000800000016000000010000000e00000006000000ffffffff0000aabbccdd")));
+    check(decoded_enum.bit_bound==8 && decoded_enum.literals.size()==1 &&
+        decoded_enum.literals.front().value==-1 && decoded_enum.literals.front().name_hash==member_name);
+    const auto bitmask_wire=wire("28000000f14100002000000000000000020000000800000010000000010000000800000002000000aabbccdd");
+    const auto decoded_bitmask=std::get<w::MinimalBitmaskType>(w::MinimalXcdr2::decode_object(bitmask_id,bitmask_wire));
+    check(decoded_bitmask.bit_bound==8 && decoded_bitmask.bits.size()==1 && decoded_bitmask.bits.front().position==2);
+    const auto decoded_bitset=std::get<w::MinimalBitsetType>(w::MinimalXcdr2::decode_object(bitset_id,
+        wire("26000000f15300001e000000000000000000000012000000010000000a00000002000000020daabbccdd")));
+    check(decoded_bitset.fields.size()==1 && decoded_bitset.fields.front().bitcount==2 &&
+        decoded_bitset.fields.front().holder_type==Kind::UInt8);
+    auto invalid_bit_bound=bitmask_wire;
+    invalid_bit_bound[20]=0;
+    const w::MinimalHash invalid_bound_id{w::equivalence_hash_bytes(invalid_bit_bound)};
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(invalid_bound_id,invalid_bit_bound);});
     rejects<std::length_error>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire,{},18);});
     rejects<std::length_error>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire,{},19,0);});
 

@@ -331,6 +331,52 @@ private:
         });
         return union_type;
     }
+    std::uint16_t read_bit_bound() {
+        std::uint16_t bit_bound=0;
+        read_frame([&] {bit_bound=read_scalar<std::uint16_t>();});
+        return bit_bound;
+    }
+    MinimalEnumeratedType read_enumeration(std::size_t& steps) {
+        MinimalEnumeratedType enumeration{};
+        enumeration.flags=read_scalar<std::uint16_t>();
+        enumeration.bit_bound=read_bit_bound();
+        enumeration.literals=read_members<MinimalEnumeratedLiteral>(steps,[&](auto& literal) {
+            read_frame([&] {
+                literal.value=read_scalar<std::int32_t>();
+                literal.flags=read_scalar<std::uint16_t>();
+            });
+            literal.name_hash=read_octets<4>();
+        });
+        return enumeration;
+    }
+    MinimalBitmaskType read_bitmask(std::size_t& steps) {
+        MinimalBitmaskType bitmask{};
+        read_frame([&] {
+            bitmask.flags=read_scalar<std::uint16_t>();
+            bitmask.bit_bound=read_bit_bound();
+            bitmask.bits=read_members<MinimalBitflag>(steps,[&](auto& bit) {
+                bit.position=read_scalar<std::uint16_t>();
+                bit.flags=read_scalar<std::uint16_t>();
+                bit.name_hash=read_octets<4>();
+            });
+        });
+        return bitmask;
+    }
+    MinimalBitsetType read_bitset(std::size_t& steps) {
+        MinimalBitsetType bitset{};
+        read_frame([&] {
+            bitset.flags=read_scalar<std::uint16_t>();
+            read_frame([] {});
+            bitset.fields=read_members<MinimalBitfield>(steps,[&](auto& field) {
+                field.position=read_scalar<std::uint16_t>();
+                field.flags=read_scalar<std::uint16_t>();
+                field.bitcount=read_scalar<std::uint8_t>();
+                field.holder_type=static_cast<Kind>(read_scalar<std::uint8_t>());
+                field.name_hash=read_octets<4>();
+            });
+        });
+        return bitset;
+    }
     MinimalTypeObject read_type_object(std::size_t& steps) {
         MinimalTypeObject decoded;
         debit_read(steps,1);
@@ -340,6 +386,9 @@ private:
             switch (tag) {
             case Kind::Structure: decoded=read_structure(steps); break;
             case Kind::Union: decoded=read_union(steps); break;
+            case Kind::Enum: decoded=read_enumeration(steps); break;
+            case Kind::Bitmask: decoded=read_bitmask(steps); break;
+            case Kind::Bitset: decoded=read_bitset(steps); break;
             case Kind::Alias: {
                 MinimalAliasType alias{};
                 alias.flags=read_scalar<std::uint16_t>();

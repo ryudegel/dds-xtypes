@@ -1,3 +1,11 @@
+## 2026-12-11 — Minimal Enum/Bitmask/Bitset XCDR2 수신
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 7336d6e82ae150daf0fb6b3eb10e907f699a8ef1. 푸시 없음.
+- Enum/Bitmask/Bitset XCDR2 LE 수신. GCC/Clang ASan/UBSan 집중 CTest 각각 5/5. [검증 근거](docs/reviews/R0_34_MINIMAL_ENUMERATED_RECEIVER.md).
+- Stage 6 OPEN, 70%. 다음은 Minimal Annotation, SCC/Complete wire 및 TypeRef, PSM 계약. Windows/벤더/독립 리뷰 미실행.
+
+---
+
 ## 2026-12-11 — Minimal Struct/Union XCDR2 수신
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 8f7ee60df0b9943c8543d2b7df832c5272123adf. 푸시 없음.
