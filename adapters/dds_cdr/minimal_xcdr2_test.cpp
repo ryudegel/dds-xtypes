@@ -58,9 +58,9 @@ int main() {
     check_vector(w::MinimalUnionType{1,1,boolean,{{1,1,integer,{1},member_name}}},
         "30000000f15201000000000003000000010001001c000000010000001400000001000000010004000100000001000000aabbccdd",
         "6bf2fa057491c64f333be9c9f3ba");
-    check_vector(w::MinimalArrayType{0,{2,3},1,integer},
+    const auto array_id=check_vector(w::MinimalArrayType{0,{2,3},1,integer},
         "1b000000f16100000c00000002000000020000000300000003000000010004","d4711d363aceb43ac804fc9a9b70");
-    check_vector(w::MinimalMapType{0,8,1,integer,1,boolean},
+    const auto map_id=check_vector(w::MinimalMapType{0,8,1,integer,1,boolean},
         "1b000000f16200000400000008000000030000000100040003000000010001","a83843e487d849844432b13bf162");
     const w::MinimalEnumeratedType enumeration{0,8,{{-1,0,member_name}}};
     const auto enum_id=check_vector(enumeration,
@@ -83,6 +83,25 @@ int main() {
     const auto alias_bytes=w::MinimalXcdr2::encode_object(alias);
     const std::string_view alias_wire(reinterpret_cast<const char*>(alias_bytes.data()),alias_bytes.size());
     w::MinimalXcdr2::verify_object_bytes(alias_id,alias,alias_wire);
+    const auto decoded_alias=std::get<w::MinimalAliasType>(w::MinimalXcdr2::decode_object(alias_id,alias_wire));
+    check(decoded_alias.flags==0 && std::get<Kind>(decoded_alias.related_type.value)==Kind::Int32);
+    const auto decoded_seq=std::get<w::MinimalSequenceType>(w::MinimalXcdr2::decode_object(sequence_id,
+        wire("13000000f1600000040000000800000003000000010004")));
+    check(decoded_seq.bound==8 && decoded_seq.element_flags==1 && std::get<Kind>(decoded_seq.element.value)==Kind::Int32);
+    const auto decoded_array=std::get<w::MinimalArrayType>(w::MinimalXcdr2::decode_object(array_id,
+        wire("1b000000f16100000c00000002000000020000000300000003000000010004")));
+    check(decoded_array.dimensions==std::vector<std::uint32_t>({2,3}) && decoded_array.element_flags==1);
+    const auto decoded_map=std::get<w::MinimalMapType>(w::MinimalXcdr2::decode_object(map_id,
+        wire("1b000000f16200000400000008000000030000000100040003000000010001")));
+    check(std::get<Kind>(decoded_map.key.value)==Kind::Int32 && std::get<Kind>(decoded_map.element.value)==Kind::Boolean);
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(sequence_id,alias_wire);});
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire.substr(0,18));});
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(alias_id,wire("0f000000f13000000100000003000000000004"));});
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(final_leaf_id,
+        wire("23000000f1510100010000000000000013000000010000000b00000001000000010004aabbccdd"));});
+    rejects<std::length_error>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire,{},18);});
+    rejects<std::length_error>([&] {w::MinimalXcdr2::decode_object(alias_id,alias_wire,{},19,0);});
+
     rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_object_bytes(sequence_id,alias,alias_wire);});
     std::string wrong_wire(alias_wire);
     wrong_wire.back()=static_cast<char>(Kind::Boolean);
@@ -110,6 +129,13 @@ int main() {
     auto tampered=closure;
     tampered.at(alias_id.bytes)=w::MinimalAliasType{0,0,boolean};
     w::MinimalXcdr2::verify_object_bytes(parent,transitive,parent_range,aliases,bytes_total);
+    const auto decoded_parent=std::get<w::MinimalAliasType>(
+        w::MinimalXcdr2::decode_object(parent,parent_range,aliases,bytes_total));
+    check(std::get<w::MinimalHash>(decoded_parent.related_type.value).bytes==alias_id.bytes);
+    rejects<std::invalid_argument>([&] {
+        w::MinimalXcdr2::decode_object(parent,parent_range,tampered,bytes_total);
+    });
+
     rejects<std::invalid_argument>([&] {
         w::MinimalXcdr2::verify_object_bytes(parent,transitive,parent_range,tampered,bytes_total);
     });

@@ -40,6 +40,21 @@ public:
         return std::move(decoded.id);
     }
 
+    // Alias 및 collection TypeObject는 검증된 본문과 identity만 게시한다.
+    static MinimalTypeObject decode_object(const MinimalHash& id,std::string_view received,
+            const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        if (received.size()>max_bytes) throw std::length_error("Minimal TypeObject received byte limit");
+        MinimalXcdr2 reader(max_bytes);
+        require_valid_wire(reader.buffer_.borrow_input(
+            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
+        auto read_steps=steps;
+        auto object=reader.read_type_object(read_steps);
+        require_valid_wire(reader.buffer_.remaining()==0);
+        verify_object_bytes(id,object,received,dependencies,max_bytes,steps);
+        return object;
+    }
+
     // 별도 수신기에서 해석한 ordinary TypeObject와 수신 본문을 대조한다.
     // hash는 본문 전체에 적용하며, 도달 가능한 ordinary 의존성도 검증한다.
     static void verify_object_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,std::string_view received,
@@ -168,7 +183,7 @@ private:
             std::memcmp(canonical.data(),received.data(),canonical.size())==0);
     }
     static void require_valid_wire(bool valid) {
-        if (!valid) throw std::invalid_argument("invalid or unsupported Minimal TypeIdentifier wire data");
+        if (!valid) throw std::invalid_argument("invalid or unsupported Minimal XCDR2 wire data");
     }
     static void debit_read(std::size_t& steps,std::size_t count) {
         if (steps<count) throw std::length_error("Minimal TypeIdentifier decode work limit");
@@ -184,16 +199,38 @@ private:
         require_valid_wire(buffer_.read_bytes(hash.data(),hash.size()));
         return hash;
     }
-    MinimalComponentMemberId read_component_identifier() {
+    template<class Body> void read_frame(Body read_body) {
         std::size_t end=0;
         require_valid_wire(cdr::Xcdr2Codec::read_delimited(buffer_,end));
         const cdr::CdrBuffer::ScopedReadLimit limit(buffer_,end);
-        require_valid_wire(limit.valid() && read_scalar<std::uint8_t>()==0xf1);
-        const auto hash=read_hash();
-        const auto length=read_scalar<std::int32_t>(),index=read_scalar<std::int32_t>();
-        require_valid_wire(length>=2 && index>=1 && index<=length &&
-            hash!=EquivalenceHash{} && buffer_.remaining()==0);
-        return {{hash},length,index};
+        require_valid_wire(limit.valid());
+        read_body();
+        require_valid_wire(buffer_.remaining()==0);
+    }
+    MinimalComponentMemberId read_component_identifier() {
+        MinimalComponentMemberId result{};
+        read_frame([&] {
+            require_valid_wire(read_scalar<std::uint8_t>()==0xf1);
+            result.component.bytes=read_hash();
+            result.length=read_scalar<std::int32_t>();
+            result.index=read_scalar<std::int32_t>();
+            require_valid_wire(result.length>=2 && result.index>=1 && result.index<=result.length &&
+                result.component.bytes!=EquivalenceHash{});
+        });
+        return result;
+    }
+    std::vector<std::uint32_t> read_bounds(bool wide,bool array,std::size_t& steps) {
+        const auto count=array?read_scalar<std::uint32_t>():1u;
+        require_valid_wire(count>=1 && count<=32);
+        debit_read(steps,count);
+        std::vector<std::uint32_t> bounds;
+        bounds.reserve(count);
+        for (std::uint32_t i=0;i<count;++i) {
+            const auto bound=wide?read_scalar<std::uint32_t>():read_scalar<std::uint8_t>();
+            require_valid_wire(!array || bound>0);
+            bounds.push_back(bound);
+        }
+        return bounds;
     }
     struct DecodedIdentifier {
         TypeIdentifier id;
@@ -220,15 +257,7 @@ private:
         TypeIdentifier::PlainCollection collection{
             tag,read_scalar<std::uint8_t>(),read_scalar<std::uint16_t>(),0,{},{}};
         require_valid_wire(valid_collection_flags(collection.element_flags));
-        const auto count=array?read_scalar<std::uint32_t>():1u;
-        require_valid_wire(count>=1 && count<=32);
-        debit_read(steps,count);
-        collection.bounds.reserve(count);
-        for (std::uint32_t i=0;i<count;++i) {
-            const auto bound=large?read_scalar<std::uint32_t>():read_scalar<std::uint8_t>();
-            require_valid_wire(!array || bound>0);
-            collection.bounds.push_back(bound);
-        }
+        collection.bounds=read_bounds(large,array,steps);
 
         auto element=read_identifier(depth+1,steps);
         collection.children.push_back(std::move(element.id));
@@ -245,6 +274,58 @@ private:
     }
     static bool valid_collection_flags(std::uint16_t flags) {
         return !(flags&~7u) && (flags&3u)!=0;
+    }
+
+    void read_element(std::uint16_t& flags,TypeIdentifier& type,std::size_t& steps) {
+        read_frame([&] {
+            flags=read_scalar<std::uint16_t>();
+            type=read_identifier(0,steps).id;
+        });
+    }
+    MinimalTypeObject read_type_object(std::size_t& steps) {
+        MinimalTypeObject decoded;
+        debit_read(steps,1);
+        read_frame([&] {
+            require_valid_wire(read_scalar<std::uint8_t>()==0xf1);
+            const auto tag=static_cast<Kind>(read_scalar<std::uint8_t>());
+            switch (tag) {
+            case Kind::Alias: {
+                MinimalAliasType alias{};
+                alias.flags=read_scalar<std::uint16_t>();
+                read_frame([] {});
+                read_element(alias.related_flags,alias.related_type,steps);
+                decoded=std::move(alias);
+                break;
+            }
+            case Kind::Sequence: {
+                MinimalSequenceType sequence{};
+                sequence.flags=read_scalar<std::uint16_t>();
+                read_frame([&] {sequence.bound=read_scalar<std::uint32_t>();});
+                read_element(sequence.element_flags,sequence.element,steps);
+                decoded=std::move(sequence);
+                break;
+            }
+            case Kind::Array: {
+                MinimalArrayType array{};
+                array.flags=read_scalar<std::uint16_t>();
+                read_frame([&] {array.dimensions=read_bounds(true,true,steps);});
+                read_element(array.element_flags,array.element,steps);
+                decoded=std::move(array);
+                break;
+            }
+            case Kind::Map: {
+                MinimalMapType map{};
+                map.flags=read_scalar<std::uint16_t>();
+                read_frame([&] {map.bound=read_scalar<std::uint32_t>();});
+                read_element(map.key_flags,map.key,steps);
+                read_element(map.element_flags,map.element,steps);
+                decoded=std::move(map);
+                break;
+            }
+            default: throw std::invalid_argument("unsupported Minimal TypeObject discriminator");
+            }
+        });
+        return decoded;
     }
 
     static void require_room(bool written) {

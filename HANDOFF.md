@@ -1,3 +1,11 @@
+## 2026-12-11 — Minimal Alias 및 collection TypeObject 수신
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 59d2301c4a425ddea82521646a922fe32523e29d. 푸시 없음.
+- Alias/Sequence/Array/Map XCDR2 LE 수신 및 본문/일반 의존성 해시 검증. GCC/Clang ASan/UBSan 집중 CTest 각각 5/5. [검증 근거](docs/reviews/R0_34_MINIMAL_COLLECTION_RECEIVER.md).
+- Stage 6 OPEN, 70%. 다음은 Minimal Struct/Union/Enum/Bitmask/Bitset/Annotation 수신, SCC/Complete wire/TypeRef 및 PSM 계약. LSan 환경 차단, Windows/벤더/독립 리뷰 미실행.
+
+---
+
 ## 2026-12-11 — Stage 6 Minimal TypeIdentifier 수신기
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 e8668759f0f6f929a7d47623506d7bb3315becb0. 푸시 없음.
