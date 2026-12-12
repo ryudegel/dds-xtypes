@@ -3,6 +3,15 @@
 설계 원본: [통합 설계](DESIGN.ko.md) / [104개 파일 처분](SOURCE_DISPOSITION.tsv).  
 `xtypes-redesign-r2-1-design`은 `98edc572ca58788be9ca34fec10f1329fbaf7574`를 부모로 하는 **설계 전용 브랜치**다. 기존 `xtypes-redesign-wip-annotation-type`은 리뷰 재현용으로 유지한다. **새 창을 연 것, 이 문서를 읽었다는 것, 설계 커밋이 올라갔다는 것은 구현 승인이 아니다.**
 
+## 최신 작업 순서 — 사용자 결정 (2026-12-12 KST)
+
+이 절은 이전 문서의 배치별 조기 빌드·시험 문구보다 우선한다.
+
+1. **전체 구현 완료 전:** 승인된 범위의 구현·코드 이관·이력과 정적 diff만 정리한다. **컴파일·빌드·CTest·모듈 시험·통합시험을 시작하지 않는다.** 첫 TypeObject wire 배치 완료만으로 전체 구현이 끝난 것이 아니다. 과거 시험은 그때의 SHA에만 귀속한다. 새 구현은 미검증으로 표시한다.
+2. **전체 구현 완료 후:** 승인 범위와 미구현 항목을 대조한 뒤 **① 컴파일·빌드 → ② 영향 모듈 각각의 독립 시험 → ③ 같은 소스 후보에서 모듈 간 통합시험** 순으로 수행한다. 앞 단계가 실패하면 결함을 고쳐 해당 단계부터 재검증하고, 성공 증거 없이 다음 단계로 넘어가지 않는다.
+3. **승인 범위는 별도:** 현재 승인은 첫 TypeObject wire 분리와 이력 정리뿐이다. 전체 구현을 승인하거나 시작하라는 뜻이 아니다. 이전 A0~B 표, 모듈별 시험·격리·parity 기준은 **후속 검증의 내용**으로 유지한다. 실제 제품 PSM/ABI·TypeInformation 등 미승인 범위는 그대로 보류한다.
+4. 파일·기능 상태는 **기존 구현(붙은 커밋/시험 범위) / 이관 구현(미검증) / 이관 검증 완료 / 신규 미구현 / 보류**를 구분한다. 새 창에서 이전 구현과 설계를 다시 만들지 않도록 source SHA·결정 이유·변경 파일을 이력에 남긴다.
+
 ## 1. 첨부 리뷰 R2-F01~F18 처분
 
 아래 ‘채택’은 설계 방안의 선택이며 시험 통과/지적 종료가 아니다. 정확한 수정 위치와 기준은 DESIGN을 따른다.
@@ -37,11 +46,11 @@ SMART DDS XTypes R2.1 통합 설계를 이어가. 저장소 ryudegel/dds-xtypes.
 
 먼저 새 설계 브랜치와 부모 SHA를 확인하고 design/r2_1/DESIGN.ko.md, IMPLEMENTATION_HANDOFF.ko.md, SOURCE_DISPOSITION.tsv를 읽어. 이어서 AGENTS.md/RESUME.md/HANDOFF.md/DEVELOPMENT_STATUS.md와 design/r2/review_final/의 원본 게이트, 설계 manifest, R1/R2 리뷰를 읽어. 41개는 책임 ID, 12개는 관리 그룹, 기본 9개는 런타임 CMake 출발안이다. 모든 그룹을 DLL이나 export target으로 만들지 마.
 
-사용자가 아직 내부 Phase A 또는 전체 D1을 명시 승인하지 않았으면 설계 델타/승인 질문/미결 표만 작성하고 종료해. 제품 코드·구현·컴파일·테스트, CMake, 수동 Actions 금지. 승인된 경우에만 새 구현 브랜치를 설계 HEAD에서 분기하고, A0 기존 경로 재현·동작 없는 최소 이동, A1 model/DAT, A2 TypeObject/compat, A3 T4 codec을 해당 계약 순서로 진행해. 독립 A1/A2는 모듈 단위 검증 후 동일 후보에서 경계 통합. 설계 브랜치 및 기존 WIP의 원본 기준점을 바꾸지 마. 실제 DDS Core 공개 ABI(S05) 없는 경우 제품 Phase B/T2 공개 PSM/T5 등록 연동은 보류.
+사용자가 아직 내부 Phase A 또는 전체 D1을 명시 승인하지 않았으면 설계 델타/승인 질문/미결 표만 작성하고 종료해. 제품 코드·구현·컴파일·테스트, CMake, 수동 Actions 금지. 승인된 경우에만 새 구현 브랜치를 설계 HEAD에서 분기하고, A0 기존 경로 재현·동작 없는 최소 이동, A1 model/DAT, A2 TypeObject/compat, A3 T4 codec을 해당 계약 순서로 진행해. 독립 A1/A2는 소스 단위로 진행하되 시험은 아래 전체 구현 완료 후 검증 순서까지 보류해. 설계 브랜치 및 기존 WIP의 원본 기준점을 바꾸지 마. 실제 DDS Core 공개 ABI(S05) 없는 경우 제품 Phase B/T2 공개 PSM/T5 등록 연동은 보류.
 
 TypeGraph/TypeArena/TypeRef/Builder/ScalarSample/StructureScalarSample/TypeView/Minimal·CompleteXcdr2/기존 ID codec/XML·PSM preview/FixedScalarKey 경로는 재사용하고, 금지 전이를 만드는 구현만 최소 추출해. DAT typed blocks·loan/staging·공통 peak ledger, TypeInformation/증거 부족분, profile-aware IR/DYN/STAT/key 등 검증상 없는 기능만 추가해. 기존 코드 삭제는 차등 시험·설치·바이트/성능 parity 이후 별도 승인. C++17, 단일 TypeArena, 고정 CDR, Traditional/Modern 서로 비의존, 정적 direct, dynamic compiled, TW wire-only, host/target 분리. 표준 충돌 S01~S13을 추정하지 마.
 
-임의 진행률이나 실행하지 않은 테스트 결과를 만들지 마. 모듈 단위 시험→경계 통합→주요 게이트 전체 회귀를 유지해. 검증된 변경만 승인된 구현 브랜치에 정상 push하고 실제 SHA를 확인해. Codex의 관측 가능한 한도 중 어느 것이든 잔여 20%면 신규 구현을 멈추고 검증분 저장, 미반영 소스 백업 및 복구 검증 ZIP, 실제 SHA/시험/다음 순서와 새창 문구만 정리해.
+임의 진행률이나 실행하지 않은 테스트 결과를 만들지 마. 전체 구현 완료 전에는 컴파일·빌드·시험을 시작하지 마. 전체 구현이 완료된 뒤 컴파일·빌드 → 모듈별 시험 → 같은 후보 통합시험 순으로 해. 첫 승인 배치 완료가 전체 구현 완료는 아니야. 각 단계가 실패하면 먼저 수정하고 재검증해. 배치별 격리·parity는 이 순서 이후에 확인할 기준이야. 검증된 변경만 승인된 구현 브랜치에 정상 push하고 실제 SHA를 확인해. Codex의 관측 가능한 한도 중 어느 것이든 잔여 20%면 신규 구현을 멈추고 검증분 저장, 미반영 소스 백업 및 복구 검증 ZIP, 실제 SHA/시험/다음 순서와 새창 문구만 정리해.
 ```
 
 공식 자료: [XTypes 1.3](https://www.omg.org/spec/DDS-XTypes/1.3/), [DDSI-RTPS 2.5](https://www.omg.org/spec/DDSI-RTPS/2.5/), [Modern PSM](https://www.omg.org/spec/DDS-PSM-Cxx/1.0/). 제품 소스는 사용자 이미 제공한 `98edc572…` ZIP과 고정 CDR `f9363e7…` ZIP 또는 승인된 원격 checkout을 우선 사용. 표준/PSM archives는 이미 보관되어 있으므로 다시 요청하지 말고, 실제 제품 ABI 계약만 필요 자료로 분리.
