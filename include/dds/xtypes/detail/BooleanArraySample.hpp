@@ -1,15 +1,19 @@
 #pragma once
 
+#include "CanonicalBoolean.hpp"
 #include "SampleStorageAllocator.hpp"
 #include "ScalarSample.hpp"
 #include "TypedArrayLayout.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace dds::xtypes::detail {
+
+class BooleanArrayAccess;
 
 class BooleanArraySample final {
 public:
@@ -52,8 +56,30 @@ public:
     }
 
 private:
+    friend class BooleanArrayAccess;
+
     TypedArrayLayout layout_;
     std::vector<std::uint8_t,SampleStorageAllocator<std::uint8_t>> values_;
+};
+
+class BooleanArrayAccess final {
+public:
+    template<class Consumer>
+    static auto read(const BooleanArraySample& sample,Consumer&& consume) {
+        using Result=std::invoke_result_t<Consumer,const std::uint8_t*,std::size_t>;
+        static_assert(!std::is_pointer_v<Result> && !std::is_reference_v<Result>,
+                      "Boolean array access must return an owned result");
+        return std::forward<Consumer>(consume)(sample.values_.data(),sample.values_.size());
+    }
+
+    template<class Reader>
+    static void replace(BooleanArraySample& sample,std::size_t count,Reader&& read) {
+        if (count!=sample.values_.size()) throw std::invalid_argument("Boolean array staging extent");
+        replace_sample_storage(sample.values_,count,[&](std::uint8_t* out) {
+            std::forward<Reader>(read)(out);
+            require_boolean_octets(out,count);
+        });
+    }
 };
 
 } // namespace dds::xtypes::detail

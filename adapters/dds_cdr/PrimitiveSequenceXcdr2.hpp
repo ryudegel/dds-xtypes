@@ -2,6 +2,7 @@
 
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
+#include <dds/xtypes/detail/CanonicalBoolean.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -37,7 +38,7 @@ public:
     std::vector<std::uint8_t> encode(const Element* input,std::size_t count) const {
         if (count && !input) throw std::invalid_argument("primitive sequence XCDR2 input");
         const auto size=encoded_size(count);
-        validate_elements(input,count);
+        if constexpr (std::is_same_v<Element,std::uint8_t>) require_boolean_octets(input,count);
         cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,max_bytes_);
         if (!buffer.reserve_output(size) ||
                 !cdr::ValueCodec::write_primitive_sequence(buffer,input,count,sizeof(*input),max_elements_))
@@ -64,7 +65,7 @@ public:
             if (!cdr::ValueCodec::read_primitive_array(buffer,out,count,sizeof(Element)) ||
                     buffer.remaining()!=0)
                 throw std::invalid_argument("primitive sequence XCDR2 values");
-            validate_elements(out,count);
+            if constexpr (std::is_same_v<Element,std::uint8_t>) require_boolean_octets(out,count);
         });
     }
 
@@ -77,16 +78,6 @@ public:
     }
 
 private:
-    static void validate_elements(const Element* values,std::size_t count) {
-        if constexpr (std::is_same_v<Element,std::uint8_t>) {
-            for (std::size_t i=0;i<count;++i)
-                if (values[i]>1) throw std::invalid_argument("Boolean sequence XCDR2 value");
-        } else {
-            (void)values;
-            (void)count;
-        }
-    }
-
     cdr::Endianness endian_;
     std::size_t max_elements_;
     std::size_t max_bytes_;

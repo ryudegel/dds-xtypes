@@ -184,3 +184,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `TypedArrayLayout.hpp`가 Int32·Boolean의 기존 ArrayIndexLayout 및 element 검사를 공유한다. `BooleanArraySample.hpp`는 명시·기본 초기화, typed flat 및 bulk를 0/1 byte storage에서 제공한다.
 - 상태 **신규 구현 미검증**. Boolean array wire와 loan, 배열 불변식·여러 차원·`Unknown` 시험은 후속이다.
+
+## T4 strict Boolean 고정 배열 · 구현, 검증 대기
+
+- `PrimitiveArrayXcdr2.hpp`에서 기존 Int32 고정 array와 Boolean의 exact Core read/write를 공유한다. `CanonicalBoolean.hpp`가 array/sequence의 wire 및 storage 검사 권위를 공유한다. `BooleanArrayXcdr2Binding.hpp`는 동일 native snapshot을 확인하고 동일 예산에서 새 값을 단계 발행한다.
+- 상태 **신규 구현 미검증**. static isolation, strict 값·다차원 flat 순서·LE/BE 바이트 및 예산 실패 검증, 일반 plan은 남아 있다.

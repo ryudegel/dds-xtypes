@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CanonicalBoolean.hpp"
 #include "SampleStorageAllocator.hpp"
 #include "ScalarSample.hpp"
 #include "TypedSequenceLayout.hpp"
@@ -88,8 +89,7 @@ public:
         sample.layout_.check_size(count,sample.values_.max_size());
         replace_sample_storage(sample.values_,count,[&](std::uint8_t* out) {
             std::forward<Reader>(read)(out);
-            for (std::size_t i=0;i<count;++i)
-                if (out[i]>1) throw std::invalid_argument("Boolean sequence storage value");
+            require_boolean_octets(out,count);
         });
     }
 };
