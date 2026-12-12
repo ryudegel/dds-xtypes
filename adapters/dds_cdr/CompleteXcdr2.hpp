@@ -5,7 +5,7 @@
 namespace dds::xtypes::type_object_preview {
 
 // Annex B Complete 도메인의 정규 XCDR2 LE 본문. 현재 ordinary alias,
-// struct, union의 주석 없는 부분집합만 지원한다. SCC identifier는 읽고
+// struct, union 및 익명 collection의 주석 없는 부분집합만 지원한다. SCC identifier는 읽고
 // 쓸 수 있지만 SCC TypeObject 그룹의 검증은 별도 계약이다.
 // 동일한 Core 및 기존 identifier/framing 경로를 사용한다.
 class CompleteXcdr2 final {
@@ -180,7 +180,9 @@ private:
             std::visit([&](const auto& value) {
                 using T=std::decay_t<decltype(value)>;
                 if constexpr (std::is_same_v<T,CompleteAliasType> || std::is_same_v<T,CompleteStructType> ||
-                              std::is_same_v<T,CompleteUnionType>) write(writer,value,steps);
+                              std::is_same_v<T,CompleteUnionType> || std::is_same_v<T,CompleteSequenceType> ||
+                              std::is_same_v<T,CompleteArrayType> || std::is_same_v<T,CompleteMapType>)
+                    write(writer,value,steps);
                 else require(false);
             },object);
         });
@@ -220,6 +222,59 @@ private:
             w.count(member.labels.size());
             for (const auto label:member.labels) w.scalar(label);
             member_detail(w,member);
+        });
+    }
+    // 현재 TypeArena는 collection의 이름을 보존하지 않는다. 따라서
+    // sequence/map의 선택적 detail은 부재만, array의 필수 detail은 빈 이름만 허용한다.
+    static void collection_element(Wire& w,std::uint16_t flags,const TypeIdentifier& type,
+            bool has_annotations,const AppliedAnnotationSeq& custom,
+            const std::optional<AppliedBuiltinMemberAnnotations>& builtin,std::size_t& steps) {
+        require(Wire::valid_collection_flags(flags) && !has_annotations && custom.empty() && !builtin);
+        w.delimited([&] {w.scalar(flags);identifier(w,type,steps);absent_annotations(w);});
+    }
+    static void read_collection_element(Wire& r,std::uint16_t& flags,TypeIdentifier& type,std::size_t& steps) {
+        r.read_frame([&] {
+            flags=r.read_scalar<std::uint16_t>();
+            require(Wire::valid_collection_flags(flags));
+            type=r.read_identifier(0,steps,false,true).id;
+            read_absent_annotations(r);
+        });
+    }
+    static void collection_header(Wire& w,std::uint32_t bound) {
+        w.delimited([&] {w.scalar(bound);w.scalar(std::uint8_t{0});});
+    }
+    static std::uint32_t read_collection_header(Wire& r) {
+        std::uint32_t bound=0;
+        r.read_frame([&] {bound=r.read_scalar<std::uint32_t>();require(r.read_scalar<std::uint8_t>()==0);});
+        return bound;
+    }
+    static void write(Wire& w,const CompleteSequenceType& v,std::size_t& steps) {
+        require(!v.flags && !v.detail);
+        w.kind(Kind::Sequence);w.scalar(v.flags);collection_header(w,v.bound);
+        collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
+    }
+    static void write(Wire& w,const CompleteMapType& v,std::size_t& steps) {
+        require(!v.flags && !v.detail);
+        w.kind(Kind::Map);w.scalar(v.flags);collection_header(w,v.bound);
+        // TypeObject는 key, element 순서; plain identifier의 순서와 다르다.
+        collection_element(w,v.key_flags,v.key,v.has_key_annotations,v.key_ann_custom,v.key_ann_builtin,steps);
+        collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
+    }
+    static void write(Wire& w,const CompleteArrayType& v,std::size_t& steps) {
+        require(!v.flags && v.detail.type_name.empty() && !v.detail.has_annotations &&
+                !v.detail.ann_builtin && v.ann_custom.empty() && !v.dimensions.empty() && v.dimensions.size()<=32);
+        debit(steps,v.dimensions.size());
+        // Annex B CompleteArrayType 자체가 APPENDABLE (MinimalArrayType은 FINAL).
+        w.kind(Kind::Array);
+        w.delimited([&] {
+            w.scalar(v.flags);
+            w.delimited([&] {
+                w.count(v.dimensions.size());
+                for (auto dimension:v.dimensions) {require(dimension>0);w.scalar(dimension);}
+                absent_annotations(w);
+                Wire::require_room(cdr::ValueCodec::write_string(w.buffer_,v.detail.type_name,256));
+            });
+            collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
         });
     }
     static CompleteTypeObject read_body(Wire& r,std::size_t& steps) {
@@ -267,6 +322,37 @@ private:
                     member.labels.reserve(count);
                     for (std::uint32_t i=0;i<count;++i) member.labels.push_back(r.read_scalar<std::int32_t>());
                     read_member_detail(r,member);
+                });
+                object=std::move(v);
+                break;
+            }
+            case Kind::Sequence: {
+                CompleteSequenceType v{};
+                v.flags=r.read_scalar<std::uint16_t>();
+                v.bound=read_collection_header(r);
+                read_collection_element(r,v.element_flags,v.element,steps);
+                object=std::move(v);
+                break;
+            }
+            case Kind::Map: {
+                CompleteMapType v{};
+                v.flags=r.read_scalar<std::uint16_t>();
+                v.bound=read_collection_header(r);
+                read_collection_element(r,v.key_flags,v.key,steps);
+                read_collection_element(r,v.element_flags,v.element,steps);
+                object=std::move(v);
+                break;
+            }
+            case Kind::Array: {
+                CompleteArrayType v{};
+                r.read_frame([&] {
+                    v.flags=r.read_scalar<std::uint16_t>();
+                    r.read_frame([&] {
+                        v.dimensions=r.read_bounds(true,true,steps);
+                        read_absent_annotations(r);
+                        require(cdr::ValueCodec::read_string(r.buffer_,v.detail.type_name,256) && v.detail.type_name.empty());
+                    });
+                    read_collection_element(r,v.element_flags,v.element,steps);
                 });
                 object=std::move(v);
                 break;

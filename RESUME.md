@@ -1,3 +1,11 @@
+## Stage 6 — Complete ordinary collection wire
+
+- 부모 `0a97e53683c1897a31d297235554c301b76cd7f7`. 부모 복구 SHA256 37/37, Git tree/blob 일치, dds-cdr Core 23/23. `CompleteXcdr2` 주석 없는 익명 Sequence/Array/Map XCDR2 LE 송수신과 canonical/hash 검증, 기존 TypeArena 의미 검증 및 ordinary dependency closure 연계. CompleteArrayType 자체 APPENDABLE, Array 필수 빈 이름 detail, Map key→element 순서. named collection 및 present annotation은 손실 없이 거부. Core/Minimal 코드 변경 없음.
+- GCC 14.2 Debug 및 Clang 17 ASan/UBSan/LSan 집중 CTest 각각 5/5, 독립 Python golden Sequence 43B/Array 67B/Map 55B 및 MD5 prefix 대조. [근거](docs/reviews/R0_34_COMPLETE_WIRE_COLLECTIONS.md). 전체 CTest/설치 시험은 이번 소스에서 미실행; 기존 f491768 과거 결과 유지. Stage 6 OPEN **70%**.
+- 다음: Complete enum/bitmask/bitset/annotation wire 및 source provenance 정책(선언 순서/extensibility/extent/default 존재 추정 금지) → present builtin/custom annotations → Complete SCC group hash/실제 Complete 증거와 잔여 SCC 규칙 → TypeRef 및 Traditional/Modern API. Windows/벤더/최종 독립 리뷰 미검증. push/Actions/main/stable/CDR 변경 없음. Codex 잔여 한도 직접 확인 불가.
+
+---
+
 ## Stage 6 — Complete TypeIdentifier 및 ordinary alias/struct/union wire
 
 - 부모 `29faeb92d6175fb41bb4a6a9225d5e412d37dcce`. 복구 ZIP 29/29 및 부모 Git blob, dds-cdr Core 23/23 검증. `CompleteXcdr2`에서 primitive/string/plain collection/Complete hash/resolved SCC member identifier, 주석 없는 ordinary Alias/Struct/Union XCDR2 LE 송수신, canonical bytes/EquivalenceHash 및 ordinary catalog hash 검증 구현. Root 의미는 기존 Complete importer/TypeArena 사용. Core 변경 없음. SCC identifier의 대상 hash, present annotations, 나머지 Complete 객체 변형, SCC group wire는 미지원. Minimal 공개 계약 유지, 공통 helper만 확장.
