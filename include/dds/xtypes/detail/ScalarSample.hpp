@@ -8,6 +8,7 @@
 
 namespace dds::xtypes::detail {
 class StructureScalarSample;
+class Int32DiscriminatedUnionSample;
 using ScalarSampleValue=std::variant<bool,std::int32_t>;
 
 // 기존 불변 선언을 소유하는 독립 Boolean/Int32 표본이다.
@@ -27,6 +28,7 @@ public:
 
 private:
     friend class StructureScalarSample;
+    friend class Int32DiscriminatedUnionSample;
 
     static Kind value_kind(const TypeRef& type,std::size_t& steps) {
         const auto arena=type.arena();

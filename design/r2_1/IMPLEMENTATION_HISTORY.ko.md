@@ -174,3 +174,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `Int32MapSample.hpp`는 기존 declared/local cap과 owner allocator를 재사용한다. 삽입·검색·수정·삭제에서 weak owner와 실제 key/serial을 검증하며 같은 key의 삭제·재삽입을 분리한다. 별도 read token 저장소는 없다.
 - 상태 **신규 구현 미검증**. 일반 map key, 실제 loan·public ID 및 map serialization은 후속 범위다.
+
+## DAT scalar union branch · 구현, 검증 대기
+
+- `Int32DiscriminatedUnionSample.hpp`는 기존 TypeView selector와 선언 기본값 권위를 사용한다. Int32 discriminator 및 Boolean/Int32 branch 선택, 동일 branch 값 보존, no-active와 Unknown 실패를 분리한다.
+- 상태 **신규 구현 미검증**. 다른 discriminator, 일반 branch storage·loan·public PSM·CDR은 후속이다.
