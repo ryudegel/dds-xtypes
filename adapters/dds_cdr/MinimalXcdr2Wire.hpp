@@ -1,6 +1,7 @@
 #pragma once
 
 #include "OrdinaryWireEvidence.hpp"
+#include "TypeIdentifierWireExtent.hpp"
 #include <dds/cdr/ValueCodec.h>
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MinimalTypeObject.hpp>
@@ -39,6 +40,12 @@ public:
         writer.identifier(decoded.id);
         require_valid_wire(matches_received(writer.output(),received));
         return std::move(decoded.id);
+    }
+
+    static DecodedTypeIdentifierPrefix decode_identifier_prefix(std::string_view received,std::size_t extent,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        const auto prefix=type_identifier_prefix(received,extent);
+        return {decode_identifier(prefix,max_bytes,steps),extent};
     }
 
     // 지원하는 ordinary TypeObject는 검증된 본문과 identity만 게시한다.

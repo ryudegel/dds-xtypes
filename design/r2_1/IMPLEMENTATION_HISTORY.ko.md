@@ -137,3 +137,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `TypedSequenceLayout.hpp`는 이미 있는 sequence schema·alias·bounds 경로를 Int32와 Boolean이 공유하게 한다. `BooleanSequenceSample.hpp`는 0/1 byte block, 명시 bool bulk read/write/append, type/alias default와 byte cap을 제공한다.
 - 상태 **신규 구현 미검증**. Boolean wire, 배열, generic layout, loan 및 성능은 후속 검증/구현 범위다.
+
+## T3 TypeIdentifier의 명시 transport prefix · 구현, 검증 대기
+
+- `TypeIdentifierWireExtent.hpp`와 두 기존 codec의 `decode_identifier_prefix`는 호출자가 지정한 extent에 동일 exact parser를 적용한다. 선택한 영역 밖은 transport에 남으며 반환 결과가 소비 길이를 함께 담는다.
+- 상태 **신규 구현 미검증**. TypeObject/TypeInformation prefix 및 컴파일·바이트 parity는 후속이다.

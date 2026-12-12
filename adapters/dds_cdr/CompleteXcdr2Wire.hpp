@@ -37,6 +37,12 @@ public:
         return id;
     }
 
+    static DecodedTypeIdentifierPrefix decode_identifier_prefix(std::string_view received,std::size_t extent,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        const auto prefix=type_identifier_prefix(received,extent);
+        return {decode_identifier(prefix,max_bytes,steps),extent};
+    }
+
     // Wire에 없는 선언 정보는 추정하지 않는다. 아래 두 함수는 정규
     // XCDR2 및 root hash만 확인하며, 의존성/TypeArena 의미 검증은 보증하지 않는다.
     static std::vector<std::uint8_t> encode_wire_object(const CompleteTypeObject& object,
