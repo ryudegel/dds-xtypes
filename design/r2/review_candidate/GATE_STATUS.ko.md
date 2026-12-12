@@ -1,3 +1,5 @@
+> **Historical candidate — stale after DCR-017/018.** These diagrams and header-agreement evidence are tied to design basis aae04ae61971af7b6644d71cce60bdb85317ce16. Do not distribute as final current R2 review package. Use [current design index](../README.md) and latest [resume](../RESUME.ko.md). Final diagrams regenerated only after remaining detailed design freeze.
+
 # R2 G1–G7 설계 검증 현황 (후보 리뷰 패키지)
 
 설계 기준 aae04ae61971af7b6644d71cce60bdb85317ce16; 도식 생성 커밋 c26f8dd6234cf27fd0c68baf0d4e08524cfa69e3. Product baseline 8ba382ce139f1b791b26e330bd7e0680174f4572; Core f9363e7a68124da5746da2ca1a2cc6383116c353. D1 **No-Go / 사용자 승인 전 구현 금지**. Review candidate is available for independent architecture/gap review. It is **not** the fully closed design freeze or proof of conformance, and must not be submitted as a completed design under the owner’s earlier final-gate rule.

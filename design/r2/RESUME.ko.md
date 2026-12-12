@@ -1,3 +1,6 @@
+## DCR-018 — model/default 및 XML inventory 정밀 대조
+- [설계](DCR_018_MODEL_DEFAULT_INVENTORY.ko.md): actual TypeRef/Metadata/Arena/MemberDefaults and XML source inspected. Named collection sidecar, bare arena provenance invariant, Unknown default 5-operation matrix, FactoryContext lifecycle. XML 4 historic rows = 2 declarations; 2 duplicate aliases explicitly marked, raw 382 records retained. Original audit 59 REVIEW/6 GAP, independent closure none. 4 header groups synchronized, DAG unchanged. Old review candidate explicitly stale, final diagrams deferred. D1 No-Go, no production edits.
+
 ## DCR-017 — 원본 리뷰 대조 및 파일 전환 원칙
 - R1 A/B 사용자 업로드 원본, C Library의 18 findings 원문 확인; 65/65 original IDs matched; 56 review candidates, 9 design gaps. Independent closure 없음.
 - DCR-017: framed prefix requires explicit transport extent; receive-only compatibility, optional allocation-free diagnostics, bulk capacity measurement, Core symbol routing and concurrency/cache policies. 5 contract headers + manifest synchronized. Existing candidate diagrams stale, final freeze 후 재생성. [파일 역할/구현 전환](design/r2/README.md). D1 No-Go. 제품 소스 및 컴파일 없음.

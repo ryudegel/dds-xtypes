@@ -1,105 +1,105 @@
-path	R1_module	R2_candidate	sha_verified	records	decision	gate	owner_candidates	evidence_scope	implementation_disposition
-adapters/dds_cdr/CompleteXcdr2.hpp	TW	TW	True	1	preserve until parity; candidate assignment	OPEN class-level audit	TW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-adapters/dds_cdr/FixedScalarKeyHash.hpp	DYN	DYN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DYN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-adapters/dds_cdr/MinimalXcdr2.hpp	TW	TW	True	2	preserve until parity; candidate assignment	OPEN class-level audit	TW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp	API	SUP_DYNAMIC	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_INTEROP_FULL	SOURCE_HEADER_INSPECTED:c9bbb680ef3e1dc5abb0b2882081e4ea93087062	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/Assignability.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/Buffer.hpp	DRAFT	DRAFT_RETAIN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/Codegen.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/DynamicCodec.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/DynamicData.hpp	DRAFT	DRAFT_RETAIN	True	7	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/DynamicKeyHash.hpp	DRAFT	DRAFT_RETAIN	True	0	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/DynamicType.hpp	DRAFT	DRAFT_RETAIN	True	11	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/KeyHash.hpp	DRAFT	DRAFT_RETAIN	True	0	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/Model.hpp	DRAFT	DRAFT_RETAIN	True	7	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/ModelAccess.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/ModelDocument.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/SerializationPlan.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/StaticBinding.hpp	DRAFT	DRAFT_RETAIN	True	0	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/StaticCodec.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/StaticKeyHash.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/TextDataCodec.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/TextSource.hpp	DRAFT	DRAFT_RETAIN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/TypeFrontend.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/TypeLookupStore.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/TypeObject.hpp	DRAFT	DRAFT_RETAIN	True	6	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-design/interfaces/include/dds/xtypes/draft/TypeRegistration.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-frontend/xml/IntegerExpression.hpp	FRONT	FRONT_XML	True	2	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-frontend/xml/ScopedIntegerConstants.hpp	FRONT	FRONT_XML	True	1	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-frontend/xml/XmlTypeSource.cpp	FRONT	FRONT_XML	True	4	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/Annotations.hpp	API	API_MODERN	True	10	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/CollectionTypes.hpp	API	API_MODERN	True	4	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/DynamicType.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/MemberType.hpp	API	API_MODERN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/PrimitiveTypes.hpp	API	API_MODERN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/StructType.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/TypeKind.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/TypeProvider.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN_FULL	SOURCE_HEADER_INSPECTED:6b986a675d984041b15f6b7b4db38cbd430188eb	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/UnionCase.hpp	API	API_MODERN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/core/xtypes/UnionType.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/AggregateResolver.hpp	MDL	MDL	True	3	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/Annotation.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/AnnotationAttachments.hpp	MDL	MDL	True	8	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/AnnotationLiteral.hpp	BLD	BLD_CORE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	BLD	BLD_CORE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/AnnotationOrder.hpp	MDL	MDL	True	2	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/AnnotationStringDescriptor.hpp	BLD	BLD_CORE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/Binary128Literal.hpp	BLD	BLD_CORE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BindingFacade.hpp	BLD	API_COMMON	True	7	preserve until parity; candidate assignment	OPEN class-level audit	API_COMMON	SOURCE_HEADER_INSPECTED:e14b4a2fded3225a3d29a4a638fa1fe1d72e7b47	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BindingMapping.hpp	BLD	API_COMMON	True	17	preserve until parity; candidate assignment	OPEN class-level audit	API_COMMON,API_MODERN	SOURCE_HEADER_INSPECTED:ce3990ab3a561b27b174f9fc237a17d891fda11c	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BitsetLayout.hpp	FND	FND_GRAPH	True	2	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BuiltinApplication.hpp	BLD	BLD_CORE	True	0	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BuiltinCatalog.hpp	MDL	MDL	True	1	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BuiltinDetails.hpp	MDL	MDL	True	5	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BuiltinResolver.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/BuiltinSiteDetails.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/DeclarationMetadata.hpp	MDL	MDL	True	2	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/DescriptorComparison.hpp	BLD	BLD_CORE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/DescriptorConstruction.hpp	BLD	BLD_CORE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/DescriptorContext.hpp	BLD	BLD_CORE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/DescriptorProperties.hpp	BLD	BLD_CORE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/EnumeratedResolver.hpp	MDL	MDL	True	3	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ExternalTypeSource.hpp	BLD	BLD_SCOPE	True	4	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_SPI	SOURCE_HEADER_INSPECTED:7b3bdd454b05659c26fb256966fd4db2aa8d1c6d	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/FixedScalarKeyLayout.hpp	IR	IR	True	2	preserve until parity; candidate assignment	OPEN class-level audit	IR	SOURCE_HEADER_INSPECTED:4fe867f8e8b7a819ad637b378f968b8c8162dd05	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/KeyHash.hpp	FND	FND_GRAPH	True	0	preserve until parity; candidate assignment	OPEN class-level audit	COMMON	SOURCE_HEADER_INSPECTED:d5b971c2a6c16c267c884402f4cb300c0be96592	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/MemberDefaults.hpp	MDL	MDL	True	6	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/MemberId.hpp	FND	COMMON	True	1	preserve until parity; candidate assignment	OPEN class-level audit	COMMON	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/MetadataContracts.hpp	MDL	MDL	True	0	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/MinimalTypeObject.hpp	TOBJ	TOBJ_DTO+TOBJ_IMPORT+TOBJ_PROJECT_SPLIT	True	28	preserve until parity; candidate assignment	OPEN class-level audit	COMP_EVIDENCE,SCHEMA_EVIDENCE,TOBJ_DTO,TYPEID	SOURCE_HEADER_INSPECTED:dd81b9d104164881b78d88ad8a5ef401738d6435	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/NameValidation.hpp	FND	FND_GRAPH	True	0	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/NumericRanges.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/Psm2012Reference.hpp	API	API_COMMON	True	9	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/Psm2012TypeKind.hpp	API	API_COMMON	True	0	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/Psm2012UnionAnnotation.hpp	API	API_COMMON	True	4	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/RelatedKeyView.hpp	MDL	MDL	True	2	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/Representation.hpp	FND	FND_GRAPH	True	1	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScalarSample.hpp	DAT	DAT	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DAT	SOURCE_HEADER_INSPECTED:b1c8f2cc309b1b6911aba9a3dd2a2d610504c17e	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopeArena.hpp	BLD	BLD_SCOPE	True	8	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopeDefaults.hpp	FND	BLD_SCOPE	True	4	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopeRegistry.hpp	BLD	BLD_SCOPE	True	6	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopeSession.hpp	BLD	BLD_SCOPE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopedAggregateResolver.hpp	BLD	BLD_SCOPE	True	0	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	BLD	BLD_SCOPE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopedDeclarationModel.hpp	BLD	BLD_SCOPE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	BLD	BLD_SCOPE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/ScopedTypeUsage.hpp	BLD	BLD_SCOPE	True	0	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/SourceCompleteness.hpp	BLD	BLD_SCOPE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/SourceNames.hpp	BLD	BLD_SCOPE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/SourceUsage.hpp	FND	BLD_SCOPE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/StructureScalarSample.hpp	DAT	DAT	True	6	preserve until parity; candidate assignment	OPEN class-level audit	DAT	SOURCE_HEADER_INSPECTED:795c7da578fc42bae8106dbd07c524ddb8347dd4	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TopicPolicy.hpp	MDL	MDL	True	0	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeArena.hpp	MDL	MDL	True	21	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE,MDL	SOURCE_HEADER_INSPECTED:bc21521dca05ca79eb696180e85ba94bb76a78d3	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeBuilderCore.hpp	BLD	BLD_CORE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeEquality.hpp	VIEW	VIEW	True	1	preserve until parity; candidate assignment	OPEN class-level audit	VIEW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeGraph.hpp	FND	FND_GRAPH	True	5	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeGraphDraft.hpp	BLD	BLD_CORE	True	6	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeMetadata.hpp	FND	FND_GRAPH	True	3	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeObjectImport.hpp	TOBJ	TOBJ_DTO+TOBJ_IMPORT+TOBJ_PROJECT_SPLIT	True	34	preserve until parity; candidate assignment	OPEN class-level audit	TOBJ_DTO,TOBJ_IMPORT,TOBJ_PROJECT	SOURCE_HEADER_INSPECTED:611353e1b6a3bd88472e931bc39bbedb4831ec54	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeRef.hpp	VIEW	VIEW	True	1	preserve until parity; candidate assignment	OPEN class-level audit	VIEW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeUsage.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/TypeView.hpp	VIEW	VIEW+DAT_SPLIT	True	16	preserve until parity; candidate assignment	OPEN class-level audit	DAT,VIEW	SOURCE_HEADER_INSPECTED:4a939567eb27ffcf89b1645f1d41b32ecc8ac495	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/UnionCases.hpp	FND	FND_GRAPH	True	4	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/detail/UnionMemberIds.hpp	FND	FND_GRAPH	True	0	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/extensions/BindingInterop.hpp	API	API_COMMON	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_INTEROP	SOURCE_HEADER_INSPECTED:f43cdb86780fa5073662fa585aa91bcc698801da	KEEP_UNTIL_PARITY
-include/dds/xtypes/frontend/XmlTypeSource.hpp	FRONT	FRONT_XML	True	1	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
-include/dds/xtypes/traditional/DynamicType.hpp	API	API_TRAD	True	11	preserve until parity; candidate assignment	OPEN class-level audit	API_TRAD	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY
+path	R1_module	R2_candidate	sha_verified	records	decision	gate	owner_candidates	evidence_scope	implementation_disposition	reconciled_source_record_count
+adapters/dds_cdr/CompleteXcdr2.hpp	TW	TW	True	1	preserve until parity; candidate assignment	OPEN class-level audit	TW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+adapters/dds_cdr/FixedScalarKeyHash.hpp	DYN	DYN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DYN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+adapters/dds_cdr/MinimalXcdr2.hpp	TW	TW	True	2	preserve until parity; candidate assignment	OPEN class-level audit	TW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp	API	SUP_DYNAMIC	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_INTEROP_FULL	SOURCE_HEADER_INSPECTED:c9bbb680ef3e1dc5abb0b2882081e4ea93087062	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/Assignability.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/Buffer.hpp	DRAFT	DRAFT_RETAIN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/Codegen.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/DynamicCodec.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/DynamicData.hpp	DRAFT	DRAFT_RETAIN	True	7	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/DynamicKeyHash.hpp	DRAFT	DRAFT_RETAIN	True	0	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/DynamicType.hpp	DRAFT	DRAFT_RETAIN	True	11	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/KeyHash.hpp	DRAFT	DRAFT_RETAIN	True	0	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/Model.hpp	DRAFT	DRAFT_RETAIN	True	7	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/ModelAccess.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/ModelDocument.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/SerializationPlan.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/StaticBinding.hpp	DRAFT	DRAFT_RETAIN	True	0	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/StaticCodec.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/StaticKeyHash.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/TextDataCodec.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/TextSource.hpp	DRAFT	DRAFT_RETAIN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/TypeFrontend.hpp	DRAFT	DRAFT_RETAIN	True	3	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/TypeLookupStore.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/TypeObject.hpp	DRAFT	DRAFT_RETAIN	True	6	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+design/interfaces/include/dds/xtypes/draft/TypeRegistration.hpp	DRAFT	DRAFT_RETAIN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DRAFT_RETAIN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+frontend/xml/IntegerExpression.hpp	FRONT	FRONT_XML	True	2	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+frontend/xml/ScopedIntegerConstants.hpp	FRONT	FRONT_XML	True	1	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+frontend/xml/XmlTypeSource.cpp	FRONT	FRONT_XML	True	4	preserve until parity; candidate assignment	OPEN class-level audit	SOURCE_HEADER_INSPECTED:9a30cdab464010a5186c3ac623781cf4fcf353cb	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	2 (4 historical records)
+include/dds/core/xtypes/Annotations.hpp	API	API_MODERN	True	10	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/CollectionTypes.hpp	API	API_MODERN	True	4	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/DynamicType.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/MemberType.hpp	API	API_MODERN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/PrimitiveTypes.hpp	API	API_MODERN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/StructType.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/TypeKind.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/TypeProvider.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN_FULL	SOURCE_HEADER_INSPECTED:6b986a675d984041b15f6b7b4db38cbd430188eb	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/UnionCase.hpp	API	API_MODERN	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/core/xtypes/UnionType.hpp	API	API_MODERN	True	2	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/AggregateResolver.hpp	MDL	MDL	True	3	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/Annotation.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/AnnotationAttachments.hpp	MDL	MDL	True	8	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/AnnotationLiteral.hpp	BLD	BLD_CORE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	BLD	BLD_CORE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/AnnotationOrder.hpp	MDL	MDL	True	2	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/AnnotationStringDescriptor.hpp	BLD	BLD_CORE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/Binary128Literal.hpp	BLD	BLD_CORE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BindingFacade.hpp	BLD	API_COMMON	True	7	preserve until parity; candidate assignment	OPEN class-level audit	API_COMMON	SOURCE_HEADER_INSPECTED:e14b4a2fded3225a3d29a4a638fa1fe1d72e7b47	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BindingMapping.hpp	BLD	API_COMMON	True	17	preserve until parity; candidate assignment	OPEN class-level audit	API_COMMON,API_MODERN	SOURCE_HEADER_INSPECTED:ce3990ab3a561b27b174f9fc237a17d891fda11c	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BitsetLayout.hpp	FND	FND_GRAPH	True	2	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BuiltinApplication.hpp	BLD	BLD_CORE	True	0	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BuiltinCatalog.hpp	MDL	MDL	True	1	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BuiltinDetails.hpp	MDL	MDL	True	5	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BuiltinResolver.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/DeclarationMetadata.hpp	MDL	MDL	True	2	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/DescriptorComparison.hpp	BLD	BLD_CORE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/DescriptorConstruction.hpp	BLD	BLD_CORE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/DescriptorContext.hpp	BLD	BLD_CORE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/DescriptorProperties.hpp	BLD	BLD_CORE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/EnumeratedResolver.hpp	MDL	MDL	True	3	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ExternalTypeSource.hpp	BLD	BLD_SCOPE	True	4	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_SPI	SOURCE_HEADER_INSPECTED:7b3bdd454b05659c26fb256966fd4db2aa8d1c6d	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/FixedScalarKeyLayout.hpp	IR	IR	True	2	preserve until parity; candidate assignment	OPEN class-level audit	IR	SOURCE_HEADER_INSPECTED:4fe867f8e8b7a819ad637b378f968b8c8162dd05	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/KeyHash.hpp	FND	FND_GRAPH	True	0	preserve until parity; candidate assignment	OPEN class-level audit	COMMON	SOURCE_HEADER_INSPECTED:d5b971c2a6c16c267c884402f4cb300c0be96592	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/MemberDefaults.hpp	MDL	MDL	True	6	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/MemberId.hpp	FND	COMMON	True	1	preserve until parity; candidate assignment	OPEN class-level audit	COMMON	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/MetadataContracts.hpp	MDL	MDL	True	0	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/MinimalTypeObject.hpp	TOBJ	TOBJ_DTO+TOBJ_IMPORT+TOBJ_PROJECT_SPLIT	True	28	preserve until parity; candidate assignment	OPEN class-level audit	COMP_EVIDENCE,SCHEMA_EVIDENCE,TOBJ_DTO,TYPEID	SOURCE_HEADER_INSPECTED:dd81b9d104164881b78d88ad8a5ef401738d6435	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/NameValidation.hpp	FND	FND_GRAPH	True	0	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/NumericRanges.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/Psm2012Reference.hpp	API	API_COMMON	True	9	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/Psm2012TypeKind.hpp	API	API_COMMON	True	0	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/Psm2012UnionAnnotation.hpp	API	API_COMMON	True	4	preserve until parity; candidate assignment	OPEN class-level audit	API_MODERN	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/RelatedKeyView.hpp	MDL	MDL	True	2	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/Representation.hpp	FND	FND_GRAPH	True	1	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScalarSample.hpp	DAT	DAT	True	1	preserve until parity; candidate assignment	OPEN class-level audit	DAT	SOURCE_HEADER_INSPECTED:b1c8f2cc309b1b6911aba9a3dd2a2d610504c17e	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopeArena.hpp	BLD	BLD_SCOPE	True	8	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopeDefaults.hpp	FND	BLD_SCOPE	True	4	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopeRegistry.hpp	BLD	BLD_SCOPE	True	6	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopeSession.hpp	BLD	BLD_SCOPE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	BLD	BLD_SCOPE	True	0	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	BLD	BLD_SCOPE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	BLD	BLD_SCOPE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	BLD	BLD_SCOPE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	BLD	BLD_SCOPE	True	0	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/SourceCompleteness.hpp	BLD	BLD_SCOPE	True	2	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/SourceNames.hpp	BLD	BLD_SCOPE	True	1	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/SourceUsage.hpp	FND	BLD_SCOPE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_SCOPE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/StructureScalarSample.hpp	DAT	DAT	True	6	preserve until parity; candidate assignment	OPEN class-level audit	DAT	SOURCE_HEADER_INSPECTED:795c7da578fc42bae8106dbd07c524ddb8347dd4	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TopicPolicy.hpp	MDL	MDL	True	0	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeArena.hpp	MDL	MDL	True	21	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE,MDL	SOURCE_HEADER_INSPECTED:bc21521dca05ca79eb696180e85ba94bb76a78d3	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeBuilderCore.hpp	BLD	BLD_CORE	True	3	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeEquality.hpp	VIEW	VIEW	True	1	preserve until parity; candidate assignment	OPEN class-level audit	VIEW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeGraph.hpp	FND	FND_GRAPH	True	5	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeGraphDraft.hpp	BLD	BLD_CORE	True	6	preserve until parity; candidate assignment	OPEN class-level audit	BLD_CORE	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeMetadata.hpp	FND	FND_GRAPH	True	3	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeObjectImport.hpp	TOBJ	TOBJ_DTO+TOBJ_IMPORT+TOBJ_PROJECT_SPLIT	True	34	preserve until parity; candidate assignment	OPEN class-level audit	TOBJ_DTO,TOBJ_IMPORT,TOBJ_PROJECT	SOURCE_HEADER_INSPECTED:611353e1b6a3bd88472e931bc39bbedb4831ec54	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeRef.hpp	VIEW	VIEW	True	1	preserve until parity; candidate assignment	OPEN class-level audit	VIEW	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeUsage.hpp	MDL	MDL	True	4	preserve until parity; candidate assignment	OPEN class-level audit	MDL	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/TypeView.hpp	VIEW	VIEW+DAT_SPLIT	True	16	preserve until parity; candidate assignment	OPEN class-level audit	DAT,VIEW	SOURCE_HEADER_INSPECTED:4a939567eb27ffcf89b1645f1d41b32ecc8ac495	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/UnionCases.hpp	FND	FND_GRAPH	True	4	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/detail/UnionMemberIds.hpp	FND	FND_GRAPH	True	0	preserve until parity; candidate assignment	OPEN class-level audit	FND_GRAPH	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/extensions/BindingInterop.hpp	API	API_COMMON	True	1	preserve until parity; candidate assignment	OPEN class-level audit	API_INTEROP	SOURCE_HEADER_INSPECTED:f43cdb86780fa5073662fa585aa91bcc698801da	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/frontend/XmlTypeSource.hpp	FRONT	FRONT_XML	True	1	preserve until parity; candidate assignment	OPEN class-level audit	FRONT_XML	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED
+include/dds/xtypes/traditional/DynamicType.hpp	API	API_TRAD	True	11	preserve until parity; candidate assignment	OPEN class-level audit	API_TRAD	INVENTORY_ROUTED_ONLY	KEEP_UNTIL_PARITY	NOT_RECOUNTED

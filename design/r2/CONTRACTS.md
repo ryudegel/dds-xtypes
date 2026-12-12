@@ -91,16 +91,28 @@ using detail::TypeGraph; using detail::TypeGraphBuilder;
 ## MDL | FND_GRAPH,COMMON | Existing immutable arena and declaration metadata
 ```cpp
 using detail::TypeArena; using detail::DeclarationMetadata;
+enum class CollectionIdentityRequirement { InferFromSemantics, RequireTypeObject };
+// Sparse arena-bound declaration sidecar; no duplicate shape or annotation authority.
+struct CollectionDeclarationIdentity {
+    detail::NodeId node;
+    std::optional<std::string> declared_name;
+    CollectionIdentityRequirement requirement;
+};
+Status validate_collection_identities(const TypeArena&, const std::vector<CollectionDeclarationIdentity>&, OperationBudget&) noexcept;
 ```
 ## VIEW | MDL | Existing read-only type handles; sample indices belong to DAT
 ```cpp
 using detail::TypeRef; using detail::TypeView; using detail::MemberView;
 using detail::Kind; using detail::NodeId;
+Status collection_identity(const TypeRef&, OperationBudget&, std::optional<CollectionDeclarationIdentity>&) noexcept;
+// Bare arena TypeRef remains supported; metadata-bearing TypeRef must share the same arena.
 ```
 ## BLD_CORE | VIEW,MDL | Existing transactional type construction and publication
 ```cpp
 using detail::TypeArenaBuilder; using detail::TypeGraphDraft; using detail::TypeBuilderCore;
 Status publish_draft(detail::TypeGraphDraft&, OperationBudget&, std::vector<TypeRef>&) noexcept;
+// Insert or update only on the draft, never on published DeclarationMetadata.
+Status set_collection_identity(detail::TypeGraphDraft&, const CollectionDeclarationIdentity&, OperationBudget&) noexcept;
 ```
 ## BLD_SCOPE | BLD_CORE | Existing namespace, declarations, source-site metadata
 ```cpp
@@ -653,6 +665,22 @@ enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValu
 struct BindingFailure { BindingFailureKind kind; Status native_status; };
 Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
 // Operation-specific nil/exception contract overrides generic classification; no false result on errors.
+struct FactoryEpoch { std::uint64_t context, generation; };
+enum class FactoryState { Active, Retired };
+class FactoryContext final {
+public:
+    explicit FactoryContext(BindingContext);
+    ~FactoryContext() noexcept;
+    FactoryContext(const FactoryContext&) = delete;
+    FactoryContext& operator=(const FactoryContext&) = delete;
+    FactoryEpoch epoch() const noexcept;
+    FactoryState state() const noexcept;
+    Status retire() noexcept;
+private:
+    struct State;
+    std::shared_ptr<State> state_;
+};
+// PSM singleton handle is a binding-owned context adapter, not a native global TypeArena.
 ```
 ## API_TRAD | API_COMMON | Independent Traditional PSM; exact Annex C mapping gate open
 ```cpp

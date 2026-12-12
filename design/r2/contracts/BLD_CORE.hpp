@@ -7,4 +7,6 @@
 namespace dds::xtypes::design_r2 {
 using detail::TypeArenaBuilder; using detail::TypeGraphDraft; using detail::TypeBuilderCore;
 Status publish_draft(detail::TypeGraphDraft&, OperationBudget&, std::vector<TypeRef>&) noexcept;
+// Insert or update only on the draft, never on published DeclarationMetadata.
+Status set_collection_identity(detail::TypeGraphDraft&, const CollectionDeclarationIdentity&, OperationBudget&) noexcept;
 }
