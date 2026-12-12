@@ -1,4 +1,5 @@
 #pragma once
+#include "AnnotationMemberInsertion.hpp"
 #include "TypeGraphDraft.hpp"
 #include "TypeView.hpp"
 

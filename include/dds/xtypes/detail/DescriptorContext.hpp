@@ -1,4 +1,5 @@
 #pragma once
+#include "AnnotationMemberInsertion.hpp"
 #include "DescriptorProperties.hpp"
 
 namespace dds::xtypes::detail {

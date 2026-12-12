@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 TypeView 독립 경계 구현 및 집중 검증
+
+- 원격 부모 `c1b00824466637d8dded40db2c5cba9cee5c7321`와 동일 tree 로컬 부모 `5a723cf`. `dds::xtypes_type_view` 독립 INTERFACE 모듈과 실제 30-header 격리 소비자 추가. 기존 Table 53 삽입 계획은 dynamic_type 소유 헤더로 이동; TypeArena, CDR, 공개 API 의미 변경 없음. 기존 설치 allowlist 갱신. [검증 근거](docs/reviews/R0_34_T0_TYPE_VIEW_BOUNDARY.md).
+- GCC14.2/Clang17 ASan/UBSan/LSan 집중 CTest 각각 6/6, 독립 헤더와 전체 dependency inventory 통과. GCC Traditional/Modern/Complete 공개 소비자 재빌드 3/3. 초기 Complete build 시간 제한 중단 후 재개 성공. 최신 전체 CTest, Clang 공개/wire 재검증, 설치 재시험, Windows/vendor/성능/최종 독립 리뷰 미실행. T0 OPEN; T1 아직 미착수. 기존 TypeObject 일반 wire 재개발 없음.
+- NEXT T0 속성별 의미 권위·source/unknown, native/import 발행 불변식, MemberId/index/slot 및 typed default/range/key, 수명/budget/rollback 계약, 설치와 전체 Linux gate, draft DAG/value/loan 계약. 필요한 subset 통과 후 T1 native DynamicData. 최신 실행 기준과 T0~T5 유지, 작업 종료 시 새 채팅용 실제 재개 프롬프트 제공. main/stable/CDR 및 수동 Actions 금지.
+
+---
+
 ## 2026-12-12 — 아키텍처 리뷰 r2 반영 / 재개 기준 (현재 우선 적용)
 
 - 사용자 요청에 따라 Gemini·Claude·Codex 전달 리뷰 통합 결과를 [상세 판정 r2](docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md)와 [현재 아키텍처 및 실행 기준](docs/development/ARCHITECTURE_EXECUTION.ko.md)에 등록했다. 기존 Stage 6의 모든 잔여 기능을 선행 완료하는 방식 대신 T0 공통 모델 계약 → T1 DynamicData / T2 PSM / T3 TypeObject·Assignability·Frontend의 독립 작업 → 관련 T4 serialization/key/codegen → T5 통합 검증 순서를 적용한다. 기존 Stage 기록 및 미완료 요구사항은 유지한다.

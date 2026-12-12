@@ -13,7 +13,7 @@ if(XTYPES_ENABLE_PSM2012_PREVIEW)
   endforeach()
   # Header-only implementation requires the transitive internal closure.
   # These files are installed dependencies, not supported public API.
-  set(psm_modules foundation graph arena annotations model_ref dynamic_type psm2012_bridge)
+  set(psm_modules foundation graph arena annotations model_ref type_view dynamic_type psm2012_bridge)
   foreach(module IN LISTS psm_modules)
     foreach(header IN LISTS xtypes_headers_${module})
       install(FILES "include/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT psm2012_preview)
