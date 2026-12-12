@@ -194,3 +194,5 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `dds::xtypes_static_primitive_xcdr2`는 allowlist가 있는 별도 include root와 고정 Core만 보도록 작성했다. `dds::xtypes_dynamic_primitive_xcdr2`는 원본 adapter, DAT 및 같은 Core를 선택한다. 기존 TypeObject 빌드 격리 경로와 staging 규칙을 재사용한다.
 - 상태 **이관 구현 미검증**. 새 후보들은 build-only이며 기존 설치/공개 PSM과 독립이다. CMake 생성·standalone compile/link/negative include와 실제 packaging 검증은 전체 승인 범위 이후다.
+
+- [TypeSupport·Discovery·DDS 조합 클래스 및 등록 시퀀스](implementation/TYPE_SUPPORT_BOUNDARIES.ko.md)를 기록했다. 생성 static/snapshot-bound dynamic, 명시 변환, lookup과 실제 제품 등록의 의존 방향을 구분한다. S05, S09/S12 및 독립 검증은 후속이다.

@@ -1,0 +1,51 @@
+# TypeSupport·Discovery 및 실제 제품 ABI 경계
+
+[R2.1 통합 설계](../DESIGN.ko.md), [T4 plan](WIRE_PLAN_BOUNDARIES.ko.md)과 [TypeInformation evidence](TYPE_INFORMATION.ko.md)를 연결한다. S05 SMART DDS 공개 ABI와 독립 표준 판정이 없는 단계에서는 제품 PSM과 등록을 구현하지 않는다.
+
+| 담당 | 현재 재사용 | 새 책임 |
+| --- | --- | --- |
+| SUP_STATIC | direct primitive codec와 fixed scalar key writer | host generator가 생성한 typed metadata와 명시 profile을 들고 static 경로에서만 typed call. native DAT/IR/product endpoint와 분리. |
+| SUP_DYNAMIC | native sample와 snapshot-bound primitive 계층 | native schema, profile, 초기값과 owner budget을 처리. Unknown 기본값·외부 plan의 상태는 명시 오류로 보존. |
+| SUP_CONVERT | 동일 typed access와 retained schema | 별도 static↔dynamic 변환. destination staging과 exact profile에서 최종 commit. 암묵적 등록·변환이 아니다. |
+| TypeDiscovery | 검증된 ID, canonical body 크기 및 제한 equivalence | 순수 불변 evidence lookup, peer/scope/session/continuation과 부분 결과. 광고 중인 객체의 lifetime pin은 실제 owner가 보관. |
+| DDS_COMPOSE | Complete preview의 선택적 조합과 두 분리 PSM | 실제 제품 ABI 자료·승인 후 participant 등록, 네 Builtin Type, endpoint/QoS 및 discovery. 실패는 동일 publication transaction에서 복원. |
+
+```mermaid
+classDiagram
+    class StaticTypeSupport
+    class GeneratedStaticCodec
+    class DynamicTypeSupport
+    class BoundDynamicPlan
+    class ConversionBridge
+    class VerifiedTypeEvidence
+    class LookupStore
+    class ProductRegistry
+    StaticTypeSupport --> GeneratedStaticCodec : typed samples and profile
+    DynamicTypeSupport --> BoundDynamicPlan : native sample
+    ConversionBridge ..> StaticTypeSupport : explicit conversion
+    ConversionBridge ..> DynamicTypeSupport : staged native values
+    LookupStore --> VerifiedTypeEvidence : immutable catalog and pin
+    ProductRegistry ..> LookupStore : explicit advertisement
+    ProductRegistry ..> StaticTypeSupport : product composition
+    ProductRegistry ..> DynamicTypeSupport : product composition
+```
+
+```mermaid
+sequenceDiagram
+    participant U as Application
+    participant P as Product registry
+    participant E as Verified evidence
+    participant L as Local lookup
+    U->>P: explicit register after product ABI approval
+    P->>E: verify scoped profile, type and identity
+    P->>L: prepare lookup record and pin
+    alt duplicate conflicting identity or any failure
+        P->>L: discard unpublished stage
+        P-->>U: prior registry state retained
+    else verified admission
+        P->>P: publish registration and keep pin
+        P-->>U: new handle scoped to participant
+    end
+```
+
+Static generated code의 lifetime/allocator ABI는 내부 template의 소유 방식을 숨기지 않는다. 각 PSM 연동은 실제 제품 header/CRT/allocator/exception mapping 및 독립 설치가 필요하다. Remote lookup의 partial count, SCC size·group ID와 continuation을 독립 증거로 취급한다. 기존 native preview의 성공을 제품 match/pub-sub 검증으로 사용하지 않는다. 이 문서의 설계와 어느 제품 런타임도 이번 커밋으로 발행되지 않는다.
