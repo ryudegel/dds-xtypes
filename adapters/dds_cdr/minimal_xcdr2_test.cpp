@@ -73,6 +73,19 @@ int main() {
     check(check_id(integer,{},boolean,{},{},{},100,0)==Result::NotEquivalent);
     check(w::MinimalEquivalence::check({alias_id},{alias_id},aliases,aliases)==Result::Indeterminate);
 
+    const auto alias_bytes=w::MinimalXcdr2::encode_object(alias);
+    const std::string_view alias_wire(reinterpret_cast<const char*>(alias_bytes.data()),alias_bytes.size());
+    w::MinimalXcdr2::verify_object_bytes(alias_id,alias,alias_wire);
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_object_bytes(sequence_id,alias,alias_wire);});
+    std::string wrong_wire(alias_wire);
+    wrong_wire.back()=static_cast<char>(Kind::Boolean);
+    const w::MinimalHash wrong_wire_id{w::equivalence_hash_bytes(wrong_wire)};
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_object_bytes(wrong_wire_id,alias,wrong_wire);});
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_object_bytes(alias_id,alias,alias_wire.substr(0,18));});
+    const std::string trailing=std::string(alias_wire)+std::string(1,'\0');
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::verify_object_bytes(alias_id,alias,trailing);});
+    rejects<std::length_error>([&] {w::MinimalXcdr2::verify_object_bytes(alias_id,alias,alias_wire,{},18);});
+
     const w::TypeIdentifier indirect{w::TypeIdentifier::PlainCollection{0x80,0xf1,1,0,{5},{{alias_id}}}};
     const w::TypeIdentifier shorter{w::TypeIdentifier::PlainCollection{0x80,0xf1,1,0,{4},{{alias_id}}}};
     check(check_id(indirect,aliases,indirect,aliases,{},{},100,19)==Result::Equivalent);
@@ -89,6 +102,10 @@ int main() {
 
     auto tampered=closure;
     tampered.at(alias_id.bytes)=w::MinimalAliasType{0,0,boolean};
+    w::MinimalXcdr2::verify_object_bytes(parent,transitive,parent_range,aliases,bytes_total);
+    rejects<std::invalid_argument>([&] {
+        w::MinimalXcdr2::verify_object_bytes(parent,transitive,parent_range,tampered,bytes_total);
+    });
     rejects<std::invalid_argument>([&] {check_id({parent},closure,{parent},tampered,{},{},100,bytes_total);});
     tampered.erase(alias_id.bytes);
     rejects<std::invalid_argument>([&] {check_id({parent},closure,{parent},tampered,{},{},100,bytes_total);});

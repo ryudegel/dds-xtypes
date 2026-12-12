@@ -1,3 +1,11 @@
+## 2026-12-11 — Stage 6 Minimal 수신 본문 대조
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 4d7f6bab372f76aa658617d4010b14840939e35f. 푸시 없음.
+- 이미 해석한 ordinary TypeObject의 XCDR2 LE 본문, EquivalenceHash 및 도달 의존성 대조. GCC/Clang ASan/UBSan 집중 CTest 각각 5/5. 마지막 전체 CTest 및 별도 설치는 24c7a9d. [검증 근거](docs/reviews/R0_34_MINIMAL_RECEIVED_BYTES.md).
+- Stage 6 OPEN, 70%. 다음은 XCDR2 decoder, Complete wire/TypeRef, SCC/PSM 잔여 계약. LSan 환경 차단, Windows/벤더/독립 리뷰 미실행.
+
+---
+
 ## 2026-12-11 — Stage 6 MINIMAL Linux 전체 검증
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 실행 로컬 24c7a9d219c4f5339f73cceb0847c61e2915116c. 푸시 없음.

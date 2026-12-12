@@ -4,6 +4,8 @@
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MinimalTypeObject.hpp>
 
+#include <cstring>
+
 namespace dds::xtypes::type_object_preview {
 
 // Annex B decoded TypeObject를 dds-cdr Core의 XCDR2 LE로 직렬화한다.
@@ -20,6 +22,24 @@ public:
         Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
         validator.object(object,0,nullptr);
         return encode_validated(object,max_bytes);
+    }
+
+    // 별도 수신기에서 해석한 ordinary TypeObject와 수신 본문을 대조한다.
+    // hash는 본문 전체에 적용하며, 도달 가능한 ordinary 의존성도 검증한다.
+    static void verify_object_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,std::string_view received,
+            const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        if (received.size()>max_bytes) throw std::length_error("Minimal TypeObject received byte limit");
+        const MinimalComponents components;
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
+        validator.object(decoded,0,nullptr);
+        const auto canonical=encode_validated(decoded,max_bytes);
+        if (canonical.size()!=received.size() ||
+            std::memcmp(canonical.data(),received.data(),canonical.size())!=0)
+            throw std::invalid_argument("received Minimal TypeObject differs from its canonical XCDR2 value");
+        verify_hash(id.bytes,canonical);
+        max_bytes-=canonical.size();
+        verify_objects(validator,max_bytes);
     }
 
     // §7.3.4.9.2의 전달 순서와 index를 사용한다. Minimal 레코드에는
