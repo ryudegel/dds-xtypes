@@ -1,8 +1,8 @@
 # R2 — 기존 개발과 목표 모듈 대응표
 
-기준 설계 커밋 `0fb80e1684ea992d9601e6ffcea07e4e36858dc6`; 제품 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572`; Core `f9363e7a68124da5746da2ca1a2cc6383116c353`.
+기준 설계 커밋 `50ec0378906a75bc53b4d3284e39fed93d0cc083`; 제품 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572`; Core `f9363e7a68124da5746da2ca1a2cc6383116c353`.
 
-이 문서는 현재 계약 manifest와 기존 class/source migration table을 연결하는 **설계 후보 설명**이다. 신규 분류는 구현 소요 시간/코드 재사용률/완료율이 아니다. 실제 재사용 여부는 D1 승인 후 모듈별 구현 및 parity로 확정한다. 14개 기존 내부 CMake 모듈 및 별도 Traditional/Modern preview, XML frontend, CDR adapter와 비교. 41개 논리 모듈(외부 CDR 포함), 94 간선. 382 원본 기록 = 325 제품 이관 후보 + 55 과거 초안 + 2 XML 중복 기록. 166 유지/이동, 159 ADAPT/MOVE_ADAPT/ADAPT_SPLIT. 104 원본 경로(83 제품, 21 초안). 클래스 이관표에 없는 자유 함수는 source migration에도 남는다. 일부 직접 소스 검증, 나머지는 inventory 기반. No implementation, no D1 Go. 
+이 문서는 현재 계약 manifest와 기존 class/source migration table을 연결하는 **설계 후보 설명**이다. 신규 분류는 구현 소요 시간/코드 재사용률/완료율이 아니다. 실제 재사용 여부는 D1 승인 후 모듈별 구현 및 parity로 확정한다. 14개 기존 내부 CMake 모듈 및 별도 Traditional/Modern preview, XML frontend, CDR adapter와 비교. 41개 논리 모듈(외부 CDR 포함), 92 간선. 382 원본 기록 = 325 제품 이관 후보 + 55 과거 초안 + 2 XML 중복 기록. 166 유지/이동, 159 ADAPT/MOVE_ADAPT/ADAPT_SPLIT. 104 원본 경로(83 제품, 21 초안). 클래스 이관표에 없는 자유 함수는 source migration에도 남는다. 일부 직접 소스 검증, 나머지는 inventory 기반. No implementation, no D1 Go. 
 
 분류: 재사용 중심 6개, 혼합 18개, 신규 중심 16개, 외부 재사용 1개. 신규 중심도 하위 기존 구현을 재사용한다.
 
@@ -42,8 +42,8 @@
 | [API_MODERN](#api_modern) | 혼합 | Modern preview, psm2012_bridge | 51 | 기존 reference/annotation/collection/struct/union facade 재사용; DynamicData 및 PSM mapping 보강 | API_COMMON |
 | [API_INTEROP](#api_interop) | 재사용 중심 | BindingInterop extension | 1 | BindingInteropAccess 이동, native TypeRef 공유; 양 PSM 직접 변환 | API_TRAD,API_MODERN |
 | [API_INTEROP_FULL](#api_interop_full) | 혼합 | CompleteTypeObjectBinding extension | 1 | VerifiedCompleteType 재사용; 검증/수신/import와 dual PSM composition 분리 | API_INTEROP,TOBJ_IMPORT,TW,TYPEID |
-| [API_TRAD_FULL](#api_trad_full) | 신규 중심 | Traditional factory, ExternalTypeSource | 0 | 명시 provider/import composition 신규; 실제 parsing/build/verification은 하위 모듈 재사용 | API_TRAD,TOBJ_IMPORT,FRONT_IDL,FRONT_XML |
-| [API_MODERN_FULL](#api_modern_full) | 혼합 | Modern TypeProvider | 2 | 기존 TypeProvider 이동; explicit provider context 및 verified import 연계 | API_MODERN,TOBJ_IMPORT,FRONT_IDL,FRONT_XML |
+| [API_TRAD_FULL](#api_trad_full) | 신규 중심 | Traditional factory, ExternalTypeSource | 0 | 명시 provider/import composition 신규; 실제 parsing/build/verification은 하위 모듈 재사용 | API_TRAD,TOBJ_IMPORT,FRONT_SPI |
+| [API_MODERN_FULL](#api_modern_full) | 혼합 | Modern TypeProvider | 2 | 기존 TypeProvider 이동; explicit provider context 및 verified import 연계 | API_MODERN,TOBJ_IMPORT,FRONT_SPI |
 | [LOOK](#look) | 신규 중심 | 기존 TypeObject validation 재사용 | 0 | TypeLookupStore/assembly/continuation/SCC pin 신규 | TYPEID |
 | [REGISTRY](#registry) | 신규 중심 | TypeRef, TYPEID, LOOK | 0 | TypeRegistry/registration token, closure pin/batch 신규 | LOOK,VIEW,TOBJ_PROJECT |
 | [SUP_STATIC](#sup_static) | 신규 중심 | STAT, dds-cdr | 0 | StaticTypeSupport<T> 신규; native model runtime에 의존하지 않음 | STAT |
@@ -54,7 +54,7 @@
 
 ## 모듈별 전체 계약 및 기존 이관 대상
 
-각 모듈의 계약 원문은 CONTRACTS.md에서 추출한 것이다. 신규 선언이 이미 구현되었다는 뜻은 아니다. API_TRAD/MODERN/FULL의 comment-only 계약은 S05 미결이며 기존 facade 클래스 및 PSM 후보 문서를 함께 확인해야 한다. 기존 기록의 field/method 수는 원본 inventory 값이며 전체 AST를 재분석한 것이 아니다.
+각 모듈의 계약 원문은 CONTRACTS.md에서 추출한 것이다. 신규 선언이 이미 구현되었다는 뜻은 아니다. API_TRAD/MODERN/FULL의 실제 Core public ABI는 S05 미결이며 기존 facade 클래스 및 PSM 후보 문서를 함께 확인해야 한다. 기존 기록의 field/method 수는 원본 inventory 값이며 전체 AST를 재분석한 것이 아니다.
 
 ### COMMON
 
@@ -559,6 +559,13 @@ public:
     Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
     Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;
     Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
+    Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;
+    Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
+    Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
+    Status clone(OperationBudget&, NativeData&) const noexcept;
 private:
     friend class NativeData;
     friend class ConstBoundAccess;
@@ -660,6 +667,9 @@ private:
     };
     std::unique_ptr<State> state_;
 };
+// Non-owning, call-local views only; caller pins lifetime and excludes concurrent mutation.
+using ConstDataView = std::variant<const NativeData*,const LoanLease*>;
+Status equal_data_views(ConstDataView, ConstDataView, OperationBudget&, bool&) noexcept;
 ```
 
 기존 클래스/struct/중첩 기록 16개:
@@ -1392,6 +1402,30 @@ private:
     std::shared_ptr<State> state_;
 };
 // PSM singleton handle is a binding-owned context adapter, not a native global TypeArena.
+// Native PSM dispatch; reference copies share owner/lease, not a second sample model.
+class BindingDataReference final {
+public:
+    explicit operator bool() const noexcept;
+    static Status make_root(NativeData&&, OperationBudget&, BindingDataReference&) noexcept;
+    Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
+    Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
+    Status loan(const DataMemberHandle&, OperationBudget&, BindingDataReference&) noexcept;
+    Status return_loan(BindingDataReference&) noexcept;
+    Status clone(OperationBudget&, BindingDataReference&) const noexcept;
+    Status equals(const BindingDataReference&, OperationBudget&, bool&) const noexcept;
+    Status describe(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status read_complex(const DataMemberHandle&, OperationBudget&, BindingDataReference&) const noexcept;
+    Status write_complex(const DataMemberHandle&, const BindingDataReference&, OperationBudget&) noexcept;
+    Status read_values(const DataMemberHandle&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(OperationBudget&, std::size_t&) const noexcept;
+    TypeRef type() const noexcept;
+private:
+    std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
+};
 ```
 
 기존 클래스/struct/중첩 기록 11개:
@@ -1422,7 +1456,11 @@ private:
 - [설계 선언 헤더](contracts/API_TRAD.hpp)
 
 ```cpp
-// Existing Traditional classes retained; public signatures determined by audited mapping, not by native method names.
+// Public signature authority: audit/TRADITIONAL_SIGNATURES.tsv (182 records).
+// Existing preview is preserved; actual DDS Core adapter binds public ref/allocator/error types.
+struct TraditionalTypeReference { TypeRef native; };
+struct TraditionalDataReference { BindingDataReference native; };
+// Annex C methods delegate to API_COMMON/BLD_CORE/VIEW; no Modern dependency.
 ```
 
 기존 클래스/struct/중첩 기록 11개:
@@ -1452,7 +1490,11 @@ private:
 - [설계 선언 헤더](contracts/API_MODERN.hpp)
 
 ```cpp
-// Existing dds/core/xtypes classes retained; Modern public signatures must not mirror Annex C automatically.
+// Public source-level signature authority: audit/MODERN_SIGNATURES.ko.md.
+// 2012 Reference/DELEGATE mapping is independent of Annex C.
+struct ModernTypeDelegate { TypeRef native; };
+struct ModernDataDelegate { BindingDataReference native; };
+// 2012 value() wrappers use common typed access. Additional operations explicit extensions.
 ```
 
 기존 클래스/struct/중첩 기록 51개:
@@ -1581,11 +1623,25 @@ private:
 
 - 분류: 신규 중심; 명시 provider/import composition 신규; 실제 parsing/build/verification은 하위 모듈 재사용
 - 기존 구조: Traditional factory, ExternalTypeSource
-- 직접 의존: API_TRAD,TOBJ_IMPORT,FRONT_IDL,FRONT_XML; 목표 타깃: xtypes_r2_api_trad_full (OBJECT)
+- 직접 의존: API_TRAD,TOBJ_IMPORT,FRONT_SPI; 목표 타깃: xtypes_r2_api_trad_full (OBJECT)
 - [설계 선언 헤더](contracts/API_TRAD_FULL.hpp)
 
 ```cpp
-// Factory provider wiring here; no static initialization registration.
+class TraditionalFullContext final {
+public:
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, TraditionalFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
+    Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
+private:
+    struct State {
+        std::shared_ptr<FactoryContext> factory;
+        std::shared_ptr<const ExternalTypeSource> provider;
+        std::shared_ptr<SourceResolver> resolver;
+        ParseOptions options;
+    };
+    std::shared_ptr<const State> state_;
+};
 ```
 
 직접 할당된 기존 클래스 기록 없음 (하위 모듈/자유 함수/과거 설계 초안 재사용 가능).
@@ -1594,11 +1650,25 @@ private:
 
 - 분류: 혼합; 기존 TypeProvider 이동; explicit provider context 및 verified import 연계
 - 기존 구조: Modern TypeProvider
-- 직접 의존: API_MODERN,TOBJ_IMPORT,FRONT_IDL,FRONT_XML; 목표 타깃: xtypes_r2_api_modern_full (OBJECT)
+- 직접 의존: API_MODERN,TOBJ_IMPORT,FRONT_SPI; 목표 타깃: xtypes_r2_api_modern_full (OBJECT)
 - [설계 선언 헤더](contracts/API_MODERN_FULL.hpp)
 
 ```cpp
-// Separate composition; exact PSM factory availability is still an audit item.
+class ModernFullContext final {
+public:
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, ModernFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
+    Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
+private:
+    struct State {
+        std::shared_ptr<FactoryContext> factory;
+        std::shared_ptr<const ExternalTypeSource> provider;
+        std::shared_ptr<SourceResolver> resolver;
+        ParseOptions options;
+    };
+    std::shared_ptr<const State> state_;
+};
 ```
 
 기존 클래스/struct/중첩 기록 2개:
@@ -1812,4 +1882,4 @@ Status register_builtin_types(TypeRegistry&, const BuiltinTypeSet&, OperationBud
 
 ## 리뷰 및 전환 조건
 
-현재 6개 GAP(PSM 3, 물리 이관 1, 전체 클래스 도식 1, 상태/시퀀스 1)을 해소하고 G1~G7 전체 설계 검증 및 최종 다이어그램 재생성 후 고정된 동일 snapshot으로 독립 리뷰. 59개 REVIEW도 independent closure가 아니라 concrete response candidate. 최종 리뷰/사용자 D1 Go 이후 실제 코드 이관 및 컴파일/시험. 기존 code 삭제는 parity 이후. 설계 폴더를 root에 일괄 복사하지 않는다. 이 문서는 새로운 구현이나 설계 계약 변경 없이 기존 자료를 정리한 설명이다.
+기존 6개 GAP에 대응 후보 및 명시적 제한을 추가하고, 간소화 점검과 최종 59개 SVG 생성 완료. 독립 리뷰용 고정 자료는 review_final/README.ko.md. 실제 Core ABI 및 원문/소스 의미 전수 판단은 조건부이며 D1 No-Go. 59개 REVIEW도 independent closure가 아니라 concrete response candidate. 최종 리뷰/사용자 D1 Go 이후 실제 코드 이관 및 컴파일/시험. 기존 code 삭제는 parity 이후. 설계 폴더를 root에 일괄 복사하지 않는다. 이 문서는 새로운 구현이나 설계 계약 변경 없이 기존 자료를 정리한 설명이다.

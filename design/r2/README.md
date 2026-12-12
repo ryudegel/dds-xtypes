@@ -1,3 +1,7 @@
+# 현재 독립 리뷰 제출 자료
+
+[review_final/README.ko.md](review_final/README.ko.md) · [G1~G7](review_final/GATE_STATUS.ko.md) · [전체 도식](review_final/index.html) · [모듈별 재사용 대응](R2_EXISTING_IMPLEMENTATION_MAP.ko.md). 기준 50ec0378906a75bc53b4d3284e39fed93d0cc083; 41 modules/92 edges; 59 SVGs. REVIEW_READY_WITH_LIMITATIONS, D1 No-Go. review_candidate와 diagrams는 역사적 자료. 실제 Core ABI와 규범 결정 등은 독립 검토 조건.
+
 # R2 파일 관리 및 구현 전환 원칙
 현재 제품 기준: 8ba382ce139f1b791b26e330bd7e0680174f4572. D1 승인 전 기존 제품 유지.
 

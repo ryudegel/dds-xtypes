@@ -1,0 +1,3 @@
+# R2 독립 리뷰 요청 프롬프트
+
+첨부된 동일 커밋의 dds-xtypes ZIP, 고정 dds-cdr ZIP, OMG 표준 및 기존 독립 리뷰 원본을 사용해 주세요. 제품 구현이 아닌 R2 목표 상세 설계를 검토합니다. 먼저 design/r2/review_final/README.ko.md와 GATE_STATUS.ko.md를 읽고 기준 커밋을 확인하세요. CONTRACTS.md, 전체 모듈/클래스/시퀀스/상태 도식, 기존 14개→41개 대응, 65개 지적사항 추적, 표준 결정 및 PSM 후보를 직접 대조하세요. SOLID와 기존 구현 재사용, 단일 TypeArena, dds-cdr 재사용, C++17 Windows/Linux, Traditional/Modern 독립성, 표준 적합성 및 구현 가능성을 평가하세요. 실제 DDS Core ABI 미확보, 소스 클래스/메서드 전수 의미 검증 미완, 표준 자체 충돌을 명시적으로 검토하세요. 단순 문서 정리나 이전 리뷰 답변을 반복하지 말고 반례와 구체 수정안을 제시하세요. 구현/컴파일/시험은 사용자 D1 Go 이후 단계입니다. 65개 R1 지적사항별 상태와 G1~G7 판단, 발견사항 P0~P3, GO/CONDITIONAL GO/NO-GO, 구현 전에 필요한 추가 자료를 Markdown 파일로 반환하세요. 구현 승인과 독립 리뷰의 설계 적합 판단은 구분합니다.
