@@ -169,3 +169,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `BooleanSequenceXcdr2Binding.hpp`가 동일 native snapshot에서 typed byte block과 static Core 코덱을 연결한다. 예산 안에서 strict 후보를 검증한 뒤 교체한다.
 - 상태 **신규 구현 미검증**. 바이트·예산·snapshot mismatch 및 두 검증 scan의 비용은 후속 확인 대상이다.
+
+## DAT Int32→Int32 Map typed entry · 구현, 검증 대기
+
+- `Int32MapSample.hpp`는 기존 declared/local cap과 owner allocator를 재사용한다. 삽입·검색·수정·삭제에서 weak owner와 실제 key/serial을 검증하며 같은 key의 삭제·재삽입을 분리한다. 별도 read token 저장소는 없다.
+- 상태 **신규 구현 미검증**. 일반 map key, 실제 loan·public ID 및 map serialization은 후속 범위다.
