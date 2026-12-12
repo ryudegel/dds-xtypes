@@ -1,6 +1,6 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
-set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view dynamic_type psm2012_bridge type_object)
+set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view dynamic_data dynamic_type psm2012_bridge type_object)
 set(xtypes_headers_foundation NameValidation.hpp TypeMetadata.hpp MemberId.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
@@ -32,6 +32,10 @@ set(xtypes_tests_model_ref type_ref_test)
 set(xtypes_headers_type_view TypeView.hpp)
 set(xtypes_deps_type_view model_ref)
 set(xtypes_tests_type_view type_view_test)
+
+set(xtypes_headers_dynamic_data ScalarSample.hpp)
+set(xtypes_deps_dynamic_data type_view)
+set(xtypes_tests_dynamic_data scalar_sample_test)
 
 set(xtypes_headers_dynamic_type AnnotationMemberInsertion.hpp TypeGraphDraft.hpp TypeBuilderCore.hpp BuiltinApplication.hpp Binary128Literal.hpp AnnotationLiteral.hpp AnnotationStringDescriptor.hpp DescriptorProperties.hpp DescriptorContext.hpp DescriptorConstruction.hpp BindingFacade.hpp DescriptorComparison.hpp BindingMapping.hpp ExternalTypeSource.hpp)
 set(xtypes_deps_dynamic_type model_ref annotations type_view)

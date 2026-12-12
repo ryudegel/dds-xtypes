@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 값·loan 계약 및 T1 native Boolean/Int32 시작
+
+- 원격 부모 `30e904b76a89c8a77c7df533dee27080e9ff6589`. 초기화/clear/Unknown·loan 상태와 수명은 [T0 계약](docs/development/DYNAMIC_DATA_VALUE_CONTRACT.ko.md)에 기록했다. 독립 dynamic_data 내부 모듈에 Boolean/Int32 scalar 읽기·쓰기·clear를 연결했다. Complete alias의 Unknown 생략과 clear를 거부하고 명시값 사용을 검증했다.
+- Linux GCC 14.2 Release 및 Clang 19.1.7 ASan/UBSan: 독립 헤더 빌드, CTest 각 4/4와 전체 내부 의존성 inventory 통과. [근거](docs/reviews/R0_35_T1_SCALAR_SAMPLE.md).
+- T0 OPEN, T1·T2 진행 중. 다음은 고정 구조 scalar·optional presence, 실제 loan/epoch, 나머지 설계 DAG, 전체 현행 Linux 회귀다. T3·T4 OPEN.
+
+---
+
 ## 2026-12-12 — T0 설계 DAG의 정적·동적 KeyHash 경계
 
 - 원격 부모 `39706a782bf8f951a504e0782c16719835ee7ed5`. 공통 hash 마무리 계약은 canonical 바이트와 schema 최대 크기만 받는다. 정적 typed access와 동적 storage 접근을 별도 초안으로 나누고 정적 경로의 동적·plan 전이 의존을 금지했다.

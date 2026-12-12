@@ -112,7 +112,7 @@ TypeSupport의 정적↔동적 변환은 선택한 통합 경계에 위치한다
 
 ### 실제 현재 모듈과 목표의 구분
 
-`cmake/XTypesModules.cmake`에 11개 내부 INTERFACE 모듈이 정의되어 있다: foundation, graph, scope, arena, scope_binding, annotations, model_ref, declaration_model, dynamic_type, psm2012_bridge, type_object. `design/interfaces/`의 19개 선언 초안은 별도 compile-only 검증이며 production 구현 수에 합산하지 않는다. `TypeView.hpp`는 TypeRef/TypeEquality를 include하고 Builder를 직접 include하지 않는다. 편집 가능한 AnnotationDescriptorCore의 경계와 실제 소비자 include/link closure는 T0에서 검증한다. Traditional preview는 현재 TypeObjectImport를 직접 포함한다. 선택형 Complete binding 확장은 검증된 동일 native TypeRef를 Traditional 및 Modern 뷰에 직접 전달하며, 결합 설치 패키지는 두 매핑을 제공한다. 선택적 XML/TypeObject wire 및 두 PSM preview가 존재하나 최종 ABI는 아니다.
+`cmake/XTypesModules.cmake`는 13개 내부 INTERFACE 모듈을 정의한다. foundation, graph, scope, arena, scope_binding, annotations, model_ref, declaration_model, type_view, dynamic_data, dynamic_type, psm2012_bridge, type_object다. `design/interfaces/`의 21개 선언 초안은 별도 compile-only 검증이다. `TypeView.hpp`는 TypeRef/TypeEquality를 include하고 Builder를 직접 include하지 않는다. 편집 가능한 AnnotationDescriptorCore의 경계와 실제 소비자 include/link closure는 T0에서 검증한다. Traditional preview는 현재 TypeObjectImport를 직접 포함한다. 선택형 Complete binding 확장은 검증된 동일 native TypeRef를 Traditional 및 Modern 뷰에 직접 전달하며, 결합 설치 패키지는 두 매핑을 제공한다. 선택적 XML/TypeObject wire 및 두 PSM preview가 존재하나 최종 ABI는 아니다.
 
 논리 모듈은 독립성/시험을 위해 유지한다. 배포 후보는 core, wire, 선택적 frontend 및 host codegen 도구이며, core/wire를 하나의 제품 바이너리로 합칠 수 있다. 3개 DLL로 확정하지 않는다. 실제 링크 맵, CDR 중복 링크, CRT/allocator/ownership/registry 인스턴스, 단일·복수 라이브러리의 ABI/성능 증거로 결정한다. 모듈 수 자체를 성능 저하로 간주하거나 근거 없이 PIMPL/전역 cache/COW/pool/lock-free 구조를 도입하지 않는다.
 
@@ -140,6 +140,8 @@ TypeSupport의 정적↔동적 변환은 선택한 통합 경계에 위치한다
 5. allocation/budget/rollback/failure-retry, recursion, lifetime 및 native/import 합치에 대한 관련 시험 후 최신 기준의 전체 Linux 회귀를 확보한다. 이전 103/103을 현재 전체 결과로 대체하지 않는다.
 6. T0-design: draft DAG를 검토하여 read-only contract, static/dynamic KeyHash, IR/plan, TypeObject DTO/wire, TypeSupport bridge 경계를 일치시킨다. DynamicData value/loan 상태표와 dense slot 후보 ADR을 §7.5.2.11 및 PSM에 대조한다. 구현·측정 전에 최종 ABI/성능을 단정하지 않는다.
 7. T0의 관련 subset 통과 후 T1 최소 구현에 착수한다. T2/T3 및 T4 static 설계의 독립 작업을 순차 배치할 수 있다. 전체 Complete SCC 또는 두 PSM의 완료는 native 값 저장소의 선행조건이 아니다. 실제 병렬 실행이나 응답 종료 후 작업을 뜻하지 않는다.
+
+[값·초기화·loan의 T0 상태 계약](DYNAMIC_DATA_VALUE_CONTRACT.ko.md) 및 [T1 Boolean/Int32 첫 실행 증거](../reviews/R0_35_T1_SCALAR_SAMPLE.md)를 참조한다.
 
 ## 5. 표준 및 성능 gate
 
