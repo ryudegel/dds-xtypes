@@ -142,3 +142,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `TypeIdentifierWireExtent.hpp`와 두 기존 codec의 `decode_identifier_prefix`는 호출자가 지정한 extent에 동일 exact parser를 적용한다. 선택한 영역 밖은 transport에 남으며 반환 결과가 소비 길이를 함께 담는다.
 - 상태 **신규 구현 미검증**. TypeObject/TypeInformation prefix 및 컴파일·바이트 parity는 후속이다.
+
+## DAT Int32 sequence 읽기 lease · 구현, 검증 대기
+
+- `Int32SequenceSample::ReadLease`가 owner state와 범위·serial을 보유한다. root 파괴 후 권한을 revoke하지만 pin을 내릴 때까지 실제 할당을 유지한다. 직접 쓰기와 decoded stage 교체에서 공통 mutation gate를 적용한다.
+- 상태 **신규 구현 미검증**. wrong owner·재반환·root revoke·예산 수명, Boolean/array 및 generic/nested loan과 PSM은 이후 검증 또는 구현이다.
