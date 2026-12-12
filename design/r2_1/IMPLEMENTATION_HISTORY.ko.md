@@ -110,3 +110,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `Int32ArraySample.hpp`가 기존 ArrayIndexLayout과 payload allocator를 재사용한다. 전체 명시 초기화, IDL 좌표에서 flat 변환, 값 읽기·쓰기 및 bulk 복사를 제공한다.
 - 상태 **신규 구현 미검증**. 암묵적 default/Unknown 물질화, loan, 배열 CDR 연결은 이후 범위다.
+
+## T3 ordinary Minimal evidence · 구현, 검증 대기
+
+- `OrdinaryWireEvidence.hpp`가 도메인별 root/ID/크기 소유권 표현을 공유한다. `MinimalXcdr2Wire::decode_ordinary_evidence`는 기존 Minimal dependency/bytes/hash 검증에서 실제 canonical 크기를 수집한다. SCC와 Minimal flag/order 정책은 기존 범위를 유지한다.
+- 상태 **신규 구현 미검증**. 두 도메인의 mapping·TypeInformation wire·광고는 별도이며 결과를 native 승인으로 사용하지 않는다.

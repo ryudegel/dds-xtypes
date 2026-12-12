@@ -8,30 +8,6 @@
 
 namespace dds::xtypes::type_object_preview {
 
-// Byte/identity evidence for one ordinary Complete root and its reachable
-// hashes. No native semantics, source witnesses, or borrowed catalog lifetime.
-class CompleteOrdinaryWireEvidence final {
-public:
-    struct Dependency { CompleteHash id; std::size_t serialized_body_size; };
-
-    CompleteHash root_id() const noexcept { return id_; }
-    std::size_t root_serialized_body_size() const noexcept { return root_size_; }
-    const CompleteTypeObject& root() const & noexcept { return object_; }
-    const CompleteTypeObject& root() const && = delete;
-    const std::vector<Dependency>& dependencies() const & noexcept { return dependencies_; }
-    const std::vector<Dependency>& dependencies() const && = delete;
-private:
-    friend class CompleteXcdr2Wire;
-    CompleteOrdinaryWireEvidence(CompleteHash id,std::size_t root_size,CompleteTypeObject object,
-            std::vector<Dependency> dependencies)
-        : id_(id),root_size_(root_size),object_(std::move(object)),dependencies_(std::move(dependencies)) {}
-
-    CompleteHash id_;
-    std::size_t root_size_;
-    CompleteTypeObject object_;
-    std::vector<Dependency> dependencies_;
-};
-
 // Annex B Complete 도메인의 정규 XCDR2 LE 본문. 현재 ordinary alias,
 // struct, union, collection 및 enumerated/bitset/annotation 선언의
 // 지원되는 builtin/custom 적용 주석을 포함한다. SCC identifier는 읽고
