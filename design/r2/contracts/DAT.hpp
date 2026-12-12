@@ -3,14 +3,16 @@
 #include "VIEW.hpp"
 #include "COMMON.hpp"
 namespace dds::xtypes::design_r2 {
-struct LayoutAddress { std::uint32_t node; std::uint32_t slot; };
-struct ValueAddress { std::uint64_t storage_id; std::uint32_t node; std::uint32_t slot; std::uint64_t epoch; };
+struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_t slot; };
+struct ValueAddress { std::uint64_t storage_id, instance_id; std::uint32_t slot; std::uint64_t epoch; };
 struct MemberSelector { MemberId id; };
 struct IndexSelector { std::uint64_t index; };
 struct MapKey { Kind kind; ScalarValue value; }; // typed equality; exact allowed kinds open
 using SelectorStep = std::variant<MemberSelector,IndexSelector,MapKey>;
 struct ValueSelector { std::vector<SelectorStep> path; };
 struct ValueInput { Kind kind; ScalarValue scalar; };
+enum class WriteIntentKind { Existing, OptionalCreate, Append, MapInsert, UnionSelect };
+struct WriteIntent { WriteIntentKind kind; std::uint64_t storage_id, parent_instance_id, epoch; ValueSelector selector; };
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues = std::vector<InitialValue>;
 struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
@@ -20,7 +22,7 @@ enum class ClearMode { Value, All, NonKey };
 struct LoanToken { std::uint64_t storage_id, view_id, parent_view_id, serial; };
 struct LayoutSlot { MemberId member; std::uint32_t declaration_index, slot, child; bool optional, key; };
 struct BitfieldSlot { MemberId member; std::uint32_t offset, width; Kind holder; };
-struct LayoutNode { Kind kind; std::vector<LayoutSlot> slots; std::vector<BitfieldSlot> bitfields; std::vector<std::uint32_t> dimensions; std::uint64_t bound; };
+struct LayoutNode { Kind kind; std::vector<LayoutSlot> slots; std::vector<BitfieldSlot> bitfields; std::vector<std::uint32_t> dimensions; std::uint64_t bound; std::optional<std::uint32_t> element, key, discriminator, related; };
 class ValueLayout final {
 public:
     static Status compile(const TypeRef&, OperationBudget&, ValueLayout&) noexcept;
@@ -28,8 +30,19 @@ public:
     TypeRef model_type() const noexcept;
     explicit operator bool() const noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };
+    std::shared_ptr<const State> state_;
 };
+struct AggregateValueSlots { std::vector<std::optional<std::uint64_t>> children; };
+struct UnionValueSlots { ValueInput discriminator; std::optional<std::uint64_t> branch; };
+struct CollectionValueSlots { std::vector<std::uint64_t> elements; };
+struct MapValueEntry { MapKey key; std::uint64_t value_instance; };
+struct MapValueSlots { std::vector<MapValueEntry> entries; };
+struct BitValueSlots { std::vector<std::uint64_t> words; };
+using InstancePayload = std::variant<ScalarValue,AggregateValueSlots,UnionValueSlots,CollectionValueSlots,MapValueSlots,BitValueSlots>;
+struct InstanceRecord { std::uint64_t id, parent, epoch; std::uint32_t layout_node; bool alive; InstancePayload payload; };
+struct LoanRecord { LoanToken token; ValueAddress address; bool active; };
+struct LookupToken { MemberId public_id; std::uint64_t serial; WriteIntent intent; };
 class NativeData;
 class ConstBoundAccess;
 class StagedWrite;
@@ -49,7 +62,15 @@ private:
     friend class NativeData;
     friend class ConstBoundAccess;
     friend class StagedWrite;
-    struct StorageState; std::shared_ptr<StorageState> pin_;
+    struct StorageState {
+        ValueLayout layout;
+        std::uint64_t storage_id, root_instance, next_instance, next_serial, revision;
+        bool root_alive, mutation_in_progress;
+        std::vector<InstanceRecord> instances;
+        std::vector<LoanRecord> loans;
+        std::vector<LookupToken> lookup_tokens;
+    };
+    std::shared_ptr<StorageState> pin_;
     ValueAddress address_{}; LoanToken token_{};
 };
 class NativeData final {
@@ -63,6 +84,13 @@ public:
     static Status create(const ValueLayout&, const InitialValues&, OperationBudget&, NativeData&) noexcept;
     Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;
     Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
+    Status resolve_existing(const ValueSelector&, ValueAddress&, OperationBudget&) const noexcept;
+    Status resolve_for_write(const ValueSelector&, WriteIntent&, OperationBudget&) const noexcept;
+    Status apply_write(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
+    Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;
+    Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
+    Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
     Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept;
     Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
     Status erase(const ValueSelector&, OperationBudget&) noexcept;
@@ -83,11 +111,11 @@ private:
 };
 class ConstBoundAccess final {
 public:
-    Status read_slot(LayoutAddress, ValueInput&, OperationBudget&) const noexcept;
+    Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;
 private:
     friend class NativeData;
     std::shared_ptr<const LoanLease::StorageState> pin_;
-    std::uint64_t epoch_ = 0;
+    std::uint64_t layout_id_ = 0, revision_ = 0;
 };
 class StagedWrite final {
 public:
@@ -95,11 +123,19 @@ public:
     StagedWrite(StagedWrite&&) noexcept;
     StagedWrite& operator=(StagedWrite&&) noexcept;
     ~StagedWrite() noexcept;
-    Status write_slot(LayoutAddress, const ValueInput&, OperationBudget&) noexcept;
+    Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;
+    Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
     Status commit() noexcept;
     void abort() noexcept;
 private:
     friend class NativeData;
-    struct State; std::unique_ptr<State> state_;
+    enum class Phase { Open, Committed, Aborted };
+    struct State {
+        std::shared_ptr<LoanLease::StorageState> target, candidate;
+        std::uint64_t expected_storage_id, expected_layout_id, expected_revision;
+        std::vector<std::uint64_t> affected_instances;
+        Phase phase;
+    };
+    std::unique_ptr<State> state_;
 };
 }

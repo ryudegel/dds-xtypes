@@ -3,9 +3,9 @@ DHEADER	Xcdr2Codec.h / AggregateCodec.h	test_aggregate.cpp; test_frame_boundary.
 EMHEADER	Xcdr2Codec.h / AggregateCodec.h	test_compact_member.cpp; test_sized_member.cpp	Source header present; full golden OPEN
 XCDR1 PL	Xcdr1Codec.h	test_xcdr1_extensions.cpp; test_xcdr1_compat_options.cpp	Profile audit OPEN
 Size/align/endian	CdrSizeCalculator.h; CdrBuffer.h	test_size.cpp; test_classic_cdr.cpp	Size/write parity OPEN
-Decode budget	CdrBuffer::configure_decode_budgets; detail/DecodeBudget.h	test_decode_budget.cpp; test_composite_budget.cpp; test_depth_contract.cpp	Public remaining/attempted bridge OPEN; snapshot restores on rollback
+Decode budget	CdrBuffer::configure_decode_budgets; detail/DecodeBudget.h	test_decode_budget.cpp; test_composite_budget.cpp; test_depth_contract.cpp	actual split/rollback API inspected; nonrefundable allowance candidate; execution OPEN
 Backpatch/transaction	CdrBuffer.h; AggregateCodec.h	test_allocation_rollback.cpp; test_sized_member.cpp	Nested budget and rollback integration OPEN
 Collections/Map	CollectionCodec.h	test_collection.cpp; test_map_profile.cpp	Profile/element flags matrix OPEN
-Encapsulation	Encapsulation.h	test_rtps_options.cpp	Edition-specific IDs OPEN
+Encapsulation	Encapsulation.h	test_rtps_options.cpp	Core RTPS Table60 vs own 4-byte context inspected; RTPS25 adapter OPEN
 FINAL framework	serialization/include/dds/serialization/FinalPlan.h; SlotFinalPlan.h; SerializationPlan.h	serialization/tests/test_final_plan.cpp; test_slot_final_plan.cpp	Only eligible layout; broader shape coverage OPEN
 Large payload/staging	CdrBuffer.h; serialization framework	test_large_payload.cpp; test_storage.cpp	Native staging parity/allocations OPEN

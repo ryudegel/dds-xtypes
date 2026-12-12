@@ -4,20 +4,29 @@
 #include "COMMON.hpp"
 namespace dds::xtypes::design_r2 {
 enum class IROp { Primitive, String, Enum, Bitmask, Bitset, Struct, Union, Array, Sequence, Map, Alias, RecursiveRef };
-struct IRNode { IROp op; std::uint32_t source_node; std::vector<std::uint32_t> children; std::vector<MemberId> members; };
+struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; };
+struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; };
 class SerializationIR final {
 public:
     static Status lower(const WireSchema&, SampleProjection, OperationBudget&, SerializationIR&) noexcept;
     explicit operator bool() const noexcept;
+    WireSchema schema() const noexcept;
+    SampleProjection projection() const noexcept;
+    std::uint32_t root() const noexcept;
+    const std::vector<IRNode>& nodes() const &;
+    const std::vector<IRNode>& nodes() const && = delete;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { WireSchema schema; SampleProjection projection; std::uint32_t root; std::vector<IRNode> nodes; };
+    std::shared_ptr<const State> state_;
 };
 class KeyProjection final {
 public:
     static Status lower(const WireSchema&, OperationBudget&, KeyProjection&) noexcept;
     explicit operator bool() const noexcept;
     bool keyless() const noexcept;
+    SerializationIR ir() const noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { bool keyless; SerializationIR ir; };
+    std::shared_ptr<const State> state_;
 };
 }

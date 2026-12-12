@@ -1,3 +1,10 @@
+## 2026-12-12 — R2 DCR-002 DAT/Wire/Core 상세 설계 후보
+
+- 부모 `749a1ad6ee61bac2da0d909d38d2aab7f50c5952`. [DCR-002](design/r2/WIRE_DAT_DETAIL.ko.md) 및 CONTRACTS.md/생성 헤더 8개 갱신. DAT instance/intent/state, WireSchema/IR/plan, evidence scope, bare decode, explicit profile, Core allowance 후보 반영. XTypes 1.3 Table 60 vs RTPS 2.5 Table 10.3 식별자 불일치 확인; 고정 Core 5개 헤더 원문 확인. 논리 39개/84개 및 필수 폐포 재검사.
+- 기존 Modern 원문 감사 기록 재발견. 이번 환경 원본 archive 확보 못함. exact PSM, DTO actual leaf, 표준 OPEN 결정, 물리 target/클래스 이관/생성 도식·컴파일 검증 남음. D1 No-Go, 리뷰 준비 완료 아님. 제품 소스/main/stable/CDR 및 수동 Actions 변경 금지.
+
+---
+
 ## 2026-12-12 — R2 DCR-001 DAT/PSM 상세 계약 후보
 
 - 부모 `d3870f47858d40b2975d123c091f02e7f0016d66`. [DCR-001](design/r2/DAT_PSM_DETAIL.ko.md): instance/layout/address identity, collection insertion intent, storage/loan/staging state, promotion/bulk/factory/error 경계 및 DAT-A01~A11 acceptance 명세를 추가했다. 기존 선언은 동결되지 않았으며 다음 manifest 동기화 대상으로 남겼다.

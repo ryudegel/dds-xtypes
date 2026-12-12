@@ -1,7 +1,7 @@
 id	topic	reference_to_verify	candidate_rule	status
 S01	Minimal member ordering / SCC anonymous names	XTypes 1.3 §7.3.4.5–.9, Annex B	declaration order vs member id; distinguish KeyHolder order	OPEN
 S02	Map PrintedV13 vs Counted	XTypes 1.3 §7.4.3.5, later errata	profile explicit, no retry	OPEN
-S03	RTPS representation IDs	XTypes 1.3 Table 60 / DDSI-RTPS 2.5 §10.5	edition-specific table, verify vendor bytes	OPEN
+S03	RTPS representation IDs	XTypes 1.3 Table 60 / DDSI-RTPS 2.5 §10.5	Table60 vs RTPS2.5 Table10.3 values confirmed; explicit edition; adapter/vendor OPEN	OPEN
 S04	MemberFlag mask / union default	Annex B normative IDL and body	document conflict and fixtures	OPEN
 S05	Traditional vs Modern signature	Annex C, applicable C++ mapping, DDS-PSM-Cxx 1.0	no implicit name equivalence	OPEN
 S06	Named Collection / ExtendedType / TypeKind	XTypes 1.3 Annex B	preserve nonplain identity, unsupported extended handled explicitly	OPEN

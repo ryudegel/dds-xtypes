@@ -6,9 +6,24 @@ enum class WireKind : std::uint8_t { Primitive, String, Enum, Bitmask, Bitset, A
 enum class WireExt { Final, Appendable, Mutable };
 enum class DefaultKnowledge { Absent, Explicit, TypeDefault, Unknown };
 struct WireDefault { DefaultKnowledge knowledge; std::optional<ScalarValue> value; };
-struct WireMember { MemberId id; std::uint32_t child, declaration_index; bool key, optional, must_understand, default_branch; std::uint8_t try_construct; std::vector<std::int64_t> labels; std::optional<std::array<std::uint8_t,4>> name_hash; WireDefault initial; };
-struct WireBitfield { std::uint32_t position, width; std::uint8_t holder_kind; };
-struct WireNode { WireKind kind; std::uint8_t type_kind; WireExt extensibility; std::vector<WireMember> members; std::vector<WireBitfield> bitfields; std::vector<std::uint32_t> children, bounds; std::uint32_t bit_bound; WireDefault initial; };
+enum class NameKnowledge { Absent, FullName, HashOnly };
+struct WireName { NameKnowledge knowledge; std::string full_name; std::array<std::uint8_t,4> hash; };
+struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; };
+struct WireCaseLabel { std::uint8_t type_kind; ScalarValue value; };
+struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; };
+struct WireLiteral { std::int32_t value; bool is_default; WireName name; };
+struct WireBitflag { std::uint32_t position; WireName name; };
+struct WireBitfield { std::uint32_t position, width; std::uint8_t holder_kind; WireName name; };
+struct WireNode {
+    WireKind kind; std::uint8_t type_kind; WireExt extensibility;
+    bool extensibility_known; WireName name;
+    std::optional<std::uint32_t> base, discriminator, element, key, related;
+    WireFlags discriminator_flags, element_flags, key_flags;
+    std::vector<WireMember> members; std::vector<WireLiteral> literals;
+    std::vector<WireBitflag> bitflags; std::vector<WireBitfield> bitfields;
+    std::vector<std::uint32_t> bounds; std::uint32_t bit_bound;
+    bool declaration_order_known; WireDefault initial;
+};
 class WireSchema final {
 public:
     explicit operator bool() const noexcept;

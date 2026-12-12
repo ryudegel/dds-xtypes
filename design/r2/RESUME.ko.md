@@ -7,3 +7,6 @@
 
 ## DCR-001 후속 재개
 - [DAT/PSM 상세 후보](DAT_PSM_DETAIL.ko.md), [PSM inventory](audit/PSM_MAPPING.tsv), [검증](audit/VERIFICATION.md) 참조. 83 DAT operation/property routing 완료(정확한 PSM 매핑 아님). 다음은 공식 Modern archive 확보 및 Traditional/Modern 전수 signature/error/lifetime audit, 이후 DCR의 DAT 상태·selector를 manifest/생성 헤더에 동기화. D1 No-Go.
+
+## DCR-002 후속 재개
+- WIRE_DAT_DETAIL.ko.md 및 manifest 변경 선언 확인. 2012 PSM 기존 원문 감사 기록 docs/reviews/R0_34_PSM2012_REFERENCE.md 활용, 원본 archive 복구 및 전수 검증 필요. 다음 DTO leaf / exact PSM / LOOK/REGISTRY/GEN/front 계약, 물리 target 및 클래스 이관, 전체 생성 도식/검증. 구현·독립 리뷰 제출 금지(D1 No-Go).

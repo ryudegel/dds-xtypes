@@ -31,24 +31,42 @@ public:
     Limits remaining() const noexcept;
 private:
     Limits remaining_;
+    std::size_t active_depth_ = 0;
 };
+class DepthGuard final {
+public:
+    explicit DepthGuard(OperationBudget&) noexcept;
+    ~DepthGuard() noexcept;
+    DepthGuard(const DepthGuard&) = delete;
+    DepthGuard& operator=(const DepthGuard&) = delete;
+    Status status() const noexcept;
+private:
+    OperationBudget* entered_ = nullptr;
+    Status status_;
+};
+struct CoreDecodeAllowance { std::size_t callback_elements, bulk_bytes, guard_depth; };
+Status reserve_core_decode(OperationBudget&, CoreDecodeAllowance, std::size_t input_bytes) noexcept;
 enum class Encoding { Xcdr1, Xcdr2 };
 enum class Endian { Little, Big };
 enum class Framing { BarePayload, RtpsEncapsulation };
 enum class MapProfile { NotApplicable, PrintedV13, Counted };
-enum class HeaderEdition { XTypes13, RtpsEditionProfile };
+enum class HeaderEdition { None, XTypes13, Rtps25 };
+enum class WireFormat { Plain, Delimited, ParameterList };
+enum class RootExtensibility { Final, Appendable, Mutable };
 enum class SampleProjection { FullSample, KeyHolder, KeyErased };
-struct SampleProfile { Encoding encoding; Endian endian; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; bool legacy_padded_length; };
-struct DecodePolicy { std::uint32_t allowed_representations; HeaderEdition edition; MapProfile map; bool allow_legacy_padded_length; bool strict_options; };
+struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; bool legacy_padded_length; };
+struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; bool allow_legacy_padded_length; bool strict_options; };
 class ValidatedProfile final {
 public:
     ValidatedProfile() noexcept = default;
-    static Status validate(SampleProfile, ValidatedProfile&) noexcept;
+    static Status validate(SampleProfile, RootExtensibility, bool has_nonprimitive_map, ValidatedProfile&) noexcept;
     explicit operator bool() const noexcept;
     SampleProfile value() const noexcept;
 private:
     std::optional<SampleProfile> profile_;
 };
+struct FrameInfo { std::uint16_t identifier; std::uint8_t padding; std::size_t payload_offset, payload_size; ValidatedProfile profile; };
+Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
 enum class SizeKind { Finite, Unbounded, Unknown };
 struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };

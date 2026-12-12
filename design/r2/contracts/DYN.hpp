@@ -6,14 +6,18 @@
 #include "CDR.hpp"
 namespace dds::xtypes::design_r2 {
 enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, RecursiveCall };
-struct Instruction { Opcode op; std::uint32_t node, slot, next; MemberId id; };
+struct Instruction { Opcode op; std::uint32_t ir_node, next, failure_exit; MemberId id; std::optional<std::uint32_t> child_entry, branch_table, fixed_wire_size; std::uint8_t length_code; };
+struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; };
 class WirePlan final {
 public:
     static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;
     SizeBound maximum_size() const noexcept;
     explicit operator bool() const noexcept;
+    ValidatedProfile profile() const noexcept;
+    SerializationIR ir() const noexcept;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; std::uint32_t entry; std::vector<Instruction> instructions; std::vector<BranchTarget> branches; };
+    std::shared_ptr<const State> state_;
 };
 class DynamicEncoder final {
 public:

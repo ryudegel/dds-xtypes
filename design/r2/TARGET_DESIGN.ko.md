@@ -74,3 +74,6 @@ Named/nonplain collection은 alias가 아닌 원래 collection kind와 FQN/flags
 
 ## 7. DCR-001 상세 후보 연결
 [DAT/PSM 상세 설계 DCR-001](DAT_PSM_DETAIL.ko.md)에서 instance/layout identity, selector intent, staging/loan/factory 상태 및 11개 acceptance 조건을 상세화하였다. 기존 manifest의 최종 선언 변경에 앞선 검토 후보로서 충돌 가능성을 명시한다. G2/G3/G4/G6는 계속 OPEN.
+
+## 8. DCR-002 상세 후보
+[WIRE_DAT_DETAIL.ko.md](WIRE_DAT_DETAIL.ko.md)와 변경 manifest를 함께 읽는다. DCR-001 DAT 상태/주소/intent 선언, wire/schema/IR/profile/allowance 후보를 반영. 기존 도식과 컴파일 증거는 이전 후보에 한정. D1 No-Go.

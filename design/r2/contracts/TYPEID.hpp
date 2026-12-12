@@ -3,13 +3,17 @@
 #include "TW.hpp"
 #include "TOBJ_DTO.hpp"
 namespace dds::xtypes::design_r2 {
-enum class EvidenceLevel { IdentityOnly, CompleteClosure };
+enum class EvidenceLevel { IdentityOnly, VerifiedClosure };
+enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
+struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; std::uint32_t canonical_profile; };
 struct IdentityPolicy { std::uint32_t canonical_profile; bool require_source_order_proof; };
 class VerifiedTypeEvidence final {
 public:
     VerifiedTypeEvidence() noexcept = default;
     explicit operator bool() const noexcept;
     EvidenceLevel level() const noexcept;
+    EvidenceScope scope() const noexcept;
+    Status contains_root(const TypeIdentifier&, bool&) const noexcept;
     const ObjectGraph& graph() const &;
     const ObjectGraph& graph() const && = delete;
 private:
