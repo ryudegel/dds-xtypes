@@ -65,6 +65,26 @@ void witnessed_fixture(const w::CompleteTypeObject& obj,std::string_view expecte
         else if constexpr (std::is_same_v<T,w::CompleteAnnotationType>) {check(!v.declaration_order);for (const auto& p:v.parameters) check(!p.explicit_default);}
     },decoded);
 }
+void named_collection_fixture(const w::CompleteTypeObject& obj,std::string_view expected,std::string_view hash) {
+    using X=w::CompleteXcdr2;
+    const auto bytes=X::encode_wire_object(obj);
+    if (hex(range(bytes))!=expected) {std::cerr<<"expected "<<expected<<"\nactual   "<<hex(range(bytes))<<'\n';std::abort();}
+    const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};
+    check(hex({reinterpret_cast<const char*>(id.bytes.data()),id.bytes.size()})==hash);
+    const auto decoded=X::decode_wire_object(id,range(bytes));
+    check(X::encode_wire_object(decoded)==bytes);
+    rejects<std::invalid_argument>([&]{(void)X::encode_object(obj,limits);});
+    rejects<std::invalid_argument>([&]{(void)X::decode_type_ref(id,range(bytes),limits);});
+    for (std::size_t i=0;i<bytes.size();++i) {
+        const auto truncated=range(bytes).substr(0,i);
+        rejects<std::invalid_argument>([&]{(void)X::decode_wire_object({w::equivalence_hash_bytes(truncated)},truncated);});
+    }
+    auto trailing=std::string(range(bytes));trailing+='\0';
+    rejects<std::invalid_argument>([&]{(void)X::decode_wire_object({w::equivalence_hash_bytes(trailing)},trailing);});
+    rejects<std::length_error>([&]{(void)X::decode_wire_object(id,range(bytes),bytes.size()-1);});
+    auto wrong=id;wrong.bytes[0]^=1;
+    rejects<std::invalid_argument>([&]{(void)X::decode_wire_object(wrong,range(bytes));});
+}
 void id_fixture(const w::TypeIdentifier& id,std::string_view expected) {
     const auto bytes=w::CompleteXcdr2::encode_identifier(id);
     check(range(bytes)==wire(expected));
@@ -88,6 +108,19 @@ int main() {
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};
     fixture(map,"33000000f2620000050000001100000000000000050000000100070000000000130000000600f2da50296609906a172b59297a27bf0000","1068ef555e4f64a6d966711ce6de",deps);
+    const w::CompleteSequenceType named_sequence{0,7,w::CompleteTypeDetail{"M::Sequence"},1,integer};
+    const w::CompleteArrayType named_array{0,{2,3},{"M::Array"},1,integer};
+    const w::CompleteMapType named_map{0,7,w::CompleteTypeDetail{"M::Map"},1,{Kind::UInt32},1,integer};
+    named_collection_fixture(named_sequence,"29000000f26000001800000007000000010000000c0000004d3a3a53657175656e636500050000000100040000","203190e91feacb710b4670ca40c1");
+    named_collection_fixture(named_array,"39000000f261000031000000000000001d00000002000000020000000300000000000000090000004d3a3a417272617900000000050000000100040000","3fcf7a7bb25410400beb208e7271");
+    named_collection_fixture(named_map,"31000000f2620000130000000700000001000000070000004d3a3a4d61700000050000000100070000000000050000000100040000","e05cdae420f51073f9ba72eb378b");
+    auto invalid_named=named_sequence;invalid_named.detail->type_name="";
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_named);});
+    invalid_named.detail->type_name=std::string(257,'x');
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_named);});
+    invalid_named.detail.reset();invalid_named.ann_custom.push_back({w::CompleteHash{}, {}});
+    rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_named);});
+    rejects<std::invalid_argument>([&]{(void)dds::xtypes::detail::CompleteObjectImport::import(invalid_named,{},limits);});
     const auto seqbytes=X::encode_object(sequence,limits,deps);
     const w::CompleteDependencies collection_deps{{aid.bytes,alias},{seqid.bytes,sequence}};
     const w::CompleteStructType collection_parent{1,{"M::Collections"},{Kind::None},{{1,1,{seqid},"items"}}};
@@ -140,6 +173,17 @@ int main() {
     const w::CompleteDependencies note_deps{{note_id.bytes,annotation}};
     const w::AppliedAnnotation note{note_id,std::vector<w::AppliedAnnotationParameter>{
         {d::name_hash_bytes("count"),Kind::Int32,std::int64_t{42}}}};
+    auto annotated_named=named_sequence;
+    annotated_named.ann_custom={note};
+    annotated_named.detail->ann_builtin=measure.detail.ann_builtin;
+    const auto named_bytes=X::encode_wire_object(annotated_named);
+    const w::CompleteHash named_id{w::equivalence_hash_bytes(range(named_bytes))};
+    const auto decoded_named=std::get<w::CompleteSequenceType>(X::decode_wire_object(named_id,range(named_bytes)));
+    check(decoded_named.detail && decoded_named.detail->type_name=="M::Sequence" &&
+          decoded_named.detail->ann_builtin->verbatim->text=="text" &&
+          decoded_named.ann_custom.size()==1 && decoded_named.ann_custom.front().annotation_typeid.bytes==note_id.bytes);
+    check(X::encode_wire_object(decoded_named)==named_bytes);
+    rejects<std::invalid_argument>([&]{(void)X::decode_type_ref(named_id,range(named_bytes),limits,note_deps);});
     w::CompleteStructType applied{1,{"M::Applied"},{Kind::None},{{1,1,integer,"x"}},{note}};
     applied.members[0].ann_custom={{note_id,{}}};
     const auto applied_id=fixture(applied,"88000000f25101004700000000000100300000000100000028000000f26c674da01afeda2057407592b3590114000000010000000c000000e2942a04040000002a0000000b0000004d3a3a4170706c696564000034000000010000002c00000001000000010004000200000078000001180000000100000010000000f26c674da01afeda2057407592b35900","65c4ec3265339637c4e05dfb95dc",note_deps);

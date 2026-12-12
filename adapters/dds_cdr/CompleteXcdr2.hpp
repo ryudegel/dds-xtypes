@@ -5,7 +5,7 @@
 namespace dds::xtypes::type_object_preview {
 
 // Annex B Complete 도메인의 정규 XCDR2 LE 본문. 현재 ordinary alias,
-// struct, union, 익명 collection 및 enumerated/bitset/annotation 선언의
+// struct, union, collection 및 enumerated/bitset/annotation 선언의
 // 지원되는 builtin/custom 적용 주석을 포함한다. SCC identifier는 읽고
 // 쓸 수 있지만 SCC TypeObject 그룹의 검증은 별도 계약이다.
 // 동일한 Core 및 기존 identifier/framing 경로를 사용한다.
@@ -345,8 +345,8 @@ private:
             member_detail(w,member,steps);
         });
     }
-    // 현재 TypeArena는 collection의 이름을 보존하지 않는다. 따라서
-    // sequence/map의 선택적 detail은 부재만, array의 필수 detail은 빈 이름만 허용한다.
+    // Named collection은 wire DTO에서 보존한다. TypeArena importer는
+    // 이름을 잃는 의미 변환을 계속 거부한다.
     static void collection_element(Wire& w,std::uint16_t flags,const TypeIdentifier& type,
             bool has_annotations,const AppliedAnnotationSeq& custom,
             const std::optional<AppliedBuiltinMemberAnnotations>& annotations,std::size_t& steps) {
@@ -362,28 +362,37 @@ private:
             annotations=read_builtin_member(r,steps);custom=read_custom_annotations(r,steps);
         });
     }
-    static void collection_header(Wire& w,std::uint32_t bound) {
-        w.delimited([&] {w.scalar(bound);w.scalar(std::uint8_t{0});});
+    static void collection_header(Wire& w,std::uint32_t bound,
+            const std::optional<CompleteTypeDetail>& detail,const AppliedAnnotationSeq& custom,std::size_t& steps) {
+        require(detail || custom.empty());
+        w.delimited([&] {
+            w.scalar(bound);w.scalar(static_cast<std::uint8_t>(bool(detail)));
+            if (detail) type_detail(w,*detail,custom,steps);
+        });
     }
-    static std::uint32_t read_collection_header(Wire& r) {
+    static std::uint32_t read_collection_header(Wire& r,std::optional<CompleteTypeDetail>& detail,
+            AppliedAnnotationSeq& custom,std::size_t& steps) {
         std::uint32_t bound=0;
-        r.read_frame([&] {bound=r.read_scalar<std::uint32_t>();require(r.read_scalar<std::uint8_t>()==0);});
+        r.read_frame([&] {
+            bound=r.read_scalar<std::uint32_t>();
+            if (present(r)) detail=read_type_detail(r,custom,steps);
+        });
         return bound;
     }
     static void write(Wire& w,const CompleteSequenceType& v,std::size_t& steps) {
-        require(!v.flags && !v.detail);
-        w.kind(Kind::Sequence);w.scalar(v.flags);collection_header(w,v.bound);
+        require(!v.flags);
+        w.kind(Kind::Sequence);w.scalar(v.flags);collection_header(w,v.bound,v.detail,v.ann_custom,steps);
         collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
     }
     static void write(Wire& w,const CompleteMapType& v,std::size_t& steps) {
-        require(!v.flags && !v.detail);
-        w.kind(Kind::Map);w.scalar(v.flags);collection_header(w,v.bound);
+        require(!v.flags);
+        w.kind(Kind::Map);w.scalar(v.flags);collection_header(w,v.bound,v.detail,v.ann_custom,steps);
         // TypeObject는 key, element 순서; plain identifier의 순서와 다르다.
         collection_element(w,v.key_flags,v.key,v.has_key_annotations,v.key_ann_custom,v.key_ann_builtin,steps);
         collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
     }
     static void write(Wire& w,const CompleteArrayType& v,std::size_t& steps) {
-        require(!v.flags && v.detail.type_name.empty() && !v.detail.has_annotations &&
+        require(!v.flags && !v.detail.has_annotations &&
                 !v.dimensions.empty() && v.dimensions.size()<=32);
         debit(steps,v.dimensions.size());
         // Annex B CompleteArrayType 자체가 APPENDABLE (MinimalArrayType은 FINAL).
@@ -394,7 +403,9 @@ private:
                 w.count(v.dimensions.size());
                 for (auto dimension:v.dimensions) {require(dimension>0);w.scalar(dimension);}
                 builtin(w,v.detail.ann_builtin,steps);custom_annotations(w,v.ann_custom,steps);
-                Wire::require_room(cdr::ValueCodec::write_string(w.buffer_,v.detail.type_name,256));
+                if (v.detail.type_name.empty())
+                    Wire::require_room(cdr::ValueCodec::write_string(w.buffer_,v.detail.type_name,256));
+                else name(w,v.detail.type_name);
             });
             collection_element(w,v.element_flags,v.element,v.has_element_annotations,v.element_ann_custom,v.element_ann_builtin,steps);
         });
@@ -539,7 +550,7 @@ private:
             case Kind::Sequence: {
                 CompleteSequenceType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
-                v.bound=read_collection_header(r);
+                v.bound=read_collection_header(r,v.detail,v.ann_custom,steps);
                 read_collection_element(r,v.element_flags,v.element,v.element_ann_builtin,v.element_ann_custom,steps);
                 object=std::move(v);
                 break;
@@ -547,7 +558,7 @@ private:
             case Kind::Map: {
                 CompleteMapType v{};
                 v.flags=r.read_scalar<std::uint16_t>();
-                v.bound=read_collection_header(r);
+                v.bound=read_collection_header(r,v.detail,v.ann_custom,steps);
                 read_collection_element(r,v.key_flags,v.key,v.key_ann_builtin,v.key_ann_custom,steps);
                 read_collection_element(r,v.element_flags,v.element,v.element_ann_builtin,v.element_ann_custom,steps);
                 object=std::move(v);
@@ -560,7 +571,8 @@ private:
                     r.read_frame([&] {
                         v.dimensions=r.read_bounds(true,true,steps);
                         v.detail.ann_builtin=read_builtin_type(r,steps);v.ann_custom=read_custom_annotations(r,steps);
-                        require(cdr::ValueCodec::read_string(r.buffer_,v.detail.type_name,256) && v.detail.type_name.empty());
+                        require(cdr::ValueCodec::read_string(r.buffer_,v.detail.type_name,256) &&
+                            (v.detail.type_name.empty() || detail::valid_complete_name(v.detail.type_name)));
                     });
                     read_collection_element(r,v.element_flags,v.element,v.element_ann_builtin,v.element_ann_custom,steps);
                 });

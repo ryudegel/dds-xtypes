@@ -42,4 +42,14 @@ int main() {
         record.member_at({1}).value!=5) std::abort();
     record.clear({5});
     if (record.read({5}) || record.sample_indices().size()!=1) std::abort();
+    auto borrowed=record.loan({18});
+    if (!borrowed || record.loan({5}) || borrowed.read()!=n::ScalarSampleValue{std::int32_t{-2}}) std::abort();
+    borrowed.write(std::int32_t{8});
+    auto copied=record.clone();
+    record.return_loan(borrowed);
+    try { record.clear({18}); std::abort(); } catch (const std::domain_error&) {}
+    record.write({18},std::int32_t{9});
+    if (copied.read({18})!=n::ScalarSampleValue{std::int32_t{8}} ||
+        record.read({18})!=n::ScalarSampleValue{std::int32_t{9}} ||
+        !copied.model_type().same_snapshot(type)) std::abort();
 }

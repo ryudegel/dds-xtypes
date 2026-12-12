@@ -142,8 +142,9 @@ struct CompleteSequenceType {
     bool has_element_annotations=false;
     AppliedAnnotationSeq element_ann_custom={};
     std::optional<AppliedBuiltinMemberAnnotations> element_ann_builtin={};
+    AppliedAnnotationSeq ann_custom={}; // header detail; wire-only if named
 };
-// 익명 Complete map: 키와 원소의 플래그 및 주석 유무는 독립적이다.
+// Complete map: 키와 원소의 플래그 및 주석 유무는 독립적이다.
 struct CompleteMapType {
     std::uint16_t flags;
     std::uint32_t bound;
@@ -157,6 +158,7 @@ struct CompleteMapType {
     AppliedAnnotationSeq key_ann_custom={};
     AppliedAnnotationSeq element_ann_custom={};
     std::optional<AppliedBuiltinMemberAnnotations> key_ann_builtin={},element_ann_builtin={};
+    AppliedAnnotationSeq ann_custom={}; // header detail; wire-only if named
 };
 // Annex B array detail is mandatory (unlike sequence/map). The current
 // unnamed model accepts only an empty name; supported custom annotations
@@ -835,13 +837,13 @@ private:
         if (const auto* structure=std::get_if<type_object_preview::CompleteStructType>(&input))
             return import_structure(*structure,depth,enclosing);
         if (const auto* sequence=std::get_if<type_object_preview::CompleteSequenceType>(&input)) {
-            if (sequence->flags || sequence->detail || sequence->has_element_annotations)
+            if (sequence->flags || sequence->detail || !sequence->ann_custom.empty() || sequence->has_element_annotations)
                 throw std::invalid_argument("unsupported Complete sequence flags, name or annotations");
             return SequenceSpec{identifier(sequence->element,depth+1,enclosing),
                                 sequence->bound,collection_flags(sequence->element_flags)};
         }
         if (const auto* map=std::get_if<type_object_preview::CompleteMapType>(&input)) {
-            if (map->flags || map->detail || map->has_key_annotations || map->has_element_annotations)
+            if (map->flags || map->detail || !map->ann_custom.empty() || map->has_key_annotations || map->has_element_annotations)
                 throw std::invalid_argument("unsupported Complete map flags, name or annotations");
             const auto key_flags=collection_flags(map->key_flags);
             const auto element_flags=collection_flags(map->element_flags);

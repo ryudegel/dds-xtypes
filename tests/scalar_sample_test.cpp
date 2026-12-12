@@ -87,4 +87,59 @@ int main() {
     });
     rejects<std::length_error>([&] { StructureScalarSample excessive(record_type,{},{2,1000,1000}); });
     rejects<std::length_error>([&] { StructureScalarSample excessive(record_type,{},{3,1000,1}); });
+    using Loan=StructureScalarSample::Loan;
+    static_assert(!std::is_copy_constructible_v<Loan>);
+    static_assert(!std::is_copy_constructible_v<StructureScalarSample>);
+    check(!record.loan({3}) && !record.loan({999}));
+    auto borrowed=record.loan({8});
+    check(borrowed && borrowed.model_type().same_snapshot(alias_type));
+    check(!record.loan({9}));
+    rejects<std::logic_error>([&] { record.write({8},std::int32_t{1}); });
+    rejects<std::logic_error>([&] { record.clear({8}); });
+    rejects<std::invalid_argument>([&] { borrowed.write(true); });
+    borrowed.write(std::int32_t{71});
+    check(record.read({8})==ScalarSampleValue{std::int32_t{71}});
+    record.write({3},true);
+    record.write({9},std::int32_t{99});
+    auto cloned=record.clone();
+    rejects<std::logic_error>([&] { cloned.return_loan(borrowed); });
+    check(cloned.read({8})==borrowed.read());
+    auto clone_loan=cloned.loan({8});
+    clone_loan.write(std::int32_t{72});
+    check(borrowed.read()==ScalarSampleValue{std::int32_t{71}});
+    cloned.return_loan(clone_loan);
+    auto moved=std::move(record);
+    rejects<std::logic_error>([&] { record.return_loan(borrowed); });
+    rejects<std::logic_error>([&] { (void)record.read({8}); });
+    auto moved_loan=std::move(borrowed);
+    check(!borrowed && moved_loan);
+    moved.return_loan(moved_loan);
+    check(!moved_loan);
+    rejects<std::logic_error>([&] { (void)moved_loan.read(); });
+    auto second=moved.loan({8});
+    rejects<std::logic_error>([&] { moved.return_loan(moved_loan); });
+    check(second && !moved.loan({9}));
+    moved.return_loan(second);
+    { auto scoped=moved.loan({3}); check(bool(scoped)); }
+    moved.clear({3});
+    check(!moved.loan({3}));
+    Loan retained;
+    {
+        StructureScalarSample temporary(record_type);
+        retained=temporary.loan({8});
+        check(bool(retained));
+    }
+    retained.write(std::int32_t{88});
+    check(retained.read()==ScalarSampleValue{std::int32_t{88}});
+    retained=moved.loan({9});
+    check(retained.read()==ScalarSampleValue{std::int32_t{99}});
+    moved.return_loan(retained);
+    // Overwriting a loan releases the previous owner, never the new owner.
+    auto first_owner=moved.loan({8});
+    auto second_owner=cloned.loan({9});
+    first_owner=std::move(second_owner);
+    check(!second_owner && first_owner);
+    moved.clear({8});
+    check(moved.read({8})==ScalarSampleValue{std::int32_t{34}});
+    cloned.return_loan(first_owner);
 }

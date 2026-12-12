@@ -1,5 +1,7 @@
 #pragma once
 #include "ScalarSample.hpp"
+#include <limits>
+#include <memory>
 #include <vector>
 
 namespace dds::xtypes::detail {
@@ -10,71 +12,152 @@ struct StructureSampleLimits {
 };
 
 // 고정 구조체의 Boolean/Int32 필드와 optional 존재 상태를 보관한다.
+// 동기화는 호출자 책임이며, 대여 중에도 독립 고정 슬롯은 변경할 수 있다.
 class StructureScalarSample final {
-public:
-    using MemberId=StructureSlotLayout::MemberId;
-    struct InitialValue { MemberId member; ScalarSampleValue value; };
-
-    explicit StructureScalarSample(TypeRef type,const std::vector<InitialValue>& initial={},
-                                   StructureSampleLimits limits={})
-        : layout_(std::move(type),limits.slots,limits.layout_steps) {
-        fields_.reserve(layout_.slot_count());
-        auto steps=limits.value_steps;
-        for (std::size_t slot=0; slot<layout_.slot_count(); ++slot) {
-            const auto member=layout_.member_at({slot});
-            const auto kind=ScalarSample::value_kind(member.get_type(),steps);
-            const auto selected=member.default_selection_with_budget(steps);
-            fields_.push_back({kind,selected.kind==MemberDefaultKind::Absent,
-                               ScalarSample::declared_default(kind,selected),std::nullopt});
-        }
-        if (initial.size()>fields_.size()) throw std::invalid_argument("too many initial field values");
-        for (const auto& item:initial) {
-            auto& field=fields_[slot_of(item.member)];
-            if (field.value) throw std::invalid_argument("duplicate initial field value");
-            field.value=ScalarSample::validated(field.kind,item.value);
-        }
-        for (auto& field:fields_)
-            if (!field.value) set_default(field);
-    }
-
-    TypeRef model_type() const { return layout_.model_type(); }
-    std::optional<ScalarSampleValue> read(MemberId id) const { return fields_[slot_of(id)].value; }
-    void write(MemberId id,ScalarSampleValue value) {
-        auto& field=fields_[slot_of(id)];
-        field.value=ScalarSample::validated(field.kind,value);
-    }
-    void clear(MemberId id) { set_default(fields_[slot_of(id)]); }
-
-    // 이 저장소는 현재 존재하는 값을 슬롯 순서로 노출한다.
-    StructureSampleIndexView sample_indices() const {
-        std::vector<StructureSlotLayout::SlotIndex> visible;
-        for (std::size_t slot=0; slot<fields_.size(); ++slot)
-            if (fields_[slot].value) visible.push_back({slot});
-        return StructureSampleIndexView(layout_,visible,fields_.size(),fields_.size());
-    }
-    MemberId member_at(SampleIndex index) const {
-        return MemberId{layout_.member_at(sample_indices().slot_at(index)).get_id().value()};
-    }
-
-private:
     struct Field {
         Kind kind;
         bool optional;
         std::optional<ScalarSampleValue> initial;
         std::optional<ScalarSampleValue> value;
     };
+    struct State {
+        std::shared_ptr<const StructureSlotLayout> layout;
+        std::vector<Field> fields;
+        std::optional<std::size_t> loan_slot;
+        std::uint64_t epoch=0;
+    };
+public:
+    using MemberId=StructureSlotLayout::MemberId;
+    struct InitialValue { MemberId member; ScalarSampleValue value; };
 
+    // 내부 이동 전용 RAII 대여. State를 소유하여 표본 소멸 후에도 값 수명을 유지한다.
+    class Loan final {
+    public:
+        Loan() noexcept=default;
+        Loan(const Loan&)=delete;
+        Loan& operator=(const Loan&)=delete;
+        Loan(Loan&&) noexcept=default;
+        Loan& operator=(Loan&& other) noexcept {
+            if (this!=&other) { release(); state_=std::move(other.state_); epoch_=other.epoch_; slot_=other.slot_; }
+            return *this;
+        }
+        ~Loan() { release(); }
+        explicit operator bool() const noexcept {
+            return state_ && state_->epoch==epoch_ && state_->loan_slot==slot_;
+        }
+        TypeRef model_type() const { require_active(); return state_->layout->member_at({slot_}).get_type(); }
+        ScalarSampleValue read() const { require_active(); return state_->fields[slot_].value.value(); }
+        void write(ScalarSampleValue value) {
+            require_active();
+            auto& field=state_->fields[slot_];
+            field.value=ScalarSample::validated(field.kind,value);
+        }
+    private:
+        friend class StructureScalarSample;
+        Loan(std::shared_ptr<State> state,std::size_t slot) noexcept
+            : state_(std::move(state)),epoch_(state_->epoch),slot_(slot) {}
+        void require_active() const { if (!*this) throw std::logic_error("inactive structure loan"); }
+        void release() noexcept {
+            if (*this) state_->loan_slot.reset();
+            state_.reset();
+        }
+        std::shared_ptr<State> state_;
+        std::uint64_t epoch_=0;
+        std::size_t slot_=0;
+    };
+
+    explicit StructureScalarSample(TypeRef type,const std::vector<InitialValue>& initial={},
+                                   StructureSampleLimits limits={})
+        : state_(std::make_shared<State>()) {
+        auto& state=*state_;
+        state.layout=std::make_shared<const StructureSlotLayout>(std::move(type),limits.slots,limits.layout_steps);
+        state.fields.reserve(state.layout->slot_count());
+        auto steps=limits.value_steps;
+        for (std::size_t slot=0; slot<state.layout->slot_count(); ++slot) {
+            const auto member=state.layout->member_at({slot});
+            const auto kind=ScalarSample::value_kind(member.get_type(),steps);
+            const auto selected=member.default_selection_with_budget(steps);
+            state.fields.push_back({kind,selected.kind==MemberDefaultKind::Absent,
+                               ScalarSample::declared_default(kind,selected),std::nullopt});
+        }
+        if (initial.size()>state.fields.size()) throw std::invalid_argument("too many initial field values");
+        for (const auto& item:initial) {
+            auto& field=state.fields[slot_of(item.member)];
+            if (field.value) throw std::invalid_argument("duplicate initial field value");
+            field.value=ScalarSample::validated(field.kind,item.value);
+        }
+        for (auto& field:state.fields)
+            if (!field.value) set_default(field);
+    }
+    StructureScalarSample(const StructureScalarSample&)=delete;
+    StructureScalarSample& operator=(const StructureScalarSample&)=delete;
+    StructureScalarSample(StructureScalarSample&&) noexcept=default;
+    StructureScalarSample& operator=(StructureScalarSample&&) noexcept=default;
+
+    TypeRef model_type() const { return state().layout->model_type(); }
+    std::optional<ScalarSampleValue> read(MemberId id) const { return state().fields[slot_of(id)].value; }
+    void write(MemberId id,ScalarSampleValue value) {
+        auto& field=editable_field(id);
+        field.value=ScalarSample::validated(field.kind,value);
+    }
+    void clear(MemberId id) { set_default(editable_field(id)); }
+
+    Loan loan(MemberId id) {
+        auto& s=state();
+        if (s.loan_slot) return {};
+        const auto slot=s.layout->find_slot(id);
+        if (!slot || !s.fields[slot->value].value) return {};
+        if (s.epoch==(std::numeric_limits<std::uint64_t>::max)())
+            throw std::length_error("structure loan epoch exhausted");
+        ++s.epoch;
+        s.loan_slot=slot->value;
+        return Loan(state_,slot->value);
+    }
+    void return_loan(Loan& value) {
+        if (!state_ || value.state_!=state_ || !value)
+            throw std::logic_error("structure loan owner or epoch mismatch");
+        value.release();
+    }
+    // 값은 깊게 복제하고 불변 스키마만 공유한다. 대여 상태는 복제하지 않는다.
+    StructureScalarSample clone() const {
+        auto copy=std::make_shared<State>();
+        copy->layout=state().layout;
+        copy->fields=state().fields;
+        return StructureScalarSample(std::move(copy));
+    }
+
+    // 이 저장소는 현재 존재하는 값을 슬롯 순서로 노출한다.
+    StructureSampleIndexView sample_indices() const {
+        const auto& s=state();
+        std::vector<StructureSlotLayout::SlotIndex> visible;
+        for (std::size_t slot=0; slot<s.fields.size(); ++slot)
+            if (s.fields[slot].value) visible.push_back({slot});
+        return StructureSampleIndexView(*s.layout,visible,s.fields.size(),s.fields.size());
+    }
+    MemberId member_at(SampleIndex index) const {
+        return MemberId{state().layout->member_at(sample_indices().slot_at(index)).get_id().value()};
+    }
+
+private:
+    explicit StructureScalarSample(std::shared_ptr<State> state) noexcept : state_(std::move(state)) {}
+    State& state() { if (!state_) throw std::logic_error("moved structure sample"); return *state_; }
+    const State& state() const { if (!state_) throw std::logic_error("moved structure sample"); return *state_; }
     std::size_t slot_of(MemberId id) const {
-        const auto slot=layout_.find_slot(id);
+        const auto slot=state().layout->find_slot(id);
         if (!slot) throw std::out_of_range("structure sample member");
         return slot->value;
+    }
+    Field& editable_field(MemberId id) {
+        const auto slot=slot_of(id);
+        auto& s=state();
+        if (s.loan_slot==slot) throw std::logic_error("structure field is loaned");
+        return s.fields[slot];
     }
     static void set_default(Field& field) {
         if (field.optional) field.value.reset();
         else field.value=ScalarSample::require_default(field.initial);
     }
 
-    StructureSlotLayout layout_;
-    std::vector<Field> fields_;
+    std::shared_ptr<State> state_;
 };
 } // namespace dds::xtypes::detail
