@@ -1,3 +1,11 @@
+## 2026-12-11 — 수신 Minimal XCDR2 체계 전체 Linux 게이트
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 실제 실행 로컬 92855bfb0fc82e969c904d6c38068a032be4c2e1, tree 1e0c85ac9e8271ae04e2829848ac41420e2e7a42. 푸시 없음.
+- GCC 14.2 Debug 및 Clang 19.1.7 Debug ASan/UBSan 전체 CTest 각각 103/103 및 최종 Ninja no-op. 독립 설치 Traditional 1/1과 Modern 2/2가 양쪽에서 통과했고 헤더 46/56개를 대조했다. [근거](docs/reviews/R0_34_MINIMAL_RECEIVED_BYTES.md).
+- Stage 6 OPEN, 70%. 다음은 수신 TypeIdentifier/TypeObject decoder, Complete wire/TypeRef, SCC 정규 순서/재귀 정책과 PSM 계약. LSan 환경 차단, Windows/벤더/독립 리뷰 미실행.
+
+---
+
 ## 2026-12-11 — Stage 6 Minimal 수신 본문 대조
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 4d7f6bab372f76aa658617d4010b14840939e35f. 푸시 없음.
