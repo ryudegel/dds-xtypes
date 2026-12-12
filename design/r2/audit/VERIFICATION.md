@@ -1,3 +1,6 @@
+## DCR-005 — LOOK/REGISTRY/MATCH declaration synchronization
+- Added store incarnation and retained-byte/pinned-snapshot limits, explicit registration root, endpoint participant incarnation and pending policy revision/requested root. Manifest and three header bodies checked for exact agreement. These fields are design candidates; native-evidence proof, token uniqueness, normative QoS/wire mapping and implementation semantics remain OPEN. No compiler/runtime test in this batch. D1 No-Go.
+
 # R2 evidence scope
 - Module graph from manifest: 39 nodes; logical closure checks executed by generator. No production CMake changes.
 - Aggregate includes of DDS_COMPOSE, SUP_CONVERT, API_INTEROP, both full PSM roots, GEN and TXT: GCC and Clang C++17 -Wall -Wextra -Werror -fsyntax-only passed. SUP_STATIC standalone with draft include path only: both compilers passed. No production link or ABI claim. Individual header matrix is separately recorded if completed.

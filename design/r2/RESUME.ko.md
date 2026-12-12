@@ -1,3 +1,6 @@
+## DCR-005 — LOOK/REGISTRY/MATCH declaration synchronization
+- Added store incarnation and retained-byte/pinned-snapshot limits, explicit registration root, endpoint participant incarnation and pending policy revision/requested root. Manifest and three header bodies checked for exact agreement. These fields are design candidates; native-evidence proof, token uniqueness, normative QoS/wire mapping and implementation semantics remain OPEN. No compiler/runtime test in this batch. D1 No-Go.
+
 ## DCR-004 — 상태 계약 후보
 - [LOOK/REGISTRY/MATCH 상세 설계](LOOK_REGISTRY_MATCH_DETAIL.ko.md) 추가. 선언 보강 및 표준 대조/검증 미완. D1 No-Go, 제품 변경 없음. 다음: 계약 manifest 동기화 및 G1~G7 잔여 설계.
 
