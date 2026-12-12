@@ -8,7 +8,7 @@ BLD_CORE	xtypes_r2_bld_core	OBJECT	VIEW,MDL	internal/bld_core/include	internal/h
 BLD_SCOPE	xtypes_r2_bld_scope	OBJECT	BLD_CORE	internal/bld_scope/include	internal/host	Existing namespace, declarations, source-site metadata
 DAT	xtypes_r2_dat	OBJECT	VIEW,COMMON	internal/dat/include	internal/host	Sample ownership, layout, selector, loan and mutation
 TOBJ_DTO	xtypes_r2_tobj_dto	INTERFACE	COMMON	internal/tobj_dto/include	internal/host	Annex B decoded records; extract existing DTO declarations from importer
-TOBJ_PROJECT	xtypes_r2_tobj_project	OBJECT	TOBJ_DTO,VIEW	internal/tobj_project/include	internal/host	Native projection without builder
+TOBJ_PROJECT	xtypes_r2_tobj_project	OBJECT	TOBJ_DTO,VIEW,TYPEID	internal/tobj_project/include	internal/host	Native projection without builder
 TW	xtypes_r2_tw	OBJECT	TOBJ_DTO,CDR,COMMON	internal/tw/include	internal/host	Canonical TypeObject and TypeObjectSeq bytes via CDR
 TYPEID	xtypes_r2_typeid	OBJECT	TW,TOBJ_DTO	internal/typeid/include	internal/host	Verify identity and closure; mint immutable evidence only
 TOBJ_IMPORT	xtypes_r2_tobj_import	OBJECT	TOBJ_DTO,TYPEID,BLD_CORE	internal/tobj_import/include	internal/host	Verified Complete to native publication only

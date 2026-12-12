@@ -1,3 +1,7 @@
+## DCR-015 — 표준 결정/CanonicalIdentityProfile
+
+- [상세 설계](DCR_015_CANONICAL_PROFILE_DECISIONS.ko.md), S01–S16 concrete design decisions matrix, typed identity profile & TW edition, pure TYPEID projection, explicit TypeInformation roots. Correct PDF vs machine IDL Int8/UInt8 discrepancy. 41 nodes/94 edges acyclic, 8 headers synced. S05/S07/S08/S11 full design blockers remain; no product code/compile. D1 No-Go.
+
 ## DCR-014 — 클래스/파일 이관 후보 및 경계 보강
 
 - [설계](DCR_014_CLASS_MIGRATION_BOUNDARIES.ko.md): 382/382 class records owner/disposition/target; 104/104 paths, 140 records in 14 directly inspected source files, rest inventory-routing only. 10 extra Modern detail headers inspected (27 total). Add optional API_INTEROP_FULL, COMMON digest/key finish, FRONT_SPI explicit provider. 41 nodes/93 edges DAG, static leaf and SUP_DYNAMIC PSM isolation preserved. D1 No-Go, no compiler/product changes. Final diagram generation pending.

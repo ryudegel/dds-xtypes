@@ -352,29 +352,40 @@ struct TypeIdentifierWithDependencies { TypeIdentifierWithSize root; std::int32_
 struct TypeInformation { TypeIdentifierWithDependencies minimal, complete; };
 struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; };
 enum class EquivalenceSelection { Minimal, Complete, Both };
+enum class MinimalMemberOrder { RequireAgreement, DeclarationIndex, MemberId };
+enum class MinimalMemberFlags { RequireAgreement, NumericMask, NamedBits };
+enum class TypeObjectIdlEdition { RequireAgreement, PdfAnnexB13, MachineIdl20190301 };
+enum class SccSingletonPolicy { RejectAmbiguousSelfCycle, ExplicitSelfCycleComponent };
+struct CanonicalIdentityProfile {
+    MinimalMemberOrder member_order;
+    MinimalMemberFlags member_flags;
+    TypeObjectIdlEdition idl_edition;
+    SccSingletonPolicy singleton;
+};
+struct IdentifierMapping { TypeIdentifier complete, minimal; };
 // Source witnesses are not wire fields and must not affect canonical byte serialization.
 struct IdentityName { std::uint32_t record; std::string canonical_name; };
 struct IdentityPlan { std::vector<std::vector<std::uint32_t>> groups; std::vector<IdentityName> source_names; EquivalenceSelection selection; };
 ```
-## TOBJ_PROJECT | TOBJ_DTO,VIEW | Native projection without builder
+## TOBJ_PROJECT | TOBJ_DTO,VIEW,TYPEID | Native projection without builder
 ```cpp
-Status project_objects(const TypeRef&, EquivalenceSelection, OperationBudget&, ObjectGraph&) noexcept;
+Status project_objects(const TypeRef&, EquivalenceSelection, const IdentityPolicy&, OperationBudget&, ObjectGraph&) noexcept;
 Status plan_identity(const ObjectGraph&, EquivalenceSelection, OperationBudget&, IdentityPlan&) noexcept;
 ```
 ## TW | TOBJ_DTO,CDR,COMMON | Canonical TypeObject and TypeObjectSeq bytes via CDR
 ```cpp
-Status encode_object(const TypeObject&, OperationBudget&, Bytes&) noexcept;
-Status encode_object_seq(const std::vector<TypeObject>&, OperationBudget&, Bytes&) noexcept;
-Status decode_object_exact(ByteView, OperationBudget&, TypeObject&) noexcept;
-Status decode_object_prefix(ByteView, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;
-Status decode_object_seq_exact(ByteView, OperationBudget&, std::vector<TypeObject>&) noexcept;
-Status decode_object_seq_prefix(ByteView, OperationBudget&, std::vector<TypeObject>&, std::size_t& consumed) noexcept;
+Status encode_object(const TypeObject&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status encode_object_seq(const std::vector<TypeObject>&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status decode_object_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&) noexcept;
+Status decode_object_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;
+Status decode_object_seq_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&) noexcept;
+Status decode_object_seq_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&, std::size_t& consumed) noexcept;
 ```
 ## TYPEID | TW,TOBJ_DTO | Verify identity and closure; mint immutable evidence only
 ```cpp
 enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
-struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; std::uint32_t canonical_profile; };
-struct IdentityPolicy { std::uint32_t canonical_profile; bool require_source_order_proof; };
+struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
+struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 // Only verify_closure may mint a nonempty handle. Incomplete input is never evidence.
 class VerifiedTypeEvidence final {
 public:
@@ -385,12 +396,17 @@ public:
     const ObjectGraph& graph() const &;
     const ObjectGraph& graph() const && = delete;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; };
+    std::shared_ptr<const State> state_;
     friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 };
 Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 Status finalize_identity(const ObjectGraph&, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&) noexcept;
-Status describe_information(const VerifiedTypeEvidence&, OperationBudget&, TypeInformation&) noexcept;
+struct TypeInformationRequest { TypeIdentifier minimal_root, complete_root; std::size_t max_advertised_dependencies; };
+Status describe_information(const VerifiedTypeEvidence&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
+Status project_minimal(const ObjectGraph& complete, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&, std::vector<IdentifierMapping>&) noexcept;
+Status verify_complete_minimal_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, bool&) noexcept;
+Status find_verified_minimal(const VerifiedTypeEvidence&, const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) noexcept;
 Status compare_minimal_identity(const VerifiedTypeEvidence&, const TypeIdentifier&, const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, bool&) noexcept;
 ```
 ## TOBJ_IMPORT | TOBJ_DTO,TYPEID,BLD_CORE | Verified Complete to native publication only
@@ -605,7 +621,7 @@ Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, Operat
 ## GEN | FRONT_SPI,IR,SCHEMA_NATIVE,TOBJ_PROJECT,TYPEID,CDR,SIZE | Host code generator; shares semantic IR
 ```cpp
 enum class CppMapping { Traditional, Modern };
-struct GeneratorOptions { CppMapping mapping; std::string namespace_prefix; };
+struct GeneratorOptions { CppMapping mapping; std::string namespace_prefix; IdentityPolicy identity; };
 struct GeneratedFile { std::string path, text; };
 Status generate_type(const TypeRef&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;
 Status generate(const ModelDocument&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;
@@ -658,13 +674,12 @@ private:
 ```
 ## LOOK | TYPEID | Verified immutable evidence, SCC atomicity, bounded pagination
 ```cpp
-struct LookupPolicy { std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; };
+struct LookupPolicy { CanonicalIdentityProfile profile; std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; };
 struct WireContinuation { Bytes bytes; }; // 1..32 when present; empty wire sequence maps to absent
 struct LookupPeer { std::array<std::uint8_t,16> participant_guid; std::uint64_t incarnation; };
 struct DependencyQuery { std::vector<TypeIdentifier> roots; std::optional<WireContinuation> continuation; };
 struct DependencyPage { std::vector<TypeIdentifierWithSize> ids; std::optional<WireContinuation> continuation; };
 struct TypeObjectQuery { std::vector<TypeIdentifier> roots; };
-struct IdentifierMapping { TypeIdentifier complete, minimal; };
 struct TypeObjectReply { std::vector<ObjectRecord> objects; std::vector<IdentifierMapping> mappings; };
 struct AssemblyTicket { std::uint64_t store_incarnation, serial; };
 class LookupAdvertisementLease final {
@@ -704,7 +719,7 @@ struct RegistrationToken { std::uint64_t participant, generation, serial; };
 struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 class TypeRegistry final {
 public:
-    explicit TypeRegistry(std::uint64_t participant);
+    explicit TypeRegistry(std::uint64_t participant, CanonicalIdentityProfile);
     ~TypeRegistry() noexcept;
     // Verify native projection against expected root and evidence internally; caller cannot assert proof.
     Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
@@ -729,7 +744,7 @@ template<class T> struct StaticTypeSupport {
 ```cpp
 class DynamicTypeSupport final {
 public:
-    static Status create(const TypeRef&, const ValidatedProfile&, OperationBudget&, DynamicTypeSupport&) noexcept;
+    static Status create(const TypeRef&, const ValidatedProfile&, const IdentityPolicy&, OperationBudget&, DynamicTypeSupport&) noexcept;
     Status create_sample(DataAccessLimits, OperationBudget&, NativeData&) const noexcept;
     Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
     Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept;

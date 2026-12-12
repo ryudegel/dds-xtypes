@@ -36,10 +36,13 @@
     "COMMON"
   ],
   "TOBJ_PROJECT": [
+    "CDR",
     "COMMON",
     "FND_GRAPH",
     "MDL",
     "TOBJ_DTO",
+    "TW",
+    "TYPEID",
     "VIEW"
   ],
   "TW": [
@@ -214,6 +217,23 @@
     "MDL",
     "VIEW"
   ],
+  "API_INTEROP_FULL": [
+    "API_COMMON",
+    "API_INTEROP",
+    "API_MODERN",
+    "API_TRAD",
+    "BLD_CORE",
+    "CDR",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "TOBJ_DTO",
+    "TOBJ_IMPORT",
+    "TW",
+    "TYPEID",
+    "VIEW"
+  ],
   "API_TRAD_FULL": [
     "API_COMMON",
     "API_TRAD",
@@ -348,22 +368,5 @@
     "TYPEID",
     "VIEW",
     "WIRE_SCHEMA"
-  ],
-  "API_INTEROP_FULL": [
-    "API_COMMON",
-    "API_INTEROP",
-    "API_MODERN",
-    "API_TRAD",
-    "BLD_CORE",
-    "CDR",
-    "COMMON",
-    "DAT",
-    "FND_GRAPH",
-    "MDL",
-    "TOBJ_DTO",
-    "TOBJ_IMPORT",
-    "TW",
-    "TYPEID",
-    "VIEW"
   ]
 }

@@ -2,13 +2,12 @@
 // R2 DESIGN ONLY: Verified immutable evidence, SCC atomicity, bounded pagination
 #include "TYPEID.hpp"
 namespace dds::xtypes::design_r2 {
-struct LookupPolicy { std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; };
+struct LookupPolicy { CanonicalIdentityProfile profile; std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; };
 struct WireContinuation { Bytes bytes; }; // 1..32 when present; empty wire sequence maps to absent
 struct LookupPeer { std::array<std::uint8_t,16> participant_guid; std::uint64_t incarnation; };
 struct DependencyQuery { std::vector<TypeIdentifier> roots; std::optional<WireContinuation> continuation; };
 struct DependencyPage { std::vector<TypeIdentifierWithSize> ids; std::optional<WireContinuation> continuation; };
 struct TypeObjectQuery { std::vector<TypeIdentifier> roots; };
-struct IdentifierMapping { TypeIdentifier complete, minimal; };
 struct TypeObjectReply { std::vector<ObjectRecord> objects; std::vector<IdentifierMapping> mappings; };
 struct AssemblyTicket { std::uint64_t store_incarnation, serial; };
 class LookupAdvertisementLease final {

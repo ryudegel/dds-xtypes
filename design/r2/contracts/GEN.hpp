@@ -9,7 +9,7 @@
 #include "SIZE.hpp"
 namespace dds::xtypes::design_r2 {
 enum class CppMapping { Traditional, Modern };
-struct GeneratorOptions { CppMapping mapping; std::string namespace_prefix; };
+struct GeneratorOptions { CppMapping mapping; std::string namespace_prefix; IdentityPolicy identity; };
 struct GeneratedFile { std::string path, text; };
 Status generate_type(const TypeRef&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;
 Status generate(const ModelDocument&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;

@@ -4,8 +4,8 @@
 #include "TOBJ_DTO.hpp"
 namespace dds::xtypes::design_r2 {
 enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
-struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; std::uint32_t canonical_profile; };
-struct IdentityPolicy { std::uint32_t canonical_profile; bool require_source_order_proof; };
+struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
+struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 // Only verify_closure may mint a nonempty handle. Incomplete input is never evidence.
 class VerifiedTypeEvidence final {
 public:
@@ -16,11 +16,16 @@ public:
     const ObjectGraph& graph() const &;
     const ObjectGraph& graph() const && = delete;
 private:
-    struct State; std::shared_ptr<const State> state_;
+    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; };
+    std::shared_ptr<const State> state_;
     friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 };
 Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 Status finalize_identity(const ObjectGraph&, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&) noexcept;
-Status describe_information(const VerifiedTypeEvidence&, OperationBudget&, TypeInformation&) noexcept;
+struct TypeInformationRequest { TypeIdentifier minimal_root, complete_root; std::size_t max_advertised_dependencies; };
+Status describe_information(const VerifiedTypeEvidence&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
+Status project_minimal(const ObjectGraph& complete, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&, std::vector<IdentifierMapping>&) noexcept;
+Status verify_complete_minimal_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, bool&) noexcept;
+Status find_verified_minimal(const VerifiedTypeEvidence&, const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) noexcept;
 Status compare_minimal_identity(const VerifiedTypeEvidence&, const TypeIdentifier&, const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, bool&) noexcept;
 }

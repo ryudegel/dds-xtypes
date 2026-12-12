@@ -8,7 +8,7 @@ struct RegistrationToken { std::uint64_t participant, generation, serial; };
 struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 class TypeRegistry final {
 public:
-    explicit TypeRegistry(std::uint64_t participant);
+    explicit TypeRegistry(std::uint64_t participant, CanonicalIdentityProfile);
     ~TypeRegistry() noexcept;
     // Verify native projection against expected root and evidence internally; caller cannot assert proof.
     Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;

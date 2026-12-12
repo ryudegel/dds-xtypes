@@ -77,6 +77,17 @@ struct TypeIdentifierWithDependencies { TypeIdentifierWithSize root; std::int32_
 struct TypeInformation { TypeIdentifierWithDependencies minimal, complete; };
 struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; };
 enum class EquivalenceSelection { Minimal, Complete, Both };
+enum class MinimalMemberOrder { RequireAgreement, DeclarationIndex, MemberId };
+enum class MinimalMemberFlags { RequireAgreement, NumericMask, NamedBits };
+enum class TypeObjectIdlEdition { RequireAgreement, PdfAnnexB13, MachineIdl20190301 };
+enum class SccSingletonPolicy { RejectAmbiguousSelfCycle, ExplicitSelfCycleComponent };
+struct CanonicalIdentityProfile {
+    MinimalMemberOrder member_order;
+    MinimalMemberFlags member_flags;
+    TypeObjectIdlEdition idl_edition;
+    SccSingletonPolicy singleton;
+};
+struct IdentifierMapping { TypeIdentifier complete, minimal; };
 // Source witnesses are not wire fields and must not affect canonical byte serialization.
 struct IdentityName { std::uint32_t record; std::string canonical_name; };
 struct IdentityPlan { std::vector<std::vector<std::uint32_t>> groups; std::vector<IdentityName> source_names; EquivalenceSelection selection; };

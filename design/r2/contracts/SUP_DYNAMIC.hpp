@@ -8,7 +8,7 @@
 namespace dds::xtypes::design_r2 {
 class DynamicTypeSupport final {
 public:
-    static Status create(const TypeRef&, const ValidatedProfile&, OperationBudget&, DynamicTypeSupport&) noexcept;
+    static Status create(const TypeRef&, const ValidatedProfile&, const IdentityPolicy&, OperationBudget&, DynamicTypeSupport&) noexcept;
     Status create_sample(DataAccessLimits, OperationBudget&, NativeData&) const noexcept;
     Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
     Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept;
