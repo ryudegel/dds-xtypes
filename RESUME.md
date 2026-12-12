@@ -1,3 +1,12 @@
+## 2026-12-12 — 아키텍처 리뷰 r2 반영 / 재개 기준 (현재 우선 적용)
+
+- 사용자 요청에 따라 Gemini·Claude·Codex 전달 리뷰 통합 결과를 [상세 판정 r2](docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md)와 [현재 아키텍처 및 실행 기준](docs/development/ARCHITECTURE_EXECUTION.ko.md)에 등록했다. 기존 Stage 6의 모든 잔여 기능을 선행 완료하는 방식 대신 T0 공통 모델 계약 → T1 DynamicData / T2 PSM / T3 TypeObject·Assignability·Frontend의 독립 작업 → 관련 T4 serialization/key/codegen → T5 통합 검증 순서를 적용한다. 기존 Stage 기록 및 미완료 요구사항은 유지한다.
+- 실제 다음 작업: T0의 필요한 read-only TypeView/TypeRef, 의미 속성 권위, typed default/range/key, MemberId/index/slot, lifetime/rollback/publish, 독립 소비자 및 최신 Linux baseline 검증. T0 subset 확보 후 Native DynamicData를 시작하며 Complete SCC/양쪽 PSM 완료를 무조건 선행하지 않는다. T0-design에서 draft DAG 및 value/loan 계약을 정리한다.
+- 코드 기준 `c0cac45b59aaf0c203820b882162ef7374fd25aa`, tree `bb198da0dd5c96214fb31253739747e97cfee9a4`; CDR pin `f9363e7a68124da5746da2ca1a2cc6383116c353`. 이번 반영은 문서 전용이며 새 C++ 빌드/시험/아키텍처 구현 없음. 최신 집중 CTest 6/6 및 독립 설치 1/1 각 toolchain; 전체 103/103은 이전 f491768. Windows/vendor/성능/최종 독립 코드 리뷰 미검증. T0 gate 미완료, 제품 NO-GO.
+- 아래 기존 Stage 6 체크포인트의 NEXT는 과거 순서이며 최신 실행 기준이 우선한다. 새 창에서는 실제 원격 HEAD를 확인하고 AGENTS.md, RESUME.md, 실행 기준, 상세 r2, HANDOFF/DEVELOPMENT_STATUS/ARCHITECTURE/CONFORMANCE를 읽어 재개한다. main/stable/CDR 변경·수동 Actions 금지, 검증된 개발분만 활성 WIP non-force fast-forward 및 원격 확인.
+
+---
+
 ## Stage 6 — Complete 적용 Annotation wire 및 설치 소비자 검증 (2026-12-12)
 
 - 원격 부모 `f04cd927b2a2304b1ce20f7629f8520d405edd11`, 로컬 부모 `8ce4133`. Complete builtin/custom 적용 주석의 XCDR2 LE encode/decode, canonical/hash/ordinary dependency/TypeArena 연계. Alias·Struct·Union·Collection·Enum·Bitmask·Bitset의 기존 DTO 적용 위치에 공통 codec, parameter 순서/optional presence, UTF-8/budget 검증. Core/Minimal 변경 없음. Named collection 및 Complete SCC group/hash는 미완료. Outer ann_custom present-empty와 non-CompleteHash annotation identifier는 현재 거부.

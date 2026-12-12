@@ -1,3 +1,9 @@
+# Current conformance planning entry — 2026-12-12
+
+Follow the standard/profile and ambiguity ledger in [docs/development/ARCHITECTURE_EXECUTION.ko.md](docs/development/ARCHITECTURE_EXECUTION.ko.md) and [docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md](docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md), including §2 scope, XSD §7.3.3, TypeInformation/TypeLookup, built-in DDS types §7.6.5, TypeSupport §7.6.6, KeyHash §7.6.8, printed Annex B vs machine-readable IDL Int8/UInt8, lexical/canonical annotation, equality/SCC/Bitset/map and RTPS version discrepancies. These are tracked requirements or review hypotheses, not new implementation or normative resolutions. No wire policies changed. G0/T0 inventory is open. Native/PSM/wire/endpoint contracts and final product conformance remain separate. Existing trace below is retained, with T0~T5 ordering replacing historical NEXT ordering. No profile certified.
+
+---
+
 # DDS-XTypes 1.3 — current Stage 6 trace (not certification)
 
 Baseline: formal/2020-02-04, not XTypes 1.4. This table supersedes historical status below. Status is scoped to implemented/tested preview, not a claim of an OMG conformance profile. Evidence links refer to the exact source checkpoints recorded in those reports; earlier passing tests are not a final-candidate regression.

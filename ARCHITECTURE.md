@@ -1,3 +1,9 @@
+# Current architecture entry — 2026-12-12
+
+The active target architecture, actual versus proposed dependency boundaries, logical/physical module split, performance constraints, and track gates are in [docs/development/ARCHITECTURE_EXECUTION.ko.md](docs/development/ARCHITECTURE_EXECUTION.ko.md). See [docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md](docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md) for the integrated review and disposition. This entry supersedes earlier proposed architecture and sequencing where they conflict. Implementation is not yet migrated to the proposed boundaries; historical checkpoints below remain evidence, not current completion claims. No source change in the architecture documentation checkpoint.
+
+---
+
 # Proposed architecture, initial checkpoint
 One internal immutable type graph, independent of parsers, DynamicData, serialization and transport. Separate type construction/validation from published immutable metadata. IDL/XML/JSON parse to shared semantic analysis; annotations and recursive graph/SCC resolution not yet implemented. No global pointer identity as normative type equality.
 DynamicType/Builder and DynamicData standard bindings are separate layers over this graph; Traditional/Modern mapping contracts must be audited individually. Internal exceptions are not normative API return semantics. Dense validated slots, contiguous primitive collections and prebound codec plans are candidates, not measured design conclusions. Recursive ownership and bounded traversal need design before named types.

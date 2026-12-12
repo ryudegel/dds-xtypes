@@ -17,3 +17,7 @@ Configure one or several logical test groups without building unrelated suites:
     cmake --build build-scope
     ctest --test-dir build-scope --output-on-failure
 Groups: foundation, graph, scope, arena, scope_binding, annotations. Use a quoted semicolon-separated list for multiple groups; default all. CTest labels support filtering in a full build. These groups do not yet enforce separate library target dependency boundaries.
+
+
+## Current architecture / resume (2026-12-12)
+Start with [RESUME.md](RESUME.md), [AGENTS.md](AGENTS.md), [architecture and execution tracks](docs/development/ARCHITECTURE_EXECUTION.ko.md), and [three-review integrated disposition r2](docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md). The current next gate is T0 Model Contract, not blanket completion of historical Stage 6. The review-driven target is not yet implemented. Verify live WIP HEAD and latest evidence before continuing.
