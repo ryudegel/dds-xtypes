@@ -198,3 +198,32 @@ Allocator cap은 실제 payload 할당을 포함한다. 호스트 short-string �
 ### String16과 문자열 공용 저장 경계
 
 String16Sample은 String8과 동일한 owner/default/staged allocation을 사용하되 선언 bound를 UTF-16 code unit으로 검증한다. 기존 UTF-16/NUL 검사와 type default를 사용하고, 잘린 surrogate 또는 알려지지 않은 기본값은 후보 발행을 차단한다. allocator가 실제 Char 크기로 byte를 청구한다. String8의 octet 단위와 String16의 code unit 단위는 options에서 구별한다. 각 타입 별자리를 유지하고 중립 wire/codegen은 이후 배치다.
+
+## Int32/Boolean 시퀀스의 공용 읽기 수명
+
+첫 Int32 `ReadLease`의 상태와 지연 해제 정책을 DAT의 `TypedSequenceReadStorage<Stored, Value>`에 둔다. 각 sequence sample이 정확히 하나의 owner를 보유한다. boolean의 물리 byte와 공개 함수의 bool은 별도로 유지한다. SampleIndex 범위 검사, serial, 상태 및 allocator pin을 공유하고, 타입별 layout·기본값·growth·wire 교체 validation은 기존 클래스에 둔다.
+
+```mermaid
+classDiagram
+    Int32SequenceSample *-- TypedSequenceReadStorage
+    BooleanSequenceSample *-- TypedSequenceReadStorage
+    TypedSequenceReadStorage *-- State : root owns until destruction
+    ReadLease --> State : transient allocation pin
+    State *-- TypedBlock : owner allocator
+```
+
+```mermaid
+sequenceDiagram
+    participant R as Sample
+    participant S as TypedSequenceReadStorage
+    participant L as ReadLease
+    R->>S: loan first and count
+    S->>S: validate bounds and allocate next serial
+    S-->>L: retain existing block and serial
+    R->>S: staged or direct mutation
+    S-->>R: active loan precondition error
+    R->>S: return matching lease or revoke at destruction
+    S-->>L: access invalid, retain allocation until last pin
+```
+
+한 타입 표본에서 활성 lease는 하나이며 release는 명시 반환과 RAII 양쪽에서 가능하다. 잘못된 owner·serial·반복 반납은 precondition error다. 같은 thread 또는 외부 동기화 조건이며 배열, map, 중첩 대여와 공개 ABI는 별도 설계 및 구현 범위다.
