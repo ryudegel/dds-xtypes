@@ -98,3 +98,20 @@ classDiagram
 TypedSequenceLayout은 sequence TypeRef, resolved element TypeRef 및 선언/local element cap을 소유한다. Int32와 Boolean storage가 같은 bounds/subrange 검사를 사용한다. 실제 표본의 현재 길이는 값 저장소에서 전달한다. 각 builder의 alias·default 해석은 기존 TypeRef와 ScalarSample에서 가져오며 element별 schema 조회가 없다.
 
 BooleanSequenceSample은 연속 byte block에 0/1을 보관한다. bool buffer의 값을 경계에서 변환하며 vector<bool> proxy를 공개하지 않는다. write/append는 입력 조건 및 cap을 먼저 확인한다. append allocation이 실패하면 이전 상태를 유지하고, 성공 이후 변환은 값을 대입하는 단계다. 명시 값, 기본값 grow 및 shrink는 Int32와 같은 의미다. Boolean wire conversion은 별도 검증 범위다.
+
+## Int32 시퀀스의 한정 읽기 lease
+
+Int32SequenceSample의 내부 owner state가 값 block, owner alive, serial 및 활성 lease 여부를 소유한다. ReadLease는 move-only이며 해당 state와 범위/serial을 보유한다. 범위를 벗어난 loan과 두 번째 loan은 명시 오류다. 한 lease는 값 자체를 대입하거나 raw pointer를 반환하지 않고 순차 read와 copy만 제공한다. 루트를 파괴하면 읽기 권한을 revoke하고, 실제 block은 마지막 pin을 내릴 때 해제해 allocation 회계를 보존한다. 기존 고정 구조 preview의 수명 계약은 별도다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Borrowed: valid range and next serial
+    Borrowed --> Idle: return the owning serial or RAII release
+    Borrowed --> Borrowed: reject root or staged mutation
+    Borrowed --> Revoked: root expires, lease still pins bytes
+    Revoked --> Released: last pin drops, refund allocator bytes
+    Idle --> Released: root expires
+```
+
+소유자 또는 serial이 다르거나 이미 반환한 lease는 명시 반환 실패다. 활성 lease 중 기존 값 쓰기부터 append, resize, decode stage replacement까지 동일 mutation precondition을 따른다. 표본 접근을 호출자가 직렬화한다. nested loan 및 동시 independent field mutation은 이 slice가 보장하지 않는다.
