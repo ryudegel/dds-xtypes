@@ -206,3 +206,9 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `BasicStringSample.hpp`에 기존 String8 storage/Unknown 처리와 String16 UTF-16 code unit 검사·typed allocation을 공용으로 두었다. 두 타입의 진입점과 한도 단위는 구분한다.
 - 상태 **신규 구현 미검증**. surrogate 경계, UTF 변경의 native byte/storage cap, 기존 String8 parity 및 wire/public 적용은 후속이다.
+
+## T4 host primitive codec header 생성 · 구현, 검증 대기
+
+- [host generator 책임 및 시퀀스](implementation/HOST_CODEGEN.ko.md)를 따라 `tools/codegen/PrimitiveCodecGenerator.hpp`가 기존 TypeView와 array/variable layout을 사용한다. Boolean·Int32의 array extent 또는 bounded sequence cap을 C++17 정적 codec 진입으로 산출한다.
+- generator는 host-only이며 헤더 이름과 owned text만 반환한다. 출력은 별도 Core-backed static include root를 사용한다. topic/representation·명명 정책, 파일 발행, 설치 target, 일반 IR·generator 및 생성 헤더 컴파일은 후속이다.
+- 상태 **신규 구현 미검증**. 지원 타입, alias, 한도, 이름 및 반복 출력의 실제 컴파일·시험은 전체 승인 범위 구현 후다.
