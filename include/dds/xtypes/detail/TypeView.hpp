@@ -1,6 +1,7 @@
 #pragma once
 #include "TypeRef.hpp"
 #include "TypeEquality.hpp"
+#include <map>
 
 namespace dds::xtypes::detail {
 // Native typed annotation descriptor. The public string-valued Annex C
@@ -310,6 +311,7 @@ public:
         return find_member(steps,[&](const MemberView& m){return m.get_id()==id;});
     }
 private:
+    friend class StructureSlotLayout;
     static void debit(std::size_t& steps) { if (!steps) throw std::length_error("dynamic member work budget"); --steps; }
     template<class Predicate> std::optional<MemberView> find_member(std::size_t steps,Predicate predicate) const {
         std::optional<MemberView> result;
@@ -319,7 +321,7 @@ private:
         });
         return result;
     }
-    template<class Visitor> void visit_members(std::size_t steps,Visitor visit) const {
+    template<class Visitor> void visit_members(std::size_t& steps,Visitor visit) const {
         const auto arena=type_.arena();
         const auto resolve=[&](NodeId id){return resolve_alias_node(id,[&](NodeId n)->const TypeSpec&{return arena->at(n);},steps);};
         std::vector<NodeId> chain;
@@ -350,5 +352,53 @@ private:
         }
     }
     TypeRef type_;
+};
+// T0 내부 구조체 레이아웃 계약. 공개 PSM의 MemberId 타입은 변경하지 않는다.
+// 슬롯은 동일 snapshot/layout 내에서만 유효하며 wire ID가 아니다.
+class StructureSlotLayout final {
+public:
+    struct MemberId { std::uint32_t value; };
+    struct MemberIndex { std::size_t value; };
+    struct SlotIndex { std::size_t value; };
+
+    // base-first 평탄화. optional도 슬롯을 예약하며 존재 여부는 값 저장소 책임.
+    explicit StructureSlotLayout(TypeRef type, std::size_t max_slots=100000,
+                                 std::size_t steps=1000000)
+        : type_(std::move(type)) {
+        const auto arena=type_.arena();
+        const auto root=resolve_alias_node(type_.node(),[&](NodeId n)->const TypeSpec& {
+            return arena->at(n);
+        },steps);
+        if (!std::holds_alternative<StructSpec>(arena->at(root)))
+            throw std::invalid_argument("structure slot layout requires structure");
+        // 한 번의 member walk. slot cap은 push 전에 적용하며 실패 시 미발행.
+        TypeView(type_.related(root)).visit_members(steps,[&](MemberView member) {
+            if (members_.size()>=max_slots) throw std::length_error("structure slot limit");
+            const auto id=member.get_id();
+            if (!id || member.index()!=members_.size()) throw std::logic_error("structure member identity");
+            const auto slot=members_.size();
+            if (!by_id_.emplace(*id,slot).second) throw std::logic_error("duplicate structure member ID");
+            members_.push_back(std::move(member));
+            return true;
+        });
+    }
+    StructureSlotLayout(const StructureSlotLayout&)=delete;
+    StructureSlotLayout& operator=(const StructureSlotLayout&)=delete;
+    TypeRef model_type() const { return type_; }
+    bool belongs_to(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+    std::size_t slot_count() const noexcept { return members_.size(); }
+    std::optional<SlotIndex> find_slot(MemberId id) const {
+        const auto it=by_id_.find(id.value);
+        return it==by_id_.end()?std::nullopt:std::optional<SlotIndex>{SlotIndex{it->second}};
+    }
+    std::optional<SlotIndex> find_slot(MemberIndex index) const noexcept {
+        return index.value<members_.size()?std::optional<SlotIndex>{SlotIndex{index.value}}:std::nullopt;
+    }
+    // 반환된 MemberView가 snapshot을 보유한다. 참조를 빌려주지 않는다.
+    MemberView member_at(SlotIndex slot) const { return members_.at(slot.value); }
+private:
+    TypeRef type_;
+    std::vector<MemberView> members_;
+    std::map<std::uint32_t,std::size_t> by_id_;
 };
 } // namespace dds::xtypes::detail

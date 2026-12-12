@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/TypeView.hpp>
 #include <cstdlib>
+#include <type_traits>
 using namespace dds::xtypes::detail;
 namespace {
 void check(bool ok) { if (!ok) std::abort(); }
@@ -60,6 +61,32 @@ int main() {
     check(!dt.get_member(99) && !dt.get_member_by_name("KEY") && !dt.get_member_by_index(3));
     rejects<std::length_error>([&]{dt.get_member_count(6);});
     check(dt.get_member_count(7)==3);
+    using Layout=StructureSlotLayout;
+    static_assert(!std::is_convertible_v<Layout::MemberId,Layout::MemberIndex>);
+    static_assert(!std::is_convertible_v<Layout::MemberIndex,Layout::SlotIndex>);
+    static_assert(!std::is_convertible_v<Layout::SlotIndex,Layout::MemberId>);
+    static_assert(!std::is_copy_constructible_v<Layout>);
+    static_assert(!std::is_copy_assignable_v<Layout>);
+    const Layout layout(dt.model_type(),3,8);
+    check(layout.slot_count()==3 && layout.belongs_to(dt.model_type()));
+    check(!layout.belongs_to(TypeRef(arena,derived,metadata)));
+    check(!layout.belongs_to(TypeRef(arena,alias)));
+    check(!layout.belongs_to(TypeRef(foreign,alias)));
+    check(layout.find_slot(Layout::MemberId{7})->value==0);
+    check(layout.find_slot(Layout::MemberId{3})->value==1);
+    check(layout.find_slot(Layout::MemberId{1})->value==2);
+    check(layout.find_slot(Layout::MemberIndex{1})->value==1);
+    check(!layout.find_slot(Layout::MemberId{0}));
+    check(!layout.find_slot(Layout::MemberIndex{3}));
+    check(layout.member_at(Layout::SlotIndex{0}).same_declaration(key));
+    check(layout.member_at(Layout::SlotIndex{1}).same_declaration(opt));
+    rejects<std::out_of_range>([&]{layout.member_at(Layout::SlotIndex{3});});
+    rejects<std::length_error>([&]{Layout invalid(dt.model_type(),2,100);});
+    rejects<std::length_error>([&]{Layout invalid(dt.model_type(),3,7);});
+    rejects<std::invalid_argument>([&]{Layout invalid(TypeRef(arena,ud,metadata));});
+    rejects<std::invalid_argument>([&]{Layout invalid(TypeRef(arena,p,metadata));});
+    rejects<std::logic_error>([]{Layout invalid(TypeRef{});});
+    check(Layout(dt.model_type(),3,8).slot_count()==3);
     const auto type=[&](NodeId id){return TypeView(TypeRef(arena,id,metadata));};
     check(type(p).get_kind()==Kind::Int32 && type(p).get_member_count()==0);
     check(type(str).get_descriptor().implicit_element_kind()==Kind::Char16);
@@ -102,4 +129,15 @@ int main() {
         return TypeView(TypeRef(local.freeze(),object)).get_member(1).value();
     }();
     check(detached.get_name()=="retained" && detached.get_type().node()==0);
+    const auto retained=[] {
+        TypeArenaBuilder local({{2,1},100});
+        auto value=add(local,PrimitiveSpec{Kind::Int32});
+        auto object=add(local,StructSpec{"Slotted",AggregateExt::Final,{},{{42,"retained",value}}});
+        return Layout(TypeRef(local.freeze(),object),1,3).member_at(Layout::SlotIndex{0});
+    }();
+    check(retained.get_id()==42 && retained.get_name()=="retained");
+    TypeArenaBuilder empty_builder({{1,0},100});
+    auto empty_id=add(empty_builder,StructSpec{"Empty",AggregateExt::Final,{}, {}});
+    const Layout empty(TypeRef(empty_builder.freeze(),empty_id),0,2);
+    check(empty.slot_count()==0 && !empty.find_slot(Layout::MemberIndex{0}));
 }

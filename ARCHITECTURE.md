@@ -1,3 +1,9 @@
+## Current T0 structure slot checkpoint — 2026-12-12
+
+Internal StructureSlotLayout in TypeView.hpp separates declaration index and ID from storage slot, owns the snapshot and limits construction. It is not a DynamicData sample index or final storage/cache ABI. See [evidence](docs/reviews/R0_34_T0_STRUCTURE_SLOT_CONTRACT.md). T0 remains open; default/range/key provenance, common publication and value/loan contracts are pending.
+
+---
+
 # Current architecture entry — 2026-12-12
 
 The active target architecture, actual versus proposed dependency boundaries, logical/physical module split, performance constraints, and track gates are in [docs/development/ARCHITECTURE_EXECUTION.ko.md](docs/development/ARCHITECTURE_EXECUTION.ko.md). See [docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md](docs/reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md) for the integrated review and disposition. This entry supersedes earlier proposed architecture and sequencing where they conflict. Implementation is not yet migrated to the proposed boundaries; historical checkpoints below remain evidence, not current completion claims. No source change in the architecture documentation checkpoint.

@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 구조체 슬롯 계약 (집중 시험)
+
+- 부모 `eac2c5262dcb39aced38c0213f0445c63cc43114` / tree `257ff1ea8b066f0e1503cdf571e01a957e11cf36`. StructureSlotLayout 내부 MemberId/MemberIndex/SlotIndex 강타입 분리, base-first/alias/optional 슬롯, snapshot identity, bounded build 및 failure-retry. 공개 PSM/CDR 변경 없음. [구현·정적 의미 점검·시험](docs/reviews/R0_34_T0_STRUCTURE_SLOT_CONTRACT.md).
+- 최신 HEAD의 TypeView 직접 include closure 27 headers 및 기존 시험 blob 일치 확인. 최종 후보 GCC14.2 및 Clang17 ASan/UBSan/LSan 직접 격리 컴파일·실행 각 1/1 PASS. 전체 최신 tree 로컬 복원 불가(DNS); 전체 CTest/설치/Windows/vendor/성능/독립 리뷰 미실행. 이전 결과는 역사적 증거.
+- T0 OPEN. NEXT: native/import metadata authority 및 unknown/explicit absence, typed default/range/key 및 공통 발행 parity/fault-injection, union/collection 주소 계약, draft DAG 및 value/loan 상태표 확정, 최신 전체 Linux/설치 gate. 관련 subset 통과 후 T1 native scalar/structure부터. std::map/슬롯은 초기 correctness-first 후보; sample index와 slot을 동일시하지 말 것. main/stable/CDR 및 수동 Actions 금지.
+
+---
+
 ## 2026-12-12 — T0 TypeView 독립 경계 구현 및 집중 검증
 
 - 원격 부모 `c1b00824466637d8dded40db2c5cba9cee5c7321`와 동일 tree 로컬 부모 `5a723cf`. `dds::xtypes_type_view` 독립 INTERFACE 모듈과 실제 30-header 격리 소비자 추가. 기존 Table 53 삽입 계획은 dynamic_type 소유 헤더로 이동; TypeArena, CDR, 공개 API 의미 변경 없음. 기존 설치 allowlist 갱신. [검증 근거](docs/reviews/R0_34_T0_TYPE_VIEW_BOUNDARY.md).

@@ -1,3 +1,9 @@
+## 2026-12-12 — 최신 T0 구조체 슬롯 체크포인트
+
+[구현·검증·잔여 계약](../reviews/R0_34_T0_STRUCTURE_SLOT_CONTRACT.md). StructureSlotLayout 구현 및 격리 GCC/Clang sanitizer 각 1/1. T0 OPEN. 다음은 의미 provenance 및 typed default/range/key, common publish, value/loan/draft DAG와 전체 Linux/설치 gate. 이전 11-module 설명은 아키텍처 반영 시점 기록이며 이후 독립 type_view 추가됨. Native T1 미착수.
+
+---
+
 # XTypes 현재 아키텍처 및 개발 실행 기준 — 통합 리뷰 r2
 
 2026-12-12. Gemini, Claude, 사용자 전달 Codex 리뷰를 통합한 [상세 판정 r2](../reviews/R0_34_ARCHITECTURE_REVIEW_CONSOLIDATED_R2.ko.md)를 보존하고, 사용자 요청에 따라 개발 재개 기준으로 등록한다. 상세 판정의 원본 SHA256: `2b0c9b8126c007022e4bf7fb6210492bcb866ef31c7624c719e7b814b2d74424`.
