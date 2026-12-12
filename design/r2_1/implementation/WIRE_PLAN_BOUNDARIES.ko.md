@@ -4,7 +4,7 @@
 
 | 클래스·책임 | 기존 코드와 새 범위 |
 | --- | --- |
-| WireSchema | 기존 TypeRef에서 읽는 kind/flags/bounds를 재사용한다. Wireside Unknown과 source ordering은 원본 그대로 유지한다. |
+| WireSchema | 기존 TypeRef에서 읽는 kind/flags/bounds를 재사용한다. wire evidence의 Unknown과 source ordering은 원본 그대로 유지한다. |
 | ValidatedProfile | encoding/endian/framing/edition/projection/map 선택과 TypeRef representation 허용 여부를 한 번 고정한다. fixed Int32 array/sequence explicit endian/Plain XCDR2가 첫 부분이다. |
 | SerializationIR / SizeProof | related key와 fixed max size 규칙을 재사용하고 일반 recursive 구조를 기록한다. 의미 lowering은 Core bytes/cursor를 소유하지 않는다. |
 | BoundDynamicPlan | WireSchema/IR/Profile과 native layout에 bind한다. 기존 Int32 adapter의 snapshot·typed 접근을 일반화한다. 호출 대상 pointer를 operation보다 오래 가지고 있지 않는다. |

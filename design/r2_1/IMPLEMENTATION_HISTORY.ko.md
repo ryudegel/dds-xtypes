@@ -164,3 +164,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `PrimitiveSequenceXcdr2.hpp`에서 Int32/Boolean exact profile의 count, size, endian, Core bulk 경로를 공유한다. `BooleanSequenceXcdr2.hpp`는 strict 0/1 octet만 허용한다. 기존 이름의 Int32 static/dynamic 진입은 유지한다.
 - 상태 **신규 구현 미검증**. Boolean DAT 실연결·부정 값/정규 parity 시험은 후속이다.
+
+## T4 동적 Boolean sequence 바인딩 · 구현, 검증 대기
+
+- `BooleanSequenceXcdr2Binding.hpp`가 동일 native snapshot에서 typed byte block과 static Core 코덱을 연결한다. 예산 안에서 strict 후보를 검증한 뒤 교체한다.
+- 상태 **신규 구현 미검증**. 바이트·예산·snapshot mismatch 및 두 검증 scan의 비용은 후속 확인 대상이다.
