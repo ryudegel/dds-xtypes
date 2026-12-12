@@ -105,3 +105,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - ordinary named collection의 내부 wire→native 입구 `CompleteXcdr2::decode_type_ref_with_named_collections`를 연결했다. 기존 canonical bytes·hash·supplied catalog 검증을 재사용하며, 별도 TypeRef 결과를 반환하는 native 경계에서만 opt-in을 전달한다. 기본 Complete preview 및 wire leaf는 기존 정책을 제공한다. 이 입구의 시험도 보류다.
 
 - Complete ordinary 증거가 각 검증 ID와 canonical body 크기를 함께 보관하도록 확장했다. 동일 ID를 두 번 청구하지 않으며 dependency writer buffer는 재귀 전에 해제한다. TypeInformation과 SCC 크기 정책은 구현 범위 밖이며 새 크기 증거는 미검증이다.
+
+## DAT 고정 Int32 array · 구현, 검증 대기
+
+- `Int32ArraySample.hpp`가 기존 ArrayIndexLayout과 payload allocator를 재사용한다. 전체 명시 초기화, IDL 좌표에서 flat 변환, 값 읽기·쓰기 및 bulk 복사를 제공한다.
+- 상태 **신규 구현 미검증**. 암묵적 default/Unknown 물질화, loan, 배열 CDR 연결은 이후 범위다.
