@@ -141,3 +141,7 @@ sequenceDiagram
     A->>C: direct primitive array read or write
     A-->>S: owned exact result after success
 ```
+
+### 고정 배열의 native snapshot 바인딩
+
+Int32ArrayXcdr2Binding은 기존 Int32ArraySample의 TypeRef와 고정 flat extent를 대상으로 한다. encode는 동기 read span에서 동일 direct Core 코드를 사용한다. decode는 정확한 size를 확인한 뒤 표본의 기존 allocator에 새로운 typed array block을 준비하고 그곳에 직접 읽는다. 하나의 bounded storage helper를 sequence stage와 재사용한다. 원본과 후보는 같은 cap이며 성공 후에만 swap한다. 잘못된 타입/shape/extent, budget 및 read 오류에서는 이전 배열 값을 보존한다. array loan과 일반 field plan은 아직 범위가 아니다.
