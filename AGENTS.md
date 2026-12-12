@@ -1,3 +1,11 @@
+# XTypes 새 작업 시작 안내 (R2.1)
+
+이 파일의 아래쪽은 개발 이력이다. **새 Codex 세션에서는 먼저 [START_HERE.ko.md](design/r2_1/START_HERE.ko.md)를 읽고**, 현재 브랜치·원격 HEAD·작업 트리 상태·마지막 durable 체크포인트를 확인한다. 이력은 실제 커밋/시험 증거와 구분한다. 긴 채팅 프롬프트나 예전 화면에 의존하지 않는다.
+
+- 승인된 첫 배치 TypeObject wire 분리와 이력 관리만 진행 가능. TypeInformation·새 공개 PSM·전체 D1은 승인되지 않았다. 브랜치를 열었다는 이유만으로 작업 승인, 실행, commit/push를 추정하지 말 것.
+- **전체 구현 완료 전에는 컴파일·빌드·시험을 시작하지 않는다.** 이후 빌드 → 모듈별 시험 → 같은 후보 통합시험. 최신 상세 조건은 시작 안내 참조.
+- 현재 진행 중인 구현 브랜치는 독립적인 체크포인트를 최신으로 유지한다. 이 안내가 없는 옛 checkout에서는 `xtypes-redesign-r2-1-design` 최신 원격 브랜치의 시작 안내를 먼저 확인한다. 문서 브랜치 내용을 가져오기 위해 활성 worktree를 강제 변경·리셋하지 않는다.
+
 ## DCR-020 — 사용자 요청: 구조 단순화 필수 독립 리뷰
 - 현재 41개 계약/92 edges 및 제품 코드는 그대로. Fast DDS/Cyclone DDS 실제 고정 소스 트리 비교, 12개 관리 그룹+외부 CDR의 41/41 매핑 및 그룹 DAG(35 edges, cycle 0) 추가. [검토 요구](design/r2/DCR_020_SIMPLIFICATION_REVIEW.ko.md). 최종 리뷰 README/PROMPT/GATE에 반영. 숫자 강제 금지, static/dual PSM/TW/host 격리 및 기능 보존. 독립 리뷰 결과와 사용자 승인 전 실제 구조 변경/구현 금지. D1 No-Go.
 
