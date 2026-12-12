@@ -90,3 +90,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - 같은 고정 profile의 Core read primitive sequence를 호출한다. 전체 payload를 소비한 뒤 독립 Int32 결과를 반환한다. Core host-order staging과 typed output은 변환 시 따로 존재한다.
 - 상태 **신규 구현 미검증**. static LINK/LE·BE byte parity 및 실제 모듈 시험, DAT 바인딩과 Core staging 비용 검증은 이후에 수행한다.
+
+## T4 동적 Int32 sequence encode 바인딩 · 구현, 검증 대기
+
+- `Int32SequenceXcdr2Binding.hpp`는 정확한 TypeRef snapshot과 고정 제한 profile을 보관한다. `Int32SequenceReadAccess`가 실제 연속 값 범위를 동기 호출 안에서 공유해 static Core 경로 재사용과 복사 없는 입력을 의도한다.
+- 상태 **신규 구현 미검증**. generic IR/plan, 동적 decode의 peak 회계, 별도 consumer와 byte parity가 남아 있다.

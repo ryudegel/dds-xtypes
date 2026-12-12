@@ -7,10 +7,13 @@
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace dds::xtypes::detail {
+
+class Int32SequenceReadAccess;
 
 struct Int32SequenceLimits {
     std::size_t elements=1000000;
@@ -30,6 +33,7 @@ public:
 
     TypeRef model_type() const { return type_; }
     std::size_t size() const noexcept { return values_.size(); }
+    std::size_t element_limit() const noexcept { return limit_; }
 
     void read_into(SampleIndex first,std::int32_t* out,std::size_t count) const {
         const auto pos=checked_range(first,count);
@@ -51,6 +55,8 @@ public:
     }
 
 private:
+    friend class Int32SequenceReadAccess;
+
     static std::size_t validated_limit(const TypeRef& type,Int32SequenceLimits limits) {
         const VariableCollectionIndexLayout layout(type,0,limits.elements,limits.type_steps);
         const auto descriptor=layout.descriptor();
@@ -76,6 +82,19 @@ private:
     TypeRef type_;
     std::size_t limit_;
     std::vector<std::int32_t,SampleStorageAllocator<std::int32_t>> values_;
+};
+
+// Internal synchronous read boundary. The consumer must not retain the span
+// or modify the sample during the call.
+class Int32SequenceReadAccess final {
+public:
+    template<class Consumer>
+    static auto apply(const Int32SequenceSample& sample,Consumer&& consume) {
+        using Result=std::invoke_result_t<Consumer,const std::int32_t*,std::size_t>;
+        static_assert(!std::is_pointer_v<Result> && !std::is_reference_v<Result>,
+                      "Sequence access must return an owned result");
+        return std::forward<Consumer>(consume)(sample.values_.data(),sample.values_.size());
+    }
 };
 
 } // namespace dds::xtypes::detail
