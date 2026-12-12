@@ -1,8 +1,7 @@
 #pragma once
 #include <dds/cdr/CdrSizeCalculator.h>
-#include <dds/cdr/ValueCodec.h>
+#include "FixedScalarKeyWriter.hpp"
 #include <dds/xtypes/detail/FixedScalarKeyLayout.hpp>
-#include <dds/xtypes/detail/KeyHash.hpp>
 #include <dds/xtypes/detail/StructureScalarSample.hpp>
 
 namespace dds::xtypes::detail {
@@ -22,18 +21,14 @@ public:
     std::size_t maximum_serialized_size() const noexcept { return size_; }
     KeyHash calculate(const StructureScalarSample& sample) const {
         if (!layout_.matches(sample.model_type())) throw std::invalid_argument("key plan schema mismatch");
-        cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,size_);
-        if (!buffer.reserve_output(size_)) throw std::length_error("key output reserve");
+        FixedScalarKeyWriter writer(size_);
         for (const auto& entry:layout_.entries()) {
             const auto value=sample.read_slot(layout_.model_type(),entry.slot);
             if (!value) throw std::logic_error("key value absent");
-            bool ok=false;
-            if (entry.kind==Kind::Boolean) ok=cdr::ValueCodec::write_bool(buffer,std::get<bool>(*value));
-            else { const auto number=std::get<std::int32_t>(*value); ok=buffer.write_scalar(&number,sizeof(number)); }
-            if (!ok) throw std::length_error("key output write");
+            if (entry.kind==Kind::Boolean) writer.write_bool(std::get<bool>(*value));
+            else writer.write_int32(std::get<std::int32_t>(*value));
         }
-        if (buffer.input_size()!=size_) throw std::logic_error("fixed key size mismatch");
-        return finish_key_hash({reinterpret_cast<const char*>(buffer.input_data()),buffer.input_size()},size_,size_);
+        return writer.finish();
     }
 private:
     FixedScalarKeyLayout layout_;

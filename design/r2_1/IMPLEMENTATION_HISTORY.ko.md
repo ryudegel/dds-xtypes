@@ -70,3 +70,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `StructureScalarSample::replace_values_from`은 동일 snapshot, 독립 source와 target의 활성 loan을 검사한다. 기존 값과 후보가 동일 target account를 사용하며 후보 복사가 성공한 뒤 swap한다.
 - 상태 **신규 구현 미검증**. 범용 StagedWrite, epoch/alias registry, Decoder, 대형 recursive storage는 후속 범위다. 이전 fixed scalar helper는 재사용한다.
+
+## T4 fixed scalar key writer · 이관 구현, 검증 대기
+
+- 기존 `FixedScalarKeyLayout`과 Core size 계산, 동일 snapshot slot 읽기는 유지한다. 기존 BE PLAIN_CDR2 bool/Int32 및 최종 크기 검사·KeyHash 마무리를 `FixedScalarKeyWriter.hpp`로 옮겨 기존 경로가 호출한다.
+- [정적·동적 key 클래스·시퀀스](implementation/SERIALIZATION_KEY.ko.md). writer 헤더가 model/DAT를 직접 포함하지 않는 범위를 정적으로 확인했다. static generated codec, 완전한 lowering, 바이트 parity 및 CTest는 남아 있다.
