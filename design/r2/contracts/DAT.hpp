@@ -29,7 +29,8 @@ struct WriteIntent { WriteIntentKind kind; std::uint64_t storage_id, parent_inst
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues = std::vector<InitialValue>;
 struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
-struct BulkResult { std::size_t needed, actual; };
+struct BulkResult { std::size_t needed, actual; }; // only published on Ok
+Status validate_bulk_request(BulkRequest, std::size_t available, std::size_t capacity, OperationBudget&) noexcept;
 enum class MutationKind { Write, Insert, Resize, Erase, SelectUnion, Clear, ClearAll, ClearNonKey, Replace };
 enum class ClearMode { Value, All, NonKey };
 struct LoanToken { std::uint64_t storage_id, view_id, parent_view_id, serial; };
@@ -121,6 +122,7 @@ public:
     Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
     Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
     Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;
     Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept;
     Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
     Status erase(const ValueSelector&, OperationBudget&) noexcept;

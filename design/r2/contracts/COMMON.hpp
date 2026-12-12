@@ -19,18 +19,23 @@ enum class [[nodiscard]] Status { Ok, InvalidArgument, NotFound, Precondition, U
 struct Limits { std::size_t steps, items, depth, bytes; };
 struct Binary128 { std::array<std::uint8_t,16> bits; };
 using ScalarValue = std::variant<bool,std::int64_t,std::uint64_t,float,double,Binary128,char,char16_t,std::string,std::u16string>;
-struct ErrorContext { Status code; std::size_t offset; std::vector<MemberId> path; };
+// Fixed diagnostic storage avoids allocation while reporting failure.
+enum class ErrorStage { Validation, Binding, Encoding, Decoding, Publication };
+struct ErrorContext { Status code; ErrorStage stage; std::optional<std::size_t> offset; std::array<MemberId,32> path; std::size_t path_size; bool path_truncated; };
+struct DiagnosticSink { ErrorContext* output; }; // optional non-owning call-local sink
 class OperationBudget final {
 public:
-    explicit OperationBudget(Limits) noexcept;
+    explicit OperationBudget(Limits, DiagnosticSink = {nullptr}) noexcept;
     OperationBudget(const OperationBudget&) = delete;
     OperationBudget& operator=(const OperationBudget&) = delete;
     Status charge(std::size_t steps, std::size_t items, std::size_t bytes) noexcept;
     Status enter() noexcept;
     void leave() noexcept;
     Limits remaining() const noexcept;
+    void record_failure(const ErrorContext&) noexcept; // first causal failure only
 private:
     Limits remaining_;
+    DiagnosticSink diagnostic_; bool failure_recorded_ = false;
     std::size_t active_depth_ = 0;
 };
 class DepthGuard final {
@@ -54,8 +59,11 @@ enum class HeaderEdition { None, XTypes13, Rtps25 };
 enum class WireFormat { Plain, Delimited, ParameterList };
 enum class RootExtensibility { Final, Appendable, Mutable };
 enum class SampleProjection { FullSample, KeyHolder, KeyErased, CanonicalKeyHash };
-struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; bool legacy_padded_length; };
-struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; bool allow_legacy_padded_length; bool strict_options; };
+struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; };
+enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
+struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
+struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
+struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
 class ValidatedProfile final {
 public:
     ValidatedProfile() noexcept = default;
@@ -67,6 +75,7 @@ private:
 };
 struct FrameInfo { std::uint16_t identifier; std::uint8_t padding; std::size_t payload_offset, payload_size; ValidatedProfile profile; };
 Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
+Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile&) noexcept;
 enum class SizeKind { Finite, Unbounded, Unknown };
 struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };

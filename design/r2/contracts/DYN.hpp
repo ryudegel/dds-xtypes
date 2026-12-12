@@ -41,12 +41,13 @@ private:
 };
 class DynamicDecoder final {
 public:
-    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, OperationBudget&, DynamicDecoder&) noexcept;
+    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
     Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
-    Status decode_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status decode_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status decode_with_staging(ByteView, NativeData&, NativeData& staging, OperationBudget&) const noexcept;
 private:
-    struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
+    struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
 Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
