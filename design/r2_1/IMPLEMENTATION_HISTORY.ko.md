@@ -132,3 +132,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - 기존 static/dynamic profile에서 Core count/primitive array 읽기를 공유한다. 동적 경로는 대상 snapshot을 비교한 뒤 old/candidate를 같은 값 계정에 넣고 exact read 성공 후 교체한다. 정적 경로도 이 한정 profile에서 typed candidate 한 개를 사용한다.
 - 상태 **신규 구현 미검증**. C++ 컴파일, 독립 static/DAT, corrupt-count·trailing·allocation rollback 및 LE/BE byte parity는 나중에 검증한다. 일반 plan, streaming prefix 및 loan은 이번 경로의 범위 밖이다.
+
+## DAT Boolean sequence · 구현, 검증 대기
+
+- `TypedSequenceLayout.hpp`는 이미 있는 sequence schema·alias·bounds 경로를 Int32와 Boolean이 공유하게 한다. `BooleanSequenceSample.hpp`는 0/1 byte block, 명시 bool bulk read/write/append, type/alias default와 byte cap을 제공한다.
+- 상태 **신규 구현 미검증**. Boolean wire, 배열, generic layout, loan 및 성능은 후속 검증/구현 범위다.
