@@ -1,3 +1,12 @@
+## 2026-12-12 — T0 typed range/key read contract
+
+- Parent 4ddf78857aa969665449a61bed602f47ac63bd92. TypeView delegates typed member/collection range, default range diagnostic and top-level key projection to existing authorities. Inherited declaring-site, optional/unknown/unconstrained, alias range and Complete import/draft copy tests. No public PSM or CDR change. [Implementation/evidence](docs/reviews/R0_34_T0_TYPED_RANGE_KEY_VIEW.md).
+- GCC14.2 Release focused CTest 16/16 (3 executables + 13 dependency/inventory), Clang17 ASan/UBSan/LSan direct 2/2; tested changed blobs verified in remote tree. Whole latest 107/107, install, Windows/vendor/performance and independent review not run.
+- Progress: current 15-area conformance ledger 10 partially implemented/evidenced, 1 boundary only, 4 without completed implementation evidence; this is not project percent. T0 OPEN, T1 not started; no final track closure.
+- NEXT common publication parity/fault-injection, union/collection addresses, sample-index/value/loan and DAG, Unknown runtime policy, full Linux/install; relevant subset before T1 scalar/structure. Main/stable/CDR and manual Actions prohibited.
+
+---
+
 ## 2026-12-12 — T0 Default provenance 및 이전 작업 재검토
 
 - 부모 35d80d38cdaa2608ed8e99c794d82f04b22a189f, 전체 ZIP 515 files의 raw Git tree e8a6bf4a5d0cd7f9eebcfdcbf23e863acc73bb75 정확히 일치. 기존 pinned CDR f9363e7a 사용. 전체 소스 복원 장애 해소. [상세 재검토/시험/정확한 blob](docs/reviews/R0_34_T0_DEFAULT_PROVENANCE.md).

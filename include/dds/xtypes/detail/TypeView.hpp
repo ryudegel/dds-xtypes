@@ -132,6 +132,16 @@ public:
         if (const auto* u=std::get_if<UnionSpec>(&type_.spec())) return type_.related(u->discriminator);
         return {};
     }
+    // Exact collection descriptor; no synthetic member or alias traversal here.
+    NumericRange collection_numeric_range(AnnotationSiteKind role,std::size_t steps=1000000) const {
+        const AnnotationSite site{type_.node(),role,0};
+        const auto metadata=type_.metadata();
+        if (metadata && metadata->parts().ranges)
+            return metadata->parts().ranges->effective_collection(site,steps);
+        range_step(steps);
+        (void)collection_range_target(*type_.arena(),site);
+        return {};
+    }
     TypeUsageMetadata usage() const {
         auto metadata=type_.metadata();
         return metadata && metadata->parts().usage ? metadata->parts().usage->at(type_.node()) : TypeUsageMetadata{};
@@ -250,7 +260,33 @@ public:
         return {target.optional ? MemberDefaultKind::Absent : MemberDefaultKind::TypeDefault,target.type,nullptr};
     }
     MemberDefaultSelection default_selection(std::size_t=1000000) const && = delete;
+    // Use the declaring site, not the flattened member index.
+    NumericRange effective_numeric_range(std::size_t steps=1000000) const {
+        const auto site=aggregate_default_site();
+        const auto metadata=owner_.metadata();
+        if (metadata && metadata->parts().ranges)
+            return metadata->parts().ranges->effective(site,steps);
+        range_step(steps);
+        return {};
+    }
+    // Diagnostic only: Unknown is not an implicit initialization policy.
+    DefaultRangeAssessment assess_default_range(std::size_t steps=1000000) const {
+        const auto site=aggregate_default_site();
+        const auto metadata=owner_.metadata();
+        if (metadata && metadata->parts().ranges)
+            return metadata->parts().ranges->assess_default(site,metadata->parts().defaults.get(),steps);
+        range_step(steps);
+        const auto selected=default_selection(steps);
+        if (selected.kind==MemberDefaultKind::Absent) return {selected.kind,DefaultRangeStatus::Absent};
+        if (selected.kind==MemberDefaultKind::Unknown) return {selected.kind,DefaultRangeStatus::Unknown};
+        return {selected.kind,DefaultRangeStatus::Unconstrained};
+    }
 private:
+    MemberDefaultSite aggregate_default_site() const {
+        if (site_.kind!=AnnotationSiteKind::StructMember && site_.kind!=AnnotationSiteKind::UnionBranch)
+            throw std::invalid_argument("range requires aggregate member");
+        return {site_.node,site_.index};
+    }
     friend class TypeView;
     MemberView(TypeRef owner, AnnotationSiteKind role, std::size_t local, std::size_t index)
         :owner_(std::move(owner)),site_{owner_.node(),role,local},index_(index) {}
@@ -267,6 +303,10 @@ public:
         return same_resolved_declaration(type_,other.type_,steps);
     }
     TypeDescriptorView get_descriptor() const { return TypeDescriptorView(type_); }
+    // Top-level key projection, not nested KeyHolder promotion or KeyHash.
+    KeyProjectionStatus key_projection_status(std::size_t steps=1000000) const {
+        return type_.arena()->key_projection_status(type_.node(),steps);
+    }
     Kind get_kind() const { return binding_kind(type_.spec()); }
     std::string get_name() const { return std::string(binding_name(type_.spec())); }
     const BuiltinOccurrences& builtin_occurrences() const & {return type_.builtin_occurrences({type_.node(),AnnotationSiteKind::Type,0});}

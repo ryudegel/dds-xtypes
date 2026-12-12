@@ -1,3 +1,9 @@
+## T0 typed range/key access checkpoint — 2026-12-12
+
+TypeView read-only consumers query existing MemberDefaults/NumericRanges/TypeArena semantics via typed bounds and default-range diagnostic, retaining declaring-site identity and Unknown. Exact collection descriptors only; no synthetic members. Top-level key projection is not nested KeyHolder or KeyHash. [Evidence and limitations](docs/reviews/R0_34_T0_TYPED_RANGE_KEY_VIEW.md). T0 OPEN.
+
+---
+
 ## T0 default provenance checkpoint — 2026-12-12
 
 MemberDefaults remains the single owner of member/alias default data, now including bounded source-information loss markers. Complete import cannot reconstruct typed original member/alias defaults; distinguish Unknown from implicit TypeDefault and optional Absent. Draft copies remap sites and explicit edits replace uncertainty. NumericRanges reports Unknown without synthesizing a value. Exact retained-declaration equality distinguishes unknown from known absence; wire identity is separate. Public descriptor strings cannot encode this provenance: future value storage must use typed selections and a documented runtime policy. Existing TypeArena/TypeView and slot contract remain unchanged. Site sets and cap are provisional, not measured optimized layout. [Evidence](docs/reviews/R0_34_T0_DEFAULT_PROVENANCE.md). T0 OPEN.

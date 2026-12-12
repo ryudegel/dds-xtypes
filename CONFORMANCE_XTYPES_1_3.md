@@ -1,3 +1,9 @@
+## T0 typed range/key read checkpoint — 2026-12-12
+
+Existing §7.2.2 / §7.3.4 and Annex B semantic authorities exposed through TypeView typed member/collection range, diagnostic and top-level key projection. No new standard mapping or conformance claim. Native and supported Complete import/draft copy tested. [Evidence](docs/reviews/R0_34_T0_TYPED_RANGE_KEY_VIEW.md). Full runtime key/range policy, remaining import sites and profile gates open.
+
+---
+
 ## T0 Default provenance checkpoint — 2026-12-12
 
 Owner formal/2020-02-04, printed pp.46–47 Default Member Value (heading 7.2.2.4.4.4.9), Table 9, Annex B pp.272–273 AppliedBuiltinMemberAnnotations/CompleteMemberDetail and CompleteAliasBody. Optional absence remains known; lack of a reconstructed member/alias default is not proof of absence in original declaration. Internal Unknown is not an OMG enum, a runtime initializer, or a wire policy. Exact declaration comparison and range diagnostic updated; Complete import/draft copy tested. Runtime fallback, other provenance, common publication and final profile validation remain open. [Evidence](docs/reviews/R0_34_T0_DEFAULT_PROVENANCE.md).

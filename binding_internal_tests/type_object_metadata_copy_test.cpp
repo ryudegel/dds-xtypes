@@ -56,9 +56,27 @@ int main() {
     if (cleared.metadata()->parts().defaults->lookup_alias(cleared.node()).kind!=n::MemberDefaultKind::TypeDefault) std::abort();
     st.members[0].ann_builtin=w::AppliedBuiltinMemberAnnotations{std::string("m"),
         w::BuiltinNumericValue{Kind::Int32,std::int64_t{0}},w::BuiltinNumericValue{Kind::Int32,std::int64_t{10}},std::string("id")};
-    check_copy(n::CompleteObjectImport::import(st,deps,limits));
+    const auto ranged=n::CompleteObjectImport::import(st,deps,limits);
+    check_copy(ranged);
+    n::TypeGraphDraft range_draft(limits);
+    const auto ranged_root=range_draft.import_type(ranged);
+    const auto check_range=[](const n::TypeRef& ref,n::DefaultRangeStatus status) {
+        const auto member=n::TypeView(ref).get_member(1).value();
+        const auto bounds=member.effective_numeric_range();
+        if (bounds.min!=n::AnnotationValue{std::int64_t{0}} || bounds.max!=n::AnnotationValue{std::int64_t{10}} ||
+            member.assess_default_range().status!=status ||
+            n::TypeView(ref).key_projection_status()!=n::KeyProjectionStatus::NoKey) std::abort();
+    };
+    check_range(ranged,n::DefaultRangeStatus::Unknown);
+    check_range(range_draft.build(ranged_root),n::DefaultRangeStatus::Unknown);
+    range_draft.set_member_default(ranged_root,0,std::int64_t{5});
+    check_range(range_draft.build(ranged_root),n::DefaultRangeStatus::WithinRange);
+    check_range(ranged,n::DefaultRangeStatus::Unknown);
     w::CompleteSequenceType seq{0,7,{},1,{Kind::Int32}};
     seq.element_ann_builtin=st.members[0].ann_builtin;
     seq.element_ann_custom=st.ann_custom;
-    check_copy(n::CompleteObjectImport::import(seq,deps,limits));
+    const auto sequence=n::CompleteObjectImport::import(seq,deps,limits);
+    check_copy(sequence);
+    const auto element=n::TypeView(sequence).get_descriptor().collection_numeric_range(n::AnnotationSiteKind::CollectionElement);
+    if (element.min!=n::AnnotationValue{std::int64_t{0}} || element.max!=n::AnnotationValue{std::int64_t{10}}) std::abort();
 }

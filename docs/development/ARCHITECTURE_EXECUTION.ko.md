@@ -1,3 +1,9 @@
+## 2026-12-12 — T0 typed range/key 조회 체크포인트
+
+[구현 및 검증](../reviews/R0_34_T0_TYPED_RANGE_KEY_VIEW.md): 기존 의미 권위에 직접 위임, declaring site, typed range 및 default 진단, top-level key projection. GCC 집중 16/16, Clang sanitizer 2/2. T0 OPEN/T1 미착수. NEXT 공통 발행 parity/fault-injection, union/collection 주소, sample index/value/loan 및 DAG, Unknown runtime policy, 최신 전체 Linux/install gate. 15 영역 coverage는 전체 개발 완료율 아님.
+
+---
+
 ## 2026-12-12 — 최신 T0 Default provenance 체크포인트
 
 [실제 구현/재검토/검증](../reviews/R0_34_T0_DEFAULT_PROVENANCE.md). 기존 슬롯/독립 TypeView 유지. MemberDefaults Unknown, Complete import/draft remap, exact equality, range 진단 구현. 최신 전체 ZIP tree 일치 및 pinned CDR GCC 연계; 집중 CTest 29/29, Clang sanitizer 4/4. T0 OPEN/T1 미착수. NEXT range/key provenance, common publication parity, union/collection 주소, sample index/value/loan 및 Unknown runtime policy와 draft DAG, 최신 전체 Linux/설치 gate. DSS 범위 제외 유지.

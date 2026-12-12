@@ -1,0 +1,23 @@
+# R0.34 T0 — typed range and key read contract
+
+## Scope
+- Parent 4ddf78857aa969665449a61bed602f47ac63bd92; unchanged CDR pin f9363e7a68124da5746da2ca1a2cc6383116c353. Local previous code-only tree 3a58017f137358eb8d4d48ed307028b616068f58 was reconstructed in prior session; this session edited three source/test files in that build tree. New remote code tree d7a772caf2a52154e08f27fe11b9620d8c1695aa; all three changed blob hashes match tested local bytes exactly.
+- Reuse NumericRanges / MemberDefaults / TypeArena as authority, not a new metadata or serialization model. TypeView now exposes MemberView::effective_numeric_range and assess_default_range, TypeDescriptorView::collection_numeric_range and TypeView::key_projection_status.
+- Aggregate member lookup uses original declaring site even for inherited members; typed effective alias intersection delegated to NumericRanges. Unknown is a diagnostic, never a chosen initializer, including absent range sidecar. Optional absence and native unconstrained defaults are distinct. Range query on unsupported member/collection sites rejects; collection query uses exact descriptor, caller must resolve outer alias first. Return bounds by value. Existing work budget delegated to authority; no-range fallback debits one step. No new public PSM or wire policy.
+- Key projection delegates to frozen TypeArena (top-level NoKey/EmptyProjection/ValueProjection), not nested KeyHolder promotion, path binding, KeyHash or runtime uniqueness. This is a consumer access boundary, not a new key algorithm. Source lexical representation and unprojected range sites remain outside this contract.
+- Relevant normative baseline remains owner OMG DDS-XTypes 1.3 formal/2020-02-04 §7.2.2 aggregate/member properties, §7.3.4 and Annex B received metadata. No new standard claim. Existing numeric range/import support subset and previous Unknown evidence remain applicable.
+
+## Verification
+- GCC 14.2 Release CMake with existing strict warning options, rebuilt type_view_test, type_view_isolated_consumer, xtypes_header_check_type_view and type_object_metadata_copy_test. Final focused CTest 16/16 PASS: 3 executable tests and 13 module dependency/inventory checks. Existing 107 total registered tests; 16 is a focused subset, not entire regression. Clang 17 strict C++17 direct compile/run of type_view_test and type_object_metadata_copy_test with ASan/UBSan and leak detection, 2/2 PASS. No sanitizer diagnostics.
+- New tests: inherited numeric member range and alias default, optional absence, unknown with and without ranges, no metadata, budget exhaustion, sequence typed range with alias intersection, invalid collection role, keyless/inherited keyed structure/keyed union and invalid scalar key query. Complete-import struct range and copy preserve Unknown, explicit draft override is WithinRange and original remains unchanged; Complete-import collection element range. No new dedicated map/empty-projection view fixture; existing underlying authority remains unchanged.
+- Exact changed blobs:
+  - 87b18fd47f6be3e5489980b56fce1c18e4376220 include/dds/xtypes/detail/TypeView.hpp
+  - e7b2cf1a9072547140f590811511984f0478e61f tests/type_view_test.cpp
+  - 2e165942bd8870901a1fb2f07533649e55831395 binding_internal_tests/type_object_metadata_copy_test.cpp
+- Full latest build/CTest, install, Windows, vendor interoperability, performance and independent review remain open. No manual Actions. No CDR, public PSM, main/stable changes.
+
+## Progress reporting
+Current CONFORMANCE_XTYPES_1_3.md current-area ledger (14 normative rows plus one local verification row) has 10 areas with partial implementation/evidence (type system, compatibility, IDL, XML, identifier, objects, object wire, dynamic binding, DDS metadata, local test), 1 with integration boundary only (sample data representation), 4 not complete with no profile/implementation completion evidence in the row (profile, XSD, static binding, Annex D/E). This is area coverage, not weighted project completion or claimed conformance. No T0–T5 gate has final closure; prior historical stages and evidence retained. No effort logs or measured velocity to substantiate a precise percent or completion date. Schedule scenarios must be conditional on actual work capacity, Windows/vendor and reviewer availability, not autonomous execution promises.
+
+## NEXT
+T0 remains OPEN: common publication parity and fault-injection (native/received), union and collection address contracts, sample index vs slot, value/loan state table and DAG, explicit Unknown runtime policy, latest Linux and install gate. After relevant T0 subset, T1 native scalar/structure vertical slice. Do not wait for unrelated SCC completion.
