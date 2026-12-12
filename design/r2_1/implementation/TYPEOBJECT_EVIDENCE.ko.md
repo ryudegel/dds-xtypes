@@ -70,3 +70,20 @@ CompleteOrdinaryWireEvidence는 실제 canonical body size를 검증할 때 같�
 ### ordinary Minimal 증거를 같은 형식으로 발행
 
 OrdinaryWireEvidence<Hash,Object>는 이미 있는 검증 결과의 공용 소유 표현이다. Minimal과 Complete는 서로 다른 Hash/Object를 사용한다. 두 writer는 root와 검증된 도달 ID의 canonical extent를 생성하지만 Minimal과 Complete의 확정 equivalence나 source order를 합성하지 않는다. Minimal은 기존 MinimalDependencyValidator 및 RequireAgreement를 그대로 사용하고 새로운 flag/order policy는 만들지 않는다. ordinary Minimal과 기존 SCC/assignability 진입점의 메시지 및 바이트를 분리한다. TypeInformation의 count 및 wire frame은 별도 계약이다.
+
+### TW TypeIdentifier prefix의 명시 transport extent
+
+기존 decode_identifier는 exact input을 유지한다. prefix는 호출자가 다음 데이터와 구분해 검증한 transport extent로만 허용한다. 0이나 입력 크기보다 큰 extent는 시작 전에 거부한다. 정확한 prefix 영역에 기존 canonical parser와 byte/work cap을 적용하고 성공 시 DTO와 소비 extent를 함께 반환한다. prefix 이후 바이트는 차기 transport의 소유이며 검증·복사하지 않는다. 첫 byte 또는 임의 trailing 구분으로 길이를 추정하지 않는다. 일반 TypeObject/TypeInformation prefix는 별도 범위다.
+
+```mermaid
+sequenceDiagram
+    participant Transport
+    participant TW
+    Transport->>TW: bytes and explicit identifier extent
+    TW->>TW: validate extent, call existing exact decoder on prefix
+    alt failure
+        TW-->>Transport: error with no DTO/consumed publication
+    else success
+        TW-->>Transport: identifier and confirmed consumed size
+    end
+```
