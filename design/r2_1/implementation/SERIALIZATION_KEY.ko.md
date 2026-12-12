@@ -1,0 +1,40 @@
+# 정적·동적 canonical key 경계
+
+[구현 이력](../IMPLEMENTATION_HISTORY.ko.md)의 한정 T4 경로와 R2.1의 IR/SIZE/DYN/STAT를 이어받는다. 이전 fixed scalar key의 schema 최대 크기 분기, 기존 DDS-XTypes 1.3 §7.6.8 bytes 및 고정 dds-cdr를 재사용한다.
+
+| 소유권 | 기존 증거 | 다음 역할 |
+| --- | --- | --- |
+| semantic lowering | FixedScalarKeyLayout의 TypeRef, RelatedKeyView, MemberId 정렬, Boolean/Int32 | static와 dynamic이 공통 의미를 사용한다. recursive IR 및 wire schema는 후속 개발. |
+| size proof | FixedScalarKeyHash의 Core CdrSizeCalculator, KeyHash 마무리 | 같은 KeyHolder canonical 증명의 최대 크기를 넘긴다. Unknown을 허용하지 않고, 16/17 분기는 실제 표본 길이와 구분한다. |
+| byte write | FixedScalarKeyHash가 Core CdrBuffer의 PLAIN_CDR2 BE를 직접 사용 | 동적 slot 조회에서 기존 typed byte write를 분리한다. FixedScalarKeyWriter는 limit/size 및 bool/int32를 받아 완료 바이트를 계산한다. TypeArena/DAT/runtime IR 없이 정적 호출에서 재사용할 수 있다. |
+| static direct / dynamic bound | 고정 구조 동적 slot 경로만 구현됨 | 정적 생성 코드는 증명과 typed 값을 writer에 주고, 기존 동적 경로는 같은 writer에 slot 값을 준다. 정적 생성·범용 dynamic plan은 후속 개발. |
+
+```mermaid
+classDiagram
+    class FixedScalarKeyLayout
+    class FixedScalarKeyHash
+    class FixedScalarKeyWriter
+    class GeneratedStaticKey
+    class CdrCore
+    FixedScalarKeyHash --> FixedScalarKeyLayout : owns and binds snapshot
+    FixedScalarKeyHash ..> FixedScalarKeyWriter : typed slots and size
+    GeneratedStaticKey ..> FixedScalarKeyWriter : generated proof and typed values
+    FixedScalarKeyWriter --> CdrCore : owned payload and canonical writes
+```
+
+```mermaid
+sequenceDiagram
+    participant E as Dynamic or generated static entry
+    participant W as FixedScalarKeyWriter
+    participant C as dds-cdr Core
+    E->>W: exact fixed schema size
+    W->>C: reserve PLAIN_CDR2 BE payload
+    loop ascending canonical MemberId
+        E->>W: typed bool or int32
+        W->>C: existing write and alignment
+    end
+    W->>W: check exact final extent and choose padding or MD5
+    W-->>E: KeyHash by value
+```
+
+Writer는 호출 하나의 buffer를 소유하며 payload를 공개하지 않는다. 실패에는 사용자 출력 작성이 발생하지 않는다. schema 및 output extent 불일치는 오류다. writer에 이미 canonical order로 전달된 값을 기대하고, 순서를 고치거나 wire profile을 추정하지 않는다. Annex B TypeObject EquivalenceHash와 KeyHash를 구분한다. 실제 정적 링크 격리, bytes parity와 성능은 구현 이후 검증에 남긴다.
