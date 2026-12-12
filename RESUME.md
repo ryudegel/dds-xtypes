@@ -1,3 +1,11 @@
+## 2026-12-11 — 전체 ordinary Minimal TypeObject encode/decode 경로
+
+- 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 01d275e23df255907350509f5dfc5b7943f3715f. 푸시 없음.
+- Minimal Annotation 기본값 18개 XCDR2 LE 읽기를 추가해 제한 정책의 ordinary 열 가지 TypeObject 변형 encode/decode를 연결했다. GCC/Clang ASan/UBSan 집중 CTest 각각 5/5. [근거](docs/reviews/R0_34_MINIMAL_ANNOTATION_RECEIVER.md).
+- Stage 6 OPEN, 70%. 다음은 SCC sequence 수신 및 이름/재귀 정책, Complete wire/TypeRef 및 PSM 계약. Windows/벤더/독립 리뷰 미실행.
+
+---
+
 ## 2026-12-11 — Minimal Enum/Bitmask/Bitset XCDR2 수신
 
 - 원격 WIP 9977f25eedea26349c989bcf3f0498d6c41c9a58, 로컬 부모 7336d6e82ae150daf0fb6b3eb10e907f699a8ef1. 푸시 없음.

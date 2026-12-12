@@ -202,7 +202,10 @@ int main() {
     };
     const auto scalar_annotation=[&](Kind kind,const dds::xtypes::detail::AnnotationValue& value,
             std::string_view bytes,std::string_view hash) {
-        check_vector(annotation({kind},kind,value),bytes,hash);
+        const auto id=check_vector(annotation({kind},kind,value),bytes,hash);
+        const auto decoded=std::get<w::MinimalAnnotationType>(w::MinimalXcdr2::decode_object(id,wire(bytes)));
+        check(decoded.parameters.size()==1 && decoded.parameters.front().value_kind==kind &&
+            decoded.parameters.front().default_value==value);
     };
     scalar_annotation(Kind::Boolean,true,
         "1d000000f150000000000000110000000100000009000000000001aabbccdd0101","5f0b4ca44a2e0c726f1a034d0003");
@@ -235,17 +238,29 @@ int main() {
         "1d000000f150000000000000110000000100000009000000000010aabbccdd1041","509bd957eb71aab20e650fa90c04");
     scalar_annotation(Kind::Char16,std::uint64_t{0x03a9},
         "1e000000f15000000000000012000000010000000a000000000011aabbccdd11a903","de70502b9d1a02174aa8d1ae16db");
-    check_vector(annotation({w::StringIdentifier{0x70,0}},Kind::String8,std::string("abc")),
-        "28000000f1500000000000001c000000010000001400000000007000aabbccdd200000000400000061626300",
-        "df1f988a71b61a0c881c86b198e8");
-    check_vector(annotation({w::StringIdentifier{0x72,0}},Kind::String16,std::u16string(u"A\u03a9")),
-        "28000000f1500000000000001c000000010000001400000000007200aabbccdd21000000040000004100a903",
-        "89530409e2f44820df8c061c5830");
+    const auto string_wire=wire("28000000f1500000000000001c000000010000001400000000007000aabbccdd200000000400000061626300");
+    const auto wide_wire=wire("28000000f1500000000000001c000000010000001400000000007200aabbccdd21000000040000004100a903");
+    const w::MinimalHash string_hash{w::equivalence_hash_bytes(string_wire)},wide_hash{w::equivalence_hash_bytes(wide_wire)};
+    check(hex(string_hash.bytes)=="df1f988a71b61a0c881c86b198e8" && hex(wide_hash.bytes)=="89530409e2f44820df8c061c5830");
+    const auto decoded_string=std::get<w::MinimalAnnotationType>(w::MinimalXcdr2::decode_object(string_hash,string_wire));
+    const auto decoded_wide=std::get<w::MinimalAnnotationType>(w::MinimalXcdr2::decode_object(wide_hash,wide_wire));
+    check(std::get<std::string>(decoded_string.parameters.at(0).default_value)=="abc" &&
+        std::get<std::u16string>(decoded_wide.parameters.at(0).default_value)==u"A\u03a9");
+    auto bad_utf8=string_wire;
+    bad_utf8[40]=static_cast<char>(0xff);
+    const w::MinimalHash invalid_utf8_id{w::equivalence_hash_bytes(bad_utf8)};
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(invalid_utf8_id,bad_utf8);});
+    const auto bad_bool=wire("1d000000f150000000000000110000000100000009000000000001aabbccdd0102");
+    const w::MinimalHash invalid_bool_id{w::equivalence_hash_bytes(bad_bool)};
+    rejects<std::invalid_argument>([&] {w::MinimalXcdr2::decode_object(invalid_bool_id,bad_bool);});
     const auto annotated_enum=annotation({enum_id},Kind::Enum,std::int64_t{-1});
     const w::MinimalDependencies enums{{enum_id.bytes,enumeration}};
     const auto ann_id=check_vector(annotated_enum,
         "30000000f15000000000000024000000010000001c0000000000f1c16d4a2c5f2318b91bd72266a70faabbccdd400000ffffffff",
         "e54ac0c65048abd1a927ec49d8b3",enums);
+    const auto decoded_enum_annotation=std::get<w::MinimalAnnotationType>(w::MinimalXcdr2::decode_object(ann_id,
+        wire("30000000f15000000000000024000000010000001c0000000000f1c16d4a2c5f2318b91bd72266a70faabbccdd400000ffffffff"),enums));
+    check(std::get<std::int64_t>(decoded_enum_annotation.parameters.at(0).default_value)==-1);
     auto annotation_closure=enums;
     annotation_closure.emplace(ann_id.bytes,annotated_enum);
     check(check_id({ann_id},annotation_closure,{ann_id},annotation_closure,{},{},100,128)==Result::Equivalent);

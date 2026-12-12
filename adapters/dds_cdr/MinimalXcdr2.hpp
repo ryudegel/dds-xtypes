@@ -48,6 +48,7 @@ public:
         MinimalXcdr2 reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
+        require_valid_wire(reader.buffer_.set_string_validation(cdr::StringValidation::Strict));
         auto read_steps=steps;
         auto object=reader.read_type_object(read_steps);
         require_valid_wire(reader.buffer_.remaining()==0);
@@ -377,6 +378,59 @@ private:
         });
         return bitset;
     }
+    detail::AnnotationValue read_annotation_value(Kind tag) {
+        using cdr::ValueCodec;
+        switch (tag) {
+        case Kind::Boolean: {
+            bool value=false;
+            require_valid_wire(ValueCodec::read_bool(buffer_,value));
+            return value;
+        }
+        case Kind::Int8: return std::int64_t{read_scalar<std::int8_t>()};
+        case Kind::Int16: return std::int64_t{read_scalar<std::int16_t>()};
+        case Kind::Int32:
+        case Kind::Enum: return std::int64_t{read_scalar<std::int32_t>()};
+        case Kind::Int64: return read_scalar<std::int64_t>();
+        case Kind::Byte:
+        case Kind::Char8:
+        case Kind::UInt8: return std::uint64_t{read_scalar<std::uint8_t>()};
+        case Kind::Char16:
+        case Kind::UInt16: return std::uint64_t{read_scalar<std::uint16_t>()};
+        case Kind::UInt32: return std::uint64_t{read_scalar<std::uint32_t>()};
+        case Kind::UInt64: return read_scalar<std::uint64_t>();
+        case Kind::Float32: return read_scalar<float>();
+        case Kind::Float64: return read_scalar<double>();
+        case Kind::Float128: {
+            ValueCodec::Float128 value{};
+            require_valid_wire(ValueCodec::read_float128(buffer_,value));
+            return value;
+        }
+        case Kind::String8: {
+            std::string value;
+            require_valid_wire(ValueCodec::read_string(buffer_,value,128));
+            return value;
+        }
+        case Kind::String16: {
+            std::u16string value;
+            require_valid_wire(ValueCodec::read_wstring(buffer_,value,128));
+            return value;
+        }
+        default: throw std::invalid_argument("unsupported Minimal AnnotationParameterValue discriminator");
+        }
+    }
+    MinimalAnnotationType read_annotation(std::size_t& steps) {
+        MinimalAnnotationType annotation{};
+        annotation.flags=read_scalar<std::uint16_t>();
+        read_frame([] {});
+        annotation.parameters=read_members<MinimalAnnotationParameter>(steps,[&](auto& parameter) {
+            parameter.flags=read_scalar<std::uint16_t>();
+            parameter.type=read_identifier(0,steps).id;
+            parameter.name_hash=read_octets<4>();
+            parameter.value_kind=static_cast<Kind>(read_scalar<std::uint8_t>());
+            parameter.default_value=read_annotation_value(parameter.value_kind);
+        });
+        return annotation;
+    }
     MinimalTypeObject read_type_object(std::size_t& steps) {
         MinimalTypeObject decoded;
         debit_read(steps,1);
@@ -389,6 +443,7 @@ private:
             case Kind::Enum: decoded=read_enumeration(steps); break;
             case Kind::Bitmask: decoded=read_bitmask(steps); break;
             case Kind::Bitset: decoded=read_bitset(steps); break;
+            case Kind::Annotation: decoded=read_annotation(steps); break;
             case Kind::Alias: {
                 MinimalAliasType alias{};
                 alias.flags=read_scalar<std::uint16_t>();
