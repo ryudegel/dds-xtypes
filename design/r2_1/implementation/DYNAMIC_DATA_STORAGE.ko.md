@@ -50,3 +50,20 @@ sequenceDiagram
 - loan 상태 idle → active → returned/revoked. wrong owner, stale revision, double return, parent의 이른 반환은 precondition이다. root 폐기는 접근 권한의 폐기이며 pin은 실제 메모리 수명을 책임진다. old pin이 교체된 저장을 보유하면 청구가 유지된다.
 - read lookup은 allocator나 새 토큰을 요구하지 않는다. append/map insert intent는 staging에서 검증하고 실패·취소·clear에 회수한다. Boolean은 형식별 저장과 명시 변환, Float128은 canonical 비트와 저장 표현을 분리한다.
 - 구현 순서는 공유 byte 상한 및 bounded storage 소비자, typed block, 새 owner/lease와 stage다. 컴파일·모듈별 시험·통합시험은 승인 범위 전체 구현 뒤 진행한다.
+
+## 첫 typed block · 명시 Int32 시퀀스
+
+내부 Int32SequenceSample은 TypeRef 하나와 선언/local element cap, `vector<int32_t>`를 소유한다. VariableCollectionIndexLayout과 TypeDescriptorView로 sequence/element를 바인딩한다. 내부 pointer는 노출하지 않고, 호출자가 타입에 맞는 buffer와 count를 제공한다.
+
+- `read_into(index, out, count)`와 `write_from(index, in, count)`는 전체 범위와 pointer 조건을 확인한 뒤 복사한다. count가 0이면 null을 허용한다. index와 count는 overflow 없는 차감 비교를 사용한다.
+- `append_from(in, count)`는 명시 값으로만 성장한다. 선언 및 local cap 또는 byte budget을 넘으면 기존 값을 보존한다. 재할당 old/new allocation이 vector capacity와 같은 account를 사용한다.
+- storage loan, Optional/Map/Union, implicit default growth와 배열은 후속 범위다. 이동·복제 API는 owner 계약과 함께 확정한다.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Empty
+    Empty --> Filled: append explicit values
+    Filled --> Filled: checked read, write or append
+    Empty --> Empty: empty or failed operation
+    Filled --> Filled: invalid extent or quota retains values
+```
