@@ -66,3 +66,7 @@ CompleteOrdinaryWireEvidence는 검증한 root hash·decoded root DTO와 도달�
 CompleteOrdinaryWireEvidence는 실제 canonical body size를 검증할 때 같은 결과에 보존한다. root는 exact 입력 길이, dependency는 기존 writer가 생성하여 hash를 맞춘 body 길이다. 중복 참조는 한 ID·한 크기다. 이 값들은 C++ 내부 extent이며 TypeInformation의 uint32 필드에 쓰기 전에 범위가 확인되어야 한다. SCC member body·SCC 전체·광고 조회 단위는 별개다.
 
 다음 TypeInformation 설계는 ordinary Minimal/Complete를 각각 같은 권위에서 입수한 뒤 진행한다. 명시한 count=-1과 known total 및 광고 partial 목록을 구분한다. partial 목록의 길이를 total로 합성하지 않는다. Mutable 필드 extent와 ID는 Annex B 및 고정 Core에 대조하고, S09의 SCC size 의미가 닫히기 전 SCC 광고와 TypeInformation wire codec은 보류한다.
+
+### ordinary Minimal 증거를 같은 형식으로 발행
+
+OrdinaryWireEvidence<Hash,Object>는 이미 있는 검증 결과의 공용 소유 표현이다. Minimal과 Complete는 서로 다른 Hash/Object를 사용한다. 두 writer는 root와 검증된 도달 ID의 canonical extent를 생성하지만 Minimal과 Complete의 확정 equivalence나 source order를 합성하지 않는다. Minimal은 기존 MinimalDependencyValidator 및 RequireAgreement를 그대로 사용하고 새로운 flag/order policy는 만들지 않는다. ordinary Minimal과 기존 SCC/assignability 진입점의 메시지 및 바이트를 분리한다. TypeInformation의 count 및 wire frame은 별도 계약이다.
