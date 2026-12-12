@@ -7,6 +7,8 @@
 #include <new>
 #include <optional>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 namespace dds::xtypes::detail {
 
@@ -82,5 +84,15 @@ private:
     template<class> friend class SampleStorageAllocator;
     std::shared_ptr<SampleStorageByteBudget> budget_;
 };
+
+// The existing allocation remains charged until the prepared update is
+// successfully published and the previous block is actually deallocated.
+template<class T,class Reader>
+void replace_sample_storage(std::vector<T,SampleStorageAllocator<T>>& values,
+                            std::size_t count,Reader&& read) {
+    std::vector<T,SampleStorageAllocator<T>> candidate(count,values.get_allocator());
+    std::forward<Reader>(read)(candidate.data());
+    values.swap(candidate);
+}
 
 } // namespace dds::xtypes::detail

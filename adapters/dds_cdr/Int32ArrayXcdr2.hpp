@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace dds::xtypes::detail {
@@ -29,15 +30,25 @@ public:
         return output;
     }
 
-    std::vector<std::int32_t> decode_exact(const std::uint8_t* input,std::size_t size) const {
+    // The owner supplies a scoped output span with the fixed element extent.
+    template<class OutputOwner>
+    auto decode_to(const std::uint8_t* input,std::size_t size,OutputOwner&& owner) const {
         if (!input || size!=size_) throw std::invalid_argument("Int32 array XCDR2 payload extent");
         cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,size_);
         if (!buffer.borrow_input(input,size)) throw std::invalid_argument("Int32 array XCDR2 input");
-        std::vector<std::int32_t> values(elements_);
-        if (!cdr::ValueCodec::read_primitive_array(buffer,values.data(),values.size(),sizeof(std::int32_t)) ||
-                buffer.remaining()!=0)
-            throw std::invalid_argument("Int32 array XCDR2 payload");
-        return values;
+        return std::forward<OutputOwner>(owner)(elements_,[&](std::int32_t* out) {
+            if (!cdr::ValueCodec::read_primitive_array(buffer,out,elements_,sizeof(std::int32_t)) ||
+                    buffer.remaining()!=0)
+                throw std::invalid_argument("Int32 array XCDR2 payload");
+        });
+    }
+
+    std::vector<std::int32_t> decode_exact(const std::uint8_t* input,std::size_t size) const {
+        return decode_to(input,size,[](std::size_t count,const auto& read) {
+            std::vector<std::int32_t> values(count);
+            read(values.data());
+            return values;
+        });
     }
 
 private:

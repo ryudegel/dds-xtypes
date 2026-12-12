@@ -152,3 +152,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `Int32ArrayXcdr2.hpp`는 고정 extent와 endian을 받아 Core primitive array sizing/read/write를 호출한다. 표본 값, TypeArena 및 동적 plan의 include 없이 flat 순서를 처리한다.
 - 상태 **신규 구현 미검증**. array dynamic 바인딩, 일반 generator, 설치·부정 의존·exact byte 시험은 후속이다.
+
+## T4 동적 고정 Int32 array 바인딩 · 구현, 검증 대기
+
+- `Int32ArrayXcdr2Binding.hpp`는 동일 TypeRef·flat extent에서 static direct Core를 재사용한다. array와 sequence의 decoded candidate는 같은 bounded storage 교체 helper를 사용한다. 예산·형식 오류에서 기존 값 보존을 의도한다. sequence의 size 계산도 고정 Core의 sequence 경계를 직접 사용한다.
+- 상태 **신규 구현 미검증**. array loan, 다차원 실제 바이트, 독립 소비자 및 기존 array/sequence 영향 시험은 이후다.

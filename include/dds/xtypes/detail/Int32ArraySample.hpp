@@ -7,10 +7,13 @@
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace dds::xtypes::detail {
+
+class Int32ArrayAccess;
 
 struct Int32ArrayLimits {
     std::size_t elements=1000000;
@@ -60,6 +63,8 @@ public:
     }
 
 private:
+    friend class Int32ArrayAccess;
+
     void require_int32(std::size_t steps) const {
         if (TypeView(layout_.element_type().resolve_alias(steps)).get_kind()!=Kind::Int32)
             throw std::invalid_argument("Int32 array type required");
@@ -72,6 +77,24 @@ private:
 
     ArrayIndexLayout layout_;
     std::vector<std::int32_t,SampleStorageAllocator<std::int32_t>> values_;
+};
+
+// Scoped internal access. Consumers must not retain values across the call.
+class Int32ArrayAccess final {
+public:
+    template<class Consumer>
+    static auto read(const Int32ArraySample& sample,Consumer&& consume) {
+        using Result=std::invoke_result_t<Consumer,const std::int32_t*,std::size_t>;
+        static_assert(!std::is_pointer_v<Result> && !std::is_reference_v<Result>,
+                      "Array access must return an owned result");
+        return std::forward<Consumer>(consume)(sample.values_.data(),sample.values_.size());
+    }
+
+    template<class Reader>
+    static void replace(Int32ArraySample& sample,std::size_t count,Reader&& read) {
+        if (count!=sample.values_.size()) throw std::invalid_argument("Int32 array staging extent");
+        replace_sample_storage(sample.values_,count,std::forward<Reader>(read));
+    }
 };
 
 } // namespace dds::xtypes::detail

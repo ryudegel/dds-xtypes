@@ -25,7 +25,7 @@ public:
         if (count>max_elements_ || count>(std::numeric_limits<std::uint32_t>::max)())
             throw std::length_error("Int32 sequence XCDR2 element limit");
         cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,max_bytes_);
-        if (!size.scalar(sizeof(std::uint32_t)) || !size.array(count,sizeof(std::int32_t)))
+        if (!size.sequence(count,sizeof(std::int32_t)))
             throw std::length_error("Int32 sequence XCDR2 byte limit");
         return size.size();
     }

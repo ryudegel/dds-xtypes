@@ -183,9 +183,7 @@ public:
     static void replace(Int32SequenceSample& sample,std::size_t count,Reader&& read) {
         sample.require_unleased();
         sample.layout_.check_size(count,sample.state_->values.max_size());
-        Int32SequenceSample::Values candidate(count,sample.state_->values.get_allocator());
-        std::forward<Reader>(read)(candidate.data());
-        sample.state_->values.swap(candidate);
+        replace_sample_storage(sample.state_->values,count,std::forward<Reader>(read));
     }
 };
 
