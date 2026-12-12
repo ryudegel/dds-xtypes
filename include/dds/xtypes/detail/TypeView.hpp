@@ -522,4 +522,42 @@ private:
     TypeRef type_,resolved_;
     std::uint64_t extent_=0;
 };
+// 가변 컬렉션에서 현재 표본의 순서 위치와 성장 한계를 계산한다.
+// 값 저장소가 현재 크기 및 순서를 제공하며, 이 뷰는 표본 수명이나 epoch를 소유하지 않는다.
+class VariableCollectionIndexLayout final {
+public:
+    struct SampleIndex { std::uint64_t value; };
+
+    explicit VariableCollectionIndexLayout(TypeRef type,std::uint64_t sample_size,
+            std::uint64_t max_elements=(std::numeric_limits<std::uint64_t>::max)(),
+            std::size_t steps=1000000)
+        : type_(std::move(type)),resolved_(type_.resolve_alias(steps)),size_(sample_size),
+          limit_(max_elements) {
+        const auto declared_bound=std::visit([](const auto& def)->std::uint32_t {
+            using T=std::decay_t<decltype(def)>;
+            if constexpr (std::is_same_v<T,StringSpec> || std::is_same_v<T,SequenceSpec> ||
+                          std::is_same_v<T,MapSpec>) return def.bound;
+            else throw std::invalid_argument("variable collection index layout requires string, sequence or map");
+        },resolved_.spec());
+        if (declared_bound!=0) limit_=(std::min)(limit_,std::uint64_t{declared_bound});
+        if (size_>limit_) throw std::length_error("variable collection item limit");
+    }
+
+    TypeRef model_type() const { return type_; }
+    TypeDescriptorView descriptor() const { return TypeDescriptorView(resolved_); }
+    bool belongs_to(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+    std::uint64_t size() const noexcept { return size_; }
+    std::uint64_t element_limit() const noexcept { return limit_; }
+    bool contains(SampleIndex index) const noexcept { return index.value<size_; }
+    bool can_grow() const noexcept { return size_<limit_; }
+
+    // 문자열과 시퀀스의 내부 0-based 자리만 계산한다. Map 삽입 위치는 키가 결정한다.
+    std::optional<SampleIndex> append_index() const {
+        if (!can_grow() || std::holds_alternative<MapSpec>(resolved_.spec())) return {};
+        return SampleIndex{size_};
+    }
+private:
+    TypeRef type_,resolved_;
+    std::uint64_t size_,limit_;
+};
 } // namespace dds::xtypes::detail

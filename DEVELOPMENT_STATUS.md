@@ -1,3 +1,11 @@
+## 2026-12-12 — T0 가변 컬렉션 표본 주소
+
+- 원격 부모 f081588bf61af94b4f7b594f312bbce0415bbda9. TypeView 가변 컬렉션 순서 주소의 실제 길이, 선언/로컬 한도 및 map 키 경계를 확인했다. TypeArena와 공개 API/CDR 경계는 유지된다.
+- GCC Release와 Clang ASan/UBSan 각각 TypeView/독립 소비자/의존성 3/3, 같은 후보 import/draft 연결 1/1, 전체 의존성 inventory 스크립트 통과. 전체 회귀/설치/LSan/Windows/vendor/독립 리뷰 미실행. [근거](docs/reviews/R0_34_T0_VARIABLE_COLLECTION_ADDRESS.md).
+- T0 OPEN, T1 미착수. 다음은 sample-index/value/loan, Unknown 초기화, publication failure와 DAG. 필요한 subset 검증 뒤 native scalar/struct. 독립 트랙의 기존 우선순위 유지.
+
+---
+
 ## 2026-12-12 — T0 fixed-array addressing / T3 range cap test
 
 - Parent 8f07192bfd4f39b03d1094c6cb0f80402804ba8b. ArrayIndexLayout uses existing ArraySpec checked extent and original snapshot, bounded rank/element cap and IDL-order coordinate/flat conversion. Runtime sample IDs/sequence/map storage remain separate. T3 range-only import cap regression, native/Complete import/draft integration. [Evidence](docs/reviews/R0_34_T0_ARRAY_ADDRESS.md).

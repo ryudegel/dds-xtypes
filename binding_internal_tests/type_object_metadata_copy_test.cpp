@@ -101,6 +101,16 @@ int main() {
     seq.element_ann_custom=st.ann_custom;
     const auto sequence=n::CompleteObjectImport::import(seq,deps,limits);
     check_copy(sequence);
+    n::TypeGraphDraft collection_draft(limits);
+    const auto sequence_copy=collection_draft.build(collection_draft.import_type(sequence));
+    for (const auto& ref:{sequence,sequence_copy}) {
+        const n::VariableCollectionIndexLayout layout(ref,6,8);
+        const auto append=layout.append_index();
+        if (!append || append->value!=6 || layout.element_limit()!=7 ||
+            !layout.contains({5}) || layout.contains({6}) ||
+            n::TypeView(layout.descriptor().element_type()).get_kind()!=Kind::Int32 ||
+            n::VariableCollectionIndexLayout(ref,7,8).append_index()) std::abort();
+    }
     const auto element=n::TypeView(sequence).get_descriptor().collection_numeric_range(n::AnnotationSiteKind::CollectionElement);
     if (element.min!=n::AnnotationValue{std::int64_t{0}} || element.max!=n::AnnotationValue{std::int64_t{10}}) std::abort();
 }

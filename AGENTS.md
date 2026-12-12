@@ -7,6 +7,11 @@
 - A module is not done merely because it compiles or has unit tests: test contract behavior, dependency direction and downstream compatibility; record unsupported or untested behavior. Preserve existing mandatory gates, final independent Gemini/Claude review, Windows and vendor tests, pinned dds-cdr, no main/stable/CDR edits or manual Actions. T0–T4 one-week target is a planning objective, not a waiver or guarantee.
 - Minimize user-facing routine reporting. Continue actual work in substantial batches within available execution; record exact baseline/commands/test scope, decisions, blockers and next tasks in repository documents. Report significant milestones, blocking issues, and final actual HEAD with concise results and restart prompt per existing rule.
 
+
+## 현재 개발 체크포인트 (2026-12-12)
+
+T0 가변 컬렉션 표본 주소의 실제 검증과 다음 순서는 [RESUME.md](RESUME.md)와 [시험 근거](docs/reviews/R0_34_T0_VARIABLE_COLLECTION_ADDRESS.md)를 참조한다. 위 개발·검증 계약을 적용한다.
+
 ---
 
 # DDS XTypes redesign — owner directive 2026-12-06
