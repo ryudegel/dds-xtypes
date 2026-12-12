@@ -115,3 +115,5 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - `OrdinaryWireEvidence.hpp`가 도메인별 root/ID/크기 소유권 표현을 공유한다. `MinimalXcdr2Wire::decode_ordinary_evidence`는 기존 Minimal dependency/bytes/hash 검증에서 실제 canonical 크기를 수집한다. SCC와 Minimal flag/order 정책은 기존 범위를 유지한다.
 - 상태 **신규 구현 미검증**. 두 도메인의 mapping·TypeInformation wire·광고는 별도이며 결과를 native 승인으로 사용하지 않는다.
+
+- [TypeInformation evidence·광고 클래스/시퀀스](implementation/TYPE_INFORMATION.ko.md)를 추가했다. paired advertisement의 동일 타입 검증 및 S09 SCC size가 선행한다. codec과 Discovery 연결은 미구현이다.
