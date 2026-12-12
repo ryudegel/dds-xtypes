@@ -1,0 +1,33 @@
+# R2 Modern PSM mapping — full source file surface review (candidate)
+
+Source ptc/12-10-03.tar.gz SHA256 274393470373c19257bf1f281616a6027dceeffa3ea07dc0ab429f28090ac44c. All 17 xtypes/*.hpp member paths were read directly from the archive (without unsafe path extraction). The API doc archive ptc/12-10-04 is complementary. 2012 DDS-PSM-Cxx is not an exact 1.3 Annex C projection.
+
+| Original file | Public classes/free functions | R2 owner and design action |
+|---|---|---|
+| Annotations.hpp | typedefs; annotation::Id/Key/Shared/Nested/Extensibility/Final/Extensible/Mutable/MustUnderstand/Verbatim/Bitset/BitBound | API_MODERN annotation facade; original BitBound returns BitsetAnnotation, keep discrepancy for review |
+| TAnnotation.hpp | TAnnotation, TIdAnnotation, TKeyAnnotation, TSharedAnnotation, TNestedAnnotation, TExtensibilityAnnotation, TMustUnderstandAnnotation, TVerbatimAnnotation, TBitsetAnnotation, TBitBoundAnnotation | API_COMMON descriptor/value semantics; independent reference delegates. AnnotationKind vs TypeKind return discrepancy; preserve legacy EXTENSIBLE mapping |
+| CollectionTypes.hpp | CollectionType, MapType, SequenceType, TStringType | API_MODERN handle aliases, native VIEW/BLD_CORE |
+| TCollectionTypes.hpp | TCollectionType bounds/UNBOUNDED, TMapType constructors/key/value, TSequenceType constructors/key_type, TStringType ctor | native builder/immutable snapshot; 0xffffffff sentinel -> native unbounded; sequence key_type ambiguous; DyanmicType typo and delegate mismatch |
+| DynamicData.hpp | DynamicData alias in dds::code::xtypes | legacy namespace as documented; no silent namespace correction |
+| TDynamicData.hpp | constructor, value 4 overloads, type, member_type 2 overloads, member_id; free value 4 overloads | DAT; typed access and explicit read/write semantics. uint32_T typo, const setter, name+value return T and private reference inheritance discrepancies. Proposed dds::core alias only explicit compatibility extension |
+| DynamicType.hpp | TDynamicType alias | API_MODERN reference facade around immutable TypeRef |
+| TDynamicType.hpp | kind/name/annotations/operator==, protected constructors/destructor; category free helpers | VIEW; borrowed const references backed by owning delegate; copy ctor DyamicType typo, factory/ownership and category functions |
+| MemberType.hpp | MemberType alias | API_MODERN |
+| TMemberType.hpp | constructors 4, name/type/add_annotation/remove_annotation; isOptional/isShared/isKey/isMustUnderstand/isBitset/hasBitbound/getBitbound/hasId/getId | VIEW queries, annotation descriptor edit via BLD_CORE; mutation returns new delegate snapshot, preserve old view, exact mutation semantics reviewed |
+| PrimitiveTypes.hpp | TPrimitiveType<T>, dynamic_type_traits<T>, PrimitiveType<T>() | native primitive canonical identity, typed trait mapping; original most-vexing parse static t() and argument order defects; no arbitrary type fallback |
+| StructType.hpp | StructType alias | API_MODERN |
+| TStructType.hpp | forward declaration, constructors 6, parent/members/member/annotations/add/remove members/annotations; isFinal/isExtensible/isMutable/isNested | BLD_SCOPE draft forward refs + BLD_CORE immutable publication; no mutable arena; original DynamicType<DELEGATE> alias and duplicate iterator names defects |
+| TTypeProvider.hpp | load_type(uri), load_types(uri), load_type(uri,name) | API_MODERN_FULL -> FRONT_SPI; load with explicit configured provider, resource limits and transactional publish |
+| TypeProvider.hpp | TypeProvider alias | API_MODERN_FULL |
+| TypeKind.hpp | TypeKind_def flags and safe_enum | explicit table mapping; no cast to native octets. CHAR_32 unsupported in 1.3; STRING_TYPE ambiguous width needs concrete type; forward declarations draft only |
+| UnionCase.hpp | UnionCase<T,DELEGATE> ctor/default, discriminator(), member() | API_MODERN value descriptor, BLD_CORE union label validation; no data discriminant mutation through type API |
+| UnionType.hpp | TUnionForwardDeclaration, UnionType constructors 3, members/member/annotations/add/remove | BLD_SCOPE draft + BLD_CORE publication, VIEW read; original template mismatch, discriminator restrictions; branch labels type validation |
+
+### Common binding boundary design
+- API_COMMON holds only immutable TypeRef/descriptor value conversions, DAT access, bounded OperationBudget factory context and status translation. Traditional reference facade and Modern Reference/DELEGATE are separate; never call one from the other. No second native model. API_TRAD_FULL/API_MODERN_FULL supply explicit external provider and verified TypeObject import, not hidden globals.
+- A Modern type mutation returns or updates the binding delegate only after publishing a new immutable TypeRef. Existing copies/pins retain the old snapshot. Exact reference semantics of mutable delegates are review decisions: no implicit deep clone or source alias mutation. Name/annotation/member const references are backed by delegate-owned immutable cached projection; valid through delegate lifetime and until explicit mutation as documented; no references into temporaries.
+- DynamicData facade copies/aliasing must distinguish owning reference to same data from clone; all native storage/loan/selection/promotion semantics from DAT. Public Modern 2012 TDynamicData lacks many Annex C operations: add extension only in a separate namespace/header or explicit extension API, not claim them as 2012 normative.
+- Legacy TypeKind category flags are not numeric native Kind. Mapping must explicitly cover supported type kinds, distinguish legacy UINT_8 from Byte and Int8, CHAR_32 unsupported unless separately extended, collection String width resolved from its template parameter; no fake primitive mapping. Forward declarations not published TypeRef. Native enum and annotation type values not silently converted into bitset.
+- Errors: translate native Status to appropriate DDS PSM exception/return category at each signature; nil reference semantics distinct from exception, direct bool false only negative predicate, never errors. Exact 2012 exception type cross-reference and all function-level API docs still needed. Source defects are not automatically corrected to standards claims.
+
+All 17 source file surfaces classified; exact corrected public Modern signatures, source/API-doc discrepancies, normative exception/lifetime cross-check remain OPEN. This is review evidence for architecture and scope, not conformance PASS.

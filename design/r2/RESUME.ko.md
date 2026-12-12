@@ -1,3 +1,7 @@
+## DCR-011 — PSM 매핑 원문 감사
+
+- [설계](DCR_011_PSM_CONTRACT_MAPPING.ko.md): Annex C 182/182 inventory normalized count/checksum match, 182 Traditional signature candidate rows, 17 Modern archive source surfaces. C++1.2 text Table4.2 verified; screenshot inaccessible, actual DDS Core ABI and exact Modern API-doc/semantic decisions OPEN. D1 No-Go.
+
 ## 2026-12-12 — DCR-009/010 DAT 및 Beta 확장 설계
 
 - DCR-009 83a7a6f4d8161ce8d2ba5176216fad6e1c1c5fdc: DAT contract/header, native MemberId handle/selector, map key domain, explicit promotion allowlist, storage quota, 83 PSM rows의 의미 근거 보강. 1.3 p39/205–209 및 Beta p255–256 실제 첨부 확인. S08/PSM exact mapping OPEN.
