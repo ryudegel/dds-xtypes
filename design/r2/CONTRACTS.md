@@ -64,6 +64,9 @@ Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
 enum class SizeKind { Finite, Unbounded, Unknown };
 struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };
+struct Digest128 { std::array<std::uint8_t,16> bytes; };
+Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;
+Status finish_key_hash(ByteView canonical, SizeBound proven_maximum, OperationBudget&, KeyHash&) noexcept;
 ```
 ## CDR | - | External pinned engine, not implemented here
 ```cpp
@@ -574,7 +577,8 @@ template<class T> Status calculate_static_key_hash(const T&, OperationBudget&, K
 ```cpp
 enum class TypeSyntax { Idl, Xml, Xsd, Json };
 struct SourceText { std::string uri, text; };
-struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; };
+struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; };
+struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; };
 struct Diagnostic { Status status; std::string uri, message; std::size_t line, column; };
 struct ModelDocument { std::vector<TypeRef> roots; std::vector<Diagnostic> diagnostics; };
 class SourceResolver {
@@ -582,6 +586,13 @@ public:
     virtual ~SourceResolver() = default;
     virtual Status resolve(std::string_view, std::string_view, OperationBudget&, SourceText&) noexcept = 0;
 };
+class ExternalTypeSource {
+public:
+    virtual ~ExternalTypeSource() = default;
+    virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;
+    virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;
+};
+// Provider is injected as an owning reference into full PSM composition; no global slot.
 ```
 ## FRONT_IDL | FRONT_SPI,BLD_SCOPE | IDL adapter; no runtime dependency
 ```cpp
@@ -619,8 +630,24 @@ struct BindingContext { Limits limits; };
 ```
 ## API_INTEROP | API_TRAD,API_MODERN | Optional explicit interop, not required by either PSM
 ```cpp
-// Use shared TypeRef provenance; no serialized round-trip solely for facade conversion.
+// Existing BindingInteropAccess retained: same immutable TypeRef provenance.
+// Explicit projections only; no TypeObject import or byte serialization dependency.
 ```
+## API_INTEROP_FULL | API_INTEROP,TOBJ_IMPORT,TW,TYPEID | Optional verified Complete receive and dual PSM extension composition
+```cpp
+class VerifiedCompleteType final {
+public:
+    VerifiedCompleteType() noexcept = default;
+    static Status receive(const ParsedTypeObjectSet&, const TypeIdentifier&, const IdentityPolicy&, OperationBudget&, VerifiedCompleteType&) noexcept;
+    TypeRef model_type() const noexcept;
+    explicit operator bool() const noexcept;
+private:
+    struct State { TypeRef native; VerifiedTypeEvidence evidence; TypeIdentifier root; };
+    std::shared_ptr<const State> state_;
+};
+// Existing dual PSM projection extension is implemented by API_INTEROP, using model_type().
+```
+
 ## API_TRAD_FULL | API_TRAD,TOBJ_IMPORT,FRONT_IDL,FRONT_XML | Traditional explicit provider composition
 ```cpp
 // Factory provider wiring here; no static initialization registration.

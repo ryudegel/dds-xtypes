@@ -70,4 +70,7 @@ Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
 enum class SizeKind { Finite, Unbounded, Unknown };
 struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };
+struct Digest128 { std::array<std::uint8_t,16> bytes; };
+Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;
+Status finish_key_hash(ByteView canonical, SizeBound proven_maximum, OperationBudget&, KeyHash&) noexcept;
 }

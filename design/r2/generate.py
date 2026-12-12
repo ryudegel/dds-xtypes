@@ -10,7 +10,7 @@ p=argparse.ArgumentParser();p.add_argument('--source',type=Path,required=True,he
 raw=(P/'CONTRACTS.md').read_text(); mods=OrderedDict()
 for m in re.finditer(r'^## (\w+) \| ([^\n]+?) \| ([^\n]+)\n```cpp\n(.*?)\n```',raw,re.M|re.S):
     n,d,r,c=m.groups();mods[n]=(d.split(',') if d!='-' else [],r,c)
-assert len(mods)==40
+assert len(mods)==41
 extras={'FND_GRAPH':['dds/xtypes/detail/TypeGraph.hpp'],'MDL':['dds/xtypes/detail/TypeArena.hpp','dds/xtypes/detail/DeclarationMetadata.hpp'],'VIEW':['dds/xtypes/detail/TypeRef.hpp','dds/xtypes/detail/TypeView.hpp'],'BLD_CORE':['dds/xtypes/detail/TypeGraphDraft.hpp','dds/xtypes/detail/TypeBuilderCore.hpp'],'BLD_SCOPE':['dds/xtypes/detail/ScopeRegistry.hpp']}
 for d in ('contracts','diagrams','audit'): (P/d).mkdir(exist_ok=True)
 def closure(n,trail=()):
@@ -21,6 +21,8 @@ assert set(cs['STAT'])=={'COMMON','CDR'}
 assert set(cs['SUP_STATIC'])=={'STAT','COMMON','CDR'}
 assert set(cs['SIZE'])=={'IR','WIRE_SCHEMA','COMMON','CDR'}
 assert not set(cs['GEN'])&{'DAT','DYN'}
+assert 'TOBJ_IMPORT' not in cs['API_INTEROP']
+assert not any(x.startswith('API_') for x in cs['SUP_DYNAMIC'])
 for n in ('DYN','TW','LOOK'):
     assert not any(x.startswith('BLD') for x in cs[n])
 assert not any(x.startswith('TOBJ') for x in cs['DYN'])

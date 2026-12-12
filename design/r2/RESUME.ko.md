@@ -1,3 +1,7 @@
+## DCR-014 — 클래스/파일 이관 후보 및 경계 보강
+
+- [설계](DCR_014_CLASS_MIGRATION_BOUNDARIES.ko.md): 382/382 class records owner/disposition/target; 104/104 paths, 140 records in 14 directly inspected source files, rest inventory-routing only. 10 extra Modern detail headers inspected (27 total). Add optional API_INTEROP_FULL, COMMON digest/key finish, FRONT_SPI explicit provider. 41 nodes/93 edges DAG, static leaf and SUP_DYNAMIC PSM isolation preserved. D1 No-Go, no compiler/product changes. Final diagram generation pending.
+
 ## DCR-013 — 재귀 실행 및 최대 크기 단일 권위
 
 - [상세 설계](DCR_013_RECURSIVE_EXECUTION_SIZE.ko.md): recursive entry/context/frame 및 Return, SIZE(IR,CDR) shared size/key branch authority. 40 nodes/89 edges(외부 CDR 포함), acyclic, GEN excludes DAT/DYN, static leaf and TW isolation unchanged. Manifest/5 headers/physical target/generator synced. No product code or compile. S07 and final diagrams remain OPEN. D1 No-Go.

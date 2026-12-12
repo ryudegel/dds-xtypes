@@ -106,6 +106,12 @@
     "COMMON",
     "WIRE_SCHEMA"
   ],
+  "SIZE": [
+    "CDR",
+    "COMMON",
+    "IR",
+    "WIRE_SCHEMA"
+  ],
   "DYN": [
     "CDR",
     "COMMON",
@@ -343,10 +349,21 @@
     "VIEW",
     "WIRE_SCHEMA"
   ],
-  "SIZE": [
+  "API_INTEROP_FULL": [
+    "API_COMMON",
+    "API_INTEROP",
+    "API_MODERN",
+    "API_TRAD",
+    "BLD_CORE",
     "CDR",
     "COMMON",
-    "IR",
-    "WIRE_SCHEMA"
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "TOBJ_DTO",
+    "TOBJ_IMPORT",
+    "TW",
+    "TYPEID",
+    "VIEW"
   ]
 }

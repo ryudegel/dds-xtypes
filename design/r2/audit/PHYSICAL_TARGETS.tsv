@@ -39,3 +39,4 @@ SUP_CONVERT	xtypes_r2_sup_convert	OBJECT	DAT,STAT,COMP_NATIVE,SCHEMA_NATIVE	inte
 MATCH	xtypes_r2_match	OBJECT	LOOK,COMP_EVIDENCE	internal/match/include	internal/host	DDS consistency policy and pending revision check
 DDS_COMPOSE	xtypes_r2_dds_compose	OBJECT	SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY	internal/dds_compose/include	export selected facade/typed interface only	DDS product wiring; optional built-in types registration
 SIZE	xtypes_r2_size	OBJECT	IR,CDR	internal/size/include	internal/host	Shared maximum size and key-hash branch decision; no DAT or PSM
+API_INTEROP_FULL	xtypes_r2_api_interop_full	OBJECT	API_INTEROP,TOBJ_IMPORT,TW,TYPEID	internal/api_interop_full/include	optional explicit extension	Optional verified Complete receive and dual PSM extension composition

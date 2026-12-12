@@ -3,5 +3,6 @@
 #include "API_TRAD.hpp"
 #include "API_MODERN.hpp"
 namespace dds::xtypes::design_r2 {
-// Use shared TypeRef provenance; no serialized round-trip solely for facade conversion.
+// Existing BindingInteropAccess retained: same immutable TypeRef provenance.
+// Explicit projections only; no TypeObject import or byte serialization dependency.
 }
