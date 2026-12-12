@@ -1,8 +1,31 @@
 #pragma once
 
 #include "MinimalXcdr2Wire.hpp"
+#include <map>
+#include <utility>
+#include <vector>
 
 namespace dds::xtypes::type_object_preview {
+
+// Byte/identity evidence for one ordinary Complete root and its reachable
+// hashes. No native semantics, source witnesses, or borrowed catalog lifetime.
+class CompleteOrdinaryWireEvidence final {
+public:
+    CompleteHash root_id() const noexcept { return id_; }
+    const CompleteTypeObject& root() const & noexcept { return object_; }
+    const CompleteTypeObject& root() const && = delete;
+    const std::vector<EquivalenceHash>& dependencies() const & noexcept { return dependencies_; }
+    const std::vector<EquivalenceHash>& dependencies() const && = delete;
+private:
+    friend class CompleteXcdr2Wire;
+    CompleteOrdinaryWireEvidence(CompleteHash id,CompleteTypeObject object,
+            std::vector<EquivalenceHash> dependencies)
+        : id_(id),object_(std::move(object)),dependencies_(std::move(dependencies)) {}
+
+    CompleteHash id_;
+    CompleteTypeObject object_;
+    std::vector<EquivalenceHash> dependencies_;
+};
 
 // Annex B Complete 도메인의 정규 XCDR2 LE 본문. 현재 ordinary alias,
 // struct, union, collection 및 enumerated/bitset/annotation 선언의
@@ -43,17 +66,58 @@ public:
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return decode_canonical(id,received,max_bytes,steps);
     }
+
+    static CompleteOrdinaryWireEvidence decode_ordinary_evidence(const CompleteHash& id,
+            std::string_view received,const CompleteDependencies& dependencies={},
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        std::vector<EquivalenceHash> references;
+        auto object=decode_canonical(id,received,max_bytes,steps,&references);
+        VisitStates states{{id.bytes,VisitState::Active}};
+        for (const auto& child:references)
+            verify_ordinary(child,dependencies,states,max_bytes,steps,1);
+        std::vector<EquivalenceHash> reachable;
+        reachable.reserve(states.size()-1);
+        for (const auto& entry:states)
+            if (entry.first!=id.bytes) reachable.push_back(entry.first);
+        return CompleteOrdinaryWireEvidence(id,std::move(object),std::move(reachable));
+    }
+
 private:
+    enum class VisitState { Active, Verified };
+    using VisitStates=std::map<EquivalenceHash,VisitState>;
+
+    static void verify_ordinary(const EquivalenceHash& hash,const CompleteDependencies& dependencies,
+            VisitStates& states,std::size_t& bytes,std::size_t& steps,std::size_t depth) {
+        if (depth>64) throw std::length_error("Complete ordinary closure depth");
+        debit(steps);
+        const auto known=states.find(hash);
+        if (known!=states.end()) {
+            if (known->second==VisitState::Active)
+                throw std::invalid_argument("recursive direct Complete hash");
+            return;
+        }
+        const auto entry=dependencies.find(hash);
+        if (entry==dependencies.end()) throw std::invalid_argument("missing Complete wire dependency");
+        const auto visited=states.emplace(hash,VisitState::Active).first;
+        std::vector<EquivalenceHash> references;
+        const auto encoded=encode_body(entry->second,bytes,steps,&references);
+        verify_hash(hash,range(encoded));
+        bytes-=encoded.size();
+        for (const auto& child:references)
+            verify_ordinary(child,dependencies,states,bytes,steps,depth+1);
+        visited->second=VisitState::Verified;
+    }
+
     friend class CompleteXcdr2;
     static CompleteTypeObject decode_canonical(const CompleteHash& id,std::string_view received,
-            std::size_t& max_bytes,std::size_t& steps) {
+            std::size_t& max_bytes,std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr) {
         Wire reader(max_bytes);
         borrow(reader,received,max_bytes);
         verify_hash(id.bytes,received);
         auto read_steps=steps;
         auto object=read_body(reader,read_steps);
         require(reader.buffer_.remaining()==0);
-        const auto canonical=encode_body(object,max_bytes,steps);
+        const auto canonical=encode_body(object,max_bytes,steps,references);
         require(Wire::matches_received(canonical,received));
         max_bytes-=canonical.size();
         return object;
@@ -241,9 +305,10 @@ private:
         value.name=read_name(r);value.ann_builtin=read_builtin_member(r,steps);value.ann_custom=read_custom_annotations(r,steps);
     }
     static std::vector<std::uint8_t> encode_body(const CompleteTypeObject& object,std::size_t max_bytes,
-            std::size_t& steps) {
+            std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr) {
         debit(steps);
         Wire writer(max_bytes);
+        writer.complete_references_=references;
         require(writer.buffer_.set_string_validation(cdr::StringValidation::Strict));
         writer.delimited([&] {
             writer.scalar(std::uint8_t{0xf2});

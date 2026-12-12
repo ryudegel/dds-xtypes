@@ -595,6 +595,7 @@ private:
             require_valid_wire(complete);
             scalar(std::uint8_t{0xf2});
             octets(complete_hash->bytes);
+            if (complete_references_) complete_references_->push_back(complete_hash->bytes);
         } else if (const auto* complete_member=std::get_if<CompleteComponentMemberId>(&id.value)) {
             require_valid_wire(complete);
             component_identifier(*complete_member,0xf2);
@@ -753,6 +754,7 @@ private:
 
     cdr::CdrBuffer buffer_;
     const EquivalenceHash* local_component_;
+    std::vector<EquivalenceHash>* complete_references_=nullptr;
 };
 
 } // namespace dds::xtypes::type_object_preview

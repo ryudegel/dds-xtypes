@@ -75,3 +75,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 - 기존 `FixedScalarKeyLayout`과 Core size 계산, 동일 snapshot slot 읽기는 유지한다. 기존 BE PLAIN_CDR2 bool/Int32 및 최종 크기 검사·KeyHash 마무리를 `FixedScalarKeyWriter.hpp`로 옮겨 기존 경로가 호출한다.
 - [정적·동적 key 클래스·시퀀스](implementation/SERIALIZATION_KEY.ko.md). writer 헤더가 model/DAT를 직접 포함하지 않는 범위를 정적으로 확인했다. static generated codec, 완전한 lowering, 바이트 parity 및 CTest는 남아 있다.
+
+## T3 ordinary Complete wire evidence · 구현, 검증 대기
+
+- `CompleteXcdr2Wire::decode_ordinary_evidence`가 바이트에서 확인한 root 및 실제로 도달하고 각각 canonical hash가 맞는 dependency ID의 값을 소유한다. 기존 identifier 쓰기 경로에서 의존 참조를 수집한다.
+- 상태 **신규 구현 미검증**. exact root/정규 bytes 및 직접 hash 그래프만 대상이다. SCC/TypeInformation과 native semantic 승인, 현재 PSM 진입점은 포함하지 않는다. [증거 설계](implementation/TYPEOBJECT_EVIDENCE.ko.md#첫-내부-증거--ordinary-complete).
