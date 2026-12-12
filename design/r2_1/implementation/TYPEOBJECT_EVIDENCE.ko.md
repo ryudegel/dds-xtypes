@@ -60,3 +60,9 @@ Hash는 canonical 본문을 증명한다. SCC 공급 순서와 FQN 원본 정렬
 CompleteOrdinaryWireEvidence는 검증한 root hash·decoded root DTO와 도달한 ordinary dependency hash들의 집합을 값으로 소유한다. Complete의 현행 XCDR2 LE exact 경로만 대상이다. 독립 객체 지원과 SCC wire 지원을 섞지 않는다. 이 값은 supplied catalog를 참조하거나 native snapshot/원본 순서 증거를 포함하지 않는다. 따라서 이 반환 자체로 native import를 승인하지 않는다.
 
 기존 canonical identifier writer에서 발생한 Complete hash 참조를 옵션으로 기록한다. 구조/union/collection/annotation의 참조 탐색을 두 번째 DTO 방문자로 재구현하지 않는다. root bytes 확인 후 받은 catalog에서 도달한 ID만 canonical encode와 hash 대조를 한 번씩 수행한다. 이미 확인한 ID는 재사용하고, 현재 경로의 동일 hash는 direct cycle 오류다. 누락 catalog, depth·bytes·steps 한도 위반과 실패에서 새 evidence는 발행되지 않는다. 기존 wire-only 및 native 경로는 동일한 호출 계약을 유지한다. TypeInformation, SCC group size, semantic projection과 public PSM에는 연결하지 않는다.
+
+### ordinary 본문 크기와 TypeInformation 작업 순서
+
+CompleteOrdinaryWireEvidence는 실제 canonical body size를 검증할 때 같은 결과에 보존한다. root는 exact 입력 길이, dependency는 기존 writer가 생성하여 hash를 맞춘 body 길이다. 중복 참조는 한 ID·한 크기다. 이 값들은 C++ 내부 extent이며 TypeInformation의 uint32 필드에 쓰기 전에 범위가 확인되어야 한다. SCC member body·SCC 전체·광고 조회 단위는 별개다.
+
+다음 TypeInformation 설계는 ordinary Minimal/Complete를 각각 같은 권위에서 입수한 뒤 진행한다. 명시한 count=-1과 known total 및 광고 partial 목록을 구분한다. partial 목록의 길이를 total로 합성하지 않는다. Mutable 필드 extent와 ID는 Annex B 및 고정 Core에 대조하고, S09의 SCC size 의미가 닫히기 전 SCC 광고와 TypeInformation wire codec은 보류한다.
