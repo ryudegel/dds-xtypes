@@ -125,3 +125,19 @@ sequenceDiagram
 ```
 
 원소 폭은 PLAIN XCDR2 Int32만 해당한다. byte cap은 read payload, DAT의 field storage cap은 old/candidate capacity를 계산한다. separate staging vector, 새 parser, 외부 callback 또는 raw buffer compatibility fallback을 도입하지 않는다. 시퀀스 loan과 concurrent mutation은 현재 scope 밖이며 호출자가 직렬화한다. generic profile/IR·실제 parity는 추후 확인한다.
+
+## 정적 Int32 배열 canonical payload
+
+Int32ArrayXcdr2는 생성기/호출자가 고정한 양의 extent와 명시 endian, byte cap을 보유한다. primitive 배열 payload는 count prefix 없이 Core size와 primitive array read/write를 사용한다. 스키마에 정해진 IDL 순서의 flat typed span만 받는다. size proof는 static boundary에서 계산하고 runtime TypeRef/IR을 포함하지 않는다. decode 소유 결과는 payload 전체가 맞는 경우에만 반환한다. dynamic array stage/slot, key/RTPS framing 및 nested codec은 별개의 범위다.
+
+```mermaid
+sequenceDiagram
+    participant S as Static typed caller
+    participant A as Int32ArrayXcdr2
+    participant C as Core
+    S->>A: schema extent, endian, bounded flat buffer
+    A->>C: checked primitive array extent
+    A->>A: reject wrong count or trailing bytes
+    A->>C: direct primitive array read or write
+    A-->>S: owned exact result after success
+```
