@@ -1,0 +1,105 @@
+path	R2_candidate_owner	R2_1_management_group	disposition_on_approval	specific_action_or_hold
+adapters/dds_cdr/CompleteXcdr2.hpp	TW	TypeObject	KEEP_AND_EXTRACT	existing identifier/object bytes 보존, TypeRef 반환 decode 편의만 native adapter로.
+adapters/dds_cdr/FixedScalarKeyHash.hpp	DYN	Serialization	KEEP_AS_PARITY_ORACLE	검증된 고정 scalar key 경로. 범용 proof/bytes/performance parity 전 삭제 금지.
+adapters/dds_cdr/MinimalXcdr2.hpp	TW	TypeObject	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp	API_INTEROP_FULL	LanguageBinding	KEEP_AND_BIND	provider 주입 또는 optional interop에 위치. 단독 PSM/host 격리 영향 확인, 공개 ABI 동결은 Phase B.
+design/interfaces/include/dds/xtypes/draft/Assignability.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/Buffer.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/Codegen.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/DynamicCodec.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/DynamicData.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/DynamicKeyHash.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/DynamicType.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/KeyHash.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/Model.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/ModelAccess.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/ModelDocument.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/SerializationPlan.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/StaticBinding.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/StaticCodec.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/StaticKeyHash.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/TextDataCodec.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/TextSource.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/TypeFrontend.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/TypeLookupStore.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/TypeObject.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+design/interfaces/include/dds/xtypes/draft/TypeRegistration.hpp	DRAFT_RETAIN	Historical draft	HISTORICAL_ONLY	비제품 draft. 구현으로 계수하거나 설치하지 않는다. 제품 parity/문서 이관 전 삭제 없음.
+frontend/xml/IntegerExpression.hpp	FRONT_XML	TypeParser	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+frontend/xml/ScopedIntegerConstants.hpp	FRONT_XML	TypeParser	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+frontend/xml/XmlTypeSource.cpp	FRONT_XML	TypeParser	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/Annotations.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/CollectionTypes.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/DynamicType.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/MemberType.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/PrimitiveTypes.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/StructType.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/TypeKind.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/TypeProvider.hpp	API_MODERN_FULL	LanguageBinding	KEEP_AND_BIND	provider 주입 또는 optional interop에 위치. 단독 PSM/host 격리 영향 확인, 공개 ABI 동결은 Phase B.
+include/dds/core/xtypes/UnionCase.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/core/xtypes/UnionType.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/AggregateResolver.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/Annotation.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/AnnotationAttachments.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/AnnotationLiteral.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/AnnotationOrder.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/AnnotationStringDescriptor.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/Binary128Literal.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/BindingFacade.hpp	API_COMMON	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/BindingMapping.hpp	API_COMMON,API_MODERN	LanguageBinding	KEEP_AND_BIND	provider 주입 또는 optional interop에 위치. 단독 PSM/host 격리 영향 확인, 공개 ABI 동결은 Phase B.
+include/dds/xtypes/detail/BitsetLayout.hpp	FND_GRAPH	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/BuiltinApplication.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/BuiltinCatalog.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/BuiltinDetails.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/BuiltinResolver.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/DeclarationMetadata.hpp	MDL	TypeModel	KEEP_AND_MODIFY_SCOPED	기존 경로 보존. 승인된 owner/metadata/typed storage/loan 배치에서 필요한 함수에만 변경.
+include/dds/xtypes/detail/DescriptorComparison.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/DescriptorConstruction.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/DescriptorContext.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/DescriptorProperties.hpp	BLD_CORE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/EnumeratedResolver.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ExternalTypeSource.hpp	FRONT_SPI	TypeParser	KEEP_AND_BIND	provider 주입 또는 optional interop에 위치. 단독 PSM/host 격리 영향 확인, 공개 ABI 동결은 Phase B.
+include/dds/xtypes/detail/FixedScalarKeyLayout.hpp	IR	Serialization	KEEP_AS_PARITY_ORACLE	검증된 고정 scalar key 경로. 범용 proof/bytes/performance parity 전 삭제 금지.
+include/dds/xtypes/detail/KeyHash.hpp	COMMON	Common	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/MemberDefaults.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/MemberId.hpp	COMMON	Common	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/MetadataContracts.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/MinimalTypeObject.hpp	COMP_EVIDENCE,SCHEMA_EVIDENCE,TOBJ_DTO,TYPEID	TypeCompatibility, TypeObject	KEEP_AND_EXTRACT	DTO/identity/assignability를 native/non-native 소비별 최소 추출. 시험된 알고리즘 보존.
+include/dds/xtypes/detail/NameValidation.hpp	FND_GRAPH	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/NumericRanges.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/Psm2012Reference.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/Psm2012TypeKind.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/Psm2012UnionAnnotation.hpp	API_MODERN	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/RelatedKeyView.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/Representation.hpp	FND_GRAPH	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScalarSample.hpp	DAT	DynamicData	KEEP_AND_MODIFY_SCOPED	기존 경로 보존. 승인된 owner/metadata/typed storage/loan 배치에서 필요한 함수에만 변경.
+include/dds/xtypes/detail/ScopeArena.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopeDefaults.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopeRegistry.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopeSession.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/SourceCompleteness.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/SourceNames.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/SourceUsage.hpp	BLD_SCOPE	TypeBuilder	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/StructureScalarSample.hpp	DAT	DynamicData	KEEP_AND_MODIFY_SCOPED	기존 경로 보존. 승인된 owner/metadata/typed storage/loan 배치에서 필요한 함수에만 변경.
+include/dds/xtypes/detail/TopicPolicy.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/TypeArena.hpp	BLD_CORE,MDL	TypeBuilder, TypeModel	KEEP_WITH_GUARDED_SPLIT	불변 arena/model과 builder 함수 중 forbidden header 경계를 새는 부분만 추출. 동일 publish engine 유지.
+include/dds/xtypes/detail/TypeBuilderCore.hpp	BLD_CORE	TypeBuilder	KEEP_AND_MODIFY_SCOPED	기존 경로 보존. 승인된 owner/metadata/typed storage/loan 배치에서 필요한 함수에만 변경.
+include/dds/xtypes/detail/TypeEquality.hpp	VIEW	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/TypeGraph.hpp	FND_GRAPH	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/TypeGraphDraft.hpp	BLD_CORE	TypeBuilder	KEEP_AND_MODIFY_SCOPED	기존 경로 보존. 승인된 owner/metadata/typed storage/loan 배치에서 필요한 함수에만 변경.
+include/dds/xtypes/detail/TypeMetadata.hpp	FND_GRAPH	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/TypeObjectImport.hpp	TOBJ_DTO,TOBJ_IMPORT,TOBJ_PROJECT	TypeObject	KEEP_AND_EXTRACT	DTO/순수 검사를 wire leaf로, native importer와 TypeRef는 어댑터로.
+include/dds/xtypes/detail/TypeRef.hpp	VIEW	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/TypeUsage.hpp	MDL	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/TypeView.hpp	DAT,VIEW	DynamicData, TypeModel	KEEP_AND_EXTRACT	선언 layout은 VIEW, DAT runtime 주소는 분리. 기존 복합 helpers 재사용.
+include/dds/xtypes/detail/UnionCases.hpp	FND_GRAPH	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/detail/UnionMemberIds.hpp	FND_GRAPH	TypeModel	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/extensions/BindingInterop.hpp	API_INTEROP	LanguageBinding	KEEP_AND_BIND	provider 주입 또는 optional interop에 위치. 단독 PSM/host 격리 영향 확인, 공개 ABI 동결은 Phase B.
+include/dds/xtypes/frontend/XmlTypeSource.hpp	FRONT_XML	TypeParser	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
+include/dds/xtypes/traditional/DynamicType.hpp	API_TRAD	LanguageBinding	KEEP	확인된 기존 책임을 source set으로 관리. 배치 승인 전 파일 이동·삭제 없음.
