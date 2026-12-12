@@ -167,3 +167,7 @@ stateDiagram-v2
 ```
 
 기존과 같은 branch로 discriminator가 이동할 때 값 생략은 값을 유지한다. 다른 branch의 준비는 실패할 수 있는 validation이 끝난 뒤 한 단계로 발행한다. no-active는 정상 상태이며 discriminator만 가시적이다. 공개 MemberId 정책, union branch loan, 임의 discriminator promotion 및 wire plan은 별도 범위다.
+
+### Boolean 고정 배열
+
+TypedArrayLayout은 Int32·Boolean이 같은 ArrayIndexLayout, element TypeRef·kind 검증, flat/rank 주소를 공유한다. BooleanArraySample은 0/1 byte block으로 명시 초기화와 기존 선언 기본값, flat read/write 및 bulk copy를 제공한다. 고정 extent와 TypeRef를 생성 때 확정한다. Unknown 기본 생성, 잘못된 extent 및 allocation 실패는 표본을 발행하지 않는다. bool host memory와 0/1 block은 변환을 통과한다. Boolean array의 wire, 값 대여 및 C++ 공개 ID는 별도다.
