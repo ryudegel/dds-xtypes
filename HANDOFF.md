@@ -1,3 +1,12 @@
+## 2026-12-12 — SOLID multi-module batch / Union view and import limits
+
+- Parent f03848c13c1d58e346c0e459296bb11f8e7b4793. Owner-approved SOLID/contract-first batch rules in AGENTS.md and execution guide: module-local validation first, then changed-edge integration on same candidate; no unnecessary stage serialization or gate waiver.
+- T0 TypeView: union discriminator selection delegates to existing normalized arena case table, resolves aliases, maps effective base-first index to owning MemberView; no branch vs invalid domain vs budget failure distinct. T3 Complete import: caller metadata_items bounds custom application count, builtin text site count and numeric range entries (each separate sidecar cap, maximum existing 100000); final DeclarationMetadata receives remaining import steps. No shared semantic authority/wire/public API/CDR changes. [Evidence](docs/reviews/R0_34_SOLID_BATCH_UNION_IMPORT.md).
+- GCC Release rebuilt type_view_test and isolated consumer, both PASS; 13 dependency/inventory checks PASS. GCC type_object_import_test rebuild timed out, old binary not counted. Clang17 direct strict fresh import test 1/1 and fresh combined metadata copy/Union selection integration ASan/UBSan/LSan 1/1 PASS. Broader GCC import consumers, full 107/107, install, Windows, vendor, performance and independent review not rerun. T0 OPEN, T1 not started.
+- NEXT: resume remaining T0 contracts (collection addresses, sample index/value/loan, publication/fault-injection, Unknown initialization), independently advance T3 named collection/TypeInformation and T4 semantic lowering where required contracts are established. T1 scalar/structure slice after relevant prerequisites; no requirement to finish unrelated T3 before it. No main/stable/CDR changes or manual Actions.
+
+---
+
 ## 2026-12-12 — T0 typed range/key read contract
 
 - Parent 4ddf78857aa969665449a61bed602f47ac63bd92. TypeView delegates typed member/collection range, default range diagnostic and top-level key projection to existing authorities. Inherited declaring-site, optional/unknown/unconstrained, alias range and Complete import/draft copy tests. No public PSM or CDR change. [Implementation/evidence](docs/reviews/R0_34_T0_TYPED_RANGE_KEY_VIEW.md).

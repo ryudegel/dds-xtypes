@@ -291,7 +291,7 @@ private:
             type_object_preview::ImportPolicy policy)
         :dependencies_(dependencies),components_(components),policy_(policy),arena_(limits),
          steps_(limits.validation_steps),
-         default_entries_((std::min)(limits.metadata_items,MemberDefaultLimits{}.entries)) {}
+         sidecar_entries_((std::min)(limits.metadata_items,MemberDefaultLimits{}.entries)) {}
 
     TypeRef finish(NodeId root) {
         auto arena=arena_.freeze();
@@ -300,7 +300,9 @@ private:
         publish_unknown_defaults(arena,parts);
         if (!parts.defaults && pending_.empty() && builtin_types_.empty() && builtin_members_.empty())
             return TypeRef(std::move(arena),root);
-        AnnotationAttachmentBuilder attachments(arena);
+        AttachmentLimits attachment_limits;
+        attachment_limits.applications=sidecar_entries_;
+        AnnotationAttachmentBuilder attachments(arena,attachment_limits);
         std::map<NodeId,std::shared_ptr<const AnnotationDeclaration>> declarations;
         for (const auto& item:pending_) {
             auto found=declarations.find(item.declaration);
@@ -313,7 +315,7 @@ private:
         }
         if (!pending_.empty()) parts.custom=attachments.freeze();
         publish_builtin(arena,parts);
-        auto metadata=std::make_shared<const DeclarationMetadata>(arena,std::move(parts));
+        auto metadata=std::make_shared<const DeclarationMetadata>(arena,std::move(parts),steps_);
         return TypeRef(std::move(arena),root,std::move(metadata));
     }
 
@@ -455,6 +457,8 @@ private:
 
     void collect_custom(AnnotationSite site,const type_object_preview::AppliedAnnotationSeq& applications,
                         std::size_t depth,const HashKey* enclosing) {
+        if (applications.size()>sidecar_entries_-pending_.size())
+            throw std::length_error("Complete TypeObject annotation entry limit");
         debit(applications.size());
         std::optional<HashKey> previous;
         for (const auto& app:applications) {
@@ -499,6 +503,9 @@ private:
                     pending.arguments.push_back({match->second,clone_annotation_value(parameter.value)});
                 }
             }
+            // Resolving an annotation dependency can itself collect applications.
+            if (pending_.size()>=sidecar_entries_)
+                throw std::length_error("Complete TypeObject annotation entry limit");
             pending_.push_back(std::move(pending));
         }
     }
@@ -533,7 +540,7 @@ private:
     // Annex B AppliedBuiltinMemberAnnotations has no @default value. Keep
     // uncertainty at the declaring site, including all dependency nodes.
     void publish_unknown_defaults(const TypeArena::Ref& arena,DeclarationMetadataParts& parts) {
-        MemberDefaultBuilder defaults(arena,{default_entries_,0,steps_});
+        MemberDefaultBuilder defaults(arena,{sidecar_entries_,0,steps_});
         bool any=false;
         for (std::size_t i=0;i<arena->size();++i) {
             debit(1);
@@ -557,8 +564,10 @@ private:
 
     void publish_builtin(const TypeArena::Ref& arena,DeclarationMetadataParts& parts) {
         if (builtin_types_.empty() && builtin_members_.empty()) return;
-        BuiltinSiteBuilder text(arena);
-        NumericRangeBuilder ranges(arena,100000,steps_);
+        BuiltinSiteLimits text_limits;
+        text_limits.sites=sidecar_entries_;
+        BuiltinSiteBuilder text(arena,text_limits);
+        NumericRangeBuilder ranges(arena,sidecar_entries_,steps_);
         bool has_ranges=false;
         // Merge alias body unit with type-level verbatim at the existing source site.
         std::map<AnnotationSite,BuiltinTextBuilder> combined;
@@ -1085,7 +1094,7 @@ private:
     std::map<HashKey,std::vector<NodeId>> component_nodes_;
     TypeArenaBuilder arena_;
     std::size_t steps_;
-    std::size_t default_entries_;
+    std::size_t sidecar_entries_;
     std::map<std::pair<Kind,std::uint32_t>,NodeId> scalars_;
     std::map<HashKey,NodeId> resolved_;
     std::set<HashKey> active_;

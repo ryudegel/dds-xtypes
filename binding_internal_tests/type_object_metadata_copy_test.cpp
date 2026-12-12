@@ -72,6 +72,19 @@ int main() {
     range_draft.set_member_default(ranged_root,0,std::int64_t{5});
     check_range(range_draft.build(ranged_root),n::DefaultRangeStatus::WithinRange);
     check_range(ranged,n::DefaultRangeStatus::Unknown);
+    const w::CompleteUnionType choice{2,{"M::Choice"},0x21,{Kind::Int16},
+        {{7,1,{Kind::Boolean},{-3,8},"selected"},{2,0x41,{Kind::Int32},{},"fallback"}}};
+    const auto union_ref=n::CompleteObjectImport::import(choice,{},limits);
+    n::TypeGraphDraft union_draft(limits);
+    const auto union_copy=union_draft.build(union_draft.import_type(union_ref));
+    for (const auto& ref:{union_ref,union_copy}) {
+        const auto view=n::TypeView(ref);
+        const auto selected=view.select_union_member(std::int64_t{-3});
+        const auto fallback=view.select_union_member(std::int64_t{0});
+        if (!selected || selected->get_id()!=7 || selected->index()!=0 ||
+            selected->default_selection().kind!=n::MemberDefaultKind::Unknown ||
+            !fallback || fallback->get_id()!=2 || fallback->index()!=1) std::abort();
+    }
     w::CompleteSequenceType seq{0,7,{},1,{Kind::Int32}};
     seq.element_ann_builtin=st.members[0].ann_builtin;
     seq.element_ann_custom=st.ann_custom;

@@ -331,6 +331,27 @@ public:
         if (!std::holds_alternative<UnionSpec>(root.spec())) return {};
         return MemberView(std::move(root),AnnotationSiteKind::Discriminator,0,0);
     }
+    // Declaration selection, not a live value or sample index.
+    std::optional<MemberView> select_union_member(DiscriminatorValue value,
+            std::size_t steps=1000000) const {
+        const auto arena=type_.arena();
+        const auto root=resolve_alias_node(type_.node(),[&](NodeId id)->const TypeSpec& {
+            return arena->at(id);
+        },steps);
+        if (!std::holds_alternative<UnionSpec>(arena->at(root)))
+            throw std::invalid_argument("union selection requires union");
+        debit(steps);
+        const auto index=arena->select_union_branch(root,value);
+        if (!index) return {};
+        std::optional<MemberView> result;
+        TypeView(type_.related(root)).visit_members(steps,[&](MemberView member) {
+            if (member.index()!=*index) return true;
+            result=std::move(member);
+            return false;
+        });
+        if (!result) throw std::logic_error("union branch identity mismatch");
+        return result;
+    }
     std::vector<MemberView> get_all_members(std::size_t steps=1000000) const {
         std::vector<MemberView> result;
         visit_members(steps,[&](MemberView member){result.push_back(std::move(member));return true;});

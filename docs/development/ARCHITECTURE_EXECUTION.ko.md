@@ -1,3 +1,9 @@
+## 2026-12-12 — SOLID 기반 계약 우선 다중 모듈 개발 (최신 사용자 지시)
+
+AGENTS.md의 SOLID/contract-first multi-module batches를 적용한다. 모듈의 책임·의존·의미 계약·소유권·수명·오류·budget·rollback을 먼저 정의하고 독립 write set을 배치 개발한다. 각 모듈 집중 검증 → 변경 edge의 실제 통합 시험 → 주요 gate 전체 회귀 순서. 계약 변경은 근거/영향 분석 및 소비자 재검증. 독립 기능은 선행 가능하되 미확정 계약의 의존 구현은 차단. 불필요한 추상 클래스/가상 호출/DLL 금지, 단일 의미 모델/고정 CDR 유지. 상세 보고는 저장소에 기록하고 사용자 중간 보고 최소화. T4 1주 목표는 계획이며 완료 보장/검증 면제 아님. [이번 배치 증거](../reviews/R0_34_SOLID_BATCH_UNION_IMPORT.md).
+
+---
+
 ## 2026-12-12 — T0 typed range/key 조회 체크포인트
 
 [구현 및 검증](../reviews/R0_34_T0_TYPED_RANGE_KEY_VIEW.md): 기존 의미 권위에 직접 위임, declaring site, typed range 및 default 진단, top-level key projection. GCC 집중 16/16, Clang sanitizer 2/2. T0 OPEN/T1 미착수. NEXT 공통 발행 parity/fault-injection, union/collection 주소, sample index/value/loan 및 DAG, Unknown runtime policy, 최신 전체 Linux/install gate. 15 영역 coverage는 전체 개발 완료율 아님.

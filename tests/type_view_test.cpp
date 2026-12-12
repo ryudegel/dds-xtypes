@@ -27,6 +27,7 @@ int main() {
     auto u=add(b,UnionSpec{"UnionType",ext,p,{{2,"first",p,{{std::int64_t{1}}}}},true});
     auto ud=add(b,UnionSpec{"DerivedUnion",ext,p,{{4,"second",map,{{},true}}},false,false,AutoId::Sequential,TryConstruct::Discard,u});
     auto uz=add(b,UnionSpec{"ZeroPolicy",ext,p,{{1,"item",p,{{std::int64_t{1}}}}},false,false,AutoId::Sequential,TryConstruct::Discard,{},UnionIdPolicy::ReserveZero});
+    auto union_alias=add(b,AliasSpec{"UnionAlias",ud});
     auto number=add(b,AliasSpec{"Number",p});
     auto range_base=add(b,StructSpec{"RangeBase",ext,{},{{21,"ranged",number}}});
     auto range_child=add(b,StructSpec{"RangeChild",ext,range_base,{{22,"unknown",p}}});
@@ -148,6 +149,19 @@ int main() {
     check(std::get<DiscriminatorDescriptor>(discriminator.get_descriptor().definition).effective_key);
     check(type(uz).get_discriminator()->get_id()==0u);
     check(!type(p).get_discriminator());
+    const auto selected=type(union_alias).select_union_member(std::int64_t{1});
+    check(selected && selected->same_declaration(type(ud).get_member(2).value()));
+    check(selected->index()==0 && selected->get_id()==2);
+    const auto fallback=type(union_alias).select_union_member(std::int64_t{-7});
+    check(fallback && fallback->index()==1 && fallback->get_id()==4);
+    check(type(u).select_union_member(std::uint64_t{1})->get_id()==2);
+    check(!type(u).select_union_member(std::int64_t{0}));
+    check(type(uz).select_union_member(std::int64_t{1})->get_id()==1);
+    rejects<std::invalid_argument>([&]{type(p).select_union_member(std::int64_t{1});});
+    rejects<std::invalid_argument>([&]{type(ud).select_union_member(std::uint64_t{1}<<32);});
+    rejects<std::length_error>([&]{type(union_alias).select_union_member(std::int64_t{1},2);});
+    rejects<std::length_error>([&]{type(union_alias).select_union_member(std::int64_t{1},4);});
+    check(type(union_alias).select_union_member(std::int64_t{1},20)->get_id()==2);
     check(!TypeRef(arena,alias).same_snapshot(dt.model_type()));
     check(TypeRef(arena,alias).same_node(dt.model_type()));
     check(!TypeRef(foreign,alias).same_node(dt.model_type()));
