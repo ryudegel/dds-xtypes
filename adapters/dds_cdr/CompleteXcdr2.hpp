@@ -34,6 +34,14 @@ public:
         return decode_verified(id,received,limits,dependencies,max_bytes,steps).second;
     }
 
+    // Opt-in native entry for ordinary named collections. The default
+    // preview and all wire-only entry points keep their existing policy.
+    static detail::TypeRef decode_type_ref_with_named_collections(const CompleteHash& id,std::string_view received,
+            detail::ArenaLimits limits,const CompleteDependencies& dependencies={},
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return decode_verified(id,received,limits,dependencies,max_bytes,steps,true).second;
+    }
+
     // 원본 선언 증거를 가진 DTO를 호출자가 제공하는 경우에만 해당 정보까지
     // import한다. 바이트/hash는 증거의 wire 필드와 대조하지만 wire에 없는
     // projection 정보의 진위를 인증하지 않는다.
@@ -53,18 +61,18 @@ public:
 private:
     static std::pair<CompleteTypeObject,detail::TypeRef> decode_verified(const CompleteHash& id,
             std::string_view received,detail::ArenaLimits limits,const CompleteDependencies& dependencies,
-            std::size_t max_bytes,std::size_t steps) {
+            std::size_t max_bytes,std::size_t steps,bool accept_named_collections=false) {
         auto object=decode_canonical(id,received,max_bytes,steps);
         verify_dependencies(dependencies,max_bytes,steps);
-        auto ref=validate_semantics(object,dependencies,limits,steps);
+        auto ref=validate_semantics(object,dependencies,limits,steps,accept_named_collections);
         return {std::move(object),std::move(ref)};
     }
 
     static detail::TypeRef validate_semantics(const CompleteTypeObject& object,const CompleteDependencies& dependencies,
-            detail::ArenaLimits limits,std::size_t steps) {
+            detail::ArenaLimits limits,std::size_t steps,bool accept_named_collections=false) {
         limits.validation_steps=(std::min)(limits.validation_steps,steps);
         return detail::CompleteObjectImport::import(object,dependencies,limits,{},
-            {SccReferenceForm::Resolved,true,true});
+            {SccReferenceForm::Resolved,true,true,accept_named_collections});
     }
 };
 } // namespace dds::xtypes::type_object_preview

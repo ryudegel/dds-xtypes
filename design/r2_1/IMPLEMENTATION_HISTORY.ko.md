@@ -101,3 +101,5 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - `CollectionDeclarationIdentity.hpp`는 frozen arena와 이름을 소유한다. `DeclarationMetadata`가 owner를 검사하고 `TypeRef/TypeView`가 보존 이름을 읽는다. exact 비교와 `TypeGraphDraft`의 source→target NodeId remap에 연결했다.
 - `CompleteObjectImport`에 명시 `accept_named_collections` 내부 옵션을 추가했다. annotation-free ordinary named sequence/array/map을 검증하고, 기존 기본 policy 및 기존 public Complete wire/native 호출 방식은 유지한다.
 - 상태 **신규 구현 미검증**. [이름·형식 소유 설계](implementation/NAMED_COLLECTION_MODEL.ko.md). anonymous nonplain/복잡한 named metadata, SCC, native→TypeObject 및 Public PSM 연결과 후속 시험은 남아 있다.
+
+- ordinary named collection의 내부 wire→native 입구 `CompleteXcdr2::decode_type_ref_with_named_collections`를 연결했다. 기존 canonical bytes·hash·supplied catalog 검증을 재사용하며, 별도 TypeRef 결과를 반환하는 native 경계에서만 opt-in을 전달한다. 기본 Complete preview 및 wire leaf는 기존 정책을 제공한다. 이 입구의 시험도 보류다.
