@@ -97,8 +97,21 @@ struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_
 struct ValueAddress { std::uint64_t storage_id, instance_id; std::uint32_t slot; std::uint64_t epoch; };
 struct MemberSelector { MemberId id; };
 struct IndexSelector { std::uint64_t index; };
-struct MapKey { Kind kind; ScalarValue value; }; // typed equality; exact allowed kinds open
-using SelectorStep = std::variant<MemberSelector,IndexSelector,MapKey>;
+struct MapKey { Kind kind; ScalarValue value; }; // ultimate base: signed/unsigned integer, string8/16
+struct DiscriminatorSelector {};
+using SelectorStep = std::variant<MemberSelector,IndexSelector,MapKey,DiscriminatorSelector>;
+enum class AccessDirection { Read, Write };
+enum class MemberLookupMode { ExistingOnly, AllowInsertReservation };
+struct DataMemberHandle { std::uint64_t storage_id, view_id, serial, epoch; MemberId public_id; };
+struct RuntimeMemberInfo {
+    DataMemberHandle handle; TypeRef declared_type;
+    std::optional<MemberId> declaration_id;
+    bool present, key, optional;
+};
+Status validate_map_key(const TypeRef& key_type, const MapKey&, OperationBudget&) noexcept;
+Status parse_map_key(const TypeRef& key_type, std::string_view, OperationBudget&, MapKey&) noexcept;
+Status format_map_key(const TypeRef& key_type, const MapKey&, OperationBudget&, std::string&) noexcept;
+Status convert_access_value(const TypeRef& declared_type, Kind api_kind, AccessDirection, const ScalarValue&, OperationBudget&, ScalarValue&) noexcept;
 struct ValueSelector { std::vector<SelectorStep> path; };
 struct ValueInput { Kind kind; ScalarValue scalar; };
 enum class WriteIntentKind { Existing, OptionalCreate, Append, MapInsert, UnionSelect };
@@ -132,7 +145,8 @@ struct BitValueSlots { std::vector<std::uint64_t> words; };
 using InstancePayload = std::variant<ScalarValue,AggregateValueSlots,UnionValueSlots,CollectionValueSlots,MapValueSlots,BitValueSlots>;
 struct InstanceRecord { std::uint64_t id, parent, epoch; std::uint32_t layout_node; bool alive; InstancePayload payload; };
 struct LoanRecord { LoanToken token; ValueAddress address; bool active; };
-struct LookupToken { MemberId public_id; std::uint64_t serial; WriteIntent intent; };
+struct LookupToken { DataMemberHandle handle; WriteIntent intent; };
+struct DataAccessLimits { std::size_t max_live_instances, max_lookup_tokens, max_live_loans, max_storage_bytes; };
 class NativeData;
 class ConstBoundAccess;
 class StagedWrite;
@@ -148,12 +162,19 @@ public:
     Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
     Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;
     Status return_loan(LoanLease&) noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;
+    Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
 private:
     friend class NativeData;
     friend class ConstBoundAccess;
     friend class StagedWrite;
     struct StorageState {
         ValueLayout layout;
+        DataAccessLimits limits;
+        std::size_t live_instances, retained_bytes;
         std::uint64_t storage_id, root_instance, next_instance, next_serial, revision;
         bool root_alive, mutation_in_progress;
         std::vector<InstanceRecord> instances;
@@ -171,7 +192,12 @@ public:
     ~NativeData() noexcept;
     NativeData(const NativeData&) = delete;
     NativeData& operator=(const NativeData&) = delete;
-    static Status create(const ValueLayout&, const InitialValues&, OperationBudget&, NativeData&) noexcept;
+    static Status create(const ValueLayout&, const InitialValues&, DataAccessLimits, OperationBudget&, NativeData&) noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;
+    Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
     Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;
     Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
     Status resolve_existing(const ValueSelector&, ValueAddress&, OperationBudget&) const noexcept;
