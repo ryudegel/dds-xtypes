@@ -171,3 +171,26 @@ stateDiagram-v2
 ### Boolean 고정 배열
 
 TypedArrayLayout은 Int32·Boolean이 같은 ArrayIndexLayout, element TypeRef·kind 검증, flat/rank 주소를 공유한다. BooleanArraySample은 0/1 byte block으로 명시 초기화와 기존 선언 기본값, flat read/write 및 bulk copy를 제공한다. 고정 extent와 TypeRef를 생성 때 확정한다. Unknown 기본 생성, 잘못된 extent 및 allocation 실패는 표본을 발행하지 않는다. bool host memory와 0/1 block은 변환을 통과한다. Boolean array의 wire, 값 대여 및 C++ 공개 ID는 별도다.
+
+## 내부 String8 storage와 기본값
+
+String8Sample은 existing StringSpec/alias TypeRef와 선언·local octet cap을 유지한다. 기존 native UTF-8·NUL 검증을 재사용한다. 명시 입력, known alias/type default, Unknown을 구분한다. 기본값 view는 동일 immutable TypeRef를 보유하는 동안만 내부에서 사용한다. 공개되는 값은 호출자가 소유한다.
+
+```mermaid
+sequenceDiagram
+    participant U as Native caller
+    participant S as String8Sample
+    participant M as TypeRef metadata
+    participant A as Shared value allocator
+    U->>S: explicit string or reset to default
+    S->>M: require known default only for reset or omitted input
+    S->>S: check UTF-8, NUL and octet extent
+    S->>A: allocate candidate under the same owner cap
+    alt unknown, malformed or over budget
+        S-->>U: prior string preserved
+    else success
+        S->>S: swap candidate and release old allocation
+    end
+```
+
+Allocator cap은 실제 payload 할당을 포함한다. 호스트 short-string 내부 storage 및 외부 반환용 복사, 장래 String16·wire와 public Char8 index 의미는 별도다. raw byte index를 문자 접근으로 해석하지 않는다.
