@@ -1,0 +1,12 @@
+id	topic	reference_to_verify	candidate_rule	status
+S01	Minimal member ordering / SCC anonymous names	XTypes 1.3 §7.3.4.5–.9, Annex B	declaration order vs member id; distinguish KeyHolder order	OPEN
+S02	Map PrintedV13 vs Counted	XTypes 1.3 §7.4.3.5, later errata	profile explicit, no retry	OPEN
+S03	RTPS representation IDs	XTypes 1.3 Table 60 / DDSI-RTPS 2.5 §10.5	edition-specific table, verify vendor bytes	OPEN
+S04	MemberFlag mask / union default	Annex B normative IDL and body	document conflict and fixtures	OPEN
+S05	Traditional vs Modern signature	Annex C, applicable C++ mapping, DDS-PSM-Cxx 1.0	no implicit name equivalence	OPEN
+S06	Named Collection / ExtendedType / TypeKind	XTypes 1.3 Annex B	preserve nonplain identity, unsupported extended handled explicitly	OPEN
+S07	KeyHolder / KeyErased / max size	XTypes 1.3 §7.6.8 and related key type rules	single authority, unknown distinct	OPEN
+S08	Unknown default / descriptor / promotion / loan	XTypes 1.3 §7.5.2 and Annex C	separate runtime policy from norm	OPEN
+S09	TypeInformation sizes / SCC sequence / closure	XTypes 1.3 §7.3.4 and §7.6.3	canonical framing boundary verify	OPEN
+S10	XCDR1 appendable, PL length and header options	XTypes 1.3 §7.4 / RTPS	strict/legacy profiles explicit	OPEN
+S11	Built-in 4 types / XSD / JSON	XTypes 1.3 §7.6.5 / §7.3.3 / external DDS-JSON	separate profiles	OPEN

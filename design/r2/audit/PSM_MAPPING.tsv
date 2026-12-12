@@ -1,0 +1,183 @@
+class	kind	Annex_C_declaration	native_candidate	Traditional_status	Modern_status	verification
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilderFactory get_instance()	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DDS::ReturnCode_t delete_instance()	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicType get_primitive_type(in TypeKind kind)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_type(in TypeDescriptor descriptor)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_type_copy(in DynamicType type)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_type_w_type_object( in TypeObject type_object)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_string_type(in unsigned long bound)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_wstring_type(in unsigned long bound)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_sequence_type( in DynamicType element_type, in unsigned long bound)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_array_type( in DynamicType element_type, in BoundSeq bound)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_map_type( in DynamicType key_element_type, in DynamicType element_type, in unsigned long bound)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_bitmask_type(in unsigned long bound)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_type_w_uri( in string document_url, in string type_name, in IncludePathSeq include_paths)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DynamicTypeBuilder create_type_w_document( in string document, in string type_name, in IncludePathSeq include_paths)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilderFactory	operations	DDS::ReturnCode_t delete_type(in DynamicType type)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+AnnotationDescriptor	operations	DDS::ReturnCode_t get_value( inout ObjectName value, in ObjectName key)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+AnnotationDescriptor	operations	DDS::ReturnCode_t get_all_value( inout Parameters value)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+AnnotationDescriptor	operations	DDS::ReturnCode_t set_value( in ObjectName key, in ObjectName value)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+AnnotationDescriptor	operations	DDS::ReturnCode_t copy_from(in AnnotationDescriptor other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+AnnotationDescriptor	operations	boolean equals(in AnnotationDescriptor other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+AnnotationDescriptor	operations	boolean is_consistent()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+AnnotationDescriptor	properties	public DynamicType type	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+VerbatimTextDescriptor	operations	DDS::ReturnCode_t copy_from( in VerbatimTextDescriptor other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+VerbatimTextDescriptor	operations	boolean equals( in VerbatimTextDescriptor other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+VerbatimTextDescriptor	operations	boolean is_consistent()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+VerbatimTextDescriptor	properties	public string placement	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+VerbatimTextDescriptor	properties	public string text	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	operations	DDS::ReturnCode_t copy_from(in TypeDescriptor other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	operations	boolean equals(in TypeDescriptor other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	operations	boolean is_consistent()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	public TypeKind kind	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	public ObjectName name	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	public DynamicType base_type	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	public DynamicType discriminator_type	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	public BoundSeq bound	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	@optional public DynamicType element_type	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	@optional public DynamicType key_element_type	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	public ExtensibilityKind extensibility_kind	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+TypeDescriptor	properties	public boolean is_nested	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	operations	DDS::ReturnCode_t copy_from(in MemberDescriptor descriptor)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	operations	boolean equals(in MemberDescriptor descriptor)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	operations	boolean is_consistent()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public ObjectName name	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public MemberId id	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public DynamicType type	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public string default_value	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public unsigned long index	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public UnionCaseLabelSeq label	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public TryConstructKind try_construct_kind	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public boolean is_key	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public boolean is_optional	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public boolean is_must_understand	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public boolean is_shared	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+MemberDescriptor	properties	public boolean is_default_label	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	DDS::ReturnCode_t get_descriptor( inout MemberDescriptor descriptor)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	unsigned long get_annotation_count()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	DDS::ReturnCode_t get_annotation( inout AnnotationDescriptor descriptor, in unsigned long idx)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	unsigned long get_verbatim_text_count()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	DDS::ReturnCode_t get_verbatim_text( inout VerbatimTextDescriptor descriptor, in unsigned long idx)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	boolean equals(in DynamicTypeMember other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	MemberId get_id()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeMember	operations	ObjectName get_name()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t get_descriptor( inout TypeDescriptor descriptor)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	ObjectName get_name()	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	TypeKind get_kind()	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t get_member_by_name( inout DynamicTypeMember member, in ObjectName name)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t get_all_members_by_name( inout DynamicTypeMembersByName member)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t get_member( inout DynamicTypeMember member, in MemberId id)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t get_all_members( inout DynamicTypeMembersById member)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	unsigned long get_member_count()	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t get_member_by_index( inout DynamicTypeMember member, in unsigned long index)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	unsigned long get_annotation_count()	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t get_annotation( inout AnnotationDescriptor descriptor, in unsigned long idx)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	boolean equals(in DynamicType other)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t add_member(in MemberDescriptor descriptor)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DDS::ReturnCode_t apply_annotation( in AnnotationDescriptor descriptor)	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeBuilder	operations	DynamicType build()	BLD_CORE / VIEW	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_descriptor( inout TypeDescriptor descriptor)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	ObjectName get_name()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	TypeKind get_kind()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_member_by_name( inout DynamicTypeMember member, in ObjectName name)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_all_members_by_name( inout DynamicTypeMembersByName member)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_member( inout DynamicTypeMember member, in MemberId id)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_all_members( inout DynamicTypeMembersById member)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	unsigned long get_member_count()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_member_by_index( inout DynamicTypeMember member, in unsigned long index)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	unsigned long get_annotation_count()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_annotation( inout AnnotationDescriptor descriptor, in unsigned long idx)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	unsigned long get_verbatim_text_count()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	DDS::ReturnCode_t get_verbatim_text( inout VerbatimTextDescriptor descriptor, in unsigned long idx)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicType	operations	boolean equals(in DynamicType other)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicDataFactory	operations	DynamicDataFactory get_instance()	DAT create + facade lifecycle	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicDataFactory	operations	DDS::ReturnCode_t delete_instance()	DAT create + facade lifecycle	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicDataFactory	operations	DynamicData create_data()	DAT create + facade lifecycle	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicDataFactory	operations	DDS::ReturnCode_t delete_data(in DynamicData data)	DAT create + facade lifecycle	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_descriptor( inout MemberDescriptor value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_descriptor( in MemberId id, in MemberDescriptor value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	boolean equals(in DynamicData other)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	MemberId get_member_id_by_name(in ObjectName name)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	MemberId get_member_id_at_index(in unsigned long index)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	unsigned long get_item_count()	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t clear_all_values()	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t clear_nonkey_values()	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t clear_value(in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DynamicData loan_value(in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t return_loaned_value(in DynamicData value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DynamicData clone()	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int32_value( inout long value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int32_value( in MemberId id, in long value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint32_value( inout unsigned long value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint32_value( in MemberId id, in unsigned long value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int8_value( inout int8 value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int8_value( in MemberId id, in int8 value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint8_value( inout uint8 value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint8_value( in MemberId id, in uint8 value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int16_value( inout short value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int16_value( in MemberId id, in short value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint16_value( inout unsigned short value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint16_value( in MemberId id, in unsigned short value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int64_value( inout long long value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int64_value( in MemberId id, in long long value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint64_value( inout unsigned long long value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint64_value( in MemberId id, in unsigned long long value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_float32_value( inout float value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_float32_value( in MemberId id, in float value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_float64_value( inout double value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_float64_value( in MemberId id, in double value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_float128_value( inout long double value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_float128_value( in MemberId id, in long double value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_char8_value( inout char value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_char8_value( in MemberId id, in char value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_char16_value( inout wchar value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_char16_value( in MemberId id, in wchar value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_byte_value( inout octet value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_byte_value( in MemberId id, in octet value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_boolean_value( inout boolean value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_boolean_value( in MemberId id, in boolean value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_string_value( inout string value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_string_value( in MemberId id, in string value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_wstring_value( inout wstring value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_wstring_value( in MemberId id, in wstring value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_complex_value( inout DynamicData value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_complex_value( in MemberId id, in DynamicData value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int32_values( inout Int32Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int32_values( in MemberId id, in Int32Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint32_values( inout UInt32Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint32_values( in MemberId id, in UInt32Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int8_values( inout Int8Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int8_values( in MemberId id, in Int8Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint8_values( inout UInt8Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint8_values( in MemberId id, in UInt8Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int16_values( inout Int16Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int16_values( in MemberId id, in Int16Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint16_values( inout UInt16Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint16_values( in MemberId id, in UInt16Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_int64_values( inout Int64Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_int64_values( in MemberId id, in Int64Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_uint64_values( inout UInt64Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_uint64_values( in MemberId id, in UInt64Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_float32_values( inout Float32Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_float32_values( in MemberId id, in Float32Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_float64_values( inout Float64Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_float64_values( in MemberId id, in Float64Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_float128_values( inout Float128Seq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_float128_values( in MemberId id, in Float128Seq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_char8_values( inout CharSeq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_char8_values( in MemberId id, in CharSeq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_char16_values( inout WcharSeq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_char16_values( in MemberId id, in WcharSeq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_byte_values( inout ByteSeq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_byte_values( in MemberId id, in ByteSeq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_boolean_values( inout BooleanSeq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_boolean_values( in MemberId id, in BooleanSeq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_string_values( inout StringSeq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_string_values( in MemberId id, in StringSeq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t get_wstring_values( inout WstringSeq value, in MemberId id)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	operations	DDS::ReturnCode_t set_wstring_values( in MemberId id, in WstringSeq value)	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicData	properties	readonly attribute DynamicType type	DAT / NativeData or LoanLease	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeSupport	operations	DynamicTypeSupport create_type_support( in DynamicType type)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeSupport	operations	DDS::ReturnCode_t delete_type_support( in DynamicTypeSupport type_support)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeSupport	operations	DDS::ReturnCode_t register_type( in DDS::DomainParticipant participant, in ObjectName type_name)	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result
+DynamicTypeSupport	operations	ObjectName get_type_name()	VIEW / descriptor facade	OPEN exact IDL mapping	OPEN independent official PSM mapping	not a conformance result

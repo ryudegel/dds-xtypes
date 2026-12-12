@@ -1,0 +1,11 @@
+#pragma once
+// R2 DESIGN ONLY: Canonical TypeObject and TypeObjectSeq bytes via CDR
+#include "TOBJ_DTO.hpp"
+#include "CDR.hpp"
+#include "COMMON.hpp"
+namespace dds::xtypes::design_r2 {
+Status encode_object(const TypeObject&, OperationBudget&, Bytes&) noexcept;
+Status encode_object_seq(const std::vector<TypeObject>&, OperationBudget&, Bytes&) noexcept;
+Status decode_object_exact(ByteView, OperationBudget&, TypeObject&) noexcept;
+Status decode_object_prefix(ByteView, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;
+}

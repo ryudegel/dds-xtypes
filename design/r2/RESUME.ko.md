@@ -1,0 +1,6 @@
+# R2 설계 재개 체크포인트
+- 활성 브랜치 `xtypes-redesign-wip-annotation-type`, 기존 구현 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572`, Core `f9363e7a68124da5746da2ca1a2cc6383116c353` (dds-cdr Space 우선 사용).
+- 사용자 최신 지시: 전체 상세 클래스/함수/모듈 인터페이스 설계를 먼저 완성하고 독립 리뷰를 다시 받은 뒤 구현 시작. 설계 변경도 GitHub 활성 브랜치에 커밋. 새 창은 HEAD와 root AGENTS/RESUME/HANDOFF/DEVELOPMENT_STATUS부터 읽기. 기존 제품 코드 변경 금지, main/stable/CDR 변경 금지, 수동 Actions 금지.
+- R2는 아직 D1 No-Go. `CONTRACTS.md`, `TARGET_DESIGN.ko.md`, `generate.py`, `audit/`의 원본 리뷰 65건/21묶음 및 표준 결정 OPEN 추적을 읽는다. `python3 generate.py --source <checkout> --check`는 설계 선언 문법/DAG 검사이며 제품 구현, ABI, 런타임 통과가 아니다. Graphviz dot 및 GCC/Clang 필요.
+- 우선순위: (1) Annex C/Traditional/Modern PSM 원문 정확한 시그니처/오류/nil/수명 전수 매핑, (2) DAT storage private fields, mutable access/insertion 및 default/promotion/bitset/map, (3) DTO leaf extraction 설계와 identity/closure/wire schema/IR 완전 필드, (4) profile legality, Core budget bridge/Key sizing, (5) 독립 include/install/link 검증용 설계 harness 및 전체 기존 클래스 매핑, (6) 전체 및 모듈별 class/sequence/state diagrams와 계약별 gate 확인. 필요 자료가 없으면 정확한 파일/커밋과 이유 기록. R2 완료 후 재리뷰용 동일 커밋 고정, 사용자가 리뷰 전달. 사용자 D1 승인 전 구현 재개 금지.
+- Codex 사용량 직접 확인 불가: 임의 추정 금지. 현재 소스 이전 GCC116/116 등은 이전 구현 증거이며 R2 검증이 아니다.

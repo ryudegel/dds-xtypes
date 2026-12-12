@@ -1,3 +1,12 @@
+## 2026-12-12 — 최신 사용자 지시: R2 전체 상세 설계 우선, 구현 보류
+
+- 기존 제품 구현 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572` 유지. 3개 R1 독립 리뷰 65건/21묶음 통합. R2 상세 설계 후보와 선언은 [design/r2/TARGET_DESIGN.ko.md](design/r2/TARGET_DESIGN.ko.md), [계약 manifest](design/r2/CONTRACTS.md), [재개 지침](design/r2/RESUME.ko.md).
+- D1 No-Go 유지. 전체 모듈/클래스/함수/인터페이스 및 표준 PSM·Core 계약을 먼저 확정하고, 동일한 완성 설계로 독립 리뷰를 다시 받은 뒤 사용자 승인 후 구현 시작. 신규 기능 구현 및 제품 소스 수정 금지. 이 최신 지시는 아래 이전 기능 구현 순서에 우선한다.
+- dds-cdr은 Space 보관 자료의 고정 `f9363e7a68124da5746da2ca1a2cc6383116c353` 우선 활용. 기존 검증 소스 삭제 금지. 설계 변경은 활성 브랜치에 커밋하고 root 재개 문서 갱신. main/stable/CDR 및 수동 Actions 변경 금지.
+- 39개 논리 경계/84개 간선 후보, 논리 DAG 검사 통과. GCC/Clang 조립 헤더 및 Static Support 문법 검사 통과. R2 PSM 정확한 매핑, DTO 분리, 내부 상태·IR·wire profile·Core budget·실제 target 경계, class-level 이관 감사와 D1 승인 미완. 현재 재리뷰 완료본 아님.
+
+---
+
 ## 2026-12-12 — T1/T3 복구 반영 및 T4 제한된 실제 KeyHash 구현
 
 - 복구 후보 tree `22c99904f1bfc4001781500050e6f61d77287c50`를 검증 후 원격 `2c4d1481fefedbafbd10289b551fac510e7de2d4`에 반영했다. GCC 14.2 Release 전체 110/110, Clang 17 ASan/UBSan 영향 범위 10/10, 독립 설치 소비자 4/4, 설계 컴파일 22/22 통과.

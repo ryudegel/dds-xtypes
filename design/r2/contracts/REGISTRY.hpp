@@ -1,0 +1,19 @@
+#pragma once
+// R2 DESIGN ONLY: Participant-scoped registration and pinning
+#include "LOOK.hpp"
+#include "VIEW.hpp"
+namespace dds::xtypes::design_r2 {
+struct RegistrationToken { std::uint64_t participant, generation, serial; };
+struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; VerifiedTypeEvidence evidence; };
+class TypeRegistry final {
+public:
+    explicit TypeRegistry(std::uint64_t participant);
+    ~TypeRegistry() noexcept;
+    Status register_type(std::string_view, const TypeRef&, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
+    Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
+    Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;
+    Status find_names(const TypeIdentifier&, OperationBudget&, std::vector<std::string>&) const noexcept;
+private:
+    struct State; std::unique_ptr<State> state_;
+};
+}
