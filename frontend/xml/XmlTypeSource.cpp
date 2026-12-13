@@ -239,6 +239,49 @@ class Session {
         } else if(attr(n,"mapKeyType")||attr(n,"mapKeyNonBasicTypeName")||attr(n,"mapKeyStringMaxLength"))invalid("map key without map bound");
         return id;
     }
+    void member_annotation(Node annotation,StructMemberDeclaration& declaration) {
+        if(tag(annotation)!="annotate")invalid("unsupported XML member child");
+        attrs(annotation,{"name"});
+        const auto kind=required(annotation,"name");
+        std::optional<std::string> argument;
+        bool seen=false;
+        elements(annotation,[&](Node parameter){
+            debit_element();
+            if(seen || tag(parameter)!="member")invalid("invalid builtin annotation argument list");
+            seen=true;
+            attrs(parameter,{"name","value"});leaf(parameter);
+            if(required(parameter,"name")!="value")invalid("unknown builtin annotation argument");
+            argument=attr(parameter,"value");
+        });
+        // Annex A의 <annotate> 표기와 기존 attribute는 같은 source owner에
+        // 적용된다. 양쪽에 같은 annotation이 있으면 조용히 덮지 않는다.
+        if(kind=="id"){
+            if(declaration.id || !argument)invalid("invalid or duplicate member id");
+            declaration.id=number<std::uint32_t>(*argument);
+        }else if(kind=="hashid"){
+            if(declaration.hashid.present())invalid("duplicate member hashid");
+            declaration.hashid=argument?AnnotationSetting<std::string>::explicit_value(std::move(*argument)):
+                AnnotationSetting<std::string>::bare();
+        }else if(kind=="try_construct"){
+            if(declaration.try_construct.present())invalid("duplicate try_construct");
+            if(!argument){declaration.try_construct=AnnotationSetting<TryConstruct>::bare();return;}
+            const auto value=trim(*argument);
+            const auto policy=value=="DISCARD"?TryConstruct::Discard:
+                value=="USE_DEFAULT"?TryConstruct::UseDefault:value=="TRIM"?TryConstruct::Trim:try_construct(value);
+            declaration.try_construct=AnnotationSetting<TryConstruct>::explicit_value(policy);
+        }else{
+            auto* setting=kind=="key"?&declaration.key:kind=="optional"?&declaration.optional:
+                kind=="must_understand"?&declaration.must_understand:kind=="external"?&declaration.external:
+                kind=="non_serialized"?&declaration.non_serialized:nullptr;
+            if(!setting || setting->present())invalid("unsupported or duplicate member annotation");
+            if(!argument){*setting=AnnotationSetting<bool>::bare();return;}
+            const auto value=trim(*argument);
+            const auto yes=value=="true" || value=="TRUE" || value=="1";
+            if(!yes && value!="false" && value!="FALSE" && value!="0")invalid("invalid boolean annotation");
+            *setting=AnnotationSetting<bool>::explicit_value(yes);
+        }
+    }
+
     void structure(Node n,ScopeSymbolId parent) {
         attrs(n,{"name","baseType","extensibility","nested","autoid"});
         const auto token=required(n,"name");std::optional<NodeId> base;
@@ -254,12 +297,13 @@ class Session {
             if(tag(m)!="member")invalid("unsupported struct child");
             attrs(m,{"name","type","nonBasicTypeName","stringMaxLength","sequenceMaxLength","arrayDimensions","mapMaxLength",
                 "mapKeyType","mapKeyNonBasicTypeName","mapKeyStringMaxLength","id","key","optional","mustUnderstand","nonSerialized","external","tryConstruct"});
-            leaf(m);auto mt=required(m,"name");const auto type=member_type(m,owner);
+            auto mt=required(m,"name");const auto type=member_type(m,owner);
             StructMemberDeclaration d{idl_identifier(mt),type,{},{},{},{},{},{},{},{}};
             if(const auto a=attr(m,"id"))d.id=number<std::uint32_t>(*a);
             d.key=boolean(m,"key");d.optional=boolean(m,"optional");d.must_understand=boolean(m,"mustUnderstand");
             d.non_serialized=boolean(m,"nonSerialized");d.external=boolean(m,"external");
             if(const auto a=attr(m,"tryConstruct"))d.try_construct=AnnotationSetting<TryConstruct>::explicit_value(try_construct(*a));
+            elements(m,[&](Node annotation){debit_element();member_annotation(annotation,d);});
             // Collection external/tryConstruct scope is ambiguous in this XML
             // profile; reject rather than apply a member flag to the element.
             if((attr(m,"sequenceMaxLength")||attr(m,"arrayDimensions")||attr(m,"mapMaxLength")) &&

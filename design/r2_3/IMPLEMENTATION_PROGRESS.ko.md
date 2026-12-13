@@ -508,3 +508,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-128 WP08 resolver-backed XML parser · PARTIAL/IN_PROGRESS
 
 부모 `c5151526a39ae056d7f4aba03993a36f6fdf1311`. WP08 FRONT_XML/R23-02/R23-16 및 기존 XTypes XML subset. 선택 XML backend가 기존 Session/libxml2를 재사용하며 명시 resolver·canonical URI cycle·include/session depth/bytes 및 요소 예산을 연결한다. 기존 파일 URI frontend의 진입점을 보존한다. provider/실패 원자성 fixture를 추가했다. 변경 경로 `include/dds/xtypes/frontend/XmlTypeSource.hpp`, `frontend/xml/XmlTypeSource.cpp`, `frontend/xml/xml_type_source_test.cpp`. DCR-120 독립 검토 대기. 번호 45/87. SourceBoundedDom만 허용하며 DOM 실제 peak와 XML 전체 문법은 미완. 전체 기능률 미산정. 다음 IMPL-129 XmlTypeSource의 기존 declaration dispatch에서 module/typed annotation·타입 lowering 확장. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-129 WP08 XML builtin annotation lowering · PARTIAL/IN_PROGRESS
+
+부모 `6a6977d50168e09e1251636a876f22fc7d4982b2`. WP08 FRONT_XML 및 OMG DDS-XTypes 1.3 Annex A memberDecl/annotationDecl. module 내부 구조체의 일부 builtin <annotate>를 기존 StructMemberDeclaration과 resolve_struct로 연결했다. lexical 값과 bare/명시 인자, 중복 및 collection flag scope를 확인한다. 실제 module 기본 ID와 중복 fixture를 추가했다. 변경 경로 `frontend/xml/XmlTypeSource.cpp`, `frontend/xml/xml_type_source_test.cpp`. DCR-121 독립 검토 대기. 번호 46/87. 구조체 멤버 builtin 일부에 한정한다. 일반 custom annotation 선언/적용·module include는 미완. 전체 기능률 미산정. 다음 IMPL-130 IDL/XML parser 후보의 실제 단일 arena provenance와 전체 문서 발행 전 예산. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

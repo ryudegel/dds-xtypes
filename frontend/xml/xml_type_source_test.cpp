@@ -68,6 +68,22 @@ int main(){
         check(parser.load_document(input,options,work,document)==model::Status::LimitExceeded &&
             document.roots.front().same_snapshot(saved));
     }
+    {
+        const auto types=source.load_document(
+            R"(<types><module name="M" autoid="sequential"><struct name="S">)"
+            R"(<member name="id" type="int32"><annotate name="id"><member name="value" value="9"/></annotate><annotate name="key"/></member>)"
+            R"(<member name="label" type="string8" stringMaxLength="8"><annotate name="optional"/></member>)"
+            R"(</struct></module></types>)",{},limits);
+        check(types.size()==1);
+        const auto& structure=std::get<model::StructSpec>(types.front().spec());
+        check(structure.name=="M::S" && structure.members[0].id==9 && structure.members[0].key &&
+            structure.members[1].id==10 && structure.members[1].optional);
+        rejects<std::invalid_argument>([&]{
+            (void)source.load_document(
+                R"(<types><struct name="S"><member name="key" type="int32" key="true"><annotate name="key"/></member></struct></types>)",
+                {},limits);
+        });
+    }
     // DEF-13: initialize before spawning concurrent independent parse sessions.
     std::vector<std::future<void>> jobs;
     for (int worker=0;worker<4;++worker) jobs.push_back(std::async(std::launch::async,[&] {
