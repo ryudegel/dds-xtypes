@@ -5,44 +5,8 @@
     "Common": [
       "COMMON"
     ],
-    "TypeModel": [
-      "FND_GRAPH",
-      "MDL",
-      "VIEW"
-    ],
-    "TypeBuilder": [
-      "BLD_CORE",
-      "BLD_SCOPE"
-    ],
     "DynamicData": [
-      "DAT",
-      "TXT"
-    ],
-    "TypeObject": [
-      "TOBJ_DTO",
-      "TOBJ_PROJECT",
-      "TW",
-      "TYPEID",
-      "TOBJ_IMPORT"
-    ],
-    "TypeCompatibility": [
-      "WIRE_SCHEMA",
-      "SCHEMA_NATIVE",
-      "SCHEMA_EVIDENCE",
-      "COMP_NATIVE",
-      "COMP_EVIDENCE"
-    ],
-    "Serialization": [
-      "CDR",
-      "IR",
-      "SIZE",
-      "DYN",
-      "STAT"
-    ],
-    "TypeParser": [
-      "FRONT_SPI",
-      "FRONT_IDL",
-      "FRONT_XML"
+      "DAT"
     ],
     "LanguageBinding": [
       "API_COMMON",
@@ -53,10 +17,45 @@
       "API_TRAD_FULL",
       "API_MODERN_FULL"
     ],
+    "Serialization": [
+      "IR",
+      "SIZE",
+      "DYN",
+      "STAT",
+      "TXT"
+    ],
+    "TypeBuilder": [
+      "BLD_CORE",
+      "BLD_SCOPE"
+    ],
+    "TypeCompatibility": [
+      "WIRE_SCHEMA",
+      "SCHEMA_NATIVE",
+      "SCHEMA_EVIDENCE",
+      "COMP_NATIVE",
+      "COMP_EVIDENCE"
+    ],
     "TypeDiscovery": [
       "LOOK",
       "REGISTRY",
       "MATCH"
+    ],
+    "TypeModel": [
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "TypeObject": [
+      "TOBJ_DTO",
+      "TOBJ_PROJECT",
+      "TW",
+      "TYPEID",
+      "TOBJ_IMPORT"
+    ],
+    "TypeParser": [
+      "FRONT_SPI",
+      "FRONT_IDL",
+      "FRONT_XML"
     ],
     "TypeSupport": [
       "SUP_COMMON",
@@ -66,7 +65,11 @@
       "DDS_COMPOSE"
     ]
   },
+  "external": [
+    "CDR"
+  ],
   "active_nodes": 41,
+  "internal_nodes": 40,
   "edges": 88,
   "acyclic": true,
   "checks": {
@@ -597,5 +600,5 @@
       "WIRE_SCHEMA"
     ]
   },
-  "method": "manifest dependency graph; changed header text checked separately; not compiler proof"
+  "method": "manifest graph; grouping preserved from R2.2, CDR external. Not compiler proof."
 }
