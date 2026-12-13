@@ -45,6 +45,29 @@ struct Guard {
 };
 int main(){
     Source source;const model::ExternalTypeLimits limits;
+    {
+        struct Resolver final : model::TypeSourceResolver {
+            model::Status resolve(const model::ParserSourceRequest& request,model::OperationBudget&,
+                                  model::ParserSourceText& result) noexcept override {
+                if(request.kind!=model::SourceRequestKind::XmlInclude || request.referring_uri!="app:root" ||
+                   request.reference!="model.xml" || request.max_bytes<80)return model::Status::NotFound;
+                try{result={"app:model",R"(<types><typedef name="Number" type="int32"/></types>)"};
+                    return model::Status::Ok;}
+                catch(...){return model::Status::NoMemory;}
+            }
+        };
+        model::TypeParser parser(std::make_shared<Resolver>(),{},std::make_shared<dds::xtypes::frontend::XmlParserBackend>());
+        model::TypeParseOptions options{model::TypeSyntax::Xml,{}, {256,32,2,4,1,512}};
+        options.memory=model::ParserMemoryPolicy::SourceBoundedDom;
+        model::OperationBudget work({10000,10000,64,65536});
+        model::ParsedTypeDocument document;
+        const model::ParserSourceText input{"app:root",R"(<types><include file="model.xml"/></types>)"};
+        check(parser.load_document(input,options,work,document)==model::Status::Ok && document.roots.size()==1);
+        const auto saved=document.roots.front();
+        options.limits.include_depth=0;
+        check(parser.load_document(input,options,work,document)==model::Status::LimitExceeded &&
+            document.roots.front().same_snapshot(saved));
+    }
     // DEF-13: initialize before spawning concurrent independent parse sessions.
     std::vector<std::future<void>> jobs;
     for (int worker=0;worker<4;++worker) jobs.push_back(std::async(std::launch::async,[&] {

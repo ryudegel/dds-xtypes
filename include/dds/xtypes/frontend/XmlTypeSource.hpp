@@ -1,5 +1,6 @@
 #pragma once
 #include <dds/xtypes/detail/ExternalTypeSource.hpp>
+#include <dds/xtypes/detail/TypeParser.hpp>
 
 namespace dds::xtypes::frontend {
 // Optional local XML frontend. This preview supports the documented subset
@@ -16,5 +17,13 @@ public:
         const detail::ExternalTypeLimits& limits) const override;
 private:
     detail::AggregateExt default_ext_;
+};
+// TypeParser의 명시 resolver를 사용하는 선택형 XML preview backend다.
+class XmlParserBackend final : public detail::TypeParserBackend {
+public:
+    XmlParserBackend();
+    detail::Status parse(const detail::ParserSourceText&,const detail::TypeParseOptions&,
+                         detail::TypeSourceResolver&,detail::OperationBudget&,
+                         detail::ParsedTypeDocument&) const noexcept override;
 };
 } // namespace dds::xtypes::frontend

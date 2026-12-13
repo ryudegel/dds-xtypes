@@ -121,6 +121,13 @@ fs::path file_uri(std::string_view uri,const ExternalTypeLimits& limits) {
 #endif
     auto result=fs::u8path(path);if(!result.is_absolute())invalid("relative file URI");return result;
 }
+struct ParseFailure {Status status;};
+void require_ok(Status status){if(status!=Status::Ok)throw ParseFailure{status};}
+void initialize_xml() {
+    static std::once_flag initialized;
+    std::call_once(initialized,[] {xmlInitParser();});
+}
+
 class Session {
     ExternalTypeLimits limits_;
     AggregateExt fallback_;
@@ -131,8 +138,16 @@ class Session {
     std::vector<NodeId> declarations_;
     std::vector<fs::path> include_dirs_;
     std::set<fs::path> active_,loaded_;
+    std::set<std::string> active_sources_,loaded_sources_;
+    const TypeParseOptions* options_=nullptr;
+    TypeSourceResolver* resolver_=nullptr;
+    OperationBudget* budget_=nullptr;
     std::map<Kind,NodeId> primitives_;
-    void debit_element() {if(!elements_)throw std::length_error("XML element limit");--elements_;}
+    void debit_element() {
+        if(!elements_)throw std::length_error("XML element limit");
+        if(budget_)require_ok(budget_->charge(1,1,0));
+        --elements_;
+    }
     NodeId add(TypeSpec spec) {const auto id=arena_.reserve_node();arena_.define_node(id,std::move(spec));return id;}
     void publish(NodeId id) {
         if(declarations_.size()>=limits_.type_count)throw std::length_error("XML type count");
@@ -354,17 +369,22 @@ class Session {
         for(const auto& d:include_dirs_)if(fs::is_regular_file(d/p))return d/p;
         invalid("XML include not found");
     }
-    void declarations(Node n,ScopeSymbolId owner,const fs::path& directory,std::size_t depth) {
-        if(depth>64)throw std::length_error("XML nesting limit");
+    void declarations(Node n,ScopeSymbolId owner,const fs::path& directory,std::size_t depth,
+                      std::string_view uri={},std::size_t include_depth=0) {
+        if(depth>64 || (options_ && depth>options_->limits.syntax_depth))
+            throw std::length_error("XML nesting limit");
         elements(n,[&](Node child){debit_element();const auto t=tag(child);
             if(t=="module") {attrs(child,{"name","autoid"});ModuleDefaultSettings defaults;defaults.autoid=autoid(child);
-                const auto module=scope_.declare_module(owner,required(child,"name"),defaults);declarations(child,module,directory,depth+1);}
+                const auto module=scope_.declare_module(owner,required(child,"name"),defaults);
+                declarations(child,module,directory,depth+1,uri,include_depth);}
             else if(t=="include"||t=="include2") {attrs(child,{"file"});leaf(child);
                 if(++include_calls_>limits_.include_count)throw std::length_error("XML include count");
                 // Includes are supported only at document scope; including a
                 // whole types library inside a module needs source-scope semantics.
                 if(owner)invalid("module-scoped include unsupported");
-                file(find_include(required(child,"file"),directory),depth+1);}
+                const auto ref=required(child,"file");
+                if(resolver_)include_source(uri,ref,include_depth+1);
+                else file(find_include(ref,directory),depth+1);}
             else if(t=="const")constant(child,owner);
             else if(t=="struct")structure(child,owner);
             else if(t=="union")union_type(child,owner);
@@ -376,7 +396,18 @@ class Session {
             else if(t=="bitmask")bitmask(child,owner);
             else invalid("unsupported XML declaration");});
     }
-    void parse(std::string_view text,const fs::path& directory,std::size_t depth) {
+    void include_source(std::string_view uri,std::string_view ref,std::size_t depth) {
+        if(depth>64 || depth>options_->limits.include_depth || ref.size()>limits_.path_bytes || !bytes_)
+            throw std::length_error("XML include limit");
+        if(ref.empty() || !valid_utf8_no_nul(ref))invalid("invalid XML include reference");
+        require_ok(budget_->charge(ref.size(),0,0));
+        ParserSourceText source;
+        require_ok(resolver_->resolve({SourceRequestKind::XmlInclude,uri,ref,
+            options_->include_roots,(std::min)(bytes_,limits_.source_bytes)},*budget_,source));
+        resolved_document(source,depth);
+    }
+
+    void parse(std::string_view text,const fs::path& directory,std::size_t depth,std::string_view uri={}) {
         if(depth>64)throw std::length_error("XML include depth");
         if(text.empty()||!valid_utf8_no_nul(text)||text.find("<!DOCTYPE")!=std::string_view::npos)invalid("invalid UTF-8 or prohibited XML DTD");
         if(text.size()>static_cast<std::size_t>((std::numeric_limits<int>::max)()))throw std::length_error("XML document size");
@@ -384,13 +415,35 @@ class Session {
         Doc doc(xmlReadMemory(text.data(),static_cast<int>(text.size()),nullptr,"UTF-8",XML_PARSE_NONET|XML_PARSE_NOERROR|XML_PARSE_NOWARNING),xmlFreeDoc);
         if(!doc||doc->intSubset||doc->extSubset)invalid("malformed XML or prohibited DTD");
         const auto root=xmlDocGetRootElement(doc.get());if(!root||tag(root)!="types"||(ns(root)!=dds_ns&&!ns(root).empty()))invalid("expected DDS types root");
-        attrs(root,{});declarations(root,0,directory,depth);
+        attrs(root,{});declarations(root,0,directory,uri.empty()?depth:0,uri,depth);
     }
 public:
     Session(const ExternalTypeLimits& limits,AggregateExt fallback,const std::vector<std::string>& includes)
         :limits_(limits),fallback_(fallback),bytes_(limits.source_bytes) {
         if(includes.size()>limits_.include_count)throw std::length_error("XML include path count");
         for(const auto& p:includes){auto d=fs::canonical(file_uri(p,limits_));if(!fs::is_directory(d))invalid("include path is not directory");include_dirs_.push_back(std::move(d));}
+    }
+    Session(const TypeParseOptions& options,TypeSourceResolver& resolver,OperationBudget& budget)
+        :limits_{options.limits.source_bytes,options.limits.path_bytes,options.limits.include_count,options.limits.type_count},
+         fallback_(options.default_ext),bytes_(options.limits.max_session_bytes),elements_(options.limits.syntax_items),
+         arena_({{options.limits.syntax_items,options.limits.syntax_items},budget.remaining().steps,
+                 options.limits.syntax_items,options.limits.max_session_bytes}),
+         scope_({options.limits.syntax_items,options.limits.max_session_bytes,options.limits.path_bytes,budget.remaining().steps}),
+         constants_(scope_,budget.remaining().steps),options_(&options),resolver_(&resolver),budget_(&budget) {}
+
+    void resolved_document(const ParserSourceText& source,std::size_t depth=0) {
+        if(source.uri.size()>limits_.path_bytes || source.text.size()>limits_.source_bytes ||
+           source.uri.size()>bytes_ || source.text.size()>bytes_-source.uri.size())
+            throw std::length_error("XML resolved source limit");
+        if(source.uri.empty() || !valid_utf8_no_nul(source.uri))invalid("invalid canonical XML URI");
+        require_ok(budget_->charge(source.uri.size()+source.text.size(),1,source.uri.size()));
+        bytes_-=source.uri.size()+source.text.size();
+        if(active_sources_.count(source.uri))invalid("cyclic resolved XML include");
+        if(loaded_sources_.count(source.uri))return;
+        // 명시 resolver 경로는 파일시스템 대신 canonical URI로 include를 추적한다.
+        active_sources_.insert(source.uri);
+        parse(source.text,{},depth,source.uri);
+        active_sources_.erase(source.uri);loaded_sources_.insert(source.uri);
     }
     void file(const fs::path& path,std::size_t depth=0) {
         if(depth>64)throw std::length_error("XML include depth");
@@ -419,8 +472,23 @@ XmlTypeSource::XmlTypeSource(detail::AggregateExt default_ext):default_ext_(defa
     if(default_ext!=detail::AggregateExt::Final&&default_ext!=detail::AggregateExt::Appendable&&default_ext!=detail::AggregateExt::Mutable)invalid("invalid XML default extensibility");
     // For older libxml2, construct the first backend on the main thread
     // before starting worker threads. Never call process-global cleanup here.
-    static std::once_flag initialized;
-    std::call_once(initialized,[] {xmlInitParser();});
+    initialize_xml();
+}
+XmlParserBackend::XmlParserBackend(){initialize_xml();}
+detail::Status XmlParserBackend::parse(const detail::ParserSourceText& source,const detail::TypeParseOptions& options,
+        detail::TypeSourceResolver& resolver,detail::OperationBudget& budget,
+        detail::ParsedTypeDocument& out) const noexcept {
+    if(options.syntax!=detail::TypeSyntax::Xml || options.memory!=detail::ParserMemoryPolicy::SourceBoundedDom)
+        return detail::Status::Unsupported;
+    try{
+        Session session(options,resolver,budget);
+        session.resolved_document(source);
+        auto roots=session.finish();out.roots.swap(roots);return detail::Status::Ok;
+    }catch(const ParseFailure& e){return e.status;}
+     catch(const std::bad_alloc&){return detail::Status::NoMemory;}
+     catch(const std::length_error&){return detail::Status::LimitExceeded;}
+     catch(const std::logic_error&){return detail::Status::Malformed;}
+     catch(...){return detail::Status::Error;}
 }
 std::vector<detail::TypeRef> XmlTypeSource::load_uri(std::string_view uri,const std::vector<std::string>& includes,const detail::ExternalTypeLimits& limits) const {
     Session session(limits,default_ext_,includes);session.file(file_uri(uri,limits));return session.finish();
