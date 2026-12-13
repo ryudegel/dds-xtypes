@@ -1,0 +1,12 @@
+{
+  "basis": "c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2",
+  "sequence_diagrams": 14,
+  "state_diagrams": 14,
+  "sequence_messages": 163,
+  "state_transitions": 138,
+  "method_name_links": 108,
+  "historical_evidence_rows": 238,
+  "historical_observations": 83,
+  "changed_historical_links": 23,
+  "scope": "conceptual diagrams and method-name trace; no semantic/render validation; cluster overlay is not proof of individual closure"
+}

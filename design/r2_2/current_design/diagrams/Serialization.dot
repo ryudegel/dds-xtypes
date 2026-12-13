@@ -1,0 +1,54 @@
+digraph SerializationR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_IR {label="IR";
+D220 [label="IROp\nenum class"];
+D221 [label="IRMember\nstruct"];
+D222 [label="IRNode\nstruct"];
+D223 [label="SerializationIR\nclass"];
+D224 [label="SerializationIR::State\nstruct"];
+D225 [label="KeyProjection\nclass"];
+D226 [label="KeyProjection::State\nstruct"];
+}
+subgraph cluster_SIZE {label="SIZE";
+D227 [label="SizeProof\nclass"];
+D228 [label="SizeProof::State\nstruct"];
+}
+subgraph cluster_DYN {label="DYN";
+D229 [label="Opcode\nenum class"];
+D230 [label="MemberHeaderForm\nenum class"];
+D231 [label="CollectionWireForm\nenum class"];
+D232 [label="InstructionWireRules\nstruct"];
+D235 [label="Instruction\nstruct"];
+D236 [label="WireEntry\nstruct"];
+D237 [label="BranchTarget\nstruct"];
+D238 [label="BranchTable\nstruct"];
+D239 [label="ValueAccessKind\nenum class"];
+D240 [label="SlotBinding\nstruct"];
+D241 [label="BoundAction\nenum class"];
+D242 [label="BoundCall\nstruct"];
+D243 [label="BindingContextNode\nstruct"];
+D244 [label="ExecutionFrame\nstruct"];
+D245 [label="WirePlan\nclass"];
+D246 [label="WirePlan::State\nstruct"];
+D247 [label="DynamicEncoder\nclass"];
+D248 [label="DynamicEncoder::State\nstruct"];
+D249 [label="DynamicDecoder\nclass"];
+D250 [label="DynamicDecoder::State\nstruct"];
+D251 [label="BoundKeyHash\nclass"];
+D252 [label="BoundKeyHash::State\nstruct"];
+}
+subgraph cluster_STAT {label="STAT";
+D254 [label="StaticPublishTraits\nstruct"];
+D256 [label="StaticCodec\nstruct"];
+}
+subgraph cluster_TXT {label="TXT";
+D278 [label="DataSyntax\nenum class"];
+}
+D223 -> D224 [label="nested"];
+D225 -> D226 [label="nested"];
+D227 -> D228 [label="nested"];
+D245 -> D246 [label="nested"];
+D247 -> D248 [label="nested"];
+D249 -> D250 [label="nested"];
+D251 -> D252 [label="nested"];
+}

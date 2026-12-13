@@ -1,0 +1,40 @@
+digraph CommonR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_COMMON {label="COMMON";
+D4 [label="ByteView\nstruct"];
+D5 [label="MutableByteView\nstruct"];
+D6 [label="Status\nenum class"];
+D7 [label="Limits\nstruct"];
+D8 [label="Binary128\nstruct"];
+D10 [label="ErrorStage\nenum class"];
+D11 [label="ErrorContext\nstruct"];
+D12 [label="DiagnosticSink\nstruct"];
+D13 [label="OperationBudget\nclass"];
+D14 [label="DepthGuard\nclass"];
+D15 [label="CoreDecodeAllowance\nstruct"];
+D16 [label="Encoding\nenum class"];
+D17 [label="Endian\nenum class"];
+D18 [label="Framing\nenum class"];
+D19 [label="MapProfile\nenum class"];
+D20 [label="HeaderEdition\nenum class"];
+D21 [label="WireFormat\nenum class"];
+D22 [label="RootExtensibility\nenum class"];
+D23 [label="SampleProjection\nenum class"];
+D24 [label="SampleProfile\nstruct"];
+D25 [label="Xcdr1HeaderPolicy\nenum class"];
+D26 [label="ReceiveCompatibility\nstruct"];
+D27 [label="HeaderIdSet\nstruct"];
+D28 [label="DecodePolicy\nstruct"];
+D29 [label="FramedExtent\nstruct"];
+D30 [label="ValidatedProfile\nclass"];
+D31 [label="FrameInfo\nstruct"];
+D32 [label="SizeKind\nenum class"];
+D33 [label="SizeBound\nstruct"];
+D34 [label="FailureGuarantee\nenum class"];
+D35 [label="Digest128\nstruct"];
+D36 [label="KeyHashMode\nenum class"];
+D37 [label="KeySizeProofKind\nenum class"];
+D38 [label="KeySizeDecision\nstruct"];
+}
+
+}

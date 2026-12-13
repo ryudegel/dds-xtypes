@@ -1,0 +1,102 @@
+digraph RuntimeR22 {
+rankdir=LR;
+node [shape=box];
+subgraph cluster_Common { label="Common"; "COMMON"; }
+subgraph cluster_TypeModel { label="TypeModel"; "FND_GRAPH"; "MDL"; "VIEW"; }
+subgraph cluster_TypeBuilder { label="TypeBuilder"; "BLD_CORE"; "BLD_SCOPE"; }
+subgraph cluster_DynamicData { label="DynamicData"; "DAT"; }
+subgraph cluster_TypeObject { label="TypeObject"; "TOBJ_DTO"; "TOBJ_PROJECT"; "TW"; "TYPEID"; "TOBJ_IMPORT"; }
+subgraph cluster_TypeCompatibility { label="TypeCompatibility"; "WIRE_SCHEMA"; "SCHEMA_NATIVE"; "SCHEMA_EVIDENCE"; "COMP_NATIVE"; "COMP_EVIDENCE"; }
+subgraph cluster_Serialization { label="Serialization"; "IR"; "SIZE"; "DYN"; "STAT"; "TXT"; }
+subgraph cluster_TypeParser { label="TypeParser"; "FRONT_SPI"; "FRONT_IDL"; "FRONT_XML"; }
+subgraph cluster_LanguageBinding { label="LanguageBinding"; "API_COMMON"; "API_TRAD"; "API_MODERN"; "API_INTEROP"; "API_INTEROP_FULL"; "API_TRAD_FULL"; "API_MODERN_FULL"; }
+subgraph cluster_TypeDiscovery { label="TypeDiscovery"; "LOOK"; "REGISTRY"; "MATCH"; }
+subgraph cluster_TypeSupport { label="TypeSupport"; "SUP_COMMON"; "SUP_STATIC"; "SUP_DYNAMIC"; "SUP_CONVERT"; "DDS_COMPOSE"; }
+subgraph cluster_External { label="External"; "CDR"; }
+"FND_GRAPH" -> "COMMON";
+"MDL" -> "FND_GRAPH";
+"MDL" -> "COMMON";
+"VIEW" -> "MDL";
+"BLD_CORE" -> "VIEW";
+"BLD_CORE" -> "MDL";
+"BLD_SCOPE" -> "BLD_CORE";
+"DAT" -> "VIEW";
+"DAT" -> "COMMON";
+"TOBJ_DTO" -> "COMMON";
+"TOBJ_PROJECT" -> "TOBJ_DTO";
+"TOBJ_PROJECT" -> "VIEW";
+"TW" -> "TOBJ_DTO";
+"TW" -> "CDR";
+"TW" -> "COMMON";
+"TYPEID" -> "TW";
+"TYPEID" -> "TOBJ_DTO";
+"TOBJ_IMPORT" -> "TOBJ_DTO";
+"TOBJ_IMPORT" -> "TYPEID";
+"TOBJ_IMPORT" -> "BLD_CORE";
+"WIRE_SCHEMA" -> "COMMON";
+"SCHEMA_NATIVE" -> "WIRE_SCHEMA";
+"SCHEMA_NATIVE" -> "VIEW";
+"SCHEMA_EVIDENCE" -> "WIRE_SCHEMA";
+"SCHEMA_EVIDENCE" -> "TYPEID";
+"COMP_NATIVE" -> "WIRE_SCHEMA";
+"COMP_NATIVE" -> "VIEW";
+"COMP_EVIDENCE" -> "COMP_NATIVE";
+"COMP_EVIDENCE" -> "SCHEMA_EVIDENCE";
+"IR" -> "WIRE_SCHEMA";
+"IR" -> "COMMON";
+"SIZE" -> "IR";
+"SIZE" -> "CDR";
+"DYN" -> "IR";
+"DYN" -> "DAT";
+"DYN" -> "COMP_NATIVE";
+"DYN" -> "CDR";
+"DYN" -> "SIZE";
+"STAT" -> "COMMON";
+"STAT" -> "CDR";
+"FRONT_SPI" -> "BLD_CORE";
+"FRONT_SPI" -> "COMMON";
+"FRONT_IDL" -> "FRONT_SPI";
+"FRONT_IDL" -> "BLD_SCOPE";
+"FRONT_XML" -> "FRONT_SPI";
+"FRONT_XML" -> "BLD_SCOPE";
+"TXT" -> "DAT";
+"API_COMMON" -> "BLD_CORE";
+"API_COMMON" -> "DAT";
+"API_COMMON" -> "VIEW";
+"API_TRAD" -> "API_COMMON";
+"API_MODERN" -> "API_COMMON";
+"API_INTEROP" -> "API_TRAD";
+"API_INTEROP" -> "API_MODERN";
+"API_INTEROP_FULL" -> "API_INTEROP";
+"API_INTEROP_FULL" -> "TOBJ_IMPORT";
+"API_INTEROP_FULL" -> "TW";
+"API_INTEROP_FULL" -> "TYPEID";
+"API_TRAD_FULL" -> "API_TRAD";
+"API_TRAD_FULL" -> "TOBJ_IMPORT";
+"API_TRAD_FULL" -> "FRONT_SPI";
+"API_MODERN_FULL" -> "API_MODERN";
+"API_MODERN_FULL" -> "TOBJ_IMPORT";
+"API_MODERN_FULL" -> "FRONT_SPI";
+"LOOK" -> "TYPEID";
+"REGISTRY" -> "LOOK";
+"REGISTRY" -> "VIEW";
+"REGISTRY" -> "TOBJ_PROJECT";
+"SUP_COMMON" -> "COMMON";
+"SUP_STATIC" -> "STAT";
+"SUP_STATIC" -> "SUP_COMMON";
+"SUP_DYNAMIC" -> "DYN";
+"SUP_DYNAMIC" -> "SCHEMA_NATIVE";
+"SUP_DYNAMIC" -> "SUP_COMMON";
+"SUP_CONVERT" -> "DAT";
+"SUP_CONVERT" -> "STAT";
+"SUP_CONVERT" -> "COMP_NATIVE";
+"SUP_CONVERT" -> "SCHEMA_NATIVE";
+"MATCH" -> "LOOK";
+"MATCH" -> "COMP_EVIDENCE";
+"DDS_COMPOSE" -> "SUP_STATIC";
+"DDS_COMPOSE" -> "SUP_DYNAMIC";
+"DDS_COMPOSE" -> "MATCH";
+"DDS_COMPOSE" -> "REGISTRY";
+"DDS_COMPOSE" -> "TOBJ_IMPORT";
+"DDS_COMPOSE" -> "SUP_CONVERT";
+}

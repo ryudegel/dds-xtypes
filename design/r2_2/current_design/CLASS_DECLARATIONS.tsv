@@ -1,0 +1,366 @@
+id	responsibility	group	qualified_name	kind	stage	header_blob	block_line	lexical_parent_id
+D1	COMMON	Common	MemberId	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	1	-
+D2	COMMON	Common	Bytes	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	7	-
+D3	COMMON	Common	KeyHash	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	8	-
+D4	COMMON	Common	ByteView	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	9	-
+D5	COMMON	Common	MutableByteView	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	10	-
+D6	COMMON	Common	Status	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	11	-
+D7	COMMON	Common	Limits	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	15	-
+D8	COMMON	Common	Binary128	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	16	-
+D9	COMMON	Common	ScalarValue	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	18	-
+D10	COMMON	Common	ErrorStage	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	20	-
+D11	COMMON	Common	ErrorContext	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	21	-
+D12	COMMON	Common	DiagnosticSink	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	22	-
+D13	COMMON	Common	OperationBudget	class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	23	-
+D14	COMMON	Common	DepthGuard	class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	40	-
+D15	COMMON	Common	CoreDecodeAllowance	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	54	-
+D16	COMMON	Common	Encoding	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	56	-
+D17	COMMON	Common	Endian	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	57	-
+D18	COMMON	Common	Framing	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	58	-
+D19	COMMON	Common	MapProfile	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	59	-
+D20	COMMON	Common	HeaderEdition	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	63	-
+D21	COMMON	Common	WireFormat	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	64	-
+D22	COMMON	Common	RootExtensibility	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	65	-
+D23	COMMON	Common	SampleProjection	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	66	-
+D24	COMMON	Common	SampleProfile	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	67	-
+D25	COMMON	Common	Xcdr1HeaderPolicy	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	68	-
+D26	COMMON	Common	ReceiveCompatibility	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	71	-
+D27	COMMON	Common	HeaderIdSet	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	73	-
+D28	COMMON	Common	DecodePolicy	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	74	-
+D29	COMMON	Common	FramedExtent	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	75	-
+D30	COMMON	Common	ValidatedProfile	class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	76	-
+D31	COMMON	Common	FrameInfo	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	85	-
+D32	COMMON	Common	SizeKind	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	93	-
+D33	COMMON	Common	SizeBound	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	94	-
+D34	COMMON	Common	FailureGuarantee	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	95	-
+D35	COMMON	Common	Digest128	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	96	-
+D36	COMMON	Common	KeyHashMode	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	98	-
+D37	COMMON	Common	KeySizeProofKind	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	99	-
+D38	COMMON	Common	KeySizeDecision	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	101	-
+D39	FND_GRAPH	TypeModel	detail::TypeGraph	using	ALIAS_OR_IMPORT	efdd1e31c3ed89da62faddf0d6f93afd0d40697d	1	-
+D40	FND_GRAPH	TypeModel	detail::TypeGraphBuilder	using	ALIAS_OR_IMPORT	efdd1e31c3ed89da62faddf0d6f93afd0d40697d	1	-
+D41	MDL	TypeModel	detail::TypeArena	using	ALIAS_OR_IMPORT	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	1	-
+D42	MDL	TypeModel	detail::DeclarationMetadata	using	ALIAS_OR_IMPORT	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	1	-
+D43	MDL	TypeModel	CollectionIdentityRequirement	enum class	DECLARATION	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	2	-
+D44	MDL	TypeModel	CollectionIdentityEntry	struct	DECLARATION	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	4	-
+D45	VIEW	TypeModel	detail::TypeRef	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	1	-
+D46	VIEW	TypeModel	detail::TypeView	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	1	-
+D47	VIEW	TypeModel	detail::MemberView	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	1	-
+D48	VIEW	TypeModel	detail::Kind	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	2	-
+D49	VIEW	TypeModel	detail::NodeId	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	2	-
+D50	BLD_CORE	TypeBuilder	detail::TypeArenaBuilder	using	ALIAS_OR_IMPORT	df420797ad7aad17f3c5c74a3408709991766e70	1	-
+D51	BLD_CORE	TypeBuilder	detail::TypeGraphDraft	using	ALIAS_OR_IMPORT	df420797ad7aad17f3c5c74a3408709991766e70	1	-
+D52	BLD_CORE	TypeBuilder	detail::TypeBuilderCore	using	ALIAS_OR_IMPORT	df420797ad7aad17f3c5c74a3408709991766e70	1	-
+D53	BLD_SCOPE	TypeBuilder	detail::ScopeRegistry	using	ALIAS_OR_IMPORT	6e325d781d91743ac6074fd6b4ce0e89051e70c8	1	-
+D54	DAT	DynamicData	LayoutAddress	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	1	-
+D55	DAT	DynamicData	AddressKind	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	3	-
+D56	DAT	DynamicData	ValueAddress	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	4	-
+D57	DAT	DynamicData	MemberSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	5	-
+D58	DAT	DynamicData	IndexSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	6	-
+D59	DAT	DynamicData	MapKey	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	7	-
+D60	DAT	DynamicData	DiscriminatorSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	8	-
+D61	DAT	DynamicData	SelectorStep	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	9	-
+D62	DAT	DynamicData	AccessDirection	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	10	-
+D63	DAT	DynamicData	LoanMode	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	11	-
+D64	DAT	DynamicData	LoanPhase	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	13	-
+D65	DAT	DynamicData	MemberLookupMode	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	14	-
+D66	DAT	DynamicData	DataMemberHandle	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	15	-
+D67	DAT	DynamicData	RuntimeMemberInfo	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	16	-
+D68	DAT	DynamicData	ValueSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	25	-
+D69	DAT	DynamicData	ValueInput	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	26	-
+D70	DAT	DynamicData	WriteIntentKind	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	27	-
+D71	DAT	DynamicData	WriteIntent	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	28	-
+D72	DAT	DynamicData	InitialValue	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	29	-
+D73	DAT	DynamicData	InitialValues	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	30	-
+D74	DAT	DynamicData	BulkRequest	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	31	-
+D75	DAT	DynamicData	BulkResult	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	32	-
+D76	DAT	DynamicData	ReadBlockFn	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	35	-
+D77	DAT	DynamicData	FillBlockFn	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	36	-
+D78	DAT	DynamicData	MutationKind	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	38	-
+D79	DAT	DynamicData	ClearMode	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	39	-
+D80	DAT	DynamicData	LoanToken	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	40	-
+D81	DAT	DynamicData	LayoutSlot	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	41	-
+D82	DAT	DynamicData	BitfieldSlot	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	42	-
+D83	DAT	DynamicData	LayoutNode	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	43	-
+D84	DAT	DynamicData	ValueLayout	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	44	-
+D85	DAT	DynamicData	ValueLayout::State	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	56	D84
+D86	DAT	DynamicData	TypedBlock	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	63	-
+D87	DAT	DynamicData	AggregateValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	64	-
+D88	DAT	DynamicData	UnionValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	65	-
+D89	DAT	DynamicData	CollectionValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	66	-
+D90	DAT	DynamicData	MapValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	67	-
+D91	DAT	DynamicData	BitValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	68	-
+D92	DAT	DynamicData	InstanceRecord	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	69	-
+D93	DAT	DynamicData	LoanRecord	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	70	-
+D94	DAT	DynamicData	LookupToken	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	72	-
+D95	DAT	DynamicData	DataAccessLimits	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	73	-
+D96	DAT	DynamicData	DataStorageUsage	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	76	-
+D97	DAT	DynamicData	NativeData	class	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	77	-
+D98	DAT	DynamicData	ConstBoundAccess	class	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	78	-
+D99	DAT	DynamicData	StagedWrite	class	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	79	-
+D100	DAT	DynamicData	LoanLease	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	80	-
+D101	DAT	DynamicData	LoanLease::PayloadState	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	118	D100
+D102	DAT	DynamicData	LoanLease::StorageState	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	119	D100
+D103	DAT	DynamicData	NativeData	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	131	-
+D104	DAT	DynamicData	ConstBoundAccess	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	178	-
+D105	DAT	DynamicData	StagedWrite	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	199	-
+D106	DAT	DynamicData	StagedWrite::Phase	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	224	D105
+D107	DAT	DynamicData	StagedWrite::State	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	228	D105
+D108	DAT	DynamicData	ConstDataView	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	232	-
+D109	TOBJ_DTO	TypeObject	type_object_preview::EquivalenceHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	3	-
+D110	TOBJ_DTO	TypeObject	type_object_preview::CompleteHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	4	-
+D111	TOBJ_DTO	TypeObject	type_object_preview::MinimalHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	5	-
+D112	TOBJ_DTO	TypeObject	type_object_preview::CompleteComponentMemberId	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	6	-
+D113	TOBJ_DTO	TypeObject	type_object_preview::MinimalComponentMemberId	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	7	-
+D114	TOBJ_DTO	TypeObject	type_object_preview::StringIdentifier	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	8	-
+D115	TOBJ_DTO	TypeObject	type_object_preview::TypeIdentifier	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	9	-
+D116	TOBJ_DTO	TypeObject	type_object_preview::AppliedAnnotationParameter	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	10	-
+D117	TOBJ_DTO	TypeObject	type_object_preview::AppliedAnnotation	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	11	-
+D118	TOBJ_DTO	TypeObject	type_object_preview::AppliedAnnotationSeq	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	12	-
+D119	TOBJ_DTO	TypeObject	type_object_preview::AppliedVerbatimAnnotation	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	13	-
+D120	TOBJ_DTO	TypeObject	type_object_preview::AppliedBuiltinTypeAnnotations	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	14	-
+D121	TOBJ_DTO	TypeObject	type_object_preview::BuiltinNumericValue	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	15	-
+D122	TOBJ_DTO	TypeObject	type_object_preview::AppliedBuiltinMemberAnnotations	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	16	-
+D123	TOBJ_DTO	TypeObject	type_object_preview::CompleteTypeDetail	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	17	-
+D124	TOBJ_DTO	TypeObject	type_object_preview::CompleteAliasType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	18	-
+D125	TOBJ_DTO	TypeObject	type_object_preview::MinimalAliasType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	19	-
+D126	TOBJ_DTO	TypeObject	type_object_preview::CompleteStructMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	20	-
+D127	TOBJ_DTO	TypeObject	type_object_preview::MinimalStructMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	21	-
+D128	TOBJ_DTO	TypeObject	type_object_preview::CompleteStructType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	22	-
+D129	TOBJ_DTO	TypeObject	type_object_preview::MinimalStructType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	23	-
+D130	TOBJ_DTO	TypeObject	type_object_preview::CompleteUnionMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	24	-
+D131	TOBJ_DTO	TypeObject	type_object_preview::MinimalUnionMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	25	-
+D132	TOBJ_DTO	TypeObject	type_object_preview::CompleteUnionType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	26	-
+D133	TOBJ_DTO	TypeObject	type_object_preview::MinimalUnionType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	27	-
+D134	TOBJ_DTO	TypeObject	type_object_preview::CompleteAnnotationParameter	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	28	-
+D135	TOBJ_DTO	TypeObject	type_object_preview::MinimalAnnotationParameter	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	29	-
+D136	TOBJ_DTO	TypeObject	type_object_preview::CompleteAnnotationType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	30	-
+D137	TOBJ_DTO	TypeObject	type_object_preview::MinimalAnnotationType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	31	-
+D138	TOBJ_DTO	TypeObject	type_object_preview::CompleteSequenceType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	32	-
+D139	TOBJ_DTO	TypeObject	type_object_preview::MinimalSequenceType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	33	-
+D140	TOBJ_DTO	TypeObject	type_object_preview::CompleteArrayType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	34	-
+D141	TOBJ_DTO	TypeObject	type_object_preview::MinimalArrayType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	35	-
+D142	TOBJ_DTO	TypeObject	type_object_preview::CompleteMapType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	36	-
+D143	TOBJ_DTO	TypeObject	type_object_preview::MinimalMapType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	37	-
+D144	TOBJ_DTO	TypeObject	type_object_preview::CompleteEnumeratedLiteral	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	38	-
+D145	TOBJ_DTO	TypeObject	type_object_preview::MinimalEnumeratedLiteral	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	39	-
+D146	TOBJ_DTO	TypeObject	type_object_preview::CompleteEnumeratedType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	40	-
+D147	TOBJ_DTO	TypeObject	type_object_preview::MinimalEnumeratedType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	41	-
+D148	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitflag	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	42	-
+D149	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitflag	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	43	-
+D150	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitmaskType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	44	-
+D151	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitmaskType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	45	-
+D152	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitfield	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	46	-
+D153	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitfield	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	47	-
+D154	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitsetType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	48	-
+D155	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitsetType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	49	-
+D156	TOBJ_DTO	TypeObject	type_object_preview::CompleteTypeObject	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	50	-
+D157	TOBJ_DTO	TypeObject	type_object_preview::MinimalTypeObject	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	51	-
+D158	TOBJ_DTO	TypeObject	detail::NameHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	52	-
+D159	TOBJ_DTO	TypeObject	TypeObject	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	55	-
+D160	TOBJ_DTO	TypeObject	ObjectRecord	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	58	-
+D161	TOBJ_DTO	TypeObject	ObjectGraph	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	59	-
+D162	TOBJ_DTO	TypeObject	TypeIdentifierWithSize	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	60	-
+D163	TOBJ_DTO	TypeObject	TypeIdentifierWithDependencies	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	61	-
+D164	TOBJ_DTO	TypeObject	TypeInformation	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	62	-
+D165	TOBJ_DTO	TypeObject	OrdinaryReferenceEdge	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	65	-
+D166	TOBJ_DTO	TypeObject	ParsedTypeObjectSet	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	66	-
+D167	TOBJ_DTO	TypeObject	EquivalenceSelection	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	67	-
+D168	TOBJ_DTO	TypeObject	MinimalMemberOrder	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	68	-
+D169	TOBJ_DTO	TypeObject	MinimalMemberFlags	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	69	-
+D170	TOBJ_DTO	TypeObject	TypeObjectIdlEdition	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	70	-
+D171	TOBJ_DTO	TypeObject	SccSingletonPolicy	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	71	-
+D172	TOBJ_DTO	TypeObject	CanonicalIdentityProfile	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	72	-
+D173	TOBJ_DTO	TypeObject	IdentityPolicy	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	78	-
+D174	TOBJ_DTO	TypeObject	IdentifierMapping	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	79	-
+D175	TOBJ_DTO	TypeObject	IdentityName	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	81	-
+D176	TOBJ_DTO	TypeObject	IdentityPlan	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	82	-
+D177	TYPEID	TypeObject	OrderingEvidence	enum class	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	1	-
+D178	TYPEID	TypeObject	EvidenceScope	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	2	-
+D179	TYPEID	TypeObject	OrdinaryRecordExtent	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	3	-
+D180	TYPEID	TypeObject	SccExtentEvidence	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	6	-
+D181	TYPEID	TypeObject	VerifiedTypeEvidence	class	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	13	-
+D182	TYPEID	TypeObject	VerifiedTypeEvidence::State	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	28	D181
+D183	TYPEID	TypeObject	VerifiedOrdinaryMapping	class	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	35	-
+D184	TYPEID	TypeObject	VerifiedOrdinaryMapping::State	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	43	D183
+D185	TYPEID	TypeObject	TypeInformationRequest	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	48	-
+D186	WIRE_SCHEMA	TypeCompatibility	WireKind	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	1	-
+D187	WIRE_SCHEMA	TypeCompatibility	WireExt	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	2	-
+D188	WIRE_SCHEMA	TypeCompatibility	DefaultKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	3	-
+D189	WIRE_SCHEMA	TypeCompatibility	WireDefault	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	4	-
+D190	WIRE_SCHEMA	TypeCompatibility	NameKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	5	-
+D191	WIRE_SCHEMA	TypeCompatibility	WireName	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	6	-
+D192	WIRE_SCHEMA	TypeCompatibility	FlagKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	9	-
+D193	WIRE_SCHEMA	TypeCompatibility	WireFlags	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	10	-
+D194	WIRE_SCHEMA	TypeCompatibility	BranchDefaultKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	11	-
+D195	WIRE_SCHEMA	TypeCompatibility	WireCaseLabel	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	12	-
+D196	WIRE_SCHEMA	TypeCompatibility	WireMember	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	13	-
+D197	WIRE_SCHEMA	TypeCompatibility	WireLiteral	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	14	-
+D198	WIRE_SCHEMA	TypeCompatibility	WireBitflag	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	15	-
+D199	WIRE_SCHEMA	TypeCompatibility	WireBitfield	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	16	-
+D200	WIRE_SCHEMA	TypeCompatibility	WireNode	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	17	-
+D201	WIRE_SCHEMA	TypeCompatibility	WireSchema	class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	28	-
+D202	WIRE_SCHEMA	TypeCompatibility	WireSchema::State	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	39	D201
+D203	COMP_NATIVE	TypeCompatibility	Verdict	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	1	-
+D204	COMP_NATIVE	TypeCompatibility	AssignabilityPolicy	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	2	-
+D205	COMP_NATIVE	TypeCompatibility	CompatibilityResult	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	4	-
+D206	COMP_NATIVE	TypeCompatibility	RelationView	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	5	-
+D207	COMP_NATIVE	TypeCompatibility	RelationStrength	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	6	-
+D208	COMP_NATIVE	TypeCompatibility	CompatibilityContext	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	8	-
+D209	COMP_NATIVE	TypeCompatibility	TargetSchema	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	10	-
+D210	COMP_NATIVE	TypeCompatibility	SourceSchema	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	11	-
+D211	COMP_NATIVE	TypeCompatibility	ConvertAction	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	13	-
+D212	COMP_NATIVE	TypeCompatibility	ConstructionPolicy	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	14	-
+D213	COMP_NATIVE	TypeCompatibility	ConversionEdgeKind	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	15	-
+D214	COMP_NATIVE	TypeCompatibility	ConversionStep	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	16	-
+D215	COMP_NATIVE	TypeCompatibility	ConversionNode	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	17	-
+D216	COMP_NATIVE	TypeCompatibility	ConversionPlan	class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	18	-
+D217	COMP_NATIVE	TypeCompatibility	ConversionPlan::State	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	29	D216
+D218	COMP_EVIDENCE	TypeCompatibility	TargetEvidence	struct	DECLARATION	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	2	-
+D219	COMP_EVIDENCE	TypeCompatibility	SourceEvidence	struct	DECLARATION	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	3	-
+D220	IR	Serialization	IROp	enum class	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	1	-
+D221	IR	Serialization	IRMember	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	2	-
+D222	IR	Serialization	IRNode	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	3	-
+D223	IR	Serialization	SerializationIR	class	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	4	-
+D224	IR	Serialization	SerializationIR::State	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	16	D223
+D225	IR	Serialization	KeyProjection	class	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	19	-
+D226	IR	Serialization	KeyProjection::State	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	29	D225
+D227	SIZE	Serialization	SizeProof	class	DECLARATION	bead0217d6d551692c2a1805a5087c94aae959da	7	-
+D228	SIZE	Serialization	SizeProof::State	struct	DECLARATION	bead0217d6d551692c2a1805a5087c94aae959da	15	D227
+D229	DYN	Serialization	Opcode	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	1	-
+D230	DYN	Serialization	MemberHeaderForm	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	2	-
+D231	DYN	Serialization	CollectionWireForm	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	3	-
+D232	DYN	Serialization	InstructionWireRules	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	4	-
+D233	DYN	Serialization	InstructionIndex	using	ALIAS_OR_IMPORT	862c35ef5050b0cefdc69912900001e72bb40064	10	-
+D234	DYN	Serialization	EntryIndex	using	ALIAS_OR_IMPORT	862c35ef5050b0cefdc69912900001e72bb40064	11	-
+D235	DYN	Serialization	Instruction	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	12	-
+D236	DYN	Serialization	WireEntry	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	13	-
+D237	DYN	Serialization	BranchTarget	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	14	-
+D238	DYN	Serialization	BranchTable	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	15	-
+D239	DYN	Serialization	ValueAccessKind	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	16	-
+D240	DYN	Serialization	SlotBinding	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	17	-
+D241	DYN	Serialization	BoundAction	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	18	-
+D242	DYN	Serialization	BoundCall	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	19	-
+D243	DYN	Serialization	BindingContextNode	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	20	-
+D244	DYN	Serialization	ExecutionFrame	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	23	-
+D245	DYN	Serialization	WirePlan	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	24	-
+D246	DYN	Serialization	WirePlan::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	33	D245
+D247	DYN	Serialization	DynamicEncoder	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	36	-
+D248	DYN	Serialization	DynamicEncoder::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	44	D247
+D249	DYN	Serialization	DynamicDecoder	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	47	-
+D250	DYN	Serialization	DynamicDecoder::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	56	D249
+D251	DYN	Serialization	BoundKeyHash	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	60	-
+D252	DYN	Serialization	BoundKeyHash::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	68	D251
+D253	STAT	Serialization	TypeTraits	struct	FORWARD	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	1	-
+D254	STAT	Serialization	StaticPublishTraits	struct	DECLARATION	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	6	-
+D255	STAT	Serialization	MemberTraits	struct	FORWARD	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	7	-
+D256	STAT	Serialization	StaticCodec	struct	DECLARATION	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	8	-
+D257	FRONT_SPI	TypeParser	TypeSyntax	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	1	-
+D258	FRONT_SPI	TypeParser	SourceText	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	3	-
+D259	FRONT_SPI	TypeParser	SourceRequestKind	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	4	-
+D260	FRONT_SPI	TypeParser	SourceRequest	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	5	-
+D261	FRONT_SPI	TypeParser	ParseLimits	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	6	-
+D262	FRONT_SPI	TypeParser	ParserMemoryPolicy	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	8	-
+D263	FRONT_SPI	TypeParser	IdlInputForm	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	9	-
+D264	FRONT_SPI	TypeParser	ParseOptions	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	10	-
+D265	FRONT_SPI	TypeParser	Diagnostic	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	11	-
+D266	FRONT_SPI	TypeParser	ModelDocument	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	12	-
+D267	FRONT_SPI	TypeParser	ParseFailure	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	13	-
+D268	FRONT_SPI	TypeParser	SourceResolver	class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	14	-
+D269	FRONT_SPI	TypeParser	ExternalTypeSource	class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	28	-
+D270	GEN	Deferred	CppMapping	enum class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	1	-
+D271	GEN	Deferred	GenerationMode	enum class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	2	-
+D272	GEN	Deferred	GeneratorLimits	struct	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	3	-
+D273	GEN	Deferred	GeneratorOptions	struct	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	4	-
+D274	GEN	Deferred	GeneratedFileKind	enum class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	12	-
+D275	GEN	Deferred	GeneratedFile	struct	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	13	-
+D276	GEN	Deferred	GenerationPlan	class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	15	-
+D277	GEN	Deferred	GenerationPlan::State	struct	FORWARD	01cc238e5685db6117ba8a560af249fbd62bb5f6	22	D276
+D278	TXT	Serialization	DataSyntax	enum class	DECLARATION	314aedc3e7f91561f7dec8d807d3cb76f270df80	1	-
+D279	API_COMMON	LanguageBinding	BindingContext	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	1	-
+D280	API_COMMON	LanguageBinding	BindingFailureKind	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	2	-
+D281	API_COMMON	LanguageBinding	BindingResultKind	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	3	-
+D282	API_COMMON	LanguageBinding	BindingOperation	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	4	-
+D283	API_COMMON	LanguageBinding	BindingErrorPolicy	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	5	-
+D284	API_COMMON	LanguageBinding	BindingFailure	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	6	-
+D285	API_COMMON	LanguageBinding	FactoryEpoch	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	12	-
+D286	API_COMMON	LanguageBinding	FactoryState	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	13	-
+D287	API_COMMON	LanguageBinding	FactoryContext	class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	14	-
+D288	API_COMMON	LanguageBinding	FactoryContext::State	struct	FORWARD	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	27	D287
+D289	API_COMMON	LanguageBinding	BindingDataReference	class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	32	-
+D290	API_TRAD	LanguageBinding	TraditionalTypeReference	struct	DECLARATION	352fcf39b18b188263df03fa918e48262f5adfed	3	-
+D291	API_TRAD	LanguageBinding	TraditionalDataReference	struct	DECLARATION	352fcf39b18b188263df03fa918e48262f5adfed	4	-
+D292	API_MODERN	LanguageBinding	ModernTypeDelegate	struct	DECLARATION	40d91815c41f46e61049c45053b228ea5ff95f7f	3	-
+D293	API_MODERN	LanguageBinding	ModernDataDelegate	struct	DECLARATION	40d91815c41f46e61049c45053b228ea5ff95f7f	4	-
+D294	API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	class	DECLARATION	2b0a23d28b38444ea84154b81506eb97e13456f1	1	-
+D295	API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType::State	struct	DECLARATION	2b0a23d28b38444ea84154b81506eb97e13456f1	8	D294
+D296	API_TRAD_FULL	LanguageBinding	TraditionalFullContext	class	DECLARATION	92dba3b026d778d0bb9f16766d9711f4a1303340	1	-
+D297	API_TRAD_FULL	LanguageBinding	TraditionalFullContext::State	struct	FORWARD	92dba3b026d778d0bb9f16766d9711f4a1303340	9	D296
+D298	API_MODERN_FULL	LanguageBinding	ModernFullContext	class	DECLARATION	74490f77c6a993367a2c30d95c8429649ed25e2d	1	-
+D299	API_MODERN_FULL	LanguageBinding	ModernFullContext::State	struct	FORWARD	74490f77c6a993367a2c30d95c8429649ed25e2d	9	D298
+D300	LOOK	TypeDiscovery	LookupPolicy	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	1	-
+D301	LOOK	TypeDiscovery	WireContinuation	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	2	-
+D302	LOOK	TypeDiscovery	LookupPeer	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	3	-
+D303	LOOK	TypeDiscovery	DependencyQuery	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	4	-
+D304	LOOK	TypeDiscovery	DependencyPage	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	5	-
+D305	LOOK	TypeDiscovery	TypeObjectQuery	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	6	-
+D306	LOOK	TypeDiscovery	TypeObjectReply	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	7	-
+D307	LOOK	TypeDiscovery	AssemblyTicket	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	8	-
+D308	LOOK	TypeDiscovery	LookupRequestId	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	9	-
+D309	LOOK	TypeDiscovery	AssemblyRequest	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	10	-
+D310	LOOK	TypeDiscovery	AssemblyProgress	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	11	-
+D311	LOOK	TypeDiscovery	LookupUsage	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	12	-
+D312	LOOK	TypeDiscovery	LookupAdvertisementLease	class	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	13	-
+D313	LOOK	TypeDiscovery	LookupAdvertisementLease::State	struct	FORWARD	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	21	D312
+D314	LOOK	TypeDiscovery	TypeLookupStore	class	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	24	-
+D315	LOOK	TypeDiscovery	TypeLookupStore::State	struct	FORWARD	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	51	D314
+D316	REGISTRY	TypeDiscovery	RegistrationToken	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	1	-
+D317	REGISTRY	TypeDiscovery	RegistryLimits	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	2	-
+D318	REGISTRY	TypeDiscovery	RegistrationRequest	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	3	-
+D319	REGISTRY	TypeDiscovery	RegistrationRecord	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	4	-
+D320	REGISTRY	TypeDiscovery	PairedRegistrationRequest	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	5	-
+D321	REGISTRY	TypeDiscovery	TypeRegistry	class	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	6	-
+D322	REGISTRY	TypeDiscovery	TypeRegistry::State	struct	FORWARD	173ad5a58b42a1f981eb00457d362633809549ad	28	D321
+D323	SUP_COMMON	TypeSupport	StaticTypeSupport	class	FORWARD	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	1	-
+D324	SUP_COMMON	TypeSupport	DynamicTypeSupport	class	FORWARD	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	2	-
+D325	SUP_COMMON	TypeSupport	TypeSupport	class	FORWARD	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	3	-
+D326	SUP_COMMON	TypeSupport	ConstSampleRef	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	6	-
+D327	SUP_COMMON	TypeSupport	SampleRef	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	16	-
+D328	SUP_COMMON	TypeSupport	OwnedSample	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	26	-
+D329	SUP_COMMON	TypeSupport	PrintOptions	struct	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	44	-
+D330	SUP_COMMON	TypeSupport	PrintSink	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	45	-
+D331	SUP_COMMON	TypeSupport	TypeSupport	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	56	-
+D332	SUP_STATIC	TypeSupport	StaticTypeSupport	class	DECLARATION	9c171f2f86b398c094e08dfd9bb25fdc705e5318	1	-
+D333	SUP_STATIC	TypeSupport	StaticTypeSupport::State	struct	DECLARATION	9c171f2f86b398c094e08dfd9bb25fdc705e5318	34	D332
+D334	SUP_DYNAMIC	TypeSupport	DynamicSupportOptions	struct	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	2	-
+D335	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	class	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	3	-
+D336	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport::ReceivePlan	struct	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	40	D335
+D337	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport::State	struct	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	41	D335
+D338	MATCH	TypeDiscovery	AdvertisementState	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	1	-
+D339	MATCH	TypeDiscovery	EndpointAdvertisement	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	2	-
+D340	MATCH	TypeDiscovery	WriterRepresentation	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	5	-
+D341	MATCH	TypeDiscovery	ReaderRepresentation	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	6	-
+D342	MATCH	TypeDiscovery	TypeConsistencyKind	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	7	-
+D343	MATCH	TypeDiscovery	TypeConsistencyPolicy	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	8	-
+D344	MATCH	TypeDiscovery	ReaderEndpoint	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	9	-
+D345	MATCH	TypeDiscovery	WriterEndpoint	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	10	-
+D346	MATCH	TypeDiscovery	MatchReason	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	11	-
+D347	MATCH	TypeDiscovery	MatchOutcome	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	12	-
+D348	MATCH	TypeDiscovery	MatchRequestContext	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	13	-
+D349	MATCH	TypeDiscovery	PendingMatch	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	14	-
+D350	MATCH	TypeDiscovery	MatchDecision	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	15	-
+D351	DDS_COMPOSE	TypeSupport	TypeAdvertisement	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	3	-
+D352	DDS_COMPOSE	TypeSupport	StaticTypeAdvertisement	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	14	-
+D353	DDS_COMPOSE	TypeSupport	ParticipantRegistration	class	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	24	-
+D354	DDS_COMPOSE	TypeSupport	PublicSupportContext	class	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	25	-
+D355	DDS_COMPOSE	TypeSupport	PublicTypeSupport	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	26	-
+D356	DDS_COMPOSE	TypeSupport	PublicFooTypeSupport	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	40	-
+D357	DDS_COMPOSE	TypeSupport	PublicDynamicTypeSupport	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	46	-
+D358	DDS_COMPOSE	TypeSupport	AttachmentLimits	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	53	-
+D359	DDS_COMPOSE	TypeSupport	AttachmentAccount	struct	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	54	-
+D360	DDS_COMPOSE	TypeSupport	AttachmentSnapshot	struct	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	55	-
+D361	DDS_COMPOSE	TypeSupport	CdrBufferLease	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	56	-
+D362	DDS_COMPOSE	TypeSupport	CdrSampleAttachment	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	67	-
+D363	DDS_COMPOSE	TypeSupport	BuiltinTypeKind	enum class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	86	-
+D364	DDS_COMPOSE	TypeSupport	BuiltinTypeDefinition	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	87	-
+D365	DDS_COMPOSE	TypeSupport	BuiltinTypeSet	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	88	-

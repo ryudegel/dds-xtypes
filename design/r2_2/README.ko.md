@@ -25,3 +25,7 @@ Current canonical declarations: design/r2/CONTRACTS.md and synchronized design/r
 ## 05 completed design deltas
 
 [Parser/discovery](PARSER_DISCOVERY_BOUNDARY.ko.md), [binding/physical](BINDING_PHYSICAL_BOUNDARY.ko.md). Next 06 regenerate and cross-check. Independent focused delta review after 06; no full repo repeat needed. All implementation gates remain open.
+
+## 06 synchronized design — current authority
+
+[current_design](current_design/README.ko.md), [integrated delta review](current_design/INTEGRATED_DELTA_REVIEW.ko.md), [Gemini request](INDEPENDENT_DELTA_REVIEW_REQUEST_R22.ko.md). Historical R2.1 files remain historical; current derived set regenerated. Stop before independent review; D1 NO-GO. Actual implementation/ABI/standard proof and semantic/render checks remain open.

@@ -1,0 +1,8 @@
+gate	status	current_design_evidence	remaining
+G1	OPEN	41/86 acyclic; one product; actual physical source and CDR leaf plan	Independent consumer compile/link/install and one provider; no current execution
+G2	OPEN	42 exact bodies; current module docs, lexical index and role signatures	Overload/authority exactness, missing source detail, public mapping
+G3	OPEN	DAT control/payload, scoped pin, state and block paths	Generic storage implementation; stale/loan/stage/alias and raw bulk proof
+G4	OPEN	Shared logical work, account quotas, static publish and lifecycle contracts	Actual cap/debit/rollback/nonthrow proof; I05B-03/07 not closed
+G5	OPEN	Pinned CDR; explicit RX/TX, ordinary identity and key proof	Independent canonical bytes, general KeyHash/evolution/SCC/size, parity
+G6	OPEN_BLOCKED_ABI	S01–S16 candidate scope, no 1.4 baseline, PSM split	S05 real public DDS Core ABI; unresolved normative decisions and actual vendor interop
+G7	OPEN	83 historical rows and 49 review rows retained; new delta artefacts	Independent delta review, exact evidence verification, rendering/semantics, owner approval

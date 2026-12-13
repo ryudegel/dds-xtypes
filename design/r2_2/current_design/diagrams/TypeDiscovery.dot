@@ -1,0 +1,43 @@
+digraph TypeDiscoveryR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_LOOK {label="LOOK";
+D300 [label="LookupPolicy\nstruct"];
+D301 [label="WireContinuation\nstruct"];
+D302 [label="LookupPeer\nstruct"];
+D303 [label="DependencyQuery\nstruct"];
+D304 [label="DependencyPage\nstruct"];
+D305 [label="TypeObjectQuery\nstruct"];
+D306 [label="TypeObjectReply\nstruct"];
+D307 [label="AssemblyTicket\nstruct"];
+D308 [label="LookupRequestId\nstruct"];
+D309 [label="AssemblyRequest\nstruct"];
+D310 [label="AssemblyProgress\nstruct"];
+D311 [label="LookupUsage\nstruct"];
+D312 [label="LookupAdvertisementLease\nclass"];
+D314 [label="TypeLookupStore\nclass"];
+}
+subgraph cluster_REGISTRY {label="REGISTRY";
+D316 [label="RegistrationToken\nstruct"];
+D317 [label="RegistryLimits\nstruct"];
+D318 [label="RegistrationRequest\nstruct"];
+D319 [label="RegistrationRecord\nstruct"];
+D320 [label="PairedRegistrationRequest\nstruct"];
+D321 [label="TypeRegistry\nclass"];
+}
+subgraph cluster_MATCH {label="MATCH";
+D338 [label="AdvertisementState\nenum class"];
+D339 [label="EndpointAdvertisement\nstruct"];
+D340 [label="WriterRepresentation\nstruct"];
+D341 [label="ReaderRepresentation\nstruct"];
+D342 [label="TypeConsistencyKind\nenum class"];
+D343 [label="TypeConsistencyPolicy\nstruct"];
+D344 [label="ReaderEndpoint\nstruct"];
+D345 [label="WriterEndpoint\nstruct"];
+D346 [label="MatchReason\nenum class"];
+D347 [label="MatchOutcome\nenum class"];
+D348 [label="MatchRequestContext\nstruct"];
+D349 [label="PendingMatch\nstruct"];
+D350 [label="MatchDecision\nstruct"];
+}
+
+}

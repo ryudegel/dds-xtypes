@@ -1,0 +1,51 @@
+digraph TypeCompatibilityR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_WIRE_SCHEMA {label="WIRE_SCHEMA";
+D186 [label="WireKind\nenum class"];
+D187 [label="WireExt\nenum class"];
+D188 [label="DefaultKnowledge\nenum class"];
+D189 [label="WireDefault\nstruct"];
+D190 [label="NameKnowledge\nenum class"];
+D191 [label="WireName\nstruct"];
+D192 [label="FlagKnowledge\nenum class"];
+D193 [label="WireFlags\nstruct"];
+D194 [label="BranchDefaultKnowledge\nenum class"];
+D195 [label="WireCaseLabel\nstruct"];
+D196 [label="WireMember\nstruct"];
+D197 [label="WireLiteral\nstruct"];
+D198 [label="WireBitflag\nstruct"];
+D199 [label="WireBitfield\nstruct"];
+D200 [label="WireNode\nstruct"];
+D201 [label="WireSchema\nclass"];
+D202 [label="WireSchema::State\nstruct"];
+}
+subgraph cluster_SCHEMA_NATIVE {label="SCHEMA_NATIVE";
+
+}
+subgraph cluster_SCHEMA_EVIDENCE {label="SCHEMA_EVIDENCE";
+
+}
+subgraph cluster_COMP_NATIVE {label="COMP_NATIVE";
+D203 [label="Verdict\nenum class"];
+D204 [label="AssignabilityPolicy\nstruct"];
+D205 [label="CompatibilityResult\nstruct"];
+D206 [label="RelationView\nenum class"];
+D207 [label="RelationStrength\nenum class"];
+D208 [label="CompatibilityContext\nstruct"];
+D209 [label="TargetSchema\nstruct"];
+D210 [label="SourceSchema\nstruct"];
+D211 [label="ConvertAction\nenum class"];
+D212 [label="ConstructionPolicy\nenum class"];
+D213 [label="ConversionEdgeKind\nenum class"];
+D214 [label="ConversionStep\nstruct"];
+D215 [label="ConversionNode\nstruct"];
+D216 [label="ConversionPlan\nclass"];
+D217 [label="ConversionPlan::State\nstruct"];
+}
+subgraph cluster_COMP_EVIDENCE {label="COMP_EVIDENCE";
+D218 [label="TargetEvidence\nstruct"];
+D219 [label="SourceEvidence\nstruct"];
+}
+D201 -> D202 [label="nested"];
+D216 -> D217 [label="nested"];
+}

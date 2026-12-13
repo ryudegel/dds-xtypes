@@ -1,0 +1,164 @@
+diagram_id	body_line	message
+Q01	5	U->>B: charge and enter
+Q01	7	B-->>U: status; no failed debit
+Q01	9	U->>B: reserve_core_decode when required
+Q01	11	U->>B: record_failure and leave
+Q01	13	U->>A: reserve measured capacity
+Q01	15	U->>B: record_failure and leave
+Q01	17	U->>C: execute with local allowance
+Q01	19	U->>C: local rollback
+Q01	20	U->>A: release actual candidate
+Q01	21	U->>B: record_failure
+Q01	23	C-->>U: completed result
+Q01	25	U->>B: leave
+Q02	5	U->>D: owner-bound edits and roots
+Q02	6	U->>D: publish_draft(roots,budget,output)
+Q02	8	D-->>U: error; unchanged
+Q02	10	D->>A: remap reachable union once
+Q02	11	A->>A: freeze and semantic validation
+Q02	13	D-->>U: error; unchanged
+Q02	15	D->>M: copy and remap sidecars once
+Q02	17	D-->>U: old output and draft unchanged
+Q02	19	D-->>U: ordered TypeRefs, same arena
+Q03	5	U->>L: compile exact TypeRef
+Q03	7	U->>N: create(layout,initial,limits)
+Q03	9	U->>N: resolve_existing or resolve_for_write
+Q03	10	N-->>U: checked address or intent
+Q03	11	U->>N: apply_write
+Q03	12	N->>J: begin_write when staging required
+Q03	13	J->>J: validate and prepare affected candidate
+Q03	15	J->>J: commit and recheck authority
+Q03	17	J-->>N: publication complete
+Q03	19	J->>J: abort
+Q03	22	J->>J: abort
+Q03	24	N-->>U: status; old data unchanged on failure
+Q03	26	N-->>U: no new root
+Q03	29	L-->>U: unchanged output
+Q04	6	R->>S: loan explicit mode
+Q04	8	S-->>P: control and token
+Q04	9	P->>S: loan strict descendant
+Q04	11	S-->>C: child token; parent suspended
+Q04	12	P->>S: premature return
+Q04	13	S-->>P: Precondition; unchanged
+Q04	14	C->>S: scoped read / write
+Q04	15	S->>B: call-local physical pin
+Q04	16	B-->>C: checked result; release pin
+Q04	17	P->>S: return_loan(child)
+Q04	18	S-->>P: resume parent
+Q04	20	R->>S: return_loan(parent)
+Q04	21	S-->>R: root authority restored
+Q04	23	S-->>R: unchanged
+Q05	6	U->>P: validate TX and bounded RX capabilities
+Q05	8	P-->>U: reject before Core
+Q05	11	U->>I: lower and prove_size per profile
+Q05	13	I->>I: decide_key_hash with independent maximum or witness
+Q05	15	I->>D: compile/bind immutable TX and RX plans
+Q05	16	D-->>U: status; publish only all required plans proven
+Q05	18	U->>S: create with reviewed typed codec and publish traits
+Q05	19	S-->>U: independent support or rejection
+Q06	7	U->>E: encode_atomic or encode_direct
+Q06	8	E->>N: bind_read
+Q06	9	E->>C: encode through guarded read; typed block when admitted
+Q06	11	E-->>U: publish bytes or written
+Q06	13	E-->>U: owned bytes unchanged; direct written=0; discard scratch
+Q06	15	U->>D: exact or explicit bounded prefix
+Q06	16	D->>D: validate RX profile/extent and reserve budget
+Q06	17	D->>N: begin_write
+Q06	19	D->>J: prepare_collection and fill_collection_block
+Q06	20	J->>C: trusted fill candidate once
+Q06	21	C-->>J: result
+Q06	23	D->>J: commit
+Q06	25	D-->>U: Ok; publish consumed only now
+Q06	27	D->>J: abort
+Q06	28	D-->>U: target and consumed unchanged
+Q06	31	D->>J: abort
+Q06	32	D-->>U: target and consumed unchanged
+Q06	35	D-->>U: unchanged
+Q07	5	U->>W: decode_object_exact with edition and extent
+Q07	7	W-->>U: stop; no proof
+Q07	9	U->>I: verify_closure, same budget
+Q07	11	I-->>U: unchanged evidence
+Q07	13	I-->>U: immutable scoped proof
+Q07	15	U->>N: import_complete exact root
+Q07	16	N-->>U: semantic validation then TypeRef or unchanged
+Q07	19	U->>I: verify_ordinary_mapping
+Q07	21	U->>I: describe_information
+Q07	23	U->>W: encode_information
+Q07	24	W-->>U: status and bytes on success
+Q08	5	U->>S: target native and source verified evidence
+Q08	7	S-->>U: no plan
+Q08	9	U->>C: check_wire_assignability(TargetSchema,SourceSchema,context)
+Q08	11	C-->>U: unchanged result
+Q08	13	C-->>U: verdict; no executable plan
+Q08	15	U->>C: compile_conversion(target TypeRef,SourceSchema,context)
+Q08	17	U->>D: bind writer plan, target layout, conversion
+Q08	18	D-->>U: status; immutable decoder on Ok
+Q08	20	C-->>U: unchanged plan
+Q09	5	U->>P: load_uri or load_document
+Q09	6	P->>P: admit bounded parser memory policy
+Q09	8	P-->>U: Unsupported
+Q09	11	P->>R: resolve_source with remaining cap
+Q09	12	R-->>P: owning source or error
+Q09	14	P->>P: parse only admitted sources
+Q09	16	P-->>U: unchanged ModelDocument; optional bounded diagnostic
+Q09	18	P->>B: publish_draft explicit roots
+Q09	19	B-->>P: status and roots on Ok
+Q09	20	P-->>U: complete document only on success
+Q10	6	U->>P: checked operation
+Q10	8	P->>F: admit expected epoch
+Q10	9	F-->>P: status and context
+Q10	12	P->>B: read/write/loan or bulk
+Q10	13	B->>N: resolve once, native operation
+Q10	14	N-->>B: status and output on Ok
+Q10	15	B-->>P: native result
+Q10	17	P->>P: retain prior output and authority
+Q10	19	P->>P: translate_failure per exact binding
+Q10	20	P-->>U: public mapping pending S05/S08
+Q11	4	C->>L: begin_assembly
+Q11	7	C->>L: stage_reply
+Q11	9	C->>L: progress
+Q11	11	C->>L: expect_reply new request
+Q11	14	L-->>C: reject; conflict may close private assembly
+Q11	17	C->>L: verify_and_publish if ready
+Q11	18	L->>V: verify closure and mapping
+Q11	19	V-->>L: status
+Q11	20	L-->>C: atomic verified publication or bounded pending policy
+Q11	22	L-->>C: unchanged
+Q11	25	C->>L: get_dependencies or get_types
+Q11	26	L-->>C: bounded page / reply only on Ok
+Q12	4	C->>R: register_batch or register_paired_batch
+Q12	5	R->>L: verified cache admission and prepare closure pins
+Q12	7	R->>R: nonthrow atomic name/token publication
+Q12	8	R-->>C: tokens
+Q12	9	C->>R: pin_endpoint or pin_paired_endpoint
+Q12	10	R->>L: independent advertisement reservation
+Q12	12	R-->>C: endpoint lease
+Q12	13	C->>R: unregister_batch
+Q12	14	R-->>C: status; accepted name release
+Q12	17	R-->>C: unchanged output; release prepared pin
+Q12	20	R-->>C: registry/output unchanged; release prepared pins
+Q13	4	C->>M: match reader and writer snapshots
+Q13	5	M->>M: representation mapping and reader policy
+Q13	7	M-->>C: error or incompatible, no positive
+Q13	9	M->>L: find exact verified roots
+Q13	11	M-->>C: scoped name result
+Q13	13	M-->>C: PendingMatch
+Q13	14	C->>M: resolve_pending current snapshots
+Q13	15	M->>M: check incarnation/revision/request/deadline
+Q13	16	M-->>C: fresh decision or unchanged failure
+Q13	18	M->>M: directed identity or assignability
+Q13	19	M-->>C: compatible/incompatible/indeterminate
+Q14	6	U->>S: borrow_data or typed borrow
+Q14	8	U->>S: serialize or deserialize
+Q14	9	S->>E: one sample-level dispatch
+Q14	10	E-->>U: status and completed result
+Q14	12	S-->>U: reject unchanged
+Q14	15	U->>S: print_data
+Q14	16	S->>E: bounded data_to_string
+Q14	20	U->>A: set_cdr_buffer(bytes,profile)
+Q14	22	A->>A: atomic immutable pair
+Q14	23	U->>A: get_cdr_buffer
+Q14	24	A-->>L: lease pins pair and quota
+Q14	25	U->>A: clear or replace
+Q14	26	L-->>U: old bytes and get_profile from same snapshot
+Q14	28	A-->>U: old pair unchanged

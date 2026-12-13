@@ -1,0 +1,160 @@
+responsibility	group	lexical_owner	access	block_line	header_blob	exact_line	stage
+COMMON	Common	OperationBudget	public	26	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	OperationBudget(const OperationBudget&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	27	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	OperationBudget& operator=(const OperationBudget&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	32	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	void leave() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	33	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	Limits remaining() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	34	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	void record_failure(const ErrorContext&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	42	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	explicit DepthGuard(OperationBudget&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	43	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	~DepthGuard() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	44	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	DepthGuard(const DepthGuard&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	45	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	DepthGuard& operator=(const DepthGuard&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	ValidatedProfile	public	78	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	ValidatedProfile() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	ValidatedProfile	public	80	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	ValidatedProfile	public	81	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	SampleProfile value() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	48	0a33c0f08f951465f81b15042f127758ffdd6fd4	TypeRef model_type() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	49	0a33c0f08f951465f81b15042f127758ffdd6fd4	std::uint64_t identity() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	50	0a33c0f08f951465f81b15042f127758ffdd6fd4	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	52	0a33c0f08f951465f81b15042f127758ffdd6fd4	const std::vector<LayoutNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	53	0a33c0f08f951465f81b15042f127758ffdd6fd4	const std::vector<LayoutNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	54	0a33c0f08f951465f81b15042f127758ffdd6fd4	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	82	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	83	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease(LoanLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	84	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease& operator=(LoanLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	85	0a33c0f08f951465f81b15042f127758ffdd6fd4	~LoanLease() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	86	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease(const LoanLease&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	87	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease& operator=(const LoanLease&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	133	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	134	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData(NativeData&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	135	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData& operator=(NativeData&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	136	0a33c0f08f951465f81b15042f127758ffdd6fd4	~NativeData() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	137	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData(const NativeData&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	138	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData& operator=(const NativeData&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	173	0a33c0f08f951465f81b15042f127758ffdd6fd4	ValueLayout layout() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	174	0a33c0f08f951465f81b15042f127758ffdd6fd4	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	201	0a33c0f08f951465f81b15042f127758ffdd6fd4	StagedWrite() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	202	0a33c0f08f951465f81b15042f127758ffdd6fd4	StagedWrite(StagedWrite&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	203	0a33c0f08f951465f81b15042f127758ffdd6fd4	StagedWrite& operator=(StagedWrite&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	204	0a33c0f08f951465f81b15042f127758ffdd6fd4	~StagedWrite() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	221	0a33c0f08f951465f81b15042f127758ffdd6fd4	void abort() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	15	3dcc9152cf1fbc0750037d91abc1f9009b805520	VerifiedTypeEvidence() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	16	3dcc9152cf1fbc0750037d91abc1f9009b805520	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	17	3dcc9152cf1fbc0750037d91abc1f9009b805520	EvidenceScope scope() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	20	3dcc9152cf1fbc0750037d91abc1f9009b805520	const ObjectGraph* graph() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	21	3dcc9152cf1fbc0750037d91abc1f9009b805520	const ObjectGraph* graph() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedOrdinaryMapping	public	37	3dcc9152cf1fbc0750037d91abc1f9009b805520	VerifiedOrdinaryMapping() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedOrdinaryMapping	public	38	3dcc9152cf1fbc0750037d91abc1f9009b805520	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	30	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	32	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	const std::vector<WireNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	33	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	const std::vector<WireNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	34	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	35	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	bool same_snapshot(const WireSchema&) const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	20	d470a30053159a726ea4bc48c57c311b860a7f31	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	21	d470a30053159a726ea4bc48c57c311b860a7f31	WireSchema source() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	22	d470a30053159a726ea4bc48c57c311b860a7f31	TypeRef target() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	23	d470a30053159a726ea4bc48c57c311b860a7f31	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	24	d470a30053159a726ea4bc48c57c311b860a7f31	CompatibilityContext context() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	26	d470a30053159a726ea4bc48c57c311b860a7f31	const std::vector<ConversionNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	27	d470a30053159a726ea4bc48c57c311b860a7f31	const std::vector<ConversionNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	7	8a08e75fa340cfc12ff7818cb5604c1c4216c160	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	8	8a08e75fa340cfc12ff7818cb5604c1c4216c160	WireSchema schema() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	9	8a08e75fa340cfc12ff7818cb5604c1c4216c160	SampleProjection projection() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	10	8a08e75fa340cfc12ff7818cb5604c1c4216c160	bool same_snapshot(const SerializationIR&) const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	11	8a08e75fa340cfc12ff7818cb5604c1c4216c160	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	13	8a08e75fa340cfc12ff7818cb5604c1c4216c160	const std::vector<IRNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	14	8a08e75fa340cfc12ff7818cb5604c1c4216c160	const std::vector<IRNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	KeyProjection	public	25	8a08e75fa340cfc12ff7818cb5604c1c4216c160	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	KeyProjection	public	26	8a08e75fa340cfc12ff7818cb5604c1c4216c160	bool keyless() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	KeyProjection	public	27	8a08e75fa340cfc12ff7818cb5604c1c4216c160	SerializationIR ir() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	9	bead0217d6d551692c2a1805a5087c94aae959da	SizeProof() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	10	bead0217d6d551692c2a1805a5087c94aae959da	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	11	bead0217d6d551692c2a1805a5087c94aae959da	SerializationIR ir() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	12	bead0217d6d551692c2a1805a5087c94aae959da	ValidatedProfile profile() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	13	bead0217d6d551692c2a1805a5087c94aae959da	SizeBound maximum() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	27	862c35ef5050b0cefdc69912900001e72bb40064	SizeBound maximum_size() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	28	862c35ef5050b0cefdc69912900001e72bb40064	SizeProof size_proof() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	29	862c35ef5050b0cefdc69912900001e72bb40064	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	30	862c35ef5050b0cefdc69912900001e72bb40064	ValidatedProfile profile() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	31	862c35ef5050b0cefdc69912900001e72bb40064	SerializationIR ir() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	BoundKeyHash	public	62	862c35ef5050b0cefdc69912900001e72bb40064	BoundKeyHash() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	BoundKeyHash	public	63	862c35ef5050b0cefdc69912900001e72bb40064	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	BoundKeyHash	public	65	862c35ef5050b0cefdc69912900001e72bb40064	KeySizeDecision decision() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	public	16	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	virtual ~SourceResolver() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	protected	18	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	SourceResolver() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	protected	19	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	SourceResolver(const SourceResolver&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	protected	20	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	SourceResolver& operator=(const SourceResolver&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	public	30	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	virtual ~ExternalTypeSource() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	protected	32	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	ExternalTypeSource() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	protected	33	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	ExternalTypeSource(const ExternalTypeSource&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	protected	34	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	ExternalTypeSource& operator=(const ExternalTypeSource&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+GEN	Deferred	GenerationPlan	public	17	01cc238e5685db6117ba8a560af249fbd62bb5f6	GenerationPlan() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+GEN	Deferred	GenerationPlan	public	18	01cc238e5685db6117ba8a560af249fbd62bb5f6	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	17	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	~FactoryContext() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	18	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryContext(const FactoryContext&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	19	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryContext& operator=(const FactoryContext&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	20	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryEpoch epoch() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	21	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryState state() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	private	26	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryContext() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	BindingDataReference	public	34	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	public	3	2b0a23d28b38444ea84154b81506eb97e13456f1	VerifiedCompleteType() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	public	5	2b0a23d28b38444ea84154b81506eb97e13456f1	TypeRef model_type() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	public	6	2b0a23d28b38444ea84154b81506eb97e13456f1	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	15	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	LookupAdvertisementLease() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	16	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	LookupAdvertisementLease(LookupAdvertisementLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	17	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	LookupAdvertisementLease& operator=(LookupAdvertisementLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	18	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	~LookupAdvertisementLease() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	19	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	public	27	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	TypeLookupStore(const TypeLookupStore&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	public	28	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	TypeLookupStore& operator=(const TypeLookupStore&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	public	29	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	~TypeLookupStore() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	private	50	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	TypeLookupStore() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	public	10	173ad5a58b42a1f981eb00457d362633809549ad	TypeRegistry(const TypeRegistry&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	public	11	173ad5a58b42a1f981eb00457d362633809549ad	TypeRegistry& operator=(const TypeRegistry&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	public	12	173ad5a58b42a1f981eb00457d362633809549ad	~TypeRegistry() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	private	27	173ad5a58b42a1f981eb00457d362633809549ad	TypeRegistry() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	ConstSampleRef	public	8	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	ConstSampleRef() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	SampleRef	public	18	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	SampleRef() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	28	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	29	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample(OwnedSample&&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	30	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample& operator=(OwnedSample&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	31	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample(const OwnedSample&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	32	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample& operator=(const OwnedSample&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	33	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	public	47	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual ~PrintSink() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	protected	49	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	PrintSink() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	protected	50	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	PrintSink(const PrintSink&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	protected	51	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	PrintSink& operator=(const PrintSink&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	public	58	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual ~TypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	public	59	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual std::string_view get_type_name() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	76	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	78	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport(const TypeSupport&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	79	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport& operator=(const TypeSupport&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	80	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport(TypeSupport&&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	81	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport& operator=(TypeSupport&&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	82	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	public	6	9c171f2f86b398c094e08dfd9bb25fdc705e5318	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	public	9	9c171f2f86b398c094e08dfd9bb25fdc705e5318	std::string_view get_type_name() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	public	23	9c171f2f86b398c094e08dfd9bb25fdc705e5318	static std::string_view type_name() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	private	33	9c171f2f86b398c094e08dfd9bb25fdc705e5318	std::shared_ptr<const void> binding_identity() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	7	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	8	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	TypeRef type() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	9	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	ValueLayout layout() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	10	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	ValidatedProfile profile() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	14	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	SizeBound maximum_size() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	26	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	std::string_view get_type_name() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	private	39	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	std::shared_ptr<const void> binding_identity() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	28	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	virtual ~PublicTypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	protected	30	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	PublicTypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	protected	31	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	PublicTypeSupport(const PublicTypeSupport&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	protected	32	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	PublicTypeSupport& operator=(const PublicTypeSupport&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	35	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	virtual std::string_view get_type_name() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	37	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	virtual std::shared_ptr<const TypeSupport> execution() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	58	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrBufferLease() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	59	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	60	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	ByteView view() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	61	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	ByteView view() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	69	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	70	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment(CdrSampleAttachment&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	71	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment& operator=(CdrSampleAttachment&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	72	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment(const CdrSampleAttachment&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	73	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment& operator=(const CdrSampleAttachment&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	78	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	void clear() noexcept;	LEXICAL_NON_STATUS_CANDIDATE

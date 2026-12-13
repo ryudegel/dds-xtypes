@@ -1,0 +1,46 @@
+digraph DynamicDataR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_DAT {label="DAT";
+D54 [label="LayoutAddress\nstruct"];
+D55 [label="AddressKind\nenum class"];
+D56 [label="ValueAddress\nstruct"];
+D57 [label="MemberSelector\nstruct"];
+D58 [label="IndexSelector\nstruct"];
+D59 [label="MapKey\nstruct"];
+D60 [label="DiscriminatorSelector\nstruct"];
+D62 [label="AccessDirection\nenum class"];
+D63 [label="LoanMode\nenum class"];
+D64 [label="LoanPhase\nenum class"];
+D65 [label="MemberLookupMode\nenum class"];
+D66 [label="DataMemberHandle\nstruct"];
+D67 [label="RuntimeMemberInfo\nstruct"];
+D68 [label="ValueSelector\nstruct"];
+D69 [label="ValueInput\nstruct"];
+D70 [label="WriteIntentKind\nenum class"];
+D71 [label="WriteIntent\nstruct"];
+D72 [label="InitialValue\nstruct"];
+D74 [label="BulkRequest\nstruct"];
+D75 [label="BulkResult\nstruct"];
+D78 [label="MutationKind\nenum class"];
+D79 [label="ClearMode\nenum class"];
+D80 [label="LoanToken\nstruct"];
+D81 [label="LayoutSlot\nstruct"];
+D82 [label="BitfieldSlot\nstruct"];
+D83 [label="LayoutNode\nstruct"];
+D84 [label="ValueLayout\nclass"];
+D85 [label="ValueLayout::State\nstruct"];
+D93 [label="LoanRecord\nstruct"];
+D94 [label="LookupToken\nstruct"];
+D95 [label="DataAccessLimits\nstruct"];
+D96 [label="DataStorageUsage\nstruct"];
+D100 [label="LoanLease\nclass"];
+D102 [label="LoanLease::StorageState\nstruct"];
+D103 [label="NativeData\nclass"];
+D104 [label="ConstBoundAccess\nclass"];
+D105 [label="StagedWrite\nclass"];
+D106 [label="StagedWrite::Phase\nenum class"];
+}
+D84 -> D85 [label="nested"];
+D100 -> D102 [label="nested"];
+D105 -> D106 [label="nested"];
+}

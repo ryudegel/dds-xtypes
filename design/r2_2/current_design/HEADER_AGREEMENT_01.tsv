@@ -1,0 +1,15 @@
+responsibility	header_blob	result	include_preamble
+COMMON	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	BODY_EXACT	#include <array> #include <cstddef> #include <cstdint> #include <memory> #include <optional> #include <string> #include <string_view> #include <variant> #include <vector>
+CDR	37d3ecdb5d45b005f14d548e10c44e2ad18f20a2	BODY_EXACT	
+FND_GRAPH	efdd1e31c3ed89da62faddf0d6f93afd0d40697d	BODY_EXACT	#include "COMMON.hpp" #include <dds/xtypes/detail/TypeGraph.hpp>
+MDL	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	BODY_EXACT	#include "FND_GRAPH.hpp" #include "COMMON.hpp" #include <dds/xtypes/detail/TypeArena.hpp> #include <dds/xtypes/detail/DeclarationMetadata.hpp>
+VIEW	be87791090cf31a32c181408f96b8284bf289a28	BODY_EXACT	#include "MDL.hpp" #include <dds/xtypes/detail/TypeRef.hpp> #include <dds/xtypes/detail/TypeView.hpp>
+BLD_CORE	df420797ad7aad17f3c5c74a3408709991766e70	BODY_EXACT	#include "VIEW.hpp" #include "MDL.hpp" #include <dds/xtypes/detail/TypeGraphDraft.hpp> #include <dds/xtypes/detail/TypeBuilderCore.hpp>
+BLD_SCOPE	6e325d781d91743ac6074fd6b4ce0e89051e70c8	BODY_EXACT	#include "BLD_CORE.hpp" #include <dds/xtypes/detail/ScopeRegistry.hpp>
+DAT	0a33c0f08f951465f81b15042f127758ffdd6fd4	BODY_EXACT	#include "VIEW.hpp" #include "COMMON.hpp"
+TOBJ_DTO	717f62331b2c55bb20b9228295aecd3cc7f5264c	BODY_EXACT	#include "COMMON.hpp" #include <dds/xtypes/detail/TypeObjectDto.hpp>
+TOBJ_PROJECT	b9083be75602401ef30fb6f46d5a0171adaf00a3	BODY_EXACT	#include "TOBJ_DTO.hpp" #include "VIEW.hpp"
+TW	ef3264b6781051959cff5a868136f677ae9f4bfa	BODY_EXACT	#include "TOBJ_DTO.hpp" #include "CDR.hpp" #include "COMMON.hpp"
+TYPEID	3dcc9152cf1fbc0750037d91abc1f9009b805520	BODY_EXACT	#include "TW.hpp" #include "TOBJ_DTO.hpp"
+TOBJ_IMPORT	31699a5076a75d2ca3761e2764b8c8f8d81fcd2d	BODY_EXACT	#include "TOBJ_DTO.hpp" #include "TYPEID.hpp" #include "BLD_CORE.hpp"
+WIRE_SCHEMA	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	BODY_EXACT	#include "COMMON.hpp"

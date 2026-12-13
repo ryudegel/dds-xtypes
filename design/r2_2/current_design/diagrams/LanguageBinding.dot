@@ -1,0 +1,37 @@
+digraph LanguageBindingR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_API_COMMON {label="API_COMMON";
+D279 [label="BindingContext\nstruct"];
+D280 [label="BindingFailureKind\nenum class"];
+D281 [label="BindingResultKind\nenum class"];
+D282 [label="BindingOperation\nenum class"];
+D283 [label="BindingErrorPolicy\nstruct"];
+D284 [label="BindingFailure\nstruct"];
+D285 [label="FactoryEpoch\nstruct"];
+D286 [label="FactoryState\nenum class"];
+D287 [label="FactoryContext\nclass"];
+D289 [label="BindingDataReference\nclass"];
+}
+subgraph cluster_API_TRAD {label="API_TRAD";
+D290 [label="TraditionalTypeReference\nstruct"];
+D291 [label="TraditionalDataReference\nstruct"];
+}
+subgraph cluster_API_MODERN {label="API_MODERN";
+D292 [label="ModernTypeDelegate\nstruct"];
+D293 [label="ModernDataDelegate\nstruct"];
+}
+subgraph cluster_API_INTEROP {label="API_INTEROP";
+
+}
+subgraph cluster_API_INTEROP_FULL {label="API_INTEROP_FULL";
+D294 [label="VerifiedCompleteType\nclass"];
+D295 [label="VerifiedCompleteType::State\nstruct"];
+}
+subgraph cluster_API_TRAD_FULL {label="API_TRAD_FULL";
+D296 [label="TraditionalFullContext\nclass"];
+}
+subgraph cluster_API_MODERN_FULL {label="API_MODERN_FULL";
+D298 [label="ModernFullContext\nclass"];
+}
+D294 -> D295 [label="nested"];
+}

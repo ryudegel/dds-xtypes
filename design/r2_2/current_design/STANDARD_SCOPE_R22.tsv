@@ -1,0 +1,17 @@
+id	topic	Phase_A_candidate_admission	excluded_or_blocked	acceptance_open
+S01	Ordinary TypeObject member order	RequireAgreement only where proof establishes agreement; explicit alternatives review-only	Disagreement, unproved source order, ambiguous SCC singleton	Canonical order, source witness, independent bytes
+S02	Map serialization	Existing pinned PrintedV13/Counted explicit opt-in, supported nonprimitive positive-progress subset	No automatic retry, zero-progress pair unsupported in pinned Core	Exact framing and vendor fixtures; no default change
+S03	Encapsulation policy	Approved XTypes13 transmit; independently admitted executable receive profile	RTPS25 conflicting header table not supported, no silent substitution	Core mapping and LE/BE XCDR1/2 fixtures
+S04	Minimal flags	RequireAgreement, preserve raw facts and knowledge	Divergent mask without proof, unknown default not inferred	Normative flag decision and exact bytes
+S05	Public PSM/Core ABI	Internal logical contracts only, isolated native runtime candidate	Public ABI freeze, DLL allocation/CRT, actual participant registration not admitted	Approved product headers and exact signature/error/allocator mapping
+S06	TypeIdentifier/edition	Common supported tags, explicit context and edition, existing named metadata retained	Unproved Int8/UInt8/annotation, unknown extension, lossy named collection import, local Boolean to integer wire coercion	Normative edition matrix and exact fixtures
+S07	KeyHash	Existing fixed Boolean/Int32 path; general projection only on independently proven supported shapes	Unknown max without legal >16 witness, unproved nested union/collection/inheritance	Canonical XCDR2 BE bytes and legal threshold proof
+S08	Defaults and loan/PSM	Native scoped authority and explicit default knowledge only	Unknown required defaults without initial value; exact public loan and promotion semantics unproved	Exact Annex C/Modern method and fixture mapping
+S09	SCC and TypeInformation	Ordinary verified closure/mapping candidate, exact extents	General SCC positive equivalence/advertisement, group size convention unproved	Complete group/order/external closure/mapping and size convention
+S10	XCDR1 headers	Strict writer; explicitly scoped known receive compatibility only	Padded arbitrary tails, unsupported length/header shapes, opaque fallback	Pinned codec and independent byte fixtures
+S11	Builtin types	Definitions and atomic registration design candidate only	Actual product builtin registration pending Core ABI	Four metadata/lifecycle/PSM cases
+S12	TypeLookup	Bounded ordinary store/assembly/page contract candidate	Actual RPC mapping, SCC advertisement, replay convention unproved	Correlated RPC, continuation/deadline, pin accounting
+S13	Matching	Reader<-writer, explicit representation/evidence status; absent-only policy fallback	Unknown evidence treated as compatible, actual endpoint association ownership	Standard policy and vendor evidence
+S14	1.4 fixed decimal	Deferred	Not baseline	Future explicit 1.4 approval
+S15	1.4 serialized key	Deferred	Not baseline	Future explicit 1.4 approval
+S16	1.4 metadata/policy	Deferred	Not baseline	Future explicit 1.4 approval

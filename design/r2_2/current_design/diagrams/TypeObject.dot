@@ -1,0 +1,44 @@
+digraph TypeObjectR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_TOBJ_DTO {label="TOBJ_DTO";
+D160 [label="ObjectRecord\nstruct"];
+D161 [label="ObjectGraph\nstruct"];
+D162 [label="TypeIdentifierWithSize\nstruct"];
+D163 [label="TypeIdentifierWithDependencies\nstruct"];
+D164 [label="TypeInformation\nstruct"];
+D165 [label="OrdinaryReferenceEdge\nstruct"];
+D166 [label="ParsedTypeObjectSet\nstruct"];
+D167 [label="EquivalenceSelection\nenum class"];
+D168 [label="MinimalMemberOrder\nenum class"];
+D169 [label="MinimalMemberFlags\nenum class"];
+D170 [label="TypeObjectIdlEdition\nenum class"];
+D171 [label="SccSingletonPolicy\nenum class"];
+D172 [label="CanonicalIdentityProfile\nstruct"];
+D173 [label="IdentityPolicy\nstruct"];
+D174 [label="IdentifierMapping\nstruct"];
+D175 [label="IdentityName\nstruct"];
+D176 [label="IdentityPlan\nstruct"];
+}
+subgraph cluster_TOBJ_PROJECT {label="TOBJ_PROJECT";
+
+}
+subgraph cluster_TW {label="TW";
+
+}
+subgraph cluster_TYPEID {label="TYPEID";
+D177 [label="OrderingEvidence\nenum class"];
+D178 [label="EvidenceScope\nstruct"];
+D179 [label="OrdinaryRecordExtent\nstruct"];
+D180 [label="SccExtentEvidence\nstruct"];
+D181 [label="VerifiedTypeEvidence\nclass"];
+D182 [label="VerifiedTypeEvidence::State\nstruct"];
+D183 [label="VerifiedOrdinaryMapping\nclass"];
+D184 [label="VerifiedOrdinaryMapping::State\nstruct"];
+D185 [label="TypeInformationRequest\nstruct"];
+}
+subgraph cluster_TOBJ_IMPORT {label="TOBJ_IMPORT";
+
+}
+D181 -> D182 [label="nested"];
+D183 -> D184 [label="nested"];
+}

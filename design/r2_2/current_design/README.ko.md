@@ -1,0 +1,3 @@
+# R2.2 current design (review submission)
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2. Start [integrated delta](INTEGRATED_DELTA_REVIEW.ko.md), [index](INDEX_MANIFEST.json), [flows](SEQUENCES.ko.md), [states](STATES.ko.md), [scope](STANDARD_SCOPE_R22.tsv), [risk](REMAINING_REVIEW_RISKS.tsv), [gates](GATE_STATUS_R22.tsv), [review request](../INDEPENDENT_DELTA_REVIEW_REQUEST_R22.ko.md). Exact 11 module declarations in modules/, declaration and dependency DOT sources in diagrams/. R2.1 historical artefacts preserved. No render/compile/semantic AST proof. Review candidate only; independent review pending, D1 NO-GO.

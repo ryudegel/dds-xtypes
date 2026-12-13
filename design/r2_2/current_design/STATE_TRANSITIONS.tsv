@@ -1,0 +1,139 @@
+diagram_id	body_line	transition
+S01	1	[*] --> Reserved
+S01	2	Reserved --> Defined: owner-bound definition
+S01	3	Defined --> Defined: staged edit
+S01	4	Defined --> Validating: explicit root union
+S01	5	Validating --> Defined: success or failure; draft survives
+S01	10	Defined --> [*]: destroy draft
+S02	1	[*] --> Empty
+S02	2	Empty --> Live: create Ok
+S02	3	Live --> LoanChain: loan Ok
+S02	4	LoanChain --> Live: last valid return
+S02	5	Live --> StageOpen: begin_write Ok
+S02	6	StageOpen --> Live: commit Ok or abort
+S02	7	Live --> Revoked: destruction or overwrite
+S02	8	LoanChain --> Revoked: revoke all
+S02	9	StageOpen --> Revoked: invalidate stage
+S02	10	Revoked --> Detached: detach payload
+S02	11	Detached --> Released: last scoped access releases
+S02	12	Released --> [*]
+S03	1	[*] --> Active
+S03	2	Active --> Suspended: strict child admitted
+S03	3	Suspended --> Suspended: rejected early return
+S03	4	Suspended --> Active: child returned
+S03	5	Active --> Returned: valid explicit return
+S03	6	Active --> Revoked: root or ancestor revoke
+S03	7	Suspended --> Revoked: ancestor revoke or RAII destruction
+S03	8	Revoked --> Returned: drop control
+S03	9	Returned --> [*]
+S04	1	[*] --> Open: begin_write Ok
+S04	2	Open --> Open: success or proven pre-mutation rejection
+S04	3	Open --> Poisoned: partial change failure or lost authority
+S04	4	Open --> Poisoned: commit invalid/stale
+S04	5	Open --> Committed: checked no-throw publish
+S04	6	Open --> Aborted: abort or RAII
+S04	7	Poisoned --> Aborted: abort or RAII
+S04	8	Committed --> [*]
+S04	9	Aborted --> [*]
+S05a	1	[*] --> Explore
+S05a	2	Explore --> Finite: exact maximum
+S05a	3	Explore --> Unbounded: proven legal unbounded
+S05a	4	Explore --> Unknown: insufficient proof
+S05a	5	Explore --> Failed: invalid or exhausted
+S05a	6	Finite --> [*]
+S05a	7	Unbounded --> [*]
+S05a	8	Unknown --> [*]
+S05a	9	Failed --> [*]
+S05b	1	[*] --> KeyEligibility
+S05b	2	KeyEligibility --> Keyless: root has no key
+S05b	3	KeyEligibility --> Explore: keyed projection admitted
+S05b	4	Explore --> Inline16: exact finite maximum at most 16
+S05b	5	Explore --> Md5: exact finite maximum above 16
+S05b	6	Explore --> Md5: proven unbounded
+S05b	7	Explore --> Md5: independently legal value above 16
+S05b	8	Explore --> NoDecision: insufficient proof
+S05b	9	Explore --> Failed: invalid or exhausted
+S05b	10	Keyless --> [*]
+S05b	11	Inline16 --> [*]
+S05b	12	Md5 --> [*]
+S05b	13	NoDecision --> [*]
+S05b	14	Failed --> [*]
+S06	1	[*] --> Untrusted
+S06	2	Untrusted --> Parsed: bounded edition decode Ok
+S06	3	Untrusted --> Rejected: failure
+S06	4	Parsed --> Verified: canonical hash and closure proof
+S06	5	Parsed --> Incomplete: missing evidence
+S06	6	Parsed --> Rejected: malformed/conflict/unsupported
+S06	7	Incomplete --> Parsed: bounded new candidate
+S06	8	Verified --> Verified: native import rejected or independent advertisement failure
+S06	13	Verified --> [*]: last evidence release
+S06	14	Rejected --> [*]
+S07	1	[*] --> Visiting
+S07	2	Visiting --> Yes: all rules proved
+S07	3	Visiting --> No: failing rule proved
+S07	4	Visiting --> Unknown: incomplete or recursion
+S07	5	Visiting --> Failed: status failure
+S07	6	Yes --> [*]
+S07	7	No --> [*]
+S07	8	Unknown --> [*]
+S07	9	Failed --> [*]
+S08	1	[*] --> Admission
+S08	2	Admission --> Failed: hard-bound backend unavailable or bad policy
+S08	3	Admission --> Resolving: accepted
+S08	4	Resolving --> Lowering: admitted source
+S08	5	Resolving --> Failed: resolver error
+S08	6	Lowering --> Resolving: permitted include
+S08	7	Lowering --> Validating: declarations complete
+S08	8	Lowering --> Failed: syntax or budget
+S08	9	Validating --> Published: complete model
+S08	10	Validating --> Failed: semantic failure
+S08	11	Published --> [*]
+S08	12	Failed --> [*]
+S09	1	[*] --> Active: create Ok
+S09	2	Active --> Active: admit matching epoch
+S09	3	Active --> Retired: retire
+S09	4	Retired --> Retired: reject new work or idempotent retire
+S09	5	Retired --> [*]: last context releases
+S10	1	[*] --> AwaitingReply: admitted
+S10	2	AwaitingReply --> AwaitingReply: stale/wrong reply rejected
+S10	3	AwaitingReply --> Collecting: matching valid reply
+S10	4	Collecting --> AwaitingReply: expect_reply
+S10	5	Collecting --> Ready: full candidate
+S10	6	Ready --> Verifying: verify_and_publish
+S10	7	Verifying --> Published: atomic proof admission
+S10	8	Verifying --> Collecting: incomplete
+S10	9	Verifying --> Ready: recoverable consistent failure
+S10	10	AwaitingReply --> Closed: matching conflict/cancel/expire
+S10	11	Collecting --> Closed: cancel/expire
+S10	12	Ready --> Closed: cancel/expire
+S10	13	Verifying --> Closed: invalid/expired
+S10	14	Published --> [*]
+S10	15	Closed --> [*]
+S11	1	[*] --> Unregistered
+S11	2	Unregistered --> Registered: name/token commit
+S11	3	Registered --> Registered: additional name lease
+S11	4	Registered --> Pinned: independent endpoint pin
+S11	5	Pinned --> Pinned: additional leases
+S11	6	Pinned --> EndpointOnly: last name released
+S11	7	Pinned --> Registered: last endpoint pin released
+S11	8	Registered --> Unregistered: last name released
+S11	9	EndpointOnly --> Pinned: new name registration
+S11	10	EndpointOnly --> Unregistered: last endpoint lease released
+S11	11	Unregistered --> [*]
+S12	1	[*] --> Evaluating
+S12	2	Evaluating --> Decided: sufficient proof or explicit policy
+S12	3	Evaluating --> Pending: requestable evidence
+S12	4	Pending --> Evaluating: current correlated reply
+S12	5	Pending --> Stale: request or snapshot mismatch
+S12	6	Pending --> Expired: deadline
+S12	7	Decided --> [*]
+S12	8	Stale --> [*]
+S12	9	Expired --> [*]
+S13	1	[*] --> Empty
+S13	2	Empty --> Attached: set Ok
+S13	3	Empty --> Empty: set failure
+S13	4	Attached --> Attached: replacement Ok or failure; old lease independent
+S13	5	Attached --> Attached: get lease
+S13	6	Attached --> Empty: clear
+S13	7	Attached --> [*]: owner destruction
+S13	8	Empty --> [*]

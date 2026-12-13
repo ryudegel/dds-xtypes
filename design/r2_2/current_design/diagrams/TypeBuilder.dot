@@ -1,0 +1,10 @@
+digraph TypeBuilderR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_BLD_CORE {label="BLD_CORE";
+
+}
+subgraph cluster_BLD_SCOPE {label="BLD_SCOPE";
+
+}
+
+}

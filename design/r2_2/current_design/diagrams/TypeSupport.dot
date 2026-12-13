@@ -1,0 +1,44 @@
+digraph TypeSupportR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_SUP_COMMON {label="SUP_COMMON";
+D326 [label="ConstSampleRef\nclass"];
+D327 [label="SampleRef\nclass"];
+D328 [label="OwnedSample\nclass"];
+D329 [label="PrintOptions\nstruct"];
+D330 [label="PrintSink\nclass"];
+D331 [label="TypeSupport\nclass"];
+}
+subgraph cluster_SUP_STATIC {label="SUP_STATIC";
+D332 [label="StaticTypeSupport\nclass"];
+D333 [label="StaticTypeSupport::State\nstruct"];
+}
+subgraph cluster_SUP_DYNAMIC {label="SUP_DYNAMIC";
+D334 [label="DynamicSupportOptions\nstruct"];
+D335 [label="DynamicTypeSupport\nclass"];
+D336 [label="DynamicTypeSupport::ReceivePlan\nstruct"];
+D337 [label="DynamicTypeSupport::State\nstruct"];
+}
+subgraph cluster_SUP_CONVERT {label="SUP_CONVERT";
+
+}
+subgraph cluster_DDS_COMPOSE {label="DDS_COMPOSE";
+D351 [label="TypeAdvertisement\nstruct"];
+D352 [label="StaticTypeAdvertisement\nstruct"];
+D355 [label="PublicTypeSupport\nclass"];
+D356 [label="PublicFooTypeSupport\nclass"];
+D357 [label="PublicDynamicTypeSupport\nclass"];
+D358 [label="AttachmentLimits\nstruct"];
+D361 [label="CdrBufferLease\nclass"];
+D362 [label="CdrSampleAttachment\nclass"];
+D363 [label="BuiltinTypeKind\nenum class"];
+D364 [label="BuiltinTypeDefinition\nstruct"];
+D365 [label="BuiltinTypeSet\nstruct"];
+}
+D332 -> D333 [label="nested"];
+D335 -> D336 [label="nested"];
+D335 -> D337 [label="nested"];
+D332 -> D331 [label="public base"];
+D335 -> D331 [label="public base"];
+D356 -> D355 [label="public base"];
+D357 -> D356 [label="public base"];
+}

@@ -1,0 +1,25 @@
+digraph TypeParserR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_FRONT_SPI {label="FRONT_SPI";
+D257 [label="TypeSyntax\nenum class"];
+D258 [label="SourceText\nstruct"];
+D259 [label="SourceRequestKind\nenum class"];
+D260 [label="SourceRequest\nstruct"];
+D261 [label="ParseLimits\nstruct"];
+D262 [label="ParserMemoryPolicy\nenum class"];
+D263 [label="IdlInputForm\nenum class"];
+D264 [label="ParseOptions\nstruct"];
+D265 [label="Diagnostic\nstruct"];
+D266 [label="ModelDocument\nstruct"];
+D267 [label="ParseFailure\nstruct"];
+D268 [label="SourceResolver\nclass"];
+D269 [label="ExternalTypeSource\nclass"];
+}
+subgraph cluster_FRONT_IDL {label="FRONT_IDL";
+
+}
+subgraph cluster_FRONT_XML {label="FRONT_XML";
+
+}
+
+}

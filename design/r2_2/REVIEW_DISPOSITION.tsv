@@ -7,11 +7,11 @@ FINAL	R21-F05	P1	CONTRACT_UPDATED	direct written=0 vs owned and public span; det
 FINAL	R21-F06	P1	CONTRACT_UPDATED	RX DecodePolicy, prebound profile-specific plans, explicit bare profile	03
 FINAL	R21-F07	P1	CONTRACT_UPDATED	pinned FINAL prototype preserved outside XTypes runtime; one CDR provider	03
 FINAL	R21-F08	P1	CONTRACT_UPDATED	49 existing DTO aliases, one catalog; wire parity and physical leaf proof remain	04
-FINAL	R21-F09	P1	CONTRACT_CLARIFIED	two handle levels retained pending ABI/cost; single native authority; trace correction pending	02
-FINAL	R21-F10	P1	OPEN_INDEX	Per-overload method failure ledger regeneration	06
+FINAL	R21-F09	P1	CONTRACT_CLARIFIED_TRACE_UPDATED	binding handle levels retained; current trace overlay and no false single shared_ptr	02
+FINAL	R21-F10	P1	INDEX_UPDATED_PROOF_OPEN	337 active nonfriend Status lexical declarations, separate non-Status candidates; exact method proof/ABI remains	06
 FINAL	R21-F11	P2	CONTRACT_UPDATED_PROOF_OPEN	16-bit IDs, chars/ranges, nullable immutable borrows and status factories	04/05
 FINAL	R21-F12	P2	CONTRACT_UPDATED_PARTIAL	shared full composition, abstract lifecycle, remove legacy seams; measured journal/workspace and PSM open	02/03/05
-FINAL	R21-F13	P2	OPEN_INDEX	Lexical false relations, diagram and historical source metadata	06
+FINAL	R21-F13	P2	INDEX_UPDATED_PROOF_OPEN	current lexical nested/base vs text candidates; ambiguous retained, no false edge; semantic/render open	06
 FINAL	R21-C01	P1	RECLASSIFIED_MAPPING_OPEN	1.3 numeric sentinel not established in Annex C; retain preview; actual PSM S05/S08	04
 FINAL	R21-C02	P1	PRODUCT_FIX_PLANNED	bounded semantic field admission before canonical evidence	04
 FINAL	R21-C03	P1	CONTRACT_UPDATED_STANDARD_OPEN	local IDL Boolean allowed; strict Annex B holder policy rejects; no lossy rewrite	04
@@ -30,8 +30,8 @@ INTEGRATED	IR21-05	P1	CONTRACT_UPDATED_PARTIAL	root chain and binding authority,
 INTEGRATED	IR21-06	P2	PRODUCT_FIX_PLANNED	same C09 owned-dir sync plan	05
 INTEGRATED	IR21-07	P2	CONTRACT_UPDATED	Same as F01	01
 INTEGRATED	IR21-08	P2	CONTRACT_UPDATED_PARTIAL	lease pair and registry generation/pin lifecycle, ABI open	03/05
-INTEGRATED	IR21-09	P2	OPEN_DOC	Historical restart marker and current source reuse	06
-INTEGRATED	IR21-10	P2	OPEN_INDEX	15 historical blob links separate from current	06
+INTEGRATED	IR21-09	P2	DOC_UPDATED	current_design and checkpoint authority; historical R2.1 preserved	06
+INTEGRATED	IR21-10	P2	INDEX_UPDATED	238 historical links rechecked; 23 changed as of basis, old blobs preserved	06
 CLAUDE_FOLLOWUP	1	P1	CONTRACT_UPDATED	control/payload separated; scoped physical pin only	02
 CLAUDE_FOLLOWUP	2	P2	CONTRACT_UPDATED	clone independent, target-account candidates, actual peak capacity	02
 CLAUDE_FOLLOWUP	3	P1	CONTRACT_UPDATED	stage/loan phase matrix	02
@@ -47,4 +47,4 @@ SELF	I05B-04	P1	CONTRACT_UPDATED	const ref ParseOptions/WireSchema; success-only
 SELF	I05B-05	P0	BLOCKED_EXTERNAL	Actual DDS public ABI S05	05
 SELF	I05B-06	P1	CONTRACT_UPDATED	explicit bounded cleanup vs budgeted atomic lifecycle	05
 SELF	I05B-07	P0	CONTRACT_UPDATED_PROOF_OPEN	DAT/attachment/LOOK/DOM account scopes; implementation proof P0 remains	02/03/05
-SELF	I05B-08	P1	OPEN_INDEX	semantic flow, scope and derived index	06
+SELF	I05B-08	P1	INDEX_UPDATED_PROOF_OPEN	14 sequences/14 states, 108 method name links; semantic/render validation open	06
