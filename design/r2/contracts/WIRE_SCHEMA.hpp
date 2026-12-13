@@ -8,10 +8,14 @@ enum class DefaultKnowledge { Absent, Explicit, TypeDefault, Unknown };
 struct WireDefault { DefaultKnowledge knowledge; std::optional<ScalarValue> value; };
 enum class NameKnowledge { Absent, FullName, HashOnly };
 struct WireName { NameKnowledge knowledge; std::string full_name; std::array<std::uint8_t,4> hash; };
-struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; };
+// False is not Unknown. Preserve source knowledge independently of raw flags.
+// Existing five-field aggregate callers must explicitly populate known_mask.
+enum class FlagKnowledge : std::uint8_t { Key=1, Optional=2, MustUnderstand=4, External=8, TryConstruct=16 };
+struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; std::uint8_t known_mask = 0; };
+enum class BranchDefaultKnowledge { Absent, Present, Unknown };
 struct WireCaseLabel { std::uint8_t type_kind; ScalarValue value; };
-struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; };
-struct WireLiteral { std::int32_t value; bool is_default; WireName name; };
+struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; }; // default_branch is valid only with known provenance
+struct WireLiteral { std::int32_t value; bool is_default; WireName name; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
 struct WireBitflag { std::uint32_t position; WireName name; };
 struct WireBitfield { std::uint32_t position, width; std::uint8_t holder_kind; WireName name; };
 struct WireNode {
@@ -23,6 +27,7 @@ struct WireNode {
     std::vector<WireBitflag> bitflags; std::vector<WireBitfield> bitfields;
     std::vector<std::uint32_t> bounds; std::uint32_t bit_bound;
     bool declaration_order_known; WireDefault initial;
+    bool bounds_known = false; // zero bound means unbounded only when known
 };
 class WireSchema final {
 public:

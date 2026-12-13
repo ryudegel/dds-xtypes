@@ -496,10 +496,14 @@ enum class DefaultKnowledge { Absent, Explicit, TypeDefault, Unknown };
 struct WireDefault { DefaultKnowledge knowledge; std::optional<ScalarValue> value; };
 enum class NameKnowledge { Absent, FullName, HashOnly };
 struct WireName { NameKnowledge knowledge; std::string full_name; std::array<std::uint8_t,4> hash; };
-struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; };
+// False is not Unknown. Preserve source knowledge independently of raw flags.
+// Existing five-field aggregate callers must explicitly populate known_mask.
+enum class FlagKnowledge : std::uint8_t { Key=1, Optional=2, MustUnderstand=4, External=8, TryConstruct=16 };
+struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; std::uint8_t known_mask = 0; };
+enum class BranchDefaultKnowledge { Absent, Present, Unknown };
 struct WireCaseLabel { std::uint8_t type_kind; ScalarValue value; };
-struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; };
-struct WireLiteral { std::int32_t value; bool is_default; WireName name; };
+struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; }; // default_branch is valid only with known provenance
+struct WireLiteral { std::int32_t value; bool is_default; WireName name; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
 struct WireBitflag { std::uint32_t position; WireName name; };
 struct WireBitfield { std::uint32_t position, width; std::uint8_t holder_kind; WireName name; };
 struct WireNode {
@@ -511,6 +515,7 @@ struct WireNode {
     std::vector<WireBitflag> bitflags; std::vector<WireBitfield> bitfields;
     std::vector<std::uint32_t> bounds; std::uint32_t bit_bound;
     bool declaration_order_known; WireDefault initial;
+    bool bounds_known = false; // zero bound means unbounded only when known
 };
 class WireSchema final {
 public:
@@ -536,9 +541,17 @@ Status schema_from_evidence(const VerifiedTypeEvidence&, const TypeIdentifier&, 
 ```cpp
 enum class Verdict { Assignable, NotAssignable, Indeterminate };
 struct AssignabilityPolicy { bool ignore_member_names, ignore_string_bounds, ignore_sequence_bounds, prevent_type_widening; };
-struct CompatibilityResult { Verdict verdict; bool strong; std::vector<MemberId> path; };
+// Keep the historical bool for legacy consumers: true iff strong_verdict == Assignable.
+struct CompatibilityResult { Verdict verdict; bool strong; std::vector<MemberId> path; Verdict strong_verdict = Verdict::Indeterminate; };
+enum class RelationView { Normal, KeyErased, KeyHolder };
+enum class RelationStrength { Base, Strong };
+// Explicit writer encoding is required to prove representation-dependent delimitability.
+struct CompatibilityContext { AssignabilityPolicy policy; std::optional<Encoding> writer_encoding; };
+// Plan action and sample-failure recovery are distinct. No implicit narrowing.
 enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
-struct ConversionStep { std::optional<std::uint32_t> source_node, target_node; std::optional<MemberId> source_member, target_member; ConvertAction action; std::optional<std::uint32_t> nested_plan; std::uint8_t try_construct; };
+enum class ConstructionPolicy { Discard, UseDefault, Trim, Unknown };
+enum class ConversionEdgeKind { Root, Member, Element, MapKey, MapValue, Discriminator, UnionBranch, MissingTarget, SkipSource };
+struct ConversionStep { std::optional<std::uint32_t> source_node, target_node; std::optional<MemberId> source_member, target_member; ConvertAction action; std::optional<std::uint32_t> nested_plan; std::uint8_t try_construct; ConversionEdgeKind edge = ConversionEdgeKind::Member; ConstructionPolicy on_failure = ConstructionPolicy::Unknown; };
 struct ConversionNode { std::uint32_t source_node; TypeRef target_type; std::vector<ConversionStep> steps; };
 class ConversionPlan final {
 public:
@@ -546,21 +559,30 @@ public:
     WireSchema source() const noexcept;
     TypeRef target() const noexcept;
     std::uint32_t root() const noexcept;
+    CompatibilityContext context() const noexcept;
     const std::vector<ConversionNode>& nodes() const &;
     const std::vector<ConversionNode>& nodes() const && = delete;
 private:
-    struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; };
+    struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; std::optional<Encoding> writer_encoding; };
     std::shared_ptr<const State> state_;
     friend Status compile_conversion(const WireSchema&,const TypeRef&,const AssignabilityPolicy&,OperationBudget&,ConversionPlan&) noexcept;
+    friend Status compile_conversion(const WireSchema&,const TypeRef&,const CompatibilityContext&,OperationBudget&,ConversionPlan&) noexcept;
 };
 Status check_wire_assignability(const WireSchema& target, const WireSchema& source, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
 Status check_assignability(const WireSchema&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
 Status compile_conversion(const WireSchema&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, ConversionPlan&) noexcept;
+// Target/reader <- source/writer. Legacy policy-only overloads may not infer encoding.
+Status check_wire_assignability(const WireSchema& target, const WireSchema& source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_assignability(const WireSchema& source, const TypeRef& target, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status compile_conversion(const WireSchema& source, const TypeRef& target, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
 ```
 ## COMP_EVIDENCE | COMP_NATIVE,SCHEMA_EVIDENCE | Remote evidence matching; not data execution
 ```cpp
 Status check_evidence(const VerifiedTypeEvidence&, const TypeIdentifier&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
 Status check_evidence_pair(const VerifiedTypeEvidence& target, const TypeIdentifier& target_id, const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
+// Verify the requested root and profile on each side before semantic comparison.
+Status check_evidence(const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const TypeRef& target, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_evidence_pair(const VerifiedTypeEvidence& target, const TypeIdentifier& target_id, const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
 ```
 ## IR | WIRE_SCHEMA,COMMON | Shared semantic lowering; not byte algorithm
 ```cpp

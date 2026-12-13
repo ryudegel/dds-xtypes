@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 TypeCompatibility 상세 설계 (최신)
+
+- 원격 부모 `3bf0a756e0c74cbb9077c5c4527f06ad98fca697`. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). [TypeCompatibility 상세](design/r2_1/implementation/TYPE_COMPATIBILITY_DETAIL.ko.md): 기존 MinimalAssignability/MinimalEquivalence/RelatedKeyView 및 TypeEquality를 대조하고 WireSchema 정보 보존, target<-source, explicit encoding/strong verdict, bounded pair memo 및 ConversionPlan edge/failure 분리 설계. WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE 및 manifest 동기화. 다음 IR/SIZE/DYN (COMP 소비자 연동 포함). S04/S07/S08/S13 미결·D1 NO-GO. 제품 소스/빌드 변경 없음, compile/test 보류. GitHub 원격 HEAD가 재개 기준.
+
 ## 2026-12-13 — R2.1 DAT–DYN/TypeInformation 계약 동기화 및 새 창 인계 (최신)
 
 - [현재 체크포인트](CURRENT_CHECKPOINT.ko.md)를 새 창 진입점으로 사용. 원격 HEAD 기준, 로컬 ZIP 재개 불필요. 부모 `a0fa96283030ca2c7e831ede80f3b31bc5813c0d`. DAT/DYN/TOBJ_DTO/TW/TYPEID 설계 선언과 manifest 동기화, [WirePlan](design/r2_1/implementation/WIRE_PLAN_BOUNDARIES.ko.md), [TypeInformation](design/r2_1/implementation/TYPE_INFORMATION.ko.md) 상세 보강. 다음 COMP/WIRE_SCHEMA→IR/SIZE/DYN. 기존 제품 소스 불변, 독립 리뷰 및 표준/ABI 미결, D1 NO-GO. 컴파일/시험 보류. 각 설계 배치 후 GitHub 원격 HEAD와 이력을 확인하고 checkpoint 갱신. 잔여 한도 직접 조회 불가.

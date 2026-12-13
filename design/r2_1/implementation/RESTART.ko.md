@@ -25,3 +25,7 @@
 ## 2026-12-13 · DAT–DYN 및 TYPEID/TW 상세 계약 동기화 (최신)
 
 부모 `a0fa96283030ca2c7e831ede80f3b31bc5813c0d`. [새 창 현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. 5개 계약 헤더 및 manifest 동기화; DAT scalar root/union/presence, DYN bound access kind, TOBJ_DTO ordinary edge, TYPEID verified closure/pair, TW TypeInformation exact/explicit extent 설계. 기존 evidence 및 CDR 재사용. COMP/WIRE_SCHEMA 다음, 이후 IR/SIZE/DYN 상세 보강. 컴파일/시험 미실행; 실제 source/ABI/standard gates 및 독립 리뷰 미완. GitHub 활성 브랜치 최신 HEAD 기준으로 재개.
+
+## 2026-12-13 · TypeCompatibility 상세 (최신)
+
+부모 `3bf0a756e0c74cbb9077c5c4527f06ad98fca697`. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세 설계](TYPE_COMPATIBILITY_DETAIL.ko.md)와 WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE 계약 동기화. 기존 typed/Minimal 구현 보존. 다음 IR/SIZE/DYN: recursive size/profile/key proof, conversion context 소비 및 static parity. 실제 구현/표준 판정/독립 리뷰 미완. D1 NO-GO, 컴파일·시험 없음.

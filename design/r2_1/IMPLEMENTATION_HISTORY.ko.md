@@ -240,3 +240,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · DAT–DYN/TypeInformation 선언 및 원격 인계
 
 부모 `a0fa96283030ca2c7e831ede80f3b31bc5813c0d`. DAT/DYN/TOBJ_DTO/TW/TYPEID 설계 헤더와 CONTRACTS.md 본문 동기화. 기존 VerifiedTypeEvidence에 ordinary graph scope를 보강해 중복 catalog 제거; paired proof와 TW codec 경계를 명시. [WirePlan](implementation/WIRE_PLAN_BOUNDARIES.ko.md) scalar/compound access matrix 및 stage sequence, [TypeInformation](implementation/TYPE_INFORMATION.ko.md) evidence scope 정리. root CURRENT_CHECKPOINT.ko.md 추가. 제품 소스/빌드/고정 Core 불변, compile/test 없음. 다음 COMP/WIRE_SCHEMA, 이후 IR/SIZE/DYN. 독립 리뷰 및 D1 NO-GO 유지.
+
+## 2026-12-13 · TypeCompatibility 설계
+
+부모 `3bf0a756e0c74cbb9077c5c4527f06ad98fca697`. 실제 MinimalTypeObject.hpp, TypeEquality.hpp, RelatedKeyView.hpp 및 기존 R0.34 aggregate/nested review를 대조. [상세](implementation/TYPE_COMPATIBILITY_DETAIL.ko.md): graph knowledge, base/strong verdict와 writer encoding, pair memo conservative recursion, ConversionPlan action/try_construct 분리 및 sequence/state. WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE와 manifest 동기화. SCHEMA adapters의 실제 producer 및 DYN/GEN 소비자 구현 미완. 제품 소스/고정 Core 불변, compile/test 없음. 다음 IR/SIZE/DYN, D1 NO-GO.
