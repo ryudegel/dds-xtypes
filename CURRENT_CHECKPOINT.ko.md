@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-125 WP08 IDL scoped integer constants · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-126 WP08 restricted IDL includes · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `3b10664283b24325259d7abce22f4f99e47665d8`. WP08 FRONT_SPI/FRONT_IDL. 명시 RestrictedIncludes에서만 같은 lexical parser scope에 quoted/angle include를 읽는다. 주입 provider, canonical URI cycle, local path/depth/count와 누적 source/token 예산을 재사용·검사한다. 성공·cycle 실패의 결과 보존 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-118 독립 검토 대기. 번호 43/87. declaration 경계의 #include만 지원한다. macro/conditional/line splice 및 include 중간 fragment는 미완. 전체 기능률 미산정. 다음 IMPL-127 기존 ScopeArenaBuilder forward·재개 및 recursive declaration 연결. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-125 WP08 IDL scoped integer constants · SOURCE_EDITED_NOT_BUILT
 
 부모 `0e457f05b8885b9364dd4b22baa414a15333b38c`. WP08 FRONT_IDL/BLD_SCOPE. 기존 XML 정수 식 evaluator와 domain 검사기를 공용화해 IDL의 lexical const와 양의 bound·정수 case의 named value에 연결했다. 기존 XML include 호환과 ScopeRegistry의 소개 이름 규칙을 유지한다. scoped shift/덧셈·overflow fixture를 추가하고 evaluator의 width와 예산 차감을 정적 대조했다. 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/ScopeArena.hpp`, `include/dds/xtypes/detail/IntegerExpression.hpp`, `frontend/xml/IntegerExpression.hpp`, `frontend/xml/ScopedIntegerConstants.hpp`, `cmake/XTypesModules.cmake`, `tests/type_graph_draft_test.cpp`. DCR-117 독립 검토 대기. 번호 42/87. 정수 상수 선언과 선택된 사용처를 반영했다. 일반 typed 상수·인라인 bound 표현식·전처리 및 전체 문법은 미완. 전체 기능률 미산정. 다음 IMPL-126 TypeParser의 명시 resolver와 IDL include traversal·depth·session limits. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

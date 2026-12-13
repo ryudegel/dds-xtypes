@@ -15,14 +15,16 @@ namespace dds::xtypes::detail {
 
 class IdlTypeParser final : public TypeParserBackend {
 public:
-    Status parse(const ParserSourceText& source,const TypeParseOptions& options,TypeSourceResolver&,
+    Status parse(const ParserSourceText& source,const TypeParseOptions& options,TypeSourceResolver& resolver,
                  OperationBudget& budget,ParsedTypeDocument& out) const noexcept override {
-        if(options.syntax!=TypeSyntax::Idl || options.idl_input!=IdlInputForm::Preprocessed ||
-           options.memory!=ParserMemoryPolicy::SourceBoundedDom)return Status::Unsupported;
-        if(source.text.size()>options.limits.source_bytes || source.text.size()>options.limits.max_session_bytes)
+        if(options.syntax!=TypeSyntax::Idl || options.memory!=ParserMemoryPolicy::SourceBoundedDom ||
+           (options.idl_input!=IdlInputForm::Preprocessed && options.idl_input!=IdlInputForm::RestrictedIncludes))
+            return Status::Unsupported;
+        if(source.text.size()>options.limits.source_bytes || source.uri.size()>options.limits.max_session_bytes ||
+           source.text.size()>options.limits.max_session_bytes-source.uri.size())
             return Status::LimitExceeded;
         try{
-            Session session(source.text,options.limits,options.default_ext,budget);
+            Session session(source,options,resolver,budget);
             auto parsed=session.document();
             out.roots.swap(parsed.roots);return Status::Ok;
         }catch(const Failure& e){return e.status;}
@@ -39,15 +41,24 @@ private:
 
     class Session {
     public:
-        Session(std::string_view source,const TypeParseLimits& limits,AggregateExt default_ext,OperationBudget& budget)
-            :lexer_(source,limits.syntax_items),
+        Session(const ParserSourceText& source,const TypeParseOptions& options,
+                TypeSourceResolver& resolver,OperationBudget& budget)
+            : Session(source,options,options.limits,resolver,budget) {}
+
+    private:
+        Session(const ParserSourceText& source,const TypeParseOptions& options,const TypeParseLimits& limits,
+                TypeSourceResolver& resolver,OperationBudget& budget)
+            :lexer_(source.text,limits.syntax_items),
              builder_({{limits.syntax_items,limits.syntax_items},budget.remaining().steps,limits.syntax_items,
                         limits.max_session_bytes},
                       {limits.syntax_items,limits.max_session_bytes,limits.path_bytes,budget.remaining().steps},
                       limits.syntax_depth,budget.remaining().steps),
-             limits_(limits),budget_(budget),default_ext_(default_ext) {}
+             limits_(limits),budget_(budget),default_ext_(options.default_ext),options_(options),resolver_(resolver),
+             source_(source.text),uri_(source.uri),session_bytes_(source.text.size()+source.uri.size()) {}
 
+    public:
         ParsedTypeDocument document() {
+            active_uris_[0]=uri_;
             advance();
             while(token_.kind!=IdlTokenKind::End)declaration(0);
             require(!roots_.empty());
@@ -61,7 +72,13 @@ private:
         }
 
     private:
-        void advance(){check(lexer_.next(budget_,token_));}
+        void advance(){
+            check(lexer_.next(budget_,token_));
+            if(token_.kind!=IdlTokenKind::End){
+                if(tokens_>=limits_.syntax_items)throw Failure{Status::LimitExceeded};
+                ++tokens_;
+            }
+        }
         bool accept(std::string_view value){
             if(token_.lexeme!=value)return false;
             advance();return true;
@@ -75,6 +92,7 @@ private:
         }
 
         void declaration(std::size_t module_depth) {
+            if(token_.lexeme=="#"){include_document(module_depth);return;}
             const auto annotations=aggregate_annotations();
             if(accept("module")){
                 if(annotations.extensibility || annotations.nested.present())throw Failure{Status::Unsupported};
@@ -106,6 +124,63 @@ private:
                 else if(accept("bitset"))roots_.push_back(bitset());
                 else throw Failure{Status::Unsupported};
             }
+        }
+
+        void include_document(std::size_t module_depth) {
+            if(options_.idl_input!=IdlInputForm::RestrictedIncludes)throw Failure{Status::Unsupported};
+            const auto directive=token_.line;
+            advance();
+            if(token_.line!=directive || !accept("include"))throw Failure{Status::Unsupported};
+            require(token_.line==directive);
+            auto kind=SourceRequestKind::IdlQuotedInclude;
+            std::string_view name;
+            if(token_.kind==IdlTokenKind::StringLiteral && token_.lexeme.front()=='"'){
+                name=token_.lexeme.substr(1,token_.lexeme.size()-2);
+                advance();
+            }else{
+                kind=SourceRequestKind::IdlAngleInclude;
+                require(token_.lexeme=="<");
+                const auto start=token_.offset+1;
+                advance();
+                while(token_.lexeme!=">"){
+                    require(token_.line==directive && token_.kind!=IdlTokenKind::End);
+                    advance();
+                }
+                require(token_.line==directive);
+                name=source_.substr(start,token_.offset-start);
+                advance();
+            }
+            require(token_.kind==IdlTokenKind::End || token_.line>directive);
+            require(!name.empty() && name.find_first_of(" \t\r\n\\\"<>") == std::string_view::npos);
+            if(name.size()>limits_.path_bytes || include_count_>=limits_.include_count ||
+               include_depth_>=limits_.include_depth || include_depth_+1>=active_uris_.size())
+                throw Failure{Status::LimitExceeded};
+            DepthGuard nesting(budget_);check(nesting.status());
+            ++include_count_;
+            const auto cap=(std::min)(limits_.source_bytes,limits_.max_session_bytes-session_bytes_);
+            if(!cap)throw Failure{Status::LimitExceeded};
+            ParserSourceText included;
+            check(resolver_.resolve({kind,uri_,name,options_.include_roots,cap},budget_,included));
+            if(included.uri.size()>limits_.path_bytes || included.text.size()>cap ||
+               included.uri.size()>limits_.max_session_bytes-session_bytes_-included.text.size())
+                throw Failure{Status::LimitExceeded};
+            check(budget_.charge(included.uri.size()+included.text.size(),0,0));
+            require(!included.uri.empty() && valid_utf8_no_nul(included.uri) && valid_utf8_no_nul(included.text));
+            const auto active_end=active_uris_.begin()+include_depth_+1;
+            require(std::find(active_uris_.begin(),active_end,included.uri)==active_end);
+            session_bytes_+=included.uri.size()+included.text.size();
+            active_uris_[++include_depth_]=included.uri;
+
+            // 자식의 문자열은 해당 호출 동안 소유하고, 원래 lexeme와 URI는
+            // 그대로 복구한다. 모든 선언은 동일 lexical scope와 후보 arena에 기록한다.
+            const auto saved_lexer=lexer_;
+            const auto saved_token=token_;
+            const auto saved_source=source_,saved_uri=uri_;
+            lexer_=IdlLexer(included.text,limits_.syntax_items);source_=included.text;uri_=included.uri;
+            advance();
+            while(token_.kind!=IdlTokenKind::End)declaration(module_depth);
+            lexer_=saved_lexer;token_=saved_token;source_=saved_source;uri_=saved_uri;
+            active_uris_[include_depth_--]={};
         }
 
         std::string scoped_identifier(std::string_view first,bool absolute=false) {
@@ -555,6 +630,11 @@ private:
         const TypeParseLimits& limits_;
         OperationBudget& budget_;
         AggregateExt default_ext_;
+        const TypeParseOptions& options_;
+        TypeSourceResolver& resolver_;
+        std::string_view source_,uri_;
+        std::size_t session_bytes_,include_depth_=0,include_count_=0,tokens_=0;
+        std::array<std::string_view,65> active_uris_{};
         IdlToken token_;
         std::size_t options_depth_=0;
         std::array<std::optional<SourceTypeRef>,0x12> primitives_{};
