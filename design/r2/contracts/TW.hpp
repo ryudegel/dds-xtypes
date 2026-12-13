@@ -21,6 +21,7 @@ Status decode_object_seq_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&
 // Enable only profiles with independently established canonical size/framing rules.
 Status encode_information(const TypeInformation&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
 Status decode_information_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeInformation&) noexcept;
-// The transport supplies the precise object extent; trailing input is not guessed.
+// Unlike the other prefix forms, TypeInformation requires a caller-supplied transport extent.
+// Validate extent within ByteView; exact decode that slice; consumed changes only on success.
 Status decode_information_prefix(ByteView, std::size_t transport_extent, TypeObjectIdlEdition, OperationBudget&, TypeInformation&, std::size_t& consumed) noexcept;
 }
