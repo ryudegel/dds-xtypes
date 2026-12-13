@@ -407,9 +407,24 @@ public:
             } else arena_.define_node_checked(id, std::move(spec), expected);
         });
     }
-    ScopedTypeModel::Ref freeze() const {
+    ScopedTypeModel::Ref freeze() const { return freeze_impl(nullptr); }
+    // Parser가 남긴 누적 work를 semantic arena freeze 및 source 증거 확인에 연결한다.
+    ScopedTypeModel::Ref freeze_with_budget(std::size_t& remaining) const {
+        return freeze_impl(&remaining);
+    }
+
+private:
+    static void debit_snapshot(std::size_t* remaining,std::size_t amount) {
+        if(!remaining)return;
+        if(amount>*remaining)throw std::length_error("scoped snapshot work limit");
+        *remaining-=amount;
+    }
+    ScopedTypeModel::Ref freeze_impl(std::size_t* remaining) const {
+        debit_snapshot(remaining,scope_.symbol_count());
         auto scopes = scope_.snapshot();
-        auto arena = arena_.freeze();
+        auto arena = remaining?arena_.freeze_with_budget(*remaining):arena_.freeze();
+        debit_snapshot(remaining,arena->size());
+        debit_snapshot(remaining,annotation_nodes_.size());
         scopes->validate_complete(arena->graph());
         // Revalidate both directions after all declarations and definitions.
         std::unordered_set<NodeId> annotation_ids;
@@ -428,7 +443,6 @@ public:
         }
         return ScopedTypeModel::Ref(new ScopedTypeModel(owner_, std::move(arena), std::move(scopes), usage_, annotation_nodes_));
     }
-private:
     // Preallocate the sparse explicit record before publishing the descriptor.
     // Failure rolls back only this operation, including its usage budget.
     template<class Finalize>

@@ -67,12 +67,17 @@ int main(){
         options.limits.include_depth=0;
         check(parser.load_document(input,options,work,document)==model::Status::LimitExceeded &&
             document.roots.front().same_snapshot(saved));
+        // 작은 work로는 lexical 처리와 semantic freeze를 별개 allowance로 재시도할 수 없다.
+        model::OperationBudget exhausted({64,10000,64,65536});
+        check(parser.load_document({"app:root",R"(<types><typedef name="N" type="int32"/></types>)"},
+            options,exhausted,document)==model::Status::BudgetExceeded &&
+            document.roots.front().same_snapshot(saved));
     }
     {
         const auto types=source.load_document(
             R"(<types><module name="M" autoid="sequential"><struct name="S">)"
             R"(<member name="id" type="int32"><annotate name="id"><member name="value" value="9"/></annotate><annotate name="key"/></member>)"
-            R"(<member name="label" type="string8" stringMaxLength="8"><annotate name="optional"/></member>)"
+            R"(<member name="label" type="string" stringMaxLength="8"><annotate name="optional"/></member>)"
             R"(</struct></module></types>)",{},limits);
         check(types.size()==1);
         const auto& structure=std::get<model::StructSpec>(types.front().spec());

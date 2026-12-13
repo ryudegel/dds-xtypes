@@ -54,6 +54,21 @@ public:
                          OperationBudget&,ParsedTypeDocument&) const noexcept=0;
 };
 
+// 기존 builder가 size_t 참조로 돌려준 순수 semantic work를 같은
+// OperationBudget에 반영한다. 실패 경로의 소비도 되돌리지 않는다.
+class ParserSemanticWork final {
+public:
+    explicit ParserSemanticWork(OperationBudget& budget) noexcept
+        :budget_(budget),initial_(budget.remaining().steps),remaining_(initial_) {}
+    ParserSemanticWork(const ParserSemanticWork&)=delete;
+    ParserSemanticWork& operator=(const ParserSemanticWork&)=delete;
+    ~ParserSemanticWork() noexcept {(void)budget_.charge(initial_-remaining_,0,0);}
+    std::size_t& remaining() noexcept{return remaining_;}
+private:
+    OperationBudget& budget_;
+    std::size_t initial_,remaining_;
+};
+
 class TypeParser final {
 public:
     TypeParser(std::shared_ptr<TypeSourceResolver> resolver,std::shared_ptr<const TypeParserBackend> idl,
@@ -119,9 +134,11 @@ private:
         ParsedTypeDocument next;
         st=parser.parse(source,options,*resolver_,budget,next);if(st!=Status::Ok)return st;
         if(next.roots.size()>l.type_count)return Status::LimitExceeded;
+        if(!next.roots.empty() && !next.roots.front())return Status::Malformed;
         for(const auto& root:next.roots){
             st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
-            if(!root || root.arena()!=next.roots.front().arena())return Status::Malformed;
+            if(!root || root.arena()!=next.roots.front().arena() ||
+               root.metadata()!=next.roots.front().metadata())return Status::Malformed;
         }
         out.roots.swap(next.roots);return Status::Ok;
     }

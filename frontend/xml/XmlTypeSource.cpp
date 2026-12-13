@@ -506,8 +506,20 @@ public:
     }
     void document(std::string_view text) {if(text.size()>bytes_)throw std::length_error("XML source byte limit");bytes_-=text.size();parse(text,{},0);}
     std::vector<TypeRef> finish() {
+        if(budget_)require_ok(budget_->charge(scope_.size(),0,0));
         scope_.validate_complete();if(declarations_.empty())return {};
-        const auto frozen=arena_.freeze();scope_.validate_complete(frozen->graph());
+        const auto frozen=[&] {
+            if(!budget_)return arena_.freeze();
+            ParserSemanticWork work(*budget_);
+            return arena_.freeze_with_budget(work.remaining());
+        }();
+        if(budget_){
+            require_ok(budget_->charge(frozen->size(),0,0));
+            if(declarations_.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
+                throw std::length_error("XML result root storage size");
+            require_ok(budget_->charge(declarations_.size(),declarations_.size(),declarations_.size()*sizeof(TypeRef)));
+        }
+        scope_.validate_complete(frozen->graph());
         std::vector<TypeRef> result;result.reserve(declarations_.size());for(auto id:declarations_)result.emplace_back(frozen,id);return result;
     }
 };

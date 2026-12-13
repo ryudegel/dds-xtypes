@@ -13,6 +13,7 @@ public:
     ScopeSession& operator=(const ScopeSession&) = delete;
     ScopeSymbolId current() const noexcept { return active_.back(); }
     std::size_t depth() const noexcept { return active_.size() - 1; }
+    std::size_t symbol_count() const noexcept { return registry_.size(); }
     const ScopeSymbol& at(ScopeSymbolId id) const { return registry_.at(id); }
     std::optional<ScopeSymbolId> symbol_for(NodeId id) const { return registry_.symbol_for(id); }
     std::string qualified_name(ScopeSymbolId id) const { return registry_.qualified_name(id); }

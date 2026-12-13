@@ -63,7 +63,12 @@ private:
             while(token_.kind!=IdlTokenKind::End)declaration(0);
             require(!roots_.empty());
             // 모든 이름/의존성이 닫힌 뒤 기존 ScopeArena에서 한 번 freeze한다.
-            const auto model=builder_.freeze();
+            const auto model=[&] {
+                ParserSemanticWork work(budget_);
+                return builder_.freeze_with_budget(work.remaining());
+            }();
+            if(roots_.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
+                throw Failure{Status::LimitExceeded};
             check(budget_.charge(roots_.size(),roots_.size(),roots_.size()*sizeof(TypeRef)));
             ParsedTypeDocument result;
             result.roots.reserve(roots_.size());
