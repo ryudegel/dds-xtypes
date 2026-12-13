@@ -591,34 +591,55 @@ public:
         const bool left_hashed=l.identifier(left,0,nullptr);
         const bool right_hashed=r.identifier(right,0,nullptr);
         if (left_hashed || right_hashed) return Result::Indeterminate;
-        return equal_identifiers(left,right,steps)?Result::Equivalent:Result::NotEquivalent;
+        return compare_identifiers(left,right,steps);
     }
 private:
     friend class MinimalXcdr2Wire;
     friend class MinimalAssignability;
-    // 두 식별자의 형태/깊이 검증 후 호출한다. 해시 경로는 두 전체
-    // 의존성 집합의 정규 표현이 검증된 경우에만 이 비교에 넘긴다.
-    static bool equal_identifiers(const TypeIdentifier& left,const TypeIdentifier& right,std::size_t& steps) {
+    // 일반 Minimal 식별자의 비교에 사용할 수 있는 형태인지 판정한다.
+    // SCC 및 Complete 식별자는 이 경계에서 동등성 증거를 발급할 수 없다.
+    static bool admits_identifier(const TypeIdentifier& id) noexcept {
+        return std::holds_alternative<detail::Kind>(id.value) ||
+            std::holds_alternative<StringIdentifier>(id.value) ||
+            std::holds_alternative<MinimalHash>(id.value) ||
+            std::holds_alternative<TypeIdentifier::PlainCollection>(id.value);
+    }
+
+    // 호출자는 형태와 깊이를 검사한다. 일반 해시는 양쪽 전체 의존성의 정규
+    // 표현이 검증된 경우에만 전달한다. 비교는 재귀 전체에서 같은 steps를 차감한다.
+    // 지원하지 않는 arm에는 Indeterminate를 반환하고 컬렉션으로 변환하지 않는다.
+    static Result compare_identifiers(const TypeIdentifier& left,const TypeIdentifier& right,
+            std::size_t& steps) {
         if (steps==0) throw std::length_error("Minimal equivalence work limit");
         --steps;
-        if (left.value.index()!=right.value.index()) return false;
+        if (!admits_identifier(left) || !admits_identifier(right)) return Result::Indeterminate;
+        if (left.value.index()!=right.value.index()) return Result::NotEquivalent;
+        const auto result=[](bool equal) { return equal?Result::Equivalent:Result::NotEquivalent; };
         if (const auto* kind=std::get_if<detail::Kind>(&left.value))
-            return *kind==std::get<detail::Kind>(right.value);
+            return result(*kind==std::get<detail::Kind>(right.value));
         if (const auto* str=std::get_if<StringIdentifier>(&left.value)) {
             const auto& other=std::get<StringIdentifier>(right.value);
-            return str->discriminator==other.discriminator && str->bound==other.bound;
+            return result(str->discriminator==other.discriminator && str->bound==other.bound);
         }
         if (const auto* hash=std::get_if<MinimalHash>(&left.value))
-            return hash->bytes==std::get<MinimalHash>(right.value).bytes;
+            return result(hash->bytes==std::get<MinimalHash>(right.value).bytes);
         using Collection=TypeIdentifier::PlainCollection;
-        const auto& collection=std::get<Collection>(left.value);
-        const auto& other=std::get<Collection>(right.value);
-        if (collection.discriminator!=other.discriminator || collection.equivalence_kind!=other.equivalence_kind ||
-            collection.element_flags!=other.element_flags || collection.key_flags!=other.key_flags ||
-            collection.bounds!=other.bounds || collection.children.size()!=other.children.size()) return false;
-        for (std::size_t i=0;i<collection.children.size();++i)
-            if (!equal_identifiers(collection.children[i],other.children[i],steps)) return false;
-        return true;
+        const auto* collection=std::get_if<Collection>(&left.value);
+        const auto* other=std::get_if<Collection>(&right.value);
+        if (!collection || !other) return Result::Indeterminate;
+        if (collection->discriminator!=other->discriminator || collection->equivalence_kind!=other->equivalence_kind ||
+            collection->element_flags!=other->element_flags || collection->key_flags!=other->key_flags ||
+            collection->bounds!=other->bounds || collection->children.size()!=other->children.size())
+            return Result::NotEquivalent;
+        // 판정 가능한 자식 차이는 확정한다. 차이가 없더라도 미지원 자식이
+        // 하나라도 있으면 동일하다는 증거가 생기지 않는다.
+        auto comparison=Result::Equivalent;
+        for (std::size_t i=0;i<collection->children.size();++i) {
+            const auto child=compare_identifiers(collection->children[i],other->children[i],steps);
+            if (child==Result::NotEquivalent) return child;
+            if (child==Result::Indeterminate) comparison=child;
+        }
+        return comparison;
     }
 };
 
@@ -707,8 +728,10 @@ private:
         reader_enums_=&reader_enums;writer_enums_=&writer_enums;
         return compare(reader,writer,0);
     }
+    // 불확정 비교는 assignability의 긍정 단축 조건으로 사용하지 않는다.
     bool same_verified_identifier(const TypeIdentifier& reader,const TypeIdentifier& writer) {
-        return verified_equivalence_ && MinimalEquivalence::equal_identifiers(reader,writer,steps_);
+        return verified_equivalence_ && MinimalEquivalence::compare_identifiers(reader,writer,steps_)==
+            MinimalEquivalenceResult::Equivalent;
     }
     MinimalAssignability(const MinimalDependencies& rd,const MinimalComponents& rc,
             const MinimalDependencies& wd,const MinimalComponents& wc,std::size_t steps)

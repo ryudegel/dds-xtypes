@@ -133,7 +133,7 @@ public:
     }
 
     // 양쪽의 도달 가능한 일반 TypeObject 해시를 각각 재계산한다.
-    // SCC는 아직 이 절차에 포함되지 않는다.
+    // SCC가 도달하거나 식별자 비교가 불확정이면 동등성 증거를 반환하지 않는다.
     static Result check_equivalence(const TypeIdentifier& left,const MinimalDependencies& left_objects,
             const TypeIdentifier& right,const MinimalDependencies& right_objects,
             const MinimalComponents& left_components={},const MinimalComponents& right_components={},
@@ -145,7 +145,7 @@ public:
         const bool left_verified=verify_closure(l,max_bytes);
         const bool right_verified=verify_closure(r,max_bytes);
         if (!left_verified || !right_verified) return Result::Indeterminate;
-        return MinimalEquivalence::equal_identifiers(left,right,steps)?Result::Equivalent:Result::NotEquivalent;
+        return MinimalEquivalence::compare_identifiers(left,right,steps);
     }
     // §7.2.4.3–4. 두 도달 그래프의 hash를 검증한 경우에만 동일
     // TypeIdentifier가 일반/strong assignability의 긍정 근거가 된다.

@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-002 C06 source checkpoint (CURRENT)
+
+소스 기준 부모 `584bcb7c2a1f7bc2eab9e29ac34b102e477c3a2a`. 이 문서와 같은 `[skip ci]` 커밋에 Minimal 식별자의 checked 비교와 불확정 증거 전달을 저장했다. SCC 검증 범위는 확장하지 않았고 ordinary wire codec과 고정 Core를 재사용했다. 역할·비교 조건·실패 안전성을 한글 소스 주석으로 기록했다. D1 OWNER_APPROVED / per-feature TECHNICAL_CONDITIONAL_GO, WP05 일부 소스만 수정. 현재 배치 미컴파일·미시험, WP13 미완료.
+
+다음은 WP01 C05. `CompleteXcdr2Wire.hpp`의 canonical evidence decode/encode 비용과 기존 Minimal wire reader 호출 경로에서 work 차감을 조사하고 하나의 operation ledger에 연결한다. 이후 WP02–WP03 및 확인된 C02·C10. [구현 진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에서 범위와 후속 검증을 확인한다. 시작 시 부모가 5시간 100%, 주간 71%를 전달했다. 이 환경의 배치 후 계정 잔여 조회는 불가하여 실제 수치 확인 전 다음 구현 배치를 일시 중지한다.
+
 ## 2026-12-13 — 한글 기능별 소스 주석 필수 (CURRENT)
 
 사용자 추가 지시: Codex와 현재 ChatGPT 대화에서 실제 기능을 구현하거나 수정할 때 각 기능별 한글 주석도 동시에 작성한다. [한글 소스 주석 작성 규칙](design/r2_3/CODEX_IMPLEMENTATION_RESUME.ko.md)을 매 배치에 적용한다. 클래스/함수 역할, 입력·출력·반환값·실패 조건, 중요한 구현 단계 및 표준·수명·안전성 근거를 설명한다. 공개 API는 Doxygen 스타일 우선, 식별자/표준 명칭 영어 유지, UTF-8 기준, 기존 파일 인코딩 정책 보존. 변경 기능의 주석 작성 및 일치 확인을 배치 완료 조건에 포함한다. 고정 dds-cdr/외부 소스 및 무관 파일은 변경하지 않는다. 기존 20% 중단·인수인계, 구현 승인, 전체 구현 전 컴파일/시험/CI 금지 규칙 유지. 본 변경은 개발 지침만 수정하며 새로운 제품 소스 구현이나 Codex 실행은 하지 않았다.
