@@ -664,3 +664,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-167 DynamicData·공통 TypeSupport 실제 root 연결 · PARTIAL/IN_PROGRESS
 
 부모 `b7b7f738e697385bcc24768c7c4f75184ed21d67`. 별도 preview adapter에서 Traditional/Modern이 기존 `DynamicTypeSupport::bind`의 동일 immutable layout와 root를 사용해 공통 핸들을 구성. 실패 출력 유지, loan을 root로 올리지 않고 root 수명 pin. facade 해제 및 Modern live alias 관찰 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `include/dds/xtypes/detail/BindingDataReference.hpp`, `adapters/dds_cdr/PsmDynamicCodec.hpp`, `adapters/dds_cdr/psm_dynamic_codec_test.cpp`. DCR-159 독립 검토 대기. 번호 84/87. 공개 ABI 없이 build 전용 지원 좁은 경로. 모든 DAT 변형/작업·동시 소유 계측·vendor 검증은 미완료. 전체 기능률 미산정. 다음 IMPL-168 한 제품 링크 제공자와 선택형 기존 CMake 경로.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-168 단일 제품 링크 검증 후보 · PARTIAL/IN_PROGRESS
+
+부모 `91e60ee9b8554d7e2ce1dac6e8e9f17f2d7afc5e`. 새 opt-in `XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE`가 기존 `xtypes_wire_core`의 고정 Core OBJECT를 한 번 사용하고 선택 XML 소스를 같은 `dds_xtypes` archive에 포함. 기존 preview/XML 설치는 legacy 구성에 유지. 소스와 target 분기를 정적 확인. 변경 경로 `CMakeLists.txt`, `adapters/dds_cdr/CMakeLists.txt`. DCR-160 독립 검토 대기. 번호 85/87. CMake 실행 없음. 단일 아카이브 source consumer 후보이며 공유 DLL/SO export와 기존 설치 소비자, 링크 맵, Windows/Linux 별 검증 및 제품 설치는 열려 있음. 전체 기능률 미산정. 다음 IMPL-169 11 관리 그룹의 소스 독립 검증 구성 및 기존 타깃 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

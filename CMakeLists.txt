@@ -128,36 +128,60 @@ include(cmake/Psm2012Preview.cmake)
 include(cmake/TraditionalPreview.cmake)
 
 # Optional XML frontend; core and public previews remain parser-independent.
+# 선택적 TypeObject 코덱은 고정된 로컬 dds-cdr Core만 사용한다.
+set(XTYPES_DDS_CDR_SOURCE_DIR "" CACHE PATH "Path to the pinned local dds-cdr source")
+option(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE "Build one standalone XTypes archive for source consumers" OFF)
 option(XTYPES_ENABLE_XML_FRONTEND "Enable bounded XTypes XML frontend preview (requires LibXml2)" OFF)
+if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE AND NOT XTYPES_DDS_CDR_SOURCE_DIR)
+  message(FATAL_ERROR "XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE requires the pinned XTYPES_DDS_CDR_SOURCE_DIR")
+endif()
+if(XTYPES_DDS_CDR_SOURCE_DIR)
+  add_subdirectory(adapters/dds_cdr)
+endif()
+
 if(XTYPES_ENABLE_XML_FRONTEND)
   find_package(LibXml2 REQUIRED)
   find_package(Threads REQUIRED)
-  add_library(xtypes_xml_frontend STATIC frontend/xml/XmlTypeSource.cpp)
+  if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+    # XML을 같은 아카이브의 실제 소스로 사용하고 기존 이름은 링크 사용 경계로 남긴다.
+    add_library(xtypes_xml_frontend INTERFACE)
+    target_sources(xtypes_wire_core PRIVATE frontend/xml/XmlTypeSource.cpp)
+    target_link_libraries(xtypes_wire_core PRIVATE
+      "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_scope>"
+      LibXml2::LibXml2 Threads::Threads)
+    target_link_libraries(xtypes_xml_frontend INTERFACE xtypes_wire_core dds::xtypes_dynamic_type)
+    set(xml_compile_target xtypes_wire_core)
+  else()
+    add_library(xtypes_xml_frontend STATIC frontend/xml/XmlTypeSource.cpp)
+    target_compile_features(xtypes_xml_frontend PUBLIC cxx_std_17)
+    target_include_directories(xtypes_xml_frontend PUBLIC
+      "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
+    target_link_libraries(xtypes_xml_frontend
+      PUBLIC "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>"
+      PRIVATE "$<BUILD_INTERFACE:dds::xtypes_scope>" LibXml2::LibXml2 Threads::Threads)
+    set(xml_compile_target xtypes_xml_frontend)
+  endif()
   add_library(dds::xtypes_xml_frontend ALIAS xtypes_xml_frontend)
-  target_compile_features(xtypes_xml_frontend PUBLIC cxx_std_17)
-  target_include_directories(xtypes_xml_frontend PUBLIC
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
-  target_link_libraries(xtypes_xml_frontend
-    PUBLIC "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>"
-    PRIVATE "$<BUILD_INTERFACE:dds::xtypes_scope>" LibXml2::LibXml2 Threads::Threads)
-  install(FILES include/dds/xtypes/frontend/XmlTypeSource.hpp DESTINATION include/dds/xtypes/frontend COMPONENT xml_frontend)
-  foreach(module foundation graph arena annotations model_ref type_view dynamic_type)
-    foreach(header IN LISTS xtypes_headers_${module})
-      install(FILES "include/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT xml_frontend)
+  if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+    install(FILES include/dds/xtypes/frontend/XmlTypeSource.hpp DESTINATION include/dds/xtypes/frontend COMPONENT xml_frontend)
+    foreach(module foundation graph arena annotations model_ref type_view dynamic_type)
+      foreach(header IN LISTS xtypes_headers_${module})
+        install(FILES "include/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT xml_frontend)
+      endforeach()
     endforeach()
-  endforeach()
-  include(CMakePackageConfigHelpers)
-  set(xml_frontend_config_dir lib/cmake/dds_xtypes_xml_frontend)
-  configure_package_config_file(cmake/XmlFrontendConfig.cmake.in
-    "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypes_xml_frontendConfig.cmake"
-    INSTALL_DESTINATION "${xml_frontend_config_dir}")
-  install(TARGETS xtypes_xml_frontend EXPORT xtypes_xml_frontend_export ARCHIVE DESTINATION lib COMPONENT xml_frontend)
-  install(EXPORT xtypes_xml_frontend_export NAMESPACE dds:: FILE dds_xtypes_xml_frontendTargets.cmake
-    DESTINATION "${xml_frontend_config_dir}" COMPONENT xml_frontend)
-  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypes_xml_frontendConfig.cmake"
-    DESTINATION "${xml_frontend_config_dir}" COMPONENT xml_frontend)
+    include(CMakePackageConfigHelpers)
+    set(xml_frontend_config_dir lib/cmake/dds_xtypes_xml_frontend)
+    configure_package_config_file(cmake/XmlFrontendConfig.cmake.in
+      "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypes_xml_frontendConfig.cmake"
+      INSTALL_DESTINATION "${xml_frontend_config_dir}")
+    install(TARGETS xtypes_xml_frontend EXPORT xtypes_xml_frontend_export ARCHIVE DESTINATION lib COMPONENT xml_frontend)
+    install(EXPORT xtypes_xml_frontend_export NAMESPACE dds:: FILE dds_xtypes_xml_frontendTargets.cmake
+      DESTINATION "${xml_frontend_config_dir}" COMPONENT xml_frontend)
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypes_xml_frontendConfig.cmake"
+      DESTINATION "${xml_frontend_config_dir}" COMPONENT xml_frontend)
+  endif()
   if(XTYPES_BUILD_TESTS)
-    xtypes_strict(xtypes_xml_frontend)
+    xtypes_strict(${xml_compile_target})
     foreach(test_name IN ITEMS integer_expression_test scoped_integer_constants_test)
       add_executable(${test_name} frontend/xml/${test_name}.cpp)
       target_link_libraries(${test_name} PRIVATE dds::xtypes_scope dds::xtypes_dynamic_type)
@@ -173,10 +197,4 @@ if(XTYPES_ENABLE_XML_FRONTEND)
       set_tests_properties(xml_type_source_test PROPERTIES LABELS xml_frontend)
     endif()
   endif()
-endif()
-
-# 선택적 TypeObject 코덱은 고정된 로컬 dds-cdr Core만 사용한다.
-set(XTYPES_DDS_CDR_SOURCE_DIR "" CACHE PATH "Path to the pinned local dds-cdr source")
-if(XTYPES_DDS_CDR_SOURCE_DIR)
-  add_subdirectory(adapters/dds_cdr)
 endif()
