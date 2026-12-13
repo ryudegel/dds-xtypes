@@ -127,12 +127,22 @@ int main() {
     {
         using namespace dds::xtypes::detail;
         auto proof=X::decode_ordinary_evidence(aid,range(wire_alias)).take_lookup_object();
-        TypeLookupStore store(1,wire_alias.size(),2);
+        struct ClockState {mutable std::uint64_t now;};
+        const auto clock=std::make_shared<ClockState>(ClockState{10});
+        TypeLookupStore store(1,wire_alias.size(),2,1,{clock,[](const void* context) noexcept {
+            return static_cast<const ClockState*>(context)->now++;
+        }});
         OperationBudget budget({16,16,8,4096});
         check(store.insert(proof,budget)==Status::Ok && store.insert(proof,budget)==Status::Ok);
         TypeObjectReply reply;
         check(store.get_types({{w::TypeIdentifier{aid}}},budget,reply)==Status::Ok);
         check(reply.objects.size()==1 && reply.objects.front().body==wire_alias && reply.mappings.empty());
+        LookupDeadline deadline;
+        check(store.deadline_after(2,deadline)==Status::Ok);
+        check(store.get_types_before({{w::TypeIdentifier{aid}}},deadline,budget,reply)==Status::Precondition &&
+              reply.objects.size()==1 && reply.objects.front().body==wire_alias);
+        clock->now=9;
+        check(store.deadline_after(2,deadline)==Status::Precondition);
         const w::MinimalHash other{aid.bytes};
         check(store.get_types({{w::TypeIdentifier{aid},w::TypeIdentifier{other}}},budget,reply)==Status::NotFound &&
               reply.objects.size()==1 && reply.objects.front().body==wire_alias);

@@ -596,3 +596,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-150 ordinary TypeLookup 저장·응답 · PARTIAL/IN_PROGRESS
 
 부모 `1a1280b7f4acf6f9f4866cbff8ee534a2bd3efdb`. 고정 Core canonical evidence에서만 생성되는 root body proof를 받아 Complete/Minimal 키를 분리해 저장하는 `TypeLookupStore` 도입. 최대 레코드·논리 본문 바이트·요청 항목 및 기존 OperationBudget을 사용. 같은 proof 재등록, 다른 도메인 누락과 원자 응답 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeLookupStore.hpp`, `adapters/dds_cdr/OrdinaryWireEvidence.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-142 독립 검토 대기. 번호 67/87. ordinary get_types 내부 경계만 해당. paired mapping, 소유·후보 peak bytes, dependency continuation, 요청 어셈블리/타임아웃 및 transport 미완료. 전체 기능률 미산정. 다음 IMPL-151 TypeLookupStore 신뢰 시계·만료 경계.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-151 TypeLookup 신뢰 시계와 만료 · PARTIAL/IN_PROGRESS
+
+부모 `cabefea21c998c8ca84909fbc103c88dc3fcfa17`. 저장소가 소유한 monotonic tick·incarnation과 overflow 방어를 가진 불투명 deadline 도입. 동기 `get_types_before`가 전후 실제 tick으로 확인하고 정확한 deadline 도달 시 후보를 폐기. 만료 및 역행 시계 출력 보존 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeLookupStore.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-143 독립 검토 대기. 번호 68/87. 동기 조회 후보만 적용. RPC correlation·pending assembly·peer별 세션·동시 최종 store publish·시간 초과 표준 매핑은 후속. 전체 기능률 미산정. 다음 IMPL-152 TypeConsistency와 기존 Assignability/ConversionPlan 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

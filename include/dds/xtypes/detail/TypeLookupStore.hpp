@@ -1,6 +1,8 @@
 #pragma once
 #include "TypeLookupDto.hpp"
+#include <limits>
 #include <map>
+#include <memory>
 #include <mutex>
 
 namespace dds::xtypes::type_object_preview {
@@ -20,11 +22,54 @@ private:
     std::vector<std::uint8_t> body_;
 };
 
+// 저장소가 소유하는 단조 시계. 콜백은 차단·재진입·할당 없이 tick만 공급한다.
+struct LookupClock {
+    std::shared_ptr<const void> context;
+    std::uint64_t (*read_ticks)(const void*) noexcept=nullptr;
+};
+
+class LookupDeadline final {
+public:
+    LookupDeadline()=default;
+private:
+    friend class TypeLookupStore;
+    LookupDeadline(std::uint64_t incarnation,std::uint64_t at) noexcept:incarnation_(incarnation),at_(at) {}
+    std::uint64_t incarnation_=0,at_=0;
+};
+
 // 현재 ordinary Complete/Minimal root 본문과 조회만 지원하는 내부 저장소.
 class TypeLookupStore final {
 public:
     TypeLookupStore(std::size_t max_records,std::size_t max_bytes,std::size_t max_query_items) noexcept
-        :max_records_(max_records),max_bytes_(max_bytes),max_query_items_(max_query_items) {}
+        :TypeLookupStore(max_records,max_bytes,max_query_items,0,{}) {}
+    TypeLookupStore(std::size_t max_records,std::size_t max_bytes,std::size_t max_query_items,
+                    std::uint64_t incarnation,LookupClock clock) noexcept
+        :max_records_(max_records),max_bytes_(max_bytes),max_query_items_(max_query_items),
+         incarnation_(incarnation),clock_(std::move(clock)) {}
+
+    Status deadline_after(std::uint64_t ttl,LookupDeadline& out) const noexcept {
+        if(!ttl) return Status::InvalidArgument;
+        std::uint64_t now=0;
+        const auto status=current_tick(now);
+        if(status!=Status::Ok) return status;
+        if(ttl>(std::numeric_limits<std::uint64_t>::max)()-now) return Status::LimitExceeded;
+        out=LookupDeadline(incarnation_,now+ttl);
+        return Status::Ok;
+    }
+
+    Status get_types_before(const TypeObjectQuery& query,LookupDeadline deadline,
+                            OperationBudget& budget,TypeObjectReply& out) const noexcept {
+        const auto before=check_deadline(deadline);
+        if(before!=Status::Ok) return before;
+        TypeObjectReply candidate;
+        const auto status=get_types(query,budget,candidate);
+        if(status!=Status::Ok) return status;
+        // 응답 후보를 만드는 동안 만료됐으면 호출자 출력에 발행하지 않는다.
+        const auto last=check_deadline(deadline);
+        if(last!=Status::Ok) return last;
+        out=std::move(candidate);
+        return Status::Ok;
+    }
 
     Status insert(const VerifiedLookupObject& verified,OperationBudget& budget) noexcept {
         const auto key=ordinary_key(verified.id_);
@@ -69,6 +114,25 @@ public:
     }
 
 private:
+    Status current_tick(std::uint64_t& out) const noexcept {
+        if(!incarnation_ || !clock_.read_ticks) return Status::Precondition;
+        try {
+            const std::lock_guard<std::mutex> lock(clock_mutex_);
+            const auto tick=clock_.read_ticks(clock_.context.get());
+            if(last_tick_ && tick<*last_tick_) return Status::Precondition;
+            last_tick_=tick;
+            out=tick;
+            return Status::Ok;
+        } catch(...) {return Status::Error;}
+    }
+    Status check_deadline(LookupDeadline deadline) const noexcept {
+        if(deadline.incarnation_!=incarnation_) return Status::Precondition;
+        std::uint64_t now=0;
+        const auto status=current_tick(now);
+        if(status!=Status::Ok) return status;
+        return now<deadline.at_?Status::Ok:Status::Precondition;
+    }
+
     enum class Domain {Complete,Minimal};
     using Key=std::pair<Domain,type_object_preview::EquivalenceHash>;
 
@@ -81,6 +145,10 @@ private:
     }
 
     const std::size_t max_records_,max_bytes_,max_query_items_;
+    const std::uint64_t incarnation_;
+    const LookupClock clock_;
+    mutable std::mutex clock_mutex_;
+    mutable std::optional<std::uint64_t> last_tick_;
     mutable std::mutex mutex_;
     std::map<Key,std::vector<std::uint8_t>> records_;
     std::size_t body_bytes_=0;
