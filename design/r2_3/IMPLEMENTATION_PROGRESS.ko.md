@@ -728,3 +728,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110f ordinary extensible remote structure projection · PARTIAL/IN_PROGRESS
 
 부모 `74e99cbc2b18d6da932cb2b42431c640f9c75942`. ordinary remote structure의 Annex B FINAL/APPENDABLE/MUTABLE flags와 비키 MU를 기존 WireSchema에 보존한다. 110e의 base-first, 동일 extensibility 및 ID/name 검증을 공유한다. 양의 assignability는 아직 별도 정책을 요구한다. paired APPENDABLE/MUTABLE non-key MU fixture 작성·미실행. DCR-174 독립 리뷰 대기. 다음 IMPL-113e/f Table 19 structure comparison, 110g enum discriminator 및 나머지 108/110/113 OPEN. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-113e APPENDABLE structure leaf assignability · PARTIAL/IN_PROGRESS
+
+부모 `32a4e6209753f82a414bf099cc46d820a59318da`. DDS-XTypes 1.3 §7.2.4.3/Table 19의 APPENDABLE 공통 index/ID/optional, ID/name 일관성, 공통 멤버 존재, 양방향 key/nonoptional MU 존재를 확인한다. 공유 helper에서 검증된 primitive/string 멤버만 양의 강한 호환성으로 판정, writer string key bound를 별도 검증한다. 복합 KeyErased/KeyHolder, external/optional MU 등은 Indeterminate. native source fixture 양방향 tail extension, reorder/name/required MU 거부 작성·미실행. DCR-175 독립 리뷰 대기. 다음 113f MUTABLE ID matching; 이후 110g/108e 및 남은 범위. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

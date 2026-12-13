@@ -109,6 +109,36 @@ int main() {
         check(WireAssignability::compare(short_key,reordered,budget,result)==Status::Ok &&
             result.verdict==WireAssignmentVerdict::NotAssignable);
     }
+    // Table 19: APPENDABLE은 common prefix, 필수 MU, ID/name 및
+    // primitive/string의 강한 호환성을 확인한다.
+    {
+        auto budget=enough();
+        const auto make=[&](std::vector<StructMember> fields){
+            TypeArenaBuilder b({{2,fields.size()},1000});b.reserve_node();b.reserve_node();
+            b.define_node(0,PrimitiveSpec{Kind::Int32});
+            b.define_node(1,StructSpec{"AppendRecord",AggregateExt::Appendable,{},std::move(fields)});
+            WireSchema schema;
+            check(NativeSchema::from_type(TypeRef(b.freeze(),1),budget,schema)==Status::Ok);
+            return schema;
+        };
+        const auto old=make({{1,"x",0}}),extended=make({{1,"x",0},{2,"y",0}}),
+            reordered=make({{2,"y",0},{1,"x",0}}),renamed=make({{1,"renamed",0}});
+        StructMember required{2,"y",0};required.must_understand=true;
+        const auto required_extension=make({{1,"x",0},required});
+        WireAssignment result;
+        check(WireAssignability::compare(old,extended,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(extended,old,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(old,reordered,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(old,renamed,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(old,required_extension,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(required_extension,old,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+    }
     // 동일한 FINAL union case layout를 증명하고 discriminator 종류 불일치를 거부한다.
     {
         auto budget=enough();

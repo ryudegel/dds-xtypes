@@ -103,6 +103,8 @@ private:
 
     Status final_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,WireAssignment& out) noexcept {
         if(reader.extensibility!=writer.extensibility){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        if(reader.extensibility==WireAggregateExt::Appendable)
+            return extensible_structure(reader,writer,true,out);
         if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
         if(reader.members.size()!=writer.members.size()){out.verdict=Verdict::NotAssignable;return Status::Ok;}
         if(reader.members.empty())return Status::Ok;
@@ -134,6 +136,67 @@ private:
                     all_proven=false;
             }
         }
+        if(all_proven)out.verdict=Verdict::Assignable;
+        return Status::Ok;
+    }
+
+    // Table 19: 공통 ID/name 관계, 필수 MU/key의 양쪽 존재, APPENDABLE의
+    // 공통 index/optional 조건을 검사한다. 양의 강한 호환성은 검증된
+    // primitive/string 멤버만 증명한다. 복합 KeyErased/KeyHolder는 보류한다.
+    Status extensible_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,
+                                bool ordered,WireAssignment& out) noexcept {
+        bool all_proven=true,common=false;
+        const auto reject=[&](){out.verdict=Verdict::NotAssignable;return Status::Ok;};
+        if(ordered){
+            const auto prefix=(std::min)(reader.members.size(),writer.members.size());
+            for(std::size_t i=0;i<prefix;++i){
+                auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(reader.members[i].id!=writer.members[i].id ||
+                   reader.members[i].optional!=writer.members[i].optional)return reject();
+            }
+        }
+        // 어느 쪽이든 key 및 non-optional MU가 사라지면 타입 조건 위반이다.
+        for(const auto& r:reader.members){
+            bool found=false;
+            for(const auto& w:writer.members){
+                auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
+                const bool same_id=r.id==w.id,same_name=r.name==w.name;
+                if(same_id!=same_name)return reject();
+                if(same_id){found=true;break;}
+            }
+            if(!found){
+                if(r.key || (r.must_understand && !r.optional))return reject();
+                if(r.must_understand || r.external)all_proven=false;
+            }
+        }
+        for(const auto& w:writer.members){
+            const WireAggregateMember* matched=nullptr;
+            for(const auto& r:reader.members){
+                const auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(r.id==w.id){matched=&r;break;}
+            }
+            if(!matched){
+                if(w.key || (w.must_understand && !w.optional))return reject();
+                if(w.must_understand || w.external)all_proven=false;
+                continue;
+            }
+            common=true;const auto& r=*matched;
+            if(r.key!=w.key || r.optional!=w.optional || r.external || w.external)all_proven=false;
+            auto to=r.child,from=w.child;
+            auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
+            st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
+            const auto& rn=target_[to];const auto& wn=source_[from];
+            const auto leaf=wire_leaf_assignment(rn.kind,wn.kind);
+            if(!leaf){all_proven=false;continue;}
+            if(!*leaf)return reject();
+            if(w.key && (wn.kind==Kind::String8 || wn.kind==Kind::String16)){
+                const auto fits=all_lengths_fit(rn,wn);
+                if(fits==false)return reject();
+                if(!fits)all_proven=false;
+            }
+        }
+        if(!common)return reject();
         if(all_proven)out.verdict=Verdict::Assignable;
         return Status::Ok;
     }
