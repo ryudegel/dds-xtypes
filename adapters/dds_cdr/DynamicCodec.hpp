@@ -653,7 +653,25 @@ private:
         if(!v1() && e.extensibility!=cdr::Extensibility::FINAL && !size.dheader())return Status::LimitExceeded;
         const auto start=size.size();
         for(const auto& m:e.members){
-            if(m.optional)return Status::Unsupported;
+            // MUTABLE의 optional 부재는 생략된다. 발행 가능한 present의
+            // 끝 오프셋이 앞서므로 일반 mutable 멤버 경로로 최대를 증명한다.
+            if(m.optional && !mut){
+                if(v1()){
+                    // XCDR1 PLAIN optional의 payload는 독립 원점이다.
+                    // 길이 증가로 Core의 parameter header가 줄어들지 않는다.
+                    cdr::CdrSizeCalculator local(plan_.profile().version,(std::numeric_limits<std::size_t>::max)());
+                    st=node(local,m.child,depth+1);if(st!=Status::Ok)return st;
+                    if(!local.size())return Status::Unsupported;
+                    if(local.size()>(std::numeric_limits<std::uint32_t>::max)())return Status::LimitExceeded;
+                    if(!size.parameter_header(m.id,static_cast<std::uint32_t>(local.size())) ||
+                       !size.bytes(local.size()))return Status::LimitExceeded;
+                }else{
+                    // XCDR2 PLAIN/DELIMITED는 동일 presence byte 뒤 present body를 붙인다.
+                    if(!size.optional_xcdr2())return Status::LimitExceeded;
+                    st=node(size,m.child,depth+1);if(st!=Status::Ok)return st;
+                }
+                continue;
+            }
             const auto& child=plan_.entry(m.child);
             if(mut){
                 const bool fixed=child.leaf && !child.leaf.text();

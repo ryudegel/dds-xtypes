@@ -166,6 +166,11 @@ int main(){
         bool has=true;check(dst.optional_present(member(1),has,ob)==Status::Ok && !has);
         check(src.write(member(1),{Kind::Int64,std::int64_t{19}},ob)==Status::Ok);
         check(support.serialize(src,ob,present)==Status::Ok);
+        // XCDR1: 로컬 원점 parameter header. XCDR2: presence + 4-byte 정렬.
+        GraphSizeBound maximum;
+        check(support.maximum_size(ob,maximum)==Status::Ok &&
+            maximum.knowledge==GraphSizeBound::Knowledge::Exact && maximum.bytes==12 &&
+            maximum.bytes==present.size() && absent.size()<present.size());
         check(support.deserialize_bare_exact({present.data(),present.size()},p,dst,ob)==Status::Ok);
         ValueInput v{};check(dst.read(member(1),v,ob)==Status::Ok && std::get<std::int64_t>(v.scalar)==19);
         check(support.deserialize_bare_exact({present.data(),present.size()-1},p,dst,ob)==Status::Malformed);
@@ -195,6 +200,13 @@ int main(){
             bool present=true;check(dst.optional_present(member(2),present,mb)==Status::Ok && !present);
             check(support.deserialize_bare_exact({bytes.data(),bytes.size()-1},p,dst,mb)==Status::Malformed);
             ValueInput v{};check(dst.read(member(1),v,mb)==Status::Ok && std::get<std::int64_t>(v.scalar)==7);
+            const auto omitted=bytes.size();
+            check(src.write(member(2),{Kind::Int32,std::int64_t{9}},mb)==Status::Ok);
+            check(support.serialize(src,mb,bytes)==Status::Ok);
+            GraphSizeBound maximum;
+            check(support.maximum_size(mb,maximum)==Status::Ok &&
+                maximum.knowledge==GraphSizeBound::Knowledge::Exact && maximum.bytes==20 &&
+                maximum.bytes==bytes.size() && omitted<bytes.size());
         }
     }
     // Union의 선택 branch/no-match 및 명시 discriminator ID0 정책.
