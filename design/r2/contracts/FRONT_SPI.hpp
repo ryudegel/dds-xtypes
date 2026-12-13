@@ -8,7 +8,8 @@ enum class TypeSyntax { Idl, Xml, Xsd, Json };
 struct SourceText { std::string uri, text; };
 enum class SourceRequestKind { RootUri, XmlInclude, IdlQuotedInclude, IdlAngleInclude };
 struct SourceRequest { SourceRequestKind kind; std::string_view referring_uri, reference; const std::vector<std::string>* include_roots; std::size_t max_bytes; }; // call-local views
-struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; std::size_t max_session_bytes, max_diagnostic_bytes; };
+// Explicit mandatory limits first; zero values have to be admitted by the provider policy (never unbounded by accident).
+struct ParseLimits { std::size_t source_bytes = 0, path_bytes = 0, include_count = 0, type_count = 0, include_depth = 0; std::size_t max_session_bytes = 0, max_diagnostic_bytes = 0; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; };
 // SourceBoundedDom is explicit opt-in, not a hard DOM allocation bound.
 enum class ParserMemoryPolicy { AccountedPeakRequired, SourceBoundedDom };
 enum class IdlInputForm { Preprocessed, RestrictedIncludes }; // no implied full preprocessor
