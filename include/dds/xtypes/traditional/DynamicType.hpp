@@ -413,7 +413,7 @@ public:
         return make([&](auto& out) {
             const auto limits=preview_detail::limits();
             const auto ref=native::CompleteObjectImport::import(object,dependencies,limits,components);
-            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),out,limits);
+            return bc::FactoryCore::create_type_copy(ref,out,limits);
         });
     }
     // 디코딩된 SCC의 특정 루트를 고르는 프리뷰 확장.
@@ -424,7 +424,7 @@ public:
         return make([&](auto& out) {
             const auto limits=preview_detail::limits();
             const auto ref=native::CompleteObjectImport::import_component(root,components,dependencies,limits);
-            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),out,limits);
+            return bc::FactoryCore::create_type_copy(ref,out,limits);
         });
     }
     static DynamicTypeBuilderRef create_string_type(std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_string_type(bound,h,preview_detail::limits());});}
@@ -437,11 +437,11 @@ public:
     // not manufacture a type or silently treat the document as another format.
     static DynamicTypeBuilderRef create_type_w_uri(const std::string& uri,const std::string& name,const IncludePathSeq& paths) noexcept {
         return make([&](auto& h){const auto ref=native::ExternalTypeLoading::load_named_uri(uri,name,paths);
-            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),h,preview_detail::limits());});
+            return bc::FactoryCore::create_type_copy(ref,h,preview_detail::limits());});
     }
     static DynamicTypeBuilderRef create_type_w_document(const std::string& document,const std::string& name,const IncludePathSeq& paths) noexcept {
         return make([&](auto& h){const auto ref=native::ExternalTypeLoading::load_named_document(document,name,paths);
-            return bc::FactoryCore::create_type_copy(std::make_shared<const bc::DynamicType>(ref),h,preview_detail::limits());});
+            return bc::FactoryCore::create_type_copy(ref,h,preview_detail::limits());});
     }
     static DynamicTypeBuilderRef create_bitmask_type(std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_bitmask_type(bound,h,preview_detail::limits());});}
 private:

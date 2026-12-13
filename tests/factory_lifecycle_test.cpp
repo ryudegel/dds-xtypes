@@ -28,6 +28,12 @@ int main() {
     auto built_primitive=primitive_builder.build();check(built_primitive.equals(primitive));
     MF::delete_type(built_primitive);check(!built_primitive && primitive.same_reference(primitive_copy));
     bc::BuilderHandle copied_scalar;check(TF::create_type_copy(scalar,&copied_scalar,limits)==S::Ok);
+    bc::BuilderHandle native_copy;
+    check(bc::FactoryCore::create_type_copy(scalar->model_type(),native_copy,limits)==S::Ok);
+    const auto old_copy=native_copy;
+    check(bc::FactoryCore::create_type_copy(TypeRef{},native_copy,limits)==S::BadParameter && native_copy==old_copy);
+    bc::TypeHandle native_built;
+    check(native_copy->build(native_built)==S::Ok && native_built->same_resolved_type(*scalar));
     bc::TypeHandle built_scalar;check(copied_scalar->build(built_scalar)==S::Ok);
     check(TF::delete_type(&built_scalar)==S::Ok && !built_scalar && scalar==prior_scalar);
     for (const auto bound:{1u,8u,32u,64u}) {

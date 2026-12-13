@@ -740,9 +740,14 @@ public:
             out=std::move(next);return Status::Ok;});
     }
     static Status create_type_copy(const TypeHandle& source,BuilderHandle& out,ArenaLimits limits) noexcept {
-        if (!source) return Status::BadParameter;
-        return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(TypeBuilderFactoryCore::create_type_copy(source->model_type(),limits),limits);
-            out=std::move(next);return Status::Ok;});
+        if(!source)return Status::BadParameter;
+        return boundary([&]{return create_type_copy(source->model_type(),out,limits);});
+    }
+    // import/provider가 이미 보유한 native snapshot에는 임시 PSM 객체를
+    // 만들 필요가 없다. 기존 builder copy와 성공 후 output 발행을 재사용한다.
+    static Status create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if(!source)return Status::BadParameter;
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits);});
     }
     static Status get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept {
         return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits),DynamicType::FactoryPrimitiveTag{});
