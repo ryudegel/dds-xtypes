@@ -829,6 +829,9 @@ template<class T> struct TypeTraits;
 // Extend by type-specific construction, destruction,
 // allocation domain, internal nonalias and no-throw publish evidence; no arbitrary T or staging.
 // Candidate only until full framing and semantic checks; publish before consumed/output success.
+// Generated composite preflight validates all members and allocator domains before any target write.
+// Publish uses only reviewed nonthrowing swaps/assignments; optional/union transitions require
+// nonthrowing move/destruction of all participating alternatives. No generic arbitrary T swap.
 template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
 template<class T, MemberId Id> struct MemberTraits;
 template<class T> struct StaticCodec {
@@ -1140,18 +1143,35 @@ private:
     struct State; std::unique_ptr<State> state_;
 };
 ```
-## REGISTRY | LOOK,VIEW,TOBJ_PROJECT,TYPEID | Participant-scoped registration and pinning
+## REGISTRY | LOOK,VIEW,TOBJ_PROJECT,TYPEID,SUP_COMMON | Participant-scoped registration and pinning
 ```cpp
 struct RegistrationToken { std::uint64_t participant, generation, serial; };
 struct RegistryLimits { std::size_t names, tokens, name_bytes, max_retained_bytes; };
+class ParticipantRegistration;
 struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
-struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; std::optional<VerifiedOrdinaryMapping> paired; };
+struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; std::optional<VerifiedOrdinaryMapping> paired; }; // metadata snapshot, not execution authority
 struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrdinaryMapping mapping; };
+// Internal registration request constructed only by trusted composition after typed/native correspondence.
+struct SupportRegistrationRequest { PairedRegistrationRequest metadata; std::shared_ptr<const TypeSupport> execution; };
+class EndpointSupportLease final {
+public:
+    EndpointSupportLease() noexcept = default;
+    EndpointSupportLease(EndpointSupportLease&&) noexcept;
+    EndpointSupportLease& operator=(EndpointSupportLease&&) noexcept;
+    ~EndpointSupportLease() noexcept;
+    explicit operator bool() const noexcept;
+    std::shared_ptr<const TypeSupport> execution() const noexcept;
+private:
+    friend class TypeRegistry;
+    LookupAdvertisementLease evidence_;
+    std::shared_ptr<const TypeSupport> execution_;
+};
 class TypeRegistry final {
 public:
     // Inject the existing participant evidence store, never create a second hidden store.
     // Standalone uses a test participant seam; actual product integration is outside this completion scope.
-    // Same participant/name/same support is idempotent only with verified correspondence; conflict rejects atomically.
+    // Metadata-only registration never grants execution. It conflicts with an execution-bound name.
+    // Same participant/name/same binding identity and verified correspondence is idempotent; conflict rejects atomically.
     static Status create(std::uint64_t participant, std::uint64_t generation, CanonicalIdentityProfile, RegistryLimits, std::shared_ptr<TypeLookupStore>, OperationBudget&, std::shared_ptr<TypeRegistry>&) noexcept;
     TypeRegistry(const TypeRegistry&) = delete;
     TypeRegistry& operator=(const TypeRegistry&) = delete;
@@ -1169,7 +1189,13 @@ public:
     Status pin_endpoint(RegistrationToken, OperationBudget&, LookupAdvertisementLease&) noexcept;
     // Paired advertisement requires verified mapping and a pin for BOTH root closures.
     Status pin_paired_endpoint(RegistrationToken, const VerifiedOrdinaryMapping&, OperationBudget&, LookupAdvertisementLease&) noexcept;
+    // Endpoint execution plus both verified root closures; independent of name lifetime.
+    Status pin_support_endpoint(RegistrationToken, OperationBudget&, EndpointSupportLease&) noexcept;
 private:
+    friend class ParticipantRegistration;
+    // Only trusted composition may submit an immutable execution copy and its verified metadata.
+    // Retain binding identity and execution in the existing name record; no second registry.
+    Status register_support_batch(const std::vector<SupportRegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
     TypeRegistry() noexcept;
     struct State; std::unique_ptr<State> state_;
 };
@@ -1179,6 +1205,7 @@ private:
 template<class T> class StaticTypeSupport;
 class DynamicTypeSupport;
 class TypeSupport;
+class TypeRegistry; // local binding identity authority, no reverse include
 // Internal synchronous nonescaping lvalue borrows; only trusted typed adapters can mint.
 // Binding pin is not sample ownership. Caller retains stable sample and excludes concurrent access,
 // move/reset/delete/rebind throughout one synchronous operation scope (mint, use, discard).
@@ -1254,6 +1281,8 @@ public:
     Status delete_data(OwnedSample&) const noexcept;
     Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
     Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
+    Status borrow_data(const OwnedSample&&, ConstSampleRef&) const = delete;
+    Status borrow_data(OwnedSample&&, SampleRef&) const = delete;
 protected:
     TypeSupport() noexcept = default;
     // Concrete immutable execution handles may copy their shared state; no public base assignment.
@@ -1261,6 +1290,7 @@ protected:
     TypeSupport& operator=(const TypeSupport&) noexcept = default;
     TypeSupport(TypeSupport&&) noexcept = default;
     TypeSupport& operator=(TypeSupport&&) noexcept = default;
+    friend class TypeRegistry;
     virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;
 };
 ```
@@ -1420,7 +1450,19 @@ Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, Typ
 // Actual external product ABI is deferred S05-F.
 // These names are design-only to avoid collisions with the neutral execution classes.
 // Narrow composition boundary, not a new DDS participant, registry or history cache.
-class ParticipantRegistration;
+// Composition only; registry owns participant identity, generation, names and execution pins.
+// Private copy of concrete final support prevents rebinding through a mutable external alias.
+class ParticipantRegistration final {
+public:
+    static Status create(std::shared_ptr<TypeRegistry>, OperationBudget&, ParticipantRegistration&) noexcept;
+    Status register_dynamic(std::string_view, const DynamicTypeSupport&, const TypeAdvertisement&, OperationBudget&, RegistrationToken&) noexcept;
+    template<class T> Status register_static(std::string_view, const StaticTypeSupport<T>&, const StaticTypeAdvertisement&, OperationBudget&, RegistrationToken&) noexcept;
+    // Both methods validate exact typed/native correspondence, then submit trusted immutable copies.
+    Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
+    Status pin_endpoint(RegistrationToken, OperationBudget&, EndpointSupportLease&) noexcept;
+private:
+    std::shared_ptr<TypeRegistry> registry_;
+};
 class PublicSupportContext; // explicit factory configuration; no global provider or transport
 class PublicTypeSupport {
 public:
@@ -1485,6 +1527,7 @@ Status from_cdr_buffer(const TypeSupport&, ByteView, const SampleRef&, Operation
 enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
 struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };
+// Metadata-only historic path; not sufficient evidence for an executable DDS built-in registration.
 Status register_builtin_types(TypeRegistry&, const BuiltinTypeSet&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
 // DDS participant enable is the owning lifecycle boundary; no partial publication.
 ```
