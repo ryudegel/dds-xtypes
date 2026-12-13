@@ -121,13 +121,17 @@ using detail::ScopeRegistry;
 ## DAT | VIEW,COMMON | Sample ownership, layout, selector, loan and mutation
 ```cpp
 struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_t slot; };
-struct ValueAddress { std::uint64_t storage_id, instance_id; std::uint32_t slot; std::uint64_t epoch; };
+// Instance IDs identify compound records of ONE value, never DDS instances.
+enum class AddressKind { Root, MemberSlot, CollectionIndex, MapEntry, UnionBranch, Discriminator };
+struct ValueAddress { std::uint64_t storage_id, instance_id; AddressKind kind; std::uint64_t selector, epoch; }; // slot widened only for address representation; checked against layout
 struct MemberSelector { MemberId id; };
 struct IndexSelector { std::uint64_t index; };
 struct MapKey { Kind kind; ScalarValue value; }; // ultimate base: signed/unsigned integer, string8/16
 struct DiscriminatorSelector {};
 using SelectorStep = std::variant<MemberSelector,IndexSelector,MapKey,DiscriminatorSelector>;
 enum class AccessDirection { Read, Write };
+enum class LoanMode { ReadOnly, ReadWrite };
+enum class LoanPhase { Active, Suspended, Revoked, Returned };
 enum class MemberLookupMode { ExistingOnly, AllowInsertReservation };
 struct DataMemberHandle { std::uint64_t storage_id, view_id, serial, epoch; MemberId public_id; };
 struct RuntimeMemberInfo {
@@ -168,15 +172,19 @@ private:
     struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };
     std::shared_ptr<const State> state_;
 };
-struct AggregateValueSlots { std::vector<std::optional<std::uint64_t>> children; };
-struct UnionValueSlots { ValueInput discriminator; std::optional<std::uint64_t> branch; };
-struct CollectionValueSlots { std::vector<std::uint64_t> elements; };
-struct MapValueEntry { MapKey key; std::uint64_t value_instance; };
-struct MapValueSlots { std::vector<MapValueEntry> entries; };
-struct BitValueSlots { std::vector<std::uint64_t> words; };
-using InstancePayload = std::variant<ScalarValue,AggregateValueSlots,UnionValueSlots,CollectionValueSlots,MapValueSlots,BitValueSlots>;
-struct InstanceRecord { std::uint64_t id, parent, epoch; std::uint32_t layout_node; bool alive; InstancePayload payload; };
-struct LoanRecord { LoanToken token; ValueAddress address; bool active; };
+// Private representations are defined with the existing SampleStorageAllocator rebind
+// in implementation, not default-allocated per-element objects in the contract.
+// Dense scalar fields, typed contiguous primitive blocks and compound children are distinct.
+// Opaque declarations do not prescribe per-slot heap allocation or public ABI.
+struct TypedBlock;
+struct AggregateValueSlots;
+struct UnionValueSlots;
+struct CollectionValueSlots;
+struct MapValueSlots;
+struct BitValueSlots;
+struct InstanceRecord;
+struct LoanRecord { LoanToken token; ValueAddress address; LoanMode mode; LoanPhase phase; std::optional<std::uint64_t> child_serial; };
+// Only insertion reservations require retained tokens; existing members use identity/epoch checks.
 struct LookupToken { DataMemberHandle handle; WriteIntent intent; };
 struct DataAccessLimits { std::size_t max_live_instances, max_lookup_tokens, max_live_loans, max_storage_bytes; };
 class NativeData;
@@ -193,6 +201,7 @@ public:
     Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;
     Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
     Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;
+    Status loan(const ValueSelector&, LoanMode, LoanLease&, OperationBudget&) noexcept; // internal explicit permission; old entry mapping pending S05
     Status return_loan(LoanLease&) noexcept;
     Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
     Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
@@ -210,16 +219,10 @@ private:
     friend class NativeData;
     friend class ConstBoundAccess;
     friend class StagedWrite;
-    struct StorageState {
-        ValueLayout layout;
-        DataAccessLimits limits;
-        std::size_t live_instances, retained_bytes;
-        std::uint64_t storage_id, root_instance, next_instance, next_serial, revision;
-        bool root_alive, mutation_in_progress;
-        std::vector<InstanceRecord> instances;
-        std::vector<LoanRecord> loans;
-        std::vector<LookupToken> lookup_tokens;
-    };
+    // One root value/account; implementation owns allocator, bounded records/free-list,
+    // address generations, root lifetime, one active loan chain and one stage gate.
+    // No DDS sample cache, history, reader loan, or global owner registry.
+    struct StorageState;
     std::shared_ptr<StorageState> pin_;
     ValueAddress address_{}; LoanToken token_{};
 };
@@ -254,6 +257,7 @@ public:
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
     Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;
+    Status loan(const ValueSelector&, LoanMode, LoanLease&, OperationBudget&) noexcept; // internal explicit permission; old entry mapping pending S05
     Status return_loan(LoanLease&) noexcept;
     Status clone(OperationBudget&, NativeData&) const noexcept;
     Status equals(const NativeData&, bool&, OperationBudget&) const noexcept;
@@ -271,7 +275,10 @@ public:
     Status root_instance(std::uint64_t&) const noexcept;
     Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;
     Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;
-    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
+    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept; // compound only
+    Status collection_value(std::uint64_t instance, std::uint64_t index, ValueInput&, OperationBudget&) const noexcept; // scalar only
+    Status read_collection_block(std::uint64_t instance, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept; // native typed copy, not CDR
+    Status map_scalar_entry(std::uint64_t instance, std::size_t index, MapKey&, ValueInput&, OperationBudget&) const noexcept;
     Status map_entry(std::uint64_t instance, std::size_t index, MapKey&, std::uint64_t&, OperationBudget&) const noexcept;
     Status union_discriminator(std::uint64_t instance, ValueInput&, OperationBudget&) const noexcept;
 private:
@@ -292,19 +299,19 @@ public:
     Status clear_optional(std::uint64_t parent, LayoutAddress, OperationBudget&) noexcept;
     Status prepare_collection(std::uint64_t instance, std::size_t count, OperationBudget&) noexcept;
     Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
-    Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept;
+    Status write_collection_value(std::uint64_t instance, std::uint64_t index, const ValueInput&, OperationBudget&) noexcept;
+    Status write_collection_block(std::uint64_t instance, BulkRequest, ByteView, OperationBudget&) noexcept; // native typed copy, not CDR
+    Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept; // compound only
+    Status write_map_scalar(std::uint64_t instance, const MapKey&, const ValueInput&, OperationBudget&) noexcept;
     Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;
     Status commit() noexcept;
     void abort() noexcept;
 private:
     friend class NativeData;
-    enum class Phase { Open, Committed, Aborted };
-    struct State {
-        std::shared_ptr<LoanLease::StorageState> target, candidate;
-        std::uint64_t expected_storage_id, expected_layout_id, expected_revision;
-        std::vector<std::uint64_t> affected_instances;
-        Phase phase;
-    };
+    enum class Phase { Open, Poisoned, Committed, Aborted };
+    // Affected-container candidates and journal share target allocator account.
+    // Commit is prevalidated and nonthrowing, not a second whole-sample store.
+    struct State;
     std::unique_ptr<State> state_;
 };
 // Non-owning, call-local views only; caller pins lifetime and excludes concurrent mutation.

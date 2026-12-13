@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 DAT 선언 동기화 및 ordinary closure 설계 (최신)
+
+- GitHub 기준 부모 `e67d3f0c99eac85d650526773a604eebd42cb8d7`. [DAT 상세](design/r2_1/implementation/COMPOSITE_DATA_DETAIL.ko.md#7-r21-선언-동기화와-구현-전-세부-계약-2026-12-13): DAT.hpp/CONTRACTS.md 본문 동기화, scalar block/compound 분리, 64-bit selector, explicit loan mode, affected-container journal. DDS history 소유권 그대로. [TypeInformation](design/r2_1/implementation/TYPE_INFORMATION.ko.md): existing verified root/size evidence와 leaf mapping을 재사용하는 ordinary closure proof 상세 후보. DYN/TYPEID/TW 후속 선언 동기화 및 독립 리뷰 남음. D1 NO-GO, 제품 코드·고정 Core 불변, 컴파일/시험 보류. GitHub 직접 체크포인트, [재개](design/r2_1/implementation/RESTART.ko.md).
+
 ## 2026-12-13 — 사용자 지시: GitHub 기준 개발 및 DDS HistoryCache 경계 (최신)
 
 - 활성 GitHub 브랜치 `xtypes-redesign-r2-1-impl-wire`의 원격 HEAD가 유일한 개발 기준이다. 사용자 PC가 기존 73개 로컬 커밋을 `76c5b43005c62eec6b6fa27840028c1e6d52a93c`까지 원격에 보존했다. 새 작업 시작 시 원격 HEAD와 AGENTS.md, RESUME.md, R2.1 RESTART/IMPLEMENTATION_HISTORY를 읽고, 현재 브랜치에 설계/승인 범위 변경을 직접 커밋하고 원격 HEAD 및 parent/diff를 확인한다. 로컬 임시 작업물은 기준이 아니며 원격 미저장 작업을 완료로 기록하지 않는다. 이전의 로컬 전용/미검증 push 금지 지시는 이 활성 작업 브랜치의 사용자 승인된 설계 및 구현 체크포인트 원격 저장에 한해 대체한다. 검증 미실행은 명시한다. force push, main/stable/다른 설계 브랜치, 고정 dds-cdr 및 수동 Actions 변경 금지. 설계 커밋은 [skip ci]를 사용하며 자동 CI 여부는 별도 확인한다.

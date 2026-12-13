@@ -45,3 +45,62 @@ Ordinary 크기 증거는 로컬 구현에 있고 시험 대기다. 해시가 �
 ## 첫 동일 타입 증거 · ordinary leaf
 
 사용 후보 두 root에서 도달한 hash dependency가 없어야 한다. 기존 MinimalProjection의 기본 RequireAgreement로 Complete DTO를 Minimal 표현에 내리고 양쪽의 canonical bytes를 기존 MinimalXcdr2Wire로 비교한다. 일치할 때만 두 hash 도메인의 scoped mapping 값을 생성한다. 불일치와 현재 정책으로 처리할 수 없는 경우에는 proof를 제공하지 않으며 일반 semantic incompatibility를 판정하지 않는다. 이 함수의 step 상한은 기존 각 검증 단계에 적용한다. canonical byte 상한은 비교 대상의 두 encoded body를 합산한다. 전체 그래프/정책/출처 order 및 TypeInformation codec의 증거와 구분한다.
+
+## ordinary non-empty closure · 상세 설계 (2026-12-13)
+
+현행 `OrdinaryWireEvidence<Hash,Object>`는 root DTO 및 dependency ID/실측 size만 소유한다. `OrdinaryLeafIdentifierMapping::verify`는 dependency가 하나라도 있으면 거부한다. 따라서 기존 evidence의 ID/size 목록만 가지고 두 도메인의 closure mapping을 만들 수 없다. 기존 wire 검증 및 MinimalProjection::project/CompleteToMinimalIds.objects를 재사용하고 새로운 hash/DTO visitor를 중복 구현하지 않는다. SCC 및 기존 S01/S04/S09 미결은 그대로 둔다.
+
+```mermaid
+classDiagram
+ class OrdinaryWireEvidence
+ class VerifiedOrdinaryCatalog
+ class OrdinaryClosureMapper
+ class CompleteToMinimalIds
+ class VerifiedOrdinaryMapping
+ class TypeInformationDescription
+ class TypeInformationWire
+ OrdinaryClosureMapper --> VerifiedOrdinaryCatalog : two immutable domains
+ VerifiedOrdinaryCatalog --> OrdinaryWireEvidence : root and verified extents
+ OrdinaryClosureMapper --> CompleteToMinimalIds : bottom-up private mapping
+ OrdinaryClosureMapper ..> VerifiedOrdinaryMapping : mint after complete proof
+ TypeInformationDescription --> VerifiedOrdinaryMapping : scoped paired roots
+ TypeInformationWire ..> TypeInformationDescription : bounded DTO
+```
+
+| 클래스/계약 | 상세 책임 |
+|---|---|
+| VerifiedOrdinaryCatalog | 기존 exact wire 검증이 성공한 root + reachable objects의 immutable DTO/ID/canonical body extent와 reference edges. 호출자가 제출한 catalog를 그대로 신뢰하지 않는다. 기존 writer의 reference callback을 이용해 edge 수집, 전체 bytes를 계속 보관할 필요 없음. 동일 ID에 상충하는 body는 거부. |
+| OrdinaryClosureMapper | explicit compatible canonical profile과 두 root에 대해 dependency-first topological order. SCC/cycle/미지원 policy는 positive proof 없음. 하나의 OperationBudget을 graph/encode/project/lookup 전체에 전달. |
+| VerifiedOrdinaryMapping | 두 root, profile, verified complete→minimal mappings, projected reachable set을 immutable handle로 소유. 생성 권한은 mapper만. 서로 다른 Complete ID가 같은 Minimal ID로 사상될 수 있음; 역방향 uniqueness 강제 금지. |
+| TypeInformationDescription | 한 root마다 actual extent 및 known total/unknown -1, bounded advertised partial list. domain 별로 dedup 및 count/size narrowing 검증; 전체 closure 수와 광고 수 구분. |
+| TypeInformationWire | existing TW/고정 Core 호출 경계. Annex B mutable IDs 0x1001/0x1002, exact extent 및 독립 golden bytes는 별도 gate. |
+
+```mermaid
+sequenceDiagram
+ participant A as Caller
+ participant V as Existing wire verification
+ participant M as OrdinaryClosureMapper
+ participant P as MinimalProjection
+ participant D as TypeInformationDescription
+ A->>V: exact roots, supplied catalogs, explicit profile, shared budget
+ V-->>M: verified ordinary graphs or error
+ M->>M: checked dependency-first order
+ loop each Complete reachable object, once
+   M->>P: object and already verified child mappings
+   P-->>M: projected Minimal DTO or unsupported
+   M->>M: canonical encode + hash + corresponding verified Minimal bytes comparison
+ end
+ M->>M: compare root and projected reachable closure
+ alt all required evidence agrees
+   M-->>D: immutable scoped positive mapping
+   D-->>A: two domain descriptions or explicit error
+ else missing, mismatch, policy or resource failure
+   M-->>A: no mapping or publication
+ end
+```
+
+Algorithm: start with verified reachable Complete and Minimal graphs. Build topological order from captured writer reference edges, count shared nodes once. For each Complete node use existing projection with mapped ordinary child IDs only; encode with same canonical profile and derive Minimal ID using existing hash routine. Required Minimal counterpart must be present in verified catalog and canonical bytes equal (hash equality alone insufficient). Do not pair by order, names or equal dependency counts. If a Complete-only annotation/edge disappears in the projection, allow only a separately established normative projection rule; otherwise return InsufficientInformation. Initial supported subset conservatively requires all traversed complete nodes to have verified Minimal counterparts. Walk projected root graph and compare actual reachable Minimal set, not all supplied entries; unrelated catalog entries never grant proof. Root mapping must equal requested Minimal root. A many-to-one mapping may reduce counts; dedup by domain. Plain fully descriptive IDs do not generate fictitious TypeObject dependency records. Any missing source ordering or flags policy ambiguity yields no proof. No semantic incompatibility judgment from a failed proof. No partial mapping publication. Leaf path stays regression reference; same algorithm degenerates to one node.
+
+Budget: precharge graph nodes/edges and checked extents, account simultaneously live DTO/canonical buffers; reuse scratch per node, not cumulative whole graph bytes by default. Legacy projection steps/max_bytes are local caps, not a shared debit interface; aggregate OperationBudget integration is a remaining implementation prerequisite. Count overflow before int32 conversion, size overflow before uint32; known total excludes root and deduplicates reachable required TypeObject IDs under supported profile. Unknown -1 remains distinct from 0, partial list length cannot define total. Canonical size convention must be confirmed against 1.3 Annex B/golden vendor bytes before wire emission; no SCC or fallback wire policy inferred. Deterministic partial advertisement order is an internal candidate (canonical ID order), not a normative ordering claim.
+
+Deferred acceptance TI-R21-01 leaf parity; 02 chain/diamond and unrelated catalog; 03 many-to-one mapping; 04 altered child/size/root and wrong domain; 05 missing catalog/unsupported policy/cycle no output; 06 total -1/0/partial and integer caps; 07 global work/byte exhaustion/atomic output; 08 exact canonical bytes and independent interoperability (S01/S04/S09). No build or tests performed. Existing code untouched. Draft TYPEID/TOBJ_DTO/TW declaration synchronization, actual reference capture and shared-budget adapter, normative wire fixtures remain open.

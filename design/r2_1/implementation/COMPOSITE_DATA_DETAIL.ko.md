@@ -143,3 +143,20 @@ A: common status/budget boundary + allocator rebind, layout compile and fixed co
 ## 6. 사용자 명시 경계: 개별 값 저장과 DDS HistoryCache 구분
 
 [HistoryCache 소유권](DDS_HISTORY_BOUNDARY.ko.md)을 적용한다. 위 StorageState, InstanceRecord, TypedBlock, LoanLease, allocator 및 stage는 단일 DynamicData 값 객체의 내부 표현 및 작업 공간이다. DDS 송수신 표본의 캐시, topic/instance별 저장소, ResourceLimits QoS 및 reader loan을 DAT에 구현하지 않는다. DDS Core와 외부 버퍼/allocator/pin 연결은 S05에서 확정한다. 기존 설계와 구현을 보존하고 중복 저장소를 만들지 않는다.
+
+## 7. R2.1 선언 동기화와 구현 전 세부 계약 (2026-12-13)
+
+DAT.hpp 및 CONTRACTS.md의 DAT 본문을 동일하게 갱신했다. 이 선언은 설계 전용이며 ABI/제품 컴파일을 의미하지 않는다. 기존 함수는 보존하고 내부 LoanMode 및 scalar collection/map 접근을 추가했다. DYN의 기존 collection_child/map_entry/prepare_map_entry는 복합 타입에서만 사용하며 primitive에 phantom instance ID를 발급하지 않는다. DYN binding/IR의 scalar-vs-compound 분기는 다음 상세 배치에서 동기화한다.
+
+| 내부 표현 | 구체 계약 |
+|---|---|
+| AddressKind/ValueAddress | Root, MemberSlot, CollectionIndex, MapEntry(serial), UnionBranch, Discriminator 구분. selector는 uint64, layout slot narrowing은 검증 이후. storage_id 및 compound instance_id + selector kind/value + epoch로 검증. |
+| StorageState | 한 NativeData root의 layout/identity/revision, 같은 SampleStorageAllocator account, compound records/free-list, bounded loan/reservation 및 stage gate. opaque는 선언 경계이며 객체마다 추가 PIMPL 할당을 강제하지 않는다. |
+| TypedBlock | 실제 원소형(T), bool은 0/1 octet, native width 및 endian과 CDR wire 표현 구분. 동일 계정의 연속 저장소. scalar collection에는 per-element object/ID 없음. |
+| Address generation | root 교체는 전역 address epoch, slot/union/optional은 해당 scope epoch, map은 non-reused entry serial. sequence는 동질적인 epoch의 index 구간(run)으로 suffix invalidation 표현, append는 새 epoch; erase/shrink 이후 재사용 index는 새 epoch. 구간 분할/병합 및 quota를 prepare에 포함, cap에서 실패 시 이전 상태 유지. per-element generation 배열 강제 금지. |
+| Stage | Open→Poisoned/Committed/Aborted; 첫 실패 후 commit 금지. one stage per owner; destructor abort, no callback/allocate at commit. journal은 변경 컨테이너의 후보, ID/generation/revision 계획, no-throw publish actions. |
+| Budget failure | 기존 SampleStorageAllocator의 length_error와 bad_array_new_length를 오류 문자열로 분류하지 않음. allocator 내부 typed limit signal(기존 catch 호환 보존) 또는 explicit reserve result를 구현 전 선택; allocation failure와 size overflow 구분. |
+
+Bulk internal draft는 native typed **copy**만 의미한다. Kind가 요청과 정확히 일치할 때에만 사용, width/count/capacity/alignment 및 overflow 검증, bool canonical 확인, input/output alias 안전, output unchanged on error. ByteView의 byte storage를 T*로 임의 cast하지 않고 memcpy 또는 정렬된 typed access를 사용한다. 실제 zero-copy callback/borrow는 별도 계약 및 Core pin 검증 후 허용. 기존 public read_bulk(ValueInput*)는 유지. write_collection_block은 stage candidate만 변경. map scalar 접근은 key와 value 출력 모두 준비 후 publish; compound access는 child ID를 반환한다. 문자열 bulk 경로 및 Float128 host conversion은 아직 미확정. LoanMode 없는 기존 진입점의 public mapping은 S05에서 확정하며 read-only 권한 승격 금지. 
+
+추가 시험 후보 DAT-R21-10: UINT32_MAX 초과 selector truncation/epoch wrap; 11: scalar collection/map에서 instance 수 증가 없음, suffix epoch/재삽입; 12: typed copy alignment/width/count/boolean/alias 및 출력 보존; 13: poisoned stage와 quota/account 실패. 컴파일/시험 없음. 기존 제품 소스, allocator 구현 및 고정 Core 변경 없음. 독립 리뷰, DYN 연동 선언 및 전체 생성 도식 갱신 남음.

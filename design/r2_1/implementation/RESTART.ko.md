@@ -17,3 +17,7 @@
 ## 2026-12-13 · GitHub 기준 재개 및 HistoryCache 경계 (최신)
 
 사용자가 `76c5b43005c62eec6b6fa27840028c1e6d52a93c`까지 기존 73개 커밋을 원격 `xtypes-redesign-r2-1-impl-wire`에 보존했다. 이제 ZIP 복원이 기본 경로가 아니다. 활성 원격 브랜치의 HEAD를 확인하고 기존 이력/승인 범위를 확인하여 동일 브랜치에 직접 커밋한다. 로컬 전용/미검증 push 금지의 과거 지시는 활성 작업 브랜치의 명시 승인된 체크포인트 저장에 한해 대체한다. 변경의 미검증 여부는 유지한다. [DDS 표본 소유권 경계](DDS_HISTORY_BOUNDARY.ko.md): DAT는 개별 객체 값/수명만, DDS Core가 history/instance/QoS/reader loan 소유. 다음 DAT 계약 동기화 및 TypeInformation ordinary closure. 제품 소스/ABI/고정 Core 변경 없음, D1 NO-GO, 컴파일·시험 보류.
+
+## 2026-12-13 · DAT 선언 동기화 및 ordinary closure 설계 (최신)
+
+원격 부모 `e67d3f0c99eac85d650526773a604eebd42cb8d7`. DAT.hpp와 CONTRACTS.md의 DAT 선언 본문을 동일 갱신했다. [복합 상세](COMPOSITE_DATA_DETAIL.ko.md) §7의 scalar vs compound 접근, selector/epoch, nested LoanMode 및 journal 정책을 적용한다. [TypeInformation](TYPE_INFORMATION.ko.md)의 ordinary closure mapping 설계는 기존 evidence/leaf/projection을 재사용한다. 다음: DYN scalar/compound binding 선언 및 TYPEID/TW/TOBJ_DTO evidence 계약 동기화, COMP/IR/SIZE/GEN 상세 설계. 독립 리뷰 및 S05/S08/S09, D1 승인 미완. 제품 소스·빌드 변경 없음, 컴파일/시험 없음. GitHub 동일 브랜치 원격 HEAD를 기준으로 재개.

@@ -232,3 +232,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · 원격 기준 전환 및 DDS 표본 소유권 명시
 
 원격 HEAD `76c5b43005c62eec6b6fa27840028c1e6d52a93c` (기준 1e6f1965 대비 73 ahead, 0 behind)를 확인했다. [DDS HistoryCache 경계](implementation/DDS_HISTORY_BOUNDARY.ko.md)를 추가하고 AGENTS/RESUME/RESTART 및 DAT 상세 설계의 책임을 명확히 했다. 기존 DAT 내부 값 표현·loan·staging 설계는 유지하며 DDS history/instance/QoS/재전송/reader loan의 중복 구현 금지. 제품 소스/빌드 변경 없음, 시험 미실행, S05 ABI 및 D1 보류. 이후 GitHub 원격 HEAD 기준으로 설계 재개.
+
+## 2026-12-13 · DAT 및 ordinary closure 상세 설계
+
+원격 부모 `e67d3f0c99eac85d650526773a604eebd42cb8d7`. DAT.hpp/CONTRACTS.md 본문 동일 확인; [DAT §7](implementation/COMPOSITE_DATA_DETAIL.ko.md)의 내부 주소/typed block/loan/stage 계약, [TypeInformation](implementation/TYPE_INFORMATION.ko.md)의 non-empty ordinary closure class/sequence/budget/acceptance 설계 추가. 기존 SampleStorageAllocator, OrdinaryWireEvidence, OrdinaryLeafIdentifierMapping 및 MinimalProjection 실제 소스 대조. 제품 소스/빌드/고정 Core 불변, 컴파일·시험 미실행. DYN 및 TYPEID/TW/DTO 선언 후속 동기화, 독립 리뷰, 공개 ABI/표준 미결 유지. D1 NO-GO.
