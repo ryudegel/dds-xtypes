@@ -552,6 +552,18 @@ public:
         if(found!=Status::Ok) return found;
         return insert_map_child_instance(*state_,id,key,budget);
     }
+    // Optional 존재 여부는 변경 없이 검사하고 명시 ensure만 기본값을 생성한다.
+    Status optional_present(const ValueSelector& selector,bool& out,OperationBudget& budget) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        std::uint64_t parent=0;std::size_t slot=0;bool present=false;
+        const auto status=optional_slot(*state_->payload,1,selector,parent,slot,present,budget);
+        if(status==Status::Ok) out=present;
+        return status;
+    }
+    Status ensure_optional(const ValueSelector& selector,OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return ensure_optional_instance(*state_,1,selector,budget);
+    }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         if (!available(state_)) return Status::Precondition;
         if(!selector.path.empty()) {
@@ -2952,52 +2964,53 @@ private:
         return Status::Ok;
     }
 
-    static Status initialize_record_defaults(PayloadState& payload,InstanceRecord& record,
-                                             OperationBudget& budget) {
-        if(record.map) return Status::Ok; // 삽입 시 key/value 모두 준비된 상태
-        if(record.choice && !record.choice->selected) return Status::Precondition;
+    // 단일 선언 field의 기본값 복원. optional presence를 명시 생성하는 경우
+    // 멤버의 Absent 정책이 아니라 underlying 선언 타입/alias 기본값을 사용한다.
+    static Status initialize_field_default(PayloadState& payload,InstanceRecord& record,std::size_t i,
+                                            OperationBudget& budget,bool engage_optional=false) {
         const auto& layout=*payload.layout.state_;
         const auto& slots=record_slots(payload,record);
         auto& fields=record.aggregate.fields;
-        const auto count=fields.size();
+        if(i>=slots.size() || i>=fields.size()) return Status::NotFound;
+        const auto declared=layout.model.related(layout.model_nodes[slots[i].child]);
+        MemberDefaultSelection selection{MemberDefaultKind::TypeDefault,declared.node(),nullptr};
         const auto metadata=layout.model.metadata();
-        for(std::size_t i=0;i<count;++i) {
-            if(fields[i].value || slots[i].optional || (record.choice && record.choice->active!=i)) continue;
-            const auto declared=layout.model.related(layout.model_nodes[slots[i].child]);
-            MemberDefaultSelection selection{MemberDefaultKind::TypeDefault,declared.node(),nullptr};
-            if (metadata && metadata->parts().defaults) {
-                const auto before=budget.remaining().steps;
-                auto remaining=before;
-                try {
-                    selection=metadata->parts().defaults->lookup_with_budget(
-                        layout.member_sites[record.node][i],remaining);
-                } catch (const std::length_error&) {
-                    const auto debit=budget.charge(before-remaining,0,0);
-                    return debit==Status::Ok?Status::BudgetExceeded:debit;
-                } catch (...) {
-                    const auto debit=budget.charge(before-remaining,0,0);
-                    if (debit!=Status::Ok) return debit;
-                    throw;
-                }
+        if(metadata && metadata->parts().defaults) {
+            const auto before=budget.remaining().steps;auto remaining=before;
+            try {
+                if(engage_optional && slots[i].optional) {
+                    if(std::holds_alternative<AliasSpec>(declared.spec()))
+                        selection=metadata->parts().defaults->lookup_alias_with_budget(declared.node(),remaining);
+                } else selection=metadata->parts().defaults->lookup_with_budget(layout.member_sites[record.node][i],remaining);
+            } catch(const std::length_error&) {
                 const auto debit=budget.charge(before-remaining,0,0);
-                if (debit!=Status::Ok) return debit;
+                return debit==Status::Ok?Status::BudgetExceeded:debit;
+            } catch(...) {
+                const auto debit=budget.charge(before-remaining,0,0);if(debit!=Status::Ok) return debit;
+                throw;
             }
-            const auto& spec=field_spec(payload,fields[i]);
-            const auto kind=binding_kind(spec);
-            Status status;
-            if (kind==Kind::String8)
-                status=default_field_text<char>(fields[i],std::get<StringSpec>(spec),
-                    selection,fields.get_allocator(),budget);
-            else if (kind==Kind::String16)
-                status=default_field_text<char16_t>(fields[i],std::get<StringSpec>(spec),
-                    selection,fields.get_allocator(),budget);
-            else {
-                FixedScalarValue value;
-                status=FixedScalarStorage::default_value(declared,spec,budget,value,&selection);
-                if (status==Status::Ok)
-                    fields[i].value.emplace(std::in_place_type<FixedScalarValue>,value);
-            }
-            if (status!=Status::Ok) return status;
+            const auto debit=budget.charge(before-remaining,0,0);if(debit!=Status::Ok) return debit;
+        }
+        const auto& spec=field_spec(payload,fields[i]);const auto kind=binding_kind(spec);
+        if(kind==Kind::String8)
+            return default_field_text<char>(fields[i],std::get<StringSpec>(spec),selection,fields.get_allocator(),budget);
+        if(kind==Kind::String16)
+            return default_field_text<char16_t>(fields[i],std::get<StringSpec>(spec),selection,fields.get_allocator(),budget);
+        FixedScalarValue value;
+        const auto status=FixedScalarStorage::default_value(declared,spec,budget,value,&selection);
+        if(status==Status::Ok) fields[i].value.emplace(std::in_place_type<FixedScalarValue>,value);
+        return status;
+    }
+    static Status initialize_record_defaults(PayloadState& payload,InstanceRecord& record,
+                                             OperationBudget& budget) {
+        if(record.map || record.bits) return Status::Ok;
+        if(record.choice && !record.choice->selected) return Status::Precondition;
+        const auto& slots=record_slots(payload,record);
+        auto& fields=record.aggregate.fields;
+        for(std::size_t i=0;i<fields.size();++i) {
+            if(fields[i].value || slots[i].optional || (record.choice && record.choice->active!=i)) continue;
+            const auto status=initialize_field_default(payload,record,i,budget);
+            if(status!=Status::Ok) return status;
         }
         return Status::Ok;
     }
@@ -3064,6 +3077,58 @@ private:
         reclaim_descendants(payload);
         field.value.reset();
         return Status::Ok;
+    }
+
+    // Optional 조회는 값/instance를 생성하지 않는다.
+    static Status optional_slot(const PayloadState& payload,std::uint64_t base,const ValueSelector& path,
+                                std::uint64_t& parent,std::size_t& slot,bool& present,
+                                OperationBudget& budget) noexcept {
+        const auto found=locate_member(payload,path,parent,slot,budget,path.path.size(),base);
+        if(found!=Status::Ok) return found;
+        const auto* record=record_at(payload,parent);
+        if(!record || record->choice || record->bits) return Status::Unsupported;
+        const auto& declaration=record_slots(payload,*record)[slot];
+        if(!declaration.optional) return Status::Precondition;
+        present=bool(record->aggregate.fields[slot].value);return Status::Ok;
+    }
+    // 미발행 후보의 optional 단일 field를 명시 생성. 부재와 기본값을 구별한다.
+    static Status ensure_optional_candidate(PayloadState& payload,std::uint64_t parent,std::size_t slot,
+                                           std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                           OperationBudget& budget) noexcept {
+        try {
+            auto* record=record_at(payload,parent);
+            if(!record || record->choice || record->map || record->bits || slot>=record->aggregate.fields.size())
+                return Status::NotFound;
+            if(!record_slots(payload,*record)[slot].optional) return Status::Precondition;
+            if(record->aggregate.fields[slot].value) return Status::Ok;
+            if(scalar_spec(field_spec(payload,record->aggregate.fields[slot])))
+                return initialize_field_default(payload,*record,slot,budget,true);
+            std::uint64_t child=0;
+            return create_optional_child(payload,parent,slot,limit,account,budget,child);
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // 공개 authority는 compound 생성 전 전체 후보를 준비한다.
+    // scalar는 기존 field helper의 성공 전 불변 보장으로 직접 처리한다.
+    static Status ensure_optional_instance(StorageState& control,std::uint64_t base,const ValueSelector& path,
+                                           OperationBudget& budget) noexcept {
+        std::uint64_t parent=0;std::size_t slot=0;bool present=false;
+        const auto found=optional_slot(*control.payload,base,path,parent,slot,present,budget);
+        if(found!=Status::Ok || present) return found;
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        auto* record=record_at(*control.payload,parent);
+        if(scalar_spec(field_spec(*control.payload,record->aggregate.fields[slot]))) {
+            const auto status=ensure_optional_candidate(*control.payload,parent,slot,control.limits.max_live_instances,control.account,budget);
+            if(status==Status::Ok) ++control.revision;
+            return status;
+        }
+        std::shared_ptr<PayloadState> candidate;
+        auto status=clone_payload(control,budget,candidate);
+        if(status!=Status::Ok) return status;
+        status=ensure_optional_candidate(*candidate,parent,slot,control.limits.max_live_instances,control.account,budget);
+        if(status!=Status::Ok) return status;
+        control.payload.swap(candidate);++control.revision;return Status::Ok;
     }
 
     // 미발행 stage candidate에서만 optional compound subtree를 생성한다.
@@ -4082,6 +4147,18 @@ public:
         if(found!=Status::Ok) return found;
         return NativeData::insert_map_child_instance(*control_,id,key,budget);
     }
+    // 대여 view의 optional을 상대 경로로 조회/생성한다. 읽기 대여는 생성 금지.
+    Status optional_present(const ValueSelector& selector,bool& out,OperationBudget& budget) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        std::uint64_t parent=0;std::size_t slot=0;bool present=false;
+        const auto status=NativeData::optional_slot(*control_->payload,lease->instance,selector,parent,slot,present,budget);
+        if(status==Status::Ok) out=present;
+        return status;
+    }
+    Status ensure_optional(const ValueSelector& selector,OperationBudget& budget) noexcept {
+        const auto* lease=writable();if(!lease) return Status::Precondition;
+        return NativeData::ensure_optional_instance(*control_,lease->instance,selector,budget);
+    }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         const auto* lease=writable();
         if(!lease) return Status::Precondition;
@@ -4297,6 +4374,18 @@ public:
         const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value);
         if(!child) return Status::Unsupported;
         out=child->id;return Status::Ok;
+    }
+    // stage에서도 optional scalar/compound에 동일 초기화 정책을 적용한다.
+    Status ensure_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto& payload=*control_->staged_payload;
+        const auto* record=NativeData::record_at(payload,parent);
+        if(!record) return Status::NotFound;
+        if(!NativeData::matches_slot(payload,*record,address)) return Status::InvalidArgument;
+        const auto status=NativeData::ensure_optional_candidate(payload,parent,address.slot,
+            control_->limits.max_live_instances,control_->account,budget);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
     }
     Status clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;

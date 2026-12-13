@@ -205,3 +205,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-057 WP04 bitmask flag access and native bitfield initialization · SOURCE_EDITED_NOT_BUILT
 
 부모 `707492c541444ab91d85da12532aadf196fc9bd7`. Bitmask holder bound 내 flag read/write/name lookup/named-set count, unnamed bit 보존, root/loan/stage 상대 scalar 경로 재사용. native BitfieldInitialValues 별도 생성 API, 동일 owner scratch 실제 instance/position duplicate 검사 및 원본 보존. DCR-048: native 위치 확장, Bitset MemberId 및 PSM mapping, absent compound prefix 생성/bitfield lookup 최적화 미완. fixture 작성·미실행. 다음 Optional lifecycle. configure/compile/test/CI 미실행.
+
+## IMPL-058 WP04 optional presence and explicit default materialization · SOURCE_EDITED_NOT_BUILT
+
+부모 `4c9a41a295d80dac2c217da8e60ec4d8f9f312e0`. optional_present/ensure_optional root/loan/stage, 부재 조회 비변경, 멱등 생성, underlying alias/type default로 명시 engage, 기존 scalar helper 원자 쓰기 및 compound 후보 생성, 기존 erase/reclaim 재사용. field default helper 공통화. DCR-049: optional 명시 기본값 생성은 native preview, implicit PSM 예약/compound copy/journal 미완. fixture 작성·미실행. 다음 clear. configure/compile/test/CI 미실행.

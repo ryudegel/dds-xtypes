@@ -551,4 +551,24 @@ int main(){
     check(root.write_bitmask_flag(member(1),63,true,bb)==Status::Ok);
     check(root.read_bitmask_flag(member(1),63,flag,bb)==Status::Ok && flag);
     check(root.bitmask_item_count(member(1),count,bb)==Status::Ok && count==1);
+    // Optional의 부재 조회/명시 생성/삭제 및 stage abort는 일관된 상태를 유지한다.
+    auto option_limits=limits;option_limits.max_live_instances=5;
+    check(NativeData::create(layout,{},option_limits,budget,root)==Status::Ok);
+    bool present=true;
+    check(root.optional_present(member(3),present,budget)==Status::Ok && !present);
+    check(root.ensure_optional(member(3),budget)==Status::Ok);
+    check(root.optional_present(member(3),present,budget)==Status::Ok && present);
+    check(root.item_count(member(3),count,budget)==Status::Ok && count==0);
+    check(root.ensure_optional(member(3),budget)==Status::Ok);
+    check(root.erase(member(3),budget)==Status::Ok);
+    check(root.optional_present(member(3),present,budget)==Status::Ok && !present);
+    LayoutAddress optional_addr{};
+    check(layout.resolve_declared(3,optional_addr)==Status::Ok);
+    check(root.begin_write(layout,stage,budget)==Status::Ok);
+    check(stage.ensure_optional(1,optional_addr,budget)==Status::Ok);
+    stage.abort();
+    check(root.optional_present(member(3),present,budget)==Status::Ok && !present);
+    check(NativeData::create(layout,{},limits,budget,root)==Status::Ok);
+    check(root.ensure_optional(member(3),budget)==Status::LimitExceeded);
+    check(root.optional_present(member(3),present,budget)==Status::Ok && !present);
 }
