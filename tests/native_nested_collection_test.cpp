@@ -102,4 +102,28 @@ int main(){
     check(bound.collection_count(4,count,budget)==Status::Ok && count==20000);
     check(root.resize(seq,2,budget)==Status::Ok);
     check(bound.collection_count(4,count,budget)==Status::Precondition);
+    // 서로 다른 child block에 섞인 indexed 초기값을 한 번에 적용한다.
+    auto init_budget=enough();
+    const InitialValues initial{
+        {element(seq,19999),{Kind::Int32,std::int64_t{91}}},
+        {element(array,3),{Kind::Int32,std::int64_t{-3}}},
+        {element(seq,0),{Kind::Int32,std::int64_t{10}}}};
+    check(NativeData::create(layout,initial,limits,init_budget,root)==Status::Ok);
+    check(root.item_count(seq,count,init_budget)==Status::Ok && count==20000);
+    check(root.read(element(seq,19998),value,init_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+    check(root.read(element(seq,19999),value,init_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==91);
+    check(root.read(element(array,3),value,init_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==-3);
+    check(root.bind_read(layout,bound)==Status::Ok);
+    auto duplicate=initial;duplicate.push_back(initial.front());
+    check(NativeData::create(layout,duplicate,limits,init_budget,root)==Status::InvalidArgument);
+    check(NativeData::create(layout,{{element(member(3),0),{Kind::Int32,std::int64_t{1}}}},
+        limits,init_budget,root)==Status::NotFound);
+    auto small_owner=limits;small_owner.max_storage_bytes=4096;
+    check(NativeData::create(layout,initial,small_owner,init_budget,root)==Status::LimitExceeded);
+    check(bound.collection_count(4,count,init_budget)==Status::Ok && count==20000);
+    {
+        FailAllocation fail(0);
+        check(NativeData::create(layout,initial,limits,init_budget,root)==Status::NoMemory);
+    }
+    check(bound.collection_count(4,count,init_budget)==Status::Ok && count==20000);
 }

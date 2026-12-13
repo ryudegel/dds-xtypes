@@ -347,6 +347,63 @@ private:
           catch (...) { return Status::Error; }
     }
 
+    /**
+     * @brief 미발행 컬렉션을 정렬된 명시 인덱스와 선언 기본값으로 구성한다.
+     * @param entries 중복 없는 명시 원소 수 (0보다 큼)
+     * @param get 동기 내부 접근자; index 및 유효한 ValueInput 포인터 제공
+     * @param budget 최상위 생성 호출의 누적 작업량
+     * @note 배열은 선언 extent, 시퀀스는 최대 인덱스+1. 누락 원소가 있을 때만
+     *       alias 기본값을 구한다. 완전 명시 배열은 Unknown default에 의존하지 않는다.
+     *       정확한 도메인 검증 후 같은 owner의 typed 후보만 교체한다.
+     */
+    template<class Get>
+    Status initialize_indexed(std::size_t entries,Get&& get,OperationBudget& budget) noexcept {
+        if(!entries || size()!=0) return Status::Precondition;
+        const auto last=get(entries-1).index;
+        if(last>=limit_) return Status::LimitExceeded;
+        const auto extent=fixed_?limit_:last+1;
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(extent>max || entries>extent) return Status::LimitExceeded;
+        const auto count=static_cast<std::size_t>(extent);
+        const auto debit=charge_elements(count,0,budget);
+        if(debit!=Status::Ok) return debit;
+        try {
+            // 중복 및 순서 방어를 후보 생성 전에 끝낸다.
+            const auto scan=budget.charge(entries,entries,0);
+            if(scan!=Status::Ok) return scan;
+            for(std::size_t i=0;i<entries;++i) {
+                if(!get(i).value || get(i).index>=extent ||
+                   (i && get(i-1).index>=get(i).index)) return Status::InvalidArgument;
+            }
+            FixedScalarValue fallback;
+            if(entries<count) {
+                const auto valid=FixedScalarStorage::default_value(declared_,resolved_.spec(),budget,fallback);
+                if(valid!=Status::Ok) return valid;
+            }
+            return visit_values<Status>([&](auto& values) {
+                using V=std::decay_t<decltype(values)>;
+                using T=typename V::value_type;
+                if(count>values.max_size()) return Status::LimitExceeded;
+                V candidate(values.get_allocator());
+                candidate.reserve(count);
+                std::size_t pos=0;
+                for(std::size_t i=0;i<count;++i) {
+                    if(pos<entries && get(pos).index==i) {
+                        const auto& input=*get(pos++).value;
+                        FixedScalarValue checked;
+                        const auto valid=FixedScalarStorage::prepare(resolved_.spec(),input.kind,input.scalar,budget,checked);
+                        if(valid!=Status::Ok) return valid;
+                        candidate.push_back(stored<T>(checked));
+                    } else candidate.push_back(stored<T>(fallback));
+                }
+                if(pos!=entries) return Status::Error;
+                values.swap(candidate);return Status::Ok;
+            });
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
     Status resize_impl(std::uint64_t count,OperationBudget& budget) noexcept {
         if (count>limit_ || count>(std::numeric_limits<std::size_t>::max)())
             return Status::LimitExceeded;

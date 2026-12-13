@@ -67,7 +67,10 @@ public:
     /**
      * @brief 기본값 또는 명시 초기값으로 표본을 생성한다.
      * @param layout 검증된 불변 layout
-     * @param initial 빈 목록 또는 빈 selector의 단일 초기값
+     * @param initial 스칼라는 빈 selector의 단일 값, 구조체는 선언 MemberId 경로,
+     *                고정 원소 컬렉션은 마지막 IndexSelector의 명시 원소 목록.
+     * @note 시퀀스 초기 extent는 최대 명시 인덱스+1, 배열은 선언 extent 유지.
+     *       누락 원소는 선언 기본값; 중복/잘못된 경로는 실패. 부재 optional compound는 후속.
      * @param limits 소유자 자원 제한
      * @param budget 누적 작업량
      * @param out 성공 시에만 교체되는 root
@@ -77,7 +80,8 @@ public:
                          DataAccessLimits limits,OperationBudget& budget,NativeData& out) noexcept {
         if (callback_busy(out.state_)) return Status::Precondition;
         if (!layout) return Status::InvalidArgument;
-        if (layout.state_->nodes[layout.state_->resolved_root].kind==Kind::Structure)
+        const auto kind=layout.state_->nodes[layout.state_->resolved_root].kind;
+        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence)
             return create_scalar(layout,nullptr,limits,budget,out,nullptr,&initial);
         if (initial.size()>1) return Status::InvalidArgument;
         if (!initial.empty() && !initial.front().selector.path.empty()) return Status::Unsupported;
@@ -977,7 +981,7 @@ private:
     template<class Make>
     static Status init_block_value(PayloadState& payload,std::uint32_t layout_node,
                                    const TypedBlock* source,const SampleStorageAllocator<std::byte>& account,
-                                   OperationBudget& budget,Make&& make) {
+                                   OperationBudget& budget,Make&& make,bool defer_initial=false) {
         const auto& layout=*payload.layout.state_;
         const auto type=layout.model.related(layout.model_nodes[layout_node]);
         const auto& spec=type.spec();
@@ -1010,24 +1014,27 @@ private:
             (std::numeric_limits<std::uint32_t>::max)());
         auto& block=make(declared,resolved,array!=nullptr,limit,account);
         if(source) return block.clone_from(*source,budget);
-        return block.initialize(budget);
+        // 명시 indexed 초기값이 있으면 extent/default 확정을 초기값 처리로 미룬다.
+        return defer_initial?Status::Ok:block.initialize(budget);
     }
     static Status init_block(PayloadState& payload,const PayloadState* source,
-                             const SampleStorageAllocator<std::byte>& account,OperationBudget& budget) {
+                             const SampleStorageAllocator<std::byte>& account,OperationBudget& budget,
+                             bool defer_initial=false) {
         return init_block_value(payload,payload.layout.state_->resolved_root,
             source?std::get_if<TypedBlock>(&source->value):nullptr,account,budget,
             [&](const TypeRef& declared,const TypeRef& resolved,bool fixed,std::uint64_t limit,
                 const SampleStorageAllocator<std::byte>& owner)->TypedBlock& {
                 return payload.value.emplace<TypedBlock>(declared,resolved,fixed,limit,owner);
-            });
+            },defer_initial);
     }
     static Status init_child_block(PayloadState& payload,InstanceRecord& record,const TypedBlock* source,
-                                   const SampleStorageAllocator<std::byte>& account,OperationBudget& budget) {
+                                   const SampleStorageAllocator<std::byte>& account,OperationBudget& budget,
+                                   bool defer_initial=false) {
         return init_block_value(payload,record.node,source,account,budget,
             [&](const TypeRef& declared,const TypeRef& resolved,bool fixed,std::uint64_t limit,
                 const SampleStorageAllocator<std::byte>& owner)->TypedBlock& {
                 return record.block.emplace(declared,resolved,fixed,limit,owner);
-            });
+            },defer_initial);
     }
 
     // 공개 전 후보 root의 선언 슬롯과 기본값을 초기화한다. 상속 선언 위치는
@@ -1069,13 +1076,14 @@ private:
     // 원본 immutable layout의 slot과 실제 선언 위치를 공유한다.
     // 필수 자식만 미발행 후보에 생성. optional compound는 absent이며 동적 생성은 후속.
     static Status build_record(PayloadState& payload,std::uint64_t id,std::size_t limit,
-                               const SampleStorageAllocator<std::byte>& account,OperationBudget& budget) {
+                               const SampleStorageAllocator<std::byte>& account,OperationBudget& budget,
+                               bool defer_initial=false) {
         const auto& layout=*payload.layout.state_;
         const auto node=record_at(payload,id)->node;
         const auto depth=record_at(payload,id)->depth;
         const auto kind=layout.nodes[node].kind;
         if(kind==Kind::Array || kind==Kind::Sequence)
-            return init_child_block(payload,*record_at(payload,id),nullptr,account,budget);
+            return init_child_block(payload,*record_at(payload,id),nullptr,account,budget,defer_initial);
         const auto& slots=layout.nodes[node].slots;
         using Field=AggregateValueSlots::Field;
         if(slots.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(Field)) return Status::LimitExceeded;
@@ -1270,6 +1278,94 @@ private:
         return Status::Ok;
     }
 
+    // 초기값의 정렬용 entry는 원본 입력을 빌린다. 별도 ScalarValue/문자열 복제 없이
+    // 실제 instance ID와 flat index만 기록하고, scratch도 후보 owner 장부에 청구한다.
+    struct IndexedInitial {
+        std::uint64_t instance,index;
+        const ValueInput* value;
+    };
+    struct InitialSortBudgetExceeded {};
+
+    /**
+     * @brief 미발행 root/Structure의 초기값을 실제 typed block과 scalar slot에 적용.
+     * @note 각 컬렉션은 최대 한 번 초기화한다. 입력 순서와 무관하게 중복 인덱스
+     *       거부, 누락 default, 동일 owner quota 적용. 실패한 전체 후보는 폐기된다.
+     *       현재 필수 compound 경로만 해소하며 absent optional compound는 생성하지 않는다.
+     */
+    static Status apply_initial_values(PayloadState& payload,const InitialValues& initial,
+                                       const SampleStorageAllocator<std::byte>& account,
+                                       OperationBudget& budget) {
+        const auto scan=budget.charge(initial.size(),initial.size(),0);
+        if(scan!=Status::Ok) return scan;
+        std::size_t indexed_count=0;
+        for(const auto& item:initial)
+            if(!item.selector.path.empty() && std::holds_alternative<IndexSelector>(item.selector.path.back()))
+                ++indexed_count;
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(indexed_count>max/sizeof(IndexedInitial)) return Status::BudgetExceeded;
+        const auto scratch=budget.charge(indexed_count,indexed_count,indexed_count*sizeof(IndexedInitial));
+        if(scratch!=Status::Ok) return scratch;
+        std::vector<IndexedInitial,SampleStorageAllocator<IndexedInitial>> indexed{
+            SampleStorageAllocator<IndexedInitial>(account)};
+        indexed.reserve(indexed_count);
+        for(const auto& item:initial) {
+            const auto& path=item.selector.path;
+            if(path.empty()) return Status::Unsupported;
+            if(path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+            if(const auto* element=std::get_if<IndexSelector>(&path.back())) {
+                std::uint64_t instance=0;
+                const auto found=locate_block(payload,item.selector,instance,budget,path.size()-1);
+                if(found!=Status::Ok) return found;
+                const auto debit=budget.charge(1,1,0);
+                if(debit!=Status::Ok) return debit;
+                indexed.push_back({instance,element->index,&item.value});
+            } else {
+                if(payload.kind!=Kind::Structure) return Status::Unsupported;
+                std::uint64_t instance=0;std::size_t slot=0;
+                const auto found=locate_member(payload,item.selector,instance,slot,budget);
+                if(found!=Status::Ok) return found;
+                auto* record=record_at(payload,instance);
+                if(record->aggregate.fields[slot].value) return Status::InvalidArgument;
+                const auto status=write_field(payload,*record,slot,item.value,budget);
+                if(status!=Status::Ok) return status;
+            }
+        }
+        // 비교마다 작업량을 차감한다. 예산 부족은 미발행 scratch에만 영향을 준다.
+        // 정렬 relocation 자체는 고정 entry의 논리 비용으로 보수적으로 차감한다.
+        try {
+            std::sort(indexed.begin(),indexed.end(),[&](const IndexedInitial& a,const IndexedInitial& b) {
+                if(budget.charge(1,0,2*sizeof(IndexedInitial))!=Status::Ok)
+                    throw InitialSortBudgetExceeded{};
+                return a.instance<b.instance || (a.instance==b.instance && a.index<b.index);
+            });
+        } catch(const InitialSortBudgetExceeded&) {return Status::BudgetExceeded;}
+        const auto duplicates=budget.charge(indexed.size(),indexed.size(),0);
+        if(duplicates!=Status::Ok) return duplicates;
+        for(std::size_t i=1;i<indexed.size();++i)
+            if(indexed[i-1].instance==indexed[i].instance && indexed[i-1].index==indexed[i].index)
+                return Status::InvalidArgument;
+        std::size_t pos=0;
+        // root ID=1 및 append-only child ID 순으로 순회하여 초기값 그룹을 한 번만 소비.
+        for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
+            const auto debit=budget.charge(1,0,0);
+            if(debit!=Status::Ok) return debit;
+            auto* block=block_at(payload,id);
+            if(!block) continue;
+            const auto begin=pos;
+            while(pos<indexed.size() && indexed[pos].instance==id) {
+                const auto group_debit=budget.charge(1,0,0);
+                if(group_debit!=Status::Ok) return group_debit;
+                ++pos;
+            }
+            const auto status=pos==begin?block->initialize(budget):
+                block->initialize_indexed(pos-begin,[&](std::size_t i)->const IndexedInitial& {
+                    return indexed[begin+i];
+                },budget);
+            if(status!=Status::Ok) return status;
+        }
+        return pos==indexed.size()?Status::Ok:Status::Error;
+    }
+
     // BFS work list 자체가 owner registry이다. 깊이 cap을 논리 nesting에 적용한다.
     // 전체 후보에 초기값을 먼저 적용한 후 누락된 scalar 기본값을 채운다.
     static Status init_structure(PayloadState& payload,const InitialValues* initial,
@@ -1293,21 +1389,14 @@ private:
             }
             return Status::Ok;
         }
+        const bool defer_initial=initial && !initial->empty();
         for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
-            const auto status=build_record(payload,id,limit,account,budget);
+            const auto status=build_record(payload,id,limit,account,budget,defer_initial);
             if(status!=Status::Ok) return status;
         }
-        if(initial) {
-            for(const auto& item:*initial) {
-                std::uint64_t instance=0;
-                std::size_t slot=0;
-                const auto found=locate_member(payload,item.selector,instance,slot,budget);
-                if(found!=Status::Ok) return found;
-                auto* record=record_at(payload,instance);
-                if(record->aggregate.fields[slot].value) return Status::InvalidArgument;
-                const auto status=write_field(payload,*record,slot,item.value,budget);
-                if(status!=Status::Ok) return status;
-            }
+        if(defer_initial) {
+            const auto status=apply_initial_values(payload,*initial,account,budget);
+            if(status!=Status::Ok) return status;
         }
         for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
             const auto status=initialize_record_defaults(payload,*record_at(payload,id),budget);
@@ -1335,7 +1424,7 @@ private:
         const bool structure=kind==Kind::Structure;
         if (structure && limits.max_live_instances==0) return Status::LimitExceeded;
         if (collection) {
-            if (initial) return Status::Unsupported; // indexed InitialValues는 후속 계약
+            if (initial) return Status::Unsupported; // scalar 입력과 indexed 입력을 구별
             if (limits.max_live_instances==0) return Status::LimitExceeded;
         }
         if (!text && !collection && !structure && !FixedScalarStorage::width(spec)) return Status::Unsupported;
@@ -1365,7 +1454,12 @@ private:
             Status prepared=Status::Ok;
             if (kind==Kind::String8) prepared=init_text<char>(*payload,initial,source,account,budget);
             else if (kind==Kind::String16) prepared=init_text<char16_t>(*payload,initial,source,account,budget);
-            else if (collection) prepared=init_block(*payload,source,account,budget);
+            else if (collection) {
+                const bool defer_initial=!source && aggregate_initial && !aggregate_initial->empty();
+                prepared=init_block(*payload,source,account,budget,defer_initial);
+                if(prepared==Status::Ok && defer_initial)
+                    prepared=apply_initial_values(*payload,*aggregate_initial,account,budget);
+            }
             else if (structure) prepared=init_structure(*payload,aggregate_initial,source,account,limits.max_live_instances,budget);
             else std::get<FixedScalarValue>(payload->value)=sample;
             if (prepared!=Status::Ok) return prepared;

@@ -15,8 +15,8 @@ std::int64_t read_int(const NativeData& data,std::uint64_t index,OperationBudget
 }
 }
 int main() {
-    TypeArenaBuilder builder({{8,12},10000});
-    for (unsigned i=0;i<8;++i) builder.reserve_node();
+    TypeArenaBuilder builder({{10,16},10000});
+    for (unsigned i=0;i<10;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Int32});
     builder.define_node(1,PrimitiveSpec{Kind::Boolean});
     builder.define_node(2,AliasSpec{"Number",0});
@@ -25,6 +25,8 @@ int main() {
     builder.define_node(5,ArraySpec{1,{3}});
     builder.define_node(6,SequenceSpec{1,4});
     builder.define_node(7,AliasSpec{"Unknown",0});
+    builder.define_node(8,ArraySpec{7,{2}});
+    builder.define_node(9,SequenceSpec{7,4});
     const auto arena=builder.freeze();
     MemberDefaultBuilder defaults(arena);
     defaults.add_alias(2,AnnotationValue{std::int64_t{17}});
@@ -33,8 +35,8 @@ int main() {
     parts.defaults=defaults.freeze();
     const auto metadata=std::make_shared<const DeclarationMetadata>(arena,parts);
     auto budget=enough();
-    ValueLayout layouts[8];
-    for (NodeId i=0;i<8;++i)
+    ValueLayout layouts[10];
+    for (NodeId i=0;i<10;++i)
         check(ValueLayout::compile(TypeRef(arena,i,metadata),budget,layouts[i])==Status::Ok);
 
     // 다차원 배열은 기존 layout의 flat extent/alias 기본값을 사용한다.
@@ -77,6 +79,32 @@ int main() {
     check(NativeData::create(layouts[3],{},zero_instances,budget,data)==Status::LimitExceeded);
     check(read_int(data,1,budget)==3);
 
+    // 명시 인덱스는 입력 순서와 무관하며 누락 원소에만 alias 기본값을 사용한다.
+    const InitialValues sparse{{at(5),{Kind::Int32,std::int64_t{55}}},
+                               {at(1),{Kind::Int32,std::int64_t{-8}}}};
+    check(NativeData::create(layouts[3],sparse,cap,budget,data)==Status::Ok);
+    check(read_int(data,0,budget)==17 && read_int(data,1,budget)==-8 && read_int(data,5,budget)==55);
+    check(data.bind_read(layouts[3],access)==Status::Ok);
+    const InitialValues duplicate{{at(1),{Kind::Int32,std::int64_t{1}}},
+                                  {at(1),{Kind::Int32,std::int64_t{2}}}};
+    check(NativeData::create(layouts[3],duplicate,cap,budget,data)==Status::InvalidArgument);
+    check(NativeData::create(layouts[3],{{at(6),{Kind::Int32,std::int64_t{2}}}},cap,budget,data)==Status::LimitExceeded);
+    check(NativeData::create(layouts[3],{{at(1),{Kind::Boolean,true}}},cap,budget,data)==Status::InvalidArgument);
+    check(access.collection_count(1,count,budget)==Status::Ok && count==6 && read_int(data,1,budget)==-8);
+    // 완전 명시 값은 Unknown alias 기본값을 요구하지 않는다. 구멍이 있으면 실패.
+    const InitialValues full{{at(1),{Kind::Int32,std::int64_t{22}}},
+                             {at(0),{Kind::Int32,std::int64_t{11}}}};
+    check(NativeData::create(layouts[8],full,cap,budget,data)==Status::Ok);
+    check(read_int(data,0,budget)==11 && read_int(data,1,budget)==22);
+    check(NativeData::create(layouts[8],{{at(1),{Kind::Int32,std::int64_t{1}}}},cap,budget,data)==Status::InsufficientInformation);
+    check(NativeData::create(layouts[9],full,cap,budget,data)==Status::Ok);
+    check(NativeData::create(layouts[9],{{at(2),{Kind::Int32,std::int64_t{1}}}},cap,budget,data)==Status::InsufficientInformation);
+    check(read_int(data,1,budget)==22);
+    check(NativeData::create(layouts[4],sparse,cap,budget,data)==Status::Ok);
+    check(data.item_count({},count,budget)==Status::Ok && count==6 && read_int(data,4,budget)==17);
+    check(NativeData::create(layouts[4],{{at((std::numeric_limits<std::uint64_t>::max)()),
+        {Kind::Int32,std::int64_t{1}}}},cap,budget,data)==Status::LimitExceeded);
+    check(data.item_count({},count,budget)==Status::Ok && count==6);
     // Boolean canonical octet 저장은 vector<bool>을 사용하지 않는다.
     check(NativeData::create(layouts[5],{},cap,budget,data)==Status::Ok);
     check(data.read(at(2),result,budget)==Status::Ok && !std::get<bool>(result.scalar));
