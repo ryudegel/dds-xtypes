@@ -150,7 +150,10 @@ public:
     }
     void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}
     void add_member(BitFlag member) {graph_->add_member(root_,std::move(member));}
-    void set_member_id(std::size_t index,std::uint32_t value) {graph_->set_member_id(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),index,value);}
+    // 해소된 선언의 로컬 멤버 ID를 교체한다. ID 범위와 상속 충돌은 draft가 검사한다.
+    void set_member_id(std::size_t local_index,std::uint32_t value) {
+        graph_->set_member_id(graph_->member_edit_target(root_),local_index,value);
+    }
     void set_enum_value(std::size_t index,std::int64_t value) {graph_->set_enum_value(graph_->annotation_owner(root_,AnnotationSiteKind::EnumLiteral),index,value);}
     void set_bit_position(std::size_t index,std::uint64_t value) {graph_->set_bit_position(graph_->annotation_owner(root_,AnnotationSiteKind::BitFlag),index,value);}
     void set_bound(std::uint32_t bound) {graph_->set_bound(root_,bound);}
@@ -356,11 +359,15 @@ public:
     std::shared_ptr<const AnnotationValue> alias_default() const {return graph_->alias_default(root_);}
     void set_alias_range(const NumericRange& value) {graph_->set_alias_range(root_,value);}
     std::shared_ptr<const NumericRange> alias_range() const {return graph_->alias_range(root_);}
-    void set_member_range(std::size_t index,const NumericRange& value) {graph_->set_member_range(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),index,value);}
+    // 멤버 범위는 실제 선언의 로컬 위치에 붙인다. alias 자체 범위는 set_alias_range를 사용한다.
+    void set_member_range(std::size_t local_index,const NumericRange& value) {
+        graph_->set_member_range(graph_->member_edit_target(root_),local_index,value);
+    }
     void set_usage(const TypeUsageMetadata& value) {graph_->set_usage(root_,value);}
     TypeUsageMetadata usage() const {return graph_->usage(root_);}
+    // 멤버 기본값은 해소된 로컬 선언에 준비한다. 최종 타입·범위에 맞지 않으면 발행이 실패한다.
     void set_member_default(std::size_t local_index,const AnnotationValue& value) {
-        graph_->set_member_default(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),local_index,value);
+        graph_->set_member_default(graph_->member_edit_target(root_),local_index,value);
     }
     void apply_aggregate_annotations(const AggregateAnnotations& a) {graph_->apply_aggregate_annotations(root_,a);}
     void apply_struct_member_annotations(std::size_t index,const StructMemberAnnotations& a) {graph_->apply_struct_member_annotations(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),index,a);}

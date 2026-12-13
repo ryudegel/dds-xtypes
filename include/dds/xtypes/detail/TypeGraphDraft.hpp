@@ -63,11 +63,16 @@ public:
         },steps);
         return Id(owner_,node);
     }
-    // A type-level annotation belongs to the alias declaration itself.
-    // Member-level annotations belong to its resolved editable declaration.
+    // owner가 일치하는 root의 alias를 기존 draft 작업량 한도 안에서 해소한다.
+    // 결과는 로컬 멤버 편집 대상이며 상속된 선언 위치를 선택하지 않는다.
+    Id member_edit_target(const Id& root) const {
+        return member_edit_target(root,limits_.validation_steps);
+    }
+    // Type/AliasBase 주석은 alias 선언 자체에 붙인다. 나머지는 편집
+    // 대상을 해소한 뒤 해당 연산이 실제 AnnotationSiteKind를 검사한다.
     Id annotation_owner(const Id& root,AnnotationSiteKind kind) const {
         return kind==AnnotationSiteKind::Type || kind==AnnotationSiteKind::AliasBase?
-            root:member_edit_target(root,limits_.validation_steps);
+            root:member_edit_target(root);
     }
     // Materialize only a descriptor-level direct link of the root. A
     // transitional root (e.g. an empty union) need not itself be publishable.
@@ -273,6 +278,8 @@ public:
         const auto slot=local_id(id);require_alias(slot);
         put_range(state_.alias_ranges,slot,value);
     }
+    // 해소된 구조체 멤버 또는 유니온 가지의 로컬 위치를 사용한다.
+    // 위치·범위 모양은 변경 전에 검사하고 타입과의 합치는 발행 시 검증한다.
     void set_member_range(const Id& id,std::size_t index,const NumericRange& value) {
         const MemberDefaultSite site{local_id(id),index};
         (void)member_default_target(defined(state_,site.owner),site);
@@ -408,8 +415,8 @@ private:
         }
     }
 public:
-    // Replace an explicit local default; validation of the constant against
-    // the final member type/range is performed atomically at build.
+    // 해소된 구조체 멤버 또는 유니온 가지의 명시 기본값을 준비한다.
+    // 옵션 구조체 멤버는 거부한다. 최종 타입과 범위는 발행 시 검증한다.
     void set_member_default(const Id& id,std::size_t index,const AnnotationValue& value) {
         const auto slot=local_id(id); const MemberDefaultSite site{slot,index};
         if (member_default_target(defined(state_,slot),site).optional)
@@ -509,9 +516,9 @@ public:
         u->discriminator_key=key.resolve(u->discriminator_key,true);u->discriminator_try_construct=next;
         replace(slot,std::move(spec));
     }
-    // Edit one already resolved member identity, not source autoid progression.
-    // Declaring indices and attached metadata remain stable. Check base and
-    // local collisions before publishing the new draft descriptor.
+    // 해소된 구조체 멤버 또는 유니온 가지의 ID만 편집한다. 로컬 인덱스와
+    // 연결된 metadata는 유지하며 현재 선언·상속 base의 충돌을 변경 전에
+    // 검사한다. 전체 도달 그래프의 상속 일관성은 발행 시 다시 검사한다.
     void set_member_id(const Id& id,std::size_t index,std::uint32_t value) {
         const auto slot=local_id(id);
         const auto& current=defined(state_,slot);

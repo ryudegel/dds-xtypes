@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-008 C07 source checkpoint (CURRENT)
+
+소스 기준 부모 `cd5ded5d945854a2b55190dfdd68f0890187ce9f`. 이번 `[skip ci]` 커밋에서 generic 멤버 ID/default/range는 `member_edit_target`으로 해소한 실제 선언의 로컬 위치를 사용한다. 기존 `annotation_owner`는 두 멤버 태그를 같은 방식으로 해소했고 union ID 검사는 이미 draft에 있었다. 명시 주석 site 검사, 상속 충돌 및 실패 시 발행하지 않는 경계를 보존했다. 한글 주석과 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 기록했다. 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 WP04 DAT authority. `Int32SequenceWriteAccess::replace`, `BooleanSequenceAccess::replace`와 XCDR2 호출자의 owner budget 및 교체 시점을 purpose-bound private DecodeStage 계약과 대조한다. 배치 전 계정 잔여는 부모 확인 5시간 62%, 주간 65%. 배치 후 수치를 직접 조회할 수 없어 다음 실측 확인까지 추가 구현을 중지한다.
+
 ## 2026-12-13 — R2.3 IMPL-007 C04 source checkpoint (CURRENT)
 
 소스 기준 부모 `0c0ab15707e536347028e99c811f5443eb35a05c`. 이번 `[skip ci]` 커밋에서 Modern `StructType`의 선언 목록 생성은 `assign_member_ids`로, snapshot 편집 `add_member`는 runtime descriptor의 `TypeBuilderCore::aggregate_insertion`으로 연결했다. native struct/union source resolver와 ordinal을 계약으로 제한한 별도 preview는 기존 경로다. 한글 주석 및 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 기록했다. 컴파일·빌드·시험·수동 CI 없음.

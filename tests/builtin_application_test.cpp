@@ -146,6 +146,40 @@ int main() {
     check(child.build().get_member(6) && child.build().get_member(1));
     apply_builtin_annotation(choice,Site::UnionBranch,0,"id",{{0,std::uint64_t{9}}},limits);
     check(choice.build().get_member(9) && choice_snapshot.get_member(3));
+    // alias를 거친 유니온 가지의 ID·기본값·범위는 모두 실제 선언에 붙는다.
+    TypeBuilderCore aliased_choice(limits);
+    const auto choice_target=aliased_choice.import_type(choice_snapshot.model_type());
+    aliased_choice.define_type(AliasSpec{"ChoiceAlias",aliased_choice.local_id(choice_target)},{choice_target});
+    apply_builtin_annotation(aliased_choice,Site::UnionBranch,0,"id",{{0,std::uint64_t{11}}},limits);
+    apply_builtin_annotation(aliased_choice,Site::UnionBranch,0,"range",{{0,std::int64_t{2}},{1,std::int64_t{8}}},limits);
+    apply_builtin_annotation(aliased_choice,Site::UnionBranch,0,"default",{{0,std::int64_t{5}}},limits);
+    const auto live_branch=aliased_choice.effective_member_by_index(0).value();
+    check(live_branch.id()==11 && std::get<std::int64_t>(*live_branch.explicit_default())==5);
+    check(std::get<std::int64_t>(*live_branch.declared_range()->max)==8);
+    rejects<std::invalid_argument>([&] {
+        apply_builtin_annotation(aliased_choice,Site::StructMember,0,"id",{{0,std::uint64_t{12}}},limits);
+    });
+    rejects<std::out_of_range>([&] {aliased_choice.set_member_default(1,std::int64_t{6});});
+    rejects<std::invalid_argument>([&] {alias.set_member_range(0,{});});
+    const auto alias_union=aliased_choice.build().model_type();
+    const TypeView branch_owner(alias_union.resolve_alias());
+    const auto published_branch=branch_owner.get_member(11).value();
+    check(published_branch.site().kind==Site::UnionBranch &&
+        published_branch.site().node==branch_owner.model_type().node());
+    check(!aliased_choice.alias_default() && std::get<std::int64_t>(*published_branch.default_selection().value)==5);
+    check(choice_snapshot.get_member(3) && !choice_snapshot.get_member(11));
+
+    // 공유 base의 값은 유지하고 파생 선언의 로컬 멤버에만 값을 준비한다.
+    TypeBuilderCore aliased_child(limits);
+    const auto child_target=aliased_child.import_type(child.build().model_type());
+    aliased_child.define_type(AliasSpec{"ChildAlias",aliased_child.local_id(child_target)},{child_target});
+    rejects<std::invalid_argument>([&] {aliased_child.set_member_id(0,1);});
+    check(aliased_child.effective_member_by_index(1)->id()==6);
+    aliased_child.set_member_default(0,std::int64_t{25});
+    check(!aliased_child.effective_member_by_index(0)->explicit_default());
+    check(std::get<std::int64_t>(*aliased_child.effective_member_by_index(1)->explicit_default())==25);
+    const TypeView child_owner(aliased_child.build().model_type().resolve_alias());
+    check(child_owner.get_member(1) && std::get<std::int64_t>(*child_owner.get_member(6)->default_selection().value)==25);
     auto enum_before=enumeration.build();
     auto literal=enumeration.effective_member_by_index(1).value();
     apply_builtin_annotation(enumeration,Site::EnumLiteral,1,"value",{{0,std::int64_t{-7}}},limits);
