@@ -31,7 +31,21 @@ int main() {
         check(loan && original.read({7})==ScalarSampleValue{std::int32_t{5}});
         return failed;
     });
+    // 후보 할당 실패는 이전 대상 값과 원본의 활성 대여를 바꾸지 않는다.
+    const auto replacement_failures=sweep([&](std::size_t i) {
+        StructureScalarSample target(type,{{{7},std::int32_t{19}},{{9},true}});
+        const bool failed=fail_at(i,[&] {target.replace_values_from(original);});
+        if (failed) {
+            check(target.read({7})==ScalarSampleValue{std::int32_t{19}} &&
+                target.read({9})==ScalarSampleValue{true});
+            target.replace_values_from(original);
+        }
+        check(target.read({7})==ScalarSampleValue{std::int32_t{5}} && !target.read({9}));
+        check(loan && loan.read()==ScalarSampleValue{std::int32_t{5}});
+        return failed;
+    });
     original.return_loan(loan);
     check(!loan);
-    std::cout<<"clone allocation failures="<<clone_failures<<", construction allocation failures="<<construction_failures<<'\n';
+    std::cout<<"clone allocation failures="<<clone_failures<<", construction allocation failures="<<construction_failures
+        <<", replacement allocation failures="<<replacement_failures<<'\n';
 }

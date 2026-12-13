@@ -138,14 +138,26 @@ public:
         return StructureScalarSample(std::move(copy));
     }
 
-    // Candidate and old values charge the same account until old storage is freed.
+    // 같은 schema snapshot의 표본에서 값과 optional 존재 상태를 복제한다.
+    // 자신 또는 다른 snapshot은 거부한다. 대상의 활성 대여도 전체 교체를
+    // 막는다. 호출자 동기화 하에서 원본 대여는 읽기 원본으로 쓸 수 있다.
     void replace_values_from(const StructureScalarSample& source) {
         auto& target=state();
         const auto& incoming=source.state();
         if (&target==&incoming || !target.layout->belongs_to(incoming.layout->model_type()))
             throw std::invalid_argument("structure replacement source or schema mismatch");
         if (target.loan_slot) throw std::logic_error("structure replacement with active loan");
-        decltype(target.fields) candidate(incoming.fields,target.fields.get_allocator());
+        const auto count=target.fields.size();
+        auto candidate=prepare_sample_storage(target.fields,count,[&](Field* fields) {
+            for (std::size_t i=0;i<count;++i) {
+                const auto& definition=target.fields[i];
+                // 대상의 선언 기본값을 유지하며 현재 값만 복사한다.
+                // 없는 optional 값은 없는 상태로 남고 기본값을 재적용하지 않는다.
+                fields[i]=Field{definition.kind,definition.optional,definition.initial,incoming.fields[i].value};
+            }
+        });
+        // 같은 allocator로 준비를 마친 뒤 교체한다. 준비 실패 시 이전 값과
+        // 양쪽 대여 상태가 유지되며 이전 저장은 교체 후 후보 소멸 때 해제된다.
         target.fields.swap(candidate);
     }
 

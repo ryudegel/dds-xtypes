@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-011 structure value replacement (CURRENT)
+
+소스 기준 부모 `b66db77f24b366f0c47493bae26e1c303a7761a7`. 이번 `[skip ci]` 커밋은 `StructureScalarSample::replace_values_from`이 대상 선언 기본값을 유지하면서 원본의 현재 값 및 optional 존재를 같은 allocator 후보에 준비하도록 정리했다. 기존 same-snapshot·대상 loan 검사 및 실패 보존을 유지한다. 범용 stage나 복합 loan 정책은 확장하지 않았다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)의 한글 주석 및 fixture를 추가했으며 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 WP04 typed map. `Int32MapSample::insert`, `erase`, `checked_entry`의 실제 노드 allocation/byte account와 key/serial 수명, 실패 보존을 대조한다. 배치 전 계정 잔여는 부모 확인 5시간 38%, 주간 61%. 배치 후 수치를 직접 조회할 수 없어 이 배치에서 종료한다.
+
 ## 2026-12-13 — R2.3 IMPL-010 fixed array decode publication (CURRENT)
 
 소스 기준 부모 `00a23635a219c8997a3c58c2302d8e16aeaec2bc`. 이번 `[skip ci]` 커밋은 Int32·Boolean 고정 배열에도 기존 시퀀스의 동일 owner 후보 준비 및 exact decode 완료 후 발행을 적용한다. 배열의 고정 길이·snapshot·loan·값 검사를 유지하며 검증/예산 실패 시 기존 값이 보존된다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 한글 주석 및 미실행 fixture 범위를 기록했다. 컴파일·빌드·시험·수동 CI 없음.

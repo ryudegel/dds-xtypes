@@ -142,4 +142,28 @@ int main() {
     moved.clear({8});
     check(moved.read({8})==ScalarSampleValue{std::int32_t{34}});
     cloned.return_loan(first_owner);
+
+    // 전체값 교체는 원본의 optional 부재와 대상의 선언 기본값을 보존한다.
+    StructureScalarSample source(record_type,{{{8},std::int32_t{52}}});
+    StructureScalarSample target(record_type,{{{3},true},{{9},std::int32_t{7}}});
+    auto target_loan=target.loan({9});
+    auto source_loan=source.loan({8});
+    rejects<std::logic_error>([&] { target.replace_values_from(source); });
+    check(target_loan.read()==ScalarSampleValue{std::int32_t{7}} && target.read({3})==ScalarSampleValue{true});
+    target.return_loan(target_loan);
+    rejects<std::invalid_argument>([&] { target.replace_values_from(target); });
+    StructureScalarSample different_snapshot(TypeRef(arena,record_node),{{{8},std::int32_t{52}}});
+    rejects<std::invalid_argument>([&] { target.replace_values_from(different_snapshot); });
+    check(target.read({9})==ScalarSampleValue{std::int32_t{7}} && target.read({3})==ScalarSampleValue{true});
+    target.replace_values_from(source);
+    check(source_loan.read()==ScalarSampleValue{std::int32_t{52}} && target.read({8})==source_loan.read());
+    check(!target.read({3}) && target.read({9})==ScalarSampleValue{std::int32_t{0}});
+    source.write({3},false);
+    target.replace_values_from(source);
+    check(target.read({3})==ScalarSampleValue{false});
+    target.clear({3});
+    target.clear({8});
+    check(!target.read({3}) && target.read({8})==ScalarSampleValue{std::int32_t{34}});
+    check(source_loan.read()==ScalarSampleValue{std::int32_t{52}} && source.read({3})==ScalarSampleValue{false});
+    source.return_loan(source_loan);
 }
