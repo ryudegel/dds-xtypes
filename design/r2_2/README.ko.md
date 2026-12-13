@@ -21,3 +21,7 @@ Current canonical declarations: design/r2/CONTRACTS.md and synchronized design/r
 ## 04 completed design delta
 
 [TypeObject standard and reuse](TYPEOBJECT_STANDARD_AND_REUSE.ko.md). Next 05. Focused independent delta review after full design synchronization, not whole repository re-review. Actual standards/ABI/product proofs open.
+
+## 05 completed design deltas
+
+[Parser/discovery](PARSER_DISCOVERY_BOUNDARY.ko.md), [binding/physical](BINDING_PHYSICAL_BOUNDARY.ko.md). Next 06 regenerate and cross-check. Independent focused delta review after 06; no full repo repeat needed. All implementation gates remain open.

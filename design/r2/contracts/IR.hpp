@@ -14,8 +14,9 @@ public:
     SampleProjection projection() const noexcept;
     bool same_snapshot(const SerializationIR&) const noexcept;
     std::uint32_t root() const noexcept;
-    const std::vector<IRNode>& nodes() const &;
-    const std::vector<IRNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<IRNode>* nodes() const & noexcept;
+    const std::vector<IRNode>* nodes() const && = delete;
 private:
     struct State { WireSchema schema; SampleProjection projection; std::uint32_t root; std::vector<IRNode> nodes; };
     std::shared_ptr<const State> state_;

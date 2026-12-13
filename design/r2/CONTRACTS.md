@@ -200,8 +200,9 @@ public:
     TypeRef model_type() const noexcept;
     std::uint64_t identity() const noexcept;
     std::uint32_t root() const noexcept;
-    const std::vector<LayoutNode>& nodes() const &;
-    const std::vector<LayoutNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<LayoutNode>* nodes() const & noexcept;
+    const std::vector<LayoutNode>* nodes() const && = delete;
     explicit operator bool() const noexcept;
 private:
     struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };
@@ -589,8 +590,9 @@ struct WireNode {
 class WireSchema final {
 public:
     explicit operator bool() const noexcept;
-    const std::vector<WireNode>& nodes() const &;
-    const std::vector<WireNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<WireNode>* nodes() const & noexcept;
+    const std::vector<WireNode>* nodes() const && = delete;
     std::uint32_t root() const noexcept;
     bool same_snapshot(const WireSchema&) const noexcept; // identity of immutable validated state, not semantic equality
     // Copy/allocate only inside the Status boundary. Caller input and output preserved on failure.
@@ -634,8 +636,9 @@ public:
     TypeRef target() const noexcept;
     std::uint32_t root() const noexcept;
     CompatibilityContext context() const noexcept;
-    const std::vector<ConversionNode>& nodes() const &;
-    const std::vector<ConversionNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<ConversionNode>* nodes() const & noexcept;
+    const std::vector<ConversionNode>* nodes() const && = delete;
 private:
     struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; std::optional<Encoding> writer_encoding; };
     std::shared_ptr<const State> state_;
@@ -668,8 +671,9 @@ public:
     SampleProjection projection() const noexcept;
     bool same_snapshot(const SerializationIR&) const noexcept;
     std::uint32_t root() const noexcept;
-    const std::vector<IRNode>& nodes() const &;
-    const std::vector<IRNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<IRNode>* nodes() const & noexcept;
+    const std::vector<IRNode>* nodes() const && = delete;
 private:
     struct State { WireSchema schema; SampleProjection projection; std::uint32_t root; std::vector<IRNode> nodes; };
     std::shared_ptr<const State> state_;
@@ -911,16 +915,17 @@ struct FactoryEpoch { std::uint64_t context, generation; };
 enum class FactoryState { Active, Retired };
 class FactoryContext final {
 public:
-    explicit FactoryContext(BindingContext);
+    static Status create(const BindingContext&, OperationBudget&, std::shared_ptr<FactoryContext>&) noexcept;
     ~FactoryContext() noexcept;
     FactoryContext(const FactoryContext&) = delete;
     FactoryContext& operator=(const FactoryContext&) = delete;
     FactoryEpoch epoch() const noexcept;
     FactoryState state() const noexcept;
-    Status retire() noexcept;
+    Status retire() noexcept; // nonallocating, idempotent admission closure
     // Admission linearization with retire; copy configured limits, never reset a caller's budget.
     Status admit(FactoryEpoch expected, BindingContext&) const noexcept;
 private:
+    FactoryContext() noexcept;
     struct State;
     std::shared_ptr<State> state_;
 };
@@ -954,7 +959,6 @@ public:
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(OperationBudget&, std::size_t&) const noexcept;
     Status view_type(TypeRef&) const noexcept;
-    TypeRef type() const noexcept; // legacy helper: nil if no active valid view, not public error mapping
 private:
     // Current binding handle indirection is distinct from single native authority; no claim of one shared_ptr.
     // Optimize only after S05 ownership/ABI and measured cost; never copy sample for reference copying.
@@ -1013,20 +1017,13 @@ private:
 ```cpp
 class TraditionalFullContext final {
 public:
-    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, TraditionalFullContext&) noexcept;
-    Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
-    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
-    Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
-    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, const ParseOptions&, OperationBudget&, TraditionalFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
     Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
 private:
-    struct State {
-        std::shared_ptr<FactoryContext> factory;
-        FactoryEpoch epoch;
-        std::shared_ptr<const ExternalTypeSource> provider;
-        std::shared_ptr<SourceResolver> resolver;
-        ParseOptions options;
-    };
+    // Both full facades delegate to one private composition implementation, without cross-PSM dependency.
+    struct State;
     std::shared_ptr<const State> state_;
 };
 ```
@@ -1034,20 +1031,13 @@ private:
 ```cpp
 class ModernFullContext final {
 public:
-    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, ModernFullContext&) noexcept;
-    Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
-    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
-    Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
-    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, const ParseOptions&, OperationBudget&, ModernFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
     Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
 private:
-    struct State {
-        std::shared_ptr<FactoryContext> factory;
-        FactoryEpoch epoch;
-        std::shared_ptr<const ExternalTypeSource> provider;
-        std::shared_ptr<SourceResolver> resolver;
-        ParseOptions options;
-    };
+    // Both full facades delegate to one private composition implementation, without cross-PSM dependency.
+    struct State;
     std::shared_ptr<const State> state_;
 };
 ```
@@ -1187,6 +1177,11 @@ struct PrintOptions { std::size_t max_output_bytes, max_collection_elements, max
 class PrintSink {
 public:
     virtual ~PrintSink() noexcept = default;
+protected:
+    PrintSink() noexcept = default;
+    PrintSink(const PrintSink&) = delete;
+    PrintSink& operator=(const PrintSink&) = delete;
+public:
     virtual Status write(std::string_view) noexcept = 0; // synchronous; I/O may be partial on failure
 };
 // Internal common execution interface. Public DDS PSM names/signatures are separate.
@@ -1210,6 +1205,12 @@ public:
     Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
     Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
 protected:
+    TypeSupport() noexcept = default;
+    // Concrete immutable execution handles may copy their shared state; no public base assignment.
+    TypeSupport(const TypeSupport&) noexcept = default;
+    TypeSupport& operator=(const TypeSupport&) noexcept = default;
+    TypeSupport(TypeSupport&&) noexcept = default;
+    TypeSupport& operator=(TypeSupport&&) noexcept = default;
     virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;
 };
 ```
@@ -1357,6 +1358,11 @@ class PublicSupportContext;
 class PublicTypeSupport {
 public:
     virtual ~PublicTypeSupport() noexcept = default;
+protected:
+    PublicTypeSupport() noexcept = default;
+    PublicTypeSupport(const PublicTypeSupport&) = delete;
+    PublicTypeSupport& operator=(const PublicTypeSupport&) = delete;
+public:
     virtual Status register_type(ParticipantRegistration&, std::string_view, OperationBudget&) noexcept = 0;
     virtual std::string_view get_type_name() const noexcept = 0;
     virtual Status get_type(OperationBudget&, TypeRef&) const noexcept = 0;
@@ -1365,6 +1371,7 @@ public:
 };
 template<class T> class PublicFooTypeSupport : public PublicTypeSupport {
 public:
+    // T publication follows the concrete typed strong-guarantee contract; NativeData specialization uses DAT authority.
     virtual Status create_sample(const NativeData& src, OperationBudget&, T& out) const noexcept = 0;
     virtual Status create_dynamic_sample(const T& src, OperationBudget&, NativeData& out) const noexcept = 0;
 };

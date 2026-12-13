@@ -19,16 +19,17 @@ struct FactoryEpoch { std::uint64_t context, generation; };
 enum class FactoryState { Active, Retired };
 class FactoryContext final {
 public:
-    explicit FactoryContext(BindingContext);
+    static Status create(const BindingContext&, OperationBudget&, std::shared_ptr<FactoryContext>&) noexcept;
     ~FactoryContext() noexcept;
     FactoryContext(const FactoryContext&) = delete;
     FactoryContext& operator=(const FactoryContext&) = delete;
     FactoryEpoch epoch() const noexcept;
     FactoryState state() const noexcept;
-    Status retire() noexcept;
+    Status retire() noexcept; // nonallocating, idempotent admission closure
     // Admission linearization with retire; copy configured limits, never reset a caller's budget.
     Status admit(FactoryEpoch expected, BindingContext&) const noexcept;
 private:
+    FactoryContext() noexcept;
     struct State;
     std::shared_ptr<State> state_;
 };
@@ -62,7 +63,6 @@ public:
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(OperationBudget&, std::size_t&) const noexcept;
     Status view_type(TypeRef&) const noexcept;
-    TypeRef type() const noexcept; // legacy helper: nil if no active valid view, not public error mapping
 private:
     // Current binding handle indirection is distinct from single native authority; no claim of one shared_ptr.
     // Optimize only after S05 ownership/ABI and measured cost; never copy sample for reference copying.

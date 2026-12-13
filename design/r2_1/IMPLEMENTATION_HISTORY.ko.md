@@ -392,3 +392,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 [TypeObject/standard/reuse](design/r2_2/TYPEOBJECT_STANDARD_AND_REUSE.ko.md). COMMON/TOBJ_DTO/TYPEID/TW synchronized; existing DTO alias reuse, no duplicate decoded graph, explicit edition admission and shared budget, C01 numeric sentinel review claim not verified in 1.3 Annex C; C03 local Boolean vs strict wire distinction, C04 IDL predecessor vs descriptor max, C02/C05–C07/C10 product fixes planned. PDF text verified, screenshot failed. 41/86 unchanged. Next 05 parser/lookup/PSM/physical and 06 regenerate current indices/diagrams, then focused Delta Review before D1 approval. All G1–G7 OPEN; no product changes or build/test.
 
+
+## 2026-12-13 — R2.2-05A/B provider/discovery/binding/physical boundary (current)
+
+[Parser/discovery](design/r2_2/PARSER_DISCOVERY_BOUNDARY.ko.md), [binding/physical](design/r2_2/BINDING_PHYSICAL_BOUNDARY.ko.md). 14 affected contract bodies synchronized across 05A/B. Explicit bounded resolver, strict DOM capability/explicit opt-in, status factories, lifecycle/pin/quota, common private full composition, protected/noncopy bases, null-safe immutable borrows. C09 and other production fixes planned. 41/86 unchanged. Next 06 regenerate current class/method/flow/trace indices/diagrams and cross-check contracts, prepare focused independent delta review. Actual ABI S05, resource proof, standards and G1–G7 open, D1 NO-GO. No product/build/test/CI/Core changes.
+

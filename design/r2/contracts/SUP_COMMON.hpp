@@ -49,6 +49,11 @@ struct PrintOptions { std::size_t max_output_bytes, max_collection_elements, max
 class PrintSink {
 public:
     virtual ~PrintSink() noexcept = default;
+protected:
+    PrintSink() noexcept = default;
+    PrintSink(const PrintSink&) = delete;
+    PrintSink& operator=(const PrintSink&) = delete;
+public:
     virtual Status write(std::string_view) noexcept = 0; // synchronous; I/O may be partial on failure
 };
 // Internal common execution interface. Public DDS PSM names/signatures are separate.
@@ -72,6 +77,12 @@ public:
     Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
     Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
 protected:
+    TypeSupport() noexcept = default;
+    // Concrete immutable execution handles may copy their shared state; no public base assignment.
+    TypeSupport(const TypeSupport&) noexcept = default;
+    TypeSupport& operator=(const TypeSupport&) noexcept = default;
+    TypeSupport(TypeSupport&&) noexcept = default;
+    TypeSupport& operator=(TypeSupport&&) noexcept = default;
     virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;
 };
 }

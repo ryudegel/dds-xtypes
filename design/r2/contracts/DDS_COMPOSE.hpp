@@ -35,6 +35,11 @@ class PublicSupportContext;
 class PublicTypeSupport {
 public:
     virtual ~PublicTypeSupport() noexcept = default;
+protected:
+    PublicTypeSupport() noexcept = default;
+    PublicTypeSupport(const PublicTypeSupport&) = delete;
+    PublicTypeSupport& operator=(const PublicTypeSupport&) = delete;
+public:
     virtual Status register_type(ParticipantRegistration&, std::string_view, OperationBudget&) noexcept = 0;
     virtual std::string_view get_type_name() const noexcept = 0;
     virtual Status get_type(OperationBudget&, TypeRef&) const noexcept = 0;
@@ -43,6 +48,7 @@ public:
 };
 template<class T> class PublicFooTypeSupport : public PublicTypeSupport {
 public:
+    // T publication follows the concrete typed strong-guarantee contract; NativeData specialization uses DAT authority.
     virtual Status create_sample(const NativeData& src, OperationBudget&, T& out) const noexcept = 0;
     virtual Status create_dynamic_sample(const T& src, OperationBudget&, NativeData& out) const noexcept = 0;
 };

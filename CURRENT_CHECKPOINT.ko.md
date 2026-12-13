@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.2-05A/B provider/discovery/binding/physical boundary (current)
+
+[Parser/discovery](design/r2_2/PARSER_DISCOVERY_BOUNDARY.ko.md), [binding/physical](design/r2_2/BINDING_PHYSICAL_BOUNDARY.ko.md). 14 affected contract bodies synchronized across 05A/B. Explicit bounded resolver, strict DOM capability/explicit opt-in, status factories, lifecycle/pin/quota, common private full composition, protected/noncopy bases, null-safe immutable borrows. C09 and other production fixes planned. 41/86 unchanged. Next 06 regenerate current class/method/flow/trace indices/diagrams and cross-check contracts, prepare focused independent delta review. Actual ABI S05, resource proof, standards and G1–G7 open, D1 NO-GO. No product/build/test/CI/Core changes.
+
 ## 2026-12-13 — R2.2-05A parser/discovery (current)
 
 [Parser/Discovery boundary](design/r2_2/PARSER_DISCOVERY_BOUNDARY.ko.md). 5 contract bodies synchronized. Resolver-only new path, bounded parser and explicit DOM policy, status factory and store/registry quota/cleanup. Actual accounting and ABI proof open. 41/86 unchanged. Next 05B binding/physical, 06 current diagram/index regeneration and focused independent delta review. All gates OPEN, D1 NO-GO; no product source/build/test/CI/Core change.

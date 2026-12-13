@@ -27,8 +27,9 @@ public:
     TypeRef target() const noexcept;
     std::uint32_t root() const noexcept;
     CompatibilityContext context() const noexcept;
-    const std::vector<ConversionNode>& nodes() const &;
-    const std::vector<ConversionNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<ConversionNode>* nodes() const & noexcept;
+    const std::vector<ConversionNode>* nodes() const && = delete;
 private:
     struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; std::optional<Encoding> writer_encoding; };
     std::shared_ptr<const State> state_;

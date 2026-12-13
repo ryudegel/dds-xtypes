@@ -53,8 +53,9 @@ public:
     TypeRef model_type() const noexcept;
     std::uint64_t identity() const noexcept;
     std::uint32_t root() const noexcept;
-    const std::vector<LayoutNode>& nodes() const &;
-    const std::vector<LayoutNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<LayoutNode>* nodes() const & noexcept;
+    const std::vector<LayoutNode>* nodes() const && = delete;
     explicit operator bool() const noexcept;
 private:
     struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };

@@ -32,8 +32,9 @@ struct WireNode {
 class WireSchema final {
 public:
     explicit operator bool() const noexcept;
-    const std::vector<WireNode>& nodes() const &;
-    const std::vector<WireNode>& nodes() const && = delete;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<WireNode>* nodes() const & noexcept;
+    const std::vector<WireNode>* nodes() const && = delete;
     std::uint32_t root() const noexcept;
     bool same_snapshot(const WireSchema&) const noexcept; // identity of immutable validated state, not semantic equality
     // Copy/allocate only inside the Status boundary. Caller input and output preserved on failure.
