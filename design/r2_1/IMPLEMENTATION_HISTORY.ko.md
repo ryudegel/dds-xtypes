@@ -352,3 +352,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — I02 current design class and interface diagrams
 
 부모 `1eaf3d2a62c90a266e13f57cf403e81594e6b32e`; [design](implementation/active_design/DESIGN_CLASSES.ko.md). 42 header bodies matched, 41 active/87 edges closure checked; 313 declaration/retained references; 11 module docs and DOT; lexical ambiguity explicit. I03 sequence/state next. D1 NO-GO; no product/build/test/CI or rendered diagram validation.
+
+## 2026-12-13 — I03 integrated sequence and state design
+
+부모 `e0281e782812e144d10ac538217b3286f022ab43`; [flows](implementation/active_design/DESIGN_FLOWS.ko.md). 14 sequence/13 state diagrams, 166 message and 127 transition rows; 145 name-level API links and 44 source blob links. 11 groups covered. I04 review/gates next. D1 NO-GO; no product/build/test/CI or Mermaid render.

@@ -30,3 +30,7 @@ I02 current CONTRACTS manifest and design header/index/diagram regeneration for 
 ## I02 current design declarations
 
 [11 module class/interface designs and relationships](DESIGN_CLASSES.ko.md). Exact contract bodies and candidate reference diagrams separate from source evidence. I03 sequence/state next.
+
+## I03 sequence/state integration
+
+[Integrated flow design](DESIGN_FLOWS.ko.md): 14 sequence, 13 state diagrams, name-level API links and source blob trace. I04 review trace and gate reconciliation next.

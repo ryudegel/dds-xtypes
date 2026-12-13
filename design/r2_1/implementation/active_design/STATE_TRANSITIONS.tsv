@@ -1,0 +1,128 @@
+diagram_id	from	to	condition
+S01	[*]	Reserved	-
+S01	Reserved	Defined	owner-bound define
+S01	Defined	Defined	staged edit / import
+S01	Defined	Validating	build or prospective edit
+S01	Validating	Defined	failure retains prior valid staging for atomic edit
+S01	Validating	Defined	success, draft remains editable
+S01	Validating	PublishedSnapshot	complete arena and metadata
+S01	PublishedSnapshot	[*]	last snapshot ref release
+S01	Defined	[*]	draft destruction
+S02	[*]	Empty	-
+S02	Empty	Live	create succeeds
+S02	Live	LoanChain	issue loan
+S02	LoanChain	Live	final valid return
+S02	Live	StageOpen	begin_write
+S02	StageOpen	Live	commit or abort
+S02	Live	Revoked	root destruction
+S02	LoanChain	Revoked	root destruction revokes chain
+S02	StageOpen	Revoked	root destruction invalidates stage
+S02	Revoked	Released	last pin released
+S02	Released	[*]	-
+S03	[*]	Active	-
+S03	Active	Suspended	strict descendant loan
+S03	Suspended	Active	child returned
+S03	Active	Returned	valid return or destructor
+S03	Active	Revoked	root or ancestor revoked
+S03	Suspended	Revoked	destructor / ancestor revoke
+S03	Revoked	Returned	drop own pin
+S03	Returned	[*]	-
+S04	[*]	Open	begin_write
+S04	Open	Open	successful prepare
+S04	Open	Poisoned	failed stage mutation
+S04	Open	Committed	valid no-throw commit
+S04	Open	Aborted	abort / discard
+S04	Poisoned	Aborted	abort or destruction
+S04	Committed	[*]	-
+S04	Aborted	[*]	-
+S05	[*]	Explore	-
+S05	Explore	Finite	exact maximum proof
+S05	Explore	Unbounded	legal unbounded proof
+S05	Explore	Unknown	insufficient proof
+S05	Explore	Failed	invalid input or exhausted
+S05	Finite	Inline16	maximum at most 16
+S05	Finite	Md5	maximum exceeds 16
+S05	Unbounded	Md5	-
+S05	Unknown	Md5	separate legal value exceeds 16 witness
+S05	Unknown	NoDecision	no independent witness
+S05	Inline16	[*]	-
+S05	Md5	[*]	-
+S05	NoDecision	[*]	-
+S05	Failed	[*]	-
+S06	[*]	Untrusted	-
+S06	Untrusted	Parsed	wire decode
+S06	Untrusted	Rejected	invalid decode
+S06	Parsed	Verified	canonical closure and scope proved
+S06	Parsed	Incomplete	missing dependencies
+S06	Parsed	Rejected	conflict or invalid proof
+S06	Incomplete	Parsed	new bounded candidate
+S06	Verified	NativeSnapshot	Complete semantic import succeeds
+S06	Verified	Advertisable	supported mapping / exact extents
+S06	Verified	Verified	native import rejected, proof unchanged
+S06	Rejected	[*]	-
+S06	NativeSnapshot	[*]	-
+S06	Advertisable	[*]	-
+S07	[*]	Visiting	-
+S07	Visiting	ResolvedYes	required rules proven
+S07	Visiting	ResolvedNo	proven failing rule
+S07	Visiting	ResolvedUnknown	missing evidence or recursion
+S07	Visiting	Failed	invalid input / exhausted
+S07	ResolvedYes	[*]	-
+S07	ResolvedNo	[*]	-
+S07	ResolvedUnknown	[*]	-
+S07	Failed	[*]	-
+S08	[*]	Resolving	-
+S08	Resolving	Lowering	admitted source
+S08	Resolving	Failed	source error
+S08	Lowering	Resolving	allowed include
+S08	Lowering	Validating	declarations complete
+S08	Lowering	Failed	syntax / budget error
+S08	Validating	Published	immutable document
+S08	Validating	Failed	semantic error
+S08	Published	[*]	-
+S08	Failed	[*]	-
+S09	[*]	Active	-
+S09	Active	Active	admit matching epoch
+S09	Active	Retired	retire
+S09	Retired	Retired	reject new factory operation
+S09	Retired	[*]	last context reference releases
+S10	[*]	AwaitingReply	-
+S10	AwaitingReply	Collecting	correlated stage_reply
+S10	Collecting	AwaitingReply	expect_reply
+S10	Collecting	Ready	all required records present
+S10	Ready	Verifying	verify_and_publish
+S10	Verifying	Published	verified atomic admission
+S10	Verifying	Collecting	insufficient evidence
+S10	Verifying	Ready	recoverable failure with valid candidate
+S10	AwaitingReply	Closed	invalid / cancel / expire
+S10	Collecting	Closed	conflict / cancel / expire
+S10	Ready	Closed	cancel / expire
+S10	Verifying	Closed	invalid / expired
+S10	Published	[*]	-
+S10	Closed	[*]	-
+S11	[*]	Unregistered	-
+S11	Unregistered	Registered	batch commit
+S11	Registered	Registered	additional registration lease
+S11	Registered	Pinned	independent endpoint pin
+S11	Pinned	Pinned	additional pin / retained name
+S11	Pinned	EndpointOnly	last name registration removed
+S11	Pinned	Registered	last endpoint pin released, name remains
+S11	Registered	Unregistered	last name registration removed
+S11	EndpointOnly	Unregistered	last endpoint pin released
+S11	Unregistered	[*]	-
+S12	[*]	Evaluating	-
+S12	Evaluating	Decided	sufficient evidence or explicit policy result
+S12	Evaluating	Pending	missing requestable roots
+S12	Pending	Evaluating	current correlated completion
+S12	Pending	Stale	snapshot or request mismatch
+S12	Pending	Expired	deadline reached
+S12	Decided	[*]	-
+S12	Stale	[*]	-
+S12	Expired	[*]	-
+S13	[*]	Empty	-
+S13	Empty	Attached	validated candidate set
+S13	Attached	Attached	replace with validated candidate
+S13	Attached	Empty	clear
+S13	Attached	Attached	get lease
+S13	Attached	[*]	owner destruction
+S13	Empty	[*]	-

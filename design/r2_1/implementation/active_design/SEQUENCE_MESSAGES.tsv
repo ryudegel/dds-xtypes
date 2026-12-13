@@ -1,0 +1,167 @@
+diagram_id	from	to	message
+Q01	U	X	validated operation and limits
+Q01	X	B	charge / enter
+Q01	B	X	unchanged failed charge
+Q01	X	B	record_failure
+Q01	X	U	typed status, output unchanged
+Q01	X	B	reserve_core_decode if decode
+Q01	X	C	configure local allowance once
+Q01	X	A	reserve candidate capacity if needed
+Q01	X	C	rollback local transaction
+Q01	X	A	release actual candidate storage
+Q01	X	B	record_failure / leave
+Q01	X	U	error; consumed operation credits retained
+Q01	X	B	leave
+Q01	X	U	success
+Q02	U	D	owner-bound reserve / define / import
+Q02	U	D	edit or set_collection_identity
+Q02	D	D	candidate and validate original root
+Q02	D	D	rollback previous state
+Q02	D	U	failure
+Q02	D	U	staged change retained
+Q02	D	U	staged change retained
+Q02	U	D	publish_draft with shared budget
+Q02	D	A	remap reachable nodes and dependencies
+Q02	A	A	freeze and validate
+Q02	A	U	failure, no new published type
+Q02	A	D	immutable arena
+Q02	D	M	copy/remap sidecars and validate
+Q02	D	U	prior output unchanged
+Q02	D	U	owning TypeRef roots
+Q03	U	L	compile exact TypeRef
+Q03	U	N	create layout, initial values, limits
+Q03	N	U	no new owner
+Q03	N	U	live root
+Q03	U	N	resolve_existing for read
+Q03	N	U	checked address or absent / error
+Q03	U	N	resolve_for_write
+Q03	N	U	revision-bound WriteIntent
+Q03	U	N	apply_write
+Q03	N	J	begin_write when staging required
+Q03	J	J	prepare affected candidate and check quotas
+Q03	J	N	commit, advance revision
+Q03	N	U	Ok
+Q03	J	J	abort
+Q03	N	U	unchanged value and revision
+Q04	R	S	loan(scope,mode)
+Q04	S	P	token and pin
+Q04	P	S	loan strict descendant
+Q04	S	C	child token, suspend parent
+Q04	R	S	direct mutation or early parent return
+Q04	S	R	Precondition, authority unchanged
+Q04	C	S	return_loan matching child
+Q04	S	P	resume parent authority
+Q04	P	S	return_loan through root
+Q04	S	R	root mutation permitted
+Q05	U	P	explicit encoding, endian, map and framing
+Q05	P	U	reject before Core
+Q05	U	I	lower schema and prove_size
+Q05	I	I	decide_key_hash from legal maximum proof
+Q05	I	U	unsupported or insufficient information
+Q05	I	D	compile WirePlan and bind exact ValueLayout
+Q05	D	U	immutable plan and BoundKeyHash
+Q05	U	S	create from reviewed typed codec / proof
+Q05	S	U	independent support
+Q06	U	E	encode_atomic or encode_direct
+Q06	E	E	checked revision-bound read
+Q06	E	C	encode using pinned rule profile
+Q06	E	U	publish bytes or written
+Q06	E	U	prior owned bytes unchanged; direct scratch discarded
+Q06	U	D	exact or explicit bounded prefix
+Q06	D	D	validate extent, plan, conversion, reserve budget
+Q06	D	J	begin_write same owner account
+Q06	D	C	decode
+Q06	C	D	value or error
+Q06	D	J	prepare semantic value on successful read
+Q06	D	J	commit
+Q06	D	U	Ok and consumed if prefix
+Q06	D	C	rollback local read where applicable
+Q06	D	J	abort
+Q06	D	U	old value unchanged, consumed zero if prefix
+Q07	U	W	canonical candidate bytes and explicit extent
+Q07	W	U	parsed DTO or failure
+Q07	U	I	verify_closure of parsed set
+Q07	I	U	no verified root publication
+Q07	I	U	immutable scoped evidence
+Q07	U	N	import_complete
+Q07	N	N	existing arena builder and sidecars
+Q07	N	U	valid TypeRef or unchanged output
+Q07	U	I	verify_ordinary_mapping
+Q07	I	I	describe_information with exact extents
+Q07	U	W	encode_information on success
+Q07	W	U	bounded description bytes
+Q08	U	S	native target and verified writer evidence
+Q08	S	U	immutable wire schema views or error
+Q08	U	C	check_wire_assignability with context
+Q08	C	C	reader policy, base and strong rules
+Q08	C	U	verdict; no executable plan
+Q08	U	C	compile_conversion
+Q08	C	U	Unsupported or InsufficientInformation
+Q08	C	U	immutable conversion actions
+Q08	U	D	bind exact writer profile and target snapshot
+Q08	D	U	bound decoder or unchanged output
+Q09	U	P	load_uri or load_document
+Q09	P	R	resolve_source with policy and remaining cap
+Q09	R	P	canonical source or error
+Q09	P	B	reserve, define, resolve
+Q09	P	B	validate and publish_draft
+Q09	B	P	immutable roots
+Q09	P	U	owning ModelDocument
+Q09	P	P	discard private session
+Q09	P	U	bounded diagnostic and unchanged output
+Q10	U	P	create or access data
+Q10	P	F	admit expected epoch
+Q10	F	P	context or Precondition
+Q10	P	B	checked handle operation
+Q10	B	N	native read / write / loan
+Q10	N	B	status and candidate result
+Q10	B	P	native result
+Q10	P	P	translate_failure per binding method
+Q10	P	U	exact PSM result when ABI verified
+Q11	C	L	begin_assembly(peer,request,roots,now)
+Q11	L	C	local ticket
+Q11	C	C	send existing standard RPC
+Q11	C	L	stage_reply
+Q11	L	C	progress or missing IDs
+Q11	C	L	expect_reply for new request
+Q11	C	L	verify_and_publish
+Q11	L	V	verify_closure and required mapping
+Q11	V	L	proof or explicit failure
+Q11	L	C	atomic admission or bounded retained session
+Q11	C	L	get_dependencies or get_types
+Q11	L	C	pinned page / bounded reply
+Q12	C	R	register batch or paired batch
+Q12	R	L	admit verified evidence and prepare pins
+Q12	R	R	atomic name/token publication
+Q12	R	C	registration tokens
+Q12	C	R	pin_endpoint or paired pin
+Q12	R	L	independent advertisement pin
+Q12	R	C	lease if token still current
+Q12	C	R	unregister_batch
+Q12	R	R	release final name pin
+Q12	R	L	release prepared pins
+Q12	R	C	unchanged registry and output
+Q13	C	M	match immutable endpoint snapshots
+Q13	M	M	validate representation and reader policy
+Q13	M	L	find required verified roots
+Q13	M	C	policy-scoped decision
+Q13	M	C	PendingMatch with request and deadline
+Q13	C	C	request evidence through existing discovery
+Q13	C	M	resolve_pending with current snapshots
+Q13	M	M	recheck incarnation, revisions, request, deadline
+Q13	M	C	fresh decision or Precondition
+Q13	M	M	evaluate identity or assignability when admitted
+Q13	M	C	Compatible / Incompatible / Indeterminate
+Q14	U	S	borrow_data or typed borrow
+Q14	S	U	binding-checked ref
+Q14	U	S	serialize or deserialize
+Q14	S	E	single sample-level virtual dispatch
+Q14	E	U	status and completed output
+Q14	U	S	print_data
+Q14	S	E	bounded data_to_string
+Q14	E	S	complete text or error
+Q14	U	A	set_cdr_buffer
+Q14	A	A	validate profile/extent, allocate candidate then swap
+Q14	U	A	get_cdr_buffer
+Q14	A	U	immutable owning lease
+Q14	U	A	clear or replace
