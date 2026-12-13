@@ -111,7 +111,7 @@ enum class KeyHashMode { Inline16, Md5 };
 enum class KeySizeProofKind { ExactMaximum, ProvenUnbounded, LegalValueExceeds16 };
 // Witness is a measured legal canonical shape, not a user sample or guessed upper bound.
 struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; KeySizeProofKind proof = KeySizeProofKind::ExactMaximum; std::size_t witness_bytes = 0; };
-Status finish_key_hash(ByteView canonical, const KeySizeDecision&, OperationBudget&, KeyHash&) noexcept;
+// KeyHash byte finishing is private to codec implementation; no free execution seam accepting unbound decisions.
 ```
 ## CDR | - | External pinned engine, not implemented here
 ```cpp
@@ -235,6 +235,7 @@ struct DataStorageUsage { std::size_t live_instances, lookup_tokens, live_loans,
 class NativeData;
 class ConstBoundAccess;
 class StagedWrite;
+class DynamicDecoder; // private decode authority only; no reverse include
 class LoanLease final {
 public:
     LoanLease() noexcept = default;
@@ -333,6 +334,9 @@ public:
     ValueLayout layout() const noexcept;
     explicit operator bool() const noexcept;
 private:
+    friend class DynamicDecoder;
+    // Decode stages are distinct from generic edit stages, minted only by trusted decoder.
+    Status begin_decode(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;
     std::shared_ptr<LoanLease::StorageState> state_;
 };
 // Const is not thread-safe for shared mutable authority; no callback escape or reentry.
@@ -378,11 +382,17 @@ public:
     Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept; // compound only
     Status write_map_scalar(std::uint64_t instance, const MapKey&, const ValueInput&, OperationBudget&) noexcept;
     Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;
+    // Edit: Open after preflight; Decode: Verified only. Recheck authority; no allocation.
     Status commit() noexcept;
     void abort() noexcept;
 private:
     friend class NativeData;
-    enum class Phase { Open, Poisoned, Committed, Aborted };
+    friend class DynamicDecoder;
+    enum class Purpose { Edit, Decode };
+    enum class Phase { Open, Verified, Poisoned, Committed, Aborted };
+    // Decode only: invoked by the trusted decoder after all frame/semantic checks.
+    // Verify seals candidate mutation; commit rejects unverified Decode and stale authority.
+    Status seal_verified_decode() noexcept;
     // Affected-container candidates and journal share target allocator account.
     // Prepare completes all fallible work. Pre-mutation failure can keep Open; partial candidate
     // mutation or lost authority poisons. Commit rechecks authority/revision and is allocation-free.
@@ -557,7 +567,7 @@ Status verify_ordinary_mapping(const VerifiedTypeEvidence& complete, const Verif
 struct TypeInformationRequest { TypeIdentifier minimal_root, complete_root; std::size_t max_advertised_dependencies; };
 // Paired outgoing ordinary advertisement requires a scoped positive mapping.
 Status describe_information(const VerifiedOrdinaryMapping&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
-Status describe_information(const VerifiedTypeEvidence&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
+// No single-domain evidence overload for paired advertisement.
 Status project_minimal(const ObjectGraph& complete, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&, std::vector<IdentifierMapping>&) noexcept;
 Status verify_complete_minimal_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, bool&) noexcept;
 Status find_verified_minimal(const VerifiedTypeEvidence&, const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) noexcept;
@@ -707,6 +717,7 @@ Status maximum_serialized_size(const SerializationIR&, const ValidatedProfile&, 
 // Both operations use bare canonical XCDR2 BE projection, not writer representation.
 // Legal threshold witness may establish MD5 without an exact maximum; no guessed bound.
 Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
+// Decision is descriptive; executable key bindings retain the exact immutable projection and proof together.
 Status decide_key_hash(const KeyProjection&, OperationBudget&, KeySizeDecision&) noexcept;
 // Exact maximum and threshold proof are separate. Overflow is not Unbounded.
 class SizeProof final {
@@ -772,21 +783,24 @@ private:
     struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
+class DynamicTypeSupport;
 class DynamicDecoder final {
 public:
-    // Internal bind only: caller must validate exact writer schema/profile/projection and RX admission first.
-    // Must not infer receive admission from TX or permit untrusted external callers to bypass policy.
-    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
     Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
     Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status decode_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     // No arbitrary external NativeData staging: decoder uses target-account StagedWrite.
     // A future reusable staging capability must prove same owner/account and is not part of first scope.
 private:
+    friend class DynamicTypeSupport;
+    // Only the support facade binds a validated writer plan admitted by its independent RX policy.
+    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
+    // Execution: begin_decode -> fill -> complete framing/semantic checks -> seal -> commit -> consumed.
     struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
 // Immutable per-layout key binding. No per-sample projection or schema maximum calculation.
+// calculate uses only its own projection/decision/plan; no caller-supplied decision.
 class BoundKeyHash final {
 public:
     BoundKeyHash() noexcept = default;
@@ -808,7 +822,9 @@ template<class T> struct TypeTraits;
 // A specialization provides Status preflight(const T&, const T&) noexcept and
 // void publish(T& target, T& candidate) noexcept; no allocation, no alias, compatible allocators.
 // noexcept expression is necessary, not sufficient; unsupported T rejected before target mutation.
-// First concrete candidates: bool/int32_t. Extend by type-specific construction, destruction,
+// First concrete candidates: bool/int32_t, independent local scalar, no-throw assignment and trivial destruction.
+// Bare scalar decode uses borrowed Core input and validates complete extent before assignment.
+// Extend by type-specific construction, destruction,
 // allocation domain, internal nonalias and no-throw publish evidence; no arbitrary T or staging.
 // Candidate only until full framing and semantic checks; publish before consumed/output success.
 template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
@@ -1059,6 +1075,9 @@ private:
 ## LOOK | TYPEID | Verified immutable evidence, SCC atomicity, bounded pagination
 ```cpp
 struct LookupPolicy { CanonicalIdentityProfile profile; std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; std::size_t max_assemblies_per_peer = 8, max_sessions_per_peer = 8; };
+// Trusted, owned monotonic clock; fixed origin/unit per store. Callback bounded, noexcept, nonreentrant, no locks or allocation.
+// Default production provider may wrap steady_clock; tests can inject a deterministic clock.
+struct LookupClock { std::shared_ptr<const void> context; std::uint64_t (*read_ticks)(const void*) noexcept = nullptr; };
 struct WireContinuation { Bytes bytes; }; // 1..32 when present; empty wire sequence maps to absent
 struct LookupPeer { std::array<std::uint8_t,16> participant_guid; std::uint64_t incarnation; };
 struct DependencyQuery { std::vector<TypeIdentifier> roots; std::optional<WireContinuation> continuation; };
@@ -1083,7 +1102,10 @@ private:
 };
 class TypeLookupStore final {
 public:
-    static Status create(std::uint64_t store_incarnation, const LookupPolicy&, OperationBudget&, std::shared_ptr<TypeLookupStore>&) noexcept;
+    static Status create(std::uint64_t store_incarnation, const LookupPolicy&, LookupClock, OperationBudget&, std::shared_ptr<TypeLookupStore>&) noexcept;
+    // All deadlines use this store's clock domain; a decreasing clock invalidates the operation.
+    Status current_tick(std::uint64_t&) const noexcept;
+    std::uint64_t incarnation() const noexcept;
     TypeLookupStore(const TypeLookupStore&) = delete;
     TypeLookupStore& operator=(const TypeLookupStore&) = delete;
     ~TypeLookupStore() noexcept;
@@ -1093,18 +1115,20 @@ public:
     Status usage(LookupUsage&) const noexcept;
     Status find(const TypeIdentifier&, OperationBudget&, VerifiedTypeEvidence&) const noexcept;
     Status find_minimal_for_complete(const TypeIdentifier&, OperationBudget&, TypeIdentifier&) const noexcept;
-    Status get_dependencies(const LookupPeer&, const DependencyQuery&, std::uint64_t now, OperationBudget&, DependencyPage&) noexcept;
+    Status get_dependencies(const LookupPeer&, const DependencyQuery&, OperationBudget&, DependencyPage&) noexcept;
     Status get_types(const TypeObjectQuery&, OperationBudget&, TypeObjectReply&) const noexcept;
     Status pin_advertisement(const std::vector<TypeIdentifier>&, OperationBudget&, LookupAdvertisementLease&) noexcept;
-    Status begin_assembly(const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&, AssemblyTicket&) noexcept;
-    Status expect_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&) noexcept;
-    Status stage_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, const TypeObjectReply&, std::uint64_t now, OperationBudget&) noexcept;
-    Status progress(AssemblyTicket, std::uint64_t now, OperationBudget&, AssemblyProgress&) const noexcept;
-    Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, std::uint64_t now, OperationBudget&, VerifiedTypeEvidence&) noexcept;
+    Status begin_assembly(const LookupPeer&, const AssemblyRequest&, OperationBudget&, AssemblyTicket&) noexcept;
+    Status expect_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, OperationBudget&) noexcept;
+    Status stage_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, const TypeObjectReply&, OperationBudget&) noexcept;
+    Status progress(AssemblyTicket, OperationBudget&, AssemblyProgress&) const noexcept;
+    // Resample trusted clock at locked publication; reject now >= deadline, stale revision, peer/request/ticket mismatch.
+    // Checked deadline addition; overflow invalid. No caller-supplied now and no dependency on sweep.
+    Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
     // Bounded mandatory cleanup; no new operation credits, no allocation. Stale/foreign rejects.
     Status cancel(AssemblyTicket) noexcept;
     Status cancel_peer(const LookupPeer&, OperationBudget&) noexcept;
-    Status expire(std::uint64_t now, OperationBudget&) noexcept; // caller-driven; no timer/thread
+    Status expire(OperationBudget&) noexcept; // caller-driven; no timer/thread
     Status erase(const TypeIdentifier&, OperationBudget&) noexcept;
 private:
     TypeLookupStore() noexcept;
@@ -1121,6 +1145,8 @@ struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrd
 class TypeRegistry final {
 public:
     // Inject the existing participant evidence store, never create a second hidden store.
+    // Standalone uses a test participant seam; actual product integration is outside this completion scope.
+    // Same participant/name/same support is idempotent only with verified correspondence; conflict rejects atomically.
     static Status create(std::uint64_t participant, std::uint64_t generation, CanonicalIdentityProfile, RegistryLimits, std::shared_ptr<TypeLookupStore>, OperationBudget&, std::shared_ptr<TypeRegistry>&) noexcept;
     TypeRegistry(const TypeRegistry&) = delete;
     TypeRegistry& operator=(const TypeRegistry&) = delete;
@@ -1304,7 +1330,7 @@ public:
     Status deserialize_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status deserialize_bare_exact(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&) const noexcept;
     Status deserialize_bare_prefix(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
-    Status bind_reader(const WirePlan& writer, const ConversionPlan&, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan, admitted by stored decode policy
+    Status bind_reader(const WirePlan& writer, const ConversionPlan&, OperationBudget&, DynamicDecoder&) const noexcept; // validate exact writer/profile/projection, target layout and conversion context before private bind
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
     Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;
     Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
@@ -1354,10 +1380,12 @@ struct ReaderEndpoint { EndpointAdvertisement type; ReaderRepresentation represe
 struct WriterEndpoint { EndpointAdvertisement type; WriterRepresentation representation; };
 enum class MatchReason { Equivalent, Assignable, LegacyName, MissingEvidence, InvalidEvidence, InconsistentType, IncompatibleRepresentation, Stale, UnsupportedProfile, Expired };
 enum class MatchOutcome { Compatible, Incompatible, PendingEvidence, Indeterminate };
-struct MatchRequestContext { std::uint64_t request, now, deadline; }; // Core correlates request and drives time
-struct PendingMatch { ReaderEndpoint reader; WriterEndpoint writer; std::uint64_t request; std::vector<TypeIdentifier> requested_roots; std::uint64_t deadline; };
+// Deadline belongs to the supplied store clock domain and is bound to its incarnation.
+struct MatchRequestContext { std::uint64_t request, store_incarnation, deadline; };
+struct PendingMatch { ReaderEndpoint reader; WriterEndpoint writer; std::uint64_t request, store_incarnation; std::vector<TypeIdentifier> requested_roots; std::uint64_t deadline; };
 struct MatchDecision { Verdict type_verdict; MatchReason reason; bool representation_compatible; std::optional<std::uint16_t> selected_representation; std::optional<PendingMatch> pending; MatchOutcome outcome = MatchOutcome::Indeterminate; };
 Status match(const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
+// Match decisions are advisory until Core revalidates endpoint revisions and deadline at its own commit.
 Status resolve_pending(const PendingMatch&, const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
 ```
 ## DDS_COMPOSE | SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY,TOBJ_IMPORT,SUP_CONVERT | DDS product wiring; optional built-in types registration
