@@ -1,16 +1,17 @@
 digraph R23 {
 rankdir=LR;
 node [shape=box];
+"CDR" [shape=component,label="Pinned dds-cdr (external)"];
 subgraph cluster_Common { label="Common"; "COMMON"; }
-subgraph cluster_TypeModel { label="TypeModel"; "FND_GRAPH"; "MDL"; "VIEW"; }
-subgraph cluster_TypeBuilder { label="TypeBuilder"; "BLD_CORE"; "BLD_SCOPE"; }
-subgraph cluster_DynamicData { label="DynamicData"; "DAT"; "TXT"; }
-subgraph cluster_TypeObject { label="TypeObject"; "TOBJ_DTO"; "TOBJ_PROJECT"; "TW"; "TYPEID"; "TOBJ_IMPORT"; }
-subgraph cluster_TypeCompatibility { label="TypeCompatibility"; "WIRE_SCHEMA"; "SCHEMA_NATIVE"; "SCHEMA_EVIDENCE"; "COMP_NATIVE"; "COMP_EVIDENCE"; }
-subgraph cluster_Serialization { label="Serialization"; "CDR"; "IR"; "SIZE"; "DYN"; "STAT"; }
-subgraph cluster_TypeParser { label="TypeParser"; "FRONT_SPI"; "FRONT_IDL"; "FRONT_XML"; }
+subgraph cluster_DynamicData { label="DynamicData"; "DAT"; }
 subgraph cluster_LanguageBinding { label="LanguageBinding"; "API_COMMON"; "API_TRAD"; "API_MODERN"; "API_INTEROP"; "API_INTEROP_FULL"; "API_TRAD_FULL"; "API_MODERN_FULL"; }
+subgraph cluster_Serialization { label="Serialization"; "IR"; "SIZE"; "DYN"; "STAT"; "TXT"; }
+subgraph cluster_TypeBuilder { label="TypeBuilder"; "BLD_CORE"; "BLD_SCOPE"; }
+subgraph cluster_TypeCompatibility { label="TypeCompatibility"; "WIRE_SCHEMA"; "SCHEMA_NATIVE"; "SCHEMA_EVIDENCE"; "COMP_NATIVE"; "COMP_EVIDENCE"; }
 subgraph cluster_TypeDiscovery { label="TypeDiscovery"; "LOOK"; "REGISTRY"; "MATCH"; }
+subgraph cluster_TypeModel { label="TypeModel"; "FND_GRAPH"; "MDL"; "VIEW"; }
+subgraph cluster_TypeObject { label="TypeObject"; "TOBJ_DTO"; "TOBJ_PROJECT"; "TW"; "TYPEID"; "TOBJ_IMPORT"; }
+subgraph cluster_TypeParser { label="TypeParser"; "FRONT_SPI"; "FRONT_IDL"; "FRONT_XML"; }
 subgraph cluster_TypeSupport { label="TypeSupport"; "SUP_COMMON"; "SUP_STATIC"; "SUP_DYNAMIC"; "SUP_CONVERT"; "DDS_COMPOSE"; }
 "FND_GRAPH" -> "COMMON";
 "MDL" -> "FND_GRAPH";
