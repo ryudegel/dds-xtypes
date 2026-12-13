@@ -1,0 +1,13 @@
+# R2.3 독립 DDS-XTypes 설계 보정 (2026-12-13)
+
+부모 6e39ef3371c4bf5c05874dd7c6dbbd6d417830a6; 리뷰 원본 af906f4e1af743730748e4c47c31e7b5a62f954d, 계약 c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, Core f9363e7a68124da5746da2ca1a2cc6383116c353.
+
+사용자 확정: DDS-XTypes 독립 라이브러리 완료 목표. 특정 제품 Core 통합은 후속 요청 시 수행. OMG 1.3 및 관련 표준 우선, C++17 Windows/Linux, 제품 1개, 내부 관리 11개, 단일 TypeArena, 고정 dds-cdr 무변경, static/dynamic 실행 독립, Traditional/Modern 공개 API 독립, ddsgen 후속. 오픈소스는 비교/시험 대상이며 제품 의존성 아님.
+
+## 현재 권위와 순서
+- [리뷰 처분](REVIEW_DISPOSITION_R23.tsv): Codex 11 + Gemini 10 관찰을 18 작업 묶음으로 연결. 고유 결함 수 아님. IR/F는 각각 R22-IR/R22-F 접두어. 83/49 이전 관찰 및 8 residual 유지. 리뷰 본문은 사용자 첨부이며 여기에는 원문 바이트를 저장하지 않음.
+- [독립 완료 범위 및 ABI](STANDALONE_SCOPE_AND_ABI.ko.md): 이전 S05 외부 차단 재분류. 기존 실제 제품 ABI 미확인은 사실로 보존.
+- [상세 설계 보정](DESIGN_CORRECTIONS_R23.ko.md): 보정 계약 후보 및 승인 기준. 해당 선언/다이어그램에 동기화 완료 전 구현 금지.
+- [동결 게이트](DESIGN_FREEZE_CHECKLIST.ko.md): 현재 D1 NO-GO, G1–G7 OPEN. 리뷰 수신은 완료, 보정 및 구현은 별도.
+
+R2.2 current_design은 af906f4 기준 역사 자료. R2.3 보정 시작 후 실제 계약 헤더 및 CONTRACTS.md를 동기화하고 파생 인덱스/11 모듈 클래스/DOT/14 시퀀스·상태를 재생성한다. 제품 소스, CMake, CI, Core 변경 금지. 승인된 범위 전체 구현 후 최초 컴파일 → 11 관리 단위 시험 → 통합 → interop/성능. 새 창은 HEAD와 CURRENT_CHECKPOINT/AGENTS부터 읽는다.
