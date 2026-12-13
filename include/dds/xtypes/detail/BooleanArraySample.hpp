@@ -25,7 +25,7 @@ public:
 
     BooleanArraySample(TypeRef type,const bool* initial,std::size_t count,TypedArrayLimits limits={})
         : layout_(std::move(type),Kind::Boolean,limits),
-          storage_(limits.storage_bytes) {
+          storage_(limits.storage_bytes,limits.account_control_block) {
         if (!initial || count!=layout_.extent())
             throw std::invalid_argument("Boolean array initialization extent");
         auto& values=storage_.mutable_values();
@@ -35,7 +35,7 @@ public:
 
     explicit BooleanArraySample(TypeRef type,TypedArrayLimits limits={})
         : layout_(std::move(type),Kind::Boolean,limits),
-          storage_(limits.storage_bytes) {
+          storage_(limits.storage_bytes,limits.account_control_block) {
         const auto value=std::get<bool>(ScalarSample(layout_.element_type(),{},limits.type_steps).read());
         storage_.mutable_values().assign(layout_.extent(),static_cast<std::uint8_t>(value));
     }

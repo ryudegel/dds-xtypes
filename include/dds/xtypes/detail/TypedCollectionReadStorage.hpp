@@ -99,7 +99,14 @@ public:
 
     // 기존 호출자는 값 저장에만 한도를 적용한다.
     explicit TypedCollectionReadStorage(std::optional<std::size_t> limit)
-        : state_(std::make_shared<State>(SampleStorageAllocator<Stored>(limit))) {}
+        : TypedCollectionReadStorage(limit,false) {}
+
+    // 한 장부를 만들어 제어 블록까지 연결한다. 명시 모드에서 한도가 없으면
+    // make_accounted_state가 생성 전 거부한다. 기존 모드는 원소 바이트만 청구한다.
+    TypedCollectionReadStorage(std::optional<std::size_t> limit,bool account_control_block)
+        : state_(account_control_block ?
+            make_accounted_state(SampleStorageAllocator<Stored>(limit)) :
+            std::make_shared<State>(SampleStorageAllocator<Stored>(limit))) {}
 
     // 제어 블록과 값 벡터를 같은 장부에 청구한다. 대여가 살아 있으면
     // root 소멸 후에도 실제 deallocate까지 기존 청구가 남는다.

@@ -87,6 +87,38 @@ TypeRef array_type(Kind kind) {
     return TypeRef(builder.freeze(),array);
 }
 
+void accounted_collection_construction() {
+    // 제어 블록을 명시적으로 포함하면 빈 시퀀스라도 0 바이트 한도로는 생성되지 않는다.
+    const auto integers=sequence_type(Kind::Int32);
+    const auto booleans=sequence_type(Kind::Boolean);
+    Int32SequenceSample old_int(integers,{2,1000,0});
+    BooleanSequenceSample old_bool(booleans,{2,1000,0});
+    check(old_int.size()==0 && old_bool.size()==0);
+    rejects<std::length_error>([&] { (void)Int32SequenceSample(integers,{2,1000,0,true}); });
+    rejects<std::length_error>([&] { (void)BooleanSequenceSample(booleans,{2,1000,0,true}); });
+    rejects<std::invalid_argument>([&] { (void)Int32SequenceSample(integers,{2,1000,{},true}); });
+    Int32SequenceSample strict_int(integers,{2,1000,4096,true});
+    BooleanSequenceSample strict_bool(booleans,{2,1000,4096,true});
+    const std::int32_t one=1;
+    const bool yes=true;
+    strict_int.append_from(&one,1);
+    strict_bool.append_from(&yes,1);
+    check(strict_int.size()==1 && strict_bool.size()==1);
+
+    // 초기값을 받는 배열과 선언 기본값 배열 모두 동일한 정책을 사용한다.
+    const auto array_int=array_type(Kind::Int32);
+    const auto array_bool=array_type(Kind::Boolean);
+    const std::int32_t initial_int[]={1,2,3,4};
+    const bool initial_bool[]={true,false,false,true};
+    rejects<std::length_error>([&] { (void)Int32ArraySample(array_int,{4,1000,0,true}); });
+    rejects<std::length_error>([&] { (void)BooleanArraySample(array_bool,{4,1000,0,true}); });
+    rejects<std::length_error>([&] { (void)Int32ArraySample(array_int,initial_int,4,{4,1000,0,true}); });
+    rejects<std::length_error>([&] { (void)BooleanArraySample(array_bool,initial_bool,4,{4,1000,0,true}); });
+    Int32ArraySample strict_array_int(array_int,initial_int,4,{4,1000,4096,true});
+    BooleanArraySample strict_array_bool(array_bool,initial_bool,4,{4,1000,4096,true});
+    check(strict_array_int.read_at({3})==4 && strict_array_bool.read_at({3}));
+}
+
 void int32_array_publication() {
     const auto type=array_type(Kind::Int32);
     const std::int32_t before[]={17,18,19,20};
@@ -134,6 +166,7 @@ void boolean_array_publication() {
 }
 
 int main() {
+    accounted_collection_construction();
     int32_publication();
     boolean_publication();
     int32_array_publication();

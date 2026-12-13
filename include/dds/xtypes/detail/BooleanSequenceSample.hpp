@@ -23,7 +23,7 @@ public:
 
     explicit BooleanSequenceSample(TypeRef type,TypedSequenceLimits limits={})
         : layout_(std::move(type),Kind::Boolean,limits),
-          storage_(limits.storage_bytes) {}
+          storage_(limits.storage_bytes,limits.account_control_block) {}
 
     BooleanSequenceSample(const BooleanSequenceSample&)=delete;
     BooleanSequenceSample& operator=(const BooleanSequenceSample&)=delete;

@@ -26,7 +26,7 @@ public:
 
     explicit Int32SequenceSample(TypeRef type,Int32SequenceLimits limits={})
         : layout_(std::move(type),Kind::Int32,limits),
-          storage_(limits.storage_bytes) {}
+          storage_(limits.storage_bytes,limits.account_control_block) {}
 
     Int32SequenceSample(const Int32SequenceSample&)=delete;
     Int32SequenceSample& operator=(const Int32SequenceSample&)=delete;

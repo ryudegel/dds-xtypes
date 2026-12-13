@@ -14,6 +14,9 @@ struct TypedArrayLimits {
     std::size_t elements=1000000;
     std::size_t type_steps=1000000;
     std::optional<std::size_t> storage_bytes={};
+    // 활성화하면 제어 블록과 원소 벡터의 요청 바이트를 같은 유한 한도에 포함한다.
+    // 기본값은 기존 원소 저장 한도이며, layout·CDR 임시 메모리는 포함하지 않는다.
+    bool account_control_block=false;
 };
 
 class TypedArrayLayout final {

@@ -32,3 +32,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## WP04 typed 컬렉션 소유자 장부 연결 · 소스 수정, 미컴파일
 
 부모 `8a64650be5dd2dd9f748866f2c96c5a655289f89`. `TypedCollectionReadStorage::AccountedState`는 명시적으로 전달된 기존 owner allocator를 재바인딩해 제어 블록과 값 벡터를 같은 요청 바이트 장부에 넣는다. 기존 생성 경로는 payload-only 한도를 그대로 보존한다. `SampleStorageAllocator::requested_bytes()`는 같은 장부의 순간값을 제공하고, 미계측은 `nullopt`로 분리한다. 동일 allocator의 기존 값·후보 동시 청구, 후보 실패/초과시 원복, root 파기 뒤 pin의 청구 유지/해제 fixture를 추가했다. 컴파일·시험·CI 미실행. 실제 RSS, CDR·메타데이터·일반 DAT 전체를 제한한다고 주장하지 않는다. 다음은 명시적 한도를 실제 primitive typed array/sequence 생성에 전달하고, strict 정책에서 누락된 요청을 구분하는 작업이다.
+
+## WP04 원시 배열·시퀀스 제어 블록 한도 연결 · 소스 수정, 미컴파일
+
+부모 `23bb58d90ac184a81c034c9c506308ef4eb2a9e0`. `TypedArrayLimits`와 `TypedSequenceLimits`의 명시 `account_control_block` 플래그를 Int32·Boolean 배열(초기값/기본값)과 시퀀스 생성에 연결했다. 기존 3개 필드 초기화와 기본 모드는 원소 저장만 청구한다. 새 모드는 유한 `storage_bytes`를 요구하며 하나의 기존 장부에 제어 블록과 원소·교체 후보가 함께 청구된다. 네 종류 생성/거부/기존 모드와 대표 쓰기 미실행 fixture를 기존 CDR adapter 시험 소스에 추가했다. 컴파일·시험·CI 미실행. layout, CDR scratch, 일반 DAT의 control/metadata까지 전체 제한하는 모드는 아니다. 다음은 `StructureScalarSample`의 기존 소유자 allocator에서 제어·layout·필드·교체 후보의 계정 경계를 확정하고 격리하여 연결하는 작업이다.

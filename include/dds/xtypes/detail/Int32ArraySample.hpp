@@ -30,7 +30,7 @@ public:
 
     Int32ArraySample(TypeRef type,const std::int32_t* initial,std::size_t count,Int32ArrayLimits limits={})
         : layout_(std::move(type),Kind::Int32,limits),
-          storage_(limits.storage_bytes) {
+          storage_(limits.storage_bytes,limits.account_control_block) {
         if (!initial || count!=layout_.extent())
             throw std::invalid_argument("Int32 array initialization extent");
         storage_.mutable_values().assign(initial,initial+count);
@@ -38,7 +38,7 @@ public:
 
     explicit Int32ArraySample(TypeRef type,Int32ArrayLimits limits={})
         : layout_(std::move(type),Kind::Int32,limits),
-          storage_(limits.storage_bytes) {
+          storage_(limits.storage_bytes,limits.account_control_block) {
         const auto value=std::get<std::int32_t>(ScalarSample(layout_.element_type(),{},limits.type_steps).read());
         storage_.mutable_values().assign(layout_.extent(),value);
     }
