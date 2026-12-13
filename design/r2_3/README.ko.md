@@ -11,3 +11,8 @@
 - [동결 게이트](DESIGN_FREEZE_CHECKLIST.ko.md): 현재 D1 NO-GO, G1–G7 OPEN. 리뷰 수신은 완료, 보정 및 구현은 별도.
 
 R2.2 current_design은 af906f4 기준 역사 자료. R2.3 보정 시작 후 실제 계약 헤더 및 CONTRACTS.md를 동기화하고 파생 인덱스/11 모듈 클래스/DOT/14 시퀀스·상태를 재생성한다. 제품 소스, CMake, CI, Core 변경 금지. 승인된 범위 전체 구현 후 최초 컴파일 → 11 관리 단위 시험 → 통합 → interop/성능. 새 창은 HEAD와 CURRENT_CHECKPOINT/AGENTS부터 읽는다.
+
+
+## R2.3-02 current checkpoint
+
+[Concrete authority and accounting](CONCRETE_AUTHORITY_AND_ACCOUNTING.ko.md). Pinned source evidence 10 paths; narrow scalar candidate design and allocator-request accounting (not RSS). 10 design header edits and manifest synchronized, including private decode stage seal/bind, monotonic lookup clock, paired TypeInformation and bound KeyHash. No include change; actual derived graph/indices still need regeneration, including friend authority edges distinguished from includes. Prior R2.3-01 prose is superseded where exact declarations differ. Remaining P0: complete type/operation/profile support and capacity/debit table including Core unaccounted allocation policy, own PSM per-method/ABI mapping. R23-08/11/17/18 and consumer/legacy seam audit remain. Next R2.3-03: complete support/ABI design and targeted source/derived audit, then regenerate 11 modules and all flow/index/trace artifacts. G1–G7 OPEN; D1 NO-GO; no product/Core/CMake/compile/test/CI. External product integration S05-F deferred.
