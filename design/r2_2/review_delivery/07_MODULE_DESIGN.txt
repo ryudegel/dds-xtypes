@@ -1,0 +1,1620 @@
+DDS-XTypes R2.2 | source af906f4e1af743730748e4c47c31e7b5a62f954d | 11 management groups, not 11 libraries | design only
+
+===== BEGIN design/r2_2/current_design/modules/Common.ko.md | blob bc89a9285e523f2c0d0e218ff39278ff9bd21339 =====
+# Common — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/Common.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## COMMON — Shared value types, profile and budget; no model dependency
+
+Direct dependencies: -; [header](../../../r2/contracts/COMMON.hpp) blob b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88
+
+```cpp
+using MemberId = std::uint32_t;
+// Strict 1.3 application range and 28-bit wire field are different.
+// Existing detail::valid_member_id is the implementation authority; do not duplicate its policy.
+inline constexpr MemberId application_member_id_max = 0x0fffbfffu;
+inline constexpr MemberId wire_member_id_max = 0x0fffffffu;
+// Missing ID is represented by optional internally. Public sentinel is mapping-owned (S05/S08).
+using Bytes = std::vector<std::uint8_t>;
+using KeyHash = std::array<std::uint8_t,16>; // relocate existing alias; not new hash algorithm
+struct ByteView { const std::uint8_t* data; std::size_t size; };
+struct MutableByteView { std::uint8_t* data; std::size_t size; };
+enum class [[nodiscard]] Status { Ok, InvalidArgument, NotFound, Precondition, Unsupported, BudgetExceeded, LimitExceeded, NoMemory, Malformed, InsufficientInformation, Error };
+// steps: logical operations; items: visited element/record positions;
+// bytes: charged byte-processing/allocation work, not RSS; depth: active semantic depth.
+// steps/items/bytes are cumulative within one operation; depth is a scoped limit.
+struct Limits { std::size_t steps, items, depth, bytes; };
+struct Binary128 { std::array<std::uint8_t,16> bits; }; // MSB-first canonical binary128 bits, not host long double
+// Char8/Char16 values use validated unsigned code units in uint64_t, distinguished by Kind at the access/schema boundary.
+using ScalarValue = std::variant<bool,std::int64_t,std::uint64_t,float,double,Binary128,std::string,std::u16string>;
+// Fixed diagnostic storage avoids allocation while reporting failure.
+enum class ErrorStage { Validation, Binding, Encoding, Decoding, Publication };
+struct ErrorContext { Status code; ErrorStage stage; std::optional<std::size_t> offset; std::array<MemberId,32> path; std::size_t path_size; bool path_truncated; };
+struct DiagnosticSink { ErrorContext* output; }; // optional non-owning call-local sink
+class OperationBudget final {
+public:
+    explicit OperationBudget(Limits, DiagnosticSink = {nullptr}) noexcept;
+    OperationBudget(const OperationBudget&) = delete;
+    OperationBudget& operator=(const OperationBudget&) = delete;
+    // All three counters are checked before any debit; failed charge changes none.
+    // Successful debit is not refunded by stream/data rollback.
+    Status charge(std::size_t steps, std::size_t items, std::size_t bytes) noexcept;
+    Status enter() noexcept;
+    void leave() noexcept;
+    Limits remaining() const noexcept; // depth = remaining semantic nesting slots
+    void record_failure(const ErrorContext&) noexcept; // first causal TERMINAL failure only; recovered alternatives are not errors
+private:
+    Limits remaining_;
+    DiagnosticSink diagnostic_; bool failure_recorded_ = false;
+    std::size_t active_depth_ = 0;
+};
+class DepthGuard final {
+public:
+    explicit DepthGuard(OperationBudget&) noexcept;
+    ~DepthGuard() noexcept;
+    DepthGuard(const DepthGuard&) = delete;
+    DepthGuard& operator=(const DepthGuard&) = delete;
+    Status status() const noexcept;
+private:
+    OperationBudget* entered_ = nullptr;
+    Status status_;
+};
+// Pinned Core has local transactional counters, not a shared consumption callback.
+// One allowance per top-level decode attempt; reserve conservatively, never refund.
+// guard_depth is independent of semantic depth and must be 1..128.
+struct CoreDecodeAllowance { std::size_t callback_elements, bulk_bytes, guard_depth; };
+Status reserve_core_decode(OperationBudget&, CoreDecodeAllowance, std::size_t input_bytes) noexcept; // input_bytes = admitted extent, not remaining buffer capacity
+enum class Encoding { Xcdr1, Xcdr2 };
+enum class Endian { Little, Big };
+enum class Framing { BarePayload, RtpsEncapsulation };
+enum class MapProfile { NotApplicable, PrintedV13, Counted };
+// XTypes13 denotes the RTPS identifier table common to 1.3 Table 60 and 1.4 beta Table 57.
+// Default send selection is XTypes13 when RTPS framing is requested; bare requires None.
+// This is a header policy only, not a claim of support for all 1.4 encoding rules.
+enum class HeaderEdition { None, XTypes13, Rtps25 };
+enum class WireFormat { Plain, Delimited, ParameterList };
+enum class RootExtensibility { Final, Appendable, Mutable };
+enum class SampleProjection { FullSample, KeyHolder, KeyErased, CanonicalKeyHash };
+struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; };
+enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
+// Receive-only, explicitly configured. Padded-length relaxation applies only to
+// supported fully decoded known XCDR1 member paths, not arbitrary trailing bytes.
+struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
+// Bounded explicit 16-bit IDs; sorted, unique, count <= capacity. No bit-shift by wire ID.
+struct HeaderIdSet { std::array<std::uint16_t,32> values; std::uint8_t count; };
+struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
+struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
+class ValidatedProfile final {
+public:
+    ValidatedProfile() noexcept = default;
+    static Status validate(SampleProfile, RootExtensibility, bool has_nonprimitive_map, ValidatedProfile&) noexcept;
+    explicit operator bool() const noexcept;
+    SampleProfile value() const noexcept;
+private:
+    std::optional<SampleProfile> profile_;
+};
+struct FrameInfo { std::uint16_t identifier; std::uint8_t padding; std::size_t payload_offset, payload_size; ValidatedProfile profile; };
+// Table lookup is not evidence of executable Core support.
+Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
+// Required at static/dynamic binding and framed adapter admission before any CDR call.
+// Pinned Core RTPS supports XTypes13 Table 60, not RTPS2.5 XCDR2 Table 10.3.
+// XTYPES Core context is a distinct four-octet non-RTPS framing, not an alias.
+Status validate_core_profile_support(const ValidatedProfile&) noexcept;
+Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile&) noexcept;
+enum class SizeKind { Finite, Unbounded, Unknown };
+struct SizeBound { SizeKind kind; std::size_t bytes; };
+enum class FailureGuarantee { Strong, Basic };
+struct Digest128 { std::array<std::uint8_t,16> bytes; };
+Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;
+enum class KeyHashMode { Inline16, Md5 };
+enum class KeySizeProofKind { ExactMaximum, ProvenUnbounded, LegalValueExceeds16 };
+// Witness is a measured legal canonical shape, not a user sample or guessed upper bound.
+struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; KeySizeProofKind proof = KeySizeProofKind::ExactMaximum; std::size_t witness_bytes = 0; };
+Status finish_key_hash(ByteView canonical, const KeySizeDecision&, OperationBudget&, KeyHash&) noexcept;
+```
+
+===== END design/r2_2/current_design/modules/Common.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/DynamicData.ko.md | blob 3ddaf960faac49fc424de0d6eed9c1e512748c53 =====
+# DynamicData — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/DynamicData.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## DAT — Sample ownership, layout, selector, loan and mutation
+
+Direct dependencies: VIEW,COMMON; [header](../../../r2/contracts/DAT.hpp) blob 0a33c0f08f951465f81b15042f127758ffdd6fd4
+
+```cpp
+struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_t slot; };
+// Instance IDs identify compound records of ONE value, never DDS instances.
+enum class AddressKind { Root, MemberSlot, CollectionIndex, MapEntry, UnionBranch, Discriminator };
+struct ValueAddress { std::uint64_t storage_id, instance_id; AddressKind kind; std::uint64_t selector, epoch; }; // slot widened only for address representation; checked against layout
+struct MemberSelector { MemberId id; };
+struct IndexSelector { std::uint64_t index; };
+struct MapKey { Kind kind; ScalarValue value; }; // ultimate base: signed/unsigned integer, string8/16
+struct DiscriminatorSelector {};
+using SelectorStep = std::variant<MemberSelector,IndexSelector,MapKey,DiscriminatorSelector>;
+enum class AccessDirection { Read, Write };
+enum class LoanMode { ReadOnly, ReadWrite };
+// Suspended: a strict descendant is active; parent access and explicit return rejected.
+enum class LoanPhase { Active, Suspended, Revoked, Returned };
+enum class MemberLookupMode { ExistingOnly, AllowInsertReservation };
+struct DataMemberHandle { std::uint64_t storage_id, view_id, serial, epoch; MemberId public_id; };
+struct RuntimeMemberInfo {
+    DataMemberHandle handle; TypeRef declared_type;
+    std::optional<MemberId> declaration_id;
+    bool present, key, optional;
+};
+Status validate_map_key(const TypeRef& key_type, const MapKey&, OperationBudget&) noexcept;
+Status parse_map_key(const TypeRef& key_type, std::string_view, OperationBudget&, MapKey&) noexcept;
+Status format_map_key(const TypeRef& key_type, const MapKey&, OperationBudget&, std::string&) noexcept;
+Status convert_access_value(const TypeRef& declared_type, Kind api_kind, AccessDirection, const ScalarValue&, OperationBudget&, ScalarValue&) noexcept;
+struct ValueSelector { std::vector<SelectorStep> path; };
+struct ValueInput { Kind kind; ScalarValue scalar; };
+enum class WriteIntentKind { Existing, OptionalCreate, Append, MapInsert, UnionSelect };
+struct WriteIntent { WriteIntentKind kind; std::uint64_t storage_id, parent_instance_id, epoch; ValueSelector selector; };
+struct InitialValue { ValueSelector selector; ValueInput value; };
+using InitialValues = std::vector<InitialValue>;
+struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
+struct BulkResult { std::size_t needed, actual; }; // element counts, only published on Ok
+// Internal trusted synchronous callbacks only; no user-supplied arbitrary callable or escaping pointer.
+// Kind, native element width, alignment and exact count are prevalidated. Boolean block = canonical uint8_t.
+using ReadBlockFn = Status (*)(void* context, const void* typed_data, std::size_t count, OperationBudget&) noexcept;
+using FillBlockFn = Status (*)(void* context, void* typed_candidate, std::size_t count, OperationBudget&) noexcept;
+Status validate_bulk_request(BulkRequest, std::size_t available, std::size_t capacity, OperationBudget&) noexcept;
+enum class MutationKind { Write, Insert, Resize, Erase, SelectUnion, Clear, ClearAll, ClearNonKey, Replace };
+enum class ClearMode { Value, All, NonKey };
+struct LoanToken { std::uint64_t storage_id, view_id, parent_view_id, serial; };
+struct LayoutSlot { MemberId member; std::uint32_t declaration_index, slot, child; bool optional, key; };
+struct BitfieldSlot { MemberId member; std::uint32_t offset, width; Kind holder; };
+struct LayoutNode { Kind kind; std::vector<LayoutSlot> slots; std::vector<BitfieldSlot> bitfields; std::vector<std::uint32_t> dimensions; std::uint64_t bound; std::optional<std::uint32_t> element, key, discriminator, related; };
+class ValueLayout final {
+public:
+    static Status compile(const TypeRef&, OperationBudget&, ValueLayout&) noexcept;
+    Status resolve_declared(MemberId, LayoutAddress&) const noexcept;
+    TypeRef model_type() const noexcept;
+    std::uint64_t identity() const noexcept;
+    std::uint32_t root() const noexcept;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<LayoutNode>* nodes() const & noexcept;
+    const std::vector<LayoutNode>* nodes() const && = delete;
+    explicit operator bool() const noexcept;
+private:
+    struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };
+    std::shared_ptr<const State> state_;
+};
+// Private representations are defined with the existing SampleStorageAllocator rebind
+// in implementation, not default-allocated per-element objects in the contract.
+// Dense scalar fields, typed contiguous primitive blocks and compound children are distinct.
+// Opaque declarations do not prescribe per-slot heap allocation or public ABI.
+struct TypedBlock;
+struct AggregateValueSlots;
+struct UnionValueSlots;
+struct CollectionValueSlots;
+struct MapValueSlots;
+struct BitValueSlots;
+struct InstanceRecord;
+struct LoanRecord { LoanToken token; ValueAddress address; LoanMode mode; LoanPhase phase; std::optional<std::uint64_t> child_serial; };
+// Only insertion reservations require retained tokens; existing members use identity/epoch checks.
+struct LookupToken { DataMemberHandle handle; WriteIntent intent; };
+struct DataAccessLimits { std::size_t max_live_instances, max_lookup_tokens, max_live_loans, max_storage_bytes; };
+// Actual charged allocator payload capacity (including old pinned/candidate blocks),
+// not process RSS, layout storage, or unrelated caller allocations.
+struct DataStorageUsage { std::size_t live_instances, lookup_tokens, live_loans, charged_bytes; };
+class NativeData;
+class ConstBoundAccess;
+class StagedWrite;
+class LoanLease final {
+public:
+    LoanLease() noexcept = default;
+    LoanLease(LoanLease&&) noexcept;
+    LoanLease& operator=(LoanLease&&) noexcept;
+    ~LoanLease() noexcept;
+    LoanLease(const LoanLease&) = delete;
+    LoanLease& operator=(const LoanLease&) = delete;
+    Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;
+    Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
+    Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;
+    Status loan(const ValueSelector&, LoanMode, LoanLease&, OperationBudget&) noexcept; // internal explicit permission; old entry mapping pending S05
+    Status return_loan(LoanLease&) noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;
+    Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
+    Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;
+    Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
+    Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;
+    Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept; // typed copy, not CDR
+    Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept; // validated exact typed copy
+    Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
+    Status erase(const ValueSelector&, OperationBudget&) noexcept;
+    Status select_union(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
+    Status clone(OperationBudget&, NativeData&) const noexcept;
+    Status view_type(TypeRef&) const noexcept; // active valid loan; no raw owner access
+private:
+    friend class NativeData;
+    friend class ConstBoundAccess;
+    friend class StagedWrite;
+    // Logical control, no retained payload in a revoked lease. Payload storage is bounded and owned
+    // by the live root via control; scoped access holds only the required allocation alive.
+    struct PayloadState;
+    struct StorageState {
+        std::uint64_t storage_id, revision, next_serial;
+        bool root_alive;
+        std::optional<std::uint64_t> active_leaf_serial, active_stage_serial;
+        std::size_t scoped_access_count;
+        bool callback_active;
+        std::shared_ptr<PayloadState> payload; // reset on revoke; scoped access may temporarily retain it
+        // Bounded, allocator-accounted LoanRecord/reservation data; exact storage in implementation.
+    };
+    std::shared_ptr<StorageState> control_;
+    ValueAddress address_{}; LoanToken token_{};
+};
+class NativeData final {
+public:
+    NativeData() noexcept = default;
+    NativeData(NativeData&&) noexcept;
+    NativeData& operator=(NativeData&&) noexcept;
+    ~NativeData() noexcept;
+    NativeData(const NativeData&) = delete;
+    NativeData& operator=(const NativeData&) = delete;
+    static Status create(const ValueLayout&, const InitialValues&, DataAccessLimits, OperationBudget&, NativeData&) noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;
+    Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
+    Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;
+    Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
+    Status resolve_existing(const ValueSelector&, ValueAddress&, OperationBudget&) const noexcept;
+    Status resolve_for_write(const ValueSelector&, WriteIntent&, OperationBudget&) const noexcept;
+    Status apply_write(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
+    Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;
+    Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
+    Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;
+    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept; // convenience only; never DYN primitive block
+    Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;
+    Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept;
+    Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
+    Status erase(const ValueSelector&, OperationBudget&) noexcept;
+    Status select_union(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
+    Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;
+    Status loan(const ValueSelector&, LoanMode, LoanLease&, OperationBudget&) noexcept; // internal explicit permission; old entry mapping pending S05
+    Status return_loan(LoanLease&) noexcept;
+    Status clone(OperationBudget&, NativeData&) const noexcept;
+    Status equals(const NativeData&, bool&, OperationBudget&) const noexcept;
+    Status bind_read(const ValueLayout&, ConstBoundAccess&) const noexcept;
+    Status begin_write(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;
+    // External independent-owner staging is not supported in R2.2; use begin_write/commit.
+    // No generic swap of independently created NativeData is exposed.
+    Status storage_usage(DataStorageUsage&) const noexcept; // owner-local snapshot; external synchronization
+    ValueLayout layout() const noexcept;
+    explicit operator bool() const noexcept;
+private:
+    std::shared_ptr<LoanLease::StorageState> state_;
+};
+class ConstBoundAccess final {
+public:
+    Status read_root_value(ValueInput&, OperationBudget&) const noexcept; // scalar root, no synthetic member
+    Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;
+    Status slot_present(std::uint64_t instance_id, LayoutAddress, bool&, OperationBudget&) const noexcept;
+    Status read_union_scalar(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept; // active branch only
+    Status root_instance(std::uint64_t&) const noexcept;
+    Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;
+    Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;
+    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept; // compound only
+    Status collection_value(std::uint64_t instance, std::uint64_t index, ValueInput&, OperationBudget&) const noexcept; // scalar only
+    Status read_collection_block(std::uint64_t instance, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept; // native typed copy, not CDR
+    Status with_collection_block(std::uint64_t instance, BulkRequest, void* context, ReadBlockFn, OperationBudget&) const noexcept; // one scoped guarded call
+    Status map_scalar_entry(std::uint64_t instance, std::size_t index, MapKey&, ValueInput&, OperationBudget&) const noexcept;
+    Status map_entry(std::uint64_t instance, std::size_t index, MapKey&, std::uint64_t&, OperationBudget&) const noexcept;
+    Status union_discriminator(std::uint64_t instance, ValueInput&, OperationBudget&) const noexcept;
+private:
+    friend class NativeData;
+    std::shared_ptr<LoanLease::StorageState> control_; // no persistent payload pin; scoped access checks revision and authority
+    std::uint64_t layout_id_ = 0, revision_ = 0;
+};
+class StagedWrite final {
+public:
+    StagedWrite() noexcept = default;
+    StagedWrite(StagedWrite&&) noexcept;
+    StagedWrite& operator=(StagedWrite&&) noexcept;
+    ~StagedWrite() noexcept;
+    Status write_root_value(const ValueInput&, OperationBudget&) noexcept;
+    Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;
+    Status write_union_scalar(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept; // already selected branch
+    Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
+    Status root_instance(std::uint64_t&) const noexcept;
+    Status prepare_child(std::uint64_t parent, LayoutAddress, std::uint64_t&, OperationBudget&) noexcept;
+    Status clear_optional(std::uint64_t parent, LayoutAddress, OperationBudget&) noexcept;
+    Status prepare_collection(std::uint64_t instance, std::size_t count, OperationBudget&) noexcept;
+    Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
+    Status write_collection_value(std::uint64_t instance, std::uint64_t index, const ValueInput&, OperationBudget&) noexcept;
+    Status write_collection_block(std::uint64_t instance, BulkRequest, ByteView, OperationBudget&) noexcept; // native typed copy, not CDR
+    Status fill_collection_block(std::uint64_t instance, BulkRequest, void* context, FillBlockFn, OperationBudget&) noexcept; // candidate only, verify before eligible commit
+    Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept; // compound only
+    Status write_map_scalar(std::uint64_t instance, const MapKey&, const ValueInput&, OperationBudget&) noexcept;
+    Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;
+    Status commit() noexcept;
+    void abort() noexcept;
+private:
+    friend class NativeData;
+    enum class Phase { Open, Poisoned, Committed, Aborted };
+    // Affected-container candidates and journal share target allocator account.
+    // Prepare completes all fallible work. Pre-mutation failure can keep Open; partial candidate
+    // mutation or lost authority poisons. Commit rechecks authority/revision and is allocation-free.
+    struct State;
+    std::unique_ptr<State> state_;
+};
+// Non-owning, call-local views only; caller pins lifetime and excludes concurrent mutation.
+using ConstDataView = std::variant<const NativeData*,const LoanLease*>;
+Status equal_data_views(ConstDataView, ConstDataView, OperationBudget&, bool&) noexcept;
+```
+
+===== END design/r2_2/current_design/modules/DynamicData.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/LanguageBinding.ko.md | blob 7fbe794444769575677ebc64ad6057b4c4027cfa =====
+# LanguageBinding — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/LanguageBinding.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## API_COMMON — Internal mapping and status translation only
+
+Direct dependencies: BLD_CORE,DAT,VIEW; [header](../../../r2/contracts/API_COMMON.hpp) blob 7d085bf629f4417cb1c47dae5f3e437dff5cafa1
+
+```cpp
+struct BindingContext { Limits limits; DataAccessLimits data_limits; };
+enum class BindingFailureKind { BadParameter, Precondition, Unsupported, OutOfResources, NoData, Error };
+enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValue };
+enum class BindingOperation { General, MemberLookup, FactoryCreate, FactoryDelete, LoanAcquire, LoanReturn, ProviderLoad, WireReceive };
+struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation; };
+struct BindingFailure { BindingFailureKind kind; Status native_status; };
+Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
+Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept; // per-method nil/throw/return selection remains facade-owned
+// The facade must distinguish an established semantic rejection from an opaque Core false.
+// A false predicate or nil result is not a generic fallback for native failure.
+// Operation-specific nil/exception contract overrides generic classification; no false result on errors.
+struct FactoryEpoch { std::uint64_t context, generation; };
+enum class FactoryState { Active, Retired };
+class FactoryContext final {
+public:
+    static Status create(const BindingContext&, OperationBudget&, std::shared_ptr<FactoryContext>&) noexcept;
+    ~FactoryContext() noexcept;
+    FactoryContext(const FactoryContext&) = delete;
+    FactoryContext& operator=(const FactoryContext&) = delete;
+    FactoryEpoch epoch() const noexcept;
+    FactoryState state() const noexcept;
+    Status retire() noexcept; // nonallocating, idempotent admission closure
+    // Admission linearization with retire; copy configured limits, never reset a caller's budget.
+    Status admit(FactoryEpoch expected, BindingContext&) const noexcept;
+private:
+    FactoryContext() noexcept;
+    struct State;
+    std::shared_ptr<State> state_;
+};
+// PSM singleton handle is a binding-owned context adapter, not a native global TypeArena.
+// Native PSM dispatch; reference copies share owner/lease, not a second sample model.
+class BindingDataReference final {
+public:
+    explicit operator bool() const noexcept;
+    // Validate/allocate destination holder first; consume source only on successful no-throw publication.
+    static Status make_root(NativeData&&, OperationBudget&, BindingDataReference&) noexcept;
+    Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
+    Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
+    Status loan(const DataMemberHandle&, OperationBudget&, BindingDataReference&) noexcept;
+    Status loan(const DataMemberHandle&, LoanMode, OperationBudget&, BindingDataReference&) noexcept;
+    Status return_loan(BindingDataReference&) noexcept;
+    Status clone(OperationBudget&, BindingDataReference&) const noexcept;
+    Status equals(const BindingDataReference&, OperationBudget&, bool&) const noexcept;
+    Status describe(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;
+    Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;
+    Status read_complex(const DataMemberHandle&, OperationBudget&, BindingDataReference&) const noexcept;
+    Status write_complex(const DataMemberHandle&, const BindingDataReference&, OperationBudget&) noexcept;
+    Status read_values(const DataMemberHandle&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
+    Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status measure_bulk(const DataMemberHandle&, BulkRequest, std::size_t&, OperationBudget&) const noexcept;
+    Status read_collection_block(const DataMemberHandle&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;
+    Status write_collection_block(const DataMemberHandle&, BulkRequest, ByteView, OperationBudget&) noexcept;
+    Status resize(const DataMemberHandle&, std::uint64_t, OperationBudget&) noexcept;
+    Status erase(const DataMemberHandle&, OperationBudget&) noexcept;
+    Status select_union(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
+    Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
+    Status item_count(OperationBudget&, std::size_t&) const noexcept;
+    Status view_type(TypeRef&) const noexcept;
+private:
+    // Current binding handle indirection is distinct from single native authority; no claim of one shared_ptr.
+    // Optimize only after S05 ownership/ABI and measured cost; never copy sample for reference copying.
+    std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
+};
+```
+
+## API_TRAD — Independent Traditional PSM; exact Annex C mapping gate open
+
+Direct dependencies: API_COMMON; [header](../../../r2/contracts/API_TRAD.hpp) blob 352fcf39b18b188263df03fa918e48262f5adfed
+
+```cpp
+// Public signature authority: audit/TRADITIONAL_SIGNATURES.tsv (182 records).
+// Existing preview is preserved; actual DDS Core adapter binds public ref/allocator/error types.
+struct TraditionalTypeReference { TypeRef native; };
+struct TraditionalDataReference { BindingDataReference native; };
+// Annex C methods delegate to API_COMMON/BLD_CORE/VIEW; no Modern dependency.
+// Internal projection seams, not final _ptr/_var signatures. Do not expose native pointers.
+Status project_traditional_type(const TypeRef&, OperationBudget&, TraditionalTypeReference&) noexcept;
+Status project_traditional_data(const BindingDataReference&, OperationBudget&, TraditionalDataReference&) noexcept;
+```
+
+## API_MODERN — Independent Modern PSM; official archive audit open
+
+Direct dependencies: API_COMMON; [header](../../../r2/contracts/API_MODERN.hpp) blob 40d91815c41f46e61049c45053b228ea5ff95f7f
+
+```cpp
+// Public source-level signature authority: audit/MODERN_SIGNATURES.ko.md.
+// 2012 Reference/DELEGATE mapping is independent of Annex C.
+struct ModernTypeDelegate { TypeRef native; };
+struct ModernDataDelegate { BindingDataReference native; };
+// 2012 value() wrappers use common typed access. Additional operations explicit extensions.
+// Delegate storage pins borrowed name/member/annotation views; exact Reference ABI pending S05.
+Status project_modern_type(const TypeRef&, OperationBudget&, ModernTypeDelegate&) noexcept;
+Status project_modern_data(const BindingDataReference&, OperationBudget&, ModernDataDelegate&) noexcept;
+```
+
+## API_INTEROP — Optional explicit interop, not required by either PSM
+
+Direct dependencies: API_TRAD,API_MODERN; [header](../../../r2/contracts/API_INTEROP.hpp) blob f31554415c15b6677a759cc8c3e485775552fced
+
+```cpp
+// Existing BindingInteropAccess retained: same immutable TypeRef provenance.
+// Explicit type projections only; no TypeObject import or byte serialization dependency.
+// Nil maps to nil; nonnil retains the exact immutable native snapshot.
+Status to_traditional(const ModernTypeDelegate&, OperationBudget&, TraditionalTypeReference&) noexcept;
+Status to_modern(const TraditionalTypeReference&, OperationBudget&, ModernTypeDelegate&) noexcept;
+// Cross-PSM mutable data/loan aliasing is not part of this extension.
+```
+
+## API_INTEROP_FULL — Optional verified Complete receive and dual PSM extension composition
+
+Direct dependencies: API_INTEROP,TOBJ_IMPORT,TW,TYPEID; [header](../../../r2/contracts/API_INTEROP_FULL.hpp) blob 2b0a23d28b38444ea84154b81506eb97e13456f1
+
+```cpp
+class VerifiedCompleteType final {
+public:
+    VerifiedCompleteType() noexcept = default;
+    static Status receive(const ParsedTypeObjectSet&, const TypeIdentifier&, const IdentityPolicy&, OperationBudget&, VerifiedCompleteType&) noexcept;
+    TypeRef model_type() const noexcept;
+    explicit operator bool() const noexcept;
+private:
+    struct State { TypeRef native; VerifiedTypeEvidence evidence; TypeIdentifier root; };
+    std::shared_ptr<const State> state_;
+};
+// Existing dual PSM projection extension is implemented by API_INTEROP, using model_type().
+// Receive validates requested Complete root/scope and semantic import before publication.
+// Neither PSM nor this extension authenticates peer identity or missing source witnesses.
+```
+
+## API_TRAD_FULL — Traditional explicit provider/import composition; backend injected
+
+Direct dependencies: API_TRAD,TOBJ_IMPORT,FRONT_SPI; [header](../../../r2/contracts/API_TRAD_FULL.hpp) blob 92dba3b026d778d0bb9f16766d9711f4a1303340
+
+```cpp
+class TraditionalFullContext final {
+public:
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, const ParseOptions&, OperationBudget&, TraditionalFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
+    Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
+private:
+    // Both full facades delegate to one private composition implementation, without cross-PSM dependency.
+    struct State;
+    std::shared_ptr<const State> state_;
+};
+```
+
+## API_MODERN_FULL — Modern explicit provider/import composition; backend injected
+
+Direct dependencies: API_MODERN,TOBJ_IMPORT,FRONT_SPI; [header](../../../r2/contracts/API_MODERN_FULL.hpp) blob 74490f77c6a993367a2c30d95c8429649ed25e2d
+
+```cpp
+class ModernFullContext final {
+public:
+    static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, const ParseOptions&, OperationBudget&, ModernFullContext&) noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;
+    Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
+private:
+    // Both full facades delegate to one private composition implementation, without cross-PSM dependency.
+    struct State;
+    std::shared_ptr<const State> state_;
+};
+```
+
+===== END design/r2_2/current_design/modules/LanguageBinding.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/Serialization.ko.md | blob b89e1579eb6bdfa1e406e72305b0246307ec8580 =====
+# Serialization — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/Serialization.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## IR — Shared semantic lowering; not byte algorithm
+
+Direct dependencies: WIRE_SCHEMA,COMMON; [header](../../../r2/contracts/IR.hpp) blob 8a08e75fa340cfc12ff7818cb5604c1c4216c160
+
+```cpp
+enum class IROp { Primitive, String, Enum, Bitmask, Bitset, Struct, Union, Array, Sequence, Map, Alias, RecursiveRef };
+struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
+struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; bool bounds_known = false; }; // source_node retains remaining semantic knowledge
+class SerializationIR final {
+public:
+    static Status lower(const WireSchema&, SampleProjection, OperationBudget&, SerializationIR&) noexcept;
+    explicit operator bool() const noexcept;
+    WireSchema schema() const noexcept;
+    SampleProjection projection() const noexcept;
+    bool same_snapshot(const SerializationIR&) const noexcept;
+    std::uint32_t root() const noexcept;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<IRNode>* nodes() const & noexcept;
+    const std::vector<IRNode>* nodes() const && = delete;
+private:
+    struct State { WireSchema schema; SampleProjection projection; std::uint32_t root; std::vector<IRNode> nodes; };
+    std::shared_ptr<const State> state_;
+};
+class KeyProjection final {
+public:
+    // Canonical KeyHash projection (1.3 §7.6.8), not a general KeyHolder type.
+    // Preserve source bounds; selected nested aggregate with no explicit keys retains its members.
+    // Root keyless remains distinct. Do not infer collection/union/inheritance rules from scalar fixtures.
+    static Status lower(const WireSchema&, OperationBudget&, KeyProjection&) noexcept;
+    explicit operator bool() const noexcept;
+    bool keyless() const noexcept;
+    SerializationIR ir() const noexcept;
+private:
+    struct State { bool keyless; SerializationIR ir; };
+    std::shared_ptr<const State> state_;
+};
+```
+
+## SIZE — Shared maximum size and key-hash branch decision; no DAT or PSM
+
+Direct dependencies: IR,CDR; [header](../../../r2/contracts/SIZE.hpp) blob bead0217d6d551692c2a1805a5087c94aae959da
+
+```cpp
+Status maximum_serialized_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeBound&) noexcept;
+// Both operations use bare canonical XCDR2 BE projection, not writer representation.
+// Legal threshold witness may establish MD5 without an exact maximum; no guessed bound.
+Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
+Status decide_key_hash(const KeyProjection&, OperationBudget&, KeySizeDecision&) noexcept;
+// Exact maximum and threshold proof are separate. Overflow is not Unbounded.
+class SizeProof final {
+public:
+    SizeProof() noexcept = default;
+    explicit operator bool() const noexcept;
+    SerializationIR ir() const noexcept;
+    ValidatedProfile profile() const noexcept;
+    SizeBound maximum() const noexcept;
+private:
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; };
+    std::shared_ptr<const State> state_;
+    friend Status prove_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeProof&) noexcept;
+};
+Status prove_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeProof&) noexcept;
+```
+
+## DYN — Compiled writer plan and reader layout; CDR orchestration
+
+Direct dependencies: IR,DAT,COMP_NATIVE,CDR,SIZE; [header](../../../r2/contracts/DYN.hpp) blob 862c35ef5050b0cefdc69912900001e72bb40064
+
+```cpp
+enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, Call, Return };
+enum class MemberHeaderForm { None, Xcdr1KnownLength, Xcdr1SizedExtended, Xcdr2ExplicitLength, Xcdr2Compact, Xcdr2Sized, Xcdr2ReusedNextInt };
+enum class CollectionWireForm { None, FixedArray, CountedSequence, CountedMap, DelimitedArray, DelimitedSequence, DelimitedMapPrinted, DelimitedMapCounted };
+struct InstructionWireRules {
+    MemberHeaderForm member_header = MemberHeaderForm::None;
+    CollectionWireForm collection = CollectionWireForm::None;
+    bool primitive_collection = false;
+    std::size_t min_element_bytes = 0; // conservative lower bound
+};
+using InstructionIndex = std::uint32_t;
+using EntryIndex = std::uint32_t;
+struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; InstructionWireRules rules; };
+struct WireEntry { std::uint32_t ir_node; InstructionIndex first; };
+struct BranchTarget { std::vector<WireCaseLabel> labels; InstructionIndex entry; bool is_default; }; // instruction in the current WireEntry
+struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
+enum class ValueAccessKind { None, RootScalar, MemberScalar, CompoundRecord, ScalarCollectionElement, PrimitiveBlock, ScalarMapEntry, CompoundMapEntry, UnionScalar, UnionDiscriminator };
+struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; std::optional<std::uint32_t> conversion_step; }; // step index scoped to conversion_node
+enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue };
+struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; };
+struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; };
+// Frame holds a real containing record, not a fake ID for a primitive element.
+// Member/union slot is immutable binding data; collection index is call-local.
+struct ExecutionFrame { std::uint32_t context; InstructionIndex pc; std::optional<std::uint64_t> instance; std::size_t collection_index, collection_count; std::optional<InstructionIndex> return_pc; };
+class WirePlan final {
+public:
+    static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;
+    SizeBound maximum_size() const noexcept;
+    SizeProof size_proof() const noexcept;
+    explicit operator bool() const noexcept;
+    ValidatedProfile profile() const noexcept;
+    SerializationIR ir() const noexcept;
+private:
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeProof proof; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
+    std::shared_ptr<const State> state_;
+};
+class DynamicEncoder final {
+public:
+    static Status bind(const WirePlan&, const ValueLayout&, OperationBudget&, DynamicEncoder&) noexcept;
+    Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;
+    Status encode_atomic(const NativeData&, OperationBudget&, Bytes&) const noexcept;
+    // Failure: written=0, bytes unspecified. External-buffer direct write requires Core support.
+    Status encode_direct(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
+private:
+    struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
+    std::shared_ptr<const State> state_;
+};
+class DynamicDecoder final {
+public:
+    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
+    Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
+    Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status decode_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    // No arbitrary external NativeData staging: decoder uses target-account StagedWrite.
+    // A future reusable staging capability must prove same owner/account and is not part of first scope.
+private:
+    struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
+    std::shared_ptr<const State> state_;
+};
+// Immutable per-layout key binding. No per-sample projection or schema maximum calculation.
+class BoundKeyHash final {
+public:
+    BoundKeyHash() noexcept = default;
+    explicit operator bool() const noexcept;
+    static Status bind(const KeyProjection&, const ValueLayout&, OperationBudget&, BoundKeyHash&) noexcept;
+    KeySizeDecision decision() const noexcept; // valid handle precondition
+    Status calculate(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
+private:
+    struct State { KeyProjection projection; ValueLayout layout; KeySizeDecision decision; DynamicEncoder encoder; };
+    std::shared_ptr<const State> state_;
+};
+// Historical convenience seam; hot path uses BoundKeyHash.
+Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
+```
+
+## STAT — Host-generated typed direct CDR; no TypeRef
+
+Direct dependencies: COMMON,CDR; [header](../../../r2/contracts/STAT.hpp) blob ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e
+
+```cpp
+template<class T> struct TypeTraits;
+// Opt-in only: a generated or reviewed specialization proves the concrete candidate/publication pair.
+// A specialization provides Status preflight(const T&, const T&) noexcept and
+// void publish(T& target, T& candidate) noexcept; no allocation, no alias, compatible allocators.
+// noexcept expression is necessary, not sufficient; unsupported T rejected before target mutation.
+template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
+template<class T, MemberId Id> struct MemberTraits;
+template<class T> struct StaticCodec {
+    static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
+    static Status encode_direct(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t&) noexcept;
+    static Status encode_atomic(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;
+    static Status decode_exact(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;
+    static Status decode_bare_exact(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
+    static Status decode_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t&) noexcept;
+    static Status decode_bare_prefix(ByteView, const ValidatedProfile&, T&, OperationBudget&, std::size_t&) noexcept;
+    // Optional reusable typed staging only for reviewed same-account, independent candidate traits.
+    // Unsupported until preflight proves allocator compatibility and no alias; target unchanged.
+    static Status decode_with_staging(ByteView, const DecodePolicy&, T& target, T& staging, OperationBudget&) noexcept;
+};
+template<class T> Status calculate_static_key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
+```
+
+## TXT — Optional typed sample text exchange
+
+Direct dependencies: DAT; [header](../../../r2/contracts/TXT.hpp) blob 314aedc3e7f91561f7dec8d807d3cb76f270df80
+
+```cpp
+enum class DataSyntax { Xml, Json };
+Status read_text(DataSyntax, std::string_view, NativeData&, OperationBudget&) noexcept;
+Status write_text(DataSyntax, const NativeData&, OperationBudget&, std::string&) noexcept;
+```
+
+===== END design/r2_2/current_design/modules/Serialization.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/TypeBuilder.ko.md | blob a4b77f7d8efcffdb879d8a0226f7a1e339e2170a =====
+# TypeBuilder — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/TypeBuilder.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## BLD_CORE — Existing transactional type construction and publication
+
+Direct dependencies: VIEW,MDL; [header](../../../r2/contracts/BLD_CORE.hpp) blob df420797ad7aad17f3c5c74a3408709991766e70
+
+```cpp
+using detail::TypeArenaBuilder; using detail::TypeGraphDraft; using detail::TypeBuilderCore;
+// Explicit owner-bound roots; preserve input order (duplicates share identity). Empty roots invalid.
+// Validate all roots, build one reachable union, freeze and copy metadata once; publish vector only on success.
+Status publish_draft(detail::TypeGraphDraft&, const std::vector<detail::TypeGraphDraft::Id>& roots, OperationBudget&, std::vector<TypeRef>&) noexcept;
+// Insert or update only on the draft, never on published DeclarationMetadata.
+Status set_collection_identity(detail::TypeGraphDraft&, const detail::TypeGraphDraft::Id&, const std::optional<std::string>& declared_name, CollectionIdentityRequirement, OperationBudget&) noexcept;
+```
+
+## BLD_SCOPE — Existing namespace, declarations, source-site metadata
+
+Direct dependencies: BLD_CORE; [header](../../../r2/contracts/BLD_SCOPE.hpp) blob 6e325d781d91743ac6074fd6b4ce0e89051e70c8
+
+```cpp
+using detail::ScopeRegistry;
+```
+
+===== END design/r2_2/current_design/modules/TypeBuilder.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/TypeCompatibility.ko.md | blob 79f74ead323baa7e257a864c05bb56c41d989dea =====
+# TypeCompatibility — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/TypeCompatibility.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## WIRE_SCHEMA — Immutable name-independent wire semantic projection
+
+Direct dependencies: COMMON; [header](../../../r2/contracts/WIRE_SCHEMA.hpp) blob cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef
+
+```cpp
+enum class WireKind : std::uint8_t { Primitive, String, Enum, Bitmask, Bitset, Array, Sequence, Map, Structure, Union, Alias, Unsupported };
+enum class WireExt { Final, Appendable, Mutable };
+enum class DefaultKnowledge { Absent, Explicit, TypeDefault, Unknown };
+struct WireDefault { DefaultKnowledge knowledge; std::optional<ScalarValue> value; };
+enum class NameKnowledge { Absent, FullName, HashOnly };
+struct WireName { NameKnowledge knowledge; std::string full_name; std::array<std::uint8_t,4> hash; };
+// False is not Unknown. Preserve source knowledge independently of raw flags.
+// Existing five-field aggregate callers must explicitly populate known_mask.
+enum class FlagKnowledge : std::uint8_t { Key=1, Optional=2, MustUnderstand=4, External=8, TryConstruct=16 };
+struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; std::uint8_t known_mask = 0; };
+enum class BranchDefaultKnowledge { Absent, Present, Unknown };
+struct WireCaseLabel { std::uint8_t type_kind; ScalarValue value; };
+struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; }; // default_branch is valid only with known provenance
+struct WireLiteral { std::int32_t value; bool is_default; WireName name; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
+struct WireBitflag { std::uint32_t position; WireName name; };
+struct WireBitfield { std::uint32_t position, width; std::uint8_t holder_kind; WireName name; };
+struct WireNode {
+    WireKind kind; std::uint8_t type_kind; WireExt extensibility;
+    bool extensibility_known; WireName name;
+    std::optional<std::uint32_t> base, discriminator, element, key, related;
+    WireFlags discriminator_flags, element_flags, key_flags;
+    std::vector<WireMember> members; std::vector<WireLiteral> literals;
+    std::vector<WireBitflag> bitflags; std::vector<WireBitfield> bitfields;
+    std::vector<std::uint32_t> bounds; std::uint32_t bit_bound;
+    bool declaration_order_known; WireDefault initial;
+    bool bounds_known = false; // zero bound means unbounded only when known
+};
+class WireSchema final {
+public:
+    explicit operator bool() const noexcept;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<WireNode>* nodes() const & noexcept;
+    const std::vector<WireNode>* nodes() const && = delete;
+    std::uint32_t root() const noexcept;
+    bool same_snapshot(const WireSchema&) const noexcept; // identity of immutable validated state, not semantic equality
+    // Copy/allocate only inside the Status boundary. Caller input and output preserved on failure.
+    static Status validate_graph(const std::vector<WireNode>&, std::uint32_t, OperationBudget&, WireSchema&) noexcept;
+private:
+    struct State { std::uint32_t root; std::vector<WireNode> nodes; };
+    std::shared_ptr<const State> state_;
+};
+```
+
+## SCHEMA_NATIVE — Native TypeRef to wire-only view
+
+Direct dependencies: WIRE_SCHEMA,VIEW; [header](../../../r2/contracts/SCHEMA_NATIVE.hpp) blob 602550a1d664c041b405baba8ce1e1be2ac6855b
+
+```cpp
+Status schema_from_type(const TypeRef&, OperationBudget&, WireSchema&) noexcept;
+```
+
+## SCHEMA_EVIDENCE — Verified remote evidence to wire-only view
+
+Direct dependencies: WIRE_SCHEMA,TYPEID; [header](../../../r2/contracts/SCHEMA_EVIDENCE.hpp) blob 91a2b658a04a27095df662cabe58cb4a668d4ac9
+
+```cpp
+Status schema_from_evidence(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, WireSchema&) noexcept;
+```
+
+## COMP_NATIVE — Assignability and target<-source conversion plan
+
+Direct dependencies: WIRE_SCHEMA,VIEW; [header](../../../r2/contracts/COMP_NATIVE.hpp) blob d470a30053159a726ea4bc48c57c311b860a7f31
+
+```cpp
+enum class Verdict { Assignable, NotAssignable, Indeterminate };
+struct AssignabilityPolicy { bool ignore_member_names, ignore_string_bounds, ignore_sequence_bounds, prevent_type_widening; };
+// Keep the historical bool for legacy consumers: true iff strong_verdict == Assignable.
+struct CompatibilityResult { Verdict verdict; bool strong; std::vector<MemberId> path; Verdict strong_verdict = Verdict::Indeterminate; };
+enum class RelationView { Normal, KeyErased, KeyHolder };
+enum class RelationStrength { Base, Strong };
+// Explicit writer encoding is required to prove representation-dependent delimitability.
+struct CompatibilityContext { AssignabilityPolicy policy; std::optional<Encoding> writer_encoding; };
+// Explicit non-owning roles, call-local. No implicit conversion from WireSchema.
+struct TargetSchema { const WireSchema& ref; };
+struct SourceSchema { const WireSchema& ref; };
+// Plan action and sample-failure recovery are distinct. No implicit narrowing.
+enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
+enum class ConstructionPolicy { Discard, UseDefault, Trim, Unknown };
+enum class ConversionEdgeKind { Root, Member, Element, MapKey, MapValue, Discriminator, UnionBranch, MissingTarget, SkipSource };
+struct ConversionStep { std::optional<std::uint32_t> source_node, target_node; std::optional<MemberId> source_member, target_member; ConvertAction action; std::optional<std::uint32_t> nested_plan; std::uint8_t try_construct; ConversionEdgeKind edge = ConversionEdgeKind::Member; ConstructionPolicy on_failure = ConstructionPolicy::Unknown; };
+struct ConversionNode { std::uint32_t source_node; TypeRef target_type; std::vector<ConversionStep> steps; };
+class ConversionPlan final {
+public:
+    explicit operator bool() const noexcept;
+    WireSchema source() const noexcept;
+    TypeRef target() const noexcept;
+    std::uint32_t root() const noexcept;
+    CompatibilityContext context() const noexcept;
+    // Null on empty handle; borrow only while the immutable snapshot is retained.
+    const std::vector<ConversionNode>* nodes() const & noexcept;
+    const std::vector<ConversionNode>* nodes() const && = delete;
+private:
+    struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; std::optional<Encoding> writer_encoding; };
+    std::shared_ptr<const State> state_;
+    friend Status compile_conversion(const TypeRef&, SourceSchema, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
+};
+// Reader/target first, writer/source second; one context-aware entry per operation.
+// Missing writer encoding can yield Indeterminate; never infer a positive strong relation.
+Status check_wire_assignability(TargetSchema target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_assignability(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status compile_conversion(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
+```
+
+## COMP_EVIDENCE — Remote evidence matching; not data execution
+
+Direct dependencies: COMP_NATIVE,SCHEMA_EVIDENCE; [header](../../../r2/contracts/COMP_EVIDENCE.hpp) blob b9537faa8d65ebb7543c7cfb178a9372a0dd0e99
+
+```cpp
+// Each evidence role binds an exact root; references are call-local, never retained.
+struct TargetEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
+struct SourceEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
+Status check_evidence(const TypeRef& target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_evidence_pair(TargetEvidence target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+```
+
+===== END design/r2_2/current_design/modules/TypeCompatibility.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/TypeDiscovery.ko.md | blob 4171af6239bdfc43f3ee919fe3a8a65bb2beecbe =====
+# TypeDiscovery — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/TypeDiscovery.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## LOOK — Verified immutable evidence, SCC atomicity, bounded pagination
+
+Direct dependencies: TYPEID; [header](../../../r2/contracts/LOOK.hpp) blob 6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab
+
+```cpp
+struct LookupPolicy { CanonicalIdentityProfile profile; std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; std::size_t max_assemblies_per_peer = 8, max_sessions_per_peer = 8; };
+struct WireContinuation { Bytes bytes; }; // 1..32 when present; empty wire sequence maps to absent
+struct LookupPeer { std::array<std::uint8_t,16> participant_guid; std::uint64_t incarnation; };
+struct DependencyQuery { std::vector<TypeIdentifier> roots; std::optional<WireContinuation> continuation; };
+struct DependencyPage { std::vector<TypeIdentifierWithSize> ids; std::optional<WireContinuation> continuation; };
+struct TypeObjectQuery { std::vector<TypeIdentifier> roots; };
+struct TypeObjectReply { std::vector<ObjectRecord> objects; std::vector<IdentifierMapping> mappings; };
+struct AssemblyTicket { std::uint64_t store_incarnation, serial; };
+struct LookupRequestId { std::uint64_t serial; }; // Core-provided correlation token, never a wire continuation
+struct AssemblyRequest { LookupRequestId request; TypeObjectQuery query; }; // one outstanding request per assembly
+struct AssemblyProgress { std::vector<TypeIdentifier> missing; bool awaiting_reply; bool ready_to_verify; };
+struct LookupUsage { std::size_t records, retained_bytes, pinned_snapshots, sessions, assemblies; }; // store-owned/accounted only; retained_bytes includes concurrent reserved candidate capacity
+class LookupAdvertisementLease final {
+public:
+    LookupAdvertisementLease() noexcept = default;
+    LookupAdvertisementLease(LookupAdvertisementLease&&) noexcept;
+    LookupAdvertisementLease& operator=(LookupAdvertisementLease&&) noexcept;
+    ~LookupAdvertisementLease() noexcept;
+    explicit operator bool() const noexcept;
+private:
+    struct State; std::shared_ptr<const State> state_;
+    friend class TypeLookupStore;
+};
+class TypeLookupStore final {
+public:
+    static Status create(std::uint64_t store_incarnation, const LookupPolicy&, OperationBudget&, std::shared_ptr<TypeLookupStore>&) noexcept;
+    TypeLookupStore(const TypeLookupStore&) = delete;
+    TypeLookupStore& operator=(const TypeLookupStore&) = delete;
+    ~TypeLookupStore() noexcept;
+    Status insert(const VerifiedTypeEvidence&, OperationBudget&) noexcept;
+    // Paired identity is indexed only from verified mapping; decoded reply hints are not proof.
+    Status insert_mapping(const VerifiedOrdinaryMapping&, OperationBudget&) noexcept;
+    Status usage(LookupUsage&) const noexcept;
+    Status find(const TypeIdentifier&, OperationBudget&, VerifiedTypeEvidence&) const noexcept;
+    Status find_minimal_for_complete(const TypeIdentifier&, OperationBudget&, TypeIdentifier&) const noexcept;
+    Status get_dependencies(const LookupPeer&, const DependencyQuery&, std::uint64_t now, OperationBudget&, DependencyPage&) noexcept;
+    Status get_types(const TypeObjectQuery&, OperationBudget&, TypeObjectReply&) const noexcept;
+    Status pin_advertisement(const std::vector<TypeIdentifier>&, OperationBudget&, LookupAdvertisementLease&) noexcept;
+    Status begin_assembly(const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&, AssemblyTicket&) noexcept;
+    Status expect_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&) noexcept;
+    Status stage_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, const TypeObjectReply&, std::uint64_t now, OperationBudget&) noexcept;
+    Status progress(AssemblyTicket, std::uint64_t now, OperationBudget&, AssemblyProgress&) const noexcept;
+    Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, std::uint64_t now, OperationBudget&, VerifiedTypeEvidence&) noexcept;
+    // Bounded mandatory cleanup; no new operation credits, no allocation. Stale/foreign rejects.
+    Status cancel(AssemblyTicket) noexcept;
+    Status cancel_peer(const LookupPeer&, OperationBudget&) noexcept;
+    Status expire(std::uint64_t now, OperationBudget&) noexcept; // caller-driven; no timer/thread
+    Status erase(const TypeIdentifier&, OperationBudget&) noexcept;
+private:
+    TypeLookupStore() noexcept;
+    struct State; std::unique_ptr<State> state_;
+};
+```
+
+## REGISTRY — Participant-scoped registration and pinning
+
+Direct dependencies: LOOK,VIEW,TOBJ_PROJECT; [header](../../../r2/contracts/REGISTRY.hpp) blob 173ad5a58b42a1f981eb00457d362633809549ad
+
+```cpp
+struct RegistrationToken { std::uint64_t participant, generation, serial; };
+struct RegistryLimits { std::size_t names, tokens, name_bytes, max_retained_bytes; };
+struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
+struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; std::optional<VerifiedOrdinaryMapping> paired; };
+struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrdinaryMapping mapping; };
+class TypeRegistry final {
+public:
+    // Inject the existing participant evidence store, never create a second hidden store.
+    static Status create(std::uint64_t participant, std::uint64_t generation, CanonicalIdentityProfile, RegistryLimits, std::shared_ptr<TypeLookupStore>, OperationBudget&, std::shared_ptr<TypeRegistry>&) noexcept;
+    TypeRegistry(const TypeRegistry&) = delete;
+    TypeRegistry& operator=(const TypeRegistry&) = delete;
+    ~TypeRegistry() noexcept;
+    // Verify native projection against expected root and evidence internally; caller cannot assert proof.
+    Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
+    Status register_batch(const std::vector<RegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
+    // Both domains and their dependencies pinned before name publication.
+    Status register_paired_batch(const std::vector<PairedRegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
+    Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
+    Status unregister_batch(const std::vector<RegistrationToken>&, OperationBudget&) noexcept;
+    Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;
+    Status find_names(const TypeIdentifier&, OperationBudget&, std::vector<std::string>&) const noexcept;
+    // An endpoint obtains a distinct advertisement pin before use; unregistering a name does not revoke it.
+    Status pin_endpoint(RegistrationToken, OperationBudget&, LookupAdvertisementLease&) noexcept;
+    // Paired advertisement requires verified mapping and a pin for BOTH root closures.
+    Status pin_paired_endpoint(RegistrationToken, const VerifiedOrdinaryMapping&, OperationBudget&, LookupAdvertisementLease&) noexcept;
+private:
+    TypeRegistry() noexcept;
+    struct State; std::unique_ptr<State> state_;
+};
+```
+
+## MATCH — DDS consistency policy and pending revision check
+
+Direct dependencies: LOOK,COMP_EVIDENCE; [header](../../../r2/contracts/MATCH.hpp) blob 8b6510ad838a5a5fd6bb0acfe97afe33a89549a0
+
+```cpp
+enum class AdvertisementState { Absent, Advertised, Invalid };
+struct EndpointAdvertisement { std::uint64_t participant_incarnation, endpoint, revision; std::string type_name; AdvertisementState state; std::optional<TypeInformation> type_information; };
+// DDS DataRepresentationId, NOT an encapsulation identifier.
+// verified_encoding is a local supported-profile mapping from DDS composition.
+struct WriterRepresentation { std::uint16_t offered; std::optional<Encoding> verified_encoding; };
+struct ReaderRepresentation { std::vector<std::uint16_t> accepted; };
+enum class TypeConsistencyKind { DisallowCoercion, AllowCoercion };
+struct TypeConsistencyPolicy { AssignabilityPolicy assignability; TypeConsistencyKind kind; bool force_validation; std::uint64_t revision; };
+struct ReaderEndpoint { EndpointAdvertisement type; ReaderRepresentation representation; TypeConsistencyPolicy policy; };
+struct WriterEndpoint { EndpointAdvertisement type; WriterRepresentation representation; };
+enum class MatchReason { Equivalent, Assignable, LegacyName, MissingEvidence, InvalidEvidence, InconsistentType, IncompatibleRepresentation, Stale, UnsupportedProfile, Expired };
+enum class MatchOutcome { Compatible, Incompatible, PendingEvidence, Indeterminate };
+struct MatchRequestContext { std::uint64_t request, now, deadline; }; // Core correlates request and drives time
+struct PendingMatch { ReaderEndpoint reader; WriterEndpoint writer; std::uint64_t request; std::vector<TypeIdentifier> requested_roots; std::uint64_t deadline; };
+struct MatchDecision { Verdict type_verdict; MatchReason reason; bool representation_compatible; std::optional<std::uint16_t> selected_representation; std::optional<PendingMatch> pending; MatchOutcome outcome = MatchOutcome::Indeterminate; };
+Status match(const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
+Status resolve_pending(const PendingMatch&, const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
+```
+
+===== END design/r2_2/current_design/modules/TypeDiscovery.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/TypeModel.ko.md | blob 153e0c560c50659fd7ec59073b61341abbfcb82b =====
+# TypeModel — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/TypeModel.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## FND_GRAPH — Existing graph and SCC algorithms; no parser or storage
+
+Direct dependencies: COMMON; [header](../../../r2/contracts/FND_GRAPH.hpp) blob efdd1e31c3ed89da62faddf0d6f93afd0d40697d
+
+```cpp
+using detail::TypeGraph; using detail::TypeGraphBuilder;
+```
+
+## MDL — Existing immutable arena and declaration metadata
+
+Direct dependencies: FND_GRAPH,COMMON; [header](../../../r2/contracts/MDL.hpp) blob 556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a
+
+```cpp
+using detail::TypeArena; using detail::DeclarationMetadata;
+enum class CollectionIdentityRequirement { InferFromSemantics, RequireTypeObject };
+// Transient entry for validation/view only. Existing detail::CollectionDeclarationIdentity remains the immutable arena-bound sidecar authority; do not replace or duplicate it.
+struct CollectionIdentityEntry {
+    detail::NodeId node;
+    std::optional<std::string> declared_name;
+    CollectionIdentityRequirement requirement;
+};
+Status validate_collection_identities(const TypeArena&, const std::vector<CollectionIdentityEntry>&, OperationBudget&) noexcept;
+```
+
+## VIEW — Existing read-only type handles; sample indices belong to DAT
+
+Direct dependencies: MDL; [header](../../../r2/contracts/VIEW.hpp) blob be87791090cf31a32c181408f96b8284bf289a28
+
+```cpp
+using detail::TypeRef; using detail::TypeView; using detail::MemberView;
+using detail::Kind; using detail::NodeId;
+Status collection_identity(const TypeRef&, OperationBudget&, std::optional<CollectionIdentityEntry>&) noexcept;
+// Bare arena TypeRef remains supported; metadata-bearing TypeRef must share the same arena.
+```
+
+===== END design/r2_2/current_design/modules/TypeModel.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/TypeObject.ko.md | blob 3cdb7076f1c940b71d4bf8f6cdaface75b4bbc6b =====
+# TypeObject — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/TypeObject.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## TOBJ_DTO — Annex B decoded records; extract existing DTO declarations from importer
+
+Direct dependencies: COMMON; [header](../../../r2/contracts/TOBJ_DTO.hpp) blob 717f62331b2c55bb20b9228295aecd3cc7f5264c
+
+```cpp
+// One decoded DTO authority: reuse existing production records (validated by TW, never native proof).
+// This header must not include TypeArena, TypeRef, builder or CDR. Extract leaf dependencies only if needed.
+using type_object_preview::EquivalenceHash;
+using type_object_preview::CompleteHash;
+using type_object_preview::MinimalHash;
+using type_object_preview::CompleteComponentMemberId;
+using type_object_preview::MinimalComponentMemberId;
+using type_object_preview::StringIdentifier;
+using type_object_preview::TypeIdentifier;
+using type_object_preview::AppliedAnnotationParameter;
+using type_object_preview::AppliedAnnotation;
+using type_object_preview::AppliedAnnotationSeq;
+using type_object_preview::AppliedVerbatimAnnotation;
+using type_object_preview::AppliedBuiltinTypeAnnotations;
+using type_object_preview::BuiltinNumericValue;
+using type_object_preview::AppliedBuiltinMemberAnnotations;
+using type_object_preview::CompleteTypeDetail;
+using type_object_preview::CompleteAliasType;
+using type_object_preview::MinimalAliasType;
+using type_object_preview::CompleteStructMember;
+using type_object_preview::MinimalStructMember;
+using type_object_preview::CompleteStructType;
+using type_object_preview::MinimalStructType;
+using type_object_preview::CompleteUnionMember;
+using type_object_preview::MinimalUnionMember;
+using type_object_preview::CompleteUnionType;
+using type_object_preview::MinimalUnionType;
+using type_object_preview::CompleteAnnotationParameter;
+using type_object_preview::MinimalAnnotationParameter;
+using type_object_preview::CompleteAnnotationType;
+using type_object_preview::MinimalAnnotationType;
+using type_object_preview::CompleteSequenceType;
+using type_object_preview::MinimalSequenceType;
+using type_object_preview::CompleteArrayType;
+using type_object_preview::MinimalArrayType;
+using type_object_preview::CompleteMapType;
+using type_object_preview::MinimalMapType;
+using type_object_preview::CompleteEnumeratedLiteral;
+using type_object_preview::MinimalEnumeratedLiteral;
+using type_object_preview::CompleteEnumeratedType;
+using type_object_preview::MinimalEnumeratedType;
+using type_object_preview::CompleteBitflag;
+using type_object_preview::MinimalBitflag;
+using type_object_preview::CompleteBitmaskType;
+using type_object_preview::MinimalBitmaskType;
+using type_object_preview::CompleteBitfield;
+using type_object_preview::MinimalBitfield;
+using type_object_preview::CompleteBitsetType;
+using type_object_preview::MinimalBitsetType;
+using type_object_preview::CompleteTypeObject;
+using type_object_preview::MinimalTypeObject;
+using detail::NameHash;
+// Existing Kind/value_kind is a tag, not proof; validate exact discriminator and edition before use.
+// PlainCollection.children is element/value first, then map key; bounds and count validated.
+using TypeObject = std::variant<MinimalTypeObject,CompleteTypeObject>;
+// Exactly one catalog record per domain/id, with owned canonical bytes when supplied.
+// Source witnesses remain non-wire fields in the reused DTOs; never hash witness metadata.
+struct ObjectRecord { TypeIdentifier id; TypeObject object; Bytes canonical; };
+struct ObjectGraph { std::vector<ObjectRecord> records; std::vector<TypeIdentifier> roots; };
+struct TypeIdentifierWithSize { TypeIdentifier id; std::uint32_t serialized_size; };
+struct TypeIdentifierWithDependencies { TypeIdentifierWithSize root; std::int32_t dependent_count; std::vector<TypeIdentifierWithSize> dependencies; };
+struct TypeInformation { TypeIdentifierWithDependencies minimal, complete; };
+// Captured references are untrusted parsed data until TYPEID validates them
+// against the canonical writer traversal. Plain IDs without TypeObjects are not records.
+struct OrdinaryReferenceEdge { std::uint32_t from_record, to_record; };
+struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> ordinary_edges; };
+enum class EquivalenceSelection { Minimal, Complete, Both };
+enum class MinimalMemberOrder { RequireAgreement, DeclarationIndex, MemberId };
+enum class MinimalMemberFlags { RequireAgreement, NumericMask, NamedBits };
+enum class TypeObjectIdlEdition { RequireAgreement, PdfAnnexB13, MachineIdl20190301 };
+enum class SccSingletonPolicy { RejectAmbiguousSelfCycle, ExplicitSelfCycleComponent };
+struct CanonicalIdentityProfile {
+    MinimalMemberOrder member_order;
+    MinimalMemberFlags member_flags;
+    TypeObjectIdlEdition idl_edition;
+    SccSingletonPolicy singleton;
+};
+struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
+struct IdentifierMapping { TypeIdentifier complete, minimal; };
+// Source witnesses are not wire fields and must not affect canonical byte serialization.
+struct IdentityName { std::uint32_t record; std::string canonical_name; };
+struct IdentityPlan { std::vector<std::vector<std::uint32_t>> groups; std::vector<IdentityName> source_names; EquivalenceSelection selection; };
+```
+
+## TOBJ_PROJECT — Native projection without builder
+
+Direct dependencies: TOBJ_DTO,VIEW; [header](../../../r2/contracts/TOBJ_PROJECT.hpp) blob b9083be75602401ef30fb6f46d5a0171adaf00a3
+
+```cpp
+Status project_objects(const TypeRef&, EquivalenceSelection, const IdentityPolicy&, OperationBudget&, ObjectGraph&) noexcept;
+Status plan_identity(const ObjectGraph&, EquivalenceSelection, OperationBudget&, IdentityPlan&) noexcept;
+```
+
+## TW — Canonical TypeObject and TypeObjectSeq bytes via CDR
+
+Direct dependencies: TOBJ_DTO,CDR,COMMON; [header](../../../r2/contracts/TW.hpp) blob ef3264b6781051959cff5a868136f677ae9f4bfa
+
+```cpp
+// Reuse existing CompleteXcdr2Wire/MinimalXcdr2Wire identifier codecs; exact vs prefix explicit.
+// Every recursive kind, flags, extent and field value is edition-admitted before canonical encode/verify.
+// All decode, canonical re-encode and graph work debit the SAME OperationBudget; no fresh phase budget.
+// Public preview entry points keep their signatures; internal bounded helpers adapt to shared accounting.
+Status encode_identifier(const TypeIdentifier&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status decode_identifier_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&) noexcept;
+Status decode_identifier_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&, std::size_t& consumed) noexcept;
+Status encode_object(const TypeObject&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status encode_object_seq(const std::vector<TypeObject>&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status decode_object_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&) noexcept;
+Status decode_object_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;
+Status decode_object_seq_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&) noexcept;
+Status decode_object_seq_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&, std::size_t& consumed) noexcept;
+// TypeInformation is a wire DTO here, never verified identity or registry admission.
+// Enable only profiles with independently established canonical size/framing rules.
+Status encode_information(const TypeInformation&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status decode_information_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeInformation&) noexcept;
+// The transport supplies the precise object extent; trailing input is not guessed.
+Status decode_information_prefix(ByteView, std::size_t transport_extent, TypeObjectIdlEdition, OperationBudget&, TypeInformation&, std::size_t& consumed) noexcept;
+```
+
+## TYPEID — Verify identity and closure; mint immutable evidence only
+
+Direct dependencies: TW,TOBJ_DTO; [header](../../../r2/contracts/TYPEID.hpp) blob 3dcc9152cf1fbc0750037d91abc1f9009b805520
+
+```cpp
+enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
+struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
+struct OrdinaryRecordExtent { std::uint32_t record; std::size_t canonical_body_size; };
+// Internal measured sizes only, not a wire TypeIdentifierWithSize policy decision.
+// Record indices belong to the immutable evidence graph. Group id has scc_index=0.
+struct SccExtentEvidence {
+    TypeIdentifier group;
+    std::vector<OrdinaryRecordExtent> resolved_members; // ordered by scc_index 1..N
+    std::size_t zero_hash_sequence_size;
+    std::size_t resolved_sequence_size;
+};
+// Only verify_closure may mint a nonempty handle. Incomplete input is never evidence.
+class VerifiedTypeEvidence final {
+public:
+    VerifiedTypeEvidence() noexcept = default;
+    explicit operator bool() const noexcept;
+    EvidenceScope scope() const noexcept;
+    Status contains_root(const TypeIdentifier&, bool&) const noexcept;
+    // Non-owning pointer, null for empty handle, valid only while this evidence is retained.
+    const ObjectGraph* graph() const & noexcept;
+    const ObjectGraph* graph() const && = delete;
+    // Root-scoped ordinary graph; no SCC size inference, no copied DTO catalog.
+    Status ordinary_closure(const TypeIdentifier&, OperationBudget&, std::vector<OrdinaryRecordExtent>&, std::vector<OrdinaryReferenceEdge>&) const noexcept;
+    // Whole verified group only; no selection of arbitrary member as the topic root.
+    // Until the group measurement proof exists, return Unsupported/InsufficientInformation.
+    Status scc_extents(const TypeIdentifier& group, OperationBudget&, SccExtentEvidence&) const noexcept;
+private:
+    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> verified_ordinary_edges; std::vector<OrdinaryRecordExtent> ordinary_extents; std::vector<SccExtentEvidence> scc_extent_evidence; };
+    std::shared_ptr<const State> state_;
+    friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
+};
+Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
+Status finalize_identity(const ObjectGraph&, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&) noexcept;
+// One positive proof owns/pins existing evidence; no second type model or byte cache.
+class VerifiedOrdinaryMapping final {
+public:
+    VerifiedOrdinaryMapping() noexcept = default;
+    explicit operator bool() const noexcept;
+    Status roots(OperationBudget&, IdentifierMapping&) const noexcept;
+    Status evidence(VerifiedTypeEvidence& complete, VerifiedTypeEvidence& minimal) const noexcept; // immutable shared handles, not new evidence
+    Status find_minimal(const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) const noexcept;
+private:
+    struct State { VerifiedTypeEvidence complete, minimal; IdentifierMapping roots; std::vector<IdentifierMapping> mappings; };
+    std::shared_ptr<const State> state_;
+    friend Status verify_ordinary_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, VerifiedOrdinaryMapping&) noexcept;
+};
+Status verify_ordinary_mapping(const VerifiedTypeEvidence& complete, const VerifiedTypeEvidence& minimal, const IdentifierMapping& roots, OperationBudget&, VerifiedOrdinaryMapping&) noexcept;
+struct TypeInformationRequest { TypeIdentifier minimal_root, complete_root; std::size_t max_advertised_dependencies; };
+// Paired outgoing ordinary advertisement requires a scoped positive mapping.
+Status describe_information(const VerifiedOrdinaryMapping&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
+Status describe_information(const VerifiedTypeEvidence&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
+Status project_minimal(const ObjectGraph& complete, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&, std::vector<IdentifierMapping>&) noexcept;
+Status verify_complete_minimal_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, bool&) noexcept;
+Status find_verified_minimal(const VerifiedTypeEvidence&, const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) noexcept;
+Status compare_minimal_identity(const VerifiedTypeEvidence&, const TypeIdentifier&, const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, bool&) noexcept;
+```
+
+## TOBJ_IMPORT — Verified Complete to native publication only
+
+Direct dependencies: TOBJ_DTO,TYPEID,BLD_CORE; [header](../../../r2/contracts/TOBJ_IMPORT.hpp) blob 31699a5076a75d2ca3761e2764b8c8f8d81fcd2d
+
+```cpp
+Status import_complete(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) noexcept;
+```
+
+===== END design/r2_2/current_design/modules/TypeObject.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/TypeParser.ko.md | blob 28c11229e786724aa36dc3f5f873724b65b330b0 =====
+# TypeParser — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/TypeParser.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## FRONT_SPI — Explicit injected source resolver and owning result
+
+Direct dependencies: BLD_CORE,COMMON; [header](../../../r2/contracts/FRONT_SPI.hpp) blob 7ec34f23adf5e60f1f53e93fded84a2bbd2051bb
+
+```cpp
+enum class TypeSyntax { Idl, Xml, Xsd, Json };
+// URI is the resolver's canonical source identity, not a type name.
+struct SourceText { std::string uri, text; };
+enum class SourceRequestKind { RootUri, XmlInclude, IdlQuotedInclude, IdlAngleInclude };
+struct SourceRequest { SourceRequestKind kind; std::string_view referring_uri, reference; const std::vector<std::string>* include_roots; std::size_t max_bytes; }; // call-local views
+struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; std::size_t max_session_bytes, max_diagnostic_bytes; };
+// SourceBoundedDom is explicit opt-in, not a hard DOM allocation bound.
+enum class ParserMemoryPolicy { AccountedPeakRequired, SourceBoundedDom };
+enum class IdlInputForm { Preprocessed, RestrictedIncludes }; // no implied full preprocessor
+struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; RootExtensibility default_ext = RootExtensibility::Appendable; IdlInputForm idl_input = IdlInputForm::Preprocessed; ParserMemoryPolicy memory = ParserMemoryPolicy::AccountedPeakRequired; };
+struct Diagnostic { Status status; std::string uri, message; std::size_t line, column; };
+struct ModelDocument { std::vector<TypeRef> roots; std::vector<Diagnostic> diagnostics; }; // success-only owning snapshot
+struct ParseFailure { Status status; std::size_t line, column; std::array<char,256> uri; bool uri_truncated; }; // optional call-local diagnostic, bounded and nonallocating
+class SourceResolver {
+public:
+    virtual ~SourceResolver() noexcept = default;
+protected:
+    SourceResolver() noexcept = default;
+    SourceResolver(const SourceResolver&) = delete;
+    SourceResolver& operator=(const SourceResolver&) = delete;
+public:
+    // New provider contract: enforce max_bytes before allocating/reading the full input;
+    // canonical identity stable within a session, no retained request views.
+    // Provider charges its I/O/materialization work; parser charges subsequent traversal.
+    // Failure leaves SourceText unchanged; no refund of consumed work.
+    virtual Status resolve_source(const SourceRequest&, OperationBudget&, SourceText&) noexcept = 0;
+};
+class ExternalTypeSource {
+public:
+    virtual ~ExternalTypeSource() noexcept = default;
+protected:
+    ExternalTypeSource() noexcept = default;
+    ExternalTypeSource(const ExternalTypeSource&) = delete;
+    ExternalTypeSource& operator=(const ExternalTypeSource&) = delete;
+public:
+    virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept = 0;
+    virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept = 0;
+};
+// Provider is injected as an owning reference into full PSM composition; no global slot.
+```
+
+## FRONT_IDL — Optional IDL type frontend; no mandatory core runtime dependency
+
+Direct dependencies: FRONT_SPI,BLD_SCOPE; [header](../../../r2/contracts/FRONT_IDL.hpp) blob de698e4c5f57fb73b86448f54bc87054b97acdf9
+
+```cpp
+Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) noexcept;
+```
+
+## FRONT_XML — DDS XML adapter; XSD/JSON optional profiles
+
+Direct dependencies: FRONT_SPI,BLD_SCOPE; [header](../../../r2/contracts/FRONT_XML.hpp) blob 46f7ccf948a11c11683d117a9f21403bac27eda7
+
+```cpp
+Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) noexcept;
+```
+
+===== END design/r2_2/current_design/modules/TypeParser.ko.md =====
+
+===== BEGIN design/r2_2/current_design/modules/TypeSupport.ko.md | blob c0965322615ee4ddcfe0faf32f79a70ba0a5d4c2 =====
+# TypeSupport — R2.2 current contract declarations
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, manifest blob 08cb23ec318539020b475dd6658d2ce630437409. Exact bodies copied; aliases refer existing production types, not new classes. Lexical diagrams [DOT](../diagrams/TypeSupport.dot) show declaration/nested structure, not inferred ownership. Explicit logical edges in runtime_modules.dot; detailed lifetime flows separate. No AST/render/compile.
+
+## SUP_COMMON — Neutral common TypeSupport execution; no model or DDS entities
+
+Direct dependencies: COMMON; [header](../../../r2/contracts/SUP_COMMON.hpp) blob ef8d3af09b837fee2bc00ba00c1f7cb653a0902b
+
+```cpp
+template<class T> class StaticTypeSupport;
+class DynamicTypeSupport;
+class TypeSupport;
+// Internal synchronous borrowed views; only trusted typed adapters can mint.
+// A support binding identity is local provenance, NOT a wire TypeIdentifier.
+class ConstSampleRef final {
+public:
+    ConstSampleRef() noexcept = default;
+private:
+    const void* address_ = nullptr;
+    std::shared_ptr<const void> binding_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+class SampleRef final {
+public:
+    SampleRef() noexcept = default;
+private:
+    void* address_ = nullptr;
+    std::shared_ptr<const void> binding_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+class OwnedSample final {
+public:
+    OwnedSample() noexcept = default;
+    OwnedSample(OwnedSample&&) noexcept = default;
+    OwnedSample& operator=(OwnedSample&&) noexcept; // release old sample before its binding/module pin
+    OwnedSample(const OwnedSample&) = delete;
+    OwnedSample& operator=(const OwnedSample&) = delete;
+    explicit operator bool() const noexcept;
+private:
+    // Allocator-aware deleter is installed at creation and retained through destruction.
+    // Destruction order: sample before binding state.
+    std::shared_ptr<const void> binding_;
+    std::shared_ptr<void> sample_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+// Diagnostic rendering is explicit and bounded, not XML/JSON exchange or implicit logging.
+struct PrintOptions { std::size_t max_output_bytes, max_collection_elements, max_depth; };
+class PrintSink {
+public:
+    virtual ~PrintSink() noexcept = default;
+protected:
+    PrintSink() noexcept = default;
+    PrintSink(const PrintSink&) = delete;
+    PrintSink& operator=(const PrintSink&) = delete;
+public:
+    virtual Status write(std::string_view) noexcept = 0; // synchronous; I/O may be partial on failure
+};
+// Internal common execution interface. Public DDS PSM names/signatures are separate.
+class TypeSupport {
+public:
+    virtual ~TypeSupport() noexcept = default;
+    virtual std::string_view get_type_name() const noexcept = 0; // valid handle; stable backing state
+    virtual Status get_profile(ValidatedProfile&) const noexcept = 0;
+    virtual Status is_keyed(bool&) const noexcept = 0;
+    virtual Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept = 0;
+    virtual Status get_serialized_sample_max_size(SizeBound&) const noexcept = 0;
+    virtual Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept = 0;
+    virtual Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept = 0;
+    virtual Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept = 0;
+    virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;
+    virtual Status create_data(OperationBudget&, OwnedSample&) const noexcept = 0;
+    virtual Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept = 0;
+    virtual Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept = 0;
+    Status print_data(const ConstSampleRef&, const PrintOptions&, PrintSink&, OperationBudget&) const noexcept;
+    Status delete_data(OwnedSample&) const noexcept;
+    Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
+    Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
+protected:
+    TypeSupport() noexcept = default;
+    // Concrete immutable execution handles may copy their shared state; no public base assignment.
+    TypeSupport(const TypeSupport&) noexcept = default;
+    TypeSupport& operator=(const TypeSupport&) noexcept = default;
+    TypeSupport(TypeSupport&&) noexcept = default;
+    TypeSupport& operator=(TypeSupport&&) noexcept = default;
+    virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;
+};
+```
+
+## SUP_STATIC — Minimal static support; registration adapter separate
+
+Direct dependencies: STAT,SUP_COMMON; [header](../../../r2/contracts/SUP_STATIC.hpp) blob 9c171f2f86b398c094e08dfd9bb25fdc705e5318
+
+```cpp
+template<class T> class StaticTypeSupport final : public TypeSupport {
+public:
+    // Mutation/deserialization and copy_data require the same reviewed StaticPublishTraits<T> as STAT.
+    // Do not admit arbitrary T to a strong-guarantee TypeSupport if typed publication is unproved.
+    static Status create(const ValidatedProfile&, const DecodePolicy&, OperationBudget&, StaticTypeSupport&) noexcept;
+    explicit operator bool() const noexcept;
+    Status borrow_sample(const T&, ConstSampleRef&) const noexcept;
+    Status borrow_sample(T&, SampleRef&) const noexcept;
+    std::string_view get_type_name() const noexcept override;
+    Status get_profile(ValidatedProfile&) const noexcept override;
+    Status is_keyed(bool&) const noexcept override;
+    Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;
+    Status get_serialized_sample_max_size(SizeBound&) const noexcept override;
+    Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;
+    Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;
+    Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;
+    Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
+    Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
+    Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
+    Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
+    // Preserve existing typed direct APIs for codec-only consumers.
+    static Status data_to_string(const T&, const PrintOptions&, OperationBudget&, std::string&) noexcept;
+    static std::string_view type_name() noexcept;
+    static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
+    static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;
+    // Bounded caller span; not a promise of direct Core writes or zero-copy.
+    static Status serialize_into(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t& written) noexcept;
+    static Status deserialize(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;
+    static Status deserialize_bare(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
+    static Status deserialize_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t& consumed) noexcept;
+    static Status key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
+private:
+    std::shared_ptr<const void> binding_identity() const noexcept override;
+    struct State { ValidatedProfile profile; DecodePolicy decode; SizeBound maximum; bool keyed; };
+    std::shared_ptr<const State> state_;
+};
+```
+
+## SUP_DYNAMIC — Dynamic support composition
+
+Direct dependencies: DYN,SCHEMA_NATIVE,SUP_COMMON; [header](../../../r2/contracts/SUP_DYNAMIC.hpp) blob c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e
+
+```cpp
+// profile is transmit selection; decode is independent bounded receive policy.
+struct DynamicSupportOptions { ValidatedProfile profile; DecodePolicy decode; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
+class DynamicTypeSupport final : public TypeSupport {
+public:
+    // Native codec facade only; identity/advertisement preparation belongs to DDS_COMPOSE.
+    static Status create(const TypeRef&, const DynamicSupportOptions&, OperationBudget&, DynamicTypeSupport&) noexcept;
+    explicit operator bool() const noexcept;
+    TypeRef type() const noexcept;
+    ValueLayout layout() const noexcept;
+    ValidatedProfile profile() const noexcept;
+    Status create_sample(DataAccessLimits, OperationBudget&, NativeData&) const noexcept;
+    Status create_sample(const InitialValues&, DataAccessLimits, OperationBudget&, NativeData&) const noexcept;
+    Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;
+    SizeBound maximum_size() const noexcept;
+    Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
+    Status serialize_into(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
+    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept; // framed exact; admitted receive profile, not transmit profile
+    Status deserialize_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status deserialize_bare_exact(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&) const noexcept;
+    Status deserialize_bare_prefix(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status bind_reader(const WirePlan& writer, const ConversionPlan&, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan, admitted by stored decode policy
+    Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
+    Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;
+    Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
+    Status borrow_sample(NativeData&, SampleRef&) const noexcept;
+    std::string_view get_type_name() const noexcept override;
+    Status get_profile(ValidatedProfile&) const noexcept override;
+    Status is_keyed(bool&) const noexcept override;
+    Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;
+    Status get_serialized_sample_max_size(SizeBound&) const noexcept override;
+    Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;
+    Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;
+    Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;
+    Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
+    Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
+    Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
+    Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
+private:
+    std::shared_ptr<const void> binding_identity() const noexcept override;
+    struct ReceivePlan { ValidatedProfile profile; DynamicDecoder decoder; };
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DecodePolicy decode; WirePlan plan; DynamicEncoder encoder; std::vector<ReceivePlan> receive_plans; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
+    std::shared_ptr<const State> state_;
+};
+```
+
+## SUP_CONVERT — Explicit static/dynamic bridge
+
+Direct dependencies: DAT,STAT,COMP_NATIVE,SCHEMA_NATIVE; [header](../../../r2/contracts/SUP_CONVERT.hpp) blob 114df62bf9c91803b91778d817172f0fb78da0b0
+
+```cpp
+// T must provide reviewed typed access/semantic metadata; no sizeof(T) or wire roundtrip.
+// Same semantic type only in the first bridge; evolution requires an explicit separate conversion contract.
+// from_native_data uses a private typed candidate and the reviewed StaticPublishTraits<T> preflight/publication; no partial target mutation.
+template<class T> Status to_native_data(const T&, NativeData&, OperationBudget&) noexcept;
+template<class T> Status from_native_data(const NativeData&, T&, OperationBudget&) noexcept;
+```
+
+## DDS_COMPOSE — DDS product wiring; optional built-in types registration
+
+Direct dependencies: SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY,TOBJ_IMPORT,SUP_CONVERT; [header](../../../r2/contracts/DDS_COMPOSE.hpp) blob 596d3c4926ee79e5e08f817af150c1a6f35dfb6d
+
+```cpp
+// Compose owns the optional TypeObject/registration dependencies, not native codecs.
+// A prepared value is not registration authority; registry revalidates native-root correspondence.
+struct TypeAdvertisement {
+    TypeRef native;
+    TypeIdentifier complete_root, minimal_root;
+    VerifiedTypeEvidence complete, minimal;
+    VerifiedOrdinaryMapping ordinary_mapping;
+    TypeInformation information;
+};
+Status prepare_type_advertisement(const TypeRef&, const IdentityPolicy&, std::size_t max_advertised_dependencies, OperationBudget&, TypeAdvertisement&) noexcept;
+// Static codec correspondence is supplied by a reviewed local product adapter,
+// not inferred from a hash, name, sizeof(T), or untrusted metadata.
+// This is metadata preparation only; actual static registration ABI remains S05.
+struct StaticTypeAdvertisement {
+    VerifiedOrdinaryMapping mapping;
+    TypeInformation information;
+};
+Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t max_advertised_dependencies, OperationBudget&, StaticTypeAdvertisement&) noexcept;
+// Standard get_type() projection for a static type is explicit/lazy, never a codec prerequisite.
+// Adapter must first validate correspondence with its local typed metadata.
+Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, TypeRef&) noexcept;
+// Public PSM logical contracts; exact DDS participant/ref/ReturnCode ABI remains S05.
+// These names are design-only to avoid collisions with the neutral execution classes.
+class ParticipantRegistration;
+class PublicSupportContext;
+class PublicTypeSupport {
+public:
+    virtual ~PublicTypeSupport() noexcept = default;
+protected:
+    PublicTypeSupport() noexcept = default;
+    PublicTypeSupport(const PublicTypeSupport&) = delete;
+    PublicTypeSupport& operator=(const PublicTypeSupport&) = delete;
+public:
+    virtual Status register_type(ParticipantRegistration&, std::string_view, OperationBudget&) noexcept = 0;
+    virtual std::string_view get_type_name() const noexcept = 0;
+    virtual Status get_type(OperationBudget&, TypeRef&) const noexcept = 0;
+    virtual std::shared_ptr<const TypeSupport> execution() const noexcept = 0;
+    Status print_data(const ConstSampleRef&, const PrintOptions&, PrintSink&, OperationBudget&) const noexcept;
+};
+template<class T> class PublicFooTypeSupport : public PublicTypeSupport {
+public:
+    // T publication follows the concrete typed strong-guarantee contract; NativeData specialization uses DAT authority.
+    virtual Status create_sample(const NativeData& src, OperationBudget&, T& out) const noexcept = 0;
+    virtual Status create_dynamic_sample(const T& src, OperationBudget&, NativeData& out) const noexcept = 0;
+};
+class PublicDynamicTypeSupport : public PublicFooTypeSupport<NativeData> {
+public:
+    static Status create_type_support(const TypeRef&, PublicSupportContext&, OperationBudget&, std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;
+    static Status delete_type_support(std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;
+};
+// A09 adapter-only attachment. No NativeData representation change or extra history cache.
+// Immutable snapshot owns both bytes and exact profile plus one retained-capacity reservation.
+struct AttachmentLimits { std::size_t max_retained_bytes, max_live_snapshots; };
+struct AttachmentAccount;
+struct AttachmentSnapshot;
+class CdrBufferLease final {
+public:
+    CdrBufferLease() noexcept = default;
+    explicit operator bool() const noexcept;
+    ByteView view() const & noexcept; // immutable bytes, valid only while this lease is retained
+    ByteView view() const && = delete;
+    Status get_profile(ValidatedProfile&) const noexcept; // from the same immutable snapshot
+private:
+    friend class CdrSampleAttachment;
+    std::shared_ptr<const AttachmentSnapshot> snapshot_;
+};
+class CdrSampleAttachment final {
+public:
+    CdrSampleAttachment() noexcept = default;
+    CdrSampleAttachment(CdrSampleAttachment&&) noexcept;
+    CdrSampleAttachment& operator=(CdrSampleAttachment&&) noexcept;
+    CdrSampleAttachment(const CdrSampleAttachment&) = delete;
+    CdrSampleAttachment& operator=(const CdrSampleAttachment&) = delete;
+    static Status create(AttachmentLimits, OperationBudget&, CdrSampleAttachment&) noexcept;
+    // Reserve peak old pinned + new capacity before copy; profile/extent validated, payload unverified.
+    Status set_cdr_buffer(ByteView, const ValidatedProfile&, OperationBudget&) noexcept;
+    Status get_cdr_buffer(CdrBufferLease&) const noexcept; // both bytes and profile captured by lease
+    void clear() noexcept; // old leases remain valid and charged until last release
+private:
+    std::shared_ptr<AttachmentAccount> account_;
+    std::shared_ptr<const AttachmentSnapshot> current_;
+};
+// CDR conversion is not attachment. Existing TypeSupport execution methods are the authority.
+Status to_cdr_buffer(const TypeSupport&, const ConstSampleRef&, OperationBudget&, Bytes&) noexcept;
+Status from_cdr_buffer(const TypeSupport&, ByteView, const SampleRef&, OperationBudget&) noexcept;
+enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
+struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
+struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };
+Status register_builtin_types(TypeRegistry&, const BuiltinTypeSet&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
+// DDS participant enable is the owning lifecycle boundary; no partial publication.
+```
+
+===== END design/r2_2/current_design/modules/TypeSupport.ko.md =====
