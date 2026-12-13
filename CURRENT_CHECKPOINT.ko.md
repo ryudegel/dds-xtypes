@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-095 WP07 framed size and representation · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-096 WP07 direct static numeric scalar · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `93e207814886fba1e51dda4fa4dd1098f182fa78`. WP07 STAT, OMG DDS-XTypes 1.3 bare. `adapters/dds_cdr/StaticScalarCodec.hpp`가 기존 bool 전용 경로에 더해 fixed-width 정수 8종과 ABI가 확인되는 IEEE float/double을 직접 Core로 처리한다. 기존 후보 디코딩·출력 alias 검사·budget을 재사용한다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 XCDR1/2 LE/BE의 Int64와 binary32 golden, malformed 시 값 보존 및 char16_t 미지원 fixture 추가·미실행. DCR-087 독립 검토 대기. 번호 13/87. 기능은 bool/정수/검토 float/double이며 문자·Binary128·enum/bitmask의 정적 의미 trait, container/compound, 전체 기능률은 미산정. 다음 IMPL-097 static string/collection Core direct 후보, resource/allocator publication. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-095 WP07 framed size and representation · SOURCE_EDITED_NOT_BUILT
 
 부모 `4295547682eacdf1e120be47a9252944fab23234`. WP07 SIZE/DYN, OMG DDS-XTypes 1.3 Table 39/60 및 pinned Core. `adapters/dds_cdr/DynamicTypeSupport.hpp`에서 framed 실제 크기와 선언 최대를 Core CdrSizeCalculator framing으로 계산하고 TX writer와 공유한다. Table 60의 RX는 padding=0이어도 전체 4-byte 정렬이 필요하다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 XCDR2 Boolean의 07/11 ID와 8/5 bytes, 없는 padding의 실패·consumed 보존 fixture 추가·미실행. DCR-086 독립 검토 대기. 번호 12/87. 승인된 두 컨텍스트의 framed 크기·representation 검사이며 Rtps25·독립 StandaloneXcdr 및 전체 기능률은 미산정. 다음 IMPL-096 `StaticScalarCodec.hpp` 지원 기본 C++ trait 확장, direct Core와 기존 bool/int32 경로 유지. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

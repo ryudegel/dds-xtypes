@@ -3,6 +3,9 @@
 #include <dds/cdr/ValueCodec.h>
 #include <dds/xtypes/detail/ByteView.hpp>
 #include <dds/xtypes/detail/OperationBudget.hpp>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <type_traits>
 #include <vector>
 #include <new>
@@ -16,19 +19,24 @@ struct StaticScalarProfile {
     std::size_t max_bytes;
 };
 template<class T> struct ReviewedStaticScalar {
-    static constexpr bool supported=false;
+    // 고정 폭 정수와 IEEE binary32/64만 direct Core scalar로 처리한다.
+    // char/wchar, long double, 임의 enum·객체를 native 크기만으로 허용하지 않는다.
+    static constexpr bool supported=
+        std::is_same_v<T,std::int8_t> || std::is_same_v<T,std::uint8_t> ||
+        std::is_same_v<T,std::int16_t> || std::is_same_v<T,std::uint16_t> ||
+        std::is_same_v<T,std::int32_t> || std::is_same_v<T,std::uint32_t> ||
+        std::is_same_v<T,std::int64_t> || std::is_same_v<T,std::uint64_t> ||
+        (std::is_same_v<T,float> && sizeof(float)==4 && std::numeric_limits<float>::is_iec559) ||
+        (std::is_same_v<T,double> && sizeof(double)==8 && std::numeric_limits<double>::is_iec559);
+    static constexpr std::size_t width=sizeof(T);
+    static bool write(cdr::CdrBuffer& buffer,const T& value){return buffer.write_scalar(&value,width);}
+    static bool read(cdr::CdrBuffer& buffer,T& value){return buffer.read_scalar(&value,width);}
 };
 template<> struct ReviewedStaticScalar<bool> {
     static constexpr bool supported=true;
     static constexpr std::size_t width=1;
     static bool write(cdr::CdrBuffer& b,bool v){return cdr::ValueCodec::write_bool(b,v);}
     static bool read(cdr::CdrBuffer& b,bool& v){return cdr::ValueCodec::read_bool(b,v);}
-};
-template<> struct ReviewedStaticScalar<std::int32_t> {
-    static constexpr bool supported=true;
-    static constexpr std::size_t width=4;
-    static bool write(cdr::CdrBuffer& b,std::int32_t v){return b.write_scalar(&v,4);}
-    static bool read(cdr::CdrBuffer& b,std::int32_t& v){return b.read_scalar(&v,4);}
 };
 // DynamicData/TypeArena와 독립적인 정적 실행 경로. Core의 동일 wire 규칙을
 // 사용하며 명시 검토된 scalar만 지원한다.

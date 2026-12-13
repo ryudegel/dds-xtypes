@@ -476,6 +476,26 @@ int main(){
         check(StaticScalarCodec<bool>::decode_bare_exact({&bad,1},p,flag,gb)==Status::Malformed && flag);
         std::string arbitrary;check(StaticScalarCodec<std::string>::encode_atomic(arbitrary,p,gb,bytes)==Status::Unsupported);
     }
+    // 정적 기본 타입은 Core 직접 CDR 경로로 endian, 폭과 transactional decode를 유지한다.
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+        OperationBudget gb({10000,10000,64,65536});
+        StaticScalarProfile p{version,endian,64};
+        const bool big=endian==dds::cdr::Endianness::BIG;
+        std::vector<std::uint8_t> bytes;
+        check(StaticScalarCodec<std::int64_t>::encode_atomic(std::int64_t{-2},p,gb,bytes)==Status::Ok);
+        check(bytes.size()==8 && bytes[big?7:0]==0xfe && bytes[big?0:7]==0xff);
+        std::int64_t n=0;
+        check(StaticScalarCodec<std::int64_t>::decode_bare_exact({bytes.data(),8},p,n,gb)==Status::Ok && n==-2);
+        check(StaticScalarCodec<float>::encode_atomic(1.0f,p,gb,bytes)==Status::Ok);
+        const auto expected=big?std::vector<std::uint8_t>{0x3f,0x80,0,0}:
+            std::vector<std::uint8_t>{0,0,0x80,0x3f};
+        check(bytes==expected);
+        float value=2.0f;
+        check(StaticScalarCodec<float>::decode_bare_exact({bytes.data(),3},p,value,gb)==Status::Malformed && value==2.0f);
+        check(StaticScalarCodec<float>::decode_bare_exact({bytes.data(),4},p,value,gb)==Status::Ok && value==1.0f);
+        check(StaticScalarCodec<char16_t>::encode_atomic(u'a',p,gb,bytes)==Status::Unsupported);
+    }
     // 선언상 최대 길이와 실행 제한을 구분한다. Int64 sequence<10>은
     // XCDR1: count 4 + padding 4 + 80, XCDR2: count 4 + 80.
     // 실행 cap(32 bytes, 3 elements)보다 큰 schema 최대도 그대로 증명한다.
