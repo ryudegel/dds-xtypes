@@ -1,4 +1,5 @@
 #pragma once
+#include "CompleteAggregateValidation.hpp"
 #include "TypeObjectDto.hpp"
 #include "TypeRef.hpp"
 
@@ -48,7 +49,7 @@ private:
             const type_object_preview::CompleteComponents& components,ArenaLimits limits,
             type_object_preview::ImportPolicy policy)
         :dependencies_(dependencies),components_(components),policy_(policy),arena_(limits),
-         steps_(limits.validation_steps),
+         member_id_range_(limits.member_id_range),steps_(limits.validation_steps),
          sidecar_entries_((std::min)(limits.metadata_items,MemberDefaultLimits{}.entries)),
          collection_name_limit_(limits.name_bytes),remaining_collection_name_bytes_(limits.name_bytes) {}
 
@@ -797,9 +798,10 @@ private:
     StructSpec import_structure(const type_object_preview::CompleteStructType& structure,
                                 std::size_t depth,const HashKey* enclosing) {
         validate_detail(structure.detail);
-        if (structure.flags & ~0x1fu) throw std::invalid_argument("invalid Annex B struct flags");
+        // DTO 로컬 검사를 wire evidence와 공유한다. 상속 관계와 타입
+        // 참조는 변환 뒤 TypeArena의 기존 검증에서 확인한다.
+        CompleteAggregateValidation::validate(structure,member_id_range_,steps_);
         const auto ext=aggregate_ext(structure.flags);
-        debit(structure.members.size());
         std::optional<NodeId> base;
         const auto* base_kind=std::get_if<Kind>(&structure.base.value);
         if (!base_kind || *base_kind!=Kind::None) base=identifier(structure.base,depth+1,enclosing);
@@ -808,8 +810,6 @@ private:
         spec.members.reserve(structure.members.size());
         for (const auto& member:structure.members) {
             validate_name(member.name,true);
-            if (member.has_annotations || (member.flags & ~0x3fu))
-                throw std::invalid_argument("unsupported Annex B struct member");
             const auto action=try_construct(member.flags);
             spec.members.push_back({member.id,member.name,identifier(member.type,depth+1,enclosing),
                 bool(member.flags & 0x20u),bool(member.flags & 0x8u),bool(member.flags & 0x10u),
@@ -821,12 +821,11 @@ private:
     UnionSpec import_union(const type_object_preview::CompleteUnionType& input,
                            std::size_t depth,const HashKey* enclosing) {
         validate_detail(input.detail);
-        if ((input.flags & ~0x1fu) || (input.discriminator_flags & ~0x23u) ||
-            input.has_discriminator_annotations)
-            throw std::invalid_argument("unsupported Annex B union flags or discriminator annotations");
+        // 원본 라벨의 유일성과 default 형태는 공용 검사에서 확인한다.
+        // alias/enum이 해소된 실제 discriminator 도메인 검사는 아래가 담당한다.
+        CompleteAggregateValidation::validate(input,member_id_range_,steps_);
         const auto ext=aggregate_ext(input.flags);
         const auto action=try_construct(input.discriminator_flags);
-        debit(input.members.size());
         const auto discriminator=identifier(input.discriminator,depth+1,enclosing);
         const auto resolved=resolve_alias_node(discriminator,[&](NodeId id) -> const TypeSpec& {
             const auto* spec=arena_.try_defined_at(id);
@@ -850,11 +849,6 @@ private:
         result.branches.reserve(input.members.size());
         for (const auto& member:input.members) {
             validate_name(member.name,true);
-            if (member.has_annotations || (member.flags & ~0x47u))
-                throw std::invalid_argument("unsupported Annex B union member");
-            debit(member.labels.size());
-            if (!std::is_sorted(member.labels.begin(),member.labels.end()))
-                throw std::invalid_argument("unordered Annex B union labels");
             UnionCaseLabels cases;
             cases.is_default=bool(member.flags & 0x40u);
             cases.labels.reserve(member.labels.size());
@@ -888,6 +882,7 @@ private:
     type_object_preview::ImportPolicy policy_;
     std::map<HashKey,std::vector<NodeId>> component_nodes_;
     TypeArenaBuilder arena_;
+    const MemberIdRange member_id_range_;
     std::size_t steps_;
     std::size_t sidecar_entries_;
     const std::size_t collection_name_limit_;

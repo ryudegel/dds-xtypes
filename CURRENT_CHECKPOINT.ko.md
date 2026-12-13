@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-004 C02 source checkpoint (CURRENT)
+
+소스 기준 부모 `2fbc89560680f91698da9738dc8c1a757c94f841`. 이번 `[skip ci]` 커밋은 Complete 구조체·유니온의 DTO 로컬 멤버 ID/이름, 플래그, 라벨 중복 및 default 검사를 증거 발행과 native import에서 공용화한다. raw canonical codec의 순서와 바이트, Core, native 상속·해소된 discriminator 도메인 검증은 기존 구현을 따른다. 한글 주석·미실행 fixture 범위는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 남겼다. 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 WP05/WP01 C10. `CompleteObjectImport`의 annotation default-value UTF-16 code-unit 작업량과 별도의 처리 byte 상한을 연결하고 `UnionCases.hpp`의 고정폭 정수 직접 include를 확인한다. 배치 전 계정 잔여는 부모 확인 5시간 88%, 주간 69%. 이 환경에서는 배치 후 실측을 확인할 수 없어 추가 구현을 일시 중지한다.
+
 ## 2026-12-13 — R2.3 IMPL-003 C05 source checkpoint (CURRENT)
 
 소스 기준 부모 `270c42a0bc5d094a9cb19f1a33a6799b0a8e554c`. 이번 `[skip ci]` 커밋에서 Complete 검증의 해시·디코딩·정규 재인코딩·exact 비교·의존성 검사가 같은 잔여 steps를 사용한다. 정규 본문 바이트 한도와 고정 Core는 기존대로 사용한다. alias/sequence 경계 fixture 소스를 추가했다. 한글 주석을 함께 작성했다. C05의 Complete 범위 소스 편집을 마쳤고 공용 모듈·Minimal 후속은 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 분리했다. 컴파일·빌드·시험·수동 CI 없음.

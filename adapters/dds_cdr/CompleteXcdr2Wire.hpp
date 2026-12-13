@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MinimalXcdr2Wire.hpp"
+#include <dds/xtypes/detail/CompleteAggregateValidation.hpp>
 #include <map>
 #include <optional>
 #include <utility>
@@ -56,12 +57,14 @@ public:
     }
 
     // 도달 가능한 의존성에도 root 이후 남은 작업량과 정규 본문 바이트 한도를
-    // 전달한다. 한도를 넘으면 동등성 증거가 발행되지 않는다.
+    // 전달한다. root와 각 의존성의 DTO 로컬 의미 검사까지 끝나야 증거를
+    // 발행한다. 상속 및 해소된 discriminator 도메인 검증은 native 경로다.
     static CompleteOrdinaryWireEvidence decode_ordinary_evidence(const CompleteHash& id,
             std::string_view received,const CompleteDependencies& dependencies={},
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         std::vector<EquivalenceHash> references;
         auto object=decode_canonical(id,received,max_bytes,steps,&references);
+        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
         VisitStates states{{id.bytes,std::nullopt}};
         for (const auto& child:references)
             verify_ordinary(child,dependencies,states,max_bytes,steps,1);
@@ -88,6 +91,7 @@ private:
         }
         const auto entry=dependencies.find(hash);
         if (entry==dependencies.end()) throw std::invalid_argument("missing Complete wire dependency");
+        detail::CompleteAggregateValidation::validate(entry->second,detail::MemberIdRange::StrictV13,steps);
         const auto visited=states.emplace(hash,std::nullopt).first;
         std::vector<EquivalenceHash> references;
         std::size_t extent;

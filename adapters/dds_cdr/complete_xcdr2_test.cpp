@@ -109,6 +109,42 @@ int main() {
     const auto sid=fixture(structure,"5d000000f25101000d00000000000000050000004d3a3a5300000000410000000200000024000000090000000100f2da50296609906a172b59297a27bf0000000600000076616c7565000000110000000200000001000100030000006f6b000000","69416584cfc462075a6408f91b49",deps);
     const w::CompleteUnionType u{1,{"M::U"},1,integer,{{7,1,integer,{-2,3},"x"}}};
     fixture(u,"4c000000f25201000d00000000000000050000004d3a3a550000000005000000010004000000000024000000010000001c000000070000000100040002000000feffffff030000000200000078000000","7bb95ee07b460bd7f39dcd36d4d1");
+    // canonical DTO 왕복, wire evidence 발행, native 발행의 범위를 분리한다.
+    const auto rejects_local_aggregate=[&](const w::CompleteTypeObject& malformed) {
+        const auto bytes=X::encode_wire_object(malformed);
+        const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};
+        check(X::encode_wire_object(X::decode_wire_object(id,range(bytes)))==bytes);
+        rejects<std::invalid_argument>([&] { (void)X::decode_ordinary_evidence(id,range(bytes),deps); });
+        rejects<std::invalid_argument>([&] { (void)X::decode_type_ref(id,range(bytes),limits,deps); });
+    };
+    auto duplicate_member=structure;
+    duplicate_member.members[1].id=duplicate_member.members[0].id;
+    rejects_local_aggregate(duplicate_member);
+    duplicate_member=structure;
+    duplicate_member.members[1].name=duplicate_member.members[0].name;
+    rejects_local_aggregate(duplicate_member);
+    auto invalid_cases=u;
+    invalid_cases.members.push_back({8,1,integer,{3},"y"});
+    rejects_local_aggregate(invalid_cases);
+    invalid_cases.members[0].flags|=0x40u;
+    invalid_cases.members[1].flags|=0x40u;
+    invalid_cases.members[1].labels.clear();
+    rejects_local_aggregate(invalid_cases);
+    invalid_cases=u;
+    invalid_cases.members[0].labels.clear();
+    rejects_local_aggregate(invalid_cases);
+
+    // root가 가리키는 객체에도 동일한 DTO 로컬 검사를 적용한다.
+    const auto bad_dependency_bytes=X::encode_wire_object(duplicate_member);
+    const w::CompleteHash bad_dependency{w::equivalence_hash_bytes(range(bad_dependency_bytes))};
+    const w::CompleteSequenceType dependent{0,0,{},5,{bad_dependency}};
+    const auto dependent_bytes=X::encode_wire_object(dependent);
+    const w::CompleteHash dependent_id{w::equivalence_hash_bytes(range(dependent_bytes))};
+    const w::CompleteDependencies bad_dependencies{{bad_dependency.bytes,duplicate_member},{aid.bytes,alias}};
+    rejects<std::invalid_argument>([&] {
+        (void)X::decode_ordinary_evidence(dependent_id,range(dependent_bytes),bad_dependencies);
+    });
+
     const w::CompleteSequenceType sequence{0,0,{},5,{aid}};
     const auto seqid=fixture(sequence,"27000000f2600000050000000000000000000000130000000500f2da50296609906a172b59297a27bf0000","26473247cc66cbcf31b713c5abc7",deps);
     // sequence root 6 단계와 alias 의존성 방문/쓰기/MD5 4 단계를 함께 차감한다.
