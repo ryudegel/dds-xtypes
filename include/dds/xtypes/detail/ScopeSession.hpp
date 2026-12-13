@@ -61,6 +61,9 @@ public:
     }
     ScopeSymbolId resolve(std::string_view name) { return registry_.resolve(current(), name); }
     ScopeSymbolId lookup(std::string_view name) const { return registry_.lookup(current(), name); }
+    std::optional<ScopeSymbolId> find_local_declaration(std::string_view name) const {
+        return registry_.find_local_declaration(current(),name);
+    }
     // Point-in-time source snapshot, not an arena-validated semantic model.
     // Immutable copies remain valid after subsequent declarations or session destruction.
     Snapshot snapshot() const {

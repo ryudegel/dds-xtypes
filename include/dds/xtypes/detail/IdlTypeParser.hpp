@@ -112,10 +112,10 @@ private:
             }
             if(!annotations.extensibility && !annotations.autoid.present() && !annotations.nested.present() &&
                accept("const")){constant();return;}
-            if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
-            if(accept("struct"))roots_.push_back(structure(annotations));
-            else if(accept("union"))roots_.push_back(union_type(annotations));
+            if(accept("struct")){if(const auto root=structure(annotations))publish_root(*root);}
+            else if(accept("union")){if(const auto root=union_type(annotations))publish_root(*root);}
             else{
+                if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
                 if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
                     throw Failure{Status::Unsupported};
                 if(accept("typedef"))roots_.push_back(alias());
@@ -334,13 +334,26 @@ private:
             return out;
         }
 
-        SourceTypeRef structure(const AggregateAnnotations& annotations) {
+        void publish_root(const SourceTypeRef& root) {
+            if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
+            roots_.push_back(root);
+        }
+        bool forward_declaration(std::string_view token,ScopeSymbolKind kind,const SourceTypeRef& owner,
+                                 const AggregateAnnotations& annotations) {
+            if(!accept(";"))return false;
+            if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
+                throw Failure{Status::Unsupported};
+            builder_.forward(token,kind,owner);
+            return true;
+        }
+        std::optional<SourceTypeRef> structure(const AggregateAnnotations& annotations) {
             const auto token=name();
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
+            const auto owner=builder_.reserve_aggregate(token,ScopeSymbolKind::Structure);
+            if(forward_declaration(token,ScopeSymbolKind::Structure,owner,annotations))return std::nullopt;
             std::optional<SourceTypeRef> base;
             if(accept(":"))base=parse_type();
             expect("{");
-            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
-            const auto owner=builder_.reserve_node();
             const auto scope=builder_.begin_aggregate(token,ScopeSymbolKind::Structure,owner);
             std::vector<StructMemberDeclaration> members;
             std::vector<SourceTypeRef> member_types;
@@ -410,16 +423,17 @@ private:
             return value==magnitude?lo:-static_cast<std::int64_t>(value);
         }
 
-        SourceTypeRef union_type(const AggregateAnnotations& annotations) {
+        std::optional<SourceTypeRef> union_type(const AggregateAnnotations& annotations) {
             const auto token=name();
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
+            const auto owner=builder_.reserve_aggregate(token,ScopeSymbolKind::Union);
+            if(forward_declaration(token,ScopeSymbolKind::Union,owner,annotations))return std::nullopt;
             expect("switch");expect("(");
             const auto discriminator=parse_type();
             const auto disc_node=resolved_type(discriminator);
             const auto kind=binding_kind(builder_.defined_at(disc_node));
             if(kind!=Kind::Enum)(void)DiscriminatorDomain::primitive(kind);
             expect(")");expect("{");
-            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
-            const auto owner=builder_.reserve_node();
             const auto scope=builder_.begin_aggregate(token,ScopeSymbolKind::Union,owner);
             std::vector<UnionBranchDeclaration> branches;
             std::vector<SourceTypeRef> branch_types;

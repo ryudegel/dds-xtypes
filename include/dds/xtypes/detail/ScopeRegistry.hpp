@@ -57,6 +57,15 @@ public:
     const ScopeSymbol& at(ScopeSymbolId id) const { return symbols_.at(id); }
     std::size_t size() const noexcept { return symbols_.size(); }
     std::size_t annotation_count() const noexcept { return annotations_.size(); }
+    // 전방 선언의 정의는 같은 lexical scope에서만 기존 노드를 다시 연다.
+    std::optional<ScopeSymbolId> find_local_declaration(ScopeSymbolId parent,std::string_view token) const {
+        check_scope(parent,true);check_input(token);
+        const auto name=idl_identifier(token);
+        const auto entry=names_.find({parent,idl_fold(name)});
+        if(entry==names_.end())return std::nullopt;
+        if(at(entry->second).name!=name)throw std::invalid_argument("inconsistent declaration spelling");
+        return entry->second;
+    }
     std::optional<ScopeSymbolId> symbol_for(NodeId node) const {
         auto it = nodes_.find(node);
         return it == nodes_.end() ? std::nullopt : std::optional<ScopeSymbolId>(it->second);

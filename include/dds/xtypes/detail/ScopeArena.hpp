@@ -252,6 +252,17 @@ public:
         }
         scope_.leave(expected);
     }
+    SourceTypeRef reserve_aggregate(std::string_view token,ScopeSymbolKind kind) {
+        if(kind!=ScopeSymbolKind::Structure && kind!=ScopeSymbolKind::Union)
+            throw std::invalid_argument("not an aggregate kind");
+        const auto known=scope_.find_local_declaration(token);
+        if(!known)return reserve_node();
+        const auto& symbol=scope_.at(*known);
+        if(symbol.kind!=kind || symbol.state!=DeclarationState::Forward || !symbol.node)
+            throw std::invalid_argument("aggregate declaration collision");
+        // 기존 forward NodeId와 builder owner를 유지한다.
+        return SourceTypeRef(owner_,*symbol.node);
+    }
     ScopeSymbolId begin_aggregate(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
         return scope_.begin_aggregate(name, kind, unbound_or_pending(type));
     }

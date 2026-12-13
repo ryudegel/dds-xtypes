@@ -166,7 +166,19 @@ int main() {
         check(included.load_document({"local:model.idl","#include <cycle.idl>\n"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(included_base));
         options.idl_input=IdlInputForm::Preprocessed;
+        check(idl.load_document({"local:model.idl",
+            "module M { struct Node; typedef sequence<Node> Nodes; }; "
+            "module M { struct Node { Nodes children; }; };"},options,budget,output)==Status::Ok &&
+            output.roots.size()==2);
+        const auto& alias_to_nodes=std::get<AliasSpec>(output.roots[0].spec());
+        const auto& node=std::get<StructSpec>(output.roots[1].spec());
+        check(std::get<SequenceSpec>(output.roots[0].arena()->at(alias_to_nodes.base)).element==output.roots[1].node() &&
+             node.members[0].type==output.roots[0].node());
         const auto saved=output.roots[0];
+        check(idl.load_document({"local:model.idl","struct Unresolved; typedef long Number;"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
+        check(idl.load_document({"local:model.idl","struct Cycle { Cycle value; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","const short Bad = 32768; typedef long X;"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","struct Bad { @id(1) @id(2) long x; };"},

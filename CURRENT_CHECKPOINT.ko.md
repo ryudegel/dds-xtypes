@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-126 WP08 restricted IDL includes · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-127 WP08 forward aggregate definitions · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `e90b6caa08f0246123c618e1e26bfc79d6c74900`. WP08 FRONT_IDL/BLD_SCOPE. ScopeRegistry/ScopeSession의 같은 scope 선언 조회를 통해 기존 forward NodeId만 재개한다. parser는 정의된 root만 게시하고 미완성/inline cycle은 기존 SourceCompleteness와 arena에서 처리한다. reopened module의 sequence 재귀와 실패 보존 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/ScopeArena.hpp`, `include/dds/xtypes/detail/ScopeRegistry.hpp`, `include/dds/xtypes/detail/ScopeSession.hpp`, `tests/type_graph_draft_test.cpp`. DCR-119 독립 검토 대기. 번호 44/87. 지원 struct/union forward에 한정한다. 일반 forward grammar와 parser 전체 독립 검토는 미완. 전체 기능률 미산정. 다음 IMPL-128 XmlTypeSource의 명시 원본·include resolver 및 parser resource cap. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-126 WP08 restricted IDL includes · PARTIAL/IN_PROGRESS
 
 부모 `3b10664283b24325259d7abce22f4f99e47665d8`. WP08 FRONT_SPI/FRONT_IDL. 명시 RestrictedIncludes에서만 같은 lexical parser scope에 quoted/angle include를 읽는다. 주입 provider, canonical URI cycle, local path/depth/count와 누적 source/token 예산을 재사용·검사한다. 성공·cycle 실패의 결과 보존 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-118 독립 검토 대기. 번호 43/87. declaration 경계의 #include만 지원한다. macro/conditional/line splice 및 include 중간 fragment는 미완. 전체 기능률 미산정. 다음 IMPL-127 기존 ScopeArenaBuilder forward·재개 및 recursive declaration 연결. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
