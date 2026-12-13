@@ -248,6 +248,7 @@ public:
 
 private:
     friend class NativeData;
+    friend class BindingDataReference;
     struct State {
         TypeRef model;
         std::uint64_t layout_id=0,revision=0;

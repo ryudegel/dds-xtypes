@@ -1,0 +1,275 @@
+#pragma once
+#include "NativeData.hpp"
+#include "BindingMapping.hpp"
+
+namespace dds::xtypes::detail {
+
+// COMMON 오류를 기존 PSM 후보 오류 체계에 연결한다. 실제 nil/예외 선택은
+// 각 매핑의 함수가 담당하며 실패를 정상적인 false로 숨기지 않는다.
+inline binding_candidate::Status data_binding_status(Status s) noexcept {
+    using B=binding_candidate::Status;
+    switch(s) {
+    case Status::Ok:return B::Ok;
+    case Status::InvalidArgument:case Status::Malformed:return B::BadParameter;
+    case Status::NotFound:return B::NoData;
+    case Status::Precondition:return B::Precondition;
+    case Status::Unsupported:case Status::InsufficientInformation:return B::Unsupported;
+    case Status::BudgetExceeded:case Status::LimitExceeded:case Status::NoMemory:return B::OutOfResources;
+    default:return B::Error;
+    }
+}
+struct DataBindingOptions {
+    Limits work{2000000,2000000,64,64u*1024u*1024u};
+    DataAccessLimits storage{100000,100000,64,64u*1024u*1024u};
+};
+
+/**
+ * @brief 두 독립 PSM의 공통 표본/대여 참조.
+ * @note 복사는 표본을 복제하지 않고 같은 NativeData 또는 LoanLease를 소유한다.
+ *       선언 MemberId와 기존 collection index만 지원한다. self sentinel 및
+ *       name/index 매핑은 기존 preview 정책이며 최종 표준 ABI가 아니다.
+ */
+class BindingDataReference final {
+public:
+    static constexpr MemberId self_id=0xffffffffu;
+    explicit operator bool() const noexcept {return !std::holds_alternative<std::monostate>(owner_);}
+    static Status make_root(NativeData&& root,OperationBudget& budget,BindingDataReference& out) noexcept {
+        if(!root) return Status::InvalidArgument;
+        const auto debit=budget.charge(1,1,sizeof(NativeData));
+        if(debit!=Status::Ok) return debit;
+        try {
+            auto next=std::make_shared<NativeData>();
+            *next=std::move(root);
+            out.owner_=std::move(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    static Status create(const TypeRef& type,DataAccessLimits limits,OperationBudget& budget,
+                         BindingDataReference& out) noexcept {
+        ValueLayout layout;auto status=ValueLayout::compile(type,budget,layout);
+        if(status!=Status::Ok) return status;
+        NativeData root;status=NativeData::create(layout,{},limits,budget,root);
+        return status==Status::Ok?make_root(std::move(root),budget,out):status;
+    }
+    Status view_type(TypeRef& out) const noexcept {
+        if(const auto* root=std::get_if<Root>(&owner_)) {
+            if(!NativeData::available((*root)->state_)) return Status::Precondition;
+            out=(*root)->state_->payload->layout.model_type();return Status::Ok;
+        }
+        if(const auto* loan=std::get_if<Lease>(&owner_)) return (*loan)->view_type(out);
+        return Status::Precondition;
+    }
+    // 선언 위치의 실제 이름을 사용한다. 조회 시 optional 생성은 하지 않는다.
+    Status member_by_name(std::string_view name,MemberId& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(view.kind!=Kind::Structure) return Status::Unsupported;
+        const auto& payload=*view.payload;
+        const auto* record=NativeData::record_at(payload,view.id);
+        const auto& slots=NativeData::record_slots(payload,*record);
+        const auto& layout=*payload.layout.state_;
+        const auto& sites=layout.member_sites[record->node];
+        for(std::size_t i=0;i<slots.size();++i) {
+            const auto& site=sites[i];
+            const auto& member=std::get<StructSpec>(layout.model.arena()->at(site.owner)).members[site.index];
+            status=budget.charge(1,1,(std::min)(name.size(),member.name.size()));
+            if(status!=Status::Ok) return status;
+            if(member.name==name){out=slots[i].member;return Status::Ok;}
+        }
+        return Status::NotFound;
+    }
+    Status member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(view.kind==Kind::Structure) {
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            const auto& slots=NativeData::record_slots(*view.payload,*record);
+            for(std::size_t i=0;i<slots.size();++i){
+                status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+                if(!record->aggregate.fields[i].value) continue;
+                if(!index){out=slots[i].member;return Status::Ok;}
+                --index;
+            }
+            return Status::NotFound;
+        }
+        if(view.kind==Kind::Sequence || view.kind==Kind::Array) {
+            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+            if(index>=NativeData::block_at(*view.payload,view.id)->size()) return Status::NotFound;
+            if(index>=self_id) return Status::LimitExceeded;
+            out=static_cast<MemberId>(index);return Status::Ok;
+        }
+        if(is_primitive(view.kind)||view.kind==Kind::Enum){
+            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+            if(index) return Status::NotFound;
+            out=self_id;return Status::Ok;
+        }
+        return Status::Unsupported;
+    }
+    Status item_count(std::size_t& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(is_primitive(view.kind)||view.kind==Kind::Enum){
+            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+            out=1;return Status::Ok;
+        }
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->item_count({},out,budget);
+        return std::get<Lease>(owner_)->item_count({},out,budget);
+    }
+    Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
+        ValueSelector path;auto status=selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read(path,out,budget);
+        return std::get<Lease>(owner_)->read(path,out,budget);
+    }
+    Status write(MemberId id,const ValueInput& value,OperationBudget& budget) noexcept {
+        ValueSelector path;auto status=selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write(path,value,budget);
+        return std::get<Lease>(owner_)->write(path,value,budget);
+    }
+    // wrapper 할당을 권한 획득보다 먼저 끝낸다.
+    Status loan(MemberId id,LoanMode mode,BindingDataReference& out,OperationBudget& budget) noexcept {
+        ValueSelector path;auto status=selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(path.path.empty() || out) return Status::Precondition;
+        status=budget.charge(1,1,sizeof(LoanLease));
+        if(status!=Status::Ok) return status;
+        try {
+            auto next=std::make_shared<LoanLease>();
+            if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->loan(path,mode,*next,budget);
+            else status=std::get<Lease>(owner_)->loan(path,mode,*next,budget);
+            if(status==Status::Ok) out.owner_=std::move(next);
+            return status;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    Status return_loan(BindingDataReference& child) noexcept {
+        auto* lease=std::get_if<Lease>(&child.owner_);
+        if(!lease) return Status::Precondition;
+        Status status=Status::Precondition;
+        if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->return_loan(**lease);
+        else if(auto* parent=std::get_if<Lease>(&owner_)) status=(*parent)->return_loan(**lease);
+        if(status==Status::Ok) child.owner_=std::monostate{};
+        return status;
+    }
+    Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept {
+        const auto* root=std::get_if<Root>(&owner_);
+        if(!root) return Status::Unsupported;
+        NativeData copy;const auto status=(*root)->clone(budget,copy);
+        return status==Status::Ok?make_root(std::move(copy),budget,out):status;
+    }
+    // 표준 required clear/append 정책과 구분한 명시적 preview extension.
+    Status erase_optional(MemberId id,OperationBudget& budget) noexcept {
+        ValueSelector path;const auto status=selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->erase(path,budget);
+        return std::get<Lease>(owner_)->erase(path,budget);
+    }
+    Status resize(std::size_t count,OperationBudget& budget) noexcept {
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->resize({},count,budget);
+        if(auto* loan=std::get_if<Lease>(&owner_)) return (*loan)->resize({},count,budget);
+        return Status::Precondition;
+    }
+private:
+    friend class DynamicTypeSupport;
+    using Root=std::shared_ptr<NativeData>;
+    using Lease=std::shared_ptr<LoanLease>;
+    struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};
+    Status inspect(View& out) const noexcept {
+        if(const auto* root=std::get_if<Root>(&owner_)) {
+            const auto& state=(*root)->state_;
+            if(!NativeData::available(state)) return Status::Precondition;
+            out={state->payload.get(),1,state->payload->kind};return Status::Ok;
+        }
+        if(const auto* loan=std::get_if<Lease>(&owner_)) {
+            const auto* active=(*loan)->active();
+            if(!active) return Status::Precondition;
+            const auto& payload=*(*loan)->control_->payload;
+            const auto* record=NativeData::record_at(payload,active->instance);
+            if(!record) return Status::Error;
+            out={&payload,active->instance,payload.layout.state_->nodes[record->node].kind};
+            return Status::Ok;
+        }
+        return Status::Precondition;
+    }
+    Status selector(MemberId id,ValueSelector& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);if(status!=Status::Ok) return status;
+        if(view.kind==Kind::Structure || view.kind==Kind::Array || view.kind==Kind::Sequence) {
+            if(id==self_id) return Status::InvalidArgument;
+            status=budget.charge(1,1,sizeof(SelectorStep));
+            if(status!=Status::Ok) return status;
+            try {
+                if(view.kind==Kind::Structure) out.path.emplace_back(MemberSelector{id});
+                else {
+                    if(id>=NativeData::block_at(*view.payload,view.id)->size()) return Status::NotFound;
+                    out.path.emplace_back(IndexSelector{id});
+                }
+                return Status::Ok;
+            } catch(const std::bad_alloc&) {return Status::NoMemory;}
+              catch(...) {return Status::Error;}
+        }
+        if(id!=self_id) return Status::InvalidArgument;
+        return budget.charge(1,0,0);
+    }
+    std::variant<std::monostate,Root,Lease> owner_;
+};
+
+// 정확한 C++ 값 형식만 허용. 장기 표준 promotion/long double 매핑은 별도.
+template<class T> struct DataValueTraits;
+#define XTYPES_DATA_TRAIT(T,K) template<> struct DataValueTraits<T>{static constexpr Kind kind=Kind::K;};
+XTYPES_DATA_TRAIT(bool,Boolean)
+XTYPES_DATA_TRAIT(std::int8_t,Int8)
+XTYPES_DATA_TRAIT(std::uint8_t,UInt8)
+XTYPES_DATA_TRAIT(std::int16_t,Int16)
+XTYPES_DATA_TRAIT(std::uint16_t,UInt16)
+XTYPES_DATA_TRAIT(std::int32_t,Int32)
+XTYPES_DATA_TRAIT(std::uint32_t,UInt32)
+XTYPES_DATA_TRAIT(std::int64_t,Int64)
+XTYPES_DATA_TRAIT(std::uint64_t,UInt64)
+XTYPES_DATA_TRAIT(float,Float32)
+XTYPES_DATA_TRAIT(double,Float64)
+XTYPES_DATA_TRAIT(char,Char8)
+XTYPES_DATA_TRAIT(char16_t,Char16)
+XTYPES_DATA_TRAIT(std::string,String8)
+XTYPES_DATA_TRAIT(std::u16string,String16)
+#undef XTYPES_DATA_TRAIT
+
+template<class T,Kind K=DataValueTraits<T>::kind>
+Status binding_read(const BindingDataReference& ref,MemberId id,T& out,OperationBudget& budget) noexcept {
+    ValueInput value{};const auto status=ref.read(id,value,budget);
+    if(status!=Status::Ok) return status;
+    if(value.kind!=K) return Status::InvalidArgument;
+    try {
+        if constexpr(std::is_same_v<T,char> || std::is_same_v<T,char16_t>)
+            out=static_cast<T>(std::get<std::uint64_t>(value.scalar));
+        else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T>) out=std::get<T>(value.scalar);
+        else if constexpr(std::is_integral_v<T>) {
+            using V=std::conditional_t<std::is_signed_v<T>,std::int64_t,std::uint64_t>;
+            out=static_cast<T>(std::get<V>(value.scalar));
+        } else out.swap(std::get<T>(value.scalar));
+        return Status::Ok;
+    } catch(...) {return Status::Error;}
+}
+template<class T,Kind K=DataValueTraits<T>::kind>
+Status binding_write(BindingDataReference& ref,MemberId id,const T& input,OperationBudget& budget) noexcept {
+    try {
+        ValueInput value{K,false};
+        if constexpr(std::is_same_v<T,char>) value.scalar=std::uint64_t{static_cast<unsigned char>(input)};
+        else if constexpr(std::is_same_v<T,char16_t>) value.scalar=std::uint64_t{input};
+        else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T>) value.scalar=input;
+        else if constexpr(std::is_integral_v<T>) {
+            using V=std::conditional_t<std::is_signed_v<T>,std::int64_t,std::uint64_t>;
+            value.scalar=static_cast<V>(input);
+        } else {
+            const auto n=input.size();
+            if(n>(std::numeric_limits<std::size_t>::max)()/sizeof(typename T::value_type)) return Status::BudgetExceeded;
+            const auto debit=budget.charge(1,n,n*sizeof(typename T::value_type));
+            if(debit!=Status::Ok) return debit;
+            value.scalar.template emplace<T>(input);
+        }
+        return ref.write(id,value,budget);
+    } catch(const std::bad_alloc&) {return Status::NoMemory;}
+      catch(const std::length_error&) {return Status::LimitExceeded;}
+      catch(...) {return Status::Error;}
+}
+} // namespace dds::xtypes::detail

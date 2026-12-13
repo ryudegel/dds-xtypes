@@ -67,3 +67,6 @@ Core encode/scoped block 및 decode StagedWrite private seal 경계를 Boolean/I
 
 ## IMPL-037 후속 정합성
 고정 primitive 15종 bare XCDR1/2 및 XCDR2 Enum/Bitmask root scalar를 실제 Core/Stage 연결에 확대했다. DCR-028. 일반 profile/IR 및 미구현 shape/journal/독립 리뷰/컴파일/시험은 OPEN.
+
+## IMPL-038 후속 정합성
+공통 BindingDataReference를 실제 NativeData 및 LoanLease에 연결. DCR-029 preview mapping, 전체 표준 API/ABI 및 remaining DAT 미완.

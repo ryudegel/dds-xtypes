@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-038 common PSM data dispatch (CURRENT)
+
+부모 56db492e43f5dd2a600bd11d93ba38b9e11f7a83. BindingDataReference root/lease 및 typed/member dispatch, name/visible index/clone/loan/return. DCR-029. 다음 IMPL-039 independent PSM preview와 DynamicTypeSupport 연결. 전체 구현 전 configure/compile/test/CI 금지.
+
 ## 2026-12-13 — IMPL-037 DynamicCodec fixed primitive expansion (CURRENT)
 
 부모 `93bac1b2043d346dc4ee93b4c78fc6340a5da104`. bare XCDR1/2 15 primitive root scalar/Array/Sequence, XCDR2 Enum/Bitmask root scalar, Core exact width and Float128 canonical APIs, independent RX version, verified StagedWrite. DCR-028, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-038 String8/16 및 FINAL aggregate, DAT/IR/profile 잔여. XCDR1 enum/bitmask/nonprimitive collection/Map/Union/Bitset/journal/framed/TypeSupport/PSM OPEN. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

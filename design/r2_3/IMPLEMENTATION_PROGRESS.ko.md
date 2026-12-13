@@ -122,3 +122,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-037 WP07 DynamicCodec fixed primitive expansion · SOURCE_EDITED_NOT_BUILT
 
 부모 `93bac1b2043d346dc4ee93b4c78fc6340a5da104`. bare XCDR1/2 version explicit TX/RX, 15 primitive root scalar/Array/Sequence via Core native-width scalar/bulk; Float128 canonical bits 전용 API (wrapper array alias cast 금지), XCDR2 root Enum/Bitmask scalar via Core bit_bound. Core RX unused mask bits 마스킹, enum literal/Char16/Boolean DAT 검증 후 stage commit. DCR-028. XCDR1 enum/bitmask 및 nonprimitive collection/strings/aggregate/framed/general profile/IR 미완. 한글 주석 및 양 endian/version/정렬/도메인 fixture 미실행. 다음 IMPL-038: String8/16 및 FINAL aggregate execution, 이어서 DAT/IR/profile 잔여. canonical 변경 없음, 고정 Core/main 불변, configure/compile/test/CI 금지.
+
+## IMPL-038 WP04/09 common PSM data dispatch · SOURCE_EDITED_NOT_BUILT
+
+부모 56db492e43f5dd2a600bd11d93ba38b9e11f7a83. 실제 shared root/lease holder, exact-kind typed read/write, 선언 name/visible index, clone/loan/return/erase/resize. DCR-029: preview self/index policy 및 ABI/승격/clear/complex/lookup 예약 미완. 한글 주석/fixture 미실행. 다음 independent PSM 및 DynamicTypeSupport. canonical 변경 없음.

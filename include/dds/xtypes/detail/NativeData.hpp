@@ -395,6 +395,7 @@ public:
     explicit operator bool() const noexcept { return live(state_); }
 
 private:
+    friend class BindingDataReference;
     friend class ConstBoundAccess;
     friend class LoanLease;
     friend class StagedWrite;
@@ -1631,6 +1632,7 @@ public:
     }
 private:
     friend class NativeData;
+    friend class BindingDataReference;
     const NativeData::LoanRecord* active() const noexcept {
         if(!NativeData::live(control_) || NativeData::callback_busy(control_) ||
            control_->active_stage_serial || control_->loans.empty() ||
