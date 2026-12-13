@@ -123,6 +123,23 @@ int main() {
     const auto alias_evidence=X::decode_ordinary_evidence(aid,range(wire_alias),{},wire_alias.size(),6);
     check(alias_evidence.root_serialized_body_size()==wire_alias.size() && alias_evidence.dependencies().empty());
     {
+        using namespace dds::xtypes::detail;
+        const auto evidence=X::registration_evidence(aid,range(wire_alias),limits);
+        TypeRegistry registry(1,2,1,16);
+        OperationBudget budget({100,100,8,1024});
+        RegistrationToken token{},again{};
+        check(registry.register_ordinary("alias",evidence,budget,token)==Status::Ok);
+        check(registry.register_ordinary("alias",evidence,budget,again)==Status::Ok && token.serial==again.serial);
+        check(registry.register_ordinary("other",evidence,budget,again)==Status::LimitExceeded && again.serial==token.serial);
+        TypeRef pinned;
+        check(registry.find("alias",budget,pinned)==Status::Ok && pinned.same_snapshot(evidence.native()));
+        check(registry.unregister_type({1,3,token.serial},budget)==Status::Precondition);
+        check(registry.unregister_type(token,budget)==Status::Ok);
+        check(registry.find("alias",budget,pinned)==Status::NotFound && pinned.same_snapshot(evidence.native()));
+        check(registry.register_ordinary("alias",evidence,budget,again)==Status::Ok && again.serial>token.serial);
+        check(registry.unregister_type(token,budget)==Status::NotFound);
+    }
+    {
         // verified root mapping 없이는 두 서로 다른 hash domain을 짝짓지 않는다.
         const auto minimal=w::MinimalProjection::project(w::CompleteTypeObject{alias},w::CompleteToMinimalIds{});
         const auto bytes=w::MinimalXcdr2Wire::encode_object(minimal);

@@ -1,4 +1,5 @@
 #pragma once
+#include <dds/xtypes/detail/TypeRegistry.hpp>
 #include "CompleteXcdr2Wire.hpp"
 #include "MinimalXcdr2.hpp"
 
@@ -31,6 +32,13 @@ public:
             detail::ArenaLimits limits,const CompleteDependencies& dependencies={},
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return decode_verified(id,received,limits,dependencies,max_bytes,steps).second;
+    }
+
+    // 일반 Complete의 hash·정규 바이트·의미 import가 모두 성공해야 참가자 등록 증거를 발급한다.
+    static detail::OrdinaryRegistrationEvidence registration_evidence(const CompleteHash& id,std::string_view received,
+            detail::ArenaLimits limits,const CompleteDependencies& dependencies={},
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return detail::OrdinaryRegistrationEvidence(decode_type_ref(id,received,limits,dependencies,max_bytes,steps),id);
     }
 
     // Opt-in native entry for ordinary named collections. The default
