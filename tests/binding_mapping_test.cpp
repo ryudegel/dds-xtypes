@@ -12,6 +12,15 @@ int main() {
     static_assert(t::return_code(S::Ok)==0 && t::return_code(S::Error)==1 && t::return_code(S::Unsupported)==2 && t::return_code(S::BadParameter)==3);
     static_assert(t::return_code(S::Precondition)==4 && t::return_code(S::OutOfResources)==5 && t::return_code(S::NoData)==11);
     static_assert(t::member_lookup_code(S::NoData)==3);
+    static_assert(bc::classify_operation(S::NoData,bc::BindingOperation::General)==S::NoData);
+    static_assert(bc::classify_operation(S::NoData,bc::BindingOperation::MemberLookup)==S::BadParameter);
+    // 같은 NoData도 선언 lookup인지 표본의 값 부재인지에 따라 다르게 매핑된다.
+    rejects<m::InvalidArgumentError>([]{m::require(S::NoData,bc::BindingOperation::MemberLookup);});
+    bool absent=false;
+    try{m::require(S::NoData,bc::BindingOperation::General);}
+    catch(const m::InvalidArgumentError&){check(false);}
+    catch(const m::Error&){absent=true;}
+    check(absent);
     check(t::invoke([]()->S{throw std::bad_alloc();})==5);
     const ArenaLimits limits{{64,256},1000000};
     auto primitive=m::ReferenceFactory::get_primitive_type(Kind::Int32,limits);

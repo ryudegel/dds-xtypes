@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-130 WP08 bounded arena publication · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-131 WP09 common binding status · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `a23134f5a2f3cb27e06ff9535b29e6bb76f2bba7`. WP09 API_COMMON 및 Traditional/Modern per-method 원장. 공용 operation 상태 분류를 기존 return-code/exception 변환에 연결했다. Modern preview의 이름 조회 후 값 부재가 다시 멤버 lookup으로 처리되던 경로를 수정했다. 기존 수치 selector와 Traditional 반환·nil 목표는 유지하고 분류 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/BindingMapping.hpp`, `include/dds/core/xtypes/DynamicData.hpp`, `tests/binding_mapping_test.cpp`. DCR-123 독립 검토 대기. 번호 48/87. 확인한 lookup/value에 한정하며 일반 public status 및 S05 ABI 보류. 전체 기능률 미산정. 다음 IMPL-132 Traditional DynamicTypeBuilderFactory의 기존 context와 get/delete/create 진입점. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-130 WP08 bounded arena publication · SOURCE_EDITED_NOT_BUILT
 
 부모 `fdc409ba3200c2163190a617015f5270fe119b87`. WP08 FRONT_SPI/BLD_SCOPE. IDL과 명시 resolver XML에서 누적 semantic work를 기존 TypeArenaBuilder::freeze_with_budget에 전달한다. TypeParser는 모든 root가 같은 arena·metadata인 문서만 발행한다. 정적으로 기존 legacy freeze와 보존 경로를 대조했으며 XML fixture의 string 표기를 교정하고 예산 실패 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/ScopeArena.hpp`, `include/dds/xtypes/detail/ScopeSession.hpp`, `include/dds/xtypes/detail/TypeParser.hpp`, `frontend/xml/XmlTypeSource.cpp`, `frontend/xml/xml_type_source_test.cpp`. DCR-122 독립 검토 대기. 번호 47/87. 지원 parser 후보의 단일 publication 경로를 반영했다. 완전한 schema/XML/IDL 문법과 실제 DOM peak는 미완. 전체 기능률 미산정. 다음 IMPL-131 Traditional/Modern 공통 API status의 BindingMapping 및 per-method 경계 점검. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

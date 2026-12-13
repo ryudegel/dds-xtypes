@@ -2,6 +2,12 @@
 #include "BindingFacade.hpp"
 
 namespace dds::xtypes::detail::binding_candidate {
+// 선언 lookup 실패와 선언은 존재하지만 값이 없는 경우를 구분한다.
+// operation 별 nil/exception 계약은 각 preview/PSM 진입점이 책임진다.
+enum class BindingOperation {General,MemberLookup};
+inline constexpr Status classify_operation(Status status,BindingOperation operation) noexcept {
+    return operation==BindingOperation::MemberLookup && status==Status::NoData?Status::BadParameter:status;
+}
 // Internal language-mapping adapter. DDS 1.4 IDL numeric ReturnCode_t values;
 // not an installed DDS namespace or an ABI declaration.
 namespace traditional {
@@ -19,7 +25,7 @@ inline constexpr ReturnCode return_code(Status status) noexcept {
     return 1;
 }
 inline constexpr ReturnCode member_lookup_code(Status status) noexcept {
-    return return_code(status==Status::NoData?Status::BadParameter:status);
+    return return_code(classify_operation(status,BindingOperation::MemberLookup));
 }
 template<class F> ReturnCode invoke(F&& operation) noexcept {
     return return_code(boundary(std::forward<F>(operation)));
@@ -99,18 +105,20 @@ struct InvalidArgumentError : Error {using Error::Error;};
 struct UnsupportedError : Error {using Error::Error;};
 struct PreconditionNotMetError : Error {using Error::Error;};
 struct OutOfResourcesError : Error {using Error::Error;};
-inline void require(Status status,bool member_lookup=false) {
-    switch (status) {
+inline void require(Status status,BindingOperation operation) {
+    switch (classify_operation(status,operation)) {
     case Status::Ok:return;
     case Status::BadParameter:throw InvalidArgumentError("invalid XTypes argument");
     case Status::Unsupported:throw UnsupportedError("XTypes projection not supported");
     case Status::Precondition:throw PreconditionNotMetError("XTypes precondition");
     case Status::OutOfResources:throw OutOfResourcesError("XTypes resource limit");
-    case Status::NoData:if (member_lookup) throw InvalidArgumentError("unknown member");
-        throw Error("XTypes no data");
+    case Status::NoData:throw Error("XTypes no data");
     case Status::Error:break;
     }
     throw Error("XTypes operation failed");
+}
+inline void require(Status status,bool member_lookup=false) {
+    require(status,member_lookup?BindingOperation::MemberLookup:BindingOperation::General);
 }
 template<class T,class F> T result(F&& f,bool member_lookup=false) {
     T out{};Status status;

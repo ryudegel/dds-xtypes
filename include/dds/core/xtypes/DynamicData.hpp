@@ -14,6 +14,7 @@ class DynamicData final {
     using Options=dds::xtypes::detail::DataBindingOptions;
     using Status=dds::xtypes::detail::Status;
     using Budget=dds::xtypes::detail::OperationBudget;
+    using Operation=dds::xtypes::detail::binding_candidate::BindingOperation;
 public:
     DynamicData()=default;
     explicit DynamicData(const DynamicType& type,Options options={}):options_(options) {
@@ -27,35 +28,37 @@ public:
         return DynamicType::reflect(DynamicType::Native(type));
     }
     std::uint32_t member_id(const std::string& name) const {
-        Budget budget(options_.work);std::uint32_t id=0;require(ref_.member_by_name(name,id,budget));return id;
+        Budget budget(options_.work);std::uint32_t id=0;require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);return id;
     }
     // 선언 metadata를 복제한 별도 Arena가 아니라 동일 MemberView를 투영.
     MemberType member_type(std::uint32_t id) const {
         Budget budget(options_.work);std::optional<dds::xtypes::detail::MemberView> view;
-        require(ref_.describe(id,view,budget));return MemberType::reflect(*view);
+        require(ref_.describe(id,view,budget),Operation::MemberLookup);return MemberType::reflect(*view);
     }
     MemberType member_type(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;
-        require(ref_.member_by_name(name,id,budget));
+        require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);
         std::optional<dds::xtypes::detail::MemberView> view;
-        require(ref_.describe(id,view,budget));return MemberType::reflect(*view);
+        require(ref_.describe(id,view,budget),Operation::MemberLookup);return MemberType::reflect(*view);
     }
     // 기존 value<T> preview의 owning vector 확장. 컬렉션 자체를 지정할 때 사용하며
     // 실제 표준 MemberId sentinel 또는 최종 Reference ABI로 주장하지 않는다.
     static constexpr std::uint32_t collection_self_id=NativeDataRef::self_id;
     template<class T> T value(std::uint32_t id) const {
-        Budget budget(options_.work);T out{};require(read_value(id,out,budget));return out;
+        // 수치 selector의 기존 preview 분류를 유지한다. 이름 경로의
+        // 발행된 멤버는 이후 value 부재를 NoData로 분리할 수 있다.
+        Budget budget(options_.work);T out{};require(read_value(id,out,budget),Operation::MemberLookup);return out;
     }
     template<class T> void value(std::uint32_t id,const T& input) const {
-        Budget budget(options_.work);require(write_value(id,input,budget));
+        Budget budget(options_.work);require(write_value(id,input,budget),Operation::MemberLookup);
     }
     template<class T> T value(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;T out{};
-        require(ref_.member_by_name(name,id,budget));require(read_value(id,out,budget));return out;
+        require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);require(read_value(id,out,budget));return out;
     }
     template<class T> T value(const std::string& name,const T& input) const {
         Budget budget(options_.work);std::uint32_t id=0;
-        require(ref_.member_by_name(name,id,budget));
+        require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);
         // 반환 문자열 후보를 먼저 준비한다. 발행 후 실패할 복사를 남기지 않는다.
         if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string> ||
                      dds::xtypes::detail::BindingVectorTraits<T>::enabled) {
@@ -73,7 +76,7 @@ public:
     }
     DynamicData loan_value(std::uint32_t id) const {
         DynamicData next;next.options_=options_;Budget budget(options_.work);
-        require(ref_.loan(id,dds::xtypes::detail::LoanMode::ReadWrite,next.ref_,budget));return next;
+        require(ref_.loan(id,dds::xtypes::detail::LoanMode::ReadWrite,next.ref_,budget),Operation::MemberLookup);return next;
     }
     void return_loaned_value(DynamicData& child) const {require(ref_.return_loan(child.ref_));}
     void resize(std::size_t count) const {Budget budget(options_.work);require(ref_.resize(count,budget));}
@@ -91,8 +94,8 @@ private:
             return ref_.write_typed_values(id,input,budget);
         else return dds::xtypes::detail::binding_write(ref_,id,input,budget);
     }
-    static void require(Status status) {
-        dds::xtypes::detail::binding_candidate::modern::require(dds::xtypes::detail::data_binding_status(status),true);
+    static void require(Status status,Operation operation=Operation::General) {
+        dds::xtypes::detail::binding_candidate::modern::require(dds::xtypes::detail::data_binding_status(status),operation);
     }
     Options options_;
     mutable NativeDataRef ref_;
