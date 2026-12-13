@@ -309,3 +309,8 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-083 WP07 bounded text and primitive sequence maximum · SOURCE_EDITED_NOT_BUILT
 
 부모 `d8b7f9670f2e354734725febfcbb2f135f6106bb`. GraphMaximum에서 immutable ValueLayout 선언 bound 기반 String8/String16 및 primitive Sequence maximum proof 추가. 고정 Core f9363e7의 CdrSizeCalculator::string/wstring/sequence checked 산술 재사용, 실행 max_bytes/max_elements와 분리. 유한 선언 bound가 wire length에 맞지 않거나 unbounded이면 Unknown, size_t 산술 초과는 LimitExceeded. 한글 주석 추가, XCDR1/2 Int64 sequence 및 String8/16 cap 독립 fixture 작성·미실행. DCR-074: bare 최대값 증명만 확장; 복합 sequence/map/optional/union/recursive 및 general IR/KeyProjection, static/TXT 잔여. 다음 구체 작업: bounded nonprimitive sequence/optional 최대값의 framing과 alignment/attainability 검토 후 구현, 또는 독립 WP08 parser 진행. 컴파일/시험/CI 미실행. 계정/Codex 한도 조회 불가; 로컬 작업트리 없이 GitHub API에서 원격 배치 저장.
+
+
+## IMPL-084–170 실행계획
+
+IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23.ko.md)을 작업 목록과 DCR에 연결했다. 이 문서 배치의 소스 진척은 0/87이며 전체 기능률은 미산정이다. 다음 실제 소스는 WP07 `GraphMaximum`의 bounded compound sequence다. 컴파일/시험/CI 미실행.
