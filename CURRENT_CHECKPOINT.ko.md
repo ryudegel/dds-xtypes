@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 223008625a570f5558d11779b70a278e3d78a61e. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 eb6c3a1159eddd29df350dc8ac57720fc234e4c8. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -35,8 +35,10 @@
 
 - 최신 사용자 명칭 확정: **ddsgen**. [독립 Python host 도구 설계 결정](design/r2_1/implementation/DDSGEN_DECISION.ko.md). C++ runtime IR/WirePlan 재사용 강제 제거. 이전 GEN C++ 계약/primitive 소스 보존. 실제 Python 상세 계약 및 인덱스 재정리는 후속. A04 parity 검증 여전히 OPEN.
 
+- [교차 계약 보강](design/r2_1/implementation/CROSS_CONTRACT_REFINEMENT.ko.md): 활성 graph 40/82(외부 CDR 포함), ddsgen Python 독립, A04 강제 공유 제거/parity OPEN; A05 metadata-only static 준비(S05 실제 등록 차단), A07 paired registration/pin, A12 immutable BoundKeyHash. 기존 GEN C++ 자료 보존. 실제 구현 및 검증 미완.
+
 ## 다음 배치 (아직 미완료)
-1. 전체 자체 감사 후속: A04/A05/A07/A08/A12/A13 계약 보강, source/class migration 및 original review trace 전수 대조, 파생 diagram/index 재생성(컴파일 금지), S01–S16 및 G1–G7 근거 확인. GEN 상세 설계는 포함, 자체 구현·1차 독립 리뷰만 DEFERRED_GEN. S05 실제 SMART DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
+1. 전체 자체 감사 후속: A08/A13/A09/A11/A14 계약·표준·이관 감사, A05/A07/A12 잔여 ABI/검증 및 A04 parity 추적, source/class migration 및 original review trace 전수 대조, 파생 diagram/index 재생성(컴파일 금지), S01–S16 및 G1–G7 근거 확인. GEN 상세 설계는 포함, 자체 구현·1차 독립 리뷰만 DEFERRED_GEN. S05 실제 SMART DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
 2. 독립 리뷰 제출 가능 gate 확인 및 자료 준비. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
 
 3. 후속 GEN: 1차 runtime 개발·검증 이후 확정 설계에 따른 별도 구현/리뷰 및 생성 결과 검증. 기존 gate/지적은 GEN 전용과 공용으로 구분하고 삭제하지 않는다.

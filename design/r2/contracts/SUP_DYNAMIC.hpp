@@ -24,7 +24,7 @@ public:
     Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
 private:
-    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<KeyProjection> key; };
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; };
     std::shared_ptr<const State> state_;
 };
 }

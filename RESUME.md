@@ -1,3 +1,7 @@
+## 2026-12-13 — ddsgen 분리 및 교차 계약 보강 (최신)
+
+부모 eb6c3a1159eddd29df350dc8ac57720fc234e4c8. [교차 계약](design/r2_1/implementation/CROSS_CONTRACT_REFINEMENT.ko.md), [현재 의존성](design/r2_1/implementation/CURRENT_DEPENDENCY_GRAPH.ko.md). 11 runtime 관리 모듈/39 내부 책임+외부 CDR, 활성 40 nodes/82 edges; 기존 41/89와 GEN C++ draft 역사 보존. ddsgen Python 독립, A04 강제 공유 제거, parity OPEN. A05 static metadata 준비와 실제 등록 ABI 구분, A07 paired native registration/dual pins, A12 BoundKeyHash 사전 바인딩 설계. 4개 계약 동기화. 다음 A08/A13/A09/A11/A14, S05 및 gate 미결. 제품 소스/CMake/Core 불변, compile/test 없음, D1 NO-GO. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md).
+
 ## 2026-12-13 — ddsgen 명칭 확정 및 독립 도구 방향 (최신)
 
 사용자 확정 이름 **ddsgen**. [최신 설계 결정](design/r2_1/implementation/DDSGEN_DECISION.ko.md)이 이전 GEN 관련 명칭/공통 IR 의존 강제 설명보다 우선한다. Python 기반 독립 host 도구 방향, XTypes runtime 11개 모듈, 기존 41 계약/번호는 이력 유지. A04는 강제 공유 제거 방향으로 재검토, static/dynamic parity OPEN. ddsgen 자체 구현 최하위/1차 독립 리뷰 제외, 생성 결과 검증 유지. 실제 Python 패키지/새 repo 생성 및 기존 C++ GEN 삭제 없음. 다음 runtime 계약 감사 및 GEN inventory/diagram 재정리. D1 NO-GO, compile/test 없음. 원격 HEAD 기준 재개.

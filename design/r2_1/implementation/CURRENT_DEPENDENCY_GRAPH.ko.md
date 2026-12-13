@@ -1,6 +1,6 @@
-# R2.1 현재 논리 의존성 (Manifest 기준)
+# R2.1 현재 논리 의존성 — runtime과 ddsgen 분리
 
-기준 부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174; 41 nodes / 89 edges. 소비자 → 의존 기능. 물리 DLL/CMake target 수가 아님. GEN은 host-only, 1차 구현 후속.
+기준 부모 eb6c3a1159eddd29df350dc8ac57720fc234e4c8. 기존 manifest 41 nodes/89 edges 중 역사적 C++ GEN 노드와 그 7개 의존을 제외한 활성 설계: 40 nodes/82 edges, 외부 CDR 1개 포함(39 XTypes 책임, 11 관리 모듈). optional TXT/frontend/full/interop 등은 선택 책임이며 모두 링크해야 한다는 뜻이 아니다. 물리 타깃/DLL 수 아님.
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,6 @@ flowchart LR
   FRONT_SPI["FRONT_SPI"]
   FRONT_IDL["FRONT_IDL"]
   FRONT_XML["FRONT_XML"]
-  GEN["GEN"]
   TXT["TXT"]
   API_COMMON["API_COMMON"]
   API_TRAD["API_TRAD"]
@@ -92,13 +91,6 @@ flowchart LR
   FRONT_IDL --> BLD_SCOPE
   FRONT_XML --> FRONT_SPI
   FRONT_XML --> BLD_SCOPE
-  GEN --> FRONT_SPI
-  GEN --> IR
-  GEN --> SCHEMA_NATIVE
-  GEN --> TOBJ_PROJECT
-  GEN --> TYPEID
-  GEN --> CDR
-  GEN --> SIZE
   TXT --> DAT
   API_COMMON --> BLD_CORE
   API_COMMON --> DAT
@@ -134,8 +126,6 @@ flowchart LR
   DDS_COMPOSE --> SUP_DYNAMIC
   DDS_COMPOSE --> MATCH
   DDS_COMPOSE --> REGISTRY
-  classDef deferred stroke-dasharray: 5 5;
-  class GEN deferred;
 ```
 
 | 책임 | 직접 의존 |
@@ -165,7 +155,6 @@ flowchart LR
 | FRONT_SPI | BLD_CORE, COMMON |
 | FRONT_IDL | FRONT_SPI, BLD_SCOPE |
 | FRONT_XML | FRONT_SPI, BLD_SCOPE |
-| GEN | FRONT_SPI, IR, SCHEMA_NATIVE, TOBJ_PROJECT, TYPEID, CDR, SIZE |
 | TXT | DAT |
 | API_COMMON | BLD_CORE, DAT, VIEW |
 | API_TRAD | API_COMMON |
@@ -182,4 +171,15 @@ flowchart LR
 | MATCH | LOOK, COMP_EVIDENCE |
 | DDS_COMPOSE | SUP_STATIC, SUP_DYNAMIC, MATCH, REGISTRY |
 
-현재 상세 클래스/시퀀스/상태 설계는 implementation 문서들을 참조. 기존 full dot/svg/HTML 및 class index는 재생성 전까지 historical candidate.
+```mermaid
+flowchart TD
+  I[IDL / XML] --> G[ddsgen Python host tool]
+  G --> O[Generated C++ types and codecs]
+  G -. optional metadata .-> M[Reviewed DDS registration adapter]
+  O --> S[Static runtime API]
+  D[DynamicData and DynamicCodec] --> C[dds-cdr]
+  S --> C
+  M --> X[Type identity and DDS composition]
+```
+
+위 두 번째 그림은 산출물 소비 관계이며 Python 도구의 C++ 링크 관계가 아니다. 기존 GEN.hpp/CONTRACTS.md GEN section/dependency_closure.json 41-node inventory는 과거 계약 추적용 유지. 최신 활성 closure는 runtime_dependency_closure.json. 기존 전체 SVG/HTML/class index 재생성 미완.

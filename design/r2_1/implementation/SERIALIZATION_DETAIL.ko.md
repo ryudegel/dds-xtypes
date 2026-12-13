@@ -140,3 +140,7 @@ sequenceDiagram
 ## 7. 미실행 검증 및 후속
 
 SER-R21-01 IR recursion/order/unknown; 02 optional/union continuation max/nested alignment; 03 huge bounds/zero-size/overflow/unknown/unbounded; 04 key 16/17, small actual of large schema, legal witness; 05 XCDR1/2 LE/BE 및 LC/header/optional; 06 map profile/extent/cursor/budget; 07 conversion bind mismatch/staged rollback; 08 framed prefix 및 strict/legacy isolation; 09 64KiB+ bulk/static-dynamic parity; 10 generated static no native/IR link; 11 output ownership/copy counts/ABI/size-write parity. 기존 fixed slices 회귀 기준. COMMON/IR/SIZE/DYN 선언 및 manifest 동기화. S02/S03/S04/S05/S07/S10 미결, 독립 리뷰 및 D1 NO-GO. 제품 소스/고정 Core 불변, compile/test/CI 없음. 다음 TypeParser/GEN, Discovery/Support, LanguageBinding.
+
+## 2026-12-13 교차 계약 후속
+
+[교차 계약 보강](CROSS_CONTRACT_REFINEMENT.ko.md) 적용. 활성 runtime 40 nodes/82 edges(외부 CDR 포함), GEN C++ history 제외. A04 mandatory C++ rule sharing 제거, parity OPEN. A05 static metadata-only 준비와 실제 S05 adapter 분리, A07 paired native registration/pin 설계, A12 BoundKeyHash immutable binding 설계. 실제 제품/표준/검증 미완. G1–G7 OPEN/D1 NO-GO. 다음 A08/A13/A09/A11/A14.

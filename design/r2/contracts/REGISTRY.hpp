@@ -7,7 +7,8 @@ namespace dds::xtypes::design_r2 {
 struct RegistrationToken { std::uint64_t participant, generation, serial; };
 struct RegistryLimits { std::size_t names, tokens, name_bytes; };
 struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
-struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
+struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; std::optional<VerifiedOrdinaryMapping> paired; };
+struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrdinaryMapping mapping; };
 class TypeRegistry final {
 public:
     // Inject the existing participant evidence store, never create a second hidden store.
@@ -16,6 +17,8 @@ public:
     // Verify native projection against expected root and evidence internally; caller cannot assert proof.
     Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
     Status register_batch(const std::vector<RegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
+    // Both domains and their dependencies pinned before name publication.
+    Status register_paired_batch(const std::vector<PairedRegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
     Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
     Status unregister_batch(const std::vector<RegistrationToken>&, OperationBudget&) noexcept;
     Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;

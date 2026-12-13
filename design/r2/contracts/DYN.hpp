@@ -63,5 +63,18 @@ private:
     struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
+// Immutable per-layout key binding. No per-sample projection or schema maximum calculation.
+class BoundKeyHash final {
+public:
+    BoundKeyHash() noexcept = default;
+    explicit operator bool() const noexcept;
+    static Status bind(const KeyProjection&, const ValueLayout&, OperationBudget&, BoundKeyHash&) noexcept;
+    KeySizeDecision decision() const noexcept; // valid handle precondition
+    Status calculate(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
+private:
+    struct State { KeyProjection projection; ValueLayout layout; KeySizeDecision decision; DynamicEncoder encoder; };
+    std::shared_ptr<const State> state_;
+};
+// Historical convenience seam; hot path uses BoundKeyHash.
 Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
 }

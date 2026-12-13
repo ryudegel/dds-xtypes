@@ -705,6 +705,19 @@ private:
     struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
+// Immutable per-layout key binding. No per-sample projection or schema maximum calculation.
+class BoundKeyHash final {
+public:
+    BoundKeyHash() noexcept = default;
+    explicit operator bool() const noexcept;
+    static Status bind(const KeyProjection&, const ValueLayout&, OperationBudget&, BoundKeyHash&) noexcept;
+    KeySizeDecision decision() const noexcept; // valid handle precondition
+    Status calculate(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
+private:
+    struct State { KeyProjection projection; ValueLayout layout; KeySizeDecision decision; DynamicEncoder encoder; };
+    std::shared_ptr<const State> state_;
+};
+// Historical convenience seam; hot path uses BoundKeyHash.
 Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
 ```
 ## STAT | COMMON,CDR | Host-generated typed direct CDR; no TypeRef
@@ -1002,7 +1015,8 @@ private:
 struct RegistrationToken { std::uint64_t participant, generation, serial; };
 struct RegistryLimits { std::size_t names, tokens, name_bytes; };
 struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
-struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
+struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; std::optional<VerifiedOrdinaryMapping> paired; };
+struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrdinaryMapping mapping; };
 class TypeRegistry final {
 public:
     // Inject the existing participant evidence store, never create a second hidden store.
@@ -1011,6 +1025,8 @@ public:
     // Verify native projection against expected root and evidence internally; caller cannot assert proof.
     Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
     Status register_batch(const std::vector<RegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
+    // Both domains and their dependencies pinned before name publication.
+    Status register_paired_batch(const std::vector<PairedRegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
     Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
     Status unregister_batch(const std::vector<RegistrationToken>&, OperationBudget&) noexcept;
     Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;
@@ -1060,7 +1076,7 @@ public:
     Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
 private:
-    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<KeyProjection> key; };
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; };
     std::shared_ptr<const State> state_;
 };
 ```
@@ -1103,6 +1119,14 @@ struct TypeAdvertisement {
     TypeInformation information;
 };
 Status prepare_type_advertisement(const TypeRef&, const IdentityPolicy&, std::size_t max_advertised_dependencies, OperationBudget&, TypeAdvertisement&) noexcept;
+// Static codec correspondence is supplied by a reviewed local product adapter,
+// not inferred from a hash, name, sizeof(T), or untrusted metadata.
+// This is metadata preparation only; actual static registration ABI remains S05.
+struct StaticTypeAdvertisement {
+    VerifiedOrdinaryMapping mapping;
+    TypeInformation information;
+};
+Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t max_advertised_dependencies, OperationBudget&, StaticTypeAdvertisement&) noexcept;
 enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
 struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };

@@ -15,6 +15,14 @@ struct TypeAdvertisement {
     TypeInformation information;
 };
 Status prepare_type_advertisement(const TypeRef&, const IdentityPolicy&, std::size_t max_advertised_dependencies, OperationBudget&, TypeAdvertisement&) noexcept;
+// Static codec correspondence is supplied by a reviewed local product adapter,
+// not inferred from a hash, name, sizeof(T), or untrusted metadata.
+// This is metadata preparation only; actual static registration ABI remains S05.
+struct StaticTypeAdvertisement {
+    VerifiedOrdinaryMapping mapping;
+    TypeInformation information;
+};
+Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t max_advertised_dependencies, OperationBudget&, StaticTypeAdvertisement&) noexcept;
 enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
 struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };

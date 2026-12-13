@@ -276,3 +276,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## ddsgen 명칭 결정
 
 [최신 결정](implementation/DDSGEN_DECISION.ko.md), Python 독립 도구 방향 및 runtime 11개 모듈 경계 기록. 기존 소스/계약 보존, compile/test 없음.
+
+## 교차 계약 후속
+
+[상세](implementation/CROSS_CONTRACT_REFINEMENT.ko.md), ddsgen active graph 분리, paired native registration/static metadata/key binding 설계. 제품 소스/compile/test 없음.

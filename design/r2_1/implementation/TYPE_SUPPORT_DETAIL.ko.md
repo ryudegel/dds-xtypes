@@ -119,3 +119,7 @@ sequenceDiagram
 SUP-R21-01 same snapshot reuse/profile mismatch/nil; 02 independent samples/required Unknown init; 03 exact size/owned output vs bounded span and failure; 04 exact/prefix/reader plan policy/target mismatch; 05 keyless/threshold/capability; 06 static fixture without GEN/native model dependencies; 07 typed bridge same-type/alias/invalid defaults/rollback; 08 advertisement pair proof, registry/dual-root lifetime/registration failure; 09 four builtin atomic batch/idempotence/physical names; 10 actual DDS Core adapter ABI/allocator/RTI-compatible extension, 64KiB+ copy/allocation counts and vendor interoperability. No tests performed.
 
 SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT/DDS_COMPOSE design headers and manifest synchronized. SUP_DYNAMIC direct dependency removed from REGISTRY/TOBJ_PROJECT/TYPEID; manifest DAG/closure checked textually, not CMake/link/compiler verification. Existing source, CMake and fixed dds-cdr unchanged. Actual Core registration/allocator/public ABI, dual-root pin composition, normative rules and independent review open. Next LanguageBinding; then whole runtime contract/diagrams/gates audit. GEN DEFERRED_GEN; D1 NO-GO.
+
+## 2026-12-13 교차 계약 후속
+
+[교차 계약 보강](CROSS_CONTRACT_REFINEMENT.ko.md) 적용. 활성 runtime 40 nodes/82 edges(외부 CDR 포함), GEN C++ history 제외. A04 mandatory C++ rule sharing 제거, parity OPEN. A05 static metadata-only 준비와 실제 S05 adapter 분리, A07 paired native registration/pin 설계, A12 BoundKeyHash immutable binding 설계. 실제 제품/표준/검증 미완. G1–G7 OPEN/D1 NO-GO. 다음 A08/A13/A09/A11/A14.
