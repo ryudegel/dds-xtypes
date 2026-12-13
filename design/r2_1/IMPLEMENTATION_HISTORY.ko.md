@@ -356,3 +356,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — I03 integrated sequence and state design
 
 부모 `e0281e782812e144d10ac538217b3286f022ab43`; [flows](implementation/active_design/DESIGN_FLOWS.ko.md). 14 sequence/13 state diagrams, 166 message and 127 transition rows; 145 name-level API links and 44 source blob links. 11 groups covered. I04 review/gates next. D1 NO-GO; no product/build/test/CI or Mermaid render.
+
+## 2026-12-13 — I04 review/gate reconciliation
+
+부모 `d6fe7a2745dec9305923392891874abdf93f0f7a`; [review](implementation/active_design/REVIEW_RECONCILIATION.ko.md). 83 existing review rows, 238 evidence links, all OPEN. 7 gates open, 16 standard rows preserved, 17 State scope refs resolved (3 forward-only). Raw original reports not newly reread. I05 remaining contract and physical/method audit. No product/build/test/CI; D1 NO-GO.

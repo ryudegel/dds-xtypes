@@ -1,0 +1,36 @@
+{
+  "basis": "d6fe7a2745dec9305923392891874abdf93f0f7a",
+  "original_trace_blob": "89de00bdd20b73fb8dc8b5c1355e7d9e28a2c74c",
+  "extra_handoff_blob": "b2144d34f90abd2af8681d7261d13f487b837237",
+  "standard_ledger_blob": "a3a46e30e55e8263d35f54e59cae9fd5f1d661b6",
+  "contract_manifest_blob": "bfee9ef8db9d23c4bcd42d8e45ab5adedd0e8f6b",
+  "review_counts": {
+    "R1": 65,
+    "R2": 18,
+    "total": 83
+  },
+  "severity": {
+    "P0": 16,
+    "P1": 21,
+    "P2": 20,
+    "P3": 8,
+    "NOT_RECORDED_IN_HANDOFF": 18
+  },
+  "disposition": {
+    "PARTIAL_DESIGN": 64,
+    "BLOCKED_ABI": 7,
+    "DESIGN_EVIDENCE_UPDATED": 11,
+    "EXISTING_REUSE_EVIDENCE": 1
+  },
+  "independent_closed": 0,
+  "evidence_links": 238,
+  "gates_open": 7,
+  "standard_rows": 16,
+  "state_resolution": {
+    "total": 17,
+    "nested_definitions": 14,
+    "forward_declarations": 3
+  },
+  "gate": "D1_NO_GO",
+  "limits": "Existing repo trace and handoff compared, not raw original report reinspection or normative re-audit; no compile/test/render"
+}

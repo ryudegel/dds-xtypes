@@ -34,3 +34,7 @@ I02 current CONTRACTS manifest and design header/index/diagram regeneration for 
 ## I03 sequence/state integration
 
 [Integrated flow design](DESIGN_FLOWS.ko.md): 14 sequence, 13 state diagrams, name-level API links and source blob trace. I04 review trace and gate reconciliation next.
+
+## I04 review reconciliation
+
+[83 review rows and G1–G7/S01–S16](REVIEW_RECONCILIATION.ko.md). All independent closure OPEN. 17 lexical State refs scoped (3 forward-only); I05 physical/method/remaining design contracts next.
