@@ -938,6 +938,9 @@ private:
     const CompleteComponentMemberId* complete_closed_group_=nullptr;
     std::vector<EquivalenceHash>* complete_references_=nullptr;
     const CompleteDependencies* complete_annotation_dependencies_=nullptr;
+    // 외부 SCC를 허용하는 명시적 Complete group 검증에서만 사용한다.
+    const CompleteComponents* complete_external_components_=nullptr;
+    std::vector<CompleteComponentMemberId>* complete_component_references_=nullptr;
 };
 
 } // namespace dds::xtypes::type_object_preview

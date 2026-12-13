@@ -138,10 +138,33 @@ public:
         return decode_group(group,received,max_bytes,steps,&dependencies);
     }
 
+    // 외부 Complete SCC의 DTO 카탈로그를 사용하는 정규 그룹 인코딩 후보.
+    // root는 카탈로그에서 제외한다. 이 함수 자체는 외부 hash를 증명하지 않는다.
+    // ordinary hash와 혼합된 폐쇄는 별도 구현 범위다.
+    static std::vector<std::uint8_t> encode_component_with_components(
+            const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
+            const CompleteComponents& external,bool for_hash,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require(external.find(group.component.bytes)==external.end());
+        return encode_closed_group(group,objects,for_hash,max_bytes,steps,nullptr,nullptr,&external);
+    }
+
+    // 수신 root의 정규 본문과 도달 외부 SCC 각각의 zero-local-hash를 확인한다.
+    // 외부 DTO의 원본 수신 바이트, 실제 SCC 구성/FQN 순서, Minimal pair는
+    // 증명하지 않는다. 실패는 기존 invalid_argument/length_error 경계를 따른다.
+    static std::vector<CompleteTypeObject> decode_component_with_components(
+            const CompleteComponentMemberId& group,std::string_view received,
+            const CompleteComponents& external,std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        require(external.find(group.component.bytes)==external.end());
+        return decode_group(group,received,max_bytes,steps,nullptr,&external);
+    }
+
 private:
     static std::vector<CompleteTypeObject> decode_group(
             const CompleteComponentMemberId& group,std::string_view received,
-            std::size_t max_bytes,std::size_t steps,const CompleteDependencies* dependencies) {
+            std::size_t max_bytes,std::size_t steps,const CompleteDependencies* dependencies,
+            const CompleteComponents* external=nullptr) {
         require_group(group);
         Wire reader(max_bytes);borrow(reader,received,max_bytes);
         std::vector<CompleteTypeObject> objects;
@@ -153,12 +176,14 @@ private:
         });
         require(reader.buffer_.remaining()==0);
         std::vector<EquivalenceHash> references;
+        std::vector<CompleteComponentMemberId> component_references;
         {
-            const auto canonical=encode_closed_group(group,objects,false,max_bytes,steps,dependencies,&references);
+            const auto canonical=encode_closed_group(group,objects,false,max_bytes,steps,dependencies,&references,
+                external,external?&component_references:nullptr);
             verify_canonical(canonical,received,steps);
         }
         {
-            const auto normalized=encode_closed_group(group,objects,true,max_bytes,steps,dependencies);
+            const auto normalized=encode_closed_group(group,objects,true,max_bytes,steps,dependencies,nullptr,external);
             verify_hash(group.component.bytes,range(normalized),steps);
         }
         if(dependencies){
@@ -167,6 +192,14 @@ private:
             VisitStates states;
             for(const auto& id:references)verify_ordinary(id,*dependencies,states,max_bytes,steps,1);
             require(states.size()==dependencies->size());
+        }
+        if(external){
+            // root와 각 도달 group의 resolved canonical extent를 한도에서 한 번씩 차감한다.
+            max_bytes-=received.size();
+            VisitStates states;
+            for(const auto& child:component_references)
+                verify_external_component(child,*external,states,max_bytes,steps,1);
+            require(states.size()==external->size());
         }
         return objects;
     }
@@ -178,7 +211,9 @@ private:
             const std::vector<CompleteTypeObject>& objects,bool zero_hash,
             std::size_t max_bytes,std::size_t& steps,
             const CompleteDependencies* dependencies=nullptr,
-            std::vector<EquivalenceHash>* references=nullptr) {
+            std::vector<EquivalenceHash>* references=nullptr,
+            const CompleteComponents* external=nullptr,
+            std::vector<CompleteComponentMemberId>* component_references=nullptr) {
         require_group(group);
         require(objects.size()==static_cast<std::size_t>(group.length));
         debit(steps,objects.size());
@@ -186,6 +221,8 @@ private:
         writer.complete_closed_group_=&group;
         writer.complete_annotation_dependencies_=dependencies;
         writer.complete_references_=references;
+        writer.complete_external_components_=external;
+        writer.complete_component_references_=component_references;
         writer.delimited([&] {
             writer.count(objects.size());
             for(const auto& object:objects){
@@ -198,6 +235,41 @@ private:
 
     // Missing extent denotes a hash currently active on the recursion path.
     using VisitStates=std::map<EquivalenceHash,std::optional<std::size_t>>;
+
+    // 서로 다른 SCC 사이의 참조는 DAG여야 한다. active/done 장부로
+    // 순환을 거부하고 공유 의존성의 hash/extent를 중복 계산하지 않는다.
+    static void verify_external_component(const CompleteComponentMemberId& member,
+            const CompleteComponents& external,VisitStates& states,
+            std::size_t& bytes,std::size_t& steps,std::size_t depth) {
+        if(depth>64)throw std::length_error("Complete SCC dependency depth");
+        debit(steps);
+        const auto entry=external.find(member.component.bytes);
+        require(entry!=external.end() && member.length>=2 && member.index>=1 &&
+            member.index<=member.length && entry->second.size()==static_cast<std::size_t>(member.length));
+        const auto known=states.find(member.component.bytes);
+        if(known!=states.end()){
+            require(known->second.has_value());
+            return;
+        }
+        const auto visited=states.emplace(member.component.bytes,std::nullopt).first;
+        const CompleteComponentMemberId group{member.component,member.length,0};
+        std::vector<CompleteComponentMemberId> children;
+        std::size_t extent;
+        {
+            const auto resolved=encode_closed_group(group,entry->second,false,bytes,steps,
+                nullptr,nullptr,&external,&children);
+            extent=resolved.size();
+        }
+        {
+            const auto normalized=encode_closed_group(group,entry->second,true,bytes,steps,
+                nullptr,nullptr,&external);
+            verify_hash(group.component.bytes,range(normalized),steps);
+        }
+        bytes-=extent;
+        for(const auto& child:children)
+            verify_external_component(child,external,states,bytes,steps,depth+1);
+        visited->second=extent;
+    }
 
     static void verify_ordinary(const EquivalenceHash& hash,const CompleteDependencies& dependencies,
             VisitStates& states,std::size_t& bytes,std::size_t& steps,std::size_t depth) {
@@ -291,22 +363,33 @@ private:
             bool allow_none,bool allow_scc) {
         return Wire::validate_identifier_shape(id,steps,depth,true,allow_none,allow_scc);
     }
-    // 닫힌 SCC 안에는 같은 group의 실제 member 참조만 허용한다.
-    // ordinary hash나 외부 SCC는 별도 dependency closure 구현이 필요하다.
+    // 기본 경로는 같은 SCC의 실제 member만 허용한다. 명시적 카탈로그를
+    // 제공한 경우에만 외부 참조를 허용하며 모든 도달 그룹의 검증은 상위에서 수행한다.
     static void validate_closed_reference(const TypeIdentifier& id,const CompleteComponentMemberId& group,
-            std::size_t& steps,const CompleteDependencies* dependencies,std::size_t depth=0) {
+            std::size_t& steps,const CompleteDependencies* dependencies,
+            const CompleteComponents* external,std::vector<CompleteComponentMemberId>* references,
+            std::size_t depth=0) {
         if(depth>64)throw std::length_error("Complete SCC reference depth");
         debit(steps);
         if(const auto* ordinary=std::get_if<CompleteHash>(&id.value))
             require(dependencies && dependencies->find(ordinary->bytes)!=dependencies->end());
-        if(const auto* member=std::get_if<CompleteComponentMemberId>(&id.value))
-            require(member->component.bytes==group.component.bytes && member->length==group.length);
+        if(const auto* member=std::get_if<CompleteComponentMemberId>(&id.value)){
+            if(member->component.bytes==group.component.bytes)require(member->length==group.length);
+            else {
+                require(external!=nullptr);
+                const auto target=external->find(member->component.bytes);
+                require(target!=external->end() && target->second.size()==static_cast<std::size_t>(member->length));
+                if(references)references->push_back(*member);
+            }
+        }
         if(const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value))
-            for(const auto& child:collection->children)validate_closed_reference(child,group,steps,dependencies,depth+1);
+            for(const auto& child:collection->children)
+                validate_closed_reference(child,group,steps,dependencies,external,references,depth+1);
     }
     static void identifier(Wire& writer,const TypeIdentifier& id,std::size_t& steps,bool allow_none=false) {
         validate_identifier(id,steps,0,allow_none,writer.complete_closed_group_!=nullptr);
-        if(writer.complete_closed_group_)validate_closed_reference(id,*writer.complete_closed_group_,steps,writer.complete_annotation_dependencies_);
+        if(writer.complete_closed_group_)validate_closed_reference(id,*writer.complete_closed_group_,steps,
+            writer.complete_annotation_dependencies_,writer.complete_external_components_,writer.complete_component_references_);
         writer.identifier(id,true);
     }
     // Annex B optional fields in FINAL/APPENDABLE XCDR2 use a Boolean presence byte.

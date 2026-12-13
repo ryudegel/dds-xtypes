@@ -465,6 +465,36 @@ int main() {
             witness_limits,4096,4096,budget,proof)==Status::Malformed);
         check(proof && proof->complete_group().component.bytes==digest.bytes);
         rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_closed_component(actual,as_range(zero_bytes));});
+        // 다른 SCC를 참조하는 Complete group의 hash/DAG/정확한 카탈로그 검증.
+        // 하위 group은 기존 닫힌 SCC fixture의 실제 digest를 재사용한다.
+        const w::CompleteComponents external_groups{{digest.bytes,objects}};
+        auto parent_owner=owner;
+        parent_owner.members.push_back({2,1,{w::CompleteComponentMemberId{digest,2,1}},"child"});
+        const std::vector<w::CompleteTypeObject> parent_provisional{parent_owner,complete_sequence};
+        const auto parent_zero=w::CompleteXcdr2Wire::encode_component_with_components(
+            provisional,parent_provisional,external_groups,true);
+        const w::CompleteHash parent_hash{w::equivalence_hash_bytes(as_range(parent_zero))};
+        const w::CompleteComponentMemberId parent_group{parent_hash,2,0};
+        parent_owner.members[0].type={w::CompleteComponentMemberId{parent_hash,2,2}};
+        auto parent_sequence=complete_sequence;
+        parent_sequence.element={w::CompleteComponentMemberId{parent_hash,2,1}};
+        const std::vector<w::CompleteTypeObject> parent_objects{parent_owner,parent_sequence};
+        const auto parent_body=w::CompleteXcdr2Wire::encode_component_with_components(
+            parent_group,parent_objects,external_groups,false);
+        check(w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),external_groups).size()==2);
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),{});});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_closed_component(parent_group,as_range(parent_body));});
+        auto bad_groups=external_groups;
+        std::get<w::CompleteStructType>(bad_groups.at(digest.bytes).front()).members[0].name="changed";
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),bad_groups);});
+        auto extra_groups=external_groups;extra_groups.emplace(complete_hash.bytes,objects);
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),extra_groups);});
+        rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),external_groups,parent_body.size());});
         // SCC가 외부 ordinary alias를 참조하는 경우의 양쪽 hash/폐쇄/투영.
         const w::CompleteAliasType external{{"M::External"},integer};
         const auto external_id=w::CompleteXcdr2Wire::canonical_hash(external);
