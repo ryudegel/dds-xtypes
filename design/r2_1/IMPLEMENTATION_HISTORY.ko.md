@@ -382,3 +382,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 [DAT authority/typed bulk](design/r2_2/DAT_AUTHORITY_AND_BULK.ko.md). DAT/API_COMMON/DYN contract declarations synchronized; root control vs scoped payload pin, phase/operation matrix, typed bulk Loan/Binding and trusted direct fill/read, arbitrary independent staging removed, make_root success-only consume. Product preview unchanged, no ABI/compile/test. 41/86 logical graph unchanged. Next 03 static publish/receive/attachment/plan disposition, then 04–06 in [R2.2 queue](design/r2_2/README.ko.md). Historical R2.1 indices/diagrams not current; D1 NO-GO.
 
+
+## 2026-12-13 — R2.2-03 serialization/attachment contract update (current)
+
+[Serialization and attachment](design/r2_2/SERIALIZATION_AND_ATTACHMENT.ko.md). COMMON/STAT/SUP_STATIC/SUP_CONVERT/SUP_DYNAMIC/DDS_COMPOSE contract bodies synchronized. StaticPublishTraits reviewed opt-in, RX policy separate TX, explicit uint16 header set, immutable lease bytes/profile/quota pair, direct written failure corrected, pinned FINAL plan preserved outside XTypes runtime. No second CDR provider; actual link/allocator/trait proof pending. 41/86 unchanged. Next 04 TypeObject/identity/standard/source dispositions, 05 parser/lookup/PSM/physical, 06 regeneration and review. All G1–G7 OPEN, D1 NO-GO; no production change, compile/test.
+

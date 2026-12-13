@@ -13,3 +13,7 @@ Current canonical declarations: design/r2/CONTRACTS.md and synchronized design/r
 ## 02 completed design delta
 
 [DAT authority and typed bulk](DAT_AUTHORITY_AND_BULK.ko.md). Contract changes only; next 03. Derived R2.1 files remain historical; scoped state and flow diagrams in this document supersede DAT portions until regeneration.
+
+## 03 completed design delta
+
+[Serialization and attachment](SERIALIZATION_AND_ATTACHMENT.ko.md). Next 04. Actual trait/allocator/link and wire acceptance remain open.

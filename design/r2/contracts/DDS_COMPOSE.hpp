@@ -52,25 +52,36 @@ public:
     static Status delete_type_support(std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;
 };
 // A09 adapter-only attachment. No NativeData representation change or extra history cache.
+// Immutable snapshot owns both bytes and exact profile plus one retained-capacity reservation.
+struct AttachmentLimits { std::size_t max_retained_bytes, max_live_snapshots; };
+struct AttachmentAccount;
+struct AttachmentSnapshot;
 class CdrBufferLease final {
 public:
     CdrBufferLease() noexcept = default;
     explicit operator bool() const noexcept;
-    ByteView view() const noexcept; // valid while the lease remains alive; immutable storage
+    ByteView view() const & noexcept; // immutable bytes, valid only while this lease is retained
+    ByteView view() const && = delete;
+    Status get_profile(ValidatedProfile&) const noexcept; // from the same immutable snapshot
 private:
     friend class CdrSampleAttachment;
-    std::shared_ptr<const Bytes> bytes_;
+    std::shared_ptr<const AttachmentSnapshot> snapshot_;
 };
 class CdrSampleAttachment final {
 public:
-    // Copy external input before publication; profile/extent validated, payload unverified.
+    CdrSampleAttachment() noexcept = default;
+    CdrSampleAttachment(CdrSampleAttachment&&) noexcept;
+    CdrSampleAttachment& operator=(CdrSampleAttachment&&) noexcept;
+    CdrSampleAttachment(const CdrSampleAttachment&) = delete;
+    CdrSampleAttachment& operator=(const CdrSampleAttachment&) = delete;
+    static Status create(AttachmentLimits, OperationBudget&, CdrSampleAttachment&) noexcept;
+    // Reserve peak old pinned + new capacity before copy; profile/extent validated, payload unverified.
     Status set_cdr_buffer(ByteView, const ValidatedProfile&, OperationBudget&) noexcept;
-    Status get_cdr_buffer(CdrBufferLease&) const noexcept;
-    Status get_profile(ValidatedProfile&) const noexcept;
-    void clear() noexcept;
+    Status get_cdr_buffer(CdrBufferLease&) const noexcept; // both bytes and profile captured by lease
+    void clear() noexcept; // old leases remain valid and charged until last release
 private:
-    std::shared_ptr<const Bytes> bytes_;
-    ValidatedProfile profile_;
+    std::shared_ptr<AttachmentAccount> account_;
+    std::shared_ptr<const AttachmentSnapshot> current_;
 };
 // CDR conversion is not attachment. Existing TypeSupport execution methods are the authority.
 Status to_cdr_buffer(const TypeSupport&, const ConstSampleRef&, OperationBudget&, Bytes&) noexcept;

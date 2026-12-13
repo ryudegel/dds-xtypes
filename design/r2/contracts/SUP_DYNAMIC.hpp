@@ -4,7 +4,8 @@
 #include "SCHEMA_NATIVE.hpp"
 #include "SUP_COMMON.hpp"
 namespace dds::xtypes::design_r2 {
-struct DynamicSupportOptions { ValidatedProfile profile; ReceiveCompatibility receive; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
+// profile is transmit selection; decode is independent bounded receive policy.
+struct DynamicSupportOptions { ValidatedProfile profile; DecodePolicy decode; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
 class DynamicTypeSupport final : public TypeSupport {
 public:
     // Native codec facade only; identity/advertisement preparation belongs to DDS_COMPOSE.
@@ -19,10 +20,11 @@ public:
     SizeBound maximum_size() const noexcept;
     Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
     Status serialize_into(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
-    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept; // exact same-type profile
+    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept; // framed exact; admitted receive profile, not transmit profile
     Status deserialize_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
-    Status deserialize_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
-    Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
+    Status deserialize_bare_exact(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&) const noexcept;
+    Status deserialize_bare_prefix(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status bind_reader(const WirePlan& writer, const ConversionPlan&, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan, admitted by stored decode policy
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
     Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;
     Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
@@ -41,7 +43,8 @@ public:
     Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
 private:
     std::shared_ptr<const void> binding_identity() const noexcept override;
-    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
+    struct ReceivePlan { ValidatedProfile profile; DynamicDecoder decoder; };
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DecodePolicy decode; WirePlan plan; DynamicEncoder encoder; std::vector<ReceivePlan> receive_plans; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
     std::shared_ptr<const State> state_;
 };
 }

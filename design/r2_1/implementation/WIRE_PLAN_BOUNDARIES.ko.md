@@ -103,4 +103,4 @@ sequenceDiagram
  end
 ```
 
-Encode_direct는 caller-owned unpublished buffer에 쓰며 실패한 bytes는 DDS가 폐기. written은 성공 시만 publish; encode_atomic은 owned output 보존. 직접 쓰기 실패 시 기존 published DDS sample을 훼손하지 않는 책임은 Core admission 계약이다. decode_with_staging은 두 independent owner budgets를 합쳐 상한을 회피하지 않으며 alias/self/foreign layout은 기존 DAT 규칙대로 검사; 외부 reusable candidate를 허용하는 정확한 API는 S05 및 journal 구현에서 확정. 후속: COMP ConversionPlan의 per-edge try_construct/default/trim 및 recursive context, IR/SIZE proof, Core framed extent/zero-copy ABI, generated static parity. 이번 문서는 설계만 변경했으며 compile/test 없음.
+Encode_direct는 caller-owned unpublished buffer에 쓰며 실패한 bytes는 DDS가 폐기. written은 실패 시 0, 성공 시 실제 길이 publish; encode_atomic은 owned output 보존. 직접 쓰기 실패 시 기존 published DDS sample을 훼손하지 않는 책임은 Core admission 계약이다. R2.2 DYN에서는 independent NativeData 외부 staging 경로를 제거하고 target-account StagedWrite만 사용한다. 향후 reusable candidate는 별도 같은 계정 capability와 검증 계약이 있어야 한다. 후속: COMP ConversionPlan의 per-edge try_construct/default/trim 및 recursive context, IR/SIZE proof, Core framed extent/zero-copy ABI, generated static parity. 이번 문서는 설계만 변경했으며 compile/test 없음.

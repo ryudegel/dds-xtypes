@@ -4,6 +4,11 @@
 #include "CDR.hpp"
 namespace dds::xtypes::design_r2 {
 template<class T> struct TypeTraits;
+// Opt-in only: a generated or reviewed specialization proves the concrete candidate/publication pair.
+// A specialization provides Status preflight(const T&, const T&) noexcept and
+// void publish(T& target, T& candidate) noexcept; no allocation, no alias, compatible allocators.
+// noexcept expression is necessary, not sufficient; unsupported T rejected before target mutation.
+template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
 template<class T, MemberId Id> struct MemberTraits;
 template<class T> struct StaticCodec {
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
@@ -13,7 +18,9 @@ template<class T> struct StaticCodec {
     static Status decode_bare_exact(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
     static Status decode_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t&) noexcept;
     static Status decode_bare_prefix(ByteView, const ValidatedProfile&, T&, OperationBudget&, std::size_t&) noexcept;
-    static Status decode_with_staging(ByteView, const DecodePolicy&, T&, T&, OperationBudget&) noexcept;
+    // Optional reusable typed staging only for reviewed same-account, independent candidate traits.
+    // Unsupported until preflight proves allocator compatibility and no alias; target unchanged.
+    static Status decode_with_staging(ByteView, const DecodePolicy&, T& target, T& staging, OperationBudget&) noexcept;
 };
 template<class T> Status calculate_static_key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
 }

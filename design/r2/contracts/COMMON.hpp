@@ -75,7 +75,9 @@ enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
 // Receive-only, explicitly configured. Padded-length relaxation applies only to
 // supported fully decoded known XCDR1 member paths, not arbitrary trailing bytes.
 struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
-struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
+// Bounded explicit 16-bit IDs; sorted, unique, count <= capacity. No bit-shift by wire ID.
+struct HeaderIdSet { std::array<std::uint16_t,32> values; std::uint8_t count; };
+struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
 struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
 class ValidatedProfile final {
 public:

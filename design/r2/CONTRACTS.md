@@ -69,7 +69,9 @@ enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
 // Receive-only, explicitly configured. Padded-length relaxation applies only to
 // supported fully decoded known XCDR1 member paths, not arbitrary trailing bytes.
 struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
-struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
+// Bounded explicit 16-bit IDs; sorted, unique, count <= capacity. No bit-shift by wire ID.
+struct HeaderIdSet { std::array<std::uint16_t,32> values; std::uint8_t count; };
+struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
 struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
 class ValidatedProfile final {
 public:
@@ -789,6 +791,11 @@ Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudg
 ## STAT | COMMON,CDR | Host-generated typed direct CDR; no TypeRef
 ```cpp
 template<class T> struct TypeTraits;
+// Opt-in only: a generated or reviewed specialization proves the concrete candidate/publication pair.
+// A specialization provides Status preflight(const T&, const T&) noexcept and
+// void publish(T& target, T& candidate) noexcept; no allocation, no alias, compatible allocators.
+// noexcept expression is necessary, not sufficient; unsupported T rejected before target mutation.
+template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
 template<class T, MemberId Id> struct MemberTraits;
 template<class T> struct StaticCodec {
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
@@ -798,7 +805,9 @@ template<class T> struct StaticCodec {
     static Status decode_bare_exact(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
     static Status decode_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t&) noexcept;
     static Status decode_bare_prefix(ByteView, const ValidatedProfile&, T&, OperationBudget&, std::size_t&) noexcept;
-    static Status decode_with_staging(ByteView, const DecodePolicy&, T&, T&, OperationBudget&) noexcept;
+    // Optional reusable typed staging only for reviewed same-account, independent candidate traits.
+    // Unsupported until preflight proves allocator compatibility and no alias; target unchanged.
+    static Status decode_with_staging(ByteView, const DecodePolicy&, T& target, T& staging, OperationBudget&) noexcept;
 };
 template<class T> Status calculate_static_key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
 ```
@@ -1198,6 +1207,8 @@ protected:
 ```cpp
 template<class T> class StaticTypeSupport final : public TypeSupport {
 public:
+    // Mutation/deserialization and copy_data require the same reviewed StaticPublishTraits<T> as STAT.
+    // Do not admit arbitrary T to a strong-guarantee TypeSupport if typed publication is unproved.
     static Status create(const ValidatedProfile&, const DecodePolicy&, OperationBudget&, StaticTypeSupport&) noexcept;
     explicit operator bool() const noexcept;
     Status borrow_sample(const T&, ConstSampleRef&) const noexcept;
@@ -1233,7 +1244,8 @@ private:
 ```
 ## SUP_DYNAMIC | DYN,SCHEMA_NATIVE,SUP_COMMON | Dynamic support composition
 ```cpp
-struct DynamicSupportOptions { ValidatedProfile profile; ReceiveCompatibility receive; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
+// profile is transmit selection; decode is independent bounded receive policy.
+struct DynamicSupportOptions { ValidatedProfile profile; DecodePolicy decode; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
 class DynamicTypeSupport final : public TypeSupport {
 public:
     // Native codec facade only; identity/advertisement preparation belongs to DDS_COMPOSE.
@@ -1248,10 +1260,11 @@ public:
     SizeBound maximum_size() const noexcept;
     Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
     Status serialize_into(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
-    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept; // exact same-type profile
+    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept; // framed exact; admitted receive profile, not transmit profile
     Status deserialize_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
-    Status deserialize_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
-    Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
+    Status deserialize_bare_exact(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&) const noexcept;
+    Status deserialize_bare_prefix(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status bind_reader(const WirePlan& writer, const ConversionPlan&, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan, admitted by stored decode policy
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
     Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;
     Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
@@ -1270,7 +1283,8 @@ public:
     Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
 private:
     std::shared_ptr<const void> binding_identity() const noexcept override;
-    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
+    struct ReceivePlan { ValidatedProfile profile; DynamicDecoder decoder; };
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DecodePolicy decode; WirePlan plan; DynamicEncoder encoder; std::vector<ReceivePlan> receive_plans; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
     std::shared_ptr<const State> state_;
 };
 ```
@@ -1278,6 +1292,7 @@ private:
 ```cpp
 // T must provide reviewed typed access/semantic metadata; no sizeof(T) or wire roundtrip.
 // Same semantic type only in the first bridge; evolution requires an explicit separate conversion contract.
+// from_native_data uses a private typed candidate and the reviewed StaticPublishTraits<T> preflight/publication; no partial target mutation.
 template<class T> Status to_native_data(const T&, NativeData&, OperationBudget&) noexcept;
 template<class T> Status from_native_data(const NativeData&, T&, OperationBudget&) noexcept;
 ```
@@ -1348,25 +1363,36 @@ public:
     static Status delete_type_support(std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;
 };
 // A09 adapter-only attachment. No NativeData representation change or extra history cache.
+// Immutable snapshot owns both bytes and exact profile plus one retained-capacity reservation.
+struct AttachmentLimits { std::size_t max_retained_bytes, max_live_snapshots; };
+struct AttachmentAccount;
+struct AttachmentSnapshot;
 class CdrBufferLease final {
 public:
     CdrBufferLease() noexcept = default;
     explicit operator bool() const noexcept;
-    ByteView view() const noexcept; // valid while the lease remains alive; immutable storage
+    ByteView view() const & noexcept; // immutable bytes, valid only while this lease is retained
+    ByteView view() const && = delete;
+    Status get_profile(ValidatedProfile&) const noexcept; // from the same immutable snapshot
 private:
     friend class CdrSampleAttachment;
-    std::shared_ptr<const Bytes> bytes_;
+    std::shared_ptr<const AttachmentSnapshot> snapshot_;
 };
 class CdrSampleAttachment final {
 public:
-    // Copy external input before publication; profile/extent validated, payload unverified.
+    CdrSampleAttachment() noexcept = default;
+    CdrSampleAttachment(CdrSampleAttachment&&) noexcept;
+    CdrSampleAttachment& operator=(CdrSampleAttachment&&) noexcept;
+    CdrSampleAttachment(const CdrSampleAttachment&) = delete;
+    CdrSampleAttachment& operator=(const CdrSampleAttachment&) = delete;
+    static Status create(AttachmentLimits, OperationBudget&, CdrSampleAttachment&) noexcept;
+    // Reserve peak old pinned + new capacity before copy; profile/extent validated, payload unverified.
     Status set_cdr_buffer(ByteView, const ValidatedProfile&, OperationBudget&) noexcept;
-    Status get_cdr_buffer(CdrBufferLease&) const noexcept;
-    Status get_profile(ValidatedProfile&) const noexcept;
-    void clear() noexcept;
+    Status get_cdr_buffer(CdrBufferLease&) const noexcept; // both bytes and profile captured by lease
+    void clear() noexcept; // old leases remain valid and charged until last release
 private:
-    std::shared_ptr<const Bytes> bytes_;
-    ValidatedProfile profile_;
+    std::shared_ptr<AttachmentAccount> account_;
+    std::shared_ptr<const AttachmentSnapshot> current_;
 };
 // CDR conversion is not attachment. Existing TypeSupport execution methods are the authority.
 Status to_cdr_buffer(const TypeSupport&, const ConstSampleRef&, OperationBudget&, Bytes&) noexcept;

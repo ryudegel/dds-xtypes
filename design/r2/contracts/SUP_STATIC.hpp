@@ -5,6 +5,8 @@
 namespace dds::xtypes::design_r2 {
 template<class T> class StaticTypeSupport final : public TypeSupport {
 public:
+    // Mutation/deserialization and copy_data require the same reviewed StaticPublishTraits<T> as STAT.
+    // Do not admit arbitrary T to a strong-guarantee TypeSupport if typed publication is unproved.
     static Status create(const ValidatedProfile&, const DecodePolicy&, OperationBudget&, StaticTypeSupport&) noexcept;
     explicit operator bool() const noexcept;
     Status borrow_sample(const T&, ConstSampleRef&) const noexcept;
