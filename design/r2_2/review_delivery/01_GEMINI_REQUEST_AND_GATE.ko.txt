@@ -1,0 +1,170 @@
+DDS-XTypes R2.2 independent delta review — immutable source snapshot
+Repository: ryudegel/dds-xtypes
+Branch: xtypes-redesign-r2-1-impl-wire
+Review source SHA: af906f4e1af743730748e4c47c31e7b5a62f954d
+Canonical contract SHA: c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2
+Pinned CDR: f9363e7a68124da5746da2ca1a2cc6383116c353
+UTF-8 plaintext. Delivery commits are packaging only. Source paths and Git blob IDs identify each original. D1 NO-GO; no build/test/CI. Original external reports and R2.1 source bundles are separate.
+
+===== BEGIN design/r2_2/INDEPENDENT_DELTA_REVIEW_REQUEST_R22.ko.md | blob c1171f82a38e5365e1834c235350bc12b041057c =====
+# DDS-XTypes R2.2 최종 독립 변경 설계 리뷰 요청 — Gemini
+
+## 기준 및 목적
+R2.1 reviewed commit fbb717b409a18e82e2a1084d59729aac79108b22, R2.2 canonical contract basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, pinned dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353. Review submission commit is the commit containing this request, current_design and checkpoint (verify exact supplied SHA; canonical contract bodies at c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2 unchanged by submission). Read CURRENT_CHECKPOINT.ko.md and current_design/INDEX_MANIFEST.json. This is a delta review of revised design and relevant existing production code, not a claim of implementation. Do not edit source/docs, commit, configure/build/compile/test/CI. C++17, Windows/Linux, one product library, 11 management modules for independent verification, single TypeArena, pinned CDR Core, separate static/dynamic execution, Traditional/Modern independent, ddsgen deferred independent tool. 64KiB+ performance. No automatic vendor lock-in.
+
+## 필수 열람
+- design/r2/CONTRACTS.md and changed design/r2/contracts/*.hpp (all 42 body matches; exact dependency/headers in current_design)
+- design/r2_2/README.ko.md, REVIEW_DISPOSITION.tsv, CONTRACT_CORRECTIONS_01.ko.md, DAT_AUTHORITY_AND_BULK.ko.md, SERIALIZATION_AND_ATTACHMENT.ko.md, TYPEOBJECT_STANDARD_AND_REUSE.ko.md, PARSER_DISCOVERY_BOUNDARY.ko.md, BINDING_PHYSICAL_BOUNDARY.ko.md
+- design/r2_2/current_design/INTEGRATED_DELTA_REVIEW.ko.md, STANDARD_SCOPE_R22.tsv, GATE_STATUS_R22.tsv, REMAINING_REVIEW_RISKS.tsv, INDEX_MANIFEST.json, SEQUENCES.ko.md, STATES.ko.md, METHOD_FAILURE_CONTRACTS.tsv, HISTORICAL_REVIEW_OVERLAY_R22.tsv, HISTORICAL_EVIDENCE_RECONCILIATION.tsv, REVIEW_INPUT_PROVENANCE.ko.md
+- Original R2.1 review reports supplied by owner, original 83-row trace and actual existing code as needed. Historical active_design at fbb717b is not current R2.2. Prefer existing R2.1 16 TXT bundles for unchanged production code/old evidence; no need to resend full repository. If exact files are missing, ask per section below. Current module exact declarations and DOT sources are available separately. No ZIP/TAR dependence.
+
+## 표준 적합성 (필수)
+Use actual normative text and normative IDL: OMG DDS-XTypes 1.3 formal/2020-02-04, DDS 1.4, DDS-RTPS 2.5, IDL 4.2, Traditional C++ PSM Annex C, relevant DDS-PSM-Cxx Modern C++ specification. Check official issues/errata and version discrepancies; 1.4 Beta separately, not normative 1.3. Cite exact version, clause, page, IDL path and URL. Classify each as conforming / partial / nonconforming / unsupported / insufficient evidence, and distinguish design candidate vs existing preview vs runtime verified. Check TypeIdentifier/Object/Information, Complete/Minimal/SCC, hashes/MemberId/NameHash/KeyHash, assignability/type consistency, XCDR1/2 framing/headers/padding, FINAL/APPENDABLE/MUTABLE, optional/union/map/array/sequence/annotation/bitset/bitmask, DynamicType/Builder/Data, loan, PSM, TypeLookup, representation QoS vs encapsulation, exceptions/status. Review explicit S01–S16 supported/excluded matrix; do not infer numeric MEMBER_ID_INVALID or local Boolean holder wire support without normative evidence.
+
+## 주요 DDS 벤더 비교 (필수)
+RTI Connext DDS 7.7 (official docs, no claim of proprietary source inspection), Fast DDS and Fast CDR, Cyclone DDS and cyclone DDS C++, OpenDDS. Select and state exact vendor versions/tags/commits and accessible source/doc URLs; distinguish vendor-specific extension vs standard, different supported versions, and unknown functionality. Do not assume another vendor is normative or copy code. Compare:
+1. Type model, ownership, native immutable snapshot, DynamicType/Data separation, TypeObject/evidence/Discovery/TypeLookup, static/dynamic codec and CDR boundaries, TypeSupport; identify simpler reuse.
+2. Traditional/Modern mapping and supported API, Bulk/Loan/return, factory/register/release, to_cdr_buffer/from_cdr_buffer/get_cdr_buffer/set_cdr_buffer. Identify which are standard vs extension; compare lifetime and conversion vs attachment.
+3. Wire compatibility: XCDR1/2, encapsulation and representation IDs, DHEADER/EMHEADER/MemberHeader, endian/alignment/padding, key hash, canonical TypeObject, SCC, TypeInformation, assignability and complex types. Design compatibility is not tested interoperability.
+4. Structural performance and memory: allocations/copies, direct typed block, plan/cache reuse, 64KiB/1MiB+ paths, loan/zero-copy limits, exception safety and synchronization, virtual dispatch, bounded retained/candidate memory. No invented throughput or copy counts from inaccessible implementations. Where source absent use documented behavior and explicitly unknown internals.
+Provide a matrix for all 11 management modules and concrete vendor evidence, not generic product ratings. Recommend only justified improvements or supported scope limits.
+
+Official starting points (reviewer verifies exact version pages):
+- https://www.omg.org/spec/DDS-XTypes/ ; https://www.omg.org/spec/DDS/ ; https://www.omg.org/spec/DDSI-RTPS/ ; https://www.omg.org/spec/IDL/ ; https://www.omg.org/spec/DDS-PSM-Cxx/
+- https://community.rti.com/documentation
+- https://github.com/eProsima/Fast-DDS ; https://github.com/eProsima/Fast-CDR ; https://fast-dds.docs.eprosima.com/
+- https://github.com/eclipse-cyclonedds/cyclonedds ; https://github.com/eclipse-cyclonedds/cyclonedds-cxx
+- https://github.com/OpenDDS/OpenDDS ; https://opendds.readthedocs.io/
+
+## 변경사항 및 독립 판정
+Check prior 49 observation rows and related historical 83 without double counting. F01–F04, F05–F13, C01–C10, IR21 and Claude follow-up, I05B-03/05/07 and new R22-X01–08. Verify direction roles, DTO aliases/leaf isolation, multi-root owner Id, stage/loan authority, scoped block, no-throw typed publication, receive policy, attachment same snapshot, shared budgets, provider/DOM, registry pins, public mapping, diagram and actual source reuse. New design contradictions and excessive abstractions explicitly identify. Separate corrected design, planned product fix, external ABI/standard blocker, unverified implementation and residual risk. Phase A internal runtime scope separately from Phase B actual product ABI. State GO/CONDITIONAL GO/NO-GO for standards, architecture, class/API consistency, reuse, design interop, performance/memory/exception safety, freeze, Phase A and Phase B. Give exact approval conditions and acceptance tests; no tests performed. Existing all gates OPEN does not equal an independent verdict.
+
+## 추가 필요 자료 요청 (필수)
+When unavailable or insufficient, request exact repo, branch/tag/commit, relative file path, class/function and line range (if known), official doc title/URL, standard version/section, why necessary, mandatory vs optional, what cannot be decided without it. Request exact public vendor source URLs or documentation URLs if access fails; no generic full repo request. Private sources and prior reports can be supplied as UTF-8 plaintext .txt; external reviewer cannot unpack ZIP/TAR. Ask for only necessary files, not entire repo, and never fabricate missing evidence. List all unread/partially read sources.
+
+## 결과
+Korean Markdown report; each finding unique ID, P0–P3, module, file/class/function, triggering condition, old ID relation, standard basis, actual vendor comparison source/version/link, minimum correction, expected impact (no invented performance), verification and additional material. Distinguish existing confirmed defect vs target design risk. Include independent evidence/limitations and precise verdict. No implementation or user approval implied.
+
+===== END design/r2_2/INDEPENDENT_DELTA_REVIEW_REQUEST_R22.ko.md =====
+
+===== BEGIN design/r2_2/current_design/INTEGRATED_DELTA_REVIEW.ko.md | blob a748b8d8731807187c52be80679fed41fd26ef5c =====
+# R2.2 최종 자체 통합 설계 점검 — 독립 리뷰 제출 후보
+
+Canonical contract basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2; R2.1 reviewed fbb717b409a18e82e2a1084d59729aac79108b22; pinned dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353. Current design submission contains the regenerated artefacts in this directory. **Independent delta review candidate with explicit limits; D1 implementation NO-GO until reviewer and owner approve scope.** Not an independent review. No product code, CMake, pinned Core, compile/test/CI. Current design 41 logical responsibilities incl external CDR, 86 acyclic direct dependencies, 11 management groups, one product library. No mandatory new physical targets.
+
+## Verified static document evidence
+- 42/42 exact namespace bodies match manifest (HEADER_AGREEMENT_01..03); actual includes preserved separately. Logical DAG recalculated; projector excludes TYPEID/TW/CDR; static leaf excludes DAT.
+- 365 lexical declarations/import/forward rows (357 active; includes aliases), 262 concrete declarations including deferred; 31 nested/base relation records, 552 textual reference candidates incl 12 ambiguous (not semantic links). 337 active non-friend Status declaration rows, 159 non-Status candidates (not complete public API). Eleven exact module docs and DOT declaration sources plus runtime DOT.
+- 14 sequences, 14 state diagrams (sample size vs key proof split); 163 message rows, 138 transitions, 108 name links matched to current declarations. Conceptual, no render/semantic/AST/call-graph validation. See manifests.
+- 83 historical observations retained, 238 evidence rows compared; 23 historical blob links differ from current canonical basis; preserve old source SHA, current SHA and distinction. Related delta paths cluster-based, not proof each issue resolved. 49 recent observations retain original severity and disposition. All gates open. Original raw reports hashes and identifiers recorded; original attachments not copied here.
+- 70 prior-only production paths still lack direct refreshed detailed audit; actual code unchanged from reviewed R2.1. Old R2.1 indices are historical, not authoritative. Current canonical declarations are design/r2/CONTRACTS.md and design/r2/contracts/*.hpp; R2.2 current_design is current generated index/flows. Where historical detail contradicts R2.2 corrections, use current delta and canonical declaration; contradictions in current documents must be reviewed.
+
+## Module review
+Common: work/account separation, typed errors/header IDs; actual debit/cap/opaque Core status proof pending.
+TypeModel: reuse immutable TypeArena and source metadata; CollectionIdentityEntry transient only.
+TypeBuilder: explicit owner roots and single reachable union; actual multi-root and source edit fixes planned.
+DynamicData: root control/scoped payload pin, one active loan chain, stage phase, typed block; raw ValueInput output and concrete resource proof open.
+TypeObject: alias existing DTO, separated parse/evidence/native, logical projector isolation; S01/S04/S06/S09 unresolved.
+TypeCompatibility: target-first role types, explicit writer encoding and 3-state outcomes; no implicit narrowing/positive evidence.
+Serialization: one pinned CDR, separate static and dynamic plan, explicit RX admission/commit/KeyHash proof; general wire/typed publication proof pending.
+TypeParser: bounded resolver and strict accounted policy with explicit source-bounded DOM opt-in; actual backend proof pending.
+LanguageBinding: independent facade and shared native authority, exact PSM/ABI blocked.
+TypeDiscovery: bounded evidence/store/pin/correlation and registry; actual Core adapter/retained accounting/standard proof open.
+TypeSupport: separate static/dynamic execution, owned conversion vs immutable attachment pair; synchronous sample borrow and static registration proof open.
+
+## Before freeze
+[Scope](STANDARD_SCOPE_R22.tsv) explicitly excludes unproved support; this is a candidate Phase A matrix, not conformance claim. [Risks](REMAINING_REVIEW_RISKS.tsv) identify remaining concrete boundaries; no blanket closure. I05B-03 typed publication and I05B-07 actual resource proof remain P0; I05B-05 actual public ABI blocked. Product source findings C02/C04/C05/C06/C07/C09/C10 planned, C01/C03 normative/ABI decision preserved, C08 only measured optimization. Current contract direction/representation fixes do not prove runtime behavior. Need exact public method mapping, allocator/CRT, current source semantic coverage, diagram rendering and independent canonical vendor fixtures; all G1–G7 OPEN.
+Next: deliver [Gemini request](../INDEPENDENT_DELTA_REVIEW_REQUEST_R22.ko.md) and focused Claude changed contracts; no full repository rereview unless evidence requires. User may provide only missing source/document files as uncompressed UTF-8. Independent reviewer can request further materials. Owner approves exact supported Phase A before implementation; Phase B actual ABI blocked separately. Implement all approved scope first, then compile, module tests, integration, interop/performance. No approval by document count.
+
+===== END design/r2_2/current_design/INTEGRATED_DELTA_REVIEW.ko.md =====
+
+===== BEGIN design/r2_2/current_design/README.ko.md | blob ec8792e43933dc4542a04f011346dbaf03a740ee =====
+# R2.2 current design (review submission)
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2. Start [integrated delta](INTEGRATED_DELTA_REVIEW.ko.md), [index](INDEX_MANIFEST.json), [flows](SEQUENCES.ko.md), [states](STATES.ko.md), [scope](STANDARD_SCOPE_R22.tsv), [risk](REMAINING_REVIEW_RISKS.tsv), [gates](GATE_STATUS_R22.tsv), [review request](../INDEPENDENT_DELTA_REVIEW_REQUEST_R22.ko.md). Exact 11 module declarations in modules/, declaration and dependency DOT sources in diagrams/. R2.1 historical artefacts preserved. No render/compile/semantic AST proof. Review candidate only; independent review pending, D1 NO-GO.
+
+===== END design/r2_2/current_design/README.ko.md =====
+
+===== BEGIN design/r2_2/current_design/INDEX_MANIFEST.json | blob d723e7b9a10472cddf793d1503dc15e7eba24725 =====
+{
+  "basis": "c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2",
+  "manifest_blob": "08cb23ec318539020b475dd6658d2ce630437409",
+  "header_body_verification": "42/42 BODY_EXACT, see HEADER_AGREEMENT_01..03",
+  "active_responsibilities": 41,
+  "logical_edges": 86,
+  "management_groups": 11,
+  "lexical_declaration_rows": 365,
+  "active_rows": 357,
+  "concrete_declarations": 262,
+  "nested_or_base_relations": 31,
+  "text_reference_candidates": 552,
+  "ambiguous_text_refs": 12,
+  "status_rows": 345,
+  "status_active_nonfriend": 337,
+  "non_status_candidates": 159,
+  "scope": "line lexical (final, nested, forward, aliases, templates); text reference candidates not ownership or semantic AST. No rendering/compile/test; exact PSM and non-Status semantics open"
+}
+
+===== END design/r2_2/current_design/INDEX_MANIFEST.json =====
+
+===== BEGIN design/r2_2/current_design/GATE_STATUS_R22.tsv | blob 90788ba5297fc67e282d94a7f86a94299ec532c0 =====
+gate	status	current_design_evidence	remaining
+G1	OPEN	41/86 acyclic; one product; actual physical source and CDR leaf plan	Independent consumer compile/link/install and one provider; no current execution
+G2	OPEN	42 exact bodies; current module docs, lexical index and role signatures	Overload/authority exactness, missing source detail, public mapping
+G3	OPEN	DAT control/payload, scoped pin, state and block paths	Generic storage implementation; stale/loan/stage/alias and raw bulk proof
+G4	OPEN	Shared logical work, account quotas, static publish and lifecycle contracts	Actual cap/debit/rollback/nonthrow proof; I05B-03/07 not closed
+G5	OPEN	Pinned CDR; explicit RX/TX, ordinary identity and key proof	Independent canonical bytes, general KeyHash/evolution/SCC/size, parity
+G6	OPEN_BLOCKED_ABI	S01–S16 candidate scope, no 1.4 baseline, PSM split	S05 real public DDS Core ABI; unresolved normative decisions and actual vendor interop
+G7	OPEN	83 historical rows and 49 review rows retained; new delta artefacts	Independent delta review, exact evidence verification, rendering/semantics, owner approval
+
+===== END design/r2_2/current_design/GATE_STATUS_R22.tsv =====
+
+===== BEGIN design/r2_2/current_design/REMAINING_REVIEW_RISKS.tsv | blob 9296a3bfe681c808404344afd9bbf8a14dc382fe =====
+id	severity	status	contract	condition_and_required_proof	gate
+R22-X01	P1	OPEN_PROOF	DAT NativeData::read_bulk ValueInput*	Nontrivial variant/string output must not be partially assigned on failure. Build all candidate values and prove nonthrow per-element publication before touching caller array; otherwise reject unsupported kind or use owned vector API. No general raw-array guarantee assumed.	DAT/S05/S08/G3/G4
+R22-X02	P1	OPEN_PROOF	COMMON validate_decode_policy / SUP_DYNAMIC ReceivePlan	Derive finite executable RX plan set from allowlist and bare admitted profiles, validate each independently, including writer encoding and conversion context. Never use TX profile to guess incoming profile. Need explicit empty-set/bare mapping fixture.	S03/S10/S13/G2/G5
+R22-X03	P1	OPEN_PROOF	SUP_COMMON ConstSampleRef / SampleRef	Binding state pin is not sample ownership. Call-local borrowed view requires caller retains actual owner, no concurrent delete/move; OwnedSample borrow cannot be used after owner release. Public ABI must enforce or document lifetime; no stale-safe raw pointer claim.	S05/G2/G4/G6
+R22-X04	P1	OPEN_PROOF	STAT StaticPublishTraits / SUP_CONVERT	No-throw publish trait requires actual concrete candidate construction/destruction, allocator equality, preflight and nonthrow actions; not sufficient to check signature or noexcept expression. Reject unsupported T; no proof yet.	I05B-03/G4/G5
+R22-X05	P2	OPEN_INDEX_SCOPE	Current lexical indices and diagrams	42 bodies agree; lexical owner/name traces not compiler AST/overload resolution. 12 ambiguous text references retained separately, no guessed class edge. 159 non-Status candidate lines not exact public method mapping; render/reachability not verified.	G2/G7/S05/S08
+R22-X06	P1	OPEN_EXTERNAL	REGISTRY / DDS_COMPOSE static registration	Static metadata correspondence and actual Core registry/endpoint ABI absent; cannot register merely on hash/name. No independent product store until Core ownership decision.	A05/A07/S05/G6
+R22-X07	P1	OPEN_PROOF	FRONT/LOOK/DAT/Attachment accounts and CDR reserve	Actual capacity measurement and shared cumulative charge not proven; hard-accounted backend rejects unsupported, caller opt-in DOM not hard cap. Core local rollback is not global debit refund.	I05B-07/G4
+R22-X08	P2	OPEN_SOURCE_EVIDENCE	Existing production source inventory	70 prior-only path records remain unrefreshed; final reviewer request is delta, not new full source audit. Prior 83 and 49 observations retain acceptance gates. Raw report hashes captured separately.	G7/A14
+
+===== END design/r2_2/current_design/REMAINING_REVIEW_RISKS.tsv =====
+
+===== BEGIN design/r2_2/current_design/STANDARD_SCOPE_R22.tsv | blob 6afee16452334c4b6d46daa6600ed8934aabe241 =====
+id	topic	Phase_A_candidate_admission	excluded_or_blocked	acceptance_open
+S01	Ordinary TypeObject member order	RequireAgreement only where proof establishes agreement; explicit alternatives review-only	Disagreement, unproved source order, ambiguous SCC singleton	Canonical order, source witness, independent bytes
+S02	Map serialization	Existing pinned PrintedV13/Counted explicit opt-in, supported nonprimitive positive-progress subset	No automatic retry, zero-progress pair unsupported in pinned Core	Exact framing and vendor fixtures; no default change
+S03	Encapsulation policy	Approved XTypes13 transmit; independently admitted executable receive profile	RTPS25 conflicting header table not supported, no silent substitution	Core mapping and LE/BE XCDR1/2 fixtures
+S04	Minimal flags	RequireAgreement, preserve raw facts and knowledge	Divergent mask without proof, unknown default not inferred	Normative flag decision and exact bytes
+S05	Public PSM/Core ABI	Internal logical contracts only, isolated native runtime candidate	Public ABI freeze, DLL allocation/CRT, actual participant registration not admitted	Approved product headers and exact signature/error/allocator mapping
+S06	TypeIdentifier/edition	Common supported tags, explicit context and edition, existing named metadata retained	Unproved Int8/UInt8/annotation, unknown extension, lossy named collection import, local Boolean to integer wire coercion	Normative edition matrix and exact fixtures
+S07	KeyHash	Existing fixed Boolean/Int32 path; general projection only on independently proven supported shapes	Unknown max without legal >16 witness, unproved nested union/collection/inheritance	Canonical XCDR2 BE bytes and legal threshold proof
+S08	Defaults and loan/PSM	Native scoped authority and explicit default knowledge only	Unknown required defaults without initial value; exact public loan and promotion semantics unproved	Exact Annex C/Modern method and fixture mapping
+S09	SCC and TypeInformation	Ordinary verified closure/mapping candidate, exact extents	General SCC positive equivalence/advertisement, group size convention unproved	Complete group/order/external closure/mapping and size convention
+S10	XCDR1 headers	Strict writer; explicitly scoped known receive compatibility only	Padded arbitrary tails, unsupported length/header shapes, opaque fallback	Pinned codec and independent byte fixtures
+S11	Builtin types	Definitions and atomic registration design candidate only	Actual product builtin registration pending Core ABI	Four metadata/lifecycle/PSM cases
+S12	TypeLookup	Bounded ordinary store/assembly/page contract candidate	Actual RPC mapping, SCC advertisement, replay convention unproved	Correlated RPC, continuation/deadline, pin accounting
+S13	Matching	Reader<-writer, explicit representation/evidence status; absent-only policy fallback	Unknown evidence treated as compatible, actual endpoint association ownership	Standard policy and vendor evidence
+S14	1.4 fixed decimal	Deferred	Not baseline	Future explicit 1.4 approval
+S15	1.4 serialized key	Deferred	Not baseline	Future explicit 1.4 approval
+S16	1.4 metadata/policy	Deferred	Not baseline	Future explicit 1.4 approval
+
+===== END design/r2_2/current_design/STANDARD_SCOPE_R22.tsv =====
+
+===== BEGIN design/r2_2/current_design/REVIEW_INPUT_PROVENANCE.ko.md | blob 2a25bb05bfd3de7d12e2da317546d21dca92d298 =====
+# Independent input reports — provenance
+
+User supplied original reports read from conversation attachments; SHA-256 from original bytes. Originals not copied to private repo in this batch. Existing review trace/disposition is derived, not a substitute for reports.
+
+| Report | SHA-256 |
+|---|---|
+| DDS-XTypes R2.1 독립 통합 설계 리뷰 보고서.md | daa39f60f9570306304b393806dd89e4cfefe01e266200eceb91ae0f0d791f0d |
+| DDS_XTypes_R21_Independent_Review_fbb717b.ko.md.txt | 5b140b4df6054923d64163d91e0e3bc2cbfe27a6c7ad74a08aaeac06d39c4cba |
+| XTypes_R2_1_Independent_Review.md | 7a4d850728fb22605c2b50dfec041ebb29d9ddc49fa78d9d54c33082fd61dec9 |
+| XTypes_R2_1_Followup_Review.md | a215e05f0484e859e12dc1c4aa5e145c3001bb408d1fa0d28a52b7786f319f2f |
+
+49 observation rows: final 23, integrated 10, Claude 8 (follow-up replaces initial severity), own 8. Historical 83 overlap; no unique defect sum or closure. Final report section 8.1 pre-Phase A checklist and 8.3 Phase B external requirements preserved; [scope](STANDARD_SCOPE_R22.tsv) is a proposed supported subset, not approval or implemented support.
+
+===== END design/r2_2/current_design/REVIEW_INPUT_PROVENANCE.ko.md =====
