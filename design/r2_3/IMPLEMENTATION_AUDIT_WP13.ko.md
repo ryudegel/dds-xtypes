@@ -55,3 +55,7 @@ DCR-082, 088, 089, 091, 099, 101과 IMPL-113/123 및 이번 창의 DCR-116–161
 ## 2026-12-14 IMPL-110d
 
 WireSchema의 기존 graph에 bit_bound 및 정규 enum literal/bitmask position·name·flags를 추가하고, 검증된 Complete DTO의 직접 projection을 연결했다. 선언 순서/implicit default/extensibility를 추정하지 않으며 기존 comparator는 enum/bitmask를 Indeterminate로 유지한다. annotation/Bitset/enum discriminator/Native enum schema 및 동등성 판정은 미완. paired enum/bitmask lookup과 Indeterminate fixture 작성·미실행. DCR-166 독립 검토 대기. 다음 IMPL-113c Native/Remote FINAL structure assignment. WP13/WP14 OPEN, configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-113c
+
+OrdinaryRemoteSchema에 compare_native_reader/writer를 추가해 기존 NativeSchema/ValueLayout과 WireAssignability를 reader←writer 방향 그대로 연결했다. FINAL structure의 서로 다른 key 선정은 양의 증거에서 제외한다. 기존 paired remote structure fixture에서 두 방향·다른 primitive·실패 출력 보존 작성·미실행. QoS/endpoint commit과 일반 상속/재귀/APPENDABLE/MUTABLE/키 투영은 미완. DCR-167 독립 검토 대기. 다음 IMPL-113d union label correspondence. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

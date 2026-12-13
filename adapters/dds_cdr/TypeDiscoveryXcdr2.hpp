@@ -2,6 +2,8 @@
 #include "CompleteXcdr2.hpp"
 #include "OrdinaryTypeInformation.hpp"
 #include <dds/xtypes/detail/WireSchema.hpp>
+#include <dds/xtypes/detail/NativeSchema.hpp>
+#include <dds/xtypes/detail/WireAssignability.hpp>
 #include <dds/xtypes/detail/UnionCases.hpp>
 #include <map>
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
@@ -30,6 +32,22 @@ class OrdinaryRemoteSchema final {
 public:
     CompleteHash root_id() const noexcept {return id_;}
     detail::WireSchema schema() const noexcept {return schema_;}
+
+    // 방향성 assignability의 reader←writer 계약. native는 기존 ValueLayout
+    // projection을 사용한다. 이 결과는 QoS·endpoint admission 증거가 아니다.
+    Status compare_native_reader(const detail::TypeRef& reader,detail::OperationBudget& budget,
+                                 detail::WireAssignment& out) const noexcept {
+        detail::WireSchema target;
+        const auto st=detail::NativeSchema::from_type(reader,budget,target);
+        return st==Status::Ok?detail::WireAssignability::compare(target,schema_,budget,out):st;
+    }
+
+    Status compare_native_writer(const detail::TypeRef& writer,detail::OperationBudget& budget,
+                                 detail::WireAssignment& out) const noexcept {
+        detail::WireSchema source;
+        const auto st=detail::NativeSchema::from_type(writer,budget,source);
+        return st==Status::Ok?detail::WireAssignability::compare(schema_,source,budget,out):st;
+    }
 
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
      * @note alias/primitive/text/collection, 제한된 FINAL aggregate 및 enum/bitmask wire 필드를 지원한다. SCC, 기타 aggregate,

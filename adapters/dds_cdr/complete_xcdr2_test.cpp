@@ -449,6 +449,21 @@ int main() {
         const auto& n=(*schema.nodes())[schema.root()];
         check(n.kind==Kind::Structure && n.extensibility==WireAggregateExt::Final && n.members.size()==1 &&
               n.members.front().name=="value" && n.members.front().id==1);
+        const auto native=X::decode_type_ref(id,range(bytes),limits);
+        OperationBudget compare_budget({20000,2000,32,65536});
+        WireAssignment assignment;
+        check(remote->compare_native_reader(native,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Assignable);
+        check(remote->compare_native_writer(native,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Assignable);
+        auto incompatible=plain;incompatible.members.front().type={Kind::Boolean};
+        const auto wrong_bytes=X::encode_wire_object(incompatible);
+        const auto wrong=X::decode_type_ref(X::canonical_hash(incompatible),range(wrong_bytes),limits);
+        check(remote->compare_native_reader(wrong,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::NotAssignable);
+        OperationBudget no_budget({0,0,0,0});
+        check(remote->compare_native_writer(native,no_budget,assignment)==Status::BudgetExceeded &&
+              assignment.verdict==WireAssignmentVerdict::NotAssignable);
     }
     {
         using namespace dds::xtypes::detail;
