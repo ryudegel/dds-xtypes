@@ -612,3 +612,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-154 endpoint 타입·표현 advisory · PARTIAL/IN_PROGRESS
 
 부모 `10191bd9d22618c2c113b1f3948c10ba437b4a3c`. reader 표현과 writer offer를 확인한 뒤 검증된 타입 판정을 연결. 명시 TypeObject 부재의 정확 이름과 force_validation, 광고 후 미도착, 잘못된 증거, 미지원 profile을 구분. 공개 DDS 통합 전 내부 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/EndpointMatch.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-146 독립 검토 대기. 번호 71/87. Core endpoint revision/deadline commit, TypeInformation의 존재 단위, 실제 transport 및 제품 상태 통지 모두 미구현. 전체 기능률 미산정. 다음 IMPL-155 TypeLookupStore→검증 증거→등록 이름→endpoint 입력의 좁은 통합.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-155 Discovery ordinary 연결 · PARTIAL/IN_PROGRESS
+
+부모 `3a7fb4043ba58cef74444b75b6eb85082d741987`. 시한이 남은 검증 TypeLookupStore 응답에서 Complete root를 조회해 기존 Core canonical decode/native import로 TypeRef를 제공. 하위 검증 예산 예약 및 출력 원자성, 실제 기존 alias body에서 snapshot 복구와 예산 실패 보존 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-147 독립 검토 대기. 번호 72/87. Core participant/transport, paired/SCC, registry 배치/pin, 원격 요청 correlation, 최종 endpoint commit 및 notify는 WP10 잔여. 지원 ordinary proof만 연결. 전체 기능률 미산정. 다음 IMPL-156 TypeSupport 공통 계약과 기존 ValueLayout/Serialization IR/키 경로.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

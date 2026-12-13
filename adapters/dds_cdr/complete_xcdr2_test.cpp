@@ -3,6 +3,7 @@
 #include <dds/xtypes/detail/TypeConsistency.hpp>
 #include <dds/xtypes/detail/Representation.hpp>
 #include <dds/xtypes/detail/EndpointMatch.hpp>
+#include "TypeDiscoveryXcdr2.hpp"
 #include "OrdinaryTypeInformation.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -191,6 +192,16 @@ int main() {
               reply.objects.size()==1 && reply.objects.front().body==wire_alias);
         clock->now=9;
         check(store.deadline_after(2,deadline)==Status::Precondition);
+        clock->now=20;
+        check(store.deadline_after(10,deadline)==Status::Ok);
+        OperationBudget resolution({2048,64,16,4096});
+        TypeRef resolved;
+        check(w::resolve_ordinary_complete(store,deadline,aid,{},limits,256,256,resolution,resolved)==Status::Ok &&
+              binding_name(resolved.spec())==binding_name(X::decode_type_ref(aid,range(wire_alias),limits).spec()));
+        const auto saved=resolved;
+        OperationBudget insufficient({16,16,8,4096});
+        check(w::resolve_ordinary_complete(store,deadline,aid,{},limits,256,256,insufficient,resolved)==Status::BudgetExceeded &&
+              resolved.same_snapshot(saved));
         const w::MinimalHash other{aid.bytes};
         check(store.get_types({{w::TypeIdentifier{aid},w::TypeIdentifier{other}}},budget,reply)==Status::NotFound &&
               reply.objects.size()==1 && reply.objects.front().body==wire_alias);

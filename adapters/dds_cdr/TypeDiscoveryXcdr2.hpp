@@ -1,0 +1,33 @@
+#pragma once
+#include "CompleteXcdr2.hpp"
+#include <dds/xtypes/detail/TypeLookupStore.hpp>
+
+namespace dds::xtypes::type_object_preview {
+
+// lookup의 ordinary Complete 레코드를 기존 canonical decode/native import로 연결한다.
+// 외부 닫힘·endpoint revision·Core commit에 대한 권한은 이 함수의 결과에 포함되지 않는다.
+inline detail::Status resolve_ordinary_complete(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+        CompleteHash root,const CompleteDependencies& dependencies,detail::ArenaLimits arena,
+        std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
+        detail::TypeRef& out) noexcept {
+    using detail::Status;
+    if(!suboperation_bytes || !suboperation_steps) return Status::InvalidArgument;
+    try {
+        detail::TypeObjectReply reply;
+        const auto retrieved=store.get_types_before({{TypeIdentifier{root}}},deadline,budget,reply);
+        if(retrieved!=Status::Ok) return retrieved;
+        if(reply.objects.size()!=1 || reply.objects.front().body.empty()) return Status::Malformed;
+        // 기존 import는 별도 steps/bytes를 소비하므로 하위 작업 전체 허용량을 먼저 차감한다.
+        const auto charged=budget.charge(suboperation_steps,0,suboperation_bytes);
+        if(charged!=Status::Ok) return charged;
+        const auto& bytes=reply.objects.front().body;
+        const std::string_view body(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        auto candidate=CompleteXcdr2::decode_type_ref(root,body,arena,dependencies,suboperation_bytes,suboperation_steps);
+        out=std::move(candidate);
+        return Status::Ok;
+    } catch(const std::bad_alloc&) {return Status::NoMemory;}
+      catch(const std::length_error&) {return Status::LimitExceeded;}
+      catch(const std::invalid_argument&) {return Status::Malformed;}
+      catch(...) {return Status::Error;}
+}
+} // namespace dds::xtypes::type_object_preview
