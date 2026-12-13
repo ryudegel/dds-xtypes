@@ -3,6 +3,7 @@
 #include "ScalarValue.hpp"
 #include "FixedScalarStorage.hpp"
 #include "BasicStringSample.hpp"
+#include "TypedBlock.hpp"
 #include <string>
 #include <string_view>
 #include "SampleStorageAllocator.hpp"
@@ -42,8 +43,8 @@ class DynamicDecoder;
 
 /**
  * @brief 불변 ValueLayout과 실제 표본 값 및 접근 권한을 연결하는 root.
- * @note 현재 실행 가능한 저장 shape는 고정 스칼라 및 String8/16 root(typedef 포함)이다.
- *       복합 instance, typed collection, loan 및 stage 실행은 후속 구현 대상이다.
+ * @note 현재 실행 가능한 저장 shape는 고정 스칼라, String8/16, Boolean/Int32 Array/Sequence root이다.
+ *       다른 collection/compound, loan 및 stage 실행은 후속 구현 대상이다.
  *       동일 authority의 읽기/쓰기/이동/소멸은 외부에서 직렬화해야 한다.
  */
 class NativeData final {
@@ -78,6 +79,14 @@ public:
     // 빈 selector는 scalar 자체이며 합성 MemberId를 만들지 않는다.
     Status read(const ValueSelector& selector,ValueInput& out,OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
+        if (const auto* block=std::get_if<TypedBlock>(&state_->payload->value)) {
+            const auto index=element_index(selector);
+            if (!index) return selector.path.empty()?Status::Unsupported:Status::NotFound;
+            ValueInput next{block->element_kind(),false};
+            const auto status=block->read(*index,next.scalar,budget);
+            if (status==Status::Ok) out=std::move(next);
+            return status;
+        }
         if (!selector.path.empty()) return Status::NotFound;
         return read_scalar(*state_,out,budget);
     }
@@ -85,23 +94,40 @@ public:
     // 검증된 후보만 발행하며 실패 시 값과 revision을 변경하지 않는다.
     Status write(const ValueSelector& selector,const ValueInput& input,OperationBudget& budget) noexcept {
         if (!available(state_)) return Status::Precondition;
-        if (!selector.path.empty()) return Status::NotFound;
         if (state_->revision==(std::numeric_limits<std::uint64_t>::max)())
             return Status::LimitExceeded;
-        const auto status=write_value(*state_->payload,input,budget);
+        Status status;
+        if (auto* block=std::get_if<TypedBlock>(&state_->payload->value)) {
+            const auto index=element_index(selector);
+            if (!index) return selector.path.empty()?Status::Unsupported:Status::NotFound;
+            status=block->write(*index,input.kind,input.scalar,budget);
+        } else {
+            if (!selector.path.empty()) return Status::NotFound;
+            status=write_value(*state_->payload,input,budget);
+        }
         if (status!=Status::Ok) return status;
         ++state_->revision;
         return Status::Ok;
     }
 
-    // scalar root에는 compound instance ID가 없으므로 0을 예약한다.
+    // scalar root는 0, 현재 단일 collection root는 1을 instance ID로 사용한다.
+    // 원소 selector와 instance ID는 DDS MemberId 및 DDS instance handle과 다르다.
     Status resolve_existing(const ValueSelector& selector,ValueAddress& out,
                             OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
-        if (!selector.path.empty()) return Status::NotFound;
+        const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        const auto instance=block?std::uint64_t{1}:std::uint64_t{0};
+        auto kind=AddressKind::Root;
+        std::uint64_t position=0;
+        if (!selector.path.empty()) {
+            const auto index=element_index(selector);
+            if (!block || !index || *index>=block->size()) return Status::NotFound;
+            kind=AddressKind::CollectionIndex;
+            position=*index;
+        }
         const auto charged=budget.charge(1,1,0);
         if (charged!=Status::Ok) return charged;
-        out={state_->storage_id,0,AddressKind::Root,0,state_->revision};
+        out={state_->storage_id,instance,kind,position,state_->revision};
         return Status::Ok;
     }
 
@@ -115,12 +141,36 @@ public:
         return create_scalar(layout_copy,nullptr,limits,budget,out,state_->payload.get());
     }
 
+    // 첫 범위는 root collection의 개수/resize이다. 고정 배열의 resize는 거부한다.
+    Status item_count(const ValueSelector& selector,std::size_t& out,OperationBudget& budget) const noexcept {
+        if (!available(state_)) return Status::Precondition;
+        if (!selector.path.empty()) return Status::NotFound;
+        const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        if (!block) return Status::Unsupported;
+        const auto charged=budget.charge(1,0,0);
+        if (charged!=Status::Ok) return charged;
+        out=block->size();
+        return Status::Ok;
+    }
+    Status resize(const ValueSelector& selector,std::uint64_t count,OperationBudget& budget) noexcept {
+        if (!available(state_)) return Status::Precondition;
+        if (!selector.path.empty()) return Status::NotFound;
+        auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        if (!block) return Status::Unsupported;
+        if (state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto old=block->size();
+        const auto status=block->resize(count,budget);
+        if (status==Status::Ok && old!=block->size()) ++state_->revision;
+        return status;
+    }
+
     Status bind_read(const ValueLayout&,ConstBoundAccess&) const noexcept;
 
     // 실제 allocator 요청 바이트의 순간값. scalar에는 compound instance가 없다.
     Status storage_usage(DataStorageUsage& out) const noexcept {
         if (!live(state_)) return Status::Precondition;
-        out={0,0,0,state_->account.requested_bytes().value_or(0)};
+        out={std::holds_alternative<TypedBlock>(state_->payload->value)?std::size_t{1}:std::size_t{0},
+             0,0,state_->account.requested_bytes().value_or(0)};
         return Status::Ok;
     }
     ValueLayout layout() const noexcept { return live(state_)?state_->payload->layout:ValueLayout{}; }
@@ -141,7 +191,7 @@ private:
         ValueLayout layout;
         TypeRef resolved_type;
         Kind kind;
-        std::variant<FixedScalarValue,Text8,Text16> value;
+        std::variant<FixedScalarValue,Text8,Text16,TypedBlock> value;
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
     // 대여/단계/콜백의 실행 경계는 이후에도 동일 authority를 사용한다.
@@ -158,6 +208,12 @@ private:
         SampleStorageAllocator<std::byte> account;
         std::shared_ptr<PayloadState> payload;
     };
+
+    static std::optional<std::uint64_t> element_index(const ValueSelector& selector) noexcept {
+        if (selector.path.size()!=1) return {};
+        const auto* index=std::get_if<IndexSelector>(&selector.path.front());
+        return index?std::optional<std::uint64_t>{index->index}:std::nullopt;
+    }
 
     static bool live(const std::shared_ptr<StorageState>& state) noexcept {
         return state && state->root_alive && state->payload;
@@ -281,6 +337,7 @@ private:
     static Status read_scalar(const StorageState& state,ValueInput& out,
                               OperationBudget& budget) noexcept {
         const auto& payload=*state.payload;
+        if (std::holds_alternative<TypedBlock>(payload.value)) return Status::Unsupported;
         if (payload.kind==Kind::String8)
             return read_text<char>(std::get<Text8>(payload.value),payload.kind,out,budget);
         if (payload.kind==Kind::String16)
@@ -303,6 +360,44 @@ private:
         }
     }
 
+    // Layout provenance의 collection element 선언을 재사용한다. 별도 type graph는 없다.
+    static Status init_block(PayloadState& payload,const PayloadState* source,
+                             const SampleStorageAllocator<std::byte>& account,
+                             OperationBudget& budget) {
+        const auto& spec=payload.resolved_type.spec();
+        const auto* array=std::get_if<ArraySpec>(&spec);
+        const auto* sequence=std::get_if<SequenceSpec>(&spec);
+        if (!array && !sequence) return Status::Error;
+        const auto declared=payload.resolved_type.related(array?array->element:sequence->element);
+        // alias 해소에서 실제 소비된 steps를 예외 경로에도 합산한다.
+        const auto before=budget.remaining().steps;
+        auto remaining=before;
+        NodeId leaf=0;
+        try {
+            const auto arena=declared.arena();
+            leaf=resolve_alias_node(declared.node(),[&](NodeId id)->const TypeSpec& {return arena->at(id);},remaining);
+        } catch (const std::length_error&) {
+            const auto debit=budget.charge(before-remaining,0,0);
+            return debit==Status::Ok?Status::BudgetExceeded:debit;
+        } catch (...) {
+            const auto debit=budget.charge(before-remaining,0,0);
+            if (debit!=Status::Ok) return debit;
+            throw;
+        }
+        const auto debit=budget.charge(before-remaining,0,0);
+        if (debit!=Status::Ok) return debit;
+        const auto resolved=declared.related(leaf);
+        const auto kind=binding_kind(resolved.spec());
+        if (kind!=Kind::Boolean && kind!=Kind::Int32) return Status::Unsupported;
+        // Array extent는 ValueLayout compile에서 checked product로 계산된 값이다.
+        const auto& node=payload.layout.state_->nodes[payload.layout.state_->resolved_root];
+        const std::uint64_t limit=array?node.bound:(sequence->bound?sequence->bound:
+            (std::numeric_limits<std::uint32_t>::max)());
+        auto& block=payload.value.emplace<TypedBlock>(declared,resolved,array!=nullptr,limit,account);
+        if (source) return block.clone_from(std::get<TypedBlock>(source->value),budget);
+        return block.initialize(budget);
+    }
+
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out,
                                 const PayloadState* source=nullptr) noexcept {
@@ -317,9 +412,14 @@ private:
         const auto& spec=resolved.spec();
         const auto kind=binding_kind(spec);
         const bool text=kind==Kind::String8 || kind==Kind::String16;
-        if (!text && !FixedScalarStorage::width(spec)) return Status::Unsupported;
+        const bool collection=kind==Kind::Array || kind==Kind::Sequence;
+        if (collection) {
+            if (initial) return Status::Unsupported; // indexed InitialValues는 후속 계약
+            if (limits.max_live_instances==0) return Status::LimitExceeded;
+        }
+        if (!text && !collection && !FixedScalarStorage::width(spec)) return Status::Unsupported;
         FixedScalarValue sample;
-        if (!text) {
+        if (!text && !collection) {
             Status prepared=Status::Ok;
             if (source) {
                 prepared=budget.charge(1,1,FixedScalarStorage::width(spec));
@@ -344,6 +444,7 @@ private:
             Status prepared=Status::Ok;
             if (kind==Kind::String8) prepared=init_text<char>(*payload,initial,source,account,budget);
             else if (kind==Kind::String16) prepared=init_text<char16_t>(*payload,initial,source,account,budget);
+            else if (collection) prepared=init_block(*payload,source,account,budget);
             else std::get<FixedScalarValue>(payload->value)=sample;
             if (prepared!=Status::Ok) return prepared;
             auto candidate=std::allocate_shared<StorageState>(SampleStorageAllocator<StorageState>(account),
@@ -367,16 +468,44 @@ private:
 /**
  * @brief 동일 root revision에 묶인 내부 읽기 접근자.
  * @note payload를 직접 소유하지 않는다. root 파기/교체/변경 시 무효화된다.
- *       현재 scalar 읽기만 구현하며 raw pointer 및 사용자 콜백은 노출하지 않는다.
+ *       현재 scalar 및 root typed collection 읽기만 구현하며 raw pointer 및 사용자 콜백은 노출하지 않는다.
  */
 class ConstBoundAccess final {
 public:
     Status read_root_value(ValueInput& out,OperationBudget& budget) const noexcept {
-        if (!NativeData::available(control_) || control_->revision!=revision_ ||
-            control_->payload->layout.identity()!=layout_id_) return Status::Precondition;
+        if (!valid()) return Status::Precondition;
         return NativeData::read_scalar(*control_,out,budget);
     }
+    // 단일 collection instance에 한정한 codec 내부 읽기 경계.
+    Status root_instance(std::uint64_t& out) const noexcept {
+        if (!valid()) return Status::Precondition;
+        if (!std::holds_alternative<TypedBlock>(control_->payload->value)) return Status::Unsupported;
+        out=1;
+        return Status::Ok;
+    }
+    Status collection_count(std::uint64_t instance,std::size_t& out,OperationBudget& budget) const noexcept {
+        if (!valid()) return Status::Precondition;
+        const auto* block=std::get_if<TypedBlock>(&control_->payload->value);
+        if (!block || instance!=1) return Status::NotFound;
+        const auto charged=budget.charge(1,0,0);
+        if (charged!=Status::Ok) return charged;
+        out=block->size();
+        return Status::Ok;
+    }
+    Status collection_value(std::uint64_t instance,std::uint64_t index,ValueInput& out,OperationBudget& budget) const noexcept {
+        if (!valid()) return Status::Precondition;
+        const auto* block=std::get_if<TypedBlock>(&control_->payload->value);
+        if (!block || instance!=1) return Status::NotFound;
+        ValueInput next{block->element_kind(),false};
+        const auto status=block->read(index,next.scalar,budget);
+        if (status==Status::Ok) out=std::move(next);
+        return status;
+    }
 private:
+    bool valid() const noexcept {
+        return NativeData::available(control_) && control_->revision==revision_ &&
+            control_->payload->layout.identity()==layout_id_;
+    }
     friend class NativeData;
     std::shared_ptr<NativeData::StorageState> control_;
     std::uint64_t layout_id_=0,revision_=0;

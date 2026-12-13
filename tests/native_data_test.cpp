@@ -82,7 +82,7 @@ int main() {
     auto too_small=limits;
     too_small.max_storage_bytes=actual_bytes-1;
     check(NativeData::create(layout,{},too_small,budget,moved)==Status::LimitExceeded);
-    check(NativeData::create(sequence_layout,{},limits,budget,moved)==Status::Unsupported);
+    check(NativeData::create(sequence_layout,{},limits,budget,moved)==Status::LimitExceeded);
     check(read_int(moved,budget)==45 && access.read_root_value(result,budget)==Status::Ok);
     const auto failures=sweep([&](std::size_t index) {
         auto attempt_budget=enough();

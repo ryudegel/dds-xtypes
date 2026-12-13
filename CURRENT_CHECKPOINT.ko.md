@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-025 NativeData Boolean/Int32 TypedBlock (CURRENT)
+
+부모 `93d797038b117121baf806fe88dcda5839269566`. 기존 TypedCollectionValues 및 allocator 공유, NativeData root Array/Sequence Boolean/Int32 연속 저장 및 create/read/write/resize/clone/주소/개수/ConstBoundAccess. 단일 root instance ID 1, 동일 owner quota; legacy lease 권한 중복 없음. DCR-016, canonical 계약 변경 없음. 한글 주석/80KB 및 실패 fixture 미실행. 다음 IMPL-026 typed collection bulk/replace 및 다른 고정 타입 폭 확장; indexed InitialValues/compound/loan/stage/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-024 NativeData String8/String16 (CURRENT)
 
 부모 `2cf35a98469e7ebd41dac175a59bf1958a6d22d7`. 기존 BasicStringSample과 NativeData의 공유 StringSampleStorage helper, 같은 owner allocator 문자 저장, fixed/text root create/read/write/clone 및 bound access. DCR-015 등록, canonical 변경 없음. 한글 주석 및 UTF/bound/alias/70KB/peak/failure fixture 미실행. 다음 IMPL-025: TypedCollectionReadStorage/array/sequence 공통 NativeData authority, 동일 owner ledger 및 정확 폭 연속 block. DCR-008 Bitset OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

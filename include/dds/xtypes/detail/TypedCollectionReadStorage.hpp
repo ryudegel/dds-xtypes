@@ -13,12 +13,17 @@
 
 namespace dds::xtypes::detail {
 
+// NativeData와 기존 typed sample이 사용하는 동일한 연속 값 저장 형식.
+// 별도 loan/control 객체 없이 기존 allocator의 owner 장부를 주입할 수 있다.
+template<class Stored>
+using TypedCollectionValues=std::vector<Stored,SampleStorageAllocator<Stored>>;
+
 // The owning sample serializes access. Leases pin charged payload storage and
 // expose copies after validating both the owner lifetime and the loan serial.
 template<class Stored,class Value,class Index>
 class TypedCollectionReadStorage final {
 public:
-    using Values=std::vector<Stored,SampleStorageAllocator<Stored>>;
+    using Values=TypedCollectionValues<Stored>;
     // 제어 블록도 기존 owner 장부에 포함시키는 내부 선택자다.
     struct AccountedState {};
 

@@ -28,3 +28,6 @@ NativeData의 narrow scalar payload를 고정 공통 variant로 교체하여 pri
 
 ## IMPL-024 후속 정합성
 기존 문자열 저장 검증/후보 교체 helper를 공유하며 NativeData fixed/text payload 및 동일 owner 장부에 연결. String8/16 root 및 alias default, 읽기/쓰기/복제 구현. DCR-015: 기존 wrapper의 별도 unit 제한과 NativeData owner/work 제한, clone/output 범위 및 STL 회계 검증. 전체 collection/compound/loan/stage/wire 미완. 독립 리뷰/컴파일/시험 미실행.
+
+## IMPL-025 후속 정합성
+기존 typed collection vector 표현/allocator 재사용, 공통 NativeData authority 내부 TypedBlock으로 Boolean/Int32 root Array/Sequence 연결. 별도 legacy lease를 생성하지 않고 root compound instance count/ID 및 revision을 통합. DCR-016 기록. bulk/native block callback, indexed initial, 다른 종류와 nested/loan/stage는 미완. 컴파일/시험/독립 리뷰 미실행.
