@@ -748,3 +748,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-113g representation-aware finite nested strong assignment · PARTIAL/IN_PROGRESS
 
 부모 `3c2ab4ec41dce076e7c47e62b12ba6d71b4db37c`. DDS-XTypes 1.3 §7.2.4.2/3에 따라 WireAssignability에 선택적 RepresentationId를 연결한다. keyless nested MUTABLE은 XCDR1/2, APPENDABLE은 명시 XCDR2일 때 기존 구조체 비교로 강한 호환성을 확인한다. FINAL nested, 미선택 APPENDABLE, nested key aggregate, union strong, recursive active pair는 Indeterminate 유지. depth를 실제 재귀에 전달하며 aggregate/collection active-pair 중복과 budget 제한을 공유한다. native/remote 비교에 encoding 전달, nested fixture 작성·미실행. DCR-179 독립 리뷰 대기. 다음 113h QoS/KeyHolder/KeyErased, 108f/g/h, 110h 및 잔여. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-110h remote bitset logical wire metadata · PARTIAL/IN_PROGRESS
+
+부모 `8bf78a4c8009647f32955db562493c3695f139a5`. 검증된 ordinary Complete Bitset의 Annex B field position/width/holder/name을 기존 BitfieldSpec 및 WireSchema에 보존한다. total extent, trailing reserved bits, source inheritance, sample CDR layout은 추정하지 않는다. NativeSchema 기존 지원 계약 및 bitset comparison Indeterminate 유지. paired lookup 및 unknown extent fixture 작성·미실행. annotation definition/application은 data schema와 별도 metadata evidence/closure 의미 검증이 필요하므로 미완. DCR-180 독립 리뷰 대기. 다음 108g TypeInformation endian/extension, 108h advertisement lookup integration, 113h policy, 108f SCC external closure. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

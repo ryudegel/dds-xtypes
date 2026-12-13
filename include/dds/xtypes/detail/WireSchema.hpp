@@ -3,6 +3,7 @@
 #include "OperationBudget.hpp"
 #include "MemberId.hpp"
 #include "TypeMetadata.hpp"
+#include "BitsetLayout.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -54,6 +55,9 @@ struct WireSchemaNode {
     std::vector<WireAggregateMember> members;
     std::optional<std::uint16_t> bit_bound;
     std::vector<WireEnumeratedEntry> enumerated;
+    // Annex B에서 관찰 가능한 logical bitfield만 저장한다.
+    // 전체 extent/상속/샘플 CDR layout은 알 수 없으며 별도 계약이다.
+    std::vector<BitfieldSpec> bitfields;
 };
 
 class WireSchema final {
@@ -103,8 +107,20 @@ private:
             const bool text=kind==Kind::String8 || kind==Kind::String16;
             const bool aggregate=(kind==Kind::Structure || kind==Kind::Union) && native_members;
             const bool enumerated=(kind==Kind::Enum || kind==Kind::Bitmask) && remote_enumerated;
-            if(!is_primitive(kind) && !text && !collection && !aggregate && !enumerated && kind!=Kind::Alias)
+            const bool bitset=kind==Kind::Bitset && remote_enumerated;
+            if(!is_primitive(kind) && !text && !collection && !aggregate && !enumerated && !bitset && kind!=Kind::Alias)
                 return Status::Unsupported;
+            if(bitset){
+                st=budget.charge(node.bitfields.size(),0,0);if(st!=Status::Ok)return st;
+                std::uint32_t end=0;
+                for(const auto& field:node.bitfields){
+                    if(field.holder==Kind::Boolean || !field.width ||
+                       field.width>bitfield_holder_width(field.holder) ||
+                       field.position>(std::numeric_limits<std::uint16_t>::max)() || field.position<end)
+                        return Status::Malformed;
+                    end=field.position+field.width;
+                }
+            }else if(!node.bitfields.empty())return Status::Malformed;
             if(enumerated){
                 if(!node.bit_bound || !*node.bit_bound || *node.bit_bound>(kind==Kind::Enum?32u:64u) ||
                    (kind==Kind::Enum && node.enumerated.empty()))return Status::Malformed;

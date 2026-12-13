@@ -182,6 +182,17 @@ private:
                     if(bit.ann_builtin || !bit.ann_custom.empty())return Status::Unsupported;
                     st=enumerated_entry(node,bit.position,bit.flags,bit.name);if(st!=Status::Ok)return st;
                 }
+            }else if(const auto* bits=std::get_if<CompleteBitsetType>(&input)){
+                if(bits->detail.ann_builtin || !bits->ann_custom.empty())return Status::Unsupported;
+                node.kind=Kind::Bitset;
+                // 정규 Complete bitfield의 위치/폭/holder/name만 보존한다.
+                // 마지막 field 끝을 선언 extent로 해석하지 않는다.
+                for(const auto& field:bits->fields){
+                    if(field.ann_builtin || !field.ann_custom.empty())return Status::Unsupported;
+                    st=budget_.charge(1,1,sizeof(detail::BitfieldSpec));if(st!=Status::Ok)return st;
+                    st=budget_.charge(field.name.size(),0,field.name.size());if(st!=Status::Ok)return st;
+                    node.bitfields.push_back({field.name,field.position,field.bitcount,field.holder_type});
+                }
             }else return Status::Unsupported;
             return append(std::move(node),out);
         }
