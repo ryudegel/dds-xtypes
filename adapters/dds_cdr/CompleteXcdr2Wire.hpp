@@ -45,6 +45,7 @@ public:
 
     // Wire에 없는 선언 정보는 추정하지 않는다. 아래 두 함수는 정규
     // XCDR2 및 root hash만 확인하며, 의존성/TypeArena 의미 검증은 보증하지 않는다.
+    // 수신 검증의 steps는 해시, 읽기, 정규 재인코딩, exact 비교에 공용이다.
     static std::vector<std::uint8_t> encode_wire_object(const CompleteTypeObject& object,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return encode_body(object,max_bytes,steps);
@@ -54,6 +55,8 @@ public:
         return decode_canonical(id,received,max_bytes,steps);
     }
 
+    // 도달 가능한 의존성에도 root 이후 남은 작업량과 정규 본문 바이트 한도를
+    // 전달한다. 한도를 넘으면 동등성 증거가 발행되지 않는다.
     static CompleteOrdinaryWireEvidence decode_ordinary_evidence(const CompleteHash& id,
             std::string_view received,const CompleteDependencies& dependencies={},
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
@@ -90,7 +93,7 @@ private:
         std::size_t extent;
         {
             const auto encoded=encode_body(entry->second,bytes,steps,&references);
-            verify_hash(hash,range(encoded));
+            verify_hash(hash,range(encoded),steps);
             extent=encoded.size();
             bytes-=extent;
         }
@@ -104,12 +107,13 @@ private:
             std::size_t& max_bytes,std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr) {
         Wire reader(max_bytes);
         borrow(reader,received,max_bytes);
-        verify_hash(id.bytes,received);
-        auto read_steps=steps;
-        auto object=read_body(reader,read_steps);
+        verify_hash(id.bytes,received,steps);
+        // Core 프레임이 롤백되어도 외부 steps는 복원하지 않는다. 기존 Minimal
+        // reader와 Complete writer에 동일한 잔여값을 참조로 전달한다.
+        auto object=read_body(reader,steps);
         require(reader.buffer_.remaining()==0);
         const auto canonical=encode_body(object,max_bytes,steps,references);
-        require(Wire::matches_received(canonical,received));
+        verify_canonical(canonical,received,steps);
         max_bytes-=canonical.size();
         return object;
     }
@@ -128,13 +132,27 @@ private:
     static std::string_view range(const std::vector<std::uint8_t>& bytes) {
         return {reinterpret_cast<const char*>(bytes.data()),bytes.size()};
     }
-    static void verify_hash(const EquivalenceHash& id,std::string_view bytes) {
+    // 기존 EquivalenceHash가 처리할 MD5 블록 수를 padding까지 먼저 차감한다.
+    static void verify_hash(const EquivalenceHash& id,std::string_view bytes,std::size_t& steps) {
+        constexpr std::size_t block_bytes=64;
+        const auto blocks=bytes.size()/block_bytes+(bytes.size()%block_bytes<56?1u:2u);
+        debit(steps,blocks);
         require(equivalence_hash_bytes(bytes)==id);
     }
+    // 같은 길이의 canonical 후보를 최대 64바이트당 한 단계로 예약한 뒤 대조한다.
+    // 나누기를 먼저 수행해 최대 길이에서도 올림 연산이 overflow하지 않는다.
+    static void verify_canonical(const std::vector<std::uint8_t>& canonical,
+            std::string_view received,std::size_t& steps) {
+        require(canonical.size()==received.size());
+        constexpr std::size_t chunk_bytes=64;
+        debit(steps,received.size()/chunk_bytes+(received.size()%chunk_bytes!=0));
+        require(Wire::matches_received(canonical,received));
+    }
+    // 기존 native 진입이 제공한 카탈로그를 검사할 때도 root의 잔여값을 공유한다.
     static void verify_dependencies(const CompleteDependencies& dependencies,std::size_t& bytes,std::size_t& steps) {
         for (const auto& entry:dependencies) {
             const auto encoded=encode_body(entry.second,bytes,steps);
-            verify_hash(entry.first,range(encoded));
+            verify_hash(entry.first,range(encoded),steps);
             bytes-=encoded.size();
         }
     }

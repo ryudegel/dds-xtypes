@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-003 C05 source checkpoint (CURRENT)
+
+소스 기준 부모 `270c42a0bc5d094a9cb19f1a33a6799b0a8e554c`. 이번 `[skip ci]` 커밋에서 Complete 검증의 해시·디코딩·정규 재인코딩·exact 비교·의존성 검사가 같은 잔여 steps를 사용한다. 정규 본문 바이트 한도와 고정 Core는 기존대로 사용한다. alias/sequence 경계 fixture 소스를 추가했다. 한글 주석을 함께 작성했다. C05의 Complete 범위 소스 편집을 마쳤고 공용 모듈·Minimal 후속은 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 분리했다. 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 WP05 C02. `CompleteXcdr2Wire::write(CompleteStructType/CompleteUnionType)`와 `CompleteObjectImport`의 aggregate admission을 대조하여 ID/이름/라벨/default 중복 검사 권위를 재사용한다. 다음은 WP01–WP03·C10이다. 배치 전 계정 잔여는 부모 확인 5시간 93%, 주간 69%. 이 환경에서 배치 후 수치는 조회할 수 없어 다음 실제 수치 확인까지 추가 구현을 중지한다.
+
 ## 2026-12-13 — R2.3 IMPL-002 C06 source checkpoint (CURRENT)
 
 소스 기준 부모 `584bcb7c2a1f7bc2eab9e29ac34b102e477c3a2a`. 이 문서와 같은 `[skip ci]` 커밋에 Minimal 식별자의 checked 비교와 불확정 증거 전달을 저장했다. SCC 검증 범위는 확장하지 않았고 ordinary wire codec과 고정 Core를 재사용했다. 역할·비교 조건·실패 안전성을 한글 소스 주석으로 기록했다. D1 OWNER_APPROVED / per-feature TECHNICAL_CONDITIONAL_GO, WP05 일부 소스만 수정. 현재 배치 미컴파일·미시험, WP13 미완료.

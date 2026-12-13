@@ -97,6 +97,13 @@ int main() {
     const w::TypeIdentifier integer{Kind::Int32};
     const w::CompleteAliasType alias{{"M::A"},integer};
     const auto aid=fixture(alias,"21000000f23000000d00000000000000050000004d3a3a4100000000050000000000040000","da50296609906a172b59297a27bf");
+    // 이 짧은 alias는 읽기 2, 재인코딩 2, MD5 1, 바이트 대조 1 단계를 쓴다.
+    const auto wire_alias=X::encode_wire_object(alias);
+    rejects<std::length_error>([&] {
+        (void)X::decode_wire_object(aid,range(wire_alias),wire_alias.size(),5);
+    });
+    const auto alias_evidence=X::decode_ordinary_evidence(aid,range(wire_alias),{},wire_alias.size(),6);
+    check(alias_evidence.root_serialized_body_size()==wire_alias.size() && alias_evidence.dependencies().empty());
     const w::CompleteDependencies deps{{aid.bytes,alias}};
     const w::CompleteStructType structure{1,{"M::S"},{Kind::None},{{9,1,{aid},"value"},{2,1,{Kind::Boolean},"ok"}}};
     const auto sid=fixture(structure,"5d000000f25101000d00000000000000050000004d3a3a5300000000410000000200000024000000090000000100f2da50296609906a172b59297a27bf0000000600000076616c7565000000110000000200000001000100030000006f6b000000","69416584cfc462075a6408f91b49",deps);
@@ -104,6 +111,16 @@ int main() {
     fixture(u,"4c000000f25201000d00000000000000050000004d3a3a550000000005000000010004000000000024000000010000001c000000070000000100040002000000feffffff030000000200000078000000","7bb95ee07b460bd7f39dcd36d4d1");
     const w::CompleteSequenceType sequence{0,0,{},5,{aid}};
     const auto seqid=fixture(sequence,"27000000f2600000050000000000000000000000130000000500f2da50296609906a172b59297a27bf0000","26473247cc66cbcf31b713c5abc7",deps);
+    // sequence root 6 단계와 alias 의존성 방문/쓰기/MD5 4 단계를 함께 차감한다.
+    const auto wire_sequence=X::encode_wire_object(sequence);
+    const auto sequence_budget=wire_sequence.size()+wire_alias.size();
+    rejects<std::length_error>([&] {
+        (void)X::decode_ordinary_evidence(seqid,range(wire_sequence),deps,sequence_budget,9);
+    });
+    const auto sequence_evidence=X::decode_ordinary_evidence(seqid,range(wire_sequence),deps,sequence_budget,10);
+    check(sequence_evidence.dependencies().size()==1);
+    check(sequence_evidence.dependencies().front().id.bytes==aid.bytes);
+    check(sequence_evidence.dependencies().front().serialized_body_size==wire_alias.size());
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};
