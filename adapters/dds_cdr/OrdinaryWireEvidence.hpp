@@ -1,6 +1,7 @@
 #pragma once
 
 #include <dds/xtypes/detail/OperationBudget.hpp>
+#include <dds/xtypes/detail/TypeLookupStore.hpp>
 #include <dds/xtypes/detail/TypeObjectDto.hpp>
 #include <limits>
 #include <cstddef>
@@ -54,6 +55,10 @@ public:
     // 캐시에 넘길 수 있는 소유 정규 본문. 호출자의 수신 버퍼를 참조하지 않는다.
     const std::vector<std::uint8_t>& root_bytes() const & noexcept { return root_bytes_; }
     const std::vector<std::uint8_t>& root_bytes() const && = delete;
+    // 정규 본문 소유권을 저장소 전용 증거로 이전한다. decode DTO만으로는 이 타입을 만들 수 없다.
+    detail::VerifiedLookupObject take_lookup_object() && {
+        return detail::VerifiedLookupObject(TypeIdentifier{id_},std::move(root_bytes_));
+    }
     const Object& root() const & noexcept { return object_; }
     const Object& root() const && = delete;
     const std::vector<Dependency>& dependencies() const & noexcept { return dependencies_; }

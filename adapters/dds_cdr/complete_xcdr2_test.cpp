@@ -126,6 +126,19 @@ int main() {
     check(alias_evidence.root_bytes()==wire_alias);
     {
         using namespace dds::xtypes::detail;
+        auto proof=X::decode_ordinary_evidence(aid,range(wire_alias)).take_lookup_object();
+        TypeLookupStore store(1,wire_alias.size(),2);
+        OperationBudget budget({16,16,8,4096});
+        check(store.insert(proof,budget)==Status::Ok && store.insert(proof,budget)==Status::Ok);
+        TypeObjectReply reply;
+        check(store.get_types({{w::TypeIdentifier{aid}}},budget,reply)==Status::Ok);
+        check(reply.objects.size()==1 && reply.objects.front().body==wire_alias && reply.mappings.empty());
+        const w::MinimalHash other{aid.bytes};
+        check(store.get_types({{w::TypeIdentifier{aid},w::TypeIdentifier{other}}},budget,reply)==Status::NotFound &&
+              reply.objects.size()==1 && reply.objects.front().body==wire_alias);
+    }
+    {
+        using namespace dds::xtypes::detail;
         const std::string token_bytes("\0point",6);
         DependencyQuery query{{w::TypeIdentifier{aid}},{}};
         OperationBudget budget({8,8,8,128});
