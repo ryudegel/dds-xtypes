@@ -24,8 +24,7 @@ private:
 
     // 선택적 PSM 확장은 동일한 native snapshot을 기존 Modern 투영에 넘긴다.
     static modern::DynamicType project_modern(const detail::TypeRef& ref) {
-        if (!ref) return {};
-        return modern::DynamicType::reflect(modern::DynamicType::Native(ref));
+        return modern::DynamicType::reflect_model(ref);
     }
     static modern::StructType project_struct(const detail::TypeRef& ref) {
         if (!ref) return {};

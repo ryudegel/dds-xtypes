@@ -59,6 +59,8 @@ int main() {
     check(all.size()==2 && all[0]==one && all[1]==two && one.name()=="M::First" && two.name()=="M::Second");
     auto traditional=dds::xtypes::extensions::to_traditional(one);
     check(classic::preview_detail::Access::get(traditional)->model_type().same_snapshot(first));
+    check(dds::xtypes::extensions::to_modern(traditional)==one);
+    check(dds::xtypes::extensions::to_modern({}).is_nil());
     auto builder=classic::DynamicTypeBuilderFactory::create_type_w_uri(uri,"M::Second",includes);
     auto document=classic::DynamicTypeBuilderFactory::create_type_w_document(doc,"::M::First",includes);
     check(builder && document && builder->build()->get_name()=="M::Second" && document->build()->equals(traditional));

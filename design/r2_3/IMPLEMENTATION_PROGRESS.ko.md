@@ -568,3 +568,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-143 Modern DynamicData 복합 조회 · PARTIAL/IN_PROGRESS
 
 부모 `b43847d59c0a69706d64de9f293aad03cf449587`. Modern의 기존 이름·ID `value<T>` 경로가 `T=DynamicData`에서 공통 native 복합 읽기 및 동일 작업 한도를 사용하여 독립 표본을 생성. 두 selector의 사본 독립성 fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/DynamicData.hpp`, `public_api_tests/psm2012_data_consumer.cpp`. DCR-135 독립 검토 대기. 번호 60/87. 지원 native compound의 읽기 preview만 해당. 복합 쓰기, broader TypeConsistency 변환, clear 및 최종 ABI는 보류. 전체 기능률 미산정. 다음 IMPL-144 Modern TypeProvider/interop의 `TypeProvider.hpp`·`BindingInterop.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-144 Modern 공급자와 상호운용 · PARTIAL/IN_PROGRESS
+
+부모 `995e2168403e0718d84aaaad4cb1e05fd0c24992`. Modern TypeProvider와 기존 opt-in Traditional↔Modern 상호운용이 `DynamicType::reflect_model`을 공유해 같은 arena/node/metadata의 owning snapshot을 투영. 공급자→Classic→Modern identity 및 nil 소유 범위 fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/DynamicType.hpp`, `include/dds/core/xtypes/TypeProvider.hpp`, `include/dds/xtypes/extensions/BindingInterop.hpp`, `binding_internal_tests/type_provider_consumer.cpp`. DCR-136 독립 검토 대기. 번호 61/87. typed PSM 변환 여부 및 실패 정책은 유지. 최종 public delegate/ABI와 외부 URI profile은 별도 대기. 전체 기능률 미산정. 다음 IMPL-145 양쪽 PSM의 API/status/lifetime 및 소스 audit.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

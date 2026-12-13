@@ -7,6 +7,7 @@ namespace dds::xtypes::extensions { struct BindingInteropAccess; }
 
 namespace dds::core::xtypes {
 class MemberType;
+class TypeProvider;
 // Opt-in public API preview: concrete owning reference, not the final DDS
 // Reference<DELEGATE> specialization. No native model accessor is public.
 class DynamicType {
@@ -86,7 +87,12 @@ protected:
 private:
     friend class MemberType;
     friend class DynamicData;
+    friend class TypeProvider;
     friend struct dds::xtypes::extensions::BindingInteropAccess;
+    // 공급자와 상호운용에서 arena/node/metadata가 같은 owning snapshot을 투영한다.
+    static DynamicType reflect_model(dds::xtypes::detail::TypeRef type) {
+        return type?reflect(Native(std::move(type))):DynamicType{};
+    }
     Native reference_;
     std::string name_;
     std::vector<DynamicType> children_;
