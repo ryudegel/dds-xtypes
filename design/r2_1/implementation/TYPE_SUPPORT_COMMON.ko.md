@@ -114,3 +114,7 @@ OMG name first where specified; local internal names above are RTI-inspired snak
 ## 5. verification scope
 
 SUP-COMMON-01 static/dynamic calls via base produce same profile bytes as typed paths; 02 wrong support/nil/foreign refs fail before cast, copy shared binding vs independent bind; 03 const/mutable and owned/borrowed lifetime/creator deleter, default/unknown failures; 04 actual size/max/key and strong/raw output contracts, profile mismatch; 05 public standard get_type and lazy static projection, nested/nil factory, create_sample/create_dynamic_sample conversions; 06 idempotent participant registration vs independent token/endpoint pin; 07 standalone static consumer without DAT/IR/discovery/GEN; 08 sample-level virtual overhead and 64KiB+ copies, existing vendor and manual static fixtures; 09 actual Core TypePlugin/Traditional/Modern ABI. No compile/test/CI. A05/S05/A07 actual product adapter and registration proof remain; A09 next. D1 NO-GO. Existing source and pinned dds-cdr unchanged.
+
+## 2026-12-13 공개 TypeSupport 및 print/CDR 보강
+
+[공개 API/print/CDR 상세](TYPE_SUPPORT_PUBLIC_PRINT_CDR.ko.md)가 최신 계약. PublicTypeSupport/Foo/Dynamic logical declarations cover OMG functions; internal neutral TypeSupport data_to_string/print_data, bounded sink; CDR conversion vs optional attachment, owned exchange/read borrow/copy fallback. No extra dependency, active 41/87. Actual PSM/ABI S05, compatible nonidentical conversion, persistent attachment owner quota, raw pass-through and tests OPEN. 제품/Core/CMake 불변, compile/test 없음. D1 NO-GO.

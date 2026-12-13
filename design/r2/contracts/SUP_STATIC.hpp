@@ -20,7 +20,9 @@ public:
     Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
     Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
     Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
+    Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
     // Preserve existing typed direct APIs for codec-only consumers.
+    static Status data_to_string(const T&, const PrintOptions&, OperationBudget&, std::string&) noexcept;
     static std::string_view type_name() noexcept;
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
     static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;

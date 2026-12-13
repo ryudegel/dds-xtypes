@@ -1086,7 +1086,7 @@ class OwnedSample final {
 public:
     OwnedSample() noexcept = default;
     OwnedSample(OwnedSample&&) noexcept = default;
-    OwnedSample& operator=(OwnedSample&&) noexcept = default;
+    OwnedSample& operator=(OwnedSample&&) noexcept; // release old sample before its binding/module pin
     OwnedSample(const OwnedSample&) = delete;
     OwnedSample& operator=(const OwnedSample&) = delete;
     explicit operator bool() const noexcept;
@@ -1098,6 +1098,13 @@ private:
     friend class TypeSupport;
     template<class T> friend class StaticTypeSupport;
     friend class DynamicTypeSupport;
+};
+// Diagnostic rendering is explicit and bounded, not XML/JSON exchange or implicit logging.
+struct PrintOptions { std::size_t max_output_bytes, max_collection_elements, max_depth; };
+class PrintSink {
+public:
+    virtual ~PrintSink() noexcept = default;
+    virtual Status write(std::string_view) noexcept = 0; // synchronous; I/O may be partial on failure
 };
 // Internal common execution interface. Public DDS PSM names/signatures are separate.
 class TypeSupport {
@@ -1114,6 +1121,8 @@ public:
     virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;
     virtual Status create_data(OperationBudget&, OwnedSample&) const noexcept = 0;
     virtual Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept = 0;
+    virtual Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept = 0;
+    Status print_data(const ConstSampleRef&, const PrintOptions&, PrintSink&, OperationBudget&) const noexcept;
     Status delete_data(OwnedSample&) const noexcept;
     Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
     Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
@@ -1141,7 +1150,9 @@ public:
     Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
     Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
     Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
+    Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
     // Preserve existing typed direct APIs for codec-only consumers.
+    static Status data_to_string(const T&, const PrintOptions&, OperationBudget&, std::string&) noexcept;
     static std::string_view type_name() noexcept;
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
     static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;
@@ -1179,6 +1190,7 @@ public:
     Status deserialize_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
+    Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;
     Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
     Status borrow_sample(NativeData&, SampleRef&) const noexcept;
     std::string_view get_type_name() const noexcept override;
@@ -1192,6 +1204,7 @@ public:
     Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
     Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
     Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
+    Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
 private:
     std::shared_ptr<const void> binding_identity() const noexcept override;
     struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
@@ -1248,6 +1261,53 @@ Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t 
 // Standard get_type() projection for a static type is explicit/lazy, never a codec prerequisite.
 // Adapter must first validate correspondence with its local typed metadata.
 Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, TypeRef&) noexcept;
+// Public PSM logical contracts; exact DDS participant/ref/ReturnCode ABI remains S05.
+// These names are design-only to avoid collisions with the neutral execution classes.
+class ParticipantRegistration;
+class PublicSupportContext;
+class PublicTypeSupport {
+public:
+    virtual ~PublicTypeSupport() noexcept = default;
+    virtual Status register_type(ParticipantRegistration&, std::string_view, OperationBudget&) noexcept = 0;
+    virtual std::string_view get_type_name() const noexcept = 0;
+    virtual Status get_type(OperationBudget&, TypeRef&) const noexcept = 0;
+    virtual std::shared_ptr<const TypeSupport> execution() const noexcept = 0;
+    Status print_data(const ConstSampleRef&, const PrintOptions&, PrintSink&, OperationBudget&) const noexcept;
+};
+template<class T> class PublicFooTypeSupport : public PublicTypeSupport {
+public:
+    virtual Status create_sample(const NativeData& src, OperationBudget&, T& out) const noexcept = 0;
+    virtual Status create_dynamic_sample(const T& src, OperationBudget&, NativeData& out) const noexcept = 0;
+};
+class PublicDynamicTypeSupport : public PublicFooTypeSupport<NativeData> {
+public:
+    static Status create_type_support(const TypeRef&, PublicSupportContext&, OperationBudget&, std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;
+    static Status delete_type_support(std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;
+};
+// A09 adapter-only attachment. No NativeData representation change or extra history cache.
+class CdrBufferLease final {
+public:
+    CdrBufferLease() noexcept = default;
+    explicit operator bool() const noexcept;
+    ByteView view() const noexcept; // valid while the lease remains alive; immutable storage
+private:
+    friend class CdrSampleAttachment;
+    std::shared_ptr<const Bytes> bytes_;
+};
+class CdrSampleAttachment final {
+public:
+    // Copy external input before publication; profile/extent validated, payload unverified.
+    Status set_cdr_buffer(ByteView, const ValidatedProfile&, OperationBudget&) noexcept;
+    Status get_cdr_buffer(CdrBufferLease&) const noexcept;
+    Status get_profile(ValidatedProfile&) const noexcept;
+    void clear() noexcept;
+private:
+    std::shared_ptr<const Bytes> bytes_;
+    ValidatedProfile profile_;
+};
+// CDR conversion is not attachment. Existing TypeSupport execution methods are the authority.
+Status to_cdr_buffer(const TypeSupport&, const ConstSampleRef&, OperationBudget&, Bytes&) noexcept;
+Status from_cdr_buffer(const TypeSupport&, ByteView, const SampleRef&, OperationBudget&) noexcept;
 enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
 struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };

@@ -24,6 +24,7 @@ public:
     Status deserialize_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
+    Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;
     Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
     Status borrow_sample(NativeData&, SampleRef&) const noexcept;
     std::string_view get_type_name() const noexcept override;
@@ -37,6 +38,7 @@ public:
     Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
     Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
     Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
+    Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
 private:
     std::shared_ptr<const void> binding_identity() const noexcept override;
     struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };

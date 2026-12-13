@@ -288,3 +288,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 공통 TypeSupport 및 개발 명칭 지침
 
 [상세](implementation/TYPE_SUPPORT_COMMON.ko.md), SUP_COMMON and derived support, public vs internal, verified static type projection, idempotent registration. 기존 11 관리 모듈 유지. actual ABI/검증 미완. 제품/CMake/Core 불변, compile/test 없음.
+
+## 공개 TypeSupport/print/CDR 후속
+
+[상세](implementation/TYPE_SUPPORT_PUBLIC_PRINT_CDR.ko.md), 4 headers synchronized, A09 partial, no product/compile/test.

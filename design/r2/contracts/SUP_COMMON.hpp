@@ -31,7 +31,7 @@ class OwnedSample final {
 public:
     OwnedSample() noexcept = default;
     OwnedSample(OwnedSample&&) noexcept = default;
-    OwnedSample& operator=(OwnedSample&&) noexcept = default;
+    OwnedSample& operator=(OwnedSample&&) noexcept; // release old sample before its binding/module pin
     OwnedSample(const OwnedSample&) = delete;
     OwnedSample& operator=(const OwnedSample&) = delete;
     explicit operator bool() const noexcept;
@@ -43,6 +43,13 @@ private:
     friend class TypeSupport;
     template<class T> friend class StaticTypeSupport;
     friend class DynamicTypeSupport;
+};
+// Diagnostic rendering is explicit and bounded, not XML/JSON exchange or implicit logging.
+struct PrintOptions { std::size_t max_output_bytes, max_collection_elements, max_depth; };
+class PrintSink {
+public:
+    virtual ~PrintSink() noexcept = default;
+    virtual Status write(std::string_view) noexcept = 0; // synchronous; I/O may be partial on failure
 };
 // Internal common execution interface. Public DDS PSM names/signatures are separate.
 class TypeSupport {
@@ -59,6 +66,8 @@ public:
     virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;
     virtual Status create_data(OperationBudget&, OwnedSample&) const noexcept = 0;
     virtual Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept = 0;
+    virtual Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept = 0;
+    Status print_data(const ConstSampleRef&, const PrintOptions&, PrintSink&, OperationBudget&) const noexcept;
     Status delete_data(OwnedSample&) const noexcept;
     Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
     Status borrow_data(OwnedSample&, SampleRef&) const noexcept;

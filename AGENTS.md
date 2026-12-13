@@ -1,3 +1,7 @@
+## 2026-12-13 — 공개 TypeSupport 및 print_data/CDR (최신)
+
+부모 f1f52c9202f23697e98aadb5d23d5a51ce956d5e. [상세](design/r2_1/implementation/TYPE_SUPPORT_PUBLIC_PRINT_CDR.ko.md), [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). OMG 1.3 §7.6.6.1 text and RTI 7.7 print docs rechecked; all applicable public methods logically declared, separate neutral execution; bounded diagnostic print, CDR conversion/attachment distinction, actual Core borrow/exchange. A09 partial, S05 exact PSM/ABI, compatible conversion, attachment ownership and pass-through OPEN. 11 관리 모듈, active 41/87, ddsgen deferred. 중립 DDS 명칭 유지. No product/Core/CMake changes, compile/test 없음, D1 NO-GO. Next A11/A14 and residual gates.
+
 ## 2026-12-13 — 공통 TypeSupport 및 개발 용어 지침 (최신)
 
 부모 3434e64be6d5db254a2ca29ec491323a1310304f. [공통 TypeSupport](design/r2_1/implementation/TYPE_SUPPORT_COMMON.ko.md), [체크포인트](CURRENT_CHECKPOINT.ko.md). 사용자 지시: 신규 설계/소스/주석/개발 보고에서 기존 제품 브랜드 용어 제외, DDS/DDS Core/dds-xtypes/dds-cdr/ddsgen 등 중립 명칭 사용. 과거 Git 이력 및 실제 기존 제품 심볼은 임의 삭제/이름변경 금지. M09 SUP_COMMON 공통 기반(TypeSupport), StaticTypeSupport<T>/DynamicTypeSupport 상속, checked sample refs, move-only owned sample, public OMG TypeSupport projection/conversion vs internal execution, RTI 호환은 optional adapter, S05 actual ABI 미확정. 11 관리 모듈 유지; 활성 41/87 incl CDR, 역사 GEN 포함 전체 42/94. A09/A11/A14 다음, 제품/CMake/Core 불변, compile/test 없음, D1 NO-GO. 원격 HEAD 기준 재개.
