@@ -6,7 +6,7 @@ class CollectionType : public DynamicType {
 public:
     static constexpr std::uint32_t UNBOUNDED=0xffffffffu;
     std::uint32_t bounds() const {
-        return dds::xtypes::detail::psm2012::CollectionReference(native(*this).model_type()).bounds();
+        return dds::xtypes::detail::psm2012::CollectionReference::bounds(native(*this));
     }
 protected:
     explicit CollectionType(Native value,std::vector<DynamicType> children={})

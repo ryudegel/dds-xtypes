@@ -37,6 +37,7 @@ int main() {
     check(assigned.bounds()==16 && assigned.element_type().kind()==TypeKind::BOOLEAN_TYPE);
     base=i;
     rejects([&]{(void)assigned.element_type();});
+    rejects([&]{(void)assigned.bounds();});
     SequenceType movable(i,2);const auto moved=std::move(movable);
     check(moved.element_type().kind()==TypeKind::INT_32_TYPE && movable.is_nil());
     rejects([&]{(void)movable.element_type();});

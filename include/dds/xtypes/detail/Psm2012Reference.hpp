@@ -70,14 +70,16 @@ inline std::uint32_t native_bound(std::uint32_t bound) {
 class CollectionReference : public TypeReference {
 public:
     explicit CollectionReference(TypeRef type):TypeReference(std::move(type)) {
-        // The legacy scalar bounds() does not represent multidimensional arrays.
-        if (!isCollectionType(*this) || kind()==TypeKindCode::Array) throw UnsupportedProjection();
-        (void)bounds();
+        (void)bounds(*this);
     }
-    std::uint32_t bounds() const {
-        const auto ref=model_type();const auto values=TypeDescriptorView(ref).bounds();
+    std::uint32_t bounds() const {return bounds(*this);}
+    static std::uint32_t bounds(const TypeReference& value) {
+        // 단일 bounds()는 지원된 문자열/시퀀스/맵에만 적용하며 배열 차원을 축소하지 않는다.
+        const auto ref=value.model_type();
+        if (!isCollectionType(value) || value.kind()==TypeKindCode::Array) throw UnsupportedProjection();
+        const auto values=TypeDescriptorView(ref).bounds();
         if (values.size()!=1) throw UnsupportedProjection();
-        const auto value=project_bound(values.front());if (!value) throw UnsupportedProjection();return *value;
+        const auto bound=project_bound(values.front());if (!bound) throw UnsupportedProjection();return *bound;
     }
 };
 class SequenceReference final : public CollectionReference {
