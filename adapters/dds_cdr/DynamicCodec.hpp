@@ -567,6 +567,119 @@ struct PrimitiveBlockCodec final {
     }
 };
 
+// 동일 WirePlan의 실제 값 크기 계산. 바이트 버퍼 생성 없이 Core size 규칙을
+// 사용한다. XCDR1 member-local origin과 XCDR2 framing을 독립적으로 유지한다.
+class GraphSizer final {
+public:
+    GraphSizer(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
+        :plan_(plan),access_(access),budget_(budget){}
+    Status measure(std::size_t& out) {cdr::CdrSizeCalculator size(plan_.profile().version,plan_.profile().max_bytes);
+        auto st=node(size,plan_.root(),1,1);if(st==Status::Ok)out=size.size();return st;}
+    Status member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
+        const auto& child=plan_.entry(m.child);
+        if(child.leaf) {
+            ValueInput v{};auto st=access_.read_slot(parent,m.address,v,budget_);
+            return st==Status::Ok?scalar(size,child,v):st;
+        }
+        std::optional<std::uint64_t> id;
+        auto st=access_.resolve_child(parent,m.address,id,budget_);
+        return st!=Status::Ok?st:!id?Status::NotFound:node(size,m.child,*id,depth);
+    }
+private:
+    bool v1() const noexcept{return plan_.profile().version==cdr::CdrVersion::XCDR1;}
+    static Status result(bool ok) noexcept{return ok?Status::Ok:Status::LimitExceeded;}
+    static bool length_ok(std::size_t n) noexcept{return n<=(std::numeric_limits<std::uint32_t>::max)();}
+    Status scalar(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,const ValueInput& v) {
+        if(v.kind!=e.leaf.element())return Status::Error;
+        std::size_t n=1;
+        if(e.leaf.text())n=v.kind==Kind::String8?std::get<std::string>(v.scalar).size():std::get<std::u16string>(v.scalar).size();
+        return e.leaf.advance_size(size,n);
+    }
+    Status parameter(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool force_sized) {
+        const auto& child=plan_.entry(m.child);
+        const bool fixed=!force_sized && child.leaf && !child.leaf.text();
+        if(! (fixed?(v1()?size.parameter_header(m.id,static_cast<std::uint32_t>(child.leaf.width())):
+                   size.compact_emheader(static_cast<std::uint32_t>(child.leaf.width()))):size.sized_member_header(m.id)))
+            return Status::LimitExceeded;
+        const auto start=size.size();
+        Status st=Status::Error;
+        if(v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=member(size,m,id,depth);}
+        else st=member(size,m,id,depth);
+        return st!=Status::Ok?st:result(length_ok(size.size()-start));
+    }
+    Status optional(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool present) {
+        if(!v1()){
+            if(!size.optional_xcdr2())return Status::LimitExceeded;
+            return present?member(size,m,id,depth):Status::Ok;
+        }
+        cdr::CdrSizeCalculator local(plan_.profile().version,plan_.profile().max_bytes);
+        if(present){auto st=member(local,m,id,depth);if(st!=Status::Ok)return st;
+            if(!local.size())return Status::Unsupported;}
+        if(!length_ok(local.size()))return Status::LimitExceeded;
+        return result(size.parameter_header(m.id,static_cast<std::uint32_t>(local.size())) && size.bytes(local.size()));
+    }
+    Status aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::uint64_t id,std::size_t depth) {
+        const bool mut=e.extensibility==cdr::Extensibility::MUTABLE;
+        const bool delimited=!v1() && e.extensibility!=cdr::Extensibility::FINAL;
+        if(delimited && !size.dheader())return Status::LimitExceeded;
+        const auto start=size.size();
+        if(e.kind==Kind::Union){
+            ValueInput v{};auto st=access_.union_discriminator(id,v,budget_);if(st!=Status::Ok)return st;
+            const auto& disc=plan_.entry(*e.discriminator);
+            if(mut && !(v1()?size.parameter_header(0,static_cast<std::uint32_t>(disc.leaf.width())):
+                        size.compact_emheader(static_cast<std::uint32_t>(disc.leaf.width()))))return Status::LimitExceeded;
+            if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=scalar(size,disc,v);}
+            else st=scalar(size,disc,v);
+            if(st!=Status::Ok)return st;
+            std::optional<MemberId> active;st=access_.union_active_member(id,active,budget_);if(st!=Status::Ok)return st;
+            if(active){bool found=false;for(const auto& m:e.members){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(m.id==*active){found=true;st=mut?parameter(size,m,id,depth+1,true):member(size,m,id,depth+1);if(st!=Status::Ok)return st;break;}}
+                if(!found)return Status::Error;}
+        }else for(const auto& m:e.members){
+            bool present=false;auto st=access_.slot_present(id,m.address,present,budget_);if(st!=Status::Ok)return st;
+            if(!present && !m.optional)return Status::Error;
+            if(mut){if(!present)continue;st=parameter(size,m,id,depth+1,false);}
+            else st=m.optional?optional(size,m,id,depth+1,present):member(size,m,id,depth+1);
+            if(st!=Status::Ok)return st;
+        }
+        if(mut && v1() && !size.sentinel())return Status::LimitExceeded;
+        return result(!delimited || length_ok(size.size()-start));
+    }
+    Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::uint64_t id,std::size_t depth) {
+        if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
+        auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
+        const auto& e=plan_.entry(index);
+        if(e.leaf){ValueInput v{};st=access_.read_root_value(v,budget_);return st==Status::Ok?scalar(size,e,v):st;}
+        if(e.kind==Kind::Structure || e.kind==Kind::Union)return aggregate(size,e,id,depth);
+        if(e.kind!=Kind::Array && e.kind!=Kind::Sequence && e.kind!=Kind::Map)return Status::Unsupported;
+        std::size_t count=0;st=access_.collection_count(id,count,budget_);if(st!=Status::Ok)return st;
+        if(count>e.limit || !length_ok(count) || (e.kind==Kind::Array && count!=e.extent))return Status::LimitExceeded;
+        const auto& child=plan_.entry(*e.element);
+        if(e.primitive_collection && e.kind!=Kind::Map)
+            return result(e.kind==Kind::Array?size.array(count,child.leaf.width()):size.sequence(count,child.leaf.width()));
+        const bool delimited=!v1() && !e.primitive_collection;
+        if(delimited && !size.dheader())return Status::LimitExceeded;
+        const auto start=size.size();
+        const bool printed=delimited && e.kind==Kind::Map && plan_.map_profile()==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+        if(e.kind!=Kind::Array && !printed && !size.scalar(4))return Status::LimitExceeded;
+        for(std::size_t i=0;i<count;++i){
+            st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
+            ValueInput value{};std::uint64_t instance=0;
+            if(e.kind==Kind::Map){MapKey key{};
+                st=child.leaf?access_.map_scalar_entry(id,i,key,value,budget_):access_.map_entry(id,i,key,instance,budget_);
+                if(st!=Status::Ok)return st;
+                st=scalar(size,plan_.entry(*e.key),{key.kind,std::move(key.value)});if(st!=Status::Ok)return st;
+            }else st=child.leaf?access_.collection_value(id,i,value,budget_):access_.collection_child(id,i,instance,budget_);
+            if(st!=Status::Ok)return st;
+            st=child.leaf?scalar(size,child,value):node(size,*e.element,instance,depth+1);
+            if(st!=Status::Ok)return st;
+        }
+        return result(!delimited || length_ok(size.size()-start));
+    }
+    const WirePlan& plan_;const ConstBoundAccess& access_;OperationBudget& budget_;
+};
+
 class GraphWriter final {
 public:
     GraphWriter(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
@@ -611,12 +724,7 @@ private:
         c.status=c.self.member(b,m.member,c.instance,c.depth+1);
         return c.status==Status::Ok;
     }
-    // XCDR1 Optional의 길이는 payload-local origin 기준이다. Core scratch에서
-    // 정확한 길이를 얻고 Core Optional API로 복사한다 (size proof 최적화 전).
-    static bool copy_optional_bytes(cdr::CdrBuffer& b,void* opaque) {
-        const auto& bytes=**static_cast<const std::vector<std::uint8_t>**>(opaque);
-        return b.write_bytes(bytes.data(),bytes.size());
-    }
+    // XCDR1 optional header는 member-local size를 먼저 구하고 Core가 직접 쓴다.
     bool optional(cdr::CdrBuffer& b,Context& c,const WirePlan::Member& m) {
         bool present=false;
         c.status=access_.slot_present(c.instance,m.address,present,budget_);
@@ -625,18 +733,14 @@ private:
         if(b.version()==cdr::CdrVersion::XCDR2)
             return cdr::AggregateCodec::write_optional(b,present,member_body,&context);
         if(!present) return cdr::AggregateCodec::write_optional_xcdr1(b,m.id,false,0,nullptr,nullptr,m.must_understand);
-        const auto cap=(std::min)(plan_.profile().max_bytes,budget_.remaining().bytes/2);
-        if(!cap) {c.status=Status::BudgetExceeded;return false;}
-        cdr::CdrBuffer payload(b.version(),b.endianness(),cap);
-        if(!payload.set_string_validation(cdr::StringValidation::Strict) || !member_body(payload,&context)) return false;
-        const auto& bytes=payload.bytes();
-        const auto* payload_bytes=&bytes;
-        if(bytes.empty() || bytes.size()>(std::numeric_limits<std::uint32_t>::max)()) {
-            c.status=Status::Unsupported;return false;
-        }
-        c.status=budget_.charge(1,0,2*bytes.size());if(c.status!=Status::Ok) return false;
-        return cdr::AggregateCodec::write_optional_xcdr1(b,m.id,true,static_cast<std::uint32_t>(bytes.size()),
-            copy_optional_bytes,&payload_bytes,m.must_understand);
+        cdr::CdrSizeCalculator local(plan_.profile().version,plan_.profile().max_bytes);
+        GraphSizer sizing(plan_,access_,budget_);
+        c.status=sizing.member(local,m,c.instance,c.depth+1);
+        if(c.status!=Status::Ok)return false;
+        if(!local.size() || local.size()>(std::numeric_limits<std::uint32_t>::max)()){
+            c.status=Status::Unsupported;return false;}
+        return cdr::AggregateCodec::write_optional_xcdr1(b,m.id,true,static_cast<std::uint32_t>(local.size()),
+            member_body,&context,m.must_understand);
     }
     // MUTABLE optional 부재는 member 자체를 생략한다. fixed scalar는 compact
     // Core 경로, variable/compound는 sized header를 사용한다.
@@ -804,11 +908,11 @@ public:
     }
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
         if(graph_) {
-            // 초기 실행 경로: exact size를 동일 Core writer로 산출.
-            // 이후 SIZE 계산기로 대체할 때까지 별도 scratch/복제 비용을 숨기지 않는다.
-            std::vector<std::uint8_t> bytes;
-            const auto status=encode_graph(data,budget,bytes);
-            if(status==Status::Ok) out=bytes.size();return status;
+            try {ConstBoundAccess access;auto st=data.bind_read(graph_.layout(),access);
+                if(st!=Status::Ok)return st;
+                return GraphSizer(graph_,access,budget).measure(out);
+            } catch(const std::bad_alloc&) {return Status::NoMemory;}
+              catch(...) {return Status::Error;}
         }
         if(aggregate_) return aggregate_size(data,budget,out);
         ConstBoundAccess access;std::size_t count=0;
@@ -871,13 +975,16 @@ private:
         ConstBoundAccess access;
         auto status=data.bind_read(graph_.layout(),access);if(status!=Status::Ok) return status;
         const auto profile=graph_.profile();
-        const auto cap=(std::min)(profile.max_bytes,budget.remaining().bytes/2);
-        if(!cap) return Status::BudgetExceeded;
         try {
-            cdr::CdrBuffer buffer(profile.version,profile.endian,cap);
+            std::size_t expected=0;
+            status=GraphSizer(graph_,access,budget).measure(expected);if(status!=Status::Ok)return status;
+            if(expected>budget.remaining().bytes/2)return Status::BudgetExceeded;
+            cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
+            if(!buffer.reserve_output(expected))return Status::LimitExceeded;
             if(!buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
             GraphWriter writer(graph_,access,budget);
             status=writer.write(buffer);if(status!=Status::Ok) return status;
+            if(buffer.input_size()!=expected)return Status::Error;
             status=budget.charge(1,0,2*buffer.input_size());if(status!=Status::Ok) return status;
             std::vector<std::uint8_t> next;
             if(!buffer.exchange_output(next)) return Status::Error;

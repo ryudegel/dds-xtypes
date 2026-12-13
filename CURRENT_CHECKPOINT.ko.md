@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-075 WP07 exact graph size via Core calculator · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `8288a2b657a39509210ccad8492df53c7b494071`. GraphSizer: actual sample traversal, Core CdrSizeCalculator, collection/aggregate/optional/union/map framing 및 XCDR1 local origin. graph size scratch 제거, optional payload scratch 제거, TX exact reserve + size parity guard. DCR-066: 추가 값 순회/문자열 복사 비용, maximum proof 별도. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-074 WP07 XCDR1 enumerated scalar admission · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `97cb009093466be219122b301cccf2b1b9aeef14`. OMG DDS-XTypes 1.3 §7.4.1.1.3 Tables 32–33 원문 근거로 XCDR1 enum/bitmask scalar 제한 해제. 고정 Core ValueCodec 및 native validation 재사용. graph collection은 개별 scalar 경로 유지; Bitset은 1.3 wire 규칙 확인 전 Unsupported. DCR-065. 컴파일/시험/CI 미실행.

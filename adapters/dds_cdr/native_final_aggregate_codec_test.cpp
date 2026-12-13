@@ -159,6 +159,7 @@ int main(){
             check(dst.write(member(2),{Kind::Int32,std::int64_t{9}},mb)==Status::Ok);
             std::vector<std::uint8_t> bytes;
             check(support.serialize(src,mb,bytes)==Status::Ok);
+            std::size_t measured=0;check(support.size(src,mb,measured)==Status::Ok && measured==bytes.size());
             if(version==dds::cdr::CdrVersion::XCDR2)
                 check(bytes==std::vector<std::uint8_t>({8,0,0,0,1,0,0,0x20,7,0,0,0}));
             check(support.deserialize_bare_exact({bytes.data(),bytes.size()},p,dst,mb)==Status::Ok);
