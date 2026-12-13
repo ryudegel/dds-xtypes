@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
+#include <dds/xtypes/detail/TypeParser.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {
@@ -19,6 +20,37 @@ int main() {
     graph.add_member(root,StructMember{2,"children",graph.local_id(seq)},seq);
     const auto first=graph.build(root);
     check(first.arena()->size()==3);
+    // 주입된 resolver의 상한과 parser의 result 발행 경계를 확인한다.
+    {
+        struct Resolver final : TypeSourceResolver {
+            Status resolve(const ParserSourceRequest& request,OperationBudget&,ParserSourceText& out) noexcept override {
+                if(request.kind!=SourceRequestKind::RootUri || request.reference!="model.idl" || request.max_bytes!=64)
+                    return Status::InvalidArgument;
+                try{out={"local:model.idl","typedef long Number;"};return Status::Ok;}
+                catch(...){return Status::NoMemory;}
+            }
+        };
+        struct Backend final : TypeParserBackend {
+            explicit Backend(TypeRef value):root(std::move(value)){}
+            Status parse(const ParserSourceText& input,const TypeParseOptions&,TypeSourceResolver&,
+                         OperationBudget&,ParsedTypeDocument& out) const noexcept override {
+                if(input.uri!="local:model.idl")return Status::Malformed;
+                try{out.roots.push_back(root);return Status::Ok;}
+                catch(...){return Status::NoMemory;}
+            }
+            TypeRef root;
+        };
+        TypeParser parser(std::make_shared<Resolver>(),std::make_shared<Backend>(first),{});
+        auto budget=OperationBudget({10000,10000,64,1024*1024});
+        TypeParseOptions options{TypeSyntax::Idl,{}, {64,32,0,1,0,128}};
+        ParsedTypeDocument output;
+        check(parser.load_uri("model.idl",options,budget,output)==Status::Ok &&
+              output.roots.size()==1 && output.roots.front().same_snapshot(first));
+        check(parser.load_document({"unexpected","long"},options,budget,output)==Status::Malformed &&
+              output.roots.size()==1 && output.roots.front().same_snapshot(first));
+        options.syntax=TypeSyntax::Json;
+        check(parser.load_uri("model.idl",options,budget,output)==Status::Unsupported);
+    }
     check(TypeDescriptorView(TypeView(first).get_member(2)->get_type()).element_type().same_node(first));
     // root 순서와 반복을 유지하면서 상호 참조하는 노드를 한 arena에 발행한다.
     std::vector<TypeRef> roots{first};

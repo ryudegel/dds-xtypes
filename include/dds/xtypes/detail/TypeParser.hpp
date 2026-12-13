@@ -1,0 +1,133 @@
+#pragma once
+
+#include "NameValidation.hpp"
+#include "OperationBudget.hpp"
+#include "TypeRef.hpp"
+
+#include <algorithm>
+#include <memory>
+#include <new>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace dds::xtypes::detail {
+
+enum class TypeSyntax {Idl,Xml,Xsd,Json};
+enum class ParserMemoryPolicy {AccountedPeakRequired,SourceBoundedDom};
+enum class IdlInputForm {Preprocessed,RestrictedIncludes};
+enum class SourceRequestKind {RootUri,XmlInclude,IdlQuotedInclude,IdlAngleInclude};
+
+struct ParserSourceText {std::string uri,text;};
+struct ParserSourceRequest {
+    SourceRequestKind kind;
+    std::string_view referring_uri,reference;
+    const std::vector<std::string>& include_roots;
+    std::size_t max_bytes;
+};
+struct TypeParseLimits {
+    std::size_t source_bytes=0,path_bytes=0,include_count=0,type_count=0,include_depth=0;
+    std::size_t max_session_bytes=0,syntax_depth=64,syntax_items=65536;
+};
+struct TypeParseOptions {
+    TypeSyntax syntax;
+    std::vector<std::string> include_roots;
+    TypeParseLimits limits;
+    AggregateExt default_ext=AggregateExt::Appendable;
+    IdlInputForm idl_input=IdlInputForm::Preprocessed;
+    ParserMemoryPolicy memory=ParserMemoryPolicy::AccountedPeakRequired;
+};
+struct ParsedTypeDocument {std::vector<TypeRef> roots;};
+
+class TypeSourceResolver {
+public:
+    virtual ~TypeSourceResolver() noexcept=default;
+    // Provider는 읽기 또는 할당 전에 max_bytes를 확인한다. request view를 보관하지 않는다.
+    virtual Status resolve(const ParserSourceRequest&,OperationBudget&,ParserSourceText&) noexcept=0;
+};
+class TypeParserBackend {
+public:
+    virtual ~TypeParserBackend() noexcept=default;
+    virtual Status parse(const ParserSourceText&,const TypeParseOptions&,TypeSourceResolver&,
+                         OperationBudget&,ParsedTypeDocument&) const noexcept=0;
+};
+
+class TypeParser final {
+public:
+    TypeParser(std::shared_ptr<TypeSourceResolver> resolver,std::shared_ptr<const TypeParserBackend> idl,
+               std::shared_ptr<const TypeParserBackend> xml) noexcept
+        :resolver_(std::move(resolver)),idl_(std::move(idl)),xml_(std::move(xml)){}
+
+    Status load_document(const ParserSourceText& source,const TypeParseOptions& options,
+                         OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
+        const auto* parser=backend(options.syntax);
+        if(!parser)return Status::Unsupported;
+        if(!resolver_)return Status::Precondition;
+        const auto st=check_options(options,budget);
+        return st==Status::Ok?parse(*parser,source,options,budget,out):st;
+    }
+
+    Status load_uri(std::string_view uri,const TypeParseOptions& options,
+                    OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
+        const auto* parser=backend(options.syntax);
+        if(!parser)return Status::Unsupported;
+        if(!resolver_)return Status::Precondition;
+        auto st=check_options(options,budget);if(st!=Status::Ok)return st;
+        st=check_text(uri,options.limits.path_bytes,budget);if(st!=Status::Ok)return st;
+        ParserSourceText source;
+        const auto cap=(std::min)(options.limits.source_bytes,options.limits.max_session_bytes);
+        st=resolver_->resolve({SourceRequestKind::RootUri,{},uri,options.include_roots,cap},budget,source);
+        return st==Status::Ok?parse(*parser,source,options,budget,out):st;
+    }
+
+private:
+    const TypeParserBackend* backend(TypeSyntax syntax) const noexcept {
+        if(syntax==TypeSyntax::Idl)return idl_.get();
+        if(syntax==TypeSyntax::Xml)return xml_.get();
+        return nullptr;
+    }
+
+    static Status check_text(std::string_view text,std::size_t limit,OperationBudget& budget) noexcept {
+        if(text.size()>limit)return Status::LimitExceeded;
+        const auto st=budget.charge(text.size(),0,0);if(st!=Status::Ok)return st;
+        return !text.empty() && valid_utf8_no_nul(text)?Status::Ok:Status::InvalidArgument;
+    }
+
+    static Status check_options(const TypeParseOptions& options,OperationBudget& budget) noexcept {
+        const auto& l=options.limits;
+        if(!l.source_bytes || !l.path_bytes || !l.type_count || !l.max_session_bytes ||
+           !l.syntax_depth || !l.syntax_items)return Status::InvalidArgument;
+        if(options.include_roots.size()>l.include_count)return Status::LimitExceeded;
+        for(const auto& path:options.include_roots){
+            const auto st=check_text(path,l.path_bytes,budget);if(st!=Status::Ok)return st;
+        }
+        return Status::Ok;
+    }
+
+    Status parse(const TypeParserBackend& parser,const ParserSourceText& source,const TypeParseOptions& options,
+                 OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
+        const auto& l=options.limits;
+        if(source.uri.size()>l.max_session_bytes || source.text.size()>l.max_session_bytes-source.uri.size())
+            return Status::LimitExceeded;
+        auto st=check_text(source.uri,l.path_bytes,budget);if(st!=Status::Ok)return st;
+        st=check_text(source.text,l.source_bytes,budget);if(st!=Status::Ok)return st;
+
+        // Provider와 parser가 완성한 임시 문서만 받는다. 전체 root의 provenance를
+        // 확인한 뒤 caller의 결과를 교체한다.
+        ParsedTypeDocument next;
+        st=parser.parse(source,options,*resolver_,budget,next);if(st!=Status::Ok)return st;
+        if(next.roots.size()>l.type_count)return Status::LimitExceeded;
+        for(const auto& root:next.roots){
+            st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+            if(!root || root.arena()!=next.roots.front().arena())return Status::Malformed;
+        }
+        out.roots.swap(next.roots);return Status::Ok;
+    }
+
+    std::shared_ptr<TypeSourceResolver> resolver_;
+    std::shared_ptr<const TypeParserBackend> idl_,xml_;
+};
+
+} // namespace dds::xtypes::detail

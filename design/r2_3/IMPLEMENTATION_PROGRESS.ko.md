@@ -446,3 +446,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-115 WP06 atomic native conversion execution · SOURCE_EDITED_NOT_BUILT
 
 부모 `b6ed1f95a67c297911f56d111bf44fd41c78f074`. WP06 COMP_NATIVE/WP04 DAT 및 OMG DDS-XTypes 1.3 TryConstruct. `include/dds/xtypes/detail/NativeConversion.hpp`는 immutable layout에 bind하고 기존 같은 allocator Edit stage에서 copy, 길이 위반의 UTF-safe TRIM/target USE_DEFAULT, DISCARD를 처리한다. 다른 runtime 실패는 복구하지 않으며 전체 후보 검증 이후 한 번 발행한다. `tests/native_data_test.cpp`에 늦은 오류 rollback, UTF 경계 및 target default fixture 추가·미실행. DCR-107 독립 검토 대기. 번호 32/87. 기능은 native leaf/필수 FINAL scalar/text 진화이며 remote wire, optional, collection/union 및 전체 기능률은 미산정. 다음 IMPL-116 `TypeParser` FRONT_SPI 및 `frontend/XmlTypeSource.hpp`와 기존 scope/graph builder entry 비교. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-116 WP08 owned parser dispatch · SOURCE_EDITED_NOT_BUILT
+
+부모 `caf6cbac24800c38a4d7e9c929470c50d9ec08b3`. WP08 FRONT_SPI/R23-02/R23-16. `include/dds/xtypes/detail/TypeParser.hpp`에 소유 provider/backend, 명시 syntax와 source cap, 한 arena 결과의 성공 후 발행을 연결했다. 기존 ExternalTypeLoading/XML을 그대로 둔다. `cmake/XTypesModules.cmake`에서 정적으로 확인한 IMPL-089/110–115의 새 헤더 staging 누락과 parser 헤더를 각 기존 owner에 추가했다. `tests/type_graph_draft_test.cpp`에 주입 provider/성공·실패·미지원 fixture 추가·미실행. DCR-108 독립 검토 대기. 번호 33/87. 기능은 기술된 frontend dispatch와 source 제한이며 실제 lexer/grammar/XML 자원·diagnostics 및 전체 기능률은 미산정. 다음 IMPL-117 `IdlLexer` 인용/주석/토큰과 line-column budget. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
