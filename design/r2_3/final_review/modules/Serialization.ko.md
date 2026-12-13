@@ -1,21 +1,5 @@
 # Serialization — R2.3 final-review candidate
-Basis 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4; exact contract extracts; lexical class inventory not AST, class diagrams indicate declarations and include relationships, not ownership proof. One product, group is compile/test responsibility.
-
-## CDR
-
-Direct includes: none
-
-```cpp
-// External CdrBuffer, CdrSizeCalculator, ValueCodec, AggregateCodec, CollectionCodec, Xcdr1Codec, Xcdr2Codec, Encapsulation.
-// Core framing and opcode mapping: DCR-017. No runtime byte engine here.
-```
-
-~~~mermaid
-classDiagram
-namespace CDR {
-
-}
-~~~
+Basis 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4; exact contract extracts; lexical class inventory not AST. One product, group is compile/test responsibility. CDR is external.
 
 ## IR
 
@@ -252,6 +236,23 @@ classDiagram
 namespace STAT {
  class STAT_StaticPublishTraits
  class STAT_StaticCodec
+}
+~~~
+
+## TXT
+
+Direct includes: DAT
+
+```cpp
+enum class DataSyntax { Xml, Json };
+Status read_text(DataSyntax, std::string_view, NativeData&, OperationBudget&) noexcept;
+Status write_text(DataSyntax, const NativeData&, OperationBudget&, std::string&) noexcept;
+```
+
+~~~mermaid
+classDiagram
+namespace TXT {
+ class TXT_DataSyntax
 }
 ~~~
 
