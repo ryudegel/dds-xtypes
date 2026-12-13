@@ -19,7 +19,7 @@ struct TypeAdvertisement {
 Status prepare_type_advertisement(const TypeRef&, const IdentityPolicy&, std::size_t max_advertised_dependencies, OperationBudget&, TypeAdvertisement&) noexcept;
 // Static codec correspondence is supplied by a reviewed local product adapter,
 // not inferred from a hash, name, sizeof(T), or untrusted metadata.
-// This is metadata preparation only; actual static registration ABI remains S05.
+// Metadata preparation only; standalone typed correspondence proof and registration remain S05-A/D.
 struct StaticTypeAdvertisement {
     VerifiedOrdinaryMapping mapping;
     TypeInformation information;
@@ -28,10 +28,12 @@ Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t 
 // Standard get_type() projection for a static type is explicit/lazy, never a codec prerequisite.
 // Adapter must first validate correspondence with its local typed metadata.
 Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, TypeRef&) noexcept;
-// Public PSM logical contracts; exact DDS participant/ref/ReturnCode ABI remains S05.
+// Standalone public PSM logical contracts; exact self-owned ref/ReturnCode and seam remain S05-A/B/D.
+// Actual external product ABI is deferred S05-F.
 // These names are design-only to avoid collisions with the neutral execution classes.
+// Narrow composition boundary, not a new DDS participant, registry or history cache.
 class ParticipantRegistration;
-class PublicSupportContext;
+class PublicSupportContext; // explicit factory configuration; no global provider or transport
 class PublicTypeSupport {
 public:
     virtual ~PublicTypeSupport() noexcept = default;
