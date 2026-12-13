@@ -194,4 +194,39 @@ int main(){
             std::optional<MemberId> active;check(dst.union_active_member({},active,gb)==Status::Ok && !active);
         }
     }
+    // Map: printed/count 프로파일은 명시적으로 분리하고, 이전 target key 및
+    // 중복 wire key는 각각 제거/거부한다.
+    {
+        TypeArenaBuilder mb({{3,3},1000});
+        for(unsigned i=0;i<3;++i) mb.reserve_node();
+        mb.define_node(0,PrimitiveSpec{Kind::Int32});mb.define_node(1,StringSpec{Kind::String8,8});
+        mb.define_node(2,MapSpec{0,1,4});
+        auto a=mb.freeze();
+        for(auto map_profile:{dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,dds::cdr::Xcdr2MapProfile::COUNTED}) {
+            OperationBudget gb({100000,100000,64,1024*1024});
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+            DynamicSupportOptions options{p,p,{8,0,0,65536},true,map_profile,map_profile};
+            DynamicTypeSupport support;
+            check(DynamicTypeSupport::create(TypeRef(a,2),options,gb,support)==Status::Ok);
+            NativeData src,dst;
+            check(support.create_sample(gb,src)==Status::Ok && support.create_sample(gb,dst)==Status::Ok);
+            MapKey key{Kind::Int32,std::int64_t{1}},old{Kind::Int32,std::int64_t{2}};
+            check(src.insert_map({},key,{Kind::String8,std::string("abc")},gb)==Status::Ok);
+            check(dst.insert_map({},old,{Kind::String8,std::string("old")},gb)==Status::Ok);
+            std::vector<std::uint8_t> wire;
+            check(support.serialize(src,gb,wire)==Status::Ok);
+            const auto counted=map_profile==dds::cdr::Xcdr2MapProfile::COUNTED;
+            check(wire.size()==(counted?20u:16u));
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,gb)==Status::Ok);
+            ValueInput value{};check(dst.read({{key}},value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
+            check(dst.read({{old}},value,gb)==Status::NotFound);
+            auto duplicate=wire;
+            const auto offset=counted?8u:4u;
+            duplicate.insert(duplicate.end(),wire.begin()+offset,wire.end());
+            duplicate[0]=static_cast<std::uint8_t>(duplicate.size()-4);
+            if(counted) duplicate[4]=2;
+            check(support.deserialize_bare_exact({duplicate.data(),duplicate.size()},p,dst,gb)==Status::Malformed);
+            check(dst.read({{key}},value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
+        }
+    }
 }

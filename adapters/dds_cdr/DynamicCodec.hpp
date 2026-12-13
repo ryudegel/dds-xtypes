@@ -485,6 +485,16 @@ public:
         for(const auto& e:state_->entries) {
             const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
             if(e.kind==Kind::Alias || e.leaf || e.kind==Kind::Array || e.kind==Kind::Sequence) continue;
+            if(e.kind==Kind::Map) {
+                if(!e.key || !e.element) return Status::Error;
+                switch(entry(*e.key).kind) {
+                case Kind::Int8:case Kind::UInt8:case Kind::Int16:case Kind::UInt16:
+                case Kind::Int32:case Kind::UInt32:case Kind::Int64:case Kind::UInt64:
+                case Kind::String8:case Kind::String16:break;
+                default:return Status::Unsupported;
+                }
+                continue;
+            }
             if(e.kind!=Kind::Structure && e.kind!=Kind::Union) return Status::Unsupported;
             if(e.kind==Kind::Union && e.extensibility==cdr::Extensibility::MUTABLE && !e.mutable_union_zero)
                 return Status::Unsupported;
@@ -618,6 +628,21 @@ private:
         }
         return true;
     }
+    // Map의 실제 삽입 순서에서 key/value 쌍을 얻는다. 정렬 인덱스는
+    // 검색/equality 전용이며 일반 sample wire 순서를 변경하지 않는다.
+    static bool map_body(cdr::CdrBuffer& b,std::size_t index,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);auto& self=c.self;
+        const auto& e=self.plan_.entry(c.node);const auto& child=self.plan_.entry(*e.element);
+        c.status=self.budget_.charge(1,1,0);if(c.status!=Status::Ok) return false;
+        MapKey key{};ValueInput value{};std::uint64_t id=0;
+        c.status=child.leaf?self.access_.map_scalar_entry(c.instance,index,key,value,self.budget_):
+            self.access_.map_entry(c.instance,index,key,id,self.budget_);
+        if(c.status!=Status::Ok) return false;
+        c.status=self.scalar(b,self.plan_.entry(*e.key),{key.kind,std::move(key.value)});
+        if(c.status!=Status::Ok) return false;
+        c.status=child.leaf?self.scalar(b,child,value):self.node(b,*e.element,id,c.depth+1);
+        return c.status==Status::Ok;
+    }
     static bool element_body(cdr::CdrBuffer& b,std::size_t index,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
         auto& self=c.self;const auto& e=self.plan_.entry(c.node);
@@ -691,12 +716,12 @@ private:
                 e.extensibility==cdr::Extensibility::MUTABLE?mutable_body:structure_body,&context);
         } else if(e.kind==Kind::Union) {
             ok=write_union(b,context);
-        } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
+        } else if(e.kind==Kind::Array || e.kind==Kind::Sequence || e.kind==Kind::Map) {
             std::size_t count=0;
             auto status=access_.collection_count(instance,count,budget_);if(status!=Status::Ok) return status;
             if(count>e.limit || (e.kind==Kind::Array && count!=e.extent)) return Status::LimitExceeded;
             ok=cdr::CollectionCodec::write(b,collection_kind(e.kind),e.primitive_collection,count,e.limit,
-                                          element_body,&context,plan_.map_profile());
+                                          e.kind==Kind::Map?map_body:element_body,&context,plan_.map_profile());
         } else return Status::Unsupported;
         return ok?Status::Ok:context.status==Status::Ok?Status::Error:context.status;
     }
@@ -1045,6 +1070,25 @@ private:
            b.remaining()!=0) {c.status=Status::Malformed;return false;}
         return true;
     }
+    // Core는 printed/count framing을 이미 선택했다. 각 key는 stage에서
+    // 유일성을 검증하며 중복 입력으로 이전 값을 덮어쓰지 않는다.
+    static bool map_body(cdr::CdrBuffer& b,std::size_t,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);auto& self=c.self;
+        const auto& e=self.plan_.entry(c.node);const auto& child=self.plan_.entry(*e.element);
+        c.status=self.budget_.charge(1,1,0);if(c.status!=Status::Ok) return false;
+        ValueInput key_value{};
+        c.status=self.scalar(b,self.plan_.entry(*e.key),key_value);if(c.status!=Status::Ok) return false;
+        MapKey key{key_value.kind,std::move(key_value.scalar)};
+        if(child.leaf) {
+            ValueInput value{};c.status=self.scalar(b,child,value);
+            if(c.status==Status::Ok) c.status=rx_status(self.stage_.insert_map_scalar_for_decode(c.instance,key,value,self.budget_));
+        } else {
+            std::uint64_t id=0;
+            c.status=rx_status(self.stage_.insert_map_child_for_decode(c.instance,key,id,self.budget_));
+            if(c.status==Status::Ok) c.status=self.node(b,*e.element,id,c.depth+1);
+        }
+        return c.status==Status::Ok;
+    }
     static bool element_body(cdr::CdrBuffer& b,std::size_t index,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);auto& self=c.self;
         const auto& e=self.plan_.entry(c.node);const auto& child=self.plan_.entry(*e.element);
@@ -1142,6 +1186,14 @@ private:
                 cdr::AggregateCodec::read(b,e.extensibility,structure_body,&context);
         } else if(e.kind==Kind::Union) {
             ok=read_union(b,context);
+        } else if(e.kind==Kind::Map) {
+            // map count는 Core에서 검증한다. printed는 DHEADER 경계까지 반복,
+            // counted는 count와 min bytes를 검증한 뒤 콜백을 호출한다.
+            auto status=stage_.reset_map_for_decode(instance,budget_);if(status!=Status::Ok) return status;
+            const auto min=minimum_leaf(plan_.entry(*e.key))+minimum_leaf(plan_.entry(*e.element));
+            std::size_t read=0;
+            ok=cdr::CollectionCodec::read(b,cdr::CollectionKind::MAP,e.primitive_collection,
+                0,e.limit,map_body,&context,read,plan_.map_profile(),min);
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             const auto min=minimum_leaf(plan_.entry(*e.element));
             std::size_t count=0;

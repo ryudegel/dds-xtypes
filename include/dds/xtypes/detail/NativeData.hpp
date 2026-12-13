@@ -5372,6 +5372,29 @@ private:
     friend class NativeData;
     friend class DynamicDecoder;
     friend class GraphReader;
+    // Decode 목적의 Map은 기존 target entries를 먼저 후보에서 제거하고
+    // 모든 새 key를 unique insert한다. 일반 Edit의 upsert 경로와 구별.
+    Status reset_map_for_decode(std::uint64_t instance,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
+        const auto status=NativeData::clear_map(*control_->staged_payload,instance,budget);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
+    }
+    Status insert_map_scalar_for_decode(std::uint64_t instance,const MapKey& key,
+                                        const ValueInput& input,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
+        const auto status=NativeData::write_map_value(*control_->staged_payload,instance,key,input,budget,true,true);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
+    }
+    Status insert_map_child_for_decode(std::uint64_t instance,const MapKey& key,
+                                       std::uint64_t& out,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
+        const auto status=NativeData::prepare_map_child(*control_->staged_payload,instance,key,
+            control_->limits.max_live_instances,control_->account,budget,out,false,true);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
+    }
     // decoder는 명시 scalar branch를 읽을 예정이므로 Unknown default를 먼저
     // 합성할 필요가 없다. compound subtree는 기존 정상 생성 경로를 유지한다.
     Status select_union_for_decode(std::uint64_t instance,const ValueInput& input,

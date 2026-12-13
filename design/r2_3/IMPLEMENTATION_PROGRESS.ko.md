@@ -261,3 +261,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-071 WP07 union graph TX/RX · SOURCE_EDITED_NOT_BUILT
 
 부모 `7f2885c6c08d830800a20676fdce1b382e6801dc`. FINAL/APPENDABLE union discriminator+active branch/no-match, MUTABLE Core sized union and indexed reader, 명시 ReserveZero source policy와 ID0 충돌 거부, NativeData UnionCases 공유, Decode 전용 scalar default bypass 및 stage seal 유지. both-version fixture. DCR-062: 1.3 discriminator ID 불명확성 때문에 ReserveZero 명시 경로만, compound unknown defaults/evolution/byte parity 남음. 다음 Map. 컴파일/시험/CI 미실행.
+
+## IMPL-072 WP07 map graph TX/RX with explicit collection profiles · SOURCE_EDITED_NOT_BUILT
+
+부모 `75f1d69b27f4a0c48af4870032dff2aafa47da8c`. Map key/value scalar 및 compound child graph callbacks, Core printed/count/primitive classification, explicit independent TX/RX profile, target candidate reset 및 unique insert, duplicate rollback fixture. DCR-063: native key domain 정수/String8/16만, unknown compound defaults 및 sorted-index performance review, profile auto-detect 없음. 다음 primitive bulk 및 enum/bitmask. 컴파일/시험/CI 미실행.
