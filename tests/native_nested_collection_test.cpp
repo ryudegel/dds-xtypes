@@ -385,4 +385,65 @@ int main(){
     check(NativeData::create(compound_map,{{nested_map_value,{Kind::String8,std::string("nested")}}},
         map_limit,mb,root)==Status::LimitExceeded);
     check(bound.collection_count(1,count,mb)==Status::Ok && count==2);
+    // Union의 discriminator/active branch는 같은 후보로 변경한다.
+    TypeArenaBuilder union_builder({{5,12},10000});
+    for(unsigned i=0;i<5;++i) union_builder.reserve_node();
+    union_builder.define_node(0,PrimitiveSpec{Kind::Int32});
+    union_builder.define_node(1,StringSpec{Kind::String8,32});
+    union_builder.define_node(2,StructSpec{"BranchData",AggregateExt::Final,{},{{7,"number",0}}});
+    union_builder.define_node(3,UnionSpec{"Choice",AggregateExt::Mutable,0,{
+        {1,"a",0,{{std::int64_t{0},std::int64_t{1}}}},
+        {2,"b",1,{{std::int64_t{2}}}},
+        {3,"c",2,{{std::int64_t{3}}}}}});
+    union_builder.define_node(4,StructSpec{"UnionRoot",AggregateExt::Final,{},{{9,"choice",3}}});
+    const auto ua=union_builder.freeze();
+    auto ub=enough();
+    ValueLayout ul,ur;
+    check(ValueLayout::compile(TypeRef(ua,3),ub,ul)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(ua,4),ub,ur)==Status::Ok);
+    const ValueSelector disc{{DiscriminatorSelector{}}};
+    check(NativeData::create(ul,{},composite_limits,ub,root)==Status::Ok);
+    check(root.item_count({},count,ub)==Status::Ok && count==2);
+    check(root.read(disc,value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+    check(root.write(member(1),{Kind::Int32,std::int64_t{21}},ub)==Status::Ok);
+    check(root.select_union({}, {Kind::Int32,std::int64_t{1}},ub)==Status::Ok);
+    check(root.read(member(1),value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==21);
+    check(root.write(disc,{Kind::Int32,std::int64_t{2}},ub)==Status::Ok);
+    check(root.read(member(1),value,ub)==Status::NotFound);
+    check(root.write(member(1),{Kind::Int32,std::int64_t{9}},ub)==Status::NotFound);
+    check(root.write(member(2),{Kind::String8,std::string("selected")},ub)==Status::Ok);
+    check(root.bind_read(ul,bound)==Status::Ok);
+    check(root.select_union({}, {Kind::Boolean,true},ub)==Status::InvalidArgument);
+    check(bound.union_discriminator(1,value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==2);
+    LayoutAddress branch2{};
+    check(ul.resolve_declared(2,branch2)==Status::Ok);
+    check(bound.read_union_scalar(1,branch2,value,ub)==Status::Ok && std::get<std::string>(value.scalar)=="selected");
+    check(root.select_union({}, {Kind::Int32,std::int64_t{3}},ub)==Status::Ok);
+    check(root.storage_usage(usage)==Status::Ok && usage.live_instances==2);
+    check(root.loan(member(3),LoanMode::ReadWrite,lease,ub)==Status::Ok);
+    check(lease.write(member(7),{Kind::Int32,std::int64_t{99}},ub)==Status::Ok);
+    check(root.return_loan(lease)==Status::Ok);
+    check(root.clone(ub,copy)==Status::Ok);
+    check(root.select_union({}, {Kind::Int32,std::int64_t{8}},ub)==Status::Ok);
+    check(root.item_count({},count,ub)==Status::Ok && count==1);
+    check(root.storage_usage(usage)==Status::Ok && usage.live_instances==1);
+    check(root.read(member(3),value,ub)==Status::NotFound);
+    check(copy.read(nested(3,7),value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==99);
+    check(root.begin_write(ul,stage,ub)==Status::Ok);
+    check(stage.select_union(1,{Kind::Int32,std::int64_t{2}},ub)==Status::Ok);
+    check(stage.write_union_scalar(1,branch2,{Kind::String8,std::string("commit")},ub)==Status::Ok);
+    check(stage.commit()==Status::Ok);
+    check(root.read(member(2),value,ub)==Status::Ok && std::get<std::string>(value.scalar)=="commit");
+    // 입력 순서와 무관하게 discriminator를 먼저 선택하고 활성 leaf 초기값을 채운다.
+    const ValueSelector nested_disc{{MemberSelector{9},DiscriminatorSelector{}}};
+    const ValueSelector nested_branch{{MemberSelector{9},MemberSelector{3},MemberSelector{7}}};
+    check(NativeData::create(ur,{{nested_branch,{Kind::Int32,std::int64_t{77}}},
+        {nested_disc,{Kind::Int32,std::int64_t{3}}}},composite_limits,ub,root)==Status::Ok);
+    check(root.read(nested_branch,value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==77);
+    check(root.read(nested_disc,value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==3);
+    check(NativeData::create(ul,{{disc,{Kind::Int32,std::int64_t{2}}},
+        {disc,{Kind::Int32,std::int64_t{2}}}},composite_limits,ub,root)==Status::InvalidArgument);
+    check(NativeData::create(ul,{{disc,{Kind::Int32,std::int64_t{2}}},
+        {member(1),{Kind::Int32,std::int64_t{7}}}},composite_limits,ub,root)==Status::NotFound);
+    check(root.read(nested_branch,value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==77);
 }

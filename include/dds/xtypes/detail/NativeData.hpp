@@ -81,7 +81,7 @@ public:
         if (callback_busy(out.state_)) return Status::Precondition;
         if (!layout) return Status::InvalidArgument;
         const auto kind=layout.state_->nodes[layout.state_->resolved_root].kind;
-        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map)
+        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union)
             return create_scalar(layout,nullptr,limits,budget,out,nullptr,&initial);
         if (initial.size()>1) return Status::InvalidArgument;
         if (!initial.empty() && !initial.front().selector.path.empty()) return Status::Unsupported;
@@ -92,7 +92,7 @@ public:
     Status read(const ValueSelector& selector,ValueInput& out,OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
         if (!selector.path.empty()) {
-            if(std::holds_alternative<MapKey>(selector.path.back()))
+            if(std::holds_alternative<MapKey>(selector.path.back()) || std::holds_alternative<DiscriminatorSelector>(selector.path.back()))
                 return read_relative(*state_->payload,1,selector,out,budget);
             if(const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
                 if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
@@ -129,6 +129,13 @@ public:
             return Status::LimitExceeded;
         Status status;
         const auto* index=selector.path.empty()?nullptr:std::get_if<IndexSelector>(&selector.path.back());
+        if(!selector.path.empty() && std::holds_alternative<DiscriminatorSelector>(selector.path.back())) {
+            if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+            std::uint64_t id=0;std::uint32_t declared=0;
+            const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size()-1);
+            if(found!=Status::Ok) return found;
+            return select_union_instance(*state_,id,input,budget);
+        }
         if(!selector.path.empty() && std::holds_alternative<MapKey>(selector.path.back()))
             status=write_relative(*state_->payload,1,selector,input,budget);
         else if(index) {
@@ -166,7 +173,15 @@ public:
         auto kind=AddressKind::Root;
         std::uint64_t position=0;
         if (!selector.path.empty()) {
-            if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
+            if(std::holds_alternative<DiscriminatorSelector>(selector.path.back())) {
+                if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+                std::uint32_t declared=0;
+                const auto status=locate_instance(*state_->payload,selector,instance,declared,budget,selector.path.size()-1);
+                if(status!=Status::Ok) return status;
+                const auto* target=record_at(*state_->payload,instance);
+                if(!target || !target->choice || !target->choice->selected) return Status::NotFound;
+                kind=AddressKind::Discriminator;
+            } else if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
                 if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
                 std::uint32_t declared=0;std::size_t entry=0;
                 const auto found=locate_instance(*state_->payload,selector,instance,declared,budget,selector.path.size()-1);
@@ -193,7 +208,7 @@ public:
                 const auto found=locate_member(*state_->payload,selector,instance,slot,budget);
                 if (found!=Status::Ok) return found;
                 if (!record_at(*state_->payload,instance)->aggregate.fields[slot].value) return Status::NotFound;
-                kind=AddressKind::MemberSlot;
+                kind=record_at(*state_->payload,instance)->choice?AddressKind::UnionBranch:AddressKind::MemberSlot;
                 position=slot;
             } else {
                 const auto index=element_index(selector);
@@ -334,6 +349,14 @@ public:
         return status;
     }
     // 복합 값의 기본 subtree 생성은 same-owner 미발행 후보에서 완료한다.
+    Status select_union(const ValueSelector& selector,const ValueInput& input,
+                        OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
+        if(found!=Status::Ok) return found;
+        return select_union_instance(*state_,id,input,budget);
+    }
     Status insert_map_child(const ValueSelector& selector,const MapKey& key,
                             OperationBudget& budget) noexcept {
         if(!available(state_)) return Status::Precondition;
@@ -447,6 +470,16 @@ private:
         // 명시적인 map shape tag로 선언 멤버 slot과 혼동하지 않는다.
         struct MapShape {std::uint32_t key,value;};
         std::optional<MapShape> map;
+        // discriminator와 활성 선언 slot은 하나의 후보에서만 변경한다.
+        // selected=false는 아직 공개되지 않은 초기화 후보에서만 허용된다.
+        struct UnionShape {
+            std::uint32_t declared,resolved;
+            FixedScalarValue discriminator;
+            std::optional<std::size_t> active;
+            bool selected=false;
+            bool explicit_initial=false;
+        };
+        std::optional<UnionShape> choice;
     };
     // 원본 선언을 참조하고 한 가지 값만 보유한다. text의 allocator는 root 장부와 동일하다.
     struct PayloadState {
@@ -550,7 +583,7 @@ private:
             resolved=*layout.nodes[resolved].related;
         }
         const auto kind=layout.nodes[resolved].kind;
-        compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map ||
+        compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union ||
             kind==Kind::String8 || kind==Kind::String16; // record-backed, text는 scalar element
         return compound || FixedScalarStorage::width(layout.model.arena()->at(layout.model_nodes[resolved]))?
             Status::Ok:Status::Unsupported;
@@ -564,6 +597,12 @@ private:
         }
         const auto* record=record_at(payload,id);
         if(!record) return Status::Unsupported;
+        if(record->choice) {
+            const auto debit=budget.charge(1,0,0);
+            if(debit!=Status::Ok) return debit;
+            if(!record->choice->selected) return Status::Precondition;
+            out=record->choice->active?2:1;return Status::Ok;
+        }
         const auto count=record->aggregate.fields.size();
         const auto debit=budget.charge(count,count,0);
         if(debit!=Status::Ok) return debit;
@@ -794,7 +833,7 @@ private:
     }
     static Status read_field(const PayloadState& payload,const InstanceRecord& record,std::size_t slot,
                              ValueInput& out,OperationBudget& budget) noexcept {
-        if (slot>=record.aggregate.fields.size()) return Status::NotFound;
+        if (slot>=record.aggregate.fields.size() || (record.choice && record.choice->active!=slot)) return Status::NotFound;
         return read_field_value(payload,record.aggregate.fields[slot],out,budget);
     }
     static Status read_field_value(const PayloadState& payload,const AggregateValueSlots::Field& field,
@@ -815,7 +854,7 @@ private:
     }
     static Status write_field(PayloadState& payload,InstanceRecord& record,std::size_t slot,
                               const ValueInput& input,OperationBudget& budget) noexcept {
-        if (slot>=record.aggregate.fields.size()) return Status::NotFound;
+        if (slot>=record.aggregate.fields.size() || (record.choice && record.choice->active!=slot)) return Status::NotFound;
         return write_field_value(payload,record.aggregate.fields[slot],record.aggregate.fields.get_allocator(),
                                  input.kind,input.scalar,budget);
     }
@@ -1040,7 +1079,7 @@ private:
             if(!record->map) return Status::Unsupported;
             const auto value_node=record->map->value;
             const auto kind=payload.layout.state_->nodes[value_node].kind;
-            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map)
+            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union)
                 return Status::Unsupported;
             std::size_t entry=0;
             const auto found=find_map_entry(payload,*record,key,entry,budget);
@@ -1533,6 +1572,12 @@ private:
                                 ValueInput& out,OperationBudget& budget) noexcept {
         if(selector.path.empty()) return Status::Unsupported;
         if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+        if(std::holds_alternative<DiscriminatorSelector>(selector.path.back())) {
+            std::uint64_t id=0;std::uint32_t declared=0;
+            const auto found=locate_instance(payload,selector,id,declared,budget,selector.path.size()-1,base);
+            if(found!=Status::Ok) return found;
+            return read_discriminator(payload,id,out,budget);
+        }
         if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
             std::uint64_t id=0;std::uint32_t declared=0;
             const auto found=locate_instance(payload,selector,id,declared,budget,selector.path.size()-1,base);
@@ -1756,6 +1801,119 @@ private:
         }
         return Status::Ok;
     }
+    // 기존 TypeArena의 immutable UnionCases를 사용한다. 별도 label table을 만들지 않는다.
+    static Status union_branch_for(const PayloadState& payload,const InstanceRecord& record,
+                                   const FixedScalarValue& fixed,std::optional<std::size_t>& out,
+                                   OperationBudget& budget) noexcept {
+        const auto debit=budget.charge(1,1,0);
+        if(debit!=Status::Ok) return debit;
+        DiscriminatorValue value;
+        if(const auto* boolean=std::get_if<bool>(&fixed)) value=std::uint64_t{*boolean?1u:0u};
+        else if(const auto* signed_value=std::get_if<std::int64_t>(&fixed)) value=*signed_value;
+        else if(const auto* unsigned_value=std::get_if<std::uint64_t>(&fixed)) value=*unsigned_value;
+        else return Status::InvalidArgument;
+        try {
+            const auto& l=*payload.layout.state_;
+            out=l.model.arena()->select_union_branch(l.model_nodes[record.node],value);
+            if(out && *out>=record.aggregate.fields.size()) return Status::Error;
+            return Status::Ok;
+        } catch(const std::invalid_argument&) {return Status::InvalidArgument;}
+          catch(...) {return Status::Error;}
+    }
+    // 미발행 후보에서만 discriminator와 branch를 변경한다.
+    // 같은 branch면 값 유지; 변경되면 기존 subtree를 폐기하고 새 subtree를 생성한다.
+    // build_descendants=false는 기존 BFS에서 후속 레코드를 전개할 때만 사용한다.
+    static Status select_union_candidate(PayloadState& payload,std::uint64_t id,const ValueInput* input,
+                                         std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                         OperationBudget& budget,bool defer_initial,bool build_descendants) noexcept {
+        try {
+            auto* record=record_at(payload,id);
+            if(!record || !record->choice) return Status::Unsupported;
+            auto& choice=*record->choice;
+            const auto& spec=node_spec(payload,choice.resolved);
+            FixedScalarValue discriminator;
+            auto status=input?FixedScalarStorage::prepare(spec,input->kind,input->scalar,budget,discriminator):
+                FixedScalarStorage::default_value(declared_type(payload,choice.declared),spec,budget,discriminator);
+            if(status!=Status::Ok) return status;
+            std::optional<std::size_t> selected;
+            status=union_branch_for(payload,*record,discriminator,selected,budget);
+            if(status!=Status::Ok) return status;
+            if(choice.selected && choice.active==selected) {
+                choice.discriminator=discriminator;
+                return Status::Ok;
+            }
+            if(choice.active) {
+                auto& previous=record->aggregate.fields[*choice.active];
+                if(previous.value) {
+                    if(const auto* child=std::get_if<ChildInstance>(&*previous.value)) {
+                        auto* removed=record_at(payload,child->id);
+                        if(!removed || removed->parent_id!=id) return Status::Error;
+                        status=reserve_reclaim_work(payload,1,budget);
+                        if(status!=Status::Ok) return status;
+                        retire_record(payload,*removed);reclaim_descendants(payload);
+                    }
+                    previous.value.reset();
+                }
+            }
+            choice.discriminator=discriminator;choice.active=selected;choice.selected=true;
+            if(!selected) return Status::Ok; // no matching/default case도 유효
+            auto& field=record->aggregate.fields[*selected];
+            const auto node=field.resolved_node;
+            const auto kind=payload.layout.state_->nodes[node].kind;
+            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence ||
+                kind==Kind::Map || kind==Kind::Union;
+            if(!compound && !FixedScalarStorage::width(node_spec(payload,node)) &&
+               !std::holds_alternative<StringSpec>(node_spec(payload,node))) return Status::Unsupported;
+            if(!compound)
+                return !defer_initial && build_descendants?initialize_record_defaults(payload,*record,budget):Status::Ok;
+            const auto depth=record->depth;
+            if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+            std::uint64_t first=0;
+            status=append_record(payload,node,depth+1,limit,account,budget,first,id);
+            if(status!=Status::Ok) return status;
+            record_at(payload,id)->aggregate.fields[*selected].value.emplace(
+                std::in_place_type<ChildInstance>,ChildInstance{first});
+            if(!build_descendants) return Status::Ok;
+            for(auto child=first;child-1<=payload.children.size();++child) {
+                status=build_record(payload,child,limit,account,budget,defer_initial);
+                if(status!=Status::Ok) return status;
+            }
+            if(!defer_initial) {
+                for(auto child=first;child-1<=payload.children.size();++child) {
+                    status=initialize_record_defaults(payload,*record_at(payload,child),budget);
+                    if(status!=Status::Ok) return status;
+                }
+            }
+            return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // root/active writable loan의 union 전환은 기존 same-owner 후보 발행으로 원자화.
+    static Status select_union_instance(StorageState& control,std::uint64_t id,const ValueInput& input,
+                                        OperationBudget& budget) noexcept {
+        const auto* record=record_at(*control.payload,id);
+        if(!record || !record->choice) return Status::Unsupported;
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::shared_ptr<PayloadState> candidate;
+        auto status=clone_payload(control,budget,candidate);
+        if(status!=Status::Ok) return status;
+        status=select_union_candidate(*candidate,id,&input,control.limits.max_live_instances,control.account,budget,false,true);
+        if(status!=Status::Ok) return status;
+        control.payload.swap(candidate);++control.revision;return Status::Ok;
+    }
+    static Status read_discriminator(const PayloadState& payload,std::uint64_t id,ValueInput& out,
+                                     OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,id);
+        if(!record || !record->choice) return Status::Unsupported;
+        const auto& choice=*record->choice;
+        if(!choice.selected) return Status::NotFound;
+        const auto& spec=node_spec(payload,choice.resolved);
+        const auto debit=budget.charge(1,1,FixedScalarStorage::width(spec));
+        if(debit!=Status::Ok) return debit;
+        ValueInput next{binding_kind(spec),FixedScalarStorage::export_value(choice.discriminator)};
+        out=std::move(next);return Status::Ok;
+    }
     // 원본 immutable layout의 slot과 실제 선언 위치를 공유한다.
     // 필수 자식만 미발행 후보에 생성. optional compound는 absent이며 동적 생성은 후속.
     static Status build_record(PayloadState& payload,std::uint64_t id,std::size_t limit,
@@ -1780,7 +1938,7 @@ private:
             const auto& spec=node_spec(payload,value);
             const auto vkind=layout.nodes[value].kind;
             if(!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec) &&
-               vkind!=Kind::Structure && vkind!=Kind::Array && vkind!=Kind::Sequence && vkind!=Kind::Map)
+               vkind!=Kind::Structure && vkind!=Kind::Array && vkind!=Kind::Sequence && vkind!=Kind::Map && vkind!=Kind::Union)
                 return Status::Unsupported;
             record_at(payload,id)->map.emplace(InstanceRecord::MapShape{key,value});
             return Status::Ok;
@@ -1816,11 +1974,11 @@ private:
             }
             const auto& spec=layout.model.arena()->at(layout.model_nodes[child]);
             const auto kind=layout.nodes[child].kind;
-            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
-            if(!compound && !FixedScalarStorage::width(spec) &&
+            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union;
+            if(layout.nodes[node].kind!=Kind::Union && !compound && !FixedScalarStorage::width(spec) &&
                !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
             record_at(payload,id)->aggregate.fields.push_back({child,std::nullopt});
-            if(compound && !slot.optional) {
+            if(layout.nodes[node].kind!=Kind::Union && compound && !slot.optional) {
                 if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
                 std::uint64_t child_id=0;
                 const auto status=append_record(payload,child,depth+1,limit,account,budget,child_id,id);
@@ -1830,19 +1988,33 @@ private:
                     std::in_place_type<ChildInstance>,ChildInstance{child_id});
             }
         }
+        if(kind==Kind::Union) {
+            const auto& plan=layout.nodes[node];
+            if(!plan.discriminator) return Status::Error;
+            const auto declared=*plan.discriminator;
+            auto resolved=declared;
+            while(layout.nodes[resolved].related) {
+                const auto debit=budget.charge(1,0,0);
+                if(debit!=Status::Ok) return debit;
+                resolved=*layout.nodes[resolved].related;
+            }
+            record_at(payload,id)->choice.emplace(InstanceRecord::UnionShape{declared,resolved,FixedScalarValue{},std::nullopt,false,false});
+            if(!defer_initial) return select_union_candidate(payload,id,nullptr,limit,account,budget,false,false);
+        }
         return Status::Ok;
     }
 
     static Status initialize_record_defaults(PayloadState& payload,InstanceRecord& record,
                                              OperationBudget& budget) {
         if(record.map) return Status::Ok; // 삽입 시 key/value 모두 준비된 상태
+        if(record.choice && !record.choice->selected) return Status::Precondition;
         const auto& layout=*payload.layout.state_;
         const auto& slots=record_slots(payload,record);
         auto& fields=record.aggregate.fields;
         const auto count=fields.size();
         const auto metadata=layout.model.metadata();
         for(std::size_t i=0;i<count;++i) {
-            if(fields[i].value || slots[i].optional) continue;
+            if(fields[i].value || slots[i].optional || (record.choice && record.choice->active!=i)) continue;
             const auto declared=layout.model.related(layout.model_nodes[slots[i].child]);
             MemberDefaultSelection selection{MemberDefaultKind::TypeDefault,declared.node(),nullptr};
             if (metadata && metadata->parts().defaults) {
@@ -1909,7 +2081,7 @@ private:
     }
     // 부모가 먼저 발급된 flat registry 순서에서 직접 제거 및 모든 후손을 회수한다.
     static void retire_record(PayloadState& payload,InstanceRecord& item) noexcept {
-        item.block.reset();item.elements.reset();item.text.reset();item.map.reset();
+        item.block.reset();item.elements.reset();item.text.reset();item.map.reset();item.choice.reset();
         typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
         item.aggregate.fields.swap(empty);
         item.alive=false;--payload.live_children;
@@ -1922,7 +2094,7 @@ private:
     static Status erase_optional_field(PayloadState& payload,std::uint64_t parent,std::size_t slot,
                                        OperationBudget& budget) noexcept {
         auto* record=record_at(payload,parent);
-        if(!record || record->block || record->map || slot>=record->aggregate.fields.size()) return Status::NotFound;
+        if(!record || record->block || record->map || record->choice || slot>=record->aggregate.fields.size()) return Status::NotFound;
         if(!record_slots(payload,*record)[slot].optional) return Status::Precondition;
         auto& field=record->aggregate.fields[slot];
         if(!field.value) return Status::Ok;
@@ -1956,7 +2128,7 @@ private:
                 return Status::Precondition;
             const auto node=record->aggregate.fields[slot].resolved_node;
             const auto kind=payload.layout.state_->nodes[node].kind;
-            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map) return Status::Unsupported;
+            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union) return Status::Unsupported;
             const auto depth=record->depth;
             if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
             std::uint64_t first=0;
@@ -1985,7 +2157,7 @@ private:
 
     static Status clone_record(PayloadState& payload,InstanceRecord& record,
                                const InstanceRecord& source,OperationBudget& budget) {
-        record.map=source.map;
+        record.map=source.map;record.choice=source.choice;
         if(source.block) {
             const SampleStorageAllocator<std::byte> account(record.aggregate.fields.get_allocator());
             return init_child_block(payload,record,&*source.block,account,budget);
@@ -2061,10 +2233,13 @@ private:
             if(path.size()>budget.remaining().depth) return Status::BudgetExceeded;
             const auto debit=budget.charge(path.size(),path.size(),0);
             if(debit!=Status::Ok) return debit;
-            for(const auto& step:path)
+            for(std::size_t i=0;i<path.size();++i) {
+                const auto& step=path[i];
                 if(!std::holds_alternative<IndexSelector>(step) && !std::holds_alternative<MemberSelector>(step) &&
-                   !std::holds_alternative<MapKey>(step)) return Status::Unsupported;
-            if(path.size()>1) ++count;
+                   !std::holds_alternative<MapKey>(step) &&
+                   !(i+1==path.size() && std::holds_alternative<DiscriminatorSelector>(step))) return Status::Unsupported;
+            }
+            ++count;
         }
         if(!count) return Status::Ok;
         const auto max=(std::numeric_limits<std::size_t>::max)();
@@ -2077,7 +2252,7 @@ private:
             const auto& path=item.selector.path;
             const auto scan=budget.charge(path.size(),0,0);
             if(scan!=Status::Ok) return scan;
-            if(path.size()>1) paths.push_back(&item);
+            paths.push_back(&item);
         }
         // 엄격 약순서: selector 종류, MemberId 오름차순, Index 내림차순, 짧은 prefix 먼저.
         try {
@@ -2087,6 +2262,9 @@ private:
                 const auto size=(std::min)(x.size(),y.size());
                 for(std::size_t i=0;i<size;++i) {
                     if(budget.charge(1,0,0)!=Status::Ok) throw InitialSortBudgetExceeded{};
+                    const bool xd=std::holds_alternative<DiscriminatorSelector>(x[i]);
+                    const bool yd=std::holds_alternative<DiscriminatorSelector>(y[i]);
+                    if(xd!=yd) return xd;
                     if(x[i].index()!=y[i].index()) return x[i].index()<y[i].index();
                     if(const auto* member=std::get_if<MemberSelector>(&x[i])) {
                         const auto other=std::get<MemberSelector>(y[i]).id;
@@ -2119,12 +2297,18 @@ private:
                 // 명시 하위 경로의 optional compound와 map value만 생성한다.
                 // leaf default는 모든 초기값의 적용 이후에 처리한다.
                 if(const auto* member=std::get_if<MemberSelector>(&path[i])) {
-                    const auto* record=record_at(payload,current);
+                    auto* record=record_at(payload,current);
                     if(!record || record->block || record->elements || record->text || record->map)
                         return Status::Unsupported;
+                    if(record->choice && !record->choice->selected) {
+                        const auto status=select_union_candidate(payload,current,nullptr,limit,account,budget,true,true);
+                        if(status!=Status::Ok) return status;
+                        record=record_at(payload,current);
+                    }
                     std::size_t slot=0;
                     const auto found=find_slot(payload,*record,member->id,slot,budget);
                     if(found!=Status::Ok) return found;
+                    if(record->choice && record->choice->active!=slot) return Status::NotFound;
                     if(!record->aggregate.fields[slot].value) {
                         std::uint64_t created=0;
                         const auto status=create_optional_child(payload,current,slot,limit,account,budget,created,true);
@@ -2139,6 +2323,28 @@ private:
                 const auto found=follow_child(payload,current,path[i],child,declared,budget);
                 if(found!=Status::Ok) return found;
                 current=child;
+            }
+            auto* target=record_at(payload,current);
+            if(std::holds_alternative<DiscriminatorSelector>(path.back())) {
+                if(!target || !target->choice) return Status::Unsupported;
+                if(target->choice->explicit_initial) return Status::InvalidArgument;
+                const auto status=select_union_candidate(payload,current,&item->value,limit,account,budget,true,true);
+                if(status!=Status::Ok) return status;
+                record_at(payload,current)->choice->explicit_initial=true;
+            } else if(target && target->choice && !target->choice->selected) {
+                const auto status=select_union_candidate(payload,current,nullptr,limit,account,budget,true,true);
+                if(status!=Status::Ok) return status;
+            }
+        }
+        // 명시 초기값과 무관한 union도 자신의 discriminator 기본값으로 선택한다.
+        // 새로 추가된 기본 branch의 후손도 append-only 순회에 포함한다.
+        for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
+            const auto debit=budget.charge(1,0,0);
+            if(debit!=Status::Ok) return debit;
+            const auto* record=record_at(payload,id);
+            if(record && record->choice && !record->choice->selected) {
+                const auto status=select_union_candidate(payload,id,nullptr,limit,account,budget,true,true);
+                if(status!=Status::Ok) return status;
             }
         }
         return Status::Ok;
@@ -2170,6 +2376,7 @@ private:
             const auto& path=item.selector.path;
             if(path.empty()) return Status::Unsupported;
             if(path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+            if(std::holds_alternative<DiscriminatorSelector>(path.back())) continue; // prefix 단계에서 적용 완료
             if(const auto* key=std::get_if<MapKey>(&path.back())) {
                 std::uint64_t id=0;std::uint32_t declared=0;
                 const auto found=locate_instance(payload,item.selector,id,declared,budget,path.size()-1);
@@ -2282,7 +2489,9 @@ private:
             if(status!=Status::Ok) return status;
         }
         for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
-            const auto status=initialize_record_defaults(payload,*record_at(payload,id),budget);
+            auto* record=record_at(payload,id);
+            if(!record) continue;
+            const auto status=initialize_record_defaults(payload,*record,budget);
             if(status!=Status::Ok) return status;
         }
         return Status::Ok;
@@ -2304,7 +2513,7 @@ private:
         const auto kind=binding_kind(spec);
         const bool text=kind==Kind::String8 || kind==Kind::String16;
         const bool collection=kind==Kind::Array || kind==Kind::Sequence;
-        const bool structure=kind==Kind::Structure || kind==Kind::Map;
+        const bool structure=kind==Kind::Structure || kind==Kind::Map || kind==Kind::Union;
         if (structure && limits.max_live_instances==0) return Status::LimitExceeded;
         if (collection) {
             if (initial) return Status::Unsupported; // scalar 입력과 indexed 입력을 구별
@@ -2500,6 +2709,18 @@ public:
         if (!NativeData::matches_slot(*control_->payload,*record,address)) return Status::InvalidArgument;
         return NativeData::read_field(*control_->payload,*record,address.slot,out,budget);
     }
+    // Union discriminator 및 선택 branch의 scalar 읽기는 동일 revision으로 보호.
+    Status union_discriminator(std::uint64_t instance,ValueInput& out,OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        return NativeData::read_discriminator(*control_->payload,instance,out,budget);
+    }
+    Status read_union_scalar(std::uint64_t instance,LayoutAddress address,ValueInput& out,
+                             OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        const auto* record=NativeData::record_at(*control_->payload,instance);
+        if(!record || !record->choice) return Status::Unsupported;
+        return read_slot(instance,address,out,budget);
+    }
     // compound slot에서 자식 ID만 반환한다. scalar slot 및 부재 optional은 구분한다.
     Status resolve_child(std::uint64_t parent,LayoutAddress address,std::optional<std::uint64_t>& out,
                          OperationBudget& budget) const noexcept {
@@ -2508,9 +2729,10 @@ public:
         const auto* record=NativeData::record_at(payload,parent);
         if(!record) return Status::NotFound;
         if(!NativeData::matches_slot(payload,*record,address)) return Status::InvalidArgument;
+        if(record->choice && record->choice->active!=address.slot) return Status::NotFound;
         const auto& field=record->aggregate.fields[address.slot];
         const auto kind=binding_kind(NativeData::field_spec(payload,field));
-        if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence) return Status::Unsupported;
+        if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union) return Status::Unsupported;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
         if(!field.value) {out.reset();return Status::Ok;}
@@ -2629,6 +2851,14 @@ public:
         const auto* record=writable();
         if(!record) return Status::Precondition;
         if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        if(!selector.path.empty() && std::holds_alternative<DiscriminatorSelector>(selector.path.back())) {
+            if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+            std::uint64_t id=0;std::uint32_t declared=0;
+            const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,
+                selector.path.size()-1,record->instance);
+            if(found!=Status::Ok) return found;
+            return NativeData::select_union_instance(*control_,id,input,budget);
+        }
         const auto status=NativeData::write_relative(*control_->payload,record->instance,selector,input,budget);
         if(status==Status::Ok) ++control_->revision;
         return status;
@@ -2773,6 +3003,16 @@ public:
         return status;
     }
     // ReadWrite 대여의 상대 경로에서 compound map entry를 삽입한다.
+    Status select_union(const ValueSelector& selector,const ValueInput& input,
+                        OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,
+            selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::select_union_instance(*control_,id,input,budget);
+    }
     Status insert_map_child(const ValueSelector& selector,const MapKey& key,
                             OperationBudget& budget) noexcept {
         const auto* lease=writable();
@@ -2934,6 +3174,21 @@ public:
         if(debit!=Status::Ok) return debit;
         return NativeData::write_field(p,*record,address.slot,input,budget);
     }
+    // stage 내부에서 discriminator와 branch를 원자적 후보로 전환한다.
+    Status select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        const auto status=NativeData::select_union_candidate(*control_->staged_payload,instance,&input,
+            control_->limits.max_live_instances,control_->account,budget,false,true);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
+    }
+    Status write_union_scalar(std::uint64_t instance,LayoutAddress address,const ValueInput& input,
+                              OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        const auto* record=NativeData::record_at(*control_->staged_payload,instance);
+        if(!record || !record->choice) return Status::Unsupported;
+        return write_slot(instance,address,input,budget);
+    }
     // 존재하는 자식은 동일 ID, 부재 optional compound는 candidate에만 생성한다.
     Status prepare_child(std::uint64_t parent,LayoutAddress address,std::uint64_t& out,
                          OperationBudget& budget) noexcept {
@@ -2944,6 +3199,7 @@ public:
         if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
+        if(record->choice && record->choice->active!=address.slot) return Status::NotFound;
         auto& field=record->aggregate.fields[address.slot];
         if(!field.value) {
             const auto status=NativeData::create_optional_child(p,parent,address.slot,
