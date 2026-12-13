@@ -458,6 +458,17 @@ int main() {
         WireAssignment compared;
         check(WireAssignability::compare(schema,schema,remote_budget,compared)==Status::Ok &&
               compared.verdict==WireAssignmentVerdict::Assignable);
+        TypeConsistencyPolicy wire_policy;
+        TypeConsistencyVerdict wire_verdict=TypeConsistencyVerdict::Indeterminate;
+        OperationBudget policy_budget({100000,1000,64,1000000});
+        check(assess_wire_consistency(schema,schema,wire_policy,policy_budget,wire_verdict,
+              RepresentationId::Xcdr2)==Status::Ok && wire_verdict==TypeConsistencyVerdict::Assignable);
+        wire_policy.ignore_sequence_bounds=false;
+        check(assess_wire_consistency(schema,schema,wire_policy,policy_budget,wire_verdict,
+              RepresentationId::Xcdr2)==Status::Ok && wire_verdict==TypeConsistencyVerdict::Assignable);
+        wire_policy.kind=TypeConsistencyKind::DisallowCoercion;
+        check(assess_wire_consistency(schema,schema,wire_policy,policy_budget,wire_verdict,
+              RepresentationId::Xcdr2)==Status::Ok && wire_verdict==TypeConsistencyVerdict::Indeterminate);
         OperationBudget remote_exhausted({0,0,0,0});
         check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,remote_exhausted,remote)==Status::BudgetExceeded &&
               remote->schema().same_snapshot(schema));

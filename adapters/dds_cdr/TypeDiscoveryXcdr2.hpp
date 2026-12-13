@@ -4,6 +4,7 @@
 #include <dds/xtypes/detail/WireSchema.hpp>
 #include <dds/xtypes/detail/NativeSchema.hpp>
 #include <dds/xtypes/detail/WireAssignability.hpp>
+#include <dds/xtypes/detail/TypeConsistency.hpp>
 #include <dds/xtypes/detail/UnionCases.hpp>
 #include <map>
 #include <set>
@@ -126,6 +127,28 @@ public:
         detail::WireSchema target;
         const auto st=detail::NativeSchema::from_type(reader,budget,target);
         return st==Status::Ok?detail::WireAssignability::compare(target,schema_,budget,out,encoding):st;
+    }
+
+    // 원격 스키마의 QoS 판정은 endpoint commit 권한을 부여하지 않는다.
+    Status assess_native_reader(const detail::TypeRef& reader,const detail::TypeConsistencyPolicy& policy,
+            detail::OperationBudget& budget,detail::TypeConsistencyVerdict& out,
+            std::optional<detail::RepresentationId> encoding={}) const noexcept {
+        if(!reader){out=detail::TypeConsistencyVerdict::MissingEvidence;return Status::Ok;}
+        detail::WireSchema target;
+        const auto st=detail::NativeSchema::from_type(reader,budget,target);
+        if(st==Status::Unsupported){out=detail::TypeConsistencyVerdict::Indeterminate;return Status::Ok;}
+        if(st!=Status::Ok)return st;
+        return detail::assess_wire_consistency(target,schema_,policy,budget,out,encoding);
+    }
+    Status assess_native_writer(const detail::TypeRef& writer,const detail::TypeConsistencyPolicy& policy,
+            detail::OperationBudget& budget,detail::TypeConsistencyVerdict& out,
+            std::optional<detail::RepresentationId> encoding={}) const noexcept {
+        if(!writer){out=detail::TypeConsistencyVerdict::MissingEvidence;return Status::Ok;}
+        detail::WireSchema source;
+        const auto st=detail::NativeSchema::from_type(writer,budget,source);
+        if(st==Status::Unsupported){out=detail::TypeConsistencyVerdict::Indeterminate;return Status::Ok;}
+        if(st!=Status::Ok)return st;
+        return detail::assess_wire_consistency(schema_,source,policy,budget,out,encoding);
     }
 
     Status compare_native_writer(const detail::TypeRef& writer,detail::OperationBudget& budget,

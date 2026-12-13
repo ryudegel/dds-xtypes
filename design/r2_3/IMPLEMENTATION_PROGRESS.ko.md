@@ -760,3 +760,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108h ordinary advertisement to verified lookup closure · PARTIAL/IN_PROGRESS
 
 부모 `baf5e6326e80d63df38d32cacff696ec588744bf`. 부분/미공개 TypeInformation과 후보 Complete→Minimal 매핑으로 두 도메인의 저장 객체를 조회하고 정규 본문/hash, 실제 closure, projection 및 광고 일치 검사 후 ordinary evidence와 remote schema로 연결한다. Minimal wire-only decode는 등록 증거가 아니다. 누락된 후보와 저장 객체, budget/deadline 실패에서 발행 금지. 외부 discovery transport 및 SCC/annotation closure는 OPEN. 소스 fixture 추가, compile/test/CI 미실행. 다음 IMPL-113h QoS/KeyHolder 및 IMPL-108f 외부 SCC closure.
+
+## IMPL-113h conservative wire QoS and endpoint representation integration · PARTIAL/IN_PROGRESS
+
+부모 `f13c2dab7a354c81d6376a3c6f5e7411e655c4fd`. WireAssignability와 TypeConsistency 정책, native endpoint 선택 RepresentationId 및 remote schema advisory를 연결한다. 기본 AllowCoercion과 root/leaf sequence strict bound를 지원하고 일반 name-erasure, prevent_type_widening, strict MINIMAL equivalence, 복합 bound 및 KeyHolder/KeyErased는 Indeterminate로 보류한다. remote advisory는 endpoint commit authority가 아니다. 소스 fixture 추가, compile/test/CI 미실행. 다음 IMPL-108f external SCC closure 및 미완료 110/113 증거 범위.

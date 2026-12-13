@@ -61,7 +61,7 @@ inline Status match_endpoints(const ReaderEndpoint& reader,const WriterEndpoint&
         }
     } else {
         TypeConsistencyVerdict verdict;
-        const auto status=assess_type_consistency(reader.type.verified_type,writer.type.verified_type,reader.policy,budget,verdict);
+        const auto status=assess_type_consistency(reader.type.verified_type,writer.type.verified_type,reader.policy,budget,verdict,selected.selected);
         if(status!=Status::Ok) return status;
         switch(verdict) {
         case TypeConsistencyVerdict::Equivalent:

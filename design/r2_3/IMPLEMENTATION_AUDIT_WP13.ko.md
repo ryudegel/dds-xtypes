@@ -119,3 +119,7 @@ TypeInformationWire XCDR2 LE/BE를 명시 선택하게 하고 고정 Core의 sca
 ## 2026-12-14 IMPL-108h
 
 부분/미공개 TypeInformation과 후보 Complete→Minimal 매핑으로 두 도메인의 저장 객체를 조회하고 정규 본문/hash, 실제 closure, projection 및 광고 일치 검사 후 ordinary evidence와 remote schema로 연결한다. Minimal wire-only decode는 등록 증거가 아니다. 누락된 후보와 저장 객체, budget/deadline 실패에서 발행 금지. 외부 discovery transport 및 SCC/annotation closure는 OPEN. 소스 fixture 추가, compile/test/CI 미실행. 다음 IMPL-113h QoS/KeyHolder 및 IMPL-108f 외부 SCC closure.
+
+## 2026-12-14 IMPL-113h
+
+WireAssignability와 TypeConsistency 정책, native endpoint 선택 RepresentationId 및 remote schema advisory를 연결한다. 기본 AllowCoercion과 root/leaf sequence strict bound를 지원하고 일반 name-erasure, prevent_type_widening, strict MINIMAL equivalence, 복합 bound 및 KeyHolder/KeyErased는 Indeterminate로 보류한다. remote advisory는 endpoint commit authority가 아니다. 소스 fixture 추가, compile/test/CI 미실행. 다음 IMPL-108f external SCC closure 및 미완료 110/113 증거 범위.
