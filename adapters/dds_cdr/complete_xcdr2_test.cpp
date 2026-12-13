@@ -1,5 +1,6 @@
 #include "CompleteXcdr2.hpp"
 #include <dds/xtypes/detail/TypeLookupDto.hpp>
+#include <dds/xtypes/detail/TypeConsistency.hpp>
 #include "OrdinaryTypeInformation.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -124,6 +125,24 @@ int main() {
     const auto alias_evidence=X::decode_ordinary_evidence(aid,range(wire_alias),{},wire_alias.size(),6);
     check(alias_evidence.root_serialized_body_size()==wire_alias.size() && alias_evidence.dependencies().empty());
     check(alias_evidence.root_bytes()==wire_alias);
+    {
+        using namespace dds::xtypes::detail;
+        const auto narrow=TypeBuilderFactoryCore::create_string_type(Kind::String8,4,limits).model_type();
+        const auto wide=TypeBuilderFactoryCore::create_string_type(Kind::String8,8,limits).model_type();
+        OperationBudget budget({1000,1000,24,8192});
+        TypeConsistencyPolicy policy;
+        TypeConsistencyVerdict result=TypeConsistencyVerdict::Indeterminate;
+        check(assess_type_consistency(narrow,wide,policy,budget,result)==Status::Ok &&
+              result==TypeConsistencyVerdict::Assignable);
+        policy.ignore_string_bounds=false;
+        check(assess_type_consistency(narrow,wide,policy,budget,result)==Status::Ok &&
+              result==TypeConsistencyVerdict::Incompatible);
+        check(assess_type_consistency(wide,narrow,policy,budget,result)==Status::Ok &&
+              result==TypeConsistencyVerdict::Assignable);
+        policy.kind=TypeConsistencyKind::DisallowCoercion;
+        check(assess_type_consistency(wide,narrow,policy,budget,result)==Status::Ok &&
+              result==TypeConsistencyVerdict::Incompatible);
+    }
     {
         using namespace dds::xtypes::detail;
         auto proof=X::decode_ordinary_evidence(aid,range(wire_alias)).take_lookup_object();
