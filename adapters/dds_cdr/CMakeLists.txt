@@ -59,7 +59,7 @@ target_link_libraries(xtypes_type_object_wire INTERFACE xtypes_wire_core)
 
 # Initial typed primitive codec boundaries. These targets are build-only.
 set(static_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/primitive_xcdr2_static/include")
-set(static_leaf_headers StaticScalarCodec.hpp StaticTextCodec.hpp FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
+set(static_leaf_headers StaticScalarCodec.hpp StaticTextCodec.hpp StaticFinalStructCodec.hpp FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
   Int32SequenceXcdr2.hpp BooleanSequenceXcdr2.hpp Int32ArrayXcdr2.hpp BooleanArrayXcdr2.hpp)
 set(static_leaf_detail_headers OperationBudget.hpp ByteView.hpp CanonicalBoolean.hpp KeyHash.hpp MemberId.hpp NameValidation.hpp
   Representation.hpp ScopeDefaults.hpp)

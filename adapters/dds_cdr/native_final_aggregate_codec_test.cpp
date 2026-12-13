@@ -2,6 +2,7 @@
 #include "CanonicalKeyProjection.hpp"
 #include "StaticScalarCodec.hpp"
 #include "StaticTextCodec.hpp"
+#include "StaticFinalStructCodec.hpp"
 #include <dds/xtypes/detail/SerializationIR.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
@@ -515,6 +516,27 @@ int main(){
             wide==u"A");
         check(StaticTextCodec<char16_t>::decode_bare_exact({bytes.data(),bytes.size()},0,p,wide,gb)==Status::Malformed &&
             wide==u"A");
+    }
+    // 정적 FINAL은 native object padding 대신 Core가 연속 필드 정렬을 수행한다.
+    {
+        struct Sample {bool flag;std::int64_t value;std::int32_t untouched;};
+        using Codec=StaticFinalStructCodec<Sample,StaticField<5,&Sample::flag>,StaticField<1,&Sample::value>>;
+        OperationBudget gb({10000,10000,64,65536});
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            StaticScalarProfile p{version,dds::cdr::Endianness::BIG,64};
+            std::vector<std::uint8_t> wire;
+            check(Codec::encode_atomic({true,42,99},p,gb,wire)==Status::Ok);
+            std::vector<std::uint8_t> expected(version==dds::cdr::CdrVersion::XCDR1?16u:12u,0);
+            expected.front()=1;expected.back()=42;
+            check(wire==expected);
+            Sample target{false,8,13};
+            wire.front()=2;
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},p,target,gb)==Status::Malformed &&
+                !target.flag && target.value==8 && target.untouched==13);
+            wire.front()=1;
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},p,target,gb)==Status::Ok &&
+                target.flag && target.value==42 && target.untouched==13);
+        }
     }
     // 선언상 최대 길이와 실행 제한을 구분한다. Int64 sequence<10>은
     // XCDR1: count 4 + padding 4 + 80, XCDR2: count 4 + 80.
