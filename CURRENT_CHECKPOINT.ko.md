@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-113a WP06 FINAL structure assignment · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-113b WP06 FINAL union assignment · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `9b06ea22d144fe072ebdc3a7866a7b59ae167a3f`. WP06 COMP_NATIVE, OMG DDS-XTypes 1.3 Table 19. `include/dds/xtypes/detail/WireSchema.hpp`, `include/dds/xtypes/detail/NativeSchema.hpp`에 native union의 discriminator key 상태와 기존 case table 도달성이 있는 branch를 투영했다. `include/dds/xtypes/detail/WireAssignability.hpp`은 FINAL root의 동일 case 배치에서 discriminator/도달 branch를 검사하며 다른 label 배치의 증거는 유보한다. `tests/value_layout_test.cpp`에 정상·discriminator 거부·label Indeterminate fixture 추가·미실행. DCR-105 독립 검토 대기. 번호는 30/87 유지, 113b 추가 배치. 기능은 FINAL root 구조체/union의 제한된 범위까지이며 general remap·mutable·appendable·전체 기능률은 PARTIAL. 다음 IMPL-114 `TryConstruct`와 `ConversionPlan`의 native immutable target/source 및 목적별 실패 정책. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-113a WP06 FINAL structure assignment · PARTIAL/IN_PROGRESS
 
 부모 `4fe27a4727aa30e67c23d42ed42328d211af2c77`. WP06 COMP_NATIVE, OMG DDS-XTypes 1.3 Table 19. `include/dds/xtypes/detail/WireSchema.hpp`, `include/dds/xtypes/detail/NativeSchema.hpp`은 기존 ValueLayout base-first 구조체 멤버를 source provenance 그대로 투영한다. `include/dds/xtypes/detail/WireAssignability.hpp`은 root FINAL의 선언 순서, ID/이름/optional 및 known writer key bound를 비교한다. `tests/value_layout_test.cpp`에 방향과 reorder fixture 추가·미실행. DCR-104 독립 검토 대기. 번호 30/87 도달, 113 내부 1차로 FINAL root 일부만 구현. union 113b, appendable/mutable 및 nested strong/evidence는 PARTIAL. 전체 기능률 미산정. 다음 IMPL-113b 기존 UnionCases의 명시 label 대응과 NativeSchema의 discriminator/branch projection. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

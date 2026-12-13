@@ -108,6 +108,28 @@ int main() {
         check(WireAssignability::compare(short_key,reordered,budget,result)==Status::Ok &&
             result.verdict==WireAssignmentVerdict::NotAssignable);
     }
+    // 동일한 FINAL union case layout를 증명하고 discriminator 종류 불일치를 거부한다.
+    {
+        auto budget=enough();
+        const auto make=[&](Kind discriminator,std::int64_t label){
+            TypeArenaBuilder b({{3,2},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
+            b.define_node(0,PrimitiveSpec{discriminator});
+            b.define_node(1,PrimitiveSpec{Kind::Int32});
+            b.define_node(2,UnionSpec{"Choice",AggregateExt::Final,0,{{8,"pick",1,{{label}}}}});
+            WireSchema schema;
+            check(NativeSchema::from_type(TypeRef(b.freeze(),2),budget,schema)==Status::Ok);
+            return schema;
+        };
+        const auto a=make(Kind::Int32,4),b=make(Kind::Int32,4),different=make(Kind::Int16,4),
+            moved=make(Kind::Int32,7);
+        WireAssignment result;
+        check(WireAssignability::compare(a,b,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(a,different,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(a,moved,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Indeterminate);
+    }
     // 기존 Arena의 재귀 구조체, 상속, alias 및 컬렉션의 연결을 그대로 보존한다.
     TypeArenaBuilder builder({{12,24},10000});
     for (unsigned i=0;i<12;++i) builder.reserve_node();

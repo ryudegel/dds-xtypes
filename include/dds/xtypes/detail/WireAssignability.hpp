@@ -62,6 +62,11 @@ private:
             if(depth==0)return final_structure(reader,writer,out);
             return Status::Ok; // nested FINAL에는 별도 strong-equivalence 증거가 필요하다.
         }
+        if(reader.kind==Kind::Union || writer.kind==Kind::Union){
+            if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            if(depth==0)return final_union(reader,writer,out);
+            return Status::Ok;
+        }
         const auto tc=collection(reader.kind),sc=collection(writer.kind);
         if(!tc || !sc){
             if((tc && wire_leaf_kind(writer.kind)) || (sc && wire_leaf_kind(reader.kind)))
@@ -126,6 +131,36 @@ private:
                 if(collection(kind) && (kind==Kind::Array || !child.all_source_collection_lengths_fit))
                     all_proven=false;
             }
+        }
+        if(all_proven)out.verdict=Verdict::Assignable;
+        return Status::Ok;
+    }
+
+    Status final_union(const WireSchemaNode& reader,const WireSchemaNode& writer,WireAssignment& out) noexcept {
+        if(reader.extensibility!=writer.extensibility || reader.discriminator_key!=writer.discriminator_key){
+            out.verdict=Verdict::NotAssignable;return Status::Ok;
+        }
+        if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
+        WireAssignment discriminator;
+        auto st=node(*reader.discriminator,*writer.discriminator,1,discriminator);if(st!=Status::Ok)return st;
+        if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
+        if(reader.members.size()!=writer.members.size() || reader.members.empty())return Status::Ok;
+        bool all_proven=true;
+        for(std::size_t i=0;i<reader.members.size();++i){
+            const auto& r=reader.members[i];const auto& w=writer.members[i];
+            st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
+            if(r.id!=w.id || r.default_branch!=w.default_branch || r.labels.size()!=w.labels.size())
+                return Status::Ok; // 재배치된 case의 대응 및 전체 label 집합 증명은 별도 범위.
+            st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
+            if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            st=budget_.charge(r.labels.size(),0,0);if(st!=Status::Ok)return st;
+            if(r.labels!=w.labels || r.reachable!=w.reachable)return Status::Ok;
+            if(!w.reachable)continue;
+            if(r.external || w.external){all_proven=false;continue;}
+            WireAssignment child;
+            st=node(r.child,w.child,1,child);if(st!=Status::Ok)return st;
+            if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
+            if(child.verdict!=Verdict::Assignable)all_proven=false;
         }
         if(all_proven)out.verdict=Verdict::Assignable;
         return Status::Ok;

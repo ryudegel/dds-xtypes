@@ -40,9 +40,9 @@ public:
                     node.extensibility=ext==AggregateExt::Final?WireAggregateExt::Final:
                         ext==AggregateExt::Appendable?WireAggregateExt::Appendable:WireAggregateExt::Mutable;
                     const auto count=input.slots.size();
-                    if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(WireStructureMember))
+                    if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(WireAggregateMember))
                         return Status::LimitExceeded;
-                    st=budget.charge(count,count,count*sizeof(WireStructureMember));if(st!=Status::Ok)return st;
+                    st=budget.charge(count,count,count*sizeof(WireAggregateMember));if(st!=Status::Ok)return st;
                     node.members.reserve(count);
                     for(std::size_t j=0;j<count;++j){
                         const auto& site=state.member_sites[i][j];
@@ -52,6 +52,38 @@ public:
                         const auto& slot=input.slots[j];
                         node.members.push_back({slot.member,slot.child,member.name,member.key,member.optional,
                             member.external,member.try_construct});
+                    }
+                }else if(const auto* choice=std::get_if<UnionSpec>(&spec)){
+                    const auto ext=choice->ext;
+                    node.extensibility=ext==AggregateExt::Final?WireAggregateExt::Final:
+                        ext==AggregateExt::Appendable?WireAggregateExt::Appendable:WireAggregateExt::Mutable;
+                    node.discriminator=input.discriminator;node.discriminator_key=choice->discriminator_key;
+                    const auto count=input.slots.size();
+                    if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(WireAggregateMember))
+                        return Status::LimitExceeded;
+                    st=budget.charge(count,count,count*sizeof(WireAggregateMember));if(st!=Status::Ok)return st;
+                    node.members.reserve(count);
+                    for(std::size_t j=0;j<count;++j){
+                        const auto& site=state.member_sites[i][j];
+                        const auto& branch=std::get<UnionSpec>(state.model.arena()->at(site.owner)).branches.at(site.index);
+                        const auto& slot=input.slots[j];
+                        const auto labels=branch.cases.labels.size();
+                        if(labels>(std::numeric_limits<std::size_t>::max)()/sizeof(std::uint64_t))
+                            return Status::LimitExceeded;
+                        st=budget.charge(labels,labels,labels*sizeof(std::uint64_t));
+                        if(st!=Status::Ok)return st;
+                        st=budget.charge(1,0,branch.name.size());if(st!=Status::Ok)return st;
+                        WireAggregateMember member{slot.member,slot.child,branch.name,false,false,branch.external,
+                            branch.try_construct};
+                        member.default_branch=branch.cases.is_default;
+                        member.reachable=labels!=0 || (member.default_branch &&
+                            state.model.arena()->union_default_reachable(state.model_nodes[i]));
+                        member.labels.reserve(labels);
+                        // Arena에서 유효화한 discriminator 라벨은 signed/unsigned
+                        // 표기를 동일 64-bit 내부 키로 정규화할 수 있다.
+                        for(const auto& label:branch.cases.labels)
+                            member.labels.push_back(std::visit([](auto value){return static_cast<std::uint64_t>(value);},label));
+                        node.members.push_back(std::move(member));
                     }
                 }
                 nodes.push_back(std::move(node));
