@@ -4,14 +4,15 @@
 #include "COMMON.hpp"
 namespace dds::xtypes::design_r2 {
 enum class IROp { Primitive, String, Enum, Bitmask, Bitset, Struct, Union, Array, Sequence, Map, Alias, RecursiveRef };
-struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; };
-struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; };
+struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
+struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; bool bounds_known = false; }; // source_node retains remaining semantic knowledge
 class SerializationIR final {
 public:
     static Status lower(const WireSchema&, SampleProjection, OperationBudget&, SerializationIR&) noexcept;
     explicit operator bool() const noexcept;
     WireSchema schema() const noexcept;
     SampleProjection projection() const noexcept;
+    bool same_snapshot(const SerializationIR&) const noexcept;
     std::uint32_t root() const noexcept;
     const std::vector<IRNode>& nodes() const &;
     const std::vector<IRNode>& nodes() const && = delete;

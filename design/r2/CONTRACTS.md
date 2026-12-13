@@ -76,7 +76,9 @@ enum class FailureGuarantee { Strong, Basic };
 struct Digest128 { std::array<std::uint8_t,16> bytes; };
 Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;
 enum class KeyHashMode { Inline16, Md5 };
-struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; };
+enum class KeySizeProofKind { ExactMaximum, ProvenUnbounded, LegalValueExceeds16 };
+// Witness is a measured legal canonical shape, not a user sample or guessed upper bound.
+struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; KeySizeProofKind proof = KeySizeProofKind::ExactMaximum; std::size_t witness_bytes = 0; };
 Status finish_key_hash(ByteView canonical, const KeySizeDecision&, OperationBudget&, KeyHash&) noexcept;
 ```
 ## CDR | - | External pinned engine, not implemented here
@@ -587,14 +589,15 @@ Status check_evidence_pair(const VerifiedTypeEvidence& target, const TypeIdentif
 ## IR | WIRE_SCHEMA,COMMON | Shared semantic lowering; not byte algorithm
 ```cpp
 enum class IROp { Primitive, String, Enum, Bitmask, Bitset, Struct, Union, Array, Sequence, Map, Alias, RecursiveRef };
-struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; };
-struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; };
+struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
+struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; bool bounds_known = false; }; // source_node retains remaining semantic knowledge
 class SerializationIR final {
 public:
     static Status lower(const WireSchema&, SampleProjection, OperationBudget&, SerializationIR&) noexcept;
     explicit operator bool() const noexcept;
     WireSchema schema() const noexcept;
     SampleProjection projection() const noexcept;
+    bool same_snapshot(const SerializationIR&) const noexcept;
     std::uint32_t root() const noexcept;
     const std::vector<IRNode>& nodes() const &;
     const std::vector<IRNode>& nodes() const && = delete;
@@ -619,19 +622,41 @@ private:
 Status maximum_serialized_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeBound&) noexcept;
 Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
 Status decide_key_hash(const KeyProjection&, OperationBudget&, KeySizeDecision&) noexcept;
+// Exact maximum and threshold proof are separate. Overflow is not Unbounded.
+class SizeProof final {
+public:
+    SizeProof() noexcept = default;
+    explicit operator bool() const noexcept;
+    SerializationIR ir() const noexcept;
+    ValidatedProfile profile() const noexcept;
+    SizeBound maximum() const noexcept;
+private:
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; };
+    std::shared_ptr<const State> state_;
+    friend Status prove_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeProof&) noexcept;
+};
+Status prove_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeProof&) noexcept;
 ```
 
 ## DYN | IR,DAT,COMP_NATIVE,CDR,SIZE | Compiled writer plan and reader layout; CDR orchestration
 ```cpp
 enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, Call, Return };
+enum class MemberHeaderForm { None, Xcdr1KnownLength, Xcdr1SizedExtended, Xcdr2ExplicitLength, Xcdr2Compact, Xcdr2Sized, Xcdr2ReusedNextInt };
+enum class CollectionWireForm { None, FixedArray, CountedSequence, CountedMap, DelimitedArray, DelimitedSequence, DelimitedMapPrinted, DelimitedMapCounted };
+struct InstructionWireRules {
+    MemberHeaderForm member_header = MemberHeaderForm::None;
+    CollectionWireForm collection = CollectionWireForm::None;
+    bool primitive_collection = false;
+    std::size_t min_element_bytes = 0; // conservative lower bound
+};
 using InstructionIndex = std::uint32_t;
 using EntryIndex = std::uint32_t;
-struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; };
+struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; InstructionWireRules rules; };
 struct WireEntry { std::uint32_t ir_node; InstructionIndex first; };
-struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; };
+struct BranchTarget { std::vector<WireCaseLabel> labels; InstructionIndex entry; bool is_default; }; // instruction in the current WireEntry
 struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
 enum class ValueAccessKind { None, RootScalar, MemberScalar, CompoundRecord, ScalarCollectionElement, PrimitiveBlock, ScalarMapEntry, CompoundMapEntry, UnionScalar, UnionDiscriminator };
-struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; };
+struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; std::optional<std::uint32_t> conversion_step; }; // step index scoped to conversion_node
 enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue };
 struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; };
 struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; };
@@ -642,11 +667,12 @@ class WirePlan final {
 public:
     static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;
     SizeBound maximum_size() const noexcept;
+    SizeProof size_proof() const noexcept;
     explicit operator bool() const noexcept;
     ValidatedProfile profile() const noexcept;
     SerializationIR ir() const noexcept;
 private:
-    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeProof proof; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
     std::shared_ptr<const State> state_;
 };
 class DynamicEncoder final {
@@ -654,6 +680,7 @@ public:
     static Status bind(const WirePlan&, const ValueLayout&, OperationBudget&, DynamicEncoder&) noexcept;
     Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;
     Status encode_atomic(const NativeData&, OperationBudget&, Bytes&) const noexcept;
+    // Failure: written=0, bytes unspecified. External-buffer direct write requires Core support.
     Status encode_direct(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
 private:
     struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };

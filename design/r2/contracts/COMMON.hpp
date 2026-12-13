@@ -82,6 +82,8 @@ enum class FailureGuarantee { Strong, Basic };
 struct Digest128 { std::array<std::uint8_t,16> bytes; };
 Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;
 enum class KeyHashMode { Inline16, Md5 };
-struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; };
+enum class KeySizeProofKind { ExactMaximum, ProvenUnbounded, LegalValueExceeds16 };
+// Witness is a measured legal canonical shape, not a user sample or guessed upper bound.
+struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; KeySizeProofKind proof = KeySizeProofKind::ExactMaximum; std::size_t witness_bytes = 0; };
 Status finish_key_hash(ByteView canonical, const KeySizeDecision&, OperationBudget&, KeyHash&) noexcept;
 }

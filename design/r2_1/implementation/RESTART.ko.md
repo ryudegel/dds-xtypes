@@ -29,3 +29,7 @@
 ## 2026-12-13 · TypeCompatibility 상세 (최신)
 
 부모 `3bf0a756e0c74cbb9077c5c4527f06ad98fca697`. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세 설계](TYPE_COMPATIBILITY_DETAIL.ko.md)와 WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE 계약 동기화. 기존 typed/Minimal 구현 보존. 다음 IR/SIZE/DYN: recursive size/profile/key proof, conversion context 소비 및 static parity. 실제 구현/표준 판정/독립 리뷰 미완. D1 NO-GO, 컴파일·시험 없음.
+
+## 2026-12-13 · Serialization 상세 (최신)
+
+부모 bc5405337baeb13467860c104ab74c2bfecd41b6. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세 설계](SERIALIZATION_DETAIL.ko.md)와 COMMON/IR/SIZE/DYN 계약 동기화. 기존 typed/key/Core 재사용, exact proof/threshold witness 및 opcode/COMP-DAT 연동, 외부 direct-write Core 지원 미확정. 다음 TypeParser/GEN → Discovery/Support → LanguageBinding. 실제 구현/표준 판정/독립 리뷰 미완. D1 NO-GO, compile/test 없음.

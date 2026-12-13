@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 3bf0a756e0c74cbb9077c5c4527f06ad98fca697. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 bc5405337baeb13467860c104ab74c2bfecd41b6. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -19,9 +19,10 @@
 
 - TypeCompatibility: [WireSchema/Assignability/ConversionPlan 상세](design/r2_1/implementation/TYPE_COMPATIBILITY_DETAIL.ko.md) 및 WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE 선언 동기화. 기존 MinimalAssignability/RelatedKeyView 재사용. 규범 미결, producer/consumer 구현 및 독립 리뷰 남음.
 
+- Serialization: [IR/SIZE/WirePlan 상세](design/r2_1/implementation/SERIALIZATION_DETAIL.ko.md), COMMON/IR/SIZE/DYN 설계 선언 동기화. 고정 Core 헤더 직접 대조. KeySizeProof/typed opcode/COMP-DAT binding/외부 쓰기 버퍼 한계 명시. 실제 구현/표준 미결/독립 리뷰 남음.
+
 ## 다음 배치 (아직 미완료)
-1. IR / SIZE / DYN: explicit profile, recursive size proof, key projection, CDR opcode/extent, staged decode 및 static/dynamic parity. 기존 WIRE_PLAN_BOUNDARIES와 DAT 연동 계약 재사용.
-2. TypeParser / GEN, TypeDiscovery / TypeSupport, Traditional / Modern public mapping 상세 보강. S05 실제 SMART DDS ABI, S01/S02/S03/S04/S08/S09/S10 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
-3. 전체 다이어그램 일괄 갱신 및 G1–G7 설계 감사/독립 리뷰. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
+1. TypeParser / GEN, TypeDiscovery / TypeSupport, Traditional / Modern public mapping 상세 보강. S05 실제 SMART DDS ABI, S01/S02/S03/S04/S08/S09/S10 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
+2. 전체 다이어그램 일괄 갱신 및 G1–G7 설계 감사/독립 리뷰. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
 
 현재 체크포인트는 설계이며 제품 소스 변경/컴파일/시험을 주장하지 않는다. 새 창 프롬프트: “ryudegel/dds-xtypes의 xtypes-redesign-r2-1-impl-wire 최신 HEAD에서 CURRENT_CHECKPOINT.ko.md와 AGENTS.md를 읽고 다음 미완료 설계부터 계속 진행해. 원격에 커밋하고 HEAD를 검증해.”

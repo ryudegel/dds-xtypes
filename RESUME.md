@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 Serialization 상세 설계 (최신)
+
+- 원격 부모 bc5405337baeb13467860c104ab74c2bfecd41b6. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). [Serialization 상세](design/r2_1/implementation/SERIALIZATION_DETAIL.ko.md): 실제 고정 Core 헤더 및 기존 typed codec/KeyHash 대조, IR/profile/recursive size proof, threshold witness, Core opcode, COMP-DAT binding 및 외부 쓰기 buffer 미확정 경계. COMMON/IR/SIZE/DYN과 manifest 동기화. 다음 TypeParser/GEN, Discovery/Support, LanguageBinding. 제품 소스/고정 Core 불변, compile/test 보류, S02/S03/S04/S05/S07/S10 및 D1 NO-GO. 원격 HEAD 기준 재개.
+
 ## 2026-12-13 — R2.1 TypeCompatibility 상세 설계 (최신)
 
 - 원격 부모 `3bf0a756e0c74cbb9077c5c4527f06ad98fca697`. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). [TypeCompatibility 상세](design/r2_1/implementation/TYPE_COMPATIBILITY_DETAIL.ko.md): 기존 MinimalAssignability/MinimalEquivalence/RelatedKeyView 및 TypeEquality를 대조하고 WireSchema 정보 보존, target<-source, explicit encoding/strong verdict, bounded pair memo 및 ConversionPlan edge/failure 분리 설계. WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE 및 manifest 동기화. 다음 IR/SIZE/DYN (COMP 소비자 연동 포함). S04/S07/S08/S13 미결·D1 NO-GO. 제품 소스/빌드 변경 없음, compile/test 보류. GitHub 원격 HEAD가 재개 기준.

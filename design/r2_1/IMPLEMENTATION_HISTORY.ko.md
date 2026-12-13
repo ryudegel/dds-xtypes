@@ -244,3 +244,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · TypeCompatibility 설계
 
 부모 `3bf0a756e0c74cbb9077c5c4527f06ad98fca697`. 실제 MinimalTypeObject.hpp, TypeEquality.hpp, RelatedKeyView.hpp 및 기존 R0.34 aggregate/nested review를 대조. [상세](implementation/TYPE_COMPATIBILITY_DETAIL.ko.md): graph knowledge, base/strong verdict와 writer encoding, pair memo conservative recursion, ConversionPlan action/try_construct 분리 및 sequence/state. WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE와 manifest 동기화. SCHEMA adapters의 실제 producer 및 DYN/GEN 소비자 구현 미완. 제품 소스/고정 Core 불변, compile/test 없음. 다음 IR/SIZE/DYN, D1 NO-GO.
+
+## 2026-12-13 · Serialization 상세 설계
+
+부모 bc5405337baeb13467860c104ab74c2bfecd41b6. 고정 dds-cdr 헤더 CdrSizeCalculator/AggregateCodec/CollectionCodec/Encapsulation/CdrBuffer 및 기존 FixedScalarKeyWriter/KeyHash/PrimitiveSequenceXcdr2 직접 대조. [상세](implementation/SERIALIZATION_DETAIL.ko.md): IR knowledge/profile, exact size alternatives, KeyHash threshold witness, opcode mapping, COMP-DAT stage, caller buffer ownership. COMMON/IR/SIZE/DYN과 manifest 동기화. 외부 writable view 미확인 및 S02/S03/S04/S05/S07/S10 유지. 제품 소스/고정 Core 불변, compile/test 없음. 다음 TypeParser/GEN, D1 NO-GO.

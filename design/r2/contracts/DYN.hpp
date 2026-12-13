@@ -7,14 +7,22 @@
 #include "SIZE.hpp"
 namespace dds::xtypes::design_r2 {
 enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, Call, Return };
+enum class MemberHeaderForm { None, Xcdr1KnownLength, Xcdr1SizedExtended, Xcdr2ExplicitLength, Xcdr2Compact, Xcdr2Sized, Xcdr2ReusedNextInt };
+enum class CollectionWireForm { None, FixedArray, CountedSequence, CountedMap, DelimitedArray, DelimitedSequence, DelimitedMapPrinted, DelimitedMapCounted };
+struct InstructionWireRules {
+    MemberHeaderForm member_header = MemberHeaderForm::None;
+    CollectionWireForm collection = CollectionWireForm::None;
+    bool primitive_collection = false;
+    std::size_t min_element_bytes = 0; // conservative lower bound
+};
 using InstructionIndex = std::uint32_t;
 using EntryIndex = std::uint32_t;
-struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; };
+struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; InstructionWireRules rules; };
 struct WireEntry { std::uint32_t ir_node; InstructionIndex first; };
-struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; };
+struct BranchTarget { std::vector<WireCaseLabel> labels; InstructionIndex entry; bool is_default; }; // instruction in the current WireEntry
 struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
 enum class ValueAccessKind { None, RootScalar, MemberScalar, CompoundRecord, ScalarCollectionElement, PrimitiveBlock, ScalarMapEntry, CompoundMapEntry, UnionScalar, UnionDiscriminator };
-struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; };
+struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; std::optional<std::uint32_t> conversion_step; }; // step index scoped to conversion_node
 enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue };
 struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; };
 struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; };
@@ -25,11 +33,12 @@ class WirePlan final {
 public:
     static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;
     SizeBound maximum_size() const noexcept;
+    SizeProof size_proof() const noexcept;
     explicit operator bool() const noexcept;
     ValidatedProfile profile() const noexcept;
     SerializationIR ir() const noexcept;
 private:
-    struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
+    struct State { SerializationIR ir; ValidatedProfile profile; SizeProof proof; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
     std::shared_ptr<const State> state_;
 };
 class DynamicEncoder final {
@@ -37,6 +46,7 @@ public:
     static Status bind(const WirePlan&, const ValueLayout&, OperationBudget&, DynamicEncoder&) noexcept;
     Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;
     Status encode_atomic(const NativeData&, OperationBudget&, Bytes&) const noexcept;
+    // Failure: written=0, bytes unspecified. External-buffer direct write requires Core support.
     Status encode_direct(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
 private:
     struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
