@@ -9,13 +9,14 @@
 
 namespace dds::xtypes::detail {
 /**
- * @brief 내부 실행 검증용 bare XCDR2 profile.
+ * @brief 내부 실행 검증용 bare XCDR1/XCDR2 profile.
  * @note 전체 ValidatedProfile/IR/WirePlan 및 DDS TypeSupport의 대체물이 아니다.
  *       일반 wire admission 완료 전 public PSM/endpoint에 노출하지 않는다.
  */
 struct BarePrimitiveProfile {
     cdr::Endianness endian;
     std::size_t max_bytes,max_elements;
+    cdr::CdrVersion version=cdr::CdrVersion::XCDR2;
 };
 
 class PrimitiveWirePlan final {
@@ -24,7 +25,8 @@ public:
     static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
                           OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
         if(!layout || !profile.max_bytes ||
-           (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE))
+           (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE) ||
+           (profile.version!=cdr::CdrVersion::XCDR1 && profile.version!=cdr::CdrVersion::XCDR2))
             return Status::InvalidArgument;
         const auto& nodes=*layout.nodes();
         auto node=layout.root();
@@ -60,8 +62,18 @@ public:
             if(status!=Status::Ok) return status;
             next.element_=nodes[node].kind;
         }
-        // 기존 좁은 primitive adapter가 지원하는 wire 범위에 한정한다.
-        if(next.element_!=Kind::Boolean && next.element_!=Kind::Int32) return Status::Unsupported;
+        // 원소 kind의 native 폭을 실제 선언/플랫폼 검증과 일치시킨다.
+        // enum/bitmask collection은 nonprimitive framing 검증 전에는 허용하지 않는다.
+        if(next.element_==Kind::Enum || next.element_==Kind::Bitmask) {
+            if(next.collection() || profile.version!=cdr::CdrVersion::XCDR2) return Status::Unsupported;
+            const auto bound=nodes[node].bound;
+            if(!bound || bound>(next.element_==Kind::Enum?32u:64u)) return Status::InvalidArgument;
+            next.bit_bound_=static_cast<unsigned>(bound);
+            next.width_=bound<=8?1:bound<=16?2:bound<=32?4:8;
+        } else {
+            next.width_=FixedScalarStorage::width(TypeSpec{PrimitiveSpec{next.element_}});
+            if(!next.width_) return Status::Unsupported;
+        }
         std::size_t minimum=0;
         status=next.measure(next.sequence()?0:next.collection()?next.extent_:1,minimum);
         if(status!=Status::Ok) return status;
@@ -71,7 +83,8 @@ public:
     bool collection() const noexcept {return root_==Kind::Array || root_==Kind::Sequence;}
     bool sequence() const noexcept {return root_==Kind::Sequence;}
     Kind element() const noexcept {return element_;}
-    std::size_t width() const noexcept {return element_==Kind::Boolean?1:4;}
+    std::size_t width() const noexcept {return width_;}
+    unsigned bit_bound() const noexcept {return bit_bound_;}
     std::size_t extent() const noexcept {return extent_;}
     std::size_t limit() const noexcept {return limit_;}
     ValueLayout layout() const noexcept {return layout_;}
@@ -84,7 +97,7 @@ public:
            (root_==Kind::Array && count!=extent_) || (!collection() && count!=1))
             return Status::LimitExceeded;
         try {
-            cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,profile_.max_bytes);
+            cdr::CdrSizeCalculator size(profile_.version,profile_.max_bytes);
             const bool ok=sequence()?size.sequence(count,width()):
                 collection()?size.array(count,width()):size.scalar(width());
             if(!ok) return Status::LimitExceeded;
@@ -96,7 +109,64 @@ private:
     ValueLayout layout_;
     BarePrimitiveProfile profile_{cdr::Endianness::LITTLE,0,0};
     Kind root_=Kind::None,element_=Kind::None;
-    std::size_t extent_=0,limit_=0;
+    std::size_t extent_=0,limit_=0,width_=0;
+    unsigned bit_bound_=0;
+};
+
+// 동일 Core scalar API에 전달하는 exact-width 변환. NativeData는 이미 값 범위를
+// 검증했다. RX는 지역 값에 읽고 StagedWrite의 선언 도메인 검증을 다시 거친다.
+struct PrimitiveScalarCodec final {
+    template<class T,class V>
+    static bool put(cdr::CdrBuffer& buffer,const ScalarValue& value) {
+        const auto x=static_cast<T>(std::get<V>(value));
+        return buffer.write_scalar(&x,sizeof(x));
+    }
+    template<class T,class V>
+    static bool get(cdr::CdrBuffer& buffer,ScalarValue& value) {
+        T x{};
+        if(!buffer.read_scalar(&x,sizeof(x))) return false;
+        value=static_cast<V>(x);return true;
+    }
+    static bool write(cdr::CdrBuffer& b,const PrimitiveWirePlan& plan,const ValueInput& v) {
+        if(v.kind!=plan.element()) return false;
+        switch(v.kind) {
+        case Kind::Boolean:return cdr::ValueCodec::write_bool(b,std::get<bool>(v.scalar));
+        case Kind::Int8:return put<std::int8_t,std::int64_t>(b,v.scalar);
+        case Kind::Int16:return put<std::int16_t,std::int64_t>(b,v.scalar);
+        case Kind::Int32:return put<std::int32_t,std::int64_t>(b,v.scalar);
+        case Kind::Int64:return put<std::int64_t,std::int64_t>(b,v.scalar);
+        case Kind::Byte:case Kind::UInt8:case Kind::Char8:return put<std::uint8_t,std::uint64_t>(b,v.scalar);
+        case Kind::UInt16:case Kind::Char16:return put<std::uint16_t,std::uint64_t>(b,v.scalar);
+        case Kind::UInt32:return put<std::uint32_t,std::uint64_t>(b,v.scalar);
+        case Kind::UInt64:return put<std::uint64_t,std::uint64_t>(b,v.scalar);
+        case Kind::Float32:return put<float,float>(b,v.scalar);
+        case Kind::Float64:return put<double,double>(b,v.scalar);
+        case Kind::Float128:return cdr::ValueCodec::write_float128(b,std::get<Binary128>(v.scalar).bits);
+        case Kind::Enum:return cdr::ValueCodec::write_enum(b,static_cast<std::int32_t>(std::get<std::int64_t>(v.scalar)),plan.bit_bound());
+        case Kind::Bitmask:return cdr::ValueCodec::write_bitmask(b,std::get<std::uint64_t>(v.scalar),plan.bit_bound());
+        default:return false;
+        }
+    }
+    static bool read(cdr::CdrBuffer& b,const PrimitiveWirePlan& plan,ValueInput& v) {
+        v.kind=plan.element();
+        switch(v.kind) {
+        case Kind::Boolean:{bool x=false;if(!cdr::ValueCodec::read_bool(b,x)) return false;v.scalar=x;return true;}
+        case Kind::Int8:return get<std::int8_t,std::int64_t>(b,v.scalar);
+        case Kind::Int16:return get<std::int16_t,std::int64_t>(b,v.scalar);
+        case Kind::Int32:return get<std::int32_t,std::int64_t>(b,v.scalar);
+        case Kind::Int64:return get<std::int64_t,std::int64_t>(b,v.scalar);
+        case Kind::Byte:case Kind::UInt8:case Kind::Char8:return get<std::uint8_t,std::uint64_t>(b,v.scalar);
+        case Kind::UInt16:case Kind::Char16:return get<std::uint16_t,std::uint64_t>(b,v.scalar);
+        case Kind::UInt32:return get<std::uint32_t,std::uint64_t>(b,v.scalar);
+        case Kind::UInt64:return get<std::uint64_t,std::uint64_t>(b,v.scalar);
+        case Kind::Float32:return get<float,float>(b,v.scalar);
+        case Kind::Float64:return get<double,double>(b,v.scalar);
+        case Kind::Float128:{Binary128 x{};if(!cdr::ValueCodec::read_float128(b,x.bits)) return false;v.scalar=x;return true;}
+        case Kind::Enum:{std::int32_t x=0;if(!cdr::ValueCodec::read_enum(b,x,plan.bit_bound())) return false;v.scalar=std::int64_t{x};return true;}
+        case Kind::Bitmask:{std::uint64_t x=0;if(!cdr::ValueCodec::read_bitmask(b,x,plan.bit_bound())) return false;v.scalar=x;return true;}
+        default:return false;
+        }
+    }
 };
 
 class DynamicEncoder final {
@@ -130,7 +200,7 @@ public:
         status=budget.charge(1,count,2*bytes);
         if(status!=Status::Ok) return status;
         try {
-            cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,plan_.profile().endian,plan_.profile().max_bytes);
+            cdr::CdrBuffer buffer(plan_.profile().version,plan_.profile().endian,plan_.profile().max_bytes);
             if(!buffer.reserve_output(bytes)) return Status::LimitExceeded;
             if(plan_.collection()) {
                 EncodeContext context{&buffer,&plan_};
@@ -141,13 +211,7 @@ public:
                 status=access.read_root_value(value,budget);
                 if(status!=Status::Ok) return status;
                 if(value.kind!=plan_.element()) return Status::Error;
-                bool ok=false;
-                if(value.kind==Kind::Boolean) ok=cdr::ValueCodec::write_bool(buffer,std::get<bool>(value.scalar));
-                else {
-                    const auto number=static_cast<std::int32_t>(std::get<std::int64_t>(value.scalar));
-                    ok=buffer.write_scalar(&number,sizeof(number));
-                }
-                if(!ok) return Status::Error;
+                if(!PrimitiveScalarCodec::write(buffer,plan_,value)) return Status::Error;
             }
             if(buffer.input_size()!=bytes) return Status::Error;
             std::vector<std::uint8_t> next;
@@ -159,10 +223,24 @@ public:
     }
 private:
     struct EncodeContext {cdr::CdrBuffer* buffer;const PrimitiveWirePlan* plan;};
-    static Status encode_block(void* opaque,const void* data,std::size_t count,OperationBudget&) noexcept {
+    static Status encode_block(void* opaque,const void* data,std::size_t count,OperationBudget& budget) noexcept {
         auto& c=*static_cast<EncodeContext*>(opaque);
         try {
-            // TypedBlock은 Boolean canonical octet을 유지한다. Core에 직접 전달한다.
+            // Binary128 wrapper 배열을 std::array 배열로 reinterpret하지 않는다.
+            // 각 canonical bits를 Core 전용 함수에 전달하여 endian을 정확히 처리한다.
+            if(c.plan->element()==Kind::Float128) {
+                const auto debit=budget.charge(count,count,0);
+                if(debit!=Status::Ok) return debit;
+                if(c.plan->sequence()) {
+                    const auto n=static_cast<std::uint32_t>(count);
+                    if(!c.buffer->write_scalar(&n,sizeof(n))) return Status::Error;
+                }
+                const auto* values=static_cast<const Binary128*>(data);
+                for(std::size_t i=0;i<count;++i)
+                    if(!cdr::ValueCodec::write_float128(*c.buffer,values[i].bits)) return Status::Error;
+                return Status::Ok;
+            }
+            // TypedBlock의 exact native holder를 Core에 직접 전달한다.
             const bool ok=c.plan->sequence()?
                 cdr::ValueCodec::write_primitive_sequence(*c.buffer,data,count,c.plan->width(),c.plan->limit()):
                 cdr::ValueCodec::write_primitive_array(*c.buffer,data,count,c.plan->width());
@@ -186,7 +264,7 @@ private:
 
 class PrimitiveDynamicSupport;
 /**
- * @brief 내부 전용 exact bare XCDR2 decoder.
+ * @brief 내부 전용 exact bare XCDR1/XCDR2 decoder.
  * @note 독립 RX 명시 승인으로만 연결. 모든 extent/domain 검증 후에만 private seal/commit.
  */
 class DynamicDecoder final {
@@ -200,7 +278,7 @@ public:
         auto status=reserve_core_decode(budget,allowance,input.size);
         if(status!=Status::Ok) return status;
         try {
-            cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,plan_.profile().endian,plan_.profile().max_bytes);
+            cdr::CdrBuffer buffer(plan_.profile().version,plan_.profile().endian,plan_.profile().max_bytes);
             if(!buffer.configure_decode_budgets(allowance.callback_elements,allowance.bulk_bytes,allowance.guard_depth))
                 return Status::Error;
             if(!buffer.borrow_input(input.data,input.size)) return Status::Malformed;
@@ -221,22 +299,15 @@ public:
             if(plan_.collection()) {
                 status=stage.prepare_collection(1,count,budget);
                 if(status!=Status::Ok) return status;
-                DecodeContext context{&buffer,plan_.width()};
+                DecodeContext context{&buffer,plan_.width(),plan_.element()};
                 status=stage.fill_collection_block(1,{0,count,plan_.element()},&context,decode_block,budget);
                 if(status==Status::InvalidArgument) return Status::Malformed;
                 if(status!=Status::Ok) return status;
             } else {
-                ValueInput value{};value.kind=plan_.element();
-                if(value.kind==Kind::Boolean) {
-                    bool v=false;
-                    if(!cdr::ValueCodec::read_bool(buffer,v)) return Status::Malformed;
-                    value.scalar=v;
-                } else {
-                    std::int32_t v=0;
-                    if(!buffer.read_scalar(&v,sizeof(v))) return Status::Malformed;
-                    value.scalar=std::int64_t{v};
-                }
+                ValueInput value{};
+                if(!PrimitiveScalarCodec::read(buffer,plan_,value)) return Status::Malformed;
                 status=stage.write_root_value(value,budget);
+                if(status==Status::InvalidArgument) return Status::Malformed;
                 if(status!=Status::Ok) return status;
             }
             if(buffer.remaining()!=0) return Status::Malformed;
@@ -249,10 +320,18 @@ public:
     }
 private:
     friend class PrimitiveDynamicSupport;
-    struct DecodeContext {cdr::CdrBuffer* buffer;std::size_t width;};
-    static Status decode_block(void* opaque,void* target,std::size_t count,OperationBudget&) noexcept {
+    struct DecodeContext {cdr::CdrBuffer* buffer;std::size_t width;Kind kind;};
+    static Status decode_block(void* opaque,void* target,std::size_t count,OperationBudget& budget) noexcept {
         auto& c=*static_cast<DecodeContext*>(opaque);
         try {
+            if(c.kind==Kind::Float128) {
+                const auto debit=budget.charge(count,count,0);
+                if(debit!=Status::Ok) return debit;
+                auto* values=static_cast<Binary128*>(target);
+                for(std::size_t i=0;i<count;++i)
+                    if(!cdr::ValueCodec::read_float128(*c.buffer,values[i].bits)) return Status::Malformed;
+                return Status::Ok;
+            }
             return cdr::ValueCodec::read_primitive_array(*c.buffer,target,count,c.width)?
                 Status::Ok:Status::Malformed;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -271,7 +350,7 @@ public:
             return Status::InvalidArgument;
         if(!allowed_rx) return Status::Unsupported;
         const auto p=writer.profile();
-        if(p.endian!=allowed_rx->endian || p.max_bytes>allowed_rx->max_bytes ||
+        if(p.endian!=allowed_rx->endian || p.version!=allowed_rx->version || p.max_bytes>allowed_rx->max_bytes ||
            p.max_elements>allowed_rx->max_elements) return Status::Unsupported;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;

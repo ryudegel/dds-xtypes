@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-037 DynamicCodec fixed primitive expansion (CURRENT)
+
+부모 `93bac1b2043d346dc4ee93b4c78fc6340a5da104`. bare XCDR1/2 15 primitive root scalar/Array/Sequence, XCDR2 Enum/Bitmask root scalar, Core exact width and Float128 canonical APIs, independent RX version, verified StagedWrite. DCR-028, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-038 String8/16 및 FINAL aggregate, DAT/IR/profile 잔여. XCDR1 enum/bitmask/nonprimitive collection/Map/Union/Bitset/journal/framed/TypeSupport/PSM OPEN. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-036 NativeData DynamicCodec first executable link (CURRENT)
 
 부모 `8346125462a70d70b51bbea1dad5ff0bfe4a8ee6`. build-only DynamicCodec.hpp: explicit RX/TX bare XCDR2 Boolean/Int32 root scalar/Array/Sequence, exact layout, scoped block Core encode, same-owner stage decode/verify/commit. DCR-027, canonical 변경 없음. 한글 주석/미실행 fixture. WP04/07 미완: 다른 타입/compound collection/Map/Union/Bitset, journal, general IR/WirePlan/ValidatedProfile/size proof, XCDR1/framed/compatibility/TypeSupport/PSM. 다음 IMPL-037 실행 범위 확장 및 잔여 DAT. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

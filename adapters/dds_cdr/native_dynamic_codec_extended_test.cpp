@@ -1,0 +1,94 @@
+#include "DynamicCodec.hpp"
+#include <array>
+#include <cstdlib>
+#include <limits>
+
+using namespace dds::xtypes::detail;
+namespace {
+void check(bool ok){if(!ok) std::abort();}
+OperationBudget enough(){return OperationBudget({200000,200000,64,16*1024*1024});}
+constexpr DataAccessLimits cap{1,0,0,1024*1024};
+bool equal(const ScalarValue& a,const ScalarValue& b){
+    if(a.index()!=b.index()) return false;
+    return std::visit([&](const auto& x){
+        using T=std::decay_t<decltype(x)>;
+        if constexpr(std::is_same_v<T,Binary128>) return x.bits==std::get<T>(b).bits;
+        else return x==std::get<T>(b);
+    },a);
+}
+}
+int main(){
+    const std::array<Kind,15> kinds{Kind::Boolean,Kind::Byte,Kind::Int8,Kind::UInt8,Kind::Int16,
+        Kind::UInt16,Kind::Int32,Kind::UInt32,Kind::Int64,Kind::UInt64,Kind::Float32,
+        Kind::Float64,Kind::Float128,Kind::Char8,Kind::Char16};
+    const Binary128 wide{{0x3f,0xff,0,0,0,0,0,0,0,0,0,0,0,0,0,1}};
+    const std::array<ScalarValue,15> values{true,std::uint64_t{255},std::int64_t{-128},std::uint64_t{255},
+        std::int64_t{-32768},std::uint64_t{65535},std::int64_t{-123456},std::uint64_t{4294967295ULL},
+        (std::numeric_limits<std::int64_t>::min)(),(std::numeric_limits<std::uint64_t>::max)(),
+        1.25f,-2.5,wide,std::uint64_t{255},std::uint64_t{0xac00}};
+    TypeArenaBuilder builder({{32,40},10000});
+    for(unsigned i=0;i<32;++i) builder.reserve_node();
+    for(NodeId i=0;i<15;++i){builder.define_node(i,PrimitiveSpec{kinds[i]});builder.define_node(i+15,SequenceSpec{i,3});}
+    builder.define_node(30,EnumSpec{"E",8,Extensibility::Final,{{"A",-3},{"B",7}}});
+    builder.define_node(31,BitmaskSpec{"Mask",9,Extensibility::Final,{{"X",8}}});
+    const auto arena=builder.freeze();
+    auto budget=enough();
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+        const BarePrimitiveProfile p{endian,1024*1024,100,version};
+        for(NodeId i=0;i<15;++i){
+            if(!FixedScalarStorage::width(arena->at(i))) continue;
+            for(bool sequence:{false,true}){
+                ValueLayout layout;
+                check(ValueLayout::compile(TypeRef(arena,sequence?i+15:i),budget,layout)==Status::Ok);
+                PrimitiveWirePlan plan;DynamicEncoder encoder;DynamicDecoder decoder;
+                check(PrimitiveWirePlan::compile(layout,p,budget,plan)==Status::Ok);
+                check(DynamicEncoder::bind(plan,layout,budget,encoder)==Status::Ok);
+                auto wrong=p;wrong.version=version==dds::cdr::CdrVersion::XCDR1?dds::cdr::CdrVersion::XCDR2:dds::cdr::CdrVersion::XCDR1;
+                check(PrimitiveDynamicSupport::bind_decoder(plan,layout,wrong,budget,decoder)==Status::Unsupported);
+                check(PrimitiveDynamicSupport::bind_decoder(plan,layout,p,budget,decoder)==Status::Ok);
+                NativeData src,dst;
+                check(NativeData::create(layout,{},cap,budget,src)==Status::Ok);
+                check(NativeData::create(layout,{},cap,budget,dst)==Status::Ok);
+                ValueSelector selector;
+                if(sequence){
+                    check(src.resize({},2,budget)==Status::Ok);
+                    selector.path.emplace_back(IndexSelector{1});
+                }
+                check(src.write(selector,{kinds[i],values[i]},budget)==Status::Ok);
+                std::vector<std::uint8_t> wire;
+                check(encoder.encode_atomic(src,budget,wire)==Status::Ok);
+                std::size_t size=0;check(encoder.size(src,budget,size)==Status::Ok && size==wire.size());
+                check(decoder.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Ok);
+                ValueInput out{};check(dst.read(selector,out,budget)==Status::Ok && equal(out.scalar,values[i]));
+                // XCDR1의 8/16-byte sequence는 count 뒤 4 byte alignment gap,
+                // XCDR2는 최대 정렬 4로 gap 없음. Core size 결과를 독립 기대치와 비교.
+                if(sequence && plan.width()>=8)
+                    check(wire.size()==2*plan.width()+(version==dds::cdr::CdrVersion::XCDR1?8:4));
+            }
+        }
+        // enum/bitmask scalar는 XCDR2 후보만 허용. 미사용 wire bit 처리 Core 정책 재사용.
+        for(NodeId i=30;i<32;++i){
+            ValueLayout layout;check(ValueLayout::compile(TypeRef(arena,i),budget,layout)==Status::Ok);
+            PrimitiveWirePlan plan;
+            if(version==dds::cdr::CdrVersion::XCDR1){check(PrimitiveWirePlan::compile(layout,p,budget,plan)==Status::Unsupported);continue;}
+            check(PrimitiveWirePlan::compile(layout,p,budget,plan)==Status::Ok);
+            DynamicEncoder enc;DynamicDecoder dec;
+            check(DynamicEncoder::bind(plan,layout,budget,enc)==Status::Ok);
+            check(PrimitiveDynamicSupport::bind_decoder(plan,layout,p,budget,dec)==Status::Ok);
+            NativeData src,dst;check(NativeData::create(layout,{},cap,budget,src)==Status::Ok);
+            check(NativeData::create(layout,{},cap,budget,dst)==Status::Ok);
+            const ValueInput v=i==30?ValueInput{Kind::Enum,std::int64_t{-3}}:ValueInput{Kind::Bitmask,std::uint64_t{256}};
+            check(src.write({},v,budget)==Status::Ok);
+            std::vector<std::uint8_t> wire;check(enc.encode_atomic(src,budget,wire)==Status::Ok);
+            check(dec.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Ok);
+            ValueInput out{};check(dst.read({},out,budget)==Status::Ok && equal(out.scalar,v.scalar));
+            if(i==30){wire[0]=99;check(dec.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Malformed);}
+            else {
+                wire=endian==dds::cdr::Endianness::BIG?std::vector<std::uint8_t>{0xff,0}:std::vector<std::uint8_t>{0,0xff};
+                check(dec.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Ok);
+                check(dst.read({},out,budget)==Status::Ok && std::get<std::uint64_t>(out.scalar)==256);
+            }
+        }
+    }
+}

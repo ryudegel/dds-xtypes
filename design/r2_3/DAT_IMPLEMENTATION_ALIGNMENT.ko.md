@@ -64,3 +64,6 @@ LoanLease의 actual compound chain/owner authority와 relative 접근을 연결�
 
 ## IMPL-036 후속 정합성
 Core encode/scoped block 및 decode StagedWrite private seal 경계를 Boolean/Int32 bare XCDR2 root에 실제 연결. DCR-027. 일반 wire plan/profile, DAT 잔여 계약/다른 shape/journal 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-037 후속 정합성
+고정 primitive 15종 bare XCDR1/2 및 XCDR2 Enum/Bitmask root scalar를 실제 Core/Stage 연결에 확대했다. DCR-028. 일반 profile/IR 및 미구현 shape/journal/독립 리뷰/컴파일/시험은 OPEN.
