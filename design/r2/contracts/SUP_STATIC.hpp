@@ -11,12 +11,15 @@ public:
     explicit operator bool() const noexcept;
     Status borrow_sample(const T&, ConstSampleRef&) const noexcept;
     Status borrow_sample(T&, SampleRef&) const noexcept;
+    Status borrow_sample(const T&&, ConstSampleRef&) const = delete;
+    Status borrow_sample(T&&, SampleRef&) const = delete;
     std::string_view get_type_name() const noexcept override;
     Status get_profile(ValidatedProfile&) const noexcept override;
     Status is_keyed(bool&) const noexcept override;
     Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;
     Status get_serialized_sample_max_size(SizeBound&) const noexcept override;
     Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;
+    // Failure: written=0; entire caller span unchanged.
     Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;
     Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;
     Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
@@ -28,9 +31,13 @@ public:
     static std::string_view type_name() noexcept;
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
     static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;
-    // Bounded caller span; not a promise of direct Core writes or zero-copy.
+    // Bounded caller span; failure written=0 and entire caller span unchanged; no direct Core/zero-copy promise.
     static Status serialize_into(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t& written) noexcept;
     static Status deserialize(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;
+    // Bare exact rejects trailing bytes; prefix reports consumed only on success. Explicit RX profile.
+    static Status deserialize_bare_exact(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
+    static Status deserialize_bare_prefix(ByteView, const ValidatedProfile&, T&, OperationBudget&, std::size_t& consumed) noexcept;
+    // Historical design spelling: exact semantics only; retain solely if consumer audit requires it.
     static Status deserialize_bare(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
     static Status deserialize_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t& consumed) noexcept;
     static Status key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
