@@ -52,3 +52,6 @@ Structure의 scalar/text 슬롯, 원본 선언 default 및 동일 owner 문자 �
 
 ## IMPL-032 후속 정합성
 필수 중첩 고정 원소 Array/Sequence에 기존 TypedBlock 및 공통 registry/authority를 연결. mixed selector, bulk/resize/count/clone 및 bound child/scoped 접근 구현. DCR-023 record footprint/move/allocator 검토 대기. optional compound 동적 생성삭제, indexed initial, 복합 원소 collection/loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-033 후속 정합성
+StagedWrite의 같은 owner 후보 및 실제 authority/commit/abort/poison/private seal 구현. DCR-024: 전체 후보 방식은 임시이며 affected-container journal, optional compound 및 미구현 shape, 실제 decoder seal caller가 남아 있다. 검증/독립 리뷰 미실행.

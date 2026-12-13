@@ -13,6 +13,8 @@ struct BulkResult { std::size_t needed,actual; }; // 성공 시만 기록, 단�
 // 내부 codec의 신뢰된 동기 호출 전용. pointer를 보존하거나 원본을 변경하지 않는다.
 // 공개 PSM에서 임의 사용자 callback을 이 경계로 전달해서는 안 된다.
 using ReadBlockFn=Status (*)(void* context,const void* typed_data,std::size_t count,OperationBudget&) noexcept;
+// 미발행 candidate 전용. 실패/부분 변경 시 전체 stage를 poison한다.
+using FillBlockFn=Status (*)(void* context,void* typed_candidate,std::size_t count,OperationBudget&) noexcept;
 
 // available/capacity는 바이트가 아닌 원소 수. start+count를 직접 더하지 않는다.
 // 실제 Kind/holder 및 바이트 범위는 TypedBlock에서 별도로 확인한다.

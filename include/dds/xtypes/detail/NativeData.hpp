@@ -377,6 +377,7 @@ public:
     }
 
     Status bind_read(const ValueLayout&,ConstBoundAccess&) const noexcept;
+    Status begin_write(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
 
     // 실제 allocator 요청 바이트의 순간값. scalar에는 compound instance가 없다.
     Status storage_usage(DataStorageUsage& out) const noexcept {
@@ -395,6 +396,8 @@ private:
     friend class LoanLease;
     friend class StagedWrite;
     friend class DynamicDecoder;
+    Status begin_decode(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
+    Status begin_stage(const ValueLayout&,StagedWrite&,OperationBudget&,bool decode) noexcept;
 
     using Text8=StringSampleStorage<char>::Storage;
     using Text16=StringSampleStorage<char16_t>::Storage;
@@ -447,6 +450,9 @@ private:
         DataAccessLimits limits;
         SampleStorageAllocator<std::byte> account;
         std::shared_ptr<PayloadState> payload;
+        // stage handle은 control만 보유. revoke 시 후보도 즉시 회수한다.
+        std::shared_ptr<PayloadState> staged_payload;
+        bool stage_poisoned=false;
     };
 
     // Flat registry: 자식의 destructor가 다른 자식 소유권을 재귀 해제하지 않는다.
@@ -693,6 +699,7 @@ private:
         state_->root_alive=false;
         state_->active_leaf_serial.reset();
         state_->active_stage_serial.reset();
+        state_->staged_payload.reset();
         state_->payload.reset();
         state_.reset();
     }
@@ -1087,7 +1094,7 @@ private:
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out,
                                 const PayloadState* source=nullptr,const InitialValues* aggregate_initial=nullptr) noexcept {
-        if (callback_busy(out.state_)) return Status::Precondition;
+        if (live(out.state_) && !available(out.state_)) return Status::Precondition;
         if (!layout_value) return Status::InvalidArgument;
         // compile에서 확정한 provenance로 실제 선언을 조회한다.
         // TypeRef는 layout과 동일한 Arena/metadata를 보유한다.
@@ -1151,6 +1158,37 @@ private:
           catch (const std::bad_alloc&) { return Status::NoMemory; }
           catch (const std::invalid_argument&) { return Status::InvalidArgument; }
           catch (...) { return Status::Error; }
+    }
+    // 같은 owner에 비공개 후보를 복제한다. 공개 NativeData clone과 달리 새
+    // storage ID/control/allocator 장부를 만들지 않는다. 현재 전체 후보 방식은
+    // 정확성 우선의 첫 구현이며 affected-container journal 최적화는 후속.
+    static Status clone_payload(const StorageState& control,OperationBudget& budget,
+                                std::shared_ptr<PayloadState>& out) noexcept {
+        const auto& source=*control.payload;
+        const auto charged=budget.charge(1,0,sizeof(PayloadState));
+        if(charged!=Status::Ok) return charged;
+        try {
+            const auto& account=control.account;
+            auto next=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
+                source.layout,source.resolved_type,source.kind,account);
+            Status status=Status::Ok;
+            if(source.kind==Kind::String8) status=init_text<char>(*next,nullptr,&source,account,budget);
+            else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,nullptr,&source,account,budget);
+            else if(source.kind==Kind::Structure)
+                status=init_structure(*next,nullptr,&source,account,control.limits.max_live_instances,budget);
+            else if(source.kind==Kind::Array || source.kind==Kind::Sequence)
+                status=init_block(*next,&source,account,budget);
+            else {
+                status=budget.charge(1,1,FixedScalarStorage::width(source.resolved_type.spec()));
+                if(status==Status::Ok) std::get<FixedScalarValue>(next->value)=std::get<FixedScalarValue>(source.value);
+            }
+            if(status!=Status::Ok) return status;
+            out=std::move(next);
+            return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::invalid_argument&) {return Status::InvalidArgument;}
+          catch(...) {return Status::Error;}
     }
     std::shared_ptr<StorageState> state_;
 };
@@ -1271,6 +1309,199 @@ private:
     std::shared_ptr<NativeData::StorageState> control_;
     std::uint64_t layout_id_=0,revision_=0;
 };
+
+/**
+ * @brief 동일 NativeData owner의 비공개 수정 후보.
+ * @note 첫 실행 범위는 기존 구현된 scalar/text/structure/typed collection이다.
+ *       Edit는 Open, Decode는 신뢰된 DynamicDecoder가 seal한 Verified에서만 commit.
+ *       후보 전체 복제는 초기 구현 상세이며 affected-container journal은 미완료.
+ */
+class StagedWrite final {
+public:
+    StagedWrite() noexcept=default;
+    StagedWrite(const StagedWrite&)=delete;
+    StagedWrite& operator=(const StagedWrite&)=delete;
+    StagedWrite(StagedWrite&& other) noexcept
+        : control_(std::move(other.control_)),serial_(other.serial_),revision_(other.revision_),
+          purpose_(other.purpose_),phase_(other.phase_) {other.phase_=Phase::Aborted;}
+    StagedWrite& operator=(StagedWrite&& other) noexcept {
+        if(this!=&other) {
+            abort();control_=std::move(other.control_);serial_=other.serial_;revision_=other.revision_;
+            purpose_=other.purpose_;phase_=other.phase_;other.phase_=Phase::Aborted;
+        }
+        return *this;
+    }
+    ~StagedWrite() noexcept {abort();}
+
+    Status write_root_value(const ValueInput& input,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto& payload=*control_->staged_payload;
+        if(NativeData::record_at(payload,1) || NativeData::block_at(payload,1)) return Status::Unsupported;
+        return NativeData::write_value(payload,input,budget);
+    }
+    Status root_instance(std::uint64_t& out) const noexcept {
+        if(!open()) return Status::Precondition;
+        const auto& p=*control_->staged_payload;
+        if(!NativeData::record_at(p,1) && !NativeData::block_at(p,1)) return Status::Unsupported;
+        out=1;return Status::Ok;
+    }
+    Status write_slot(std::uint64_t instance,LayoutAddress address,const ValueInput& input,
+                      OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto& p=*control_->staged_payload;
+        auto* record=NativeData::record_at(p,instance);
+        if(!record) return Status::NotFound;
+        if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
+        const auto debit=budget.charge(1,1,0);
+        if(debit!=Status::Ok) return debit;
+        return NativeData::write_field(p,*record,address.slot,input,budget);
+    }
+    // 이미 존재하는 자식은 동일 ID를 반환한다. Optional 신규 compound는 후속 배치.
+    Status prepare_child(std::uint64_t parent,LayoutAddress address,std::uint64_t& out,
+                         OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto& p=*control_->staged_payload;
+        auto* record=NativeData::record_at(p,parent);
+        if(!record) return Status::NotFound;
+        if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
+        const auto debit=budget.charge(1,1,0);
+        if(debit!=Status::Ok) return debit;
+        auto& field=record->aggregate.fields[address.slot];
+        if(!field.value) return Status::Unsupported;
+        const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value);
+        if(!child) return Status::Unsupported;
+        out=child->id;return Status::Ok;
+    }
+    Status clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto& p=*control_->staged_payload;
+        auto* record=NativeData::record_at(p,parent);
+        if(!record) return Status::NotFound;
+        if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
+        if(!NativeData::record_slots(p,*record)[address.slot].optional) return Status::Precondition;
+        auto& field=record->aggregate.fields[address.slot];
+        if(field.value && std::holds_alternative<NativeData::ChildInstance>(*field.value)) return Status::Unsupported;
+        const auto debit=budget.charge(1,1,0);
+        if(debit!=Status::Ok) return debit;
+        field.value.reset();return Status::Ok;
+    }
+    Status prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto* block=NativeData::block_at(*control_->staged_payload,instance);
+        if(!block) return Status::NotFound;
+        if(block->size()==count) return budget.charge(1,0,0);
+        return block->resize(count,budget);
+    }
+    Status write_collection_value(std::uint64_t instance,std::uint64_t index,const ValueInput& input,
+                                  OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto* block=NativeData::block_at(*control_->staged_payload,instance);
+        if(!block) return Status::NotFound;
+        return block->write(index,input.kind,input.scalar,budget);
+    }
+    Status write_collection_block(std::uint64_t instance,BulkRequest request,ByteView input,
+                                  OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        auto* block=NativeData::block_at(*control_->staged_payload,instance);
+        if(!block) return Status::NotFound;
+        return block->write_block(request,input,budget);
+    }
+    // 신뢰된 동기 fill. callback 도중 stage/root 재진입은 금지한다.
+    // 실패 또는 revoke 시 후보는 commit 불가. root payload에는 쓰지 않는다.
+    Status fill_collection_block(std::uint64_t instance,BulkRequest request,void* context,
+                                 FillBlockFn fill,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        if(!fill) return Status::InvalidArgument;
+        auto control=control_;
+        auto candidate=control->staged_payload;
+        auto* block=NativeData::block_at(*candidate,instance);
+        if(!block) return Status::NotFound;
+        const auto serial=serial_;
+        const auto revision=revision_;
+        control->callback_active=true;
+        ++control->scoped_access_count;
+        const auto status=block->fill_block(request,context,fill,budget);
+        control->callback_active=false;
+        --control->scoped_access_count;
+        // callback 후 this에 의존하지 않는다. stage 파기/abort는 방어적으로 허용.
+        if(!control->root_alive || control->active_stage_serial!=serial ||
+           control->revision!=revision || control->staged_payload!=candidate) return Status::Precondition;
+        if(status!=Status::Ok) control->stage_poisoned=true;
+        return status;
+    }
+    // 발행 전 재검사. swap/reset은 할당하지 않으며 root storage ID는 유지한다.
+    Status commit() noexcept {
+        if(!authority() || control_->stage_poisoned || NativeData::callback_busy(control_))
+            return Status::Precondition;
+        if((purpose_==Purpose::Edit && phase_!=Phase::Open) ||
+           (purpose_==Purpose::Decode && phase_!=Phase::Verified)) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        control_->payload.swap(control_->staged_payload);
+        ++control_->revision;
+        control_->staged_payload.reset();
+        control_->active_stage_serial.reset();
+        control_->stage_poisoned=false;
+        phase_=Phase::Committed;
+        control_.reset();
+        return Status::Ok;
+    }
+    // 본 stage만 해제한다. 이미 회수된 stage는 다른 authority에 영향을 주지 않는다.
+    void abort() noexcept {
+        if(control_ && control_->active_stage_serial==serial_) {
+            control_->staged_payload.reset();
+            control_->active_stage_serial.reset();
+            control_->stage_poisoned=false;
+        }
+        control_.reset();
+        phase_=Phase::Aborted;
+    }
+private:
+    friend class NativeData;
+    friend class DynamicDecoder;
+    enum class Purpose {Edit,Decode};
+    enum class Phase {Open,Verified,Poisoned,Committed,Aborted};
+    bool authority() const noexcept {
+        return NativeData::live(control_) && control_->active_stage_serial==serial_ &&
+            control_->revision==revision_ && control_->staged_payload && !control_->active_leaf_serial;
+    }
+    bool open() const noexcept {
+        return authority() && phase_==Phase::Open && !control_->stage_poisoned &&
+            !NativeData::callback_busy(control_);
+    }
+    Status seal_verified_decode() noexcept {
+        if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
+        phase_=Phase::Verified;return Status::Ok;
+    }
+    std::shared_ptr<NativeData::StorageState> control_;
+    std::uint64_t serial_=0,revision_=0;
+    Purpose purpose_=Purpose::Edit;
+    Phase phase_=Phase::Aborted;
+};
+
+inline Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
+                                      OperationBudget& budget,bool decode) noexcept {
+    if(!available(state_) || out.control_) return Status::Precondition;
+    if(!expected || expected.state_!=state_->payload->layout.state_) return Status::InvalidArgument;
+    if(state_->next_serial==(std::numeric_limits<std::uint64_t>::max)() ||
+       state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+    std::shared_ptr<PayloadState> candidate;
+    const auto status=clone_payload(*state_,budget,candidate);
+    if(status!=Status::Ok) return status;
+    const auto serial=state_->next_serial++;
+    state_->staged_payload=std::move(candidate);
+    state_->active_stage_serial=serial;
+    state_->stage_poisoned=false;
+    out.control_=state_;out.serial_=serial;out.revision_=state_->revision;
+    out.purpose_=decode?StagedWrite::Purpose::Decode:StagedWrite::Purpose::Edit;
+    out.phase_=StagedWrite::Phase::Open;
+    return Status::Ok;
+}
+inline Status NativeData::begin_write(const ValueLayout& expected,StagedWrite& out,OperationBudget& budget) noexcept {
+    return begin_stage(expected,out,budget,false);
+}
+inline Status NativeData::begin_decode(const ValueLayout& expected,StagedWrite& out,OperationBudget& budget) noexcept {
+    return begin_stage(expected,out,budget,true);
+}
 
 inline Status NativeData::bind_read(const ValueLayout& expected,ConstBoundAccess& out) const noexcept {
     if (!available(state_)) return Status::Precondition;

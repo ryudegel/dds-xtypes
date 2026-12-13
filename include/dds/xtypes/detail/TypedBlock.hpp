@@ -127,6 +127,7 @@ public:
 private:
     friend class NativeData;
     friend class ConstBoundAccess;
+    friend class StagedWrite;
     static_assert(sizeof(Binary128)==16 && std::is_trivially_copyable_v<Binary128>,
                   "binary128 block requires 16 canonical octets");
 
@@ -206,6 +207,26 @@ private:
             const auto charged=budget.charge(1,request.count,request.count*sizeof(T));
             if (charged!=Status::Ok) return charged;
             return read(context,data,request.count,budget);
+        });
+    }
+
+    // 미발행 후보에서만 호출. callback의 부분 쓰기는 stage poison으로 격리한다.
+    Status fill_block(BulkRequest request,void* context,FillBlockFn fill,OperationBudget& budget) noexcept {
+        if(!fill || request.kind!=kind_) return Status::InvalidArgument;
+        const auto checked=validate_bulk_request(request,size(),request.count,budget);
+        if(checked!=Status::Ok) return checked;
+        if(request.count>(std::numeric_limits<std::size_t>::max)()/width()) return Status::BudgetExceeded;
+        const auto charged=budget.charge(1,request.count,request.count*width());
+        if(charged!=Status::Ok) return charged;
+        return visit_values<Status>([&](auto& values) {
+            using T=typename std::decay_t<decltype(values)>::value_type;
+            if(sizeof(T)!=width()) return Status::Unsupported;
+            auto* data=request.count?values.data()+static_cast<std::size_t>(request.start):nullptr;
+            if(data && reinterpret_cast<std::uintptr_t>(data)%alignof(T)!=0) return Status::Error;
+            const auto status=fill(context,data,request.count,budget);
+            if(status!=Status::Ok) return status;
+            // callback이 채운 native bits를 기존 raw write 도메인 검사로 재검증한다.
+            return write_block(request,{reinterpret_cast<const std::uint8_t*>(data),request.count*sizeof(T)},budget);
         });
     }
 

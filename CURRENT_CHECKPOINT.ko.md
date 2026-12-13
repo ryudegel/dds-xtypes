@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-033 StagedWrite authority foundation (CURRENT)
+
+부모 `be67398cc141989dad1b91e634e7fb00b048df13`. 동일 owner full payload 후보, serial/revision gate, Edit commit, private Decode seal, scalar/slot/typed collection, trusted fill poison/abort/revoke. DCR-024: affected-container journal은 미완, 기존 구현 shape에 한정. 다음 IMPL-034 optional compound lifecycle, LoanLease 및 stage 잔여 기능. Map/Union/Bitset/복합 collection/WriteIntent/decoder 연결 OPEN. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-032 nested typed collection (CURRENT)
 
 부모 `cf5e41e6a4cb65dbc753edfc4592c60123a4f8d7`. 필수 Structure Array/Sequence child의 동일 registry/TypedBlock 및 mixed selector, resize/count/bulk/clone/bound/scoped read. DCR-023, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-033 optional compound 생성/제거, registry ID nonreuse 및 transaction; indexed initial/복합 collection/LoanLease/Stage/Map/Union/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
