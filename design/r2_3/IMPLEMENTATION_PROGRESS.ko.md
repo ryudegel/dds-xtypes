@@ -644,3 +644,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-162 TypeSupport CDR 버퍼 to/from · PARTIAL/IN_PROGRESS
 
 부모 `13c22103e7aa69ea33cf93a308205d75db43b916`. 기존 static/dynamic 실행 가상 경계의 owner 확인, 완성 후보 decode 및 성공 후 교체를 공통 to/from으로 연결. 간단한 CDR 범위 검증과 짧은 입력의 기존 소유 표본 보존 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-154 독립 검토 대기. 번호 79/87. CDR 버퍼 변환만 해당. persistent attachment/zero-copy lease, 공개 표준 API 및 고급 profiles는 미완료. 전체 기능률 미산정. 다음 IMPL-163 정적 typed·동적 selector get/set의 공통 실행 경계.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-163 지원 표본 get/set · PARTIAL/IN_PROGRESS
+
+부모 `9e62d02bde7dd4d32082fddf4674d2b1822621f9`. 정적 reviewed scalar의 budget을 적용한 typed get/set 및 동적 기존 NativeData selector get/set 연결. binding과 exact kind 제한·실패 전 원본 유지. 정적 예산 부족과 동적 잘못된 Kind 실패 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-155 독립 검토 대기. 번호 80/87. 공개 ABI, 비스칼라 static trait, 복합/loan 하위 경계는 후속. 전체 기능률 미산정. 다음 IMPL-164 owned/borrowed sample의 allocator·binding pin 및 이동 수명.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

@@ -31,6 +31,13 @@ int main(){
         std::vector<std::uint8_t> actual;
         check(support->serialize(readable,budget,actual)==Status::Ok && actual==bytes);
         check(other->serialize(readable,budget,actual)==Status::Precondition && actual==bytes);
+        std::int32_t scalar=0;
+        check(support->get(readable,budget,scalar)==Status::Ok && scalar==7);
+        auto no_work=OperationBudget({0,0,0,0});
+        check(support->set(writable,19,no_work)==Status::BudgetExceeded);
+        check(support->get(readable,budget,scalar)==Status::Ok && scalar==7);
+        check(support->set(writable,8,budget)==Status::Ok);
+        check(support->get(readable,budget,scalar)==Status::Ok && scalar==8);
         writable={};readable={};
         const std::vector<std::uint8_t> next{11,0,0,0};
         check(from_cdr_buffer(*support,{next.data(),next.size()},budget,sample)==Status::Ok);
@@ -65,6 +72,10 @@ int main(){
         std::size_t size=0;std::vector<std::uint8_t> actual;
         check(execution.serialized_size(readable,budget,size)==Status::Ok && size==1);
         check(execution.serialize(readable,budget,actual)==Status::Ok && actual==bytes);
+        ValueInput scalar{};
+        check(support->get(readable,{},budget,scalar)==Status::Ok && std::get<bool>(scalar.scalar));
+        check(support->set(writable,{},ValueInput{Kind::Int32,std::int64_t{5}},budget)!=Status::Ok);
+        check(support->get(readable,{},budget,scalar)==Status::Ok && std::get<bool>(scalar.scalar));
         std::shared_ptr<const DynamicExecutionTypeSupport> target;
         check(DynamicExecutionTypeSupport::create("ReaderBoolean",TypeRef(arena,0),options,budget,target)==Status::Ok);
         OwnedSample target_sample;

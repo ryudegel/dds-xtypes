@@ -40,6 +40,17 @@ public:
         catch(...) {return Status::Error;}
     }
 
+    Status get(const ConstSampleRef& sample,const ValueSelector& selector,OperationBudget& budget,
+               ValueInput& out) const noexcept {
+        const auto* native=static_cast<const NativeData*>(address(sample));
+        return native?native->read(selector,out,budget):Status::Precondition;
+    }
+    Status set(const SampleRef& sample,const ValueSelector& selector,const ValueInput& input,
+               OperationBudget& budget) const noexcept {
+        auto* native=static_cast<NativeData*>(address(sample));
+        // 실제 selector·kind·권한 검증 및 변경은 기존 DAT storage에 위임한다.
+        return native?native->write(selector,input,budget):Status::Precondition;
+    }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto* native=static_cast<const NativeData*>(address(sample));
         if(!native) return Status::Precondition;
