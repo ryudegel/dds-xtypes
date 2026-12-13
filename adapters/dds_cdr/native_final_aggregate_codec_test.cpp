@@ -296,6 +296,30 @@ int main(){
             if(counted) duplicate[4]=2;
             check(support.deserialize_bare_exact({duplicate.data(),duplicate.size()},p,dst,gb)==Status::Malformed);
             check(dst.read({{key}},value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
+
+            // 선언 count와 각 value 최대를 동시에 달성하는 서로 다른 정수 키를 쓴다.
+            NativeData full;check(support.create_sample(gb,full)==Status::Ok);
+            for(std::int64_t i=0;i<4;++i)
+                check(full.insert_map({},MapKey{Kind::Int32,i},{Kind::String8,std::string("abcdefgh")},gb)==Status::Ok);
+            check(support.serialize(full,gb,wire)==Status::Ok);
+            GraphSizeBound max;
+            check(support.maximum_size(gb,max)==Status::Ok && max.knowledge==GraphSizeBound::Knowledge::Exact &&
+                max.bytes==(counted?85u:81u) && max.bytes==wire.size());
+        }
+    }
+    // UInt8 map은 선언 bound 300이어도 서로 다른 key가 256개뿐이다.
+    {
+        TypeArenaBuilder mb({{2,2},1000});mb.reserve_node();mb.reserve_node();
+        mb.define_node(0,PrimitiveSpec{Kind::UInt8});mb.define_node(1,MapSpec{0,0,300});
+        const auto a=mb.freeze();
+        OperationBudget gb({100000,100000,64,1024*1024});
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,32,4,version};
+            DynamicTypeSupport support;
+            check(support.create(TypeRef(a,1),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+            GraphSizeBound max;
+            check(support.maximum_size(gb,max)==Status::Ok &&
+                max.knowledge==GraphSizeBound::Knowledge::Exact && max.bytes==516);
         }
     }
     // Graph primitive bulk와 기존 FINAL fast path의 byte parity.

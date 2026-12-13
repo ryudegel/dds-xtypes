@@ -635,6 +635,45 @@ private:
         size=largest;
         return Status::Ok;
     }
+    Status map(cdr::CdrSizeCalculator& size,std::uint32_t index,const WirePlan::Entry& e,std::size_t depth) {
+        if(!e.key || !e.element)return Status::Error;
+        const auto layout=plan_.layout();
+        const auto* nodes=layout.nodes();
+        if(!nodes || index>=nodes->size() || *e.key>=nodes->size())return Status::Error;
+        auto count=(*nodes)[index].bound;
+        if(!count)return Status::Unsupported;
+        const auto& key=plan_.entry(*e.key);
+        if(!key.leaf)return Status::Unsupported;
+        switch(key.kind){
+        case Kind::Int8:case Kind::UInt8:count=(std::min)(count,std::uint64_t{256});break;
+        case Kind::Int16:case Kind::UInt16:count=(std::min)(count,std::uint64_t{65536});break;
+        case Kind::Int32:case Kind::UInt32:case Kind::Int64:case Kind::UInt64:break;
+        case Kind::String8:case Kind::String16:{
+            // 각 위치의 62개 알파벳·숫자 선택으로 동일한 최대 길이의
+            // 서로 다른 유효 UTF 키를 만들 수 있을 때만 증명한다.
+            const auto key_bound=(*nodes)[*e.key].bound;
+            if(count>(std::numeric_limits<std::uint32_t>::max)() || !key_bound)return Status::Unsupported;
+            std::uint64_t distinct=1;
+            for(std::uint64_t i=0;i<key_bound && distinct<count;++i)distinct*=62;
+            if(distinct<count)return Status::Unsupported;
+            break;
+        }
+        default:return Status::Unsupported;
+        }
+        if(count>(std::numeric_limits<std::uint32_t>::max)())return Status::Unsupported;
+        const bool delimited=!v1() && !e.primitive_collection;
+        if(delimited && !size.dheader())return Status::LimitExceeded;
+        const auto start=size.size();
+        const bool printed=delimited && plan_.map_profile()==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+        if(!printed && !size.scalar(4))return Status::LimitExceeded;
+        // 각 서로 다른 key와 반복 가능한 최대 value는 독립적으로 선택된다.
+        for(std::uint64_t i=0;i<count;++i){
+            auto st=node(size,*e.key,depth+1);if(st!=Status::Ok)return st;
+            st=node(size,*e.element,depth+1);if(st!=Status::Ok)return st;
+        }
+        return delimited && size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?
+            Status::LimitExceeded:Status::Ok;
+    }
     Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::size_t depth) {
         if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
@@ -679,6 +718,7 @@ private:
             }
             return !v1() && size.size()-start>wire_limit?Status::LimitExceeded:Status::Ok;
         }
+        if(e.kind==Kind::Map)return map(size,index,e,depth);
         if(e.kind==Kind::Array){
             const auto& child=plan_.entry(*e.element);
             if(e.primitive_collection)return size.array(e.extent,child.leaf.width())?Status::Ok:Status::LimitExceeded;
