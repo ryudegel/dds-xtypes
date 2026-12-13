@@ -1,14 +1,14 @@
 id	severity	reviewer_ids	prior_ids	decision	owner	correction	acceptance	status
-R23-01	P0	IR01	X04;I05B-03	ACCEPT	STAT/SUP_STATIC/SUP_CONVERT/DDS_COMPOSE	형식별 생성/소멸/allocator/alias/publish 증명. 임의 T 금지	지원 형식 및 no-throw 표 확정; 이후 failure 시험	PARTIAL_CONTRACT_OPEN_PROOF
-R23-02	P0	IR02	X07;I05B-07;C05	ACCEPT	COMMON/DAT/FRONT_SPI/LOOK/DDS_COMPOSE	누적 work, Core local, actual capacity 분리; peak 예약	phase debit 및 capacity 표; 이후 fault/peak 시험	DESIGN_CANDIDATE_OPEN_PROOF
-R23-03	P0	IR03	S05;X06;I05B-05	PARTIAL_SCOPE_CHANGE	API_*/DDS_COMPOSE/REGISTRY	자체 ABI/PSM 독립 검증; 실제 제품 Core 통합 후속	표준 per-method 및 자체 DLL/SO; 실제 제품 ABI 별도	SCOPE_UPDATED_OPEN_ABI
+R23-01	P0	IR01	X04;I05B-03	ACCEPT	STAT/SUP_STATIC/SUP_CONVERT/DDS_COMPOSE	형식별 생성/소멸/allocator/alias/publish 증명. 임의 T 금지	지원 형식 및 no-throw 표 확정; 이후 failure 시험	SCALAR_DESIGN_PROOF_OTHER_TYPES_OPEN
+R23-02	P0	IR02	X07;I05B-07;C05	ACCEPT	COMMON/DAT/FRONT_SPI/LOOK/DDS_COMPOSE	누적 work, Core local, actual capacity 분리; peak 예약	phase debit 및 capacity 표; 이후 fault/peak 시험	SOURCE_MAPPED_PARTIAL_CAP_PROOF
+R23-03	P0	IR03	S05;X06;I05B-05	PARTIAL_SCOPE_CHANGE	API_*/DDS_COMPOSE/REGISTRY	자체 ABI/PSM 독립 검증; 실제 제품 Core 통합 후속	표준 per-method 및 자체 DLL/SO; 실제 제품 ABI 별도	SCOPE_AND_REGISTRY_CONTRACT_OPEN_ABI
 R23-04	P1	IR04	X03	ACCEPT	SUP_STATIC/SUP_DYNAMIC/SUP_COMMON	rvalue borrow 금지; 동기 비탈출, owner 유지	temporary negative 및 lifetime	PARTIAL_CONTRACT_OPEN_AUTHORITY
-R23-05	P1	IR05;F01	X02;R21-F06	ACCEPT	COMMON/SUP_DYNAMIC/DYN	framed/bare 독립 허용 및 remote writer plan 확인	bare-only/empty/LE/BE/extent	PARTIAL_CONTRACT_OPEN_BIND_PROOF
-R23-06	P1	IR06	X01;R21-F09	ACCEPT	DAT/DYN	nontrivial raw 제외; full-frame 검증 전 decode commit 금지	allocation fault/late framing/consumed sentinel	PARTIAL_CONTRACT_OPEN_STAGE
-R23-07	P1	IR07	S12;X06	ACCEPT	LOOK/MATCH	monotonic 시간축 및 publish 직전 재승인	deadline/restart/cancel/replay	OPEN_DESIGN
+R23-05	P1	IR05;F01	X02;R21-F06	ACCEPT	COMMON/SUP_DYNAMIC/DYN	framed/bare 독립 허용 및 remote writer plan 확인	bare-only/empty/LE/BE/extent	PRIVATE_BIND_CONTRACT_OPEN_VALIDATION
+R23-06	P1	IR06	X01;R21-F09	ACCEPT	DAT/DYN	nontrivial raw 제외; full-frame 검증 전 decode commit 금지	allocation fault/late framing/consumed sentinel	DECODE_STAGE_CONTRACT_OPEN_VALIDATION
+R23-07	P1	IR07	S12;X06	ACCEPT	LOOK/MATCH	monotonic 시간축 및 publish 직전 재승인	deadline/restart/cancel/replay	CLOCK_CONTRACT_OPEN_VALIDATION
 R23-08	P1	IR08	C02;C04;C05;C06;C07;C08;C09;C10	ACCEPT_WITH_SOURCE_RECHECK	existing sources	기존 검증 경로 재사용 및 확인된 결함 최소 수정	승인 후 source-level fix; 부작용/골든 검증	OPEN_DESIGN
-R23-09	P1	IR09	S07	ACCEPT	COMMON/SIZE/DYN	KeySizeDecision과 immutable projection 결속	bounded string 16/17, 동일 actual bytes	OPEN_DESIGN
-R23-10	P2	IR10;F08;F09	X05;X08	ACCEPT	TYPEID/derived indexes	paired evidence 요구; scope-aware lexical index; 역사 증거 유지	wrong roots/profile; 원본 blob/row 검증	OPEN_DESIGN
+R23-09	P1	IR09	S07	ACCEPT	COMMON/SIZE/DYN	KeySizeDecision과 immutable projection 결속	bounded string 16/17, 동일 actual bytes	BOUND_KEY_CONTRACT_OPEN_GENERAL_PROOF
+R23-10	P2	IR10;F08;F09	X05;X08	ACCEPT	TYPEID/derived indexes	paired evidence 요구; scope-aware lexical index; 역사 증거 유지	wrong roots/profile; 원본 blob/row 검증	PAIR_CONTRACT_UPDATED_INDEX_OPEN
 R23-11	P2	IR11	C09;IR21-06	ACCEPT	CMake physical design	생성 staging stale 정리; 단일 product/Core provider	clean/incremental 및 leaf install negative	OPEN_DESIGN
 R23-12	P1	F02	R21-F05;I05B-01	PARTIAL_ACCEPT	SUP_COMMON/SUP_STATIC/SUP_DYNAMIC	기존 atomic span 계약 유지/명시; direct는 기존 codec 내부, 공개 확장 후속	실패 written=0 span unchanged; direct 별도	CONTRACT_UPDATED_OPEN_VALIDATION
 R23-13	P1	F03	R21-F09	ACCEPT	DAT	동일 mutable authority의 const 포함 접근 외부 직렬화; 별개 객체 병렬	TSan 독립 객체 및 명시 계약	CONTRACT_UPDATED_OPEN_VALIDATION
