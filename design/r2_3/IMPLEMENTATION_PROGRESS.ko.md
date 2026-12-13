@@ -552,3 +552,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-139 Modern DynamicType snapshot 반영 · SOURCE_EDITED_NOT_BUILT
 
 부모 `a3c086c523c0452fa33be50f355ffaec88eab89c`. `TPrimitiveType`이 기존 `DynamicType::reflect`로 native snapshot의 이름 및 주석을 반영하여 typed 생성과 일반 reflection 간 중복 테이블 제거. 이동 후 nil 및 이전된 reference identity/name fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/PrimitiveTypes.hpp`, `public_api_tests/psm2012_consumer.cpp`. DCR-131 독립 검토 대기. 번호 56/87. 기존 preview의 명시 primitive 이름/identity 범위. 최종 ABI, implicit 컬렉션 이름과 미승인 primitive는 유지보류. 전체 기능률 미산정. 다음 IMPL-140 Modern aggregate `include/dds/core/xtypes/{StructType,UnionType}.hpp`와 PSM projection.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-140 Modern Struct/Union 런타임 편집 · PARTIAL/IN_PROGRESS
+
+부모 `01bf57a461976d7a6263f474163da7ef3993aad7`. Modern `StructType::add_member`가 쓰는 기존 builder의 sibling 중복/최대 ID 후속값 검증을 지원되는 `UnionType<T>::add_member`의 실제 런타임 진입점에도 적용. 선언 목록의 기존 ordinal 동작과 union label 검증 유지. 기존 최대 7에서 implicit 8을 발행하고 원본 미변경인 fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/UnionType.hpp`, `public_api_tests/psm2012_aggregate_consumer.cpp`. DCR-132 독립 검토 대기. 번호 57/87. 기존 single-label·정수 discriminator·지원 autoid/ID policy 범위. Union 선언 목록의 별도 IDL 계약, 다중/default label 등 아직 독립 검토 필요. 전체 기능률 미산정. 다음 IMPL-141 Modern 컬렉션 `include/dds/core/xtypes/CollectionTypes.hpp`와 `Psm2012Reference.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

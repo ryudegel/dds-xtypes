@@ -44,10 +44,13 @@ public:
         using namespace dds::xtypes::detail;
         const auto root=model_type();const auto& spec=std::get<Model>(root.spec());
         if (spec.base || spec.id_policy!=UnionIdPolicy::SeparateDiscriminator || spec.autoid!=AutoId::Sequential) throw psm2012::UnsupportedProjection();
-        auto builder=TypeBuilderFactoryCore::create_type_copy(root,limits());
-        const auto local=spec.branches.size();
-        builder->insert_aggregate_member(local,branch(input,local,0),input.member().model_type());
-        input.member().apply(*builder,Site::UnionBranch,local,limits());
+        const auto cfg=limits();
+        auto builder=TypeBuilderFactoryCore::create_type_copy(root,cfg);
+        const auto& member=input.member();
+        // 런타임 편집은 기존 선언의 최대 ID에서 이어가며 선언 목록의 ordinal을 바꾸지 않는다.
+        const auto [id,local]=builder->aggregate_insertion(member.name(),member.explicit_id(),spec.branches.size(),cfg.validation_steps);
+        builder->insert_aggregate_member(local,branch(input,id,0),member.model_type());
+        member.apply(*builder,Site::UnionBranch,local,cfg);
         return UnionType(builder->build().model_type(),state().plain_root_defaults);
     }
     UnionType remove_member(const UnionCase<T>& input) const {
@@ -78,7 +81,7 @@ private:
     explicit UnionType(const Ref& root,bool known_defaults=false):DynamicType(Native(root),std::get<Model>(root.spec()).name,{},std::make_shared<const State>(root,known_defaults)) { (void)annotations(); }
     const State& state() const {return projection_as<State>(TypeKind::UNION_TYPE);}
     Ref model_type() const {(void)state();return native(*this).model_type();}
-    static dds::xtypes::detail::UnionBranch branch(const UnionCase<T>& c,std::size_t ordinal,dds::xtypes::detail::NodeId node) {
+    static dds::xtypes::detail::UnionBranch branch(const UnionCase<T>& c,std::uint32_t id,dds::xtypes::detail::NodeId node) {
         using namespace dds::xtypes::detail;
         const auto& member=c.member();
         if (ascii_iequals(member.name(),"discriminator")) throw std::invalid_argument("reserved discriminator name");
@@ -86,7 +89,7 @@ private:
         if constexpr (std::is_integral_v<T> && std::is_signed_v<T>) label=static_cast<std::int64_t>(c.discriminator());
         else if constexpr (std::is_integral_v<T>) label=static_cast<std::uint64_t>(c.discriminator());
         else throw psm2012::UnsupportedProjection();
-        return {member.choose_id(ordinal),member.name(),node,{{label},false}};
+        return {id,member.name(),node,{{label},false}};
     }
     static Ref make(const std::string& name,const TPrimitiveType<T>& discriminator,const std::vector<UnionCase<T>>& cases,
             const std::vector<Annotation>& annotations,Limits cfg) {
@@ -100,7 +103,7 @@ private:
         std::vector<TypeGraphDraft::Id> dependencies{d};
         for (std::size_t i=0;i<cases.size();++i) {
             const auto& c=cases[i];const auto imported=builder.import_type(c.member().model_type());
-            spec.branches.push_back(branch(c,i,builder.local_id(imported)));dependencies.push_back(imported);
+            spec.branches.push_back(branch(c,c.member().choose_id(i),builder.local_id(imported)));dependencies.push_back(imported);
         }
         builder.define_type(std::move(spec),dependencies);
         Access::apply(builder,Site::Type,0,annotations,cfg);

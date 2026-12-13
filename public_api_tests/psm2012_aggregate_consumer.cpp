@@ -159,6 +159,8 @@ int main() {
     const auto nested_choice=no_final.add_annotation(annotation::Nested());
     check(nested_choice.remove_annotation(annotation::Nested()).annotations().empty());
     rejects([&]{(void)choice.remove_annotation(annotation::Nested());});
+    const auto appended=choice.add_member({6,MemberType("appended",b)});
+    check(appended.member(8).name()=="appended" && choice.members().size()==2);
     const auto more=choice.add_member({5,MemberType("other",b,annotation::Id(10))});
     check(choice.members().size()==2 && more.members().size()==3 && more.member(10).type().kind()==TypeKind::BOOLEAN_TYPE);
     const auto removed_case=more.remove_member(more.members()[1]);
