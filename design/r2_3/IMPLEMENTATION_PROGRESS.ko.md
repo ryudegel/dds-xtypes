@@ -193,3 +193,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-054 WP04 native DataMemberHandle and bounded reservations · SOURCE_EDITED_NOT_BUILT
 
 부모 `d139eb0ebb6100fb1853921a1e41b616d39b4b96`. root/active loan member index/name/describe/resolve/write, storage/view/revision 및 serial 검증, existing handle 무저장, absent Optional/Sequence append bounded owner POD reservation, read/loan selector는 미존재 예약 거부, stale invalidation/usage. DCR-045: native index/declared ID preview, map key tokens 및 PSM generated IDs/bitmask/discriminator 별도, stale capacity retained; fixture 작성·미실행. 다음 IMPL-055 Map key parsing/reservations. configure/compile/test/CI 미실행.
+
+## IMPL-055 WP04 map key lexical codec and ordered lookup index · SOURCE_EDITED_NOT_BUILT
+
+부모 `f9b35709c33e8e9f221c4dbb06a5c1f1f4f5ff6e`. canonical signed/unsigned decimal, UTF8/UTF16 무손실 parse/format 및 alias validation, key ordinal sorted index (기존 삽입 순서 fields 유지), bounded binary search, insert/erase/clone/reclaim owner 회계. DCR-046: 인덱스 삽입/삭제 O(n), reserve 실패 시 capacity 변화 가능, Map key reservation 및 generated PSM ID 아직 미완. fixture 작성·미실행. 다음 Map reservation 및 Union access. configure/compile/test/CI 미실행.

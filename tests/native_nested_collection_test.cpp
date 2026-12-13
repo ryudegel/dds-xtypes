@@ -485,4 +485,22 @@ int main(){
     const ValueSelector bit_index{{IndexSelector{0}}};
     check(root.write_bitfield(bit_index,0,{Kind::Boolean,true},bb)==Status::Ok);
     check(root.read_bitfield(bit_index,0,value,bb)==Status::Ok && std::get<bool>(value.scalar));
+    // canonical key 문자열, alias 해소 및 정렬 인덱스와 삽입 순서 분리.
+    MapKey parsed{};
+    std::string formatted;
+    check(parse_map_key(TypeRef(ma,0),"-17",mb,parsed)==Status::Ok);
+    check(format_map_key(TypeRef(ma,0),parsed,mb,formatted)==Status::Ok && formatted=="-17");
+    check(parse_map_key(TypeRef(ma,0),"017",mb,parsed)==Status::InvalidArgument);
+    check(parse_map_key(TypeRef(ma,0),"-0",mb,parsed)==Status::InvalidArgument);
+    check(parse_map_key(TypeRef(ma,0),"2147483648",mb,parsed)==Status::InvalidArgument);
+    check(parse_map_key(TypeRef(text_arena,1),u8"한글\U0001f600",mb,parsed)==Status::Ok);
+    check(format_map_key(TypeRef(text_arena,1),parsed,mb,formatted)==Status::Ok && formatted==u8"한글\U0001f600");
+    check(NativeData::create(map_layout,{},composite_limits,mb,root)==Status::Ok);
+    check(root.insert_map({},key2,{Kind::String8,std::string("two")},mb)==Status::Ok);
+    check(root.insert_map({},key1,{Kind::String8,std::string("one")},mb)==Status::Ok);
+    check(root.bind_read(map_layout,bound)==Status::Ok);
+    check(bound.map_scalar_entry(1,0,exported,value,mb)==Status::Ok && std::get<std::int64_t>(exported.value)==2);
+    check(root.read(keypath,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="one");
+    check(root.erase(keypath2,mb)==Status::Ok);
+    check(root.read(keypath,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="one");
 }

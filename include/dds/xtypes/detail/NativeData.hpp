@@ -11,6 +11,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <charconv>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -293,6 +294,65 @@ public:
         return write_handle(*state_,1,0,handle,input,budget);
     }
 
+    // native Map name 문법: canonical decimal, UTF-8 및 UTF-16 무손실 변환.
+    // locale, whitespace, leading zero, '+' 및 '-0'을 허용하지 않는다.
+    static Status validate_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget) noexcept {
+        TypeRef resolved;
+        const auto status=resolve_key_type(type,resolved,budget);
+        if(status!=Status::Ok) return status;
+        return validate_key(resolved.spec(),key,budget);
+    }
+    static Status parse_map_key(const TypeRef& type,std::string_view text,OperationBudget& budget,MapKey& out) noexcept {
+        TypeRef resolved;auto status=resolve_key_type(type,resolved,budget);
+        if(status!=Status::Ok) return status;
+        return parse_key_spec(resolved.spec(),text,budget,out);
+    }
+    static Status format_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget,std::string& out) noexcept {
+        TypeRef resolved;auto status=resolve_key_type(type,resolved,budget);
+        if(status!=Status::Ok) return status;
+        status=validate_key(resolved.spec(),key,budget);
+        if(status!=Status::Ok) return status;
+        try {
+            std::string next;
+            if(const auto* v=std::get_if<std::int64_t>(&key.value)) {
+                char buffer[32];const auto result=std::to_chars(buffer,buffer+sizeof(buffer),*v);
+                if(result.ec!=std::errc{}) return Status::Error;
+                const auto size=static_cast<std::size_t>(result.ptr-buffer);
+                status=budget.charge(size,size,size);if(status!=Status::Ok) return status;
+                next.assign(buffer,size);
+            } else if(const auto* v=std::get_if<std::uint64_t>(&key.value)) {
+                char buffer[32];const auto result=std::to_chars(buffer,buffer+sizeof(buffer),*v);
+                if(result.ec!=std::errc{}) return Status::Error;
+                const auto size=static_cast<std::size_t>(result.ptr-buffer);
+                status=budget.charge(size,size,size);if(status!=Status::Ok) return status;
+                next.assign(buffer,size);
+            } else if(const auto* v=std::get_if<std::string>(&key.value)) {
+                status=budget.charge(v->size(),v->size(),v->size());if(status!=Status::Ok) return status;
+                next=*v;
+            } else {
+                const auto& v=std::get<std::u16string>(key.value);
+                if(v.size()>(std::numeric_limits<std::size_t>::max)()/3) return Status::BudgetExceeded;
+                status=budget.charge(v.size(),v.size(),v.size()*3);if(status!=Status::Ok) return status;
+                next.reserve(v.size()*3);
+                // validate_key에서 surrogate pair를 검증한 이후의 변환.
+                for(std::size_t i=0;i<v.size();++i) {
+                    std::uint32_t cp=v[i];
+                    if(cp>=0xd800 && cp<=0xdbff) {cp=0x10000+((cp-0xd800)<<10)+(v[++i]-0xdc00);}
+                    if(cp<0x80) next.push_back(static_cast<char>(cp));
+                    else {
+                        unsigned tail=cp<0x800?1:cp<0x10000?2:3;
+                        const unsigned prefix=tail==1?0xc0:tail==2?0xe0:0xf0;
+                        next.push_back(static_cast<char>(prefix|(cp>>(6*tail))));
+                        while(tail) {--tail;next.push_back(static_cast<char>(0x80|((cp>>(6*tail))&0x3f)));}
+                    }
+                }
+            }
+            out.swap(next);return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
     // 복제는 layout을 공유하지만 독립된 값/owner 장부/storage ID를 갖는다.
     Status clone(OperationBudget& budget,NativeData& out) const noexcept {
         if (!available(state_)) return Status::Precondition;
@@ -560,6 +620,9 @@ private:
         // 명시적인 map shape tag로 선언 멤버 slot과 혼동하지 않는다.
         struct MapShape {std::uint32_t key,value;};
         std::optional<MapShape> map;
+        // 정렬된 key 순서 → 삽입 순서 ordinal. key 값은 중복 보유하지 않는다.
+        using MapIndex=std::vector<std::size_t,SampleStorageAllocator<std::size_t>>;
+        std::optional<MapIndex> map_index;
         // discriminator와 활성 선언 slot은 하나의 후보에서만 변경한다.
         // selected=false는 아직 공개되지 않은 초기화 후보에서만 허용된다.
         struct UnionShape {
@@ -1180,6 +1243,65 @@ private:
         FixedScalarValue checked;
         return FixedScalarStorage::prepare(spec,key.kind,key.value,budget,checked);
     }
+    static Status resolve_key_type(const TypeRef& input,TypeRef& out,OperationBudget& budget) noexcept {
+        if(!input) return Status::InvalidArgument;
+        try {
+            auto type=input;
+            while(const auto* alias=std::get_if<AliasSpec>(&type.spec())) {
+                const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
+                type=type.related(alias->base);
+            }
+            out=std::move(type);return Status::Ok;
+        } catch(...) {return Status::Error;}
+    }
+    static Status parse_key_spec(const TypeSpec& spec,std::string_view text,OperationBudget& budget,MapKey& out) noexcept {
+        const auto kind=binding_kind(spec);
+        if(!map_key_kind(kind)) return Status::Unsupported;
+        const auto size=text.size(),max=(std::numeric_limits<std::size_t>::max)();
+        if(size>max/sizeof(char16_t) || size==max) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+size,size,kind==Kind::String16?size*sizeof(char16_t):kind==Kind::String8?size:0);
+        if(debit!=Status::Ok) return debit;
+        try {
+            MapKey next{kind,false};
+            if(kind==Kind::String8 || kind==Kind::String16) {
+                if(!valid_utf8_no_nul(text)) return Status::InvalidArgument;
+                if(kind==Kind::String8) next.value=std::string(text);
+                else {
+                    std::u16string units;units.reserve(size);
+                    // 유효 UTF-8에서 scalar 값을 복원하며 supplementary pair를 생성.
+                    for(std::size_t i=0;i<size;) {
+                        const auto first=static_cast<std::uint8_t>(text[i++]);
+                        std::uint32_t cp=first;unsigned tail=0;
+                        if(first>=0xf0){cp=first&7u;tail=3;}
+                        else if(first>=0xe0){cp=first&15u;tail=2;}
+                        else if(first>=0xc0){cp=first&31u;tail=1;}
+                        while(tail--){cp=(cp<<6)|(static_cast<std::uint8_t>(text[i++])&63u);}
+                        if(cp<0x10000) units.push_back(static_cast<char16_t>(cp));
+                        else {cp-=0x10000;units.push_back(static_cast<char16_t>(0xd800|(cp>>10)));units.push_back(static_cast<char16_t>(0xdc00|(cp&0x3ff)));}
+                    }
+                    next.value=std::move(units);
+                }
+            } else {
+                if(text.empty() || text.front()=='+' || (size>1 && text.front()=='0') ||
+                   (text.front()=='-' && (size<2 || text[1]=='0'))) return Status::InvalidArgument;
+                const auto signed_kind=signed_holder(kind);
+                if(signed_kind) {
+                    std::int64_t value=0;const auto read=std::from_chars(text.data(),text.data()+size,value);
+                    if(read.ec!=std::errc{} || read.ptr!=text.data()+size) return Status::InvalidArgument;
+                    next.value=value;
+                } else {
+                    std::uint64_t value=0;const auto read=std::from_chars(text.data(),text.data()+size,value);
+                    if(read.ec!=std::errc{} || read.ptr!=text.data()+size) return Status::InvalidArgument;
+                    next.value=value;
+                }
+            }
+            const auto status=validate_key(spec,next,budget);
+            if(status!=Status::Ok) return status;
+            out=std::move(next);return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
     template<class Char>
     static Status equal_key_text(const typename StringSampleStorage<Char>::Storage& saved,
                                 const std::basic_string<Char>& input,bool& equal,OperationBudget& budget) noexcept {
@@ -1190,31 +1312,57 @@ private:
         equal=std::basic_string_view<Char>(saved.data(),saved.size())==std::basic_string_view<Char>(input);
         return Status::Ok;
     }
-    // 기존 키 조회는 비변경이며 정확한 equality와 누적 작업 제한을 적용한다.
-    // 첫 구현은 삽입 순서의 bounded linear scan; typed index 최적화는 후속.
+    // 저장된 key와 입력 key의 정확한 순서 비교. UTF normalization/locale 변환 없음.
+    template<class Char>
+    static Status compare_key_text(const typename StringSampleStorage<Char>::Storage& saved,
+                                  const std::basic_string<Char>& input,int& order,OperationBudget& budget) noexcept {
+        const auto count=(std::min)(saved.size(),input.size());
+        if(count==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+count,0,0);
+        if(debit!=Status::Ok) return debit;
+        order=std::basic_string_view<Char>(saved.data(),saved.size()).compare(std::basic_string_view<Char>(input));
+        return Status::Ok;
+    }
+    static Status compare_map_key(const AggregateValueSlots::Field& field,const MapKey& key,
+                                  int& order,OperationBudget& budget) noexcept {
+        const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+        if(!field.value) return Status::Error;
+        try {
+            const auto& value=*field.value;
+            if(key.kind==Kind::String8)
+                return compare_key_text<char>(std::get<Text8>(value),std::get<std::string>(key.value),order,budget);
+            if(key.kind==Kind::String16)
+                return compare_key_text<char16_t>(std::get<Text16>(value),std::get<std::u16string>(key.value),order,budget);
+            const auto& fixed=std::get<FixedScalarValue>(value);
+            if(const auto* v=std::get_if<std::int64_t>(&key.value)) {
+                const auto saved=std::get<std::int64_t>(fixed);order=saved<*v?-1:saved>*v?1:0;
+            } else {
+                const auto v=std::get<std::uint64_t>(key.value),saved=std::get<std::uint64_t>(fixed);
+                order=saved<v?-1:saved>v?1:0;
+            }
+            return Status::Ok;
+        } catch(...) {return Status::Error;}
+    }
+    // 삽입 순서 저장을 보존하며 별도 ordinal index에서 O(log n) 비교한다.
     static Status find_map_entry(const PayloadState& payload,const InstanceRecord& record,const MapKey& key,
-                                 std::size_t& out,OperationBudget& budget) noexcept {
-        if(!record.map) return Status::Unsupported;
+                                 std::size_t& out,OperationBudget& budget,std::size_t* insertion=nullptr) noexcept {
+        if(!record.map || !record.map_index) return Status::Unsupported;
         const auto valid=validate_key(node_spec(payload,record.map->key),key,budget);
         if(valid!=Status::Ok) return valid;
         const auto& fields=record.aggregate.fields;
-        for(std::size_t i=0;i<fields.size();i+=2) {
-            const auto debit=budget.charge(1,1,0);
-            if(debit!=Status::Ok) return debit;
-            const auto& value=*fields[i].value;
-            bool equal=false;Status status=Status::Ok;
-            if(key.kind==Kind::String8)
-                status=equal_key_text<char>(std::get<Text8>(value),std::get<std::string>(key.value),equal,budget);
-            else if(key.kind==Kind::String16)
-                status=equal_key_text<char16_t>(std::get<Text16>(value),std::get<std::u16string>(key.value),equal,budget);
-            else {
-                const auto& fixed=std::get<FixedScalarValue>(value);
-                if(const auto* v=std::get_if<std::int64_t>(&key.value)) equal=*v==std::get<std::int64_t>(fixed);
-                else equal=std::get<std::uint64_t>(key.value)==std::get<std::uint64_t>(fixed);
-            }
+        const auto& sorted=*record.map_index;
+        if(sorted.size()!=fields.size()/2) return Status::Error;
+        std::size_t lo=0,hi=sorted.size();
+        while(lo<hi) {
+            const auto mid=lo+(hi-lo)/2,ordinal=sorted[mid];
+            if(ordinal>=fields.size()/2) return Status::Error;
+            int order=0;
+            const auto status=compare_map_key(fields[2*ordinal],key,order,budget);
             if(status!=Status::Ok) return status;
-            if(equal) {out=i/2;return Status::Ok;}
+            if(order==0) {out=ordinal;if(insertion) *insertion=mid;return Status::Ok;}
+            if(order<0) lo=mid+1;else hi=mid;
         }
+        if(insertion) *insertion=lo;
         return Status::NotFound;
     }
     static Status read_map_value(const PayloadState& payload,std::uint64_t id,const MapKey& key,
@@ -1228,7 +1376,7 @@ private:
     }
     // 삽입 전 pair vector의 실제 할당 상한 및 bound를 확인한다.
     // 실패 이후 공개 entry 수는 변경되지 않는다. registry 이동 전 호출한다.
-    static Status reserve_map_pair(PayloadState& payload,InstanceRecord& record,OperationBudget& budget) {
+    static Status reserve_map_pair(PayloadState& payload,InstanceRecord& record,OperationBudget& budget,std::size_t sorted_position) {
         auto& fields=record.aggregate.fields;
         const auto& node=payload.layout.state_->nodes[record.node];
         const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
@@ -1245,6 +1393,19 @@ private:
             if(charged!=Status::Ok) return charged;
             fields.reserve(next);
         }
+        if(!record.map_index || sorted_position>record.map_index->size()) return Status::Error;
+        auto& sorted=*record.map_index;
+        const auto steps=budget.charge(sorted.size()-sorted_position,0,0);
+        if(steps!=Status::Ok) return steps;
+        if(sorted.size()==sorted.capacity()) {
+            const auto old=sorted.capacity(),max=sorted.max_size();
+            if(old==max) return Status::LimitExceeded;
+            const auto next=old?(old>max-old?max:old*2):std::size_t{1};
+            if(next>(std::numeric_limits<std::size_t>::max)()/sizeof(std::size_t)) return Status::LimitExceeded;
+            const auto work=budget.charge(old,0,next*sizeof(std::size_t));
+            if(work!=Status::Ok) return work;
+            sorted.reserve(next);
+        }
         return Status::Ok;
     }
     // key/value 모두 검증된 지역 후보를 구성한 후 2개 slot을 한 번에 발행한다.
@@ -1256,8 +1417,8 @@ private:
         if(!record->map) return Status::Unsupported;
         auto& fields=record->aggregate.fields;
         const auto owner=fields.get_allocator();
-        std::size_t index=0;
-        const auto found=find_map_entry(payload,*record,key,index,budget);
+        std::size_t index=0,position=0;
+        const auto found=find_map_entry(payload,*record,key,index,budget,&position);
         if(found==Status::Ok) {
             if(unique) return Status::InvalidArgument;
             return write_field_value(payload,fields[2*index+1],owner,input.kind,input.scalar,budget);
@@ -1273,10 +1434,14 @@ private:
             if(status!=Status::Ok) return status;
             status=write_field_value(payload,v,owner,input.kind,input.scalar,budget);
             if(status!=Status::Ok) return status;
-            status=reserve_map_pair(payload,*record,budget);
+            status=reserve_map_pair(payload,*record,budget,position);
             if(status!=Status::Ok) return status;
             static_assert(std::is_nothrow_move_constructible_v<Field>);
-            fields.push_back(std::move(k));fields.push_back(std::move(v));return Status::Ok;
+            const auto ordinal=fields.size()/2;
+            fields.push_back(std::move(k));fields.push_back(std::move(v));
+            auto& sorted=*record->map_index;
+            sorted.insert(sorted.begin()+static_cast<typename InstanceRecord::MapIndex::difference_type>(position),ordinal);
+            return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
@@ -1299,8 +1464,8 @@ private:
             const auto kind=payload.layout.state_->nodes[value_node].kind;
             if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union && kind!=Kind::Bitset)
                 return Status::Unsupported;
-            std::size_t entry=0;
-            const auto found=find_map_entry(payload,*record,key,entry,budget);
+            std::size_t entry=0,position=0;
+            const auto found=find_map_entry(payload,*record,key,entry,budget,&position);
             if(found==Status::Ok) {
                 if(unique) return Status::InvalidArgument;
                 const auto& field=record->aggregate.fields[2*entry+1];
@@ -1316,7 +1481,7 @@ private:
             const auto owner=record->aggregate.fields.get_allocator();
             auto status=write_field_value(payload,k,owner,key.kind,key.value,budget);
             if(status!=Status::Ok) return status;
-            status=reserve_map_pair(payload,*record,budget);
+            status=reserve_map_pair(payload,*record,budget,position);
             if(status!=Status::Ok) return status;
             const auto depth=record->depth;
             if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
@@ -1336,7 +1501,10 @@ private:
             v.value.emplace(std::in_place_type<ChildInstance>,ChildInstance{first});
             auto& fields=record_at(payload,id)->aggregate.fields;
             static_assert(std::is_nothrow_move_constructible_v<Field>);
+            const auto ordinal=fields.size()/2;
             fields.push_back(std::move(k));fields.push_back(std::move(v));
+            auto& sorted=*record_at(payload,id)->map_index;
+            sorted.insert(sorted.begin()+static_cast<typename InstanceRecord::MapIndex::difference_type>(position),ordinal);
             out=first;return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -1364,8 +1532,8 @@ private:
                                   OperationBudget& budget) noexcept {
         const auto* record=record_at(*control.payload,id);
         if(!record) return Status::NotFound;
-        std::size_t index=0;
-        const auto found=find_map_entry(*control.payload,*record,key,index,budget);
+        std::size_t index=0,position=0;
+        const auto found=find_map_entry(*control.payload,*record,key,index,budget,&position);
         if(found!=Status::Ok) return found;
         const auto debit=budget.charge(record->aggregate.fields.size()-2*index,1,0);
         if(debit!=Status::Ok) return debit;
@@ -1385,7 +1553,11 @@ private:
                 reclaim_descendants(*candidate);
             }
             const auto first=fields.begin()+static_cast<typename AggregateValueSlots::Fields::difference_type>(2*index);
+            auto& sorted=*record_at(*candidate,id)->map_index;
+            const auto work=budget.charge(sorted.size(),0,0);if(work!=Status::Ok) return work;
             fields.erase(first,first+2);
+            sorted.erase(sorted.begin()+static_cast<typename InstanceRecord::MapIndex::difference_type>(position));
+            for(auto& ordinal:sorted) if(ordinal>index) --ordinal;
             control.payload.swap(candidate);++control.revision;return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -2495,6 +2667,7 @@ private:
                vkind!=Kind::Structure && vkind!=Kind::Array && vkind!=Kind::Sequence && vkind!=Kind::Map && vkind!=Kind::Union && vkind!=Kind::Bitset)
                 return Status::Unsupported;
             record_at(payload,id)->map.emplace(InstanceRecord::MapShape{key,value});
+            record_at(payload,id)->map_index.emplace(SampleStorageAllocator<std::size_t>(account));
             return Status::Ok;
         }
         if(kind==Kind::Array || kind==Kind::Sequence) {
@@ -2629,14 +2802,15 @@ private:
                (item.block && !add(item.block->size())) ||
                (item.elements && !add(item.elements->size())) ||
                (item.text && !add(item.text->size())) ||
-               (item.bits && !add(item.bits->size()))) return Status::BudgetExceeded;
+               (item.bits && !add(item.bits->size())) ||
+               (item.map_index && !add(item.map_index->size()))) return Status::BudgetExceeded;
         }
         if(work==max) return Status::BudgetExceeded;
         return budget.charge(1+work,work,0);
     }
     // 부모가 먼저 발급된 flat registry 순서에서 직접 제거 및 모든 후손을 회수한다.
     static void retire_record(PayloadState& payload,InstanceRecord& item) noexcept {
-        item.block.reset();item.elements.reset();item.text.reset();item.map.reset();item.choice.reset();item.bits.reset();
+        item.block.reset();item.elements.reset();item.text.reset();item.map.reset();item.map_index.reset();item.choice.reset();item.bits.reset();
         typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
         item.aggregate.fields.swap(empty);
         item.alive=false;--payload.live_children;
@@ -2713,6 +2887,13 @@ private:
     static Status clone_record(PayloadState& payload,InstanceRecord& record,
                                const InstanceRecord& source,OperationBudget& budget) {
         record.map=source.map;record.choice=source.choice;
+        if(source.map_index) {
+            const auto size=source.map_index->size();
+            if(size>(std::numeric_limits<std::size_t>::max)()/sizeof(std::size_t)) return Status::LimitExceeded;
+            const auto debit=budget.charge(size,size,size*sizeof(std::size_t));if(debit!=Status::Ok) return debit;
+            record.map_index.emplace(SampleStorageAllocator<std::size_t>(record.aggregate.fields.get_allocator()));
+            record.map_index->assign(source.map_index->begin(),source.map_index->end());
+        }
         if(source.bits) {
             const auto count=source.bits->size();
             const auto debit=budget.charge(count,count,count);
@@ -4004,5 +4185,15 @@ inline Status NativeData::bind_read(const ValueLayout& expected,ConstBoundAccess
     next.revision_=state_->revision;
     out=std::move(next);
     return Status::Ok;
+}
+// DAT의 내부 공통 key 변환 entry; NativeData와 동일 검증 경로를 사용한다.
+inline Status validate_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget) noexcept {
+    return NativeData::validate_map_key(type,key,budget);
+}
+inline Status parse_map_key(const TypeRef& type,std::string_view text,OperationBudget& budget,MapKey& out) noexcept {
+    return NativeData::parse_map_key(type,text,budget,out);
+}
+inline Status format_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget,std::string& out) noexcept {
+    return NativeData::format_map_key(type,key,budget,out);
 }
 } // namespace dds::xtypes::detail
