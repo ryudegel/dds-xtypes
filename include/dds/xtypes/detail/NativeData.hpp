@@ -4506,6 +4506,18 @@ public:
     }
     ~LoanLease() noexcept {release();}
 
+    // phase 조회는 값을 빌리지 않으며 root/ancestor 회수와 정상 반환을 구별한다.
+    LoanPhase phase() const noexcept {
+        if(!control_) return LoanPhase::Returned;
+        if(!NativeData::live(control_) || token_.storage_id!=control_->storage_id) return LoanPhase::Revoked;
+        for(const auto& record:control_->loans) {
+            if(!same_token(record.token,token_)) continue;
+            if(!NativeData::record_at(*control_->payload,record.instance)) return LoanPhase::Revoked;
+            return control_->active_leaf_serial==token_.serial?LoanPhase::Active:LoanPhase::Suspended;
+        }
+        return LoanPhase::Revoked;
+    }
+
     // 대여 범위의 상대 경로에 대해 위치 기반 bitfield 접근을 제공한다.
     // active loan에서 상대 경로의 flag를 읽고 ReadWrite에서만 변경한다.
     Status read_bitmask_flag(const ValueSelector& path,std::uint32_t position,bool& out,OperationBudget& budget) const noexcept {
@@ -4584,7 +4596,8 @@ public:
     // 직계 자식 leaf만 명시 반환할 수 있다. 부모가 suspended이어도 반환은 가능하다.
     Status return_loan(LoanLease& child) noexcept {
         if(!NativeData::live(control_) || NativeData::callback_busy(control_) ||
-           child.control_!=control_ || child.token_.parent_view_id!=token_.view_id || !child.active())
+           phase()!=LoanPhase::Suspended || child.control_!=control_ ||
+           child.token_.parent_view_id!=token_.view_id || !child.active())
             return Status::Precondition;
         child.release();return Status::Ok;
     }
@@ -4831,12 +4844,17 @@ public:
 private:
     friend class NativeData;
     friend class BindingDataReference;
+    static bool same_token(const LoanToken& a,const LoanToken& b) noexcept {
+        return a.storage_id==b.storage_id && a.view_id==b.view_id &&
+            a.parent_view_id==b.parent_view_id && a.serial==b.serial && a.serial!=0;
+    }
     const NativeData::LoanRecord* active() const noexcept {
         if(!NativeData::live(control_) || NativeData::callback_busy(control_) ||
            control_->active_stage_serial || control_->loans.empty() ||
            control_->active_leaf_serial!=token_.serial ||
            token_.storage_id!=control_->storage_id ||
-           control_->loans.back().token.serial!=token_.serial) return nullptr;
+           !same_token(control_->loans.back().token,token_) ||
+           !NativeData::record_at(*control_->payload,control_->loans.back().instance)) return nullptr;
         return &control_->loans.back();
     }
     const NativeData::LoanRecord* writable() const noexcept {
@@ -4848,8 +4866,14 @@ private:
         if(NativeData::live(control_) && token_.storage_id==control_->storage_id) {
             auto& loans=control_->loans;
             for(std::size_t i=0;i<loans.size();++i) {
-                if(loans[i].token.serial!=token_.serial) continue;
+                if(!same_token(loans[i].token,token_)) continue;
+                // 폐기된 view와 epoch 예약을 함께 회수한다. serial은 재사용하지 않는다.
                 while(loans.size()>i) loans.pop_back();
+                auto& reservations=control_->reservations;
+                reservations.erase(std::remove_if(reservations.begin(),reservations.end(),
+                    [&](const NativeData::MemberReservation& r){
+                        return !NativeData::reservation_live(*control_,r.handle);
+                    }),reservations.end());
                 if(loans.empty()) control_->active_leaf_serial.reset();
                 else control_->active_leaf_serial=loans.back().token.serial;
                 break;
@@ -4865,8 +4889,30 @@ private:
         if(control->loans.size()>=control->limits.max_live_loans ||
            control->next_serial==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         std::uint64_t id=0;std::uint32_t declared=0;
+        // 호출자의 view와 실제 base가 동일한 활성 경계인지 재확인한다.
+        if(!NativeData::live(control) || NativeData::callback_busy(control) || control->active_stage_serial)
+            return Status::Precondition;
+        if(parent==0) {
+            if(base!=1 || !control->loans.empty() || control->active_leaf_serial) return Status::Precondition;
+        } else {
+            if(control->loans.empty() || control->loans.back().token.view_id!=parent ||
+               control->loans.back().instance!=base ||
+               control->active_leaf_serial!=control->loans.back().token.serial ||
+               (control->loans.back().mode==LoanMode::ReadOnly && mode==LoanMode::ReadWrite))
+                return Status::Precondition;
+        }
         const auto found=NativeData::locate_compound(*control->payload,base,selector,id,declared,budget);
         if(found!=Status::Ok) return found;
+        const auto* target=NativeData::record_at(*control->payload,id);
+        if(!target || id==base) return Status::Precondition;
+        // parent chain은 flat registry의 실제 소유 관계로 검증한다.
+        auto ancestor=target->parent_id;
+        while(ancestor!=base) {
+            const auto work=budget.charge(1,0,0);if(work!=Status::Ok) return work;
+            const auto* record=NativeData::record_at(*control->payload,ancestor);
+            if(!record || record->parent_id>=ancestor) return Status::Error;
+            ancestor=record->parent_id;
+        }
         const auto debit=budget.charge(1,1,sizeof(NativeData::LoanRecord));
         if(debit!=Status::Ok) return debit;
         try {

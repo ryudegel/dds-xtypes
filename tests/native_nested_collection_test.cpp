@@ -562,7 +562,7 @@ int main(){
     check(root.ensure_optional(member(3),budget)==Status::Ok);
     check(root.erase(member(3),budget)==Status::Ok);
     check(root.optional_present(member(3),present,budget)==Status::Ok && !present);
-    LayoutAddress optional_addr{};
+    optional_addr={};
     check(layout.resolve_declared(3,optional_addr)==Status::Ok);
     check(root.begin_write(layout,stage,budget)==Status::Ok);
     check(stage.ensure_optional(1,optional_addr,budget)==Status::Ok);
@@ -633,5 +633,31 @@ int main(){
         check(first.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
         check(second.ensure_optional(member(3),eq_budget)==Status::Ok);
         check(first.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
+    }
+    // Loan phase 및 ancestor 회수: 다른 root/권한의 반환 금지, 이동 후 phase.
+    {
+        auto lb=enough();
+        NativeData owner,foreign;
+        check(NativeData::create(layout,{},composite_limits,lb,owner)==Status::Ok);
+        check(NativeData::create(layout,{},composite_limits,lb,foreign)==Status::Ok);
+        LoanLease parent,leaf;
+        check(parent.phase()==LoanPhase::Returned);
+        check(owner.loan(member(2),LoanMode::ReadOnly,parent,lb)==Status::Ok);
+        check(parent.phase()==LoanPhase::Active);
+        check(parent.loan(member(4),LoanMode::ReadWrite,leaf,lb)==Status::Precondition);
+        check(parent.loan(member(4),leaf,lb)==Status::Ok);
+        check(parent.phase()==LoanPhase::Suspended && leaf.phase()==LoanPhase::Active);
+        check(foreign.return_loan(leaf)==Status::Precondition);
+        check(parent.return_loan(leaf)==Status::Ok);
+        check(leaf.phase()==LoanPhase::Returned && parent.phase()==LoanPhase::Active);
+        check(parent.loan(member(4),leaf,lb)==Status::Ok);
+        parent=LoanLease{};
+        check(leaf.phase()==LoanPhase::Revoked);
+        check(owner.item_count(seq,count,lb)==Status::Ok);
+        leaf=LoanLease{};
+        check(owner.loan(member(2),parent,lb)==Status::Ok);
+        LoanLease moved=std::move(parent);
+        check(parent.phase()==LoanPhase::Returned && moved.phase()==LoanPhase::Active);
+        check(owner.return_loan(moved)==Status::Ok);
     }
 }

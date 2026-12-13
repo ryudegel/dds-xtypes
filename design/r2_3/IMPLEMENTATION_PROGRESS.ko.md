@@ -221,3 +221,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-061 WP04 native value equality · SOURCE_EDITED_NOT_BUILT
 
 부모 `4d98d436727210f9cd5f1b4f9863fa3a42b24567`. NativeData equals exact 선언 snapshot, typed holder vector/문자열/구조체/Union discriminator/Optional presence/Bitset/Map sorted key 순회/복합 컬렉션 비교; registry ID와 삽입 순서 무관, owner scratch 및 cumulative budget, 실패 시 bool out 보존. DCR-052: numeric floating equality(NaN unequal, signed zero equal), unordered Map 제품 정책, required 누락 default 동치의 imported representation 및 cross-type/PSM parity는 후속 검토. fixture 작성·미실행. 다음 LoanLease. configure/compile/test/CI 미실행.
+
+## IMPL-062 WP04 loan authority and phase lifecycle · SOURCE_EDITED_NOT_BUILT
+
+부모 `4fa2bfba622ac3bd46238005333493f36ab2806d`. LoanLease phase Active/Suspended/Revoked/Returned, full token provenance, 실제 parent chain 검증, read-only 승격 차단, suspended parent 직계 반환 및 ancestor 회수 시 예약 정리. 이동/회수/다른 root fixture, 이전 fixture의 중복 optional_addr 선언 수정. DCR-053: phase는 native API, Map key reservation/PSM public identity 및 destructor cleanup 비용 검토 후속. configure/compile/test/CI 미실행.
