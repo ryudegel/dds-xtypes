@@ -1429,7 +1429,7 @@ class PrimitiveDynamicSupport;
 class DynamicDecoder final {
 public:
     Status decode_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
-        if(graph_) return decode_graph(input,target,budget);
+        if(graph_) return decode_graph(input,target,budget,nullptr);
         if(aggregate_) return decode_aggregate(input,target,budget);
         if(!plan_) return Status::Precondition;
         if(input.size>plan_.profile().max_bytes) return Status::LimitExceeded;
@@ -1496,10 +1496,17 @@ public:
           catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(...) {return Status::Error;}
     }
+    // Prefix는 명시된 exact writer schema를 사용한다. 전체 concatenated
+    // input에 cap을 적용하므로 caller는 유효한 읽기 범위를 제공해야 한다.
+    // zero-byte sample은 progress를 보장하지 못해 prefix에서 거부한다.
+    Status decode_bare_prefix(ByteView input,NativeData& target,OperationBudget& budget,std::size_t& consumed) const noexcept {
+        if(!graph_)return Status::Unsupported;
+        return decode_graph(input,target,budget,&consumed);
+    }
 private:
     friend class PrimitiveDynamicSupport;
     // RX admission은 별도 support에서만 가능. 입력의 전체 extent 검증 후 seal/commit.
-    Status decode_graph(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
+    Status decode_graph(ByteView input,NativeData& target,OperationBudget& budget,std::size_t* consumed) const noexcept {
         const auto profile=graph_.profile();
         if(input.size>profile.max_bytes) return Status::LimitExceeded;
         if(!input.data && input.size) return Status::InvalidArgument;
@@ -1514,9 +1521,11 @@ private:
             StagedWrite stage;status=target.begin_decode(graph_.layout(),stage,budget);if(status!=Status::Ok) return status;
             GraphReader reader(graph_,stage,budget);
             status=reader.read(buffer);if(status!=Status::Ok) return status;
-            if(buffer.remaining()!=0) return Status::Malformed;
-            status=stage.seal_verified_decode(budget);
-            return status==Status::Ok?stage.commit():status;
+            const auto used=buffer.position();
+            if(consumed?used==0:buffer.remaining()!=0) return Status::Malformed;
+            status=stage.seal_verified_decode(budget);if(status!=Status::Ok)return status;
+            status=stage.commit();if(status==Status::Ok && consumed)*consumed=used;
+            return status;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(...) {return Status::Error;}

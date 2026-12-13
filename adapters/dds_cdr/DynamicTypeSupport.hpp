@@ -113,10 +113,13 @@ public:
                           std::size_t& written) const noexcept {
         written=0;
         if(output.size && !output.data) return Status::InvalidArgument;
+        std::size_t expected=0;
+        auto preflight=size(data,budget,expected);if(preflight!=Status::Ok)return preflight;
+        if(expected>output.size)return Status::LimitExceeded;
         std::vector<std::uint8_t> next;
         auto status=serialize(data,budget,next);
         if(status!=Status::Ok) return status;
-        if(next.size()>output.size) return Status::LimitExceeded;
+        if(next.size()!=expected) return Status::Error;
         status=budget.charge(1,0,next.size());
         if(status!=Status::Ok) return status;
         if(!next.empty()) std::memcpy(output.data,next.data(),next.size());
@@ -135,6 +138,16 @@ public:
                                   OperationBudget& budget) const noexcept {
         auto* root=std::get_if<BindingDataReference::Root>(&ref.owner_);
         return root?deserialize_bare_exact(input,rx,**root,budget):Status::Precondition;
+    }
+    // 현재 Core는 external write buffer가 없으므로 span 경로는 atomic copy이다.
+    Status deserialize_bare_prefix(ByteView input,const BarePrimitiveProfile& rx,NativeData& target,
+                                   OperationBudget& budget,std::size_t& consumed) const noexcept {
+        if(!layout_)return Status::Precondition;
+        if(!options_.rx)return Status::Unsupported;
+        const auto& p=*options_.rx;
+        if(p.endian!=rx.endian || p.version!=rx.version || p.max_bytes!=rx.max_bytes ||
+            p.max_elements!=rx.max_elements)return Status::Unsupported;
+        return decoder_.decode_bare_prefix(input,target,budget,consumed);
     }
     // 프레이밍 profile은 create에서 별도 승인한다. raw body 재사용으로
     // 정렬 원점은 body 시작 그대로 유지되고 출력 실패 시 caller 값 불변.

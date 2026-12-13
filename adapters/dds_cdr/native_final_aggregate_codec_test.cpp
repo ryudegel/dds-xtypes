@@ -246,4 +246,23 @@ int main(){
         check(graph.deserialize_bare_exact({y.data(),y.size()},p,dst,gb)==Status::Ok);
         ValueInput v{};check(dst.read(at({},9),v,gb)==Status::Ok && std::get<std::int64_t>(v.scalar)==-71);
     }
+    // Explicit prefix and framed transport extent: success-only consumed publication.
+    {
+        OperationBudget gb({1000000,1000000,64,16*1024*1024});
+        BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+        DynamicSupportOptions options{p,p,{4,0,0,65536},true};
+        options.tx_frame=SampleFraming::CoreTable60;options.rx_frame=SampleFraming::CoreTable60;
+        DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(arena,5),options,gb,support)==Status::Ok);
+        NativeData src,dst;check(support.create_sample(gb,src)==Status::Ok && support.create_sample(gb,dst)==Status::Ok);
+        check(src.resize({},1,gb)==Status::Ok);
+        check(src.write(at({},0),{Kind::Int64,std::int64_t{42}},gb)==Status::Ok);
+        std::vector<std::uint8_t> wire;check(support.serialize(src,gb,wire)==Status::Ok);
+        auto joined=wire;joined.insert(joined.end(),wire.begin(),wire.end());
+        std::size_t used=99;check(support.deserialize_bare_prefix({joined.data(),joined.size()},p,dst,gb,used)==Status::Ok && used==wire.size());
+        used=99;check(support.deserialize_bare_prefix({wire.data(),wire.size()-1},p,dst,gb,used)!=Status::Ok && used==99);
+        check(support.serialize_framed(src,gb,wire)==Status::Ok);
+        joined=wire;joined.insert(joined.end(),wire.begin(),wire.end());
+        check(support.deserialize_framed_prefix({joined.data(),joined.size()},wire.size(),dst,gb,used)==Status::Ok && used==wire.size());
+        used=99;check(support.deserialize_framed_prefix({joined.data(),joined.size()},3,dst,gb,used)!=Status::Ok && used==99);
+    }
 }

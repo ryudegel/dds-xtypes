@@ -285,3 +285,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-077 WP07 explicit four-octet frame binding · SOURCE_EDITED_NOT_BUILT
 
 부모 `f773716f6be3ba034c4db70678491ebae5805f34`. TX/RX SampleFraming 독립 opt-in, Core Table60 / Table39FourOctet 구별, root encoding/version/endian 확인, Core inspect/write/finish 재사용, transport extent 명시 framed prefix 및 exact. RTPS 2.5와 standalone XCDR header는 Unsupported로 유지. body scratch copy 비용 존재. DCR-068. 컴파일/시험/CI 미실행.
+
+## IMPL-078 WP07 exact writer bare prefix and span preflight · SOURCE_EDITED_NOT_BUILT
+
+부모 `66d4c12d3961d67099bd4c4aeae75644e33bda92`. graph bare prefix는 known writer schema에서 실제 소비 위치를 stage commit 성공 후 발행, zero-length progress 거부, exact path trailing rejection 유지. framed extent 및 consumed sentinel fixture. span output은 exact size preflight + atomic copy; Core external write 미지원이므로 zero-copy direct로 주장하지 않음. DCR-069. 컴파일/시험/CI 미실행.
