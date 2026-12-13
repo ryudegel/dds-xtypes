@@ -15,6 +15,8 @@
 #include <utility>
 #include <vector>
 
+namespace dds::xtypes::type_object_preview { class OrdinaryRemoteSchema; }
+
 namespace dds::xtypes::detail {
 
 struct WireCollectionFlags {
@@ -40,7 +42,7 @@ struct WireSchemaNode {
     std::vector<std::uint32_t> dimensions;
     WireCollectionFlags element_flags,key_flags;
     std::optional<WireAggregateExt> extensibility;
-    // Native 검증을 거친 source의 base-first 직렬화 멤버만 수용한다.
+    // 검증된 native 또는 원격 source의 직렬화 멤버만 수용한다.
     std::vector<WireAggregateMember> members;
 };
 
@@ -70,6 +72,7 @@ public:
 
 private:
     friend class NativeSchema;
+    friend class ::dds::xtypes::type_object_preview::OrdinaryRemoteSchema;
     struct State {std::uint32_t root;std::vector<WireSchemaNode> nodes;};
 
     static Status charge_nodes(std::size_t count,OperationBudget& budget) noexcept {

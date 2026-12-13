@@ -31,7 +31,7 @@ public:
     detail::WireSchema schema() const noexcept {return schema_;}
 
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
-     * @note alias/primitive/text/collection만 지원한다. SCC, aggregate,
+     * @note alias/primitive/text/collection 및 비상속 FINAL structure를 지원한다. SCC, 기타 aggregate,
      *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
      *       조회·정규 검증·투영·시한 재검사 모두 성공한 뒤 out을 교체한다.
      */
@@ -109,7 +109,12 @@ private:
             :catalog_(catalog),budget_(budget){}
         std::size_t resolved_count() const noexcept {return resolved_.size();}
         Status finish(Index root,detail::WireSchema& out) {
-            return detail::WireSchema::validate_graph(nodes_,root,budget_,out);
+            // 검증된 원격 projection만 aggregate 허용 경계를 사용한다.
+            auto st=detail::WireSchema::validate(nodes_,root,budget_,true);if(st!=Status::Ok)return st;
+            st=detail::WireSchema::charge_nodes(nodes_.size(),budget_);if(st!=Status::Ok)return st;
+            out.state_=std::make_shared<detail::WireSchema::State>(
+                detail::WireSchema::State{root,std::move(nodes_)});
+            return Status::Ok;
         }
         Status object(const CompleteTypeObject& input,Index& out) {
             detail::DepthGuard depth(budget_);if(depth.status()!=Status::Ok)return depth.status();
@@ -138,11 +143,46 @@ private:
                 node.kind=Kind::Map;node.bound=m->bound;
                 st=element(node,m->element,m->element_flags);if(st!=Status::Ok)return st;
                 st=key(node,m->key,m->key_flags);if(st!=Status::Ok)return st;
+            }else if(const auto* structure=std::get_if<CompleteStructType>(&input)){
+                st=structure_node(*structure,node);if(st!=Status::Ok)return st;
             }else return Status::Unsupported;
             return append(std::move(node),out);
         }
 
     private:
+        // 상속·키 복합 경로는 별도 증거가 필요하다. 현재 FINAL의
+        // 선언 순서, ID, 이름, optional/external 및 단순 key만 보존한다.
+        Status structure_node(const CompleteStructType& input,Node& node) {
+            const auto* base=std::get_if<Kind>(&input.base.value);
+            if((input.flags&7u)!=1 || !base || *base!=Kind::None ||
+               input.detail.ann_builtin || !input.ann_custom.empty())return Status::Unsupported;
+            node.kind=Kind::Structure;node.extensibility=detail::WireAggregateExt::Final;
+            for(const auto& member:input.members){
+                if(member.ann_builtin || !member.ann_custom.empty())return Status::Unsupported;
+                const bool key_member=(member.flags&0x20u)!=0,optional=(member.flags&8u)!=0;
+                const bool must_understand=(member.flags&0x10u)!=0;
+                if(key_member && (optional || !must_understand))return Status::Malformed;
+                // key 이외 MU의 의미는 현재 WireSchema에 표현되지 않는다.
+                if(must_understand && !key_member)return Status::Unsupported;
+                detail::WireCollectionFlags f;
+                auto st=flags(member.flags&7u,f);if(st!=Status::Ok)return st;
+                Index child=0;st=identifier(member.type,child);if(st!=Status::Ok)return st;
+                if(key_member){
+                    auto k=child;
+                    while(nodes_[k].related){
+                        st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;k=*nodes_[k].related;
+                    }
+                    const auto kind=nodes_[k].kind;
+                    if(!detail::is_primitive(kind) && kind!=Kind::String8 && kind!=Kind::String16)
+                        return Status::Unsupported;
+                }
+                st=budget_.charge(1,1,sizeof(detail::WireAggregateMember));if(st!=Status::Ok)return st;
+                st=budget_.charge(member.name.size(),0,member.name.size());if(st!=Status::Ok)return st;
+                node.members.push_back({member.id,child,member.name,key_member,optional,*f.external,*f.try_construct});
+            }
+            return Status::Ok;
+        }
+
         Status append(Node node,Index& out) {
             if(nodes_.size()>=(std::numeric_limits<Index>::max)())return Status::LimitExceeded;
             const auto st=budget_.charge(1,1,sizeof(Node));if(st!=Status::Ok)return st;
