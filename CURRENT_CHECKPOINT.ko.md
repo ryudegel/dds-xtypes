@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.2-05A parser/discovery (current)
+
+[Parser/Discovery boundary](design/r2_2/PARSER_DISCOVERY_BOUNDARY.ko.md). 5 contract bodies synchronized. Resolver-only new path, bounded parser and explicit DOM policy, status factory and store/registry quota/cleanup. Actual accounting and ABI proof open. 41/86 unchanged. Next 05B binding/physical, 06 current diagram/index regeneration and focused independent delta review. All gates OPEN, D1 NO-GO; no product source/build/test/CI/Core change.
+
 ## 2026-12-13 — R2.2-04 TypeObject/standard/source dispositions (current)
 
 [TypeObject/standard/reuse](design/r2_2/TYPEOBJECT_STANDARD_AND_REUSE.ko.md). COMMON/TOBJ_DTO/TYPEID/TW synchronized; existing DTO alias reuse, no duplicate decoded graph, explicit edition admission and shared budget, C01 numeric sentinel review claim not verified in 1.3 Annex C; C03 local Boolean vs strict wire distinction, C04 IDL predecessor vs descriptor max, C02/C05–C07/C10 product fixes planned. PDF text verified, screenshot failed. 41/86 unchanged. Next 05 parser/lookup/PSM/physical and 06 regenerate current indices/diagrams, then focused Delta Review before D1 approval. All G1–G7 OPEN; no product changes or build/test.

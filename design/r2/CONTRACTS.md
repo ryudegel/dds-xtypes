@@ -816,16 +816,22 @@ enum class TypeSyntax { Idl, Xml, Xsd, Json };
 struct SourceText { std::string uri, text; };
 enum class SourceRequestKind { RootUri, XmlInclude, IdlQuotedInclude, IdlAngleInclude };
 struct SourceRequest { SourceRequestKind kind; std::string_view referring_uri, reference; const std::vector<std::string>* include_roots; std::size_t max_bytes; }; // call-local views
-struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; };
+struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; std::size_t max_session_bytes, max_diagnostic_bytes; };
+// SourceBoundedDom is explicit opt-in, not a hard DOM allocation bound.
+enum class ParserMemoryPolicy { AccountedPeakRequired, SourceBoundedDom };
 enum class IdlInputForm { Preprocessed, RestrictedIncludes }; // no implied full preprocessor
-struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; RootExtensibility default_ext = RootExtensibility::Appendable; IdlInputForm idl_input = IdlInputForm::Preprocessed; };
+struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; RootExtensibility default_ext = RootExtensibility::Appendable; IdlInputForm idl_input = IdlInputForm::Preprocessed; ParserMemoryPolicy memory = ParserMemoryPolicy::AccountedPeakRequired; };
 struct Diagnostic { Status status; std::string uri, message; std::size_t line, column; };
 struct ModelDocument { std::vector<TypeRef> roots; std::vector<Diagnostic> diagnostics; }; // success-only owning snapshot
 struct ParseFailure { Status status; std::size_t line, column; std::array<char,256> uri; bool uri_truncated; }; // optional call-local diagnostic, bounded and nonallocating
 class SourceResolver {
 public:
-    virtual ~SourceResolver() = default;
-    virtual Status resolve(std::string_view, std::string_view, OperationBudget&, SourceText&) noexcept = 0; // legacy design seam
+    virtual ~SourceResolver() noexcept = default;
+protected:
+    SourceResolver() noexcept = default;
+    SourceResolver(const SourceResolver&) = delete;
+    SourceResolver& operator=(const SourceResolver&) = delete;
+public:
     // New provider contract: enforce max_bytes before allocating/reading the full input;
     // canonical identity stable within a session, no retained request views.
     // Provider charges its I/O/materialization work; parser charges subsequent traversal.
@@ -834,23 +840,24 @@ public:
 };
 class ExternalTypeSource {
 public:
-    virtual ~ExternalTypeSource() = default;
-    virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;
-    virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;
-    virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept = 0;
-    virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept = 0;
+    virtual ~ExternalTypeSource() noexcept = default;
+protected:
+    ExternalTypeSource() noexcept = default;
+    ExternalTypeSource(const ExternalTypeSource&) = delete;
+    ExternalTypeSource& operator=(const ExternalTypeSource&) = delete;
+public:
+    virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept = 0;
+    virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept = 0;
 };
 // Provider is injected as an owning reference into full PSM composition; no global slot.
 ```
 ## FRONT_IDL | FRONT_SPI,BLD_SCOPE | Optional IDL type frontend; no mandatory core runtime dependency
 ```cpp
-Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) noexcept;
-Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) noexcept;
+Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) noexcept;
 ```
 ## FRONT_XML | FRONT_SPI,BLD_SCOPE | DDS XML adapter; XSD/JSON optional profiles
 ```cpp
-Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) noexcept;
-Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) noexcept;
+Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) noexcept;
 ```
 ## GEN | FRONT_SPI,IR,SCHEMA_NATIVE,TOBJ_PROJECT,TYPEID,CDR,SIZE | Host code generator; shares semantic IR
 ```cpp
@@ -1071,7 +1078,9 @@ private:
 };
 class TypeLookupStore final {
 public:
-    explicit TypeLookupStore(std::uint64_t store_incarnation, LookupPolicy);
+    static Status create(std::uint64_t store_incarnation, const LookupPolicy&, OperationBudget&, std::shared_ptr<TypeLookupStore>&) noexcept;
+    TypeLookupStore(const TypeLookupStore&) = delete;
+    TypeLookupStore& operator=(const TypeLookupStore&) = delete;
     ~TypeLookupStore() noexcept;
     Status insert(const VerifiedTypeEvidence&, OperationBudget&) noexcept;
     // Paired identity is indexed only from verified mapping; decoded reply hints are not proof.
@@ -1086,27 +1095,30 @@ public:
     Status expect_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&) noexcept;
     Status stage_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, const TypeObjectReply&, std::uint64_t now, OperationBudget&) noexcept;
     Status progress(AssemblyTicket, std::uint64_t now, OperationBudget&, AssemblyProgress&) const noexcept;
-    Status missing(AssemblyTicket, OperationBudget&, std::vector<TypeIdentifier>&) const noexcept; // legacy introspection; not authority to issue a request
     Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, std::uint64_t now, OperationBudget&, VerifiedTypeEvidence&) noexcept;
+    // Bounded mandatory cleanup; no new operation credits, no allocation. Stale/foreign rejects.
     Status cancel(AssemblyTicket) noexcept;
     Status cancel_peer(const LookupPeer&, OperationBudget&) noexcept;
     Status expire(std::uint64_t now, OperationBudget&) noexcept; // caller-driven; no timer/thread
     Status erase(const TypeIdentifier&, OperationBudget&) noexcept;
 private:
+    TypeLookupStore() noexcept;
     struct State; std::unique_ptr<State> state_;
 };
 ```
 ## REGISTRY | LOOK,VIEW,TOBJ_PROJECT | Participant-scoped registration and pinning
 ```cpp
 struct RegistrationToken { std::uint64_t participant, generation, serial; };
-struct RegistryLimits { std::size_t names, tokens, name_bytes; };
+struct RegistryLimits { std::size_t names, tokens, name_bytes, max_retained_bytes; };
 struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; std::optional<VerifiedOrdinaryMapping> paired; };
 struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrdinaryMapping mapping; };
 class TypeRegistry final {
 public:
     // Inject the existing participant evidence store, never create a second hidden store.
-    explicit TypeRegistry(std::uint64_t participant, std::uint64_t generation, CanonicalIdentityProfile, RegistryLimits, std::shared_ptr<TypeLookupStore>);
+    static Status create(std::uint64_t participant, std::uint64_t generation, CanonicalIdentityProfile, RegistryLimits, std::shared_ptr<TypeLookupStore>, OperationBudget&, std::shared_ptr<TypeRegistry>&) noexcept;
+    TypeRegistry(const TypeRegistry&) = delete;
+    TypeRegistry& operator=(const TypeRegistry&) = delete;
     ~TypeRegistry() noexcept;
     // Verify native projection against expected root and evidence internally; caller cannot assert proof.
     Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;
@@ -1122,6 +1134,7 @@ public:
     // Paired advertisement requires verified mapping and a pin for BOTH root closures.
     Status pin_paired_endpoint(RegistrationToken, const VerifiedOrdinaryMapping&, OperationBudget&, LookupAdvertisementLease&) noexcept;
 private:
+    TypeRegistry() noexcept;
     struct State; std::unique_ptr<State> state_;
 };
 ```

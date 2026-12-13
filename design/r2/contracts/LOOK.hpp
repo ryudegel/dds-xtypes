@@ -27,7 +27,9 @@ private:
 };
 class TypeLookupStore final {
 public:
-    explicit TypeLookupStore(std::uint64_t store_incarnation, LookupPolicy);
+    static Status create(std::uint64_t store_incarnation, const LookupPolicy&, OperationBudget&, std::shared_ptr<TypeLookupStore>&) noexcept;
+    TypeLookupStore(const TypeLookupStore&) = delete;
+    TypeLookupStore& operator=(const TypeLookupStore&) = delete;
     ~TypeLookupStore() noexcept;
     Status insert(const VerifiedTypeEvidence&, OperationBudget&) noexcept;
     // Paired identity is indexed only from verified mapping; decoded reply hints are not proof.
@@ -42,13 +44,14 @@ public:
     Status expect_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&) noexcept;
     Status stage_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, const TypeObjectReply&, std::uint64_t now, OperationBudget&) noexcept;
     Status progress(AssemblyTicket, std::uint64_t now, OperationBudget&, AssemblyProgress&) const noexcept;
-    Status missing(AssemblyTicket, OperationBudget&, std::vector<TypeIdentifier>&) const noexcept; // legacy introspection; not authority to issue a request
     Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, std::uint64_t now, OperationBudget&, VerifiedTypeEvidence&) noexcept;
+    // Bounded mandatory cleanup; no new operation credits, no allocation. Stale/foreign rejects.
     Status cancel(AssemblyTicket) noexcept;
     Status cancel_peer(const LookupPeer&, OperationBudget&) noexcept;
     Status expire(std::uint64_t now, OperationBudget&) noexcept; // caller-driven; no timer/thread
     Status erase(const TypeIdentifier&, OperationBudget&) noexcept;
 private:
+    TypeLookupStore() noexcept;
     struct State; std::unique_ptr<State> state_;
 };
 }
