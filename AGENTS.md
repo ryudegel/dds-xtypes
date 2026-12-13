@@ -1,3 +1,7 @@
+## 2026-12-13 — 사용자 요청: GEN 최하위 후속 범위 (최신)
+
+- 부모 b32f7bf1b367941b68a3c313c8d36b927192f861. [CodeGenerator 범위 결정](design/r2_1/implementation/CODEGEN_PHASE_BOUNDARY.ko.md). M11 GEN host tool 자체는 1차 XTypes runtime 개발/독립 리뷰에서 제외하고 최하위 후속 작업(DEFERRED_GEN). 41 책임/12 관리 모듈 및 기존 소스/이력 유지. STAT/SUP_STATIC/shared IR/SIZE 및 runtime 정적 타입 기능 검증은 제외하지 않는다. 기존 typed/hand-authored fixture로 GEN 없는 runtime build/test를 검증할 계획. 후속 GEN은 별도 release review 및 output 검증. 다음 TypeParser runtime 범위 → Discovery/Support → LanguageBinding → runtime 설계 감사/독립 리뷰 및 승인. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). D1 NO-GO, 제품/CMake/고정 Core 불변, compile/test 보류.
+
 ## 2026-12-13 — R2.1 Serialization 상세 설계 (최신)
 
 - 원격 부모 bc5405337baeb13467860c104ab74c2bfecd41b6. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). [Serialization 상세](design/r2_1/implementation/SERIALIZATION_DETAIL.ko.md): 실제 고정 Core 헤더 및 기존 typed codec/KeyHash 대조, IR/profile/recursive size proof, threshold witness, Core opcode, COMP-DAT binding 및 외부 쓰기 buffer 미확정 경계. COMMON/IR/SIZE/DYN과 manifest 동기화. 다음 TypeParser/GEN, Discovery/Support, LanguageBinding. 제품 소스/고정 Core 불변, compile/test 보류, S02/S03/S04/S05/S07/S10 및 D1 NO-GO. 원격 HEAD 기준 재개.

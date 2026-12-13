@@ -112,3 +112,7 @@ host/옵션: frontend_idl / frontend_xml / codegen / text_data / discovery&DDS c
 
 - [빌드와 배포 경계 분리](implementation/BUILD_DEPLOYMENT_BOUNDARIES.ko.md): 41 책임과 12 그룹 유지, 9개 타깃 개수 강제 없음. 통합 배포 후보와 static-only/neutral wire/PSM/host 격리 검증을 구분한다.
 - [DAT 복합 저장 상세 설계](implementation/COMPOSITE_DATA_DETAIL.ko.md): 기존 typed 구현 재사용, 단일 owner 계정 및 중첩 lease/단계 발행 정책. 기존 R2 private 선언과의 델타는 구현 전 동기화한다.
+
+## 2026-12-13 사용자 범위 조정: GEN 후속 개발
+
+[CodeGenerator 범위 결정](implementation/CODEGEN_PHASE_BOUNDARY.ko.md)이 이전 순서/리뷰 범위에 우선한다. M11 GEN은 독립 host 도구이며 1차 runtime 완료 및 독립 리뷰의 선행 조건이 아니다. GEN 전용 gate는 DEFERRED_GEN으로 보존, shared IR/SIZE/STAT/SUP_STATIC와 runtime 정적 타입 검증은 유지. 12 관리 모듈/41 책임 변경 없음. 생성기 자체 검증은 별도 출시 전에 수행한다. 기존 D1 NO-GO와 승인/컴파일/시험 순서 유지.

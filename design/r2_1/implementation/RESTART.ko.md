@@ -33,3 +33,7 @@
 ## 2026-12-13 · Serialization 상세 (최신)
 
 부모 bc5405337baeb13467860c104ab74c2bfecd41b6. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세 설계](SERIALIZATION_DETAIL.ko.md)와 COMMON/IR/SIZE/DYN 계약 동기화. 기존 typed/key/Core 재사용, exact proof/threshold witness 및 opcode/COMP-DAT 연동, 외부 direct-write Core 지원 미확정. 다음 TypeParser/GEN → Discovery/Support → LanguageBinding. 실제 구현/표준 판정/독립 리뷰 미완. D1 NO-GO, compile/test 없음.
+
+## 2026-12-13 · GEN 후순위 범위 조정 (최신)
+
+부모 b32f7bf1b367941b68a3c313c8d36b927192f861. [범위 결정](CODEGEN_PHASE_BOUNDARY.ko.md), [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md). M11 자체 1차 개발·독립 리뷰 제외(DEFERRED_GEN), 최하위 별도 후속. STAT/SUP_STATIC/shared IR/SIZE 및 정적 타입 fixture 검증은 1차. 다음 TypeParser(runtime 범위), Discovery/Support, LanguageBinding. 기존 제품 코드·Core 불변, compile/test 없음, D1 NO-GO.

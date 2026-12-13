@@ -28,3 +28,7 @@ flowchart TD
 | runtime XML/IDL | 실제 동적 타입 사용 사례가 있는 경우 별도 선택 parser provider | 기존 XML frontend 및 ExternalTypeSource 재사용; host backend 강제 금지 |
 
 CMake OBJECT/STATIC/INTERFACE 또는 일반 source set 중 어떤 것을 채택할지는 독립 소비자·설치·링크 및 ODR/CRT 확인 후 결정. 같은 비-inline 구현을 aggregate와 leaf에 중복 링크하지 않는다. public install/export의 단일 진입 후보와 내부 dependency proof는 분리. 9개 이름은 기존 문서 추적용이며 통합 DLL 배포나 신규 target 생성 승인이 아니다. 실험용 static/wire 격리 include root를 삭제하지 않는다. G1/ABI/설치 시험은 구현 완료 후. S05 및 D1 OPEN.
+
+## 사용자 범위 조정: GEN은 후속 host 도구
+
+[CodeGenerator 범위 결정](CODEGEN_PHASE_BOUNDARY.ko.md) 적용. 1차 runtime은 GEN 실행·설치·빌드를 전제하지 않는다. 기존/수작업 typed fixture로 static runtime을 검증하고 host dependency isolation은 1차 gate에 남긴다. GEN 자체 구현·리뷰 및 자동 출력 검증은 후속이며 별도 저장소/배포 형식 확정은 보류. 실제 CMake 수정 없음.
