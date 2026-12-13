@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include <dds/xtypes/detail/TypeParser.hpp>
+#include <dds/xtypes/detail/IdlLexer.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {
@@ -7,6 +8,23 @@ void check(bool ok) {if (!ok) std::abort();}
 template<class E,class F> void rejects(F f) {try {f();} catch (const E&) {return;} check(false);}
 }
 int main() {
+    // 주석과 CRLF를 건너뛰며 literal/범위 token과 위치를 유지한다.
+    {
+        OperationBudget budget({10000,10000,64,1024*1024});
+        IdlLexer lexer("/*head*/\r\nM::T L\"a\\\"b\" 0x10",6);
+        IdlToken token;
+        check(lexer.next(budget,token)==Status::Ok && token.lexeme=="M" && token.line==2 && token.column==1);
+        check(lexer.next(budget,token)==Status::Ok && token.lexeme=="::" && token.column==2);
+        check(lexer.next(budget,token)==Status::Ok && token.lexeme=="T");
+        check(lexer.next(budget,token)==Status::Ok && token.kind==IdlTokenKind::StringLiteral);
+        check(lexer.next(budget,token)==Status::Ok && token.kind==IdlTokenKind::Number && token.lexeme=="0x10");
+        check(lexer.next(budget,token)==Status::Ok && token.kind==IdlTokenKind::End);
+        IdlLexer bad("/* not closed",8);
+        check(bad.next(budget,token)==Status::Malformed && token.kind==IdlTokenKind::End);
+        IdlLexer capped("a b",1);
+        check(capped.next(budget,token)==Status::Ok && token.lexeme=="a");
+        check(capped.next(budget,token)==Status::LimitExceeded && token.lexeme=="a");
+    }
     const ArenaLimits limits{{32,128},10000};
     constexpr auto ext=AggregateExt::Final;
     TypeGraphDraft graph(limits),foreign(limits);

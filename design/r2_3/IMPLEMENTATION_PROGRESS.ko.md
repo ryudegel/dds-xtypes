@@ -450,3 +450,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-116 WP08 owned parser dispatch · SOURCE_EDITED_NOT_BUILT
 
 부모 `caf6cbac24800c38a4d7e9c929470c50d9ec08b3`. WP08 FRONT_SPI/R23-02/R23-16. `include/dds/xtypes/detail/TypeParser.hpp`에 소유 provider/backend, 명시 syntax와 source cap, 한 arena 결과의 성공 후 발행을 연결했다. 기존 ExternalTypeLoading/XML을 그대로 둔다. `cmake/XTypesModules.cmake`에서 정적으로 확인한 IMPL-089/110–115의 새 헤더 staging 누락과 parser 헤더를 각 기존 owner에 추가했다. `tests/type_graph_draft_test.cpp`에 주입 provider/성공·실패·미지원 fixture 추가·미실행. DCR-108 독립 검토 대기. 번호 33/87. 기능은 기술된 frontend dispatch와 source 제한이며 실제 lexer/grammar/XML 자원·diagnostics 및 전체 기능률은 미산정. 다음 IMPL-117 `IdlLexer` 인용/주석/토큰과 line-column budget. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-117 WP08 bounded IDL lexer · SOURCE_EDITED_NOT_BUILT
+
+부모 `3117dedaafe7519c74bc7ef3c4eb484fcfa64966`. WP08 FRONT_IDL/R23-02/R23-16. `include/dds/xtypes/detail/IdlLexer.hpp`에서 allocation-free token view, 주석·CRLF·범위·문자/문자열 literal·숫자 표기와 명시 token allowance를 연결했다. `cmake/XTypesModules.cmake` staging, `tests/type_graph_draft_test.cpp` 위치/잘못된 주석/limit 출력 보존 fixture 추가·미실행. DCR-109 독립 검토 대기. 번호 34/87. 기능은 제한된 lexical stream이며 전체 숫자·literal 의미, preprocessor와 선언 파싱은 미완. 전체 기능률 미산정. 다음 IMPL-118 IdlParserBackend의 primitive/alias 선언과 기존 TypeGraphDraft 단일 발행. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
