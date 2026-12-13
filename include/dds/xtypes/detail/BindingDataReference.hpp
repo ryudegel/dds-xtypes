@@ -23,6 +23,39 @@ struct DataBindingOptions {
     DataAccessLimits storage{100000,100000,64,64u*1024u*1024u};
 };
 
+// 정확한 C++ 값 형식만 허용. 장기 표준 promotion/long double 매핑은 별도.
+template<class T> struct DataValueTraits;
+#define XTYPES_DATA_TRAIT(T,K) template<> struct DataValueTraits<T>{static constexpr Kind kind=Kind::K;};
+XTYPES_DATA_TRAIT(bool,Boolean)
+XTYPES_DATA_TRAIT(std::int8_t,Int8)
+XTYPES_DATA_TRAIT(std::uint8_t,UInt8)
+XTYPES_DATA_TRAIT(std::int16_t,Int16)
+XTYPES_DATA_TRAIT(std::uint16_t,UInt16)
+XTYPES_DATA_TRAIT(std::int32_t,Int32)
+XTYPES_DATA_TRAIT(std::uint32_t,UInt32)
+XTYPES_DATA_TRAIT(std::int64_t,Int64)
+XTYPES_DATA_TRAIT(std::uint64_t,UInt64)
+XTYPES_DATA_TRAIT(float,Float32)
+XTYPES_DATA_TRAIT(double,Float64)
+XTYPES_DATA_TRAIT(char,Char8)
+XTYPES_DATA_TRAIT(char16_t,Char16)
+XTYPES_DATA_TRAIT(std::string,String8)
+XTYPES_DATA_TRAIT(std::u16string,String16)
+#undef XTYPES_DATA_TRAIT
+
+// 고정 primitive의 owning vector만 지원. Byte/UInt8은 명시 Kind로 구별한다.
+// long double 및 문자열 컬렉션은 별도 gate로 보존한다.
+template<class T> struct BindingVectorTraits {static constexpr bool enabled=false;};
+template<class T> struct BindingVectorTraits<std::vector<T>> {
+    static constexpr bool enabled=true;
+    using element=T;
+};
+template<class T,Kind K>
+constexpr bool binding_fixed_collection_kind() noexcept {
+    return !std::is_same_v<T,std::string> && !std::is_same_v<T,std::u16string> &&
+        (DataValueTraits<T>::kind==K || (std::is_same_v<T,std::uint8_t> && K==Kind::Byte));
+}
+
 /**
  * @brief 두 독립 PSM의 공통 표본/대여 참조.
  * @note 복사는 표본을 복제하지 않고 같은 NativeData 또는 LoanLease를 소유한다.
@@ -179,6 +212,53 @@ public:
         if(auto* root=std::get_if<Root>(&owner_)) return (*root)->replace_collection(path,input,budget);
         return std::get<Lease>(owner_)->replace_collection(path,input,budget);
     }
+    /**
+     * @brief 고정 primitive 컬렉션을 실제 typed vector에서 소유 출력으로 읽는다.
+     * @param id 선언 MemberId 또는 컬렉션 자체의 preview self_id
+     * @param out 성공 시에만 교체되는 기본 allocator vector
+     * @param budget 호출 누적 작업량
+     * @return 권한/타입/범위/할당 오류 시 기존 출력 보존.
+     */
+    template<class T,Kind K=DataValueTraits<T>::kind>
+    Status read_typed_values(MemberId id,std::vector<T>& out,OperationBudget& budget) const noexcept {
+        static_assert(binding_fixed_collection_kind<T,K>(),"exact fixed collection element required");
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        View view{};const auto inspected=inspect(view);
+        if(inspected!=Status::Ok) return inspected;
+        std::uint64_t instance=0;
+        const auto found=NativeData::locate_block(*view.payload,path,instance,budget,path.path.size(),view.id);
+        if(found!=Status::Ok) return found;
+        return NativeData::read_typed_block(*NativeData::block_at(*view.payload,instance),K,budget,out);
+    }
+    /**
+     * @brief exact-kind 원소 전체를 같은 owner 장부의 후보로 교체한다.
+     * @note root와 ReadWrite active loan만 허용. 입력은 호출 동안만 읽는다.
+     *       검증/할당 실패 및 빈 입력의 Kind 불일치에도 원본/revision 유지.
+     */
+    template<class T,Kind K=DataValueTraits<T>::kind>
+    Status write_typed_values(MemberId id,const std::vector<T>& input,OperationBudget& budget) noexcept {
+        static_assert(binding_fixed_collection_kind<T,K>(),"exact fixed collection element required");
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        NativeData::StorageState* state=nullptr;
+        std::uint64_t base=1;
+        if(auto* root=std::get_if<Root>(&owner_)) {
+            state=(*root)->state_.get();
+            if(!NativeData::available((*root)->state_)) return Status::Precondition;
+        } else if(auto* loan=std::get_if<Lease>(&owner_)) {
+            const auto* active=(*loan)->writable();
+            if(!active) return Status::Precondition;
+            state=(*loan)->control_.get();base=active->instance;
+        } else return Status::Precondition;
+        if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t instance=0;
+        const auto found=NativeData::locate_block(*state->payload,path,instance,budget,path.path.size(),base);
+        if(found!=Status::Ok) return found;
+        const auto changed=NativeData::replace_typed_block<T,K>(*NativeData::block_at(*state->payload,instance),input,budget);
+        if(changed==Status::Ok) ++state->revision;
+        return changed;
+    }
     // native holder 원소 개수 조회. CDR 크기 또는 바이트 수와 구별한다.
     Status measure_bulk(MemberId id,BulkRequest request,std::size_t& needed,OperationBudget& budget) const noexcept {
         ValueSelector path;const auto status=collection_selector(id,path,budget);
@@ -299,25 +379,6 @@ private:
     std::variant<std::monostate,Root,Lease> owner_;
 };
 
-// 정확한 C++ 값 형식만 허용. 장기 표준 promotion/long double 매핑은 별도.
-template<class T> struct DataValueTraits;
-#define XTYPES_DATA_TRAIT(T,K) template<> struct DataValueTraits<T>{static constexpr Kind kind=Kind::K;};
-XTYPES_DATA_TRAIT(bool,Boolean)
-XTYPES_DATA_TRAIT(std::int8_t,Int8)
-XTYPES_DATA_TRAIT(std::uint8_t,UInt8)
-XTYPES_DATA_TRAIT(std::int16_t,Int16)
-XTYPES_DATA_TRAIT(std::uint16_t,UInt16)
-XTYPES_DATA_TRAIT(std::int32_t,Int32)
-XTYPES_DATA_TRAIT(std::uint32_t,UInt32)
-XTYPES_DATA_TRAIT(std::int64_t,Int64)
-XTYPES_DATA_TRAIT(std::uint64_t,UInt64)
-XTYPES_DATA_TRAIT(float,Float32)
-XTYPES_DATA_TRAIT(double,Float64)
-XTYPES_DATA_TRAIT(char,Char8)
-XTYPES_DATA_TRAIT(char16_t,Char16)
-XTYPES_DATA_TRAIT(std::string,String8)
-XTYPES_DATA_TRAIT(std::u16string,String16)
-#undef XTYPES_DATA_TRAIT
 
 template<class T,Kind K=DataValueTraits<T>::kind>
 Status binding_read(const BindingDataReference& ref,MemberId id,T& out,OperationBudget& budget) noexcept {

@@ -57,6 +57,23 @@ int main(){
     check(loan.write_values(BindingDataReference::self_id,input,budget)==Status::Ok);
     check(root.return_loan(loan)==Status::Ok);
     check(root.read_values(7,Kind::Int32,budget,values)==Status::Ok && std::get<std::int64_t>(values[1].scalar)==33);
+    // typed vector는 variant 목록 없이 동일 저장소의 root 및 loan에 접근한다.
+    std::vector<std::int32_t> typed{4,5,6},typed_out{99};
+    check(root.write_typed_values(7,typed,budget)==Status::Ok);
+    check(root.read_typed_values(7,typed_out,budget)==Status::Ok && typed_out==typed);
+    std::vector<std::uint32_t> wrong{99};
+    check(root.read_typed_values(7,wrong,budget)==Status::InvalidArgument && wrong[0]==99);
+    check(root.write_typed_values(7,std::vector<std::uint32_t>{},budget)==Status::InvalidArgument);
+    OperationBudget no_work({0,0,64,0});
+    check(root.read_typed_values(7,typed_out,no_work)==Status::BudgetExceeded && typed_out==typed);
+    check(root.loan(7,LoanMode::ReadOnly,loan,budget)==Status::Ok);
+    check(loan.read_typed_values(BindingDataReference::self_id,typed_out,budget)==Status::Ok);
+    check(loan.write_typed_values(BindingDataReference::self_id,typed,budget)==Status::Precondition);
+    check(root.return_loan(loan)==Status::Ok);
+    check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);
+    check(loan.write_typed_values(BindingDataReference::self_id,std::vector<std::int32_t>{7},budget)==Status::Ok);
+    check(root.return_loan(loan)==Status::Ok);
+    check(root.read_typed_values(7,typed_out,budget)==Status::Ok && typed_out==std::vector<std::int32_t>{7});
     BindingDataReference copy;check(root.clone(budget,copy)==Status::Ok);
     check(binding_write(copy,9,std::int32_t{99},budget)==Status::Ok);
     check(binding_read(root,9,out,budget)==Status::Ok && out==17);

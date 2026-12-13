@@ -51,6 +51,30 @@ public:
     XTYPES_TR_VALUE(char8,char,Char8)
     XTYPES_TR_VALUE(char16,char16_t,Char16)
 #undef XTYPES_TR_VALUE
+    // Annex C 복수형 함수명을 유지하는 owning vector preview.
+    // 최종 DDS XxxSeq ABI 및 promotion은 S05/S08 검증 후 별도 확정한다.
+    // @param out 성공 시 교체되는 출력 vector; @param id 선언 멤버 또는 MEMBER_ID_INVALID(self).
+    // @return 형식/권한/범위/예산 오류는 기존 ReturnCode로 변환하고 원본 및 출력을 보존한다.
+#define XTYPES_TR_VALUES(N,T,K) \
+    ReturnCode_t get_##N##_values(std::vector<T>& out,MemberId id) const noexcept { \
+        native::OperationBudget budget(options_.work);return code(ref_.read_typed_values<T,native::Kind::K>(id,out,budget));} \
+    ReturnCode_t set_##N##_values(MemberId id,const std::vector<T>& value) noexcept { \
+        native::OperationBudget budget(options_.work);return code(ref_.write_typed_values<T,native::Kind::K>(id,value,budget));}
+    XTYPES_TR_VALUES(boolean,bool,Boolean)
+    XTYPES_TR_VALUES(byte,std::uint8_t,Byte)
+    XTYPES_TR_VALUES(int8,std::int8_t,Int8)
+    XTYPES_TR_VALUES(uint8,std::uint8_t,UInt8)
+    XTYPES_TR_VALUES(int16,std::int16_t,Int16)
+    XTYPES_TR_VALUES(uint16,std::uint16_t,UInt16)
+    XTYPES_TR_VALUES(int32,std::int32_t,Int32)
+    XTYPES_TR_VALUES(uint32,std::uint32_t,UInt32)
+    XTYPES_TR_VALUES(int64,std::int64_t,Int64)
+    XTYPES_TR_VALUES(uint64,std::uint64_t,UInt64)
+    XTYPES_TR_VALUES(float32,float,Float32)
+    XTYPES_TR_VALUES(float64,double,Float64)
+    XTYPES_TR_VALUES(char8,char,Char8)
+    XTYPES_TR_VALUES(char16,char16_t,Char16)
+#undef XTYPES_TR_VALUES
     // 소유 문자열 preview: 표준 char*& / wchar_t allocator 계약과 구분.
     ReturnCode_t get_string_value(std::string& out,MemberId id) const noexcept {
         native::OperationBudget budget(options_.work);return code(native::binding_read(ref_,id,out,budget));

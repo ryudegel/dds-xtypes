@@ -40,27 +40,31 @@ public:
         std::optional<dds::xtypes::detail::MemberView> view;
         require(ref_.describe(id,view,budget));return MemberType::reflect(*view);
     }
+    // 기존 value<T> preview의 owning vector 확장. 컬렉션 자체를 지정할 때 사용하며
+    // 실제 표준 MemberId sentinel 또는 최종 Reference ABI로 주장하지 않는다.
+    static constexpr std::uint32_t collection_self_id=NativeDataRef::self_id;
     template<class T> T value(std::uint32_t id) const {
-        Budget budget(options_.work);T out{};require(dds::xtypes::detail::binding_read(ref_,id,out,budget));return out;
+        Budget budget(options_.work);T out{};require(read_value(id,out,budget));return out;
     }
     template<class T> void value(std::uint32_t id,const T& input) const {
-        Budget budget(options_.work);require(dds::xtypes::detail::binding_write(ref_,id,input,budget));
+        Budget budget(options_.work);require(write_value(id,input,budget));
     }
     template<class T> T value(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;T out{};
-        require(ref_.member_by_name(name,id,budget));require(dds::xtypes::detail::binding_read(ref_,id,out,budget));return out;
+        require(ref_.member_by_name(name,id,budget));require(read_value(id,out,budget));return out;
     }
     template<class T> T value(const std::string& name,const T& input) const {
         Budget budget(options_.work);std::uint32_t id=0;
         require(ref_.member_by_name(name,id,budget));
         // 반환 문자열 후보를 먼저 준비한다. 발행 후 실패할 복사를 남기지 않는다.
-        if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>) {
+        if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string> ||
+                     dds::xtypes::detail::BindingVectorTraits<T>::enabled) {
             if(input.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(typename T::value_type))
                 require(Status::BudgetExceeded);
             require(budget.charge(1,input.size(),input.size()*sizeof(typename T::value_type)));
         }
         T accepted=input;
-        require(dds::xtypes::detail::binding_write(ref_,id,accepted,budget));return accepted;
+        require(write_value(id,accepted,budget));return accepted;
     }
     // 다음은 명시 preview extension이며 historical method inventory에 산입하지 않는다.
     DynamicData clone() const {
@@ -76,6 +80,17 @@ public:
     std::size_t item_count() const {Budget budget(options_.work);std::size_t n=0;require(ref_.item_count(n,budget));return n;}
 private:
     friend struct preview_detail::DataCodecAccess;
+    // 두 PSM이 동일 exact-kind 경로를 공유한다. 문자열/스칼라의 기존 정책은 유지.
+    template<class T> Status read_value(std::uint32_t id,T& out,Budget& budget) const noexcept {
+        if constexpr(dds::xtypes::detail::BindingVectorTraits<T>::enabled)
+            return ref_.read_typed_values(id,out,budget);
+        else return dds::xtypes::detail::binding_read(ref_,id,out,budget);
+    }
+    template<class T> Status write_value(std::uint32_t id,const T& input,Budget& budget) const noexcept {
+        if constexpr(dds::xtypes::detail::BindingVectorTraits<T>::enabled)
+            return ref_.write_typed_values(id,input,budget);
+        else return dds::xtypes::detail::binding_write(ref_,id,input,budget);
+    }
     static void require(Status status) {
         dds::xtypes::detail::binding_candidate::modern::require(dds::xtypes::detail::data_binding_status(status),true);
     }

@@ -595,6 +595,52 @@ private:
           catch (...) { return Status::Error; }
     }
 
+    // PSM의 고정 원소 owning vector는 원본 typed holder에서 직접 복사한다.
+    // Boolean의 vector<bool> 및 Char의 표현 차이는 값 단위 변환으로 처리한다.
+    // 중간 ValueInput 배열 없이 호출자 결과 후보만 만들고 성공 시 swap한다.
+    template<class T>
+    static Status read_typed_block(const TypedBlock& block,Kind kind,OperationBudget& budget,
+                                   std::vector<T>& out) noexcept {
+        if(block.element_kind()!=kind) return Status::InvalidArgument;
+        using Holder=std::conditional_t<std::is_same_v<T,bool> || std::is_same_v<T,char>,std::uint8_t,
+                     std::conditional_t<std::is_same_v<T,char16_t>,std::uint16_t,T>>;
+        const auto* values=std::get_if<TypedCollectionValues<Holder>>(&block.values_);
+        if(!values) return Status::Error;
+        const auto count=values->size();
+        constexpr auto unit=sizeof(Holder)+sizeof(T);
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(count==max || count>max/unit) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+count,count,count*unit);
+        if(debit!=Status::Ok) return debit;
+        try {
+            std::vector<T> next;
+            if constexpr(std::is_same_v<T,Holder>) next.assign(values->begin(),values->end());
+            else {
+                next.reserve(count);
+                for(const auto& value:*values) next.push_back(static_cast<T>(value));
+            }
+            out.swap(next);return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
+    // 동일 owner의 기존 replace 경로를 재사용한다. 원소마다 지역 전달값만
+    // 구성하므로 전체 variant 목록을 만들지 않는다. 빈 입력도 Kind가 일치해야 한다.
+    template<class T,Kind K>
+    static Status replace_typed_block(TypedBlock& block,const std::vector<T>& input,
+                                      OperationBudget& budget) noexcept {
+        if(block.element_kind()!=K) return Status::InvalidArgument;
+        return block.replace(input.size(),[&](std::size_t i)->ValueInput {
+            const T value=input[i];
+            if constexpr(std::is_same_v<T,char>) return {K,std::uint64_t{static_cast<unsigned char>(value)}};
+            else if constexpr(std::is_same_v<T,char16_t>) return {K,std::uint64_t{value}};
+            else if constexpr(std::is_same_v<T,bool> || std::is_floating_point_v<T>) return {K,value};
+            else if constexpr(std::is_signed_v<T>) return {K,static_cast<std::int64_t>(value)};
+            else return {K,static_cast<std::uint64_t>(value)};
+        },budget);
+    }
+
     static Status read_native_block(const TypedBlock& block,BulkRequest request,MutableByteView output,
                                     BulkResult& result,OperationBudget& budget) noexcept {
         return block.read_block(request,output,result,budget);
