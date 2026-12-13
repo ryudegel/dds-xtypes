@@ -308,3 +308,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## A14 최신 인벤토리 및 인계
 
 [상세](implementation/SOURCE_INVENTORY_AUDIT.ko.md). 기존 이력 보존, 파일 범위/Blob 대조, 클래스 carry-forward와 역할별 구현 작업표; 실제 class/function audit 미완. No implementation/compile/test.
+
+## 2026-12-13 — A14-B01 primitive collection source audit
+
+부모 `66d88e3ab0becce44432d5a0fa79f444ff0e3699`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B01.ko.md). 11 actual source bodies/blobs, 52 symbol records; 23 신규 runtime 및 13 변경 경로 미완. 기존 typed Core codec/binding 유지, no duplicate implementation. D1 NO-GO; 제품/빌드/시험 변경 없음. 다음 작업은 CURRENT_CHECKPOINT.ko.md 기준.
