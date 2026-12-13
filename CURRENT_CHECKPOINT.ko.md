@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-108 WP05 ordinary leaf TypeInformation proof · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-109 WP05 cumulative Complete native import · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `5fd5c05c7d814e1771becc7932ef3db779bfea8d`. WP05 TOBJ_IMPORT/WP02 TypeArena. `include/dds/xtypes/detail/TypeArena.hpp`의 기존 freeze 구현에 잔여 작업량 진입점을 연결하고 `include/dds/xtypes/detail/TypeObjectImport.hpp`의 Complete import가 같은 단계 예산으로 arena 의미 검사까지 진행하도록 변경했다. 독립 graph node/edge cap·single arena·실패 시 미발행을 유지한다. `adapters/dds_cdr/complete_xcdr2_test.cpp`에 실제 semantic debit과 작은 allowance 거부 fixture 추가·미실행. DCR-100 독립 검토 대기. 번호 26/87. 기능은 Complete DTO lowering→same-arena validation의 누적 단계 예산이며 표준 범위를 넘는 named metadata/일반 Minimal import/전체 기능률은 미산정. 다음 IMPL-110 `WIRE_SCHEMA.hpp`와 `SCHEMA_NATIVE.hpp`의 native immutable view/evidence 경계. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-108 WP05 ordinary leaf TypeInformation proof · PARTIAL/IN_PROGRESS
 
 부모 `abaf8669030f854e7d5b833199e09b870a518443`. WP05 TYPEID, OMG DDS-XTypes 1.3 §7.6.3.2.1. `adapters/dds_cdr/OrdinaryTypeInformation.hpp`에서 검증된 ordinary leaf Complete–Minimal mapping과 각 canonical body extent로 TypeInformation 후보를 구성한다. 두 domain의 실제 크기 uint32 검사와 알려진 dependency total 0을 보존한다. `adapters/dds_cdr/CMakeLists.txt`에 기존 mapper와 새 wire leaf 헤더를 추가하고 `adapters/dds_cdr/complete_xcdr2_test.cpp`에 정상 pair와 잘못된 pair fixture 추가·미실행. DCR-099 독립 검토 대기. 번호 25/87. 기능은 closure-free paired description이며 nonempty/unknown total, SCC, mutable wire와 discovery 연결은 PARTIAL. 전체 기능률 미산정. 다음 IMPL-109 CompleteObjectImport의 실제 same-arena staged publication과 budget/unsupported metadata audit. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

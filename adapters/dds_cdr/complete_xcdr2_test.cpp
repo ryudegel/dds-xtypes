@@ -145,6 +145,18 @@ int main() {
     const auto sid=fixture(structure,"5d000000f25101000d00000000000000050000004d3a3a5300000000410000000200000024000000090000000100f2da50296609906a172b59297a27bf0000000600000076616c7565000000110000000200000001000100030000006f6b000000","69416584cfc462075a6408f91b49",deps);
     const w::CompleteUnionType u{1,{"M::U"},1,integer,{{7,1,integer,{-2,3},"x"}}};
     fixture(u,"4c000000f25201000d00000000000000050000004d3a3a550000000005000000010004000000000024000000010000001c000000070000000100040002000000feffffff030000000200000078000000","7bb95ee07b460bd7f39dcd36d4d1");
+    // arena의 실제 semantic 작업을 호출자가 넘긴 allowance에서 차감한다.
+    {
+        dds::xtypes::detail::TypeArenaBuilder builder({{1,0},1000});
+        builder.reserve_node();
+        builder.define_node(0,dds::xtypes::detail::PrimitiveSpec{Kind::Int32});
+        std::size_t budget=100;
+        check(builder.freeze_with_budget(budget)->size()==1 && budget<100);
+        const auto needed=100-budget;
+        auto too_small=needed-1;
+        rejects<std::length_error>([&]{(void)builder.freeze_with_budget(too_small);});
+        check(too_small<needed);
+    }
     // canonical DTO 왕복, wire evidence 발행, native 발행의 범위를 분리한다.
     const auto rejects_local_aggregate=[&](const w::CompleteTypeObject& malformed) {
         const auto bytes=X::encode_wire_object(malformed);

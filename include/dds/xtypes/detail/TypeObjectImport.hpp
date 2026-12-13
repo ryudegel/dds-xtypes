@@ -54,7 +54,9 @@ private:
          collection_name_limit_(limits.name_bytes),remaining_collection_name_bytes_(limits.name_bytes) {}
 
     TypeRef finish(NodeId root) {
-        auto arena=arena_.freeze();
+        // 수신 DTO lowering에서 사용한 validation allowance를 새로 시작하지 않는다.
+        // 같은 candidate arena가 의미 검사를 통과한 뒤에만 sidecar를 발행한다.
+        auto arena=arena_.freeze_with_budget(steps_);
         if (!component_nodes_.empty()) validate_components(*arena);
         DeclarationMetadataParts parts{};
         publish_unknown_defaults(arena,parts);

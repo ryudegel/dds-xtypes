@@ -367,10 +367,29 @@ public:
         define_node_impl(id, std::move(spec), &expected);
     }
     TypeArena::Ref freeze() const {
+        auto budget=limits_.validation_steps;
+        return freeze_impl(budget);
+    }
+    // Import/graph 작업이 소비하고 남긴 시간을 arena 의미 검사에 이어서 사용한다.
+    // 자체 arena cap과 호출자 잔여량 중 작은 값만 사용하고, 실패해도 소비를 반납하지 않는다.
+    TypeArena::Ref freeze_with_budget(std::size_t& remaining) const {
+        const auto allowed=(std::min)(remaining,limits_.validation_steps);
+        auto active=allowed;
+        try{
+            auto result=freeze_impl(active);
+            remaining-=allowed-active;
+            return result;
+        }catch(...){
+            remaining-=allowed-active;
+            throw;
+        }
+    }
+
+private:
+    TypeArena::Ref freeze_impl(std::size_t& budget) const {
         auto graph = graph_.freeze();
         if (graph->has_inline_cycle()) throw std::invalid_argument("inline type dependency cycle");
         validate_recursive_shapes(*graph);
-        std::size_t budget = limits_.validation_steps;
         std::vector<NodeId> key_roots;
         auto keyed = validate_inheritance(budget, key_roots);
         std::unordered_map<NodeId, EffectiveUnion> cases;
@@ -417,7 +436,6 @@ public:
         return TypeArena::Ref(new TypeArena(std::move(snapshot), std::move(graph), std::move(cases),
                                             std::move(extents), std::move(keyed)));
     }
-private:
     void define_node_impl(NodeId id, TypeSpec spec, const std::vector<NodeId>* expected) {
         auto& dest = specs_.at(id);
         if (dest) throw std::logic_error("node already defined");
