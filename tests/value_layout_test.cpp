@@ -1,0 +1,116 @@
+#include <dds/xtypes/detail/ValueLayout.hpp>
+#include <cstdlib>
+#include <cstdint>
+#include <limits>
+#include <type_traits>
+#include <utility>
+
+using namespace dds::xtypes::detail;
+namespace {
+void check(bool condition) { if (!condition) std::abort(); }
+OperationBudget enough() { return OperationBudget({100000,100000,64,1024*1024}); }
+template<class T,class=void> struct can_borrow_temporary : std::false_type {};
+template<class T> struct can_borrow_temporary<T,std::void_t<decltype(std::declval<T&&>().nodes())>>
+    : std::true_type {};
+}
+
+int main() {
+    static_assert(!can_borrow_temporary<ValueLayout>::value);
+    // 기존 Arena의 재귀 구조체, 상속, alias 및 컬렉션의 연결을 그대로 보존한다.
+    TypeArenaBuilder builder({{12,24},10000});
+    for (unsigned i=0;i<12;++i) builder.reserve_node();
+    builder.define_node(0,PrimitiveSpec{Kind::Int32});
+    builder.define_node(1,StructSpec{"Node",AggregateExt::Mutable,{},{
+        {8,"id",0,true,false,true},{3,"children",2}}});
+    builder.define_node(2,SequenceSpec{1,0});
+    builder.define_node(3,StringSpec{Kind::String16,64});
+    builder.define_node(4,StructSpec{"Derived",AggregateExt::Mutable,1,{
+        {9,"text",3,false,true,false},{5,"table",6}}});
+    builder.define_node(5,AliasSpec{"Root",4});
+    builder.define_node(6,ArraySpec{7,{2,3}});
+    builder.define_node(7,MapSpec{0,1,16});
+    builder.define_node(8,EnumSpec{"E",16,Extensibility::Final,{{"A",0},{"B",1}}});
+    builder.define_node(9,BitmaskSpec{"Flags",32,Extensibility::Final,{{"X",0}}});
+    builder.define_node(10,BitsetSpec{"Bits",1,{{"flag",0,1,Kind::Boolean}}});
+    builder.define_node(11,UnionSpec{"Choice",AggregateExt::Final,0,{
+        {7,"first",8,{{std::int64_t{1}}}},{4,"second",9,{{},true}}}});
+    const auto arena=builder.freeze();
+    const TypeRef root_type(arena,5);
+    ValueLayout layout;
+    LayoutAddress address{99,98,97};
+    check(!layout && layout.identity()==0 && !layout.nodes());
+    check(layout.resolve_declared(8,address)==Status::Precondition && address.layout_id==99);
+    auto budget=enough();
+    check(ValueLayout::compile(root_type,budget,layout)==Status::Ok);
+    check(layout && layout.identity()!=0 && layout.model_type().same_snapshot(root_type));
+    const auto& nodes=*layout.nodes();
+    const auto& alias=nodes.at(layout.root());
+    check(alias.kind==Kind::Alias && alias.related.has_value());
+    const auto root_index=*alias.related;
+    const auto& root=nodes.at(root_index);
+    check(root.kind==Kind::Structure && root.slots.size()==4);
+    check(root.slots[0].member==8 && root.slots[0].key && !root.slots[0].optional);
+    check(root.slots[1].member==3 && root.slots[2].member==9 && root.slots[2].optional);
+    check(root.slots[3].member==5);
+    check(layout.resolve_declared(3,address)==Status::Ok);
+    check(address.layout_id==layout.identity() && address.node==root_index && address.slot==1);
+    const auto saved=address;
+    check(layout.resolve_declared(99,address)==Status::NotFound);
+    check(address.layout_id==saved.layout_id && address.node==saved.node && address.slot==saved.slot);
+    const auto& sequence=nodes.at(root.slots[1].child);
+    check(sequence.kind==Kind::Sequence && sequence.bound==0 && sequence.element);
+    const auto& recursive=nodes.at(*sequence.element);
+    check(recursive.kind==Kind::Structure && recursive.slots.size()==2);
+    check(recursive.slots[1].child==root.slots[1].child);
+    check(recursive.slots[0].child==root.slots[0].child);
+    const auto& text=nodes.at(root.slots[2].child);
+    check(text.kind==Kind::String16 && text.bound==64);
+    const auto& array=nodes.at(root.slots[3].child);
+    check(array.kind==Kind::Array && array.bound==6 &&
+        array.dimensions==std::vector<std::uint32_t>({2,3}));
+    const auto& map=nodes.at(*array.element);
+    check(map.kind==Kind::Map && map.bound==16 && map.key==root.slots[0].child);
+    check(map.element==sequence.element);
+    check(nodes.size()==8); // 도달 가능한 값 노드만 등록하고 재귀/공유 노드 중복 없음
+    check(budget.remaining().depth==64 && budget.remaining().steps<100000);
+    const auto copied=layout;
+    check(copied.identity()==layout.identity() && copied.nodes()==layout.nodes());
+    auto second_budget=enough();
+    ValueLayout second;
+    check(ValueLayout::compile(root_type,second_budget,second)==Status::Ok);
+    check(second.identity()!=layout.identity());
+
+    // Union branch 순서는 MemberId 정렬 순서와 다르며 discriminator는 별도 주소다.
+    auto union_budget=enough();
+    check(ValueLayout::compile(TypeRef(arena,11),union_budget,second)==Status::Ok);
+    const auto& choice=second.nodes()->at(second.root());
+    check(choice.kind==Kind::Union && choice.discriminator && choice.slots.size()==2);
+    check(choice.slots[0].member==7 && choice.slots[1].member==4);
+    check(second.nodes()->at(*choice.discriminator).kind==Kind::Int32);
+    check(second.nodes()->at(choice.slots[0].child).bound==16);
+    check(second.nodes()->at(choice.slots[1].child).bound==32);
+    check(second.resolve_declared(4,address)==Status::Ok && address.slot==1);
+
+    // 실패는 기존 결과를 보존하고 차감된 누적 작업량을 되돌리지 않는다.
+    const auto old=layout.identity();
+    OperationBudget no_steps({0,100,1,1000});
+    check(ValueLayout::compile(root_type,no_steps,layout)==Status::BudgetExceeded);
+    check(layout.identity()==old);
+    OperationBudget short_budget({100,100,1,1});
+    check(ValueLayout::compile(root_type,short_budget,layout)==Status::BudgetExceeded);
+    check(layout.identity()==old && short_budget.remaining().steps<100);
+    OperationBudget no_items({100,0,1,1000});
+    check(ValueLayout::compile(root_type,no_items,layout)==Status::BudgetExceeded);
+    check(layout.identity()==old);
+    auto invalid_budget=enough();
+    check(ValueLayout::compile(TypeRef{},invalid_budget,layout)==Status::InvalidArgument);
+    auto bitset_budget=enough();
+    check(ValueLayout::compile(TypeRef(arena,10),bitset_budget,layout)==Status::Unsupported);
+    check(layout.identity()==old && bitset_budget.remaining().steps<100000);
+
+    // 스칼라 root에는 합성 멤버 ID를 부여하지 않는다.
+    auto scalar_budget=enough();
+    check(ValueLayout::compile(TypeRef(arena,0),scalar_budget,second)==Status::Ok);
+    check(second.nodes()->size()==1 && second.nodes()->at(0).kind==Kind::Int32);
+    check(second.resolve_declared(0,address)==Status::NotFound);
+}

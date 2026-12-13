@@ -16,3 +16,6 @@
 
 ## 진행 방향
 IMPL-019의 좁은 조회 최적화는 기존 VIEW/DAT 재사용을 위한 마지막 독립 보정으로 관리한다. 신규 일반 기능은 각 타입별 별도 public Sample/Loan/Stage를 계속 늘리는 대신 승인된 COMMON/ValueLayout/NativeData/LoanLease/StagedWrite 계약으로 수렴한다. 신규 공통 기능은 실제 타입 모델을 참조하고 동일 기존 allocator를 사용한다. 먼저 COMMON 누적 budget과 공통 ValueLayout을 구현하고, 이어서 root/control/payload 및 기존 typed storage 연계를 진행한다. C++17, one product, 11 management modules, pinned dds-cdr, static/dynamic 독립 및 Traditional/Modern 공통 내부 모델 유지. 다른 WP의 완전한 정합성 검토는 아직 수행하지 않았다. WP13에서 전체 42 계약 및 실제 기능/호출자 검토. G1–G7 OPEN; 새로운 독립 리뷰나 시험 합격 주장 금지.
+
+## IMPL-021 후속 정합성
+공통 ValueLayout의 실제 코드가 추가되었다. 기존 좁은 layout과 단일 TypeArena를 그대로 유지하며 공통 projection/lookup 및 graph 재귀 연결을 구현했다. Bitset ID 미확정은 DCR-008, 공통 layout 상세와 discriminator는 DCR-007/009. NativeData 및 기존 typed storage 연결은 다음 배치. 설계 계약과 source signature 비교는 정적 검토이며 컴파일/독립 리뷰 미실행.

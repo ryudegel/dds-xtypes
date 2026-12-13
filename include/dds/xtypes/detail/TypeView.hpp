@@ -388,6 +388,7 @@ public:
     }
 private:
     friend class StructureSlotLayout;
+    friend class ValueLayout; // 동일 선언 순회를 공통 layout에서도 재사용한다.
     static void debit(std::size_t& steps) { if (!steps) throw std::length_error("dynamic member work budget"); --steps; }
     template<class Predicate> std::optional<MemberView> find_member(std::size_t steps,Predicate predicate) const {
         std::optional<MemberView> result;
@@ -402,6 +403,14 @@ private:
     void visit_members(std::size_t& steps,Visitor visit,const Allocator& allocator=Allocator{}) const {
         const auto arena=type_.arena();
         const auto resolve=[&](NodeId id){return resolve_alias_node(id,[&](NodeId n)->const TypeSpec&{return arena->at(n);},steps);};
+        visit_members_impl(resolve,[&]{debit(steps);},visit,allocator);
+    }
+
+    // 기존 순회 순서와 MemberView 생성은 한 곳에서 유지한다.
+    // 공통 layout은 별도의 누적 debit 및 임시 allocator를 연결할 수 있다.
+    template<class Resolve,class Charge,class Visitor,class Allocator>
+    void visit_members_impl(Resolve resolve,Charge charge_visit,Visitor& visit,const Allocator& allocator) const {
+        const auto arena=type_.arena();
         std::vector<NodeId,Allocator> chain(allocator);
         auto current=std::optional<NodeId>{type_.node()};
         while (current) {
@@ -424,7 +433,7 @@ private:
             else if (const auto* bs=std::get_if<BitsetSpec>(&value)) {count=bs->fields.size();role=AnnotationSiteKind::Bitfield;}
             else if (const auto* a=std::get_if<AnnotationSpec>(&value)) {count=a->parameters.size();role=AnnotationSiteKind::AnnotationParameter;}
             for (std::size_t i=0;i<count;++i) {
-                debit(steps);
+                charge_visit();
                 if (!visit(MemberView(type_.related(*it),role,i,index++))) return;
             }
         }

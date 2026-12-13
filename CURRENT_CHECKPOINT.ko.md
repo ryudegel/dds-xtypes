@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-021 WP04 공통 ValueLayout (CURRENT)
+
+부모 `1ed799052321bd476ab9f3c66a3e42cbdc59da8b`. 실제 ValueLayout.hpp의 compact immutable graph, 기존 TypeView base-first 순회 재사용, root MemberId 조회, alias/recursive graph 및 공통 OperationBudget 연결. Bitset MemberId 미확정으로 임시 Unsupported; annotation은 값 타입 제외. DCR-007~009 [원장](design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv) 기록, canonical 계약 변경 없음. 한글 주석 및 미실행 fixture; WP04 범용 NativeData/LoanLease/StagedWrite 미완료. 다음은 Bitset identity 상세 근거 및 NativeData root/control/payload, 기존 allocator/typed storage 통합. 전체 기능 구현 감사 전 configure/compile/test/CI 금지, fixed dds-cdr/main 변경 없음. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-020 COMMON OperationBudget / 설계 변경 추적 (CURRENT)
 
 부모 `9a358cd1299526c913396c319e355a3fbe0e2f80`. WP01 model-independent 공통 Status/OperationBudget/DepthGuard/고정 진단 및 Core 예약을 실제 `include/dds/xtypes/detail/OperationBudget.hpp`로 구현, foundation header/test 목록에 등록. 한글 주석/미실행 fixture. [설계 변경 지침](design/r2_3/DESIGN_CHANGE_REVIEW.ko.md), [DCR 원장](design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv): DCR-001~003 상세 산식/Status 이행/진단·깊이 방어, DCR-004~006 이전 layout/index 및 legacy loan 차이. 독립 코드·설계 리뷰 필수, canonical 변경 없음. 기존 PSM candidate status와 실제 Core/기타 caller budget 연결은 미완료. 다음 WP04 ValueLayout::compile/resolve_declared 및 immutable graph identity, existing TypeRef/TypeArena 재사용; 이후 NativeData authority 및 typed payload 연결. 전체 구현 전 configure/compile/test/CI 미실행, WP13 OPEN, fixed Core/main 변경 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
