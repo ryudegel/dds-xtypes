@@ -458,3 +458,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-118 WP08 IDL primitive and typedef backend · SOURCE_EDITED_NOT_BUILT
 
 부모 `de3e86cf7ffc558001cb2f4f5f38c6f64d4072d6`. WP08 FRONT_IDL/R23-02/R23-08. `include/dds/xtypes/detail/IdlTypeParser.hpp`에 preprocessed IDL primitive/alias parser를 연결했다. 기존 IdlLexer, ScopeArenaBuilder, TypeRef로 해당 문서 root를 한 arena에 발행한다. bounded-source opt-in만 허용한다. `cmake/XTypesModules.cmake`의 기존 dynamic_type→scope_binding 의존 방향과 `tests/type_graph_draft_test.cpp`의 실제 parser 진입, root provenance·실패 시 보존 fixture를 추가했다. fixture 미실행. DCR-110 독립 검토 대기. 번호 35/87. 기능은 지원 primitive/단일 alias 선언의 실행이며 collection/모듈/forward, accounted peak와 전체 기능률은 미산정. 다음 IMPL-119 `IdlTypeParser::Session::parse_type`의 string/sequence/map 및 typedef 배열 shape. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-119 WP08 IDL collections · SOURCE_EDITED_NOT_BUILT
+
+부모 `098e401aa1d34a038de7f262d0ab56b14c6181ed`. WP08 FRONT_IDL collection 타입. `include/dds/xtypes/detail/IdlTypeParser.hpp`의 실제 parser에 string/wstring, sequence/map, typedef 배열 차원을 기존 ScopeArena/TypeSpec으로 연결했다. 생략 bound 0과 양의 명시 리터럴, uint32와 재귀 지출을 구분한다. `tests/type_graph_draft_test.cpp`에 nested collection/array graph와 명시 0 실패 보존 fixture 추가·미실행. DCR-111 독립 검토 대기. 번호 36/87. 기능은 지원 collection grammar와 리터럴 bound이며 constants/include/annotation·전체 기능률은 미산정. 다음 IMPL-120 기존 `define_scoped_struct`의 declaration IDs/owner/기본 ext를 `IdlTypeParser` FINAL/APPENDABLE 구조 선언에 연결. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

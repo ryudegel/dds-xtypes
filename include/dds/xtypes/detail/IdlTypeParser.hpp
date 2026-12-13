@@ -5,6 +5,7 @@
 #include "TypeParser.hpp"
 
 #include <array>
+#include <charconv>
 #include <optional>
 
 namespace dds::xtypes::detail {
@@ -47,10 +48,12 @@ private:
             advance();
             while(token_.kind!=IdlTokenKind::End){
                 if(!accept("typedef"))throw Failure{Status::Unsupported};
-                const auto type=parse_type();
+                auto type=parse_type();
                 require(token_.kind==IdlTokenKind::Identifier);
                 const auto name=token_.lexeme;
-                advance();expect(";");
+                advance();
+                type=declarator_array(type);
+                expect(";");
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
                 check(budget_.charge(name.size()+1,1,name.size()+sizeof(SourceTypeRef)));
                 const auto id=builder_.reserve_node();
@@ -87,10 +90,63 @@ private:
             return *existing;
         }
 
+        SourceTypeRef anonymous(TypeSpec spec,const std::vector<SourceTypeRef>& dependencies={}) {
+            check(budget_.charge(1+dependencies.size(),1,sizeof(TypeSpec)+dependencies.size()*sizeof(SourceTypeRef)));
+            const auto id=builder_.reserve_node();
+            builder_.define_node(id,std::move(spec),dependencies);
+            return id;
+        }
+
+        std::uint32_t positive_bound() {
+            require(token_.kind==IdlTokenKind::Number);
+            auto text=token_.lexeme;
+            auto base=10;
+            if(text.size()>2 && (text.substr(0,2)=="0x" || text.substr(0,2)=="0X")){
+                text.remove_prefix(2);base=16;
+            }else if(text.size()>1 && text.front()=='0')base=8;
+            std::uint32_t value=0;
+            const auto parsed=std::from_chars(text.data(),text.data()+text.size(),value,base);
+            if(parsed.ec==std::errc::result_out_of_range)throw Failure{Status::LimitExceeded};
+            require(parsed.ec==std::errc{} && parsed.ptr==text.data()+text.size() && value!=0);
+            advance();return value;
+        }
+
+        SourceTypeRef declarator_array(SourceTypeRef element) {
+            if(token_.lexeme!="[")return element;
+            std::vector<std::uint32_t> bounds;
+            while(accept("[")){
+                if(bounds.size()>=32)throw Failure{Status::LimitExceeded};
+                const auto count=positive_bound();expect("]");
+                check(budget_.charge(1,1,sizeof(count)));
+                bounds.push_back(count);
+            }
+            return anonymous(ArraySpec{builder_.local_id(element),std::move(bounds)},{element});
+        }
+
         SourceTypeRef parse_type() {
+            DepthGuard nesting(budget_);check(nesting.status());
+            if(options_depth_>=limits_.syntax_depth)throw Failure{Status::BudgetExceeded};
+            struct Depth {std::size_t& count;explicit Depth(std::size_t& v):count(v){++count;} ~Depth(){--count;}};
+            const Depth depth(options_depth_);
             require(token_.kind==IdlTokenKind::Identifier);
             const auto keyword=token_.lexeme;
             advance();
+            // 생략된 제한의 0과 IDL의 명시 positive bound를 구분한다.
+            if(keyword=="string" || keyword=="wstring"){
+                std::uint32_t bound=0;
+                if(accept("<")){bound=positive_bound();expect(">");}
+                return anonymous(StringSpec{keyword=="string"?Kind::String8:Kind::String16,bound});
+            }
+            if(keyword=="sequence"){
+                expect("<");const auto element=parse_type();
+                const auto bound=accept(",")?positive_bound():0u;expect(">");
+                return anonymous(SequenceSpec{builder_.local_id(element),bound},{element});
+            }
+            if(keyword=="map"){
+                expect("<");const auto key=parse_type();expect(",");const auto value=parse_type();
+                const auto bound=accept(",")?positive_bound():0u;expect(">");
+                return anonymous(MapSpec{builder_.local_id(key),builder_.local_id(value),bound},{key,value});
+            }
             if(keyword=="short")return primitive(Kind::Int16);
             if(keyword=="long"){
                 if(accept("long"))return primitive(Kind::Int64);
@@ -116,6 +172,7 @@ private:
         const TypeParseLimits& limits_;
         OperationBudget& budget_;
         IdlToken token_;
+        std::size_t options_depth_=0;
         std::array<std::optional<SourceTypeRef>,0x12> primitives_{};
         std::vector<SourceTypeRef> roots_;
     };

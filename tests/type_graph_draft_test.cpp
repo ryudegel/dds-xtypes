@@ -77,7 +77,19 @@ int main() {
         check(output.roots[0].arena()==output.roots[1].arena() &&
             std::get<AliasSpec>(output.roots[0].spec()).name=="Number" &&
             std::get<AliasSpec>(output.roots[1].spec()).base==output.roots[0].node());
+        options.limits.source_bytes=128;options.limits.max_session_bytes=256;
+        check(idl.load_document({"local:model.idl",
+            "typedef sequence<string<8>,4> Names; typedef map<long,Names,2> Table[2][3];"},
+            options,budget,output)==Status::Ok && output.roots.size()==2);
+        const auto a=output.roots[1].arena();
+        const auto& alias=std::get<AliasSpec>(output.roots[1].spec());
+        const auto& array=std::get<ArraySpec>(a->at(alias.base));
+        const auto& map=std::get<MapSpec>(a->at(array.element));
+        check(array.dimensions==std::vector<std::uint32_t>({2,3}) && map.bound==2 &&
+            map.element==output.roots[0].node());
         const auto saved=output.roots[1];
+        check(idl.load_document({"local:model.idl","typedef sequence<long,0> Invalid;"},
+            options,budget,output)==Status::Malformed && output.roots[1].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","typedef long Broken"},options,budget,output)==Status::Malformed &&
             output.roots[1].same_snapshot(saved));
     }
