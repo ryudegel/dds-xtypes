@@ -774,6 +774,8 @@ private:
 };
 class DynamicDecoder final {
 public:
+    // Internal bind only: caller must validate exact writer schema/profile/projection and RX admission first.
+    // Must not infer receive admission from TX or permit untrusted external callers to bypass policy.
     static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
     Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
     Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
@@ -806,6 +808,9 @@ template<class T> struct TypeTraits;
 // A specialization provides Status preflight(const T&, const T&) noexcept and
 // void publish(T& target, T& candidate) noexcept; no allocation, no alias, compatible allocators.
 // noexcept expression is necessary, not sufficient; unsupported T rejected before target mutation.
+// First concrete candidates: bool/int32_t. Extend by type-specific construction, destruction,
+// allocation domain, internal nonalias and no-throw publish evidence; no arbitrary T or staging.
+// Candidate only until full framing and semantic checks; publish before consumed/output success.
 template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
 template<class T, MemberId Id> struct MemberTraits;
 template<class T> struct StaticCodec {
@@ -1145,7 +1150,8 @@ class DynamicTypeSupport;
 class TypeSupport;
 // Internal synchronous nonescaping lvalue borrows; only trusted typed adapters can mint.
 // Binding pin is not sample ownership. Caller retains stable sample and excludes concurrent access,
-// move/reset/delete/rebind until call returns. Never store/return/capture these borrows across calls.
+// move/reset/delete/rebind throughout one synchronous operation scope (mint, use, discard).
+// Do not retain beyond that scope or capture asynchronously. Public persistent handles must own/pin sample lifetime.
 // A support binding identity is local provenance, NOT a wire TypeIdentifier.
 class ConstSampleRef final {
 public:
