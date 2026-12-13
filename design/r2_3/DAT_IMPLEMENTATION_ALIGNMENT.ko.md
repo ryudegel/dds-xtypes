@@ -40,3 +40,6 @@ COMMON ByteView 및 DAT exact native block read/write, validate_bulk_request, Co
 
 ## IMPL-028 후속 정합성
 DAT trusted scoped block read를 실제 코드에 연결했다. 일시 control/payload pin, callback gate 및 root revoke 방어로 기존 root lifetime 계약 유지. DCR-019, 외부 동기화/no escape 전제 및 실제 codec 연결은 미검증. nontrivial raw read_bulk, staged fill, compound/loan/stage/wire는 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-029 후속 정합성
+root Structure의 fixed scalar/optional 슬롯에 공통 InstanceRecord 및 기존 default/검증을 연결했다. 선언 provenance로 상속 멤버의 실제 선언 위치를 보존한다. DCR-020 기록. 단일 root compound에 한정, 일반 nested instance registry 및 text/collection/union/loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.

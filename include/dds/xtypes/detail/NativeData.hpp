@@ -43,7 +43,7 @@ class DynamicDecoder;
 
 /**
  * @brief 불변 ValueLayout과 실제 표본 값 및 접근 권한을 연결하는 root.
- * @note 현재 실행 가능한 저장 shape는 고정 스칼라, String8/16 및 고정 스칼라 Array/Sequence root이다.
+ * @note 현재 실행 가능한 저장 shape는 scalar/text/typed collection 및 고정 스칼라 Structure root이다.
  *       다른 collection/compound, loan 및 stage 실행은 후속 구현 대상이다.
  *       동일 authority의 읽기/쓰기/이동/소멸은 외부에서 직렬화해야 한다.
  */
@@ -72,7 +72,10 @@ public:
     static Status create(const ValueLayout& layout,const InitialValues& initial,
                          DataAccessLimits limits,OperationBudget& budget,NativeData& out) noexcept {
         if (callback_busy(out.state_)) return Status::Precondition;
-        if (!layout || initial.size()>1) return Status::InvalidArgument;
+        if (!layout) return Status::InvalidArgument;
+        if (layout.state_->nodes[layout.state_->resolved_root].kind==Kind::Structure)
+            return create_scalar(layout,nullptr,limits,budget,out,nullptr,&initial);
+        if (initial.size()>1) return Status::InvalidArgument;
         if (!initial.empty() && !initial.front().selector.path.empty()) return Status::Unsupported;
         return create_scalar(layout,initial.empty()?nullptr:&initial.front().value,limits,budget,out);
     }
@@ -80,6 +83,12 @@ public:
     // 빈 selector는 scalar 자체이며 합성 MemberId를 만들지 않는다.
     Status read(const ValueSelector& selector,ValueInput& out,OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
+        if (const auto* record=std::get_if<InstanceRecord>(&state_->payload->value)) {
+            std::size_t slot=0;
+            const auto found=member_slot(*state_->payload,selector,slot,budget);
+            if (found!=Status::Ok) return found;
+            return read_field(*state_->payload,*record,slot,out,budget);
+        }
         if (const auto* block=std::get_if<TypedBlock>(&state_->payload->value)) {
             const auto index=element_index(selector);
             if (!index) return selector.path.empty()?Status::Unsupported:Status::NotFound;
@@ -98,7 +107,11 @@ public:
         if (state_->revision==(std::numeric_limits<std::uint64_t>::max)())
             return Status::LimitExceeded;
         Status status;
-        if (auto* block=std::get_if<TypedBlock>(&state_->payload->value)) {
+        if (auto* record=std::get_if<InstanceRecord>(&state_->payload->value)) {
+            std::size_t slot=0;
+            status=member_slot(*state_->payload,selector,slot,budget);
+            if (status==Status::Ok) status=write_field(*state_->payload,*record,slot,input,budget);
+        } else if (auto* block=std::get_if<TypedBlock>(&state_->payload->value)) {
             const auto index=element_index(selector);
             if (!index) return selector.path.empty()?Status::Unsupported:Status::NotFound;
             status=block->write(*index,input.kind,input.scalar,budget);
@@ -117,14 +130,24 @@ public:
                             OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
         const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
-        const auto instance=block?std::uint64_t{1}:std::uint64_t{0};
+        const auto* record=std::get_if<InstanceRecord>(&state_->payload->value);
+        const auto instance=(block || record)?std::uint64_t{1}:std::uint64_t{0};
         auto kind=AddressKind::Root;
         std::uint64_t position=0;
         if (!selector.path.empty()) {
-            const auto index=element_index(selector);
-            if (!block || !index || *index>=block->size()) return Status::NotFound;
-            kind=AddressKind::CollectionIndex;
-            position=*index;
+            if (record) {
+                std::size_t slot=0;
+                const auto found=member_slot(*state_->payload,selector,slot,budget);
+                if (found!=Status::Ok) return found;
+                if (!record->aggregate.fields[slot].value) return Status::NotFound;
+                kind=AddressKind::MemberSlot;
+                position=slot;
+            } else {
+                const auto index=element_index(selector);
+                if (!block || !index || *index>=block->size()) return Status::NotFound;
+                kind=AddressKind::CollectionIndex;
+                position=*index;
+            }
         }
         const auto charged=budget.charge(1,1,0);
         if (charged!=Status::Ok) return charged;
@@ -146,6 +169,15 @@ public:
     Status item_count(const ValueSelector& selector,std::size_t& out,OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
         if (!selector.path.empty()) return Status::NotFound;
+        if (const auto* record=std::get_if<InstanceRecord>(&state_->payload->value)) {
+            const auto count=record->aggregate.fields.size();
+            const auto charged=budget.charge(count,count,0);
+            if (charged!=Status::Ok) return charged;
+            std::size_t present=0;
+            for (const auto& field:record->aggregate.fields) if (field.value) ++present;
+            out=present;
+            return Status::Ok;
+        }
         const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
         if (!block) return Status::Unsupported;
         const auto charged=budget.charge(1,0,0);
@@ -271,12 +303,33 @@ public:
         return status;
     }
 
+    // Optional 멤버 제거. 부재 상태는 멱등 성공이며 revision을 변경하지 않는다.
+    Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
+        if (!available(state_)) return Status::Precondition;
+        auto* record=std::get_if<InstanceRecord>(&state_->payload->value);
+        if (!record) return Status::Unsupported;
+        std::size_t slot=0;
+        const auto found=member_slot(*state_->payload,selector,slot,budget);
+        if (found!=Status::Ok) return found;
+        const auto& definition=root_slots(*state_->payload)[slot];
+        if (!definition.optional) return Status::Precondition;
+        auto& field=record->aggregate.fields[slot];
+        if (!field.value) return Status::Ok;
+        if (state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto charged=budget.charge(1,1,0);
+        if (charged!=Status::Ok) return charged;
+        field.value.reset();
+        ++state_->revision;
+        return Status::Ok;
+    }
+
     Status bind_read(const ValueLayout&,ConstBoundAccess&) const noexcept;
 
     // 실제 allocator 요청 바이트의 순간값. scalar에는 compound instance가 없다.
     Status storage_usage(DataStorageUsage& out) const noexcept {
         if (!live(state_) || callback_busy(state_)) return Status::Precondition;
-        out={std::holds_alternative<TypedBlock>(state_->payload->value)?std::size_t{1}:std::size_t{0},
+        out={(std::holds_alternative<TypedBlock>(state_->payload->value) ||
+              std::holds_alternative<InstanceRecord>(state_->payload->value))?std::size_t{1}:std::size_t{0},
              0,0,state_->account.requested_bytes().value_or(0)};
         return Status::Ok;
     }
@@ -291,6 +344,20 @@ private:
 
     using Text8=StringSampleStorage<char>::Storage;
     using Text16=StringSampleStorage<char16_t>::Storage;
+    // 첫 compound record는 root Structure의 고정 스칼라 필드를 조밀하게 저장한다.
+    // layout node/slot은 immutable schema를 참조하고 optional 값은 inline 존재 상태를 가진다.
+    // 별도 root/loan/control 또는 멤버별 heap 객체를 만들지 않는다.
+    struct AggregateValueSlots {
+        struct Field { std::uint32_t resolved_node=0; std::optional<FixedScalarValue> value; };
+        using Fields=std::vector<Field,SampleStorageAllocator<Field>>;
+        explicit AggregateValueSlots(const SampleStorageAllocator<std::byte>& account)
+            : fields(SampleStorageAllocator<Field>(account)) {}
+        Fields fields;
+    };
+    struct InstanceRecord {
+        explicit InstanceRecord(const SampleStorageAllocator<std::byte>& account) : aggregate(account) {}
+        AggregateValueSlots aggregate;
+    };
     // 원본 선언을 참조하고 한 가지 값만 보유한다. text의 allocator는 root 장부와 동일하다.
     struct PayloadState {
         PayloadState(ValueLayout layout_value,TypeRef resolved,Kind scalar_kind)
@@ -298,7 +365,7 @@ private:
         ValueLayout layout;
         TypeRef resolved_type;
         Kind kind;
-        std::variant<FixedScalarValue,Text8,Text16,TypedBlock> value;
+        std::variant<FixedScalarValue,Text8,Text16,TypedBlock,InstanceRecord> value;
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
     // 대여/단계/콜백의 실행 경계는 이후에도 동일 authority를 사용한다.
@@ -315,6 +382,56 @@ private:
         SampleStorageAllocator<std::byte> account;
         std::shared_ptr<PayloadState> payload;
     };
+
+    static const std::vector<LayoutSlot>& root_slots(const PayloadState& payload) noexcept {
+        return payload.layout.state_->nodes[payload.layout.state_->resolved_root].slots;
+    }
+    // root MemberId는 기존 layout의 정렬된 역색인을 재사용한다.
+    // 조회 비용 상한은 이진 탐색의 비교 횟수로 차감한다.
+    static Status member_slot(const PayloadState& payload,const ValueSelector& selector,
+                              std::size_t& out,OperationBudget& budget) noexcept {
+        if (selector.path.empty()) return Status::Unsupported;
+        if (selector.path.size()!=1) return Status::Unsupported;
+        const auto* member=std::get_if<MemberSelector>(&selector.path.front());
+        if (!member) return Status::NotFound;
+        std::size_t steps=1;
+        for (auto n=root_slots(payload).size();n;n/=2) ++steps;
+        const auto charged=budget.charge(steps,1,0);
+        if (charged!=Status::Ok) return charged;
+        LayoutAddress address{};
+        const auto found=payload.layout.resolve_declared(member->id,address);
+        if (found==Status::Ok) out=address.slot;
+        return found;
+    }
+    static bool matches_slot(const PayloadState& payload,LayoutAddress address) noexcept {
+        return address.layout_id==payload.layout.identity() &&
+            address.node==payload.layout.state_->resolved_root && address.slot<root_slots(payload).size();
+    }
+    static const TypeSpec& field_spec(const PayloadState& payload,const AggregateValueSlots::Field& field) noexcept {
+        return payload.layout.state_->model.arena()->at(payload.layout.state_->model_nodes[field.resolved_node]);
+    }
+    static Status read_field(const PayloadState& payload,const InstanceRecord& record,std::size_t slot,
+                             ValueInput& out,OperationBudget& budget) noexcept {
+        if (slot>=record.aggregate.fields.size()) return Status::NotFound;
+        const auto& field=record.aggregate.fields[slot];
+        if (!field.value) return Status::NotFound;
+        const auto& spec=field_spec(payload,field);
+        const auto charged=budget.charge(1,1,FixedScalarStorage::width(spec));
+        if (charged!=Status::Ok) return charged;
+        ValueInput next{binding_kind(spec),FixedScalarStorage::export_value(*field.value)};
+        out=std::move(next);
+        return Status::Ok;
+    }
+    static Status write_field(PayloadState& payload,InstanceRecord& record,std::size_t slot,
+                              const ValueInput& input,OperationBudget& budget) noexcept {
+        if (slot>=record.aggregate.fields.size()) return Status::NotFound;
+        auto& field=record.aggregate.fields[slot];
+        FixedScalarValue candidate;
+        const auto status=FixedScalarStorage::prepare(field_spec(payload,field),input.kind,input.scalar,budget,candidate);
+        // 고정 값 후보 검증 후에만 optional presence를 생성한다.
+        if (status==Status::Ok) field.value=candidate;
+        return status;
+    }
 
     static std::optional<std::uint64_t> element_index(const ValueSelector& selector) noexcept {
         if (selector.path.size()!=1) return {};
@@ -476,7 +593,8 @@ private:
     static Status read_scalar(const StorageState& state,ValueInput& out,
                               OperationBudget& budget) noexcept {
         const auto& payload=*state.payload;
-        if (std::holds_alternative<TypedBlock>(payload.value)) return Status::Unsupported;
+        if (std::holds_alternative<TypedBlock>(payload.value) ||
+            std::holds_alternative<InstanceRecord>(payload.value)) return Status::Unsupported;
         if (payload.kind==Kind::String8)
             return read_text<char>(std::get<Text8>(payload.value),payload.kind,out,budget);
         if (payload.kind==Kind::String16)
@@ -536,9 +654,84 @@ private:
         return block.initialize(budget);
     }
 
+    // 공개 전 후보 root의 선언 슬롯과 기본값을 초기화한다. 상속 선언 위치는
+    // ValueLayout provenance에서 가져오며 기존 MemberDefaults 우선순위를 재사용한다.
+    static Status init_structure(PayloadState& payload,const InitialValues* initial,
+                                 const PayloadState* source,const SampleStorageAllocator<std::byte>& account,
+                                 OperationBudget& budget) {
+        const auto& layout=*payload.layout.state_;
+        const auto& slots=root_slots(payload);
+        const auto count=slots.size();
+        using Field=AggregateValueSlots::Field;
+        if (count>(std::numeric_limits<std::size_t>::max)()/sizeof(Field))
+            return Status::LimitExceeded;
+        const auto charged=budget.charge(count,count,count*sizeof(Field));
+        if (charged!=Status::Ok) return charged;
+        auto& record=payload.value.emplace<InstanceRecord>(account);
+        auto& fields=record.aggregate.fields;
+        if (source) {
+            const auto& old=std::get<InstanceRecord>(source->value).aggregate.fields;
+            fields.assign(old.begin(),old.end());
+            return Status::Ok;
+        }
+        fields.reserve(count);
+        for (const auto& slot:slots) {
+            auto node=slot.child;
+            // immutable alias graph 해소. 값 재귀 전개는 아직 지원하지 않는다.
+            while (layout.nodes[node].related) {
+                const auto debit=budget.charge(1,0,0);
+                if (debit!=Status::Ok) return debit;
+                node=*layout.nodes[node].related;
+            }
+            const auto& spec=layout.model.arena()->at(layout.model_nodes[node]);
+            if (!FixedScalarStorage::width(spec)) return Status::Unsupported;
+            fields.push_back({node,std::nullopt});
+        }
+        if (initial) {
+            if (initial->size()>count) return Status::InvalidArgument;
+            for (const auto& item:*initial) {
+                std::size_t slot=0;
+                const auto found=member_slot(payload,item.selector,slot,budget);
+                if (found!=Status::Ok) return found;
+                if (fields[slot].value) return Status::InvalidArgument; // duplicate explicit initial
+                const auto status=write_field(payload,record,slot,item.value,budget);
+                if (status!=Status::Ok) return status;
+            }
+        }
+        const auto metadata=layout.model.metadata();
+        for (std::size_t i=0;i<count;++i) {
+            if (fields[i].value || slots[i].optional) continue;
+            const auto declared=layout.model.related(layout.model_nodes[slots[i].child]);
+            MemberDefaultSelection selection{MemberDefaultKind::TypeDefault,declared.node(),nullptr};
+            if (metadata && metadata->parts().defaults) {
+                const auto before=budget.remaining().steps;
+                auto remaining=before;
+                try {
+                    selection=metadata->parts().defaults->lookup_with_budget(
+                        layout.member_sites[layout.resolved_root][i],remaining);
+                } catch (const std::length_error&) {
+                    const auto debit=budget.charge(before-remaining,0,0);
+                    return debit==Status::Ok?Status::BudgetExceeded:debit;
+                } catch (...) {
+                    const auto debit=budget.charge(before-remaining,0,0);
+                    if (debit!=Status::Ok) return debit;
+                    throw;
+                }
+                const auto debit=budget.charge(before-remaining,0,0);
+                if (debit!=Status::Ok) return debit;
+            }
+            FixedScalarValue value;
+            const auto status=FixedScalarStorage::default_value(declared,field_spec(payload,fields[i]),
+                budget,value,&selection);
+            if (status!=Status::Ok) return status;
+            fields[i].value=value;
+        }
+        return Status::Ok;
+    }
+
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out,
-                                const PayloadState* source=nullptr) noexcept {
+                                const PayloadState* source=nullptr,const InitialValues* aggregate_initial=nullptr) noexcept {
         if (callback_busy(out.state_)) return Status::Precondition;
         if (!layout_value) return Status::InvalidArgument;
         // compile에서 확정한 provenance로 실제 선언을 조회한다.
@@ -552,13 +745,15 @@ private:
         const auto kind=binding_kind(spec);
         const bool text=kind==Kind::String8 || kind==Kind::String16;
         const bool collection=kind==Kind::Array || kind==Kind::Sequence;
+        const bool structure=kind==Kind::Structure;
+        if (structure && limits.max_live_instances==0) return Status::LimitExceeded;
         if (collection) {
             if (initial) return Status::Unsupported; // indexed InitialValues는 후속 계약
             if (limits.max_live_instances==0) return Status::LimitExceeded;
         }
-        if (!text && !collection && !FixedScalarStorage::width(spec)) return Status::Unsupported;
+        if (!text && !collection && !structure && !FixedScalarStorage::width(spec)) return Status::Unsupported;
         FixedScalarValue sample;
-        if (!text && !collection) {
+        if (!text && !collection && !structure) {
             Status prepared=Status::Ok;
             if (source) {
                 prepared=budget.charge(1,1,FixedScalarStorage::width(spec));
@@ -584,6 +779,7 @@ private:
             if (kind==Kind::String8) prepared=init_text<char>(*payload,initial,source,account,budget);
             else if (kind==Kind::String16) prepared=init_text<char16_t>(*payload,initial,source,account,budget);
             else if (collection) prepared=init_block(*payload,source,account,budget);
+            else if (structure) prepared=init_structure(*payload,aggregate_initial,source,account,budget);
             else std::get<FixedScalarValue>(payload->value)=sample;
             if (prepared!=Status::Ok) return prepared;
             auto candidate=std::allocate_shared<StorageState>(SampleStorageAllocator<StorageState>(account),
@@ -615,10 +811,29 @@ public:
         if (!valid()) return Status::Precondition;
         return NativeData::read_scalar(*control_,out,budget);
     }
-    // 단일 collection instance에 한정한 codec 내부 읽기 경계.
+    // Structure root의 layout address를 검증하고 현재 존재 상태/값을 조회한다.
+    Status slot_present(std::uint64_t instance,LayoutAddress address,bool& out,OperationBudget& budget) const noexcept {
+        if (!valid()) return Status::Precondition;
+        const auto* record=std::get_if<NativeData::InstanceRecord>(&control_->payload->value);
+        if (!record || instance!=1) return Status::NotFound;
+        if (!NativeData::matches_slot(*control_->payload,address)) return Status::InvalidArgument;
+        const auto debit=budget.charge(1,1,0);
+        if (debit!=Status::Ok) return debit;
+        out=record->aggregate.fields[address.slot].value.has_value();
+        return Status::Ok;
+    }
+    Status read_slot(std::uint64_t instance,LayoutAddress address,ValueInput& out,OperationBudget& budget) const noexcept {
+        if (!valid()) return Status::Precondition;
+        const auto* record=std::get_if<NativeData::InstanceRecord>(&control_->payload->value);
+        if (!record || instance!=1) return Status::NotFound;
+        if (!NativeData::matches_slot(*control_->payload,address)) return Status::InvalidArgument;
+        return NativeData::read_field(*control_->payload,*record,address.slot,out,budget);
+    }
+    // 단일 root compound instance의 codec 내부 읽기 경계.
     Status root_instance(std::uint64_t& out) const noexcept {
         if (!valid()) return Status::Precondition;
-        if (!std::holds_alternative<TypedBlock>(control_->payload->value)) return Status::Unsupported;
+        if (!std::holds_alternative<TypedBlock>(control_->payload->value) &&
+            !std::holds_alternative<NativeData::InstanceRecord>(control_->payload->value)) return Status::Unsupported;
         out=1;
         return Status::Ok;
     }

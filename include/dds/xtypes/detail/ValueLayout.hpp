@@ -104,6 +104,7 @@ public:
                 const auto source=candidate.model_nodes[i];
                 const auto& spec=arena->at(source);
                 LayoutNode node;
+                std::vector<MemberDefaultSite> sites; // 선언 owner/local index, base-first
                 node.kind=binding_kind(spec);
 
                 if (const auto* alias=std::get_if<AliasSpec>(&spec)) {
@@ -153,6 +154,8 @@ public:
                         const auto child=intern(declared.node());
                         prepare_append(node.slots,budget);
                         node.slots.push_back({*id,ordinal,slot,child,optional,key});
+                        prepare_append(sites,budget);
+                        sites.push_back({member.site().node,member.site().index});
                         return true;
                     };
                     TypeView(type.related(source)).visit_members_impl(
@@ -170,6 +173,8 @@ public:
                 // 불변 그래프의 index와 nodes 위치를 동일하게 유지한다.
                 prepare_append(candidate.nodes,budget);
                 candidate.nodes.push_back(std::move(node));
+                prepare_append(candidate.member_sites,budget);
+                candidate.member_sites.push_back(std::move(sites));
             }
 
             // root는 선언 alias를 보존하고 멤버 조회에는 해소된 aggregate를 사용한다.
@@ -251,6 +256,8 @@ private:
         // layout index -> 원래 Arena node. NativeData는 이후 이 provenance로
         // 선언 기본값/유효 범위를 조회한다. 독립적인 의미 모델을 만들지 않는다.
         std::vector<NodeId> model_nodes;
+        // 동일 layout node/slot 순서의 원본 선언 위치. 기본값/범위 정보는 복제하지 않는다.
+        std::vector<std::vector<MemberDefaultSite>> member_sites;
         std::vector<std::pair<MemberId,std::uint32_t>> root_members;
     };
     struct Failure { Status status; };

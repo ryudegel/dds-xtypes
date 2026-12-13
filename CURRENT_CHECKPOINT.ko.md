@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-029 root Structure fixed scalar slots (CURRENT)
+
+부모 `8ec6c026a42a7ef46326ffcd7576538714eb2e01`. NativeData InstanceRecord/AggregateValueSlots root, base-first MemberId/원본 선언 provenance, fixed scalar member default/InitialValues, optional 생성/제거, read/write/주소/clone/ConstBoundAccess slot. 동일 owner allocator. DCR-020, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-030 선언 default 추가 fixture, text/compound slot 및 공통 instance registry 확장. indexed collection InitialValues/nested/LoanLease/StagedWrite/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-028 scoped native block read (CURRENT)
 
 부모 `ca251f8f8052c5dbc81a380e53641fdfebb2d266`. ReadBlockFn/ConstBoundAccess::with_collection_block, TypedBlock scoped typed borrow, control/payload 임시 pin 및 callback gate; same-authority 접근/대상 교체 거부, root revoke 방어, 누적 작업량. DCR-019, canonical 변경 없음. 한글 주석/미실행 fixture. read_bulk nontrivial output 및 staged fill/실제 codec 연결 미완. 다음 IMPL-029 공통 compound instance와 Structure/Optional, indexed InitialValues 연계. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

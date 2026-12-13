@@ -83,7 +83,8 @@ public:
      * @note 원본 default가 Unknown이면 임의로 0을 대입하지 않는다.
      */
     static Status default_value(const TypeRef& declared,const TypeSpec& resolved,
-                                OperationBudget& budget,FixedScalarValue& out) noexcept {
+                                OperationBudget& budget,FixedScalarValue& out,
+                                const MemberDefaultSelection* member_default=nullptr) noexcept {
         const auto bytes=width(resolved);
         if (!bytes) return Status::Unsupported;
         const auto charged=budget.charge(1,1,bytes);
@@ -91,7 +92,9 @@ public:
         try {
             MemberDefaultSelection selection{MemberDefaultKind::TypeDefault,declared.node(),nullptr};
             const auto metadata=declared.metadata();
-            if (metadata && metadata->parts().defaults && std::holds_alternative<AliasSpec>(declared.spec())) {
+            // 구조체 멤버는 이미 원본 선언 위치에서 해석된 기본값을 전달한다.
+            if (member_default) selection=*member_default;
+            else if (metadata && metadata->parts().defaults && std::holds_alternative<AliasSpec>(declared.spec())) {
                 const auto before=budget.remaining().steps;
                 auto remaining=before;
                 try {
