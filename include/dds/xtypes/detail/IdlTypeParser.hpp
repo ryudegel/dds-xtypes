@@ -50,6 +50,7 @@ private:
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
                 if(accept("typedef"))roots_.push_back(alias());
                 else if(accept("struct"))roots_.push_back(structure());
+                else if(accept("union"))roots_.push_back(union_type());
                 else throw Failure{Status::Unsupported};
             }
             require(!roots_.empty());
@@ -119,6 +120,82 @@ private:
             return owner;
         }
 
+        Kind discriminator_kind(const SourceTypeRef& type) {
+            auto id=builder_.local_id(type);
+            for(;;){
+                check(budget_.charge(1,0,0));
+                const auto& spec=builder_.defined_at(id);
+                if(const auto* alias=std::get_if<AliasSpec>(&spec)){id=alias->base;continue;}
+                if(const auto* leaf=std::get_if<PrimitiveSpec>(&spec))return leaf->kind;
+                throw Failure{Status::Unsupported};
+            }
+        }
+
+        DiscriminatorValue case_value(Kind kind) {
+            if(kind==Kind::Boolean){
+                if(accept("TRUE"))return std::uint64_t{1};
+                expect("FALSE");return std::uint64_t{0};
+            }
+            if(kind==Kind::Char8 || kind==Kind::Char16){
+                require(token_.kind==IdlTokenKind::CharacterLiteral);
+                const bool wide=kind==Kind::Char16;
+                const auto token=token_.lexeme;
+                require(token.size()==(wide?4u:3u) && (!wide || token.front()=='L'));
+                const auto value=static_cast<unsigned char>(token[wide?2:1]);
+                require(value>0 && value<128);
+                advance();return std::uint64_t{value};
+            }
+            // signed/unsigned 리터럴의 폭을 유지하고 실제 discriminator 도메인은 UnionCases가 검사한다.
+            const bool negative=accept("-");
+            if(!negative)(void)accept("+");
+            const auto value=unsigned_literal();
+            if(!negative)return value;
+            constexpr auto lo=(std::numeric_limits<std::int64_t>::min)();
+            constexpr auto magnitude=std::uint64_t{1}<<63;
+            if(value>magnitude)throw Failure{Status::LimitExceeded};
+            return value==magnitude?lo:-static_cast<std::int64_t>(value);
+        }
+
+        SourceTypeRef union_type() {
+            const auto token=name();
+            expect("switch");expect("(");
+            const auto discriminator=parse_type();
+            const auto kind=discriminator_kind(discriminator);
+            (void)DiscriminatorDomain::primitive(kind);
+            expect(")");expect("{");
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
+            const auto owner=builder_.reserve_node();
+            const auto scope=builder_.begin_aggregate(token,ScopeSymbolKind::Union,owner);
+            std::vector<UnionBranchDeclaration> branches;
+            std::vector<SourceTypeRef> branch_types;
+            while(!accept("}")){
+                UnionCaseLabels cases;
+                while(token_.lexeme=="case" || token_.lexeme=="default"){
+                    if(accept("case")){
+                        check(budget_.charge(1,1,sizeof(DiscriminatorValue)));
+                        cases.labels.push_back(case_value(kind));
+                    }else{
+                        expect("default");require(!cases.is_default);cases.is_default=true;
+                    }
+                    expect(":");
+                }
+                require(cases.is_default || !cases.labels.empty());
+                auto type=parse_type();
+                const auto member_token=name();
+                type=declarator_array(type);expect(";");
+                check(budget_.charge(member_token.size()+1,1,member_token.size()+
+                    sizeof(UnionBranchDeclaration)+sizeof(SourceTypeRef)));
+                builder_.declare_member(owner,member_token);
+                branches.push_back({idl_identifier(member_token),builder_.local_id(type),std::move(cases)});
+                branch_types.push_back(type);
+            }
+            expect(";");
+            define_scoped_union(builder_,owner,UnionIdPolicy::SeparateDiscriminator,discriminator,std::nullopt,
+                branches,branch_types,{},{},default_ext_,budget_.remaining().steps);
+            builder_.leave(scope);
+            return owner;
+        }
+
         SourceTypeRef primitive(Kind kind) {
             auto& existing=primitives_[static_cast<std::size_t>(kind)];
             if(!existing){
@@ -137,18 +214,24 @@ private:
             return id;
         }
 
-        std::uint32_t positive_bound() {
+        std::uint64_t unsigned_literal() {
             require(token_.kind==IdlTokenKind::Number);
             auto text=token_.lexeme;
             auto base=10;
             if(text.size()>2 && (text.substr(0,2)=="0x" || text.substr(0,2)=="0X")){
                 text.remove_prefix(2);base=16;
             }else if(text.size()>1 && text.front()=='0')base=8;
-            std::uint32_t value=0;
+            std::uint64_t value=0;
             const auto parsed=std::from_chars(text.data(),text.data()+text.size(),value,base);
             if(parsed.ec==std::errc::result_out_of_range)throw Failure{Status::LimitExceeded};
-            require(parsed.ec==std::errc{} && parsed.ptr==text.data()+text.size() && value!=0);
+            require(parsed.ec==std::errc{} && parsed.ptr==text.data()+text.size());
             advance();return value;
+        }
+
+        std::uint32_t positive_bound() {
+            const auto value=unsigned_literal();
+            if(value>(std::numeric_limits<std::uint32_t>::max)())throw Failure{Status::LimitExceeded};
+            require(value!=0);return static_cast<std::uint32_t>(value);
         }
 
         SourceTypeRef declarator_array(SourceTypeRef element) {

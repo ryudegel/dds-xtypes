@@ -94,11 +94,21 @@ int main() {
         const auto& structure=std::get<StructSpec>(output.roots[1].spec());
         check(structure.ext==AggregateExt::Final && structure.base==output.roots[0].node() &&
             structure.members.size()==2 && structure.members[0].id==1 && structure.members[1].id==2);
-        const auto saved=output.roots[1];
+        check(idl.load_document({"local:model.idl",
+            "union Choice switch (short) { case -1: case 2: long number; default: boolean other; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto choice=output.roots[0];
+        check(choice.arena()->select_union_branch(choice.node(),std::int64_t{-1})==0 &&
+            choice.arena()->select_union_branch(choice.node(),std::int64_t{2})==0 &&
+            choice.arena()->select_union_branch(choice.node(),std::int64_t{0})==1);
+        check(idl.load_document({"local:model.idl",
+            "union Bad switch (boolean) { case TRUE: case FALSE: long x; default: short y; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(choice));
+        const auto saved=output.roots[0];
         check(idl.load_document({"local:model.idl","typedef sequence<long,0> Invalid;"},
-            options,budget,output)==Status::Malformed && output.roots[1].same_snapshot(saved));
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","typedef long Broken"},options,budget,output)==Status::Malformed &&
-            output.roots[1].same_snapshot(saved));
+            output.roots[0].same_snapshot(saved));
     }
     check(TypeDescriptorView(TypeView(first).get_member(2)->get_type()).element_type().same_node(first));
     // root 순서와 반복을 유지하면서 상호 참조하는 노드를 한 arena에 발행한다.

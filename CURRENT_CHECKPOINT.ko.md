@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-120 WP08 scoped IDL structures · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-121 WP08 scoped IDL unions · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `eaa43da4123d548248940c2b85e3bb3b70fb50eb`. WP08 FRONT_IDL union. `include/dds/xtypes/detail/IdlTypeParser.hpp`에 switch/case/default, signed/unsigned·Boolean·한정 문자 label을 연결했다. 기존 `define_scoped_union`, effective UnionCases, ScopeArena의 IDL default 도달성 검사와 ID 할당을 재사용한다. `tests/type_graph_draft_test.cpp`에 switch 선택/불가 default 결과 보존 fixture 추가·미실행. DCR-113 독립 검토 대기. 번호 38/87. 기능은 단순 native union 선언이며 enum label·상수식·annotation/스코프·전체 기능률은 미산정. 다음 IMPL-122 `define_enumeration`, `BitmaskSpec`, `BitsetSpec`의 existing holder/parser 계약. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-120 WP08 scoped IDL structures · SOURCE_EDITED_NOT_BUILT
 
 부모 `3c2435ad4e21fb43accad4507b0c177d999572e4`. WP08 FRONT_IDL/WP03 BLD_SCOPE. `include/dds/xtypes/detail/IdlTypeParser.hpp`에 named struct, 기존 base와 typed member/array declarator 및 기본 extensibility를 연결했다. `define_scoped_struct`의 source owner·IDL predecessor ID를 재사용하고 recursive syntax에 고정 stack guard를 적용했다. `cmake/XTypesModules.cmake`, `tests/type_graph_draft_test.cpp`에 소스 의존성과 실제 base+derived ID/shape fixture 추가·미실행. DCR-112 독립 검토 대기. 번호 37/87. 기능은 지원 구조 선언과 기존 base이며 annotation/forward/module·전체 기능률은 미산정. 다음 IMPL-121 `define_scoped_union`과 기존 UnionCases의 switch/case/default. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
