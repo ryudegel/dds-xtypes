@@ -82,6 +82,7 @@ struct DataStorageUsage { std::size_t live_instances, lookup_tokens, live_loans,
 class NativeData;
 class ConstBoundAccess;
 class StagedWrite;
+class DynamicDecoder; // private decode authority only; no reverse include
 class LoanLease final {
 public:
     LoanLease() noexcept = default;
@@ -180,6 +181,9 @@ public:
     ValueLayout layout() const noexcept;
     explicit operator bool() const noexcept;
 private:
+    friend class DynamicDecoder;
+    // Decode stages are distinct from generic edit stages, minted only by trusted decoder.
+    Status begin_decode(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;
     std::shared_ptr<LoanLease::StorageState> state_;
 };
 // Const is not thread-safe for shared mutable authority; no callback escape or reentry.
@@ -225,11 +229,17 @@ public:
     Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept; // compound only
     Status write_map_scalar(std::uint64_t instance, const MapKey&, const ValueInput&, OperationBudget&) noexcept;
     Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;
+    // Edit: Open after preflight; Decode: Verified only. Recheck authority; no allocation.
     Status commit() noexcept;
     void abort() noexcept;
 private:
     friend class NativeData;
-    enum class Phase { Open, Poisoned, Committed, Aborted };
+    friend class DynamicDecoder;
+    enum class Purpose { Edit, Decode };
+    enum class Phase { Open, Verified, Poisoned, Committed, Aborted };
+    // Decode only: invoked by the trusted decoder after all frame/semantic checks.
+    // Verify seals candidate mutation; commit rejects unverified Decode and stale authority.
+    Status seal_verified_decode() noexcept;
     // Affected-container candidates and journal share target allocator account.
     // Prepare completes all fallible work. Pre-mutation failure can keep Open; partial candidate
     // mutation or lost authority poisons. Commit rechecks authority/revision and is allocation-free.
