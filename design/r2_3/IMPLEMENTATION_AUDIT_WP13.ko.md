@@ -67,3 +67,7 @@ WireAssignability의 FINAL union을 동일 member ID와 전체 normalized label 
 ## 2026-12-14 IMPL-108b
 
 OMG DDS-XTypes 1.3 §7.6.3.2.1/Annex B (formal/2020-02-04 및 https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtypes_typeobject.idl) 확인. 기존 MinimalXcdr2Wire와 고정 Core DHEADER/EMHEADER 경계에서 TypeInformation MUTABLE 0x1001/0x1002, APPENDABLE domain/entry와 sequence DHEADER를 구현했다. verified ordinary full count의 encode, 독립 비검증 Advertisement decode, ID/domain/extent/duplicate/length 제한을 적용. leaf 92-byte 예상 framing/왕복/오류 fixture 작성·미실행. SCC, unknown/partial count, 다른 endian/unknown member evolution 및 독립 golden/vendor 검증은 OPEN. DCR-169 독립 검토 대기. 다음 IMPL-108c SCCIdentifier index=0 광고 형태와 검증된 component identity, 1.3 size 해석 보류. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-108c
+
+OMG DDS-XTypes 1.3 §7.3.4.9.3 및 §7.6.3.2.1에 따라 TypeInformationWire 수신에서 SCCIdentifier index=0만 수용한다. 기존 일반 member codec의 1-based 검사를 보존하고 group 전용 read_component_identifier 경계를 추가했다. ordinary/group duplicate key 분리. MinimalSccIdentityEvidence는 기존 strict SCC hash/closure 검증을 재사용해 제공 순서의 group identity만 확인하며 advertised size는 별도 미검증 값이다. OMG DDSXTY14-87은 1.3 SCC serialized size 명시 부족 및 1.4 정정을 확인하므로 1.4 규칙을 자동 채택하지 않는다. group wire/기존 128-byte resolved component/individual 및 wrong length 거부 fixture 작성·미실행. Complete SCC paired identity, FQN canonical order, SCC extent/송신 및 group registry는 OPEN. DCR-170 독립 검토 대기. 다음 IMPL-108d unknown/partial dependency count 및 proof reconciliation. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

@@ -177,7 +177,7 @@ public:
     }
 
     // 입력 wire만 해석하며 TypeObject hash 일치나 의존성 완결을 인증하지 않는다.
-    // 현재 known full ordinary 목록과 두 알려진 member만 수용한다.
+    // 현재 known full 목록과 두 알려진 member만 수용한다. SCC group은 광고일 뿐이다.
     static TypeInformationAdvertisement decode(std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         if(received.size()>max_bytes)throw std::length_error("TypeInformation byte limit");
@@ -236,16 +236,32 @@ private:
         reader.read_frame([&] {
             // 이 위치는 direct HASH 식별자만 허용한다. 복합 plain id를 읽지 않는다.
             const auto tag=reader.read_scalar<std::uint8_t>();
-            Wire::require_valid_wire(tag==(complete?0xf2:0xf1));
-            const auto hash=reader.read_octets<14>();
-            entry.id=complete?TypeIdentifier{CompleteHash{hash}}:TypeIdentifier{MinimalHash{hash}};
+            if(tag==0xb0){
+                // §7.3.4.9.3 / §7.6.3.2.1: SCC 전체 ID만 광고 가능.
+                if(complete)entry.id={reader.read_component_identifier<CompleteComponentMemberId>(0xf2,true)};
+                else entry.id={reader.read_component_identifier<MinimalComponentMemberId>(0xf1,true)};
+            }else{
+                Wire::require_valid_wire(tag==(complete?0xf2:0xf1));
+                const auto hash=reader.read_octets<14>();
+                entry.id=complete?TypeIdentifier{CompleteHash{hash}}:TypeIdentifier{MinimalHash{hash}};
+            }
             entry.serialized_body_size=reader.read_scalar<std::uint32_t>();
             Wire::require_valid_wire(entry.serialized_body_size!=0);
         });
         return entry;
     }
-    static EquivalenceHash hash_of(const Entry& entry,bool complete) {
-        return complete?std::get<CompleteHash>(entry.id.value).bytes:std::get<MinimalHash>(entry.id.value).bytes;
+    // ordinary와 SCC는 같은 digest라도 서로 다른 identifier 종류다.
+    // 같은 domain/group hash의 다른 length도 별개 dependency로 수용하지 않는다.
+    using Key=std::pair<bool,EquivalenceHash>;
+    static Key key_of(const Entry& entry,bool complete) {
+        if(complete){
+            if(const auto* group=std::get_if<CompleteComponentMemberId>(&entry.id.value))
+                return {true,group->component.bytes};
+            return {false,std::get<CompleteHash>(entry.id.value).bytes};
+        }
+        if(const auto* group=std::get_if<MinimalComponentMemberId>(&entry.id.value))
+            return {true,group->component.bytes};
+        return {false,std::get<MinimalHash>(entry.id.value).bytes};
     }
     static Domain read_domain(Wire& reader,bool complete,std::size_t& steps) {
         Domain result;
@@ -258,17 +274,47 @@ private:
                     count==static_cast<std::uint32_t>(result.dependent_typeid_count) &&
                     count<=reader.buffer_.remaining()/24);
                 Wire::debit_read(steps,count);
-                std::set<EquivalenceHash> seen{hash_of(result.root,complete)};
+                std::set<Key> seen{key_of(result.root,complete)};
                 result.dependent_typeids.reserve(count);
                 for(std::uint32_t i=0;i<count;++i){
                     auto entry=read_entry(reader,complete,steps);
-                    Wire::require_valid_wire(seen.insert(hash_of(entry,complete)).second);
+                    Wire::require_valid_wire(seen.insert(key_of(entry,complete)).second);
                     result.dependent_typeids.push_back(std::move(entry));
                 }
             });
         });
         return result;
     }
+};
+
+// SCC 광고의 size는 1.3에서 명시되지 않은 해석(DDSXTY14-87)이므로
+// hash/length 검증과 분리한다. Minimal SCC의 제공 순서에서만 검증하며
+// Complete pairing, FQN canonical order, 광고 extent는 증명하지 않는다.
+class MinimalSccIdentityEvidence final {
+public:
+    static std::optional<MinimalSccIdentityEvidence> verify(
+            const detail::TypeIdentifierWithSize& advertised,const MinimalDependencies& dependencies,
+            const MinimalComponents& components,std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        const auto* group=std::get_if<MinimalComponentMemberId>(&advertised.id.value);
+        if(!group || group->index!=0 || group->length<2 || group->component.bytes==EquivalenceHash{} ||
+           !advertised.serialized_body_size)return std::nullopt;
+        // 기존 strict SCC verifier는 member index를 요구한다. 검증용 첫
+        // member를 사용하되 결과 identity는 group index 0으로 유지한다.
+        try {
+            MinimalXcdr2Wire::verify_ordered_component(
+                {group->component,group->length,1},dependencies,components,steps,max_bytes,true);
+            return MinimalSccIdentityEvidence(*group,advertised.serialized_body_size);
+        }catch(const std::invalid_argument&){return std::nullopt;}
+    }
+    MinimalComponentMemberId group_id() const noexcept {return group_;}
+    // 수신 주장 그대로이며 TypeObjectSeq 크기의 확정값으로 쓰면 안 된다.
+    std::uint32_t advertised_size() const noexcept {return advertised_size_;}
+private:
+    MinimalSccIdentityEvidence(MinimalComponentMemberId group,std::uint32_t size) noexcept
+        :group_(group),advertised_size_(size){}
+    MinimalComponentMemberId group_;
+    std::uint32_t advertised_size_;
 };
 
 } // namespace dds::xtypes::type_object_preview

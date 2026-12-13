@@ -1,3 +1,4 @@
+#include "OrdinaryTypeInformation.hpp"
 #include "MinimalXcdr2.hpp"
 
 #include <cstdlib>
@@ -397,6 +398,21 @@ int main() {
     check(received_components.empty());
     receive(resolved);
     check(received_components.size()==1 && received_components.at(legal_group.bytes).size()==2);
+    // 1.3 TypeInformation은 개별 member가 아니라 index 0 SCC group을 광고한다.
+    const auto advertised=wire(
+        "68000000011000503400000024000000b000000018000000f18d009b29a698a411b3656bad4429000200000000000000"
+        "80000000000000000400000000000000021000502400000014000000f2da50296609906a172b59297a27bf00"
+        "22000000000000000400000000000000");
+    const auto advertisement=w::TypeInformationWire::decode(advertised);
+    const auto group=std::get<w::MinimalComponentMemberId>(advertisement.minimal.root.id.value);
+    check(group.index==0 && group.length==2 && group.component.bytes==legal_group.bytes);
+    const auto identity=w::MinimalSccIdentityEvidence::verify(advertisement.minimal.root,{},received_components,128,10000);
+    check(identity && identity->group_id().index==0 && identity->advertised_size()==128);
+    auto individual=advertised;individual[44]=1;
+    rejects<std::invalid_argument>([&]{(void)w::TypeInformationWire::decode(individual);});
+    auto bad_advertisement=advertisement.minimal.root;
+    bad_advertisement.id={w::MinimalComponentMemberId{legal_group,3,0}};
+    check(!w::MinimalSccIdentityEvidence::verify(bad_advertisement,{},received_components,128,10000));
     check(hex(w::MinimalXcdr2::encode_ordered_component_for_hash(legal_first,{},received_components,128))=="7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");
     rejects<std::invalid_argument>([&] {receive(resolved);});
     check(hex(w::MinimalXcdr2::encode_ordered_component_for_hash(legal_first,{},received_components,128))=="7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");

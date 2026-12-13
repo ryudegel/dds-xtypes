@@ -354,15 +354,16 @@ private:
         read_body();
         require_valid_wire(buffer_.remaining()==0);
     }
-    template<class Member> Member read_component_identifier(std::uint8_t domain) {
+    // group 식별자는 TypeInformation의 명시 전용 경계에서만 index 0을 허용한다.
+    template<class Member> Member read_component_identifier(std::uint8_t domain,bool group=false) {
         Member result{};
         read_frame([&] {
             require_valid_wire(read_scalar<std::uint8_t>()==domain);
             result.component.bytes=read_octets<14>();
             result.length=read_scalar<std::int32_t>();
             result.index=read_scalar<std::int32_t>();
-            require_valid_wire(result.length>=2 && result.index>=1 && result.index<=result.length &&
-                result.component.bytes!=EquivalenceHash{});
+            require_valid_wire(result.length>=2 && (group?result.index==0:
+                result.index>=1 && result.index<=result.length) && result.component.bytes!=EquivalenceHash{});
         });
         return result;
     }
