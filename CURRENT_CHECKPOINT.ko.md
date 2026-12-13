@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-073 WP07 shared contiguous primitive block execution · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `3adb511f7231789e8f23eade668211ae526c027f`. PrimitiveBlockCodec 공통 callback으로 기존 narrow와 graph primitive Array/Sequence TX/RX 통합, direct typed block read/fill, Float128 canonical 전용 호출, count probe 후 prefix 소비. Enum/Bitmask nonprimitive는 scalar callback 유지(상위 bit/enum domain). byte parity fixture. DCR-064: 실제 throughput/allocator 검증 미실행, enum/bitmask XCDR1 및 size proof 후속. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-072 WP07 map graph TX/RX with explicit collection profiles · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `75f1d69b27f4a0c48af4870032dff2aafa47da8c`. Map key/value scalar 및 compound child graph callbacks, Core printed/count/primitive classification, explicit independent TX/RX profile, target candidate reset 및 unique insert, duplicate rollback fixture. DCR-063: native key domain 정수/String8/16만, unknown compound defaults 및 sorted-index performance review, profile auto-detect 없음. 다음 primitive bulk 및 enum/bitmask. 컴파일/시험/CI 미실행.

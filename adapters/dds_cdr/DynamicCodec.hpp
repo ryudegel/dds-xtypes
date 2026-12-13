@@ -522,6 +522,49 @@ private:
  * @note Core의 동기 callback에서만 호출되고 NativeData는 동일 revision read binding을 유지한다.
  *       C++ stack 안전 상한과 operation depth를 동시에 검사한다.
  */
+// primitive contiguous block의 공통 Core 연결. graph와 기존 narrow 경로가
+// 같은 callback을 사용하며 enum/bitmask의 의미 검사를 raw array로 우회하지 않는다.
+struct PrimitiveBlockCodec final {
+    struct WriteContext {cdr::CdrBuffer* buffer;Kind kind;std::size_t width,limit;bool sequence;};
+    struct ReadContext {cdr::CdrBuffer* buffer;Kind kind;std::size_t width;};
+    static Status write(void* opaque,const void* data,std::size_t count,OperationBudget& budget) noexcept {
+        auto& c=*static_cast<WriteContext*>(opaque);
+        try {
+            if(c.kind==Kind::Float128) {
+                const auto debit=budget.charge(count,count,0);if(debit!=Status::Ok) return debit;
+                if(c.sequence) {
+                    if(count>c.limit || count>(std::numeric_limits<std::uint32_t>::max)()) return Status::LimitExceeded;
+                    const auto n=static_cast<std::uint32_t>(count);
+                    if(!c.buffer->write_scalar(&n,4)) return Status::Error;
+                }
+                const auto* values=static_cast<const Binary128*>(data);
+                for(std::size_t i=0;i<count;++i)
+                    if(!cdr::ValueCodec::write_float128(*c.buffer,values[i].bits)) return Status::Error;
+                return Status::Ok;
+            }
+            return (c.sequence?cdr::ValueCodec::write_primitive_sequence(*c.buffer,data,count,c.width,c.limit):
+                cdr::ValueCodec::write_primitive_array(*c.buffer,data,count,c.width))?Status::Ok:Status::Error;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
+    static Status read(void* opaque,void* target,std::size_t count,OperationBudget& budget) noexcept {
+        auto& c=*static_cast<ReadContext*>(opaque);
+        try {
+            if(c.kind==Kind::Float128) {
+                const auto debit=budget.charge(count,count,0);if(debit!=Status::Ok) return debit;
+                auto* values=static_cast<Binary128*>(target);
+                for(std::size_t i=0;i<count;++i)
+                    if(!cdr::ValueCodec::read_float128(*c.buffer,values[i].bits)) return Status::Malformed;
+                return Status::Ok;
+            }
+            return cdr::ValueCodec::read_primitive_array(*c.buffer,target,count,c.width)?Status::Ok:Status::Malformed;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
+};
+
 class GraphWriter final {
 public:
     GraphWriter(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
@@ -720,6 +763,11 @@ private:
             std::size_t count=0;
             auto status=access_.collection_count(instance,count,budget_);if(status!=Status::Ok) return status;
             if(count>e.limit || (e.kind==Kind::Array && count!=e.extent)) return Status::LimitExceeded;
+            if(e.kind!=Kind::Map && e.primitive_collection) {
+                const auto& leaf=plan_.entry(*e.element).leaf;
+                PrimitiveBlockCodec::WriteContext block{&b,leaf.element(),leaf.width(),e.limit,e.kind==Kind::Sequence};
+                return access_.with_collection_block(instance,{0,count,leaf.element()},&block,PrimitiveBlockCodec::write,budget_);
+            }
             ok=cdr::CollectionCodec::write(b,collection_kind(e.kind),e.primitive_collection,count,e.limit,
                                           e.kind==Kind::Map?map_body:element_body,&context,plan_.map_profile());
         } else return Status::Unsupported;
@@ -788,7 +836,7 @@ public:
             if(!buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
             if(!buffer.reserve_output(bytes)) return Status::LimitExceeded;
             if(plan_.collection()) {
-                EncodeContext context{&buffer,&plan_};
+                EncodeContext context{&buffer,plan_.element(),plan_.width(),plan_.limit(),plan_.sequence()};
                 status=access.with_collection_block(1,{0,count,plan_.element()},&context,encode_block,budget);
                 if(status!=Status::Ok) return status;
             } else {
@@ -836,32 +884,9 @@ private:
           catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(...) {return Status::Error;}
     }
-    struct EncodeContext {cdr::CdrBuffer* buffer;const PrimitiveWirePlan* plan;};
+    using EncodeContext=PrimitiveBlockCodec::WriteContext;
     static Status encode_block(void* opaque,const void* data,std::size_t count,OperationBudget& budget) noexcept {
-        auto& c=*static_cast<EncodeContext*>(opaque);
-        try {
-            // Binary128 wrapper 배열을 std::array 배열로 reinterpret하지 않는다.
-            // 각 canonical bits를 Core 전용 함수에 전달하여 endian을 정확히 처리한다.
-            if(c.plan->element()==Kind::Float128) {
-                const auto debit=budget.charge(count,count,0);
-                if(debit!=Status::Ok) return debit;
-                if(c.plan->sequence()) {
-                    const auto n=static_cast<std::uint32_t>(count);
-                    if(!c.buffer->write_scalar(&n,sizeof(n))) return Status::Error;
-                }
-                const auto* values=static_cast<const Binary128*>(data);
-                for(std::size_t i=0;i<count;++i)
-                    if(!cdr::ValueCodec::write_float128(*c.buffer,values[i].bits)) return Status::Error;
-                return Status::Ok;
-            }
-            // TypedBlock의 exact native holder를 Core에 직접 전달한다.
-            const bool ok=c.plan->sequence()?
-                cdr::ValueCodec::write_primitive_sequence(*c.buffer,data,count,c.plan->width(),c.plan->limit()):
-                cdr::ValueCodec::write_primitive_array(*c.buffer,data,count,c.plan->width());
-            return ok?Status::Ok:Status::Error;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(const std::length_error&) {return Status::LimitExceeded;}
-          catch(...) {return Status::Error;}
+        return PrimitiveBlockCodec::write(opaque,data,count,budget);
     }
     Status bind_sample(const NativeData& data,ConstBoundAccess& access,std::size_t& count,
                        OperationBudget& budget,ValueInput* captured_text=nullptr) const noexcept {
@@ -946,7 +971,7 @@ private:
                     if(!id) return Status::Error;
                     std::size_t count=0;status=access.collection_count(*id,count,budget);
                     if(status!=Status::Ok) return status;
-                    EncodeContext context{&buffer,&p};
+                    EncodeContext context{&buffer,p.element(),p.width(),p.limit(),p.sequence()};
                     status=access.with_collection_block(*id,{0,count,p.element()},&context,encode_block,budget);
                     if(status!=Status::Ok) return status;
                 } else {
@@ -1199,6 +1224,17 @@ private:
             std::size_t count=0;
             auto status=probe_count(b,e,min,count);if(status!=Status::Ok) return status;
             status=stage_.prepare_collection(instance,count,budget_);if(status!=Status::Ok) return rx_status(status);
+            if(e.primitive_collection) {
+                // count probe는 rollback되었으므로 실제 prefix를 정확히 한 번 소비한다.
+                if(e.kind==Kind::Sequence) {
+                    std::uint32_t n=0;
+                    if(!b.read_scalar(&n,4) || n!=count) return Status::Malformed;
+                }
+                const auto& leaf=plan_.entry(*e.element).leaf;
+                PrimitiveBlockCodec::ReadContext block{&b,leaf.element(),leaf.width()};
+                return rx_status(stage_.fill_collection_block(instance,{0,count,leaf.element()},
+                    &block,PrimitiveBlockCodec::read,budget_));
+            }
             std::size_t read=0;
             ok=cdr::CollectionCodec::read(b,e.kind==Kind::Array?cdr::CollectionKind::ARRAY:cdr::CollectionKind::SEQUENCE,
                 e.primitive_collection,e.extent,e.limit,element_body,&context,read,plan_.map_profile(),min);
@@ -1265,7 +1301,7 @@ public:
             if(plan_.collection()) {
                 status=stage.prepare_collection(1,count,budget);
                 if(status!=Status::Ok) return status;
-                DecodeContext context{&buffer,plan_.width(),plan_.element()};
+                DecodeContext context{&buffer,plan_.element(),plan_.width()};
                 status=stage.fill_collection_block(1,{0,count,plan_.element()},&context,decode_block,budget);
                 if(status==Status::InvalidArgument) return Status::Malformed;
                 if(status!=Status::Ok) return status;
@@ -1309,22 +1345,9 @@ private:
           catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(...) {return Status::Error;}
     }
-    struct DecodeContext {cdr::CdrBuffer* buffer;std::size_t width;Kind kind;};
+    using DecodeContext=PrimitiveBlockCodec::ReadContext;
     static Status decode_block(void* opaque,void* target,std::size_t count,OperationBudget& budget) noexcept {
-        auto& c=*static_cast<DecodeContext*>(opaque);
-        try {
-            if(c.kind==Kind::Float128) {
-                const auto debit=budget.charge(count,count,0);
-                if(debit!=Status::Ok) return debit;
-                auto* values=static_cast<Binary128*>(target);
-                for(std::size_t i=0;i<count;++i)
-                    if(!cdr::ValueCodec::read_float128(*c.buffer,values[i].bits)) return Status::Malformed;
-                return Status::Ok;
-            }
-            return cdr::ValueCodec::read_primitive_array(*c.buffer,target,count,c.width)?
-                Status::Ok:Status::Malformed;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(...) {return Status::Error;}
+        return PrimitiveBlockCodec::read(opaque,target,count,budget);
     }
     // Core가 모든 wire read를 담당한다. 길이 preflight 후에만 collection
     // candidate를 확장하고, 전체 aggregate의 마지막 byte까지 검사한 후 발행.
@@ -1363,7 +1386,7 @@ private:
                     std::uint64_t id=0;status=stage.prepare_child(parent,leaf.path.back(),id,budget);
                     if(status!=Status::Ok) return status;
                     status=stage.prepare_collection(id,count,budget);if(status!=Status::Ok) return status;
-                    DecodeContext context{&buffer,p.width(),p.element()};
+                    DecodeContext context{&buffer,p.element(),p.width()};
                     status=stage.fill_collection_block(id,{0,count,p.element()},&context,decode_block,budget);
                 } else {
                     if(p.text()) {

@@ -229,4 +229,20 @@ int main(){
             check(dst.read({{key}},value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
         }
     }
+    // Graph primitive bulk와 기존 FINAL fast path의 byte parity.
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}) {
+        OperationBudget gb({1000000,1000000,64,16*1024*1024});
+        BarePrimitiveProfile p{dds::cdr::Endianness::BIG,1024*1024,30000,version};
+        ValueLayout l;check(ValueLayout::compile(TypeRef(arena,5),gb,l)==Status::Ok);
+        DynamicTypeSupport fast,graph;
+        check(DynamicTypeSupport::create(l,{p,p,{4,0,0,1024*1024}},gb,fast)==Status::Ok);
+        check(DynamicTypeSupport::create(l,{p,p,{4,0,0,1024*1024},true},gb,graph)==Status::Ok);
+        NativeData src,dst;check(fast.create_sample(gb,src)==Status::Ok && graph.create_sample(gb,dst)==Status::Ok);
+        check(src.resize({},10,gb)==Status::Ok);
+        check(src.write(at({},9),{Kind::Int64,std::int64_t{-71}},gb)==Status::Ok);
+        std::vector<std::uint8_t> x,y;
+        check(fast.serialize(src,gb,x)==Status::Ok && graph.serialize(src,gb,y)==Status::Ok && x==y);
+        check(graph.deserialize_bare_exact({y.data(),y.size()},p,dst,gb)==Status::Ok);
+        ValueInput v{};check(dst.read(at({},9),v,gb)==Status::Ok && std::get<std::int64_t>(v.scalar)==-71);
+    }
 }
