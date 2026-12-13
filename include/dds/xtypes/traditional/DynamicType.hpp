@@ -321,7 +321,7 @@ inline ReturnCode_t MemberDescriptor::check_consistency(const DynamicTypeRef& ow
         if (adding) {
             const auto local=native::check_member_descriptor_properties(p,o,kind,true);
             if (local==C::Unsupported) return bc::Status::Unsupported;
-            if (local==C::Invalid || (kind==native::Kind::Structure && o.key && std::get<native::StructSpec>(root.spec()).base)) {
+            if (local==C::Invalid || !native::permits_member_key(root.spec(),o)) {
                 out=false;return bc::Status::Ok;
             }
             const auto plan=native::assess_member_insertion(view,p);

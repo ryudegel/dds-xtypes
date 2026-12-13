@@ -532,3 +532,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-134 WP09 Traditional type snapshot ownership · SOURCE_EDITED_NOT_BUILT
 
 부모 `a1d1ca119381ef4d277e53d03d7fea67603c2fae`. WP09 API_TRAD의 immutable TypeRef 수명을 위해 Access::get이 wrapper 내부 shared_ptr의 참조 대신 같은 소유 handle을 전달한다. 코드 대조에서 IMPL-133 fixture의 직접 이동은 기존 TypeQueries 계약으로 불가함을 확인해 도달 불가 guard와 fixture를 교정했다. 실제 불완전 draft 실패 및 snapshot 유지 fixture로 대체했다. 변경 경로 `include/dds/xtypes/traditional/DynamicType.hpp`, `traditional_api_tests/consumer.cpp`. DCR-126 독립 검토 대기. 번호 51/87. 기존 Traditional type/interop의 소유권 경계만 반영했다. IMPL-133의 직접 이동 설명은 철회됐으며 전체 Traditional ABI는 미완. 전체 기능률 미산정. 다음 IMPL-135 Traditional TypeDescriptor/MemberDescriptor의 기존 native projection 및 contextual consistency. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-135 Traditional descriptor 문맥 판정 · SOURCE_EDITED_NOT_BUILT
+
+부모 `748498ff45a17b2b4cc0e61ae4e551340dad1903`. Traditional descriptor의 소유 구조체 상속/key 문맥 판정과 `add_member` 생성 검증이 `permits_member_key`를 공유. 기존 verdict/status 및 실패 시 builder 상태 유지 계약을 정적으로 대조. 공개 Traditional fixture에 key 거부 및 일반 멤버 추가 대조를 작성(미실행). 변경 경로 `include/dds/xtypes/detail/DescriptorConstruction.hpp`, `include/dds/xtypes/traditional/DynamicType.hpp`, `traditional_api_tests/consumer.cpp`. DCR-127 독립 검토 대기. 번호 52/87. 기존 preview의 지원 descriptor만 해당. Annex C ABI, 전체 descriptor 및 정책은 별도 미검증. 전체 기능률 미산정. 다음 IMPL-136 Traditional 데이터 팩토리 `include/dds/xtypes/traditional/DynamicData.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

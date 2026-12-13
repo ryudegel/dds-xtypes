@@ -36,6 +36,11 @@ inline DescriptorPropertyCheck check_member_descriptor_options(Kind owner,Member
     return options.key || options.optional || options.must_understand || options.shared ||
         options.try_construct!=TryConstruct::Discard?C::Unsupported:C::ValidSubset;
 }
+// 상속된 구조체의 새 멤버는 자체 key를 선언할 수 없다. 조회와 편집에서 같은 판정을 사용한다.
+inline bool permits_member_key(const TypeSpec& owner,MemberConstructionOptions options) noexcept {
+    const auto* structure=std::get_if<StructSpec>(&owner);
+    return !options.key || !structure || !structure->base;
+}
 // A single local assessment for status/out, exception, and construction paths.
 // This does not validate all contextual sibling or owner identity constraints.
 inline DescriptorPropertyCheck check_member_descriptor_properties(const MemberDescriptorProperties& d,
@@ -141,7 +146,7 @@ inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescripto
     if (check==C::Unsupported) throw UnsupportedDescriptorConstruction();
     if (kind==Kind::Structure && options.key) {
         const auto spec=builder.member_edit_descriptor(limits.validation_steps);
-        if (std::get<StructSpec>(*spec).base) throw std::invalid_argument("derived structure declares key");
+        if (!permits_member_key(*spec,options)) throw std::invalid_argument("derived structure declares key");
     }
     if (kind==Kind::Enum || kind==Kind::Bitmask) {
         // The descriptor index is declaration order, NOT the numeric value or

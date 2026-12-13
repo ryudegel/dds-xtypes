@@ -61,6 +61,18 @@ int main() {
     check(builder->add_member(&m)==RETCODE_OK && builder->get_member_count()==2 && root->get_member_count()==1);
     check(live->get_descriptor(reflected)==RETCODE_OK && reflected.index==1);
     check(builder->get_member_by_index(live,0)==RETCODE_OK && live->get_id()==10);
+    {
+        TypeDescriptor derived=type;derived.name="DerivedRecord";derived.base_type=root;
+        auto derived_builder=factory->create_type(&derived);
+        const auto derived_type=derived_builder->build();
+        MemberDescriptor local;local.name="local";local.type=i;local.index=1;local.is_key=true;
+        consistent=true;
+        check(local.check_consistency(derived_type,true,consistent)==RETCODE_OK && !consistent);
+        check(derived_builder->add_member(&local)==RETCODE_BAD_PARAMETER && derived_builder->get_member_count()==1);
+        local.is_key=false;
+        check(local.check_consistency(derived_type,true,consistent)==RETCODE_OK && consistent);
+        check(derived_builder->add_member(&local)==RETCODE_OK && derived_builder->get_member_count()==2);
+    }
     DynamicTypeMembersById ids;DynamicTypeMembersByName names;
     check(builder->get_all_members(ids)==RETCODE_OK && ids.size()==2 && ids.at(9)->get_name()=="value");
     check(builder->get_all_members_by_name(names)==RETCODE_OK && names.size()==2 && names.at("second")->get_id()==10);
