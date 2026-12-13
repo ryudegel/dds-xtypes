@@ -156,7 +156,8 @@ public:
         }
         if(view.kind==Kind::Sequence || view.kind==Kind::Array) {
             status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-            if(index>=NativeData::block_at(*view.payload,view.id)->size()) return Status::NotFound;
+            const auto count=NativeData::collection_size(*view.payload,view.id);
+            if(!count || index>=*count) return Status::NotFound;
             if(index>=self_id) return Status::LimitExceeded;
             out=static_cast<MemberId>(index);return Status::Ok;
         }
@@ -366,7 +367,8 @@ private:
             try {
                 if(view.kind==Kind::Structure) out.path.emplace_back(MemberSelector{id});
                 else {
-                    if(id>=NativeData::block_at(*view.payload,view.id)->size()) return Status::NotFound;
+                    const auto count=NativeData::collection_size(*view.payload,view.id);
+                    if(!count || id>=*count) return Status::NotFound;
                     out.path.emplace_back(IndexSelector{id});
                 }
                 return Status::Ok;

@@ -162,9 +162,12 @@ public:
         if (!selector.path.empty()) {
             if (const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
                 if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
-                const auto status=locate_block(*state_->payload,selector,instance,budget,selector.path.size()-1);
+                std::uint32_t declared=0;
+                const auto status=locate_instance(*state_->payload,selector,instance,declared,budget,selector.path.size()-1);
                 if(status!=Status::Ok) return status;
-                if(index->index>=block_at(*state_->payload,instance)->size()) return Status::NotFound;
+                const auto count=collection_size(*state_->payload,instance);
+                if(!count) return Status::Unsupported;
+                if(index->index>=*count) return Status::NotFound;
                 kind=AddressKind::CollectionIndex;
                 position=index->index;
             } else if (record) {
@@ -197,57 +200,20 @@ public:
         return create_scalar(layout_copy,nullptr,limits,budget,out,state_->payload.get());
     }
 
-    // 첫 범위는 root collection의 개수/resize이다. 고정 배열의 resize는 거부한다.
+    // root/중첩 구조체/컬렉션의 실제 원소 수를 공통 해소한다.
     Status item_count(const ValueSelector& selector,std::size_t& out,OperationBudget& budget) const noexcept {
-        if (!available(state_)) return Status::Precondition;
-        if (std::holds_alternative<InstanceRecord>(state_->payload->value)) {
-            const InstanceRecord* record=std::get_if<InstanceRecord>(&state_->payload->value);
-            if (!selector.path.empty()) {
-                std::uint64_t parent=0;
-                std::size_t slot=0;
-                const auto found=locate_member(*state_->payload,selector,parent,slot,budget);
-                if (found!=Status::Ok) return found;
-                const auto& field=record_at(*state_->payload,parent)->aggregate.fields[slot];
-                if (!field.value) return Status::NotFound;
-                const auto* child=std::get_if<ChildInstance>(&*field.value);
-                if (!child) return Status::Unsupported;
-                record=record_at(*state_->payload,child->id);
-                if (!record) return Status::Error;
-            }
-            if(record->block) {
-                const auto debit=budget.charge(1,0,0);
-                if(debit!=Status::Ok) return debit;
-                out=record->block->size();
-                return Status::Ok;
-            }
-            const auto count=record->aggregate.fields.size();
-            const auto charged=budget.charge(count,count,0);
-            if (charged!=Status::Ok) return charged;
-            std::size_t present=0;
-            for (const auto& field:record->aggregate.fields) if (field.value) ++present;
-            out=present;
-            return Status::Ok;
-        }
-        std::uint64_t id=0;
-        const auto found=locate_block(*state_->payload,selector,id,budget);
-        if(found!=Status::Ok) return found;
-        const auto* block=block_at(*state_->payload,id);
-        const auto charged=budget.charge(1,0,0);
-        if (charged!=Status::Ok) return charged;
-        out=block->size();
-        return Status::Ok;
+        if(!available(state_)) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto status=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
+        if(status!=Status::Ok) return status;
+        return count_instance(*state_->payload,id,out,budget);
     }
     Status resize(const ValueSelector& selector,std::uint64_t count,OperationBudget& budget) noexcept {
-        if (!available(state_)) return Status::Precondition;
-        std::uint64_t id=0;
-        const auto found=locate_block(*state_->payload,selector,id,budget);
+        if(!available(state_)) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
         if(found!=Status::Ok) return found;
-        auto* block=block_at(*state_->payload,id);
-        if (state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
-        const auto old=block->size();
-        const auto status=block->resize(count,budget);
-        if (status==Status::Ok && old!=block->size()) ++state_->revision;
-        return status;
+        return resize_instance(*state_,id,count,budget);
     }
 
     /**
@@ -407,6 +373,9 @@ private:
         AggregateValueSlots aggregate;
         // collection record에는 aggregate 필드가 없으며 동일 owner typed block만 활성화한다.
         std::optional<TypedBlock> block;
+        // 복합 원소는 동일 flat registry의 ID만 저장. 빈 sequence도 활성 optional로 구별.
+        using Elements=std::vector<std::uint64_t,SampleStorageAllocator<std::uint64_t>>;
+        std::optional<Elements> elements;
     };
     // 원본 선언을 참조하고 한 가지 값만 보유한다. text의 allocator는 root 장부와 동일하다.
     struct PayloadState {
@@ -470,6 +439,49 @@ private:
     static TypedBlock* block_at(PayloadState& payload,std::uint64_t id) noexcept {
         return const_cast<TypedBlock*>(block_at(static_cast<const PayloadState&>(payload),id));
     }
+    // 기본 typed block과 복합 ID 배열은 동일 count 조회를 사용한다.
+    static std::optional<std::size_t> collection_size(const PayloadState& payload,std::uint64_t id) noexcept {
+        if(const auto* block=block_at(payload,id)) return block->size();
+        const auto* record=record_at(payload,id);
+        if(record && record->elements) return record->elements->size();
+        return {};
+    }
+    // 기존 불변 layout에서 원소 선언 및 alias 해소된 노드를 가져온다.
+    // 구조체/배열/시퀀스 원소만 이번 범위; 문자열 원소/Map/Union은 후속.
+    static Status collection_shape(const PayloadState& payload,std::uint32_t node,
+                                   std::uint32_t& declared,std::uint32_t& resolved,
+                                   bool& compound,OperationBudget& budget) noexcept {
+        const auto& layout=*payload.layout.state_;
+        const auto& plan=layout.nodes[node];
+        if(!plan.element || (plan.kind!=Kind::Array && plan.kind!=Kind::Sequence))
+            return Status::Unsupported;
+        declared=resolved=*plan.element;
+        while(layout.nodes[resolved].related) {
+            const auto debit=budget.charge(1,0,0);
+            if(debit!=Status::Ok) return debit;
+            resolved=*layout.nodes[resolved].related;
+        }
+        const auto kind=layout.nodes[resolved].kind;
+        compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence;
+        return compound || FixedScalarStorage::width(layout.model.arena()->at(layout.model_nodes[resolved]))?
+            Status::Ok:Status::Unsupported;
+    }
+    static Status count_instance(const PayloadState& payload,std::uint64_t id,std::size_t& out,
+                                 OperationBudget& budget) noexcept {
+        if(const auto count=collection_size(payload,id)) {
+            const auto debit=budget.charge(1,0,0);
+            if(debit==Status::Ok) out=*count;
+            return debit;
+        }
+        const auto* record=record_at(payload,id);
+        if(!record) return Status::Unsupported;
+        const auto count=record->aggregate.fields.size();
+        const auto debit=budget.charge(count,count,0);
+        if(debit!=Status::Ok) return debit;
+        std::size_t present=0;
+        for(const auto& field:record->aggregate.fields) if(field.value) ++present;
+        out=present;return Status::Ok;
+    }
     static const std::vector<LayoutSlot>& record_slots(const PayloadState& payload,
                                                         const InstanceRecord& record) noexcept {
         return payload.layout.state_->nodes[record.node].slots;
@@ -495,8 +507,50 @@ private:
             if(slots[i].member==id) {out=i;return Status::Ok;}
         return Status::NotFound;
     }
-    // 모든 중간 단계는 실제 존재하는 compound child여야 한다.
-    // 반복 순회이므로 긴 selector에서 C++ stack을 사용하지 않는다.
+    // MemberSelector/IndexSelector가 섞인 경로를 실제 child ID로 반복 해소.
+    // 선언 alias는 마지막 이동 시 원래 layout node를 유지한다.
+    static Status follow_child(const PayloadState& payload,std::uint64_t current,
+                               const SelectorStep& step,std::uint64_t& child,
+                               std::uint32_t& declared,OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,current);
+        if(!record) return Status::Unsupported;
+        if(const auto* index=std::get_if<IndexSelector>(&step)) {
+            if(!record->elements) return Status::Unsupported;
+            const auto debit=budget.charge(1,1,0);
+            if(debit!=Status::Ok) return debit;
+            if(index->index>=record->elements->size()) return Status::NotFound;
+            const auto& node=payload.layout.state_->nodes[record->node];
+            if(!node.element) return Status::Error;
+            child=(*record->elements)[static_cast<std::size_t>(index->index)];
+            declared=*node.element;
+        } else if(const auto* member=std::get_if<MemberSelector>(&step)) {
+            if(record->block || record->elements) return Status::Unsupported;
+            std::size_t slot=0;
+            const auto status=find_slot(payload,*record,member->id,slot,budget);
+            if(status!=Status::Ok) return status;
+            const auto& field=record->aggregate.fields[slot];
+            if(!field.value) return Status::NotFound;
+            const auto* value=std::get_if<ChildInstance>(&*field.value);
+            if(!value) return Status::Unsupported;
+            child=value->id;declared=record_slots(payload,*record)[slot].child;
+        } else return Status::Unsupported;
+        return record_at(payload,child)?Status::Ok:Status::Error;
+    }
+    static Status locate_instance(const PayloadState& payload,const ValueSelector& selector,
+                                  std::uint64_t& out,std::uint32_t& declared,OperationBudget& budget,
+                                  std::size_t length,std::uint64_t base=1) noexcept {
+        length=(std::min)(length,selector.path.size());
+        if(length>budget.remaining().depth) return Status::BudgetExceeded;
+        auto current=base;
+        std::uint32_t node=0;
+        for(std::size_t i=0;i<length;++i) {
+            std::uint64_t next=0;
+            const auto status=follow_child(payload,current,selector.path[i],next,node,budget);
+            if(status!=Status::Ok) return status;
+            current=next;
+        }
+        out=current;declared=node;return Status::Ok;
+    }
     static Status locate_member(const PayloadState& payload,const ValueSelector& selector,
                                 std::uint64_t& instance,std::size_t& out,OperationBudget& budget,
                                 std::size_t length=(std::numeric_limits<std::size_t>::max)(),
@@ -504,67 +558,36 @@ private:
         length=(std::min)(length,selector.path.size());
         if(!length) return Status::Unsupported;
         if(length>budget.remaining().depth) return Status::BudgetExceeded;
-        std::uint64_t current=base_instance;
-        for(std::size_t i=0;i<length;++i) {
-            const auto* member=std::get_if<MemberSelector>(&selector.path[i]);
-            if(!member) return Status::Unsupported;
-            const auto* record=record_at(payload,current);
-            if(!record) return Status::Error;
-            if(record->block) return Status::Unsupported;
-            std::size_t slot=0;
-            const auto found=find_slot(payload,*record,member->id,slot,budget);
-            if(found!=Status::Ok) return found;
-            if(i+1==length) {instance=current;out=slot;return Status::Ok;}
-            const auto& field=record->aggregate.fields[slot];
-            if(!field.value) return Status::NotFound;
-            const auto* child=std::get_if<ChildInstance>(&*field.value);
-            if(!child) return Status::Unsupported;
-            current=child->id;
-        }
-        return Status::Error;
+        const auto* member=std::get_if<MemberSelector>(&selector.path[length-1]);
+        if(!member) return Status::Unsupported;
+        std::uint64_t current=0;std::uint32_t declared=0;
+        const auto status=locate_instance(payload,selector,current,declared,budget,length-1,base_instance);
+        if(status!=Status::Ok) return status;
+        const auto* record=record_at(payload,current);
+        if(!record || record->block || record->elements) return Status::Unsupported;
+        const auto found=find_slot(payload,*record,member->id,out,budget);
+        if(found==Status::Ok) instance=current;
+        return found;
     }
-    // selector의 앞부분만 사용하여 typed collection을 찾는다. 임시 path 복사/할당 없음.
+    // typed block API는 복합 원소 ID 배열을 raw bytes로 노출하지 않는다.
     static Status locate_block(const PayloadState& payload,const ValueSelector& selector,
                                std::uint64_t& id,OperationBudget& budget,
                                std::size_t length=(std::numeric_limits<std::size_t>::max)(),
                                std::uint64_t base_instance=1) noexcept {
-        length=(std::min)(length,selector.path.size());
-        if(!length) {
-            if(!block_at(payload,base_instance)) return Status::Unsupported;
-            id=base_instance;
-            return Status::Ok;
-        }
-        std::uint64_t parent=0;
-        std::size_t slot=0;
-        const auto found=locate_member(payload,selector,parent,slot,budget,length,base_instance);
-        if(found!=Status::Ok) return found;
-        const auto& field=record_at(payload,parent)->aggregate.fields[slot];
-        if(!field.value) return Status::NotFound;
-        const auto* child=std::get_if<ChildInstance>(&*field.value);
-        if(!child || !block_at(payload,child->id)) return Status::Unsupported;
-        id=child->id;
-        return Status::Ok;
+        std::uint64_t next=0;std::uint32_t declared=0;
+        const auto status=locate_instance(payload,selector,next,declared,budget,length,base_instance);
+        if(status!=Status::Ok) return status;
+        if(!block_at(payload,next)) return Status::Unsupported;
+        id=next;return Status::Ok;
     }
-    // 존재하는 복합 멤버만 대여한다. 선언 alias와 실제 instance를 함께 보존한다.
     static TypeRef declared_type(const PayloadState& payload,std::uint32_t node) {
         return payload.layout.state_->model.related(payload.layout.state_->model_nodes[node]);
     }
     static Status locate_compound(const PayloadState& payload,std::uint64_t base_instance,
                                   const ValueSelector& selector,std::uint64_t& id,
                                   std::uint32_t& declared,OperationBudget& budget) noexcept {
-        std::uint64_t parent=0;
-        std::size_t slot=0;
-        const auto found=locate_member(payload,selector,parent,slot,budget,
-            selector.path.size(),base_instance);
-        if(found!=Status::Ok) return found;
-        const auto* record=record_at(payload,parent);
-        const auto& field=record->aggregate.fields[slot];
-        if(!field.value) return Status::NotFound;
-        const auto* child=std::get_if<ChildInstance>(&*field.value);
-        if(!child) return Status::Unsupported;
-        if(!record_at(payload,child->id)) return Status::Error;
-        id=child->id;declared=record_slots(payload,*record)[slot].child;
-        return Status::Ok;
+        if(selector.path.empty()) return Status::Unsupported;
+        return locate_instance(payload,selector,id,declared,budget,selector.path.size(),base_instance);
     }
     // root와 active loan은 동일한 typed vector를 읽는다. 후보 전체가 준비된 후에만
     // 호출자 소유 결과를 교체하며 작업량은 동일 누적 budget에서 차감한다.
@@ -1073,6 +1096,31 @@ private:
         return Status::Ok;
     }
 
+    // 동일 owner의 ID 목록에 새 원소를 붙인다. registry 이동 후에는 ID로 재조회.
+    // 호출자는 미발행 후보를 소유하며 실패한 부분 후보는 외부에 발행하지 않는다.
+    static Status grow_elements(PayloadState& payload,std::uint64_t id,std::uint64_t count,
+                                std::uint32_t element,std::size_t limit,
+                                const SampleStorageAllocator<std::byte>& account,OperationBudget& budget) {
+        auto* record=record_at(payload,id);
+        const auto old=record->elements->size();
+        if(count<old || count>record->elements->max_size() ||
+           !limit || payload.live_children>=limit || count-old>limit-1-payload.live_children)
+            return Status::LimitExceeded;
+        const auto n=static_cast<std::size_t>(count);
+        if(n>(std::numeric_limits<std::size_t>::max)()/sizeof(std::uint64_t)) return Status::LimitExceeded;
+        const auto debit=budget.charge(n,n-old,n*sizeof(std::uint64_t));
+        if(debit!=Status::Ok) return debit;
+        const auto depth=record->depth;
+        if(n!=old && depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+        record->elements->reserve(n);
+        for(std::size_t i=old;i<n;++i) {
+            std::uint64_t child=0;
+            const auto status=append_record(payload,element,depth+1,limit,account,budget,child,id);
+            if(status!=Status::Ok) return status;
+            record_at(payload,id)->elements->push_back(child);
+        }
+        return Status::Ok;
+    }
     // 원본 immutable layout의 slot과 실제 선언 위치를 공유한다.
     // 필수 자식만 미발행 후보에 생성. optional compound는 absent이며 동적 생성은 후속.
     static Status build_record(PayloadState& payload,std::uint64_t id,std::size_t limit,
@@ -1082,8 +1130,15 @@ private:
         const auto node=record_at(payload,id)->node;
         const auto depth=record_at(payload,id)->depth;
         const auto kind=layout.nodes[node].kind;
-        if(kind==Kind::Array || kind==Kind::Sequence)
-            return init_child_block(payload,*record_at(payload,id),nullptr,account,budget,defer_initial);
+        if(kind==Kind::Array || kind==Kind::Sequence) {
+            std::uint32_t declared=0,element=0;bool compound=false;
+            const auto status=collection_shape(payload,node,declared,element,compound,budget);
+            if(status!=Status::Ok) return status;
+            if(!compound) return init_child_block(payload,*record_at(payload,id),nullptr,account,budget,defer_initial);
+            record_at(payload,id)->elements.emplace(SampleStorageAllocator<std::uint64_t>(account));
+            // 배열은 모든 필수 원소를 생성, sequence는 빈 상태에서 시작.
+            return kind==Kind::Array?grow_elements(payload,id,layout.nodes[node].bound,element,limit,account,budget):Status::Ok;
+        }
         const auto& slots=layout.nodes[node].slots;
         using Field=AggregateValueSlots::Field;
         if(slots.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(Field)) return Status::LimitExceeded;
@@ -1200,6 +1255,7 @@ private:
             if(!item.alive) continue;
             if(id!=first && (item.parent_id==0 || record_at(payload,item.parent_id))) continue;
             item.block.reset();
+            item.elements.reset();
             typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
             item.aggregate.fields.swap(empty);
             item.alive=false;
@@ -1250,6 +1306,15 @@ private:
         if(source.block) {
             const SampleStorageAllocator<std::byte> account(record.aggregate.fields.get_allocator());
             return init_child_block(payload,record,&*source.block,account,budget);
+        }
+        if(source.elements) {
+            const auto count=source.elements->size();
+            if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(std::uint64_t)) return Status::LimitExceeded;
+            const auto debit=budget.charge(count,count,count*sizeof(std::uint64_t));
+            if(debit!=Status::Ok) return debit;
+            record.elements.emplace(SampleStorageAllocator<std::uint64_t>(record.aggregate.fields.get_allocator()));
+            record.elements->assign(source.elements->begin(),source.elements->end());
+            return Status::Ok;
         }
         auto& fields=record.aggregate.fields;
         const auto count=source.aggregate.fields.size();
@@ -1320,7 +1385,7 @@ private:
                 if(debit!=Status::Ok) return debit;
                 indexed.push_back({instance,element->index,&item.value});
             } else {
-                if(payload.kind!=Kind::Structure) return Status::Unsupported;
+                if(!record_at(payload,1)) return Status::Unsupported;
                 std::uint64_t instance=0;std::size_t slot=0;
                 const auto found=locate_member(payload,item.selector,instance,slot,budget);
                 if(found!=Status::Ok) return found;
@@ -1455,10 +1520,16 @@ private:
             if (kind==Kind::String8) prepared=init_text<char>(*payload,initial,source,account,budget);
             else if (kind==Kind::String16) prepared=init_text<char16_t>(*payload,initial,source,account,budget);
             else if (collection) {
-                const bool defer_initial=!source && aggregate_initial && !aggregate_initial->empty();
-                prepared=init_block(*payload,source,account,budget,defer_initial);
-                if(prepared==Status::Ok && defer_initial)
-                    prepared=apply_initial_values(*payload,*aggregate_initial,account,budget);
+                std::uint32_t declared=0,element=0;bool compound=false;
+                prepared=collection_shape(*payload,layout_value.state_->resolved_root,declared,element,compound,budget);
+                if(prepared==Status::Ok && compound)
+                    prepared=init_structure(*payload,aggregate_initial,source,account,limits.max_live_instances,budget);
+                else if(prepared==Status::Ok) {
+                    const bool defer_initial=!source && aggregate_initial && !aggregate_initial->empty();
+                    prepared=init_block(*payload,source,account,budget,defer_initial);
+                    if(prepared==Status::Ok && defer_initial)
+                        prepared=apply_initial_values(*payload,*aggregate_initial,account,budget);
+                }
             }
             else if (structure) prepared=init_structure(*payload,aggregate_initial,source,account,limits.max_live_instances,budget);
             else std::get<FixedScalarValue>(payload->value)=sample;
@@ -1493,7 +1564,7 @@ private:
             Status status=Status::Ok;
             if(source.kind==Kind::String8) status=init_text<char>(*next,nullptr,&source,account,budget);
             else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,nullptr,&source,account,budget);
-            else if(source.kind==Kind::Structure)
+            else if(std::holds_alternative<InstanceRecord>(source.value))
                 status=init_structure(*next,nullptr,&source,account,control.limits.max_live_instances,budget);
             else if(source.kind==Kind::Array || source.kind==Kind::Sequence)
                 status=init_block(*next,&source,account,budget);
@@ -1508,6 +1579,95 @@ private:
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(const std::invalid_argument&) {return Status::InvalidArgument;}
           catch(...) {return Status::Error;}
+    }
+    /**
+     * @brief 미발행 compound sequence 후보의 길이를 바꾼다.
+     * @note grow는 기존 BFS 생성, shrink는 parent-before-child tombstone 순회.
+     *       원소 ID는 재사용하지 않으며 실패 후보는 호출자가 폐기/poison한다.
+     */
+    static Status resize_elements(PayloadState& payload,std::uint64_t id,std::uint64_t count,
+                                  std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                  OperationBudget& budget) noexcept {
+        try {
+            auto* record=record_at(payload,id);
+            if(!record || !record->elements) return Status::Unsupported;
+            const auto& node=payload.layout.state_->nodes[record->node];
+            if(node.kind!=Kind::Sequence) return Status::Unsupported;
+            const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
+            if(count>cap || count>record->elements->max_size()) return Status::LimitExceeded;
+            const auto old=record->elements->size();
+            if(count==old) return budget.charge(1,0,0);
+            if(count>old) {
+                std::uint32_t declared=0,element=0;bool compound=false;
+                auto status=collection_shape(payload,record->node,declared,element,compound,budget);
+                if(status!=Status::Ok) return status;
+                if(!compound) return Status::Error;
+                const auto first=static_cast<std::uint64_t>(payload.children.size())+2;
+                status=grow_elements(payload,id,count,element,limit,account,budget);
+                if(status!=Status::Ok) return status;
+                for(auto child=first;child-1<=payload.children.size();++child) {
+                    status=build_record(payload,child,limit,account,budget);
+                    if(status!=Status::Ok) return status;
+                }
+                for(auto child=first;child-1<=payload.children.size();++child) {
+                    status=initialize_record_defaults(payload,*record_at(payload,child),budget);
+                    if(status!=Status::Ok) return status;
+                }
+                return Status::Ok;
+            }
+            // 제거 대상 직접 자식을 먼저 표시; 이후 한 번의 순차 scan으로 후손 회수.
+            const auto scan=budget.charge(payload.children.size(),payload.children.size(),0);
+            if(scan!=Status::Ok) return scan;
+            for(std::size_t i=static_cast<std::size_t>(count);i<old;++i) {
+                const auto child=(*record->elements)[i];
+                auto* removed=record_at(payload,child);
+                if(!removed || removed->parent_id!=id) return Status::Error;
+                removed->alive=false;
+                --payload.live_children;
+            }
+            for(auto& item:payload.children) {
+                if(item.alive && item.parent_id && !record_at(payload,item.parent_id)) {
+                    item.alive=false;--payload.live_children;
+                }
+                if(!item.alive) {
+                    const auto work=budget.charge(item.aggregate.fields.size(),item.aggregate.fields.size(),0);
+                    if(work!=Status::Ok) return work;
+                    item.block.reset();item.elements.reset();
+                    typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
+                    item.aggregate.fields.swap(empty);
+                }
+            }
+            record_at(payload,id)->elements->resize(static_cast<std::size_t>(count));
+            return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // 기존 same-owner 후보 복제를 사용하여 root/active writable loan의 실패 원자성을 유지.
+    // affected-container journal 최적화 전까지 전체 payload 복제 비용이 남는다.
+    static Status resize_instance(StorageState& control,std::uint64_t id,std::uint64_t count,
+                                  OperationBudget& budget) noexcept {
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        if(auto* block=block_at(*control.payload,id)) {
+            const auto before=block->size();
+            const auto status=block->resize(count,budget);
+            if(status==Status::Ok && block->size()!=before) ++control.revision;
+            return status;
+        }
+        const auto* record=record_at(*control.payload,id);
+        if(!record || !record->elements) return Status::Unsupported;
+        const auto& node=control.payload->layout.state_->nodes[record->node];
+        if(node.kind!=Kind::Sequence) return Status::Unsupported;
+        const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
+        if(count>cap || count>record->elements->max_size()) return Status::LimitExceeded;
+        if(count==record->elements->size()) return budget.charge(1,0,0);
+        std::shared_ptr<PayloadState> candidate;
+        auto status=clone_payload(control,budget,candidate);
+        if(status!=Status::Ok) return status;
+        status=resize_elements(*candidate,id,count,control.limits.max_live_instances,control.account,budget);
+        if(status!=Status::Ok) return status;
+        control.payload.swap(candidate);++control.revision;
+        return Status::Ok;
     }
     std::shared_ptr<StorageState> state_;
 };
@@ -1570,12 +1730,24 @@ public:
     }
     Status collection_count(std::uint64_t instance,std::size_t& out,OperationBudget& budget) const noexcept {
         if (!valid()) return Status::Precondition;
-        const auto* block=NativeData::block_at(*control_->payload,instance);
-        if (!block) return Status::NotFound;
+        const auto count=NativeData::collection_size(*control_->payload,instance);
+        if(!count) return Status::NotFound;
         const auto charged=budget.charge(1,0,0);
-        if (charged!=Status::Ok) return charged;
-        out=block->size();
-        return Status::Ok;
+        if(charged!=Status::Ok) return charged;
+        out=*count;return Status::Ok;
+    }
+    // 내부 codec 후보: 복합 컬렉션의 실제 child instance를 얻는다.
+    Status collection_child(std::uint64_t instance,std::uint64_t index,std::uint64_t& out,
+                            OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        const auto* record=NativeData::record_at(*control_->payload,instance);
+        if(!record || !record->elements) return Status::Unsupported;
+        if(index>=record->elements->size()) return Status::NotFound;
+        const auto child=(*record->elements)[static_cast<std::size_t>(index)];
+        if(!NativeData::record_at(*control_->payload,child)) return Status::Error;
+        const auto debit=budget.charge(1,1,0);
+        if(debit==Status::Ok) out=child;
+        return debit;
     }
     Status collection_value(std::uint64_t instance,std::uint64_t index,ValueInput& out,OperationBudget& budget) const noexcept {
         if (!valid()) return Status::Precondition;
@@ -1693,39 +1865,18 @@ public:
         const auto* lease=active();
         if(!lease) return Status::Precondition;
         const auto& payload=*control_->payload;
-        auto id=lease->instance;
-        if(!selector.path.empty()) {
-            std::uint32_t declared=0;
-            const auto found=NativeData::locate_compound(payload,id,selector,id,declared,budget);
-            if(found!=Status::Ok) return found;
-        }
-        if(const auto* block=NativeData::block_at(payload,id)) {
-            const auto debit=budget.charge(1,0,0);
-            if(debit!=Status::Ok) return debit;
-            out=block->size();return Status::Ok;
-        }
-        const auto* record=NativeData::record_at(payload,id);
-        if(!record) return Status::NotFound;
-        const auto count=record->aggregate.fields.size();
-        const auto debit=budget.charge(count,count,0);
-        if(debit!=Status::Ok) return debit;
-        std::size_t present=0;
-        for(const auto& field:record->aggregate.fields) if(field.value) ++present;
-        out=present;return Status::Ok;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(payload,selector,id,declared,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::count_instance(payload,id,out,budget);
     }
     Status resize(const ValueSelector& selector,std::uint64_t count,OperationBudget& budget) noexcept {
         const auto* lease=writable();
         if(!lease) return Status::Precondition;
-        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
-        auto& payload=*control_->payload;
-        std::uint64_t id=0;
-        const auto found=NativeData::locate_block(payload,selector,id,budget,selector.path.size(),lease->instance);
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,selector.path.size(),lease->instance);
         if(found!=Status::Ok) return found;
-        auto* block=NativeData::block_at(payload,id);
-        const auto before=block->size();
-        const auto status=block->resize(count,budget);
-        if(status==Status::Ok && block->size()!=before) ++control_->revision;
-        return status;
+        return NativeData::resize_instance(*control_,id,count,budget);
     }
     /**
      * @brief 대여 중인 컬렉션 또는 그 하위 컬렉션 전체를 독립 소유 값으로 복사한다.
@@ -1978,10 +2129,18 @@ public:
     }
     Status prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
-        auto* block=NativeData::block_at(*control_->staged_payload,instance);
-        if(!block) return Status::NotFound;
-        if(block->size()==count) return budget.charge(1,0,0);
-        return block->resize(count,budget);
+        auto& payload=*control_->staged_payload;
+        if(auto* block=NativeData::block_at(payload,instance)) {
+            if(block->size()==count) return budget.charge(1,0,0);
+            return block->resize(count,budget);
+        }
+        const auto* record=NativeData::record_at(payload,instance);
+        if(!record || !record->elements) return Status::NotFound;
+        if(record->elements->size()==count) return budget.charge(1,0,0);
+        const auto status=NativeData::resize_elements(payload,instance,count,
+            control_->limits.max_live_instances,control_->account,budget);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
     }
     Status write_collection_value(std::uint64_t instance,std::uint64_t index,const ValueInput& input,
                                   OperationBudget& budget) noexcept {
