@@ -1,6 +1,7 @@
 #include <dds/xtypes/detail/ValueLayout.hpp>
 #include <dds/xtypes/detail/NativeSchema.hpp>
 #include <dds/xtypes/detail/WireAssignability.hpp>
+#include <dds/xtypes/detail/NativeConversionPlan.hpp>
 #include <cstdlib>
 #include <cstdint>
 #include <limits>
@@ -129,6 +130,27 @@ int main() {
             result.verdict==WireAssignmentVerdict::NotAssignable);
         check(WireAssignability::compare(a,moved,budget,result)==Status::Ok &&
             result.verdict==WireAssignmentVerdict::Indeterminate);
+    }
+    // direct copy와 target owner의 string TryConstruct를 독립적으로 고정한다.
+    {
+        auto budget=enough();
+        const auto layout=[&](std::uint32_t bound,TryConstruct policy){
+            TypeArenaBuilder b({{2,1},1000});b.reserve_node();b.reserve_node();
+            b.define_node(0,StringSpec{Kind::String8,bound});
+            StructMember text{5,"text",0};text.try_construct=policy;
+            b.define_node(1,StructSpec{"Sample",AggregateExt::Final,{}, {text}});
+            ValueLayout result;
+            check(ValueLayout::compile(TypeRef(b.freeze(),1),budget,result)==Status::Ok);
+            return result;
+        };
+        const auto target=layout(4,TryConstruct::Trim),source=layout(8,TryConstruct::Discard);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(target,source,budget,plan)==Status::Ok);
+        const auto& step=plan.steps()->front();
+        check(step.member==5 && step.target_bound==4 && step.on_failure==TryConstruct::Trim &&
+            step.action==NativeConversionPlan::Action::CheckStringLength &&
+            step.target && step.target->layout_id==target.identity() &&
+            step.source && step.source->layout_id==source.identity());
     }
     // 기존 Arena의 재귀 구조체, 상속, alias 및 컬렉션의 연결을 그대로 보존한다.
     TypeArenaBuilder builder({{12,24},10000});
