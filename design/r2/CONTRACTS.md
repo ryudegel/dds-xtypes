@@ -112,27 +112,29 @@ using detail::TypeGraph; using detail::TypeGraphBuilder;
 ```cpp
 using detail::TypeArena; using detail::DeclarationMetadata;
 enum class CollectionIdentityRequirement { InferFromSemantics, RequireTypeObject };
-// Sparse arena-bound declaration sidecar; no duplicate shape or annotation authority.
-struct CollectionDeclarationIdentity {
+// Transient entry for validation/view only. Existing detail::CollectionDeclarationIdentity remains the immutable arena-bound sidecar authority; do not replace or duplicate it.
+struct CollectionIdentityEntry {
     detail::NodeId node;
     std::optional<std::string> declared_name;
     CollectionIdentityRequirement requirement;
 };
-Status validate_collection_identities(const TypeArena&, const std::vector<CollectionDeclarationIdentity>&, OperationBudget&) noexcept;
+Status validate_collection_identities(const TypeArena&, const std::vector<CollectionIdentityEntry>&, OperationBudget&) noexcept;
 ```
 ## VIEW | MDL | Existing read-only type handles; sample indices belong to DAT
 ```cpp
 using detail::TypeRef; using detail::TypeView; using detail::MemberView;
 using detail::Kind; using detail::NodeId;
-Status collection_identity(const TypeRef&, OperationBudget&, std::optional<CollectionDeclarationIdentity>&) noexcept;
+Status collection_identity(const TypeRef&, OperationBudget&, std::optional<CollectionIdentityEntry>&) noexcept;
 // Bare arena TypeRef remains supported; metadata-bearing TypeRef must share the same arena.
 ```
 ## BLD_CORE | VIEW,MDL | Existing transactional type construction and publication
 ```cpp
 using detail::TypeArenaBuilder; using detail::TypeGraphDraft; using detail::TypeBuilderCore;
-Status publish_draft(detail::TypeGraphDraft&, OperationBudget&, std::vector<TypeRef>&) noexcept;
+// Explicit owner-bound roots; preserve input order (duplicates share identity). Empty roots invalid.
+// Validate all roots, build one reachable union, freeze and copy metadata once; publish vector only on success.
+Status publish_draft(detail::TypeGraphDraft&, const std::vector<detail::TypeGraphDraft::Id>& roots, OperationBudget&, std::vector<TypeRef>&) noexcept;
 // Insert or update only on the draft, never on published DeclarationMetadata.
-Status set_collection_identity(detail::TypeGraphDraft&, const CollectionDeclarationIdentity&, OperationBudget&) noexcept;
+Status set_collection_identity(detail::TypeGraphDraft&, const detail::TypeGraphDraft::Id&, const std::optional<std::string>& declared_name, CollectionIdentityRequirement, OperationBudget&) noexcept;
 ```
 ## BLD_SCOPE | BLD_CORE | Existing namespace, declarations, source-site metadata
 ```cpp
@@ -438,12 +440,13 @@ struct CanonicalIdentityProfile {
     TypeObjectIdlEdition idl_edition;
     SccSingletonPolicy singleton;
 };
+struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 struct IdentifierMapping { TypeIdentifier complete, minimal; };
 // Source witnesses are not wire fields and must not affect canonical byte serialization.
 struct IdentityName { std::uint32_t record; std::string canonical_name; };
 struct IdentityPlan { std::vector<std::vector<std::uint32_t>> groups; std::vector<IdentityName> source_names; EquivalenceSelection selection; };
 ```
-## TOBJ_PROJECT | TOBJ_DTO,VIEW,TYPEID | Native projection without builder
+## TOBJ_PROJECT | TOBJ_DTO,VIEW | Native projection without builder
 ```cpp
 Status project_objects(const TypeRef&, EquivalenceSelection, const IdentityPolicy&, OperationBudget&, ObjectGraph&) noexcept;
 Status plan_identity(const ObjectGraph&, EquivalenceSelection, OperationBudget&, IdentityPlan&) noexcept;
@@ -471,7 +474,6 @@ Status decode_information_prefix(ByteView, std::size_t transport_extent, TypeObj
 ```cpp
 enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
 struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
-struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 struct OrdinaryRecordExtent { std::uint32_t record; std::size_t canonical_body_size; };
 // Internal measured sizes only, not a wire TypeIdentifierWithSize policy decision.
 // Record indices belong to the immutable evidence graph. Group id has scc_index=0.
@@ -566,7 +568,8 @@ public:
     const std::vector<WireNode>& nodes() const && = delete;
     std::uint32_t root() const noexcept;
     bool same_snapshot(const WireSchema&) const noexcept; // identity of immutable validated state, not semantic equality
-    static Status validate_graph(std::vector<WireNode>, std::uint32_t, OperationBudget&, WireSchema&) noexcept;
+    // Copy/allocate only inside the Status boundary. Caller input and output preserved on failure.
+    static Status validate_graph(const std::vector<WireNode>&, std::uint32_t, OperationBudget&, WireSchema&) noexcept;
 private:
     struct State { std::uint32_t root; std::vector<WireNode> nodes; };
     std::shared_ptr<const State> state_;
@@ -590,6 +593,9 @@ enum class RelationView { Normal, KeyErased, KeyHolder };
 enum class RelationStrength { Base, Strong };
 // Explicit writer encoding is required to prove representation-dependent delimitability.
 struct CompatibilityContext { AssignabilityPolicy policy; std::optional<Encoding> writer_encoding; };
+// Explicit non-owning roles, call-local. No implicit conversion from WireSchema.
+struct TargetSchema { const WireSchema& ref; };
+struct SourceSchema { const WireSchema& ref; };
 // Plan action and sample-failure recovery are distinct. No implicit narrowing.
 enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
 enum class ConstructionPolicy { Discard, UseDefault, Trim, Unknown };
@@ -608,24 +614,21 @@ public:
 private:
     struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; std::optional<Encoding> writer_encoding; };
     std::shared_ptr<const State> state_;
-    friend Status compile_conversion(const WireSchema&,const TypeRef&,const AssignabilityPolicy&,OperationBudget&,ConversionPlan&) noexcept;
-    friend Status compile_conversion(const WireSchema&,const TypeRef&,const CompatibilityContext&,OperationBudget&,ConversionPlan&) noexcept;
+    friend Status compile_conversion(const TypeRef&, SourceSchema, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
 };
-Status check_wire_assignability(const WireSchema& target, const WireSchema& source, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_assignability(const WireSchema&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-Status compile_conversion(const WireSchema&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, ConversionPlan&) noexcept;
-// Target/reader <- source/writer. Legacy policy-only overloads may not infer encoding.
-Status check_wire_assignability(const WireSchema& target, const WireSchema& source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_assignability(const WireSchema& source, const TypeRef& target, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
-Status compile_conversion(const WireSchema& source, const TypeRef& target, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
+// Reader/target first, writer/source second; one context-aware entry per operation.
+// Missing writer encoding can yield Indeterminate; never infer a positive strong relation.
+Status check_wire_assignability(TargetSchema target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_assignability(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status compile_conversion(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
 ```
 ## COMP_EVIDENCE | COMP_NATIVE,SCHEMA_EVIDENCE | Remote evidence matching; not data execution
 ```cpp
-Status check_evidence(const VerifiedTypeEvidence&, const TypeIdentifier&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_evidence_pair(const VerifiedTypeEvidence& target, const TypeIdentifier& target_id, const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-// Verify the requested root and profile on each side before semantic comparison.
-Status check_evidence(const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const TypeRef& target, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_evidence_pair(const VerifiedTypeEvidence& target, const TypeIdentifier& target_id, const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+// Each evidence role binds an exact root; references are call-local, never retained.
+struct TargetEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
+struct SourceEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
+Status check_evidence(const TypeRef& target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_evidence_pair(TargetEvidence target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
 ```
 ## IR | WIRE_SCHEMA,COMMON | Shared semantic lowering; not byte algorithm
 ```cpp

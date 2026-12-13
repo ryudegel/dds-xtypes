@@ -1,0 +1,11 @@
+# R2.2 independent review remediation — active design checkpoint
+
+Baseline reviewed: dds-xtypes fbb717b409a18e82e2a1084d59729aac79108b22; pinned dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353. Parent active 4c4e2c37d99efa0a12532bfb71ba5c774767dc67. User authorizes design corrections, not D1 implementation. One product library, 11 management groups; C++17 Windows/Linux. No product source/build/compile/test/CI or Core change. All G1–G7 OPEN.
+
+Review source identifiers (user supplied attachments, not stored original bytes here): DDS_XTypes_R21_Independent_Review_fbb717b.ko.md.txt (IR21-01..10); XTypes_R2_1_Independent_Review.md and XTypes_R2_1_Followup_Review.md (same 8 observations, final Claude severity P1 3/P2 5); DDS-XTypes R2.1 독립 통합 설계 리뷰 보고서.md (R21-F01..13, C01..10); own I05B 8. 49 observation rows, overlapping causes not unique defects. 83 historical observations retained unchanged, no independent closure. Reports' claims are input, not blanket accepted findings. Ledger status CONTRACT_UPDATED denotes design-only, no execution proof.
+
+## Authority
+Current canonical declarations: design/r2/CONTRACTS.md and synchronized design/r2/contracts/*.hpp. R2.1 active_design derived files remain historical snapshot at fbb717b (Claude packet docs parent 4c4e2c37), **not current R2.2** until regenerated. Current runtime_dependency_closure.json recalculated 41/86. Read CURRENT_CHECKPOINT.ko.md for next batch. Do not build before explicit D1 approval.
+
+## Work queue
+01 model/COMP/projector contract updated; 02 DAT/loan/typed block/authority; 03 static publish, receive profile, CDR attachment/plan; 04 identity and wire/standards/source dispositions; 05 parser/lookup/PSM/physical; 06 regenerate derived classes/flows/methods/traces and integrated review. Actual code fixes only after design and owner approval. S05 remains blocked; unsupported standard choices explicit; ddsgen deferred as separate tool.

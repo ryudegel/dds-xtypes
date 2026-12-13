@@ -5,7 +5,6 @@
 namespace dds::xtypes::design_r2 {
 enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
 struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
-struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 struct OrdinaryRecordExtent { std::uint32_t record; std::size_t canonical_body_size; };
 // Internal measured sizes only, not a wire TypeIdentifierWithSize policy decision.
 // Record indices belong to the immutable evidence graph. Group id has scc_index=0.

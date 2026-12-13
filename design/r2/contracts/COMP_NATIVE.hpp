@@ -11,6 +11,9 @@ enum class RelationView { Normal, KeyErased, KeyHolder };
 enum class RelationStrength { Base, Strong };
 // Explicit writer encoding is required to prove representation-dependent delimitability.
 struct CompatibilityContext { AssignabilityPolicy policy; std::optional<Encoding> writer_encoding; };
+// Explicit non-owning roles, call-local. No implicit conversion from WireSchema.
+struct TargetSchema { const WireSchema& ref; };
+struct SourceSchema { const WireSchema& ref; };
 // Plan action and sample-failure recovery are distinct. No implicit narrowing.
 enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
 enum class ConstructionPolicy { Discard, UseDefault, Trim, Unknown };
@@ -29,14 +32,11 @@ public:
 private:
     struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; std::optional<Encoding> writer_encoding; };
     std::shared_ptr<const State> state_;
-    friend Status compile_conversion(const WireSchema&,const TypeRef&,const AssignabilityPolicy&,OperationBudget&,ConversionPlan&) noexcept;
-    friend Status compile_conversion(const WireSchema&,const TypeRef&,const CompatibilityContext&,OperationBudget&,ConversionPlan&) noexcept;
+    friend Status compile_conversion(const TypeRef&, SourceSchema, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
 };
-Status check_wire_assignability(const WireSchema& target, const WireSchema& source, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_assignability(const WireSchema&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-Status compile_conversion(const WireSchema&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, ConversionPlan&) noexcept;
-// Target/reader <- source/writer. Legacy policy-only overloads may not infer encoding.
-Status check_wire_assignability(const WireSchema& target, const WireSchema& source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_assignability(const WireSchema& source, const TypeRef& target, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
-Status compile_conversion(const WireSchema& source, const TypeRef& target, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
+// Reader/target first, writer/source second; one context-aware entry per operation.
+// Missing writer encoding can yield Indeterminate; never infer a positive strong relation.
+Status check_wire_assignability(TargetSchema target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_assignability(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status compile_conversion(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;
 }

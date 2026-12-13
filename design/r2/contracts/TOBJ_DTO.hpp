@@ -90,6 +90,7 @@ struct CanonicalIdentityProfile {
     TypeObjectIdlEdition idl_edition;
     SccSingletonPolicy singleton;
 };
+struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 struct IdentifierMapping { TypeIdentifier complete, minimal; };
 // Source witnesses are not wire fields and must not affect canonical byte serialization.
 struct IdentityName { std::uint32_t record; std::string canonical_name; };

@@ -1,0 +1,10 @@
+# R2.2 계약 보정 01 — 모델·호환성·의존성
+
+기준 R2.1 review `fbb717b409a18e82e2a1084d59729aac79108b22`; 작업 부모 `4c4e2c37d99efa0a12532bfb71ba5c774767dc67`. 제품 코드 아닌 계약만 수정. 원본 reviewer observations preserved; no closure by assumption.
+
+- F01 / IR21-07: target-first and role-tagged SourceSchema/TargetSchema, SourceEvidence/TargetEvidence; single CompatibilityContext (no policy-only overloads in new internal design); legacy product API unchanged. Plan source/target getters remain semantic. Source-delimited proof only with known writer encoding. Verify asymmetric fixture, reverse roles fail type check, unknown encoding not positive evidence.
+- F02: move IdentityPolicy to TOBJ_DTO; remove TOBJ_PROJECT→TYPEID edge and include. Recomputed 41 active including CDR, 86 direct edges, acyclic; projector closure excludes TYPEID/TW/CDR. No claim of physical include/link isolation.
+- F04 / Claude #8: CollectionIdentityEntry is transient record; existing detail::CollectionDeclarationIdentity immutable sidecar preserved. Draft edit accepts owner-bound Id, not raw arena NodeId. Multi-root input vector explicit; reject empty/foreign/undefined roots; preserve input order and duplicate roots share snapshot; reachable union one mapping, one freeze, one metadata copy, atomic output. Failed budget/validation leaves output/draft unchanged. No std::span (C++17). Existing single-root build retained; implementation may reuse build_filtered path. metadata for filtered annotation-removal remains separate.
+- I05B-04: WireSchema validate_graph const reference; candidate copy inside noexcept status boundary. No consume-on-failure. Other consuming APIs still to reconcile.
+
+All 9 affected headers synchronized with manifest bodies. Historical R2.1 derived files (active_design modules, diagram, class/method/flow/trace indices) are review snapshot evidence, not current R2.2 canonical declarations; regenerate and reconcile before freeze. Current dependency closure JSON is R2.2. No product implementation, compilation, test, or ABI proof. D1 NO-GO.

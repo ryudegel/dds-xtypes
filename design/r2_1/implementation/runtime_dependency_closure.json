@@ -36,13 +36,10 @@
     "COMMON"
   ],
   "TOBJ_PROJECT": [
-    "CDR",
     "COMMON",
     "FND_GRAPH",
     "MDL",
     "TOBJ_DTO",
-    "TW",
-    "TYPEID",
     "VIEW"
   ],
   "TW": [

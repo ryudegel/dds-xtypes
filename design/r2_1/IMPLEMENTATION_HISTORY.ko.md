@@ -372,3 +372,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — Limited Claude review submissions
 
 기준 `fbb717b409a18e82e2a1084d59729aac79108b22`; [Claude limited review](implementation/active_design/claude_review/README.ko.md), 3 independent text packets A/B/C with selected design and actual source excerpts. No independent review yet, D1 NO-GO; no product/build/test/CI change.
+
+## 2026-12-13 — R2.2 독립 리뷰 반영 (current authority)
+
+[현재 R2.2 계획 및 추적](design/r2_2/README.ko.md), [계약 보정 01](design/r2_2/CONTRACT_CORRECTIONS_01.ko.md), [49 관찰 추적](design/r2_2/REVIEW_DISPOSITION.tsv). Reviewer reports received; previous R2.1 "not executed" is historical. D1 NO-GO. 41 active / 86 logical edges. Product one library, 11 groups. Design-only. Read CURRENT_CHECKPOINT.ko.md first. R2.1 generated indices/diagrams are historical until regenerated. Next 02 DAT and typed block/lifetime then 03 static/dynamic serialization.
+

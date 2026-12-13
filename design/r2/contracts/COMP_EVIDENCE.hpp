@@ -3,9 +3,9 @@
 #include "COMP_NATIVE.hpp"
 #include "SCHEMA_EVIDENCE.hpp"
 namespace dds::xtypes::design_r2 {
-Status check_evidence(const VerifiedTypeEvidence&, const TypeIdentifier&, const TypeRef&, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_evidence_pair(const VerifiedTypeEvidence& target, const TypeIdentifier& target_id, const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const AssignabilityPolicy&, OperationBudget&, CompatibilityResult&) noexcept;
-// Verify the requested root and profile on each side before semantic comparison.
-Status check_evidence(const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const TypeRef& target, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
-Status check_evidence_pair(const VerifiedTypeEvidence& target, const TypeIdentifier& target_id, const VerifiedTypeEvidence& source, const TypeIdentifier& source_id, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+// Each evidence role binds an exact root; references are call-local, never retained.
+struct TargetEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
+struct SourceEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
+Status check_evidence(const TypeRef& target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
+Status check_evidence_pair(TargetEvidence target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
 }
