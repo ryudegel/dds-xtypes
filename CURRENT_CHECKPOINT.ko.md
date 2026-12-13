@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-060 WP04 exact-snapshot compound copy and loan clone · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `8c4a671741ebbe35e142f23f32e69649cbb81cfd`. read_complex_copy/write_complex_copy/LoanLease clone, 동일 Arena/metadata/declared snapshot 검증, 독립 layout의 NodeId 재매핑, typed block 및 flat compound subtree BFS 복제, 자식 ID 재발급, 기존 후손 tombstone, 부재 Optional의 default 없는 명시 copy, root/loan authority 및 원자 후보. DCR-051: assignability cross-type, absent map/append complex copy, map reservation/PSM, journal 후속. layout remap 선형 비용 및 전체 후보 peak 미최적화. fixture 작성·미실행. 다음 IMPL-061 equality. configure/compile/test/CI 미실행.
+
 ## 2026-12-13 — IMPL-059 WP04 clear value/all/nonkey candidate execution · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `7cbc84dd687669981746e96b36db839c33724172`. ClearMode root/loan/stage, scalar/enum-first/default, typed/text array reset, sequence 전체 empty 및 index default, Map clear/entry erase, bitset zero, Union discriminator/branch, optional absence, 반복 subtree key projection 보존. 같은 owner 전체 후보로 원자화, map erase candidate 공통화. DCR-050: sequence 개별 clear default 및 map 개별 erase native 정책, non_serialized/Union key projection 세부 표준 리뷰, journal 미완. fixture 작성·미실행. 다음 IMPL-060 copy. configure/compile/test/CI 미실행.

@@ -595,4 +595,26 @@ int main(){
     check(root.clear(ClearMode::NonKey,{},budget)==Status::Ok);
     check(root.read(member(1),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==44);
     check(root.read(member(2),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==3);
+    // subtree copy는 독립 layout/owner로 읽고 동일 선언 target에 재매핑한다.
+    auto copy_budget=enough();
+    check(NativeData::create(layout,{},option_limits,copy_budget,root)==Status::Ok);
+    check(root.resize(seq,2,copy_budget)==Status::Ok);
+    check(root.write(element(seq,0),{Kind::Int32,std::int64_t{81}},copy_budget)==Status::Ok);
+    NativeData independent;
+    check(root.read_complex_copy(seq,copy_budget,independent)==Status::Ok);
+    check(independent.item_count({},count,copy_budget)==Status::Ok && count==2);
+    check(independent.write(ValueSelector{{IndexSelector{0}}},{Kind::Int32,std::int64_t{82}},copy_budget)==Status::Ok);
+    check(root.read(element(seq,0),value,copy_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==81);
+    check(root.write_complex_copy(member(3),independent,copy_budget)==Status::Ok);
+    check(root.optional_present(member(3),present,copy_budget)==Status::Ok && present);
+    check(root.read(element(member(3),0),value,copy_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==82);
+    check(root.read_complex_copy(member(2),copy_budget,independent)==Status::Ok);
+    check(root.write_complex_copy(member(2),independent,copy_budget)==Status::Ok);
+    check(root.read(element(seq,0),value,copy_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==81);
+    check(root.write_complex_copy(member(3),independent,copy_budget)==Status::InvalidArgument);
+    check(root.loan(member(2),LoanMode::ReadOnly,lease,copy_budget)==Status::Ok);
+    check(lease.clone(copy_budget,independent)==Status::Ok);
+    check(lease.write_complex_copy({},independent,copy_budget)==Status::Precondition);
+    check(root.return_loan(lease)==Status::Ok);
+    check(independent.read(element(member(4),0),value,copy_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==81);
 }

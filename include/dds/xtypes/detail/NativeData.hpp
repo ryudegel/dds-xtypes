@@ -400,6 +400,16 @@ public:
         return create_scalar(layout_copy,nullptr,limits,budget,out,state_->payload.get());
     }
 
+    // 복합 copy는 동일 선언 snapshot에서만 허용한다. assignability 변환은 WP06.
+    Status read_complex_copy(const ValueSelector& selector,OperationBudget& budget,NativeData& out) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return read_complex(*state_,1,state_->payload->layout.model_type(),selector,budget,out);
+    }
+    Status write_complex_copy(const ValueSelector& selector,const NativeData& source,OperationBudget& budget) noexcept {
+        if(!available(state_) || !available(source.state_)) return Status::Precondition;
+        return write_complex(*state_,1,state_->payload->layout.model_type(),selector,*source.state_,budget);
+    }
+
     // root/중첩 구조체/컬렉션의 실제 원소 수를 공통 해소한다.
     Status item_count(const ValueSelector& selector,std::size_t& out,OperationBudget& budget) const noexcept {
         if(!available(state_)) return Status::Precondition;
@@ -3396,9 +3406,36 @@ private:
           catch(...) {return Status::Error;}
     }
 
+    // 동일 Arena의 별도 layout은 node 번호가 다를 수 있다. 원본 NodeId로 재해소.
+    static Status remap_layout_node(const PayloadState& target,const PayloadState* source,
+                                    std::uint32_t input,std::uint32_t& out,OperationBudget& budget) noexcept {
+        if(!source || source->layout.state_==target.layout.state_) {out=input;return Status::Ok;}
+        const auto& old=*source->layout.state_;const auto& next=*target.layout.state_;
+        if(input>=old.model_nodes.size() || old.model.arena()!=next.model.arena() ||
+           old.model.metadata()!=next.model.metadata()) return Status::InvalidArgument;
+        const auto node=old.model_nodes[input];
+        const auto debit=budget.charge(next.model_nodes.size(),1,0);if(debit!=Status::Ok) return debit;
+        for(std::size_t i=0;i<next.model_nodes.size();++i)
+            if(next.model_nodes[i]==node) {out=static_cast<std::uint32_t>(i);return Status::Ok;}
+        return Status::InvalidArgument;
+    }
+    // 기존 clone helper를 독립 subtree copy도 재사용한다. child ID는 후속 BFS에서 재매핑.
     static Status clone_record(PayloadState& payload,InstanceRecord& record,
-                               const InstanceRecord& source,OperationBudget& budget) {
+                               const InstanceRecord& source,OperationBudget& budget,
+                               const PayloadState* origin=nullptr) {
         record.map=source.map;record.choice=source.choice;
+        if(record.map) {
+            auto status=remap_layout_node(payload,origin,source.map->key,record.map->key,budget);
+            if(status!=Status::Ok) return status;
+            status=remap_layout_node(payload,origin,source.map->value,record.map->value,budget);
+            if(status!=Status::Ok) return status;
+        }
+        if(record.choice) {
+            auto status=remap_layout_node(payload,origin,source.choice->declared,record.choice->declared,budget);
+            if(status!=Status::Ok) return status;
+            status=remap_layout_node(payload,origin,source.choice->resolved,record.choice->resolved,budget);
+            if(status!=Status::Ok) return status;
+        }
         if(source.map_index) {
             const auto size=source.map_index->size();
             if(size>(std::numeric_limits<std::size_t>::max)()/sizeof(std::size_t)) return Status::LimitExceeded;
@@ -3420,7 +3457,12 @@ private:
         }
         if(source.text) {
             const auto& old=*source.text;
-            record.text.emplace(old.declared,old.resolved,text_kind(payload,old),
+            std::uint32_t declared=0,resolved=0;
+            auto status=remap_layout_node(payload,origin,old.declared,declared,budget);
+            if(status!=Status::Ok) return status;
+            status=remap_layout_node(payload,origin,old.resolved,resolved,budget);
+            if(status!=Status::Ok) return status;
+            record.text.emplace(declared,resolved,payload.layout.state_->nodes[resolved].kind,
                 SampleStorageAllocator<std::byte>(record.aggregate.fields.get_allocator()));
             return rebuild_text(payload,record,old.size(),[&](std::size_t i,auto& view)->Status {
                 using Char=typename std::decay_t<decltype(view)>::value_type;
@@ -3445,7 +3487,10 @@ private:
         if(debit!=Status::Ok) return debit;
         fields.reserve(count);
         for(const auto& item:source.aggregate.fields) {
-            fields.push_back({item.resolved_node,std::nullopt});
+            std::uint32_t resolved=0;
+            const auto mapped=remap_layout_node(payload,origin,item.resolved_node,resolved,budget);
+            if(mapped!=Status::Ok) return mapped;
+            fields.push_back({resolved,std::nullopt});
             auto& field=fields.back();
             if(!item.value) continue;
             const auto& spec=field_spec(payload,field);
@@ -3462,6 +3507,187 @@ private:
             if(status!=Status::Ok) return status;
         }
         return Status::Ok;
+    }
+
+    // 대상 record 자체 ID는 유지하고 기존 후손만 tombstone으로 회수한다.
+    // 호출자는 미발행 candidate를 소유한다.
+    static Status reset_copy_target(PayloadState& target,std::uint64_t id,OperationBudget& budget) noexcept {
+        auto* record=record_at(target,id);
+        if(!record) return Status::NotFound;
+        const auto debit=reserve_reclaim_work(target,0,budget);if(debit!=Status::Ok) return debit;
+        for(auto& item:target.children)
+            if(item.alive && item.parent_id==id) retire_record(target,item);
+        reclaim_descendants(target);
+        record=record_at(target,id);
+        record->block.reset();record->elements.reset();record->text.reset();record->map.reset();
+        record->map_index.reset();record->choice.reset();record->bits.reset();
+        typename AggregateValueSlots::Fields empty(record->aggregate.fields.get_allocator());
+        record->aggregate.fields.swap(empty);return Status::Ok;
+    }
+    // 실제 source/target record ID pair를 순회하며 모든 child link를 재발급한다.
+    static Status copy_record_tree(PayloadState& target,std::uint64_t target_id,
+                                   const PayloadState& source,std::uint64_t source_id,
+                                   std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                   OperationBudget& budget) {
+        using Pair=std::pair<std::uint64_t,std::uint64_t>;
+        std::vector<Pair,SampleStorageAllocator<Pair>> work{SampleStorageAllocator<Pair>(account)};
+        const auto enqueue=[&](Pair item)->Status {
+            const auto debit=budget.charge(1,1,sizeof(Pair));if(debit!=Status::Ok) return debit;
+            if(work.size()==work.capacity()) {
+                const auto old=work.capacity(),max=work.max_size();
+                if(old==max) return Status::LimitExceeded;
+                const auto next=old?(old>max-old?max:old*2):std::size_t{1};
+                if(next>(std::numeric_limits<std::size_t>::max)()/sizeof(Pair)) return Status::LimitExceeded;
+                const auto charged=budget.charge(work.size(),0,next*sizeof(Pair));if(charged!=Status::Ok) return charged;
+                work.reserve(next);
+            }
+            work.push_back(item);return Status::Ok;
+        };
+        auto status=enqueue({source_id,target_id});if(status!=Status::Ok) return status;
+        for(std::size_t cursor=0;cursor<work.size();++cursor) {
+            const auto [old_id,new_id]=work[cursor];
+            auto* record=record_at(target,new_id);
+            if(!record) return Status::Error;
+            if(record->depth>budget.remaining().depth) return Status::BudgetExceeded;
+            if(const auto* block=block_at(source,old_id)) {
+                status=init_child_block(target,*record,block,account,budget);
+                if(status!=Status::Ok) return status;
+                continue;
+            }
+            const auto* old=record_at(source,old_id);
+            if(!old) return Status::Error;
+            std::uint32_t mapped=0;
+            status=remap_layout_node(target,&source,old->node,mapped,budget);
+            if(status!=Status::Ok || mapped!=record->node) return status==Status::Ok?Status::InvalidArgument:status;
+            status=clone_record(target,*record,*old,budget,&source);
+            if(status!=Status::Ok) return status;
+            const auto depth=record->depth;
+            const auto add_child=[&](std::uint64_t child,std::uint64_t& out)->Status {
+                const auto* original=record_at(source,child);
+                if(!original || original->parent_id!=old_id || child<=old_id) return Status::Error;
+                if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+                std::uint32_t node=0;
+                auto s=remap_layout_node(target,&source,original->node,node,budget);if(s!=Status::Ok) return s;
+                s=append_record(target,node,depth+1,limit,account,budget,out,new_id);if(s!=Status::Ok) return s;
+                return enqueue({child,out});
+            };
+            if(old->elements) {
+                for(std::size_t i=0;i<old->elements->size();++i) {
+                    std::uint64_t id=0;status=add_child((*old->elements)[i],id);if(status!=Status::Ok) return status;
+                    (*record_at(target,new_id)->elements)[i]=id;
+                }
+            } else {
+                for(std::size_t i=0;i<old->aggregate.fields.size();++i) {
+                    const auto& field=old->aggregate.fields[i];
+                    if(!field.value) continue;
+                    if(const auto* child=std::get_if<ChildInstance>(&*field.value)) {
+                        std::uint64_t id=0;status=add_child(child->id,id);if(status!=Status::Ok) return status;
+                        std::get<ChildInstance>(*record_at(target,new_id)->aggregate.fields[i].value).id=id;
+                    }
+                }
+            }
+        }
+        return Status::Ok;
+    }
+    // 새 독립 root 생성: default를 거치지 않고 실제 복제된 값으로만 발행한다.
+    static Status copy_new_root(const PayloadState& source,std::uint64_t source_id,const TypeRef& declared,
+                                DataAccessLimits limits,OperationBudget& budget,NativeData& out) noexcept {
+        if(live(out.state_) && !available(out.state_)) return Status::Precondition;
+        if(!limits.max_live_instances) return Status::LimitExceeded;
+        try {
+            ValueLayout layout;
+            auto status=ValueLayout::compile(declared,budget,layout);if(status!=Status::Ok) return status;
+            const auto node=layout.state_->resolved_root;
+            auto resolved=declared.related(layout.state_->model_nodes[node]);
+            const auto kind=binding_kind(resolved.spec());
+            const auto debit=budget.charge(2,0,sizeof(PayloadState)+sizeof(StorageState));if(debit!=Status::Ok) return debit;
+            const SampleStorageAllocator<std::byte> account(limits.max_storage_bytes);
+            auto payload=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),layout,resolved,kind,account);
+            if(const auto* block=block_at(source,source_id)) {
+                status=init_block_value(*payload,node,block,account,budget,
+                    [&](const TypeRef& element,const TypeRef& resolved_element,bool fixed,std::uint64_t bound,
+                        const SampleStorageAllocator<std::byte>& owner)->TypedBlock& {
+                        return payload->value.emplace<TypedBlock>(element,resolved_element,fixed,bound,owner);
+                    });
+            } else {
+                if(!record_at(source,source_id)) return Status::Unsupported;
+                payload->value.emplace<InstanceRecord>(account,node,1);
+                status=copy_record_tree(*payload,1,source,source_id,limits.max_live_instances,account,budget);
+            }
+            if(status!=Status::Ok) return status;
+            auto control=std::allocate_shared<StorageState>(SampleStorageAllocator<StorageState>(account),limits,account,std::move(payload));
+            const auto id=next_storage_id();if(!id) return Status::LimitExceeded;
+            control->storage_id=*id;NativeData next;next.state_=std::move(control);out=std::move(next);return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::invalid_argument&) {return Status::InvalidArgument;}
+          catch(...) {return Status::Error;}
+    }
+    // root/loan 상대 경로의 실제 compound를 독립 표본으로 읽는다.
+    static Status read_complex(const StorageState& control,std::uint64_t base,const TypeRef& base_type,
+                               const ValueSelector& selector,OperationBudget& budget,NativeData& out) noexcept {
+        try {
+            std::uint64_t id=base;std::uint32_t node=0;TypeRef type=base_type;
+            if(!selector.path.empty()) {
+                const auto status=locate_compound(*control.payload,base,selector,id,node,budget);
+                if(status!=Status::Ok) return status;
+                type=declared_type(*control.payload,node);
+            }
+            if(!record_at(*control.payload,id) && !block_at(*control.payload,id)) return Status::Unsupported;
+            return copy_new_root(*control.payload,id,type,control.limits,budget,out);
+        } catch(...) {return Status::Error;}
+    }
+    // exact snapshot 대상의 복합 copy. 부재 Optional은 기본값 없이 새 record만 마련한다.
+    static Status write_complex(StorageState& control,std::uint64_t base,const TypeRef& base_type,
+                                const ValueSelector& selector,const StorageState& from,OperationBudget& budget) noexcept {
+        try {
+            if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+            const auto& source=*from.payload;
+            if(!record_at(source,1) && !block_at(source,1)) return Status::Unsupported;
+            std::uint64_t id=base,parent=0;std::uint32_t node=0;
+            std::size_t slot=0;bool absent=false;
+            TypeRef target_type=base_type;
+            if(!selector.path.empty()) {
+                auto status=locate_compound(*control.payload,base,selector,id,node,budget);
+                if(status==Status::NotFound && std::holds_alternative<MemberSelector>(selector.path.back())) {
+                    bool present=false;
+                    status=optional_slot(*control.payload,base,selector,parent,slot,present,budget);
+                    if(status!=Status::Ok) return status;
+                    if(present) return Status::NotFound;
+                    const auto* record=record_at(*control.payload,parent);
+                    node=record_slots(*control.payload,*record)[slot].child;absent=true;
+                } else if(status!=Status::Ok) return status;
+                target_type=declared_type(*control.payload,node);
+            }
+            if(!target_type.same_snapshot(source.layout.model_type())) return Status::InvalidArgument;
+            std::shared_ptr<PayloadState> candidate;
+            auto status=clone_payload(control,budget,candidate);if(status!=Status::Ok) return status;
+            if(absent) {
+                auto* record=record_at(*candidate,parent);
+                const auto resolved=record->aggregate.fields[slot].resolved_node;
+                const auto depth=record->depth;
+                if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+                status=append_record(*candidate,resolved,depth+1,control.limits.max_live_instances,control.account,budget,id,parent);
+                if(status!=Status::Ok) return status;
+                record_at(*candidate,parent)->aggregate.fields[slot].value.emplace(std::in_place_type<ChildInstance>,ChildInstance{id});
+            }
+            if(id==1 && std::holds_alternative<TypedBlock>(candidate->value)) {
+                const auto* block=block_at(source,1);if(!block) return Status::InvalidArgument;
+                status=init_block_value(*candidate,candidate->layout.state_->resolved_root,block,control.account,budget,
+                    [&](const TypeRef& element,const TypeRef& resolved_element,bool fixed,std::uint64_t bound,
+                        const SampleStorageAllocator<std::byte>& owner)->TypedBlock& {
+                        return candidate->value.emplace<TypedBlock>(element,resolved_element,fixed,bound,owner);
+                    });
+            } else {
+                if(!absent) {status=reset_copy_target(*candidate,id,budget);if(status!=Status::Ok) return status;}
+                status=copy_record_tree(*candidate,id,source,1,control.limits.max_live_instances,control.account,budget);
+            }
+            if(status!=Status::Ok) return status;
+            control.payload.swap(candidate);++control.revision;return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::invalid_argument&) {return Status::InvalidArgument;}
+          catch(...) {return Status::Error;}
     }
 
     // 초기값의 정렬용 entry는 원본 입력을 빌린다. 별도 ScalarValue/문자열 복제 없이
@@ -4210,6 +4436,24 @@ public:
     Status write_member(const DataMemberHandle& handle,const ValueInput& input,OperationBudget& budget) noexcept {
         const auto* lease=writable();if(!lease) return Status::Precondition;
         return NativeData::write_handle(*control_,lease->instance,token_.view_id,handle,input,budget);
+    }
+    // active loan의 clone은 그 view만 새 owner로 복사하며 원래 대여는 유지한다.
+    Status read_complex_copy(const ValueSelector& selector,OperationBudget& budget,NativeData& out) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        try {
+            return NativeData::read_complex(*control_,lease->instance,
+                NativeData::declared_type(*control_->payload,lease->declared_node),selector,budget,out);
+        } catch(...) {return Status::Error;}
+    }
+    Status clone(OperationBudget& budget,NativeData& out) const noexcept {
+        return read_complex_copy({},budget,out);
+    }
+    Status write_complex_copy(const ValueSelector& selector,const NativeData& source,OperationBudget& budget) noexcept {
+        const auto* lease=writable();if(!lease || !NativeData::available(source.state_)) return Status::Precondition;
+        try {
+            return NativeData::write_complex(*control_,lease->instance,
+                NativeData::declared_type(*control_->payload,lease->declared_node),selector,*source.state_,budget);
+        } catch(...) {return Status::Error;}
     }
     Status view_type(TypeRef& out) const noexcept {
         const auto* record=active();
