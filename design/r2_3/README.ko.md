@@ -1,3 +1,7 @@
+# R2.3-04 현재 개발 상태
+
+[최종 통합 설계](final_review/INTEGRATED_DESIGN_REVIEW_AND_D1.ko.md) / [구현 목록](final_review/IMPLEMENTATION_WORKLIST_R23.tsv) / [구현 현황](IMPLEMENTATION_PROGRESS.ko.md). 사용자 승인 완료, 기술적 조건부 GO. 정식 구현 배치 IMPL-001 C09 소스 변경 완료(미컴파일). Canonical design 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4; final_review/ is current derived overlay. G1–G7 검증 OPEN, 전체 구현 전 빌드/시험/CI 금지. 아래 기존 기록은 이력.
+
 # R2.3 독립 DDS-XTypes 설계 보정 (2026-12-13)
 
 부모 6e39ef3371c4bf5c05874dd7c6dbbd6d417830a6; 리뷰 원본 af906f4e1af743730748e4c47c31e7b5a62f954d, 계약 c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2, Core f9363e7a68124da5746da2ca1a2cc6383116c353.
