@@ -320,3 +320,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — A14-B03 native sample source audit
 
 부모 `b09e0f27714d2a69796b52a749ef5dd915672058`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B03.ko.md). 7 current source bodies/blob match, 160 symbol rows, 7 prior class records reconciled. A14 27/47, 20 remain. Structure and collection loan differences retained as preview behavior; generic root authority separate. No product/build/test/CI change; D1 NO-GO. Next CURRENT_CHECKPOINT.ko.md.
+
+## 2026-12-13 — A14-B04 TypeObject wire / identity / key source audit
+
+부모 `d9412b247501359d04cb7034fe8ec1324127fd5b`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B04.ko.md). 9 body/blob match, 187 symbol rows, 3 carry rows matched and 1 historical moved declaration linked. A14 36/47, 11 remain. Shared Core wire and fixed key retained. No product/build/test/CI change; D1 NO-GO. Next CURRENT_CHECKPOINT.ko.md.
