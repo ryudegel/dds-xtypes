@@ -61,3 +61,6 @@ Optional Structure/typed collection 생성·삭제와 stage poison/flat registry
 
 ## IMPL-035 후속 정합성
 LoanLease의 actual compound chain/owner authority와 relative 접근을 연결했다. DCR-026, 전체 DAT API/legacy mapping 및 다른 저장 shape, stage journal 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-036 후속 정합성
+Core encode/scoped block 및 decode StagedWrite private seal 경계를 Boolean/Int32 bare XCDR2 root에 실제 연결. DCR-027. 일반 wire plan/profile, DAT 잔여 계약/다른 shape/journal 미완. 컴파일/시험/독립 리뷰 없음.

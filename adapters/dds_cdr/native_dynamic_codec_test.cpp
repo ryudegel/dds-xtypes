@@ -1,0 +1,104 @@
+#include "DynamicCodec.hpp"
+#include "PrimitiveArrayXcdr2.hpp"
+#include "PrimitiveSequenceXcdr2.hpp"
+#include <cstdlib>
+#include <array>
+
+using namespace dds::xtypes::detail;
+namespace {
+void check(bool v){if(!v) std::abort();}
+OperationBudget enough(){return OperationBudget({4000000,4000000,64,64*1024*1024});}
+constexpr DataAccessLimits cap{1,0,0,4*1024*1024};
+ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
+}
+int main(){
+    TypeArenaBuilder builder({{7,8},10000});
+    for(unsigned i=0;i<7;++i) builder.reserve_node();
+    builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+    builder.define_node(1,PrimitiveSpec{Kind::Int32});
+    builder.define_node(2,SequenceSpec{0,3});
+    builder.define_node(3,SequenceSpec{1,0});
+    builder.define_node(4,ArraySpec{1,{2,2}});
+    builder.define_node(5,AliasSpec{"Alias",1});
+    builder.define_node(6,StringSpec{Kind::String8,0});
+    const auto arena=builder.freeze();
+    auto budget=enough();
+    ValueLayout layouts[7];
+    for(NodeId i=0;i<7;++i)
+        check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);
+    for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+        const BarePrimitiveProfile profile{endian,1024*1024,100000};
+        PrimitiveWirePlan plan;
+        DynamicEncoder encoder;DynamicDecoder decoder;
+        check(PrimitiveWirePlan::compile(layouts[6],profile,budget,plan)==Status::Unsupported);
+        check(PrimitiveWirePlan::compile(layouts[2],profile,budget,plan)==Status::Ok);
+        check(DynamicEncoder::bind(plan,layouts[2],budget,encoder)==Status::Ok);
+        check(PrimitiveDynamicSupport::bind_decoder(plan,layouts[2],std::nullopt,budget,decoder)==Status::Unsupported);
+        check(PrimitiveDynamicSupport::bind_decoder(plan,layouts[2],profile,budget,decoder)==Status::Ok);
+        NativeData root;
+        check(NativeData::create(layouts[2],{},cap,budget,root)==Status::Ok);
+        check(root.resize({},2,budget)==Status::Ok);
+        check(root.write(at(0),{Kind::Boolean,true},budget)==Status::Ok);
+        std::vector<std::uint8_t> wire;
+        check(encoder.encode_atomic(root,budget,wire)==Status::Ok);
+        const std::uint8_t octets[]{1,0};
+        const PrimitiveSequenceXcdr2<std::uint8_t> legacy(endian,3,profile.max_bytes);
+        check(wire==legacy.encode(octets,2));
+        ConstBoundAccess bound;check(root.bind_read(layouts[2],bound)==Status::Ok);
+        auto bad=wire;bad.back()=2;
+        check(decoder.decode_exact({bad.data(),bad.size()},root,budget)==Status::Malformed);
+        ValueInput value{};check(bound.collection_value(1,0,value,budget)==Status::Ok && std::get<bool>(value.scalar));
+        bad=wire;bad.push_back(0);
+        check(decoder.decode_exact({bad.data(),bad.size()},root,budget)==Status::Malformed);
+        check(decoder.decode_exact({wire.data(),wire.size()-1},root,budget)==Status::Malformed);
+        check(bound.collection_value(1,0,value,budget)==Status::Ok);
+        const std::uint8_t changed[]{0,1};
+        wire=legacy.encode(changed,2);
+        check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);
+        check(bound.collection_value(1,0,value,budget)==Status::Precondition);
+        check(root.read(at(0),value,budget)==Status::Ok && !std::get<bool>(value.scalar));
+        check(root.read(at(1),value,budget)==Status::Ok && std::get<bool>(value.scalar));
+
+        // 80KB Int32 sequence와 static codec의 바이트 일치 검증.
+        check(PrimitiveWirePlan::compile(layouts[3],profile,budget,plan)==Status::Ok);
+        check(DynamicEncoder::bind(plan,layouts[3],budget,encoder)==Status::Ok);
+        check(PrimitiveDynamicSupport::bind_decoder(plan,layouts[3],profile,budget,decoder)==Status::Ok);
+        check(NativeData::create(layouts[3],{},cap,budget,root)==Status::Ok);
+        check(root.resize({},20000,budget)==Status::Ok);
+        std::vector<std::int32_t> ints(20000,-123);
+        check(root.write_collection_block({}, {0,ints.size(),Kind::Int32},
+            {reinterpret_cast<const std::uint8_t*>(ints.data()),ints.size()*sizeof(std::int32_t)},budget)==Status::Ok);
+        check(encoder.encode_atomic(root,budget,wire)==Status::Ok);
+        const PrimitiveSequenceXcdr2<std::int32_t> stat(endian,100000,profile.max_bytes);
+        check(wire==stat.encode(ints.data(),ints.size()));
+        std::size_t size=0;check(encoder.size(root,budget,size)==Status::Ok && size==80004);
+        check(root.resize({},0,budget)==Status::Ok);
+        check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);
+        check(root.read(at(19999),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==-123);
+        OperationBudget denied({0,0,0,0});
+        const auto saved=wire;
+        check(encoder.encode_atomic(root,denied,wire)==Status::BudgetExceeded && wire==saved);
+        check(decoder.decode_exact({wire.data(),wire.size()},root,denied)==Status::BudgetExceeded);
+
+        check(PrimitiveWirePlan::compile(layouts[4],profile,budget,plan)==Status::Ok);
+        check(DynamicEncoder::bind(plan,layouts[4],budget,encoder)==Status::Ok);
+        check(PrimitiveDynamicSupport::bind_decoder(plan,layouts[4],profile,budget,decoder)==Status::Ok);
+        check(NativeData::create(layouts[4],{},cap,budget,root)==Status::Ok);
+        const std::array<std::int32_t,4> a{1,-2,3,4};
+        check(root.write_collection_block({}, {0,4,Kind::Int32},
+            {reinterpret_cast<const std::uint8_t*>(a.data()),sizeof(a)},budget)==Status::Ok);
+        check(encoder.encode_atomic(root,budget,wire)==Status::Ok);
+        check(wire==PrimitiveArrayXcdr2<std::int32_t>(endian,4,profile.max_bytes).encode(a.data(),4));
+        check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);
+        check(PrimitiveWirePlan::compile(layouts[5],profile,budget,plan)==Status::Ok);
+        check(DynamicEncoder::bind(plan,layouts[5],budget,encoder)==Status::Ok);
+        check(PrimitiveDynamicSupport::bind_decoder(plan,layouts[5],profile,budget,decoder)==Status::Ok);
+        check(NativeData::create(layouts[5],{{{}, {Kind::Int32,std::int64_t{0x01020304}}}},cap,budget,root)==Status::Ok);
+        check(encoder.encode_atomic(root,budget,wire)==Status::Ok && wire.size()==4);
+        const std::vector<std::uint8_t> expected=endian==dds::cdr::Endianness::BIG?
+            std::vector<std::uint8_t>{1,2,3,4}:std::vector<std::uint8_t>{4,3,2,1};
+        check(wire==expected);
+        check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);
+        check(root.read({},value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==0x01020304);
+    }
+}

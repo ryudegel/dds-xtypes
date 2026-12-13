@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-036 NativeData DynamicCodec first executable link (CURRENT)
+
+부모 `8346125462a70d70b51bbea1dad5ff0bfe4a8ee6`. build-only DynamicCodec.hpp: explicit RX/TX bare XCDR2 Boolean/Int32 root scalar/Array/Sequence, exact layout, scoped block Core encode, same-owner stage decode/verify/commit. DCR-027, canonical 변경 없음. 한글 주석/미실행 fixture. WP04/07 미완: 다른 타입/compound collection/Map/Union/Bitset, journal, general IR/WirePlan/ValidatedProfile/size proof, XCDR1/framed/compatibility/TypeSupport/PSM. 다음 IMPL-037 실행 범위 확장 및 잔여 DAT. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-035 LoanLease authority (CURRENT)
 
 부모 `dbd9c8a359b950e04372908b85807c81d8f2099e`. compound loan chain, strict descendant suspension/return, read-only, relative read/write/resize/count/erase/native bulk, root-stage exclusion/revoke. DCR-026, canonical 변경 없음. IMPL-033~034 StagedWrite 및 optional compound 실행 기반 포함. WP04 미완: 복합 원소 collection/Map/Union/Bitset, lookup/WriteIntent/clear/copy/equality, full LoanLease API 및 legacy migration, affected-container stage journal, 실제 decoder seal 연결. 다음 IMPL-036 잔여 shape 및 계약 순차 구현. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
