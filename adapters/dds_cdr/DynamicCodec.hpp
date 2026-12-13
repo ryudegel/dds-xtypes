@@ -404,6 +404,9 @@ public:
                 if(!op)return Status::Error;
                 entry.kind=node.kind;
                 if(op->op==SerializationIR::Op::Alias)continue;
+                // Bitset의 native 저장 비트와 Annex B holder는 sample wire 형식의
+                // 근거가 아니다. XCDR1/2 holder·alignment 계약 확인 전 plan을 발행하지 않는다.
+                if(op->op==SerializationIR::Op::Bitset)return Status::Unsupported;
                 const auto& spec=l.model.arena()->at(l.model_nodes[i]);
                 if(op->op==SerializationIR::Op::Structure || op->op==SerializationIR::Op::Union) {
                     const auto* st=std::get_if<StructSpec>(&spec);

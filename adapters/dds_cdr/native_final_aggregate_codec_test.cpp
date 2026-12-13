@@ -413,6 +413,23 @@ int main(){
             }
         }
     }
+    // Boolean holder bitset은 native metadata로 보존하되 wire로 승격하지 않는다.
+    {
+        TypeArenaBuilder bb({{2,2},1000});bb.reserve_node();bb.reserve_node();
+        bb.define_node(0,BitsetSpec{"Flags",1,{{"ready",0,1,Kind::Boolean}}});
+        bb.define_node(1,StructSpec{"Envelope",AggregateExt::Final,{},{{1,"flags",0}}});
+        const auto ba=bb.freeze();
+        OperationBudget gb({100000,100000,64,1024*1024});
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,8,version};
+            DynamicTypeSupport support;
+            check(support.create(TypeRef(arena,1),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+            const auto old=support.layout().identity();
+            for(NodeId id:{0u,1u})
+                check(support.create(TypeRef(ba,id),{p,p,{4,0,0,65536},true},gb,support)==Status::Unsupported &&
+                    support.layout().identity()==old);
+        }
+    }
     // IR은 같은 layout의 선언 alias와 해소 index를 함께 보존한다.
     {
         TypeArenaBuilder ib({{3,2},1000});
