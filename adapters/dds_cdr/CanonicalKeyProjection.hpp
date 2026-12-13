@@ -7,7 +7,7 @@ namespace dds::xtypes::detail {
 // §7.6.8의 canonical KeyHash projection. 원본 immutable layout의 slot만 참조한다.
 class CanonicalKeyProjection final {
 public:
-    struct Entry {MemberId id;LayoutAddress address;PrimitiveWirePlan leaf;std::size_t depth;};
+    struct Entry {MemberId id;LayoutAddress address;PrimitiveWirePlan leaf;std::size_t depth,max_units;};
     // canonical PLAIN_CDR2 BE + MemberId 오름차순. root keyless는 별도 상태.
     static Status lower(const ValueLayout& layout,std::size_t byte_limit,OperationBudget& budget,
                         CanonicalKeyProjection& out) noexcept {
@@ -21,7 +21,9 @@ public:
             cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,(std::numeric_limits<std::size_t>::max)());
             for(const auto& e:next->entries){
                 st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
-                if(e.leaf && !size.scalar(e.leaf.width()))return Status::LimitExceeded;
+                if(e.leaf){
+                    st=e.leaf.advance_size(size,e.max_units);if(st!=Status::Ok)return st;
+                }
             }
             next->maximum=size.size();if(next->maximum>byte_limit)return Status::LimitExceeded;
             CanonicalKeyProjection value;value.state_=std::move(next);out=std::move(value);return Status::Ok;
@@ -35,7 +37,12 @@ public:
     ValueLayout layout()const noexcept{return state_?state_->layout:ValueLayout{};}
 private:
     friend class BoundKeyHash;
-    struct State {ValueLayout layout;std::vector<Entry> entries;std::size_t maximum=0,byte_limit=0;};
+    struct State {
+        ValueLayout layout;
+        std::vector<Entry> entries;
+        std::size_t maximum=0,byte_limit=0;
+        bool variable=false;
+    };
     static constexpr std::size_t max_depth=32;
     struct BudgetFailure{};
     static Status append_structure(const SerializationIR& ir,std::uint32_t node,std::size_t depth,
@@ -75,13 +82,24 @@ private:
             const auto child=edge->resolved;
             const auto kind=l.nodes[child].kind;
             PrimitiveWirePlan leaf;
+            std::size_t max_units=1;
             if(kind!=Kind::Structure){
-                if(!is_primitive(kind))return Status::Unsupported;
-                const BarePrimitiveProfile profile{cdr::Endianness::BIG,state.byte_limit,1,cdr::CdrVersion::XCDR2};
+                const bool text=kind==Kind::String8 || kind==Kind::String16;
+                if(text){
+                    const auto bound=l.nodes[child].bound;
+                    const auto wire_length=(std::numeric_limits<std::uint32_t>::max)();
+                    // 선언 bound가 UTF-8 octet 또는 UTF-16 unit 기준으로
+                    // 유한하며 Core length에 담길 때만 canonical 최대를 채택한다.
+                    if(!bound || bound>(kind==Kind::String8?wire_length-1:wire_length/2))
+                        return Status::Unsupported;
+                    max_units=static_cast<std::size_t>(bound);
+                    state.variable=true;
+                }else if(!is_primitive(kind))return Status::Unsupported;
+                const BarePrimitiveProfile profile{cdr::Endianness::BIG,state.byte_limit,max_units,cdr::CdrVersion::XCDR2};
                 st=PrimitiveWirePlan::compile_node(state.layout,child,profile,budget,leaf);if(st!=Status::Ok)return st;
             }
             st=budget.charge(1,0,sizeof(Entry));if(st!=Status::Ok)return st;
-            state.entries.push_back({m.id,{state.layout.identity(),node,slot.slot},std::move(leaf),depth});
+            state.entries.push_back({m.id,{state.layout.identity(),node,slot.slot},std::move(leaf),depth,max_units});
             if(kind==Kind::Structure){
                 st=append_structure(ir,child,depth+1,budget,state);if(st!=Status::Ok)return st;
             }
@@ -127,10 +145,12 @@ public:
                     if(!PrimitiveScalarCodec::write(buffer,e.leaf,v))return Status::Error;
                 }
             }
-            if(buffer.input_size()!=p.maximum)return Status::Error;
-            st=budget.charge(1,0,p.maximum);if(st!=Status::Ok)return st;
+            const auto actual=buffer.input_size();
+            if(actual>p.maximum || (!p.variable && actual!=p.maximum))return Status::Error;
+            st=budget.charge(1,0,actual);if(st!=Status::Ok)return st;
             const auto* bytes=reinterpret_cast<const char*>(buffer.input_data());
-            const auto next=finish_key_hash(std::string_view(bytes,p.maximum),p.maximum,p.byte_limit);
+            // 모드는 schema 최대, digest/padding의 입력은 이 표본의 실제 bytes다.
+            const auto next=finish_key_hash(std::string_view(bytes,actual),p.maximum,p.byte_limit);
             out=next;return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}

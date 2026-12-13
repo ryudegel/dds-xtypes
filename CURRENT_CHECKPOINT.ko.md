@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-092 WP07 nested canonical keys · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-093 WP07 bounded variable canonical keys · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `e99013385aad791de1aae0a9977592246c569fd4`. WP07 IR/SIZE, OMG DDS-XTypes 1.3 §7.6.8. `adapters/dds_cdr/CanonicalKeyProjection.hpp`에서 표현 가능한 bounded String8/16 선택 leaf를 기존 canonical BE leaf plan과 Core 크기 산술로 처리한다. 최대 schema 길이로 모드를 고르고 실제 wire 길이를 digest에 전달한다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 실제 16-byte 표본과 최대 28-byte schema의 MD5 fixture 추가·미실행. DCR-084 독립 검토 대기. 번호 10/87. 기능은 유한 text 선택 leaf와 기존 fixed/nested 구조이며 variable collection/unbounded proof 및 실행 cap 분리는 남음. 전체 기능률 미산정. 다음 IMPL-094 BoundKeyHash의 runtime byte cap과 immutable schema maximum 분리. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-092 WP07 nested canonical keys · SOURCE_EDITED_NOT_BUILT
 
 부모 `cc5954e5855ee9e5975b364bc06285d243df45fe`. WP07 IR/SIZE, OMG DDS-XTypes 1.3 §7.6.8. `adapters/dds_cdr/CanonicalKeyProjection.hpp`에서 mandatory nested 구조를 깊이별 MemberId 오름차순으로 lowering하고 nested key가 없으면 모든 멤버를 투영한다. ValueLayout/SerializationIR alias와 ConstBoundAccess::resolve_child, 기존 Core BE 정렬/KeyHash를 재사용했다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 순서·nested fallback·4-byte alignment와 독립 8-byte 기대값 fixture 추가·미실행. DCR-083 독립 검토 대기. 번호 9/87. 실제 범위는 비상속 nested 구조와 기존 fixed primitive leaf이며 optional/external/union/collection/variable key 미완, 전체 기능률 미산정. 다음 IMPL-093 `CanonicalKeyProjection`의 bounded variable key와 actual size probe. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

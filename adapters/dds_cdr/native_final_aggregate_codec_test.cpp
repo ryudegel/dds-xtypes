@@ -406,6 +406,25 @@ int main(){
         const std::string expected("\x12\x34\x01\x00\x01\x02\x03\x04",8);
         check(observed==finish_key_hash(expected,8));
     }
+    // §7.6.8 bounded UTF-8 key는 현재 작은 값이어도 선언 최대가 16보다 크면 MD5.
+    {
+        TypeArenaBuilder kb({{3,3},1000});for(unsigned i=0;i<3;++i)kb.reserve_node();
+        kb.define_node(0,StringSpec{Kind::String8,12});
+        kb.define_node(1,PrimitiveSpec{Kind::Int64});
+        kb.define_node(2,StructSpec{"TextKey",AggregateExt::Final,{},{{2,"id",1,true},{1,"label",0,true}}});
+        const auto a=kb.freeze();
+        OperationBudget gb({100000,100000,64,1024*1024});
+        ValueLayout l;check(ValueLayout::compile(TypeRef(a,2),gb,l)==Status::Ok);
+        NativeData sample;check(NativeData::create(l,{}, {4,0,0,65536},gb,sample)==Status::Ok);
+        check(sample.write(member(1),{Kind::String8,std::string("A")},gb)==Status::Ok);
+        check(sample.write(member(2),{Kind::Int64,std::int64_t{1}},gb)==Status::Ok);
+        CanonicalKeyProjection projection;check(CanonicalKeyProjection::lower(l,1024,gb,projection)==Status::Ok);
+        BoundKeyHash hash;check(BoundKeyHash::bind(projection,l,gb,hash)==Status::Ok);
+        check(hash.maximum_size()==28 && hash.uses_md5());
+        KeyHash observed{};check(hash.calculate(sample,gb,observed)==Status::Ok);
+        std::string expected(16,'\0');expected[3]=2;expected[4]='A';expected[15]=1;
+        check(observed==finish_key_hash(expected,28));
+    }
     // Static execution has no NativeData dependency; explicit candidates only.
     {
         OperationBudget gb({10000,10000,64,65536});
