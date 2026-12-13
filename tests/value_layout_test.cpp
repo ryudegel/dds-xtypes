@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/ValueLayout.hpp>
 #include <dds/xtypes/detail/NativeSchema.hpp>
+#include <dds/xtypes/detail/WireAssignability.hpp>
 #include <cstdlib>
 #include <cstdint>
 #include <limits>
@@ -36,6 +37,29 @@ int main() {
         incorrect[schema.root()].related=schema.root();
         check(WireSchema::validate_graph(incorrect,schema.root(),budget,schema)==Status::Malformed &&
             schema.same_snapshot(saved));
+    }
+    // 문자열 타입 호환성과 실제 값 bound 보장은 방향별로 별도 판단한다.
+    {
+        auto budget=enough();
+        const auto schema=[&](Kind kind,std::optional<std::uint32_t> bound){
+            WireSchemaNode n;n.kind=kind;n.bound=bound;
+            WireSchema result;
+            check(WireSchema::validate_graph({n},0,budget,result)==Status::Ok);
+            return result;
+        };
+        auto narrow=schema(Kind::String8,8),unlimited=schema(Kind::String8,0);
+        auto wide=schema(Kind::String16,8),unknown=schema(Kind::String8,{});
+        WireAssignment outcome;
+        check(WireAssignability::compare(narrow,unlimited,budget,outcome)==Status::Ok &&
+            outcome.verdict==WireAssignmentVerdict::Assignable && outcome.all_source_string_lengths_fit==false);
+        check(WireAssignability::compare(unlimited,narrow,budget,outcome)==Status::Ok &&
+            outcome.verdict==WireAssignmentVerdict::Assignable && outcome.all_source_string_lengths_fit==true);
+        check(WireAssignability::compare(narrow,unknown,budget,outcome)==Status::Ok &&
+            outcome.verdict==WireAssignmentVerdict::Assignable && !outcome.all_source_string_lengths_fit);
+        check(WireAssignability::compare(narrow,wide,budget,outcome)==Status::Ok &&
+            outcome.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(schema(Kind::Int32,{}),schema(Kind::Int16,{}),budget,outcome)==Status::Ok &&
+            outcome.verdict==WireAssignmentVerdict::NotAssignable);
     }
     // 기존 Arena의 재귀 구조체, 상속, alias 및 컬렉션의 연결을 그대로 보존한다.
     TypeArenaBuilder builder({{12,24},10000});

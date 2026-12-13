@@ -1,6 +1,7 @@
 #pragma once
 #include "TypeObjectDto.hpp"
 #include "BitsetLayout.hpp"
+#include "WireLeafAssignment.hpp"
 #include <limits>
 #include <set>
 #include <utility>
@@ -874,8 +875,12 @@ private:
         }
         // Unwitnessed enum, bitset and annotation remain conservative.
         if (!(rp || rs || rb || rc) || !(wp || ws || wb || wc)) return Result::Indeterminate;
-        if (rp && wp) return yes_no(*rp==*wp);
-        if (rs && ws) return yes_no((rs->discriminator<=0x71)==(ws->discriminator<=0x71));
+        if (rp && wp) return yes_no(detail::wire_leaf_assignment(*rp,*wp).value_or(*rp==*wp));
+        if (rs && ws) {
+            const auto to=rs->discriminator<=0x71?Kind::String8:Kind::String16;
+            const auto from=ws->discriminator<=0x71?Kind::String8:Kind::String16;
+            return yes_no(detail::wire_leaf_assignment(to,from).value());
+        }
         if (rb && wb) return yes_no(rb->bit_bound==wb->bit_bound);
         if (rp && wb) return yes_no(*rp==bitmask_holder(wb->bit_bound));
         if (rb && wp) return yes_no(bitmask_holder(rb->bit_bound)==*wp);

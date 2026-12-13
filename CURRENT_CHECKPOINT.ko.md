@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-110 WP06 WireSchema and NativeSchema · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-111 WP06 directional primitive and string assignment · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `1cb8fa8ee8cb7e5ef8332643bafa0a9579feb973`. WP06 COMP_NATIVE, OMG DDS-XTypes 1.3 Tables 15–16. `include/dds/xtypes/detail/WireLeafAssignment.hpp`, `include/dds/xtypes/detail/WireAssignability.hpp`에 target←source primitive/문자열 종류 공용 규칙과 값 길이의 방향별 판정을 추가했다. 같은 문자 폭의 assignability와 전체 source 값의 bound 수용 여부를 구분하고 Unknown을 보존한다. `include/dds/xtypes/detail/MinimalTypeObject.hpp` 기존 Minimal leaf 경로·`adapters/dds_cdr/CMakeLists.txt` wire leaf를 연결했다. `tests/value_layout_test.cpp`에 방향·Unknown·폭 불일치 fixture 추가·미실행. DCR-102 독립 검토 대기. 번호 28/87. 기능은 primitive/string 양쪽 타입 규칙에 한정하며 일반 bitmask/aggregate 경로 및 전체 기능률은 미산정. 다음 IMPL-112 `WireAssignability` array/sequence/map의 strong element/key 및 dimensions 규칙. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-110 WP06 WireSchema and NativeSchema · PARTIAL/IN_PROGRESS
 
 부모 `f98b8044e0de65e694d4a77b1c7680b5d71bd45a`. WP06 WIRE_SCHEMA/SCHEMA_NATIVE 및 WP02 provenance. `include/dds/xtypes/detail/WireSchema.hpp`에 immutable wire-only primitive/text/alias/collection graph의 구조 검증과 bound unknown 상태를 추가한다. `include/dds/xtypes/detail/NativeSchema.hpp`, `include/dds/xtypes/detail/ValueLayout.hpp`는 기존 ValueLayout/arena의 선언 bound·flags·edge를 읽어 단일 후보를 발행한다. `tests/value_layout_test.cpp`에 선언 0과 Unknown 차이, alias cycle 및 출력 보존 fixture 추가·미실행. DCR-101 독립 검토 대기. 번호 27/87. 기능은 지원 native wire projection까지이며 aggregate·verified remote evidence·일반 IR 재연결은 PARTIAL. 전체 기능률 미산정. 다음 IMPL-111 WireSchema의 target/source primitive·string assignability (알려진 kind/대소·unknown bound). 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
