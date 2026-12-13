@@ -1,3 +1,7 @@
+## 2026-12-13 — A11 표준 미결 wire 감사 (최신)
+
+부모 431c02abb89d983c08b6cee720f0de3c29102b20. [상세](design/r2_1/implementation/STANDARD_REVIEW_WIRE.ko.md), [결정 현황](design/r2_1/implementation/STANDARD_REVIEW_R21.tsv), [체크포인트](CURRENT_CHECKPOINT.ko.md). 1.3 Table60 vs 첨부 RTPS2.5 Table10.3 visual, S03/S04/S10 fresh text + pinned Core source. COMMON executable profile guard, no automatic header fallback; existing raw flag/PL contract retained. 13 baseline open + 3 beta deferred, only three fresh. Next S01/S02/S06/S07/S09 and A14, actual S05/adapter/fixtures OPEN. 11 modules, active 41/87; neutral DDS naming, ddsgen independent. No product/Core/CMake/compile/test, D1 NO-GO. HEAD 기준 재개.
+
 ## 2026-12-13 — 공개 TypeSupport 및 print_data/CDR (최신)
 
 부모 f1f52c9202f23697e98aadb5d23d5a51ce956d5e. [상세](design/r2_1/implementation/TYPE_SUPPORT_PUBLIC_PRINT_CDR.ko.md), [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). OMG 1.3 §7.6.6.1 text and RTI 7.7 print docs rechecked; all applicable public methods logically declared, separate neutral execution; bounded diagnostic print, CDR conversion/attachment distinction, actual Core borrow/exchange. A09 partial, S05 exact PSM/ABI, compatible conversion, attachment ownership and pass-through OPEN. 11 관리 모듈, active 41/87, ddsgen deferred. 중립 DDS 명칭 유지. No product/Core/CMake changes, compile/test 없음, D1 NO-GO. Next A11/A14 and residual gates.

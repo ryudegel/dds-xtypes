@@ -1,0 +1,17 @@
+id	current_disposition	evidence	current_rule	remaining_gate
+S01	PRIOR_REVIEW	DCR-015	Ordering and SCC naming alternatives retained; RequireAgreement	Canonical order/SCC proof and independent fixtures
+S02	PRIOR_REVIEW	DCR-015, DCR-006	PrintedV13 vs Counted explicit; no retry	Normative map rules and vendor fixtures
+S03	FRESH_DESIGN_REFINED	1.3 Table60 p215-216; attached RTPS2.5 Table10.3 p195; pinned Encapsulation.cpp	Executable capability guard distinct from ID table; Rtps25 XCDR2 framed unsupported	Adapter/edition policy and vendor fixtures
+S04	FRESH_TEXT_CONFIRMED	1.3 Annex B p264; DCR-012/015	0x003f vs 0x007b conflict; preserve raw and semantic facts	Canonical proof and independent interpretation
+S05	BLOCKED_ABI	DCR-019; TYPE_SUPPORT_PUBLIC_PRINT_CDR	Public logical names, no final ABI	Actual DDS Core headers, PSM per-method and allocator
+S06	PRIOR_REVIEW	DCR-015	Separate PDF/IDL edition; named collections	Machine IDL discrepancy and exact kind/extension proof
+S07	PRIOR_REVIEW	DCR-016; CROSS_CONTRACT_REFINEMENT	BoundKeyHash and proof vs payload	Canonical key ordering, recursion and maximum proof
+S08	PRIOR_REVIEW	DCR-016; RESOURCE_FAILURE_CONTRACT	Default/loan/promotion candidate	Exact standard public operations
+S09	PRIOR_REVIEW	DCR-015; TYPE_INFORMATION	Ordinary closure and paired roots	SCC serialized size and evidence
+S10	FRESH_DESIGN_REFINED	1.3 §7.4.1.2.1 and rules24-30; pinned Xcdr1Codec/AggregateCodec	Unpadded writer, explicit scoped receive legacy, bounded tail	Independent bytes and evolution support
+S11	PRIOR_REVIEW	DCR-016	4 builtin types and optional profiles separated	Exact metadata, PSM, scope
+S12	PRIOR_REVIEW	DCR-006; TYPE_DISCOVERY_DETAIL	Verified multi-root/continuation and whole SCC	Exact RPC and continuation/SCC tests
+S13	PRIOR_REVIEW	DCR-006; TYPE_COMPATIBILITY_DETAIL	Reader policy, writer offer, evidence states	Standard contradiction and mapping proof
+S14	DEFERRED_BETA	DCR-010	Fixed decimal separate edition	Future approved 1.4 and Core extension
+S15	DEFERRED_BETA	DCR-010	SerializedKey separate hash	Future approved 1.4
+S16	DEFERRED_BETA	DCR-010/015	New metadata and policy separate	Future approved 1.4

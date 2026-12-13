@@ -69,6 +69,8 @@ enum class RootExtensibility { Final, Appendable, Mutable };
 enum class SampleProjection { FullSample, KeyHolder, KeyErased, CanonicalKeyHash };
 struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; };
 enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
+// Receive-only, explicitly configured. Padded-length relaxation applies only to
+// supported fully decoded known XCDR1 member paths, not arbitrary trailing bytes.
 struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
 struct DecodePolicy { std::uint32_t allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
 struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
@@ -82,7 +84,12 @@ private:
     std::optional<SampleProfile> profile_;
 };
 struct FrameInfo { std::uint16_t identifier; std::uint8_t padding; std::size_t payload_offset, payload_size; ValidatedProfile profile; };
+// Table lookup is not evidence of executable Core support.
 Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
+// Required at static/dynamic binding and framed adapter admission before any CDR call.
+// Pinned Core RTPS supports XTypes13 Table 60, not RTPS2.5 XCDR2 Table 10.3.
+// XTYPES Core context is a distinct four-octet non-RTPS framing, not an alias.
+Status validate_core_profile_support(const ValidatedProfile&) noexcept;
 Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile&) noexcept;
 enum class SizeKind { Finite, Unbounded, Unknown };
 struct SizeBound { SizeKind kind; std::size_t bytes; };

@@ -292,3 +292,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 공개 TypeSupport/print/CDR 후속
 
 [상세](implementation/TYPE_SUPPORT_PUBLIC_PRINT_CDR.ko.md), 4 headers synchronized, A09 partial, no product/compile/test.
+
+## A11 wire 표준 감사
+
+[상세](implementation/STANDARD_REVIEW_WIRE.ko.md), S03/S04/S10 fresh; 16 decision status, COMMON sync, A11 partial. No implementation or compile/test.
