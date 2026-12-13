@@ -32,6 +32,11 @@ int main(){
         check(support->serialize(readable,budget,actual)==Status::Ok && actual==bytes);
         check(other->serialize(readable,budget,actual)==Status::Precondition && actual==bytes);
         writable={};readable={};
+        const std::vector<std::uint8_t> next{11,0,0,0};
+        check(from_cdr_buffer(*support,{next.data(),next.size()},budget,sample)==Status::Ok);
+        check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==next);
+        check(from_cdr_buffer(*support,{bytes.data(),bytes.size()-1},budget,sample)==Status::Malformed);
+        check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==next);
         check(support->delete_data(sample)==Status::Ok && !sample);
     }
     TypeArenaBuilder builder({{7,8},10000});

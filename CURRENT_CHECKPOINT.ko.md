@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-161 내장 String 실행 등록 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-162 TypeSupport CDR 버퍼 to/from · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `13c22103e7aa69ea33cf93a308205d75db43b916`. 기존 static/dynamic 실행 가상 경계의 owner 확인, 완성 후보 decode 및 성공 후 교체를 공통 to/from으로 연결. 간단한 CDR 범위 검증과 짧은 입력의 기존 소유 표본 보존 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-154 독립 검토 대기. 번호 79/87. CDR 버퍼 변환만 해당. persistent attachment/zero-copy lease, 공개 표준 API 및 고급 profiles는 미완료. 전체 기능률 미산정. 다음 IMPL-163 정적 typed·동적 selector get/set의 공통 실행 경계.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-161 내장 String 실행 등록 · PARTIAL/IN_PROGRESS
 
 부모 `72f29e73424963b86f183fb54e72192165cf5e44`. 호출자가 주는 실제 physical name과 검증된 ordinary root에서 alias를 예산 내 확인하고 String8에만 기존 DynamicTypeSupport 실행 등록을 연결. 잘못된 종류 보호, 실행 pin 및 토큰 해제 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/BuiltinExecutionTypeSupport.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-153 독립 검토 대기. 번호 78/87. string 단건 내부 경계. KeyedString/Bytes/KeyedBytes, 전체 4종 atomic enable·Core 등록, 정확한 public 이름/ABI와 key 정책 미완료. 전체 기능률 미산정. 다음 IMPL-162 TypeSupport to/from CDR buffer 및 범위·원자성.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

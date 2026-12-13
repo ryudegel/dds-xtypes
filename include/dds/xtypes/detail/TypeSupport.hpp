@@ -104,4 +104,29 @@ protected:
     }
     virtual std::shared_ptr<const void> binding_identity() const noexcept=0;
 };
+
+inline Status to_cdr_buffer(const TypeSupport& support,const OwnedSample& input,OperationBudget& budget,
+                            std::vector<std::uint8_t>& out) noexcept {
+    ConstSampleRef sample;
+    const auto status=support.borrow_data(input,sample);
+    return status==Status::Ok?support.serialize(sample,budget,out):status;
+}
+
+inline Status from_cdr_buffer(const TypeSupport& support,ByteView input,OperationBudget& budget,
+                              OwnedSample& out) noexcept {
+    if(input.size && !input.data) return Status::InvalidArgument;
+    OwnedSample candidate;
+    auto status=support.create_data(budget,candidate);
+    if(status!=Status::Ok) return status;
+    {
+        SampleRef target;
+        status=support.borrow_data(candidate,target);
+        if(status!=Status::Ok) return status;
+        status=support.deserialize(input,target,budget);
+        if(status!=Status::Ok) return status;
+    }
+    // 모든 decode 검증을 통과한 동일 지원/할당자 후보만 호출자에게 발행한다.
+    out=std::move(candidate);
+    return Status::Ok;
+}
 } // namespace dds::xtypes::detail
