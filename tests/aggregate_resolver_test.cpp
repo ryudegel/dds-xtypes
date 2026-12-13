@@ -62,6 +62,12 @@ int main() {
         branch.hashid=H::bare();
         auto u=resolve_union(b,P::ReserveZero,"Hash",0,{}, {branch});
         check(u.branches[0].id==hash_member_id("color"));
+        // Union 소스 allocator는 discriminator 정책 안에서 명시·hash ID 충돌을 검사한다.
+        UnionBranchDeclaration explicit_hash_collision{"other",0,{{std::int64_t{1}}}};
+        explicit_hash_collision.id=hash_member_id("color");
+        rejects<std::invalid_argument>([&]{
+            resolve_union(b,P::ReserveZero,"Collision",0,{}, {explicit_hash_collision,branch});
+        });
         rejects<std::invalid_argument>([&]{resolve_union(b,P::ReserveZero,"Cycle",0,1,{branch});});
         rejects<std::invalid_argument>([&]{resolve_union(b,P::ReserveZero,"Wrong",0,0,{branch});});
         rejects<std::logic_error>([&]{resolve_union(b,P::ReserveZero,"Forward",0,3,{branch});});

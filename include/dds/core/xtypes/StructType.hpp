@@ -52,13 +52,16 @@ public:
         (void)state();
         return DynamicType::annotations();
     }
+    /// @brief 이 snapshot에 detached 멤버를 추가한 새 구조체를 반환한다.
+    /// @param member 명시 @id가 없으면 유효 멤버의 최대 ID 다음 값을 할당한다.
+    /// @note 이름·ID 충돌이나 ID 범위 초과 시 예외이며 원래 snapshot은 유지된다.
     StructType add_member(const MemberType& member) const {
         using namespace dds::xtypes::detail;
         const auto root=model_type();const auto& spec=std::get<Model>(root.spec());
         if (spec.autoid!=AutoId::Sequential) throw psm2012::UnsupportedProjection();
-        const auto cfg=limits();const auto id=member.choose_id(members().size());
+        const auto cfg=limits();const auto explicit_id=member.explicit_id();
         auto builder=TypeBuilderFactoryCore::create_type_copy(root,cfg);
-        const auto local=spec.members.size();
+        const auto [id,local]=builder->aggregate_insertion(member.name(),explicit_id,members().size(),cfg.validation_steps);
         builder->insert_aggregate_member(local,StructMember{id,member.name(),0},member.model_type());
         member.apply(*builder,Site::StructMember,local,cfg);
         return StructType(builder->build().model_type(),state().plain_root_defaults);
@@ -97,6 +100,8 @@ private:
     Ref model_type() const {
         (void)state();return native(*this).model_type();
     }
+    // 선언 목록 구성은 부모의 base-first ID 순서와 로컬 선언 순서를 사용한다.
+    // 명시 @id와 순서 기반 자동 할당을 같은 IDL allocator에서 검사한 뒤 발행한다.
     static Ref make(const std::string& name,const StructType& parent,const std::vector<MemberType>& members,
             const std::vector<Annotation>& annotations,Limits cfg) {
         using namespace dds::xtypes::detail;
@@ -104,17 +109,28 @@ private:
         if (members.size()>cfg.metadata_items || members.size()>cfg.validation_steps) throw std::length_error("struct member budget");
         TypeBuilderCore builder(cfg);Model spec{name,AggregateExt::Appendable,{}, {}};
         std::vector<TypeGraphDraft::Id> dependencies;
-        std::size_t ordinal=0;
+        std::vector<std::uint32_t> inherited_ids;
         if (!parent.is_nil()) {
             const auto base=parent.model_type();const auto& parent_spec=std::get<Model>(base.spec());
             if (parent_spec.autoid!=AutoId::Sequential) throw psm2012::UnsupportedProjection();
-            ordinal=parent.members().size();
+            const auto& inherited=parent.members();
+            if (inherited.size()>cfg.metadata_items-members.size() ||
+                inherited.size()>cfg.validation_steps-members.size())
+                throw std::length_error("struct member budget");
+            inherited_ids.reserve(inherited.size());
+            for (const auto& member:inherited) inherited_ids.push_back(member.effective_id());
             const auto imported=builder.import_type(base);spec.base=builder.local_id(imported);
             spec.ext=parent_spec.ext;dependencies.push_back(imported);
         }
-        for (const auto& member:members) {
-            const auto id=member.choose_id(ordinal++);const auto imported=builder.import_type(member.model_type());
-            spec.members.push_back({id,member.name(),builder.local_id(imported)});dependencies.push_back(imported);
+        std::vector<MemberIdInput> declarations;
+        declarations.reserve(members.size());
+        for (const auto& member:members)
+            declarations.push_back({member.name(),member.explicit_id(),{}});
+        const auto ids=assign_member_ids(spec.autoid,inherited_ids,declarations,cfg.member_id_range);
+        spec.members.reserve(members.size());
+        for (std::size_t i=0;i<members.size();++i) {
+            const auto& member=members[i];const auto imported=builder.import_type(member.model_type());
+            spec.members.push_back({ids[i],member.name(),builder.local_id(imported)});dependencies.push_back(imported);
         }
         builder.define_type(std::move(spec),dependencies);
         Access::apply(builder,Site::Type,0,annotations,cfg);

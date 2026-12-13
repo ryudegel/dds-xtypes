@@ -224,7 +224,8 @@ public:
             else return false;
         });
     }
-    // Compute the aggregate insertion position using one bounded base-first scan.
+    // runtime descriptor 편집의 위치와 ID를 한 번의 base-first 순회로 구한다.
+    // ID가 없으면 유효 최대 ID+1을 선택한다. IDL 선언 입력은 별도 allocator를 쓴다.
     std::pair<std::uint32_t,std::size_t> aggregate_insertion(std::string_view name,
             std::optional<std::uint32_t> id,std::size_t requested,std::size_t steps=1000000) const {
         const auto spec=member_edit_descriptor(steps);const auto* u=std::get_if<UnionSpec>(spec.get());

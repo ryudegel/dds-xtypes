@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-007 C04 source checkpoint (CURRENT)
+
+소스 기준 부모 `0c0ab15707e536347028e99c811f5443eb35a05c`. 이번 `[skip ci]` 커밋에서 Modern `StructType`의 선언 목록 생성은 `assign_member_ids`로, snapshot 편집 `add_member`는 runtime descriptor의 `TypeBuilderCore::aggregate_insertion`으로 연결했다. native struct/union source resolver와 ordinal을 계약으로 제한한 별도 preview는 기존 경로다. 한글 주석 및 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 기록했다. 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 WP03 C07. `TypeBuilderCore::set_member_default`와 `set_member_range`가 `TypeGraphDraft::annotation_owner` 및 `member_default_target`으로 실제 owner site를 선택하는 계약을 대조한다. 배치 전 계정 잔여는 부모 확인 5시간 71%, 주간 66%. 배치 후 수치를 직접 조회할 수 없어 다음 실측 확인까지 추가 구현을 중지한다.
+
 ## 2026-12-13 — R2.3 IMPL-006 multi-root draft source checkpoint (CURRENT)
 
 소스 기준 부모 `225a39aa71ef3a1d267c4b876f6d139459912f0c`. 이번 `[skip ci]` 커밋에 `TypeGraphDraft::build_many`를 추가했다. 동일 owner의 정의된 root를 입력 순서대로 하나의 arena/metadata로 발행하며 중복 root는 같은 snapshot을 공유한다. 빈 입력·검증·할당 실패 시 out은 보존된다. 단일/filtered 호출은 기존 검증과 remap을 공유한다. BLD_CORE 공용 Status와 누적 OperationBudget 연결은 후속이다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)의 fixture는 작성만 했으며 컴파일·빌드·시험·수동 CI 없음.

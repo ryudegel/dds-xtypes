@@ -113,6 +113,10 @@ int main() {
     }
     auto renamed=p; renamed.name="renamed"; renamed.hashid=H::explicit_value("color");
     check(resolve_struct("S",{}, {},{renamed}).members[0].id==hash_member_id("color"));
+    // 명시 ID와 @hashid가 같은 ID를 만들면 소스 하향 변환에서 거부한다.
+    auto explicit_hash_collision=p;explicit_hash_collision.name="explicit";
+    explicit_hash_collision.id=hash_member_id("color");
+    rejects<std::invalid_argument>([&]{resolve_struct("S",{}, {},{explicit_hash_collision,renamed});});
     renamed.hashid=H::bare();
     check(resolve_struct("S",{}, {},{renamed}).members[0].id==hash_member_id("renamed"));
     renamed.id=1;

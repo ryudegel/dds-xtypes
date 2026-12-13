@@ -35,7 +35,7 @@ int main() {
     check(root.kind()==TypeKind::STRUCTURE_TYPE && root.name()=="Record" && isAggregationType(root));
     check(root.members().size()==2 && root.member(9).name()=="value" && isKey(root.member(9)) && hasId(root.member(9)));
     check(getId(root.member(9))==9 && root.member(9).effective_id()==9);
-    check(!hasId(root.member(1)) && isMustUnderstand(root.member(1)) && root.member(1).type().kind()==TypeKind::SEQUENCE_TYPE);
+    check(!hasId(root.member(10)) && isMustUnderstand(root.member(10)) && root.member(10).type().kind()==TypeKind::SEQUENCE_TYPE);
     check(isFinal(root) && isNested(root) && !isMutable(root) && root.annotations().size()==2);
     static_assert(std::is_same_v<decltype(std::declval<const DynamicType&>().annotations()),const std::vector<Annotation>&>);
     const DynamicType base_reference=root;
@@ -55,8 +55,8 @@ int main() {
     rejects([&]{(void)unkeyed.effective_id();});
     const auto unkeyed_owner=root.remove_member(root.member(9)).add_member(unkeyed);
     check(!isKey(unkeyed_owner.member(9)) && isKey(root.member(9)));
-    const auto new_id=root.member(1).add_annotation(annotation::Id(13));
-    check(getId(new_id)==13 && !hasId(root.member(1)));
+    const auto new_id=root.member(10).add_annotation(annotation::Id(13));
+    check(getId(new_id)==13 && !hasId(root.member(10)));
     const auto no_id=root.member(9).remove_annotation(annotation::Id(9));
     check(!hasId(no_id) && getId(root.member(9))==9);
     const auto non_nested=root.remove_annotation(annotation::Nested());
@@ -64,7 +64,7 @@ int main() {
     check(non_nested.member(9).effective_id()==9 && isKey(non_nested.member(9)) && isNested(root));
     const auto appendable=non_nested.remove_annotation(annotation::Final());
     check(!isFinal(appendable) && !isMutable(appendable) && appendable.annotations().empty());
-    check(appendable.members().size()==2 && isMustUnderstand(appendable.member(1)));
+    check(appendable.members().size()==2 && isMustUnderstand(appendable.member(10)));
     check(isFinal(appendable.add_annotation(annotation::Final())) && isFinal(root));
     check(!isNested(root.add_member(MemberType("extra",b)).remove_annotation(annotation::Nested())));
     check(!isFinal(root.remove_member(keyed).remove_annotation(annotation::Final())));
@@ -74,45 +74,61 @@ int main() {
     const auto mutable_root=empty.add_annotation(annotation::Mutable());
     check(!isMutable(mutable_root.remove_annotation(annotation::Mutable())) && isMutable(mutable_root));
     const auto extended=root.add_member(MemberType("extra",b));
-    check(root.members().size()==2 && extended.members().size()==3 && extended.member(2).type().kind()==TypeKind::BOOLEAN_TYPE);
+    check(root.members().size()==2 && extended.members().size()==3 && extended.member(11).type().kind()==TypeKind::BOOLEAN_TYPE);
     check(extended!=root && isFinal(extended));
     // Functional removal keeps the original type and member reference alive,
     // preserves surviving IDs (not their old local indices) and annotations.
     const auto removed=root.remove_member(keyed);
-    check(root.members().size()==2 && removed.members().size()==1 && removed.member(1).name()=="samples");
-    check(isMustUnderstand(removed.member(1)) && isFinal(removed) && isNested(removed));
+    check(root.members().size()==2 && removed.members().size()==1 && removed.member(10).name()=="samples");
+    check(isMustUnderstand(removed.member(10)) && isFinal(removed) && isNested(removed));
     check(root.member(9).name()=="value" && isKey(root.member(9)));
-    const auto removed_middle=extended.remove_member(extended.member(1));
-    check(removed_middle.members().size()==2 && removed_middle.member(2).name()=="extra" && removed_middle.member(9).name()=="value");
+    const auto removed_middle=extended.remove_member(extended.member(10));
+    check(removed_middle.members().size()==2 && removed_middle.member(11).name()=="extra" && removed_middle.member(9).name()=="value");
     rejects([&]{(void)extended.remove_member(root.member(9));}); // stale snapshot
     rejects([&]{(void)root.remove_member(MemberType("value",b));});
     rejects([&]{(void)root.remove_member(MemberType("value",i));}); // annotations differ
     rejects([&]{(void)removed.remove_member(keyed);});
-    check(removed.remove_member(removed.member(1)).members().empty());
+    check(removed.remove_member(removed.member(10)).members().empty());
     const StructType derived("Derived",root,{MemberType("extra",b)});
-    check(derived.members().size()==3 && derived.member(9).name()=="value" && derived.member(2).name()=="extra");
+    check(derived.members().size()==3 && derived.member(9).name()=="value" && derived.member(11).name()=="extra");
     check(derived.parent().name()=="Record" && derived.parent().members().size()==2 && isFinal(derived));
     rejects([&]{(void)derived.parent().remove_annotation(annotation::Final());}); // unknown source scope defaults
     rejects([&]{(void)derived.parent().member(9).remove_annotation(annotation::Key());});
     rejects([&]{(void)derived.member(9).remove_annotation(annotation::Key());});
-    check(getId(derived.member(2).add_annotation(annotation::Id(12)))==12);
+    check(getId(derived.member(11).add_annotation(annotation::Id(12)))==12);
     rejects([&]{(void)derived.remove_member(derived.member(9));});
     const auto explicit_derived=derived.add_annotation(annotation::Final());
     const auto inherited_final=explicit_derived.remove_annotation(annotation::Final());
     check(isFinal(inherited_final) && inherited_final.annotations().empty() && isFinal(inherited_final.parent()));
     check(inherited_final.members().size()==3 && explicit_derived.annotations().size()==1);
-    const auto derived_removed=derived.remove_member(derived.member(2));
+    const auto derived_removed=derived.remove_member(derived.member(11));
     check(derived_removed.members().size()==2 && derived.members().size()==3);
     // Modern Reference equality is identity, not a deep schema comparison.
     const auto retained_parent=derived_removed.parent();
     check(retained_parent.name()==root.name() && retained_parent.members().size()==2 &&
         isFinal(retained_parent) && isNested(retained_parent) && isKey(retained_parent.member(9)) &&
-        isMustUnderstand(retained_parent.member(1)));
+        isMustUnderstand(retained_parent.member(10)));
     rejects([&]{(void)StructType("Bad",root,{MemberType("derivedKey",i,annotation::Key())});});
     rejects([&]{(void)StructType("Bad",root,{MemberType("extra",i)},annotation::Mutable());});
     rejects([&]{(void)StructType("Bad",root,{MemberType("extra",i,annotation::Id(9))});});
-    const StructType ordinal_collision("Collision",StructType{}, {MemberType("first",i,annotation::Id(1))});
-    rejects([&]{(void)ordinal_collision.add_member(MemberType("second",i));});
+    // 선언 목록의 [9,2,implicit]은 3으로 이어진다. 런타임 append는
+    // 같은 선언의 최대 ID 9를 기준으로 10을 할당한다.
+    const MemberType explicit_nine("first",i,annotation::Id(9));
+    const MemberType explicit_two("second",i,annotation::Id(2));
+    const MemberType inferred("third",i);
+    const StructType ordered("Ordered",StructType{}, {explicit_nine,explicit_two,inferred});
+    check(ordered.members()[0].effective_id()==9 && ordered.members()[1].effective_id()==2 &&
+        ordered.member(3).name()=="third");
+    const auto edited_ids=ordered.add_member(MemberType("fourth",i));
+    check(edited_ids.member(10).name()=="fourth" && ordered.members().size()==3);
+    const StructType parent_ids("ParentIds",StructType{}, {explicit_nine,explicit_two});
+    const StructType child_ids("ChildIds",parent_ids,{inferred});
+    check(child_ids.member(3).name()=="third" && child_ids.parent().member(2).name()=="second");
+    rejects([&]{(void)StructType("Conflict",StructType{},
+        {explicit_nine,MemberType("middle",i,annotation::Id(8)),inferred});});
+    rejects([&]{(void)StructType("Conflict",parent_ids,
+        {MemberType("other",i,annotation::Id(2))});});
+    rejects([&]{(void)ordered.add_member(MemberType("other",i,annotation::Id(2)));});
     check(isMutable(empty.add_annotation(annotation::Mutable())) && !isMutable(empty));
     // Reflected children and members own their snapshot after parent destruction.
     const auto saved=[&]{const StructType temporary("Temporary",StructType{},inputs);return temporary.member(9);}();
@@ -122,7 +138,7 @@ int main() {
     check(nested.member(0).type().name()=="Record");
     // A base-class assignment must replace the aggregate projection too.
     StructType assigned=root;DynamicType& base=assigned;base=extended;
-    check(assigned.members().size()==3 && assigned.member(2).name()=="extra");
+    check(assigned.members().size()==3 && assigned.member(11).name()=="extra");
     base=i;rejects([&]{(void)assigned.members();});
     StructType moving=root;const auto moved=std::move(moving);
     check(moving.is_nil() && moved.members().size()==2);rejects([&]{(void)moving.member(9);});

@@ -77,9 +77,16 @@ private:
             }
         }
     }
-    std::uint32_t choose_id(std::size_t ordinal) const {
+    // detached 입력의 명시 @id만 반환한다. 자동 할당은 각 진입점이 담당하며
+    // 이미 발행된 멤버를 삽입 입력으로 사용하면 예외다.
+    std::optional<std::uint32_t> explicit_id() const {
         require_detached();
         for (const auto& a:annotations_) if (a.annotation_kind()==AnnotationKind::ID_ANNOTATION_TYPE) return Access::value(a);
+        return {};
+    }
+    // 기존 single-label Union preview의 ordinal 할당을 유지한다.
+    std::uint32_t choose_id(std::size_t ordinal) const {
+        if (const auto id=explicit_id()) return *id;
         if (ordinal>dds::xtypes::detail::max_application_member_id) throw std::length_error("member ID exhaustion");
         return static_cast<std::uint32_t>(ordinal);
     }
