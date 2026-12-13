@@ -227,3 +227,42 @@ sequenceDiagram
 ```
 
 한 타입 표본에서 활성 lease는 하나이며 release는 명시 반환과 RAII 양쪽에서 가능하다. 잘못된 owner·serial·반복 반납은 precondition error다. 같은 thread 또는 외부 동기화 조건이며 배열, map, 중첩 대여와 공개 ABI는 별도 설계 및 구현 범위다.
+
+## 고정 배열 읽기 대여 — 공용 typed collection owner (2026-12-13)
+
+기존 `TypedSequenceReadStorage`의 상태·allocator·serial·revoke를 `TypedCollectionReadStorage<Stored, Value, Index>`로 일반화한다. 기존 시퀀스 이름은 내부 alias로 유지하고 시퀀스/배열은 각각 `SampleIndex`/`TypedArrayLayout::FlatIndex`를 사용한다. lease 내 index는 대여 시작점 상대 좌표이며, array의 다차원 좌표 변환은 기존 `TypedArrayLayout`의 책임이다. 새로운 TypeArena, 데이터 복사본, token registry는 만들지 않는다.
+
+```mermaid
+classDiagram
+    Int32ArraySample *-- TypedCollectionReadStorage
+    BooleanArraySample *-- TypedCollectionReadStorage
+    Int32SequenceSample *-- TypedCollectionReadStorage
+    BooleanSequenceSample *-- TypedCollectionReadStorage
+    TypedCollectionReadStorage *-- State : one owner
+    ReadLease --> State : allocation pin
+    State *-- Values : shared budget allocator
+    Int32ArraySample *-- TypedArrayLayout
+    BooleanArraySample *-- TypedArrayLayout
+```
+
+```mermaid
+sequenceDiagram
+    participant C as Native caller
+    participant A as Fixed array sample
+    participant S as TypedCollectionReadStorage
+    participant L as ReadLease
+    C->>A: loan_read(flat first, count)
+    A->>S: validate range and next serial
+    S-->>L: move-only pin, relative flat range
+    C->>A: direct write or staged wire replacement
+    A->>S: mutable_values()
+    S-->>C: active lease precondition error
+    C->>A: return_loan(lease)
+    A->>S: verify same owner and serial
+    S-->>C: revoke access and release pin
+```
+
+- 동일 owner에서 활성 read lease 하나, 0 길이는 끝 위치까지 허용한다. 범위 검사는 `first <= size && count <= size-first`이며 overflow를 만들지 않는다. 반환은 동일 owner/serial만 허용하고 move/RAII와 root 폐기 시의 revoke 정책은 기존 시퀀스와 같다.
+- 배열의 extent는 고정이다. 모든 공개 내부 write 및 decoder의 staged replace는 기존과 동일한 mutation gate를 통과한다. Boolean은 0/1 byte만 보관하며 strict candidate 검사를 유지한다. 대여 중 읽기와 synchronous adapter read는 허용하되 콜백은 포인터 보존이나 mutation을 하지 않는다.
+- payload allocation은 기존 예산 계정으로 유지한다. root 폐기 후 lease가 pin을 놓기 전까지 payload 청구가 유지된다. owner state/control block 자체는 기존과 동일하게 payload cap 밖이다. 배열에 새 shared-state allocation 1개가 추가되므로 비용 측정은 후속 검증에서 수행한다.
+- 후속 시험: Int32/Boolean × sequence/array의 범위/빈 대여/동시 대여/잘못된 owner/반복 반환/move/RAII/root revoke/직접 write 및 staged replace 차단, strict Boolean 실패와 예산 실패의 기존 값 보존, 기존 코덱 바이트 및 독립 include/설치 회귀. 이번 배치는 내부 읽기 대여만 대상으로 하며 nested/map/write loan 및 공개 PSM은 범위 밖이다. 컴파일과 시험은 전체 승인된 구현 뒤 수행한다.
