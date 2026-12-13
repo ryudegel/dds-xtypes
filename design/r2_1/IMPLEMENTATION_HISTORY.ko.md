@@ -316,3 +316,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — A14-B02 collection owner/allocator/Loan audit
 
 부모 `bd047fd44d15ca543fb953f0c2e2d8a7df0f2c19`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B02.ko.md). 9 source bodies/blob match, 172 symbol rows. A14 20/47, 27 remain. Existing same-account replacement and shared preview storage/loan retained. No product/build/test/CI change; D1 NO-GO. Next CURRENT_CHECKPOINT.ko.md.
+
+## 2026-12-13 — A14-B03 native sample source audit
+
+부모 `b09e0f27714d2a69796b52a749ef5dd915672058`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B03.ko.md). 7 current source bodies/blob match, 160 symbol rows, 7 prior class records reconciled. A14 27/47, 20 remain. Structure and collection loan differences retained as preview behavior; generic root authority separate. No product/build/test/CI change; D1 NO-GO. Next CURRENT_CHECKPOINT.ko.md.
