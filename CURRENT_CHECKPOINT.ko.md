@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-077 WP07 explicit four-octet frame binding · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `f773716f6be3ba034c4db70678491ebae5805f34`. TX/RX SampleFraming 독립 opt-in, Core Table60 / Table39FourOctet 구별, root encoding/version/endian 확인, Core inspect/write/finish 재사용, transport extent 명시 framed prefix 및 exact. RTPS 2.5와 standalone XCDR header는 Unsupported로 유지. body scratch copy 비용 존재. DCR-068. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-076 WP07 fixed schema maximum proof · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `78bf57cf236950478dc13357d9e0f005b1283704`. GraphMaximum: deterministic fixed scalar/array/required struct 크기 증명. XCDR1 origin/XCDR2 delimiter, mutable header Core calculator 재사용. 가변·optional·union은 Unknown, budget/overflow는 별도 오류, 실행 max_bytes는 schema 최대값으로 사용하지 않음. DCR-067. 가변/재귀 proof와 general IR 미완. 컴파일/시험/CI 미실행.

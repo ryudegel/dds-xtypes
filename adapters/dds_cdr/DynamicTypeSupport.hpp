@@ -1,5 +1,6 @@
 #pragma once
 #include "DynamicCodec.hpp"
+#include <dds/cdr/Encapsulation.h>
 #include <dds/xtypes/detail/BindingDataReference.hpp>
 #include <cstring>
 
@@ -9,6 +10,9 @@ namespace dds::xtypes::detail {
  * @note SUP_COMMON TypeSupport vtable/등록/TypeIdentifier/KeyHash는 아직 미완.
  *       TX와 하나의 명시 bare RX profile을 독립 prebind한다.
  */
+// 고정 Core의 실제 four-octet framing 명칭을 명시한다. RTPS 2.5와
+// standalone XCDR ENC_HEADER를 동일한 것으로 간주하지 않는다.
+enum class SampleFraming { CoreTable60,CoreTable39FourOctet,Rtps25,StandaloneXcdr };
 struct DynamicSupportOptions {
     BarePrimitiveProfile tx;
     std::optional<BarePrimitiveProfile> rx;
@@ -17,6 +21,7 @@ struct DynamicSupportOptions {
     bool graph=false;
     cdr::Xcdr2MapProfile tx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
     cdr::Xcdr2MapProfile rx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+    std::optional<SampleFraming> tx_frame,rx_frame;
 };
 class DynamicTypeSupport final {
 public:
@@ -29,14 +34,18 @@ public:
                          OperationBudget& budget,DynamicTypeSupport& out) noexcept {
         DynamicTypeSupport next;next.layout_=layout;next.options_=options;
         Status status=Status::Error;
+        if((options.tx_frame && !frame_context(*options.tx_frame)) ||
+           (options.rx_frame && (!options.rx || !frame_context(*options.rx_frame))))return Status::Unsupported;
         // 명시 root kind dispatch. 지원 실패를 다른 profile로 fallback하지 않는다.
         if(options.graph) {
             WirePlan plan;
             status=WirePlan::compile(layout,options.tx,options.tx_map,budget,plan);if(status!=Status::Ok) return status;
+            next.tx_encoding_=encoding(plan.entry(plan.root()).extensibility,options.tx.version);
             status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);if(status!=Status::Ok) return status;
             if(options.rx) {
                 WirePlan rx;
                 status=WirePlan::compile(layout,*options.rx,options.rx_map,budget,rx);if(status!=Status::Ok) return status;
+                next.rx_encoding_=encoding(rx.entry(rx.root()).extensibility,options.rx->version);
                 status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,options.rx_map,budget,next.decoder_);
                 if(status!=Status::Ok) return status;
             }
@@ -127,7 +136,66 @@ public:
         auto* root=std::get_if<BindingDataReference::Root>(&ref.owner_);
         return root?deserialize_bare_exact(input,rx,**root,budget):Status::Precondition;
     }
+    // 프레이밍 profile은 create에서 별도 승인한다. raw body 재사용으로
+    // 정렬 원점은 body 시작 그대로 유지되고 출력 실패 시 caller 값 불변.
+    Status serialize_framed(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
+        if(!layout_)return Status::Precondition;
+        if(!options_.tx_frame)return Status::Unsupported;
+        const auto context=frame_context(*options_.tx_frame);if(!context)return Status::Unsupported;
+        try {
+            std::vector<std::uint8_t> body;auto st=serialize(data,budget,body);if(st!=Status::Ok)return st;
+            const auto& profile=options_.tx;
+            if(profile.max_bytes<4 || body.size()>profile.max_bytes-4)return Status::LimitExceeded;
+            auto n=body.size()+4;
+            if(*context==cdr::WireContext::RTPS){
+                const auto padding=(4-n%4)%4;
+                if(padding>profile.max_bytes-n)return Status::LimitExceeded;
+                n+=padding;
+            }
+            st=budget.charge(1,0,n);if(st!=Status::Ok)return st;
+            cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
+            if(!buffer.reserve_output(n) || !cdr::write_encapsulation(buffer,tx_encoding_,*context) ||
+               !buffer.write_bytes(body.data(),body.size()))return Status::Error;
+            if(*context==cdr::WireContext::RTPS && !cdr::finish_rtps_encapsulation(buffer))return Status::Error;
+            if(buffer.input_size()!=n)return Status::Error;
+            std::vector<std::uint8_t> next;if(!buffer.exchange_output(next))return Status::Error;
+            out.swap(next);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}catch(...){return Status::Error;}
+    }
+    // 외부 transport가 확정한 frame extent만 사용한다. header 값으로
+    // 임의의 다음 sample 경계를 추정하지 않는다.
+    Status deserialize_framed_prefix(ByteView input,std::size_t frame_bytes,NativeData& target,
+                                     OperationBudget& budget,std::size_t& consumed) const noexcept {
+        if(!layout_)return Status::Precondition;
+        if(!options_.rx || !options_.rx_frame)return Status::Unsupported;
+        const auto context=frame_context(*options_.rx_frame);if(!context)return Status::Unsupported;
+        if(!input.data || frame_bytes<4 || frame_bytes>input.size)return Status::Malformed;
+        if(frame_bytes>options_.rx->max_bytes)return Status::LimitExceeded;
+        auto st=budget.charge(1,0,4);if(st!=Status::Ok)return st;
+        cdr::Encapsulation header;
+        if(!cdr::inspect_encapsulation(input.data,frame_bytes,*context,header))return Status::Malformed;
+        if(header.version!=options_.rx->version || header.endian!=options_.rx->endian ||
+           header.encoding!=rx_encoding_)return Status::Unsupported;
+        const auto body_bytes=frame_bytes-4-header.padding;
+        st=decoder_.decode_exact({input.data+4,body_bytes},target,budget);
+        if(st==Status::Ok)consumed=frame_bytes;
+        return st;
+    }
+    Status deserialize_framed_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
+        std::size_t consumed=0;return deserialize_framed_prefix(input,input.size,target,budget,consumed);
+    }
 private:
+    static std::optional<cdr::WireContext> frame_context(SampleFraming f) noexcept {
+        if(f==SampleFraming::CoreTable60)return cdr::WireContext::RTPS;
+        if(f==SampleFraming::CoreTable39FourOctet)return cdr::WireContext::XTYPES;
+        return std::nullopt;
+    }
+    static cdr::Encoding encoding(cdr::Extensibility ext,cdr::CdrVersion version) noexcept {
+        if(ext==cdr::Extensibility::MUTABLE)return cdr::Encoding::PARAMETER_LIST;
+        if(ext==cdr::Extensibility::APPENDABLE && version==cdr::CdrVersion::XCDR2)return cdr::Encoding::DELIMITED;
+        return cdr::Encoding::PLAIN;
+    }
+    cdr::Encoding tx_encoding_=cdr::Encoding::PLAIN,rx_encoding_=cdr::Encoding::PLAIN;
     ValueLayout layout_;
     DynamicSupportOptions options_{{cdr::Endianness::LITTLE,0,0},{},{0,0,0,0}};
     DynamicEncoder encoder_;
