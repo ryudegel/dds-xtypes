@@ -469,6 +469,20 @@ public:
     std::uint32_t root() const noexcept {return state_->root;}
     const Entry& entry(std::uint32_t node) const {return state_->entries.at(node);}
     std::size_t entry_count() const noexcept {return state_?state_->entries.size():0;}
+    // 실행 미지원 shape는 sample 처리 이전 binding에서 거부한다.
+    Status admit_execution(OperationBudget& budget) const noexcept {
+        if(!state_) return Status::Precondition;
+        for(const auto& e:state_->entries) {
+            const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+            if(e.kind==Kind::Alias || e.leaf || e.kind==Kind::Array || e.kind==Kind::Sequence) continue;
+            if(e.kind!=Kind::Structure || e.extensibility!=cdr::Extensibility::FINAL) return Status::Unsupported;
+            for(const auto& m:e.members) {
+                const auto work=budget.charge(1,1,0);if(work!=Status::Ok) return work;
+                if(m.optional) return Status::Unsupported;
+            }
+        }
+        return Status::Ok;
+    }
 private:
     struct State {
         ValueLayout layout;
@@ -597,6 +611,7 @@ public:
                        OperationBudget& budget,DynamicEncoder& out) noexcept {
         if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
         const auto status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+        const auto admitted=plan.admit_execution(budget);if(admitted!=Status::Ok) return admitted;
         out.plan_={};out.aggregate_={};out.graph_=plan;return Status::Ok;
     }
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
@@ -823,6 +838,117 @@ private:
     WirePlan graph_;
 };
 
+/**
+ * @brief graph exact RX 본문 실행. Core가 모든 framing/byte 처리를 담당한다.
+ * @note count probe는 Core read transaction으로 복원한다. 실제 collection read가
+ *       다시 검증하며, NativeData는 미발행 stage에만 변경한다.
+ */
+class GraphReader final {
+public:
+    GraphReader(const WirePlan& plan,StagedWrite& stage,OperationBudget& budget) noexcept
+        :plan_(plan),stage_(stage),budget_(budget) {}
+    Status read(cdr::CdrBuffer& b) {return node(b,plan_.root(),1,1);}
+private:
+    struct Context {GraphReader& self;std::uint32_t node;std::uint64_t instance;std::size_t depth;Status status=Status::Ok;};
+    static constexpr std::size_t stack_limit=32;
+    // Unicode 입력은 Core가 검사하되 길이에 대한 scratch 작업량을 먼저 제한한다.
+    Status scalar(cdr::CdrBuffer& b,const WirePlan::Entry& e,ValueInput& out) {
+        if(!e.leaf) return Status::Error;
+        if(e.leaf.text()) {
+            std::uint32_t bytes=0;
+            {
+                cdr::CdrBuffer::ReadTransaction probe(b);
+                if(!b.read_scalar(&bytes,4) || bytes>b.remaining()) return Status::Malformed;
+            }
+            const auto debit=budget_.charge(bytes,bytes,bytes);if(debit!=Status::Ok) return debit;
+        }
+        return PrimitiveScalarCodec::read(b,e.leaf,out)?Status::Ok:Status::Malformed;
+    }
+    static Status rx_status(Status s) noexcept {return s==Status::InvalidArgument?Status::Malformed:s;}
+    Status member(cdr::CdrBuffer& b,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
+        const auto& child=plan_.entry(m.child);
+        if(child.leaf) {
+            ValueInput value{};
+            const auto status=scalar(b,child,value);
+            return status==Status::Ok?rx_status(stage_.write_slot(parent,m.address,value,budget_)):status;
+        }
+        std::uint64_t id=0;
+        const auto status=stage_.prepare_child(parent,m.address,id,budget_);
+        return status==Status::Ok?node(b,m.child,id,depth):status;
+    }
+    static bool structure_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);
+        for(const auto& m:c.self.plan_.entry(c.node).members) {
+            if(m.optional) {c.status=Status::Unsupported;return false;}
+            c.status=c.self.member(b,m,c.instance,c.depth+1);
+            if(c.status!=Status::Ok) return false;
+        }
+        return true;
+    }
+    static bool element_body(cdr::CdrBuffer& b,std::size_t index,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);auto& self=c.self;
+        const auto& e=self.plan_.entry(c.node);const auto& child=self.plan_.entry(*e.element);
+        c.status=self.budget_.charge(1,1,0);if(c.status!=Status::Ok) return false;
+        if(child.leaf) {
+            ValueInput value{};
+            c.status=self.scalar(b,child,value);
+            if(c.status==Status::Ok) c.status=rx_status(self.stage_.write_collection_value(c.instance,index,value,self.budget_));
+        } else {
+            std::uint64_t id=0;
+            c.status=self.stage_.collection_child(c.instance,index,id,self.budget_);
+            if(c.status==Status::Ok) c.status=self.node(b,*e.element,id,c.depth+1);
+        }
+        return c.status==Status::Ok;
+    }
+    // 최소 원소 바이트는 inter-element padding을 제외한 보수적 하한.
+    static std::size_t minimum_leaf(const WirePlan::Entry& e) noexcept {
+        return !e.leaf?0:e.leaf.text()?4:e.leaf.width();
+    }
+    Status probe_count(cdr::CdrBuffer& b,const WirePlan::Entry& e,std::size_t min,std::size_t& out) {
+        cdr::CdrBuffer::ReadTransaction probe(b);
+        std::optional<cdr::CdrBuffer::ScopedReadLimit> limit;
+        if(b.version()==cdr::CdrVersion::XCDR2 && !e.primitive_collection) {
+            std::size_t end=0;if(!cdr::Xcdr2Codec::read_delimited(b,end)) return Status::Malformed;
+            limit.emplace(b,end);if(!limit->valid()) return Status::Malformed;
+        }
+        std::size_t count=e.extent;
+        if(e.kind==Kind::Sequence) {
+            std::uint32_t n=0;if(!b.read_scalar(&n,4)) return Status::Malformed;
+            count=n;
+        }
+        if(count>e.limit) return Status::LimitExceeded;
+        if(min && count>b.remaining()/min) return Status::Malformed;
+        const auto debit=budget_.charge(1,0,0);if(debit!=Status::Ok) return debit;
+        out=count;return Status::Ok;
+    }
+    Status node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t instance,std::size_t depth) {
+        if(depth>stack_limit || depth>budget_.remaining().depth) return Status::BudgetExceeded;
+        const auto debit=budget_.charge(1,1,0);if(debit!=Status::Ok) return debit;
+        const auto& e=plan_.entry(index);
+        if(e.leaf) {
+            if(instance!=1) return Status::Error;
+            ValueInput value{};const auto status=scalar(b,e,value);
+            return status==Status::Ok?rx_status(stage_.write_root_value(value,budget_)):status;
+        }
+        Context context{*this,index,instance,depth};
+        bool ok=false;
+        if(e.kind==Kind::Structure && e.extensibility==cdr::Extensibility::FINAL) {
+            ok=cdr::AggregateCodec::read(b,e.extensibility,structure_body,&context);
+        } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
+            const auto min=minimum_leaf(plan_.entry(*e.element));
+            std::size_t count=0;
+            auto status=probe_count(b,e,min,count);if(status!=Status::Ok) return status;
+            status=stage_.prepare_collection(instance,count,budget_);if(status!=Status::Ok) return rx_status(status);
+            std::size_t read=0;
+            ok=cdr::CollectionCodec::read(b,e.kind==Kind::Array?cdr::CollectionKind::ARRAY:cdr::CollectionKind::SEQUENCE,
+                e.primitive_collection,e.extent,e.limit,element_body,&context,read,plan_.map_profile(),min);
+            if(ok && read!=count) return Status::Malformed;
+        } else return Status::Unsupported;
+        return ok?Status::Ok:context.status==Status::Ok?Status::Malformed:context.status;
+    }
+    const WirePlan& plan_;StagedWrite& stage_;OperationBudget& budget_;
+};
+
 class PrimitiveDynamicSupport;
 /**
  * @brief 내부 전용 exact bare XCDR1/XCDR2 decoder.
@@ -831,6 +957,7 @@ class PrimitiveDynamicSupport;
 class DynamicDecoder final {
 public:
     Status decode_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
+        if(graph_) return decode_graph(input,target,budget);
         if(aggregate_) return decode_aggregate(input,target,budget);
         if(!plan_) return Status::Precondition;
         if(input.size>plan_.profile().max_bytes) return Status::LimitExceeded;
@@ -899,6 +1026,29 @@ public:
     }
 private:
     friend class PrimitiveDynamicSupport;
+    // RX admission은 별도 support에서만 가능. 입력의 전체 extent 검증 후 seal/commit.
+    Status decode_graph(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
+        const auto profile=graph_.profile();
+        if(input.size>profile.max_bytes) return Status::LimitExceeded;
+        if(!input.data && input.size) return Status::InvalidArgument;
+        const auto remaining=budget.remaining();
+        const CoreDecodeAllowance allowance{(std::min)(remaining.steps/4,remaining.items/4),input.size,128};
+        auto status=reserve_core_decode(budget,allowance,input.size);if(status!=Status::Ok) return status;
+        try {
+            cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
+            if(!buffer.configure_decode_budgets(allowance.callback_elements,allowance.bulk_bytes,allowance.guard_depth) ||
+               !buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
+            if(!buffer.borrow_input(input.data,input.size)) return Status::Malformed;
+            StagedWrite stage;status=target.begin_decode(graph_.layout(),stage,budget);if(status!=Status::Ok) return status;
+            GraphReader reader(graph_,stage,budget);
+            status=reader.read(buffer);if(status!=Status::Ok) return status;
+            if(buffer.remaining()!=0) return Status::Malformed;
+            status=stage.seal_verified_decode(budget);
+            return status==Status::Ok?stage.commit():status;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
     struct DecodeContext {cdr::CdrBuffer* buffer;std::size_t width;Kind kind;};
     static Status decode_block(void* opaque,void* target,std::size_t count,OperationBudget& budget) noexcept {
         auto& c=*static_cast<DecodeContext*>(opaque);
@@ -984,11 +1134,24 @@ private:
     }
     PrimitiveWirePlan plan_;
     FinalAggregatePlan aggregate_;
+    WirePlan graph_;
 };
 
 // 내부 fixture와 후속 facade의 연결 경계. TX profile만으로 RX를 자동 활성화하지 않는다.
 class PrimitiveDynamicSupport final {
 public:
+    static Status bind_decoder(const WirePlan& writer,const ValueLayout& reader,
+                               const std::optional<BarePrimitiveProfile>& allowed_rx,
+                               cdr::Xcdr2MapProfile allowed_map,OperationBudget& budget,DynamicDecoder& out) noexcept {
+        if(!writer || !reader || writer.layout().identity()!=reader.identity()) return Status::InvalidArgument;
+        if(!allowed_rx) return Status::Unsupported;
+        const auto p=writer.profile();
+        if(p.endian!=allowed_rx->endian || p.version!=allowed_rx->version ||
+           p.max_bytes>allowed_rx->max_bytes || p.max_elements>allowed_rx->max_elements ||
+           writer.map_profile()!=allowed_map) return Status::Unsupported;
+        const auto status=writer.admit_execution(budget);if(status!=Status::Ok) return status;
+        out.plan_={};out.aggregate_={};out.graph_=writer;return Status::Ok;
+    }
     static Status bind_decoder(const PrimitiveWirePlan& writer,const ValueLayout& reader,
                                const std::optional<BarePrimitiveProfile>& allowed_rx,
                                OperationBudget& budget,DynamicDecoder& out) noexcept {
@@ -1000,7 +1163,7 @@ public:
            p.max_elements>allowed_rx->max_elements) return Status::Unsupported;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
-        out.aggregate_={};out.plan_=writer;return Status::Ok;
+        out.graph_={};out.aggregate_={};out.plan_=writer;return Status::Ok;
     }
     static Status bind_decoder(const FinalAggregatePlan& writer,const ValueLayout& reader,
                                const std::optional<BarePrimitiveProfile>& allowed_rx,
@@ -1011,7 +1174,7 @@ public:
         if(p.endian!=allowed_rx->endian || p.version!=allowed_rx->version || p.max_bytes>allowed_rx->max_bytes ||
            p.max_elements>allowed_rx->max_elements) return Status::Unsupported;
         const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
-        out.plan_={};out.aggregate_=writer;return Status::Ok;
+        out.graph_={};out.plan_={};out.aggregate_=writer;return Status::Ok;
     }
 };
 } // namespace dds::xtypes::detail

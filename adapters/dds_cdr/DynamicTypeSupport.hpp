@@ -13,6 +13,10 @@ struct DynamicSupportOptions {
     BarePrimitiveProfile tx;
     std::optional<BarePrimitiveProfile> rx;
     DataAccessLimits limits;
+    // 기존 제한된 실행 경로와 명시 graph profile을 구분한다.
+    bool graph=false;
+    cdr::Xcdr2MapProfile tx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+    cdr::Xcdr2MapProfile rx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
 };
 class DynamicTypeSupport final {
 public:
@@ -26,7 +30,17 @@ public:
         DynamicTypeSupport next;next.layout_=layout;next.options_=options;
         Status status=Status::Error;
         // 명시 root kind dispatch. 지원 실패를 다른 profile로 fallback하지 않는다.
-        if(FinalAggregatePlan::is_structure(layout)) {
+        if(options.graph) {
+            WirePlan plan;
+            status=WirePlan::compile(layout,options.tx,options.tx_map,budget,plan);if(status!=Status::Ok) return status;
+            status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);if(status!=Status::Ok) return status;
+            if(options.rx) {
+                WirePlan rx;
+                status=WirePlan::compile(layout,*options.rx,options.rx_map,budget,rx);if(status!=Status::Ok) return status;
+                status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,options.rx_map,budget,next.decoder_);
+                if(status!=Status::Ok) return status;
+            }
+        } else if(FinalAggregatePlan::is_structure(layout)) {
             FinalAggregatePlan plan;
             status=FinalAggregatePlan::compile(layout,options.tx,budget,plan);
             if(status!=Status::Ok) return status;

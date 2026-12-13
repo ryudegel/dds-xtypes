@@ -86,5 +86,14 @@ int main(){
         check(encoder.encode_atomic(sample,gb,bytes)==Status::Ok);
         // DHEADER=12, count=1, string length=4, abc + NUL.
         check(bytes==std::vector<std::uint8_t>({12,0,0,0,1,0,0,0,4,0,0,0,97,98,99,0}));
+        DynamicTypeSupport graph_support;
+        DynamicSupportOptions opts{profile,profile,{4,0,0,1024*1024},true};
+        check(DynamicTypeSupport::create(l,opts,gb,graph_support)==Status::Ok);
+        NativeData target;check(graph_support.create_sample(gb,target)==Status::Ok);
+        check(graph_support.deserialize_bare_exact({bytes.data(),bytes.size()},profile,target,gb)==Status::Ok);
+        ValueInput value{};check(target.read(at({},0),value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
+        auto malformed=bytes;malformed[4]=5;
+        check(graph_support.deserialize_bare_exact({malformed.data(),malformed.size()},profile,target,gb)!=Status::Ok);
+        check(target.read(at({},0),value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
     }
 }

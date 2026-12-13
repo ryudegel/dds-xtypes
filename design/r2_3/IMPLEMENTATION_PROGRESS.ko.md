@@ -241,3 +241,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-066 WP07 graph TX FINAL and arrays/sequences · SOURCE_EDITED_NOT_BUILT
 
 부모 `5df1c3c58a7a9992217f2678ff1a1323e6c8abfd`. GraphWriter의 실제 ConstBoundAccess member/child/collection 순회, Core AggregateCodec/CollectionCodec framing, 기존 scalar codec 공유, FINAL/Array/Sequence TX 및 nonprimitive string collection golden fixture. 명시 graph bind 및 atomic output. size는 임시 동일 writer 실행이며 non-serializing size proof 미완. stack 32 및 누적 budget cap. Map/Union/Optional/APPENDABLE/MUTABLE TX와 RX 후속. DCR-057. 컴파일/시험/CI 미실행.
+
+## IMPL-067 WP07 graph RX FINAL and collections · SOURCE_EDITED_NOT_BUILT
+
+부모 `c186f96adde457fcc5d2f9ab95e1274b226f70a2`. GraphReader Core count probe/CollectionCodec read, bounded staging scalar/child access, exact extent+seal/commit, explicit independent RX bind and map profile, DynamicSupportOptions.graph opt-in, bind-time unsupported shape admission, malformed rollback fixture. Unknown defaults on growth and complete graph shape/maximum-size proofs remain. DCR-058. 다음 APPENDABLE/optional/mutable. 컴파일/시험/CI 미실행.
