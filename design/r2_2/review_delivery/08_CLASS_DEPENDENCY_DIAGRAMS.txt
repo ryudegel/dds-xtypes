@@ -1,0 +1,559 @@
+DDS-XTypes R2.2 | source af906f4e1af743730748e4c47c31e7b5a62f954d | DOT source only; diagrams not rendered or runtime verified
+
+===== BEGIN design/r2_2/current_design/diagrams/Common.dot | blob c242eedd47f8af9d988361b77962a533f9091934 =====
+digraph CommonR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_COMMON {label="COMMON";
+D4 [label="ByteView\nstruct"];
+D5 [label="MutableByteView\nstruct"];
+D6 [label="Status\nenum class"];
+D7 [label="Limits\nstruct"];
+D8 [label="Binary128\nstruct"];
+D10 [label="ErrorStage\nenum class"];
+D11 [label="ErrorContext\nstruct"];
+D12 [label="DiagnosticSink\nstruct"];
+D13 [label="OperationBudget\nclass"];
+D14 [label="DepthGuard\nclass"];
+D15 [label="CoreDecodeAllowance\nstruct"];
+D16 [label="Encoding\nenum class"];
+D17 [label="Endian\nenum class"];
+D18 [label="Framing\nenum class"];
+D19 [label="MapProfile\nenum class"];
+D20 [label="HeaderEdition\nenum class"];
+D21 [label="WireFormat\nenum class"];
+D22 [label="RootExtensibility\nenum class"];
+D23 [label="SampleProjection\nenum class"];
+D24 [label="SampleProfile\nstruct"];
+D25 [label="Xcdr1HeaderPolicy\nenum class"];
+D26 [label="ReceiveCompatibility\nstruct"];
+D27 [label="HeaderIdSet\nstruct"];
+D28 [label="DecodePolicy\nstruct"];
+D29 [label="FramedExtent\nstruct"];
+D30 [label="ValidatedProfile\nclass"];
+D31 [label="FrameInfo\nstruct"];
+D32 [label="SizeKind\nenum class"];
+D33 [label="SizeBound\nstruct"];
+D34 [label="FailureGuarantee\nenum class"];
+D35 [label="Digest128\nstruct"];
+D36 [label="KeyHashMode\nenum class"];
+D37 [label="KeySizeProofKind\nenum class"];
+D38 [label="KeySizeDecision\nstruct"];
+}
+
+}
+
+===== END design/r2_2/current_design/diagrams/Common.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/DynamicData.dot | blob 7ddb61982c1620cfead8d3fc11d15aa3ca26ecf8 =====
+digraph DynamicDataR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_DAT {label="DAT";
+D54 [label="LayoutAddress\nstruct"];
+D55 [label="AddressKind\nenum class"];
+D56 [label="ValueAddress\nstruct"];
+D57 [label="MemberSelector\nstruct"];
+D58 [label="IndexSelector\nstruct"];
+D59 [label="MapKey\nstruct"];
+D60 [label="DiscriminatorSelector\nstruct"];
+D62 [label="AccessDirection\nenum class"];
+D63 [label="LoanMode\nenum class"];
+D64 [label="LoanPhase\nenum class"];
+D65 [label="MemberLookupMode\nenum class"];
+D66 [label="DataMemberHandle\nstruct"];
+D67 [label="RuntimeMemberInfo\nstruct"];
+D68 [label="ValueSelector\nstruct"];
+D69 [label="ValueInput\nstruct"];
+D70 [label="WriteIntentKind\nenum class"];
+D71 [label="WriteIntent\nstruct"];
+D72 [label="InitialValue\nstruct"];
+D74 [label="BulkRequest\nstruct"];
+D75 [label="BulkResult\nstruct"];
+D78 [label="MutationKind\nenum class"];
+D79 [label="ClearMode\nenum class"];
+D80 [label="LoanToken\nstruct"];
+D81 [label="LayoutSlot\nstruct"];
+D82 [label="BitfieldSlot\nstruct"];
+D83 [label="LayoutNode\nstruct"];
+D84 [label="ValueLayout\nclass"];
+D85 [label="ValueLayout::State\nstruct"];
+D93 [label="LoanRecord\nstruct"];
+D94 [label="LookupToken\nstruct"];
+D95 [label="DataAccessLimits\nstruct"];
+D96 [label="DataStorageUsage\nstruct"];
+D100 [label="LoanLease\nclass"];
+D102 [label="LoanLease::StorageState\nstruct"];
+D103 [label="NativeData\nclass"];
+D104 [label="ConstBoundAccess\nclass"];
+D105 [label="StagedWrite\nclass"];
+D106 [label="StagedWrite::Phase\nenum class"];
+}
+D84 -> D85 [label="nested"];
+D100 -> D102 [label="nested"];
+D105 -> D106 [label="nested"];
+}
+
+===== END design/r2_2/current_design/diagrams/DynamicData.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/LanguageBinding.dot | blob 6695b8cb49e09d0fdccf91e2b8ec56dac994e758 =====
+digraph LanguageBindingR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_API_COMMON {label="API_COMMON";
+D279 [label="BindingContext\nstruct"];
+D280 [label="BindingFailureKind\nenum class"];
+D281 [label="BindingResultKind\nenum class"];
+D282 [label="BindingOperation\nenum class"];
+D283 [label="BindingErrorPolicy\nstruct"];
+D284 [label="BindingFailure\nstruct"];
+D285 [label="FactoryEpoch\nstruct"];
+D286 [label="FactoryState\nenum class"];
+D287 [label="FactoryContext\nclass"];
+D289 [label="BindingDataReference\nclass"];
+}
+subgraph cluster_API_TRAD {label="API_TRAD";
+D290 [label="TraditionalTypeReference\nstruct"];
+D291 [label="TraditionalDataReference\nstruct"];
+}
+subgraph cluster_API_MODERN {label="API_MODERN";
+D292 [label="ModernTypeDelegate\nstruct"];
+D293 [label="ModernDataDelegate\nstruct"];
+}
+subgraph cluster_API_INTEROP {label="API_INTEROP";
+
+}
+subgraph cluster_API_INTEROP_FULL {label="API_INTEROP_FULL";
+D294 [label="VerifiedCompleteType\nclass"];
+D295 [label="VerifiedCompleteType::State\nstruct"];
+}
+subgraph cluster_API_TRAD_FULL {label="API_TRAD_FULL";
+D296 [label="TraditionalFullContext\nclass"];
+}
+subgraph cluster_API_MODERN_FULL {label="API_MODERN_FULL";
+D298 [label="ModernFullContext\nclass"];
+}
+D294 -> D295 [label="nested"];
+}
+
+===== END design/r2_2/current_design/diagrams/LanguageBinding.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/Serialization.dot | blob 0b810b139597e44f023f01d95f78c705aa7d7471 =====
+digraph SerializationR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_IR {label="IR";
+D220 [label="IROp\nenum class"];
+D221 [label="IRMember\nstruct"];
+D222 [label="IRNode\nstruct"];
+D223 [label="SerializationIR\nclass"];
+D224 [label="SerializationIR::State\nstruct"];
+D225 [label="KeyProjection\nclass"];
+D226 [label="KeyProjection::State\nstruct"];
+}
+subgraph cluster_SIZE {label="SIZE";
+D227 [label="SizeProof\nclass"];
+D228 [label="SizeProof::State\nstruct"];
+}
+subgraph cluster_DYN {label="DYN";
+D229 [label="Opcode\nenum class"];
+D230 [label="MemberHeaderForm\nenum class"];
+D231 [label="CollectionWireForm\nenum class"];
+D232 [label="InstructionWireRules\nstruct"];
+D235 [label="Instruction\nstruct"];
+D236 [label="WireEntry\nstruct"];
+D237 [label="BranchTarget\nstruct"];
+D238 [label="BranchTable\nstruct"];
+D239 [label="ValueAccessKind\nenum class"];
+D240 [label="SlotBinding\nstruct"];
+D241 [label="BoundAction\nenum class"];
+D242 [label="BoundCall\nstruct"];
+D243 [label="BindingContextNode\nstruct"];
+D244 [label="ExecutionFrame\nstruct"];
+D245 [label="WirePlan\nclass"];
+D246 [label="WirePlan::State\nstruct"];
+D247 [label="DynamicEncoder\nclass"];
+D248 [label="DynamicEncoder::State\nstruct"];
+D249 [label="DynamicDecoder\nclass"];
+D250 [label="DynamicDecoder::State\nstruct"];
+D251 [label="BoundKeyHash\nclass"];
+D252 [label="BoundKeyHash::State\nstruct"];
+}
+subgraph cluster_STAT {label="STAT";
+D254 [label="StaticPublishTraits\nstruct"];
+D256 [label="StaticCodec\nstruct"];
+}
+subgraph cluster_TXT {label="TXT";
+D278 [label="DataSyntax\nenum class"];
+}
+D223 -> D224 [label="nested"];
+D225 -> D226 [label="nested"];
+D227 -> D228 [label="nested"];
+D245 -> D246 [label="nested"];
+D247 -> D248 [label="nested"];
+D249 -> D250 [label="nested"];
+D251 -> D252 [label="nested"];
+}
+
+===== END design/r2_2/current_design/diagrams/Serialization.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/TypeBuilder.dot | blob 0e79e4518f0478655620baa3963b0183377c5fac =====
+digraph TypeBuilderR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_BLD_CORE {label="BLD_CORE";
+
+}
+subgraph cluster_BLD_SCOPE {label="BLD_SCOPE";
+
+}
+
+}
+
+===== END design/r2_2/current_design/diagrams/TypeBuilder.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/TypeCompatibility.dot | blob 87cba3719ca0f87c7b22a655d9d35fc62b00458b =====
+digraph TypeCompatibilityR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_WIRE_SCHEMA {label="WIRE_SCHEMA";
+D186 [label="WireKind\nenum class"];
+D187 [label="WireExt\nenum class"];
+D188 [label="DefaultKnowledge\nenum class"];
+D189 [label="WireDefault\nstruct"];
+D190 [label="NameKnowledge\nenum class"];
+D191 [label="WireName\nstruct"];
+D192 [label="FlagKnowledge\nenum class"];
+D193 [label="WireFlags\nstruct"];
+D194 [label="BranchDefaultKnowledge\nenum class"];
+D195 [label="WireCaseLabel\nstruct"];
+D196 [label="WireMember\nstruct"];
+D197 [label="WireLiteral\nstruct"];
+D198 [label="WireBitflag\nstruct"];
+D199 [label="WireBitfield\nstruct"];
+D200 [label="WireNode\nstruct"];
+D201 [label="WireSchema\nclass"];
+D202 [label="WireSchema::State\nstruct"];
+}
+subgraph cluster_SCHEMA_NATIVE {label="SCHEMA_NATIVE";
+
+}
+subgraph cluster_SCHEMA_EVIDENCE {label="SCHEMA_EVIDENCE";
+
+}
+subgraph cluster_COMP_NATIVE {label="COMP_NATIVE";
+D203 [label="Verdict\nenum class"];
+D204 [label="AssignabilityPolicy\nstruct"];
+D205 [label="CompatibilityResult\nstruct"];
+D206 [label="RelationView\nenum class"];
+D207 [label="RelationStrength\nenum class"];
+D208 [label="CompatibilityContext\nstruct"];
+D209 [label="TargetSchema\nstruct"];
+D210 [label="SourceSchema\nstruct"];
+D211 [label="ConvertAction\nenum class"];
+D212 [label="ConstructionPolicy\nenum class"];
+D213 [label="ConversionEdgeKind\nenum class"];
+D214 [label="ConversionStep\nstruct"];
+D215 [label="ConversionNode\nstruct"];
+D216 [label="ConversionPlan\nclass"];
+D217 [label="ConversionPlan::State\nstruct"];
+}
+subgraph cluster_COMP_EVIDENCE {label="COMP_EVIDENCE";
+D218 [label="TargetEvidence\nstruct"];
+D219 [label="SourceEvidence\nstruct"];
+}
+D201 -> D202 [label="nested"];
+D216 -> D217 [label="nested"];
+}
+
+===== END design/r2_2/current_design/diagrams/TypeCompatibility.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/TypeDiscovery.dot | blob 2575d86120cc1a5c6ca742cb99ad0844de4161bf =====
+digraph TypeDiscoveryR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_LOOK {label="LOOK";
+D300 [label="LookupPolicy\nstruct"];
+D301 [label="WireContinuation\nstruct"];
+D302 [label="LookupPeer\nstruct"];
+D303 [label="DependencyQuery\nstruct"];
+D304 [label="DependencyPage\nstruct"];
+D305 [label="TypeObjectQuery\nstruct"];
+D306 [label="TypeObjectReply\nstruct"];
+D307 [label="AssemblyTicket\nstruct"];
+D308 [label="LookupRequestId\nstruct"];
+D309 [label="AssemblyRequest\nstruct"];
+D310 [label="AssemblyProgress\nstruct"];
+D311 [label="LookupUsage\nstruct"];
+D312 [label="LookupAdvertisementLease\nclass"];
+D314 [label="TypeLookupStore\nclass"];
+}
+subgraph cluster_REGISTRY {label="REGISTRY";
+D316 [label="RegistrationToken\nstruct"];
+D317 [label="RegistryLimits\nstruct"];
+D318 [label="RegistrationRequest\nstruct"];
+D319 [label="RegistrationRecord\nstruct"];
+D320 [label="PairedRegistrationRequest\nstruct"];
+D321 [label="TypeRegistry\nclass"];
+}
+subgraph cluster_MATCH {label="MATCH";
+D338 [label="AdvertisementState\nenum class"];
+D339 [label="EndpointAdvertisement\nstruct"];
+D340 [label="WriterRepresentation\nstruct"];
+D341 [label="ReaderRepresentation\nstruct"];
+D342 [label="TypeConsistencyKind\nenum class"];
+D343 [label="TypeConsistencyPolicy\nstruct"];
+D344 [label="ReaderEndpoint\nstruct"];
+D345 [label="WriterEndpoint\nstruct"];
+D346 [label="MatchReason\nenum class"];
+D347 [label="MatchOutcome\nenum class"];
+D348 [label="MatchRequestContext\nstruct"];
+D349 [label="PendingMatch\nstruct"];
+D350 [label="MatchDecision\nstruct"];
+}
+
+}
+
+===== END design/r2_2/current_design/diagrams/TypeDiscovery.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/TypeModel.dot | blob fd7d5ad709c6f4713c2a7d36d1f7ed30c58139d7 =====
+digraph TypeModelR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_FND_GRAPH {label="FND_GRAPH";
+
+}
+subgraph cluster_MDL {label="MDL";
+D43 [label="CollectionIdentityRequirement\nenum class"];
+D44 [label="CollectionIdentityEntry\nstruct"];
+}
+subgraph cluster_VIEW {label="VIEW";
+
+}
+
+}
+
+===== END design/r2_2/current_design/diagrams/TypeModel.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/TypeObject.dot | blob d2eea0d09c7aa4ea0d532d2e1a7a81cbbe6c71ed =====
+digraph TypeObjectR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_TOBJ_DTO {label="TOBJ_DTO";
+D160 [label="ObjectRecord\nstruct"];
+D161 [label="ObjectGraph\nstruct"];
+D162 [label="TypeIdentifierWithSize\nstruct"];
+D163 [label="TypeIdentifierWithDependencies\nstruct"];
+D164 [label="TypeInformation\nstruct"];
+D165 [label="OrdinaryReferenceEdge\nstruct"];
+D166 [label="ParsedTypeObjectSet\nstruct"];
+D167 [label="EquivalenceSelection\nenum class"];
+D168 [label="MinimalMemberOrder\nenum class"];
+D169 [label="MinimalMemberFlags\nenum class"];
+D170 [label="TypeObjectIdlEdition\nenum class"];
+D171 [label="SccSingletonPolicy\nenum class"];
+D172 [label="CanonicalIdentityProfile\nstruct"];
+D173 [label="IdentityPolicy\nstruct"];
+D174 [label="IdentifierMapping\nstruct"];
+D175 [label="IdentityName\nstruct"];
+D176 [label="IdentityPlan\nstruct"];
+}
+subgraph cluster_TOBJ_PROJECT {label="TOBJ_PROJECT";
+
+}
+subgraph cluster_TW {label="TW";
+
+}
+subgraph cluster_TYPEID {label="TYPEID";
+D177 [label="OrderingEvidence\nenum class"];
+D178 [label="EvidenceScope\nstruct"];
+D179 [label="OrdinaryRecordExtent\nstruct"];
+D180 [label="SccExtentEvidence\nstruct"];
+D181 [label="VerifiedTypeEvidence\nclass"];
+D182 [label="VerifiedTypeEvidence::State\nstruct"];
+D183 [label="VerifiedOrdinaryMapping\nclass"];
+D184 [label="VerifiedOrdinaryMapping::State\nstruct"];
+D185 [label="TypeInformationRequest\nstruct"];
+}
+subgraph cluster_TOBJ_IMPORT {label="TOBJ_IMPORT";
+
+}
+D181 -> D182 [label="nested"];
+D183 -> D184 [label="nested"];
+}
+
+===== END design/r2_2/current_design/diagrams/TypeObject.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/TypeParser.dot | blob b6be6992bd0a44a229928e8a31256821758bdf1a =====
+digraph TypeParserR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_FRONT_SPI {label="FRONT_SPI";
+D257 [label="TypeSyntax\nenum class"];
+D258 [label="SourceText\nstruct"];
+D259 [label="SourceRequestKind\nenum class"];
+D260 [label="SourceRequest\nstruct"];
+D261 [label="ParseLimits\nstruct"];
+D262 [label="ParserMemoryPolicy\nenum class"];
+D263 [label="IdlInputForm\nenum class"];
+D264 [label="ParseOptions\nstruct"];
+D265 [label="Diagnostic\nstruct"];
+D266 [label="ModelDocument\nstruct"];
+D267 [label="ParseFailure\nstruct"];
+D268 [label="SourceResolver\nclass"];
+D269 [label="ExternalTypeSource\nclass"];
+}
+subgraph cluster_FRONT_IDL {label="FRONT_IDL";
+
+}
+subgraph cluster_FRONT_XML {label="FRONT_XML";
+
+}
+
+}
+
+===== END design/r2_2/current_design/diagrams/TypeParser.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/TypeSupport.dot | blob ba91778e2a4ebb7b46bb0c0b4d9188d58f4977c9 =====
+digraph TypeSupportR22 {
+rankdir=LR; node [shape=box];
+subgraph cluster_SUP_COMMON {label="SUP_COMMON";
+D326 [label="ConstSampleRef\nclass"];
+D327 [label="SampleRef\nclass"];
+D328 [label="OwnedSample\nclass"];
+D329 [label="PrintOptions\nstruct"];
+D330 [label="PrintSink\nclass"];
+D331 [label="TypeSupport\nclass"];
+}
+subgraph cluster_SUP_STATIC {label="SUP_STATIC";
+D332 [label="StaticTypeSupport\nclass"];
+D333 [label="StaticTypeSupport::State\nstruct"];
+}
+subgraph cluster_SUP_DYNAMIC {label="SUP_DYNAMIC";
+D334 [label="DynamicSupportOptions\nstruct"];
+D335 [label="DynamicTypeSupport\nclass"];
+D336 [label="DynamicTypeSupport::ReceivePlan\nstruct"];
+D337 [label="DynamicTypeSupport::State\nstruct"];
+}
+subgraph cluster_SUP_CONVERT {label="SUP_CONVERT";
+
+}
+subgraph cluster_DDS_COMPOSE {label="DDS_COMPOSE";
+D351 [label="TypeAdvertisement\nstruct"];
+D352 [label="StaticTypeAdvertisement\nstruct"];
+D355 [label="PublicTypeSupport\nclass"];
+D356 [label="PublicFooTypeSupport\nclass"];
+D357 [label="PublicDynamicTypeSupport\nclass"];
+D358 [label="AttachmentLimits\nstruct"];
+D361 [label="CdrBufferLease\nclass"];
+D362 [label="CdrSampleAttachment\nclass"];
+D363 [label="BuiltinTypeKind\nenum class"];
+D364 [label="BuiltinTypeDefinition\nstruct"];
+D365 [label="BuiltinTypeSet\nstruct"];
+}
+D332 -> D333 [label="nested"];
+D335 -> D336 [label="nested"];
+D335 -> D337 [label="nested"];
+D332 -> D331 [label="public base"];
+D335 -> D331 [label="public base"];
+D356 -> D355 [label="public base"];
+D357 -> D356 [label="public base"];
+}
+
+===== END design/r2_2/current_design/diagrams/TypeSupport.dot =====
+
+===== BEGIN design/r2_2/current_design/diagrams/runtime_modules.dot | blob 38b8999997a3b03c630d179b2d2fda13e7f0321a =====
+digraph RuntimeR22 {
+rankdir=LR;
+node [shape=box];
+subgraph cluster_Common { label="Common"; "COMMON"; }
+subgraph cluster_TypeModel { label="TypeModel"; "FND_GRAPH"; "MDL"; "VIEW"; }
+subgraph cluster_TypeBuilder { label="TypeBuilder"; "BLD_CORE"; "BLD_SCOPE"; }
+subgraph cluster_DynamicData { label="DynamicData"; "DAT"; }
+subgraph cluster_TypeObject { label="TypeObject"; "TOBJ_DTO"; "TOBJ_PROJECT"; "TW"; "TYPEID"; "TOBJ_IMPORT"; }
+subgraph cluster_TypeCompatibility { label="TypeCompatibility"; "WIRE_SCHEMA"; "SCHEMA_NATIVE"; "SCHEMA_EVIDENCE"; "COMP_NATIVE"; "COMP_EVIDENCE"; }
+subgraph cluster_Serialization { label="Serialization"; "IR"; "SIZE"; "DYN"; "STAT"; "TXT"; }
+subgraph cluster_TypeParser { label="TypeParser"; "FRONT_SPI"; "FRONT_IDL"; "FRONT_XML"; }
+subgraph cluster_LanguageBinding { label="LanguageBinding"; "API_COMMON"; "API_TRAD"; "API_MODERN"; "API_INTEROP"; "API_INTEROP_FULL"; "API_TRAD_FULL"; "API_MODERN_FULL"; }
+subgraph cluster_TypeDiscovery { label="TypeDiscovery"; "LOOK"; "REGISTRY"; "MATCH"; }
+subgraph cluster_TypeSupport { label="TypeSupport"; "SUP_COMMON"; "SUP_STATIC"; "SUP_DYNAMIC"; "SUP_CONVERT"; "DDS_COMPOSE"; }
+subgraph cluster_External { label="External"; "CDR"; }
+"FND_GRAPH" -> "COMMON";
+"MDL" -> "FND_GRAPH";
+"MDL" -> "COMMON";
+"VIEW" -> "MDL";
+"BLD_CORE" -> "VIEW";
+"BLD_CORE" -> "MDL";
+"BLD_SCOPE" -> "BLD_CORE";
+"DAT" -> "VIEW";
+"DAT" -> "COMMON";
+"TOBJ_DTO" -> "COMMON";
+"TOBJ_PROJECT" -> "TOBJ_DTO";
+"TOBJ_PROJECT" -> "VIEW";
+"TW" -> "TOBJ_DTO";
+"TW" -> "CDR";
+"TW" -> "COMMON";
+"TYPEID" -> "TW";
+"TYPEID" -> "TOBJ_DTO";
+"TOBJ_IMPORT" -> "TOBJ_DTO";
+"TOBJ_IMPORT" -> "TYPEID";
+"TOBJ_IMPORT" -> "BLD_CORE";
+"WIRE_SCHEMA" -> "COMMON";
+"SCHEMA_NATIVE" -> "WIRE_SCHEMA";
+"SCHEMA_NATIVE" -> "VIEW";
+"SCHEMA_EVIDENCE" -> "WIRE_SCHEMA";
+"SCHEMA_EVIDENCE" -> "TYPEID";
+"COMP_NATIVE" -> "WIRE_SCHEMA";
+"COMP_NATIVE" -> "VIEW";
+"COMP_EVIDENCE" -> "COMP_NATIVE";
+"COMP_EVIDENCE" -> "SCHEMA_EVIDENCE";
+"IR" -> "WIRE_SCHEMA";
+"IR" -> "COMMON";
+"SIZE" -> "IR";
+"SIZE" -> "CDR";
+"DYN" -> "IR";
+"DYN" -> "DAT";
+"DYN" -> "COMP_NATIVE";
+"DYN" -> "CDR";
+"DYN" -> "SIZE";
+"STAT" -> "COMMON";
+"STAT" -> "CDR";
+"FRONT_SPI" -> "BLD_CORE";
+"FRONT_SPI" -> "COMMON";
+"FRONT_IDL" -> "FRONT_SPI";
+"FRONT_IDL" -> "BLD_SCOPE";
+"FRONT_XML" -> "FRONT_SPI";
+"FRONT_XML" -> "BLD_SCOPE";
+"TXT" -> "DAT";
+"API_COMMON" -> "BLD_CORE";
+"API_COMMON" -> "DAT";
+"API_COMMON" -> "VIEW";
+"API_TRAD" -> "API_COMMON";
+"API_MODERN" -> "API_COMMON";
+"API_INTEROP" -> "API_TRAD";
+"API_INTEROP" -> "API_MODERN";
+"API_INTEROP_FULL" -> "API_INTEROP";
+"API_INTEROP_FULL" -> "TOBJ_IMPORT";
+"API_INTEROP_FULL" -> "TW";
+"API_INTEROP_FULL" -> "TYPEID";
+"API_TRAD_FULL" -> "API_TRAD";
+"API_TRAD_FULL" -> "TOBJ_IMPORT";
+"API_TRAD_FULL" -> "FRONT_SPI";
+"API_MODERN_FULL" -> "API_MODERN";
+"API_MODERN_FULL" -> "TOBJ_IMPORT";
+"API_MODERN_FULL" -> "FRONT_SPI";
+"LOOK" -> "TYPEID";
+"REGISTRY" -> "LOOK";
+"REGISTRY" -> "VIEW";
+"REGISTRY" -> "TOBJ_PROJECT";
+"SUP_COMMON" -> "COMMON";
+"SUP_STATIC" -> "STAT";
+"SUP_STATIC" -> "SUP_COMMON";
+"SUP_DYNAMIC" -> "DYN";
+"SUP_DYNAMIC" -> "SCHEMA_NATIVE";
+"SUP_DYNAMIC" -> "SUP_COMMON";
+"SUP_CONVERT" -> "DAT";
+"SUP_CONVERT" -> "STAT";
+"SUP_CONVERT" -> "COMP_NATIVE";
+"SUP_CONVERT" -> "SCHEMA_NATIVE";
+"MATCH" -> "LOOK";
+"MATCH" -> "COMP_EVIDENCE";
+"DDS_COMPOSE" -> "SUP_STATIC";
+"DDS_COMPOSE" -> "SUP_DYNAMIC";
+"DDS_COMPOSE" -> "MATCH";
+"DDS_COMPOSE" -> "REGISTRY";
+"DDS_COMPOSE" -> "TOBJ_IMPORT";
+"DDS_COMPOSE" -> "SUP_CONVERT";
+}
+
+===== END design/r2_2/current_design/diagrams/runtime_modules.dot =====
