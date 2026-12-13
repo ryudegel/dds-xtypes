@@ -579,6 +579,48 @@ int main() {
         remote_enumerated(w::CompleteBitmaskType{0,64,{"RemoteMask"},{{1,0,"Low"},{63,0,"High"}}},
             Kind::Bitmask,64,1,63);
     }
+    {
+        using namespace dds::xtypes::detail;
+        // Table 19: 상속 멤버가 파생 선언 앞에 놓인다. 동일 ID 충돌은
+        // hash가 올바르더라도 의미적으로 유효한 remote schema가 아니다.
+        const w::CompleteStructType parent{1,{"RemoteBase"},{Kind::None},{{1,1,integer,"base_value"}}};
+        const auto parent_bytes=X::encode_wire_object(parent);
+        const auto parent_id=X::canonical_hash(parent);
+        const w::CompleteDependencies parents{{parent_id.bytes,parent}};
+        const auto min_parent=w::MinimalProjection::project(w::CompleteTypeObject{parent},{});
+        const auto min_parent_id=w::MinimalXcdr2Wire::canonical_hash(min_parent);
+        const w::MinimalDependencies min_parents{{min_parent_id.bytes,min_parent}};
+        w::CompleteToMinimalIds mapping;mapping.objects.emplace(parent_id.bytes,min_parent_id);
+        const auto resolve_derived=[&](const w::CompleteStructType& derived,Status expected){
+            const auto bytes=X::encode_wire_object(derived);
+            const auto id=X::canonical_hash(derived);
+            const auto c=X::decode_ordinary_evidence(id,range(bytes),parents);
+            const auto min_obj=w::MinimalProjection::project(w::CompleteTypeObject{derived},mapping);
+            const auto mb=w::MinimalXcdr2Wire::encode_object(min_obj,min_parents);
+            const auto m=w::MinimalXcdr2Wire::decode_ordinary_evidence(
+                w::MinimalXcdr2Wire::canonical_hash(min_obj,min_parents),range(mb),min_parents);
+            OperationBudget budget({100000,1000,64,1000000});
+            std::optional<w::OrdinaryTypeInformation> info;
+            check(w::OrdinaryTypeInformation::describe_closure(c,m,parents,min_parents,mapping,4096,4096,budget,info)==Status::Ok);
+            TypeLookupStore store(2,bytes.size()+parent_bytes.size(),2,12,
+                {{},[](const void*) noexcept{return std::uint64_t{1};}});
+            LookupDeadline deadline;check(store.deadline_after(10,deadline)==Status::Ok);
+            check(store.insert(X::decode_ordinary_evidence(parent_id,range(parent_bytes)).take_lookup_object(),budget)==Status::Ok);
+            check(store.insert(X::decode_ordinary_evidence(id,range(bytes),parents).take_lookup_object(),budget)==Status::Ok);
+            std::optional<w::OrdinaryRemoteSchema> remote;
+            check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,budget,remote)==expected);
+            if(expected==Status::Ok){
+                const auto schema=remote->schema();const auto& node=(*schema.nodes())[schema.root()];
+                check(node.members.size()==2 && node.members[0].name=="base_value" && node.members[1].name=="local_value");
+                const auto native=X::decode_type_ref(id,range(bytes),limits,parents);
+                WireAssignment result;
+                check(remote->compare_native_reader(native,budget,result)==Status::Ok &&
+                    result.verdict==WireAssignmentVerdict::Assignable);
+            }else check(!remote);
+        };
+        resolve_derived(w::CompleteStructType{1,{"RemoteDerived"},{parent_id},{{2,1,integer,"local_value"}}},Status::Ok);
+        resolve_derived(w::CompleteStructType{1,{"RemoteConflict"},{parent_id},{{1,1,integer,"local_value"}}},Status::Malformed);
+    }
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};

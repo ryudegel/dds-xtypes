@@ -185,18 +185,42 @@ private:
         }
 
     private:
-        // 상속·키 복합 경로는 별도 증거가 필요하다. 현재 FINAL의
-        // 선언 순서, ID, 이름, optional/external 및 단순 key만 보존한다.
+        // Table 19의 base-first expansion: 검증된 base 노드를 해소하고
+        // 같은 extensibility의 멤버를 먼저 복사한다. ID/name 충돌과
+        // 파생 타입의 새 key 선언을 거부하며 native TypeArena는 만들지 않는다.
         Status structure_node(const CompleteStructType& input,Node& node) {
-            const auto* base=std::get_if<Kind>(&input.base.value);
-            if((input.flags&7u)!=1 || !base || *base!=Kind::None ||
-               input.detail.ann_builtin || !input.ann_custom.empty())return Status::Unsupported;
+            if((input.flags&7u)!=1 || input.detail.ann_builtin || !input.ann_custom.empty())
+                return Status::Unsupported;
             node.kind=Kind::Structure;node.extensibility=detail::WireAggregateExt::Final;
+            const auto* base_kind=std::get_if<Kind>(&input.base.value);
+            const bool derived=!base_kind || *base_kind!=Kind::None;
+            if(derived){
+                Index base=0;auto st=identifier(input.base,base);if(st!=Status::Ok)return st;
+                while(nodes_[base].related){
+                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;base=*nodes_[base].related;
+                }
+                const auto& parent=nodes_[base];
+                if(parent.kind!=Kind::Structure || parent.extensibility!=node.extensibility)
+                    return Status::Malformed;
+                for(const auto& member:parent.members){
+                    st=budget_.charge(1,1,sizeof(detail::WireAggregateMember));if(st!=Status::Ok)return st;
+                    st=budget_.charge(member.name.size(),0,member.name.size());if(st!=Status::Ok)return st;
+                    node.members.push_back(member);
+                }
+            }
             for(const auto& member:input.members){
                 if(member.ann_builtin || !member.ann_custom.empty())return Status::Unsupported;
                 const bool key_member=(member.flags&0x20u)!=0,optional=(member.flags&8u)!=0;
                 const bool must_understand=(member.flags&0x10u)!=0;
-                if(key_member && (optional || !must_understand))return Status::Malformed;
+                if(key_member && (optional || !must_understand || derived))return Status::Malformed;
+                // 로컬 검증은 직접 선언만 검사하므로 상속된 ID/name도 대조한다.
+                for(const auto& previous:node.members){
+                    auto work=budget_.charge(1,0,0);if(work!=Status::Ok)return work;
+                    if(previous.id==member.id)return Status::Malformed;
+                    work=budget_.charge((std::min)(previous.name.size(),member.name.size()),0,0);
+                    if(work!=Status::Ok)return work;
+                    if(previous.name==member.name)return Status::Malformed;
+                }
                 // 비키 MU의 전체 정책은 후속 검토 범위다.
                 if(must_understand && !key_member)return Status::Unsupported;
                 detail::WireCollectionFlags f;

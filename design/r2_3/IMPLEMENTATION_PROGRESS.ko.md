@@ -720,3 +720,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108d-fix post-batch evidence boundary consistency · PARTIAL/IN_PROGRESS
 
 부모 `84f02709c7411cbd2ec1803f4ee2c23669ac1c08`. 요청 7개 및 선행 110b 후 정적 소스 교차 검토에서 발견한 3개 경계를 수정했다. 원격 enum/bitmask 허용을 별도 private validation flag로 구분해 기존 NativeSchema Unsupported 계약을 유지한다. FINAL 구조체 native/remote MU를 보존하고 차이는 Indeterminate로 둔다. TypeInformation 광고 대조에서 moved-from/불완전 proof 목록은 Precondition으로 거부한다. MU 차이 fixture 작성·미실행. DCR-172 독립 검토 대기. 후속: IMPL-108/110/113 재감사 및 SCC Complete pair/extent, remote inheritance/APPENDABLE/MUTABLE/enum/bitset/annotation, general assignability, endian/unknown member, transport와 나머지 WP13 요구. 계정 사용량 직접 조회 불가. WP13/WP14 OPEN; configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-110e verified base-first remote FINAL structure · PARTIAL/IN_PROGRESS
+
+부모 `675c3343a784d37be199aada1a09a3866f7a8eaf`. DDS-XTypes 1.3 Table 19의 base member expansion과 기존 TypeArena 상속 검증 계약을 따라 ordinary remote FINAL 구조체의 base hash/alias를 해소한다. 동일 extensibility, base-first 멤버 복사, 상속 ID/name 충돌 및 derived key 거부를 반영했다. 기존 graph/TypeInformation/lookup 재사용, 별도 native import 없음. paired base/derived lookup 및 collision fixture 작성·미실행. DCR-173 독립 리뷰 대기. 다음 110f APPENDABLE/MUTABLE projection. 복합 key, annotation, SCC, 범용 compatibility 미완. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
