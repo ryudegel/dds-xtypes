@@ -22,9 +22,12 @@ public:
 
     void decode_exact(const std::uint8_t* input,std::size_t size,Int32SequenceSample& sample) const {
         require_sample(sample);
-        codec_.decode_to(input,size,[&sample](std::size_t count,const auto& read) {
-            Int32SequenceWriteAccess::replace(sample,count,read);
+        // 불변 snapshot을 확인한 표본에 대해 full exact payload 검사가
+        // 완료된 뒤에만 후보를 발행한다. 예외가 나면 기존 값이 유지된다.
+        auto stage=codec_.decode_to(input,size,[&sample](std::size_t count,const auto& read) {
+            return Int32SequenceWriteAccess::prepare(sample,count,read);
         });
+        stage.commit();
     }
 
 private:

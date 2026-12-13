@@ -92,14 +92,17 @@ public:
         return std::forward<Consumer>(consume)(sample.storage_.values().data(),sample.storage_.values().size());
     }
 
+private:
+    friend class BooleanSequenceXcdr2Binding;
+
+    // 후보는 reader와 canonical 0/1 검사를 마친 뒤에만 binding으로 돌아간다.
     template<class Reader>
-    static void replace(BooleanSequenceSample& sample,std::size_t count,Reader&& read) {
-        auto& values=sample.storage_.mutable_values();
-        sample.layout_.check_size(count,values.max_size());
-        replace_sample_storage(values,count,[&](std::uint8_t* out) {
-            std::forward<Reader>(read)(out);
-            require_boolean_octets(out,count);
-        });
+    static auto prepare(BooleanSequenceSample& sample,std::size_t count,Reader&& read) {
+        return TypedSequenceDecodeStage<std::uint8_t,bool>(
+            sample.storage_,sample.layout_,count,[&](std::uint8_t* out) {
+                std::forward<Reader>(read)(out);
+                require_boolean_octets(out,count);
+            });
     }
 };
 

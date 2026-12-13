@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-009 sequence decode publication (CURRENT)
+
+소스 기준 부모 `d405e87f09d889432cbb983470a1d5a93f4645a3`. 이번 `[skip ci]` 커밋에서 Int32·Boolean sequence의 typed 후보는 동일 owner allocator를 사용하며, exact bare XCDR2 decoder가 완료된 뒤에만 두 binding이 값을 교체한다. snapshot·한도·loan·정규 Boolean 실패에서 기존 값이 유지되는 경계를 구현했다. 상세와 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 있다. 컴파일·빌드·시험·수동 CI 없음. framed 및 일반 DAT stage는 미구현이다.
+
+첫 후속은 WP04 배열. `Int32ArrayWriteAccess::replace`, `BooleanArrayAccess::replace`와 정확한 고정 extent binding에 동일 후보 수명·검증 완료 경계를 적용할 수 있는지 대조한다. 배치 전 계정 잔여는 부모 확인 5시간 55%, 주간 63%. 배치 후 수치를 직접 조회할 수 없어 다음 실측 확인까지 구현을 중지한다.
+
 ## 2026-12-13 — R2.3 IMPL-008 C07 source checkpoint (CURRENT)
 
 소스 기준 부모 `cd5ded5d945854a2b55190dfdd68f0890187ce9f`. 이번 `[skip ci]` 커밋에서 generic 멤버 ID/default/range는 `member_edit_target`으로 해소한 실제 선언의 로컬 위치를 사용한다. 기존 `annotation_owner`는 두 멤버 태그를 같은 방식으로 해소했고 union ID 검사는 이미 draft에 있었다. 명시 주석 site 검사, 상속 충돌 및 실패 시 발행하지 않는 경계를 보존했다. 한글 주석과 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 기록했다. 컴파일·빌드·시험·수동 CI 없음.

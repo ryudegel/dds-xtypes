@@ -85,13 +85,20 @@ private:
     std::shared_ptr<SampleStorageByteBudget> budget_;
 };
 
-// The existing allocation remains charged until the prepared update is
-// successfully published and the previous block is actually deallocated.
+// 기존 저장의 allocator로 후보를 준비한다. 양쪽 할당은 같은 장부에
+// 남으며 read 실패 시 후보만 해제된다. 이 함수에서 기존 값은 교체하지 않는다.
+template<class T,class Reader>
+std::vector<T,SampleStorageAllocator<T>> prepare_sample_storage(
+        const std::vector<T,SampleStorageAllocator<T>>& values,std::size_t count,Reader&& read) {
+    std::vector<T,SampleStorageAllocator<T>> candidate(count,values.get_allocator());
+    std::forward<Reader>(read)(candidate.data());
+    return candidate;
+}
+
 template<class T,class Reader>
 void replace_sample_storage(std::vector<T,SampleStorageAllocator<T>>& values,
                             std::size_t count,Reader&& read) {
-    std::vector<T,SampleStorageAllocator<T>> candidate(count,values.get_allocator());
-    std::forward<Reader>(read)(candidate.data());
+    auto candidate=prepare_sample_storage(values,count,std::forward<Reader>(read));
     values.swap(candidate);
 }
 

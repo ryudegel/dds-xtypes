@@ -93,14 +93,14 @@ public:
     }
 };
 
-// A new typed block is charged to the same owner as the published values.
+// Int32 후보의 mutable span은 지정된 exact decoder 호출 안에서만 사용한다.
 class Int32SequenceWriteAccess final {
-public:
+    friend class Int32SequenceXcdr2Binding;
+
     template<class Reader>
-    static void replace(Int32SequenceSample& sample,std::size_t count,Reader&& read) {
-        auto& values=sample.storage_.mutable_values();
-        sample.layout_.check_size(count,values.max_size());
-        replace_sample_storage(values,count,std::forward<Reader>(read));
+    static auto prepare(Int32SequenceSample& sample,std::size_t count,Reader&& read) {
+        return TypedSequenceDecodeStage<std::int32_t>(
+            sample.storage_,sample.layout_,count,std::forward<Reader>(read));
     }
 };
 
