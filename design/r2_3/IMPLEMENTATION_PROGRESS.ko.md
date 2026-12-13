@@ -616,3 +616,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-155 Discovery ordinary 연결 · PARTIAL/IN_PROGRESS
 
 부모 `3a7fb4043ba58cef74444b75b6eb85082d741987`. 시한이 남은 검증 TypeLookupStore 응답에서 Complete root를 조회해 기존 Core canonical decode/native import로 TypeRef를 제공. 하위 검증 예산 예약 및 출력 원자성, 실제 기존 alias body에서 snapshot 복구와 예산 실패 보존 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-147 독립 검토 대기. 번호 72/87. Core participant/transport, paired/SCC, registry 배치/pin, 원격 요청 correlation, 최종 endpoint commit 및 notify는 WP10 잔여. 지원 ordinary proof만 연결. 전체 기능률 미산정. 다음 IMPL-156 TypeSupport 공통 계약과 기존 ValueLayout/Serialization IR/키 경로.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-156 TypeSupport 소유/borrow 공통 계약 · PARTIAL/IN_PROGRESS
+
+부모 `221281ee85844f7fd627d7b847d20db0cc07c57d`. 내부 TypeSupport가 타입별 binding identity와 deleter가 달린 OwnedSample의 생성·소유권 검증·동기 borrow·해제 계약을 제공. 기존 상세 설계의 표본→binding pin 정리 순서 구현. IMPL-155의 native import 뒤 deadline 재확인 보완. 실행 fixture는 concrete static/dynamic 연동 번호에서 사용. 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `include/dds/xtypes/detail/TypeLookupStore.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`. DCR-148 독립 검토 대기. 번호 73/87. 공통 codec/profile/key/print operation inventory, static/dynamic 진입점과 allocator accounting은 다음 배치. 공개 DDS PSM ABI 제외. 전체 기능률 미산정. 다음 IMPL-157 `StaticScalarCodec`의 실제 typed TypeSupport 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

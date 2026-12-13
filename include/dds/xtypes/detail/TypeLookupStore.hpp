@@ -113,6 +113,14 @@ public:
           catch(...) {return Status::Error;}
     }
 
+    Status check_deadline(LookupDeadline deadline) const noexcept {
+        if(deadline.incarnation_!=incarnation_) return Status::Precondition;
+        std::uint64_t now=0;
+        const auto status=current_tick(now);
+        if(status!=Status::Ok) return status;
+        return now<deadline.at_?Status::Ok:Status::Precondition;
+    }
+
 private:
     Status current_tick(std::uint64_t& out) const noexcept {
         if(!incarnation_ || !clock_.read_ticks) return Status::Precondition;
@@ -125,14 +133,6 @@ private:
             return Status::Ok;
         } catch(...) {return Status::Error;}
     }
-    Status check_deadline(LookupDeadline deadline) const noexcept {
-        if(deadline.incarnation_!=incarnation_) return Status::Precondition;
-        std::uint64_t now=0;
-        const auto status=current_tick(now);
-        if(status!=Status::Ok) return status;
-        return now<deadline.at_?Status::Ok:Status::Precondition;
-    }
-
     enum class Domain {Complete,Minimal};
     using Key=std::pair<Domain,type_object_preview::EquivalenceHash>;
 

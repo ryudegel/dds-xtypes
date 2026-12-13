@@ -23,6 +23,8 @@ inline detail::Status resolve_ordinary_complete(const detail::TypeLookupStore& s
         const auto& bytes=reply.objects.front().body;
         const std::string_view body(reinterpret_cast<const char*>(bytes.data()),bytes.size());
         auto candidate=CompleteXcdr2::decode_type_ref(root,body,arena,dependencies,suboperation_bytes,suboperation_steps);
+        const auto ready=store.check_deadline(deadline);
+        if(ready!=Status::Ok) return ready;
         out=std::move(candidate);
         return Status::Ok;
     } catch(const std::bad_alloc&) {return Status::NoMemory;}

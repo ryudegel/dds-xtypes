@@ -1,0 +1,102 @@
+#pragma once
+#include "OperationBudget.hpp"
+#include <memory>
+#include <string_view>
+#include <utility>
+
+namespace dds::xtypes::detail {
+
+class TypeSupport;
+
+class ConstSampleRef final {
+public:
+    ConstSampleRef() noexcept=default;
+private:
+    friend class TypeSupport;
+    const void* address_=nullptr;
+    std::shared_ptr<const void> binding_;
+};
+class SampleRef final {
+public:
+    SampleRef() noexcept=default;
+private:
+    friend class TypeSupport;
+    void* address_=nullptr;
+    std::shared_ptr<const void> binding_;
+};
+
+class OwnedSample final {
+public:
+    OwnedSample() noexcept=default;
+    OwnedSample(OwnedSample&&) noexcept=default;
+    OwnedSample& operator=(OwnedSample&& source) noexcept {
+        if(this!=&source) {
+            sample_.reset();
+            binding_=std::move(source.binding_);
+            sample_=std::move(source.sample_);
+        }
+        return *this;
+    }
+    OwnedSample(const OwnedSample&)=delete;
+    OwnedSample& operator=(const OwnedSample&)=delete;
+    explicit operator bool() const noexcept {return bool(sample_);}
+private:
+    friend class TypeSupport;
+    // sample deleter는 binding 또는 allocator 모듈 pin보다 먼저 해제된다.
+    std::shared_ptr<const void> binding_;
+    std::shared_ptr<void> sample_;
+};
+
+// 내부 실행 모델의 표본 소유권. 동기 borrow는 같은 binding의 안정된 표본을 가리킨다.
+class TypeSupport {
+public:
+    virtual ~TypeSupport() noexcept=default;
+    virtual std::string_view get_type_name() const noexcept=0;
+    virtual Status create_data(OperationBudget&,OwnedSample&) const noexcept=0;
+
+    Status borrow_data(const OwnedSample& sample,ConstSampleRef& out) const noexcept {
+        const auto binding=binding_identity();
+        if(!sample || !owner_matches(binding,sample.binding_)) return Status::Precondition;
+        out.address_=sample.sample_.get();
+        out.binding_=binding;
+        return Status::Ok;
+    }
+    Status borrow_data(OwnedSample& sample,SampleRef& out) const noexcept {
+        const auto binding=binding_identity();
+        if(!sample || !owner_matches(binding,sample.binding_)) return Status::Precondition;
+        out.address_=sample.sample_.get();
+        out.binding_=binding;
+        return Status::Ok;
+    }
+    Status borrow_data(const OwnedSample&&,ConstSampleRef&) const=delete;
+    Status borrow_data(OwnedSample&&,SampleRef&) const=delete;
+
+    Status delete_data(OwnedSample& sample) const noexcept {
+        if(!sample || !owner_matches(binding_identity(),sample.binding_)) return Status::Precondition;
+        sample=OwnedSample{};
+        return Status::Ok;
+    }
+
+protected:
+    // 호출 동안 표본을 move/reset하지 않는다. borrow가 binding을 pin해도 표본 수명은 caller가 책임진다.
+    static bool owner_matches(const std::shared_ptr<const void>& a,const std::shared_ptr<const void>& b) noexcept {
+        return a && a.get()==b.get() && !a.owner_before(b) && !b.owner_before(a);
+    }
+    Status adopt_owned(std::shared_ptr<void> sample,OwnedSample& out) const noexcept {
+        auto binding=binding_identity();
+        if(!sample || !binding) return Status::Precondition;
+        OwnedSample candidate;
+        candidate.binding_=std::move(binding);
+        candidate.sample_=std::move(sample);
+        out=std::move(candidate);
+        return Status::Ok;
+    }
+    const void* address(const ConstSampleRef& sample) const noexcept {
+        return owner_matches(binding_identity(),sample.binding_)?sample.address_:nullptr;
+    }
+    void* address(const SampleRef& sample) const noexcept {
+        return owner_matches(binding_identity(),sample.binding_)?sample.address_:nullptr;
+    }
+    virtual std::shared_ptr<const void> binding_identity() const noexcept=0;
+};
+} // namespace dds::xtypes::detail
