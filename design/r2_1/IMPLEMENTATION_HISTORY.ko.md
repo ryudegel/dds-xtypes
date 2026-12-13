@@ -304,3 +304,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## S07/S09 표준 감사
 
 [상세](implementation/STANDARD_REVIEW_KEY_SCC.ko.md), 3 contract headers sync; partial standard evidence; no product implementation/compile/test.
+
+## A14 최신 인벤토리 및 인계
+
+[상세](implementation/SOURCE_INVENTORY_AUDIT.ko.md). 기존 이력 보존, 파일 범위/Blob 대조, 클래스 carry-forward와 역할별 구현 작업표; 실제 class/function audit 미완. No implementation/compile/test.

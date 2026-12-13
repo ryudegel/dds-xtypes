@@ -1,0 +1,43 @@
+responsibility	management_group	implementation_disposition	known_existing_reuse	remaining_implementation_scope	blocking_review	stage
+COMMON	Common	PARTIAL_REUSE	MemberId.hpp; KeyHash.hpp	OperationBudget/DepthGuard, profile validation, diagnostics, typed threshold adapter	A08/A13/S03/S07	DESIGN_REVIEW_PENDING
+CDR	External	PINNED_EXTERNAL	dds-cdr f9363e7	No change; approved adapter only	A09/S03/S10	DESIGN_REVIEW_PENDING
+FND_GRAPH	TypeModel	REUSE	TypeGraph.hpp	SCC and graph algorithm retain; dependency audit	S01/S09	DESIGN_REVIEW_PENDING
+MDL	TypeModel	PARTIAL_REUSE	TypeArena.hpp; DeclarationMetadata.hpp; CollectionDeclarationIdentity.hpp; AnnotationValue.hpp	Immutable arena/metadata validation and named collection semantics	S06/S08	DESIGN_REVIEW_PENDING
+VIEW	TypeModel	PARTIAL_REUSE	TypeRef.hpp; TypeView.hpp; TypeEquality.hpp	Read-only projection; separate DAT slot/layout ownership	G2	DESIGN_REVIEW_PENDING
+BLD_CORE	TypeBuilder	PARTIAL_REUSE	TypeGraphDraft.hpp; TypeBuilderCore.hpp; TypeArena.hpp	Extract builder without behavior rewrite; owner validation	G2	DESIGN_REVIEW_PENDING
+BLD_SCOPE	TypeBuilder	REUSE	ScopeRegistry.hpp; ScopeSession.hpp; ScopeArena.hpp	Scope/source declaration retain; bounded provider integration	G2	DESIGN_REVIEW_PENDING
+DAT	DynamicData	PARTIAL_REUSE	ScalarSample.hpp; StructureScalarSample.hpp; typed arrays/sequences/maps/unions/string; SampleStorageAllocator.hpp	General compound storage, NativeData/ValueLayout, write loans/staging, exact API authority	A08/A13/S08	DESIGN_REVIEW_PENDING
+TOBJ_DTO	TypeObject	PARTIAL_REUSE	TypeObjectDto.hpp; TypeObjectImport.hpp; MinimalTypeObject.hpp	Consolidate DTO and verify exact Annex B edition; no duplicate DTO	S04/S06	DESIGN_REVIEW_PENDING
+TOBJ_PROJECT	TypeObject	PARTIAL_REUSE	TypeObjectImport.hpp; MinimalTypeObject.hpp	Native-to-DTO and evidence provenance, general projection	S01/S04/S06	DESIGN_REVIEW_PENDING
+TW	TypeObject	PARTIAL_REUSE	CompleteXcdr2Wire.hpp; MinimalXcdr2Wire.hpp; TypeIdentifierWireExtent.hpp	General exact/prefix and TypeInformation codec via existing byte engine	S09/S06	DESIGN_REVIEW_PENDING
+TYPEID	TypeObject	PARTIAL_REUSE	OrdinaryWireEvidence.hpp; OrdinaryLeafIdentifierMapping.hpp; MinimalTypeObject.hpp	General ordinary closure pair, SCC proof and extents	S01/S04/S09	DESIGN_REVIEW_PENDING
+TOBJ_IMPORT	TypeObject	PARTIAL_REUSE	TypeObjectImport.hpp; CompleteXcdr2.hpp	Verified evidence-only native import; preserve old wrappers	S06/S09	DESIGN_REVIEW_PENDING
+WIRE_SCHEMA	TypeCompatibility	NEW_CONTRACT	Existing TypeView and DTO source algorithms as reference	Immutable neutral schema/knowledge, no second native graph	A06/S06	DESIGN_REVIEW_PENDING
+SCHEMA_NATIVE	TypeCompatibility	PARTIAL_REUSE	TypeView.hpp; RelatedKeyView.hpp	Native schema projection with exact snapshot provenance	S08	DESIGN_REVIEW_PENDING
+SCHEMA_EVIDENCE	TypeCompatibility	NEW_CONTRACT	Existing MinimalTypeObject.hpp evidence relations	Verified neutral schema projection and explicit unknown facts	S01/S04/S09	DESIGN_REVIEW_PENDING
+COMP_NATIVE	TypeCompatibility	PARTIAL_REUSE	TypeEquality.hpp; MinimalTypeObject.hpp; RelatedKeyView.hpp	General directed assignability/strong verdict and conversion plan	S13	DESIGN_REVIEW_PENDING
+COMP_EVIDENCE	TypeCompatibility	PARTIAL_REUSE	MinimalTypeObject.hpp	Verified source/target matching, no DTO hash-only proof	S13	DESIGN_REVIEW_PENDING
+IR	Serialization	PARTIAL_REUSE	FixedScalarKeyLayout.hpp; RelatedKeyView.hpp	General semantic IR and canonical key projection; preserve fixed path	S07	DESIGN_REVIEW_PENDING
+SIZE	Serialization	PARTIAL_REUSE	dds-cdr CdrSizeCalculator; FixedScalarKeyHash.hpp	General exact/unknown/unbounded maximum and legal key witness	S07	DESIGN_REVIEW_PENDING
+DYN	Serialization	PARTIAL_REUSE	FixedScalarKeyHash.hpp; Boolean/Int32 Xcdr2Binding.hpp	General bound WirePlan, conversion, exact/prefix, BoundKeyHash	A09/S02/S07/S10	DESIGN_REVIEW_PENDING
+STAT	Serialization	PARTIAL_REUSE	PrimitiveArrayXcdr2.hpp; PrimitiveSequenceXcdr2.hpp; FixedScalarKeyWriter.hpp	Typed static codec contract, independent direct calls and fixtures	A04/S02/S07	DESIGN_REVIEW_PENDING
+FRONT_SPI	TypeParser	PARTIAL_REUSE	ExternalTypeSource.hpp; XmlTypeSource.hpp	Explicit resolver/provider and bounded operation	A08	DESIGN_REVIEW_PENDING
+FRONT_IDL	TypeParser	NEW_CONTRACT	Existing builder/scope and IntegerExpression.hpp	Runtime IDL grammar and resolver; no full preprocessor assumption	G2/G6	DESIGN_REVIEW_PENDING
+FRONT_XML	TypeParser	PARTIAL_REUSE	XmlTypeSource.cpp; IntegerExpression.hpp; ScopedIntegerConstants.hpp	Extend verified grammar/DOM bounds; preserve existing parser	A08/S11	DESIGN_REVIEW_PENDING
+TXT	Serialization	OPTIONAL_SCOPE	No confirmed general sample text codec	Explicit optional XML/JSON data profile; diagnostic print not same	S11	DESIGN_REVIEW_PENDING
+API_COMMON	LanguageBinding	PARTIAL_REUSE	BindingMapping.hpp; BindingFacade.hpp	Shared status, factory/loan/sample authority; exact PSM mapping	S05/S08/A13	DESIGN_REVIEW_PENDING
+API_TRAD	LanguageBinding	PARTIAL_REUSE	traditional/DynamicType.hpp	Traditional type/data public mapping; missing DynamicData full ABI	S05	DESIGN_REVIEW_PENDING
+API_MODERN	LanguageBinding	PARTIAL_REUSE	core/xtypes/DynamicType.hpp; StructType.hpp	Modern data/public mapping; exact language surface	S05	DESIGN_REVIEW_PENDING
+API_INTEROP	LanguageBinding	REUSE_ADAPT	extensions/BindingInterop.hpp	Explicit shared immutable type projection; no hidden cross PSM	S05	DESIGN_REVIEW_PENDING
+API_INTEROP_FULL	LanguageBinding	REUSE_ADAPT	CompleteTypeObjectBinding.hpp	Verified import and optional dual PSM adapter	S05/S09	DESIGN_REVIEW_PENDING
+API_TRAD_FULL	LanguageBinding	PARTIAL_REUSE	traditional/DynamicType.hpp; ExternalTypeSource.hpp	Explicit provider/context and import; retain existing convenience only via adapter	S05	DESIGN_REVIEW_PENDING
+API_MODERN_FULL	LanguageBinding	PARTIAL_REUSE	core/xtypes/TypeProvider.hpp; ExternalTypeSource.hpp	Explicit provider/context and import	S05	DESIGN_REVIEW_PENDING
+LOOK	TypeDiscovery	NEW_CONTRACT	Verified TypeObject/evidence algorithms only	Bounded store, multi-root pagination/assembly and leases; reuse actual DDS Core if equivalent	S05/S09/S12	DESIGN_REVIEW_PENDING
+REGISTRY	TypeDiscovery	NEW_CONTRACT	No confirmed equivalent native runtime in repository	Name/token/paired pins; existing DDS Core registration seam to inspect	A05/A07/S05	DESIGN_REVIEW_PENDING
+SUP_COMMON	TypeSupport	NEW_CONTRACT	Existing typed codecs and common key routines	Common execution base, safe sample refs/owned sample, bounded print	A13/S05	DESIGN_REVIEW_PENDING
+SUP_STATIC	TypeSupport	PARTIAL_REUSE	Existing typed static codec/key routines	Derived common support, typed borrow/create/copy/print; no DAT dependency	A04/A05/S05	DESIGN_REVIEW_PENDING
+SUP_DYNAMIC	TypeSupport	PARTIAL_REUSE	Existing dynamic typed bindings and fixed key path	Derived bound support, sample factory and execution, diagnostic print	A12/S05	DESIGN_REVIEW_PENDING
+SUP_CONVERT	TypeSupport	NEW_CONTRACT	Existing native typed storage/semantic helpers	Explicit compatible typed conversion; no serialization roundtrip	S05/S13	DESIGN_REVIEW_PENDING
+MATCH	TypeDiscovery	NEW_CONTRACT	Existing Minimal assignability and identity helpers	Reader policy and representation matching, pending evidence/revision	S13	DESIGN_REVIEW_PENDING
+DDS_COMPOSE	TypeSupport	BLOCKED_ABI	Existing native import and binding extension; actual DDS Core not supplied	Public TypeSupport standard facades, registration, four builtins, CDR attachments/pins	S05/A05/A07/A09/S11	DESIGN_REVIEW_PENDING
+GEN	ddsgen independent host	DEFERRED_GEN	PrimitiveCodecGenerator.hpp historical reference	Python CLI/parser/model/emitter after runtime verification	A04/A15	DEFERRED

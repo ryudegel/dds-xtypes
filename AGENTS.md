@@ -1,3 +1,7 @@
+## 2026-12-13 — A14 최신 인벤토리 및 새 창 인계 (최신)
+
+부모 94dc0f245ae050d65175389b5d1b50fa8c6dd848. [A14 인벤토리](design/r2_1/implementation/SOURCE_INVENTORY_AUDIT.ko.md), [소스 목록](design/r2_1/implementation/SOURCE_INVENTORY_R21.tsv), [클래스 인계](design/r2_1/implementation/CLASS_CARRY_FORWARD_R21.tsv), [구현 작업표](design/r2_1/implementation/IMPLEMENTATION_QUEUE_R21.tsv), [체크포인트](CURRENT_CHECKPOINT.ko.md). 118 실제 경로(117 runtime/optional+1 historical host) +21 historical drafts =139. 이전 104행 중 13 변경, 35 누락 실제 파일 추가; 382 기존 클래스 행 추적, 최신 전체 클래스/함수 수 미확정. 다음 34 runtime 누락 파일 +13 변경 파일 class/function source audit, GEN 1 deferred, active diagram/index and original trace, residual gates. 11 모듈/41 활성/87 의존. D1 NO-GO. 제품/Core/CMake 변경·compile/test/CI 없음. 중립 DDS 명칭. 사용자가 새 창에서 저장소 이름만 알려주거나 작업 계속 요청 시 HEAD/체크포인트를 읽고 다음 미완료부터 시작; 임의로 이전 설계를 반복하지 않음.
+
 ## 2026-12-13 — S07/S09 KeyHash 및 SCC 감사 (최신)
 
 부모 46087e61f389e2ab3c85c48fbedb73037c3df22a. [상세](design/r2_1/implementation/STANDARD_REVIEW_KEY_SCC.ko.md), [현황](design/r2_1/implementation/STANDARD_REVIEW_R21.tsv). §7.6.8 canonical KeyHash vs semantic holder; example3 bound discrepancy, source bound preserved; existing fixed key and evidence reuse, SCC group/index/size evidence separate, no unsupported advertisement. IR/SIZE/TYPEID sync; S07/S09 partial. Next A14 source/class reuse and diagram/index generation, residual S05/ABI/normative/fixtures gates. 11 modules active 41/87; neutral DDS naming, D1 NO-GO, no product/Core/compile/test. HEAD 기준 재개.

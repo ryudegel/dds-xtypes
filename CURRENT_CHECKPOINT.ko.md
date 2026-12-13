@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 46087e61f389e2ab3c85c48fbedb73037c3df22a. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 94dc0f245ae050d65175389b5d1b50fa8c6dd848. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -49,7 +49,11 @@
 
 - [KeyHash/SCC 표준 검토](design/r2_1/implementation/STANDARD_REVIEW_KEY_SCC.ko.md): S07/S09 fresh text/source, example3 bound discrepancy, canonical projected size proof, SCC group/member measured extents separated. IR/SIZE/TYPEID sync; S07/S09 partial, SCC advertisement unsupported until size/proof resolved. Next A14 and residual standard/ABI gates.
 
+- [A14 최신 인벤토리](design/r2_1/implementation/SOURCE_INVENTORY_AUDIT.ko.md): 139 경로(117 runtime/optional+1 historical host+21 draft), 35 누락 실제 구현 파일 추가, 13 기존 파일 변경 표시, 기존 클래스 382행 추적, 41 책임별 작업표+GEN deferred. 파일/Blob 대조 및 역할 후보, 클래스/함수 의미 전수 검증 아님. 소스 변경 없음. 다음 우선순위는 아래 인계와 최신 인벤토리의 미완료 행.
+
 ## 다음 배치 (아직 미완료)
+0. **새 창 첫 작업**: [A14 감사](design/r2_1/implementation/SOURCE_INVENTORY_AUDIT.ko.md) 및 [SOURCE_INVENTORY_R21](design/r2_1/implementation/SOURCE_INVENTORY_R21.tsv), [CLASS_CARRY_FORWARD_R21](design/r2_1/implementation/CLASS_CARRY_FORWARD_R21.tsv), [IMPLEMENTATION_QUEUE_R21](design/r2_1/implementation/IMPLEMENTATION_QUEUE_R21.tsv) 확인. CLASS_FUNCTION_SCAN_REQUIRED 34 runtime files와 CHANGED_REVIEW_REQUIRED 13 files의 실제 클래스/함수 재계수·처분부터 진행, 완료 행은 근거 blob/commit 유지. GEN 1 historical deferred. 그 뒤 active class/field/function diagrams 및 original review trace/G1–G7. 기존 382 레코드/이전 다이어그램을 최신 전수 완료로 간주 금지. 창 한도 수치는 조회 불가, coherent batch마다 checkpoint commit 유지.
+
 1. 전체 자체 감사 후속: A09/A11/A14 계약·표준·이관 감사, A08/A13 잔여 adapter/allocator/DOM/PSM per-method 근거 추적, A05/A07/A12 잔여 ABI/검증 및 A04 parity 추적, source/class migration 및 original review trace 전수 대조, 파생 diagram/index 재생성(컴파일 금지), S01–S16 및 G1–G7 근거 확인. GEN 상세 설계는 포함, 자체 구현·1차 독립 리뷰만 DEFERRED_GEN. S05 실제 DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
 2. 독립 리뷰 제출 가능 gate 확인 및 자료 준비. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
 
