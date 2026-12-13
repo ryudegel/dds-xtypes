@@ -54,6 +54,8 @@ private:
 };
 class DynamicDecoder final {
 public:
+    // Internal bind only: caller must validate exact writer schema/profile/projection and RX admission first.
+    // Must not infer receive admission from TX or permit untrusted external callers to bypass policy.
     static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
     Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
     Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
