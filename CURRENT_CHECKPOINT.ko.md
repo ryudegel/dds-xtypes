@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-110d remote enum and bitmask wire evidence · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `2ba94cfdf560d81a370845c4e14dc8a406f64c06`. WireSchema의 기존 graph에 bit_bound 및 정규 enum literal/bitmask position·name·flags를 추가하고, 검증된 Complete DTO의 직접 projection을 연결했다. 선언 순서/implicit default/extensibility를 추정하지 않으며 기존 comparator는 enum/bitmask를 Indeterminate로 유지한다. annotation/Bitset/enum discriminator/Native enum schema 및 동등성 판정은 미완. paired enum/bitmask lookup과 Indeterminate fixture 작성·미실행. DCR-166 독립 검토 대기. 다음 IMPL-113c Native/Remote FINAL structure assignment. WP13/WP14 OPEN, configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-110c remote FINAL union projection · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `dc40e60c12c72d400f747518629b677c48947a6c`. 검증된 ordinary Complete FINAL union을 기존 WireSchema에 직접 투영한다. primitive discriminator (alias 해소 포함), discriminator key, case ID/name/flags, Annex B signed long label의 기존 DiscriminatorDomain 정규화 및 전체 명시 case count로 default 도달성을 보존한다. enum discriminator, annotation, APPENDABLE/MUTABLE 및 범용 default/Minimal projection 정책은 미완. 실제 기존 signed union paired lookup fixture 추가·미실행. DCR-165 독립 검토 대기. 다음 IMPL-110d enum/bitmask wire-only evidence. WP13/WP14 OPEN, configure/build/compile/test/CI 미실행.

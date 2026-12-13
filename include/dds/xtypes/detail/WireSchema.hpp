@@ -33,6 +33,13 @@ struct WireAggregateMember {
     std::vector<std::uint64_t> labels{};
     bool default_branch=false,reachable=true;
 };
+// Enum의 signed literal value 또는 Bitmask의 bit position과 wire flags.
+// canonical 순서는 선언 순서나 기본값 선택의 증거가 아니다.
+struct WireEnumeratedEntry {
+    std::int32_t value;
+    std::uint16_t flags;
+    std::string name;
+};
 struct WireSchemaNode {
     Kind kind=Kind::None;
     // 값 없음은 Unknown이다. 알려진 0은 sequence/map/text의 unbounded 선언이다.
@@ -44,6 +51,8 @@ struct WireSchemaNode {
     std::optional<WireAggregateExt> extensibility;
     // 검증된 native 또는 원격 source의 직렬화 멤버만 수용한다.
     std::vector<WireAggregateMember> members;
+    std::optional<std::uint16_t> bit_bound;
+    std::vector<WireEnumeratedEntry> enumerated;
 };
 
 class WireSchema final {
@@ -92,8 +101,24 @@ private:
             const bool collection=kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
             const bool text=kind==Kind::String8 || kind==Kind::String16;
             const bool aggregate=(kind==Kind::Structure || kind==Kind::Union) && native_members;
-            if(!is_primitive(kind) && !text && !collection && !aggregate && kind!=Kind::Alias)
+            const bool enumerated=(kind==Kind::Enum || kind==Kind::Bitmask) && native_members;
+            if(!is_primitive(kind) && !text && !collection && !aggregate && !enumerated && kind!=Kind::Alias)
                 return Status::Unsupported;
+            if(enumerated){
+                if(!node.bit_bound || !*node.bit_bound || *node.bit_bound>(kind==Kind::Enum?32u:64u) ||
+                   (kind==Kind::Enum && node.enumerated.empty()))return Status::Malformed;
+                st=budget.charge(node.enumerated.size(),0,0);if(st!=Status::Ok)return st;
+                std::optional<std::int32_t> previous;
+                for(const auto& entry:node.enumerated){
+                    if(previous && entry.value<=*previous)return Status::Malformed;
+                    if(kind==Kind::Enum){
+                        if(!enum_fits_holder(*node.bit_bound,entry.value) || (entry.flags&~0x40u))
+                            return Status::Malformed;
+                    }else if(entry.value<0 || entry.value>=*node.bit_bound || entry.flags)
+                        return Status::Malformed;
+                    previous=entry.value;
+                }
+            }else if(node.bit_bound || !node.enumerated.empty())return Status::Malformed;
             if(aggregate!=node.extensibility.has_value() || (!aggregate && !node.members.empty()) ||
                node.discriminator.has_value()!=(kind==Kind::Union) || !edge(node.discriminator))
                 return Status::Malformed;

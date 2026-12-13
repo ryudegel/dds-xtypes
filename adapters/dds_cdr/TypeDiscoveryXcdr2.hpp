@@ -32,7 +32,7 @@ public:
     detail::WireSchema schema() const noexcept {return schema_;}
 
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
-     * @note alias/primitive/text/collection 및 제한된 FINAL structure/union을 지원한다. SCC, 기타 aggregate,
+     * @note alias/primitive/text/collection, 제한된 FINAL aggregate 및 enum/bitmask wire 필드를 지원한다. SCC, 기타 aggregate,
      *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
      *       조회·정규 검증·투영·시한 재검사 모두 성공한 뒤 out을 교체한다.
      */
@@ -148,6 +148,20 @@ private:
                 st=structure_node(*structure,node);if(st!=Status::Ok)return st;
             }else if(const auto* choice=std::get_if<CompleteUnionType>(&input)){
                 st=union_node(*choice,node);if(st!=Status::Ok)return st;
+            }else if(const auto* enumeration=std::get_if<CompleteEnumeratedType>(&input)){
+                if(enumeration->detail.ann_builtin || !enumeration->ann_custom.empty())return Status::Unsupported;
+                node.kind=Kind::Enum;node.bit_bound=enumeration->bit_bound;
+                for(const auto& literal:enumeration->literals){
+                    if(literal.ann_builtin || !literal.ann_custom.empty())return Status::Unsupported;
+                    st=enumerated_entry(node,literal.value,literal.flags,literal.name);if(st!=Status::Ok)return st;
+                }
+            }else if(const auto* mask=std::get_if<CompleteBitmaskType>(&input)){
+                if(mask->detail.ann_builtin || !mask->ann_custom.empty())return Status::Unsupported;
+                node.kind=Kind::Bitmask;node.bit_bound=mask->bit_bound;
+                for(const auto& bit:mask->bits){
+                    if(bit.ann_builtin || !bit.ann_custom.empty())return Status::Unsupported;
+                    st=enumerated_entry(node,bit.position,bit.flags,bit.name);if(st!=Status::Ok)return st;
+                }
             }else return Status::Unsupported;
             return append(std::move(node),out);
         }
@@ -232,6 +246,14 @@ private:
                 node.members.push_back(std::move(projected));
             }
             return Status::Ok;
+        }
+
+        // 정규 wire에서 읽은 값/위치와 명시 flags만 보존한다.
+        // 선언 순서, enum implicit default, extensibility는 복원하지 않는다.
+        Status enumerated_entry(Node& node,std::int32_t value,std::uint16_t flags,const std::string& name) {
+            auto st=budget_.charge(1,1,sizeof(detail::WireEnumeratedEntry));if(st!=Status::Ok)return st;
+            st=budget_.charge(name.size(),0,name.size());if(st!=Status::Ok)return st;
+            node.enumerated.push_back({value,flags,name});return Status::Ok;
         }
 
         Status append(Node node,Index& out) {
