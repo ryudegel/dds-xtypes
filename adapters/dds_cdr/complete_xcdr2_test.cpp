@@ -2,6 +2,7 @@
 #include <dds/xtypes/detail/TypeLookupDto.hpp>
 #include <dds/xtypes/detail/TypeConsistency.hpp>
 #include <dds/xtypes/detail/Representation.hpp>
+#include <dds/xtypes/detail/EndpointMatch.hpp>
 #include "OrdinaryTypeInformation.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -126,6 +127,21 @@ int main() {
     const auto alias_evidence=X::decode_ordinary_evidence(aid,range(wire_alias),{},wire_alias.size(),6);
     check(alias_evidence.root_serialized_body_size()==wire_alias.size() && alias_evidence.dependencies().empty());
     check(alias_evidence.root_bytes()==wire_alias);
+    {
+        using namespace dds::xtypes::detail;
+        OperationBudget budget({20,20,8,256});
+        ReaderEndpoint reader{{"Record",AdvertisementState::Absent,{},{}},{2},{}};
+        WriterEndpoint writer{{"Record",AdvertisementState::Absent,{},{}},2,representation_bit(RepresentationId::Xcdr2)};
+        MatchDecision match;
+        check(match_endpoints(reader,writer,budget,match)==Status::Ok &&
+              match.outcome==MatchOutcome::Compatible && match.reason==MatchReason::LegacyName);
+        reader.policy.force_validation=true;
+        check(match_endpoints(reader,writer,budget,match)==Status::Ok && match.outcome==MatchOutcome::Incompatible);
+        reader.type.state=writer.type.state=AdvertisementState::Advertised;
+        check(match_endpoints(reader,writer,budget,match)==Status::Ok && match.outcome==MatchOutcome::PendingEvidence);
+        writer.type.state=AdvertisementState::Invalid;
+        check(match_endpoints(reader,writer,budget,match)==Status::Ok && match.reason==MatchReason::InvalidEvidence);
+    }
     {
         using namespace dds::xtypes::detail;
         OperationBudget budget({16,16,8,128});

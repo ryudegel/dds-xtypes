@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-153 DataRepresentation QoS 교집합 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-154 endpoint 타입·표현 advisory · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `10191bd9d22618c2c113b1f3948c10ba437b4a3c`. reader 표현과 writer offer를 확인한 뒤 검증된 타입 판정을 연결. 명시 TypeObject 부재의 정확 이름과 force_validation, 광고 후 미도착, 잘못된 증거, 미지원 profile을 구분. 공개 DDS 통합 전 내부 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/EndpointMatch.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-146 독립 검토 대기. 번호 71/87. Core endpoint revision/deadline commit, TypeInformation의 존재 단위, 실제 transport 및 제품 상태 통지 모두 미구현. 전체 기능률 미산정. 다음 IMPL-155 TypeLookupStore→검증 증거→등록 이름→endpoint 입력의 좁은 통합.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-153 DataRepresentation QoS 교집합 · PARTIAL/IN_PROGRESS
 
 부모 `ef61314235e9144b074609919d4c04527af4cc54`. Writer offer, reader 허용 목록, 양쪽 타입 제약 및 실제 codec 허용 mask를 분리해 선택. 표준 ID와 encapsulation을 분리하고 지원되지 않은 표현을 incompatibility와 구분. fixture 작성 및 IMPL-152의 `create_string_type` 반환형(TypeRef) 사용을 정적 수정(모두 미실행). 변경 경로 `include/dds/xtypes/detail/Representation.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-145 독립 검토 대기. 번호 70/87. 정책의 default/vendor 옵션·논리 ID→encapsulation admission 및 제품 endpoint QoS 공개 코드는 미구현. 전체 기능률 미산정. 다음 IMPL-154 TypeConsistency 및 representation 결과를 endpoint advisory에 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
