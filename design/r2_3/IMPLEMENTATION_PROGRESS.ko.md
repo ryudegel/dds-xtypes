@@ -225,3 +225,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-062 WP04 loan authority and phase lifecycle · SOURCE_EDITED_NOT_BUILT
 
 부모 `4fa2bfba622ac3bd46238005333493f36ab2806d`. LoanLease phase Active/Suspended/Revoked/Returned, full token provenance, 실제 parent chain 검증, read-only 승격 차단, suspended parent 직계 반환 및 ancestor 회수 시 예약 정리. 이동/회수/다른 root fixture, 이전 fixture의 중복 optional_addr 선언 수정. DCR-053: phase는 native API, Map key reservation/PSM public identity 및 destructor cleanup 비용 검토 후속. configure/compile/test/CI 미실행.
+
+## IMPL-063 WP04 staged verification and decode publication · SOURCE_EDITED_NOT_BUILT
+
+부모 `b93ac3c05d0d6de8296468f39281f3195bb3c03a`. StagedWrite verify/commit_checked, budget 기반 candidate required/union/extent/child provenance/Map permutation 검증, verified 이후 mutation 금지, private decoder seal에 동일 검증 연계(3곳). 기존 Edit commit의 no-allocation 호환 경로는 유지; decoder exact wire 검사는 기존 codec 책임. DCR-054: full candidate 복제 유지, Map 정렬/중복 semantic 및 향후 generalized wire decode 검증 보완 필요. fixture 작성 미실행. configure/compile/test/CI 미실행.

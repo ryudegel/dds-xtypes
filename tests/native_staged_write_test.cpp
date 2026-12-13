@@ -61,4 +61,18 @@ int main(){
     check(stage.write_root_value({Kind::Int32,std::int64_t{17}},budget)==Status::Ok);
     check(stage.commit()==Status::Ok);
     check(root.read({},value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+    // 명시 verify는 후보를 동결하고 이후 mutation을 차단한다.
+    check(root.begin_write(scalar,stage,budget)==Status::Ok);
+    check(stage.write_root_value({Kind::Int32,std::int64_t{21}},budget)==Status::Ok);
+    check(stage.verify(budget)==Status::Ok);
+    check(stage.write_root_value({Kind::Int32,std::int64_t{22}},budget)==Status::Precondition);
+    {FailAllocation fail(0);check(stage.commit()==Status::Ok);}
+    check(root.read({},value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==21);
+    check(root.begin_write(scalar,stage,budget)==Status::Ok);
+    check(stage.write_root_value({Kind::Int32,std::int64_t{23}},budget)==Status::Ok);
+    OperationBudget exhausted({0,0,0,0});
+    check(stage.verify(exhausted)==Status::BudgetExceeded);
+    check(stage.commit()==Status::Precondition);
+    stage.abort();
+    check(root.read({},value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==21);
 }

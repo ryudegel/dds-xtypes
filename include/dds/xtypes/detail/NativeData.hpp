@@ -4233,6 +4233,114 @@ private:
     // 같은 owner에 비공개 후보를 복제한다. 공개 NativeData clone과 달리 새
     // storage ID/control/allocator 장부를 만들지 않는다. 현재 전체 후보 방식은
     // 정확성 우선의 첫 구현이며 affected-container journal 최적화는 후속.
+    // 발행 후보의 구조 불변조건을 별도 순회한다. 필수 값, union 활성 branch,
+    // collection extent 및 child 단일 소유권을 검증한다. scalar 도메인은 write 경로가 검증한다.
+    static Status validate_candidate(const StorageState& control,OperationBudget& budget) noexcept {
+        try {
+            if(!control.staged_payload) return Status::Precondition;
+            const auto& p=*control.staged_payload;const auto& layout=*p.layout.state_;
+            const auto total=p.children.size();
+            if(total==(std::numeric_limits<std::size_t>::max)()) return Status::LimitExceeded;
+            const auto charged=budget.charge(total+1,total+1,total);
+            if(charged!=Status::Ok) return charged;
+            std::vector<std::uint8_t,SampleStorageAllocator<std::uint8_t>> incoming(
+                total,0,SampleStorageAllocator<std::uint8_t>(control.account));
+            const auto edge=[&](std::uint64_t parent,std::uint64_t child,std::uint32_t declared)->Status {
+                const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+                while(declared<layout.nodes.size() && layout.nodes[declared].related) {
+                    const auto work=budget.charge(1,0,0);if(work!=Status::Ok) return work;
+                    declared=*layout.nodes[declared].related;
+                }
+                const auto* record=record_at(p,child);const auto* owner=record_at(p,parent);
+                if(!record || !owner || child<=parent || child<2 || child-2>=total ||
+                   record->parent_id!=parent || record->node!=declared ||
+                   owner->depth==(std::numeric_limits<std::size_t>::max)() ||
+                   record->depth!=owner->depth+1 || incoming[static_cast<std::size_t>(child-2)]!=0)
+                    return Status::Error;
+                incoming[static_cast<std::size_t>(child-2)]=1;return Status::Ok;
+            };
+            const auto extent=[&](const LayoutNode& node,std::size_t count)->bool {
+                if(node.kind==Kind::Array) return count==node.bound;
+                return node.kind==Kind::Sequence && count<=(node.bound?node.bound:
+                    (std::numeric_limits<std::uint32_t>::max)());
+            };
+            if(const auto* block=std::get_if<TypedBlock>(&p.value)) {
+                if(total || p.live_children || !extent(layout.nodes[layout.resolved_root],block->size())) return Status::Error;
+                return Status::Ok;
+            }
+            if(!record_at(p,1)) return total || p.live_children?Status::Error:Status::Ok;
+            std::size_t live_count=0;
+            for(std::uint64_t id=1;id-1<=total;++id) {
+                const auto* r=record_at(p,id);if(!r) continue;
+                if(id!=1) {
+                    ++live_count;
+                    if(incoming[static_cast<std::size_t>(id-2)]!=1) return Status::Error;
+                } else if(r->parent_id || r->depth!=1 || r->node!=layout.resolved_root) return Status::Error;
+                if(r->depth>budget.remaining().depth) return Status::BudgetExceeded;
+                if(r->node>=layout.nodes.size()) return Status::Error;
+                const auto& node=layout.nodes[r->node];
+                if(r->block) {if(!extent(node,r->block->size())) return Status::Error;continue;}
+                if(r->text) {if(!extent(node,r->text->size())) return Status::Error;continue;}
+                if(r->bits) {
+                    if(node.kind!=Kind::Bitset || r->bits->size()!=node.bound/8+(node.bound%8!=0))
+                        return Status::Error;
+                    continue;
+                }
+                if(r->elements) {
+                    if(!node.element || !extent(node,r->elements->size())) return Status::Error;
+                    for(auto child:*r->elements) {
+                        const auto status=edge(id,child,*node.element);if(status!=Status::Ok) return status;
+                    }
+                    continue;
+                }
+                const auto& fields=r->aggregate.fields;
+                if(r->map) {
+                    if(node.kind!=Kind::Map || !r->map_index || fields.size()%2 ||
+                       r->map_index->size()!=fields.size()/2 ||
+                       fields.size()/2>(node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)()))
+                        return Status::Error;
+                    // 정렬 인덱스의 permutation 및 순서/중복 불변조건.
+                    const auto pairs=fields.size()/2;
+                    const auto debit=budget.charge(pairs,pairs,pairs);if(debit!=Status::Ok) return debit;
+                    std::vector<std::uint8_t,SampleStorageAllocator<std::uint8_t>> seen(
+                        pairs,0,SampleStorageAllocator<std::uint8_t>(control.account));
+                    for(auto ordinal:*r->map_index) {
+                        if(ordinal>=pairs || seen[ordinal]++) return Status::Error;
+                        if(!fields[ordinal*2].value || !fields[ordinal*2+1].value ||
+                           fields[ordinal*2].resolved_node!=r->map->key ||
+                           fields[ordinal*2+1].resolved_node!=r->map->value ||
+                           std::holds_alternative<ChildInstance>(*fields[ordinal*2].value)) return Status::Error;
+                    }
+                } else {
+                    if(fields.size()!=node.slots.size()) return Status::Error;
+                    if(r->choice) {
+                        if(node.kind!=Kind::Union || !r->choice->selected) return Status::Error;
+                        std::optional<std::size_t> selected;
+                        const auto status=union_branch_for(p,*r,r->choice->discriminator,selected,budget);
+                        if(status!=Status::Ok || selected!=r->choice->active)
+                            return status==Status::Ok?Status::Error:status;
+                    } else if(node.kind!=Kind::Structure) return Status::Error;
+                }
+                for(std::size_t i=0;i<fields.size();++i) {
+                    const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+                    const auto& field=fields[i];
+                    if(!r->map) {
+                        if(r->choice && r->choice->active!=i) {if(field.value) return Status::Error;continue;}
+                        if(!field.value && !node.slots[i].optional) return Status::InsufficientInformation;
+                    }
+                    if(!field.value) continue;
+                    if(const auto* child=std::get_if<ChildInstance>(&*field.value)) {
+                        const auto status=edge(id,child->id,r->map?r->map->value:node.slots[i].child);
+                        if(status!=Status::Ok) return status;
+                    }
+                }
+            }
+            return live_count==p.live_children && live_count<control.limits.max_live_instances?Status::Ok:Status::Error;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
     static Status clone_payload(const StorageState& control,OperationBudget& budget,
                                 std::shared_ptr<PayloadState>& out) noexcept {
         const auto& source=*control.payload;
@@ -5170,11 +5278,21 @@ public:
         if(status!=Status::Ok) control->stage_poisoned=true;
         return status;
     }
+    // 명시 검증은 누적 budget을 사용한다. 성공 이후 mutation을 금지하고 commit만 허용.
+    Status verify(OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
+        const auto status=NativeData::validate_candidate(*control_,budget);
+        if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
+        phase_=Phase::Verified;return Status::Ok;
+    }
+    Status commit_checked(OperationBudget& budget) noexcept {
+        const auto status=verify(budget);return status==Status::Ok?commit():status;
+    }
     // 발행 전 재검사. swap/reset은 할당하지 않으며 root storage ID는 유지한다.
     Status commit() noexcept {
         if(!authority() || control_->stage_poisoned || NativeData::callback_busy(control_))
             return Status::Precondition;
-        if((purpose_==Purpose::Edit && phase_!=Phase::Open) ||
+        if((purpose_==Purpose::Edit && phase_!=Phase::Open && phase_!=Phase::Verified) ||
            (purpose_==Purpose::Decode && phase_!=Phase::Verified)) return Status::Precondition;
         if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         control_->payload.swap(control_->staged_payload);
@@ -5209,8 +5327,10 @@ private:
         return authority() && phase_==Phase::Open && !control_->stage_poisoned &&
             !NativeData::callback_busy(control_);
     }
-    Status seal_verified_decode() noexcept {
+    Status seal_verified_decode(OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
+        const auto status=NativeData::validate_candidate(*control_,budget);
+        if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
         phase_=Phase::Verified;return Status::Ok;
     }
     std::shared_ptr<NativeData::StorageState> control_;

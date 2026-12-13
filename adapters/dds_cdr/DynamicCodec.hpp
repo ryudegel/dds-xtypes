@@ -579,7 +579,7 @@ public:
                 status=stage.write_root_value(value,budget);
                 if(status==Status::InvalidArgument) return Status::Malformed;
                 if(status!=Status::Ok) return status;
-                status=stage.seal_verified_decode();
+                status=stage.seal_verified_decode(budget);
                 return status==Status::Ok?stage.commit():status;
             }
             std::size_t count=plan_.collection()?plan_.extent():1;
@@ -611,7 +611,7 @@ public:
                 if(status!=Status::Ok) return status;
             }
             if(buffer.remaining()!=0) return Status::Malformed;
-            status=stage.seal_verified_decode();
+            status=stage.seal_verified_decode(budget);
             if(status!=Status::Ok) return status;
             return stage.commit();
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -697,7 +697,7 @@ private:
                 if(status!=Status::Ok) return status;
             }
             if(buffer.remaining()!=0) return Status::Malformed;
-            status=stage.seal_verified_decode();
+            status=stage.seal_verified_decode(budget);
             return status==Status::Ok?stage.commit():status;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(const std::length_error&) {return Status::LimitExceeded;}
