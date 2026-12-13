@@ -246,4 +246,48 @@ int main(){
     check(NativeData::create(unknown_layout,{{second_number,{Kind::Int32,std::int64_t{2}}}},
         composite_limits,cb,root)==Status::InsufficientInformation);
     check(root.read(number,value,cb)==Status::Ok && std::get<std::int64_t>(value.scalar)==1);
+    // 문자열 원소는 UTF validation, bound 및 owner quota를 공통 사용한다.
+    TypeArenaBuilder text_builder({{5,8},10000});
+    for(unsigned i=0;i<5;++i) text_builder.reserve_node();
+    text_builder.define_node(0,StringSpec{Kind::String8,64});
+    text_builder.define_node(1,StringSpec{Kind::String16,64});
+    text_builder.define_node(2,AliasSpec{"Label",0});
+    text_builder.define_node(3,SequenceSpec{2,4});
+    text_builder.define_node(4,ArraySpec{1,{2}});
+    const auto text_arena=text_builder.freeze();
+    MemberDefaultBuilder text_defaults(text_arena);
+    text_defaults.add_alias(2,AnnotationValue{std::string("default")});
+    DeclarationMetadataParts text_parts;text_parts.defaults=text_defaults.freeze();
+    const auto text_metadata=std::make_shared<const DeclarationMetadata>(text_arena,text_parts);
+    auto tb=enough();
+    ValueLayout text_seq,text_array;
+    check(ValueLayout::compile(TypeRef(text_arena,3,text_metadata),tb,text_seq)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(text_arena,4,text_metadata),tb,text_array)==Status::Ok);
+    const ValueSelector text0{{IndexSelector{0}}},text2{{IndexSelector{2}}};
+    check(NativeData::create(text_seq,{{text2,{Kind::String8,std::string("last")}}},
+        composite_limits,tb,root)==Status::Ok);
+    check(root.item_count({},count,tb)==Status::Ok && count==3);
+    check(root.read(text0,value,tb)==Status::Ok && std::get<std::string>(value.scalar)=="default");
+    check(root.resize({},4,tb)==Status::Ok);
+    check(root.write(text0,{Kind::String8,std::string("changed")},tb)==Status::Ok);
+    check(root.bind_read(text_seq,bound)==Status::Ok);
+    check(root.write(text0,{Kind::String8,std::string(65,'x')},tb)==Status::LimitExceeded);
+    check(root.write(text0,{Kind::String8,std::string(1,static_cast<char>(0xff))},tb)==Status::InvalidArgument);
+    check(bound.collection_value(1,0,value,tb)==Status::Ok && std::get<std::string>(value.scalar)=="changed");
+    check(root.clone(tb,copy)==Status::Ok);
+    check(copy.replace_collection({},{{Kind::String8,std::string("new")}},tb)==Status::Ok);
+    check(root.item_count({},count,tb)==Status::Ok && count==4);
+    std::vector<ValueInput> strings;
+    check(copy.read_collection_as({},Kind::String8,tb,strings)==Status::Ok && strings.size()==1);
+    check(root.begin_write(text_seq,stage,tb)==Status::Ok);
+    check(stage.prepare_collection(1,1,tb)==Status::Ok);
+    check(stage.write_collection_value(1,0,{Kind::String8,std::string("staged")},tb)==Status::Ok);
+    stage.abort();
+    check(bound.collection_count(1,count,tb)==Status::Ok && count==4);
+    check(NativeData::create(text_array,{},composite_limits,tb,root)==Status::Ok);
+    check(root.item_count({},count,tb)==Status::Ok && count==2);
+    check(root.write(text0,{Kind::String16,std::u16string(u"한글")},tb)==Status::Ok);
+    check(root.read(text0,value,tb)==Status::Ok && std::get<std::u16string>(value.scalar)==u"한글");
+    check(root.resize({},1,tb)==Status::Unsupported);
+    check(root.replace_collection({},{{Kind::String16,std::u16string(u"x")}},tb)==Status::LimitExceeded);
 }

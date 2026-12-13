@@ -77,4 +77,22 @@ int main(){
     BindingDataReference copy;check(root.clone(budget,copy)==Status::Ok);
     check(binding_write(copy,9,std::int32_t{99},budget)==Status::Ok);
     check(binding_read(root,9,out,budget)==Status::Ok && out==17);
+    // 문자열 vector projection은 중간 ValueInput 목록 없이 동일 owner를 사용한다.
+    TypeArenaBuilder strings({{3,4},1000});
+    for(unsigned i=0;i<3;++i) strings.reserve_node();
+    strings.define_node(0,StringSpec{Kind::String8,32});
+    strings.define_node(1,SequenceSpec{0,4});
+    strings.define_node(2,StructSpec{"TextRoot",AggregateExt::Final,{},{{1,"values",1}}});
+    const auto sa=strings.freeze();
+    BindingDataReference sr,sl;
+    check(BindingDataReference::create(TypeRef(sa,2),{2,0,2,1024*1024},budget,sr)==Status::Ok);
+    std::vector<std::string> input_text{"hello","world"},output_text;
+    check(sr.write_typed_values(1,input_text,budget)==Status::Ok);
+    check(sr.read_typed_values(1,output_text,budget)==Status::Ok && output_text==input_text);
+    check(sr.loan(1,LoanMode::ReadOnly,sl,budget)==Status::Ok);
+    check(sl.read_typed_values(BindingDataReference::self_id,output_text,budget)==Status::Ok);
+    check(sl.write_typed_values(BindingDataReference::self_id,input_text,budget)==Status::Precondition);
+    check(sr.return_loan(sl)==Status::Ok);
+    check(sr.write_typed_values(1,std::vector<std::string>{std::string(33,'x')},budget)==Status::LimitExceeded);
+    check(sr.read_typed_values(1,output_text,budget)==Status::Ok && output_text==input_text);
 }

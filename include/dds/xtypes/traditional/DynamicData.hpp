@@ -74,6 +74,8 @@ public:
     XTYPES_TR_VALUES(float64,double,Float64)
     XTYPES_TR_VALUES(char8,char,Char8)
     XTYPES_TR_VALUES(char16,char16_t,Char16)
+    XTYPES_TR_VALUES(string,std::string,String8)
+    XTYPES_TR_VALUES(wstring,std::u16string,String16)
 #undef XTYPES_TR_VALUES
     // 소유 문자열 preview: 표준 char*& / wchar_t allocator 계약과 구분.
     ReturnCode_t get_string_value(std::string& out,MemberId id) const noexcept {

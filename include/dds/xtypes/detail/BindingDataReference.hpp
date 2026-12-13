@@ -43,17 +43,16 @@ XTYPES_DATA_TRAIT(std::string,String8)
 XTYPES_DATA_TRAIT(std::u16string,String16)
 #undef XTYPES_DATA_TRAIT
 
-// 고정 primitive의 owning vector만 지원. Byte/UInt8은 명시 Kind로 구별한다.
-// long double 및 문자열 컬렉션은 별도 gate로 보존한다.
+// 고정 primitive와 String8/16의 owning vector를 지원. Byte/UInt8은 명시 Kind로 구별한다.
+// long double 표준 ABI는 별도 gate로 보존한다.
 template<class T> struct BindingVectorTraits {static constexpr bool enabled=false;};
 template<class T> struct BindingVectorTraits<std::vector<T>> {
     static constexpr bool enabled=true;
     using element=T;
 };
 template<class T,Kind K>
-constexpr bool binding_fixed_collection_kind() noexcept {
-    return !std::is_same_v<T,std::string> && !std::is_same_v<T,std::u16string> &&
-        (DataValueTraits<T>::kind==K || (std::is_same_v<T,std::uint8_t> && K==Kind::Byte));
+constexpr bool binding_collection_kind() noexcept {
+    return DataValueTraits<T>::kind==K || (std::is_same_v<T,std::uint8_t> && K==Kind::Byte);
 }
 
 /**
@@ -222,15 +221,22 @@ public:
      */
     template<class T,Kind K=DataValueTraits<T>::kind>
     Status read_typed_values(MemberId id,std::vector<T>& out,OperationBudget& budget) const noexcept {
-        static_assert(binding_fixed_collection_kind<T,K>(),"exact fixed collection element required");
+        static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
         ValueSelector path;const auto status=collection_selector(id,path,budget);
         if(status!=Status::Ok) return status;
         View view{};const auto inspected=inspect(view);
         if(inspected!=Status::Ok) return inspected;
         std::uint64_t instance=0;
-        const auto found=NativeData::locate_block(*view.payload,path,instance,budget,path.path.size(),view.id);
-        if(found!=Status::Ok) return found;
-        return NativeData::read_typed_block(*NativeData::block_at(*view.payload,instance),K,budget,out);
+        if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>) {
+            std::uint32_t declared=0;
+            const auto found=NativeData::locate_instance(*view.payload,path,instance,declared,budget,path.path.size(),view.id);
+            if(found!=Status::Ok) return found;
+            return NativeData::read_text_values(*view.payload,instance,K,out,budget);
+        } else {
+            const auto found=NativeData::locate_block(*view.payload,path,instance,budget,path.path.size(),view.id);
+            if(found!=Status::Ok) return found;
+            return NativeData::read_typed_block(*NativeData::block_at(*view.payload,instance),K,budget,out);
+        }
     }
     /**
      * @brief exact-kind 원소 전체를 같은 owner 장부의 후보로 교체한다.
@@ -239,7 +245,7 @@ public:
      */
     template<class T,Kind K=DataValueTraits<T>::kind>
     Status write_typed_values(MemberId id,const std::vector<T>& input,OperationBudget& budget) noexcept {
-        static_assert(binding_fixed_collection_kind<T,K>(),"exact fixed collection element required");
+        static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
         ValueSelector path;const auto status=collection_selector(id,path,budget);
         if(status!=Status::Ok) return status;
         NativeData::StorageState* state=nullptr;
@@ -254,9 +260,17 @@ public:
         } else return Status::Precondition;
         if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         std::uint64_t instance=0;
-        const auto found=NativeData::locate_block(*state->payload,path,instance,budget,path.path.size(),base);
-        if(found!=Status::Ok) return found;
-        const auto changed=NativeData::replace_typed_block<T,K>(*NativeData::block_at(*state->payload,instance),input,budget);
+        Status changed;
+        if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>) {
+            std::uint32_t declared=0;
+            const auto found=NativeData::locate_instance(*state->payload,path,instance,declared,budget,path.path.size(),base);
+            if(found!=Status::Ok) return found;
+            changed=NativeData::replace_text_values(*state->payload,instance,K,input,budget);
+        } else {
+            const auto found=NativeData::locate_block(*state->payload,path,instance,budget,path.path.size(),base);
+            if(found!=Status::Ok) return found;
+            changed=NativeData::replace_typed_block<T,K>(*NativeData::block_at(*state->payload,instance),input,budget);
+        }
         if(changed==Status::Ok) ++state->revision;
         return changed;
     }
