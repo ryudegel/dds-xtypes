@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-047 WP04 compound initial extent and stage child · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `241e08ead6ff5f52ebfe6d4cb31b71ebdeb5d8f7`. 복합 Sequence 초기 mixed path의 prefix를 인덱스 내림차순 정렬하여 각 extent를 최대 index+1로 먼저 확정; 기존 registry/BFS 및 typed indexed 초기값 재사용, 전체 leaf default 지연(Unknown fully explicit 허용). Stage/ConstBoundAccess의 collection_child 공통 provenance 조회, DAT 계약 size_t index. Optional erase와 sequence shrink의 회수 비용 사전 예약 및 flat parent-before-child tombstone 공통화. DCR-038: 기존 owner 후보 내에서만 확장, scratch 같은 allocator, sparse/duplicate/limit/Unknown/abort/poison fixture 작성·미실행. absent optional compound 초기 생성, 문자열 원소, Map/Union/Bitset, journal 및 범용 wire 미완. 다음 IMPL-048: 문자열 원소 Array/Sequence 저장 및 scalar 접근, 이후 Map/Union. configure/compile/test/CI 미실행.
+
 ## 2026-12-13 — IMPL-046 WP04 compound Array/Sequence registry · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `89974ddfdd6fb8cf446eda7d03f3107941f8f649`. 구조체/Array/Sequence 원소를 기존 InstanceRecord 평면 registry의 동일 owner ID vector로 연결. root/nested 배열 생성, 빈 sequence, mixed Member/Index 경로, count/address/loan/clone 및 bound child 조회; root/writable loan의 sequence resize는 기존 same-owner 전체 후보 clone 후 발행, stage prepare resize 실패 poison, shrink tombstone 및 ID 비재사용. primitive TypedBlock 유지. DCR-037: 복합 sequence의 초기 sparse extent/문자열 원소/Map/Union/Bitset/일반 codec/affected-container journal 미완. 한글 주석 및 root/nested/loan/clone/resize/실패 fixture 작성·미실행. 다음 IMPL-047: 복합 컬렉션 초기값 extent와 stage child 접근/회수 경계 보완, 이후 Map/Union. configure/compile/test/CI 미실행.

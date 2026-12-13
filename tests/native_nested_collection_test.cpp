@@ -185,4 +185,65 @@ int main(){
     check(root.bind_read(el,bound)==Status::Ok);
     {FailAllocation fail(0);check(root.resize(member(9),3,cb)==Status::NoMemory);}
     check(root.item_count(member(9),count,cb)==Status::Ok && count==2);
+    // 순서가 다른 복합 sequence 초기값 경로는 최대 extent를 먼저 구성한다.
+    const ValueSelector third_number{{MemberSelector{9},IndexSelector{2},MemberSelector{7}}};
+    const InitialValues sparse_compound{{nested_number,{Kind::Int32,std::int64_t{21}}},
+                                        {third_number,{Kind::Int32,std::int64_t{23}}}};
+    check(NativeData::create(el,sparse_compound,composite_limits,cb,root)==Status::Ok);
+    check(root.item_count(member(9),count,cb)==Status::Ok && count==3);
+    check(root.read(third_number,value,cb)==Status::Ok && std::get<std::int64_t>(value.scalar)==23);
+    const ValueSelector gap{{MemberSelector{9},IndexSelector{1},MemberSelector{7}}};
+    check(root.read(gap,value,cb)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+    check(root.bind_read(el,bound)==Status::Ok);
+    auto dup=sparse_compound;dup.push_back(sparse_compound.front());
+    check(NativeData::create(el,dup,composite_limits,cb,root)==Status::InvalidArgument);
+    const ValueSelector invalid_index{{MemberSelector{9},IndexSelector{4},MemberSelector{7}}};
+    check(NativeData::create(el,{{invalid_index,{Kind::Int32,std::int64_t{1}}}},
+        composite_limits,cb,root)==Status::LimitExceeded);
+    auto fewer=composite_limits;fewer.max_live_instances=4;
+    check(NativeData::create(el,sparse_compound,fewer,cb,root)==Status::LimitExceeded);
+    check(bound.collection_count(2,count,cb)==Status::Ok && count==3);
+    // stage에서 삭제된 원소 ID를 재사용하지 않고, abort 시 이전 root를 보존.
+    StagedWrite stage;
+    check(root.begin_write(el,stage,cb)==Status::Ok);
+    std::uint64_t old_child=0,child_id=0;
+    check(stage.collection_child(2,2,old_child,cb)==Status::Ok);
+    check(stage.prepare_collection(2,1,cb)==Status::Ok);
+    child_id=99;
+    check(stage.collection_child(2,2,child_id,cb)==Status::NotFound && child_id==99);
+    check(stage.prepare_collection(2,3,cb)==Status::Ok);
+    check(stage.collection_child(2,2,child_id,cb)==Status::Ok && child_id>old_child);
+    stage.abort();
+    check(stage.collection_child(2,0,child_id,cb)==Status::Precondition);
+    check(bound.collection_count(2,count,cb)==Status::Ok && count==3);
+    check(root.begin_write(el,stage,cb)==Status::Ok);
+    check(stage.prepare_collection(2,2,cb)==Status::Ok);
+    check(stage.collection_child(2,1,child_id,cb)==Status::Ok);
+    const auto& layout_nodes=*el.nodes();
+    LayoutAddress tracks{};
+    check(el.resolve_declared(9,tracks)==Status::Ok);
+    const auto seq_node=layout_nodes[tracks.node].slots[tracks.slot].child;
+    const LayoutAddress id_slot{el.identity(),*layout_nodes[seq_node].element,0};
+    check(stage.write_slot(child_id,id_slot,{Kind::Int32,std::int64_t{44}},cb)==Status::Ok);
+    check(stage.commit()==Status::Ok);
+    check(root.read(gap,value,cb)==Status::Ok && std::get<std::int64_t>(value.scalar)==44);
+    check(root.begin_write(el,stage,cb)==Status::Ok);
+    check(stage.prepare_collection(2,5,cb)==Status::LimitExceeded);
+    check(stage.commit()==Status::Precondition);
+    stage.abort();
+    check(root.item_count(member(9),count,cb)==Status::Ok && count==2);
+    // Unknown required default: 명시된 모든 leaf를 먼저 채우고, 누락 시 실패한다.
+    MemberDefaultBuilder compound_defaults(compound_arena);
+    compound_defaults.mark_unknown_member({1,0});
+    DeclarationMetadataParts compound_parts;compound_parts.defaults=compound_defaults.freeze();
+    const auto compound_metadata=std::make_shared<const DeclarationMetadata>(compound_arena,compound_parts);
+    ValueLayout unknown_layout;
+    check(ValueLayout::compile(TypeRef(compound_arena,2,compound_metadata),cb,unknown_layout)==Status::Ok);
+    const ValueSelector second_number{{IndexSelector{1},MemberSelector{7}}};
+    check(NativeData::create(unknown_layout,{{second_number,{Kind::Int32,std::int64_t{2}}},
+        {number,{Kind::Int32,std::int64_t{1}}}},composite_limits,cb,root)==Status::Ok);
+    check(root.item_count({},count,cb)==Status::Ok && count==2);
+    check(NativeData::create(unknown_layout,{{second_number,{Kind::Int32,std::int64_t{2}}}},
+        composite_limits,cb,root)==Status::InsufficientInformation);
+    check(root.read(number,value,cb)==Status::Ok && std::get<std::int64_t>(value.scalar)==1);
 }

@@ -68,7 +68,7 @@ public:
      * @brief 기본값 또는 명시 초기값으로 표본을 생성한다.
      * @param layout 검증된 불변 layout
      * @param initial 스칼라는 빈 selector의 단일 값, 구조체는 선언 MemberId 경로,
-     *                고정 원소 컬렉션은 마지막 IndexSelector의 명시 원소 목록.
+     *                컬렉션 원소는 IndexSelector, 복합 원소의 하위 멤버는 혼합 경로.
      * @note 시퀀스 초기 extent는 최대 명시 인덱스+1, 배열은 선언 extent 유지.
      *       누락 원소는 선언 기본값; 중복/잘못된 경로는 실패. 부재 optional compound는 후속.
      * @param limits 소유자 자원 제한
@@ -439,6 +439,21 @@ private:
     static TypedBlock* block_at(PayloadState& payload,std::uint64_t id) noexcept {
         return const_cast<TypedBlock*>(block_at(static_cast<const PayloadState&>(payload),id));
     }
+    // bound reader와 stage는 같은 child lookup을 사용한다. 삭제된 ID는 반환하지 않는다.
+    static Status lookup_collection_child(const PayloadState& payload,std::uint64_t instance,
+                                          std::uint64_t index,std::uint64_t& out,
+                                          OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,instance);
+        if(!record) return Status::NotFound;
+        if(!record->elements) return Status::Unsupported;
+        if(index>=record->elements->size()) return Status::NotFound;
+        const auto child=(*record->elements)[static_cast<std::size_t>(index)];
+        const auto* item=record_at(payload,child);
+        if(!item || item->parent_id!=instance) return Status::Error;
+        const auto debit=budget.charge(1,1,0);
+        if(debit==Status::Ok) out=child;
+        return debit;
+    }
     // 기본 typed block과 복합 ID 배열은 동일 count 조회를 사용한다.
     static std::optional<std::size_t> collection_size(const PayloadState& payload,std::uint64_t id) noexcept {
         if(const auto* block=block_at(payload,id)) return block->size();
@@ -516,12 +531,10 @@ private:
         if(!record) return Status::Unsupported;
         if(const auto* index=std::get_if<IndexSelector>(&step)) {
             if(!record->elements) return Status::Unsupported;
-            const auto debit=budget.charge(1,1,0);
-            if(debit!=Status::Ok) return debit;
-            if(index->index>=record->elements->size()) return Status::NotFound;
             const auto& node=payload.layout.state_->nodes[record->node];
             if(!node.element) return Status::Error;
-            child=(*record->elements)[static_cast<std::size_t>(index->index)];
+            const auto found=lookup_collection_child(payload,current,index->index,child,budget);
+            if(found!=Status::Ok) return found;
             declared=*node.element;
         } else if(const auto* member=std::get_if<MemberSelector>(&step)) {
             if(record->block || record->elements) return Status::Unsupported;
@@ -1121,6 +1134,37 @@ private:
         }
         return Status::Ok;
     }
+    // 복합 sequence의 신규 자식 생성과 BFS 전개를 초기화 및 resize가 공유한다.
+    // defer_initial=true이면 명시 초기값 적용까지 모든 leaf default를 미룬다.
+    static Status grow_compound(PayloadState& payload,std::uint64_t id,std::uint64_t count,
+                                std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                OperationBudget& budget,bool defer_initial) {
+        const auto* record=record_at(payload,id);
+        if(!record || !record->elements) return Status::Unsupported;
+        const auto& node=payload.layout.state_->nodes[record->node];
+        if(node.kind!=Kind::Sequence) return Status::Unsupported;
+        const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
+        if(count>cap || count>record->elements->max_size()) return Status::LimitExceeded;
+        if(count<=record->elements->size()) return Status::InvalidArgument;
+        std::uint32_t declared=0,element=0;bool compound=false;
+        auto status=collection_shape(payload,record->node,declared,element,compound,budget);
+        if(status!=Status::Ok) return status;
+        if(!compound) return Status::Error;
+        const auto first=static_cast<std::uint64_t>(payload.children.size())+2;
+        status=grow_elements(payload,id,count,element,limit,account,budget);
+        if(status!=Status::Ok) return status;
+        for(auto child=first;child-1<=payload.children.size();++child) {
+            status=build_record(payload,child,limit,account,budget,defer_initial);
+            if(status!=Status::Ok) return status;
+        }
+        if(!defer_initial) {
+            for(auto child=first;child-1<=payload.children.size();++child) {
+                status=initialize_record_defaults(payload,*record_at(payload,child),budget);
+                if(status!=Status::Ok) return status;
+            }
+        }
+        return Status::Ok;
+    }
     // 원본 immutable layout의 slot과 실제 선언 위치를 공유한다.
     // 필수 자식만 미발행 후보에 생성. optional compound는 absent이며 동적 생성은 후속.
     static Status build_record(PayloadState& payload,std::uint64_t id,std::size_t limit,
@@ -1221,6 +1265,40 @@ private:
 
     // optional subtree 제거: 부모 ID < 자식 ID 불변조건으로 순차 scan만 필요하다.
     // 전량 작업량을 사전 차감하고 이후에는 allocation 없이 동적 저장을 반환한다.
+    // 보수적 registry 회수 상한: 살아 있는 레코드의 slot, typed 원소 및 ID 목록.
+    // budget 실패는 실제 삭제보다 먼저 발생한다.
+    static Status reserve_reclaim_work(const PayloadState& payload,std::size_t direct,
+                                       OperationBudget& budget) noexcept {
+        const auto scan=budget.charge(payload.children.size(),0,0);
+        if(scan!=Status::Ok) return scan;
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        auto work=payload.children.size();
+        const auto add=[&](std::size_t count) noexcept {
+            if(count>max-work) return false;
+            work+=count;return true;
+        };
+        if(!add(direct)) return Status::BudgetExceeded;
+        for(const auto& item:payload.children) {
+            if(!item.alive) continue;
+            if(!add(item.aggregate.fields.size()) ||
+               (item.block && !add(item.block->size())) ||
+               (item.elements && !add(item.elements->size()))) return Status::BudgetExceeded;
+        }
+        if(work==max) return Status::BudgetExceeded;
+        return budget.charge(1+work,work,0);
+    }
+    // 부모가 먼저 발급된 flat registry 순서에서 직접 제거 및 모든 후손을 회수한다.
+    static void retire_record(PayloadState& payload,InstanceRecord& item) noexcept {
+        item.block.reset();item.elements.reset();
+        typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
+        item.aggregate.fields.swap(empty);
+        item.alive=false;--payload.live_children;
+    }
+    static void reclaim_descendants(PayloadState& payload) noexcept {
+        for(auto& item:payload.children)
+            if(item.alive && item.parent_id && !record_at(payload,item.parent_id))
+                retire_record(payload,item);
+    }
     static Status erase_optional_field(PayloadState& payload,std::uint64_t parent,std::size_t slot,
                                        OperationBudget& budget) noexcept {
         auto* record=record_at(payload,parent);
@@ -1236,31 +1314,12 @@ private:
         }
         const auto first=child->id;
         if(first<=parent || !record_at(payload,first)) return Status::Error;
-        // 보수적으로 전체 registry/field destruction 상한을 예약한다.
-        const auto max=(std::numeric_limits<std::size_t>::max)();
-        const auto scan=budget.charge(payload.children.size(),0,0);
-        if(scan!=Status::Ok) return scan;
-        auto work=payload.children.size();
-        for(const auto& item:payload.children) {
-            const auto count=item.aggregate.fields.size();
-            if(count>max-work) return Status::BudgetExceeded;
-            work+=count;
-        }
-        if(work==max) return Status::BudgetExceeded;
-        const auto debit=budget.charge(1+work,work,0);
+        auto* removed=record_at(payload,first);
+        if(removed->parent_id!=parent) return Status::Error;
+        const auto debit=reserve_reclaim_work(payload,1,budget);
         if(debit!=Status::Ok) return debit;
-        for(std::size_t i=0;i<payload.children.size();++i) {
-            auto& item=payload.children[i];
-            const auto id=static_cast<std::uint64_t>(i)+2;
-            if(!item.alive) continue;
-            if(id!=first && (item.parent_id==0 || record_at(payload,item.parent_id))) continue;
-            item.block.reset();
-            item.elements.reset();
-            typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
-            item.aggregate.fields.swap(empty);
-            item.alive=false;
-            --payload.live_children;
-        }
+        retire_record(payload,*removed);
+        reclaim_descendants(payload);
         field.value.reset();
         return Status::Ok;
     }
@@ -1350,6 +1409,90 @@ private:
         const ValueInput* value;
     };
     struct InitialSortBudgetExceeded {};
+
+    /**
+     * @brief 복합 원소 경로의 초기 extent를 leaf 기본값보다 먼저 확정한다.
+     * @note 같은 prefix에서 큰 인덱스가 먼저 오도록 경로를 정렬한다. 각 sequence는
+     *       필요한 최대 extent로 한 번만 성장한다. 정렬은 원본 포인터만 이동.
+     *       마지막 scalar IndexSelector는 기존 typed 초기화가 처리한다.
+     */
+    static Status expand_initial_prefixes(PayloadState& payload,const InitialValues& initial,
+                                          std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                          OperationBudget& budget) {
+        using Entry=const InitialValue*;
+        std::size_t count=0;
+        for(const auto& item:initial) {
+            const auto& path=item.selector.path;
+            if(path.empty()) return Status::Unsupported;
+            if(path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+            const auto debit=budget.charge(path.size(),path.size(),0);
+            if(debit!=Status::Ok) return debit;
+            bool indexed_prefix=false;
+            for(std::size_t i=0;i<path.size();++i) {
+                if(std::holds_alternative<IndexSelector>(path[i])) indexed_prefix|=(i+1<path.size());
+                else if(!std::holds_alternative<MemberSelector>(path[i])) return Status::Unsupported;
+            }
+            if(indexed_prefix) ++count;
+        }
+        if(!count) return Status::Ok;
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(count>max/sizeof(Entry)) return Status::BudgetExceeded;
+        const auto debit=budget.charge(initial.size(),count,count*sizeof(Entry));
+        if(debit!=Status::Ok) return debit;
+        std::vector<Entry,SampleStorageAllocator<Entry>> paths{SampleStorageAllocator<Entry>(account)};
+        paths.reserve(count);
+        for(const auto& item:initial) {
+            const auto& path=item.selector.path;
+            const auto scan=budget.charge(path.size(),0,0);
+            if(scan!=Status::Ok) return scan;
+            for(std::size_t i=0;i+1<path.size();++i)
+                if(std::holds_alternative<IndexSelector>(path[i])) {paths.push_back(&item);break;}
+        }
+        // 엄격 약순서: selector 종류, MemberId 오름차순, Index 내림차순, 짧은 prefix 먼저.
+        try {
+            std::sort(paths.begin(),paths.end(),[&](Entry a,Entry b) {
+                if(budget.charge(1,0,2*sizeof(Entry))!=Status::Ok) throw InitialSortBudgetExceeded{};
+                const auto& x=a->selector.path;const auto& y=b->selector.path;
+                const auto size=(std::min)(x.size(),y.size());
+                for(std::size_t i=0;i<size;++i) {
+                    if(budget.charge(1,0,0)!=Status::Ok) throw InitialSortBudgetExceeded{};
+                    if(x[i].index()!=y[i].index()) return x[i].index()<y[i].index();
+                    if(const auto* member=std::get_if<MemberSelector>(&x[i])) {
+                        const auto other=std::get<MemberSelector>(y[i]).id;
+                        if(member->id!=other) return member->id<other;
+                    } else {
+                        const auto index=std::get<IndexSelector>(x[i]).index;
+                        const auto other=std::get<IndexSelector>(y[i]).index;
+                        if(index!=other) return index>other;
+                    }
+                }
+                return x.size()<y.size();
+            });
+        } catch(const InitialSortBudgetExceeded&) {return Status::BudgetExceeded;}
+        for(const auto* item:paths) {
+            const auto& path=item->selector.path;
+            std::uint64_t current=1;
+            for(std::size_t i=0;i+1<path.size();++i) {
+                if(const auto* index=std::get_if<IndexSelector>(&path[i])) {
+                    const auto* record=record_at(payload,current);
+                    if(!record || !record->elements) return Status::Unsupported;
+                    if(index->index>=record->elements->size()) {
+                        const auto& node=payload.layout.state_->nodes[record->node];
+                        if(node.kind!=Kind::Sequence) return Status::LimitExceeded;
+                        const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
+                        if(index->index>=cap) return Status::LimitExceeded;
+                        const auto grown=grow_compound(payload,current,index->index+1,limit,account,budget,true);
+                        if(grown!=Status::Ok) return grown;
+                    }
+                }
+                std::uint64_t child=0;std::uint32_t declared=0;
+                const auto found=follow_child(payload,current,path[i],child,declared,budget);
+                if(found!=Status::Ok) return found;
+                current=child;
+            }
+        }
+        return Status::Ok;
+    }
 
     /**
      * @brief 미발행 root/Structure의 초기값을 실제 typed block과 scalar slot에 적용.
@@ -1460,6 +1603,8 @@ private:
             if(status!=Status::Ok) return status;
         }
         if(defer_initial) {
+            const auto expanded=expand_initial_prefixes(payload,*initial,limit,account,budget);
+            if(expanded!=Status::Ok) return expanded;
             const auto status=apply_initial_values(payload,*initial,account,budget);
             if(status!=Status::Ok) return status;
         }
@@ -1597,46 +1742,21 @@ private:
             if(count>cap || count>record->elements->max_size()) return Status::LimitExceeded;
             const auto old=record->elements->size();
             if(count==old) return budget.charge(1,0,0);
-            if(count>old) {
-                std::uint32_t declared=0,element=0;bool compound=false;
-                auto status=collection_shape(payload,record->node,declared,element,compound,budget);
-                if(status!=Status::Ok) return status;
-                if(!compound) return Status::Error;
-                const auto first=static_cast<std::uint64_t>(payload.children.size())+2;
-                status=grow_elements(payload,id,count,element,limit,account,budget);
-                if(status!=Status::Ok) return status;
-                for(auto child=first;child-1<=payload.children.size();++child) {
-                    status=build_record(payload,child,limit,account,budget);
-                    if(status!=Status::Ok) return status;
-                }
-                for(auto child=first;child-1<=payload.children.size();++child) {
-                    status=initialize_record_defaults(payload,*record_at(payload,child),budget);
-                    if(status!=Status::Ok) return status;
-                }
-                return Status::Ok;
-            }
-            // 제거 대상 직접 자식을 먼저 표시; 이후 한 번의 순차 scan으로 후손 회수.
-            const auto scan=budget.charge(payload.children.size(),payload.children.size(),0);
+            if(count>old) return grow_compound(payload,id,count,limit,account,budget,false);
+            // 직접 제거 대상의 provenance와 전체 회수 비용을 먼저 검증한다.
+            const auto removed_count=old-static_cast<std::size_t>(count);
+            const auto scan=budget.charge(removed_count,0,0);
             if(scan!=Status::Ok) return scan;
             for(std::size_t i=static_cast<std::size_t>(count);i<old;++i) {
                 const auto child=(*record->elements)[i];
-                auto* removed=record_at(payload,child);
+                const auto* removed=record_at(payload,child);
                 if(!removed || removed->parent_id!=id) return Status::Error;
-                removed->alive=false;
-                --payload.live_children;
             }
-            for(auto& item:payload.children) {
-                if(item.alive && item.parent_id && !record_at(payload,item.parent_id)) {
-                    item.alive=false;--payload.live_children;
-                }
-                if(!item.alive) {
-                    const auto work=budget.charge(item.aggregate.fields.size(),item.aggregate.fields.size(),0);
-                    if(work!=Status::Ok) return work;
-                    item.block.reset();item.elements.reset();
-                    typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
-                    item.aggregate.fields.swap(empty);
-                }
-            }
+            const auto debit=reserve_reclaim_work(payload,removed_count,budget);
+            if(debit!=Status::Ok) return debit;
+            for(std::size_t i=static_cast<std::size_t>(count);i<old;++i)
+                retire_record(payload,*record_at(payload,(*record->elements)[i]));
+            reclaim_descendants(payload);
             record_at(payload,id)->elements->resize(static_cast<std::size_t>(count));
             return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
@@ -1737,17 +1857,10 @@ public:
         out=*count;return Status::Ok;
     }
     // 내부 codec 후보: 복합 컬렉션의 실제 child instance를 얻는다.
-    Status collection_child(std::uint64_t instance,std::uint64_t index,std::uint64_t& out,
+    Status collection_child(std::uint64_t instance,std::size_t index,std::uint64_t& out,
                             OperationBudget& budget) const noexcept {
         if(!valid()) return Status::Precondition;
-        const auto* record=NativeData::record_at(*control_->payload,instance);
-        if(!record || !record->elements) return Status::Unsupported;
-        if(index>=record->elements->size()) return Status::NotFound;
-        const auto child=(*record->elements)[static_cast<std::size_t>(index)];
-        if(!NativeData::record_at(*control_->payload,child)) return Status::Error;
-        const auto debit=budget.charge(1,1,0);
-        if(debit==Status::Ok) out=child;
-        return debit;
+        return NativeData::lookup_collection_child(*control_->payload,instance,index,out,budget);
     }
     Status collection_value(std::uint64_t instance,std::uint64_t index,ValueInput& out,OperationBudget& budget) const noexcept {
         if (!valid()) return Status::Precondition;
@@ -2141,6 +2254,12 @@ public:
             control_->limits.max_live_instances,control_->account,budget);
         if(status!=Status::Ok) control_->stage_poisoned=true;
         return status;
+    }
+    // stage candidate의 현재 child ID만 제공. abort/poison/commit 이후 사용 불가.
+    Status collection_child(std::uint64_t instance,std::size_t index,std::uint64_t& out,
+                            OperationBudget& budget) const noexcept {
+        if(!open()) return Status::Precondition;
+        return NativeData::lookup_collection_child(*control_->staged_payload,instance,index,out,budget);
     }
     Status write_collection_value(std::uint64_t instance,std::uint64_t index,const ValueInput& input,
                                   OperationBudget& budget) noexcept {
