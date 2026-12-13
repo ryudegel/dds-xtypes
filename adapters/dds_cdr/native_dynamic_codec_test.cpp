@@ -30,7 +30,7 @@ int main(){
         const BarePrimitiveProfile profile{endian,1024*1024,100000};
         PrimitiveWirePlan plan;
         DynamicEncoder encoder;DynamicDecoder decoder;
-        check(PrimitiveWirePlan::compile(layouts[6],profile,budget,plan)==Status::Unsupported);
+        check(PrimitiveWirePlan::compile(layouts[6],profile,budget,plan)==Status::Ok);
         check(PrimitiveWirePlan::compile(layouts[2],profile,budget,plan)==Status::Ok);
         check(DynamicEncoder::bind(plan,layouts[2],budget,encoder)==Status::Ok);
         check(PrimitiveDynamicSupport::bind_decoder(plan,layouts[2],std::nullopt,budget,decoder)==Status::Unsupported);

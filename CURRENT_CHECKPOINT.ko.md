@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-040 DynamicTypeSupport and PSM wire link (CURRENT)
+
+부모 97644165a3bb3632d04cf0736103445931f28f98. String8/16 bare XCDR1/2 Core strict, internal DynamicTypeSupport explicit independent TX/RX, PSM bridge, fixture. DCR-031. 전체 표준 PSM/API/ABI 및 일반 SUP_COMMON 미완. 다음 FINAL/APPENDABLE/MUTABLE/compound wire 및 DAT/PSM 잔여. 전체 구현 전 configure/compile/test/CI 금지.
+
 ## 2026-12-13 — IMPL-039 independent PSM DynamicData preview (CURRENT)
 
 부모 a9cd503fc6331a99a212ee07bddbcc5faef91c0a. Traditional/Modern 독립 DynamicData facade, typed get/set 및 clone/loan, 기존 opt-in preview에 통합. DCR-030, 표준 ABI/전체 API 미완. 다음 DynamicTypeSupport composition 및 wire 연계. 전체 구현 전 configure/compile/test/CI 금지.

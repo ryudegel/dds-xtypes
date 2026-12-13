@@ -130,3 +130,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-039 WP09 independent PSM DynamicData preview · SOURCE_EDITED_NOT_BUILT
 
 부모 a9cd503fc6331a99a212ee07bddbcc5faef91c0a. 기존 opt-in Traditional/Modern preview에 독립 DynamicData 헤더 및 consumer fixture, COMMON BindingDataReference 공유. TR typed scalar/owning text getter/setter, name/index/count/clone/loan; MO historical constructor/type/member_id/value<T> 및 명시 확장. DCR-030. final DDS ABI, factory epoch, promotion/MemberType/descriptor/clear/complex/bulk 등 미완. 컴파일/시험/CI 없음. canonical 변경 없음.
+
+## IMPL-040 WP07/09/11 DynamicTypeSupport and PSM wire link · SOURCE_EDITED_NOT_BUILT
+
+부모 97644165a3bb3632d04cf0736103445931f28f98. String8/16 bare XCDR1/2 root strict Core + stage commit, logical text unit/byte caps. Internal DynamicTypeSupport create/size/serialize/serialize_into/deserialize_bare_exact, independent TX/RX prebind, exact layout. Build-only PsmDynamicCodec bridge: both existing previews to shared support/core. DCR-031. String scratch outside owner ledger, full SUP_COMMON/registry/identity/keyhash/framed/general IR/aggregate and complete PSM ABI/methods open. 70KB/UTF/atomic span/independent RX/PSM fixture not run. canonical unchanged.

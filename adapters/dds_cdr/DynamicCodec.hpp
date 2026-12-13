@@ -64,7 +64,16 @@ public:
         }
         // 원소 kind의 native 폭을 실제 선언/플랫폼 검증과 일치시킨다.
         // enum/bitmask collection은 nonprimitive framing 검증 전에는 허용하지 않는다.
-        if(next.element_==Kind::Enum || next.element_==Kind::Bitmask) {
+        if(next.text()) {
+            // String8 bound는 NUL 제외 octet, String16 bound는 UTF-16 code unit.
+            // 별도 wire byte cap 외에 profile.max_elements로 text unit을 제한한다.
+            const auto wire_limit=next.element_==Kind::String8?
+                static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()-1):
+                static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()/2);
+            next.limit_=(std::min)(profile.max_elements,wire_limit);
+            if(nodes[node].bound) next.limit_=(std::min)(next.limit_,static_cast<std::size_t>(nodes[node].bound));
+            next.width_=next.element_==Kind::String8?1:2;
+        } else if(next.element_==Kind::Enum || next.element_==Kind::Bitmask) {
             if(next.collection() || profile.version!=cdr::CdrVersion::XCDR2) return Status::Unsupported;
             const auto bound=nodes[node].bound;
             if(!bound || bound>(next.element_==Kind::Enum?32u:64u)) return Status::InvalidArgument;
@@ -75,13 +84,14 @@ public:
             if(!next.width_) return Status::Unsupported;
         }
         std::size_t minimum=0;
-        status=next.measure(next.sequence()?0:next.collection()?next.extent_:1,minimum);
+        status=next.measure(next.sequence() || next.text()?0:next.collection()?next.extent_:1,minimum);
         if(status!=Status::Ok) return status;
         out=std::move(next);return Status::Ok;
     }
     explicit operator bool() const noexcept {return bool(layout_);}
     bool collection() const noexcept {return root_==Kind::Array || root_==Kind::Sequence;}
     bool sequence() const noexcept {return root_==Kind::Sequence;}
+    bool text() const noexcept {return root_==Kind::String8 || root_==Kind::String16;}
     Kind element() const noexcept {return element_;}
     std::size_t width() const noexcept {return width_;}
     unsigned bit_bound() const noexcept {return bit_bound_;}
@@ -93,12 +103,13 @@ public:
     // Core의 alignment/size 연산을 재사용. 실패 시 out 보존.
     Status measure(std::size_t count,std::size_t& out) const noexcept {
         if(!layout_) return Status::Precondition;
-        if((collection() && count>limit_) ||
-           (root_==Kind::Array && count!=extent_) || (!collection() && count!=1))
+        if(((collection() || text()) && count>limit_) ||
+           (root_==Kind::Array && count!=extent_) || (!collection() && !text() && count!=1))
             return Status::LimitExceeded;
         try {
             cdr::CdrSizeCalculator size(profile_.version,profile_.max_bytes);
-            const bool ok=sequence()?size.sequence(count,width()):
+            const bool ok=text()?(root_==Kind::String8?size.string(count):size.wstring(count)):
+                sequence()?size.sequence(count,width()):
                 collection()?size.array(count,width()):size.scalar(width());
             if(!ok) return Status::LimitExceeded;
             out=size.size();return Status::Ok;
@@ -142,6 +153,8 @@ struct PrimitiveScalarCodec final {
         case Kind::Float32:return put<float,float>(b,v.scalar);
         case Kind::Float64:return put<double,double>(b,v.scalar);
         case Kind::Float128:return cdr::ValueCodec::write_float128(b,std::get<Binary128>(v.scalar).bits);
+        case Kind::String8:return cdr::ValueCodec::write_string(b,std::get<std::string>(v.scalar),plan.limit());
+        case Kind::String16:return cdr::ValueCodec::write_wstring(b,std::get<std::u16string>(v.scalar),plan.limit());
         case Kind::Enum:return cdr::ValueCodec::write_enum(b,static_cast<std::int32_t>(std::get<std::int64_t>(v.scalar)),plan.bit_bound());
         case Kind::Bitmask:return cdr::ValueCodec::write_bitmask(b,std::get<std::uint64_t>(v.scalar),plan.bit_bound());
         default:return false;
@@ -162,6 +175,8 @@ struct PrimitiveScalarCodec final {
         case Kind::Float32:return get<float,float>(b,v.scalar);
         case Kind::Float64:return get<double,double>(b,v.scalar);
         case Kind::Float128:{Binary128 x{};if(!cdr::ValueCodec::read_float128(b,x.bits)) return false;v.scalar=x;return true;}
+        case Kind::String8:{auto& x=v.scalar.emplace<std::string>();return cdr::ValueCodec::read_string(b,x,plan.limit());}
+        case Kind::String16:{auto& x=v.scalar.emplace<std::u16string>();return cdr::ValueCodec::read_wstring(b,x,plan.limit());}
         case Kind::Enum:{std::int32_t x=0;if(!cdr::ValueCodec::read_enum(b,x,plan.bit_bound())) return false;v.scalar=std::int64_t{x};return true;}
         case Kind::Bitmask:{std::uint64_t x=0;if(!cdr::ValueCodec::read_bitmask(b,x,plan.bit_bound())) return false;v.scalar=x;return true;}
         default:return false;
@@ -192,7 +207,8 @@ public:
     Status encode_atomic(const NativeData& data,OperationBudget& budget,
                          std::vector<std::uint8_t>& out) const noexcept {
         ConstBoundAccess access;std::size_t count=0,bytes=0;
-        auto status=bind_sample(data,access,count,budget);
+        ValueInput text_value{};
+        auto status=bind_sample(data,access,count,budget,&text_value);
         if(status!=Status::Ok) return status;
         status=plan_.measure(count,bytes);
         if(status!=Status::Ok) return status;
@@ -201,6 +217,7 @@ public:
         if(status!=Status::Ok) return status;
         try {
             cdr::CdrBuffer buffer(plan_.profile().version,plan_.profile().endian,plan_.profile().max_bytes);
+            if(!buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
             if(!buffer.reserve_output(bytes)) return Status::LimitExceeded;
             if(plan_.collection()) {
                 EncodeContext context{&buffer,&plan_};
@@ -208,9 +225,17 @@ public:
                 if(status!=Status::Ok) return status;
             } else {
                 ValueInput value{};
-                status=access.read_root_value(value,budget);
-                if(status!=Status::Ok) return status;
+                if(plan_.text()) value=std::move(text_value);
+                else {
+                    status=access.read_root_value(value,budget);
+                    if(status!=Status::Ok) return status;
+                }
                 if(value.kind!=plan_.element()) return Status::Error;
+                if(plan_.text()) {
+                    // Core Unicode 검사와 문자 복사 작업을 별도 차감한다.
+                    status=budget.charge(count,count,bytes);
+                    if(status!=Status::Ok) return status;
+                }
                 if(!PrimitiveScalarCodec::write(buffer,plan_,value)) return Status::Error;
             }
             if(buffer.input_size()!=bytes) return Status::Error;
@@ -250,13 +275,23 @@ private:
           catch(...) {return Status::Error;}
     }
     Status bind_sample(const NativeData& data,ConstBoundAccess& access,std::size_t& count,
-                       OperationBudget& budget) const noexcept {
+                       OperationBudget& budget,ValueInput* captured_text=nullptr) const noexcept {
         if(!plan_) return Status::Precondition;
         auto status=data.bind_read(plan_.layout(),access);
         if(status!=Status::Ok) return status;
         status=budget.charge(1,0,0);
         if(status!=Status::Ok) return status;
         if(plan_.collection()) return access.collection_count(1,count,budget);
+        if(plan_.text()) {
+            ValueInput text_value{};
+            status=access.read_root_value(text_value,budget);
+            if(status!=Status::Ok) return status;
+            if(text_value.kind!=plan_.element()) return Status::Error;
+            count=plan_.element()==Kind::String8?std::get<std::string>(text_value.scalar).size():
+                std::get<std::u16string>(text_value.scalar).size();
+            if(captured_text) *captured_text=std::move(text_value);
+            return Status::Ok;
+        }
         count=1;return Status::Ok;
     }
     PrimitiveWirePlan plan_;
@@ -281,7 +316,24 @@ public:
             cdr::CdrBuffer buffer(plan_.profile().version,plan_.profile().endian,plan_.profile().max_bytes);
             if(!buffer.configure_decode_budgets(allowance.callback_elements,allowance.bulk_bytes,allowance.guard_depth))
                 return Status::Error;
+            if(!buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
             if(!buffer.borrow_input(input.data,input.size)) return Status::Malformed;
+            if(plan_.text()) {
+                // Core scratch는 owner 외부. Unicode/복사 상한을 사전에 예약한다.
+                status=budget.charge(input.size,input.size,input.size);
+                if(status!=Status::Ok) return status;
+                ValueInput value{};
+                if(!PrimitiveScalarCodec::read(buffer,plan_,value) || buffer.remaining()!=0)
+                    return Status::Malformed;
+                StagedWrite stage;
+                status=target.begin_decode(plan_.layout(),stage,budget);
+                if(status!=Status::Ok) return status;
+                status=stage.write_root_value(value,budget);
+                if(status==Status::InvalidArgument) return Status::Malformed;
+                if(status!=Status::Ok) return status;
+                status=stage.seal_verified_decode();
+                return status==Status::Ok?stage.commit():status;
+            }
             std::size_t count=plan_.collection()?plan_.extent():1;
             if(plan_.sequence()) {
                 std::uint32_t n=0;
