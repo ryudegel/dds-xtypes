@@ -1,6 +1,7 @@
 #pragma once
 #include "ByteView.hpp"
 #include "OperationBudget.hpp"
+#include <cstring>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -58,6 +59,32 @@ public:
     virtual Status serialized_size(const ConstSampleRef&,OperationBudget&,std::size_t&) const noexcept=0;
     virtual Status serialize(const ConstSampleRef&,OperationBudget&,std::vector<std::uint8_t>&) const noexcept=0;
     virtual Status deserialize(ByteView,const SampleRef&,OperationBudget&) const noexcept=0;
+
+    Status serialize_into(const ConstSampleRef& sample,MutableByteView output,OperationBudget& budget,
+                          std::size_t& written) const noexcept {
+        const auto begin=reinterpret_cast<std::uintptr_t>(output.data);
+        const auto overlaps=[&](const void* address,std::size_t size) noexcept {
+            const auto value=reinterpret_cast<std::uintptr_t>(address);
+            return output.size && (value>=begin?value-begin<output.size:begin-value<size);
+        };
+        if(overlaps(&written,sizeof(written)) || overlaps(&budget,sizeof(budget))) return Status::InvalidArgument;
+        written=0;
+        if(output.size && !output.data) return Status::InvalidArgument;
+        std::size_t size=0;
+        auto status=serialized_size(sample,budget,size);
+        if(status!=Status::Ok) return status;
+        if(size>output.size) return Status::LimitExceeded;
+        std::vector<std::uint8_t> candidate;
+        status=serialize(sample,budget,candidate);
+        if(status!=Status::Ok) return status;
+        if(candidate.size()!=size) return Status::Error;
+        status=budget.charge(1,0,size);
+        if(status!=Status::Ok) return status;
+        // 같은 호출 예산에서 sizing/직렬화/최종 복사를 차감하고 완성 후보만 복사한다.
+        if(size) std::memcpy(output.data,candidate.data(),size);
+        written=size;
+        return Status::Ok;
+    }
 
     Status borrow_data(const OwnedSample& sample,ConstSampleRef& out) const noexcept {
         const auto binding=binding_identity();

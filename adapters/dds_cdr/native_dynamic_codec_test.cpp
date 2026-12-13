@@ -137,6 +137,22 @@ int main(){
         const PrimitiveSequenceXcdr2<std::int32_t> stat(endian,100000,profile.max_bytes);
         check(wire==stat.encode(ints.data(),ints.size()));
         std::size_t size=0;check(encoder.size(root,budget,size)==Status::Ok && size==80004);
+        {
+            auto common_budget=enough();
+            const DynamicSupportOptions options{profile,profile,cap};
+            std::shared_ptr<const DynamicExecutionTypeSupport> support;
+            check(DynamicExecutionTypeSupport::create("LongSequence",TypeRef(arena,3),options,common_budget,support)==Status::Ok);
+            OwnedSample sample;
+            check(from_cdr_buffer(*support,{wire.data(),wire.size()},common_budget,sample)==Status::Ok);
+            ConstSampleRef read;
+            check(support->borrow_data(sample,read)==Status::Ok);
+            std::vector<std::uint8_t> buffer(size,0x5a);
+            std::size_t written=17;
+            check(support->serialize_into(read,{buffer.data(),buffer.size()-1},common_budget,written)==Status::LimitExceeded &&
+                written==0 && buffer.front()==0x5a && buffer.back()==0x5a);
+            check(support->serialize_into(read,{buffer.data(),buffer.size()},common_budget,written)==Status::Ok &&
+                written==size && buffer==wire);
+        }
         check(root.resize({},0,budget)==Status::Ok);
         check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);
         check(root.read(at(19999),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==-123);
