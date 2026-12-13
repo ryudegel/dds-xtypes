@@ -67,11 +67,10 @@ int main(){
                     check(wire.size()==2*plan.width()+(version==dds::cdr::CdrVersion::XCDR1?8:4));
             }
         }
-        // enum/bitmask scalar는 XCDR2 후보만 허용. 미사용 wire bit 처리 Core 정책 재사용.
+        // XTypes 1.3 Tables 32–33: 양쪽 encoding version의 enum/bitmask scalar.
         for(NodeId i=30;i<32;++i){
             ValueLayout layout;check(ValueLayout::compile(TypeRef(arena,i),budget,layout)==Status::Ok);
             PrimitiveWirePlan plan;
-            if(version==dds::cdr::CdrVersion::XCDR1){check(PrimitiveWirePlan::compile(layout,p,budget,plan)==Status::Unsupported);continue;}
             check(PrimitiveWirePlan::compile(layout,p,budget,plan)==Status::Ok);
             DynamicEncoder enc;DynamicDecoder dec;
             check(DynamicEncoder::bind(plan,layout,budget,enc)==Status::Ok);

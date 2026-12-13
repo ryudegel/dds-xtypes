@@ -305,4 +305,16 @@ int main(){
         check(StaticScalarCodec<bool>::decode_bare_exact({&bad,1},p,flag,gb)==Status::Malformed && flag);
         std::string arbitrary;check(StaticScalarCodec<std::string>::encode_atomic(arbitrary,p,gb,bytes)==Status::Unsupported);
     }
+    // Maximum proof is not the selected profile cap. Fixed Int64 is exact;
+    // variable sequence stays Unknown rather than pretending a configured cap is schema maximum.
+    {
+        OperationBudget gb({100000,100000,64,1024*1024});
+        BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+        for(NodeId id:{1u,5u}){
+            DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(arena,id),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+            GraphSizeBound bound;check(support.maximum_size(gb,bound)==Status::Ok);
+            if(id==1)check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==8);
+            else check(bound.knowledge==GraphSizeBound::Knowledge::Unknown);
+        }
+    }
 }

@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-082 WP07 source consistency fixes and explicit remaining gates · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `e8ead8bbf4327f03bcf85bd9c9ad2978ccd26c5e`. source-only API 대조에서 Xcdr2Codec 직접 include, 기존 XCDR1 enum/bitmask fixture 기대값, framing option default, consumed alias guard, RTPS 1.3 zero padding 확인, maximum proof facade/fixture 보완. IMPL-065~082의 원격 source batch 완료. WP07 전체 closure 아님: general WireSchema/IR + conversion execution, variable/recursive max proof, Unknown default candidate, Bitset wire, RTPS2.5/standalone framing, external direct, key nested/variable, generated composite static/TXT 및 vendor parity/CI 미완. DCR-073, 별도 독립 리뷰 필요. 다음 작업 WP07 잔여 범위 및 WP08 TypeParser. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-081 WP07 independent reviewed static scalar codec · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `3fc982077421b24d86b5580e3b3cc4161140946c`. StaticScalarCodec: reviewed bool/int32_t only, XCDR1/2, exact size, atomic encode, bare exact/prefix decode, no-throw assignment 및 input/output overlap gate. static staging allowlist에 header/Common 추가. arbitrary T는 Unsupported; generated compound static / allocator publication / framed static / static key parity 미완. DCR-072. 컴파일/시험/CI 미실행.

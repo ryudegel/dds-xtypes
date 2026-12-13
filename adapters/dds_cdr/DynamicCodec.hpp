@@ -4,6 +4,7 @@
 #include <dds/cdr/ValueCodec.h>
 #include <dds/cdr/AggregateCodec.h>
 #include <dds/cdr/CollectionCodec.h>
+#include <dds/cdr/Xcdr2Codec.h>
 #include <algorithm>
 #include <limits>
 #include <new>
@@ -1502,6 +1503,14 @@ public:
     // zero-byte sample은 progress를 보장하지 못해 prefix에서 거부한다.
     Status decode_bare_prefix(ByteView input,NativeData& target,OperationBudget& budget,std::size_t& consumed) const noexcept {
         if(!graph_)return Status::Unsupported;
+        // consumed가 borrowed input/target/budget 자체와 겹치면 publish하지 않는다.
+        const auto a=reinterpret_cast<std::uintptr_t>(&consumed);
+        const auto overlaps=[&](const void* data,std::size_t n)noexcept {
+            const auto b=reinterpret_cast<std::uintptr_t>(data);
+            return n && (a>=b?a-b<n:b-a<sizeof(consumed));
+        };
+        if(overlaps(input.data,input.size) || overlaps(&target,sizeof(target)) || overlaps(&budget,sizeof(budget)))
+            return Status::InvalidArgument;
         return decode_graph(input,target,budget,&consumed);
     }
 private:

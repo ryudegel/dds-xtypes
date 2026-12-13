@@ -21,7 +21,7 @@ struct DynamicSupportOptions {
     bool graph=false;
     cdr::Xcdr2MapProfile tx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
     cdr::Xcdr2MapProfile rx_map=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
-    std::optional<SampleFraming> tx_frame,rx_frame;
+    std::optional<SampleFraming> tx_frame={},rx_frame={};
 };
 class DynamicTypeSupport final {
 public:
@@ -96,6 +96,9 @@ public:
         const auto status=ref.view_type(type);
         if(status!=Status::Ok) return status;
         return create((*root)->layout(),options,budget,out);
+    }
+    Status maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
+        return encoder_.maximum_size(budget,out);
     }
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
         return encoder_.size(data,budget,out);
@@ -183,12 +186,21 @@ public:
         if(!options_.rx || !options_.rx_frame)return Status::Unsupported;
         const auto context=frame_context(*options_.rx_frame);if(!context)return Status::Unsupported;
         if(!input.data || frame_bytes<4 || frame_bytes>input.size)return Status::Malformed;
+        const auto a=reinterpret_cast<std::uintptr_t>(&consumed);
+        const auto overlaps=[&](const void* data,std::size_t n)noexcept {
+            const auto b=reinterpret_cast<std::uintptr_t>(data);
+            return n && (a>=b?a-b<n:b-a<sizeof(consumed));
+        };
+        if(overlaps(input.data,input.size) || overlaps(&target,sizeof(target)) || overlaps(&budget,sizeof(budget)))
+            return Status::InvalidArgument;
         if(frame_bytes>options_.rx->max_bytes)return Status::LimitExceeded;
         auto st=budget.charge(1,0,4);if(st!=Status::Ok)return st;
         cdr::Encapsulation header;
         if(!cdr::inspect_encapsulation(input.data,frame_bytes,*context,header))return Status::Malformed;
         if(header.version!=options_.rx->version || header.endian!=options_.rx->endian ||
            header.encoding!=rx_encoding_)return Status::Unsupported;
+        // XTypes 1.3 RTPS trailing padding must be zero; Core inspect validates extent/options only.
+        for(std::size_t i=frame_bytes-header.padding;i<frame_bytes;++i)if(input.data[i]!=0)return Status::Malformed;
         const auto body_bytes=frame_bytes-4-header.padding;
         st=decoder_.decode_exact({input.data+4,body_bytes},target,budget);
         if(st==Status::Ok)consumed=frame_bytes;
