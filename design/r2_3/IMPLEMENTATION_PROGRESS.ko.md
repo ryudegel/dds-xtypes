@@ -36,3 +36,9 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## WP04 원시 배열·시퀀스 제어 블록 한도 연결 · 소스 수정, 미컴파일
 
 부모 `23bb58d90ac184a81c034c9c506308ef4eb2a9e0`. `TypedArrayLimits`와 `TypedSequenceLimits`의 명시 `account_control_block` 플래그를 Int32·Boolean 배열(초기값/기본값)과 시퀀스 생성에 연결했다. 기존 3개 필드 초기화와 기본 모드는 원소 저장만 청구한다. 새 모드는 유한 `storage_bytes`를 요구하며 하나의 기존 장부에 제어 블록과 원소·교체 후보가 함께 청구된다. 네 종류 생성/거부/기존 모드와 대표 쓰기 미실행 fixture를 기존 CDR adapter 시험 소스에 추가했다. 컴파일·시험·CI 미실행. layout, CDR scratch, 일반 DAT의 control/metadata까지 전체 제한하는 모드는 아니다. 다음은 `StructureScalarSample`의 기존 소유자 allocator에서 제어·layout·필드·교체 후보의 계정 경계를 확정하고 격리하여 연결하는 작업이다.
+
+## WP04 StructureScalarSample 선택형 control + field 회계 · 소스 구현
+
+부모 `c0d289fd5f7a8c70ada4513d153856353e15b879`. `StructureSampleLimits::account_control_block`를 고르면 기존 allocator rebind 및 allocate_shared로 State/제어 블록과 필드·교체 후보를 같은 유한 장부에 청구한다. clone은 원래 모드와 한도를 가져오되 독립 계정을 만든다. 기본 모드는 기존 payload-only다. 불변 `StructureSlotLayout`과 내부 테이블, 장부 객체 및 CDR scratch의 별도 할당은 미계측이다. 한글 주석과 빈 구조체 zero quota·한도 누락·clone/교체 미실행 fixture를 추가했다. 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 `StructureSlotLayout` 생성자의 owner chain·slot vector·ID lookup table 할당 위치와 C++17 allocator 전달이 가능한 경계를 확인하는 일이다. 이 세션은 사용자 지정 10% 중단 기준을 적용하며, 상시 지침은 그대로다.

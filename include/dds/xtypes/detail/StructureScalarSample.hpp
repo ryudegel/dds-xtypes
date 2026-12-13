@@ -11,6 +11,9 @@ struct StructureSampleLimits {
     std::size_t layout_steps=1000000;
     std::size_t value_steps=1000000;
     std::optional<std::size_t> field_storage_bytes={};
+    // 명시 선택 시 제어 상태와 필드·교체 후보를 한 유한 장부에 청구한다.
+    // 별도 불변 layout 및 allocator 장부 객체 자체의 할당은 범위 밖이다.
+    bool account_control_block=false;
 };
 
 // 고정 구조체의 Boolean/Int32 필드와 optional 존재 상태를 보관한다.
@@ -22,12 +25,14 @@ class StructureScalarSample final {
         std::optional<ScalarSampleValue> initial;
         std::optional<ScalarSampleValue> value;
     };
+    using FieldAllocator=SampleStorageAllocator<Field>;
     struct State {
-        explicit State(std::optional<std::size_t> byte_limit)
-            : fields(SampleStorageAllocator<Field>(byte_limit)) {}
+        State(const FieldAllocator& owner,bool account_control)
+            : fields(owner),account_control_block(account_control) {}
 
         std::shared_ptr<const StructureSlotLayout> layout;
-        std::vector<Field,SampleStorageAllocator<Field>> fields;
+        std::vector<Field,FieldAllocator> fields;
+        const bool account_control_block;
         std::optional<std::size_t> loan_slot;
         std::uint64_t epoch=0;
     };
@@ -73,7 +78,7 @@ public:
 
     explicit StructureScalarSample(TypeRef type,const std::vector<InitialValue>& initial={},
                                    StructureSampleLimits limits={})
-        : state_(std::make_shared<State>(limits.field_storage_bytes)) {
+        : state_(make_state(limits.field_storage_bytes,limits.account_control_block)) {
         auto& state=*state_;
         state.layout=std::make_shared<const StructureSlotLayout>(std::move(type),limits.slots,limits.layout_steps);
         state.fields.reserve(state.layout->slot_count());
@@ -130,11 +135,13 @@ public:
             throw std::logic_error("structure loan owner or epoch mismatch");
         value.release();
     }
-    // 값은 깊게 복제하고 불변 스키마만 공유한다. 대여 상태는 복제하지 않는다.
+    // 값과 한도 설정을 복제하되 원본과 다른 allocator 장부를 만든다.
+    // 불변 layout은 공유하고 대여 상태는 복제하지 않는다.
     StructureScalarSample clone() const {
-        auto copy=std::make_shared<State>(state().fields.get_allocator().limit());
-        copy->layout=state().layout;
-        copy->fields=state().fields;
+        const auto& source=state();
+        auto copy=make_state(source.fields.get_allocator().limit(),source.account_control_block);
+        copy->layout=source.layout;
+        copy->fields=source.fields;
         return StructureScalarSample(std::move(copy));
     }
 
@@ -174,6 +181,15 @@ public:
     }
 
 private:
+    static std::shared_ptr<State> make_state(std::optional<std::size_t> byte_limit,bool account_control_block) {
+        if (account_control_block && !byte_limit)
+            throw std::invalid_argument("structure owner budget required");
+        const FieldAllocator owner(byte_limit);
+        if (!account_control_block) return std::make_shared<State>(owner,false);
+        // 배열·시퀀스와 같은 rebind 경로를 써서 State와 shared_ptr
+        // 제어 블록의 요청을 필드 장부에 함께 청구한다.
+        return std::allocate_shared<State>(SampleStorageAllocator<State>(owner),owner,true);
+    }
     explicit StructureScalarSample(std::shared_ptr<State> state) noexcept : state_(std::move(state)) {}
     State& state() { if (!state_) throw std::logic_error("moved structure sample"); return *state_; }
     const State& state() const { if (!state_) throw std::logic_error("moved structure sample"); return *state_; }

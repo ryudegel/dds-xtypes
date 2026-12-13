@@ -147,6 +147,7 @@ int main() {
     const auto other_node=builder.reserve_node();
     const auto base_node=builder.reserve_node();
     const auto record_node=builder.reserve_node();
+    const auto empty_structure=builder.reserve_node();
     builder.define_node(flag_node,PrimitiveSpec{Kind::Boolean});
     builder.define_node(number_node,PrimitiveSpec{Kind::Int32});
     builder.define_node(alias_node,AliasSpec{"M::Number",number_node});
@@ -155,7 +156,20 @@ int main() {
         {3,"flag",flag_node,false,true}}});
     builder.define_node(record_node,StructSpec{"M::Record",AggregateExt::Appendable,base_node,
         {{9,"last",number_node}}});
+    builder.define_node(empty_structure,StructSpec{"M::Empty",AggregateExt::Appendable,{},{}});
     const auto arena=builder.freeze();
+
+    // 빈 구조체에서 zero 바이트 payload-only 한도는 허용되며, 제어 상태를
+    // 청구하는 모드는 동일 한도를 넘는다. 명시 회계에는 유한 한도가 필요하다.
+    const TypeRef empty_type(arena,empty_structure);
+    StructureScalarSample empty_payload(empty_type,{},{3,1000,1000,0});
+    check(empty_payload.sample_indices().size()==0);
+    rejects<std::length_error>([&] {
+        StructureScalarSample empty_accounted(empty_type,{},{3,1000,1000,0,true});
+    });
+    rejects<std::invalid_argument>([&] {
+        StructureScalarSample no_cap(empty_type,{},{3,1000,1000,{},true});
+    });
 
     ScalarSample flag(TypeRef(arena,flag_node));
     check(flag.read()==ScalarSampleValue{false});
@@ -189,6 +203,13 @@ int main() {
     check(alias.model_type().same_snapshot(alias_type));
 
     const auto record_type=alias_type.related(record_node);
+    // 선택형 회계를 사용하는 clone도 자체 owner와 동일 schema로 교체할 수 있다.
+    StructureScalarSample accounted(record_type,{},{3,1000,1000,8192,true});
+    auto accounted_clone=accounted.clone();
+    accounted_clone.write({8},std::int32_t{51});
+    check(accounted.read({8})==ScalarSampleValue{std::int32_t{34}});
+    accounted.replace_values_from(accounted_clone);
+    check(accounted.read({8})==ScalarSampleValue{std::int32_t{51}});
     StructureScalarSample record(record_type);
     check(record.model_type().same_snapshot(record_type));
     check(record.read({8})==ScalarSampleValue{std::int32_t{34}});

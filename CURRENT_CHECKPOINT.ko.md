@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 WP04 구조체 제어 상태·필드 선택 회계 (CURRENT)
+
+부모 `c0d289fd5f7a8c70ada4513d153856353e15b879`. `StructureScalarSample`의 선택 모드는 기존 하나의 유한 allocator 장부에 State·제어 블록·필드·교체 후보를 청구한다. clone은 같은 한도의 독립 계정을 생성한다. 기본 payload-only 호환과 별도 layout 할당의 경계를 유지했다. 한글 주석과 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 있다. 컴파일·빌드·시험·수동 CI 없음.
+
+다음은 `StructureSlotLayout` 생성자의 owner chain, slot vector, ID lookup의 allocator 적용 가능 범위 점검이다. 이번 세션만 중단 기준 잔여 10%. 시작 실측 5시간 19%, 주간 58%를 부모가 확인했으며 종료 후 수치는 직접 조회할 수 없다. 추가 배치는 시작하지 않는다.
+
 ## 2026-12-13 — R2.3 WP04 원시 배열·시퀀스 한도 연결 (CURRENT)
 
 부모 `23bb58d90ac184a81c034c9c506308ef4eb2a9e0`. Int32·Boolean 배열과 시퀀스 생성에서 명시 모드를 고르면 제어 블록·원소·교체 후보를 같은 기존 유한 한도에 청구한다. 기존 호출은 원소 저장 한도만 적용하며 와이어 형식과 기존 인코딩/디코딩 동작을 바꾸지 않았다. 한글 주석, 생성 및 거부 미실행 fixture, [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)를 기록했다. 컴파일·시험·수동 CI 없음. Codex 재개 없이 배치 1개만 수행했다.
