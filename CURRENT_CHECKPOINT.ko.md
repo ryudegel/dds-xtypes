@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 WP04 union 값 보존 fixture (CURRENT)
+
+부모 `f1848f80b3727136941ec6cbe65604e3c4b5ee94`. `Int32DiscriminatedUnionSample::select/write_branch`의 기존 검증과 대입 순서를 검토했고, `scalar_sample_test.cpp`에 동일 가지·오류 시 값/discriminator 보존 fixture 하나를 추가했다. 제품 소스 변경, 컴파일·빌드·시험·수동 CI 없음. 배치 시작 시 부모 관측은 5시간 25%, 주간 59%. 배치 종료 후 실제 수치는 부모가 확인한다.
+
+첫 후속은 WP04 `BasicStringSample::assign`와 `clear`의 UTF-8/UTF-16 단위, Unknown default 및 retained/candidate 할당 실패다. 다음 배치를 자동 시작하지 않는다.
+
 ## 2026-12-13 — R2.3 WP04 map 소스 점검 및 인계 (CURRENT)
 
 마지막 소스 커밋 `6eacbb88fe708973abdcb00297e79a709f960be7`. Int32 map의 owner/key/serial 검증, 삭제 후 재삽입, 삽입 한도와 공유 allocator 대장을 코드로 확인했다. 이 범위에 필요한 최소 소스 수정 사항은 확인되지 않아 코드에 손대지 않고 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 근거만 갱신했다. 컴파일·빌드·시험·수동 CI 없음. 일반 map·실제 allocator 계측·복합 loan은 미완료다.
