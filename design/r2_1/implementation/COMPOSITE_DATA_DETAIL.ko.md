@@ -139,3 +139,7 @@ sequenceDiagram
 ## 5. Implementation slices and open issues
 
 A: common status/budget boundary + allocator rebind, layout compile and fixed compound dense slots. B: primitive and nested collections using shared allocator, stable IDs and map serial. C: loan chain and revoke. D: journal/stage and bound read. E: conversion/decoder integration. Existing preview remains until parity. No public ID map, S08 promotion changes, ABI, thread-safe mutation, zero-copy guarantee, or D1 closure. Draft DAT.hpp private declarations and manifest need synchronized review of address selector, primitive payload, lease mode, stage journal and allocator error before code expansion; this is not claimed as final contract freeze.
+
+## 6. 사용자 명시 경계: 개별 값 저장과 DDS HistoryCache 구분
+
+[HistoryCache 소유권](DDS_HISTORY_BOUNDARY.ko.md)을 적용한다. 위 StorageState, InstanceRecord, TypedBlock, LoanLease, allocator 및 stage는 단일 DynamicData 값 객체의 내부 표현 및 작업 공간이다. DDS 송수신 표본의 캐시, topic/instance별 저장소, ResourceLimits QoS 및 reader loan을 DAT에 구현하지 않는다. DDS Core와 외부 버퍼/allocator/pin 연결은 S05에서 확정한다. 기존 설계와 구현을 보존하고 중복 저장소를 만들지 않는다.

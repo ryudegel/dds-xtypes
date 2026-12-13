@@ -228,3 +228,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · DAT 상세 설계 및 빌드/배포 경계
 
 입력 HEAD `9ba7762b768d39f037b4ff436d9b5d3dcb449aa0` / tree `01785e243ce574e012646f5459933a9a68208ff9`; ZIP SHA256 11/11, RESTORE.sh와 Git tree 확인. [복합 값/loan/staging 설계](implementation/COMPOSITE_DATA_DETAIL.ko.md), [빌드·배포 후보](implementation/BUILD_DEPLOYMENT_BOUNDARIES.ko.md). 기존 DAT 계약 및 실제 allocator/typed/map 소스를 대조했다. primitive per-element record 금지, one active loan chain, RAII ancestor revoke, affected-container journal 선택은 내부 상세 후보; DAT.hpp/manifest 동기화와 독립 리뷰 미완. 기존 소스, CMake, 시험, 고정 CDR 미변경. 다음: 선언 델타 정합성, TypeInformation ordinary closure, COMP→IR/DYN/GEN 상세 설계. D1 NO-GO, 컴파일·시험·CI·push 없음.
+
+## 2026-12-13 · 원격 기준 전환 및 DDS 표본 소유권 명시
+
+원격 HEAD `76c5b43005c62eec6b6fa27840028c1e6d52a93c` (기준 1e6f1965 대비 73 ahead, 0 behind)를 확인했다. [DDS HistoryCache 경계](implementation/DDS_HISTORY_BOUNDARY.ko.md)를 추가하고 AGENTS/RESUME/RESTART 및 DAT 상세 설계의 책임을 명확히 했다. 기존 DAT 내부 값 표현·loan·staging 설계는 유지하며 DDS history/instance/QoS/재전송/reader loan의 중복 구현 금지. 제품 소스/빌드 변경 없음, 시험 미실행, S05 ABI 및 D1 보류. 이후 GitHub 원격 HEAD 기준으로 설계 재개.

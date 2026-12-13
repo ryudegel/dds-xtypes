@@ -13,3 +13,7 @@
 ## 2026-12-13 · 상세 설계 재개 (최신)
 
 9ba7762 복구본에서 [COMPOSITE_DATA_DETAIL.ko.md](COMPOSITE_DATA_DETAIL.ko.md), [BUILD_DEPLOYMENT_BOUNDARIES.ko.md](BUILD_DEPLOYMENT_BOUNDARIES.ko.md)를 추가했다. 제품 코드/빌드 변경 없이 상세 설계 진행. 기존 R2 DAT 선언과 manifest를 신규 설계 델타(typed payload, selector width, nested loan 권한 및 revoke, journal, allocator error)와 동기화하기 전 범용 DAT 구현 확대 금지. 독립적으로 TypeInformation ordinary closure 및 COMP/IR/SIZE/DYN/GEN 설계를 진행한다. 기존 고정 slices 유지. 공개 ABI/S08/S09 등 미결과 D1 No-Go 유지. 승인 전체 구현 → 컴파일 → 모듈 시험 → 통합시험 순서 유지.
+
+## 2026-12-13 · GitHub 기준 재개 및 HistoryCache 경계 (최신)
+
+사용자가 `76c5b43005c62eec6b6fa27840028c1e6d52a93c`까지 기존 73개 커밋을 원격 `xtypes-redesign-r2-1-impl-wire`에 보존했다. 이제 ZIP 복원이 기본 경로가 아니다. 활성 원격 브랜치의 HEAD를 확인하고 기존 이력/승인 범위를 확인하여 동일 브랜치에 직접 커밋한다. 로컬 전용/미검증 push 금지의 과거 지시는 활성 작업 브랜치의 명시 승인된 체크포인트 저장에 한해 대체한다. 변경의 미검증 여부는 유지한다. [DDS 표본 소유권 경계](DDS_HISTORY_BOUNDARY.ko.md): DAT는 개별 객체 값/수명만, DDS Core가 history/instance/QoS/reader loan 소유. 다음 DAT 계약 동기화 및 TypeInformation ordinary closure. 제품 소스/ABI/고정 Core 변경 없음, D1 NO-GO, 컴파일·시험 보류.

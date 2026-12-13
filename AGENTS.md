@@ -1,3 +1,9 @@
+## 2026-12-13 — 사용자 지시: GitHub 기준 개발 및 DDS HistoryCache 경계 (최신)
+
+- 활성 GitHub 브랜치 `xtypes-redesign-r2-1-impl-wire`의 원격 HEAD가 유일한 개발 기준이다. 사용자 PC가 기존 73개 로컬 커밋을 `76c5b43005c62eec6b6fa27840028c1e6d52a93c`까지 원격에 보존했다. 새 작업 시작 시 원격 HEAD와 AGENTS.md, RESUME.md, R2.1 RESTART/IMPLEMENTATION_HISTORY를 읽고, 현재 브랜치에 설계/승인 범위 변경을 직접 커밋하고 원격 HEAD 및 parent/diff를 확인한다. 로컬 임시 작업물은 기준이 아니며 원격 미저장 작업을 완료로 기록하지 않는다. 이전의 로컬 전용/미검증 push 금지 지시는 이 활성 작업 브랜치의 사용자 승인된 설계 및 구현 체크포인트 원격 저장에 한해 대체한다. 검증 미실행은 명시한다. force push, main/stable/다른 설계 브랜치, 고정 dds-cdr 및 수동 Actions 변경 금지. 설계 커밋은 [skip ci]를 사용하며 자동 CI 여부는 별도 확인한다.
+- XTypes는 타입 모델/메타데이터, 개별 DynamicData 값 표현/접근, 타입 호환성, TypeObject/TypeInformation, 직렬화/역직렬화 및 키 기능을 담당한다. **DDS 송수신 표본의 HistoryCache, instance lifecycle, QoS history/resource limits, 큐/재전송, DataReader read/take/return_loan은 DDS Core 소유**다. XTypes에서 별도 송수신 표본 저장소/SHM datastore/cache를 구현하지 않는다. DAT의 NativeData/StorageState/allocator/LoanLease/StagedWrite는 단일 데이터 객체의 값과 수명 및 임시 작업 공간에 한정한다. TypeRegistry/Lookup의 타입 메타데이터는 표본 저장소가 아니다. [책임 경계 상세](design/r2_1/implementation/DDS_HISTORY_BOUNDARY.ko.md).
+- 전체 상세 설계 및 독립 리뷰/승인 게이트 유지. 기존 구현 재사용. 다음 DAT 계약 동기화 → TypeInformation ordinary closure 등 독립 설계. 승인된 전체 구현 완료 후 컴파일 → 모듈 시험 → 통합시험. D1 NO-GO, 공개 ABI/S08/S09 등 미결 유지.
+
 ## 2026-12-13 — R2.1 복합 DAT 상세 설계 (최신)
 
 - 입력 `9ba7762` 복원 검증. [복합 DAT 설계](design/r2_1/implementation/COMPOSITE_DATA_DETAIL.ko.md)와 [빌드/배포 경계](design/r2_1/implementation/BUILD_DEPLOYMENT_BOUNDARIES.ko.md) 추가. 설계만 변경, 기존 소스 보존.
