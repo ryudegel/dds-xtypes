@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-121 WP08 scoped IDL unions · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-122 WP08 enumerated and bit declarations · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `c4ef1d7b73d8901425f720769dbd49db02f1402b`. WP08 FRONT_IDL. `include/dds/xtypes/detail/IdlTypeParser.hpp`에 enum/bitmask/bitset 선언, 기존 enumerated resolver와 bitfield holder·예약 비트 layout, enum discriminator case 소유권 검사 연결. `tests/type_graph_draft_test.cpp`에 implicit 순서, holder/offset 및 enum union selection fixture 추가·미실행. DCR-114 독립 검토 대기. 번호 39/87. 기능은 plain native 선언이며 annotated 값·bounds, 전체 IDL grammar·Bitset sample wire·전체 기능률은 미산정. 다음 IMPL-123 `AggregateAnnotations` 및 member ID/key annotation의 명시 source owner/적용 시점. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-121 WP08 scoped IDL unions · SOURCE_EDITED_NOT_BUILT
 
 부모 `eaa43da4123d548248940c2b85e3bb3b70fb50eb`. WP08 FRONT_IDL union. `include/dds/xtypes/detail/IdlTypeParser.hpp`에 switch/case/default, signed/unsigned·Boolean·한정 문자 label을 연결했다. 기존 `define_scoped_union`, effective UnionCases, ScopeArena의 IDL default 도달성 검사와 ID 할당을 재사용한다. `tests/type_graph_draft_test.cpp`에 switch 선택/불가 default 결과 보존 fixture 추가·미실행. DCR-113 독립 검토 대기. 번호 38/87. 기능은 단순 native union 선언이며 enum label·상수식·annotation/스코프·전체 기능률은 미산정. 다음 IMPL-122 `define_enumeration`, `BitmaskSpec`, `BitsetSpec`의 existing holder/parser 계약. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IdlLexer.hpp"
+#include "EnumeratedResolver.hpp"
 #include "ScopedAggregateResolver.hpp"
 #include "TypeParser.hpp"
 
@@ -51,6 +52,9 @@ private:
                 if(accept("typedef"))roots_.push_back(alias());
                 else if(accept("struct"))roots_.push_back(structure());
                 else if(accept("union"))roots_.push_back(union_type());
+                else if(accept("enum"))roots_.push_back(enumeration());
+                else if(accept("bitmask"))roots_.push_back(bitmask());
+                else if(accept("bitset"))roots_.push_back(bitset());
                 else throw Failure{Status::Unsupported};
             }
             require(!roots_.empty());
@@ -120,18 +124,22 @@ private:
             return owner;
         }
 
-        Kind discriminator_kind(const SourceTypeRef& type) {
+        NodeId resolved_type(const SourceTypeRef& type) {
             auto id=builder_.local_id(type);
             for(;;){
                 check(budget_.charge(1,0,0));
                 const auto& spec=builder_.defined_at(id);
                 if(const auto* alias=std::get_if<AliasSpec>(&spec)){id=alias->base;continue;}
-                if(const auto* leaf=std::get_if<PrimitiveSpec>(&spec))return leaf->kind;
-                throw Failure{Status::Unsupported};
+                return id;
             }
         }
 
-        DiscriminatorValue case_value(Kind kind) {
+        DiscriminatorValue case_value(Kind kind,NodeId discriminator) {
+            if(kind==Kind::Enum){
+                const auto literal=builder_.resolve_enumerator(name());
+                require(builder_.local_id(literal.enumeration)==discriminator);
+                return std::int64_t{builder_.enumerator_at(literal).value};
+            }
             if(kind==Kind::Boolean){
                 if(accept("TRUE"))return std::uint64_t{1};
                 expect("FALSE");return std::uint64_t{0};
@@ -160,8 +168,9 @@ private:
             const auto token=name();
             expect("switch");expect("(");
             const auto discriminator=parse_type();
-            const auto kind=discriminator_kind(discriminator);
-            (void)DiscriminatorDomain::primitive(kind);
+            const auto disc_node=resolved_type(discriminator);
+            const auto kind=binding_kind(builder_.defined_at(disc_node));
+            if(kind!=Kind::Enum)(void)DiscriminatorDomain::primitive(kind);
             expect(")");expect("{");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
             const auto owner=builder_.reserve_node();
@@ -173,7 +182,7 @@ private:
                 while(token_.lexeme=="case" || token_.lexeme=="default"){
                     if(accept("case")){
                         check(budget_.charge(1,1,sizeof(DiscriminatorValue)));
-                        cases.labels.push_back(case_value(kind));
+                        cases.labels.push_back(case_value(kind,disc_node));
                     }else{
                         expect("default");require(!cases.is_default);cases.is_default=true;
                     }
@@ -193,6 +202,77 @@ private:
             define_scoped_union(builder_,owner,UnionIdPolicy::SeparateDiscriminator,discriminator,std::nullopt,
                 branches,branch_types,{},{},default_ext_,budget_.remaining().steps);
             builder_.leave(scope);
+            return owner;
+        }
+
+        SourceTypeRef enumeration() {
+            const auto token=name();expect("{");
+            std::vector<EnumLiteralDeclaration> declarations;
+            std::vector<std::string_view> source_names;
+            do{
+                const auto literal=name();
+                check(budget_.charge(literal.size()+1,1,literal.size()+sizeof(EnumLiteralDeclaration)+sizeof(std::string_view)));
+                declarations.push_back({idl_identifier(literal),{},false});
+                source_names.push_back(literal);
+            }while(accept(","));
+            expect("}");expect(";");
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
+            const auto owner=builder_.reserve_node();
+            auto spec=resolve_enum(idl_identifier(token),declarations);
+            builder_.define_enumeration(token,owner,std::move(spec),source_names);
+            return owner;
+        }
+
+        SourceTypeRef bitmask() {
+            const auto token=name();expect("{");
+            std::vector<BitFlagDeclaration> flags;
+            do{
+                const auto flag=name();
+                check(budget_.charge(flag.size()+1,1,flag.size()+sizeof(BitFlagDeclaration)));
+                flags.push_back({idl_identifier(flag),{}});
+            }while(accept(","));
+            expect("}");expect(";");
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
+            const auto owner=builder_.reserve_node();
+            builder_.declare_type(token,ScopeSymbolKind::Bitmask,owner);
+            builder_.define_node(owner,resolve_bitmask(idl_identifier(token),flags));
+            return owner;
+        }
+
+        SourceTypeRef bitset() {
+            const auto token=name();
+            std::optional<SourceTypeRef> base;
+            if(accept(":"))base=parse_type();
+            expect("{");
+            std::vector<BitfieldSpec> fields;
+            std::uint32_t extent=0;
+            while(!accept("}")){
+                expect("bitfield");expect("<");
+                const auto width=positive_bound();
+                const auto holder=accept(",")?binding_kind(builder_.defined_at(resolved_type(parse_type()))):
+                    default_bitfield_holder(width);
+                require(width<=bitfield_holder_width(holder));
+                expect(">");
+                // 이름 없는 필드는 extent를 늘리지만 storage slot으로 발행하지 않는다.
+                do{
+                    if(width>(std::numeric_limits<std::uint32_t>::max)()-extent)throw Failure{Status::LimitExceeded};
+                    if(token_.lexeme!=";"){
+                        const auto field=name();
+                        check(budget_.charge(field.size()+1,1,field.size()+sizeof(BitfieldSpec)));
+                        fields.push_back({idl_identifier(field),extent,width,holder});
+                    }
+                    extent+=width;
+                }while(accept(","));
+                expect(";");
+            }
+            expect(";");
+            require(extent!=0);
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
+            const auto owner=builder_.reserve_node();
+            builder_.declare_type(token,ScopeSymbolKind::Bitset,owner);
+            const auto base_id=base?std::optional<NodeId>{builder_.local_id(*base)}:std::nullopt;
+            const auto witnesses=base?std::vector<SourceTypeRef>{*base}:std::vector<SourceTypeRef>{};
+            builder_.define_node(owner,BitsetSpec{idl_identifier(token),extent,std::move(fields),base_id},witnesses);
             return owner;
         }
 

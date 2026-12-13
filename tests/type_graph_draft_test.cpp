@@ -104,6 +104,19 @@ int main() {
         check(idl.load_document({"local:model.idl",
             "union Bad switch (boolean) { case TRUE: case FALSE: long x; default: short y; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(choice));
+        options.limits.type_count=4;options.limits.source_bytes=256;
+        options.limits.max_session_bytes=384;
+        check(idl.load_document({"local:model.idl",
+            "enum Level { Low, High }; bitmask Perm { Read, Write }; "
+            "bitset Bits { bitfield<1> good; bitfield<2>; bitfield<4, short> count; }; "
+            "union EnumChoice switch (Level) { case High: long value; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==4);
+        const auto& enumeration=std::get<EnumSpec>(output.roots[0].spec());
+        const auto& mask=std::get<BitmaskSpec>(output.roots[1].spec());
+        const auto& bits=std::get<BitsetSpec>(output.roots[2].spec());
+        check(enumeration.literals[1].value==1 && mask.flags[1].position==1 &&
+            bits.local_extent==7 && bits.fields[0].holder==Kind::Boolean && bits.fields[1].position==3);
+        check(output.roots[3].arena()->select_union_branch(output.roots[3].node(),std::int64_t{1})==0);
         const auto saved=output.roots[0];
         check(idl.load_document({"local:model.idl","typedef sequence<long,0> Invalid;"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
