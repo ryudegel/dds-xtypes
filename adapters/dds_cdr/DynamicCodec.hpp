@@ -602,7 +602,7 @@ private:
         const auto& e=plan_.entry(index);
         if(e.leaf && !e.leaf.text())
             return size.scalar(e.leaf.width())?Status::Ok:Status::LimitExceeded;
-        if(e.leaf.text() || (e.kind==Kind::Sequence && e.primitive_collection)){
+        if(e.leaf.text() || e.kind==Kind::Sequence){
             // immutable ValueLayout의 선언 bound만 사용한다. leaf.limit()/entry.limit는
             // 실행 profile cap과 min된 값이므로 schema 최대 크기의 증거가 아니다.
             const auto layout=plan_.layout();
@@ -620,13 +620,25 @@ private:
                 if(bound>(wide?wire_limit/2u:wire_limit-1u))return Status::Unsupported;
                 return (wide?size.wstring(count):size.string(count))?Status::Ok:Status::LimitExceeded;
             }
-            // primitive sequence는 uint32 count와 정렬된 연속 원소로 구성된다.
-            // 실제 값을 생성하거나 원소 수만큼 순회하지 않고 Core의 checked 산술을 사용한다.
+            // 실행 cap 대신 선언 count로 계산한다. XCDR2 nonprimitive는
+            // DHEADER 안에 count와 각 원소를 쓰고, XCDR1은 count부터 쓴다.
             if(bound>wire_limit)return Status::Unsupported;
             if(!e.element)return Status::Error;
             const auto& child=plan_.entry(*e.element);
-            if(!child.leaf || child.leaf.text())return Status::Error;
-            return size.sequence(count,child.leaf.width())?Status::Ok:Status::LimitExceeded;
+            if(e.primitive_collection){
+                if(!child.leaf || child.leaf.text())return Status::Error;
+                return size.sequence(count,child.leaf.width())?Status::Ok:Status::LimitExceeded;
+            }
+            if(!v1() && !size.dheader())return Status::LimitExceeded;
+            const auto start=size.size();
+            if(!size.scalar(4))return Status::LimitExceeded;
+            // 정렬 후의 끝 오프셋은 입력 오프셋에 대해 단조 증가한다.
+            // 증명된 원소 최대를 선언 개수만큼 반복하면 실제로 달성되며,
+            // 각 방문의 예산과 지원 여부는 하위 증명에서 그대로 검사한다.
+            for(std::size_t i=0;i<count;++i){
+                st=node(size,*e.element,depth+1);if(st!=Status::Ok)return st;
+            }
+            return !v1() && size.size()-start>wire_limit?Status::LimitExceeded:Status::Ok;
         }
         if(e.kind==Kind::Array){
             const auto& child=plan_.entry(*e.element);

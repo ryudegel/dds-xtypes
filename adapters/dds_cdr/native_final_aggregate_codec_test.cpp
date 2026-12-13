@@ -98,6 +98,33 @@ int main(){
         check(graph_support.deserialize_bare_exact({malformed.data(),malformed.size()},profile,target,gb)!=Status::Ok);
         check(target.read(at({},0),value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
     }
+    // 선언 bound로 채운 복합 sequence의 최대와 실제 wire 크기를 비교한다.
+    {
+        TypeArenaBuilder sb({{2,2},1000});sb.reserve_node();sb.reserve_node();
+        sb.define_node(0,StringSpec{Kind::String8,8});
+        sb.define_node(1,SequenceSpec{0,4});
+        const auto sa=sb.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            OperationBudget gb({100000,100000,64,1024*1024});
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,4,version};
+            DynamicTypeSupport support;
+            check(DynamicTypeSupport::create(TypeRef(sa,1),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+            NativeData sample;check(support.create_sample(gb,sample)==Status::Ok);
+            check(sample.resize({},4,gb)==Status::Ok);
+            for(std::uint64_t i=0;i<4;++i)
+                check(sample.write(at({},i),{Kind::String8,std::string("abcdefgh")},gb)==Status::Ok);
+            std::vector<std::uint8_t> bytes;
+            check(support.serialize(sample,gb,bytes)==Status::Ok);
+            GraphSizeBound max;check(support.maximum_size(gb,max)==Status::Ok);
+            const auto expected=version==dds::cdr::CdrVersion::XCDR1?65u:69u;
+            check(max.knowledge==GraphSizeBound::Knowledge::Exact && max.bytes==expected && bytes.size()==expected);
+            p.max_elements=1;p.max_bytes=32;
+            DynamicTypeSupport capped;
+            check(DynamicTypeSupport::create(TypeRef(sa,1),{p,p,{4,0,0,65536},true},gb,capped)==Status::Ok);
+            check(capped.maximum_size(gb,max)==Status::Ok &&
+                max.knowledge==GraphSizeBound::Knowledge::Exact && max.bytes==expected);
+        }
+    }
     // APPENDABLE: XCDR1은 PLAIN, XCDR2는 DHEADER.
     {
         TypeArenaBuilder b({{2,2},1000});b.reserve_node();b.reserve_node();
