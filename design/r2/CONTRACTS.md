@@ -1055,9 +1055,93 @@ private:
     struct State; std::unique_ptr<State> state_;
 };
 ```
-## SUP_STATIC | STAT | Minimal static support; registration adapter separate
+## SUP_COMMON | COMMON | Neutral common TypeSupport execution; no model or DDS entities
 ```cpp
-template<class T> struct StaticTypeSupport {
+template<class T> class StaticTypeSupport;
+class DynamicTypeSupport;
+class TypeSupport;
+// Internal synchronous borrowed views; only trusted typed adapters can mint.
+// A support binding identity is local provenance, NOT a wire TypeIdentifier.
+class ConstSampleRef final {
+public:
+    ConstSampleRef() noexcept = default;
+private:
+    const void* address_ = nullptr;
+    std::shared_ptr<const void> binding_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+class SampleRef final {
+public:
+    SampleRef() noexcept = default;
+private:
+    void* address_ = nullptr;
+    std::shared_ptr<const void> binding_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+class OwnedSample final {
+public:
+    OwnedSample() noexcept = default;
+    OwnedSample(OwnedSample&&) noexcept = default;
+    OwnedSample& operator=(OwnedSample&&) noexcept = default;
+    OwnedSample(const OwnedSample&) = delete;
+    OwnedSample& operator=(const OwnedSample&) = delete;
+    explicit operator bool() const noexcept;
+private:
+    // Allocator-aware deleter is installed at creation and retained through destruction.
+    // Destruction order: sample before binding state.
+    std::shared_ptr<const void> binding_;
+    std::shared_ptr<void> sample_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+// Internal common execution interface. Public DDS PSM names/signatures are separate.
+class TypeSupport {
+public:
+    virtual ~TypeSupport() noexcept = default;
+    virtual std::string_view get_type_name() const noexcept = 0; // valid handle; stable backing state
+    virtual Status get_profile(ValidatedProfile&) const noexcept = 0;
+    virtual Status is_keyed(bool&) const noexcept = 0;
+    virtual Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept = 0;
+    virtual Status get_serialized_sample_max_size(SizeBound&) const noexcept = 0;
+    virtual Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept = 0;
+    virtual Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept = 0;
+    virtual Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept = 0;
+    virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;
+    virtual Status create_data(OperationBudget&, OwnedSample&) const noexcept = 0;
+    virtual Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept = 0;
+    Status delete_data(OwnedSample&) const noexcept;
+    Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
+    Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
+protected:
+    virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;
+};
+```
+
+## SUP_STATIC | STAT,SUP_COMMON | Minimal static support; registration adapter separate
+```cpp
+template<class T> class StaticTypeSupport final : public TypeSupport {
+public:
+    static Status create(const ValidatedProfile&, const DecodePolicy&, OperationBudget&, StaticTypeSupport&) noexcept;
+    explicit operator bool() const noexcept;
+    Status borrow_sample(const T&, ConstSampleRef&) const noexcept;
+    Status borrow_sample(T&, SampleRef&) const noexcept;
+    std::string_view get_type_name() const noexcept override;
+    Status get_profile(ValidatedProfile&) const noexcept override;
+    Status is_keyed(bool&) const noexcept override;
+    Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;
+    Status get_serialized_sample_max_size(SizeBound&) const noexcept override;
+    Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;
+    Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;
+    Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;
+    Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
+    Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
+    Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
+    // Preserve existing typed direct APIs for codec-only consumers.
     static std::string_view type_name() noexcept;
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
     static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;
@@ -1067,12 +1151,16 @@ template<class T> struct StaticTypeSupport {
     static Status deserialize_bare(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
     static Status deserialize_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t& consumed) noexcept;
     static Status key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
+private:
+    std::shared_ptr<const void> binding_identity() const noexcept override;
+    struct State { ValidatedProfile profile; DecodePolicy decode; SizeBound maximum; bool keyed; };
+    std::shared_ptr<const State> state_;
 };
 ```
-## SUP_DYNAMIC | DYN,SCHEMA_NATIVE | Dynamic support composition
+## SUP_DYNAMIC | DYN,SCHEMA_NATIVE,SUP_COMMON | Dynamic support composition
 ```cpp
-struct DynamicSupportOptions { ValidatedProfile profile; ReceiveCompatibility receive; bool prepare_key_hash; };
-class DynamicTypeSupport final {
+struct DynamicSupportOptions { ValidatedProfile profile; ReceiveCompatibility receive; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
+class DynamicTypeSupport final : public TypeSupport {
 public:
     // Native codec facade only; identity/advertisement preparation belongs to DDS_COMPOSE.
     static Status create(const TypeRef&, const DynamicSupportOptions&, OperationBudget&, DynamicTypeSupport&) noexcept;
@@ -1091,8 +1179,22 @@ public:
     Status deserialize_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
+    Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
+    Status borrow_sample(NativeData&, SampleRef&) const noexcept;
+    std::string_view get_type_name() const noexcept override;
+    Status get_profile(ValidatedProfile&) const noexcept override;
+    Status is_keyed(bool&) const noexcept override;
+    Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;
+    Status get_serialized_sample_max_size(SizeBound&) const noexcept override;
+    Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;
+    Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;
+    Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;
+    Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
+    Status create_data(OperationBudget&, OwnedSample&) const noexcept override;
+    Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;
 private:
-    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; };
+    std::shared_ptr<const void> binding_identity() const noexcept override;
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
     std::shared_ptr<const State> state_;
 };
 ```
@@ -1123,7 +1225,7 @@ struct MatchDecision { Verdict type_verdict; MatchReason reason; bool representa
 Status match(const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
 Status resolve_pending(const PendingMatch&, const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;
 ```
-## DDS_COMPOSE | SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY | DDS product wiring; optional built-in types registration
+## DDS_COMPOSE | SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY,TOBJ_IMPORT,SUP_CONVERT | DDS product wiring; optional built-in types registration
 ```cpp
 // Compose owns the optional TypeObject/registration dependencies, not native codecs.
 // A prepared value is not registration authority; registry revalidates native-root correspondence.
@@ -1143,6 +1245,9 @@ struct StaticTypeAdvertisement {
     TypeInformation information;
 };
 Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t max_advertised_dependencies, OperationBudget&, StaticTypeAdvertisement&) noexcept;
+// Standard get_type() projection for a static type is explicit/lazy, never a codec prerequisite.
+// Adapter must first validate correspondence with its local typed metadata.
+Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, TypeRef&) noexcept;
 enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
 struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };

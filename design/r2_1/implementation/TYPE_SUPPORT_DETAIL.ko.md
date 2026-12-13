@@ -1,6 +1,6 @@
 # R2.1 TypeSupport 상세 설계 — native codec / DDS composition 분리
 
-부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. [기존 경계](TYPE_SUPPORT_BOUNDARIES.ko.md), [DDS History](DDS_HISTORY_BOUNDARY.ko.md), [Serialization](SERIALIZATION_DETAIL.ko.md), [Discovery](TYPE_DISCOVERY_DETAIL.ko.md), [DCR-016](../../r2/DCR_016_KEY_PSM_BUILTINS.ko.md), [DCR-017](../../r2/DCR_017_ORIGINAL_REVIEW_CORE_CONTRACTS.ko.md) 보강. DDS-XTypes 1.3 §7.6.5/.6/.8 및 Annex E는 기존 감사 기준. 실제 SMART DDS ABI/제품 헤더 미제공, 규범 원문 신규 대조 없음. S05/S07/S08/S09/S11 등 미결 및 D1 NO-GO.
+부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. [기존 경계](TYPE_SUPPORT_BOUNDARIES.ko.md), [DDS History](DDS_HISTORY_BOUNDARY.ko.md), [Serialization](SERIALIZATION_DETAIL.ko.md), [Discovery](TYPE_DISCOVERY_DETAIL.ko.md), [DCR-016](../../r2/DCR_016_KEY_PSM_BUILTINS.ko.md), [DCR-017](../../r2/DCR_017_ORIGINAL_REVIEW_CORE_CONTRACTS.ko.md) 보강. DDS-XTypes 1.3 §7.6.5/.6/.8 및 Annex E는 기존 감사 기준. 실제 DDS ABI/제품 헤더 미제공, 규범 원문 신규 대조 없음. S05/S07/S08/S09/S11 등 미결 및 D1 NO-GO.
 
 ## 1. 책임과 기존 코드
 
@@ -90,7 +90,7 @@ serialize/deserialize exact는 profile-bound; static decode는 independent typed
 - prepare_type_advertisement(native,identity,cap): TYPEID/TOBJ_PROJECT의 기존 project_objects→plan_identity→finalize_identity→verify_closure 및 ordinary paired proof를 호출. 두 domain의 root/closure와 scoped mapping이 확인되면 describe_information. TypeAdvertisement는 준비 결과(owning TypeRef 및 verified handles), 자체가 proof mint 또는 registration token은 아님. public fields 변경 여부를 신뢰하지 않고 store/registry가 root/domain/profile/native relation을 재검사. ordinary nonempty closure 및 SCC 미완 영역은 explicit Unsupported/InsufficientInformation. 성공 조건은 등록 자체가 아니라 metadata 준비 성공. 제품이 legacy name-only 등록을 허용하는지 S05/S13 확인 전 강제하지 않는다.
 - Core가 같은 participant의 기존 registry/evidence store를 주입. verified closure admission과 mapping publication, complete/minimal 광고 root에 대한 독립 lease 준비, registry native-root proof 및 registration token 확보 뒤 DDS 실제 등록/광고를 publish. 완전한 양쪽 root pin을 확보하기 전 paired TypeInformation 광고 금지. 기존 REGISTRY의 single-root pin만으로 Minimal domain lifetime을 주장하지 않는다. 실패 시 새 registration 및 준비 pin을 해제; 이미 독립적으로 입장한 verified cache는 기존 DISCOVERY 계약에 따라 남을 수 있음. 외부 DDS Core side effect atomicity는 실제 product adapter 계약 필요. Core registration 및 endpoint lifetime 유지, unregister 후 endpoint pin 별개.
 - builtins는 기존 DCR-016 감사 후보 DDS::String / KeyedString / Bytes / KeyedBytes. APPENDABLE, unbounded string/octet sequence 및 key flag, exact physical name, autoid/MemberId semantics와 verified root 확인. IDL escaped _String token과 native name 구분. 4개 모두 준비한 후 TypeRegistry::register_batch 하나 사용. 기존 DDS builtins가 이미 있으면 exact identity/profile 검증 후 재사용 adapter; 별도 중복 등록 금지. 생성기 의존하지 않고 hand-authored reviewed type metadata/fixtures로 1차 준비, 실제 wire identity golden 및 S11 승인 전 conformant 주장 금지. DDS Core participant enable/teardown이 owning lifecycle. Annex E array offset/length validation 및 sample writer/reader overload는 Core 책임.
-- DDS/DSS integration convenience names to_cdr_buffer/from_cdr_buffer/get_cdr_buffer/set_cdr_buffer는 표준 API로 단정하지 않는다. serialized output/input 방향, buffer ownership, encapsulation, extent, allocator and lifetime을 명시한 별도 public extension/adapter 후보. 기존 RTI/SMART DDS compatibility signature와 실제 제품 API 확인 후 LanguageBinding/S05에서 결정. 이번 배치는 새 공개 명칭을 확정하지 않는다.
+- DDS/DSS integration convenience names to_cdr_buffer/from_cdr_buffer/get_cdr_buffer/set_cdr_buffer는 표준 API로 단정하지 않는다. serialized output/input 방향, buffer ownership, encapsulation, extent, allocator and lifetime을 명시한 별도 public extension/adapter 후보. 기존 RTI/DDS compatibility signature와 실제 제품 API 확인 후 LanguageBinding/S05에서 결정. 이번 배치는 새 공개 명칭을 확정하지 않는다.
 
 ```mermaid
 sequenceDiagram
@@ -123,3 +123,7 @@ SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT/DDS_COMPOSE design headers and manifest synch
 ## 2026-12-13 교차 계약 후속
 
 [교차 계약 보강](CROSS_CONTRACT_REFINEMENT.ko.md) 적용. 활성 runtime 40 nodes/82 edges(외부 CDR 포함), GEN C++ history 제외. A04 mandatory C++ rule sharing 제거, parity OPEN. A05 static metadata-only 준비와 실제 S05 adapter 분리, A07 paired native registration/pin 설계, A12 BoundKeyHash immutable binding 설계. 실제 제품/표준/검증 미완. G1–G7 OPEN/D1 NO-GO. 다음 A08/A13/A09/A11/A14.
+
+## 2026-12-13 공통 TypeSupport 및 명칭 변경
+
+[공통 TypeSupport](TYPE_SUPPORT_COMMON.ko.md)가 최신 계약. M09 내부 SUP_COMMON, StaticTypeSupport<T>/DynamicTypeSupport 상속, checked sample references and owning lifecycle; public OMG get_type/registration/conversion separate from internal execution, RTI compatibility wrappers optional. 11 관리 모듈 유지, 활성 41/87 incl CDR, 전체 42/94 incl historical GEN. S05 actual ABI 및 A05/A07/A09 잔여. 신규 개발 문서/코드/보고는 DDS/DDS Core/dds-xtypes/dds-cdr/ddsgen 중립 명칭. 제품/CMake/Core 불변, compile/test 없음. D1 NO-GO.

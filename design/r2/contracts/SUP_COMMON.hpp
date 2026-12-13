@@ -1,0 +1,68 @@
+#pragma once
+// R2 DESIGN ONLY: Neutral common TypeSupport execution; no model or DDS entities
+#include "COMMON.hpp"
+namespace dds::xtypes::design_r2 {
+template<class T> class StaticTypeSupport;
+class DynamicTypeSupport;
+class TypeSupport;
+// Internal synchronous borrowed views; only trusted typed adapters can mint.
+// A support binding identity is local provenance, NOT a wire TypeIdentifier.
+class ConstSampleRef final {
+public:
+    ConstSampleRef() noexcept = default;
+private:
+    const void* address_ = nullptr;
+    std::shared_ptr<const void> binding_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+class SampleRef final {
+public:
+    SampleRef() noexcept = default;
+private:
+    void* address_ = nullptr;
+    std::shared_ptr<const void> binding_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+class OwnedSample final {
+public:
+    OwnedSample() noexcept = default;
+    OwnedSample(OwnedSample&&) noexcept = default;
+    OwnedSample& operator=(OwnedSample&&) noexcept = default;
+    OwnedSample(const OwnedSample&) = delete;
+    OwnedSample& operator=(const OwnedSample&) = delete;
+    explicit operator bool() const noexcept;
+private:
+    // Allocator-aware deleter is installed at creation and retained through destruction.
+    // Destruction order: sample before binding state.
+    std::shared_ptr<const void> binding_;
+    std::shared_ptr<void> sample_;
+    friend class TypeSupport;
+    template<class T> friend class StaticTypeSupport;
+    friend class DynamicTypeSupport;
+};
+// Internal common execution interface. Public DDS PSM names/signatures are separate.
+class TypeSupport {
+public:
+    virtual ~TypeSupport() noexcept = default;
+    virtual std::string_view get_type_name() const noexcept = 0; // valid handle; stable backing state
+    virtual Status get_profile(ValidatedProfile&) const noexcept = 0;
+    virtual Status is_keyed(bool&) const noexcept = 0;
+    virtual Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept = 0;
+    virtual Status get_serialized_sample_max_size(SizeBound&) const noexcept = 0;
+    virtual Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept = 0;
+    virtual Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept = 0;
+    virtual Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept = 0;
+    virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;
+    virtual Status create_data(OperationBudget&, OwnedSample&) const noexcept = 0;
+    virtual Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept = 0;
+    Status delete_data(OwnedSample&) const noexcept;
+    Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
+    Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
+protected:
+    virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;
+};
+}

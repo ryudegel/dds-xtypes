@@ -284,3 +284,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## A08/A13 공통 계약 보강
 
 [상세](implementation/RESOURCE_FAILURE_CONTRACT.ko.md), 실제 Core budget/allocator source 대조 및 5개 선언 동기화. 부분 설계, 실제 구현 및 검증 미완. 제품/CMake/Core 불변, compile/test 없음.
+
+## 공통 TypeSupport 및 개발 명칭 지침
+
+[상세](implementation/TYPE_SUPPORT_COMMON.ko.md), SUP_COMMON and derived support, public vs internal, verified static type projection, idempotent registration. 기존 11 관리 모듈 유지. actual ABI/검증 미완. 제품/CMake/Core 불변, compile/test 없음.

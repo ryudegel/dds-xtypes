@@ -1,6 +1,6 @@
 # R2.1 현재 논리 의존성 — runtime과 ddsgen 분리
 
-기준 부모 eb6c3a1159eddd29df350dc8ac57720fc234e4c8. 기존 manifest 41 nodes/89 edges 중 역사적 C++ GEN 노드와 그 7개 의존을 제외한 활성 설계: 40 nodes/82 edges, 외부 CDR 1개 포함(39 XTypes 책임, 11 관리 모듈). optional TXT/frontend/full/interop 등은 선택 책임이며 모두 링크해야 한다는 뜻이 아니다. 물리 타깃/DLL 수 아님.
+기준 부모 3434e64be6d5db254a2ca29ec491323a1310304f. 활성 41 nodes/87 edges, 외부 CDR 1개 포함(40 내부 책임, 11 관리 모듈). SUP_COMMON은 M09 내부 책임이며 별도 타깃 강제 없음. 기존 GEN C++ 계약은 역사 보존, 전체 추적 42/94. optional TXT/frontend/full/interop는 선택 책임. 물리 DLL 수 아님.
 
 ```mermaid
 flowchart LR
@@ -39,6 +39,7 @@ flowchart LR
   API_MODERN_FULL["API_MODERN_FULL"]
   LOOK["LOOK"]
   REGISTRY["REGISTRY"]
+  SUP_COMMON["SUP_COMMON"]
   SUP_STATIC["SUP_STATIC"]
   SUP_DYNAMIC["SUP_DYNAMIC"]
   SUP_CONVERT["SUP_CONVERT"]
@@ -113,9 +114,12 @@ flowchart LR
   REGISTRY --> LOOK
   REGISTRY --> VIEW
   REGISTRY --> TOBJ_PROJECT
+  SUP_COMMON --> COMMON
   SUP_STATIC --> STAT
+  SUP_STATIC --> SUP_COMMON
   SUP_DYNAMIC --> DYN
   SUP_DYNAMIC --> SCHEMA_NATIVE
+  SUP_DYNAMIC --> SUP_COMMON
   SUP_CONVERT --> DAT
   SUP_CONVERT --> STAT
   SUP_CONVERT --> COMP_NATIVE
@@ -126,6 +130,8 @@ flowchart LR
   DDS_COMPOSE --> SUP_DYNAMIC
   DDS_COMPOSE --> MATCH
   DDS_COMPOSE --> REGISTRY
+  DDS_COMPOSE --> TOBJ_IMPORT
+  DDS_COMPOSE --> SUP_CONVERT
 ```
 
 | 책임 | 직접 의존 |
@@ -165,11 +171,12 @@ flowchart LR
 | API_MODERN_FULL | API_MODERN, TOBJ_IMPORT, FRONT_SPI |
 | LOOK | TYPEID |
 | REGISTRY | LOOK, VIEW, TOBJ_PROJECT |
-| SUP_STATIC | STAT |
-| SUP_DYNAMIC | DYN, SCHEMA_NATIVE |
+| SUP_COMMON | COMMON |
+| SUP_STATIC | STAT, SUP_COMMON |
+| SUP_DYNAMIC | DYN, SCHEMA_NATIVE, SUP_COMMON |
 | SUP_CONVERT | DAT, STAT, COMP_NATIVE, SCHEMA_NATIVE |
 | MATCH | LOOK, COMP_EVIDENCE |
-| DDS_COMPOSE | SUP_STATIC, SUP_DYNAMIC, MATCH, REGISTRY |
+| DDS_COMPOSE | SUP_STATIC, SUP_DYNAMIC, MATCH, REGISTRY, TOBJ_IMPORT, SUP_CONVERT |
 
 ```mermaid
 flowchart TD
@@ -182,4 +189,4 @@ flowchart TD
   M --> X[Type identity and DDS composition]
 ```
 
-위 두 번째 그림은 산출물 소비 관계이며 Python 도구의 C++ 링크 관계가 아니다. 기존 GEN.hpp/CONTRACTS.md GEN section/dependency_closure.json 41-node inventory는 과거 계약 추적용 유지. 최신 활성 closure는 runtime_dependency_closure.json. 기존 전체 SVG/HTML/class index 재생성 미완.
+두 번째 그림은 산출물 소비 관계이며 Python 도구의 C++ 링크 관계가 아니다. 최신 활성 closure: runtime_dependency_closure.json; audit/dependency_closure.json은 GEN 역사 계약도 포함한 전체 manifest index. 전체 SVG/HTML/class index 재생성 미완.

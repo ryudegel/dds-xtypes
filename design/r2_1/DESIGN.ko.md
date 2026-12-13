@@ -1,4 +1,4 @@
-# SMART DDS XTypes R2.1 통합 설계 및 구현 전환안
+# DDS XTypes R2.1 통합 설계 및 구현 전환안
 
 - **기준:** [dds-xtypes 98edc57](https://github.com/ryudegel/dds-xtypes/tree/98edc572ca58788be9ca34fec10f1329fbaf7574), 제품 비교 기준 `8ba382ce139f1b791b26e330bd7e0680174f4572`, [고정 dds-cdr f9363e7](https://github.com/ryudegel/dds-cdr/tree/f9363e7a68124da5746da2ca1a2cc6383116c353).
 - **브랜치:** `xtypes-redesign-r2-1-design`은 문서 전용. 기존 `xtypes-redesign-wip-annotation-type`은 41개 계약과 원본 리뷰의 재현 기준으로 보존. 이 문서가 R2를 승인하거나 구현을 시작시키는 것은 아니다.
@@ -89,7 +89,7 @@ host/옵션: frontend_idl / frontend_xml / codegen / text_data / discovery&DDS c
 ### PSM하고 제품의 승인 경계
 
 - [XTypes 1.3](https://www.omg.org/spec/DDS-XTypes/1.3/PDF#page=221), [1.3 기계 Annex B](https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtypes_typeobject.idl), [Modern PSM 1.0](https://www.omg.org/spec/DDS-PSM-Cxx/1.0/)을 기준으로 표준·후속 정정·제품 편의 API를 구별. Boolean/loan/nil, factory sign/ABI는 독립 표. `to_cdr_buffer` 같은 제품 편의 함수는 확장으로만 표시.
-- 실제 SMART DDS public ref/allocator/exception/valuetype/TypeSupport·CRT 자료(S05) 없이는 exact ABI 및 product adapter를 승인하지 않는다. 이 문서는 사내 자료 또는 실제 제품 헤더의 반출을 전제로 하지 않는다. 내부에서 확인 가능한 계약 요약과 소비자 검증으로 대체 가능. [1.4 Beta](https://www.omg.org/spec/DDS-XTypes/1.4/Beta1) 도입은 옵션 프로파일/IDL 차이 문서로 남기고 기본 1.3 wire identity는 불변.
+- 실제 DDS public ref/allocator/exception/valuetype/TypeSupport·CRT 자료(S05) 없이는 exact ABI 및 product adapter를 승인하지 않는다. 이 문서는 사내 자료 또는 실제 제품 헤더의 반출을 전제로 하지 않는다. 내부에서 확인 가능한 계약 요약과 소비자 검증으로 대체 가능. [1.4 Beta](https://www.omg.org/spec/DDS-XTypes/1.4/Beta1) 도입은 옵션 프로파일/IDL 차이 문서로 남기고 기본 1.3 wire identity는 불변.
 - 확정할 충돌은 S01 Minimal ordering/SCC, S02 map, S03 RTPS 판본, S04 mask+unknown, S05 PSM, S06 primitive kind, S07 key proof, S08 native/public 운영, S09 SCC TypeInformation, S10 XCDR1, S11 builtin, S12 LOOK, S13 match. 각각 **허용/명시 unsupported/추가 증거 필요** 중 하나로 결정서를 만들되 아직 모두 닫았다고 표시하지 않는다.
 
 ## 5. 새 창에서 구현을 재개하는 순서
@@ -124,3 +124,7 @@ host/옵션: frontend_idl / frontend_xml / codegen / text_data / discovery&DDS c
 ## 최신 ddsgen 결정
 
 [ddsgen 명칭 및 경계](implementation/DDSGEN_DECISION.ko.md)가 이전 GEN 설계를 보완/대체한다. runtime 11개 모듈과 독립 Python host 도구 방향. 기존 관리 번호/계약은 추적용 보존.
+
+## 최신 공통 TypeSupport 및 명칭 지침
+
+[공통 TypeSupport](implementation/TYPE_SUPPORT_COMMON.ko.md) 우선. 11 관리 모듈, M09 내부 SUP_COMMON, 활성 41/87 incl CDR. 신규 개발은 DDS/DDS Core/dds-xtypes 등 중립 명칭. 이전 제품 심볼/이력 임의 변경 금지.

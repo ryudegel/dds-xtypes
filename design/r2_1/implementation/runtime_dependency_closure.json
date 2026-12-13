@@ -268,10 +268,14 @@
     "TYPEID",
     "VIEW"
   ],
+  "SUP_COMMON": [
+    "COMMON"
+  ],
   "SUP_STATIC": [
     "CDR",
     "COMMON",
-    "STAT"
+    "STAT",
+    "SUP_COMMON"
   ],
   "SUP_DYNAMIC": [
     "CDR",
@@ -284,6 +288,7 @@
     "MDL",
     "SCHEMA_NATIVE",
     "SIZE",
+    "SUP_COMMON",
     "VIEW",
     "WIRE_SCHEMA"
   ],
@@ -315,6 +320,7 @@
     "WIRE_SCHEMA"
   ],
   "DDS_COMPOSE": [
+    "BLD_CORE",
     "CDR",
     "COMMON",
     "COMP_EVIDENCE",
@@ -331,9 +337,12 @@
     "SCHEMA_NATIVE",
     "SIZE",
     "STAT",
+    "SUP_COMMON",
+    "SUP_CONVERT",
     "SUP_DYNAMIC",
     "SUP_STATIC",
     "TOBJ_DTO",
+    "TOBJ_IMPORT",
     "TOBJ_PROJECT",
     "TW",
     "TYPEID",

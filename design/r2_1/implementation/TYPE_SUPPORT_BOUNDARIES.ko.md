@@ -1,6 +1,6 @@
 # TypeSupport·Discovery 및 실제 제품 ABI 경계
 
-[R2.1 통합 설계](../DESIGN.ko.md), [T4 plan](WIRE_PLAN_BOUNDARIES.ko.md)과 [TypeInformation evidence](TYPE_INFORMATION.ko.md)를 연결한다. S05 SMART DDS 공개 ABI와 독립 표준 판정이 없는 단계에서는 제품 PSM과 등록을 구현하지 않는다.
+[R2.1 통합 설계](../DESIGN.ko.md), [T4 plan](WIRE_PLAN_BOUNDARIES.ko.md)과 [TypeInformation evidence](TYPE_INFORMATION.ko.md)를 연결한다. S05 DDS 공개 ABI와 독립 표준 판정이 없는 단계에서는 제품 PSM과 등록을 구현하지 않는다.
 
 | 담당 | 현재 재사용 | 새 책임 |
 | --- | --- | --- |
@@ -53,3 +53,7 @@ Static generated code의 lifetime/allocator ABI는 내부 template의 소유 방
 ## 2026-12-13 상세 계약 조정
 
 [TypeSupport 상세 설계](TYPE_SUPPORT_DETAIL.ko.md)가 이전 경계 도식의 상세 선언을 보강한다. SUP_DYNAMIC은 native codec only, TypeInformation 및 registry/TOBJ_PROJECT 의존은 DDS_COMPOSE로 이동. GEN 없이 기존/hand-authored static fixtures 검증. paired advertisement는 양 root pin 필요. 실제 제품 ABI 및 dual-root 등록 조립은 S05 검토 전 미확정.
+
+## 2026-12-13 공통 TypeSupport 및 명칭 변경
+
+[공통 TypeSupport](TYPE_SUPPORT_COMMON.ko.md)가 최신 계약. M09 내부 SUP_COMMON, StaticTypeSupport<T>/DynamicTypeSupport 상속, checked sample references and owning lifecycle; public OMG get_type/registration/conversion separate from internal execution, RTI compatibility wrappers optional. 11 관리 모듈 유지, 활성 41/87 incl CDR, 전체 42/94 incl historical GEN. S05 actual ABI 및 A05/A07/A09 잔여. 신규 개발 문서/코드/보고는 DDS/DDS Core/dds-xtypes/dds-cdr/ddsgen 중립 명칭. 제품/CMake/Core 불변, compile/test 없음. D1 NO-GO.

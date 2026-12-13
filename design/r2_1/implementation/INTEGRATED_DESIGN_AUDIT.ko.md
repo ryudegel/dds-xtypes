@@ -1,6 +1,6 @@
 # R2.1 전체 설계 정합성 자체 감사 — 1차
 
-기준 81252ac68cac31fd2e18cfb25f8760cc16f3e174 및 이 커밋의 설계 변경. CodeGenerator 포함 12 관리 모듈/41 책임. GEN은 상세 설계 및 전체 연결 감사 포함, 자체 구현/독립 리뷰는 후속. 이 문서는 self-review이며 독립 검증이 아니다. 실제 SMART DDS header/ABI 미제공, normative S01–S13 OPEN, beta S14–S16 OPEN_BETA. 컴파일/시험/CI 없음.
+기준 81252ac68cac31fd2e18cfb25f8760cc16f3e174 및 이 커밋의 설계 변경. CodeGenerator 포함 12 관리 모듈/41 책임. GEN은 상세 설계 및 전체 연결 감사 포함, 자체 구현/독립 리뷰는 후속. 이 문서는 self-review이며 독립 검증이 아니다. 실제 DDS header/ABI 미제공, normative S01–S13 OPEN, beta S14–S16 OPEN_BETA. 컴파일/시험/CI 없음.
 
 ## 1. 실제 수행한 전수 검사
 
@@ -22,7 +22,7 @@
 | A07 | P0 | LOOK::insert_mapping 및 dual-root pin이 mapping 내부 evidence에 접근할 방법 부족, REGISTRY endpoint pin은 single root. **부분 설계 수정**: mapping evidence/roots budgeted 조회, pin_paired_endpoint. 등록 자체 atomic pair name pin과 실제 Core lifetime 계약은 OPEN. |
 | A08 | P0 | shared OperationBudget과 owner/store peak accounting은 서로 다른 의미. Core reserve/legacy local caps를 global actual debit으로 연결할 수 있는지 증거 부족. **OPEN**: COMMON unit/refund/adapter matrix, DAT/LOOK/FRONT simultaneous memory accounting 및 typed allocator error. |
 | A09 | P0 | 외부 writable CDR buffer 지원 미확인. **OPEN**: owned/copy fallback, transfer allocator ABI; zero-copy 주장 금지. |
-| A10 | P0 | S05 실제 SMART DDS 공개 ref/allocator/exception/TypeSupport, product integration 자료 없음. **BLOCKED_EXTERNAL**: 사내 반출 대신 인터페이스 계약 요약/내부 consumer 검증도 가능. 제품 공개 ABI freeze 금지. |
+| A10 | P0 | S05 실제 DDS 공개 ref/allocator/exception/TypeSupport, product integration 자료 없음. **BLOCKED_EXTERNAL**: 사내 반출 대신 인터페이스 계약 요약/내부 consumer 검증도 가능. 제품 공개 ABI freeze 금지. |
 | A11 | P0 | SCC/order/size, map profiles, header edition, unknown flags/defaults, key proof/try_construct/LOOK/representation 표준 미결. **OPEN**: S01–S13별 normative evidence/unsupported scope/golden fixture gate, 1.4 beta 별도. |
 | A12 | P1 | DYN KeyProjection과 TypeSupport key path에 immutable prebound decision/layout 재사용 계약 부족. **OPEN**: 한 번 bound key proof/plan, per-sample no schema traversal, STAT generated proof 동등. |
 | A13 | P1 | 일부 새 overload의 output unchanged vs written=0, provider diagnostic, nil/retirement 의미가 이전 문서와 다를 수 있음. **OPEN**: API별 failure/output/authority table 및 182/Modern mapping 대조. |
@@ -75,3 +75,7 @@ A04: 공통 C++ 규칙 강제 의존 해소 방향, parity 검증 OPEN. A15: Pyt
 ## 2026-12-13 A08/A13 공통 계약 후속
 
 [공통 budget/오류 계약](RESOURCE_FAILURE_CONTRACT.ko.md)이 상세 경계를 보강한다. 기존 Core local counters rollback과 outer nonrefundable reservation 구분, owner allocator actual capacity 및 stage/pin/candidate accounting, opaque Core false의 원인 추정 금지, API family output/authority matrix. 실제 adapter/allocator/DOM 및 per-method mapping, ABI/검증은 OPEN. 제품 소스/고정 Core/CMake 불변, compile/test 없음. 다음 A09/A11/A14. D1 NO-GO.
+
+## 2026-12-13 공통 TypeSupport 및 명칭 변경
+
+[공통 TypeSupport](TYPE_SUPPORT_COMMON.ko.md)가 최신 계약. M09 내부 SUP_COMMON, StaticTypeSupport<T>/DynamicTypeSupport 상속, checked sample references and owning lifecycle; public OMG get_type/registration/conversion separate from internal execution, RTI compatibility wrappers optional. 11 관리 모듈 유지, 활성 41/87 incl CDR, 전체 42/94 incl historical GEN. S05 actual ABI 및 A05/A07/A09 잔여. 신규 개발 문서/코드/보고는 DDS/DDS Core/dds-xtypes/dds-cdr/ddsgen 중립 명칭. 제품/CMake/Core 불변, compile/test 없음. D1 NO-GO.

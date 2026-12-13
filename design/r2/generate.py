@@ -10,7 +10,7 @@ p=argparse.ArgumentParser();p.add_argument('--source',type=Path,required=True,he
 raw=(P/'CONTRACTS.md').read_text(); mods=OrderedDict()
 for m in re.finditer(r'^## (\w+) \| ([^\n]+?) \| ([^\n]+)\n```cpp\n(.*?)\n```',raw,re.M|re.S):
     n,d,r,c=m.groups();mods[n]=(d.split(',') if d!='-' else [],r,c)
-assert len(mods)==41
+assert len(mods)==42  # 41 active incl external CDR; historical GEN retained
 extras={'FND_GRAPH':['dds/xtypes/detail/TypeGraph.hpp'],'MDL':['dds/xtypes/detail/TypeArena.hpp','dds/xtypes/detail/DeclarationMetadata.hpp'],'VIEW':['dds/xtypes/detail/TypeRef.hpp','dds/xtypes/detail/TypeView.hpp'],'BLD_CORE':['dds/xtypes/detail/TypeGraphDraft.hpp','dds/xtypes/detail/TypeBuilderCore.hpp'],'BLD_SCOPE':['dds/xtypes/detail/ScopeRegistry.hpp']}
 for d in ('contracts','diagrams','audit'): (P/d).mkdir(exist_ok=True)
 def closure(n,trail=()):
@@ -18,7 +18,9 @@ def closure(n,trail=()):
     return set(mods[n][0]).union(*(closure(x,trail+(n,)) for x in mods[n][0]))
 cs={n:sorted(closure(n)) for n in mods}
 assert set(cs['STAT'])=={'COMMON','CDR'}
-assert set(cs['SUP_STATIC'])=={'STAT','COMMON','CDR'}
+assert set(cs['SUP_STATIC'])=={'STAT','SUP_COMMON','COMMON','CDR'}
+assert set(cs['SUP_COMMON'])=={'COMMON'}
+assert all('GEN' not in cs[n] for n in mods if n!='GEN')
 assert set(cs['SIZE'])=={'IR','WIRE_SCHEMA','COMMON','CDR'}
 assert not set(cs['GEN'])&{'DAT','DYN'}
 assert 'TOBJ_IMPORT' not in cs['API_INTEROP']
@@ -38,7 +40,7 @@ for n,(deps,role,code) in mods.items():
     (P/'contracts'/f'{n}.hpp').write_text('#pragma once\n// R2 DESIGN ONLY: '+role+'\n'+inc+'namespace dds::xtypes::design_r2 {\n'+code+'\n}\n')
 # Overview shows modules and class names. Detailed diagrams list declaration/field text; dependencies are module-level, not inferred inheritance.
 q=lambda x:json.dumps(x,ensure_ascii=False)
-classes={n:re.findall(r'\b(?:class|struct)\s+(\w+)\s*(?:final\s*)?\{',c) for n,(_,_,c) in mods.items()}
+classes={n:re.findall(r'\b(?:class|struct)\s+(\w+)\s*(?:final\s*)?(?::\s*[^\n{]+)?\{',c) for n,(_,_,c) in mods.items()}
 base=['digraph X {','rankdir=LR; graph [fontname="DejaVu Sans", bgcolor="white", pad="0.2"]; node [shape=box,style="rounded,filled",fillcolor="#eef4fa",fontname="DejaVu Sans",fontsize=10]; edge [color="#637b91",arrowsize=.6];']
 for n,(ds,r,c) in mods.items(): base.append(f'{n} [label={q(n+chr(10)+r)}];')
 for n,(ds,r,c) in mods.items():
@@ -47,7 +49,7 @@ base.append('}');(P/'diagrams/modules.dot').write_text('\n'.join(base)+'\n')
 # Class-level nodes with type-reference relations derived from declarations.
 records={}
 for n,(_,_,c) in mods.items():
-    for match in re.finditer(r'(?m)^\s*(?:class|struct)\s+(\w+)\s*(?:final\s*)?\{',c):
+    for match in re.finditer(r'(?m)^\s*(?:class|struct)\s+(\w+)\s*(?:final\s*)?(?::\s*[^\n{]+)?\{',c):
         name=match.group(1); begin=match.end(); depth=1; pos=begin
         while pos<len(c) and depth:
             depth+=(c[pos]=='{')-(c[pos]=='}');pos+=1
@@ -92,7 +94,7 @@ if args.check:
     def one(pair):
         compiler,n=pair
         cmd=[compiler,'-std=c++17','-Wall','-Wextra','-Werror','-fsyntax-only','-x','c++','-I',str(P/'contracts')]
-        if n not in ('COMMON','CDR','STAT','SUP_STATIC','TOBJ_DTO','TW','TYPEID','LOOK'):cmd+=['-I',str(args.source/'include')]
+        if n not in ('COMMON','CDR','STAT','SUP_STATIC','SUP_COMMON','TOBJ_DTO','TW','TYPEID','LOOK'):cmd+=['-I',str(args.source/'include')]
         r=subprocess.run(cmd+['-'],input=f'#include "{n}.hpp"\n',text=True,capture_output=True)
         return f'{compiler} {n}: '+('PASS' if r.returncode==0 else 'FAIL\n'+r.stderr),bool(r.returncode)
     pairs=[(compiler,n) for compiler in ('g++','clang++') for n in mods]

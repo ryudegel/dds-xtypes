@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 8865aaf7ed117b0314dbd80b067405030acccc2d. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 3434e64be6d5db254a2ca29ec491323a1310304f. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -39,8 +39,10 @@
 
 - [공통 작업량·메모리·실패 계약](design/r2_1/implementation/RESOURCE_FAILURE_CONTRACT.ko.md): A08/A13 부분 설계 보강. pinned Core 실제 source/allocator 대조, outer reservation no refund vs Core rollback, actual owner capacity, failure/authority matrix. COMMON/DAT/LOOK/FRONT_SPI/API_COMMON 동기화. adapter/DOM cap/PSM per-method ABI 및 검증 미완.
 
+- [공통 TypeSupport](design/r2_1/implementation/TYPE_SUPPORT_COMMON.ko.md): OMG 공개 API/RTI 참고와 공통 내부 실행 분리, SUP_COMMON 및 static/dynamic 상속, checked borrowed/owned sample, lazy static get_type projection, participant idempotence. 11 관리 모듈 유지, 활성 41/87 incl CDR, 전체 추적 42/94 incl 역사 GEN. 신규 개발 명칭은 DDS/DDS Core/dds-xtypes 등 중립 명칭 사용. 실제 ABI/구현/검증 미완.
+
 ## 다음 배치 (아직 미완료)
-1. 전체 자체 감사 후속: A09/A11/A14 계약·표준·이관 감사, A08/A13 잔여 adapter/allocator/DOM/PSM per-method 근거 추적, A05/A07/A12 잔여 ABI/검증 및 A04 parity 추적, source/class migration 및 original review trace 전수 대조, 파생 diagram/index 재생성(컴파일 금지), S01–S16 및 G1–G7 근거 확인. GEN 상세 설계는 포함, 자체 구현·1차 독립 리뷰만 DEFERRED_GEN. S05 실제 SMART DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
+1. 전체 자체 감사 후속: A09/A11/A14 계약·표준·이관 감사, A08/A13 잔여 adapter/allocator/DOM/PSM per-method 근거 추적, A05/A07/A12 잔여 ABI/검증 및 A04 parity 추적, source/class migration 및 original review trace 전수 대조, 파생 diagram/index 재생성(컴파일 금지), S01–S16 및 G1–G7 근거 확인. GEN 상세 설계는 포함, 자체 구현·1차 독립 리뷰만 DEFERRED_GEN. S05 실제 DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
 2. 독립 리뷰 제출 가능 gate 확인 및 자료 준비. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
 
 3. 후속 GEN: 1차 runtime 개발·검증 이후 확정 설계에 따른 별도 구현/리뷰 및 생성 결과 검증. 기존 gate/지적은 GEN 전용과 공용으로 구분하고 삭제하지 않는다.
