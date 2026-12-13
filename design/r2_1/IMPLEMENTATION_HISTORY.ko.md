@@ -336,3 +336,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — A14-B07 native Complete import audit
 
 부모 `af1b20b97d48d0f8417763f1d63238baa1686fcc`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B07.ko.md). 1 body/blob match, 76 symbol records, 3 carry matches, 31 prior DTO moves preserved. A14 45/47, 2 remain. No product/build/test/CI change; D1 NO-GO.
+
+## 2026-12-13 — A14-B08 Minimal projection/compatibility audit
+
+부모 `d07c6c59be400010d979e1e2bae815b7a539ee44`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B08.ko.md). 1 body/blob match, 155 symbol records, 12 carry matches, 16 prior DTO moves preserved. A14 46/47, TypeGraphDraft only remains. S01/S06/S09 and annotation admission discrepancy tracked. No product/build/test/CI change; D1 NO-GO.
