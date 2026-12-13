@@ -572,3 +572,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-144 Modern 공급자와 상호운용 · PARTIAL/IN_PROGRESS
 
 부모 `995e2168403e0718d84aaaad4cb1e05fd0c24992`. Modern TypeProvider와 기존 opt-in Traditional↔Modern 상호운용이 `DynamicType::reflect_model`을 공유해 같은 arena/node/metadata의 owning snapshot을 투영. 공급자→Classic→Modern identity 및 nil 소유 범위 fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/DynamicType.hpp`, `include/dds/core/xtypes/TypeProvider.hpp`, `include/dds/xtypes/extensions/BindingInterop.hpp`, `binding_internal_tests/type_provider_consumer.cpp`. DCR-136 독립 검토 대기. 번호 61/87. typed PSM 변환 여부 및 실패 정책은 유지. 최종 public delegate/ABI와 외부 URI profile은 별도 대기. 전체 기능률 미산정. 다음 IMPL-145 양쪽 PSM의 API/status/lifetime 및 소스 audit.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-145 Traditional·Modern 매핑과 수명 감사 · PARTIAL/IN_PROGRESS
+
+부모 `ac5fb504e9e39d21ff7af3929454983d97adb868`. 공유 root/lease 경로, 잘못된 부모 반환 시 대여 유지, 복제와 immutable schema identity, ReturnCode/예외 경계를 정적 대조. Traditional clone/loan wrapper 할당 실패를 기존 preview `StatusError(OUT_OF_RESOURCES)`로 통일. 양쪽 진입점에 소유자 교차 반환 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`, `public_api_tests/psm2012_data_consumer.cpp`. DCR-137 독립 검토 대기. 번호 62/87. S05 최종 nil/`_ptr`/delegate ABI, loan alias의 반환 후 표기, 자원 소진 결함주입 및 플랫폼별 설치 소비자 검증 미완료. WP09 기술 검토 보류. 전체 기능률 미산정. 다음 IMPL-146 TypeDiscovery registry의 기존 등록·snapshot 소유권과 key 계약.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

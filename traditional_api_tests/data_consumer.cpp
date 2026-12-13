@@ -62,7 +62,9 @@ int main(){
         check(data->get_complex_value(detached,77)!=RETCODE_OK && detached==retained);
         check(detached->set_int32_value(0,11)==RETCODE_OK);
         check(data->get_int32_values(output,6)==RETCODE_OK && output==stored);
+        auto wrong_parent=data->clone();
         auto loan=data->loan_value(6);
+        check(wrong_parent->return_loaned_value(loan)==RETCODE_PRECONDITION_NOT_MET);
         check(loan && loan->set_int32_value(0,13)==RETCODE_OK);
         check(data->return_loaned_value(loan)==RETCODE_OK);
         check(data->get_int32_values(output,6)==RETCODE_OK && output.front()==13);

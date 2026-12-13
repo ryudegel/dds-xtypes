@@ -129,14 +129,14 @@ public:
     }
     DynamicDataRef loan_value(MemberId id) {
         native::OperationBudget budget(options_.work);
-        auto next=DynamicDataRef(new DynamicData(options_));
+        auto next=make_result(options_);
         require(ref_.loan(id,native::LoanMode::ReadWrite,next->ref_,budget));return next;
     }
     ReturnCode_t return_loaned_value(const DynamicDataRef& child) noexcept {
         return child?code(ref_.return_loan(child->ref_)):RETCODE_BAD_PARAMETER;
     }
     DynamicDataRef clone() const {
-        native::OperationBudget budget(options_.work);auto next=DynamicDataRef(new DynamicData(options_));
+        native::OperationBudget budget(options_.work);auto next=make_result(options_);
         require(ref_.clone(budget,next->ref_));return next;
     }
     // 명시 preview 확장: 표준 clear 및 append 예약과 구분.
@@ -150,6 +150,11 @@ private:
     friend struct preview_detail::DataCodecAccess;
     explicit DynamicData(native::DataBindingOptions options,native::BindingDataReference candidate={})
         :options_(options),ref_(std::move(candidate)) {}
+    // 직접 반환 프리뷰는 wrapper 할당 실패도 Native와 같은 ReturnCode 계열의 예외로 전달한다.
+    static DynamicDataRef make_result(native::DataBindingOptions options) {
+        try {return DynamicDataRef(new DynamicData(options));}
+        catch(const std::bad_alloc&) {throw preview_detail::StatusError(RETCODE_OUT_OF_RESOURCES);}
+    }
     static ReturnCode_t code(native::Status s) noexcept {
         return bc::traditional::return_code(native::data_binding_status(s));
     }

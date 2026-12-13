@@ -35,4 +35,12 @@ int main(){
     check(by_id.value<std::int32_t>(0)==1 && by_name.value<std::int32_t>(0)==1);
     by_id.value<std::int32_t>(0,7);
     check(by_name.value<std::int32_t>(0)==1 && record.value<std::vector<std::int32_t>>(0)==input);
+    DynamicData wrong_parent(type);
+    auto loan=record.loan_value(0);
+    bool wrong_owner=false;
+    try {wrong_parent.return_loaned_value(loan);}
+    catch(const dds::xtypes::detail::binding_candidate::modern::PreconditionNotMetError&) {wrong_owner=true;}
+    check(wrong_owner && loan.value<std::int32_t>(0)==1);
+    record.return_loaned_value(loan);
+    check(loan.is_nil());
 }
