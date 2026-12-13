@@ -1,0 +1,37 @@
+# R2.3 WP13 소스 감사와 재개 인계
+
+- 저장소 `ryudegel/dds-xtypes`, 유일한 쓰기 브랜치 `xtypes-redesign-r2-1-impl-wire`.
+- 시작 원격 `8bad7111ae0ea9ad673722bb6f489d8fbca43c73`. 마지막 소스 `10392eb2d532e3c48c244025cb76aa119cbca27e`, tree `3c2d8866a3046ea5228eef78d31a05b1973b69de`. 이 감사 레코드는 별도 `[skip ci]` 커밋이다.
+- 전체 IMPL 번호 084–170 87/87 도달. 이번 창에서 소스 배치 124–169는 각각 정상 push했고 해당 push Actions를 조회했다. 각 조회에서 실행 0건이었다. 번호는 작업 기록 수이며 기능 완료율은 미산정이다.
+- 고정 dds-cdr `f9363e7a68124da5746da2ca1a2cc6383116c353`. 이번 창은 Core와 다른 브랜치에 쓰지 않았다. 외부 제품·DDS transport·ddsgen·XTypes 1.4는 기존 제외 범위다.
+- 종료 전 부모 확인 5시간 21%, 주간 31%. 잔여 15%에 닿기 전 저장으로 전환. 직접 조회 수치 없음. 작업은 GitHub 객체와 활성 브랜치에 저장했으며 별도 로컬·미커밋·미푸시 소스 없음.
+
+## 정적 근거와 미완료
+
+마지막 소스 트리에서 실제 내부 헤더 108개와 CMake 원장 108개의 목록이 일치했다. 중복 항목은 0개였고 WP01–WP11 선택 정의 11개를 확인했다. 이번 창에 변경된 내부 헤더 18개의 직접 include를 소유/의존성 원장과 대조한 범위에서 불일치를 찾지 못했다. GitHub 소스 트리에 push 워크플로 파일은 없었다. 소스와 Git 메타데이터 점검 범위이며, 생성 이후 include 폐쇄, 컴파일 또는 실행 적합성은 미검증이다.
+
+| 관리 그룹 | 저장된 실제 코드 범위 | 남은 요구·gate |
+|---|---|---|
+| WP01 Common | `OperationBudget.hpp` 누적 한도, CDR 예약 및 공통 `TypeSupport::serialize_into` | storage·Core 포함 실제 후보 peak 계측, 할당 결함주입, 80,004바이트 fixture와 UMAA 규모 검증 |
+| WP02 TypeModel | 한 TypeArena, graph 다중 root와 parser 후보 발행 | 전체 SCC/forward/Unknown·실패 보존의 통합 및 DAG/metadata 검증 |
+| WP03 TypeBuilder | `TypeBuilderCore.hpp` 명시·암시 ID와 owner 사이트, scope와 IDL/runtime 경계 | alias·유니온 IDL 변형과 범용 annotation/default/range 계약의 전체 범위 및 독립 검토 |
+| WP04 DynamicData | 실제 typed storage, 지원 loan·optional·복합 사본, 공통 실행 wrapper의 live root | 복합 write/clear, 범용 union/map·중첩 collection, allocator peak 및 활성 loan failure matrix |
+| WP05 TypeObject | Complete/Minimal canonical body와 ordinary 증거, leaf pair TypeInformation | IMPL-108 비단말/unknown count·짝과 SCC 증거 및 표준 wire TypeInformation. 재구축 import가 원본을 증명하지 못하는 경우 유지 |
+| WP06 TypeCompatibility | WireSchema/NativeSchema 일부, 방향성 leaf·지원 FINAL, staged 변환 | IMPL-110 remote evidence, IMPL-113 복합/재귀·mutable·키·정책, conversion 범용성 |
+| WP07 Serialization | 지원 최대 계산·공통 IR 및 fixed Core codec, 제한 static text/FINAL·optional, Boolean/정수 진단 | IMPL-091 Bitset sample wire, IMPL-097/098 범용 static collection·union/map, IMPL-100 compound print 및 일반 형상/representation. 정확한 framing까지 증명한 경우에만 Exact |
+| WP08 TypeParser | IDL lexical/FQN·reopened module·상수·제한 include·forward, XML resolver/부분 주석, atomic arena | IMPL-123 일반 annotation, IMPL-126 전처리와 include 변형, IMPL-128 DOM/grammar, IMPL-129 custom/XML 완성 범위 |
+| WP09 LanguageBinding | Traditional/Modern 각각 preview, 공통 모델·복합 읽기·TypeProvider/interop | S05-A/B/C 실제 normative 시그니처·출력/loan·설치·툴체인 ABI, 내보낸 표면과 양쪽 소비자 검증. IMPL-133 이동 불가 fixture는 IMPL-134에서 정적 교정 |
+| WP10 TypeDiscovery | ordinary 검증 store/registry·의존 페이지·동기 시한 및 endpoint advisory | S05-D 전체 pair/SCC, atomic 배치/closure pin, peer-bound continuation·RPC correlation/assembly 및 실제 Core endpoint commit |
+| WP11 TypeSupport | 공통 소유권과 static scalar/dynamic 지원 subset, atomic to/from·get/set·native 변환, 검증된 execution pin 및 단건 String 후보 | static↔dynamic 복합/KeyHash/print, Bytes/키형·전체 built-in atomic enable, static 등록 proof, 소유/할당 및 공개 ABI |
+| WP12 Physical packaging | C09 generated allowlist, 단일 archive opt-in, 11 그룹 선택·헤더 구성 | 공유 DLL/SO export·link map·설치 결과·Linux/Windows와 기존 Traditional/Modern 설치 소비자. archive 구성만으로 최종 단일 shared 제품을 완료 처리하지 않음 |
+
+DCR-082, 088, 089, 091, 099, 101과 IMPL-113/123 및 이번 창의 DCR-116–161은 독립 검토 대기다. S05-A–E와 G1–G7은 열려 있다. S05-F의 실제 외부 제품 통합은 기존 보류다. 이전 제품 코드·검증 숫자는 원 SHA의 이력으로만 사용한다.
+
+## 새 창의 첫 작업
+
+1. 활성 브랜치의 실제 원격 HEAD와 `AGENTS.md`, `CURRENT_CHECKPOINT.ko.md`, `IMPLEMENTATION_EXECUTION_PLAN_R23.ko.md`, `IMPLEMENTATION_PROGRESS.ko.md`를 읽는다. 기존 코드를 반복하지 않는다.
+2. IMPL-108·110의 교차 잔여에서 시작한다. `adapters/dds_cdr/OrdinaryTypeInformation.hpp::describe`의 leaf-only 정책, `OrdinaryWireEvidence.hpp::dependency_page`, `include/dds/xtypes/detail/{TypeLookupStore,WireSchema,NativeSchema}.hpp`를 대조한다. 검증된 paired non-leaf root와 정확한 도달 dependency extent 계약을 먼저 확정해 하나의 실제 경로로 이어간다. unknown/missing total이나 SCC는 추가 근거를 확보하기 전 완료 처리하지 않는다.
+3. IMPL-113의 구조체/유니온 정책과 IMPL-123/126/128/129의 grammar·소스 계약, WP04/WP10/WP11 미충족과 WP12 shared 설치를 이어서 추적한다. IMPL-091의 sample wire 규칙은 승인된 해석을 확보한 뒤 진행한다. IMPL-097/098/100은 기존 제한 codec을 확장한다.
+4. 한 TypeArena·한 내부 엔진·기존 Core·C++17 Windows/Linux·11 관리 그룹을 유지한다. 작은 검증 가능 배치마다 소스·진행표·DCR·체크포인트를 `[skip ci]` 비강제 push하고 실제 HEAD를 다시 확인한다. 현재 요청으로 configure/build/compile/test/vendor/perf/fuzz/CI·렌더를 시작하지 않는다. 사용자가 정한 순서는 전체 구현 및 WP13 승인 후 컴파일, 모듈 시험, 통합 시험과 나머지 release 검증이다. 새 창의 한도는 그 시점의 사용자 지시와 실제 관측값을 따른다.
+
+이 창에서 수행한 동작은 소스·Git metadata·워크플로 조회와 커밋·push다. 컴파일, 빌드, 시험, golden/vendor/performance/fuzz 실행 및 CI 시작은 없었다.

@@ -1,4 +1,12 @@
-## 2026-12-13 — IMPL-169 11 관리 그룹 독립 구성 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-170 WP13 정적 감사와 재개 인계 · PARTIAL/IN_PROGRESS (CURRENT)
+
+마지막 소스 변경은 IMPL-169 `10392eb2d532e3c48c244025cb76aa119cbca27e` (tree `3c2d8866a3046ea5228eef78d31a05b1973b69de`). 이 인계 커밋의 정확한 SHA는 활성 브랜치 `xtypes-redesign-r2-1-impl-wire`의 원격 HEAD에서 확인한다. 번호 084–170 **87/87 도달**, 이번 세션 소스 배치 124–169 **46건** 및 이 감사 인계. 통합 기능률은 미산정이며 WP13의 소스 완성 gate와 WP14는 열려 있다.
+
+부모 실측 5시간 21%, 주간 31%에서 15% 기준 전 보존으로 전환했다. 하위 작업에서 계정 수치 직접 조회 불가. 원격에 저장한 소스 외 별도의 로컬 작업 트리/미커밋 또는 미푸시 소스 없음. 이번 세션 configure/build/compile/CTest/vendor/perf/fuzz/렌더 및 CI 실행 없음. 고정 Core `f9363e7a68124da5746da2ca1a2cc6383116c353`과 다른 브랜치에 쓰지 않았다.
+
+새 창은 [WP13 감사 및 재개 순서](design/r2_3/IMPLEMENTATION_AUDIT_WP13.ko.md)와 [구현 진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)를 읽은 뒤 IMPL-108·110의 검증된 ordinary 비단말 TypeInformation/remote schema 연계를 우선 이어간다. Bitset sample wire(IMPL-091)는 표준 근거가 확보될 때까지 보류하고 독립 항목을 진행한다. 전체 구현 및 WP13이 닫히기 전 검증 단계는 시작하지 않는다.
+
+## 2026-12-13 — IMPL-169 11 관리 그룹 독립 구성 · PARTIAL/IN_PROGRESS
 
 부모 `a323c9a855c7eae2434dda3548222ff67f60eb79`. WP01–WP11 이름으로 기존 CMake 시험/헤더 모듈을 선택하고 이전 모듈 직접 선택을 보존. 새 TypeSupport/Discovery 헤더 소유와 직접 의존성 명시. 정적 TypeSupport의 existing C09 generated allowlist에 DAT 없는 독립 translation unit을 연결. 변경 경로 `CMakeLists.txt`, `cmake/XTypesModules.cmake`, `cmake/XTypesVerificationGroups.cmake`, `adapters/dds_cdr/CMakeLists.txt`. DCR-161 독립 검토 대기. 번호 86/87. 소스 구성만. CMake/configure/컴파일/독립 소비자 어느 것도 미실행. WP12 전체 shared ABI·platform 증명은 미완료. 전체 기능률 미산정. 다음 IMPL-170 WP01–WP12 전체 소스 정적 감사 및 다음 미완료 우선순위.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

@@ -672,3 +672,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-169 11 관리 그룹 독립 구성 · PARTIAL/IN_PROGRESS
 
 부모 `a323c9a855c7eae2434dda3548222ff67f60eb79`. WP01–WP11 이름으로 기존 CMake 시험/헤더 모듈을 선택하고 이전 모듈 직접 선택을 보존. 새 TypeSupport/Discovery 헤더 소유와 직접 의존성 명시. 정적 TypeSupport의 existing C09 generated allowlist에 DAT 없는 독립 translation unit을 연결. 변경 경로 `CMakeLists.txt`, `cmake/XTypesModules.cmake`, `cmake/XTypesVerificationGroups.cmake`, `adapters/dds_cdr/CMakeLists.txt`. DCR-161 독립 검토 대기. 번호 86/87. 소스 구성만. CMake/configure/컴파일/독립 소비자 어느 것도 미실행. WP12 전체 shared ABI·platform 증명은 미완료. 전체 기능률 미산정. 다음 IMPL-170 WP01–WP12 전체 소스 정적 감사 및 다음 미완료 우선순위.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-170 WP13 정적 감사와 재개 인계 · PARTIAL/IN_PROGRESS
+
+소스 부모 `10392eb2d532e3c48c244025cb76aa119cbca27e`, 배치 번호 87/87 도달. 전체 기능과 WP13 완성 gate는 미충족. CW 체크포인트의 15% 전 정지와 11 관리 그룹별 잔여·재개 파일을 [WP13 감사](IMPLEMENTATION_AUDIT_WP13.ko.md)에 보존. 하위 작업은 사용량 직접 조회 불가. 컴파일/빌드/시험/CI 미실행.
