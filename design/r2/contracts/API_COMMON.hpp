@@ -37,6 +37,7 @@ private:
 class BindingDataReference final {
 public:
     explicit operator bool() const noexcept;
+    // Validate/allocate destination holder first; consume source only on successful no-throw publication.
     static Status make_root(NativeData&&, OperationBudget&, BindingDataReference&) noexcept;
     Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
     Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
@@ -52,11 +53,19 @@ public:
     Status write_complex(const DataMemberHandle&, const BindingDataReference&, OperationBudget&) noexcept;
     Status read_values(const DataMemberHandle&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
     Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status measure_bulk(const DataMemberHandle&, BulkRequest, std::size_t&, OperationBudget&) const noexcept;
+    Status read_collection_block(const DataMemberHandle&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;
+    Status write_collection_block(const DataMemberHandle&, BulkRequest, ByteView, OperationBudget&) noexcept;
+    Status resize(const DataMemberHandle&, std::uint64_t, OperationBudget&) noexcept;
+    Status erase(const DataMemberHandle&, OperationBudget&) noexcept;
+    Status select_union(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(OperationBudget&, std::size_t&) const noexcept;
     Status view_type(TypeRef&) const noexcept;
     TypeRef type() const noexcept; // legacy helper: nil if no active valid view, not public error mapping
 private:
+    // Current binding handle indirection is distinct from single native authority; no claim of one shared_ptr.
+    // Optimize only after S05 ownership/ABI and measured cost; never copy sample for reference copying.
     std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
 };
 }

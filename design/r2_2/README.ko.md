@@ -9,3 +9,7 @@ Current canonical declarations: design/r2/CONTRACTS.md and synchronized design/r
 
 ## Work queue
 01 model/COMP/projector contract updated; 02 DAT/loan/typed block/authority; 03 static publish, receive profile, CDR attachment/plan; 04 identity and wire/standards/source dispositions; 05 parser/lookup/PSM/physical; 06 regenerate derived classes/flows/methods/traces and integrated review. Actual code fixes only after design and owner approval. S05 remains blocked; unsupported standard choices explicit; ddsgen deferred as separate tool.
+
+## 02 completed design delta
+
+[DAT authority and typed bulk](DAT_AUTHORITY_AND_BULK.ko.md). Contract changes only; next 03. Derived R2.1 files remain historical; scoped state and flow diagrams in this document supersede DAT portions until regeneration.

@@ -58,7 +58,8 @@ public:
     Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
     Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status decode_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
-    Status decode_with_staging(ByteView, NativeData&, NativeData& staging, OperationBudget&) const noexcept;
+    // No arbitrary external NativeData staging: decoder uses target-account StagedWrite.
+    // A future reusable staging capability must prove same owner/account and is not part of first scope.
 private:
     struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;

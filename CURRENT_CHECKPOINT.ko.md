@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.2-02 DAT contract update (current)
+
+[DAT authority/typed bulk](design/r2_2/DAT_AUTHORITY_AND_BULK.ko.md). DAT/API_COMMON/DYN contract declarations synchronized; root control vs scoped payload pin, phase/operation matrix, typed bulk Loan/Binding and trusted direct fill/read, arbitrary independent staging removed, make_root success-only consume. Product preview unchanged, no ABI/compile/test. 41/86 logical graph unchanged. Next 03 static publish/receive/attachment/plan disposition, then 04–06 in [R2.2 queue](design/r2_2/README.ko.md). Historical R2.1 indices/diagrams not current; D1 NO-GO.
+
 ## 2026-12-13 — R2.2 독립 리뷰 반영 (current authority)
 
 [현재 R2.2 계획 및 추적](design/r2_2/README.ko.md), [계약 보정 01](design/r2_2/CONTRACT_CORRECTIONS_01.ko.md), [49 관찰 추적](design/r2_2/REVIEW_DISPOSITION.tsv). Reviewer reports received; previous R2.1 "not executed" is historical. D1 NO-GO. 41 active / 86 logical edges. Product one library, 11 groups. Design-only. Read CURRENT_CHECKPOINT.ko.md first. R2.1 generated indices/diagrams are historical until regenerated. Next 02 DAT and typed block/lifetime then 03 static/dynamic serialization.

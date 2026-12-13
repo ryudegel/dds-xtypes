@@ -153,6 +153,7 @@ struct DiscriminatorSelector {};
 using SelectorStep = std::variant<MemberSelector,IndexSelector,MapKey,DiscriminatorSelector>;
 enum class AccessDirection { Read, Write };
 enum class LoanMode { ReadOnly, ReadWrite };
+// Suspended: a strict descendant is active; parent access and explicit return rejected.
 enum class LoanPhase { Active, Suspended, Revoked, Returned };
 enum class MemberLookupMode { ExistingOnly, AllowInsertReservation };
 struct DataMemberHandle { std::uint64_t storage_id, view_id, serial, epoch; MemberId public_id; };
@@ -172,7 +173,11 @@ struct WriteIntent { WriteIntentKind kind; std::uint64_t storage_id, parent_inst
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues = std::vector<InitialValue>;
 struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
-struct BulkResult { std::size_t needed, actual; }; // only published on Ok
+struct BulkResult { std::size_t needed, actual; }; // element counts, only published on Ok
+// Internal trusted synchronous callbacks only; no user-supplied arbitrary callable or escaping pointer.
+// Kind, native element width, alignment and exact count are prevalidated. Boolean block = canonical uint8_t.
+using ReadBlockFn = Status (*)(void* context, const void* typed_data, std::size_t count, OperationBudget&) noexcept;
+using FillBlockFn = Status (*)(void* context, void* typed_candidate, std::size_t count, OperationBudget&) noexcept;
 Status validate_bulk_request(BulkRequest, std::size_t available, std::size_t capacity, OperationBudget&) noexcept;
 enum class MutationKind { Write, Insert, Resize, Erase, SelectUnion, Clear, ClearAll, ClearNonKey, Replace };
 enum class ClearMode { Value, All, NonKey };
@@ -237,6 +242,12 @@ public:
     Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;
     Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
     Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;
+    Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept; // typed copy, not CDR
+    Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept; // validated exact typed copy
+    Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
+    Status erase(const ValueSelector&, OperationBudget&) noexcept;
+    Status select_union(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
     Status clone(OperationBudget&, NativeData&) const noexcept;
@@ -245,11 +256,19 @@ private:
     friend class NativeData;
     friend class ConstBoundAccess;
     friend class StagedWrite;
-    // One root value/account; implementation owns allocator, bounded records/free-list,
-    // address generations, root lifetime, one active loan chain and one stage gate.
-    // No DDS sample cache, history, reader loan, or global owner registry.
-    struct StorageState;
-    std::shared_ptr<StorageState> pin_;
+    // Logical control, no retained payload in a revoked lease. Payload storage is bounded and owned
+    // by the live root via control; scoped access holds only the required allocation alive.
+    struct PayloadState;
+    struct StorageState {
+        std::uint64_t storage_id, revision, next_serial;
+        bool root_alive;
+        std::optional<std::uint64_t> active_leaf_serial, active_stage_serial;
+        std::size_t scoped_access_count;
+        bool callback_active;
+        std::shared_ptr<PayloadState> payload; // reset on revoke; scoped access may temporarily retain it
+        // Bounded, allocator-accounted LoanRecord/reservation data; exact storage in implementation.
+    };
+    std::shared_ptr<StorageState> control_;
     ValueAddress address_{}; LoanToken token_{};
 };
 class NativeData final {
@@ -276,7 +295,9 @@ public:
     Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
     Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
     Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;
-    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept;
+    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept; // convenience only; never DYN primitive block
+    Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;
+    Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept;
     Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
     Status erase(const ValueSelector&, OperationBudget&) noexcept;
     Status select_union(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;
@@ -289,7 +310,8 @@ public:
     Status equals(const NativeData&, bool&, OperationBudget&) const noexcept;
     Status bind_read(const ValueLayout&, ConstBoundAccess&) const noexcept;
     Status begin_write(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;
-    Status replace_from_staging(NativeData&) noexcept;
+    // External independent-owner staging is not supported in R2.2; use begin_write/commit.
+    // No generic swap of independently created NativeData is exposed.
     Status storage_usage(DataStorageUsage&) const noexcept; // owner-local snapshot; external synchronization
     ValueLayout layout() const noexcept;
     explicit operator bool() const noexcept;
@@ -308,12 +330,13 @@ public:
     Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept; // compound only
     Status collection_value(std::uint64_t instance, std::uint64_t index, ValueInput&, OperationBudget&) const noexcept; // scalar only
     Status read_collection_block(std::uint64_t instance, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept; // native typed copy, not CDR
+    Status with_collection_block(std::uint64_t instance, BulkRequest, void* context, ReadBlockFn, OperationBudget&) const noexcept; // one scoped guarded call
     Status map_scalar_entry(std::uint64_t instance, std::size_t index, MapKey&, ValueInput&, OperationBudget&) const noexcept;
     Status map_entry(std::uint64_t instance, std::size_t index, MapKey&, std::uint64_t&, OperationBudget&) const noexcept;
     Status union_discriminator(std::uint64_t instance, ValueInput&, OperationBudget&) const noexcept;
 private:
     friend class NativeData;
-    std::shared_ptr<const LoanLease::StorageState> pin_;
+    std::shared_ptr<LoanLease::StorageState> control_; // no persistent payload pin; scoped access checks revision and authority
     std::uint64_t layout_id_ = 0, revision_ = 0;
 };
 class StagedWrite final {
@@ -333,6 +356,7 @@ public:
     Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;
     Status write_collection_value(std::uint64_t instance, std::uint64_t index, const ValueInput&, OperationBudget&) noexcept;
     Status write_collection_block(std::uint64_t instance, BulkRequest, ByteView, OperationBudget&) noexcept; // native typed copy, not CDR
+    Status fill_collection_block(std::uint64_t instance, BulkRequest, void* context, FillBlockFn, OperationBudget&) noexcept; // candidate only, verify before eligible commit
     Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept; // compound only
     Status write_map_scalar(std::uint64_t instance, const MapKey&, const ValueInput&, OperationBudget&) noexcept;
     Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;
@@ -342,7 +366,8 @@ private:
     friend class NativeData;
     enum class Phase { Open, Poisoned, Committed, Aborted };
     // Affected-container candidates and journal share target allocator account.
-    // Commit is prevalidated and nonthrowing, not a second whole-sample store.
+    // Prepare completes all fallible work. Pre-mutation failure can keep Open; partial candidate
+    // mutation or lost authority poisons. Commit rechecks authority/revision and is allocation-free.
     struct State;
     std::unique_ptr<State> state_;
 };
@@ -740,7 +765,8 @@ public:
     Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
     Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status decode_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
-    Status decode_with_staging(ByteView, NativeData&, NativeData& staging, OperationBudget&) const noexcept;
+    // No arbitrary external NativeData staging: decoder uses target-account StagedWrite.
+    // A future reusable staging capability must prove same owner/account and is not part of first scope.
 private:
     struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
@@ -889,6 +915,7 @@ private:
 class BindingDataReference final {
 public:
     explicit operator bool() const noexcept;
+    // Validate/allocate destination holder first; consume source only on successful no-throw publication.
     static Status make_root(NativeData&&, OperationBudget&, BindingDataReference&) noexcept;
     Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
     Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
@@ -904,11 +931,19 @@ public:
     Status write_complex(const DataMemberHandle&, const BindingDataReference&, OperationBudget&) noexcept;
     Status read_values(const DataMemberHandle&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
     Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
+    Status measure_bulk(const DataMemberHandle&, BulkRequest, std::size_t&, OperationBudget&) const noexcept;
+    Status read_collection_block(const DataMemberHandle&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;
+    Status write_collection_block(const DataMemberHandle&, BulkRequest, ByteView, OperationBudget&) noexcept;
+    Status resize(const DataMemberHandle&, std::uint64_t, OperationBudget&) noexcept;
+    Status erase(const DataMemberHandle&, OperationBudget&) noexcept;
+    Status select_union(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(OperationBudget&, std::size_t&) const noexcept;
     Status view_type(TypeRef&) const noexcept;
     TypeRef type() const noexcept; // legacy helper: nil if no active valid view, not public error mapping
 private:
+    // Current binding handle indirection is distinct from single native authority; no claim of one shared_ptr.
+    // Optimize only after S05 ownership/ABI and measured cost; never copy sample for reference copying.
     std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
 };
 ```
