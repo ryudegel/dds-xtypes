@@ -12,6 +12,8 @@ struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrd
 class TypeRegistry final {
 public:
     // Inject the existing participant evidence store, never create a second hidden store.
+    // Standalone uses a test participant seam; actual product integration is outside this completion scope.
+    // Same participant/name/same support is idempotent only with verified correspondence; conflict rejects atomically.
     static Status create(std::uint64_t participant, std::uint64_t generation, CanonicalIdentityProfile, RegistryLimits, std::shared_ptr<TypeLookupStore>, OperationBudget&, std::shared_ptr<TypeRegistry>&) noexcept;
     TypeRegistry(const TypeRegistry&) = delete;
     TypeRegistry& operator=(const TypeRegistry&) = delete;
