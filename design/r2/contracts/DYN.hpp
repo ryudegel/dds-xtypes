@@ -52,21 +52,24 @@ private:
     struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
+class DynamicTypeSupport;
 class DynamicDecoder final {
 public:
-    // Internal bind only: caller must validate exact writer schema/profile/projection and RX admission first.
-    // Must not infer receive admission from TX or permit untrusted external callers to bypass policy.
-    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
     Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;
     Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     Status decode_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
     // No arbitrary external NativeData staging: decoder uses target-account StagedWrite.
     // A future reusable staging capability must prove same owner/account and is not part of first scope.
 private:
+    friend class DynamicTypeSupport;
+    // Only the support facade binds a validated writer plan admitted by its independent RX policy.
+    static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;
+    // Execution: begin_decode -> fill -> complete framing/semantic checks -> seal -> commit -> consumed.
     struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
     std::shared_ptr<const State> state_;
 };
 // Immutable per-layout key binding. No per-sample projection or schema maximum calculation.
+// calculate uses only its own projection/decision/plan; no caller-supplied decision.
 class BoundKeyHash final {
 public:
     BoundKeyHash() noexcept = default;
