@@ -24,6 +24,24 @@ int main() {
         check(graph.size()==2 && std::get<std::int64_t>(*output.metadata()->parts().defaults->lookup({output.node(),0}).value)==42);
         return failed;
     });
+    // 다중 root 경로에서 어떤 배치 할당이 실패해도 기존 출력과 draft를 보존한다.
+    const auto root_batches=sweep([&](std::size_t n) {
+        TypeGraphDraft graph(limits);
+        const auto imported=graph.import_type(source);
+        const auto primitive=graph.import_type(source.related(p));
+        const std::vector<TypeGraphDraft::Id> roots{primitive,imported,primitive};
+        std::vector<TypeRef> output{source};
+        const bool failed=fail_at(n,[&] {graph.build_many(roots,output);});
+        check(graph.size()==2);
+        if (failed) {
+            check(output.size()==1 && output[0].same_snapshot(source));
+            graph.build_many(roots,output);
+        }
+        check(output.size()==3 && output[0].same_snapshot(output[2]));
+        check(TypeView(output[1]).get_member(1)->get_type().same_snapshot(output[0]));
+        check(std::get<std::int64_t>(*output[1].metadata()->parts().defaults->lookup({output[1].node(),0}).value)==42);
+        return failed;
+    });
     TypeArenaBuilder text_arena(limits);auto text=text_arena.reserve_node();
     text_arena.define_node(text,StringSpec{Kind::String8,128});
     const auto declaration=std::make_shared<const AnnotationDeclaration>(text_arena.freeze(),"Tag",
@@ -111,5 +129,6 @@ int main() {
     std::cout<<"annotation removal allocation positions: "<<annotation_removals<<'\n';
     std::cout<<"functional removal allocation positions: "<<removals<<'\n';
     std::cout<<"draft import allocation positions: "<<imports<<"; build positions: "<<builds
+        <<"; multi-root positions: "<<root_batches
         <<"; apply positions: "<<applies<<"; edit positions: "<<edits<<"; undo positions: "<<undo<<"; topic positions: "<<topic_edits<<'\n';
 }

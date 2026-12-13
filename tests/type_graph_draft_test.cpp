@@ -10,7 +10,7 @@ int main() {
     constexpr auto ext=AggregateExt::Final;
     TypeGraphDraft graph(limits),foreign(limits);
     auto p=graph.reserve_type(),root=graph.reserve_type(),seq=graph.reserve_type();
-    (void)graph.reserve_type();
+    const auto unresolved=graph.reserve_type();
     graph.define_type(p,PrimitiveSpec{Kind::Int32});
     rejects<std::invalid_argument>([&]{graph.define_type(seq,SequenceSpec{graph.local_id(root),0},{foreign.reserve_type()});});
     graph.define_type(seq,SequenceSpec{graph.local_id(root),0},{root});
@@ -20,6 +20,25 @@ int main() {
     const auto first=graph.build(root);
     check(first.arena()->size()==3);
     check(TypeDescriptorView(TypeView(first).get_member(2)->get_type()).element_type().same_node(first));
+    // root 순서와 반복을 유지하면서 상호 참조하는 노드를 한 arena에 발행한다.
+    std::vector<TypeRef> roots{first};
+    graph.build_many({seq,root,seq,p},roots);
+    check(roots.size()==4 && binding_kind(roots[0].spec())==Kind::Sequence);
+    check(binding_kind(roots[1].spec())==Kind::Structure && binding_kind(roots[3].spec())==Kind::Int32);
+    check(roots[0].arena()->size()==3 && roots[1].arena()==roots[3].arena());
+    check(roots[0].same_snapshot(roots[2]));
+    check(TypeDescriptorView(roots[0]).element_type().same_snapshot(roots[1]));
+    check(TypeView(roots[1]).get_member(1)->get_type().same_snapshot(roots[3]));
+    check(TypeView(roots[1]).get_member(2)->get_type().same_snapshot(roots[0]));
+
+    // 빈 입력, 다른 owner 및 미정의 root는 기존 결과를 건드리지 않는다.
+    const auto saved=roots;
+    rejects<std::invalid_argument>([&] {graph.build_many({},roots);});
+    rejects<std::invalid_argument>([&] {graph.build_many({root,foreign.reserve_type()},roots);});
+    rejects<std::logic_error>([&] {graph.build_many({seq,unresolved},roots);});
+    check(roots.size()==saved.size());
+    for (std::size_t i=0;i<roots.size();++i) check(roots[i].same_snapshot(saved[i]));
+
     graph.add_member(root,StructMember{3,"extra",graph.local_id(p)},p);
     check(TypeView(first).get_member_count()==2 && TypeView(graph.build(root)).get_member_count()==3);
     TypeGraphDraft recursive_copy(limits);
@@ -57,6 +76,13 @@ int main() {
     check(copies.size()==7 && copies.local_id(copies.import_type(original))==copies.local_id(imported));
     const auto copied=copies.build(imported);
     check(copied.arena()->size()==7 && !copied.same_node(original));
+    // 명시 root와 구조체가 참조하는 alias는 metadata remap도 공유한다.
+    const auto imported_alias=copies.import_type(original.related(alias));
+    copies.build_many({imported_alias,imported},roots);
+    check(roots.size()==2 && roots[0].metadata() && roots[0].metadata()==roots[1].metadata());
+    check(TypeView(roots[1]).get_member(7)->get_type().same_snapshot(roots[0]));
+    const auto alias_default=roots[0].metadata()->parts().defaults->lookup_alias(roots[0].node());
+    check(std::get<std::int64_t>(*alias_default.value)==8);
     auto view=TypeView(copied);auto member=view.get_member(7).value();
     const auto& applications=view.custom_annotations();
     const auto& member_apps=member.custom_annotations();

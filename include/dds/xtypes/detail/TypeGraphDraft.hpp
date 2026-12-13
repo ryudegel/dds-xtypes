@@ -4,6 +4,8 @@
 #include "BuiltinResolver.hpp"
 #include <map>
 #include <tuple>
+#include <utility>
+#include <vector>
 
 namespace dds::xtypes::detail {
 // Draft references are owner-bound. This is a staging engine, not an OMG
@@ -931,10 +933,44 @@ public:
         return draft.build_filtered(Id(draft.owner_,root),{},selected.get());
     }
     TypeRef build(const Id& root) const {return build_filtered(root,{});}
+
+    // 같은 draft에서 정의된 root를 받는다. 입력 순서와 반복 위치를
+    // 유지하며 같은 root의 결과는 한 node와 metadata snapshot을 공유한다.
+    // 빈 입력, 다른 owner, 미정의 root 또는 검증/할당 실패는 예외다.
+    // 성공할 때만 out을 교체하므로 이전 호출 결과와 draft를 보존한다.
+    void build_many(const std::vector<Id>& roots,std::vector<TypeRef>& out) const {
+        if (roots.empty()) throw std::invalid_argument("empty draft root set");
+        auto steps=limits_.validation_steps;
+        debit(steps,roots.size());
+        std::vector<NodeId> local_roots;
+        local_roots.reserve(roots.size());
+        for (const auto& root:roots) {
+            const auto local=local_id(root);
+            (void)defined(state_,local);
+            local_roots.push_back(local);
+        }
+        auto [arena,metadata]=build_snapshot(local_roots.data(),local_roots.size(),steps,{});
+        std::vector<TypeRef> result;
+        result.reserve(local_roots.size());
+        for (const auto root:local_roots) result.emplace_back(arena,root,metadata);
+        out.swap(result);
+    }
+
 private:
     TypeRef build_filtered(const Id& root,const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr) const {
         auto steps=limits_.validation_steps;
-        const auto old_root=local_id(root);
+        auto local_root=local_id(root);
+        auto [arena,metadata]=build_snapshot(&local_root,1,steps,removed,removed_annotation);
+        return TypeRef(std::move(arena),local_root,std::move(metadata));
+    }
+
+    // 비어 있지 않은 호출자 소유 root 목록을 arena ID로 바꾼다. root 및
+    // annotation 의존성의 합집합을 한 번 수집하고 기존 freeze/remap을 공유한다.
+    // 단일 root 호출은 스택의 ID 하나를 사용하고 별도 목록을 할당하지 않는다.
+    std::pair<TypeArena::Ref,DeclarationMetadata::Ref> build_snapshot(
+            NodeId* roots,std::size_t root_count,std::size_t& steps,
+            const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr) const {
+        const auto old_root=roots[0];
         std::map<NodeId,NodeId> mapping;
         std::vector<NodeId> order;
         TypeArenaBuilder arena(limits_);
@@ -946,7 +982,7 @@ private:
             const auto id=arena.reserve_node();mapping.emplace(old,id);order.push_back(old);
             return id;
         };
-        const auto new_root=ensure(old_root);
+        for (std::size_t i=0;i<root_count;++i) roots[i]=ensure(roots[i]);
         for (std::size_t i=0;i<order.size();++i) {
             const auto old=order[i];
             auto spec=copy_spec(defined(state_,old));
@@ -956,9 +992,9 @@ private:
         }
         auto frozen=arena.freeze();
         auto metadata=copy_metadata(frozen,mapping,steps,removed,old_root,removed_annotation);
-        return TypeRef(std::move(frozen),new_root,std::move(metadata));
+        return {std::move(frozen),std::move(metadata)};
     }
-private:
+
     using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
     // Legacy input is not a published type. Keep a draft-local mapping from
     // its declaration identity and metadata context to a real schema node.
