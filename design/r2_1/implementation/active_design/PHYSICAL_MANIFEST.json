@@ -1,0 +1,41 @@
+{
+  "basis": "13ed036ab99325769f9ee0b260989461180f6469",
+  "inventory_paths": 139,
+  "detail_owner_paths": 81,
+  "legacy_detail_modules": 14,
+  "runtime_optional_paths": 117,
+  "historical_drafts": 21,
+  "historical_host": 1,
+  "actual_library_declaration_rows": 26,
+  "selected_include_files": 33,
+  "observed_include_edges": 60,
+  "wire_allowlist": 14,
+  "static_allowlist": 13,
+  "route_evidence": {
+    "EXPLICIT_BUILD_ONLY_STAGED_HEADER": 11,
+    "INCLUDE_ROOT_ROUTE_NOT_EXPLICIT_HEADER_LIST": 6,
+    "EXPLICIT_COMPONENT_INSTALL_HEADER": 2,
+    "EXPLICIT_PUBLIC_INSTALL_LIST": 13,
+    "HISTORICAL_DRAFT_MANIFEST": 21,
+    "PRIVATE_SOURCE_HEADER_ROUTE_NOT_CMAKE_LIST": 2,
+    "EXPLICIT_COMPILED_SOURCE": 1,
+    "EXPLICIT_DETAIL_MANIFEST": 81,
+    "CONDITIONAL_EXTENSION_INSTALL_NO_OWN_TARGET": 1,
+    "HISTORICAL_HOST_DEFERRED": 1
+  },
+  "pinned_input_blobs": {
+    "design/r2_1/implementation/SOURCE_INVENTORY_R21.tsv": "333b3a4f018bac35bab0caf2732253c711600a3e",
+    "design/r2_1/implementation/IMPLEMENTATION_QUEUE_R21.tsv": "cc8f24bc53e89433fdaf973b7ced106ccb95c0d5",
+    "CMakeLists.txt": "02f35fed85b8d32554286b88c3a48bb2e69cd841",
+    "cmake/XTypesModules.cmake": "0562eb53eb24a5e511f131ca5d6444e2fbe88ffd",
+    "cmake/TraditionalPreview.cmake": "c5088878634aa1a49a8f25000c37dc687f7cce09",
+    "cmake/Psm2012Preview.cmake": "2414f1ed2a9275f6318a80682be917794b73be5d",
+    "adapters/dds_cdr/CMakeLists.txt": "87853b67141692d93876cb10c01803cc83fba37c",
+    "design/interfaces/CMakeLists.txt": "23b67ce5dfe735be9f65d63be6683c85acea66fb",
+    "cmake/CheckModuleDependencies.cmake": "57ccdb7f97e60e7278932f2b61a836cfc9173cce",
+    "design/r2/CONTRACTS.md": "bfee9ef8db9d23c4bcd42d8e45ab5adedd0e8f6b",
+    "design/r2_1/implementation/runtime_dependency_closure.json": "eefc4dc612f0bec377f0a7bb29b2a5eeec96f608"
+  },
+  "gate": "D1_NO_GO",
+  "limits": "CMake text and selected literal include inspection; no configure, compiler, link, install, tests, physical freeze"
+}

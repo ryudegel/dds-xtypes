@@ -360,3 +360,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — I04 review/gate reconciliation
 
 부모 `d6fe7a2745dec9305923392891874abdf93f0f7a`; [review](implementation/active_design/REVIEW_RECONCILIATION.ko.md). 83 existing review rows, 238 evidence links, all OPEN. 7 gates open, 16 standard rows preserved, 17 State scope refs resolved (3 forward-only). Raw original reports not newly reread. I05 remaining contract and physical/method audit. No product/build/test/CI; D1 NO-GO.
+
+## 2026-12-13 — I05-A actual CMake ownership / physical boundary
+
+부모 `13ed036ab99325769f9ee0b260989461180f6469`; [physical audit](implementation/active_design/PHYSICAL_OWNERSHIP.ko.md). 139 paths/81 detail manifest headers/14 old INTERFACE modules; selected 33 source files/60 literal edges; wire 14/static 13 allowlist closure matched. No physical freeze, no product/CMake/Core changes, no configure/compile/test/CI. I05-B method/remaining contract audit next. D1 NO-GO.

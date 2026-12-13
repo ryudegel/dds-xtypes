@@ -1,0 +1,27 @@
+target	declared_kind	condition	dependencies_summary	detail_headers_or_compiled_source_count	note
+xtypes_foundation	INTERFACE	root always	xtypes_headers + 	12	Current actual declaration; not DLL
+xtypes_graph	INTERFACE	root always	xtypes_headers + 	1	Current actual declaration; not DLL
+xtypes_scope	INTERFACE	root always	xtypes_headers + xtypes_foundation,xtypes_graph	2	Current actual declaration; not DLL
+xtypes_arena	INTERFACE	root always	xtypes_headers + xtypes_foundation,xtypes_graph	3	Current actual declaration; not DLL
+xtypes_scope_binding	INTERFACE	root always	xtypes_headers + xtypes_foundation,xtypes_scope,xtypes_arena	3	Current actual declaration; not DLL
+xtypes_annotations	INTERFACE	root always	xtypes_headers + xtypes_foundation,xtypes_arena	15	Current actual declaration; not DLL
+xtypes_model_ref	INTERFACE	root always	xtypes_headers + xtypes_foundation,xtypes_arena,xtypes_annotations	2	Current actual declaration; not DLL
+xtypes_declaration_model	INTERFACE	root always	xtypes_headers + xtypes_scope_binding,xtypes_annotations,xtypes_model_ref	5	Current actual declaration; not DLL
+xtypes_type_view	INTERFACE	root always	xtypes_headers + xtypes_model_ref	1	Current actual declaration; not DLL
+xtypes_key_layout	INTERFACE	root always	xtypes_headers + xtypes_foundation,xtypes_arena,xtypes_model_ref,xtypes_type_view	1	Current actual declaration; not DLL
+xtypes_dynamic_data	INTERFACE	root always	xtypes_headers + xtypes_type_view	16	Current actual declaration; not DLL
+xtypes_dynamic_type	INTERFACE	root always	xtypes_headers + xtypes_model_ref,xtypes_annotations,xtypes_type_view	14	Current actual declaration; not DLL
+xtypes_psm2012_bridge	INTERFACE	root always	xtypes_headers + xtypes_model_ref,xtypes_dynamic_type	3	Current actual declaration; not DLL
+xtypes_type_object	INTERFACE	root always	xtypes_headers + xtypes_model_ref,xtypes_foundation	3	Current actual declaration; not DLL
+xtypes_headers	INTERFACE	root always	project include root	-	Shared include root weakens physical isolation
+xtypes_model	INTERFACE	root always	selected model module aggregation	-	not a shared library
+xtypes_traditional_preview	INTERFACE	XTYPES_ENABLE_TRADITIONAL_PREVIEW	xtypes_dynamic_type,xtypes_type_object	-	preview only
+xtypes_psm2012_preview	INTERFACE	XTYPES_ENABLE_PSM2012_PREVIEW	xtypes_psm2012_bridge	-	preview only
+xtypes_xml_frontend	STATIC	XTYPES_ENABLE_XML_FRONTEND	xtypes_dynamic_type,xtypes_scope,LibXml2,Threads	1	only compiled XTypes runtime source in inventory
+xtypes_type_object_xcdr2	INTERFACE	XTYPES_DDS_CDR_SOURCE_DIR	xtypes_type_object,xtypes_wire_core	-	native wrapper
+xtypes_wire_core	STATIC	XTYPES_DDS_CDR_SOURCE_DIR	TARGET_OBJECTS:dds_cdr	-	pinned external objects packaged
+xtypes_type_object_wire	INTERFACE	XTYPES_DDS_CDR_SOURCE_DIR	xtypes_wire_core	-	build-only allowlist
+xtypes_static_primitive_xcdr2	INTERFACE	XTYPES_DDS_CDR_SOURCE_DIR	xtypes_wire_core	-	build-only allowlist
+xtypes_dynamic_primitive_xcdr2	INTERFACE	XTYPES_DDS_CDR_SOURCE_DIR	xtypes_dynamic_data,xtypes_wire_core	-	include root route
+xtypes_fixed_scalar_key_hash	INTERFACE	XTYPES_DDS_CDR_SOURCE_DIR	xtypes_key_layout,xtypes_dynamic_data,xtypes_wire_core	-	include root route
+xtypes_complete_binding_preview	INTERFACE	CDR + both preview options	xtypes_type_object_xcdr2,xtypes_traditional_preview,xtypes_psm2012_preview	-	conditional installed component

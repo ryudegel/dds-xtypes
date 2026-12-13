@@ -38,3 +38,7 @@ I02 current CONTRACTS manifest and design header/index/diagram regeneration for 
 ## I04 review reconciliation
 
 [83 review rows and G1–G7/S01–S16](REVIEW_RECONCILIATION.ko.md). All independent closure OPEN. 17 lexical State refs scoped (3 forward-only); I05 physical/method/remaining design contracts next.
+
+## I05-A current CMake ownership and physical routes
+
+[Physical ownership audit](PHYSICAL_OWNERSHIP.ko.md): 139 paths, 81/81 detail manifest owner, wire/static build-only leaf direct literal closure; no actual build/link/install proof. I05-B per-method/remaining contracts next.
