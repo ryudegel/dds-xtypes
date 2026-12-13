@@ -660,3 +660,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-166 공통 TypeSupport caller span·64KiB 이상 · PARTIAL/IN_PROGRESS
 
 부모 `eb5a2ce44cec0369cd1cb016f13f9bf9ab5a6346`. 공통 `serialize_into`가 사전 크기·기존 codec·최종 복사를 하나의 예산으로 처리. 부족 span·결과/예산 alias와 실패 발행을 차단. 기존 80,004바이트 fixture를 TypeSupport에서 실제 입력·출력까지 통과하도록 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-158 독립 검토 대기. 번호 83/87. 논리 작업량이며 peak allocator 계측·동시 후보·UMAA 규모와 모든 profile 검증은 미완료. 전체 기능률 미산정. 다음 IMPL-167 DynamicData/공통 TypeSupport live storage and profile 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-167 DynamicData·공통 TypeSupport 실제 root 연결 · PARTIAL/IN_PROGRESS
+
+부모 `b7b7f738e697385bcc24768c7c4f75184ed21d67`. 별도 preview adapter에서 Traditional/Modern이 기존 `DynamicTypeSupport::bind`의 동일 immutable layout와 root를 사용해 공통 핸들을 구성. 실패 출력 유지, loan을 root로 올리지 않고 root 수명 pin. facade 해제 및 Modern live alias 관찰 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `include/dds/xtypes/detail/BindingDataReference.hpp`, `adapters/dds_cdr/PsmDynamicCodec.hpp`, `adapters/dds_cdr/psm_dynamic_codec_test.cpp`. DCR-159 독립 검토 대기. 번호 84/87. 공개 ABI 없이 build 전용 지원 좁은 경로. 모든 DAT 변형/작업·동시 소유 계측·vendor 검증은 미완료. 전체 기능률 미산정. 다음 IMPL-168 한 제품 링크 제공자와 선택형 기존 CMake 경로.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

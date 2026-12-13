@@ -38,4 +38,14 @@ int main(){
     check(mo::preview_detail::DataCodecAccess::deserialize(support,{sample.data(),sample.size()},rx,modern,budget)==n::Status::Ok);
     check(shared.value<std::int32_t>(0)==17 && shared.value<std::int32_t>(1)==18);
     check(copy.value<std::int32_t>(0)==99);
+    std::shared_ptr<const n::DynamicExecutionTypeSupport> common;
+    n::OwnedSample retained;
+    check(tr::preview_detail::DataCodecAccess::bind_execution("Classic",traditional,options,budget,common,retained)==n::Status::Ok);
+    traditional.reset();
+    check(n::to_cdr_buffer(*common,retained,budget,wire)==n::Status::Ok && wire==std::vector<std::uint8_t>({1,2,3,4}));
+    check(mo::preview_detail::DataCodecAccess::bind_execution("Modern",modern,options,budget,common,retained)==n::Status::Ok);
+    n::SampleRef writable;
+    check(common->borrow_data(retained,writable)==n::Status::Ok);
+    check(common->set(writable,n::ValueSelector{{n::IndexSelector{0}}},{n::Kind::Int32,std::int64_t{23}},budget)==n::Status::Ok);
+    check(shared.value<std::int32_t>(0)==23 && copy.value<std::int32_t>(0)==99);
 }

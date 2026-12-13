@@ -352,6 +352,7 @@ public:
     }
 private:
     friend class DynamicTypeSupport;
+    friend class DynamicExecutionTypeSupport;
     using Root=std::shared_ptr<NativeData>;
     using Lease=std::shared_ptr<LoanLease>;
     struct View {const NativeData::PayloadState* payload=nullptr;std::uint64_t id=0;Kind kind=Kind::None;};

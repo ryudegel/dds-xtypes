@@ -16,16 +16,28 @@ public:
         DynamicTypeSupport execution;
         auto status=DynamicTypeSupport::create(type,options,budget,execution);
         if(status!=Status::Ok) return status;
-        status=budget.charge(1,1,name.size());
+        return make_bound(name,options,std::move(execution),budget,out);
+    }
+
+    static Status bind(std::string_view name,const BindingDataReference& data,const DynamicSupportOptions& options,
+                       OperationBudget& budget,std::shared_ptr<const DynamicExecutionTypeSupport>& out,
+                       OwnedSample& sample) noexcept {
+        if(name.empty()) return Status::InvalidArgument;
+        const auto* root=std::get_if<BindingDataReference::Root>(&data.owner_);
+        if(!root || !*root) return Status::Precondition;
+        DynamicTypeSupport execution;
+        auto status=DynamicTypeSupport::bind(data,options,budget,execution);
         if(status!=Status::Ok) return status;
-        try {
-            auto state=std::make_shared<const State>(State{std::string(name),options,std::move(execution)});
-            auto candidate=std::shared_ptr<const DynamicExecutionTypeSupport>(new DynamicExecutionTypeSupport(std::move(state)));
-            out=std::move(candidate);
-            return Status::Ok;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(const std::length_error&) {return Status::LimitExceeded;}
-          catch(...) {return Status::Error;}
+        std::shared_ptr<const DynamicExecutionTypeSupport> support;
+        status=make_bound(name,options,std::move(execution),budget,support);
+        if(status!=Status::Ok) return status;
+        OwnedSample candidate;
+        // 동일 DAT root의 소유 공유다. 별도 표본을 복제하거나 loan을 root로 승격하지 않는다.
+        status=support->adopt_owned(*root,candidate);
+        if(status!=Status::Ok) return status;
+        sample=std::move(candidate);
+        out=std::move(support);
+        return Status::Ok;
     }
 
     std::string_view get_type_name() const noexcept override {return state_->name;}
@@ -100,6 +112,19 @@ public:
         return NativeConversion::execute(plan,*native_target,*native_source,budget);
     }
 private:
+    static Status make_bound(std::string_view name,const DynamicSupportOptions& options,DynamicTypeSupport execution,
+                             OperationBudget& budget,std::shared_ptr<const DynamicExecutionTypeSupport>& out) noexcept {
+        const auto status=budget.charge(1,1,name.size());
+        if(status!=Status::Ok) return status;
+        try {
+            auto state=std::make_shared<const State>(State{std::string(name),options,std::move(execution)});
+            auto candidate=std::shared_ptr<const DynamicExecutionTypeSupport>(new DynamicExecutionTypeSupport(std::move(state)));
+            out=std::move(candidate);
+            return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
     explicit DynamicExecutionTypeSupport(std::shared_ptr<const State> state) noexcept:state_(std::move(state)) {}
     std::shared_ptr<const void> binding_identity() const noexcept override {return state_;}
     const std::shared_ptr<const State> state_;
