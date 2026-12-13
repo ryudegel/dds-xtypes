@@ -1,5 +1,5 @@
 # DynamicData — R2.3 final-review candidate
-Basis 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4; exact contract extracts; lexical class inventory not AST, class diagrams indicate declarations and include relationships, not ownership proof. One product, group is compile/test responsibility.
+Basis 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4; exact contract extracts; lexical class inventory not AST. One product, group is compile/test responsibility. CDR is external.
 
 ## DAT
 
@@ -297,23 +297,6 @@ namespace DAT {
  class DAT_StagedWrite
  class DAT_Purpose
  class DAT_Phase
-}
-~~~
-
-## TXT
-
-Direct includes: DAT
-
-```cpp
-enum class DataSyntax { Xml, Json };
-Status read_text(DataSyntax, std::string_view, NativeData&, OperationBudget&) noexcept;
-Status write_text(DataSyntax, const NativeData&, OperationBudget&, std::string&) noexcept;
-```
-
-~~~mermaid
-classDiagram
-namespace TXT {
- class TXT_DataSyntax
 }
 ~~~
 
