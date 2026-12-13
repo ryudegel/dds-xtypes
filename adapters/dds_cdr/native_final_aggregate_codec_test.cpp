@@ -305,16 +305,38 @@ int main(){
         check(StaticScalarCodec<bool>::decode_bare_exact({&bad,1},p,flag,gb)==Status::Malformed && flag);
         std::string arbitrary;check(StaticScalarCodec<std::string>::encode_atomic(arbitrary,p,gb,bytes)==Status::Unsupported);
     }
-    // Maximum proof is not the selected profile cap. Fixed Int64 is exact;
-    // variable sequence stays Unknown rather than pretending a configured cap is schema maximum.
+    // 선언상 최대 길이와 실행 제한을 구분한다. Int64 sequence<10>은
+    // XCDR1: count 4 + padding 4 + 80, XCDR2: count 4 + 80.
+    // 실행 cap(32 bytes, 3 elements)보다 큰 schema 최대도 그대로 증명한다.
     {
         OperationBudget gb({100000,100000,64,1024*1024});
-        BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
-        for(NodeId id:{1u,5u}){
-            DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(arena,id),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
-            GraphSizeBound bound;check(support.maximum_size(gb,bound)==Status::Ok);
-            if(id==1)check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==8);
-            else check(bound.knowledge==GraphSizeBound::Knowledge::Unknown);
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,32,3,version};
+            for(NodeId id:{1u,2u,5u}){
+                DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(arena,id),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+                GraphSizeBound bound;check(support.maximum_size(gb,bound)==Status::Ok);
+                if(id==1)check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==8);
+                else if(id==2)check(bound.knowledge==GraphSizeBound::Knowledge::Unknown);
+                else check(bound.knowledge==GraphSizeBound::Knowledge::Exact &&
+                    bound.bytes==(version==dds::cdr::CdrVersion::XCDR1?88u:84u));
+            }
+        }
+    }
+    // String8의 terminator와 String16의 UTF-16 byte length를 Core 크기 규칙과 대조.
+    {
+        TypeArenaBuilder sb({{2,0},10000});
+        sb.reserve_node();sb.reserve_node();
+        sb.define_node(0,StringSpec{Kind::String8,8});
+        sb.define_node(1,StringSpec{Kind::String16,8});
+        const auto sa=sb.freeze();
+        OperationBudget gb({100000,100000,64,1024*1024});
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,32,3,version};
+            for(NodeId id:{0u,1u}){
+                DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(sa,id),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+                GraphSizeBound bound;check(support.maximum_size(gb,bound)==Status::Ok);
+                check(bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==(id==0?13u:20u));
+            }
         }
     }
 }

@@ -305,3 +305,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-082 WP07 source consistency fixes and explicit remaining gates · SOURCE_EDITED_NOT_BUILT
 
 부모 `e8ead8bbf4327f03bcf85bd9c9ad2978ccd26c5e`. source-only API 대조에서 Xcdr2Codec 직접 include, 기존 XCDR1 enum/bitmask fixture 기대값, framing option default, consumed alias guard, RTPS 1.3 zero padding 확인, maximum proof facade/fixture 보완. IMPL-065~082의 원격 source batch 완료. WP07 전체 closure 아님: general WireSchema/IR + conversion execution, variable/recursive max proof, Unknown default candidate, Bitset wire, RTPS2.5/standalone framing, external direct, key nested/variable, generated composite static/TXT 및 vendor parity/CI 미완. DCR-073, 별도 독립 리뷰 필요. 다음 작업 WP07 잔여 범위 및 WP08 TypeParser. 컴파일/시험/CI 미실행.
+
+## IMPL-083 WP07 bounded text and primitive sequence maximum · SOURCE_EDITED_NOT_BUILT
+
+부모 `d8b7f9670f2e354734725febfcbb2f135f6106bb`. GraphMaximum에서 immutable ValueLayout 선언 bound 기반 String8/String16 및 primitive Sequence maximum proof 추가. 고정 Core f9363e7의 CdrSizeCalculator::string/wstring/sequence checked 산술 재사용, 실행 max_bytes/max_elements와 분리. 유한 선언 bound가 wire length에 맞지 않거나 unbounded이면 Unknown, size_t 산술 초과는 LimitExceeded. 한글 주석 추가, XCDR1/2 Int64 sequence 및 String8/16 cap 독립 fixture 작성·미실행. DCR-074: bare 최대값 증명만 확장; 복합 sequence/map/optional/union/recursive 및 general IR/KeyProjection, static/TXT 잔여. 다음 구체 작업: bounded nonprimitive sequence/optional 최대값의 framing과 alignment/attainability 검토 후 구현, 또는 독립 WP08 parser 진행. 컴파일/시험/CI 미실행. 계정/Codex 한도 조회 불가; 로컬 작업트리 없이 GitHub API에서 원격 배치 저장.

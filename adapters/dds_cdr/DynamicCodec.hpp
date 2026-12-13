@@ -572,7 +572,8 @@ struct PrimitiveBlockCodec final {
 // 동일 WirePlan의 실제 값 크기 계산. 바이트 버퍼 생성 없이 Core size 규칙을
 // 사용한다. XCDR1 member-local origin과 XCDR2 framing을 독립적으로 유지한다.
 // 정확한 schema maximum이 증명된 경우에만 Known. 실행 cap을 schema bound로
-// 오인하지 않는다. 가변 길이/optional/union/재귀는 현재 Unknown이다.
+// 오인하지 않는다. bounded string/primitive sequence도 선언 bound로 계산한다.
+// unbounded/복합 sequence/map/optional/union/재귀는 현재 Unknown이다.
 struct GraphSizeBound {
     enum class Knowledge {Unknown,Exact};
     Knowledge knowledge=Knowledge::Unknown;
@@ -599,7 +600,34 @@ private:
         if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
         const auto& e=plan_.entry(index);
-        if(e.leaf)return e.leaf.text()?Status::Unsupported:size.scalar(e.leaf.width())?Status::Ok:Status::LimitExceeded;
+        if(e.leaf && !e.leaf.text())
+            return size.scalar(e.leaf.width())?Status::Ok:Status::LimitExceeded;
+        if(e.leaf.text() || (e.kind==Kind::Sequence && e.primitive_collection)){
+            // immutable ValueLayout의 선언 bound만 사용한다. leaf.limit()/entry.limit는
+            // 실행 profile cap과 min된 값이므로 schema 최대 크기의 증거가 아니다.
+            const auto layout=plan_.layout();
+            const auto* nodes=layout.nodes();
+            if(!nodes || index>=nodes->size())return Status::Error;
+            const auto bound=(*nodes)[index].bound;
+            if(!bound)return Status::Unsupported; // 선언상 무한: Exact로 발행하지 않는다.
+            const auto wire_limit=(std::numeric_limits<std::uint32_t>::max)();
+            if(bound>(std::numeric_limits<std::size_t>::max)())return Status::LimitExceeded;
+            const auto count=static_cast<std::size_t>(bound);
+            if(e.leaf.text()){
+                // ASCII/단일 UTF-16 code unit의 반복으로 선언 최대 길이에 도달 가능.
+                // Core string은 NUL 포함, wstring은 UTF-16 바이트 길이 필드를 계산한다.
+                const bool wide=e.leaf.element()==Kind::String16;
+                if(bound>(wide?wire_limit/2u:wire_limit-1u))return Status::Unsupported;
+                return (wide?size.wstring(count):size.string(count))?Status::Ok:Status::LimitExceeded;
+            }
+            // primitive sequence는 uint32 count와 정렬된 연속 원소로 구성된다.
+            // 실제 값을 생성하거나 원소 수만큼 순회하지 않고 Core의 checked 산술을 사용한다.
+            if(bound>wire_limit)return Status::Unsupported;
+            if(!e.element)return Status::Error;
+            const auto& child=plan_.entry(*e.element);
+            if(!child.leaf || child.leaf.text())return Status::Error;
+            return size.sequence(count,child.leaf.width())?Status::Ok:Status::LimitExceeded;
+        }
         if(e.kind==Kind::Array){
             const auto& child=plan_.entry(*e.element);
             if(e.primitive_collection)return size.array(e.extent,child.leaf.width())?Status::Ok:Status::LimitExceeded;
