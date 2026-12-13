@@ -84,7 +84,9 @@ private:
             if(nodes[node].bound) next.limit_=(std::min)(next.limit_,static_cast<std::size_t>(nodes[node].bound));
             next.width_=next.element_==Kind::String8?1:2;
         } else if(next.element_==Kind::Enum || next.element_==Kind::Bitmask) {
-            if(next.collection() || profile.version!=cdr::CdrVersion::XCDR2) return Status::Unsupported;
+            // XTypes 1.3 §7.4.1.1.3 Tables 32–33 apply to XCDR1 as well.
+            // Narrow collection path must not bypass enum validation or bitmask normalization.
+            if(next.collection()) return Status::Unsupported;
             const auto bound=nodes[node].bound;
             if(!bound || bound>(next.element_==Kind::Enum?32u:64u)) return Status::InvalidArgument;
             next.bit_bound_=static_cast<unsigned>(bound);

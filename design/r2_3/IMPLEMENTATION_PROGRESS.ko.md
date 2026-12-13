@@ -269,3 +269,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-073 WP07 shared contiguous primitive block execution · SOURCE_EDITED_NOT_BUILT
 
 부모 `3adb511f7231789e8f23eade668211ae526c027f`. PrimitiveBlockCodec 공통 callback으로 기존 narrow와 graph primitive Array/Sequence TX/RX 통합, direct typed block read/fill, Float128 canonical 전용 호출, count probe 후 prefix 소비. Enum/Bitmask nonprimitive는 scalar callback 유지(상위 bit/enum domain). byte parity fixture. DCR-064: 실제 throughput/allocator 검증 미실행, enum/bitmask XCDR1 및 size proof 후속. 컴파일/시험/CI 미실행.
+
+## IMPL-074 WP07 XCDR1 enumerated scalar admission · SOURCE_EDITED_NOT_BUILT
+
+부모 `97cb009093466be219122b301cccf2b1b9aeef14`. OMG DDS-XTypes 1.3 §7.4.1.1.3 Tables 32–33 원문 근거로 XCDR1 enum/bitmask scalar 제한 해제. 고정 Core ValueCodec 및 native validation 재사용. graph collection은 개별 scalar 경로 유지; Bitset은 1.3 wire 규칙 확인 전 Unsupported. DCR-065. 컴파일/시험/CI 미실행.
