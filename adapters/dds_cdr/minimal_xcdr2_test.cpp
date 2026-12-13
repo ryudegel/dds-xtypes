@@ -392,6 +392,9 @@ int main() {
     check(received_components.size()==1 && received_components.count(existing_id)==1);
     check(std::holds_alternative<w::MinimalAliasType>(received_components.at(existing_id).front()));
     received_components.erase(existing_id);
+    // 미리 확인한 같은 wire/목록에서도 수신 작업량이 부족하면 group을 올리지 않는다.
+    rejects<std::length_error>([&]{receive(resolved,128,4);});
+    check(received_components.empty());
     receive(resolved);
     check(received_components.size()==1 && received_components.at(legal_group.bytes).size()==2);
     check(hex(w::MinimalXcdr2::encode_ordered_component_for_hash(legal_first,{},received_components,128))=="7c0000000200000040000000f15101000100000000000000300000000100000028000000010000000100b00018000000f10000000000000000000000000000000200000002000000aabbccdd30000000f16000000400000008000000200000000100b00018000000f10000000000000000000000000000000200000001000000");

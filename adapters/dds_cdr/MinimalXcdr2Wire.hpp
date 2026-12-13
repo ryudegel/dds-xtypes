@@ -6,7 +6,9 @@
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MinimalTypeObject.hpp>
 
+#include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace dds::xtypes::type_object_preview {
 
@@ -110,21 +112,15 @@ public:
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
         validator.identifier({member},0,nullptr);
-        return encode_ordered_component(components.at(member.component.bytes),member.component.bytes,max_bytes);
+        return encode_component_metered(components.at(member.component.bytes),&member.component.bytes,
+            max_bytes,validator.steps_);
     }
 
     static void verify_ordered_component(const MinimalComponentMemberId& member,
             const MinimalDependencies& dependencies,const MinimalComponents& components,
             std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u,
             bool require_aggregate_recursion=false) {
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,require_aggregate_recursion);
-        validator.identifier({member},0,nullptr);
-        verify_objects(validator,max_bytes);
-        for (const auto& state:validator.component_states_) {
-            const auto bytes=encode_ordered_component(components.at(state.first),state.first,max_bytes);
-            verify_hash(state.first,bytes);
-            max_bytes-=bytes.size();
-        }
+        verify_ordered_component_checked(member,dependencies,components,steps,max_bytes,require_aggregate_recursion);
     }
 
     // 순서가 주어진 resolved SCC 본문을 기존 카탈로그에 수신한다.
@@ -140,20 +136,20 @@ public:
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        auto read_steps=steps;
         std::vector<MinimalTypeObject> decoded;
         reader.read_frame([&] {
-            const auto count=reader.read_sequence_count(read_steps);
+            const auto count=reader.read_sequence_count(steps);
             require_valid_wire(count==static_cast<std::uint32_t>(member.length));
             decoded.reserve(count);
-            for (std::uint32_t i=0;i<count;++i) decoded.push_back(reader.read_type_object(read_steps));
+            for (std::uint32_t i=0;i<count;++i) decoded.push_back(reader.read_type_object(steps));
         });
         require_valid_wire(reader.buffer_.remaining()==0);
         const auto inserted=components.emplace(member.component.bytes,std::move(decoded));
         require_valid_wire(inserted.second);
         try {
-            verify_ordered_component(member,dependencies,components,steps,max_bytes,true);
-            const auto canonical=encode_component(inserted.first->second,nullptr,max_bytes);
+            verify_ordered_component_checked(member,dependencies,components,steps,max_bytes,true);
+            const auto canonical=encode_component_metered(inserted.first->second,nullptr,max_bytes,steps);
+            debit_read(steps,chunks(received.size()));
             require_valid_wire(matches_received(canonical,received));
         } catch (...) {
             components.erase(inserted.first);
@@ -275,9 +271,33 @@ private:
         writer.type_object(object);
         return writer.output();
     }
-    static std::vector<std::uint8_t> encode_ordered_component(const std::vector<MinimalTypeObject>& objects,
-            const EquivalenceHash& local_component,std::size_t max_bytes) {
-        return encode_component(objects,&local_component,max_bytes);
+    static std::size_t chunks(std::size_t bytes) noexcept {return bytes/64+(bytes%64!=0);}
+
+    static std::vector<std::uint8_t> encode_component_metered(const std::vector<MinimalTypeObject>& objects,
+            const EquivalenceHash* local_component,std::size_t max_bytes,std::size_t& steps) {
+        // Core writer 크기 상한과 남은 64-byte work block을 동시에 적용한다.
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        const auto work_bytes=steps>max/64?max:steps*64;
+        auto bytes=encode_component(objects,local_component,(std::min)(work_bytes,max_bytes));
+        debit_read(steps,chunks(bytes.size()));
+        return bytes;
+    }
+
+    static void verify_ordered_component_checked(const MinimalComponentMemberId& member,
+            const MinimalDependencies& dependencies,const MinimalComponents& components,
+            std::size_t& steps,std::size_t max_bytes,bool require_aggregate_recursion) {
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,require_aggregate_recursion);
+        validator.identifier({member},0,nullptr);
+        auto& work=validator.steps_;
+        verify_objects(validator,max_bytes,nullptr,&work);
+        for(const auto& state:validator.component_states_){
+            const auto bytes=encode_component_metered(components.at(state.first),&state.first,max_bytes,work);
+            // MD5 길이 패딩까지 포함해 별도 작업량을 차감한다.
+            debit_read(work,bytes.size()/64+(bytes.size()%64<56?1u:2u));
+            verify_hash(state.first,bytes);
+            max_bytes-=bytes.size();
+        }
+        steps=work;
     }
     static std::vector<std::uint8_t> encode_component(const std::vector<MinimalTypeObject>& objects,
             const EquivalenceHash* local_component,std::size_t max_bytes) {

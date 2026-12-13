@@ -406,3 +406,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-106 WP05 compact SCC graph traversal · SOURCE_EDITED_NOT_BUILT
 
 부모 `e17995e6dc4f3b2da0da262da49d7fc7ac326852`. WP02 FND_GRAPH/WP05 TYPEID, OMG DDS-XTypes 1.3 SCC의 내부 graph 단계. `include/dds/xtypes/detail/TypeGraph.hpp` 기존 반복 Kosaraju에서 역방향 간선을 연속 offset/NodeId 저장으로 변경했다. 단일 TypeArena graph와 입력 순서·local SCC labels를 유지한다. `tests/graph_test.cpp`에 중복 간선·self-loop·고립 node partition fixture 추가·미실행. DCR-097 독립 검토 대기. 번호 23/87. 기능은 기존 SCC partition의 저장 경계이며 표준 SCC member 순서/hash 및 전체 기능률은 미산정. 다음 IMPL-107 기존 Minimal ordered SCC 및 Complete import의 identifier/hash와 canonical order evidence 범위. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-107 WP05 ordered SCC hash and budget · SOURCE_EDITED_NOT_BUILT
+
+부모 `17772ce904aebeb6de156f16356effbbe5c59aba`. WP05 TYPEID/S09, OMG DDS-XTypes 1.3 §7.3.4.9.2. `adapters/dds_cdr/MinimalXcdr2Wire.hpp`에서 기존 ordered Minimal SCC graph/canonical writer/hash를 재사용해 decoded frame, closure, zero-hash canonical body, digest 및 resolved byte compare까지 잔여 작업량을 공유한다. `adapters/dds_cdr/minimal_xcdr2_test.cpp`에 실패 시 미발행과 기존 128-byte golden 유지 fixture 추가·미실행. DCR-098 독립 검토 대기. 번호 24/87. 기능은 주어진 순서의 Minimal SCC 화이트리스트이며 독립 이름 순서, Complete와 TypeInformation 관계 및 전체 기능률은 미산정. 다음 IMPL-108 ordinary wire extent + verified Complete/Minimal mapping 기반 TypeInformation 후보. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
