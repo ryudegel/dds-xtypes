@@ -277,6 +277,17 @@ int main() {
         const auto other_id=w::MinimalXcdr2Wire::canonical_hash(other);
         const auto other_e=w::MinimalXcdr2Wire::decode_ordinary_evidence(other_id,range(other_bytes));
         check(!w::OrdinaryTypeInformation::describe(alias_evidence,other_e,*mapping));
+        // Annex B MUTABLE + APPENDABLE framing: leaf pair body 92 bytes.
+        const auto advertised=w::TypeInformationWire::encode(*info);
+        check(advertised.size()==92 && advertised.front()==88 &&
+              advertised[4]==1 && advertised[5]==0x10 && advertised[7]==0x50);
+        const auto decoded=w::TypeInformationWire::decode(range(advertised));
+        check(std::get<w::MinimalHash>(decoded.minimal.root.id.value).bytes==id.bytes &&
+              std::get<w::CompleteHash>(decoded.complete.root.id.value).bytes==aid.bytes &&
+              decoded.minimal.dependent_typeids.empty() && decoded.complete.dependent_typeid_count==0);
+        auto trailing=std::string(range(advertised));trailing.push_back('\0');
+        rejects<std::invalid_argument>([&]{(void)w::TypeInformationWire::decode(trailing);});
+        rejects<std::length_error>([&]{(void)w::TypeInformationWire::decode(range(advertised),advertised.size()-1);});
     }
     const w::CompleteDependencies deps{{aid.bytes,alias}};
     const w::CompleteStructType structure{1,{"M::S"},{Kind::None},{{9,1,{aid},"value"},{2,1,{Kind::Boolean},"ok"}}};

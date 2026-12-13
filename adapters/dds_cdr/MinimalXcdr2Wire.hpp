@@ -196,6 +196,7 @@ public:
 private:
     // 동일한 Core framing/identifier 경로를 Complete adapter에서도 재사용한다.
     friend class CompleteXcdr2Wire;
+    friend class TypeInformationWire;
     friend class CompleteXcdr2;
     friend class MinimalXcdr2;
     explicit MinimalXcdr2Wire(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr)

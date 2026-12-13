@@ -704,3 +704,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-113d FINAL union exact case correspondence · PARTIAL/IN_PROGRESS
 
 부모 `71094babc638a695952eaf0718c6531c62a1bae0`. WireAssignability의 FINAL union을 동일 member ID와 전체 normalized label set으로 대응시켜 동일 case의 선언 순서 차이를 허용한다. 모든 선형 검색에 누적 budget을 차감하고 서로 다른 default partition·case mapping은 Indeterminate. 기존 remote/native 비교에서 두 branch 순서 교체와 label 변경 fixture 추가·미실행. 범용 nested strong assignability, enum discriminator, extensible union, key/QoS policy와 데이터 변환은 미완. DCR-168 독립 검토 대기. 다음 IMPL-108b Annex B TypeInformation XCDR2 codec. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-108b TypeInformation XCDR2 LE ordinary wire codec · PARTIAL/IN_PROGRESS
+
+부모 `d11eef64886b8d7944414ad99a982962fa9e5884`. OMG DDS-XTypes 1.3 §7.6.3.2.1/Annex B (formal/2020-02-04 및 https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtypes_typeobject.idl) 확인. 기존 MinimalXcdr2Wire와 고정 Core DHEADER/EMHEADER 경계에서 TypeInformation MUTABLE 0x1001/0x1002, APPENDABLE domain/entry와 sequence DHEADER를 구현했다. verified ordinary full count의 encode, 독립 비검증 Advertisement decode, ID/domain/extent/duplicate/length 제한을 적용. leaf 92-byte 예상 framing/왕복/오류 fixture 작성·미실행. SCC, unknown/partial count, 다른 endian/unknown member evolution 및 독립 golden/vendor 검증은 OPEN. DCR-169 독립 검토 대기. 다음 IMPL-108c SCCIdentifier index=0 광고 형태와 검증된 component identity, 1.3 size 해석 보류. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

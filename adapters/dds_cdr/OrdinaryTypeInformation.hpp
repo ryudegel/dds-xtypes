@@ -145,4 +145,130 @@ private:
     std::vector<MinimalDependency> minimal_dependencies_;
 };
 
+// 수신 광고는 canonical identity/폐쇄 증거와 구분한다. decode 결과를
+// OrdinaryTypeInformation 또는 등록 권한으로 직접 변환할 수 없다.
+struct TypeInformationAdvertisement {
+    struct Domain {
+        detail::TypeIdentifierWithSize root{};
+        std::int32_t dependent_typeid_count=0;
+        std::vector<detail::TypeIdentifierWithSize> dependent_typeids;
+    };
+    Domain minimal,complete;
+};
+
+// DDS-XTypes 1.3 §7.6.3.2.1 / Annex B. XCDR2 LE body 전용.
+// TypeInformation MUTABLE, ID 0x1001/0x1002; 각 domain과 entry는 APPENDABLE.
+// 고정 Core의 DHEADER/EMHEADER를 공유하고 transport encapsulation은 별도다.
+class TypeInformationWire final {
+    using Wire=MinimalXcdr2Wire;
+    using Domain=TypeInformationAdvertisement::Domain;
+    using Entry=detail::TypeIdentifierWithSize;
+public:
+    static std::vector<std::uint8_t> encode(const OrdinaryTypeInformation& info,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        Wire writer((std::min)(max_bytes,steps));
+        writer.delimited([&] {
+            write_domain(writer,0x1001,info.minimal(),info.minimal_dependencies(),false,steps);
+            write_domain(writer,0x1002,info.complete(),info.complete_dependencies(),true,steps);
+        });
+        auto bytes=writer.output();
+        Wire::debit_read(steps,bytes.size());
+        return bytes;
+    }
+
+    // 입력 wire만 해석하며 TypeObject hash 일치나 의존성 완결을 인증하지 않는다.
+    // 현재 known full ordinary 목록과 두 알려진 member만 수용한다.
+    static TypeInformationAdvertisement decode(std::string_view received,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        if(received.size()>max_bytes)throw std::length_error("TypeInformation byte limit");
+        Wire::debit_read(steps,received.size());
+        Wire reader(max_bytes);
+        Wire::require_valid_wire(reader.buffer_.borrow_input(
+            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
+        TypeInformationAdvertisement out;
+        bool minimal=false,complete=false;
+        reader.read_frame([&] {
+            while(reader.buffer_.remaining()){
+                Wire::debit_read(steps,1);
+                cdr::MemberHeader header;
+                Wire::require_valid_wire(cdr::Xcdr2Codec::read_member_header(reader.buffer_,header));
+                const cdr::CdrBuffer::ScopedReadLimit limit(reader.buffer_,header.end);
+                Wire::require_valid_wire(limit.valid() && (header.length_code==4 || header.length_code==5));
+                if(header.id==0x1001 && !minimal){
+                    out.minimal=read_domain(reader,false,steps);minimal=true;
+                }else if(header.id==0x1002 && !complete){
+                    out.complete=read_domain(reader,true,steps);complete=true;
+                }else throw std::invalid_argument("unsupported or duplicate TypeInformation member");
+                Wire::require_valid_wire(reader.buffer_.remaining()==0);
+            }
+        });
+        Wire::require_valid_wire(minimal && complete && reader.buffer_.remaining()==0);
+        return out;
+    }
+
+private:
+    template<class Root,class Dependencies>
+    static void write_domain(Wire& writer,std::uint32_t member,const Root& root,
+                             const Dependencies& dependencies,bool complete,std::size_t& steps) {
+        Wire::require_valid_wire(root.dependent_typeid_count>=0 &&
+            static_cast<std::size_t>(root.dependent_typeid_count)==dependencies.size());
+        // LC5의 NEXTINT는 APPENDABLE domain의 DHEADER 자체다.
+        Wire::require_room(cdr::Xcdr2Codec::write_member_header(writer.buffer_,member,false,5));
+        writer.delimited([&] {
+            write_entry(writer,TypeIdentifier{root.id},root.serialized_body_size,complete,steps);
+            writer.scalar(root.dependent_typeid_count);
+            writer.delimited([&] {
+                writer.count(dependencies.size());
+                for(const auto& dep:dependencies)
+                    write_entry(writer,TypeIdentifier{dep.id},dep.serialized_body_size,complete,steps);
+            });
+        });
+    }
+    static void write_entry(Wire& writer,const TypeIdentifier& id,std::uint32_t extent,
+                            bool complete,std::size_t& steps) {
+        Wire::debit_read(steps,1);
+        Wire::require_valid_wire(extent!=0);
+        writer.delimited([&] {writer.identifier(id,complete);writer.scalar(extent);});
+    }
+    static Entry read_entry(Wire& reader,bool complete,std::size_t& steps) {
+        Wire::debit_read(steps,1);
+        Entry entry{};
+        reader.read_frame([&] {
+            // 이 위치는 direct HASH 식별자만 허용한다. 복합 plain id를 읽지 않는다.
+            const auto tag=reader.read_scalar<std::uint8_t>();
+            Wire::require_valid_wire(tag==(complete?0xf2:0xf1));
+            const auto hash=reader.read_octets<14>();
+            entry.id=complete?TypeIdentifier{CompleteHash{hash}}:TypeIdentifier{MinimalHash{hash}};
+            entry.serialized_body_size=reader.read_scalar<std::uint32_t>();
+            Wire::require_valid_wire(entry.serialized_body_size!=0);
+        });
+        return entry;
+    }
+    static EquivalenceHash hash_of(const Entry& entry,bool complete) {
+        return complete?std::get<CompleteHash>(entry.id.value).bytes:std::get<MinimalHash>(entry.id.value).bytes;
+    }
+    static Domain read_domain(Wire& reader,bool complete,std::size_t& steps) {
+        Domain result;
+        reader.read_frame([&] {
+            result.root=read_entry(reader,complete,steps);
+            result.dependent_typeid_count=reader.read_scalar<std::int32_t>();
+            reader.read_frame([&] {
+                const auto count=reader.read_scalar<std::uint32_t>();
+                Wire::require_valid_wire(result.dependent_typeid_count>=0 &&
+                    count==static_cast<std::uint32_t>(result.dependent_typeid_count) &&
+                    count<=reader.buffer_.remaining()/24);
+                Wire::debit_read(steps,count);
+                std::set<EquivalenceHash> seen{hash_of(result.root,complete)};
+                result.dependent_typeids.reserve(count);
+                for(std::uint32_t i=0;i<count;++i){
+                    auto entry=read_entry(reader,complete,steps);
+                    Wire::require_valid_wire(seen.insert(hash_of(entry,complete)).second);
+                    result.dependent_typeids.push_back(std::move(entry));
+                }
+            });
+        });
+        return result;
+    }
+};
+
 } // namespace dds::xtypes::type_object_preview
