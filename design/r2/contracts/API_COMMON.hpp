@@ -10,6 +10,7 @@ enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValu
 enum class BindingOperation { General, MemberLookup, FactoryCreate, FactoryDelete, LoanAcquire, LoanReturn, ProviderLoad, WireReceive };
 struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation; };
 struct BindingFailure { BindingFailureKind kind; Status native_status; };
+// Historical result-only helper is not the new dispatch authority; audit existing consumers before removal.
 Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
 Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept; // per-method nil/throw/return selection remains facade-owned
 // The facade must distinguish an established semantic rejection from an opaque Core false.
