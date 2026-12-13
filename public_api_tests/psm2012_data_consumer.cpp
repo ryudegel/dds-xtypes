@@ -1,6 +1,7 @@
 #include <dds/core/xtypes/DynamicData.hpp>
 #include <dds/core/xtypes/PrimitiveTypes.hpp>
 #include <dds/core/xtypes/CollectionTypes.hpp>
+#include <dds/core/xtypes/StructType.hpp>
 #include <cstdlib>
 using namespace dds::core::xtypes;
 static void check(bool v){if(!v) std::abort();}
@@ -26,4 +27,12 @@ int main(){
     try {data.value(DynamicData::collection_self_id,std::vector<std::uint32_t>{});}
     catch(...) {failed=true;}
     check(failed && data.value<std::vector<std::int32_t>>(DynamicData::collection_self_id)==input);
+    const StructType type("Record",StructType{}, {MemberType("numbers",seq)});
+    DynamicData record(type);
+    record.value(0,input);
+    auto by_id=record.value<DynamicData>(0);
+    auto by_name=record.value<DynamicData>("numbers");
+    check(by_id.value<std::int32_t>(0)==1 && by_name.value<std::int32_t>(0)==1);
+    by_id.value<std::int32_t>(0,7);
+    check(by_name.value<std::int32_t>(0)==1 && record.value<std::vector<std::int32_t>>(0)==input);
 }

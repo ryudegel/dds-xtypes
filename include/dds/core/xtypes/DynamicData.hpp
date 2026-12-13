@@ -85,9 +85,14 @@ private:
     friend struct preview_detail::DataCodecAccess;
     // 두 PSM이 동일 exact-kind 경로를 공유한다. 문자열/스칼라의 기존 정책은 유지.
     template<class T> Status read_value(std::uint32_t id,T& out,Budget& budget) const noexcept {
-        if constexpr(dds::xtypes::detail::BindingVectorTraits<T>::enabled)
+        if constexpr(std::is_same_v<T,DynamicData>) {
+            // 복합 값은 Traditional과 같은 독립 owner 사본 경로를 사용한다.
+            const auto status=ref_.read_complex_copy(id,budget,out.ref_);
+            if(status==Status::Ok) out.options_=options_;
+            return status;
+        } else if constexpr(dds::xtypes::detail::BindingVectorTraits<T>::enabled) {
             return ref_.read_typed_values(id,out,budget);
-        else return dds::xtypes::detail::binding_read(ref_,id,out,budget);
+        } else return dds::xtypes::detail::binding_read(ref_,id,out,budget);
     }
     template<class T> Status write_value(std::uint32_t id,const T& input,Budget& budget) const noexcept {
         if constexpr(dds::xtypes::detail::BindingVectorTraits<T>::enabled)

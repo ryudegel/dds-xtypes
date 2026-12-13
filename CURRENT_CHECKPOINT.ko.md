@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-142 Modern 멤버·주석 투영 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-143 Modern DynamicData 복합 조회 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `b43847d59c0a69706d64de9f293aad03cf449587`. Modern의 기존 이름·ID `value<T>` 경로가 `T=DynamicData`에서 공통 native 복합 읽기 및 동일 작업 한도를 사용하여 독립 표본을 생성. 두 selector의 사본 독립성 fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/DynamicData.hpp`, `public_api_tests/psm2012_data_consumer.cpp`. DCR-135 독립 검토 대기. 번호 60/87. 지원 native compound의 읽기 preview만 해당. 복합 쓰기, broader TypeConsistency 변환, clear 및 최종 ABI는 보류. 전체 기능률 미산정. 다음 IMPL-144 Modern TypeProvider/interop의 `TypeProvider.hpp`·`BindingInterop.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-142 Modern 멤버·주석 투영 · PARTIAL/IN_PROGRESS
 
 부모 `38c2ee46fe5693e7f4c31cdded69665d583628a6`. native에 보존된 정식 `@extensibility(FINAL|MUTABLE)`을 기존 Modern extensibility annotation으로 읽는 경로 연결. 명시값과 native 출처를 유지하며 TypeRef→Traditional→Modern 공개 interop fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/Annotations.hpp`, `binding_internal_tests/type_provider_consumer.cpp`. DCR-134 독립 검토 대기. 번호 59/87. APPENDABLE/역사적 EXTENSIBLE 매핑, 사용자 주석, 미지원 멤버 주석과 대체 입력 편집은 계속 보류. 전체 기능률 미산정. 다음 IMPL-143 Modern 데이터 `include/dds/core/xtypes/DynamicData.hpp`와 공통 `BindingDataReference`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
