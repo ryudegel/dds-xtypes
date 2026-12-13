@@ -424,6 +424,13 @@ int main(){
         KeyHash observed{};check(hash.calculate(sample,gb,observed)==Status::Ok);
         std::string expected(16,'\0');expected[3]=2;expected[4]='A';expected[15]=1;
         check(observed==finish_key_hash(expected,28));
+        // 실행 cap이 schema 최대 28보다 작아도 실제 16-byte 키는 처리한다.
+        check(CanonicalKeyProjection::lower(l,16,gb,projection)==Status::Ok);
+        check(BoundKeyHash::bind(projection,l,gb,hash)==Status::Ok &&
+            hash.maximum_size()==28 && hash.uses_md5());
+        check(hash.calculate(sample,gb,observed)==Status::Ok && observed==finish_key_hash(expected,28));
+        check(sample.write(member(1),{Kind::String8,std::string("abcdefghijkl")},gb)==Status::Ok);
+        check(hash.calculate(sample,gb,observed)==Status::LimitExceeded && observed==finish_key_hash(expected,28));
     }
     // Static execution has no NativeData dependency; explicit candidates only.
     {

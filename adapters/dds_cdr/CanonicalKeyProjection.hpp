@@ -25,7 +25,8 @@ public:
                     st=e.leaf.advance_size(size,e.max_units);if(st!=Status::Ok)return st;
                 }
             }
-            next->maximum=size.size();if(next->maximum>byte_limit)return Status::LimitExceeded;
+            // 실행 scratch cap을 canonical schema maximum 산정에 사용하지 않는다.
+            next->maximum=size.size();
             CanonicalKeyProjection value;value.state_=std::move(next);out=std::move(value);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
@@ -95,7 +96,8 @@ private:
                     max_units=static_cast<std::size_t>(bound);
                     state.variable=true;
                 }else if(!is_primitive(kind))return Status::Unsupported;
-                const BarePrimitiveProfile profile{cdr::Endianness::BIG,state.byte_limit,max_units,cdr::CdrVersion::XCDR2};
+                const BarePrimitiveProfile profile{cdr::Endianness::BIG,
+                    (std::numeric_limits<std::size_t>::max)(),max_units,cdr::CdrVersion::XCDR2};
                 st=PrimitiveWirePlan::compile_node(state.layout,child,profile,budget,leaf);if(st!=Status::Ok)return st;
             }
             st=budget.charge(1,0,sizeof(Entry));if(st!=Status::Ok)return st;
@@ -127,26 +129,31 @@ public:
         try{
             const auto& p=*projection_.state_;
             ConstBoundAccess access;auto st=sample.bind_read(p.layout,access);if(st!=Status::Ok)return st;
-            st=budget.charge(1,0,p.maximum);if(st!=Status::Ok)return st;
-            cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,p.byte_limit);
-            if(!buffer.reserve_output(p.maximum))return Status::LimitExceeded;
-            std::array<std::uint64_t,CanonicalKeyProjection::max_depth> parent{};
-            parent.front()=1;
-            // 동일 revision의 child instance만 내려간다. 각 nested 구조는
-            // FINAL로 투영되어 부모나 필드 헤더를 따로 쓰지 않는다.
-            for(const auto& e:p.entries){
-                if(!e.leaf){
-                    std::optional<std::uint64_t> child;
-                    st=access.resolve_child(parent[e.depth],e.address,child,budget);if(st!=Status::Ok)return st;
-                    if(!child)return Status::NotFound;
-                    parent[e.depth+1]=*child;
-                }else{
-                    ValueInput v{};st=access.read_slot(parent[e.depth],e.address,v,budget);if(st!=Status::Ok)return st;
-                    if(!PrimitiveScalarCodec::write(buffer,e.leaf,v))return Status::Error;
-                }
+            std::size_t measured=p.maximum;
+            if(p.variable){
+                // 같은 immutable read binding의 실제 길이를 먼저 잰 뒤 정확한
+                // scratch만 예약한다. 작은 값은 큰 schema에서도 cap 안에 들어갈 수 있다.
+                cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,p.byte_limit);
+                st=visit(p,access,budget,[&](const auto& e,const ValueInput& value){
+                    const auto units=!e.leaf.text()?std::size_t{1}:
+                        e.leaf.element()==Kind::String8?std::get<std::string>(value.scalar).size():
+                                                       std::get<std::u16string>(value.scalar).size();
+                    return e.leaf.advance_size(size,units);
+                });
+                if(st!=Status::Ok)return st;
+                measured=size.size();
             }
+            if(measured>p.byte_limit)return Status::LimitExceeded;
+            if(measured>p.maximum)return Status::Error;
+            st=budget.charge(1,0,measured);if(st!=Status::Ok)return st;
+            cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,measured);
+            if(!buffer.reserve_output(measured))return Status::LimitExceeded;
+            st=visit(p,access,budget,[&](const auto& e,const ValueInput& value){
+                return PrimitiveScalarCodec::write(buffer,e.leaf,value)?Status::Ok:Status::Error;
+            });
+            if(st!=Status::Ok)return st;
             const auto actual=buffer.input_size();
-            if(actual>p.maximum || (!p.variable && actual!=p.maximum))return Status::Error;
+            if(actual!=measured)return Status::Error;
             st=budget.charge(1,0,actual);if(st!=Status::Ok)return st;
             const auto* bytes=reinterpret_cast<const char*>(buffer.input_data());
             // 모드는 schema 최대, digest/padding의 입력은 이 표본의 실제 bytes다.
@@ -157,6 +164,27 @@ public:
          catch(...){return Status::Error;}
     }
 private:
+    template<class Visitor>
+    static Status visit(const CanonicalKeyProjection::State& projection,const ConstBoundAccess& access,
+                        OperationBudget& budget,Visitor&& visitor) {
+        std::array<std::uint64_t,CanonicalKeyProjection::max_depth> parent{};
+        parent.front()=1;
+        // 정렬된 nested projection은 같은 revision의 child instance만 사용한다.
+        for(const auto& e:projection.entries){
+            if(!e.leaf){
+                std::optional<std::uint64_t> child;
+                const auto st=access.resolve_child(parent[e.depth],e.address,child,budget);
+                if(st!=Status::Ok)return st;
+                if(!child)return Status::NotFound;
+                parent[e.depth+1]=*child;
+            }else{
+                ValueInput value{};
+                auto st=access.read_slot(parent[e.depth],e.address,value,budget);if(st!=Status::Ok)return st;
+                st=visitor(e,value);if(st!=Status::Ok)return st;
+            }
+        }
+        return Status::Ok;
+    }
     CanonicalKeyProjection projection_;
 };
 }
