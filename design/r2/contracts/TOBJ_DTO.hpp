@@ -75,7 +75,10 @@ struct ObjectGraph { std::vector<ObjectRecord> records; std::vector<TypeIdentifi
 struct TypeIdentifierWithSize { TypeIdentifier id; std::uint32_t serialized_size; };
 struct TypeIdentifierWithDependencies { TypeIdentifierWithSize root; std::int32_t dependent_count; std::vector<TypeIdentifierWithSize> dependencies; };
 struct TypeInformation { TypeIdentifierWithDependencies minimal, complete; };
-struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; };
+// Captured references are untrusted parsed data until TYPEID validates them
+// against the canonical writer traversal. Plain IDs without TypeObjects are not records.
+struct OrdinaryReferenceEdge { std::uint32_t from_record, to_record; };
+struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> ordinary_edges; };
 enum class EquivalenceSelection { Minimal, Complete, Both };
 enum class MinimalMemberOrder { RequireAgreement, DeclarationIndex, MemberId };
 enum class MinimalMemberFlags { RequireAgreement, NumericMask, NamedBits };

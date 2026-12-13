@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 DAT–DYN/TypeInformation 계약 동기화 및 새 창 인계 (최신)
+
+- [현재 체크포인트](CURRENT_CHECKPOINT.ko.md)를 새 창 진입점으로 사용. 원격 HEAD 기준, 로컬 ZIP 재개 불필요. 부모 `a0fa96283030ca2c7e831ede80f3b31bc5813c0d`. DAT/DYN/TOBJ_DTO/TW/TYPEID 설계 선언과 manifest 동기화, [WirePlan](design/r2_1/implementation/WIRE_PLAN_BOUNDARIES.ko.md), [TypeInformation](design/r2_1/implementation/TYPE_INFORMATION.ko.md) 상세 보강. 다음 COMP/WIRE_SCHEMA→IR/SIZE/DYN. 기존 제품 소스 불변, 독립 리뷰 및 표준/ABI 미결, D1 NO-GO. 컴파일/시험 보류. 각 설계 배치 후 GitHub 원격 HEAD와 이력을 확인하고 checkpoint 갱신. 잔여 한도 직접 조회 불가.
+
 ## 2026-12-13 — R2.1 DAT 선언 동기화 및 ordinary closure 설계 (최신)
 
 - GitHub 기준 부모 `e67d3f0c99eac85d650526773a604eebd42cb8d7`. [DAT 상세](design/r2_1/implementation/COMPOSITE_DATA_DETAIL.ko.md#7-r21-선언-동기화와-구현-전-세부-계약-2026-12-13): DAT.hpp/CONTRACTS.md 본문 동기화, scalar block/compound 분리, 64-bit selector, explicit loan mode, affected-container journal. DDS history 소유권 그대로. [TypeInformation](design/r2_1/implementation/TYPE_INFORMATION.ko.md): existing verified root/size evidence와 leaf mapping을 재사용하는 ordinary closure proof 상세 후보. DYN/TYPEID/TW 후속 선언 동기화 및 독립 리뷰 남음. D1 NO-GO, 제품 코드·고정 Core 불변, 컴파일/시험 보류. GitHub 직접 체크포인트, [재개](design/r2_1/implementation/RESTART.ko.md).

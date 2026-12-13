@@ -271,7 +271,10 @@ private:
 };
 class ConstBoundAccess final {
 public:
+    Status read_root_value(ValueInput&, OperationBudget&) const noexcept; // scalar root, no synthetic member
     Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;
+    Status slot_present(std::uint64_t instance_id, LayoutAddress, bool&, OperationBudget&) const noexcept;
+    Status read_union_scalar(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept; // active branch only
     Status root_instance(std::uint64_t&) const noexcept;
     Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;
     Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;
@@ -292,7 +295,9 @@ public:
     StagedWrite(StagedWrite&&) noexcept;
     StagedWrite& operator=(StagedWrite&&) noexcept;
     ~StagedWrite() noexcept;
+    Status write_root_value(const ValueInput&, OperationBudget&) noexcept;
     Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;
+    Status write_union_scalar(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept; // already selected branch
     Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
     Status root_instance(std::uint64_t&) const noexcept;
     Status prepare_child(std::uint64_t parent, LayoutAddress, std::uint64_t&, OperationBudget&) noexcept;
@@ -393,7 +398,10 @@ struct ObjectGraph { std::vector<ObjectRecord> records; std::vector<TypeIdentifi
 struct TypeIdentifierWithSize { TypeIdentifier id; std::uint32_t serialized_size; };
 struct TypeIdentifierWithDependencies { TypeIdentifierWithSize root; std::int32_t dependent_count; std::vector<TypeIdentifierWithSize> dependencies; };
 struct TypeInformation { TypeIdentifierWithDependencies minimal, complete; };
-struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; };
+// Captured references are untrusted parsed data until TYPEID validates them
+// against the canonical writer traversal. Plain IDs without TypeObjects are not records.
+struct OrdinaryReferenceEdge { std::uint32_t from_record, to_record; };
+struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> ordinary_edges; };
 enum class EquivalenceSelection { Minimal, Complete, Both };
 enum class MinimalMemberOrder { RequireAgreement, DeclarationIndex, MemberId };
 enum class MinimalMemberFlags { RequireAgreement, NumericMask, NamedBits };
@@ -423,12 +431,19 @@ Status decode_object_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, Typ
 Status decode_object_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;
 Status decode_object_seq_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&) noexcept;
 Status decode_object_seq_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&, std::size_t& consumed) noexcept;
+// TypeInformation is a wire DTO here, never verified identity or registry admission.
+// Enable only profiles with independently established canonical size/framing rules.
+Status encode_information(const TypeInformation&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status decode_information_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeInformation&) noexcept;
+// The transport supplies the precise object extent; trailing input is not guessed.
+Status decode_information_prefix(ByteView, std::size_t transport_extent, TypeObjectIdlEdition, OperationBudget&, TypeInformation&, std::size_t& consumed) noexcept;
 ```
 ## TYPEID | TW,TOBJ_DTO | Verify identity and closure; mint immutable evidence only
 ```cpp
 enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
 struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
 struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
+struct OrdinaryRecordExtent { std::uint32_t record; std::size_t canonical_body_size; };
 // Only verify_closure may mint a nonempty handle. Incomplete input is never evidence.
 class VerifiedTypeEvidence final {
 public:
@@ -438,14 +453,31 @@ public:
     Status contains_root(const TypeIdentifier&, bool&) const noexcept;
     const ObjectGraph& graph() const &;
     const ObjectGraph& graph() const && = delete;
+    // Root-scoped ordinary graph; no SCC size inference, no copied DTO catalog.
+    Status ordinary_closure(const TypeIdentifier&, OperationBudget&, std::vector<OrdinaryRecordExtent>&, std::vector<OrdinaryReferenceEdge>&) const noexcept;
 private:
-    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; };
+    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> verified_ordinary_edges; std::vector<OrdinaryRecordExtent> ordinary_extents; };
     std::shared_ptr<const State> state_;
     friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 };
 Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 Status finalize_identity(const ObjectGraph&, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&) noexcept;
+// One positive proof owns/pins existing evidence; no second type model or byte cache.
+class VerifiedOrdinaryMapping final {
+public:
+    VerifiedOrdinaryMapping() noexcept = default;
+    explicit operator bool() const noexcept;
+    Status roots(IdentifierMapping&) const noexcept;
+    Status find_minimal(const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) const noexcept;
+private:
+    struct State { VerifiedTypeEvidence complete, minimal; IdentifierMapping roots; std::vector<IdentifierMapping> mappings; };
+    std::shared_ptr<const State> state_;
+    friend Status verify_ordinary_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, VerifiedOrdinaryMapping&) noexcept;
+};
+Status verify_ordinary_mapping(const VerifiedTypeEvidence& complete, const VerifiedTypeEvidence& minimal, const IdentifierMapping& roots, OperationBudget&, VerifiedOrdinaryMapping&) noexcept;
 struct TypeInformationRequest { TypeIdentifier minimal_root, complete_root; std::size_t max_advertised_dependencies; };
+// Paired outgoing ordinary advertisement requires a scoped positive mapping.
+Status describe_information(const VerifiedOrdinaryMapping&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
 Status describe_information(const VerifiedTypeEvidence&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;
 Status project_minimal(const ObjectGraph& complete, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&, std::vector<IdentifierMapping>&) noexcept;
 Status verify_complete_minimal_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, bool&) noexcept;
@@ -576,10 +608,13 @@ struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<Instruction
 struct WireEntry { std::uint32_t ir_node; InstructionIndex first; };
 struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; };
 struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
-struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; };
+enum class ValueAccessKind { None, RootScalar, MemberScalar, CompoundRecord, ScalarCollectionElement, PrimitiveBlock, ScalarMapEntry, CompoundMapEntry, UnionScalar, UnionDiscriminator };
+struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; };
 enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue };
 struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; };
 struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; };
+// Frame holds a real containing record, not a fake ID for a primitive element.
+// Member/union slot is immutable binding data; collection index is call-local.
 struct ExecutionFrame { std::uint32_t context; InstructionIndex pc; std::optional<std::uint64_t> instance; std::size_t collection_index, collection_count; std::optional<InstructionIndex> return_pc; };
 class WirePlan final {
 public:

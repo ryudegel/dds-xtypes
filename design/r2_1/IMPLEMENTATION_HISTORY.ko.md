@@ -236,3 +236,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · DAT 및 ordinary closure 상세 설계
 
 원격 부모 `e67d3f0c99eac85d650526773a604eebd42cb8d7`. DAT.hpp/CONTRACTS.md 본문 동일 확인; [DAT §7](implementation/COMPOSITE_DATA_DETAIL.ko.md)의 내부 주소/typed block/loan/stage 계약, [TypeInformation](implementation/TYPE_INFORMATION.ko.md)의 non-empty ordinary closure class/sequence/budget/acceptance 설계 추가. 기존 SampleStorageAllocator, OrdinaryWireEvidence, OrdinaryLeafIdentifierMapping 및 MinimalProjection 실제 소스 대조. 제품 소스/빌드/고정 Core 불변, 컴파일·시험 미실행. DYN 및 TYPEID/TW/DTO 선언 후속 동기화, 독립 리뷰, 공개 ABI/표준 미결 유지. D1 NO-GO.
+
+## 2026-12-13 · DAT–DYN/TypeInformation 선언 및 원격 인계
+
+부모 `a0fa96283030ca2c7e831ede80f3b31bc5813c0d`. DAT/DYN/TOBJ_DTO/TW/TYPEID 설계 헤더와 CONTRACTS.md 본문 동기화. 기존 VerifiedTypeEvidence에 ordinary graph scope를 보강해 중복 catalog 제거; paired proof와 TW codec 경계를 명시. [WirePlan](implementation/WIRE_PLAN_BOUNDARIES.ko.md) scalar/compound access matrix 및 stage sequence, [TypeInformation](implementation/TYPE_INFORMATION.ko.md) evidence scope 정리. root CURRENT_CHECKPOINT.ko.md 추가. 제품 소스/빌드/고정 Core 불변, compile/test 없음. 다음 COMP/WIRE_SCHEMA, 이후 IR/SIZE/DYN. 독립 리뷰 및 D1 NO-GO 유지.

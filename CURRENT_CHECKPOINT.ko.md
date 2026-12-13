@@ -1,0 +1,26 @@
+# XTypes R2.1 — 새 대화창 재개용 현재 체크포인트
+
+저장소: ryudegel/dds-xtypes
+활성 브랜치: xtypes-redesign-r2-1-impl-wire
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 a0fa96283030ca2c7e831ede80f3b31bc5813c0d. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+
+## 새 창 시작 절차 (반복 작업 금지)
+1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
+2. 완료된 기존 소스 slice와 아래 설계 완료 범위를 확인. 동일 기능/클래스/다이어그램을 다시 설계하거나 구현하지 않는다. 계약/표준 결함 발견 시 근거·영향·수정 기록.
+3. 다음 미완료 상세 설계부터 실제 GitHub 변경. coherent batch마다 계약 헤더/manifest 동일 확인, 변경 파일과 검증 범위 기록, 원격 HEAD 재조회. main/stable/다른 설계 브랜치/고정 Core 변경 금지, force push 금지. [skip ci] 사용, 수동 Actions 금지. 계정/창 잔여 한도를 직접 조회할 수 없으므로 매 배치마다 원격 checkpoint 보존.
+
+## 현재 단계
+상세 설계 진행 중, D1 NO-GO. 사용자 지시: 클래스·시퀀스·상태 설계 완료 → 독립 리뷰 및 승인 → 승인된 전체 구현 → 컴파일 → 모듈별 시험 → 통합시험. 컴파일/시험/CI를 먼저 수행하지 않는다. 41 기능 책임/12 관리 모듈 유지, 물리 타깃 수 고정 금지. XTypes의 개별 값 저장과 DDS HistoryCache는 분리; DDS history/instance/QoS/reader loan 중복 금지.
+
+## 이번까지 완료한 설계/미검증 구현
+- 기존 TypeArena/Builder/View/typed DAT, ordinary wire DTO/leaf evidence, fixed scalar key, Int32/Boolean array/sequence codec 및 loan, primitive generator: 기존 소스 재사용. 현 R2.1 신규 소스 컴파일/시험 미실행. 이전 시험 결과는 해당 SHA에만 적용.
+- DAT 주소/권한/typed block/staging 및 HistoryCache 경계: 설계 동기화. DAT–DYN scalar/compound 접근 바인딩 및 root/union scalar/optional presence 선언 동기화.
+- TypeInformation ordinary non-empty closure: 상세 설계 및 TOBJ_DTO/TW/TYPEID 계약 동기화, 기존 evidence 모델 재사용. 실제 구현·SCC·canonical fixture·aggregate budget 미완.
+
+## 다음 배치 (아직 미완료)
+1. COMP_NATIVE / COMP_EVIDENCE / WIRE_SCHEMA: target<-source 방향, recursive pair memo, unknown/default/try_construct, conversion plan binding, strong assignability. 실제 기존 assignability 소스와 R2 표준 이슈를 먼저 대조.
+2. IR / SIZE / DYN: explicit profile, recursive size proof, key projection, CDR opcode/extent, staged decode 및 static/dynamic parity. 기존 WIRE_PLAN_BOUNDARIES와 DAT 연동 계약 재사용.
+3. TypeParser / GEN, TypeDiscovery / TypeSupport, Traditional / Modern public mapping 상세 보강. S05 실제 SMART DDS ABI, S01/S02/S03/S04/S08/S09/S10 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
+4. 전체 다이어그램 일괄 갱신 및 G1–G7 설계 감사/독립 리뷰. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
+
+현재 체크포인트는 설계이며 제품 소스 변경/컴파일/시험을 주장하지 않는다. 새 창 프롬프트: “ryudegel/dds-xtypes의 xtypes-redesign-r2-1-impl-wire 최신 HEAD에서 CURRENT_CHECKPOINT.ko.md와 AGENTS.md를 읽고 다음 미완료 설계부터 계속 진행해. 원격에 커밋하고 HEAD를 검증해.”

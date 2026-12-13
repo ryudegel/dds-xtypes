@@ -21,3 +21,7 @@
 ## 2026-12-13 · DAT 선언 동기화 및 ordinary closure 설계 (최신)
 
 원격 부모 `e67d3f0c99eac85d650526773a604eebd42cb8d7`. DAT.hpp와 CONTRACTS.md의 DAT 선언 본문을 동일 갱신했다. [복합 상세](COMPOSITE_DATA_DETAIL.ko.md) §7의 scalar vs compound 접근, selector/epoch, nested LoanMode 및 journal 정책을 적용한다. [TypeInformation](TYPE_INFORMATION.ko.md)의 ordinary closure mapping 설계는 기존 evidence/leaf/projection을 재사용한다. 다음: DYN scalar/compound binding 선언 및 TYPEID/TW/TOBJ_DTO evidence 계약 동기화, COMP/IR/SIZE/GEN 상세 설계. 독립 리뷰 및 S05/S08/S09, D1 승인 미완. 제품 소스·빌드 변경 없음, 컴파일/시험 없음. GitHub 동일 브랜치 원격 HEAD를 기준으로 재개.
+
+## 2026-12-13 · DAT–DYN 및 TYPEID/TW 상세 계약 동기화 (최신)
+
+부모 `a0fa96283030ca2c7e831ede80f3b31bc5813c0d`. [새 창 현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. 5개 계약 헤더 및 manifest 동기화; DAT scalar root/union/presence, DYN bound access kind, TOBJ_DTO ordinary edge, TYPEID verified closure/pair, TW TypeInformation exact/explicit extent 설계. 기존 evidence 및 CDR 재사용. COMP/WIRE_SCHEMA 다음, 이후 IR/SIZE/DYN 상세 보강. 컴파일/시험 미실행; 실제 source/ABI/standard gates 및 독립 리뷰 미완. GitHub 활성 브랜치 최신 HEAD 기준으로 재개.

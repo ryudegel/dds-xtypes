@@ -13,10 +13,13 @@ struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<Instruction
 struct WireEntry { std::uint32_t ir_node; InstructionIndex first; };
 struct BranchTarget { std::vector<WireCaseLabel> labels; std::uint32_t entry; bool is_default; };
 struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
-struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; };
+enum class ValueAccessKind { None, RootScalar, MemberScalar, CompoundRecord, ScalarCollectionElement, PrimitiveBlock, ScalarMapEntry, CompoundMapEntry, UnionScalar, UnionDiscriminator };
+struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; };
 enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue };
 struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; };
 struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; };
+// Frame holds a real containing record, not a fake ID for a primitive element.
+// Member/union slot is immutable binding data; collection index is call-local.
 struct ExecutionFrame { std::uint32_t context; InstructionIndex pc; std::optional<std::uint64_t> instance; std::size_t collection_index, collection_count; std::optional<InstructionIndex> return_pc; };
 class WirePlan final {
 public:

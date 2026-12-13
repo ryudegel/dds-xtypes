@@ -154,7 +154,10 @@ private:
 };
 class ConstBoundAccess final {
 public:
+    Status read_root_value(ValueInput&, OperationBudget&) const noexcept; // scalar root, no synthetic member
     Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;
+    Status slot_present(std::uint64_t instance_id, LayoutAddress, bool&, OperationBudget&) const noexcept;
+    Status read_union_scalar(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept; // active branch only
     Status root_instance(std::uint64_t&) const noexcept;
     Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;
     Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;
@@ -175,7 +178,9 @@ public:
     StagedWrite(StagedWrite&&) noexcept;
     StagedWrite& operator=(StagedWrite&&) noexcept;
     ~StagedWrite() noexcept;
+    Status write_root_value(const ValueInput&, OperationBudget&) noexcept;
     Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;
+    Status write_union_scalar(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept; // already selected branch
     Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;
     Status root_instance(std::uint64_t&) const noexcept;
     Status prepare_child(std::uint64_t parent, LayoutAddress, std::uint64_t&, OperationBudget&) noexcept;
