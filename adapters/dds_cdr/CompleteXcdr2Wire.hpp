@@ -20,7 +20,13 @@ class CompleteXcdr2Wire {
 public:
     static std::vector<std::uint8_t> encode_identifier(const TypeIdentifier& id,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        validate_identifier(id,steps,0,false,true);
+        return encode_identifier(id,TypeIdentifierEdition::PdfAnnexB13,max_bytes,steps);
+    }
+
+    static std::vector<std::uint8_t> encode_identifier(const TypeIdentifier& id,TypeIdentifierEdition edition,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require(Wire::valid_identifier_edition(edition));
+        Wire::validate_identifier_shape(id,steps,0,true,false,true,edition);
         Wire writer(max_bytes);
         writer.identifier(id,true);
         return writer.output();
@@ -28,9 +34,15 @@ public:
 
     static TypeIdentifier decode_identifier(std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return decode_identifier(received,TypeIdentifierEdition::PdfAnnexB13,max_bytes,steps);
+    }
+
+    static TypeIdentifier decode_identifier(std::string_view received,TypeIdentifierEdition edition,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require(Wire::valid_identifier_edition(edition));
         Wire reader(max_bytes);
         borrow(reader,received,max_bytes);
-        auto id=reader.read_identifier(0,steps,false,true).id;
+        auto id=reader.read_identifier(0,steps,false,true,edition).id;
         require(reader.buffer_.remaining()==0);
         Wire writer(max_bytes);
         writer.identifier(id,true);
@@ -164,38 +176,7 @@ private:
     // Fully-descriptive와 Complete hash-dependent의 구분에 사용한다.
     static bool validate_identifier(const TypeIdentifier& id,std::size_t& steps,std::size_t depth,
             bool allow_none,bool allow_scc) {
-        if (depth>64) throw std::length_error("Complete TypeIdentifier depth limit");
-        debit(steps);
-        if (const auto* kind=std::get_if<Kind>(&id.value)) {
-            require(detail::is_primitive(*kind) || (allow_none && *kind==Kind::None));
-            return false;
-        }
-        if (const auto* text=std::get_if<StringIdentifier>(&id.value)) {
-            require(text->discriminator>=0x70 && text->discriminator<=0x73 &&
-                ((text->discriminator&1u)?text->bound>255:text->bound<=255));
-            return false;
-        }
-        if (std::holds_alternative<CompleteHash>(id.value)) return true;
-        if (const auto* scc=std::get_if<CompleteComponentMemberId>(&id.value)) {
-            require(allow_scc && scc->length>=2 && scc->index>=1 && scc->index<=scc->length &&
-                scc->component.bytes!=EquivalenceHash{});
-            return true;
-        }
-        const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value);
-        require(collection!=nullptr);
-        const auto family=collection->discriminator&0xfeu;
-        const bool map=family==0xa0u,array=family==0x90u,large=(collection->discriminator&1u)!=0;
-        require((map || array || family==0x80u) && collection->children.size()==(map?2u:1u) &&
-            (array?(!collection->bounds.empty() && collection->bounds.size()<=32):collection->bounds.size()==1) &&
-            Wire::valid_collection_flags(collection->element_flags) &&
-            (map?Wire::valid_collection_flags(collection->key_flags):collection->key_flags==0));
-        debit(steps,collection->bounds.size());
-        for (const auto bound:collection->bounds) require((large || bound<=255) && (!array || bound>0));
-        bool hash_dependent=false;
-        for (const auto& child:collection->children)
-            hash_dependent=validate_identifier(child,steps,depth+1,false,allow_scc) || hash_dependent;
-        require(collection->equivalence_kind==(hash_dependent?0xf2:0xf3));
-        return hash_dependent;
+        return Wire::validate_identifier_shape(id,steps,depth,true,allow_none,allow_scc);
     }
     static void identifier(Wire& writer,const TypeIdentifier& id,std::size_t& steps,bool allow_none=false) {
         validate_identifier(id,steps,0,allow_none,false);

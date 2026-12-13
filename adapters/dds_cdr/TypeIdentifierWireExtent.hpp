@@ -7,6 +7,9 @@
 
 namespace dds::xtypes::type_object_preview {
 
+// PDF Annex B와 20190301 machine IDL의 primitive tag 교집합을 명시한다.
+enum class TypeIdentifierEdition { PdfAnnexB13, MachineIdl20190301, RequireAgreement };
+
 struct DecodedTypeIdentifierPrefix {
     TypeIdentifier identifier;
     std::size_t consumed;

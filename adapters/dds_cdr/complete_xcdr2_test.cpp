@@ -93,6 +93,21 @@ void id_fixture(const w::TypeIdentifier& id,std::string_view expected) {
 }
 }
 int main() {
+    // 같은 standalone 도메인 검사와 1.3 PDF/20190301 machine IDL 판본 차이를 확인한다.
+    {
+        using E=w::TypeIdentifierEdition;
+        using K=dds::xtypes::detail::Kind;
+        const w::TypeIdentifier exact{K::Int32}, pdf_only{K::Int8}, nil{K::None};
+        const auto m=w::MinimalXcdr2Wire::encode_identifier(exact,E::RequireAgreement);
+        check(m==std::vector<std::uint8_t>({0x04}));
+        check(std::get<K>(w::MinimalXcdr2Wire::decode_identifier(range(m),E::MachineIdl20190301).value)==K::Int32);
+        const auto c=w::CompleteXcdr2Wire::encode_identifier(pdf_only,E::PdfAnnexB13);
+        check(c==std::vector<std::uint8_t>({0x0c}));
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_identifier(range(c),E::RequireAgreement);});
+        rejects<std::invalid_argument>([&]{(void)w::MinimalXcdr2Wire::encode_identifier(pdf_only,E::MachineIdl20190301);});
+        rejects<std::invalid_argument>([&]{(void)w::MinimalXcdr2Wire::encode_identifier(nil,E::RequireAgreement);});
+        rejects<std::invalid_argument>([&]{(void)w::MinimalXcdr2Wire::encode_identifier({w::CompleteHash{}},E::RequireAgreement);});
+    }
     using X=w::CompleteXcdr2;
     const w::TypeIdentifier integer{Kind::Int32};
     const w::CompleteAliasType alias{{"M::A"},integer};

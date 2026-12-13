@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-100 WP07 shared scalar execution and print · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-101 WP05 standalone TypeIdentifier edition · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `ff53efa827d0c5b4b1cd1cb699c7d8a3ca09bd6d`. WP05 TYPEID/S06, OMG DDS-XTypes 1.3 PDF Annex B와 20190301 machine IDL. `adapters/dds_cdr/TypeIdentifierWireExtent.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/CompleteXcdr2Wire.hpp`에 공유 standalone TypeIdentifier shape/domain 검사를 연결하고 Minimal 인코딩 진입점을 추가했다. 기존 PDF 기본 호출은 유지하고 명시 판본은 Int8/UInt8을 제한한다. Core·wire DTO·객체 그래프에 손대지 않았다. `adapters/dds_cdr/complete_xcdr2_test.cpp`에 04/0c 바이트, 판본과 standalone nil/domain 거부 fixture 추가·미실행. DCR-092 독립 검토 대기. 번호 18/87. 기능은 현재 variant의 standalone wire syntax 및 일부 판본 차이이며 전체 edition matrix/SCC group/TypeInformation은 미완, 전체 기능률 미산정. 다음 IMPL-102 `MinimalTypeObject.hpp` projection 및 `MinimalXcdr2Wire.hpp` ordinary proof의 누적 작업량/표준 순서 대조. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-100 WP07 shared scalar execution and print · PARTIAL/IN_PROGRESS
 
 부모 `85320c4be6c71213d1819cb263a5d0f7e8ac3945`. WP07 STAT/DYN/SIZE/TXT. `adapters/dds_cdr/ScalarPrint.hpp`의 locale-independent Boolean/정수 token으로 양쪽 print_data를 연결했다. `adapters/dds_cdr/DynamicCodec.hpp`과 `adapters/dds_cdr/StaticScalarCodec.hpp`의 typed scalar read/write를 재사용하고 pinned Core 크기 산술로 계산한다. `adapters/dds_cdr/DynamicTypeSupport.hpp`는 동일 layout의 root read를 사용한다. `adapters/dds_cdr/CMakeLists.txt`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 독립 static leaf와 Int64 min 크기/bytes/print·cap 실패 보존 fixture 추가·미실행. DCR-091 독립 검토 대기. 번호 17/87. 기능은 기본 scalar와 정수/Boolean 출력까지이며 compound 공용 print_data, XML/JSON 개체, 일반 직렬화는 PARTIAL. 전체 기능률 미산정. 다음 IMPL-101 TypeIdentifierWireExtent.hpp 및 OrdinaryLeafIdentifierMapping.hpp의 1.3 edition/context 지원 공백. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

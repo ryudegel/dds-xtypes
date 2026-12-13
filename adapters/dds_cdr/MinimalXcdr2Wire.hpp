@@ -26,15 +26,31 @@ public:
         return encode_validated(object,max_bytes);
     }
 
+    // Standalone identifier는 variant shape만 검증한다. 객체 closure evidence를 발행하지 않는다.
+    static std::vector<std::uint8_t> encode_identifier(const TypeIdentifier& id,
+            TypeIdentifierEdition edition,std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require_valid_wire(valid_identifier_edition(edition));
+        validate_identifier_shape(id,steps,0,false,false,true,edition);
+        MinimalXcdr2Wire writer(max_bytes);
+        writer.identifier(id);
+        return writer.output();
+    }
+
     // Minimal 도메인의 TypeIdentifier 한 개를 바이트 범위 전체에서 읽는다.
     // 참조 대상의 도달성 및 hash 검증은 객체 수신 후 수행한다.
     static TypeIdentifier decode_identifier(std::string_view received,std::size_t max_bytes=64u*1024u*1024u,
             std::size_t steps=1000000) {
+        return decode_identifier(received,TypeIdentifierEdition::PdfAnnexB13,max_bytes,steps);
+    }
+
+    static TypeIdentifier decode_identifier(std::string_view received,TypeIdentifierEdition edition,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require_valid_wire(valid_identifier_edition(edition));
         if (received.size()>max_bytes) throw std::length_error("Minimal TypeIdentifier received byte limit");
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        auto decoded=reader.read_identifier(0,steps);
+        auto decoded=reader.read_identifier(0,steps,false,false,edition);
         require_valid_wire(reader.buffer_.remaining()==0);
         MinimalXcdr2Wire writer(max_bytes);
         writer.identifier(decoded.id);
@@ -307,17 +323,71 @@ private:
         }
         return bounds;
     }
+    static bool valid_identifier_edition(TypeIdentifierEdition edition) noexcept {
+        return edition==TypeIdentifierEdition::PdfAnnexB13 || edition==TypeIdentifierEdition::MachineIdl20190301 ||
+            edition==TypeIdentifierEdition::RequireAgreement;
+    }
+    static bool primitive_identifier(Kind kind,TypeIdentifierEdition edition) noexcept {
+        return detail::is_primitive(kind) && (edition==TypeIdentifierEdition::PdfAnnexB13 ||
+            (kind!=Kind::Int8 && kind!=Kind::UInt8));
+    }
+
+    // Wire syntax와 domain만 검증한다. SCC membership/closure와 hash 검증은 상위 경계다.
+    static bool validate_identifier_shape(const TypeIdentifier& id,std::size_t& steps,std::size_t depth,
+            bool complete,bool allow_none,bool allow_scc,TypeIdentifierEdition edition=TypeIdentifierEdition::PdfAnnexB13) {
+        if(depth>64)throw std::length_error("TypeIdentifier depth limit");
+        debit_read(steps,1);
+        if(const auto* kind=std::get_if<Kind>(&id.value)){
+            require_valid_wire(primitive_identifier(*kind,edition) || (allow_none && *kind==Kind::None));
+            return false;
+        }
+        if(const auto* str=std::get_if<StringIdentifier>(&id.value)){
+            require_valid_wire(str->discriminator>=0x70 && str->discriminator<=0x73 &&
+                ((str->discriminator&1u)?str->bound>255:str->bound<=255));
+            return false;
+        }
+        if(std::holds_alternative<CompleteHash>(id.value) || std::holds_alternative<MinimalHash>(id.value)){
+            require_valid_wire(complete==std::holds_alternative<CompleteHash>(id.value));
+            return true;
+        }
+        const auto validate_scc=[&](const auto& scc,bool domain){
+            require_valid_wire(allow_scc && complete==domain && scc.length>=2 &&
+                scc.index>=1 && scc.index<=scc.length && scc.component.bytes!=EquivalenceHash{});
+        };
+        if(const auto* scc=std::get_if<CompleteComponentMemberId>(&id.value)){
+            validate_scc(*scc,true);return true;
+        }
+        if(const auto* scc=std::get_if<MinimalComponentMemberId>(&id.value)){
+            validate_scc(*scc,false);return true;
+        }
+        const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value);
+        require_valid_wire(collection!=nullptr);
+        const auto family=collection->discriminator&0xfeu;
+        const bool map=family==0xa0u,array=family==0x90u,large=(collection->discriminator&1u)!=0;
+        require_valid_wire((map || array || family==0x80u) && collection->children.size()==(map?2u:1u) &&
+            (array?(!collection->bounds.empty() && collection->bounds.size()<=32):collection->bounds.size()==1) &&
+            valid_collection_flags(collection->element_flags) &&
+            (map?valid_collection_flags(collection->key_flags):collection->key_flags==0));
+        debit_read(steps,collection->bounds.size());
+        for(auto bound:collection->bounds)require_valid_wire((large || bound<=255) && (!array || bound>0));
+        bool hashes=false;
+        for(const auto& child:collection->children)
+            hashes=validate_identifier_shape(child,steps,depth+1,complete,false,allow_scc,edition) || hashes;
+        require_valid_wire(collection->equivalence_kind==(hashes?(complete?0xf2:0xf1):0xf3));
+        return hashes;
+    }
+
     struct DecodedIdentifier {
         TypeIdentifier id;
         bool hash_dependent;
     };
     DecodedIdentifier read_identifier(std::size_t depth,std::size_t& steps,bool allow_none=false,
-            bool complete=false) {
+            bool complete=false,TypeIdentifierEdition edition=TypeIdentifierEdition::PdfAnnexB13) {
         if (depth>64) throw std::length_error("TypeIdentifier decode depth limit");
         debit_read(steps,1);
         const auto tag=read_scalar<std::uint8_t>();
         const auto kind_tag=static_cast<Kind>(tag);
-        if (detail::is_primitive(kind_tag) || (allow_none && kind_tag==Kind::None)) return {{kind_tag},false};
+        if (primitive_identifier(kind_tag,edition) || (allow_none && kind_tag==Kind::None)) return {{kind_tag},false};
         if (!complete && tag==0xf1) return {{MinimalHash{read_octets<14>()}},true};
         if (complete && tag==0xf2) return {{CompleteHash{read_octets<14>()}},true};
         if (tag==0xb0) {
@@ -339,13 +409,13 @@ private:
         require_valid_wire(valid_collection_flags(collection.element_flags));
         collection.bounds=read_bounds(large,array,steps);
 
-        auto element=read_identifier(depth+1,steps,false,complete);
+        auto element=read_identifier(depth+1,steps,false,complete,edition);
         collection.children.push_back(std::move(element.id));
         bool hash_dependent=element.hash_dependent;
         if (map) {
             collection.key_flags=read_scalar<std::uint16_t>();
             require_valid_wire(valid_collection_flags(collection.key_flags));
-            auto key=read_identifier(depth+1,steps,false,complete);
+            auto key=read_identifier(depth+1,steps,false,complete,edition);
             collection.children.push_back(std::move(key.id));
             hash_dependent=hash_dependent || key.hash_dependent;
         }
