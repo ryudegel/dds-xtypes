@@ -332,3 +332,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — A14-B06 TypeArena publication and DTO audit
 
 부모 `bd350558d1f599fda7ff22ece514487c9a569630`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B06.ko.md). 2 body/blob match, 451 symbols, 21 prior class matches, 47 DTO moves linked. A14 44/47, 3 remain. Sole semantic publication engine retained, DTO separate. No product/build/test/CI change; D1 NO-GO. Next CURRENT_CHECKPOINT.ko.md.
+
+## 2026-12-13 — A14-B07 native Complete import audit
+
+부모 `af1b20b97d48d0f8417763f1d63238baa1686fcc`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B07.ko.md). 1 body/blob match, 76 symbol records, 3 carry matches, 31 prior DTO moves preserved. A14 45/47, 2 remain. No product/build/test/CI change; D1 NO-GO.
