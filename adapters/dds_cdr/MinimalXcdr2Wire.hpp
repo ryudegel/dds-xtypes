@@ -204,8 +204,8 @@ private:
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
         require_valid_wire(reader.buffer_.set_string_validation(cdr::StringValidation::Strict));
-        auto read_steps=steps;
-        auto object=reader.read_type_object(read_steps);
+        // Root decode 이후 ordinary validation/re-encode가 같은 잔여 작업량을 받는다.
+        auto object=reader.read_type_object(steps);
         require_valid_wire(reader.buffer_.remaining()==0);
         verify_ordinary_bytes(id,object,received,dependencies,max_bytes,steps,extents);
         return object;
@@ -217,17 +217,32 @@ private:
         const MinimalComponents components;
         Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
         validator.object(decoded,0,nullptr);
-        const auto canonical=encode_validated(decoded,max_bytes);
+        auto& remaining=validator.steps_;
+        const auto canonical=encode_ordinary_checked(decoded,max_bytes,remaining);
+        debit_read(remaining,received.size());
         if (!matches_received(canonical,received))
             throw std::invalid_argument("received Minimal TypeObject differs from its canonical XCDR2 value");
+        debit_read(remaining,canonical.size());
         verify_hash(id.bytes,canonical);
         max_bytes-=canonical.size();
-        verify_objects(validator,max_bytes,extents);
+        verify_objects(validator,max_bytes,extents,&remaining);
+    }
+    static std::vector<std::uint8_t> encode_ordinary_checked(const MinimalTypeObject& object,
+            std::size_t max_bytes,std::size_t& steps) {
+        // 검증된 DTO도 canonical bytes 수만큼 일을 하므로, 쓰기 전에
+        // 남은 작업량으로 Core writer 출력을 제한하고 실제 생성량을 차감한다.
+        auto encoded=encode_validated(object,(std::min)(max_bytes,steps));
+        debit_read(steps,encoded.size());
+        return encoded;
     }
     static void verify_objects(const Validator& validator,std::size_t& remaining_bytes,
-            std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents=nullptr) {
+            std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents=nullptr,
+            std::size_t* remaining_steps=nullptr) {
         for (const auto& state:validator.object_states_) {
-            const auto bytes=encode_validated(validator.objects_.at(state.first),remaining_bytes);
+            const auto& object=validator.objects_.at(state.first);
+            const auto bytes=remaining_steps?encode_ordinary_checked(object,remaining_bytes,*remaining_steps):
+                encode_validated(object,remaining_bytes);
+            if(remaining_steps)debit_read(*remaining_steps,bytes.size());
             verify_hash(state.first,bytes);
             remaining_bytes-=bytes.size();
             if (extents) extents->push_back({MinimalHash{state.first},bytes.size()});

@@ -158,6 +158,12 @@ int main() {
     auto tampered=closure;
     tampered.at(alias_id.bytes)=w::MinimalAliasType{0,0,boolean};
     w::MinimalXcdr2::verify_object_bytes(parent,transitive,parent_range,aliases,bytes_total);
+    // Root 단독 예산의 반복 재사용을 금지한다. 실제 closure 쓰기/비교/hash가 모두 차감된다.
+    rejects<std::length_error>([&] {
+        (void)w::MinimalXcdr2Wire::decode_ordinary_evidence(parent,parent_range,aliases,bytes_total,bytes_total);
+    });
+    auto evidence=w::MinimalXcdr2Wire::decode_ordinary_evidence(parent,parent_range,aliases,bytes_total,1024);
+    check(evidence.root_id().bytes==parent.bytes && !evidence.dependencies().empty());
     const auto decoded_parent=std::get<w::MinimalAliasType>(
         w::MinimalXcdr2::decode_object(parent,parent_range,aliases,bytes_total));
     check(std::get<w::MinimalHash>(decoded_parent.related_type.value).bytes==alias_id.bytes);
