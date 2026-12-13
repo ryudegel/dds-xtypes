@@ -1,6 +1,7 @@
 #include "DynamicTypeSupport.hpp"
 #include "CanonicalKeyProjection.hpp"
 #include "StaticScalarCodec.hpp"
+#include "StaticTextCodec.hpp"
 #include <dds/xtypes/detail/SerializationIR.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
@@ -495,6 +496,25 @@ int main(){
         check(StaticScalarCodec<float>::decode_bare_exact({bytes.data(),3},p,value,gb)==Status::Malformed && value==2.0f);
         check(StaticScalarCodec<float>::decode_bare_exact({bytes.data(),4},p,value,gb)==Status::Ok && value==1.0f);
         check(StaticScalarCodec<char16_t>::encode_atomic(u'a',p,gb,bytes)==Status::Unsupported);
+    }
+    // 기본 할당자 정적 text는 엄격 UTF와 exact decode 후에만 발행한다.
+    {
+        OperationBudget gb({10000,10000,64,65536});
+        StaticScalarProfile p{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,64};
+        std::vector<std::uint8_t> bytes;
+        check(StaticTextCodec<char>::encode_atomic(std::string("A"),1,p,gb,bytes)==Status::Ok &&
+            bytes==std::vector<std::uint8_t>({0,0,0,2,65,0}));
+        std::string text="old";
+        bytes[4]=0xff;
+        check(StaticTextCodec<char>::decode_bare_exact({bytes.data(),bytes.size()},1,p,text,gb)==Status::Malformed &&
+            text=="old");
+        check(StaticTextCodec<char16_t>::encode_atomic(std::u16string(u"A"),1,p,gb,bytes)==Status::Ok &&
+            bytes==std::vector<std::uint8_t>({0,0,0,2,0,65}));
+        std::u16string wide;
+        check(StaticTextCodec<char16_t>::decode_bare_exact({bytes.data(),bytes.size()},1,p,wide,gb)==Status::Ok &&
+            wide==u"A");
+        check(StaticTextCodec<char16_t>::decode_bare_exact({bytes.data(),bytes.size()},0,p,wide,gb)==Status::Malformed &&
+            wide==u"A");
     }
     // 선언상 최대 길이와 실행 제한을 구분한다. Int64 sequence<10>은
     // XCDR1: count 4 + padding 4 + 80, XCDR2: count 4 + 80.

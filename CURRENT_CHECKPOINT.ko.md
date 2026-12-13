@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-096 WP07 direct static numeric scalar · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-097 WP07 direct static text and collection reuse · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `18466a12ec7a79d10ae4830d9794632b5a7e822c`. WP07 STAT 및 OMG DDS-XTypes 1.3 bare. `adapters/dds_cdr/StaticTextCodec.hpp`에서 기본 할당자 String8/16, strict UTF, 명시 unit cap, pinned Core sizing과 exact decode candidate 후 swap을 연결했다. `adapters/dds_cdr/CMakeLists.txt`에 static leaf 헤더만 추가했으며 기존 Int32/Boolean XCDR2 배열/시퀀스 경로를 재사용 대상으로 유지한다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 독립 UTF wire 및 오류 시 값 보존 fixture 추가·미실행. DCR-088 독립 검토 대기. 번호 14/87. 기능은 기본 할당자 text 두 종류와 기존 한정 primitive collections이며 일반 collection 및 allocator-aware 공통 엔진은 남아 IMPL-097 전체 범위는 부분 상태다. 전체 기능률 미산정. 다음 IMPL-098 정적 구조체/union/map typed traits, compound 중 독립 고정 구조부터. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-096 WP07 direct static numeric scalar · SOURCE_EDITED_NOT_BUILT
 
 부모 `93e207814886fba1e51dda4fa4dd1098f182fa78`. WP07 STAT, OMG DDS-XTypes 1.3 bare. `adapters/dds_cdr/StaticScalarCodec.hpp`가 기존 bool 전용 경로에 더해 fixed-width 정수 8종과 ABI가 확인되는 IEEE float/double을 직접 Core로 처리한다. 기존 후보 디코딩·출력 alias 검사·budget을 재사용한다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 XCDR1/2 LE/BE의 Int64와 binary32 golden, malformed 시 값 보존 및 char16_t 미지원 fixture 추가·미실행. DCR-087 독립 검토 대기. 번호 13/87. 기능은 bool/정수/검토 float/double이며 문자·Binary128·enum/bitmask의 정적 의미 trait, container/compound, 전체 기능률은 미산정. 다음 IMPL-097 static string/collection Core direct 후보, resource/allocator publication. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
