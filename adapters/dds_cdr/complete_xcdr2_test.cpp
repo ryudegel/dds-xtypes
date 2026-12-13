@@ -660,6 +660,43 @@ int main() {
                 comparison.verdict==(ext==4?WireAssignmentVerdict::Assignable:WireAssignmentVerdict::NotAssignable));
         }
     }
+    {
+        using namespace dds::xtypes::detail;
+        const w::CompleteEnumeratedType en{0,8,{"RemoteChoiceEnum"},{{-2,0,"Neg"},{3,0x40,"Pos"}}};
+        const auto eb=X::encode_wire_object(en);const auto ei=X::canonical_hash(en);
+        const w::CompleteDependencies ed{{ei.bytes,en}};
+        const auto em=w::MinimalProjection::project(w::CompleteTypeObject{en},{});
+        const auto emi=w::MinimalXcdr2Wire::canonical_hash(em);
+        const w::MinimalDependencies emd{{emi.bytes,em}};
+        w::CompleteToMinimalIds ids;ids.objects.emplace(ei.bytes,emi);
+        const auto resolve_enum_union=[&](std::uint16_t ext,std::int32_t label,Status expected){
+            const w::CompleteUnionType choice{ext,{"RemoteChoice"},1,{ei},
+                {{1,1,integer,{label},"pick"},{2,0x41,integer,{},"fallback"}}};
+            const auto cb=X::encode_wire_object(choice);const auto ci=X::canonical_hash(choice);
+            const auto c=X::decode_ordinary_evidence(ci,range(cb),ed);
+            const auto mo=w::MinimalProjection::project(w::CompleteTypeObject{choice},ids);
+            const auto mb=w::MinimalXcdr2Wire::encode_object(mo,emd);
+            const auto m=w::MinimalXcdr2Wire::decode_ordinary_evidence(w::MinimalXcdr2Wire::canonical_hash(mo,emd),range(mb),emd);
+            OperationBudget budget({100000,1000,64,1000000});
+            std::optional<w::OrdinaryTypeInformation> info;
+            check(w::OrdinaryTypeInformation::describe_closure(c,m,ed,emd,ids,4096,4096,budget,info)==Status::Ok);
+            TypeLookupStore store(2,cb.size()+eb.size(),2,14,{{},[](const void*) noexcept{return std::uint64_t{1};}});
+            LookupDeadline deadline;check(store.deadline_after(10,deadline)==Status::Ok);
+            check(store.insert(X::decode_ordinary_evidence(ei,range(eb)).take_lookup_object(),budget)==Status::Ok);
+            check(store.insert(X::decode_ordinary_evidence(ci,range(cb),ed).take_lookup_object(),budget)==Status::Ok);
+            std::optional<w::OrdinaryRemoteSchema> remote;
+            check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,budget,remote)==expected);
+            if(expected==Status::Ok){
+                const auto schema=remote->schema();const auto& n=(*schema.nodes())[schema.root()];
+                check(n.kind==Kind::Union && n.extensibility==(ext==2?WireAggregateExt::Appendable:WireAggregateExt::Mutable) &&
+                    (*schema.nodes())[*n.discriminator].kind==Kind::Enum &&
+                    n.members[0].labels.front()==static_cast<std::uint64_t>(static_cast<std::int64_t>(label)) &&
+                    n.members[1].default_branch && n.members[1].reachable);
+            }else check(!remote);
+        };
+        resolve_enum_union(2,-2,Status::Ok);resolve_enum_union(4,3,Status::Ok);
+        resolve_enum_union(2,4,Status::Malformed);
+    }
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};

@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-110g remote enum discriminator and extensible union projection · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `bddcdba4c48f8671c795760aabef30bbcdc1f656`. ordinary Complete union의 FINAL/APPENDABLE/MUTABLE wire flags를 보존하고 기존 enum literal projection을 discriminator membership 검증에 연결한다. signed label, default branch reachability, 실제 enum value만 수용하며 implicit default/enum extensibility를 추정하지 않는다. APPENDABLE/MUTABLE/enum 비교는 기존 Indeterminate 유지. paired enum dependency lookup, valid label/invalid domain fixture 작성·미실행. DCR-178 독립 리뷰 대기. 다음 113g strong nested comparison/108f dependency closure/110h bitset annotation 및 나머지. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-108e closed Complete SCC canonical hash and paired identity · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `9116143ff49fe990346cbabe2fb2587660d04652`. DDS-XTypes 1.3 §7.3.4.9.2의 closed SCC TypeObjectSeq에 기존 Complete/Minimal XCDR2 writer를 재사용한다. group index 0, 내부 resolved member id/length, 외부 hash 거부, zero-local-hash canonical encoding, 실제 resolved bytes exact decode/reencode, Complete EquivalenceHash 검증을 추가했다. ClosedSccPairEvidence가 기존 MinimalXcdr2::verify_closed_component_projection의 strict graph/FQN order/Minimal hash/projection을 연결하며 광고 extent는 미검증으로 보존한다. 기존 owner/sequence SCC witness의 실제 digest, 변조, zero-hash receive 거부 fixture 작성·미실행. DCR-177 독립 리뷰 대기. 외부 SCC/ordinary dependency closure, SCC TypeInformation 송신 extent/transport, 110g/h, 113g/h, 108f/g/h OPEN. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

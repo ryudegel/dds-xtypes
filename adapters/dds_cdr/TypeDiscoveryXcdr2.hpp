@@ -250,11 +250,11 @@ private:
             return Status::Ok;
         }
 
-        // ordinary DTO의 signed long 라벨을 실제 primitive discriminator
-        // domain에서 검증한다. 명시 case의 합으로 default 도달성을 판단한다.
-        // enum discriminator 및 확장 가능한 union은 후속 증거가 필요하다.
+        // ordinary DTO의 signed long 라벨을 primitive domain 또는 검증된
+        // enum literal membership에서 검사한다. implicit enum default는
+        // 추정하지 않고 명시 case의 합만으로 default branch 도달성을 계산한다.
         Status union_node(const CompleteUnionType& input,Node& node) {
-            if((input.flags&7u)!=1 || input.detail.ann_builtin || !input.ann_custom.empty() ||
+            if(input.detail.ann_builtin || !input.ann_custom.empty() ||
                input.discriminator_ann_builtin || !input.discriminator_ann_custom.empty())
                 return Status::Unsupported;
             Index discriminator=0;
@@ -264,9 +264,17 @@ private:
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;resolved=*nodes_[resolved].related;
             }
             const auto kind=nodes_[resolved].kind;
-            if(!detail::is_primitive(kind))return Status::Unsupported;
-            const auto domain=detail::DiscriminatorDomain::primitive(kind);
-            node.kind=Kind::Union;node.extensibility=detail::WireAggregateExt::Final;
+            const bool enumeration=kind==Kind::Enum;
+            if(!enumeration && !detail::is_primitive(kind))return Status::Unsupported;
+            std::optional<detail::DiscriminatorDomain> domain;
+            if(!enumeration)domain=detail::DiscriminatorDomain::primitive(kind);
+            node.kind=Kind::Union;
+            switch(input.flags&7u){
+            case 1:node.extensibility=detail::WireAggregateExt::Final;break;
+            case 2:node.extensibility=detail::WireAggregateExt::Appendable;break;
+            case 4:node.extensibility=detail::WireAggregateExt::Mutable;break;
+            default:return Status::Malformed;
+            }
             node.discriminator=discriminator;node.discriminator_key=bool(input.discriminator_flags&0x20u);
             std::size_t total=0;
             for(const auto& member:input.members){
@@ -276,7 +284,8 @@ private:
                     return Status::LimitExceeded;
                 total+=member.labels.size();
             }
-            const auto all_covered=domain.all_values_covered(total);
+            const auto all_covered=enumeration?total==nodes_[resolved].enumerated.size():
+                domain->all_values_covered(total);
             for(const auto& member:input.members){
                 detail::WireCollectionFlags f;
                 st=flags(member.flags&7u,f);if(st!=Status::Ok)return st;
@@ -291,8 +300,18 @@ private:
                 st=budget_.charge(member.labels.size(),member.labels.size(),member.labels.size()*sizeof(std::uint64_t));
                 if(st!=Status::Ok)return st;
                 projected.labels.reserve(member.labels.size());
-                for(const auto label:member.labels)
-                    projected.labels.push_back(domain.normalize(std::int64_t{label}));
+                for(const auto label:member.labels){
+                    if(enumeration){
+                        // identifier(child)가 nodes_를 확장할 수 있으므로
+                        // discriminator index로 다시 접근하며 포인터를 보존하지 않는다.
+                        const auto& literals=nodes_[resolved].enumerated;
+                        st=budget_.charge(literals.size(),0,0);if(st!=Status::Ok)return st;
+                        if(std::none_of(literals.begin(),literals.end(),[&](const auto& literal){
+                            return literal.value==label;
+                        }))return Status::Malformed;
+                        projected.labels.push_back(static_cast<std::uint64_t>(static_cast<std::int64_t>(label)));
+                    }else projected.labels.push_back(domain->normalize(std::int64_t{label}));
+                }
                 node.members.push_back(std::move(projected));
             }
             return Status::Ok;
