@@ -2,6 +2,7 @@
 
 #include "StaticScalarCodec.hpp"
 
+#include <optional>
 #include <utility>
 
 namespace dds::xtypes::detail {
@@ -14,24 +15,36 @@ struct StaticField {
     static constexpr auto pointer=Pointer;
 };
 
+template<class T> struct StaticFinalFieldTraits {
+    using Value=T;
+    static constexpr bool optional=false;
+};
+template<class T> struct StaticFinalFieldTraits<std::optional<T>> {
+    using Value=T;
+    static constexpr bool optional=true;
+};
+
 template<class T,class... Fields>
 class StaticFinalStructCodec final {
     template<class F>
     using Field=std::remove_reference_t<decltype(std::declval<T&>().*F::pointer)>;
+    template<class V> using Traits=ReviewedStaticScalar<typename StaticFinalFieldTraits<V>::Value>;
+    static constexpr bool optional=(StaticFinalFieldTraits<Field<Fields>>::optional || ...);
     static constexpr bool supported=sizeof...(Fields)>0 && std::is_aggregate_v<T> &&
-        std::is_trivially_copyable_v<T> && std::is_nothrow_default_constructible_v<T> &&
-        std::is_nothrow_copy_assignable_v<T> && (ReviewedStaticScalar<Field<Fields>>::supported && ...);
+        std::is_nothrow_copy_constructible_v<T> && std::is_trivially_destructible_v<T> &&
+        std::is_nothrow_copy_assignable_v<T> && (Traits<Field<Fields>>::supported && ...);
 
 public:
-    static Status size(const T&,StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
+    static Status size(const T& sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
             if(!valid(p))return Status::InvalidArgument;
+            if(optional && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
             if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator s(p.version,p.max_bytes);
             // 필드별 독립 크기를 더하지 않고 단일 CDR 정렬 원점을 이어간다.
-            if(!(s.scalar(ReviewedStaticScalar<Field<Fields>>::width) && ...))return Status::LimitExceeded;
+            if(!(size_field(s,sample.*Fields::pointer) && ...))return Status::LimitExceeded;
             out=s.size();return Status::Ok;
         }
     }
@@ -45,7 +58,7 @@ public:
             try{
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
                 if(!b.reserve_output(measured) ||
-                   !(ReviewedStaticScalar<Field<Fields>>::write(b,sample.*Fields::pointer) && ...) ||
+                   !(write_field(b,sample.*Fields::pointer) && ...) ||
                    b.input_size()!=measured)return Status::Error;
                 std::vector<std::uint8_t> next;if(!b.exchange_output(next))return Status::Error;
                 out.swap(next);return Status::Ok;
@@ -59,20 +72,27 @@ public:
         if constexpr(!supported)return Status::Unsupported;
         else{
             if(!valid(p))return Status::InvalidArgument;
+            if(optional && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             if(input.size>p.max_bytes)return Status::LimitExceeded;
             if(!input.data)return Status::Malformed;
             if(overlaps(&target,sizeof(T),input.data,input.size) ||
                overlaps(&target,sizeof(T),&budget,sizeof(budget)))return Status::InvalidArgument;
-            std::size_t measured=0;auto st=size(target,p,budget,measured);if(st!=Status::Ok)return st;
-            if(input.size!=measured)return Status::Malformed;
-            st=reserve_core_decode(budget,{0,measured,8},measured);if(st!=Status::Ok)return st;
+            Status st=Status::Ok;
+            if constexpr(optional){
+                st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
+                if(st!=Status::Ok)return st;
+            }else{
+                std::size_t measured=0;st=size(target,p,budget,measured);if(st!=Status::Ok)return st;
+                if(input.size!=measured)return Status::Malformed;
+            }
+            st=reserve_core_decode(budget,{0,input.size,8},input.size);if(st!=Status::Ok)return st;
             try{
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
-                if(!b.configure_decode_budgets(0,measured,8) ||
+                if(!b.configure_decode_budgets(0,input.size,8) ||
                    !b.borrow_input(input.data,input.size))return Status::Error;
                 // 기존 대상의 비직렬화 상태를 보존하며 독립 typed 후보에만 읽는다.
                 T candidate=target;
-                if(!(ReviewedStaticScalar<Field<Fields>>::read(b,candidate.*Fields::pointer) && ...) ||
+                if(!(read_field(b,candidate.*Fields::pointer) && ...) ||
                    b.remaining())return Status::Malformed;
                 target=candidate;return Status::Ok;
             }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -81,6 +101,34 @@ public:
     }
 
 private:
+    template<class V>
+    static bool size_field(cdr::CdrSizeCalculator& size,const V& field) {
+        if constexpr(StaticFinalFieldTraits<V>::optional)
+            return size.optional_xcdr2() && (!field || size.scalar(Traits<V>::width));
+        else return size.scalar(Traits<V>::width);
+    }
+
+    template<class V>
+    static bool write_field(cdr::CdrBuffer& buffer,const V& field) {
+        // XCDR2 PLAIN optional은 동일 Core Boolean presence 뒤에 field를 이어간다.
+        if constexpr(StaticFinalFieldTraits<V>::optional)
+            return cdr::ValueCodec::write_bool(buffer,field.has_value()) &&
+                (!field || Traits<V>::write(buffer,*field));
+        else return Traits<V>::write(buffer,field);
+    }
+
+    template<class V>
+    static bool read_field(cdr::CdrBuffer& buffer,V& field) {
+        if constexpr(StaticFinalFieldTraits<V>::optional){
+            bool present=false;
+            if(!cdr::ValueCodec::read_bool(buffer,present))return false;
+            if(!present){field.reset();return true;}
+            typename StaticFinalFieldTraits<V>::Value value{};
+            if(!Traits<V>::read(buffer,value))return false;
+            field=value;return true;
+        }else return Traits<V>::read(buffer,field);
+    }
+
     static bool valid(StaticScalarProfile p) noexcept {
         return p.max_bytes && (p.version==cdr::CdrVersion::XCDR1 || p.version==cdr::CdrVersion::XCDR2) &&
             (p.endian==cdr::Endianness::LITTLE || p.endian==cdr::Endianness::BIG);

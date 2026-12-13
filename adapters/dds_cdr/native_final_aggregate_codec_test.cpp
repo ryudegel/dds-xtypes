@@ -538,6 +538,26 @@ int main(){
                 target.flag && target.value==42 && target.untouched==13);
         }
     }
+    // XCDR2 optional 유무와 이후 필드까지 유효한 경우에만 전체 대상을 발행한다.
+    {
+        struct Sample {std::optional<std::int32_t> id;bool tail;};
+        using Codec=StaticFinalStructCodec<Sample,StaticField<1,&Sample::id>,StaticField<2,&Sample::tail>>;
+        OperationBudget gb({10000,10000,64,65536});
+        StaticScalarProfile p{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,64};
+        std::vector<std::uint8_t> bytes;
+        check(Codec::encode_atomic({7,true},p,gb,bytes)==Status::Ok &&
+            bytes==std::vector<std::uint8_t>({1,0,0,0,0,0,0,7,1}));
+        Sample target{3,false};bytes.back()=2;
+        check(Codec::decode_bare_exact({bytes.data(),bytes.size()},p,target,gb)==Status::Malformed &&
+            target.id==3 && !target.tail);
+        check(Codec::encode_atomic({std::nullopt,true},p,gb,bytes)==Status::Ok &&
+            bytes==std::vector<std::uint8_t>({0,1}));
+        check(Codec::decode_bare_exact({bytes.data(),bytes.size()},p,target,gb)==Status::Ok &&
+            !target.id && target.tail);
+        p.version=dds::cdr::CdrVersion::XCDR1;
+        check(Codec::encode_atomic({7,true},p,gb,bytes)==Status::Unsupported &&
+            bytes==std::vector<std::uint8_t>({0,1}));
+    }
     // 선언상 최대 길이와 실행 제한을 구분한다. Int64 sequence<10>은
     // XCDR1: count 4 + padding 4 + 80, XCDR2: count 4 + 80.
     // 실행 cap(32 bytes, 3 elements)보다 큰 schema 최대도 그대로 증명한다.
