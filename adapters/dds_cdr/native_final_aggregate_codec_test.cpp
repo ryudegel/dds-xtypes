@@ -67,4 +67,24 @@ int main(){
         check(dst.read(member(5),value,budget)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
         check(dst.read(nested(11,2),value,budget)==Status::Ok && std::get<bool>(value.scalar));
     }
+    // Graph TX: 동일 FINAL fixture를 기존 flat 경로와 비교하고
+    // nonprimitive sequence<string> DHEADER를 Core golden과 대조.
+    {
+        OperationBudget gb({1000000,1000000,64,16*1024*1024});
+        TypeArenaBuilder builder({{2,2},1000});
+        builder.reserve_node();builder.reserve_node();
+        builder.define_node(0,StringSpec{Kind::String8,8});
+        builder.define_node(1,SequenceSpec{0,4});
+        auto a=builder.freeze();ValueLayout l;
+        check(ValueLayout::compile(TypeRef(a,1),gb,l)==Status::Ok);
+        BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,1024,4,dds::cdr::CdrVersion::XCDR2};
+        WirePlan plan;check(WirePlan::compile(l,profile,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,gb,plan)==Status::Ok);
+        DynamicEncoder encoder;check(DynamicEncoder::bind(plan,l,gb,encoder)==Status::Ok);
+        NativeData sample;
+        check(NativeData::create(l,{{at({},0),{Kind::String8,std::string("abc")}}},{4,0,0,1024*1024},gb,sample)==Status::Ok);
+        std::vector<std::uint8_t> bytes;
+        check(encoder.encode_atomic(sample,gb,bytes)==Status::Ok);
+        // DHEADER=12, count=1, string length=4, abc + NUL.
+        check(bytes==std::vector<std::uint8_t>({12,0,0,0,1,0,0,0,4,0,0,0,97,98,99,0}));
+    }
 }

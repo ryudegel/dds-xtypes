@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-066 WP07 graph TX FINAL and arrays/sequences · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `5df1c3c58a7a9992217f2678ff1a1323e6c8abfd`. GraphWriter의 실제 ConstBoundAccess member/child/collection 순회, Core AggregateCodec/CollectionCodec framing, 기존 scalar codec 공유, FINAL/Array/Sequence TX 및 nonprimitive string collection golden fixture. 명시 graph bind 및 atomic output. size는 임시 동일 writer 실행이며 non-serializing size proof 미완. stack 32 및 누적 budget cap. Map/Union/Optional/APPENDABLE/MUTABLE TX와 RX 후속. DCR-057. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-065 WP07 immutable wire graph planning · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `89b6962987b7230a38cf64ee21ecd6191409ca17`. 기존 ValueLayout/TypeArena provenance 기반 WirePlan node table, alias 해소, aggregate extensibility/MemberId/flags, collection bound/primitive classification, 명시 Map profile 및 기존 PrimitiveWirePlan leaf 재사용. 실행 연결 및 size proof는 후속. XCDR1 enum/bitmask, Bitset 및 external/try_construct 변환 미허용(후속 normative/implementation gate). DCR-056: 승인 IR/plan의 concrete layout-index preview이며 별도 타입 모델 아님. 다음 IMPL-066 graph TX. 컴파일/시험/CI 미실행.

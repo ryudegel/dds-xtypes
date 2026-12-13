@@ -480,6 +480,102 @@ private:
     std::shared_ptr<const State> state_;
 };
 
+/**
+ * @brief graph 계획의 실제 값 쓰기. 모든 alignment/framing은 Core API로 수행.
+ * @note Core의 동기 callback에서만 호출되고 NativeData는 동일 revision read binding을 유지한다.
+ *       C++ stack 안전 상한과 operation depth를 동시에 검사한다.
+ */
+class GraphWriter final {
+public:
+    GraphWriter(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
+        : plan_(plan),access_(access),budget_(budget) {}
+    Status write(cdr::CdrBuffer& b) {return node(b,plan_.root(),1,1);}
+private:
+    struct Context {
+        GraphWriter& self;std::uint32_t node;std::uint64_t instance;std::size_t depth;
+        Status status=Status::Ok;
+    };
+    static constexpr std::size_t stack_limit=32;
+    static cdr::CollectionKind collection_kind(Kind k) noexcept {
+        return k==Kind::Array?cdr::CollectionKind::ARRAY:k==Kind::Sequence?cdr::CollectionKind::SEQUENCE:cdr::CollectionKind::MAP;
+    }
+    // scalar는 existing leaf codec의 값 도메인/endianness를 공유한다.
+    Status scalar(cdr::CdrBuffer& b,const WirePlan::Entry& entry,const ValueInput& value) {
+        if(!entry.leaf) return Status::Error;
+        if(entry.leaf.text()) {
+            const auto n=value.kind==Kind::String8?std::get<std::string>(value.scalar).size():
+                std::get<std::u16string>(value.scalar).size();
+            if(n>entry.leaf.limit()) return Status::LimitExceeded;
+            if(n>(std::numeric_limits<std::size_t>::max)()/entry.leaf.width()) return Status::BudgetExceeded;
+            const auto debit=budget_.charge(n,n,n*entry.leaf.width());if(debit!=Status::Ok) return debit;
+        }
+        return PrimitiveScalarCodec::write(b,entry.leaf,value)?Status::Ok:Status::Error;
+    }
+    Status member(cdr::CdrBuffer& b,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
+        const auto& child=plan_.entry(m.child);
+        if(child.leaf) {
+            ValueInput value{};
+            const auto status=access_.read_slot(parent,m.address,value,budget_);
+            return status==Status::Ok?scalar(b,child,value):status;
+        }
+        std::optional<std::uint64_t> id;
+        const auto status=access_.resolve_child(parent,m.address,id,budget_);
+        if(status!=Status::Ok) return status;
+        return id?node(b,m.child,*id,depth):Status::NotFound;
+    }
+    static bool structure_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);
+        const auto& e=c.self.plan_.entry(c.node);
+        for(const auto& m:e.members) {
+            // optional 및 parameter-list는 후속 명시 framing 경로로만 허용.
+            if(m.optional) {c.status=Status::Unsupported;return false;}
+            c.status=c.self.member(b,m,c.instance,c.depth+1);
+            if(c.status!=Status::Ok) return false;
+        }
+        return true;
+    }
+    static bool element_body(cdr::CdrBuffer& b,std::size_t index,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);
+        auto& self=c.self;const auto& e=self.plan_.entry(c.node);
+        const auto& child=self.plan_.entry(*e.element);
+        c.status=self.budget_.charge(1,1,0);if(c.status!=Status::Ok) return false;
+        if(child.leaf) {
+            ValueInput value{};
+            c.status=self.access_.collection_value(c.instance,index,value,self.budget_);
+            if(c.status==Status::Ok) c.status=self.scalar(b,child,value);
+        } else {
+            std::uint64_t id=0;
+            c.status=self.access_.collection_child(c.instance,index,id,self.budget_);
+            if(c.status==Status::Ok) c.status=self.node(b,*e.element,id,c.depth+1);
+        }
+        return c.status==Status::Ok;
+    }
+    // record ID는 실제 compound에서만 전달한다. scalar member/element는 위 access 사용.
+    Status node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t instance,std::size_t depth) {
+        if(depth>stack_limit || depth>budget_.remaining().depth) return Status::BudgetExceeded;
+        const auto debit=budget_.charge(1,1,0);if(debit!=Status::Ok) return debit;
+        const auto& e=plan_.entry(index);
+        if(e.leaf) {
+            if(instance!=1) return Status::Error;
+            ValueInput value{};const auto status=access_.read_root_value(value,budget_);
+            return status==Status::Ok?scalar(b,e,value):status;
+        }
+        Context context{*this,index,instance,depth};
+        bool ok=false;
+        if(e.kind==Kind::Structure && e.extensibility==cdr::Extensibility::FINAL) {
+            ok=cdr::AggregateCodec::write(b,e.extensibility,structure_body,&context);
+        } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
+            std::size_t count=0;
+            auto status=access_.collection_count(instance,count,budget_);if(status!=Status::Ok) return status;
+            if(count>e.limit || (e.kind==Kind::Array && count!=e.extent)) return Status::LimitExceeded;
+            ok=cdr::CollectionCodec::write(b,collection_kind(e.kind),e.primitive_collection,count,e.limit,
+                                          element_body,&context,plan_.map_profile());
+        } else return Status::Unsupported;
+        return ok?Status::Ok:context.status==Status::Ok?Status::Error:context.status;
+    }
+    const WirePlan& plan_;const ConstBoundAccess& access_;OperationBudget& budget_;
+};
+
 class DynamicEncoder final {
 public:
     /** @brief 동일 layout의 제한된 TX plan을 연결한다. */
@@ -488,15 +584,29 @@ public:
         if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
-        out.aggregate_={};out.plan_=plan;return Status::Ok;
+        out.graph_={};out.aggregate_={};out.plan_=plan;return Status::Ok;
     }
     static Status bind(const FinalAggregatePlan& plan,const ValueLayout& layout,
                        OperationBudget& budget,DynamicEncoder& out) noexcept {
         if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
         const auto status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-        out.plan_={};out.aggregate_=plan;return Status::Ok;
+        out.graph_={};out.plan_={};out.aggregate_=plan;return Status::Ok;
+    }
+    // 명시 graph 경로만 선택. 기존 primitive/flat FINAL overload의 의미는 유지.
+    static Status bind(const WirePlan& plan,const ValueLayout& layout,
+                       OperationBudget& budget,DynamicEncoder& out) noexcept {
+        if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
+        const auto status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+        out.plan_={};out.aggregate_={};out.graph_=plan;return Status::Ok;
     }
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
+        if(graph_) {
+            // 초기 실행 경로: exact size를 동일 Core writer로 산출.
+            // 이후 SIZE 계산기로 대체할 때까지 별도 scratch/복제 비용을 숨기지 않는다.
+            std::vector<std::uint8_t> bytes;
+            const auto status=encode_graph(data,budget,bytes);
+            if(status==Status::Ok) out=bytes.size();return status;
+        }
         if(aggregate_) return aggregate_size(data,budget,out);
         ConstBoundAccess access;std::size_t count=0;
         const auto status=bind_sample(data,access,count,budget);
@@ -509,6 +619,7 @@ public:
      */
     Status encode_atomic(const NativeData& data,OperationBudget& budget,
                          std::vector<std::uint8_t>& out) const noexcept {
+        if(graph_) return encode_graph(data,budget,out);
         if(aggregate_) return encode_aggregate(data,budget,out);
         ConstBoundAccess access;std::size_t count=0,bytes=0;
         ValueInput text_value{};
@@ -551,6 +662,27 @@ public:
           catch(...) {return Status::Error;}
     }
 private:
+    // Core output은 owner quota 외부. max_bytes와 사전 잔여 budget에서
+    // 제한한 buffer cap 내에서만 작성하고 실제 출력 비용을 발행 전에 차감한다.
+    Status encode_graph(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
+        ConstBoundAccess access;
+        auto status=data.bind_read(graph_.layout(),access);if(status!=Status::Ok) return status;
+        const auto profile=graph_.profile();
+        const auto cap=(std::min)(profile.max_bytes,budget.remaining().bytes/2);
+        if(!cap) return Status::BudgetExceeded;
+        try {
+            cdr::CdrBuffer buffer(profile.version,profile.endian,cap);
+            if(!buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
+            GraphWriter writer(graph_,access,budget);
+            status=writer.write(buffer);if(status!=Status::Ok) return status;
+            status=budget.charge(1,0,2*buffer.input_size());if(status!=Status::Ok) return status;
+            std::vector<std::uint8_t> next;
+            if(!buffer.exchange_output(next)) return Status::Error;
+            out.swap(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
     struct EncodeContext {cdr::CdrBuffer* buffer;const PrimitiveWirePlan* plan;};
     static Status encode_block(void* opaque,const void* data,std::size_t count,OperationBudget& budget) noexcept {
         auto& c=*static_cast<EncodeContext*>(opaque);
@@ -688,6 +820,7 @@ private:
     }
     PrimitiveWirePlan plan_;
     FinalAggregatePlan aggregate_;
+    WirePlan graph_;
 };
 
 class PrimitiveDynamicSupport;
