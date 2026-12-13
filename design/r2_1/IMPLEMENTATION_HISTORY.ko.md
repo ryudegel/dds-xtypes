@@ -324,3 +324,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — A14-B04 TypeObject wire / identity / key source audit
 
 부모 `d9412b247501359d04cb7034fe8ec1324127fd5b`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B04.ko.md). 9 body/blob match, 187 symbol rows, 3 carry rows matched and 1 historical moved declaration linked. A14 36/47, 11 remain. Shared Core wire and fixed key retained. No product/build/test/CI change; D1 NO-GO. Next CURRENT_CHECKPOINT.ko.md.
+
+## 2026-12-13 — A14-B05 immutable metadata / TypeRef / equality / layout audit
+
+부모 `516f56d497507585b12ec4ce7fc883dfb03a5b0b`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B05.ko.md). 6 body/blob match, 250 symbol records, 20 prior class rows matched. A14 42/47, 5 remain. Existing immutable identity, metadata and declaration layout retained; generic DAT owner separate. No product/build/test/CI change; D1 NO-GO. Next CURRENT_CHECKPOINT.ko.md.
