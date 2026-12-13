@@ -7,7 +7,8 @@ class DynamicTypeSupport;
 class TypeSupport;
 // Internal synchronous nonescaping lvalue borrows; only trusted typed adapters can mint.
 // Binding pin is not sample ownership. Caller retains stable sample and excludes concurrent access,
-// move/reset/delete/rebind until call returns. Never store/return/capture these borrows across calls.
+// move/reset/delete/rebind throughout one synchronous operation scope (mint, use, discard).
+// Do not retain beyond that scope or capture asynchronously. Public persistent handles must own/pin sample lifetime.
 // A support binding identity is local provenance, NOT a wire TypeIdentifier.
 class ConstSampleRef final {
 public:
