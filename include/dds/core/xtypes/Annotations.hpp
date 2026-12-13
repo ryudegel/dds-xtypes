@@ -139,6 +139,13 @@ struct AnnotationAccess {
             if (o.name=="must_understand") return annotation::MustUnderstand();
             if (o.name=="final") return annotation::Final();
             if (o.name=="mutable") return annotation::Mutable();
+        } else if (args.size()==1 && o.name=="extensibility") {
+            // 정식 @extensibility의 지원 값은 같은 PSM 투영으로 읽는다. 원본 표기는 native snapshot에 남는다.
+            const auto it=args.find("value");
+            if (it!=args.end()) {
+                if (it->second=="FINAL") return annotation::Final();
+                if (it->second=="MUTABLE") return annotation::Mutable();
+            }
         } else if (args.size()==1 && (o.name=="id" || o.name=="bit_bound")) {
             const auto it=args.find("value");
             if (it!=args.end()) {

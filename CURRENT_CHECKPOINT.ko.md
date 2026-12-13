@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-141 Modern 컬렉션 bounds · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-142 Modern 멤버·주석 투영 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `38c2ee46fe5693e7f4c31cdded69665d583628a6`. native에 보존된 정식 `@extensibility(FINAL|MUTABLE)`을 기존 Modern extensibility annotation으로 읽는 경로 연결. 명시값과 native 출처를 유지하며 TypeRef→Traditional→Modern 공개 interop fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/Annotations.hpp`, `binding_internal_tests/type_provider_consumer.cpp`. DCR-134 독립 검토 대기. 번호 59/87. APPENDABLE/역사적 EXTENSIBLE 매핑, 사용자 주석, 미지원 멤버 주석과 대체 입력 편집은 계속 보류. 전체 기능률 미산정. 다음 IMPL-143 Modern 데이터 `include/dds/core/xtypes/DynamicData.hpp`와 공통 `BindingDataReference`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-141 Modern 컬렉션 bounds · PARTIAL/IN_PROGRESS
 
 부모 `56cb329ca362fed8fc7650a4db75ba19e7526b62`. 기존 문자열/시퀀스/맵 native bound projection을 타입 생성과 `CollectionType::bounds()`가 공유하게 연결. 공개 조회 시 새 collection reference와 중복 bound 계산 제거. base 교체 후 non-collection 실패 및 기존 bounded/unbounded fixture 경로 확인(미실행). 변경 경로 `include/dds/xtypes/detail/Psm2012Reference.hpp`, `include/dds/core/xtypes/CollectionTypes.hpp`, `public_api_tests/psm2012_consumer.cpp`. DCR-133 독립 검토 대기. 번호 58/87. Modern 배열 차원 API·명명 컬렉션 및 모호한 문자/long double primitive는 보류. 전체 기능률 미산정. 다음 IMPL-142 Modern `include/dds/core/xtypes/{Annotations,MemberType}.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

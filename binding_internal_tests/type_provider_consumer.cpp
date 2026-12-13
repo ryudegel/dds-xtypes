@@ -39,6 +39,18 @@ int main() {
     check(!classic::DynamicTypeBuilderFactory::create_type_w_uri(uri,"M::First",includes));
     check(!classic::DynamicTypeBuilderFactory::create_type_w_document(doc,"M::First",includes));
     const model::ArenaLimits limits{{128,512},1000000};
+    {
+        model::TypeBuilderCore annotated(limits);
+        annotated.define_type(model::StructSpec{"AnnotationProjection",model::AggregateExt::Appendable,{},{}});
+        model::apply_builtin_lexical_annotation(annotated,model::AnnotationSiteKind::Type,0,
+            "extensibility",{{"value","FINAL"}},limits);
+        const auto native=annotated.build().model_type();
+        const auto typed=classic::preview_detail::Access::wrap(
+            std::make_shared<const classic::bc::DynamicType>(native));
+        const auto projected=dds::xtypes::extensions::to_modern_struct(typed);
+        check(modern::isFinal(projected) && projected.annotations().size()==1);
+        check(projected.annotations().front().annotation_kind()==modern::AnnotationKind::EXTENSIBILITY_ANNOTATION_TYPE);
+    }
     const auto make=[&](const char* name){model::TypeBuilderCore b(limits);b.define_type(model::StructSpec{name,model::AggregateExt::Appendable,{},{}});return b.build().model_type();};
     auto source=std::make_shared<Source>();const auto first=make("M::First"),second=make("M::Second");source->types={first,second};
     SourceGuard installed(source);
