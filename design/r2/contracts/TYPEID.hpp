@@ -21,8 +21,9 @@ public:
     explicit operator bool() const noexcept;
     EvidenceScope scope() const noexcept;
     Status contains_root(const TypeIdentifier&, bool&) const noexcept;
-    const ObjectGraph& graph() const &;
-    const ObjectGraph& graph() const && = delete;
+    // Non-owning pointer, null for empty handle, valid only while this evidence is retained.
+    const ObjectGraph* graph() const & noexcept;
+    const ObjectGraph* graph() const && = delete;
     // Root-scoped ordinary graph; no SCC size inference, no copied DTO catalog.
     Status ordinary_closure(const TypeIdentifier&, OperationBudget&, std::vector<OrdinaryRecordExtent>&, std::vector<OrdinaryReferenceEdge>&) const noexcept;
     // Whole verified group only; no selection of arbitrary member as the topic root.
@@ -40,7 +41,6 @@ class VerifiedOrdinaryMapping final {
 public:
     VerifiedOrdinaryMapping() noexcept = default;
     explicit operator bool() const noexcept;
-    Status roots(IdentifierMapping&) const noexcept; // legacy design seam
     Status roots(OperationBudget&, IdentifierMapping&) const noexcept;
     Status evidence(VerifiedTypeEvidence& complete, VerifiedTypeEvidence& minimal) const noexcept; // immutable shared handles, not new evidence
     Status find_minimal(const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) const noexcept;

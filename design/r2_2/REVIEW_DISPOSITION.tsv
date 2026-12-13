@@ -6,26 +6,26 @@ FINAL	R21-F04	P0	CONTRACT_UPDATED_PARTIAL	Entry naming, owner Id, roots; actual 
 FINAL	R21-F05	P1	CONTRACT_UPDATED	direct written=0 vs owned and public span; detail wording fixed	03
 FINAL	R21-F06	P1	CONTRACT_UPDATED	RX DecodePolicy, prebound profile-specific plans, explicit bare profile	03
 FINAL	R21-F07	P1	CONTRACT_UPDATED	pinned FINAL prototype preserved outside XTypes runtime; one CDR provider	03
-FINAL	R21-F08	P1	OPEN_DESIGN	Existing DTO vs target fields, no second representation	04
+FINAL	R21-F08	P1	CONTRACT_UPDATED	49 existing DTO aliases, one catalog; wire parity and physical leaf proof remain	04
 FINAL	R21-F09	P1	CONTRACT_CLARIFIED	two handle levels retained pending ABI/cost; single native authority; trace correction pending	02
 FINAL	R21-F10	P1	OPEN_INDEX	Per-overload method failure ledger regeneration	06
-FINAL	R21-F11	P2	CONTRACT_UPDATED_PARTIAL	16-bit header set; other common/standard items batch04/05	04/05
+FINAL	R21-F11	P2	CONTRACT_UPDATED_PARTIAL	header IDs, ScalarValue unsigned chars, range constants and evidence graph nil; factory/other getters batch05	04/05
 FINAL	R21-F12	P2	OPEN_DESIGN	Full provider shared state, old seams, polymorphic lifecycle, workspace cost	02/03/05
 FINAL	R21-F13	P2	OPEN_INDEX	Lexical false relations, diagram and historical source metadata	06
-FINAL	R21-C01	P1	PENDING_NORMATIVE_CHECK	Traditional invalid MemberId sentinel; distinguish internal sentinel and wire range	04
-FINAL	R21-C02	P1	PENDING_PRODUCT_FIX	Struct/union wire semantic validation vs canonical proof	04
-FINAL	R21-C03	P1	PENDING_NORMATIVE_CHECK	Boolean bitfield holder disagreement; no permissive widening	04
-FINAL	R21-C04	P1	PENDING_PRODUCT_FIX	Modern sequential ID, use existing allocator	04
-FINAL	R21-C05	P1	PENDING_PRODUCT_FIX	Shared work budget across read/verify/encode and layout	03/04
-FINAL	R21-C06	P2	PENDING_PRODUCT_FIX	SCC variant safe handling; no unsupported positive equivalence	04
-FINAL	R21-C07	P2	PENDING_PRODUCT_FIX	Annotation site kind and base shared edit authority	04
-FINAL	R21-C08	P2	PARTIAL_ACCEPT	C++17 shared_ptr atomics not a defect by deprecation; draft copying measure before optimize	04/05
+FINAL	R21-C01	P1	RECLASSIFIED_MAPPING_OPEN	1.3 numeric sentinel not established in Annex C; retain preview; actual PSM S05/S08	04
+FINAL	R21-C02	P1	PRODUCT_FIX_PLANNED	bounded semantic field admission before canonical evidence	04
+FINAL	R21-C03	P1	CONTRACT_UPDATED_STANDARD_OPEN	local IDL Boolean allowed; strict Annex B holder policy rejects; no lossy rewrite	04
+FINAL	R21-C04	P1	PRODUCT_FIX_PLANNED	IDL predecessor vs Traditional descriptor max distinction; reuse assign helpers	04
+FINAL	R21-C05	P1	PRODUCT_FIX_PLANNED	shared cumulative budget for distinct phases; preview per-phase caps historical	03/04
+FINAL	R21-C06	P2	PRODUCT_FIX_PLANNED	checked variant and Indeterminate for unproved SCC	04
+FINAL	R21-C07	P2	PRODUCT_FIX_PLANNED	resolve site kind and owner; no unintended shared base edit	04
+FINAL	R21-C08	P2	PARTIAL_ACCEPT	C++17 atomics valid; measured copy optimization only, injected provider	04/05
 FINAL	R21-C09	P2	PENDING_PRODUCT_FIX	Stale staged header removal within owned dir	05
-FINAL	R21-C10	P3	PENDING_PRODUCT_FIX	Nil mapping, annotation read/debit, self-contained headers	04/05
+FINAL	R21-C10	P3	PRODUCT_FIX_PLANNED	nil mapping, annotation admission/debit, include; exact mapping remains	04/05
 INTEGRATED	IR21-01	P1	CONTRACT_UPDATED	lease captures bytes/profile/charge snapshot, bounded account	03
 INTEGRATED	IR21-02	P1	CONTRACT_UPDATED	commit result precedes consumed; R2.2 sequence; old Q06 snapshot historical	02/03
 INTEGRATED	IR21-03	P1	OPEN_DESIGN	XML source resolver and DOM bound	05
-INTEGRATED	IR21-04	P1	OPEN_STANDARD	Edition admission matrix before canonical identity	04
+INTEGRATED	IR21-04	P1	CONTRACT_UPDATED_STANDARD_OPEN	edition matrix and no fallback, S01/S04/S06/S09 proof pending	04
 INTEGRATED	IR21-05	P1	CONTRACT_UPDATED_PARTIAL	root chain semantics and lifetime fixed; exact PSM mapping open	02/05
 INTEGRATED	IR21-06	P2	PENDING_PRODUCT_FIX	Same as C09	05
 INTEGRATED	IR21-07	P2	CONTRACT_UPDATED	Same as F01	01
@@ -38,8 +38,8 @@ CLAUDE_FOLLOWUP	3	P1	CONTRACT_UPDATED	stage/loan phase matrix	02
 CLAUDE_FOLLOWUP	4	P1	CONTRACT_UPDATED	trusted direct fill/read, no per-element boxing	02
 CLAUDE_FOLLOWUP	5	P2	CONTRACT_UPDATED	trusted owner pattern, candidate fill verify then typed publish traits	02/03
 CLAUDE_FOLLOWUP	6	P2	CONTRACT_UPDATED_PARTIAL	fixed key reused, explicit decision not fake maximum; S07 remains	03
-CLAUDE_FOLLOWUP	7	P2	REUSE_CONFIRMED_DESIGN_OPEN	Existing same-catalog import valid; verified evidence owns closure	04
-CLAUDE_FOLLOWUP	8	P2	CONTRACT_UPDATED_PARTIAL	Multi-root signature; shared budget and copy cost remain	01/04
+CLAUDE_FOLLOWUP	7	P2	CONTRACT_UPDATED	reuse existing DTO and separate verified evidence/native import	04
+CLAUDE_FOLLOWUP	8	P2	CONTRACT_UPDATED_PARTIAL	explicit roots and budget; preserve rollback; measured copy optimization	01/04
 SELF	I05B-01	P1	CONTRACT_UPDATED	consumed success only and direct written zero; Q06 delta	03
 SELF	I05B-02	P1	CONTRACT_UPDATED	phase and operation matrix, allocation-free publish	02
 SELF	I05B-03	P0	CONTRACT_UPDATED_PROOF_OPEN	opt-in StaticPublishTraits plus preflight/semantic proof; P0 remains	03

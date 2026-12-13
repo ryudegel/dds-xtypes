@@ -11,6 +11,11 @@
 #include <vector>
 namespace dds::xtypes::design_r2 {
 using MemberId = std::uint32_t;
+// Strict 1.3 application range and 28-bit wire field are different.
+// Existing detail::valid_member_id is the implementation authority; do not duplicate its policy.
+inline constexpr MemberId application_member_id_max = 0x0fffbfffu;
+inline constexpr MemberId wire_member_id_max = 0x0fffffffu;
+// Missing ID is represented by optional internally. Public sentinel is mapping-owned (S05/S08).
 using Bytes = std::vector<std::uint8_t>;
 using KeyHash = std::array<std::uint8_t,16>; // relocate existing alias; not new hash algorithm
 struct ByteView { const std::uint8_t* data; std::size_t size; };
@@ -20,8 +25,9 @@ enum class [[nodiscard]] Status { Ok, InvalidArgument, NotFound, Precondition, U
 // bytes: charged byte-processing/allocation work, not RSS; depth: active semantic depth.
 // steps/items/bytes are cumulative within one operation; depth is a scoped limit.
 struct Limits { std::size_t steps, items, depth, bytes; };
-struct Binary128 { std::array<std::uint8_t,16> bits; };
-using ScalarValue = std::variant<bool,std::int64_t,std::uint64_t,float,double,Binary128,char,char16_t,std::string,std::u16string>;
+struct Binary128 { std::array<std::uint8_t,16> bits; }; // MSB-first canonical binary128 bits, not host long double
+// Char8/Char16 values use validated unsigned code units in uint64_t, distinguished by Kind at the access/schema boundary.
+using ScalarValue = std::variant<bool,std::int64_t,std::uint64_t,float,double,Binary128,std::string,std::u16string>;
 // Fixed diagnostic storage avoids allocation while reporting failure.
 enum class ErrorStage { Validation, Binding, Encoding, Decoding, Publication };
 struct ErrorContext { Status code; ErrorStage stage; std::optional<std::size_t> offset; std::array<MemberId,32> path; std::size_t path_size; bool path_truncated; };

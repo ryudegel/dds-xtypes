@@ -1,75 +1,65 @@
 #pragma once
 // R2 DESIGN ONLY: Annex B decoded records; extract existing DTO declarations from importer
 #include "COMMON.hpp"
+#include <dds/xtypes/detail/TypeObjectDto.hpp>
 namespace dds::xtypes::design_r2 {
-// Decoded wire records. Discriminator octets are validated, never cast to native Kind here.
-using EquivalenceHash = std::array<std::uint8_t,14>;
-using NameHash = std::array<std::uint8_t,4>;
-struct PrimitiveIdentifier { std::uint8_t kind; };
-struct StringIdentifier { std::uint8_t discriminator; std::uint32_t bound; };
-struct CompleteHash { EquivalenceHash bytes; };
-struct MinimalHash { EquivalenceHash bytes; };
-struct CompleteComponentMemberId { CompleteHash component; std::int32_t length, index; };
-struct MinimalComponentMemberId { MinimalHash component; std::int32_t length, index; };
-struct TypeIdentifier {
-    struct PlainCollection {
-        std::uint8_t discriminator, equivalence_kind;
-        std::uint16_t element_flags, key_flags;
-        std::vector<std::uint32_t> bounds;
-        std::vector<TypeIdentifier> children;
-    };
-    std::variant<std::monostate,PrimitiveIdentifier,StringIdentifier,PlainCollection,CompleteHash,MinimalHash,CompleteComponentMemberId,MinimalComponentMemberId> value;
-};
-struct AnnotationFloat32 { std::array<std::uint8_t,4> bits; };
-struct AnnotationFloat64 { std::array<std::uint8_t,8> bits; };
-using AnnotationPayload = std::variant<bool,std::int64_t,std::uint64_t,AnnotationFloat32,AnnotationFloat64,Binary128,char,char16_t,std::string,std::u16string>;
-struct AnnotationParameterValue { std::uint8_t kind; AnnotationPayload value; };
-struct AppliedAnnotationParameter { NameHash paramname_hash; AnnotationParameterValue value; };
-struct AppliedAnnotation { TypeIdentifier annotation_typeid; std::optional<std::vector<AppliedAnnotationParameter>> param_seq; };
-using AppliedAnnotationSeq = std::vector<AppliedAnnotation>;
-struct AppliedVerbatimAnnotation { std::string placement, language, text; };
-struct AppliedBuiltinTypeAnnotations { std::optional<AppliedVerbatimAnnotation> verbatim; };
-struct AppliedBuiltinMemberAnnotations { std::optional<std::string> unit, hash_id; std::optional<AnnotationParameterValue> min, max; };
-struct CompleteTypeDetail { std::optional<AppliedBuiltinTypeAnnotations> ann_builtin; std::optional<AppliedAnnotationSeq> ann_custom; std::string type_name; };
-struct CompleteMemberDetail { std::string name; std::optional<AppliedBuiltinMemberAnnotations> ann_builtin; std::optional<AppliedAnnotationSeq> ann_custom; };
-struct CompleteElementDetail { std::optional<AppliedBuiltinMemberAnnotations> ann_builtin; std::optional<AppliedAnnotationSeq> ann_custom; };
-struct CompleteCollectionElement { std::uint16_t flags; TypeIdentifier type; CompleteElementDetail detail; };
-struct MinimalCollectionElement { std::uint16_t flags; TypeIdentifier type; };
-struct CompleteAliasType { std::uint16_t flags, related_flags; CompleteTypeDetail detail; TypeIdentifier related_type; CompleteElementDetail body; };
-struct MinimalAliasType { std::uint16_t flags, related_flags; TypeIdentifier related_type; };
-struct CompleteStructMember { MemberId id; std::uint16_t flags; TypeIdentifier type; CompleteMemberDetail detail; };
-struct MinimalStructMember { MemberId id; std::uint16_t flags; TypeIdentifier type; NameHash name_hash; };
-struct CompleteStructType { std::uint16_t flags; TypeIdentifier base; CompleteTypeDetail detail; std::vector<CompleteStructMember> members; };
-struct MinimalStructType { std::uint16_t flags; TypeIdentifier base; std::vector<MinimalStructMember> members; };
-struct CompleteUnionMember { MemberId id; std::uint16_t flags; TypeIdentifier type; std::vector<std::int32_t> labels; CompleteMemberDetail detail; };
-struct MinimalUnionMember { MemberId id; std::uint16_t flags; TypeIdentifier type; std::vector<std::int32_t> labels; NameHash name_hash; };
-struct CompleteUnionType { std::uint16_t flags, discriminator_flags; CompleteTypeDetail detail; TypeIdentifier discriminator; std::optional<AppliedBuiltinTypeAnnotations> discriminator_builtin; std::optional<AppliedAnnotationSeq> discriminator_custom; std::vector<CompleteUnionMember> members; };
-struct MinimalUnionType { std::uint16_t flags, discriminator_flags; TypeIdentifier discriminator; std::vector<MinimalUnionMember> members; };
-struct CompleteAnnotationParameter { std::uint16_t flags; TypeIdentifier type; std::string name; AnnotationParameterValue default_value; };
-struct MinimalAnnotationParameter { std::uint16_t flags; TypeIdentifier type; NameHash name_hash; AnnotationParameterValue default_value; };
-struct CompleteAnnotationType { std::uint16_t flags; std::string annotation_name; std::vector<CompleteAnnotationParameter> parameters; };
-struct MinimalAnnotationType { std::uint16_t flags; std::vector<MinimalAnnotationParameter> parameters; };
-struct CompleteSequenceType { std::uint16_t flags; std::uint32_t bound; std::optional<CompleteTypeDetail> detail; CompleteCollectionElement element; };
-struct MinimalSequenceType { std::uint16_t flags; std::uint32_t bound; MinimalCollectionElement element; };
-struct CompleteArrayType { std::uint16_t flags; std::vector<std::uint32_t> dimensions; CompleteTypeDetail detail; CompleteCollectionElement element; };
-struct MinimalArrayType { std::uint16_t flags; std::vector<std::uint32_t> dimensions; MinimalCollectionElement element; };
-struct CompleteMapType { std::uint16_t flags; std::uint32_t bound; std::optional<CompleteTypeDetail> detail; CompleteCollectionElement key, element; };
-struct MinimalMapType { std::uint16_t flags; std::uint32_t bound; MinimalCollectionElement key, element; };
-struct CompleteEnumeratedLiteral { std::int32_t value; std::uint16_t flags; CompleteMemberDetail detail; };
-struct MinimalEnumeratedLiteral { std::int32_t value; std::uint16_t flags; NameHash name_hash; };
-struct CompleteEnumeratedType { std::uint16_t flags, bit_bound; CompleteTypeDetail detail; std::vector<CompleteEnumeratedLiteral> literals; };
-struct MinimalEnumeratedType { std::uint16_t flags, bit_bound; std::vector<MinimalEnumeratedLiteral> literals; };
-struct CompleteBitflag { std::uint16_t position, flags; CompleteMemberDetail detail; };
-struct MinimalBitflag { std::uint16_t position, flags; NameHash name_hash; };
-struct CompleteBitmaskType { std::uint16_t flags, bit_bound; CompleteTypeDetail detail; std::vector<CompleteBitflag> bits; };
-struct MinimalBitmaskType { std::uint16_t flags, bit_bound; std::vector<MinimalBitflag> bits; };
-struct CompleteBitfield { std::uint16_t position, flags; std::uint8_t bitcount, holder_type; CompleteMemberDetail detail; };
-struct MinimalBitfield { std::uint16_t position, flags; std::uint8_t bitcount, holder_type; NameHash name_hash; };
-struct CompleteBitsetType { std::uint16_t flags; CompleteTypeDetail detail; std::vector<CompleteBitfield> fields; };
-struct MinimalBitsetType { std::uint16_t flags; std::vector<MinimalBitfield> fields; };
-using CompleteTypeObject = std::variant<CompleteAliasType,CompleteAnnotationType,CompleteStructType,CompleteUnionType,CompleteBitsetType,CompleteSequenceType,CompleteArrayType,CompleteMapType,CompleteEnumeratedType,CompleteBitmaskType>;
-using MinimalTypeObject = std::variant<MinimalAliasType,MinimalAnnotationType,MinimalStructType,MinimalUnionType,MinimalBitsetType,MinimalSequenceType,MinimalArrayType,MinimalMapType,MinimalEnumeratedType,MinimalBitmaskType>;
+// One decoded DTO authority: reuse existing production records (validated by TW, never native proof).
+// This header must not include TypeArena, TypeRef, builder or CDR. Extract leaf dependencies only if needed.
+using type_object_preview::EquivalenceHash;
+using type_object_preview::CompleteHash;
+using type_object_preview::MinimalHash;
+using type_object_preview::CompleteComponentMemberId;
+using type_object_preview::MinimalComponentMemberId;
+using type_object_preview::StringIdentifier;
+using type_object_preview::TypeIdentifier;
+using type_object_preview::AppliedAnnotationParameter;
+using type_object_preview::AppliedAnnotation;
+using type_object_preview::AppliedAnnotationSeq;
+using type_object_preview::AppliedVerbatimAnnotation;
+using type_object_preview::AppliedBuiltinTypeAnnotations;
+using type_object_preview::BuiltinNumericValue;
+using type_object_preview::AppliedBuiltinMemberAnnotations;
+using type_object_preview::CompleteTypeDetail;
+using type_object_preview::CompleteAliasType;
+using type_object_preview::MinimalAliasType;
+using type_object_preview::CompleteStructMember;
+using type_object_preview::MinimalStructMember;
+using type_object_preview::CompleteStructType;
+using type_object_preview::MinimalStructType;
+using type_object_preview::CompleteUnionMember;
+using type_object_preview::MinimalUnionMember;
+using type_object_preview::CompleteUnionType;
+using type_object_preview::MinimalUnionType;
+using type_object_preview::CompleteAnnotationParameter;
+using type_object_preview::MinimalAnnotationParameter;
+using type_object_preview::CompleteAnnotationType;
+using type_object_preview::MinimalAnnotationType;
+using type_object_preview::CompleteSequenceType;
+using type_object_preview::MinimalSequenceType;
+using type_object_preview::CompleteArrayType;
+using type_object_preview::MinimalArrayType;
+using type_object_preview::CompleteMapType;
+using type_object_preview::MinimalMapType;
+using type_object_preview::CompleteEnumeratedLiteral;
+using type_object_preview::MinimalEnumeratedLiteral;
+using type_object_preview::CompleteEnumeratedType;
+using type_object_preview::MinimalEnumeratedType;
+using type_object_preview::CompleteBitflag;
+using type_object_preview::MinimalBitflag;
+using type_object_preview::CompleteBitmaskType;
+using type_object_preview::MinimalBitmaskType;
+using type_object_preview::CompleteBitfield;
+using type_object_preview::MinimalBitfield;
+using type_object_preview::CompleteBitsetType;
+using type_object_preview::MinimalBitsetType;
+using type_object_preview::CompleteTypeObject;
+using type_object_preview::MinimalTypeObject;
+using detail::NameHash;
+// Existing Kind/value_kind is a tag, not proof; validate exact discriminator and edition before use.
+// PlainCollection.children is element/value first, then map key; bounds and count validated.
 using TypeObject = std::variant<MinimalTypeObject,CompleteTypeObject>;
+// Exactly one catalog record per domain/id, with owned canonical bytes when supplied.
+// Source witnesses remain non-wire fields in the reused DTOs; never hash witness metadata.
 struct ObjectRecord { TypeIdentifier id; TypeObject object; Bytes canonical; };
 struct ObjectGraph { std::vector<ObjectRecord> records; std::vector<TypeIdentifier> roots; };
 struct TypeIdentifierWithSize { TypeIdentifier id; std::uint32_t serialized_size; };

@@ -17,3 +17,7 @@ Current canonical declarations: design/r2/CONTRACTS.md and synchronized design/r
 ## 03 completed design delta
 
 [Serialization and attachment](SERIALIZATION_AND_ATTACHMENT.ko.md). Next 04. Actual trait/allocator/link and wire acceptance remain open.
+
+## 04 completed design delta
+
+[TypeObject standard and reuse](TYPEOBJECT_STANDARD_AND_REUSE.ko.md). Next 05. Focused independent delta review after full design synchronization, not whole repository re-review. Actual standards/ABI/product proofs open.

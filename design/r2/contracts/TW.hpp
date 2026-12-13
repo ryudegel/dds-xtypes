@@ -4,7 +4,10 @@
 #include "CDR.hpp"
 #include "COMMON.hpp"
 namespace dds::xtypes::design_r2 {
-// Reuse existing CompleteXcdr2/MinimalXcdr2 identifier codecs; exact vs prefix explicit.
+// Reuse existing CompleteXcdr2Wire/MinimalXcdr2Wire identifier codecs; exact vs prefix explicit.
+// Every recursive kind, flags, extent and field value is edition-admitted before canonical encode/verify.
+// All decode, canonical re-encode and graph work debit the SAME OperationBudget; no fresh phase budget.
+// Public preview entry points keep their signatures; internal bounded helpers adapt to shared accounting.
 Status encode_identifier(const TypeIdentifier&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
 Status decode_identifier_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&) noexcept;
 Status decode_identifier_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&, std::size_t& consumed) noexcept;

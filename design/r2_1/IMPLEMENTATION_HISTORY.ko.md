@@ -387,3 +387,8 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 
 [Serialization and attachment](design/r2_2/SERIALIZATION_AND_ATTACHMENT.ko.md). COMMON/STAT/SUP_STATIC/SUP_CONVERT/SUP_DYNAMIC/DDS_COMPOSE contract bodies synchronized. StaticPublishTraits reviewed opt-in, RX policy separate TX, explicit uint16 header set, immutable lease bytes/profile/quota pair, direct written failure corrected, pinned FINAL plan preserved outside XTypes runtime. No second CDR provider; actual link/allocator/trait proof pending. 41/86 unchanged. Next 04 TypeObject/identity/standard/source dispositions, 05 parser/lookup/PSM/physical, 06 regeneration and review. All G1–G7 OPEN, D1 NO-GO; no production change, compile/test.
 
+
+## 2026-12-13 — R2.2-04 TypeObject/standard/source dispositions (current)
+
+[TypeObject/standard/reuse](design/r2_2/TYPEOBJECT_STANDARD_AND_REUSE.ko.md). COMMON/TOBJ_DTO/TYPEID/TW synchronized; existing DTO alias reuse, no duplicate decoded graph, explicit edition admission and shared budget, C01 numeric sentinel review claim not verified in 1.3 Annex C; C03 local Boolean vs strict wire distinction, C04 IDL predecessor vs descriptor max, C02/C05–C07/C10 product fixes planned. PDF text verified, screenshot failed. 41/86 unchanged. Next 05 parser/lookup/PSM/physical and 06 regenerate current indices/diagrams, then focused Delta Review before D1 approval. All G1–G7 OPEN; no product changes or build/test.
+
