@@ -35,14 +35,16 @@ public:
         catch(...) {return Status::Error;}
     }
     Status get(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
-        const auto* value=static_cast<const T*>(address(sample));
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
         if(!value) return Status::Precondition;
         const auto status=budget.charge(1,1,sizeof(T));
         if(status==Status::Ok) out=*value;
         return status;
     }
     Status set(const SampleRef& sample,T input,OperationBudget& budget) const noexcept {
-        auto* value=static_cast<T*>(address(sample));
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
         if(!value) return Status::Precondition;
         const auto status=budget.charge(1,1,sizeof(T));
         // 검토된 scalar 대입에는 별도 실패 단계가 없으며 예산 실패 전 원본을 유지한다.
@@ -50,16 +52,19 @@ public:
         return status;
     }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
-        const auto* value=static_cast<const T*>(address(sample));
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
         return value?StaticScalarCodec<T>::size(*value,state_->profile,budget,out):Status::Precondition;
     }
     Status serialize(const ConstSampleRef& sample,OperationBudget& budget,
                      std::vector<std::uint8_t>& out) const noexcept override {
-        const auto* value=static_cast<const T*>(address(sample));
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
         return value?StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out):Status::Precondition;
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
-        auto* value=static_cast<T*>(address(sample));
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
         return value?StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget):Status::Precondition;
     }
 private:

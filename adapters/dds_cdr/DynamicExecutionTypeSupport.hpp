@@ -42,30 +42,35 @@ public:
 
     Status get(const ConstSampleRef& sample,const ValueSelector& selector,OperationBudget& budget,
                ValueInput& out) const noexcept {
-        const auto* native=static_cast<const NativeData*>(address(sample));
+        const auto pin=lock_sample(sample);
+        const auto* native=static_cast<const NativeData*>(pin.get());
         return native?native->read(selector,out,budget):Status::Precondition;
     }
     Status set(const SampleRef& sample,const ValueSelector& selector,const ValueInput& input,
                OperationBudget& budget) const noexcept {
-        auto* native=static_cast<NativeData*>(address(sample));
+        const auto pin=lock_sample(sample);
+        auto* native=static_cast<NativeData*>(pin.get());
         // 실제 selector·kind·권한 검증 및 변경은 기존 DAT storage에 위임한다.
         return native?native->write(selector,input,budget):Status::Precondition;
     }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
-        const auto* native=static_cast<const NativeData*>(address(sample));
+        const auto pin=lock_sample(sample);
+        const auto* native=static_cast<const NativeData*>(pin.get());
         if(!native) return Status::Precondition;
         return state_->options.tx_frame?state_->execution.framed_size(*native,budget,out)
                                        :state_->execution.size(*native,budget,out);
     }
     Status serialize(const ConstSampleRef& sample,OperationBudget& budget,
                      std::vector<std::uint8_t>& out) const noexcept override {
-        const auto* native=static_cast<const NativeData*>(address(sample));
+        const auto pin=lock_sample(sample);
+        const auto* native=static_cast<const NativeData*>(pin.get());
         if(!native) return Status::Precondition;
         return state_->options.tx_frame?state_->execution.serialize_framed(*native,budget,out)
                                        :state_->execution.serialize(*native,budget,out);
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
-        auto* native=static_cast<NativeData*>(address(sample));
+        const auto pin=lock_sample(sample);
+        auto* native=static_cast<NativeData*>(pin.get());
         if(!native) return Status::Precondition;
         if(state_->options.rx_frame) return state_->execution.deserialize_framed_exact(bytes,*native,budget);
         if(!state_->options.rx) return Status::Unsupported;
@@ -81,8 +86,10 @@ public:
     }
     Status convert_from(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
                         const SampleRef& target,OperationBudget& budget) const noexcept {
-        const auto* native_source=static_cast<const NativeData*>(source_support.address(source));
-        auto* native_target=static_cast<NativeData*>(address(target));
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=lock_sample(target);
+        const auto* native_source=static_cast<const NativeData*>(source_pin.get());
+        auto* native_target=static_cast<NativeData*>(target_pin.get());
         if(!native_source || !native_target) return Status::Precondition;
         if(native_source==native_target) return Status::InvalidArgument;
         NativeConversionPlan plan;

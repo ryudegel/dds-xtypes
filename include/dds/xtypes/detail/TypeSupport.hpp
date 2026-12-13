@@ -15,7 +15,7 @@ public:
     ConstSampleRef() noexcept=default;
 private:
     friend class TypeSupport;
-    const void* address_=nullptr;
+    std::weak_ptr<const void> sample_;
     std::shared_ptr<const void> binding_;
 };
 class SampleRef final {
@@ -23,7 +23,7 @@ public:
     SampleRef() noexcept=default;
 private:
     friend class TypeSupport;
-    void* address_=nullptr;
+    std::weak_ptr<void> sample_;
     std::shared_ptr<const void> binding_;
 };
 
@@ -62,14 +62,14 @@ public:
     Status borrow_data(const OwnedSample& sample,ConstSampleRef& out) const noexcept {
         const auto binding=binding_identity();
         if(!sample || !owner_matches(binding,sample.binding_)) return Status::Precondition;
-        out.address_=sample.sample_.get();
+        out.sample_=sample.sample_;
         out.binding_=binding;
         return Status::Ok;
     }
     Status borrow_data(OwnedSample& sample,SampleRef& out) const noexcept {
         const auto binding=binding_identity();
         if(!sample || !owner_matches(binding,sample.binding_)) return Status::Precondition;
-        out.address_=sample.sample_.get();
+        out.sample_=sample.sample_;
         out.binding_=binding;
         return Status::Ok;
     }
@@ -96,11 +96,12 @@ protected:
         out=std::move(candidate);
         return Status::Ok;
     }
-    const void* address(const ConstSampleRef& sample) const noexcept {
-        return owner_matches(binding_identity(),sample.binding_)?sample.address_:nullptr;
+    // 호출 경계에서만 표본의 임시 pin을 얻는다. 반환/삭제된 borrow는 재사용되지 않는다.
+    std::shared_ptr<const void> lock_sample(const ConstSampleRef& sample) const noexcept {
+        return owner_matches(binding_identity(),sample.binding_)?sample.sample_.lock():std::shared_ptr<const void>{};
     }
-    void* address(const SampleRef& sample) const noexcept {
-        return owner_matches(binding_identity(),sample.binding_)?sample.address_:nullptr;
+    std::shared_ptr<void> lock_sample(const SampleRef& sample) const noexcept {
+        return owner_matches(binding_identity(),sample.binding_)?sample.sample_.lock():std::shared_ptr<void>{};
     }
     virtual std::shared_ptr<const void> binding_identity() const noexcept=0;
 };

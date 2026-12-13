@@ -44,7 +44,9 @@ int main(){
         check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==next);
         check(from_cdr_buffer(*support,{bytes.data(),bytes.size()-1},budget,sample)==Status::Malformed);
         check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==next);
+        check(support->borrow_data(sample,readable)==Status::Ok);
         check(support->delete_data(sample)==Status::Ok && !sample);
+        check(support->serialize(readable,budget,actual)==Status::Precondition && actual==next);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

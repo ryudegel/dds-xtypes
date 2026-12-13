@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-163 지원 표본 get/set · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-164 TypeSupport 표본·binding 수명 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `3011b6d54481113c7a2b31d964ffac65f2828cf6`. raw borrow 주소를 weak sample 참조로 교체해 기존 binding identity와 일치할 때만 operation 동안 표본 pin 획득. 삭제·교체 후 dangling 사용 거절 및 기존 deleter→binding 파괴 순서 유지. 삭제후 serialize 출력 보존 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-156 독립 검토 대기. 번호 81/87. 동기 대여 계약은 유지. allocator API·Core module pin의 제품 wiring, public persistent handles 및 지원 타입의 동시 수정은 미완료. 전체 기능률 미산정. 다음 IMPL-165 preview/extension/public ABI 설치 경계 감사.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-163 지원 표본 get/set · PARTIAL/IN_PROGRESS
 
 부모 `9e62d02bde7dd4d32082fddf4674d2b1822621f9`. 정적 reviewed scalar의 budget을 적용한 typed get/set 및 동적 기존 NativeData selector get/set 연결. binding과 exact kind 제한·실패 전 원본 유지. 정적 예산 부족과 동적 잘못된 Kind 실패 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-155 독립 검토 대기. 번호 80/87. 공개 ABI, 비스칼라 static trait, 복합/loan 하위 경계는 후속. 전체 기능률 미산정. 다음 IMPL-164 owned/borrowed sample의 allocator·binding pin 및 이동 수명.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
