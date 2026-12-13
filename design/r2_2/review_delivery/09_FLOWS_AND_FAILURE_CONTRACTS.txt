@@ -1,0 +1,1486 @@
+DDS-XTypes R2.2 | source af906f4e1af743730748e4c47c31e7b5a62f954d | sequence/state/method trace, not runtime evidence
+
+===== BEGIN design/r2_2/current_design/SEQUENCES.ko.md | blob 903fcc200712132786261e0a2e6f34c9daf9585f =====
+# R2.2 current sequence diagrams
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2; 14 conceptual flows synchronized with R2.2 contracts. Each named method in FLOW_API_TRACE_R22.tsv exists in current contract; diagram messages may describe several internal actions, not actual call graph. Failures stop publication; no claim of render/AST/runtime validation. Existing R2.1 diagrams preserved as historical.
+
+## Q01 — 공통 예산 및 오류
+
+```mermaid
+sequenceDiagram
+participant U as Caller
+participant B as OperationBudget
+participant C as pinned CDR
+participant A as Owner account
+U->>B: charge and enter
+alt admission failure
+ B-->>U: status; no failed debit
+else admitted
+ U->>B: reserve_core_decode when required
+ alt reservation failure
+  U->>B: record_failure and leave
+ else reserved
+  U->>A: reserve measured capacity
+  alt allocation rejected
+   U->>B: record_failure and leave
+  else admitted
+   U->>C: execute with local allowance
+   alt failure
+    U->>C: local rollback
+    U->>A: release actual candidate
+    U->>B: record_failure
+   else success
+    C-->>U: completed result
+   end
+   U->>B: leave
+  end
+ end
+end
+Note over B,A: successful logical debit never refunded; cleanup needs no new credits
+```
+
+## Q02 — 다중 root 불변 발행
+
+```mermaid
+sequenceDiagram
+participant U as Caller
+participant D as TypeGraphDraft
+participant A as TypeArenaBuilder
+participant M as DeclarationMetadata
+U->>D: owner-bound edits and roots
+U->>D: publish_draft(roots,budget,output)
+alt empty or foreign or undefined roots
+ D-->>U: error; unchanged
+else admitted
+ D->>A: remap reachable union once
+ A->>A: freeze and semantic validation
+ alt freeze failed
+  D-->>U: error; unchanged
+ else candidate frozen
+  D->>M: copy and remap sidecars once
+  alt metadata or quota failed
+   D-->>U: old output and draft unchanged
+  else complete
+   D-->>U: ordered TypeRefs, same arena
+  end
+ end
+end
+```
+
+## Q03 — NativeData 및 원자적 변경
+
+```mermaid
+sequenceDiagram
+participant U as Caller
+participant L as ValueLayout
+participant N as NativeData
+participant J as StagedWrite
+U->>L: compile exact TypeRef
+alt layout success
+ U->>N: create(layout,initial,limits)
+ alt valid root
+  U->>N: resolve_existing or resolve_for_write
+  N-->>U: checked address or intent
+  U->>N: apply_write
+  N->>J: begin_write when staging required
+  J->>J: validate and prepare affected candidate
+  alt prepare succeeds
+   J->>J: commit and recheck authority
+   alt commit Ok
+    J-->>N: publication complete
+   else rejected
+    J->>J: abort
+   end
+  else prepare fails
+   J->>J: abort
+  end
+  N-->>U: status; old data unchanged on failure
+ else failure
+  N-->>U: no new root
+ end
+else failure
+ L-->>U: unchanged output
+end
+```
+
+## Q04 — Loan 권한과 호출 범위 pin
+
+```mermaid
+sequenceDiagram
+participant R as NativeData
+participant P as Parent LoanLease
+participant C as Child LoanLease
+participant S as StorageState
+participant B as PayloadState
+R->>S: loan explicit mode
+alt admitted
+ S-->>P: control and token
+ P->>S: loan strict descendant
+ alt child admitted
+  S-->>C: child token; parent suspended
+  P->>S: premature return
+  S-->>P: Precondition; unchanged
+  C->>S: scoped read / write
+  S->>B: call-local physical pin
+  B-->>C: checked result; release pin
+  P->>S: return_loan(child)
+  S-->>P: resume parent
+ end
+ R->>S: return_loan(parent)
+ S-->>R: root authority restored
+else failure
+ S-->>R: unchanged
+end
+Note over S,B: destruction revokes control and detaches payload; only active scoped access retains data
+```
+
+## Q05 — Static/Dynamic 준비 및 KeyHash
+
+```mermaid
+sequenceDiagram
+participant U as Caller
+participant P as Profile admission
+participant I as IR and SIZE
+participant D as Dynamic support
+participant S as Static support
+U->>P: validate TX and bounded RX capabilities
+alt invalid or unsupported
+ P-->>U: reject before Core
+else admitted
+ alt dynamic
+  U->>I: lower and prove_size per profile
+  opt requested keyed support
+   I->>I: decide_key_hash with independent maximum or witness
+  end
+  I->>D: compile/bind immutable TX and RX plans
+  D-->>U: status; publish only all required plans proven
+ else static
+  U->>S: create with reviewed typed codec and publish traits
+  S-->>U: independent support or rejection
+ end
+end
+Note over I,D: keyless root does not request canonical hash; missing proof is not MD5 decision
+```
+
+## Q06 — 직렬화·역직렬화 및 실패 출력
+
+```mermaid
+sequenceDiagram
+participant U as Caller
+participant E as DynamicEncoder
+participant D as DynamicDecoder
+participant N as NativeData
+participant C as pinned CDR
+participant J as StagedWrite
+U->>E: encode_atomic or encode_direct
+E->>N: bind_read
+E->>C: encode through guarded read; typed block when admitted
+alt encode Ok
+ E-->>U: publish bytes or written
+else failure
+ E-->>U: owned bytes unchanged; direct written=0; discard scratch
+end
+U->>D: exact or explicit bounded prefix
+D->>D: validate RX profile/extent and reserve budget
+D->>N: begin_write
+alt stage admitted
+ D->>J: prepare_collection and fill_collection_block
+ J->>C: trusted fill candidate once
+ C-->>J: result
+ alt full frame and semantics valid
+  D->>J: commit
+  alt commit Ok
+   D-->>U: Ok; publish consumed only now
+  else commit rejected
+   D->>J: abort
+   D-->>U: target and consumed unchanged
+  end
+ else failure
+  D->>J: abort
+  D-->>U: target and consumed unchanged
+ end
+else failed admission
+ D-->>U: unchanged
+end
+Note over U,E: public serialize_into failure written=0 and span unchanged; owned-copy fallback
+```
+
+## Q07 — DTO / evidence / native / 광고
+
+```mermaid
+sequenceDiagram
+participant U as Caller
+participant W as TW existing DTO
+participant I as TYPEID
+participant N as TOBJ_IMPORT
+U->>W: decode_object_exact with edition and extent
+alt parse failed
+ W-->>U: stop; no proof
+else parsed
+ U->>I: verify_closure, same budget
+ alt incomplete or invalid or unsupported
+  I-->>U: unchanged evidence
+ else verified
+  I-->>U: immutable scoped proof
+  opt Complete native requested
+   U->>N: import_complete exact root
+   N-->>U: semantic validation then TypeRef or unchanged
+  end
+  opt paired ordinary advertisement
+   U->>I: verify_ordinary_mapping
+   alt mapping Ok
+    U->>I: describe_information
+    alt description Ok
+     U->>W: encode_information
+     W-->>U: status and bytes on success
+    end
+   end
+  end
+ end
+end
+```
+
+## Q08 — Reader ← Writer 호환성
+
+```mermaid
+sequenceDiagram
+participant U as Matcher / caller
+participant S as Schema adapters
+participant C as COMP
+participant D as DynamicDecoder
+U->>S: target native and source verified evidence
+alt schema projection fails
+ S-->>U: no plan
+else valid schemas
+ U->>C: check_wire_assignability(TargetSchema,SourceSchema,context)
+ alt Status failure
+  C-->>U: unchanged result
+ else Ok with negative or unknown
+  C-->>U: verdict; no executable plan
+ else admitted positive
+  U->>C: compile_conversion(target TypeRef,SourceSchema,context)
+  alt plan Ok
+   U->>D: bind writer plan, target layout, conversion
+   D-->>U: status; immutable decoder on Ok
+  else unsupported or failed
+   C-->>U: unchanged plan
+  end
+ end
+end
+```
+
+## Q09 — SourceResolver 및 parser 정책
+
+```mermaid
+sequenceDiagram
+participant U as Caller
+participant P as Provider
+participant R as SourceResolver
+participant B as Scope and Builder
+U->>P: load_uri or load_document
+P->>P: admit bounded parser memory policy
+alt backend not admitted
+ P-->>U: Unsupported
+else admitted
+ opt URI root or include
+  P->>R: resolve_source with remaining cap
+  R-->>P: owning source or error
+ end
+ P->>P: parse only admitted sources
+ alt source or parse failure
+  P-->>U: unchanged ModelDocument; optional bounded diagnostic
+ else declarations complete
+  P->>B: publish_draft explicit roots
+  B-->>P: status and roots on Ok
+  P-->>U: complete document only on success
+ end
+end
+```
+
+## Q10 — 독립 PSM과 공통 native authority
+
+```mermaid
+sequenceDiagram
+participant U as Application
+participant P as Selected PSM
+participant F as FactoryContext
+participant B as BindingDataReference
+participant N as NativeData or LoanLease
+U->>P: checked operation
+opt factory work
+ P->>F: admit expected epoch
+ F-->>P: status and context
+end
+alt admission and handle valid
+ P->>B: read/write/loan or bulk
+ B->>N: resolve once, native operation
+ N-->>B: status and output on Ok
+ B-->>P: native result
+else rejected
+ P->>P: retain prior output and authority
+end
+P->>P: translate_failure per exact binding
+P-->>U: public mapping pending S05/S08
+```
+
+## Q11 — Lookup 조립·검증·페이지
+
+```mermaid
+sequenceDiagram
+participant C as DDS Core
+participant L as TypeLookupStore
+participant V as TYPEID
+C->>L: begin_assembly
+alt admitted
+ loop correlated replies
+  C->>L: stage_reply
+  alt matching valid reply
+   C->>L: progress
+   opt missing roots
+    C->>L: expect_reply new request
+   end
+  else stale or conflict
+   L-->>C: reject; conflict may close private assembly
+  end
+ end
+ C->>L: verify_and_publish if ready
+ L->>V: verify closure and mapping
+ V-->>L: status
+ L-->>C: atomic verified publication or bounded pending policy
+else admission failure
+ L-->>C: unchanged
+end
+opt remote query
+ C->>L: get_dependencies or get_types
+ L-->>C: bounded page / reply only on Ok
+end
+```
+
+## Q12 — 등록 이름과 독립 endpoint pin
+
+```mermaid
+sequenceDiagram
+participant C as Participant
+participant R as TypeRegistry
+participant L as TypeLookupStore
+C->>R: register_batch or register_paired_batch
+R->>L: verified cache admission and prepare closure pins
+alt valid and current
+ R->>R: nonthrow atomic name/token publication
+ R-->>C: tokens
+ C->>R: pin_endpoint or pin_paired_endpoint
+ R->>L: independent advertisement reservation
+ alt token recheck Ok
+  R-->>C: endpoint lease
+  C->>R: unregister_batch
+  R-->>C: status; accepted name release
+  Note over C,L: endpoint pin remains independently charged
+ else stale
+  R-->>C: unchanged output; release prepared pin
+ end
+else failure
+ R-->>C: registry/output unchanged; release prepared pins
+end
+Note over R,L: independent valid cache admission may remain
+```
+
+## Q13 — Matching 및 pending evidence
+
+```mermaid
+sequenceDiagram
+participant C as DDS Core
+participant M as MATCH
+participant L as TypeLookupStore
+C->>M: match reader and writer snapshots
+M->>M: representation mapping and reader policy
+alt invalid or representation rejected
+ M-->>C: error or incompatible, no positive
+else admitted
+ M->>L: find exact verified roots
+ alt absent and permitted legacy policy
+  M-->>C: scoped name result
+ else missing requestable evidence
+  M-->>C: PendingMatch
+  C->>M: resolve_pending current snapshots
+  M->>M: check incarnation/revision/request/deadline
+  M-->>C: fresh decision or unchanged failure
+ else sufficient evidence
+  M->>M: directed identity or assignability
+  M-->>C: compatible/incompatible/indeterminate
+ end
+end
+```
+
+## Q14 — TypeSupport 및 Attachment
+
+```mermaid
+sequenceDiagram
+participant U as Application / Core
+participant S as TypeSupport
+participant E as Concrete support
+participant A as CdrSampleAttachment
+participant L as CdrBufferLease
+U->>S: borrow_data or typed borrow
+alt valid synchronous reference
+ U->>S: serialize or deserialize
+ S->>E: one sample-level dispatch
+ E-->>U: status and completed result
+else invalid
+ S-->>U: reject unchanged
+end
+opt print
+ U->>S: print_data
+ S->>E: bounded data_to_string
+ Note over S: write sink only after successful render
+end
+opt attachment independent of conversion
+ U->>A: set_cdr_buffer(bytes,profile)
+ alt reserve/validate/copy Ok
+  A->>A: atomic immutable pair
+  U->>A: get_cdr_buffer
+  A-->>L: lease pins pair and quota
+  U->>A: clear or replace
+  L-->>U: old bytes and get_profile from same snapshot
+ else rejected
+  A-->>U: old pair unchanged
+ end
+end
+```
+
+===== END design/r2_2/current_design/SEQUENCES.ko.md =====
+
+===== BEGIN design/r2_2/current_design/STATES.ko.md | blob b6f5fcbeaf69edb6bdad96a549897aebad489611 =====
+# R2.2 current state diagrams
+
+Basis c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2. Conceptual lifecycles, not new production enums. S05 split into sample size and key proof. S01/S06 independent outputs no destructive transition of draft or verified evidence. S02/S03 distinguish authority vs physical release. Mermaid source, not rendered or model-checked.
+
+## S01 — draft and publication
+
+```mermaid
+stateDiagram-v2
+[*] --> Reserved
+Reserved --> Defined: owner-bound definition
+Defined --> Defined: staged edit
+Defined --> Validating: explicit root union
+Validating --> Defined: success or failure; draft survives
+note right of Defined
+Published snapshot is separate lifetime.
+Only complete arena and metadata produce output.
+end note
+Defined --> [*]: destroy draft
+```
+
+## S02 — root authority
+
+```mermaid
+stateDiagram-v2
+[*] --> Empty
+Empty --> Live: create Ok
+Live --> LoanChain: loan Ok
+LoanChain --> Live: last valid return
+Live --> StageOpen: begin_write Ok
+StageOpen --> Live: commit Ok or abort
+Live --> Revoked: destruction or overwrite
+LoanChain --> Revoked: revoke all
+StageOpen --> Revoked: invalidate stage
+Revoked --> Detached: detach payload
+Detached --> Released: last scoped access releases
+Released --> [*]
+```
+
+## S03 — LoanLease
+
+```mermaid
+stateDiagram-v2
+[*] --> Active
+Active --> Suspended: strict child admitted
+Suspended --> Suspended: rejected early return
+Suspended --> Active: child returned
+Active --> Returned: valid explicit return
+Active --> Revoked: root or ancestor revoke
+Suspended --> Revoked: ancestor revoke or RAII destruction
+Revoked --> Returned: drop control
+Returned --> [*]
+note right of Revoked
+Ordinary lease retains no payload.
+Only active scoped access may retain data.
+end note
+```
+
+## S04 — StagedWrite
+
+```mermaid
+stateDiagram-v2
+[*] --> Open: begin_write Ok
+Open --> Open: success or proven pre-mutation rejection
+Open --> Poisoned: partial change failure or lost authority
+Open --> Poisoned: commit invalid/stale
+Open --> Committed: checked no-throw publish
+Open --> Aborted: abort or RAII
+Poisoned --> Aborted: abort or RAII
+Committed --> [*]
+Aborted --> [*]
+```
+
+## S05a — sample maximum proof
+
+```mermaid
+stateDiagram-v2
+[*] --> Explore
+Explore --> Finite: exact maximum
+Explore --> Unbounded: proven legal unbounded
+Explore --> Unknown: insufficient proof
+Explore --> Failed: invalid or exhausted
+Finite --> [*]
+Unbounded --> [*]
+Unknown --> [*]
+Failed --> [*]
+```
+
+## S05b — key decision proof
+
+```mermaid
+stateDiagram-v2
+[*] --> KeyEligibility
+KeyEligibility --> Keyless: root has no key
+KeyEligibility --> Explore: keyed projection admitted
+Explore --> Inline16: exact finite maximum at most 16
+Explore --> Md5: exact finite maximum above 16
+Explore --> Md5: proven unbounded
+Explore --> Md5: independently legal value above 16
+Explore --> NoDecision: insufficient proof
+Explore --> Failed: invalid or exhausted
+Keyless --> [*]
+Inline16 --> [*]
+Md5 --> [*]
+NoDecision --> [*]
+Failed --> [*]
+```
+
+## S06 — evidence admission
+
+```mermaid
+stateDiagram-v2
+[*] --> Untrusted
+Untrusted --> Parsed: bounded edition decode Ok
+Untrusted --> Rejected: failure
+Parsed --> Verified: canonical hash and closure proof
+Parsed --> Incomplete: missing evidence
+Parsed --> Rejected: malformed/conflict/unsupported
+Incomplete --> Parsed: bounded new candidate
+Verified --> Verified: native import rejected or independent advertisement failure
+note right of Verified
+NativeSnapshot and ordinary advertisement are independent outputs.
+No SCC advertisement without proof.
+end note
+Verified --> [*]: last evidence release
+Rejected --> [*]
+```
+
+## S07 — assignability memo
+
+```mermaid
+stateDiagram-v2
+[*] --> Visiting
+Visiting --> Yes: all rules proved
+Visiting --> No: failing rule proved
+Visiting --> Unknown: incomplete or recursion
+Visiting --> Failed: status failure
+Yes --> [*]
+No --> [*]
+Unknown --> [*]
+Failed --> [*]
+```
+
+## S08 — parser session
+
+```mermaid
+stateDiagram-v2
+[*] --> Admission
+Admission --> Failed: hard-bound backend unavailable or bad policy
+Admission --> Resolving: accepted
+Resolving --> Lowering: admitted source
+Resolving --> Failed: resolver error
+Lowering --> Resolving: permitted include
+Lowering --> Validating: declarations complete
+Lowering --> Failed: syntax or budget
+Validating --> Published: complete model
+Validating --> Failed: semantic failure
+Published --> [*]
+Failed --> [*]
+```
+
+## S09 — factory
+
+```mermaid
+stateDiagram-v2
+[*] --> Active: create Ok
+Active --> Active: admit matching epoch
+Active --> Retired: retire
+Retired --> Retired: reject new work or idempotent retire
+Retired --> [*]: last context releases
+```
+
+## S10 — lookup
+
+```mermaid
+stateDiagram-v2
+[*] --> AwaitingReply: admitted
+AwaitingReply --> AwaitingReply: stale/wrong reply rejected
+AwaitingReply --> Collecting: matching valid reply
+Collecting --> AwaitingReply: expect_reply
+Collecting --> Ready: full candidate
+Ready --> Verifying: verify_and_publish
+Verifying --> Published: atomic proof admission
+Verifying --> Collecting: incomplete
+Verifying --> Ready: recoverable consistent failure
+AwaitingReply --> Closed: matching conflict/cancel/expire
+Collecting --> Closed: cancel/expire
+Ready --> Closed: cancel/expire
+Verifying --> Closed: invalid/expired
+Published --> [*]
+Closed --> [*]
+```
+
+## S11 — registry and endpoint pin
+
+```mermaid
+stateDiagram-v2
+[*] --> Unregistered
+Unregistered --> Registered: name/token commit
+Registered --> Registered: additional name lease
+Registered --> Pinned: independent endpoint pin
+Pinned --> Pinned: additional leases
+Pinned --> EndpointOnly: last name released
+Pinned --> Registered: last endpoint pin released
+Registered --> Unregistered: last name released
+EndpointOnly --> Pinned: new name registration
+EndpointOnly --> Unregistered: last endpoint lease released
+Unregistered --> [*]
+```
+
+## S12 — pending match
+
+```mermaid
+stateDiagram-v2
+[*] --> Evaluating
+Evaluating --> Decided: sufficient proof or explicit policy
+Evaluating --> Pending: requestable evidence
+Pending --> Evaluating: current correlated reply
+Pending --> Stale: request or snapshot mismatch
+Pending --> Expired: deadline
+Decided --> [*]
+Stale --> [*]
+Expired --> [*]
+```
+
+## S13 — attachment and independent immutable lease
+
+```mermaid
+stateDiagram-v2
+[*] --> Empty
+Empty --> Attached: set Ok
+Empty --> Empty: set failure
+Attached --> Attached: replacement Ok or failure; old lease independent
+Attached --> Attached: get lease
+Attached --> Empty: clear
+Attached --> [*]: owner destruction
+Empty --> [*]
+note right of Attached
+Snapshot bytes/profile/account charge remain with leases.
+Last actual release returns capacity; no separate current profile lookup.
+end note
+```
+
+===== END design/r2_2/current_design/STATES.ko.md =====
+
+===== BEGIN design/r2_2/current_design/SEQUENCE_MESSAGES.tsv | blob a3cdc222bbf95a179691fa57b260bbdf785c5c67 =====
+diagram_id	body_line	message
+Q01	5	U->>B: charge and enter
+Q01	7	B-->>U: status; no failed debit
+Q01	9	U->>B: reserve_core_decode when required
+Q01	11	U->>B: record_failure and leave
+Q01	13	U->>A: reserve measured capacity
+Q01	15	U->>B: record_failure and leave
+Q01	17	U->>C: execute with local allowance
+Q01	19	U->>C: local rollback
+Q01	20	U->>A: release actual candidate
+Q01	21	U->>B: record_failure
+Q01	23	C-->>U: completed result
+Q01	25	U->>B: leave
+Q02	5	U->>D: owner-bound edits and roots
+Q02	6	U->>D: publish_draft(roots,budget,output)
+Q02	8	D-->>U: error; unchanged
+Q02	10	D->>A: remap reachable union once
+Q02	11	A->>A: freeze and semantic validation
+Q02	13	D-->>U: error; unchanged
+Q02	15	D->>M: copy and remap sidecars once
+Q02	17	D-->>U: old output and draft unchanged
+Q02	19	D-->>U: ordered TypeRefs, same arena
+Q03	5	U->>L: compile exact TypeRef
+Q03	7	U->>N: create(layout,initial,limits)
+Q03	9	U->>N: resolve_existing or resolve_for_write
+Q03	10	N-->>U: checked address or intent
+Q03	11	U->>N: apply_write
+Q03	12	N->>J: begin_write when staging required
+Q03	13	J->>J: validate and prepare affected candidate
+Q03	15	J->>J: commit and recheck authority
+Q03	17	J-->>N: publication complete
+Q03	19	J->>J: abort
+Q03	22	J->>J: abort
+Q03	24	N-->>U: status; old data unchanged on failure
+Q03	26	N-->>U: no new root
+Q03	29	L-->>U: unchanged output
+Q04	6	R->>S: loan explicit mode
+Q04	8	S-->>P: control and token
+Q04	9	P->>S: loan strict descendant
+Q04	11	S-->>C: child token; parent suspended
+Q04	12	P->>S: premature return
+Q04	13	S-->>P: Precondition; unchanged
+Q04	14	C->>S: scoped read / write
+Q04	15	S->>B: call-local physical pin
+Q04	16	B-->>C: checked result; release pin
+Q04	17	P->>S: return_loan(child)
+Q04	18	S-->>P: resume parent
+Q04	20	R->>S: return_loan(parent)
+Q04	21	S-->>R: root authority restored
+Q04	23	S-->>R: unchanged
+Q05	6	U->>P: validate TX and bounded RX capabilities
+Q05	8	P-->>U: reject before Core
+Q05	11	U->>I: lower and prove_size per profile
+Q05	13	I->>I: decide_key_hash with independent maximum or witness
+Q05	15	I->>D: compile/bind immutable TX and RX plans
+Q05	16	D-->>U: status; publish only all required plans proven
+Q05	18	U->>S: create with reviewed typed codec and publish traits
+Q05	19	S-->>U: independent support or rejection
+Q06	7	U->>E: encode_atomic or encode_direct
+Q06	8	E->>N: bind_read
+Q06	9	E->>C: encode through guarded read; typed block when admitted
+Q06	11	E-->>U: publish bytes or written
+Q06	13	E-->>U: owned bytes unchanged; direct written=0; discard scratch
+Q06	15	U->>D: exact or explicit bounded prefix
+Q06	16	D->>D: validate RX profile/extent and reserve budget
+Q06	17	D->>N: begin_write
+Q06	19	D->>J: prepare_collection and fill_collection_block
+Q06	20	J->>C: trusted fill candidate once
+Q06	21	C-->>J: result
+Q06	23	D->>J: commit
+Q06	25	D-->>U: Ok; publish consumed only now
+Q06	27	D->>J: abort
+Q06	28	D-->>U: target and consumed unchanged
+Q06	31	D->>J: abort
+Q06	32	D-->>U: target and consumed unchanged
+Q06	35	D-->>U: unchanged
+Q07	5	U->>W: decode_object_exact with edition and extent
+Q07	7	W-->>U: stop; no proof
+Q07	9	U->>I: verify_closure, same budget
+Q07	11	I-->>U: unchanged evidence
+Q07	13	I-->>U: immutable scoped proof
+Q07	15	U->>N: import_complete exact root
+Q07	16	N-->>U: semantic validation then TypeRef or unchanged
+Q07	19	U->>I: verify_ordinary_mapping
+Q07	21	U->>I: describe_information
+Q07	23	U->>W: encode_information
+Q07	24	W-->>U: status and bytes on success
+Q08	5	U->>S: target native and source verified evidence
+Q08	7	S-->>U: no plan
+Q08	9	U->>C: check_wire_assignability(TargetSchema,SourceSchema,context)
+Q08	11	C-->>U: unchanged result
+Q08	13	C-->>U: verdict; no executable plan
+Q08	15	U->>C: compile_conversion(target TypeRef,SourceSchema,context)
+Q08	17	U->>D: bind writer plan, target layout, conversion
+Q08	18	D-->>U: status; immutable decoder on Ok
+Q08	20	C-->>U: unchanged plan
+Q09	5	U->>P: load_uri or load_document
+Q09	6	P->>P: admit bounded parser memory policy
+Q09	8	P-->>U: Unsupported
+Q09	11	P->>R: resolve_source with remaining cap
+Q09	12	R-->>P: owning source or error
+Q09	14	P->>P: parse only admitted sources
+Q09	16	P-->>U: unchanged ModelDocument; optional bounded diagnostic
+Q09	18	P->>B: publish_draft explicit roots
+Q09	19	B-->>P: status and roots on Ok
+Q09	20	P-->>U: complete document only on success
+Q10	6	U->>P: checked operation
+Q10	8	P->>F: admit expected epoch
+Q10	9	F-->>P: status and context
+Q10	12	P->>B: read/write/loan or bulk
+Q10	13	B->>N: resolve once, native operation
+Q10	14	N-->>B: status and output on Ok
+Q10	15	B-->>P: native result
+Q10	17	P->>P: retain prior output and authority
+Q10	19	P->>P: translate_failure per exact binding
+Q10	20	P-->>U: public mapping pending S05/S08
+Q11	4	C->>L: begin_assembly
+Q11	7	C->>L: stage_reply
+Q11	9	C->>L: progress
+Q11	11	C->>L: expect_reply new request
+Q11	14	L-->>C: reject; conflict may close private assembly
+Q11	17	C->>L: verify_and_publish if ready
+Q11	18	L->>V: verify closure and mapping
+Q11	19	V-->>L: status
+Q11	20	L-->>C: atomic verified publication or bounded pending policy
+Q11	22	L-->>C: unchanged
+Q11	25	C->>L: get_dependencies or get_types
+Q11	26	L-->>C: bounded page / reply only on Ok
+Q12	4	C->>R: register_batch or register_paired_batch
+Q12	5	R->>L: verified cache admission and prepare closure pins
+Q12	7	R->>R: nonthrow atomic name/token publication
+Q12	8	R-->>C: tokens
+Q12	9	C->>R: pin_endpoint or pin_paired_endpoint
+Q12	10	R->>L: independent advertisement reservation
+Q12	12	R-->>C: endpoint lease
+Q12	13	C->>R: unregister_batch
+Q12	14	R-->>C: status; accepted name release
+Q12	17	R-->>C: unchanged output; release prepared pin
+Q12	20	R-->>C: registry/output unchanged; release prepared pins
+Q13	4	C->>M: match reader and writer snapshots
+Q13	5	M->>M: representation mapping and reader policy
+Q13	7	M-->>C: error or incompatible, no positive
+Q13	9	M->>L: find exact verified roots
+Q13	11	M-->>C: scoped name result
+Q13	13	M-->>C: PendingMatch
+Q13	14	C->>M: resolve_pending current snapshots
+Q13	15	M->>M: check incarnation/revision/request/deadline
+Q13	16	M-->>C: fresh decision or unchanged failure
+Q13	18	M->>M: directed identity or assignability
+Q13	19	M-->>C: compatible/incompatible/indeterminate
+Q14	6	U->>S: borrow_data or typed borrow
+Q14	8	U->>S: serialize or deserialize
+Q14	9	S->>E: one sample-level dispatch
+Q14	10	E-->>U: status and completed result
+Q14	12	S-->>U: reject unchanged
+Q14	15	U->>S: print_data
+Q14	16	S->>E: bounded data_to_string
+Q14	20	U->>A: set_cdr_buffer(bytes,profile)
+Q14	22	A->>A: atomic immutable pair
+Q14	23	U->>A: get_cdr_buffer
+Q14	24	A-->>L: lease pins pair and quota
+Q14	25	U->>A: clear or replace
+Q14	26	L-->>U: old bytes and get_profile from same snapshot
+Q14	28	A-->>U: old pair unchanged
+
+===== END design/r2_2/current_design/SEQUENCE_MESSAGES.tsv =====
+
+===== BEGIN design/r2_2/current_design/STATE_TRANSITIONS.tsv | blob aa2d07c070a0a4aff69752ee398cbf055ccb05df =====
+diagram_id	body_line	transition
+S01	1	[*] --> Reserved
+S01	2	Reserved --> Defined: owner-bound definition
+S01	3	Defined --> Defined: staged edit
+S01	4	Defined --> Validating: explicit root union
+S01	5	Validating --> Defined: success or failure; draft survives
+S01	10	Defined --> [*]: destroy draft
+S02	1	[*] --> Empty
+S02	2	Empty --> Live: create Ok
+S02	3	Live --> LoanChain: loan Ok
+S02	4	LoanChain --> Live: last valid return
+S02	5	Live --> StageOpen: begin_write Ok
+S02	6	StageOpen --> Live: commit Ok or abort
+S02	7	Live --> Revoked: destruction or overwrite
+S02	8	LoanChain --> Revoked: revoke all
+S02	9	StageOpen --> Revoked: invalidate stage
+S02	10	Revoked --> Detached: detach payload
+S02	11	Detached --> Released: last scoped access releases
+S02	12	Released --> [*]
+S03	1	[*] --> Active
+S03	2	Active --> Suspended: strict child admitted
+S03	3	Suspended --> Suspended: rejected early return
+S03	4	Suspended --> Active: child returned
+S03	5	Active --> Returned: valid explicit return
+S03	6	Active --> Revoked: root or ancestor revoke
+S03	7	Suspended --> Revoked: ancestor revoke or RAII destruction
+S03	8	Revoked --> Returned: drop control
+S03	9	Returned --> [*]
+S04	1	[*] --> Open: begin_write Ok
+S04	2	Open --> Open: success or proven pre-mutation rejection
+S04	3	Open --> Poisoned: partial change failure or lost authority
+S04	4	Open --> Poisoned: commit invalid/stale
+S04	5	Open --> Committed: checked no-throw publish
+S04	6	Open --> Aborted: abort or RAII
+S04	7	Poisoned --> Aborted: abort or RAII
+S04	8	Committed --> [*]
+S04	9	Aborted --> [*]
+S05a	1	[*] --> Explore
+S05a	2	Explore --> Finite: exact maximum
+S05a	3	Explore --> Unbounded: proven legal unbounded
+S05a	4	Explore --> Unknown: insufficient proof
+S05a	5	Explore --> Failed: invalid or exhausted
+S05a	6	Finite --> [*]
+S05a	7	Unbounded --> [*]
+S05a	8	Unknown --> [*]
+S05a	9	Failed --> [*]
+S05b	1	[*] --> KeyEligibility
+S05b	2	KeyEligibility --> Keyless: root has no key
+S05b	3	KeyEligibility --> Explore: keyed projection admitted
+S05b	4	Explore --> Inline16: exact finite maximum at most 16
+S05b	5	Explore --> Md5: exact finite maximum above 16
+S05b	6	Explore --> Md5: proven unbounded
+S05b	7	Explore --> Md5: independently legal value above 16
+S05b	8	Explore --> NoDecision: insufficient proof
+S05b	9	Explore --> Failed: invalid or exhausted
+S05b	10	Keyless --> [*]
+S05b	11	Inline16 --> [*]
+S05b	12	Md5 --> [*]
+S05b	13	NoDecision --> [*]
+S05b	14	Failed --> [*]
+S06	1	[*] --> Untrusted
+S06	2	Untrusted --> Parsed: bounded edition decode Ok
+S06	3	Untrusted --> Rejected: failure
+S06	4	Parsed --> Verified: canonical hash and closure proof
+S06	5	Parsed --> Incomplete: missing evidence
+S06	6	Parsed --> Rejected: malformed/conflict/unsupported
+S06	7	Incomplete --> Parsed: bounded new candidate
+S06	8	Verified --> Verified: native import rejected or independent advertisement failure
+S06	13	Verified --> [*]: last evidence release
+S06	14	Rejected --> [*]
+S07	1	[*] --> Visiting
+S07	2	Visiting --> Yes: all rules proved
+S07	3	Visiting --> No: failing rule proved
+S07	4	Visiting --> Unknown: incomplete or recursion
+S07	5	Visiting --> Failed: status failure
+S07	6	Yes --> [*]
+S07	7	No --> [*]
+S07	8	Unknown --> [*]
+S07	9	Failed --> [*]
+S08	1	[*] --> Admission
+S08	2	Admission --> Failed: hard-bound backend unavailable or bad policy
+S08	3	Admission --> Resolving: accepted
+S08	4	Resolving --> Lowering: admitted source
+S08	5	Resolving --> Failed: resolver error
+S08	6	Lowering --> Resolving: permitted include
+S08	7	Lowering --> Validating: declarations complete
+S08	8	Lowering --> Failed: syntax or budget
+S08	9	Validating --> Published: complete model
+S08	10	Validating --> Failed: semantic failure
+S08	11	Published --> [*]
+S08	12	Failed --> [*]
+S09	1	[*] --> Active: create Ok
+S09	2	Active --> Active: admit matching epoch
+S09	3	Active --> Retired: retire
+S09	4	Retired --> Retired: reject new work or idempotent retire
+S09	5	Retired --> [*]: last context releases
+S10	1	[*] --> AwaitingReply: admitted
+S10	2	AwaitingReply --> AwaitingReply: stale/wrong reply rejected
+S10	3	AwaitingReply --> Collecting: matching valid reply
+S10	4	Collecting --> AwaitingReply: expect_reply
+S10	5	Collecting --> Ready: full candidate
+S10	6	Ready --> Verifying: verify_and_publish
+S10	7	Verifying --> Published: atomic proof admission
+S10	8	Verifying --> Collecting: incomplete
+S10	9	Verifying --> Ready: recoverable consistent failure
+S10	10	AwaitingReply --> Closed: matching conflict/cancel/expire
+S10	11	Collecting --> Closed: cancel/expire
+S10	12	Ready --> Closed: cancel/expire
+S10	13	Verifying --> Closed: invalid/expired
+S10	14	Published --> [*]
+S10	15	Closed --> [*]
+S11	1	[*] --> Unregistered
+S11	2	Unregistered --> Registered: name/token commit
+S11	3	Registered --> Registered: additional name lease
+S11	4	Registered --> Pinned: independent endpoint pin
+S11	5	Pinned --> Pinned: additional leases
+S11	6	Pinned --> EndpointOnly: last name released
+S11	7	Pinned --> Registered: last endpoint pin released
+S11	8	Registered --> Unregistered: last name released
+S11	9	EndpointOnly --> Pinned: new name registration
+S11	10	EndpointOnly --> Unregistered: last endpoint lease released
+S11	11	Unregistered --> [*]
+S12	1	[*] --> Evaluating
+S12	2	Evaluating --> Decided: sufficient proof or explicit policy
+S12	3	Evaluating --> Pending: requestable evidence
+S12	4	Pending --> Evaluating: current correlated reply
+S12	5	Pending --> Stale: request or snapshot mismatch
+S12	6	Pending --> Expired: deadline
+S12	7	Decided --> [*]
+S12	8	Stale --> [*]
+S12	9	Expired --> [*]
+S13	1	[*] --> Empty
+S13	2	Empty --> Attached: set Ok
+S13	3	Empty --> Empty: set failure
+S13	4	Attached --> Attached: replacement Ok or failure; old lease independent
+S13	5	Attached --> Attached: get lease
+S13	6	Attached --> Empty: clear
+S13	7	Attached --> [*]: owner destruction
+S13	8	Empty --> [*]
+
+===== END design/r2_2/current_design/STATE_TRANSITIONS.tsv =====
+
+===== BEGIN design/r2_2/current_design/FLOW_API_TRACE_R22.tsv | blob 7a53dcd4a41f4abf8864846f99a6a48eec6adfb1 =====
+diagram_id	responsibility	method_name	header_blob	match_scope
+Q01	COMMON	charge	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	NAME_PRESENT_NOT_CALL_GRAPH
+Q01	COMMON	enter	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	NAME_PRESENT_NOT_CALL_GRAPH
+Q01	COMMON	leave	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	NAME_PRESENT_NOT_CALL_GRAPH
+Q01	COMMON	reserve_core_decode	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	NAME_PRESENT_NOT_CALL_GRAPH
+Q01	COMMON	record_failure	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	NAME_PRESENT_NOT_CALL_GRAPH
+Q02	BLD_CORE	publish_draft	df420797ad7aad17f3c5c74a3408709991766e70	NAME_PRESENT_NOT_CALL_GRAPH
+Q02	BLD_CORE	set_collection_identity	df420797ad7aad17f3c5c74a3408709991766e70	NAME_PRESENT_NOT_CALL_GRAPH
+Q02	MDL	validate_collection_identities	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	compile	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	create	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	resolve_existing	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	resolve_for_write	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	apply_write	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	begin_write	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	commit	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q03	DAT	abort	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q04	DAT	loan	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q04	DAT	return_loan	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q04	DAT	view_type	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	COMMON	validate_core_profile_support	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	COMMON	validate_decode_policy	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	IR	lower	8a08e75fa340cfc12ff7818cb5604c1c4216c160	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	SIZE	prove_size	bead0217d6d551692c2a1805a5087c94aae959da	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	SIZE	decide_key_hash	bead0217d6d551692c2a1805a5087c94aae959da	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	DYN	compile	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	DYN	bind	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	SUP_STATIC	create	9c171f2f86b398c094e08dfd9bb25fdc705e5318	NAME_PRESENT_NOT_CALL_GRAPH
+Q05	SUP_DYNAMIC	create	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DYN	encode_atomic	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DYN	encode_direct	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DYN	decode_exact	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DYN	decode_bare_prefix	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DYN	decode_framed_prefix	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DAT	bind_read	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DAT	with_collection_block	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DAT	begin_write	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DAT	prepare_collection	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DAT	fill_collection_block	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DAT	commit	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	DAT	abort	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	STAT	decode_exact	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	SUP_DYNAMIC	deserialize	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	NAME_PRESENT_NOT_CALL_GRAPH
+Q06	SUP_DYNAMIC	serialize_into	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	NAME_PRESENT_NOT_CALL_GRAPH
+Q07	TW	decode_object_exact	ef3264b6781051959cff5a868136f677ae9f4bfa	NAME_PRESENT_NOT_CALL_GRAPH
+Q07	TW	encode_information	ef3264b6781051959cff5a868136f677ae9f4bfa	NAME_PRESENT_NOT_CALL_GRAPH
+Q07	TYPEID	verify_closure	3dcc9152cf1fbc0750037d91abc1f9009b805520	NAME_PRESENT_NOT_CALL_GRAPH
+Q07	TYPEID	verify_ordinary_mapping	3dcc9152cf1fbc0750037d91abc1f9009b805520	NAME_PRESENT_NOT_CALL_GRAPH
+Q07	TYPEID	describe_information	3dcc9152cf1fbc0750037d91abc1f9009b805520	NAME_PRESENT_NOT_CALL_GRAPH
+Q07	TOBJ_IMPORT	import_complete	31699a5076a75d2ca3761e2764b8c8f8d81fcd2d	NAME_PRESENT_NOT_CALL_GRAPH
+Q08	SCHEMA_NATIVE	schema_from_type	602550a1d664c041b405baba8ce1e1be2ac6855b	NAME_PRESENT_NOT_CALL_GRAPH
+Q08	SCHEMA_EVIDENCE	schema_from_evidence	91a2b658a04a27095df662cabe58cb4a668d4ac9	NAME_PRESENT_NOT_CALL_GRAPH
+Q08	COMP_NATIVE	check_wire_assignability	d470a30053159a726ea4bc48c57c311b860a7f31	NAME_PRESENT_NOT_CALL_GRAPH
+Q08	COMP_NATIVE	check_assignability	d470a30053159a726ea4bc48c57c311b860a7f31	NAME_PRESENT_NOT_CALL_GRAPH
+Q08	COMP_NATIVE	compile_conversion	d470a30053159a726ea4bc48c57c311b860a7f31	NAME_PRESENT_NOT_CALL_GRAPH
+Q08	COMP_EVIDENCE	check_evidence_pair	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	NAME_PRESENT_NOT_CALL_GRAPH
+Q08	DYN	bind	862c35ef5050b0cefdc69912900001e72bb40064	NAME_PRESENT_NOT_CALL_GRAPH
+Q09	FRONT_SPI	load_uri	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	NAME_PRESENT_NOT_CALL_GRAPH
+Q09	FRONT_SPI	load_document	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	NAME_PRESENT_NOT_CALL_GRAPH
+Q09	FRONT_SPI	resolve_source	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	NAME_PRESENT_NOT_CALL_GRAPH
+Q09	FRONT_XML	parse_xml	46f7ccf948a11c11683d117a9f21403bac27eda7	NAME_PRESENT_NOT_CALL_GRAPH
+Q09	FRONT_IDL	parse_idl	de698e4c5f57fb73b86448f54bc87054b97acdf9	NAME_PRESENT_NOT_CALL_GRAPH
+Q09	BLD_CORE	publish_draft	df420797ad7aad17f3c5c74a3408709991766e70	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	create	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	admit	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	retire	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	translate_failure	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	read	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	write	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	loan	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	return_loan	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	measure_bulk	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	API_COMMON	read_collection_block	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	DAT	read	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	DAT	write	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	DAT	loan	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q10	DAT	return_loan	0a33c0f08f951465f81b15042f127758ffdd6fd4	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	begin_assembly	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	stage_reply	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	progress	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	expect_reply	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	verify_and_publish	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	get_dependencies	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	get_types	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	cancel	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	LOOK	expire	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q11	TYPEID	verify_closure	3dcc9152cf1fbc0750037d91abc1f9009b805520	NAME_PRESENT_NOT_CALL_GRAPH
+Q12	REGISTRY	register_batch	173ad5a58b42a1f981eb00457d362633809549ad	NAME_PRESENT_NOT_CALL_GRAPH
+Q12	REGISTRY	register_paired_batch	173ad5a58b42a1f981eb00457d362633809549ad	NAME_PRESENT_NOT_CALL_GRAPH
+Q12	REGISTRY	pin_endpoint	173ad5a58b42a1f981eb00457d362633809549ad	NAME_PRESENT_NOT_CALL_GRAPH
+Q12	REGISTRY	pin_paired_endpoint	173ad5a58b42a1f981eb00457d362633809549ad	NAME_PRESENT_NOT_CALL_GRAPH
+Q12	REGISTRY	unregister_batch	173ad5a58b42a1f981eb00457d362633809549ad	NAME_PRESENT_NOT_CALL_GRAPH
+Q12	LOOK	insert	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q12	LOOK	pin_advertisement	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q13	MATCH	match	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	NAME_PRESENT_NOT_CALL_GRAPH
+Q13	MATCH	resolve_pending	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	NAME_PRESENT_NOT_CALL_GRAPH
+Q13	LOOK	find	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	NAME_PRESENT_NOT_CALL_GRAPH
+Q13	COMP_EVIDENCE	check_evidence_pair	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	SUP_COMMON	borrow_data	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	SUP_COMMON	serialize	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	SUP_COMMON	deserialize	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	SUP_COMMON	print_data	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	DDS_COMPOSE	create	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	DDS_COMPOSE	set_cdr_buffer	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	DDS_COMPOSE	get_cdr_buffer	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	DDS_COMPOSE	get_profile	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	DDS_COMPOSE	clear	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	SUP_STATIC	borrow_sample	9c171f2f86b398c094e08dfd9bb25fdc705e5318	NAME_PRESENT_NOT_CALL_GRAPH
+Q14	SUP_DYNAMIC	borrow_sample	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	NAME_PRESENT_NOT_CALL_GRAPH
+
+===== END design/r2_2/current_design/FLOW_API_TRACE_R22.tsv =====
+
+===== BEGIN design/r2_2/current_design/FLOW_TRACE_MANIFEST.json | blob 56c51f1f894f761a55a53ad702894c73e27494ba =====
+{
+  "basis": "c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2",
+  "sequence_diagrams": 14,
+  "state_diagrams": 14,
+  "sequence_messages": 163,
+  "state_transitions": 138,
+  "method_name_links": 108,
+  "historical_evidence_rows": 238,
+  "historical_observations": 83,
+  "changed_historical_links": 23,
+  "scope": "conceptual diagrams and method-name trace; no semantic/render validation; cluster overlay is not proof of individual closure"
+}
+
+===== END design/r2_2/current_design/FLOW_TRACE_MANIFEST.json =====
+
+===== BEGIN design/r2_2/current_design/METHOD_FAILURE_CONTRACTS.tsv | blob 7cda79d594196e7d642d5866242cfd343a83663d =====
+id	responsibility	group	lexical_owner	access	method	exact_declaration	header_blob	block_line	contract_family	failure_output_candidate	remaining_proof	stage
+M1	COMMON	Common	OperationBudget	public	charge	Status charge(std::size_t steps, std::size_t items, std::size_t bytes) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	30	BUDGET	failed debit/enter unchanged; prior debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M2	COMMON	Common	OperationBudget	public	enter	Status enter() noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	31	BUDGET	failed debit/enter unchanged; prior debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M3	COMMON	Common	DepthGuard	public	status	Status status() const noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	46	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M4	COMMON	Common	(namespace)	namespace	reserve_core_decode	Status reserve_core_decode(OperationBudget&, CoreDecodeAllowance, std::size_t input_bytes) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	55	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M5	COMMON	Common	ValidatedProfile	public	validate	static Status validate(SampleProfile, RootExtensibility, bool has_nonprimitive_map, ValidatedProfile&) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	79	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M6	COMMON	Common	(namespace)	namespace	resolve_header_id	Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	87	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M7	COMMON	Common	(namespace)	namespace	validate_core_profile_support	Status validate_core_profile_support(const ValidatedProfile&) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	91	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M8	COMMON	Common	(namespace)	namespace	validate_decode_policy	Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile&) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	92	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M9	COMMON	Common	(namespace)	namespace	digest_md5	Status digest_md5(ByteView, OperationBudget&, Digest128&) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	97	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M10	COMMON	Common	(namespace)	namespace	finish_key_hash	Status finish_key_hash(ByteView canonical, const KeySizeDecision&, OperationBudget&, KeyHash&) noexcept;	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	102	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M11	MDL	TypeModel	(namespace)	namespace	validate_collection_identities	Status validate_collection_identities(const TypeArena&, const std::vector<CollectionIdentityEntry>&, OperationBudget&) noexcept;	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	9	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M12	VIEW	TypeModel	(namespace)	namespace	collection_identity	Status collection_identity(const TypeRef&, OperationBudget&, std::optional<CollectionIdentityEntry>&) noexcept;	be87791090cf31a32c181408f96b8284bf289a28	3	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M13	BLD_CORE	TypeBuilder	(namespace)	namespace	publish_draft	Status publish_draft(detail::TypeGraphDraft&, const std::vector<detail::TypeGraphDraft::Id>& roots, OperationBudget&, std::vector<TypeRef>&) noexcept;	df420797ad7aad17f3c5c74a3408709991766e70	4	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M14	BLD_CORE	TypeBuilder	(namespace)	namespace	set_collection_identity	Status set_collection_identity(detail::TypeGraphDraft&, const detail::TypeGraphDraft::Id&, const std::optional<std::string>& declared_name, CollectionIdentityRequirement, OperationBudget&) noexcept;	df420797ad7aad17f3c5c74a3408709991766e70	6	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M15	DAT	DynamicData	(namespace)	namespace	validate_map_key	Status validate_map_key(const TypeRef& key_type, const MapKey&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	21	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M16	DAT	DynamicData	(namespace)	namespace	parse_map_key	Status parse_map_key(const TypeRef& key_type, std::string_view, OperationBudget&, MapKey&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	22	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M17	DAT	DynamicData	(namespace)	namespace	format_map_key	Status format_map_key(const TypeRef& key_type, const MapKey&, OperationBudget&, std::string&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	23	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M18	DAT	DynamicData	(namespace)	namespace	convert_access_value	Status convert_access_value(const TypeRef& declared_type, Kind api_kind, AccessDirection, const ScalarValue&, OperationBudget&, ScalarValue&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	24	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M19	DAT	DynamicData	(namespace)	namespace	validate_bulk_request	Status validate_bulk_request(BulkRequest, std::size_t available, std::size_t capacity, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	37	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M20	DAT	DynamicData	ValueLayout	public	compile	static Status compile(const TypeRef&, OperationBudget&, ValueLayout&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	46	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M21	DAT	DynamicData	ValueLayout	public	resolve_declared	Status resolve_declared(MemberId, LayoutAddress&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	47	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M22	DAT	DynamicData	LoanLease	public	read	Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	88	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M23	DAT	DynamicData	LoanLease	public	write	Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	89	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M24	DAT	DynamicData	LoanLease	public	loan	Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	90	ACQUIRE	failed acquire preserves output and existing authority; reject alias/nonempty	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M25	DAT	DynamicData	LoanLease	public	loan	Status loan(const ValueSelector&, LoanMode, LoanLease&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	91	ACQUIRE	failed acquire preserves output and existing authority; reject alias/nonempty	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M26	DAT	DynamicData	LoanLease	public	return_loan	Status return_loan(LoanLease&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	92	RETURN	rejected return preserves loan handle and authority	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M27	DAT	DynamicData	LoanLease	public	member_by_index	Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	93	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M28	DAT	DynamicData	LoanLease	public	member_by_name	Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	94	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M29	DAT	DynamicData	LoanLease	public	describe_member	Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	95	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M30	DAT	DynamicData	LoanLease	public	resolve_member	Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	96	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M31	DAT	DynamicData	LoanLease	public	write_member	Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	97	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M32	DAT	DynamicData	LoanLease	public	read_complex_copy	Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	98	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M33	DAT	DynamicData	LoanLease	public	write_complex_copy	Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	99	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M34	DAT	DynamicData	LoanLease	public	read_collection_as	Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	100	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M35	DAT	DynamicData	LoanLease	public	replace_collection	Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	101	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M36	DAT	DynamicData	LoanLease	public	measure_bulk	Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	102	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M37	DAT	DynamicData	LoanLease	public	read_collection_block	Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	103	BULK	destination/BulkResult unchanged; fallible preparation before nonthrow publication	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M38	DAT	DynamicData	LoanLease	public	write_collection_block	Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	104	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M39	DAT	DynamicData	LoanLease	public	resize	Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	105	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M40	DAT	DynamicData	LoanLease	public	erase	Status erase(const ValueSelector&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	106	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M41	DAT	DynamicData	LoanLease	public	select_union	Status select_union(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	107	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M42	DAT	DynamicData	LoanLease	public	clear	Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	108	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M43	DAT	DynamicData	LoanLease	public	item_count	Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	109	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M44	DAT	DynamicData	LoanLease	public	clone	Status clone(OperationBudget&, NativeData&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	110	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M45	DAT	DynamicData	LoanLease	public	view_type	Status view_type(TypeRef&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	111	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M46	DAT	DynamicData	NativeData	public	create	static Status create(const ValueLayout&, const InitialValues&, DataAccessLimits, OperationBudget&, NativeData&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	139	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M47	DAT	DynamicData	NativeData	public	member_by_index	Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	140	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M48	DAT	DynamicData	NativeData	public	member_by_name	Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	141	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M49	DAT	DynamicData	NativeData	public	describe_member	Status describe_member(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	142	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M50	DAT	DynamicData	NativeData	public	resolve_member	Status resolve_member(const DataMemberHandle&, OperationBudget&, ValueSelector&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	143	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M51	DAT	DynamicData	NativeData	public	write_member	Status write_member(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	144	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M52	DAT	DynamicData	NativeData	public	read	Status read(const ValueSelector&, ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	145	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M53	DAT	DynamicData	NativeData	public	write	Status write(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	146	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M54	DAT	DynamicData	NativeData	public	resolve_existing	Status resolve_existing(const ValueSelector&, ValueAddress&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	147	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M55	DAT	DynamicData	NativeData	public	resolve_for_write	Status resolve_for_write(const ValueSelector&, WriteIntent&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	148	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M56	DAT	DynamicData	NativeData	public	apply_write	Status apply_write(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	149	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M57	DAT	DynamicData	NativeData	public	read_complex_copy	Status read_complex_copy(const ValueSelector&, OperationBudget&, NativeData&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	150	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M58	DAT	DynamicData	NativeData	public	write_complex_copy	Status write_complex_copy(const ValueSelector&, const NativeData&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	151	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M59	DAT	DynamicData	NativeData	public	read_collection_as	Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	152	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M60	DAT	DynamicData	NativeData	public	replace_collection	Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	153	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M61	DAT	DynamicData	NativeData	public	measure_bulk	Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	154	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M62	DAT	DynamicData	NativeData	public	read_bulk	Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	155	BULK	destination/BulkResult unchanged; fallible preparation before nonthrow publication	Raw ValueInput array strong guarantee requires no-throw element publication proof; R22-X01	STATUS_DECLARATION
+M63	DAT	DynamicData	NativeData	public	read_collection_block	Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	156	BULK	destination/BulkResult unchanged; fallible preparation before nonthrow publication	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M64	DAT	DynamicData	NativeData	public	write_collection_block	Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	157	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M65	DAT	DynamicData	NativeData	public	resize	Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	158	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M66	DAT	DynamicData	NativeData	public	erase	Status erase(const ValueSelector&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	159	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M67	DAT	DynamicData	NativeData	public	select_union	Status select_union(const ValueSelector&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	160	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M68	DAT	DynamicData	NativeData	public	clear	Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	161	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M69	DAT	DynamicData	NativeData	public	item_count	Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	162	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M70	DAT	DynamicData	NativeData	public	loan	Status loan(const ValueSelector&, LoanLease&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	163	ACQUIRE	failed acquire preserves output and existing authority; reject alias/nonempty	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M71	DAT	DynamicData	NativeData	public	loan	Status loan(const ValueSelector&, LoanMode, LoanLease&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	164	ACQUIRE	failed acquire preserves output and existing authority; reject alias/nonempty	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M72	DAT	DynamicData	NativeData	public	return_loan	Status return_loan(LoanLease&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	165	RETURN	rejected return preserves loan handle and authority	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M73	DAT	DynamicData	NativeData	public	clone	Status clone(OperationBudget&, NativeData&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	166	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M74	DAT	DynamicData	NativeData	public	equals	Status equals(const NativeData&, bool&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	167	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M75	DAT	DynamicData	NativeData	public	bind_read	Status bind_read(const ValueLayout&, ConstBoundAccess&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	168	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M76	DAT	DynamicData	NativeData	public	begin_write	Status begin_write(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	169	ACQUIRE	failed acquire preserves output and existing authority; reject alias/nonempty	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M77	DAT	DynamicData	NativeData	public	storage_usage	Status storage_usage(DataStorageUsage&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	172	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M78	DAT	DynamicData	ConstBoundAccess	public	read_root_value	Status read_root_value(ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	180	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M79	DAT	DynamicData	ConstBoundAccess	public	read_slot	Status read_slot(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	181	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M80	DAT	DynamicData	ConstBoundAccess	public	slot_present	Status slot_present(std::uint64_t instance_id, LayoutAddress, bool&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	182	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M81	DAT	DynamicData	ConstBoundAccess	public	read_union_scalar	Status read_union_scalar(std::uint64_t instance_id, LayoutAddress, ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	183	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M82	DAT	DynamicData	ConstBoundAccess	public	root_instance	Status root_instance(std::uint64_t&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	184	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M83	DAT	DynamicData	ConstBoundAccess	public	resolve_child	Status resolve_child(std::uint64_t parent, LayoutAddress, std::optional<std::uint64_t>&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	185	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M84	DAT	DynamicData	ConstBoundAccess	public	collection_count	Status collection_count(std::uint64_t instance, std::size_t&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	186	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M85	DAT	DynamicData	ConstBoundAccess	public	collection_child	Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	187	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M86	DAT	DynamicData	ConstBoundAccess	public	collection_value	Status collection_value(std::uint64_t instance, std::uint64_t index, ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	188	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M87	DAT	DynamicData	ConstBoundAccess	public	read_collection_block	Status read_collection_block(std::uint64_t instance, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	189	BULK	destination/BulkResult unchanged; fallible preparation before nonthrow publication	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M88	DAT	DynamicData	ConstBoundAccess	public	with_collection_block	Status with_collection_block(std::uint64_t instance, BulkRequest, void* context, ReadBlockFn, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	190	SCOPED	sample unchanged; scoped pin released; trusted context may change	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M89	DAT	DynamicData	ConstBoundAccess	public	map_scalar_entry	Status map_scalar_entry(std::uint64_t instance, std::size_t index, MapKey&, ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	191	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M90	DAT	DynamicData	ConstBoundAccess	public	map_entry	Status map_entry(std::uint64_t instance, std::size_t index, MapKey&, std::uint64_t&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	192	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M91	DAT	DynamicData	ConstBoundAccess	public	union_discriminator	Status union_discriminator(std::uint64_t instance, ValueInput&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	193	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M92	DAT	DynamicData	StagedWrite	public	write_root_value	Status write_root_value(const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	205	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M93	DAT	DynamicData	StagedWrite	public	write_slot	Status write_slot(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	206	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M94	DAT	DynamicData	StagedWrite	public	write_union_scalar	Status write_union_scalar(std::uint64_t instance_id, LayoutAddress, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	207	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M95	DAT	DynamicData	StagedWrite	public	apply	Status apply(const WriteIntent&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	208	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M96	DAT	DynamicData	StagedWrite	public	root_instance	Status root_instance(std::uint64_t&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	209	STAGE	query output unchanged; lost authority prevents commit	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M97	DAT	DynamicData	StagedWrite	public	prepare_child	Status prepare_child(std::uint64_t parent, LayoutAddress, std::uint64_t&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	210	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M98	DAT	DynamicData	StagedWrite	public	clear_optional	Status clear_optional(std::uint64_t parent, LayoutAddress, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	211	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M99	DAT	DynamicData	StagedWrite	public	prepare_collection	Status prepare_collection(std::uint64_t instance, std::size_t count, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	212	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M100	DAT	DynamicData	StagedWrite	public	collection_child	Status collection_child(std::uint64_t instance, std::size_t index, std::uint64_t&, OperationBudget&) const noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	213	STAGE	query output unchanged; lost authority prevents commit	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M101	DAT	DynamicData	StagedWrite	public	write_collection_value	Status write_collection_value(std::uint64_t instance, std::uint64_t index, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	214	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M102	DAT	DynamicData	StagedWrite	public	write_collection_block	Status write_collection_block(std::uint64_t instance, BulkRequest, ByteView, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	215	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M103	DAT	DynamicData	StagedWrite	public	fill_collection_block	Status fill_collection_block(std::uint64_t instance, BulkRequest, void* context, FillBlockFn, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	216	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M104	DAT	DynamicData	StagedWrite	public	prepare_map_entry	Status prepare_map_entry(std::uint64_t instance, const MapKey&, std::uint64_t&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	217	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M105	DAT	DynamicData	StagedWrite	public	write_map_scalar	Status write_map_scalar(std::uint64_t instance, const MapKey&, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	218	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M106	DAT	DynamicData	StagedWrite	public	select_union	Status select_union(std::uint64_t instance, const ValueInput&, OperationBudget&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	219	STAGE	pre-mutation rejection preserves Open only if proven; partial mutation/callback failure poisons; target unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M107	DAT	DynamicData	StagedWrite	public	commit	Status commit() noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	220	STAGE	target unchanged; invalid/lost authority poisons Open; closed phase unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M108	DAT	DynamicData	(namespace)	namespace	equal_data_views	Status equal_data_views(ConstDataView, ConstDataView, OperationBudget&, bool&) noexcept;	0a33c0f08f951465f81b15042f127758ffdd6fd4	233	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M109	TOBJ_PROJECT	TypeObject	(namespace)	namespace	project_objects	Status project_objects(const TypeRef&, EquivalenceSelection, const IdentityPolicy&, OperationBudget&, ObjectGraph&) noexcept;	b9083be75602401ef30fb6f46d5a0171adaf00a3	1	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M110	TOBJ_PROJECT	TypeObject	(namespace)	namespace	plan_identity	Status plan_identity(const ObjectGraph&, EquivalenceSelection, OperationBudget&, IdentityPlan&) noexcept;	b9083be75602401ef30fb6f46d5a0171adaf00a3	2	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M111	TW	TypeObject	(namespace)	namespace	encode_identifier	Status encode_identifier(const TypeIdentifier&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	5	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M112	TW	TypeObject	(namespace)	namespace	decode_identifier_exact	Status decode_identifier_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	6	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M113	TW	TypeObject	(namespace)	namespace	decode_identifier_prefix	Status decode_identifier_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&, std::size_t& consumed) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	7	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M114	TW	TypeObject	(namespace)	namespace	encode_object	Status encode_object(const TypeObject&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	8	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M115	TW	TypeObject	(namespace)	namespace	encode_object_seq	Status encode_object_seq(const std::vector<TypeObject>&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	9	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M116	TW	TypeObject	(namespace)	namespace	decode_object_exact	Status decode_object_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	10	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M117	TW	TypeObject	(namespace)	namespace	decode_object_prefix	Status decode_object_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&, std::size_t& consumed) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	11	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M118	TW	TypeObject	(namespace)	namespace	decode_object_seq_exact	Status decode_object_seq_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	12	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M119	TW	TypeObject	(namespace)	namespace	decode_object_seq_prefix	Status decode_object_seq_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, std::vector<TypeObject>&, std::size_t& consumed) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	13	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M120	TW	TypeObject	(namespace)	namespace	encode_information	Status encode_information(const TypeInformation&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	16	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M121	TW	TypeObject	(namespace)	namespace	decode_information_exact	Status decode_information_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeInformation&) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	17	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M122	TW	TypeObject	(namespace)	namespace	decode_information_prefix	Status decode_information_prefix(ByteView, std::size_t transport_extent, TypeObjectIdlEdition, OperationBudget&, TypeInformation&, std::size_t& consumed) noexcept;	ef3264b6781051959cff5a868136f677ae9f4bfa	19	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M123	TYPEID	TypeObject	VerifiedTypeEvidence	public	contains_root	Status contains_root(const TypeIdentifier&, bool&) const noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	18	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M124	TYPEID	TypeObject	VerifiedTypeEvidence	public	ordinary_closure	Status ordinary_closure(const TypeIdentifier&, OperationBudget&, std::vector<OrdinaryRecordExtent>&, std::vector<OrdinaryReferenceEdge>&) const noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	23	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M125	TYPEID	TypeObject	VerifiedTypeEvidence	public	scc_extents	Status scc_extents(const TypeIdentifier& group, OperationBudget&, SccExtentEvidence&) const noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	26	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M126	TYPEID	TypeObject	VerifiedTypeEvidence	private	verify_closure	friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	30	FRIEND	Primary output/authority unchanged on failure; successful logical debit retained	Access redeclaration, not additional execution method	FRIEND
+M127	TYPEID	TypeObject	(namespace)	namespace	verify_closure	Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	32	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M128	TYPEID	TypeObject	(namespace)	namespace	finalize_identity	Status finalize_identity(const ObjectGraph&, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	33	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M129	TYPEID	TypeObject	VerifiedOrdinaryMapping	public	roots	Status roots(OperationBudget&, IdentifierMapping&) const noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	39	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M130	TYPEID	TypeObject	VerifiedOrdinaryMapping	public	evidence	Status evidence(VerifiedTypeEvidence& complete, VerifiedTypeEvidence& minimal) const noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	40	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M131	TYPEID	TypeObject	VerifiedOrdinaryMapping	public	find_minimal	Status find_minimal(const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) const noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	41	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M132	TYPEID	TypeObject	VerifiedOrdinaryMapping	private	verify_ordinary_mapping	friend Status verify_ordinary_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, VerifiedOrdinaryMapping&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	45	FRIEND	Primary output/authority unchanged on failure; successful logical debit retained	Access redeclaration, not additional execution method	FRIEND
+M133	TYPEID	TypeObject	(namespace)	namespace	verify_ordinary_mapping	Status verify_ordinary_mapping(const VerifiedTypeEvidence& complete, const VerifiedTypeEvidence& minimal, const IdentifierMapping& roots, OperationBudget&, VerifiedOrdinaryMapping&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	47	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M134	TYPEID	TypeObject	(namespace)	namespace	describe_information	Status describe_information(const VerifiedOrdinaryMapping&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	50	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M135	TYPEID	TypeObject	(namespace)	namespace	describe_information	Status describe_information(const VerifiedTypeEvidence&, const TypeInformationRequest&, OperationBudget&, TypeInformation&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	51	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M136	TYPEID	TypeObject	(namespace)	namespace	project_minimal	Status project_minimal(const ObjectGraph& complete, const IdentityPlan&, const IdentityPolicy&, OperationBudget&, ParsedTypeObjectSet&, std::vector<IdentifierMapping>&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	52	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M137	TYPEID	TypeObject	(namespace)	namespace	verify_complete_minimal_mapping	Status verify_complete_minimal_mapping(const VerifiedTypeEvidence&, const VerifiedTypeEvidence&, const IdentifierMapping&, OperationBudget&, bool&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	53	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M138	TYPEID	TypeObject	(namespace)	namespace	find_verified_minimal	Status find_verified_minimal(const VerifiedTypeEvidence&, const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	54	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M139	TYPEID	TypeObject	(namespace)	namespace	compare_minimal_identity	Status compare_minimal_identity(const VerifiedTypeEvidence&, const TypeIdentifier&, const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, bool&) noexcept;	3dcc9152cf1fbc0750037d91abc1f9009b805520	55	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M140	TOBJ_IMPORT	TypeObject	(namespace)	namespace	import_complete	Status import_complete(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) noexcept;	31699a5076a75d2ca3761e2764b8c8f8d81fcd2d	1	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M141	WIRE_SCHEMA	TypeCompatibility	WireSchema	public	validate_graph	static Status validate_graph(const std::vector<WireNode>&, std::uint32_t, OperationBudget&, WireSchema&) noexcept;	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	37	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M142	SCHEMA_NATIVE	TypeCompatibility	(namespace)	namespace	schema_from_type	Status schema_from_type(const TypeRef&, OperationBudget&, WireSchema&) noexcept;	602550a1d664c041b405baba8ce1e1be2ac6855b	1	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M143	SCHEMA_EVIDENCE	TypeCompatibility	(namespace)	namespace	schema_from_evidence	Status schema_from_evidence(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, WireSchema&) noexcept;	91a2b658a04a27095df662cabe58cb4a668d4ac9	1	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M144	COMP_NATIVE	TypeCompatibility	ConversionPlan	private	compile_conversion	friend Status compile_conversion(const TypeRef&, SourceSchema, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;	d470a30053159a726ea4bc48c57c311b860a7f31	31	FRIEND	Primary output/authority unchanged on failure; successful logical debit retained	Access redeclaration, not additional execution method	FRIEND
+M145	COMP_NATIVE	TypeCompatibility	(namespace)	namespace	check_wire_assignability	Status check_wire_assignability(TargetSchema target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;	d470a30053159a726ea4bc48c57c311b860a7f31	35	RELATION	Status failure result unchanged; Ok + negative/unknown distinct	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M146	COMP_NATIVE	TypeCompatibility	(namespace)	namespace	check_assignability	Status check_assignability(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;	d470a30053159a726ea4bc48c57c311b860a7f31	36	RELATION	Status failure result unchanged; Ok + negative/unknown distinct	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M147	COMP_NATIVE	TypeCompatibility	(namespace)	namespace	compile_conversion	Status compile_conversion(const TypeRef& target, SourceSchema source, const CompatibilityContext&, OperationBudget&, ConversionPlan&) noexcept;	d470a30053159a726ea4bc48c57c311b860a7f31	37	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M148	COMP_EVIDENCE	TypeCompatibility	(namespace)	namespace	check_evidence	Status check_evidence(const TypeRef& target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	4	RELATION	Status failure result unchanged; Ok + negative/unknown distinct	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M149	COMP_EVIDENCE	TypeCompatibility	(namespace)	namespace	check_evidence_pair	Status check_evidence_pair(TargetEvidence target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	5	RELATION	Status failure result unchanged; Ok + negative/unknown distinct	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M150	IR	Serialization	SerializationIR	public	lower	static Status lower(const WireSchema&, SampleProjection, OperationBudget&, SerializationIR&) noexcept;	8a08e75fa340cfc12ff7818cb5604c1c4216c160	6	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M151	IR	Serialization	KeyProjection	public	lower	static Status lower(const WireSchema&, OperationBudget&, KeyProjection&) noexcept;	8a08e75fa340cfc12ff7818cb5604c1c4216c160	24	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M152	SIZE	Serialization	(namespace)	namespace	maximum_serialized_size	Status maximum_serialized_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeBound&) noexcept;	bead0217d6d551692c2a1805a5087c94aae959da	1	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M153	SIZE	Serialization	(namespace)	namespace	maximum_key_size	Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;	bead0217d6d551692c2a1805a5087c94aae959da	4	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M154	SIZE	Serialization	(namespace)	namespace	decide_key_hash	Status decide_key_hash(const KeyProjection&, OperationBudget&, KeySizeDecision&) noexcept;	bead0217d6d551692c2a1805a5087c94aae959da	5	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M155	SIZE	Serialization	SizeProof	private	prove_size	friend Status prove_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeProof&) noexcept;	bead0217d6d551692c2a1805a5087c94aae959da	17	FRIEND	Primary output/authority unchanged on failure; successful logical debit retained	Access redeclaration, not additional execution method	FRIEND
+M156	SIZE	Serialization	(namespace)	namespace	prove_size	Status prove_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeProof&) noexcept;	bead0217d6d551692c2a1805a5087c94aae959da	19	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M157	DYN	Serialization	WirePlan	public	compile	static Status compile(const SerializationIR&, const ValidatedProfile&, OperationBudget&, WirePlan&) noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	26	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M158	DYN	Serialization	DynamicEncoder	public	bind	static Status bind(const WirePlan&, const ValueLayout&, OperationBudget&, DynamicEncoder&) noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	38	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M159	DYN	Serialization	DynamicEncoder	public	size	Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	39	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M160	DYN	Serialization	DynamicEncoder	public	encode_atomic	Status encode_atomic(const NativeData&, OperationBudget&, Bytes&) const noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	40	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M161	DYN	Serialization	DynamicEncoder	public	encode_direct	Status encode_direct(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	42	DIRECT	written=0; unpublished scratch unspecified/discard	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M162	DYN	Serialization	DynamicDecoder	public	bind	static Status bind(const WirePlan&, const ValueLayout&, const std::optional<ConversionPlan>&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	49	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M163	DYN	Serialization	DynamicDecoder	public	decode_exact	Status decode_exact(ByteView, NativeData&, OperationBudget&) const noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	50	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M164	DYN	Serialization	DynamicDecoder	public	decode_bare_prefix	Status decode_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	51	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M165	DYN	Serialization	DynamicDecoder	public	decode_framed_prefix	Status decode_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	52	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M166	DYN	Serialization	BoundKeyHash	public	bind	static Status bind(const KeyProjection&, const ValueLayout&, OperationBudget&, BoundKeyHash&) noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	64	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M167	DYN	Serialization	BoundKeyHash	public	calculate	Status calculate(const NativeData&, OperationBudget&, KeyHash&) const noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	66	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M168	DYN	Serialization	(namespace)	namespace	calculate_key_hash	Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;	862c35ef5050b0cefdc69912900001e72bb40064	72	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M169	STAT	Serialization	StaticCodec	public	size	static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	9	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M170	STAT	Serialization	StaticCodec	public	encode_direct	static Status encode_direct(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	10	DIRECT	written=0; unpublished scratch unspecified/discard	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M171	STAT	Serialization	StaticCodec	public	encode_atomic	static Status encode_atomic(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	11	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M172	STAT	Serialization	StaticCodec	public	decode_exact	static Status decode_exact(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	12	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M173	STAT	Serialization	StaticCodec	public	decode_bare_exact	static Status decode_bare_exact(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	13	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M174	STAT	Serialization	StaticCodec	public	decode_framed_prefix	static Status decode_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	14	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M175	STAT	Serialization	StaticCodec	public	decode_bare_prefix	static Status decode_bare_prefix(ByteView, const ValidatedProfile&, T&, OperationBudget&, std::size_t&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	15	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M176	STAT	Serialization	StaticCodec	public	decode_with_staging	static Status decode_with_staging(ByteView, const DecodePolicy&, T& target, T& staging, OperationBudget&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	18	STAGING	target unchanged; explicit typed staging may change	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M177	STAT	Serialization	(namespace)	namespace	calculate_static_key_hash	template<class T> Status calculate_static_key_hash(const T&, OperationBudget&, KeyHash&) noexcept;	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	20	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M178	FRONT_SPI	TypeParser	SourceResolver	public	resolve_source	virtual Status resolve_source(const SourceRequest&, OperationBudget&, SourceText&) noexcept = 0;	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	26	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M179	FRONT_SPI	TypeParser	ExternalTypeSource	public	load_document	virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept = 0;	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	36	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M180	FRONT_SPI	TypeParser	ExternalTypeSource	public	load_uri	virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept = 0;	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	37	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M181	FRONT_IDL	TypeParser	(namespace)	namespace	parse_idl	Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) noexcept;	de698e4c5f57fb73b86448f54bc87054b97acdf9	1	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M182	FRONT_XML	TypeParser	(namespace)	namespace	parse_xml	Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) noexcept;	46f7ccf948a11c11683d117a9f21403bac27eda7	1	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M183	GEN	Deferred	GenerationPlan	public	compile	static Status compile(const ModelDocument&, const GeneratorOptions&, OperationBudget&, GenerationPlan&) noexcept;	01cc238e5685db6117ba8a560af249fbd62bb5f6	19	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M184	GEN	Deferred	GenerationPlan	public	emit	Status emit(OperationBudget&, std::vector<GeneratedFile>&) const noexcept;	01cc238e5685db6117ba8a560af249fbd62bb5f6	20	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M185	GEN	Deferred	(namespace)	namespace	generate_type	Status generate_type(const TypeRef&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;	01cc238e5685db6117ba8a560af249fbd62bb5f6	25	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M186	GEN	Deferred	(namespace)	namespace	generate	Status generate(const ModelDocument&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;	01cc238e5685db6117ba8a560af249fbd62bb5f6	26	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M187	TXT	Serialization	(namespace)	namespace	read_text	Status read_text(DataSyntax, std::string_view, NativeData&, OperationBudget&) noexcept;	314aedc3e7f91561f7dec8d807d3cb76f270df80	2	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M188	TXT	Serialization	(namespace)	namespace	write_text	Status write_text(DataSyntax, const NativeData&, OperationBudget&, std::string&) noexcept;	314aedc3e7f91561f7dec8d807d3cb76f270df80	3	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M189	API_COMMON	LanguageBinding	(namespace)	namespace	translate_failure	Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	7	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M190	API_COMMON	LanguageBinding	(namespace)	namespace	translate_failure	Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	8	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M191	API_COMMON	LanguageBinding	FactoryContext	public	create	static Status create(const BindingContext&, OperationBudget&, std::shared_ptr<FactoryContext>&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	16	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M192	API_COMMON	LanguageBinding	FactoryContext	public	retire	Status retire() noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	22	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M193	API_COMMON	LanguageBinding	FactoryContext	public	admit	Status admit(FactoryEpoch expected, BindingContext&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	24	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M194	API_COMMON	LanguageBinding	BindingDataReference	public	make_root	static Status make_root(NativeData&&, OperationBudget&, BindingDataReference&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	36	MOVE	source not consumed, output unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M195	API_COMMON	LanguageBinding	BindingDataReference	public	read	Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	37	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M196	API_COMMON	LanguageBinding	BindingDataReference	public	write	Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	38	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M197	API_COMMON	LanguageBinding	BindingDataReference	public	loan	Status loan(const DataMemberHandle&, OperationBudget&, BindingDataReference&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	39	ACQUIRE	failed acquire preserves output and existing authority; reject alias/nonempty	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M198	API_COMMON	LanguageBinding	BindingDataReference	public	loan	Status loan(const DataMemberHandle&, LoanMode, OperationBudget&, BindingDataReference&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	40	ACQUIRE	failed acquire preserves output and existing authority; reject alias/nonempty	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M199	API_COMMON	LanguageBinding	BindingDataReference	public	return_loan	Status return_loan(BindingDataReference&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	41	RETURN	rejected return preserves loan handle and authority	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M200	API_COMMON	LanguageBinding	BindingDataReference	public	clone	Status clone(OperationBudget&, BindingDataReference&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	42	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M201	API_COMMON	LanguageBinding	BindingDataReference	public	equals	Status equals(const BindingDataReference&, OperationBudget&, bool&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	43	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M202	API_COMMON	LanguageBinding	BindingDataReference	public	describe	Status describe(const DataMemberHandle&, OperationBudget&, RuntimeMemberInfo&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	44	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M203	API_COMMON	LanguageBinding	BindingDataReference	public	member_by_index	Status member_by_index(std::uint64_t, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	45	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M204	API_COMMON	LanguageBinding	BindingDataReference	public	member_by_name	Status member_by_name(std::string_view, MemberLookupMode, OperationBudget&, DataMemberHandle&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	46	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M205	API_COMMON	LanguageBinding	BindingDataReference	public	read_complex	Status read_complex(const DataMemberHandle&, OperationBudget&, BindingDataReference&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	47	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M206	API_COMMON	LanguageBinding	BindingDataReference	public	write_complex	Status write_complex(const DataMemberHandle&, const BindingDataReference&, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	48	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M207	API_COMMON	LanguageBinding	BindingDataReference	public	read_values	Status read_values(const DataMemberHandle&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	49	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M208	API_COMMON	LanguageBinding	BindingDataReference	public	write_values	Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	50	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M209	API_COMMON	LanguageBinding	BindingDataReference	public	measure_bulk	Status measure_bulk(const DataMemberHandle&, BulkRequest, std::size_t&, OperationBudget&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	51	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M210	API_COMMON	LanguageBinding	BindingDataReference	public	read_collection_block	Status read_collection_block(const DataMemberHandle&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	52	BULK	destination/BulkResult unchanged; fallible preparation before nonthrow publication	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M211	API_COMMON	LanguageBinding	BindingDataReference	public	write_collection_block	Status write_collection_block(const DataMemberHandle&, BulkRequest, ByteView, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	53	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M212	API_COMMON	LanguageBinding	BindingDataReference	public	resize	Status resize(const DataMemberHandle&, std::uint64_t, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	54	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M213	API_COMMON	LanguageBinding	BindingDataReference	public	erase	Status erase(const DataMemberHandle&, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	55	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M214	API_COMMON	LanguageBinding	BindingDataReference	public	select_union	Status select_union(const DataMemberHandle&, const ValueInput&, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	56	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M215	API_COMMON	LanguageBinding	BindingDataReference	public	clear	Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	57	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M216	API_COMMON	LanguageBinding	BindingDataReference	public	item_count	Status item_count(OperationBudget&, std::size_t&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	58	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M217	API_COMMON	LanguageBinding	BindingDataReference	public	view_type	Status view_type(TypeRef&) const noexcept;	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	59	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M218	API_TRAD	LanguageBinding	(namespace)	namespace	project_traditional_type	Status project_traditional_type(const TypeRef&, OperationBudget&, TraditionalTypeReference&) noexcept;	352fcf39b18b188263df03fa918e48262f5adfed	7	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M219	API_TRAD	LanguageBinding	(namespace)	namespace	project_traditional_data	Status project_traditional_data(const BindingDataReference&, OperationBudget&, TraditionalDataReference&) noexcept;	352fcf39b18b188263df03fa918e48262f5adfed	8	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M220	API_MODERN	LanguageBinding	(namespace)	namespace	project_modern_type	Status project_modern_type(const TypeRef&, OperationBudget&, ModernTypeDelegate&) noexcept;	40d91815c41f46e61049c45053b228ea5ff95f7f	7	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M221	API_MODERN	LanguageBinding	(namespace)	namespace	project_modern_data	Status project_modern_data(const BindingDataReference&, OperationBudget&, ModernDataDelegate&) noexcept;	40d91815c41f46e61049c45053b228ea5ff95f7f	8	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M222	API_INTEROP	LanguageBinding	(namespace)	namespace	to_traditional	Status to_traditional(const ModernTypeDelegate&, OperationBudget&, TraditionalTypeReference&) noexcept;	f31554415c15b6677a759cc8c3e485775552fced	4	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M223	API_INTEROP	LanguageBinding	(namespace)	namespace	to_modern	Status to_modern(const TraditionalTypeReference&, OperationBudget&, ModernTypeDelegate&) noexcept;	f31554415c15b6677a759cc8c3e485775552fced	5	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M224	API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	public	receive	static Status receive(const ParsedTypeObjectSet&, const TypeIdentifier&, const IdentityPolicy&, OperationBudget&, VerifiedCompleteType&) noexcept;	2b0a23d28b38444ea84154b81506eb97e13456f1	4	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M225	API_TRAD_FULL	LanguageBinding	TraditionalFullContext	public	create	static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, const ParseOptions&, OperationBudget&, TraditionalFullContext&) noexcept;	92dba3b026d778d0bb9f16766d9711f4a1303340	3	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M226	API_TRAD_FULL	LanguageBinding	TraditionalFullContext	public	load_uri	Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;	92dba3b026d778d0bb9f16766d9711f4a1303340	4	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M227	API_TRAD_FULL	LanguageBinding	TraditionalFullContext	public	load_document	Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;	92dba3b026d778d0bb9f16766d9711f4a1303340	5	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M228	API_TRAD_FULL	LanguageBinding	TraditionalFullContext	public	import_type	Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;	92dba3b026d778d0bb9f16766d9711f4a1303340	6	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M229	API_MODERN_FULL	LanguageBinding	ModernFullContext	public	create	static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, const ParseOptions&, OperationBudget&, ModernFullContext&) noexcept;	74490f77c6a993367a2c30d95c8429649ed25e2d	3	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M230	API_MODERN_FULL	LanguageBinding	ModernFullContext	public	load_uri	Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;	74490f77c6a993367a2c30d95c8429649ed25e2d	4	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M231	API_MODERN_FULL	LanguageBinding	ModernFullContext	public	load_document	Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure* = nullptr) const noexcept;	74490f77c6a993367a2c30d95c8429649ed25e2d	5	PARSE	primary output unchanged; optional bounded failure diagnostic may update	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M232	API_MODERN_FULL	LanguageBinding	ModernFullContext	public	import_type	Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;	74490f77c6a993367a2c30d95c8429649ed25e2d	6	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M233	LOOK	TypeDiscovery	TypeLookupStore	public	create	static Status create(std::uint64_t store_incarnation, const LookupPolicy&, OperationBudget&, std::shared_ptr<TypeLookupStore>&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	26	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M234	LOOK	TypeDiscovery	TypeLookupStore	public	insert	Status insert(const VerifiedTypeEvidence&, OperationBudget&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	30	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M235	LOOK	TypeDiscovery	TypeLookupStore	public	insert_mapping	Status insert_mapping(const VerifiedOrdinaryMapping&, OperationBudget&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	32	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M236	LOOK	TypeDiscovery	TypeLookupStore	public	usage	Status usage(LookupUsage&) const noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	33	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M237	LOOK	TypeDiscovery	TypeLookupStore	public	find	Status find(const TypeIdentifier&, OperationBudget&, VerifiedTypeEvidence&) const noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	34	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M238	LOOK	TypeDiscovery	TypeLookupStore	public	find_minimal_for_complete	Status find_minimal_for_complete(const TypeIdentifier&, OperationBudget&, TypeIdentifier&) const noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	35	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M239	LOOK	TypeDiscovery	TypeLookupStore	public	get_dependencies	Status get_dependencies(const LookupPeer&, const DependencyQuery&, std::uint64_t now, OperationBudget&, DependencyPage&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	36	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M240	LOOK	TypeDiscovery	TypeLookupStore	public	get_types	Status get_types(const TypeObjectQuery&, OperationBudget&, TypeObjectReply&) const noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	37	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M241	LOOK	TypeDiscovery	TypeLookupStore	public	pin_advertisement	Status pin_advertisement(const std::vector<TypeIdentifier>&, OperationBudget&, LookupAdvertisementLease&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	38	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M242	LOOK	TypeDiscovery	TypeLookupStore	public	begin_assembly	Status begin_assembly(const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&, AssemblyTicket&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	39	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M243	LOOK	TypeDiscovery	TypeLookupStore	public	expect_reply	Status expect_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, std::uint64_t now, OperationBudget&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	40	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M244	LOOK	TypeDiscovery	TypeLookupStore	public	stage_reply	Status stage_reply(AssemblyTicket, const LookupPeer&, const AssemblyRequest&, const TypeObjectReply&, std::uint64_t now, OperationBudget&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	41	LOOK_REPLY	stale/wrong reply unchanged; matching conflict may close private assembly	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M245	LOOK	TypeDiscovery	TypeLookupStore	public	progress	Status progress(AssemblyTicket, std::uint64_t now, OperationBudget&, AssemblyProgress&) const noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	42	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M246	LOOK	TypeDiscovery	TypeLookupStore	public	verify_and_publish	Status verify_and_publish(AssemblyTicket, const IdentityPolicy&, std::uint64_t now, OperationBudget&, VerifiedTypeEvidence&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	43	LOOK_VERIFY	verified store/output unchanged; recoverable pending only per policy	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M247	LOOK	TypeDiscovery	TypeLookupStore	public	cancel	Status cancel(AssemblyTicket) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	45	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M248	LOOK	TypeDiscovery	TypeLookupStore	public	cancel_peer	Status cancel_peer(const LookupPeer&, OperationBudget&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	46	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M249	LOOK	TypeDiscovery	TypeLookupStore	public	expire	Status expire(std::uint64_t now, OperationBudget&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	47	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M250	LOOK	TypeDiscovery	TypeLookupStore	public	erase	Status erase(const TypeIdentifier&, OperationBudget&) noexcept;	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	48	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M251	REGISTRY	TypeDiscovery	TypeRegistry	public	create	static Status create(std::uint64_t participant, std::uint64_t generation, CanonicalIdentityProfile, RegistryLimits, std::shared_ptr<TypeLookupStore>, OperationBudget&, std::shared_ptr<TypeRegistry>&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	9	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M252	REGISTRY	TypeDiscovery	TypeRegistry	public	register_type	Status register_type(std::string_view, const TypeRef&, const TypeIdentifier& root, const VerifiedTypeEvidence&, OperationBudget&, RegistrationToken&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	14	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M253	REGISTRY	TypeDiscovery	TypeRegistry	public	register_batch	Status register_batch(const std::vector<RegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	15	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M254	REGISTRY	TypeDiscovery	TypeRegistry	public	register_paired_batch	Status register_paired_batch(const std::vector<PairedRegistrationRequest>&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	17	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M255	REGISTRY	TypeDiscovery	TypeRegistry	public	unregister_type	Status unregister_type(RegistrationToken, OperationBudget&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	18	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M256	REGISTRY	TypeDiscovery	TypeRegistry	public	unregister_batch	Status unregister_batch(const std::vector<RegistrationToken>&, OperationBudget&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	19	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M257	REGISTRY	TypeDiscovery	TypeRegistry	public	find	Status find(std::string_view, OperationBudget&, RegistrationRecord&) const noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	20	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M258	REGISTRY	TypeDiscovery	TypeRegistry	public	find_names	Status find_names(const TypeIdentifier&, OperationBudget&, std::vector<std::string>&) const noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	21	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M259	REGISTRY	TypeDiscovery	TypeRegistry	public	pin_endpoint	Status pin_endpoint(RegistrationToken, OperationBudget&, LookupAdvertisementLease&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	23	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M260	REGISTRY	TypeDiscovery	TypeRegistry	public	pin_paired_endpoint	Status pin_paired_endpoint(RegistrationToken, const VerifiedOrdinaryMapping&, OperationBudget&, LookupAdvertisementLease&) noexcept;	173ad5a58b42a1f981eb00457d362633809549ad	25	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M261	SUP_COMMON	TypeSupport	PrintSink	public	write	virtual Status write(std::string_view) noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	53	PRINT	no sink call on render failure; sink failure may partially write	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M262	SUP_COMMON	TypeSupport	TypeSupport	public	get_profile	virtual Status get_profile(ValidatedProfile&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	60	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M263	SUP_COMMON	TypeSupport	TypeSupport	public	is_keyed	virtual Status is_keyed(bool&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	61	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M264	SUP_COMMON	TypeSupport	TypeSupport	public	get_serialized_sample_size	virtual Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	62	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M265	SUP_COMMON	TypeSupport	TypeSupport	public	get_serialized_sample_max_size	virtual Status get_serialized_sample_max_size(SizeBound&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	63	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M266	SUP_COMMON	TypeSupport	TypeSupport	public	serialize	virtual Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	64	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M267	SUP_COMMON	TypeSupport	TypeSupport	public	serialize_into	virtual Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	65	SPAN	written=0; caller span unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M268	SUP_COMMON	TypeSupport	TypeSupport	public	deserialize	virtual Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	66	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M269	SUP_COMMON	TypeSupport	TypeSupport	public	get_key_hash	virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	67	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M270	SUP_COMMON	TypeSupport	TypeSupport	public	create_data	virtual Status create_data(OperationBudget&, OwnedSample&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	68	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M271	SUP_COMMON	TypeSupport	TypeSupport	public	copy_data	virtual Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	69	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M272	SUP_COMMON	TypeSupport	TypeSupport	public	data_to_string	virtual Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept = 0;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	70	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M273	SUP_COMMON	TypeSupport	TypeSupport	public	print_data	Status print_data(const ConstSampleRef&, const PrintOptions&, PrintSink&, OperationBudget&) const noexcept;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	71	PRINT	no sink call on render failure; sink failure may partially write	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M274	SUP_COMMON	TypeSupport	TypeSupport	public	delete_data	Status delete_data(OwnedSample&) const noexcept;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	72	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M275	SUP_COMMON	TypeSupport	TypeSupport	public	borrow_data	Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	73	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M276	SUP_COMMON	TypeSupport	TypeSupport	public	borrow_data	Status borrow_data(OwnedSample&, SampleRef&) const noexcept;	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	74	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M277	SUP_STATIC	TypeSupport	StaticTypeSupport	public	create	static Status create(const ValidatedProfile&, const DecodePolicy&, OperationBudget&, StaticTypeSupport&) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	5	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M278	SUP_STATIC	TypeSupport	StaticTypeSupport	public	borrow_sample	Status borrow_sample(const T&, ConstSampleRef&) const noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	7	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M279	SUP_STATIC	TypeSupport	StaticTypeSupport	public	borrow_sample	Status borrow_sample(T&, SampleRef&) const noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	8	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M280	SUP_STATIC	TypeSupport	StaticTypeSupport	public	get_profile	Status get_profile(ValidatedProfile&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	10	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M281	SUP_STATIC	TypeSupport	StaticTypeSupport	public	is_keyed	Status is_keyed(bool&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	11	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M282	SUP_STATIC	TypeSupport	StaticTypeSupport	public	get_serialized_sample_size	Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	12	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M283	SUP_STATIC	TypeSupport	StaticTypeSupport	public	get_serialized_sample_max_size	Status get_serialized_sample_max_size(SizeBound&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	13	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M284	SUP_STATIC	TypeSupport	StaticTypeSupport	public	serialize	Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	14	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M285	SUP_STATIC	TypeSupport	StaticTypeSupport	public	serialize_into	Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	15	SPAN	written=0; caller span unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M286	SUP_STATIC	TypeSupport	StaticTypeSupport	public	deserialize	Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	16	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M287	SUP_STATIC	TypeSupport	StaticTypeSupport	public	get_key_hash	Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	17	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M288	SUP_STATIC	TypeSupport	StaticTypeSupport	public	create_data	Status create_data(OperationBudget&, OwnedSample&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	18	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M289	SUP_STATIC	TypeSupport	StaticTypeSupport	public	copy_data	Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	19	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M290	SUP_STATIC	TypeSupport	StaticTypeSupport	public	data_to_string	Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	20	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M291	SUP_STATIC	TypeSupport	StaticTypeSupport	public	data_to_string	static Status data_to_string(const T&, const PrintOptions&, OperationBudget&, std::string&) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	22	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M292	SUP_STATIC	TypeSupport	StaticTypeSupport	public	size	static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	24	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M293	SUP_STATIC	TypeSupport	StaticTypeSupport	public	serialize	static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	25	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M294	SUP_STATIC	TypeSupport	StaticTypeSupport	public	serialize_into	static Status serialize_into(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t& written) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	27	SPAN	written=0; caller span unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M295	SUP_STATIC	TypeSupport	StaticTypeSupport	public	deserialize	static Status deserialize(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	28	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M296	SUP_STATIC	TypeSupport	StaticTypeSupport	public	deserialize_bare	static Status deserialize_bare(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	29	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M297	SUP_STATIC	TypeSupport	StaticTypeSupport	public	deserialize_framed_prefix	static Status deserialize_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t& consumed) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	30	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M298	SUP_STATIC	TypeSupport	StaticTypeSupport	public	key_hash	static Status key_hash(const T&, OperationBudget&, KeyHash&) noexcept;	9c171f2f86b398c094e08dfd9bb25fdc705e5318	31	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M299	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	create	static Status create(const TypeRef&, const DynamicSupportOptions&, OperationBudget&, DynamicTypeSupport&) noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	6	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M300	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	create_sample	Status create_sample(DataAccessLimits, OperationBudget&, NativeData&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	11	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M301	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	create_sample	Status create_sample(const InitialValues&, DataAccessLimits, OperationBudget&, NativeData&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	12	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M302	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	size	Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	13	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M303	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	serialize	Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	15	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M304	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	serialize_into	Status serialize_into(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	16	SPAN	written=0; caller span unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M305	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	deserialize	Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	17	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M306	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	deserialize_framed_prefix	Status deserialize_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	18	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M307	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	deserialize_bare_exact	Status deserialize_bare_exact(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	19	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M308	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	deserialize_bare_prefix	Status deserialize_bare_prefix(ByteView, const ValidatedProfile& receive_profile, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	20	PREFIX	target/output and consumed unchanged until commit Ok	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M309	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	bind_reader	Status bind_reader(const WirePlan& writer, const ConversionPlan&, OperationBudget&, DynamicDecoder&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	21	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M310	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	key_hash	Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	22	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M311	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	data_to_string	Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	23	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M312	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	borrow_sample	Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	24	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M313	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	borrow_sample	Status borrow_sample(NativeData&, SampleRef&) const noexcept;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	25	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M314	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	get_profile	Status get_profile(ValidatedProfile&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	27	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M315	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	is_keyed	Status is_keyed(bool&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	28	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M316	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	get_serialized_sample_size	Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	29	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M317	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	get_serialized_sample_max_size	Status get_serialized_sample_max_size(SizeBound&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	30	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M318	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	serialize	Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	31	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M319	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	serialize_into	Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	32	SPAN	written=0; caller span unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M320	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	deserialize	Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	33	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M321	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	get_key_hash	Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	34	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M322	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	create_data	Status create_data(OperationBudget&, OwnedSample&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	35	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M323	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	copy_data	Status copy_data(const ConstSampleRef&, const SampleRef&, OperationBudget&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	36	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M324	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	data_to_string	Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	37	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M325	SUP_CONVERT	TypeSupport	(namespace)	namespace	to_native_data	template<class T> Status to_native_data(const T&, NativeData&, OperationBudget&) noexcept;	114df62bf9c91803b91778d817172f0fb78da0b0	4	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M326	SUP_CONVERT	TypeSupport	(namespace)	namespace	from_native_data	template<class T> Status from_native_data(const NativeData&, T&, OperationBudget&) noexcept;	114df62bf9c91803b91778d817172f0fb78da0b0	5	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M327	MATCH	TypeDiscovery	(namespace)	namespace	match	Status match(const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	16	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M328	MATCH	TypeDiscovery	(namespace)	namespace	resolve_pending	Status resolve_pending(const PendingMatch&, const ReaderEndpoint&, const WriterEndpoint&, MatchRequestContext, const TypeLookupStore&, OperationBudget&, MatchDecision&) noexcept;	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	17	GENERAL	Primary output/authority unchanged on failure; successful logical debit retained	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M329	DDS_COMPOSE	TypeSupport	(namespace)	namespace	prepare_type_advertisement	Status prepare_type_advertisement(const TypeRef&, const IdentityPolicy&, std::size_t max_advertised_dependencies, OperationBudget&, TypeAdvertisement&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	10	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M330	DDS_COMPOSE	TypeSupport	(namespace)	namespace	prepare_static_advertisement	Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t max_advertised_dependencies, OperationBudget&, StaticTypeAdvertisement&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	18	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M331	DDS_COMPOSE	TypeSupport	(namespace)	namespace	project_static_type	Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, TypeRef&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	21	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M332	DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	register_type	virtual Status register_type(ParticipantRegistration&, std::string_view, OperationBudget&) noexcept = 0;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	34	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M333	DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	get_type	virtual Status get_type(OperationBudget&, TypeRef&) const noexcept = 0;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	36	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M334	DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	print_data	Status print_data(const ConstSampleRef&, const PrintOptions&, PrintSink&, OperationBudget&) const noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	38	PRINT	no sink call on render failure; sink failure may partially write	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M335	DDS_COMPOSE	TypeSupport	PublicFooTypeSupport	public	create_sample	virtual Status create_sample(const NativeData& src, OperationBudget&, T& out) const noexcept = 0;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	43	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M336	DDS_COMPOSE	TypeSupport	PublicFooTypeSupport	public	create_dynamic_sample	virtual Status create_dynamic_sample(const T& src, OperationBudget&, NativeData& out) const noexcept = 0;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	44	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M337	DDS_COMPOSE	TypeSupport	PublicDynamicTypeSupport	public	create_type_support	static Status create_type_support(const TypeRef&, PublicSupportContext&, OperationBudget&, std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	48	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M338	DDS_COMPOSE	TypeSupport	PublicDynamicTypeSupport	public	delete_type_support	static Status delete_type_support(std::shared_ptr<PublicDynamicTypeSupport>&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	49	LIFECYCLE	rejected operation unchanged; mandatory cleanup no credits; exact authority status	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M339	DDS_COMPOSE	TypeSupport	CdrBufferLease	public	get_profile	Status get_profile(ValidatedProfile&) const noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	62	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M340	DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	create	static Status create(AttachmentLimits, OperationBudget&, CdrSampleAttachment&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	74	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M341	DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	set_cdr_buffer	Status set_cdr_buffer(ByteView, const ValidatedProfile&, OperationBudget&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	76	ATTACHMENT	old pair and all leases unchanged	Implementation and exact overload preconditions pending	STATUS_DECLARATION
+M342	DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	get_cdr_buffer	Status get_cdr_buffer(CdrBufferLease&) const noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	77	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M343	DDS_COMPOSE	TypeSupport	(namespace)	namespace	to_cdr_buffer	Status to_cdr_buffer(const TypeSupport&, const ConstSampleRef&, OperationBudget&, Bytes&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	84	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M344	DDS_COMPOSE	TypeSupport	(namespace)	namespace	from_cdr_buffer	Status from_cdr_buffer(const TypeSupport&, ByteView, const SampleRef&, OperationBudget&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	85	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+M345	DDS_COMPOSE	TypeSupport	(namespace)	namespace	register_builtin_types	Status register_builtin_types(TypeRegistry&, const BuiltinTypeSet&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	89	PSM_INTERNAL	Primary output/authority unchanged on failure; successful logical debit retained	S05/S08 exact public mapping blocked	STATUS_DECLARATION
+
+===== END design/r2_2/current_design/METHOD_FAILURE_CONTRACTS.tsv =====
