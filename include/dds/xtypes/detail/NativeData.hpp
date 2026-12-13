@@ -367,13 +367,10 @@ public:
         if (!definition.optional) return Status::Precondition;
         auto& field=record->aggregate.fields[slot];
         if (!field.value) return Status::Ok;
-        if (std::holds_alternative<ChildInstance>(*field.value)) return Status::Unsupported;
         if (state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
-        const auto charged=budget.charge(1,1,0);
-        if (charged!=Status::Ok) return charged;
-        field.value.reset();
-        ++state_->revision;
-        return Status::Ok;
+        const auto status=erase_optional_field(*state_->payload,instance,slot,budget);
+        if(status==Status::Ok) ++state_->revision;
+        return status;
     }
 
     Status bind_read(const ValueLayout&,ConstBoundAccess&) const noexcept;
@@ -384,7 +381,7 @@ public:
         if (!live(state_) || callback_busy(state_)) return Status::Precondition;
         out={(std::holds_alternative<TypedBlock>(state_->payload->value) ||
               std::holds_alternative<InstanceRecord>(state_->payload->value))?
-                 std::size_t{1}+state_->payload->children.size():std::size_t{0},
+                 std::size_t{1}+state_->payload->live_children:std::size_t{0},
              0,0,state_->account.requested_bytes().value_or(0)};
         return Status::Ok;
     }
@@ -419,6 +416,8 @@ private:
             : node(layout_node),depth(logical_depth),aggregate(account) {}
         std::uint32_t node;
         std::size_t depth;
+        std::uint64_t parent_id=0;
+        bool alive=true;
         AggregateValueSlots aggregate;
         // collection record에는 aggregate 필드가 없으며 동일 owner typed block만 활성화한다.
         std::optional<TypedBlock> block;
@@ -433,8 +432,10 @@ private:
         TypeRef resolved_type;
         Kind kind;
         std::variant<FixedScalarValue,Text8,Text16,TypedBlock,InstanceRecord> value;
-        // ID 1은 root, ID >=2는 children[id-2]. 삭제/재사용 없는 첫 registry 범위.
+        // ID 1은 root, ID >=2는 children[id-2]. 삭제된 ID는 tombstone으로 유지한다.
+        // 동적 내용은 즉시 회수하며 registry capacity 자체는 owner 장부에 남는다.
         std::vector<InstanceRecord,SampleStorageAllocator<InstanceRecord>> children;
+        std::size_t live_children=0;
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
     // 대여/단계/콜백의 실행 경계는 이후에도 동일 authority를 사용한다.
@@ -460,7 +461,8 @@ private:
     static const InstanceRecord* record_at(const PayloadState& payload,std::uint64_t id) noexcept {
         if (id==1) return std::get_if<InstanceRecord>(&payload.value);
         if (id<2 || id-2>=payload.children.size()) return nullptr;
-        return &payload.children[static_cast<std::size_t>(id-2)];
+        const auto& record=payload.children[static_cast<std::size_t>(id-2)];
+        return record.alive?&record:nullptr;
     }
     static InstanceRecord* record_at(PayloadState& payload,std::uint64_t id) noexcept {
         return const_cast<InstanceRecord*>(record_at(static_cast<const PayloadState&>(payload),id));
@@ -897,11 +899,12 @@ private:
     // reserve 이후 참조는 모두 ID로 다시 얻는다.
     static Status append_record(PayloadState& payload,std::uint32_t node,std::size_t depth,
                                 std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                                OperationBudget& budget,std::uint64_t& id) {
+                                OperationBudget& budget,std::uint64_t& id,
+                                std::uint64_t parent=0,bool alive=true) {
         auto& records=payload.children;
-        if(depth>budget.remaining().depth) return Status::BudgetExceeded;
-        if(records.size()>=limit-1 || records.size()>=records.max_size() ||
-            records.size()>=(std::numeric_limits<std::uint64_t>::max)()-1)
+        if(alive && depth>budget.remaining().depth) return Status::BudgetExceeded;
+        if(!limit || (alive && payload.live_children>=limit-1) || records.size()>=records.max_size() ||
+            records.size()>=(std::numeric_limits<std::uint64_t>::max)()-2)
             return Status::LimitExceeded;
         const auto charged=budget.charge(1,1,sizeof(InstanceRecord));
         if(charged!=Status::Ok) return charged;
@@ -909,7 +912,7 @@ private:
             const auto cap=records.capacity();
             const auto max=records.max_size();
             const auto next=cap==0?std::size_t{1}:(cap>max-cap?max:cap*2);
-            const auto target=(std::min)(next,limit-1);
+            const auto target=next; // tombstone도 실제 할당량으로 제한된다.
             if(target>(std::numeric_limits<std::size_t>::max)()/sizeof(InstanceRecord))
                 return Status::LimitExceeded;
             const auto bytes=target*sizeof(InstanceRecord);
@@ -919,6 +922,9 @@ private:
         }
         static_assert(std::is_nothrow_move_constructible_v<InstanceRecord>);
         records.emplace_back(account,node,depth);
+        records.back().parent_id=parent;
+        records.back().alive=alive;
+        if(alive) ++payload.live_children;
         id=static_cast<std::uint64_t>(records.size())+1;
         return Status::Ok;
     }
@@ -955,7 +961,7 @@ private:
             if(compound && !slot.optional) {
                 if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
                 std::uint64_t child_id=0;
-                const auto status=append_record(payload,child,depth+1,limit,account,budget,child_id);
+                const auto status=append_record(payload,child,depth+1,limit,account,budget,child_id,id);
                 if(status!=Status::Ok) return status;
                 // append_record가 registry를 이동했을 수 있으므로 ID로 다시 접근한다.
                 record_at(payload,id)->aggregate.fields.back().value.emplace(
@@ -1013,6 +1019,87 @@ private:
         return Status::Ok;
     }
 
+    // optional subtree 제거: 부모 ID < 자식 ID 불변조건으로 순차 scan만 필요하다.
+    // 전량 작업량을 사전 차감하고 이후에는 allocation 없이 동적 저장을 반환한다.
+    static Status erase_optional_field(PayloadState& payload,std::uint64_t parent,std::size_t slot,
+                                       OperationBudget& budget) noexcept {
+        auto* record=record_at(payload,parent);
+        if(!record || record->block || slot>=record->aggregate.fields.size()) return Status::NotFound;
+        if(!record_slots(payload,*record)[slot].optional) return Status::Precondition;
+        auto& field=record->aggregate.fields[slot];
+        if(!field.value) return Status::Ok;
+        const auto* child=std::get_if<ChildInstance>(&*field.value);
+        if(!child) {
+            const auto debit=budget.charge(1,1,0);
+            if(debit!=Status::Ok) return debit;
+            field.value.reset();return Status::Ok;
+        }
+        const auto first=child->id;
+        if(first<=parent || !record_at(payload,first)) return Status::Error;
+        // 보수적으로 전체 registry/field destruction 상한을 예약한다.
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        const auto scan=budget.charge(payload.children.size(),0,0);
+        if(scan!=Status::Ok) return scan;
+        auto work=payload.children.size();
+        for(const auto& item:payload.children) {
+            const auto count=item.aggregate.fields.size();
+            if(count>max-work) return Status::BudgetExceeded;
+            work+=count;
+        }
+        if(work==max) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+work,work,0);
+        if(debit!=Status::Ok) return debit;
+        for(std::size_t i=0;i<payload.children.size();++i) {
+            auto& item=payload.children[i];
+            const auto id=static_cast<std::uint64_t>(i)+2;
+            if(!item.alive) continue;
+            if(id!=first && (item.parent_id==0 || record_at(payload,item.parent_id))) continue;
+            item.block.reset();
+            typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
+            item.aggregate.fields.swap(empty);
+            item.alive=false;
+            --payload.live_children;
+        }
+        field.value.reset();
+        return Status::Ok;
+    }
+
+    // 미발행 stage candidate에서만 optional compound subtree를 생성한다.
+    // 오류 후 부분 후보는 poison되어 commit할 수 없다.
+    static Status create_optional_child(PayloadState& payload,std::uint64_t parent,std::size_t slot,
+                                       std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                       OperationBudget& budget,std::uint64_t& out) noexcept {
+        try {
+            auto* record=record_at(payload,parent);
+            if(!record || record->block || slot>=record->aggregate.fields.size()) return Status::NotFound;
+            if(!record_slots(payload,*record)[slot].optional) return Status::Precondition;
+            const auto node=record->aggregate.fields[slot].resolved_node;
+            const auto kind=payload.layout.state_->nodes[node].kind;
+            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence) return Status::Unsupported;
+            const auto depth=record->depth;
+            if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+            std::uint64_t first=0;
+            auto status=append_record(payload,node,depth+1,limit,account,budget,first,parent);
+            if(status!=Status::Ok) return status;
+            // append 이후 부모의 참조를 다시 구한다.
+            for(auto id=first;id-1<=payload.children.size();++id) {
+                status=build_record(payload,id,limit,account,budget);
+                if(status!=Status::Ok) return status;
+            }
+            for(auto id=first;id-1<=payload.children.size();++id) {
+                status=initialize_record_defaults(payload,*record_at(payload,id),budget);
+                if(status!=Status::Ok) return status;
+            }
+            record_at(payload,parent)->aggregate.fields[slot].value.emplace(
+                std::in_place_type<ChildInstance>,ChildInstance{first});
+            out=first;
+            return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::invalid_argument&) {return Status::InvalidArgument;}
+          catch(...) {return Status::Error;}
+    }
+
     static Status clone_record(PayloadState& payload,InstanceRecord& record,
                                const InstanceRecord& source,OperationBudget& budget) {
         if(source.block) {
@@ -1056,13 +1143,14 @@ private:
         const auto root=payload.layout.state_->resolved_root;
         payload.value.emplace<InstanceRecord>(account,root,1);
         if(source) {
-            if(source->children.size()>=limit) return Status::LimitExceeded;
+            if(source->live_children>=limit) return Status::LimitExceeded;
             const auto status=clone_record(payload,*record_at(payload,1),*record_at(*source,1),budget);
             if(status!=Status::Ok) return status;
             for(const auto& old:source->children) {
                 std::uint64_t id=0;
-                const auto added=append_record(payload,old.node,old.depth,limit,account,budget,id);
+                const auto added=append_record(payload,old.node,old.depth,limit,account,budget,id,old.parent_id,old.alive);
                 if(added!=Status::Ok) return added;
+                if(!old.alive) continue;
                 const auto copied=clone_record(payload,*record_at(payload,id),old,budget);
                 if(copied!=Status::Ok) return copied;
             }
@@ -1356,7 +1444,7 @@ public:
         if(debit!=Status::Ok) return debit;
         return NativeData::write_field(p,*record,address.slot,input,budget);
     }
-    // 이미 존재하는 자식은 동일 ID를 반환한다. Optional 신규 compound는 후속 배치.
+    // 존재하는 자식은 동일 ID, 부재 optional compound는 candidate에만 생성한다.
     Status prepare_child(std::uint64_t parent,LayoutAddress address,std::uint64_t& out,
                          OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
@@ -1367,7 +1455,12 @@ public:
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
         auto& field=record->aggregate.fields[address.slot];
-        if(!field.value) return Status::Unsupported;
+        if(!field.value) {
+            const auto status=NativeData::create_optional_child(p,parent,address.slot,
+                control_->limits.max_live_instances,control_->account,budget,out);
+            if(status!=Status::Ok) control_->stage_poisoned=true;
+            return status;
+        }
         const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value);
         if(!child) return Status::Unsupported;
         out=child->id;return Status::Ok;
@@ -1378,12 +1471,7 @@ public:
         auto* record=NativeData::record_at(p,parent);
         if(!record) return Status::NotFound;
         if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
-        if(!NativeData::record_slots(p,*record)[address.slot].optional) return Status::Precondition;
-        auto& field=record->aggregate.fields[address.slot];
-        if(field.value && std::holds_alternative<NativeData::ChildInstance>(*field.value)) return Status::Unsupported;
-        const auto debit=budget.charge(1,1,0);
-        if(debit!=Status::Ok) return debit;
-        field.value.reset();return Status::Ok;
+        return NativeData::erase_optional_field(p,parent,address.slot,budget);
     }
     Status prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;

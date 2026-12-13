@@ -106,3 +106,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-033 WP04 StagedWrite 실행 기반 · SOURCE_EDITED_NOT_BUILT
 
 부모 `be67398cc141989dad1b91e634e7fb00b048df13`. 사용자 StagedWrite까지 연속 구현 요청에 따라 동일 owner stage publication 기반을 먼저 연결했다. root control의 후보/serial/revision, Edit Open 및 private Decode Verified seal, candidate scalar/slot/typed collection mutation, trusted fill 검증과 poison, commit swap/abort/revoke. 현재 전체 payload 복제는 중간 구현이며 승인된 affected-container journal 최적화가 남아 있다(DCR-024). Optional compound 생성삭제, LoanLease, Map/Union/복합 collection, WriteIntent 및 실제 DynamicDecoder 검증 연결은 미완. 한글 주석과 실패/poison/commit/revoke fixture 미실행. canonical 변경 없음. 다음 IMPL-034 optional compound registry lifecycle, 이후 LoanLease 및 stage 잔여 계약. 전체 구현 전 configure/compile/test/CI 금지.
+
+## IMPL-034 WP04 optional compound lifecycle · SOURCE_EDITED_NOT_BUILT
+
+부모 `c3b7b0e87f077d8c13dbb5db84a4cbea4898d198`. Stage prepare_child에서 optional Structure/고정 원소 Array/Sequence subtree 생성, 실패 poison. clear_optional 및 NativeData erase에 동일 subtree 제거 경로 연결. flat registry parent ID 및 tombstone, 실제 live_children, 공개된 삭제 ID 비재사용. 동적 field/block 즉시 해제; tombstone capacity는 owner cap에 남고 반복 churn의 compact ID mapping 후속. clone에서 tombstone 보존. DCR-025, canonical 변경 없음. 한글 주석/80KB/삭제/재생성/limit/abort fixture 미실행. 다음 LoanLease authority, stage 잔여 계약 및 compound collection/Map/Union/Bitset. 전체 구현 전 configure/compile/test/CI 금지.

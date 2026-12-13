@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-034 optional compound lifecycle (CURRENT)
+
+부모 `c3b7b0e87f077d8c13dbb5db84a4cbea4898d198`. Stage optional child 생성/poison, subtree erase/clear, parent ID/tombstone/live_children, published ID nonreuse 및 clone. DCR-025, tombstone compact/unknown default/other shapes 미완. 다음 IMPL-035 LoanLease authority 및 StagedWrite 잔여 기능. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-033 StagedWrite authority foundation (CURRENT)
 
 부모 `be67398cc141989dad1b91e634e7fb00b048df13`. 동일 owner full payload 후보, serial/revision gate, Edit commit, private Decode seal, scalar/slot/typed collection, trusted fill poison/abort/revoke. DCR-024: affected-container journal은 미완, 기존 구현 shape에 한정. 다음 IMPL-034 optional compound lifecycle, LoanLease 및 stage 잔여 기능. Map/Union/Bitset/복합 collection/WriteIntent/decoder 연결 OPEN. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

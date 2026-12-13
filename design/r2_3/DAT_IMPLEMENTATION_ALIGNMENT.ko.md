@@ -55,3 +55,6 @@ Structure의 scalar/text 슬롯, 원본 선언 default 및 동일 owner 문자 �
 
 ## IMPL-033 후속 정합성
 StagedWrite의 같은 owner 후보 및 실제 authority/commit/abort/poison/private seal 구현. DCR-024: 전체 후보 방식은 임시이며 affected-container journal, optional compound 및 미구현 shape, 실제 decoder seal caller가 남아 있다. 검증/독립 리뷰 미실행.
+
+## IMPL-034 후속 정합성
+Optional Structure/typed collection 생성·삭제와 stage poison/flat registry live count를 연결. DCR-025 tombstone capacity/churn 및 미발행 ID 정책 검토 대기. 다른 compound 및 loan/stage journal 미완. 컴파일/시험/독립 리뷰 없음.
