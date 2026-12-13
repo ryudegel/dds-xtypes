@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-052 WP04 native Bitset logical field storage · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `ae46fe14b228486594e56e1a3bd4d45f96fce96a`. ValueLayout extent 및 기존 TypeArena 상속/절대 위치 정보 재사용, 같은 owner packed logical bit vector, 정확한 holder 및 bit-width range, signed 64-bit 안전 변환, root/nested/collection/Map/Union shape, clone/reclaim, native 위치 read/write 및 loan/bound/stage. DCR-043: 위치는 MemberId가 아니며 canonical BitfieldSlot/PSM/InitialValues bitfield selector와 CDR wire는 미확정. 초기값은 native zero; reserved gap 접근 금지. 기존 layout gate fixture 수정 및 bitset fixture 추가·미실행. 다음: DAT WriteIntent/handles/clear/copy/equality/journal, PSM 및 wire 전체 연결. configure/compile/test/CI 미실행.
+
 ## 2026-12-13 — IMPL-051 WP04 native Union discriminator and branch lifecycle · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `c3f29424520412fce92cb32047c477e4abd27bcd`. Union root/nested/collection/map shape, 기존 TypeArena::select_union_branch label table 및 FixedScalarStorage discriminator 도메인·기본값 재사용, active slot/no-branch, 같은 branch 값 유지, 전환 시 기존 subtree tombstone/새 child 생성. DiscriminatorSelector read/write/address, root/loan select_union candidate, bound read_union_scalar/union_discriminator, stage select/write, mixed initial prefix에서 discriminator 선처리/중복 거부 및 leaf default 지연. DCR-042: PSM discriminator 숫자 ID 미확정, decode unknown default 활성 branch 직접 채우기 및 wire/WriteIntent/journal 미완. 한글 주석과 fixture 작성·미실행. 다음 IMPL-052: Bitset native field storage/holder-width 검증 및 MemberId 정책 검토 후 DAT 잔여. configure/compile/test/CI 미실행.

@@ -446,4 +446,43 @@ int main(){
     check(NativeData::create(ul,{{disc,{Kind::Int32,std::int64_t{2}}},
         {member(1),{Kind::Int32,std::int64_t{7}}}},composite_limits,ub,root)==Status::NotFound);
     check(root.read(nested_branch,value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==77);
+
+    // Bitset native 위치 접근: 상속 gap, signed width, 64-bit 경계와 원자성.
+    TypeArenaBuilder bit_builder({{4,8},10000});
+    for(unsigned i=0;i<4;++i) bit_builder.reserve_node();
+    bit_builder.define_node(0,BitsetSpec{"BaseBits",8,{{"flag",0,1,Kind::Boolean},{"signed3",2,3,Kind::Int8}}});
+    bit_builder.define_node(1,BitsetSpec{"MoreBits",64,{{"wide",0,64,Kind::UInt64}},0});
+    bit_builder.define_node(2,StructSpec{"BitsRoot",AggregateExt::Final,{},{{1,"bits",1}}});
+    bit_builder.define_node(3,SequenceSpec{1,2});
+    const auto ba=bit_builder.freeze();
+    auto bb=enough();
+    ValueLayout bl,br,bs;
+    check(ValueLayout::compile(TypeRef(ba,1),bb,bl)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(ba,2),bb,br)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(ba,3),bb,bs)==Status::Ok);
+    check(NativeData::create(bl,{},composite_limits,bb,root)==Status::Ok);
+    check(root.item_count({},count,bb)==Status::Ok && count==3);
+    check(root.read_bitfield({},0,value,bb)==Status::Ok && !std::get<bool>(value.scalar));
+    check(root.write_bitfield({},0,{Kind::Boolean,true},bb)==Status::Ok);
+    check(root.write_bitfield({},2,{Kind::Int8,std::int64_t{-4}},bb)==Status::Ok);
+    check(root.write_bitfield({},2,{Kind::Int8,std::int64_t{-5}},bb)==Status::InvalidArgument);
+    check(root.read_bitfield({},2,value,bb)==Status::Ok && std::get<std::int64_t>(value.scalar)==-4);
+    check(root.read_bitfield({},1,value,bb)==Status::NotFound);
+    check(root.write_bitfield({},8,{Kind::UInt64,(std::numeric_limits<std::uint64_t>::max)()},bb)==Status::Ok);
+    check(root.clone(bb,copy)==Status::Ok);
+    check(copy.read_bitfield({},8,value,bb)==Status::Ok && std::get<std::uint64_t>(value.scalar)==(std::numeric_limits<std::uint64_t>::max)());
+    check(root.begin_write(bl,stage,bb)==Status::Ok);
+    check(stage.write_bitfield(1,0,{Kind::Boolean,false},bb)==Status::Ok);
+    stage.abort();
+    check(root.read_bitfield({},0,value,bb)==Status::Ok && std::get<bool>(value.scalar));
+    check(NativeData::create(br,{},composite_limits,bb,root)==Status::Ok);
+    check(root.loan(member(1),LoanMode::ReadWrite,lease,bb)==Status::Ok);
+    check(lease.write_bitfield({},2,{Kind::Int8,std::int64_t{3}},bb)==Status::Ok);
+    check(root.return_loan(lease)==Status::Ok);
+    check(root.read_bitfield(member(1),2,value,bb)==Status::Ok && std::get<std::int64_t>(value.scalar)==3);
+    check(NativeData::create(bs,{},composite_limits,bb,root)==Status::Ok);
+    check(root.resize({},1,bb)==Status::Ok);
+    const ValueSelector bit_index{{IndexSelector{0}}};
+    check(root.write_bitfield(bit_index,0,{Kind::Boolean,true},bb)==Status::Ok);
+    check(root.read_bitfield(bit_index,0,value,bb)==Status::Ok && std::get<bool>(value.scalar));
 }

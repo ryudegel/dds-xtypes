@@ -81,7 +81,7 @@ public:
         if (callback_busy(out.state_)) return Status::Precondition;
         if (!layout) return Status::InvalidArgument;
         const auto kind=layout.state_->nodes[layout.state_->resolved_root].kind;
-        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union)
+        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset)
             return create_scalar(layout,nullptr,limits,budget,out,nullptr,&initial);
         if (initial.size()>1) return Status::InvalidArgument;
         if (!initial.empty() && !initial.front().selector.path.empty()) return Status::Unsupported;
@@ -394,6 +394,26 @@ public:
         return status;
     }
 
+    // Native 전용: 절대 bitfield 위치 접근. PSM MemberId 계약과 독립적이다.
+    Status read_bitfield(const ValueSelector& path,std::uint32_t position,ValueInput& out,
+                         OperationBudget& budget) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,path,id,declared,budget,path.path.size());
+        if(found!=Status::Ok) return found;
+        return read_bitfield_at(*state_->payload,id,position,out,budget);
+    }
+    Status write_bitfield(const ValueSelector& path,std::uint32_t position,const ValueInput& input,
+                          OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,path,id,declared,budget,path.path.size());
+        if(found!=Status::Ok) return found;
+        const auto status=write_bitfield_at(*state_->payload,id,position,input,budget);
+        if(status==Status::Ok) ++state_->revision;
+        return status;
+    }
     Status bind_read(const ValueLayout&,ConstBoundAccess&) const noexcept;
     Status begin_write(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
     Status loan(const ValueSelector&,LoanLease&,OperationBudget&) noexcept;
@@ -480,6 +500,9 @@ private:
             bool explicit_initial=false;
         };
         std::optional<UnionShape> choice;
+        // 논리 비트 위치 저장; CDR 및 C++ bit-field ABI가 아니다.
+        using BitBytes=std::vector<std::uint8_t,SampleStorageAllocator<std::uint8_t>>;
+        std::optional<BitBytes> bits;
     };
     // 원본 선언을 참조하고 한 가지 값만 보유한다. text의 allocator는 root 장부와 동일하다.
     struct PayloadState {
@@ -583,7 +606,7 @@ private:
             resolved=*layout.nodes[resolved].related;
         }
         const auto kind=layout.nodes[resolved].kind;
-        compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union ||
+        compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset ||
             kind==Kind::String8 || kind==Kind::String16; // record-backed, text는 scalar element
         return compound || FixedScalarStorage::width(layout.model.arena()->at(layout.model_nodes[resolved]))?
             Status::Ok:Status::Unsupported;
@@ -597,6 +620,7 @@ private:
         }
         const auto* record=record_at(payload,id);
         if(!record) return Status::Unsupported;
+        if(record->bits) return bitfield_count(payload,*record,out,budget);
         if(record->choice) {
             const auto debit=budget.charge(1,0,0);
             if(debit!=Status::Ok) return debit;
@@ -610,6 +634,126 @@ private:
         for(const auto& field:record->aggregate.fields) if(field.value) ++present;
         out=present;return Status::Ok;
     }
+
+    // 원본 Arena의 상속 chain을 budget 내에서 방문한다. 위치는 MemberId가 아니다.
+    template<class Visitor>
+    static Status visit_bitfields(const PayloadState& payload,const InstanceRecord& record,
+                                  OperationBudget& budget,Visitor visitor) noexcept {
+        if(!record.bits) return Status::Unsupported;
+        try {
+            const auto& layout=*payload.layout.state_;
+            const auto arena=layout.model.arena();
+            auto node=layout.model_nodes[record.node];
+            for(;;) {
+                const auto step=budget.charge(1,0,0);
+                if(step!=Status::Ok) return step;
+                const auto& spec=arena->at(node);
+                if(const auto* alias=std::get_if<AliasSpec>(&spec)) {
+                    node=alias->base;continue;
+                }
+                const auto* bits=std::get_if<BitsetSpec>(&spec);
+                if(!bits) return Status::Error;
+                for(std::size_t i=0;i<bits->fields.size();++i) {
+                    const auto debit=budget.charge(1,1,0);
+                    if(debit!=Status::Ok) return debit;
+                    if(!visitor(bits->fields[i],arena->bitfield_position(node,i))) return Status::Ok;
+                }
+                if(!bits->base) return Status::Ok;
+                node=*bits->base;
+            }
+        } catch(...) {return Status::Error;}
+    }
+    // 명명된 선언 필드 수만 반환한다. 예약 gap은 포함하지 않는다.
+    static Status bitfield_count(const PayloadState& payload,const InstanceRecord& record,
+                                 std::size_t& out,OperationBudget& budget) noexcept {
+        std::size_t count=0;
+        const auto status=visit_bitfields(payload,record,budget,[&](const BitfieldSpec&,std::uint32_t){
+            ++count;return true;
+        });
+        if(status==Status::Ok) out=count;
+        return status;
+    }
+    // 절대 논리 위치가 필드 시작점과 일치해야 한다.
+    static Status locate_bitfield(const PayloadState& payload,const InstanceRecord& record,
+                                  std::uint32_t position,const BitfieldSpec*& out,
+                                  OperationBudget& budget) noexcept {
+        const BitfieldSpec* found=nullptr;
+        const auto status=visit_bitfields(payload,record,budget,[&](const BitfieldSpec& field,std::uint32_t offset){
+            if(offset!=position) return true;
+            found=&field;return false;
+        });
+        if(status!=Status::Ok) return status;
+        if(!found) return Status::NotFound;
+        out=found;return Status::Ok;
+    }
+    static bool signed_holder(Kind kind) noexcept {
+        return kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64;
+    }
+    static std::uint64_t field_mask(std::uint32_t width) noexcept {
+        return width==64?(std::numeric_limits<std::uint64_t>::max)():((std::uint64_t{1}<<width)-1);
+    }
+    // 내장 정수 변환의 implementation-defined signed overflow를 피한다.
+    static std::int64_t signed_bits(std::uint64_t value,std::uint32_t width) noexcept {
+        if(!(value & (std::uint64_t{1}<<(width-1)))) return static_cast<std::int64_t>(value);
+        const auto magnitude=(field_mask(width)-value)+1;
+        if(magnitude==(std::uint64_t{1}<<63)) return (std::numeric_limits<std::int64_t>::min)();
+        return -static_cast<std::int64_t>(magnitude);
+    }
+    // 읽기는 원본 holder Kind를 유지하고 output은 성공 시에만 변경한다.
+    static Status read_bitfield_at(const PayloadState& payload,std::uint64_t id,std::uint32_t position,
+                                   ValueInput& out,OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,id);
+        if(!record) return Status::NotFound;
+        const BitfieldSpec* field=nullptr;
+        const auto found=locate_bitfield(payload,*record,position,field,budget);
+        if(found!=Status::Ok) return found;
+        const auto debit=budget.charge(field->width,1,sizeof(std::uint64_t));
+        if(debit!=Status::Ok) return debit;
+        std::uint64_t value=0;
+        for(std::uint32_t i=0;i<field->width;++i) {
+            const auto bit=static_cast<std::uint64_t>(position)+i;
+            if((*record->bits)[static_cast<std::size_t>(bit/8)] & (1u<<(bit%8)))
+                value|=std::uint64_t{1}<<i;
+        }
+        ScalarValue result=value;
+        if(field->holder==Kind::Boolean) result=bool(value);
+        else if(signed_holder(field->holder)) result=signed_bits(value,field->width);
+        out={field->holder,std::move(result)};
+        return Status::Ok;
+    }
+    // 정확한 holder와 실제 bit width를 모두 검사하고 차감 완료 후에만 저장한다.
+    static Status write_bitfield_at(PayloadState& payload,std::uint64_t id,std::uint32_t position,
+                                    const ValueInput& input,OperationBudget& budget) noexcept {
+        auto* record=record_at(payload,id);
+        if(!record) return Status::NotFound;
+        const BitfieldSpec* field=nullptr;
+        const auto found=locate_bitfield(payload,*record,position,field,budget);
+        if(found!=Status::Ok) return found;
+        FixedScalarValue fixed;
+        const auto prepared=FixedScalarStorage::prepare(PrimitiveSpec{field->holder},input.kind,input.scalar,budget,fixed);
+        if(prepared!=Status::Ok) return prepared;
+        const auto mask=field_mask(field->width);
+        std::uint64_t value=0;
+        if(const auto* b=std::get_if<bool>(&fixed)) value=*b?1:0;
+        else if(const auto* s=std::get_if<std::int64_t>(&fixed)) {
+            value=static_cast<std::uint64_t>(*s)&mask;
+            if(signed_bits(value,field->width)!=*s) return Status::InvalidArgument;
+        } else if(const auto* u=std::get_if<std::uint64_t>(&fixed)) {
+            if(*u>mask) return Status::InvalidArgument;
+            value=*u;
+        } else return Status::InvalidArgument;
+        const auto debit=budget.charge(field->width,1,sizeof(std::uint64_t));
+        if(debit!=Status::Ok) return debit;
+        for(std::uint32_t i=0;i<field->width;++i) {
+            const auto bit=static_cast<std::uint64_t>(position)+i;
+            auto& byte=(*record->bits)[static_cast<std::size_t>(bit/8)];
+            const auto bitmask=static_cast<std::uint8_t>(1u<<(bit%8));
+            if(value&(std::uint64_t{1}<<i)) byte|=bitmask;
+            else byte=static_cast<std::uint8_t>(byte & ~bitmask);
+        }
+        return Status::Ok;
+    }
+
     static const std::vector<LayoutSlot>& record_slots(const PayloadState& payload,
                                                         const InstanceRecord& record) noexcept {
         return payload.layout.state_->nodes[record.node].slots;
@@ -1079,7 +1223,7 @@ private:
             if(!record->map) return Status::Unsupported;
             const auto value_node=record->map->value;
             const auto kind=payload.layout.state_->nodes[value_node].kind;
-            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union)
+            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union && kind!=Kind::Bitset)
                 return Status::Unsupported;
             std::size_t entry=0;
             const auto found=find_map_entry(payload,*record,key,entry,budget);
@@ -1861,7 +2005,7 @@ private:
             const auto node=field.resolved_node;
             const auto kind=payload.layout.state_->nodes[node].kind;
             const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence ||
-                kind==Kind::Map || kind==Kind::Union;
+                kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset;
             if(!compound && !FixedScalarStorage::width(node_spec(payload,node)) &&
                !std::holds_alternative<StringSpec>(node_spec(payload,node))) return Status::Unsupported;
             if(!compound)
@@ -1923,6 +2067,18 @@ private:
         const auto node=record_at(payload,id)->node;
         const auto depth=record_at(payload,id)->depth;
         const auto kind=layout.nodes[node].kind;
+        if(kind==Kind::Bitset) {
+            const auto extent=layout.nodes[node].bound;
+            const auto bytes=extent/8+(extent%8!=0);
+            if(bytes>(std::numeric_limits<std::size_t>::max)()) return Status::LimitExceeded;
+            const auto count=static_cast<std::size_t>(bytes);
+            const auto debit=budget.charge(count,count,count);
+            if(debit!=Status::Ok) return debit;
+            auto& bits=record_at(payload,id)->bits;
+            bits.emplace(SampleStorageAllocator<std::uint8_t>(account));
+            bits->resize(count,0);
+            return Status::Ok;
+        }
         if(kind==Kind::Map) {
             const auto& plan=layout.nodes[node];
             if(!plan.key || !plan.element) return Status::Error;
@@ -1938,7 +2094,7 @@ private:
             const auto& spec=node_spec(payload,value);
             const auto vkind=layout.nodes[value].kind;
             if(!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec) &&
-               vkind!=Kind::Structure && vkind!=Kind::Array && vkind!=Kind::Sequence && vkind!=Kind::Map && vkind!=Kind::Union)
+               vkind!=Kind::Structure && vkind!=Kind::Array && vkind!=Kind::Sequence && vkind!=Kind::Map && vkind!=Kind::Union && vkind!=Kind::Bitset)
                 return Status::Unsupported;
             record_at(payload,id)->map.emplace(InstanceRecord::MapShape{key,value});
             return Status::Ok;
@@ -1974,7 +2130,7 @@ private:
             }
             const auto& spec=layout.model.arena()->at(layout.model_nodes[child]);
             const auto kind=layout.nodes[child].kind;
-            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union;
+            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset;
             if(layout.nodes[node].kind!=Kind::Union && !compound && !FixedScalarStorage::width(spec) &&
                !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
             record_at(payload,id)->aggregate.fields.push_back({child,std::nullopt});
@@ -2074,14 +2230,15 @@ private:
             if(!add(item.aggregate.fields.size()) ||
                (item.block && !add(item.block->size())) ||
                (item.elements && !add(item.elements->size())) ||
-               (item.text && !add(item.text->size()))) return Status::BudgetExceeded;
+               (item.text && !add(item.text->size())) ||
+               (item.bits && !add(item.bits->size()))) return Status::BudgetExceeded;
         }
         if(work==max) return Status::BudgetExceeded;
         return budget.charge(1+work,work,0);
     }
     // 부모가 먼저 발급된 flat registry 순서에서 직접 제거 및 모든 후손을 회수한다.
     static void retire_record(PayloadState& payload,InstanceRecord& item) noexcept {
-        item.block.reset();item.elements.reset();item.text.reset();item.map.reset();item.choice.reset();
+        item.block.reset();item.elements.reset();item.text.reset();item.map.reset();item.choice.reset();item.bits.reset();
         typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
         item.aggregate.fields.swap(empty);
         item.alive=false;--payload.live_children;
@@ -2128,7 +2285,7 @@ private:
                 return Status::Precondition;
             const auto node=record->aggregate.fields[slot].resolved_node;
             const auto kind=payload.layout.state_->nodes[node].kind;
-            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union) return Status::Unsupported;
+            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union && kind!=Kind::Bitset) return Status::Unsupported;
             const auto depth=record->depth;
             if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
             std::uint64_t first=0;
@@ -2158,6 +2315,14 @@ private:
     static Status clone_record(PayloadState& payload,InstanceRecord& record,
                                const InstanceRecord& source,OperationBudget& budget) {
         record.map=source.map;record.choice=source.choice;
+        if(source.bits) {
+            const auto count=source.bits->size();
+            const auto debit=budget.charge(count,count,count);
+            if(debit!=Status::Ok) return debit;
+            record.bits.emplace(SampleStorageAllocator<std::uint8_t>(record.aggregate.fields.get_allocator()));
+            record.bits->assign(source.bits->begin(),source.bits->end());
+            return Status::Ok;
+        }
         if(source.block) {
             const SampleStorageAllocator<std::byte> account(record.aggregate.fields.get_allocator());
             return init_child_block(payload,record,&*source.block,account,budget);
@@ -2513,7 +2678,7 @@ private:
         const auto kind=binding_kind(spec);
         const bool text=kind==Kind::String8 || kind==Kind::String16;
         const bool collection=kind==Kind::Array || kind==Kind::Sequence;
-        const bool structure=kind==Kind::Structure || kind==Kind::Map || kind==Kind::Union;
+        const bool structure=kind==Kind::Structure || kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset;
         if (structure && limits.max_live_instances==0) return Status::LimitExceeded;
         if (collection) {
             if (initial) return Status::Unsupported; // scalar 입력과 indexed 입력을 구별
@@ -2687,6 +2852,12 @@ private:
  */
 class ConstBoundAccess final {
 public:
+    // Native 위치 기반 bound read; revision/authority를 먼저 검증한다.
+    Status read_bitfield(std::uint64_t instance,std::uint32_t position,ValueInput& out,
+                         OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        return NativeData::read_bitfield_at(*control_->payload,instance,position,out,budget);
+    }
     Status read_root_value(ValueInput& out,OperationBudget& budget) const noexcept {
         if (!valid()) return Status::Precondition;
         return NativeData::read_scalar(*control_,out,budget);
@@ -2732,7 +2903,7 @@ public:
         if(record->choice && record->choice->active!=address.slot) return Status::NotFound;
         const auto& field=record->aggregate.fields[address.slot];
         const auto kind=binding_kind(NativeData::field_spec(payload,field));
-        if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union) return Status::Unsupported;
+        if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union && kind!=Kind::Bitset) return Status::Unsupported;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
         if(!field.value) {out.reset();return Status::Ok;}
@@ -2842,6 +3013,28 @@ public:
     }
     ~LoanLease() noexcept {release();}
 
+    // 대여 범위의 상대 경로에 대해 위치 기반 bitfield 접근을 제공한다.
+    Status read_bitfield(const ValueSelector& path,std::uint32_t position,ValueInput& out,
+                         OperationBudget& budget) const noexcept {
+        const auto* lease=active();
+        if(!lease) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,path,id,declared,budget,path.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::read_bitfield_at(*control_->payload,id,position,out,budget);
+    }
+    Status write_bitfield(const ValueSelector& path,std::uint32_t position,const ValueInput& input,
+                          OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,path,id,declared,budget,path.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        const auto status=NativeData::write_bitfield_at(*control_->payload,id,position,input,budget);
+        if(status==Status::Ok) ++control_->revision;
+        return status;
+    }
     Status read(const ValueSelector& selector,ValueInput& out,OperationBudget& budget) const noexcept {
         const auto* record=active();
         if(!record) return Status::Precondition;
@@ -3151,6 +3344,12 @@ public:
     }
     ~StagedWrite() noexcept {abort();}
 
+    // stage의 미발행 후보만 변경한다. 유효 범위 실패는 값에 영향을 주지 않는다.
+    Status write_bitfield(std::uint64_t instance,std::uint32_t position,const ValueInput& input,
+                          OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        return NativeData::write_bitfield_at(*control_->staged_payload,instance,position,input,budget);
+    }
     Status write_root_value(const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
         auto& payload=*control_->staged_payload;

@@ -53,7 +53,7 @@ public:
      * @return Ok, InvalidArgument, Unsupported, BudgetExceeded, LimitExceeded,
      *         NoMemory 또는 Error
      * @note 그래프는 반복 순회하므로 재귀 타입을 값 인스턴스로 전개하지 않는다.
-     *       Bitset MemberId 계약과 annotation 값 타입은 이 단계에서 지원하지 않는다.
+     *       Bitset은 native 위치 접근용 extent만 기록하며 MemberId 및 annotation 값 타입은 미지원.
      */
     static Status compile(const TypeRef& type,OperationBudget& budget,ValueLayout& out) noexcept {
         if (!type) return Status::InvalidArgument;
@@ -161,9 +161,11 @@ public:
                     TypeView(type.related(source)).visit_members_impl(
                         resolve,[&]{require(budget.charge(1,0,0));},append_member,
                         std::pmr::polymorphic_allocator<NodeId>(&scratch));
-                } else if (node.kind==Kind::Bitset || node.kind==Kind::Annotation) {
-                    // 현재 Bitset 모델에는 확정 MemberId가 없다. 위치/순번을 임의
-                    // ID로 사용하지 않는다. Annotation은 값 표본 타입이 아니다.
+                } else if (node.kind==Kind::Bitset) {
+                    // 위치 기반 native 확장만 제공한다. MemberId를 합성하지 않으며
+                    // 상속 필드의 원본 정보는 같은 Arena에서 조회한다.
+                    node.bound=arena->bitset_extent(source);
+                } else if (node.kind==Kind::Annotation) {
                     throw Failure{Status::Unsupported};
                 } else if (!is_primitive(node.kind)) {
                     throw Failure{Status::Unsupported};

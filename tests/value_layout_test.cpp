@@ -105,8 +105,10 @@ int main() {
     auto invalid_budget=enough();
     check(ValueLayout::compile(TypeRef{},invalid_budget,layout)==Status::InvalidArgument);
     auto bitset_budget=enough();
-    check(ValueLayout::compile(TypeRef(arena,10),bitset_budget,layout)==Status::Unsupported);
-    check(layout.identity()==old && bitset_budget.remaining().steps<100000);
+    check(ValueLayout::compile(TypeRef(arena,10),bitset_budget,layout)==Status::Ok);
+    check(layout.nodes()->at(layout.root()).bound==1);
+    check(layout.nodes()->at(layout.root()).bitfields.empty()); // MemberId 미확정
+    check(layout.resolve_declared(0,address)==Status::NotFound);
 
     // 스칼라 root에는 합성 멤버 ID를 부여하지 않는다.
     auto scalar_budget=enough();
