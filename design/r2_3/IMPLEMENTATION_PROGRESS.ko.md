@@ -297,3 +297,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-080 WP07 immutable bound key hash execution · SOURCE_EDITED_NOT_BUILT
 
 부모 `2288e3cd7000a884a60592aea693a63711b7e47e`. BoundKeyHash: projection/layout identity 검증, immutable maximum, Core canonical PLAIN_CDR2 BE 및 기존 finish_key_hash, schema max <=16 padding / >16 MD5. keyless Precondition, 16/17 byte fixture 및 MemberId order. DCR-071. variable/compound key proof 미완. 컴파일/시험/CI 미실행.
+
+## IMPL-081 WP07 independent reviewed static scalar codec · SOURCE_EDITED_NOT_BUILT
+
+부모 `3fc982077421b24d86b5580e3b3cc4161140946c`. StaticScalarCodec: reviewed bool/int32_t only, XCDR1/2, exact size, atomic encode, bare exact/prefix decode, no-throw assignment 및 input/output overlap gate. static staging allowlist에 header/Common 추가. arbitrary T는 Unsupported; generated compound static / allocator publication / framed static / static key parity 미완. DCR-072. 컴파일/시험/CI 미실행.

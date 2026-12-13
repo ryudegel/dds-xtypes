@@ -1,5 +1,6 @@
 #include "DynamicTypeSupport.hpp"
 #include "CanonicalKeyProjection.hpp"
+#include "StaticScalarCodec.hpp"
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 static void check(bool v){if(!v) std::abort();}
@@ -289,5 +290,19 @@ int main(){
             KeyHash result{};check(hash.calculate(sample,gb,result)==Status::Ok);
             check(result==finish_key_hash(expected,expected.size()));
         }
+    }
+    // Static execution has no NativeData dependency; explicit candidates only.
+    {
+        OperationBudget gb({10000,10000,64,65536});
+        StaticScalarProfile p{dds::cdr::CdrVersion::XCDR1,dds::cdr::Endianness::BIG,64};
+        std::vector<std::uint8_t> bytes;
+        check(StaticScalarCodec<std::int32_t>::encode_atomic(0x01020304,p,gb,bytes)==Status::Ok);
+        check(bytes==std::vector<std::uint8_t>({1,2,3,4}));
+        std::int32_t dst=7;
+        check(StaticScalarCodec<std::int32_t>::decode_bare_exact({bytes.data(),3},p,dst,gb)==Status::Malformed && dst==7);
+        check(StaticScalarCodec<std::int32_t>::decode_bare_exact({bytes.data(),4},p,dst,gb)==Status::Ok && dst==0x01020304);
+        bool flag=true;const std::uint8_t bad=2;
+        check(StaticScalarCodec<bool>::decode_bare_exact({&bad,1},p,flag,gb)==Status::Malformed && flag);
+        std::string arbitrary;check(StaticScalarCodec<std::string>::encode_atomic(arbitrary,p,gb,bytes)==Status::Unsupported);
     }
 }
