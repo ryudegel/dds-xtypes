@@ -1,6 +1,7 @@
 #include "DynamicTypeSupport.hpp"
 #include "CanonicalKeyProjection.hpp"
 #include "StaticScalarCodec.hpp"
+#include <dds/xtypes/detail/SerializationIR.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 static void check(bool v){if(!v) std::abort();}
@@ -411,6 +412,25 @@ int main(){
                     bound.bytes==(version==dds::cdr::CdrVersion::XCDR1?88u:84u));
             }
         }
+    }
+    // IR은 같은 layout의 선언 alias와 해소 index를 함께 보존한다.
+    {
+        TypeArenaBuilder ib({{3,2},1000});
+        for(unsigned i=0;i<3;++i)ib.reserve_node();
+        ib.define_node(0,PrimitiveSpec{Kind::Int32});
+        ib.define_node(1,AliasSpec{"First",0});
+        ib.define_node(2,AliasSpec{"Second",1});
+        const auto ia=ib.freeze();
+        OperationBudget gb({10000,10000,64,65536});
+        ValueLayout layout;check(ValueLayout::compile(TypeRef(ia,2),gb,layout)==Status::Ok);
+        SerializationIR ir;check(SerializationIR::lower_native(layout,gb,ir)==Status::Ok);
+        check(ir.layout().identity()==layout.identity() && ir.entry_count()==3);
+        const auto alias=ir.entry(layout.root()), primitive=ir.entry(ir.root());
+        check(alias && alias->op==SerializationIR::Op::Alias && alias->resolved==ir.root());
+        check(primitive && primitive->op==SerializationIR::Op::Primitive && primitive->resolved==ir.root());
+        OperationBudget exhausted({0,0,64,65536});
+        check(SerializationIR::lower_native(layout,exhausted,ir)==Status::BudgetExceeded &&
+            ir.layout().identity()==layout.identity() && ir.entry_count()==3);
     }
     // sequence<Node,1>으로 닫힌 순환은 수심별 count=1, 마지막 count=0.
     // XCDR1과 다른 XCDR2 DHEADER의 전체 길이 상한 때문에 같은 결론을 내리지 않는다.
