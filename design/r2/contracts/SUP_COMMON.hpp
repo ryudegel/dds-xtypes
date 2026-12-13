@@ -5,6 +5,7 @@ namespace dds::xtypes::design_r2 {
 template<class T> class StaticTypeSupport;
 class DynamicTypeSupport;
 class TypeSupport;
+class TypeRegistry; // local binding identity authority, no reverse include
 // Internal synchronous nonescaping lvalue borrows; only trusted typed adapters can mint.
 // Binding pin is not sample ownership. Caller retains stable sample and excludes concurrent access,
 // move/reset/delete/rebind throughout one synchronous operation scope (mint, use, discard).
@@ -80,6 +81,8 @@ public:
     Status delete_data(OwnedSample&) const noexcept;
     Status borrow_data(const OwnedSample&, ConstSampleRef&) const noexcept;
     Status borrow_data(OwnedSample&, SampleRef&) const noexcept;
+    Status borrow_data(const OwnedSample&&, ConstSampleRef&) const = delete;
+    Status borrow_data(OwnedSample&&, SampleRef&) const = delete;
 protected:
     TypeSupport() noexcept = default;
     // Concrete immutable execution handles may copy their shared state; no public base assignment.
@@ -87,6 +90,7 @@ protected:
     TypeSupport& operator=(const TypeSupport&) noexcept = default;
     TypeSupport(TypeSupport&&) noexcept = default;
     TypeSupport& operator=(TypeSupport&&) noexcept = default;
+    friend class TypeRegistry;
     virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;
 };
 }
