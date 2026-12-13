@@ -3,6 +3,7 @@
 #include "OperationBudget.hpp"
 #include "TypeObjectDto.hpp"
 #include "TypeRef.hpp"
+#include "TypeSupport.hpp"
 #include <map>
 #include <mutex>
 #include <string>
@@ -32,6 +33,7 @@ struct RegistrationToken {
 
 // 참가자 내부 이름 등록의 ordinary Complete 부분. 증거 저장소와 endpoint pin은 후속 단계다.
 // 이름 바이트는 등록소가 직접 소유한 분량만 세며 immutable arena의 메모리와 별도다.
+class DynamicExecutionTypeSupport;
 class TypeRegistry final {
 public:
     TypeRegistry(std::uint64_t participant,std::uint64_t generation,std::size_t name_limit,
@@ -40,6 +42,28 @@ public:
 
     Status register_ordinary(std::string_view name,const OrdinaryRegistrationEvidence& evidence,
                              OperationBudget& budget,RegistrationToken& out) noexcept {
+        return register_verified(name,evidence,{},budget,out);
+    }
+
+    Status pin_execution(RegistrationToken token,OperationBudget& budget,
+                         std::shared_ptr<const TypeSupport>& out) const noexcept {
+        if(token.participant!=participant_ || token.generation!=generation_) return Status::Precondition;
+        const auto work=budget.charge(1,1,0);
+        if(work!=Status::Ok) return work;
+        try {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            const auto entry=tokens_.find(token.serial);
+            if(entry==tokens_.end()) return Status::NotFound;
+            if(!entry->second->second.execution) return Status::Precondition;
+            out=entry->second->second.execution;
+            return Status::Ok;
+        } catch(...) {return Status::Error;}
+    }
+
+private:
+    friend class DynamicExecutionTypeSupport;
+    Status register_verified(std::string_view name,const OrdinaryRegistrationEvidence& evidence,
+            std::shared_ptr<const TypeSupport> execution,OperationBudget& budget,RegistrationToken& out) noexcept {
         if(name.empty() || !evidence.native()) return Status::InvalidArgument;
         const auto work=budget.charge(1,1,name.size());
         if(work!=Status::Ok) return work;
@@ -50,14 +74,15 @@ public:
             if(existing!=names_.end()) {
                 const auto& entry=existing->second;
                 if(!entry.evidence.native().same_snapshot(evidence.native()) ||
-                    entry.evidence.root().bytes!=evidence.root().bytes) return Status::InvalidArgument;
+                    entry.evidence.root().bytes!=evidence.root().bytes || entry.execution!=execution)
+                    return Status::InvalidArgument;
                 out=entry.token;
                 return Status::Ok;
             }
             if(names_.size()>=name_limit_ || name.size()>name_byte_limit_-name_bytes_ ||
                 next_serial_==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
             const RegistrationToken token{participant_,generation_,next_serial_};
-            const auto inserted=names_.emplace(std::string(name),Entry{token,evidence}).first;
+            const auto inserted=names_.emplace(std::string(name),Entry{token,evidence,std::move(execution)}).first;
             try {tokens_.emplace(token.serial,inserted);}
             catch(...) {names_.erase(inserted);throw;}
             name_bytes_+=name.size();
@@ -69,6 +94,7 @@ public:
           catch(...) {return Status::Error;}
     }
 
+public:
     Status find(std::string_view name,OperationBudget& budget,TypeRef& out) const noexcept {
         const auto work=budget.charge(1,1,name.size());
         if(work!=Status::Ok) return work;
@@ -97,7 +123,11 @@ public:
         } catch(...) {return Status::Error;}
     }
 private:
-    struct Entry {RegistrationToken token;OrdinaryRegistrationEvidence evidence;};
+    struct Entry {
+        RegistrationToken token;
+        OrdinaryRegistrationEvidence evidence;
+        std::shared_ptr<const TypeSupport> execution;
+    };
     using Names=std::map<std::string,Entry,std::less<>>;
     const std::uint64_t participant_,generation_;
     const std::size_t name_limit_,name_byte_limit_;

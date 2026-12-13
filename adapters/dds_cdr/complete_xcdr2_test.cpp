@@ -4,6 +4,7 @@
 #include <dds/xtypes/detail/Representation.hpp>
 #include <dds/xtypes/detail/EndpointMatch.hpp>
 #include "TypeDiscoveryXcdr2.hpp"
+#include "DynamicExecutionTypeSupport.hpp"
 #include "OrdinaryTypeInformation.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -235,6 +236,19 @@ int main() {
         check(registry.find("alias",budget,pinned)==Status::NotFound && pinned.same_snapshot(evidence.native()));
         check(registry.register_ordinary("alias",evidence,budget,again)==Status::Ok && again.serial>token.serial);
         check(registry.unregister_type(token,budget)==Status::NotFound);
+        std::shared_ptr<const TypeSupport> pin;
+        check(registry.pin_execution(again,budget,pin)==Status::Precondition && !pin);
+        TypeRegistry executable(1,2,1,64);
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,128,16};
+        const DynamicSupportOptions options{profile,profile,{32,32,8,4096}};
+        OperationBudget execution_budget({4000,4000,64,65536});
+        std::shared_ptr<const DynamicExecutionTypeSupport> support;
+        check(DynamicExecutionTypeSupport::create("Registered",evidence.native(),options,execution_budget,support)==Status::Ok);
+        check(DynamicExecutionTypeSupport::register_execution(executable,"alias",evidence,support,execution_budget,token)==Status::Ok);
+        check(executable.pin_execution(token,execution_budget,pin)==Status::Ok && pin==support);
+        check(executable.unregister_type(token,execution_budget)==Status::Ok);
+        support.reset();
+        check(pin && pin->get_type_name()=="Registered");
     }
     {
         // verified root mapping 없이는 두 서로 다른 hash domain을 짝짓지 않는다.

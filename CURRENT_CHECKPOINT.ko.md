@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-159 TypeSupport 방향 변환 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-160 TypeSupport 검증 등록과 실행 pin · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `3f0ae1cb8a79a8ab8cd98f62c79a0af1020c03cf`. ordinary Complete 의미 import와 동일 native snapshot에 prebind한 final DynamicExecutionTypeSupport만 registry의 private 실행 경로에 등록. metadata-only 충돌과 token 세대/수명 분리, 등록 해제 후 독립 execution pin fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeRegistry.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-152 독립 검토 대기. 번호 77/87. paired MINIMAL/COMPLETE closure pin, static trait correspondence, batch 등록·실제 Core/endpoint 수명과 규격 공개 정책은 미완료. 전체 기능률 미산정. 다음 IMPL-161 built-in 타입의 실제 등록/해제 경로와 동일 proof.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-159 TypeSupport 방향 변환 · PARTIAL/IN_PROGRESS
 
 부모 `1bf41277014a7247466b08da61dcd62dbf1cff28`. 동적 타입 지원 사이의 표본 source/target binding을 각각 확인하고 두 기존 ValueLayout으로 `NativeConversionPlan`을 만들어 기존 staged atomic executor 사용. 다른 owner 거부와 성공한 Boolean 복사 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-151 독립 검토 대기. 번호 76/87. 기존 지원 leaf/일부 구조체/TryConstruct 범위. static↔dynamic 변환, 범용 collections/union 및 unsafe self conversion은 미구현. 전체 기능률 미산정. 다음 IMPL-160 registry의 실행 및 ordinary native binding provenance.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

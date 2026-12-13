@@ -2,6 +2,7 @@
 #include "DynamicTypeSupport.hpp"
 #include <dds/xtypes/detail/NativeConversion.hpp>
 #include <dds/xtypes/detail/TypeSupport.hpp>
+#include <dds/xtypes/detail/TypeRegistry.hpp>
 
 namespace dds::xtypes::detail {
 
@@ -58,6 +59,14 @@ public:
         if(state_->options.rx_frame) return state_->execution.deserialize_framed_exact(bytes,*native,budget);
         if(!state_->options.rx) return Status::Unsupported;
         return state_->execution.deserialize_bare_exact(bytes,*state_->options.rx,*native,budget);
+    }
+    static Status register_execution(TypeRegistry& registry,std::string_view name,
+            const OrdinaryRegistrationEvidence& evidence,std::shared_ptr<const DynamicExecutionTypeSupport> support,
+            OperationBudget& budget,RegistrationToken& out) noexcept {
+        // 타입 이름·root hash만으로 실행을 부여하지 않는다. 실행 계획이 같은 native snapshot에 묶여야 한다.
+        if(!support || !support->state_->execution.layout().model_type().same_snapshot(evidence.native()))
+            return Status::Precondition;
+        return registry.register_verified(name,evidence,std::move(support),budget,out);
     }
     Status convert_from(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
                         const SampleRef& target,OperationBudget& budget) const noexcept {
