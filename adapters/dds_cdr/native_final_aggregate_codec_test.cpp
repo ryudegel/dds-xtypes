@@ -142,4 +142,29 @@ int main(){
         check(support.deserialize_bare_exact({present.data(),present.size()-1},p,dst,ob)==Status::Malformed);
         check(dst.read(member(1),v,ob)==Status::Ok && std::get<std::int64_t>(v.scalar)==19);
     }
+    // MUTABLE required/optional omission, LC compact 및 XCDR1 sentinel.
+    {
+        TypeArenaBuilder b({{2,3},1000});b.reserve_node();b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"MutableGraph",AggregateExt::Mutable,{},{{1,"value",0},{2,"optional",0,false,true,false}}});
+        const auto a=b.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}) {
+            OperationBudget mb({100000,100000,64,1024*1024});
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,version};
+            DynamicTypeSupport support;
+            check(DynamicTypeSupport::create(TypeRef(a,1),{p,p,{4,0,0,65536},true},mb,support)==Status::Ok);
+            NativeData src,dst;
+            check(support.create_sample(mb,src)==Status::Ok && support.create_sample(mb,dst)==Status::Ok);
+            check(src.write(member(1),{Kind::Int32,std::int64_t{7}},mb)==Status::Ok);
+            check(dst.write(member(2),{Kind::Int32,std::int64_t{9}},mb)==Status::Ok);
+            std::vector<std::uint8_t> bytes;
+            check(support.serialize(src,mb,bytes)==Status::Ok);
+            if(version==dds::cdr::CdrVersion::XCDR2)
+                check(bytes==std::vector<std::uint8_t>({8,0,0,0,1,0,0,0x20,7,0,0,0}));
+            check(support.deserialize_bare_exact({bytes.data(),bytes.size()},p,dst,mb)==Status::Ok);
+            bool present=true;check(dst.optional_present(member(2),present,mb)==Status::Ok && !present);
+            check(support.deserialize_bare_exact({bytes.data(),bytes.size()-1},p,dst,mb)==Status::Malformed);
+            ValueInput v{};check(dst.read(member(1),v,mb)==Status::Ok && std::get<std::int64_t>(v.scalar)==7);
+        }
+    }
 }

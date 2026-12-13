@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-070 WP07 MUTABLE structure parameter-list graph execution · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `2e8268dde3d5bc51148e75f5eb9fb854e0d8973f`. Core compact/sized member, XCDR1 sentinel, XCDR2 outer DHEADER, optional omission, required IDs precompiled, Core read_mutable duplicate/MU/extent 검사, absent staged clear. key MU mapping 후보. XCDR2 literal golden 및 XCDR1/2 rollback fixture. DCR-061: exact known-schema required list, evolution/default conversion 및 LC5–7 optimization/ID policy 후속. 다음 Union. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-069 WP07 optional PLAIN/DELIMITED encoding · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `84a6ccb36a704ccd1752c4e010b900dd07279f51`. XCDR1 optional PID/length/local origin via Core optional API (present body scratch exact length), XCDR2 presence via Core, absent RX clears prior staged field, both endian profile path, malformed rollback fixture. Zero-length present XCDR1 unsupported because Core length=0 means absent; scratch cost until size proof; mutable optional omission next. DCR-060. 컴파일/시험/CI 미실행.

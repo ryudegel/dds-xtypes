@@ -357,6 +357,7 @@ public:
         PrimitiveWirePlan leaf;
         cdr::Extensibility extensibility=cdr::Extensibility::FINAL;
         std::vector<Member> members;
+        std::vector<MemberId> required;
         std::optional<std::uint32_t> element,key,discriminator;
         std::size_t extent=0,limit=0;
         bool primitive_collection=false;
@@ -405,6 +406,11 @@ public:
                     status=budget.charge(node.slots.size(),node.slots.size(),node.slots.size()*sizeof(Member));
                     if(status!=Status::Ok) return status;
                     entry.members.reserve(node.slots.size());
+                    if(st && entry.extensibility==cdr::Extensibility::MUTABLE) {
+                        status=budget.charge(node.slots.size(),0,node.slots.size()*sizeof(MemberId));
+                        if(status!=Status::Ok) return status;
+                        entry.required.reserve(node.slots.size());
+                    }
                     for(std::size_t j=0;j<node.slots.size();++j) {
                         const auto& slot=node.slots[j];const auto& site=l.member_sites[i][j];
                         const auto& owner=l.model.arena()->at(site.owner);
@@ -413,7 +419,7 @@ public:
                             const auto& m=std::get<StructSpec>(owner).members.at(site.index);
                             if(m.non_serialized) continue;
                             if(m.external || m.try_construct!=TryConstruct::Discard) return Status::Unsupported;
-                            mu=m.must_understand;
+                            mu=m.must_understand || m.key;
                         } else {
                             const auto& m=std::get<UnionSpec>(owner).branches.at(site.index);
                             if(m.external || m.try_construct!=TryConstruct::Discard) return Status::Unsupported;
@@ -423,6 +429,8 @@ public:
                         status=resolve(slot.child,child);if(status!=Status::Ok) return status;
                         entry.members.push_back({{layout.identity(),static_cast<std::uint32_t>(i),
                             static_cast<std::uint32_t>(j)},slot.member,child,slot.optional,mu});
+                        if(st && entry.extensibility==cdr::Extensibility::MUTABLE && !slot.optional)
+                            entry.required.push_back(slot.member);
                     }
                     if(un) {
                         if(!node.discriminator || un->discriminator_try_construct!=TryConstruct::Discard)
@@ -475,10 +483,10 @@ public:
         for(const auto& e:state_->entries) {
             const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
             if(e.kind==Kind::Alias || e.leaf || e.kind==Kind::Array || e.kind==Kind::Sequence) continue;
-            if(e.kind!=Kind::Structure || e.extensibility==cdr::Extensibility::MUTABLE) return Status::Unsupported;
+            if(e.kind!=Kind::Structure) return Status::Unsupported;
             for(const auto& m:e.members) {
                 const auto work=budget.charge(1,1,0);if(work!=Status::Ok) return work;
-                // Optional framing은 XCDR1 PID 또는 XCDR2 presence로 별도 실행한다.
+                if(e.extensibility==cdr::Extensibility::MUTABLE && m.id>=0x0fffffffu) return Status::Unsupported;
             }
         }
         return Status::Ok;
@@ -546,7 +554,7 @@ private:
     // XCDR1 Optional의 길이는 payload-local origin 기준이다. Core scratch에서
     // 정확한 길이를 얻고 Core Optional API로 복사한다 (size proof 최적화 전).
     static bool copy_optional_bytes(cdr::CdrBuffer& b,void* opaque) {
-        const auto& bytes=*static_cast<const std::vector<std::uint8_t>*>(opaque);
+        const auto& bytes=**static_cast<const std::vector<std::uint8_t>**>(opaque);
         return b.write_bytes(bytes.data(),bytes.size());
     }
     bool optional(cdr::CdrBuffer& b,Context& c,const WirePlan::Member& m) {
@@ -562,12 +570,35 @@ private:
         cdr::CdrBuffer payload(b.version(),b.endianness(),cap);
         if(!payload.set_string_validation(cdr::StringValidation::Strict) || !member_body(payload,&context)) return false;
         const auto& bytes=payload.bytes();
+        const auto* payload_bytes=&bytes;
         if(bytes.empty() || bytes.size()>(std::numeric_limits<std::uint32_t>::max)()) {
             c.status=Status::Unsupported;return false;
         }
         c.status=budget_.charge(1,0,2*bytes.size());if(c.status!=Status::Ok) return false;
         return cdr::AggregateCodec::write_optional_xcdr1(b,m.id,true,static_cast<std::uint32_t>(bytes.size()),
-            copy_optional_bytes,const_cast<std::vector<std::uint8_t>*>(&bytes),m.must_understand);
+            copy_optional_bytes,&payload_bytes,m.must_understand);
+    }
+    // MUTABLE optional 부재는 member 자체를 생략한다. fixed scalar는 compact
+    // Core 경로, variable/compound는 sized header를 사용한다.
+    static bool mutable_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);auto& self=c.self;
+        for(const auto& m:self.plan_.entry(c.node).members) {
+            bool present=false;
+            c.status=self.access_.slot_present(c.instance,m.address,present,self.budget_);
+            if(c.status!=Status::Ok) return false;
+            if(!present) {
+                if(m.optional) continue;
+                c.status=Status::Error;return false;
+            }
+            MemberContext context{c,m};
+            const auto& child=self.plan_.entry(m.child);
+            const bool ok=child.leaf && !child.leaf.text()?
+                cdr::AggregateCodec::write_mutable_member_compact(b,m.id,m.must_understand,
+                    static_cast<std::uint32_t>(child.leaf.width()),member_body,&context):
+                cdr::AggregateCodec::write_mutable_member_sized(b,m.id,m.must_understand,member_body,&context);
+            if(!ok) return false;
+        }
+        return b.version()!=cdr::CdrVersion::XCDR1 || cdr::Xcdr1Codec::write_sentinel(b);
     }
     static bool structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
@@ -610,8 +641,9 @@ private:
         }
         Context context{*this,index,instance,depth};
         bool ok=false;
-        if(e.kind==Kind::Structure && e.extensibility!=cdr::Extensibility::MUTABLE) {
-            ok=cdr::AggregateCodec::write(b,e.extensibility,structure_body,&context);
+        if(e.kind==Kind::Structure) {
+            ok=cdr::AggregateCodec::write(b,e.extensibility,
+                e.extensibility==cdr::Extensibility::MUTABLE?mutable_body:structure_body,&context);
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             std::size_t count=0;
             auto status=access_.collection_count(instance,count,budget_);if(status!=Status::Ok) return status;
@@ -926,6 +958,29 @@ private:
         if(!present) c.status=stage_.clear_optional(c.instance,m.address,budget_);
         return c.status==Status::Ok;
     }
+    // Core가 duplicate ID, unknown MU, 정확한 member extent 및 sentinel을 검사한다.
+    // known required ID 목록은 불변 plan에 저장된다.
+    static cdr::MemberResult mutable_member(cdr::CdrBuffer& b,std::uint32_t id,void* opaque) {
+        auto& c=*static_cast<Context*>(opaque);auto& self=c.self;
+        const auto& members=self.plan_.entry(c.node).members;
+        for(const auto& m:members) {
+            c.status=self.budget_.charge(1,0,0);
+            if(c.status!=Status::Ok) return cdr::MemberResult::ERROR;
+            if(m.id!=id) continue;
+            c.status=self.member(b,m,c.instance,c.depth+1);
+            return c.status==Status::Ok?cdr::MemberResult::HANDLED:cdr::MemberResult::ERROR;
+        }
+        return cdr::MemberResult::UNKNOWN;
+    }
+    bool mutable_structure(cdr::CdrBuffer& b,Context& c) {
+        const auto& e=plan_.entry(c.node);
+        // 이전 sample의 optional이 새 parameter list의 누락 멤버로 남지 않게 한다.
+        for(const auto& m:e.members) if(m.optional) {
+            c.status=stage_.clear_optional(c.instance,m.address,budget_);
+            if(c.status!=Status::Ok) return false;
+        }
+        return cdr::AggregateCodec::read_mutable(b,mutable_member,&c,e.required.data(),e.required.size());
+    }
     static bool structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
         for(const auto& m:c.self.plan_.entry(c.node).members) {
@@ -990,8 +1045,9 @@ private:
         }
         Context context{*this,index,instance,depth};
         bool ok=false;
-        if(e.kind==Kind::Structure && e.extensibility!=cdr::Extensibility::MUTABLE) {
-            ok=cdr::AggregateCodec::read(b,e.extensibility,structure_body,&context);
+        if(e.kind==Kind::Structure) {
+            ok=e.extensibility==cdr::Extensibility::MUTABLE?mutable_structure(b,context):
+                cdr::AggregateCodec::read(b,e.extensibility,structure_body,&context);
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             const auto min=minimum_leaf(plan_.entry(*e.element));
             std::size_t count=0;
