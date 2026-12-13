@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-068 WP07 APPENDABLE exact graph framing · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `b948a6bb6a22b954e190f641a126b1633e7a0aa9`. XCDR1 APPENDABLE plain 및 XCDR2 delimited Core AggregateCodec TX/RX 연결. 동일 schema RX에서 DHEADER 내 미소진 tail 거부, 진화 skip은 ConversionPlan 후속. XCDR1/XCDR2 little-endian literal golden 및 tail rollback fixture. DCR-059. 상속 base별 framing 규칙 독립 검토 잔여. 다음 Optional. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-067 WP07 graph RX FINAL and collections · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `c186f96adde457fcc5d2f9ab95e1274b226f70a2`. GraphReader Core count probe/CollectionCodec read, bounded staging scalar/child access, exact extent+seal/commit, explicit independent RX bind and map profile, DynamicSupportOptions.graph opt-in, bind-time unsupported shape admission, malformed rollback fixture. Unknown defaults on growth and complete graph shape/maximum-size proofs remain. DCR-058. 다음 APPENDABLE/optional/mutable. 컴파일/시험/CI 미실행.

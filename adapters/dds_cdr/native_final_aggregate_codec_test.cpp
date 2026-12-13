@@ -96,4 +96,31 @@ int main(){
         check(graph_support.deserialize_bare_exact({malformed.data(),malformed.size()},profile,target,gb)!=Status::Ok);
         check(target.read(at({},0),value,gb)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
     }
+    // APPENDABLE: XCDR1은 PLAIN, XCDR2는 DHEADER.
+    {
+        TypeArenaBuilder b({{2,2},1000});b.reserve_node();b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"Append",AggregateExt::Appendable,{},{{1,"value",0}}});
+        const auto a=b.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}) {
+            OperationBudget ab({100000,100000,64,1024*1024});
+            const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,version};
+            DynamicTypeSupport support;
+            check(DynamicTypeSupport::create(TypeRef(a,1),{p,p,{4,0,0,65536},true},ab,support)==Status::Ok);
+            NativeData src,dst;
+            check(support.create_sample(ab,src)==Status::Ok && support.create_sample(ab,dst)==Status::Ok);
+            check(src.write(member(1),{Kind::Int32,std::int64_t{42}},ab)==Status::Ok);
+            std::vector<std::uint8_t> bytes;
+            check(support.serialize(src,ab,bytes)==Status::Ok);
+            const std::vector<std::uint8_t> expected=version==dds::cdr::CdrVersion::XCDR1?
+                std::vector<std::uint8_t>{42,0,0,0}:std::vector<std::uint8_t>{4,0,0,0,42,0,0,0};
+            check(bytes==expected);
+            check(support.deserialize_bare_exact({bytes.data(),bytes.size()},p,dst,ab)==Status::Ok);
+            if(version==dds::cdr::CdrVersion::XCDR2) {
+                auto bad=bytes;bad[0]=5;bad.push_back(0);
+                check(support.deserialize_bare_exact({bad.data(),bad.size()},p,dst,ab)==Status::Malformed);
+            }
+            ValueInput v{};check(dst.read(member(1),v,ab)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
+        }
+    }
 }

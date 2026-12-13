@@ -475,7 +475,7 @@ public:
         for(const auto& e:state_->entries) {
             const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
             if(e.kind==Kind::Alias || e.leaf || e.kind==Kind::Array || e.kind==Kind::Sequence) continue;
-            if(e.kind!=Kind::Structure || e.extensibility!=cdr::Extensibility::FINAL) return Status::Unsupported;
+            if(e.kind!=Kind::Structure || e.extensibility==cdr::Extensibility::MUTABLE) return Status::Unsupported;
             for(const auto& m:e.members) {
                 const auto work=budget.charge(1,1,0);if(work!=Status::Ok) return work;
                 if(m.optional) return Status::Unsupported;
@@ -576,7 +576,7 @@ private:
         }
         Context context{*this,index,instance,depth};
         bool ok=false;
-        if(e.kind==Kind::Structure && e.extensibility==cdr::Extensibility::FINAL) {
+        if(e.kind==Kind::Structure && e.extensibility!=cdr::Extensibility::MUTABLE) {
             ok=cdr::AggregateCodec::write(b,e.extensibility,structure_body,&context);
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             std::size_t count=0;
@@ -883,6 +883,11 @@ private:
             c.status=c.self.member(b,m,c.instance,c.depth+1);
             if(c.status!=Status::Ok) return false;
         }
+        // 동일 writer schema exact RX에서는 Core APPENDABLE의 일반 tail skip을
+        // 허용하지 않는다. 타입 진화는 별도 ConversionPlan의 책임이다.
+        if(b.version()==cdr::CdrVersion::XCDR2 &&
+           c.self.plan_.entry(c.node).extensibility==cdr::Extensibility::APPENDABLE &&
+           b.remaining()!=0) {c.status=Status::Malformed;return false;}
         return true;
     }
     static bool element_body(cdr::CdrBuffer& b,std::size_t index,void* opaque) {
@@ -932,7 +937,7 @@ private:
         }
         Context context{*this,index,instance,depth};
         bool ok=false;
-        if(e.kind==Kind::Structure && e.extensibility==cdr::Extensibility::FINAL) {
+        if(e.kind==Kind::Structure && e.extensibility!=cdr::Extensibility::MUTABLE) {
             ok=cdr::AggregateCodec::read(b,e.extensibility,structure_body,&context);
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             const auto min=minimum_leaf(plan_.entry(*e.element));
