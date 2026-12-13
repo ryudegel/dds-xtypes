@@ -121,6 +121,8 @@ private:
     // Logical control, no retained payload in a revoked lease. Payload storage is bounded and owned
     // by the live root via control; scoped access holds only the required allocation alive.
     struct PayloadState;
+    // All root/loan/stage/scoped access, including const reads, moves and destruction,
+    // on the same authority require external serialization. Separate authorities may run concurrently.
     struct StorageState {
         std::uint64_t storage_id, revision, next_serial;
         bool root_alive;
@@ -157,7 +159,7 @@ public:
     Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
     Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
     Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;
-    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept; // convenience only; never DYN primitive block
+    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept; // first scope: Unsupported for nontrivial output; use owning read_collection_as; never DYN primitive block
     Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;
     Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept;
     Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
@@ -180,6 +182,7 @@ public:
 private:
     std::shared_ptr<LoanLease::StorageState> state_;
 };
+// Const is not thread-safe for shared mutable authority; no callback escape or reentry.
 class ConstBoundAccess final {
 public:
     Status read_root_value(ValueInput&, OperationBudget&) const noexcept; // scalar root, no synthetic member
@@ -233,7 +236,7 @@ private:
     struct State;
     std::unique_ptr<State> state_;
 };
-// Non-owning, call-local views only; caller pins lifetime and excludes concurrent mutation.
+// Non-owning, call-local views only; caller pins lifetime and externally serializes all accesses on each authority.
 using ConstDataView = std::variant<const NativeData*,const LoanLease*>;
 Status equal_data_views(ConstDataView, ConstDataView, OperationBudget&, bool&) noexcept;
 }
