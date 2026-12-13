@@ -70,6 +70,14 @@ public:
         return budget_?std::optional<std::size_t>{budget_->limit_}:std::nullopt;
     }
 
+    // 같은 장부에 예약·청구된 allocator 요청 바이트의 순간값이다.
+    // 무제한 allocator에는 장부가 없으므로 0이 아닌 nullopt를 반환한다.
+    // 실제 heap/RSS나 다른 allocator의 점유량은 포함하지 않는다.
+    std::optional<std::size_t> requested_bytes() const noexcept {
+        if (!budget_) return std::nullopt;
+        return budget_->used_.load(std::memory_order_relaxed);
+    }
+
     template<class U>
     bool operator==(const SampleStorageAllocator<U>& other) const noexcept {
         return budget_==other.budget_;

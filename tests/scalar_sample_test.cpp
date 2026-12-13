@@ -2,6 +2,7 @@
 #include <dds/xtypes/detail/StructureScalarSample.hpp>
 #include <dds/xtypes/detail/String8Sample.hpp>
 #include <dds/xtypes/detail/String16Sample.hpp>
+#include <dds/xtypes/detail/TypedCollectionReadStorage.hpp>
 #include <cstdlib>
 #include <limits>
 #include <string>
@@ -92,6 +93,52 @@ int main() {
     check(quota_limited.read()==u"old");
     rejects<std::length_error>([&] { quota_limited.clear(); });
     check(quota_limited.read()==u"old");
+
+    // 명시적 동일 owner 장부는 State, 기존 값, 후보 요청을 함께 계산한다.
+    struct StorageIndex { std::size_t value; };
+    using AccountedStorage=TypedCollectionReadStorage<std::int32_t,std::int32_t,StorageIndex>;
+    const SampleStorageAllocator<std::int32_t> account(4096);
+    const SampleStorageAllocator<std::int32_t> untracked;
+    check(!untracked.requested_bytes());
+    rejects<std::invalid_argument>([&] {
+        AccountedStorage failed(AccountedStorage::AccountedState{},untracked);
+        (void)failed;
+    });
+    const SampleStorageAllocator<std::int32_t> exhausted(0);
+    rejects<std::length_error>([&] {
+        AccountedStorage failed(AccountedStorage::AccountedState{},exhausted);
+        (void)failed;
+    });
+    check(exhausted.requested_bytes()==0u);
+    AccountedStorage::ReadLease pinned;
+    std::size_t retained=0;
+    {
+        AccountedStorage storage(AccountedStorage::AccountedState{},account);
+        check(account.requested_bytes().value()>0);
+        storage.mutable_values().assign(4,17);
+        retained=account.requested_bytes().value();
+        {
+            auto candidate=prepare_sample_storage(storage.values(),4,[](auto* output) {output[0]=23;});
+            check(candidate[0]==23 && storage.values()[0]==17);
+            check(account.requested_bytes().value()>retained);
+        }
+        check(account.requested_bytes()==retained);
+        rejects<std::runtime_error>([&] {
+            (void)prepare_sample_storage(storage.values(),4,[](auto*) {throw std::runtime_error("candidate");});
+        });
+        check(account.requested_bytes()==retained && storage.values()[0]==17);
+        bool reader_called=false;
+        rejects<std::length_error>([&] {
+            (void)prepare_sample_storage(storage.values(),4096u/sizeof(std::int32_t)+1,
+                [&](auto*) {reader_called=true;});
+        });
+        check(!reader_called && account.requested_bytes()==retained && storage.values()[0]==17);
+        pinned=storage.loan_read({0},1);
+        check(bool(pinned));
+    }
+    check(!pinned && account.requested_bytes()==retained);
+    pinned=AccountedStorage::ReadLease{};
+    check(account.requested_bytes()==0u);
 
     TypeArenaBuilder builder({{16,32},10000});
     const auto flag_node=builder.reserve_node();

@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 WP04 typed 컬렉션 메모리 장부 (CURRENT)
+
+부모 `8a64650be5dd2dd9f748866f2c96c5a655289f89`. 기존 allocator 장부를 사용해 명시 선택 경로에서 제어 블록과 값 벡터를 함께 청구할 수 있게 했다. 기존 호출자의 payload-only 한도는 그대로다. old+candidate, 실패 반환 및 loan pin 해제의 미실행 fixture와 한글 주석을 넣었다. 컴파일·빌드·시험·수동 CI 없음. Codex 잔여 5시간 19%, 주간 58%에서 Codex 재시작 없이 한 배치만 수행했다.
+
+다음은 기존 primitive typed array/sequence 생성에 명시 owner 장부를 연결하는 작업이다. 일반 DAT 및 Core scratch 전체 cap은 미완료다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md) 우선 확인. 다음 배치를 자동 시작하지 않는다.
+
 ## 2026-12-13 — R2.3 WP04 문자열 경계 fixture (CURRENT)
 
 부모 `e95e4b8a8feb5ef69bb81ead9585bad71b49a0c4`. `BasicStringSample::assign/clear`의 UTF-8 옥텟·UTF-16 코드 유닛 및 실패 시 기존 값 보존을 정적 대조하고, 미실행 fixture를 기존 scalar 시험 소스에 추가했다. 제품 소스 변경, 컴파일·빌드·시험·수동 CI 없음. Codex 5시간 잔여 19%, 주간 58%에서 Codex를 재시작하지 않고 ChatGPT에서 이 배치 하나만 진행했다.

@@ -28,3 +28,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## WP04 문자열 단위와 실패 보존 fixture · 1개 배치
 
 부모 `e95e4b8a8feb5ef69bb81ead9585bad71b49a0c4`. `BasicStringSample::assign/clear`의 기존 UTF-8 옥텟/UTF-16 코드 유닛 검증과 같은 allocator 후보-교체 방식을 유지했다. UTF-8 멀티바이트·UTF-16 surrogate unit 경계, Unknown alias 기본값 및 UTF-16 저장 한도 초과 시 값 보존 fixture를 `tests/scalar_sample_test.cpp`에 추가했다. 제품 소스 변경 없음. 컴파일·시험·CI 미실행. 다음은 WP04 typed scalar/collection에서 기존 `SampleStorageAllocator`의 old+candidate 요청 바이트 회계와 일반 DAT Edit/DecodeStage의 실제 할당 위치를 연결하는 범위다. 기존 구체 fixture나 codec을 반복 작성하지 않는다.
+
+## WP04 typed 컬렉션 소유자 장부 연결 · 소스 수정, 미컴파일
+
+부모 `8a64650be5dd2dd9f748866f2c96c5a655289f89`. `TypedCollectionReadStorage::AccountedState`는 명시적으로 전달된 기존 owner allocator를 재바인딩해 제어 블록과 값 벡터를 같은 요청 바이트 장부에 넣는다. 기존 생성 경로는 payload-only 한도를 그대로 보존한다. `SampleStorageAllocator::requested_bytes()`는 같은 장부의 순간값을 제공하고, 미계측은 `nullopt`로 분리한다. 동일 allocator의 기존 값·후보 동시 청구, 후보 실패/초과시 원복, root 파기 뒤 pin의 청구 유지/해제 fixture를 추가했다. 컴파일·시험·CI 미실행. 실제 RSS, CDR·메타데이터·일반 DAT 전체를 제한한다고 주장하지 않는다. 다음은 명시적 한도를 실제 primitive typed array/sequence 생성에 전달하고, strict 정책에서 누락된 요청을 구분하는 작업이다.

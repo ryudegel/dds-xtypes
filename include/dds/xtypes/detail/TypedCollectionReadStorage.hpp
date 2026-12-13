@@ -19,17 +19,25 @@ template<class Stored,class Value,class Index>
 class TypedCollectionReadStorage final {
 public:
     using Values=std::vector<Stored,SampleStorageAllocator<Stored>>;
+    // 제어 블록도 기존 owner 장부에 포함시키는 내부 선택자다.
+    struct AccountedState {};
 
 private:
     struct State {
-        explicit State(std::optional<std::size_t> limit)
-            : values(SampleStorageAllocator<Stored>(limit)) {}
+        explicit State(const SampleStorageAllocator<Stored>& allocator)
+            : values(allocator) {}
 
         Values values;
         std::uint64_t serial=0;
         bool root_alive=true;
         bool leased=false;
     };
+
+    static std::shared_ptr<State> make_accounted_state(const SampleStorageAllocator<Stored>& owner) {
+        // 장부가 없으면 계측 대상으로 가장하지 않는다. 0 한도는 유효하다.
+        if (!owner.limit()) throw std::invalid_argument("collection owner budget required");
+        return std::allocate_shared<State>(SampleStorageAllocator<State>(owner),owner);
+    }
 
 public:
     class ReadLease final {
@@ -89,8 +97,15 @@ public:
         std::uint64_t serial_=0;
     };
 
+    // 기존 호출자는 값 저장에만 한도를 적용한다.
     explicit TypedCollectionReadStorage(std::optional<std::size_t> limit)
-        : state_(std::make_shared<State>(limit)) {}
+        : state_(std::make_shared<State>(SampleStorageAllocator<Stored>(limit))) {}
+
+    // 제어 블록과 값 벡터를 같은 장부에 청구한다. 대여가 살아 있으면
+    // root 소멸 후에도 실제 deallocate까지 기존 청구가 남는다.
+    // 예산 부족 시 State나 값 벡터를 발행하지 않고 실패한다.
+    TypedCollectionReadStorage(AccountedState,const SampleStorageAllocator<Stored>& owner)
+        : state_(make_accounted_state(owner)) {}
 
     TypedCollectionReadStorage(const TypedCollectionReadStorage&)=delete;
     TypedCollectionReadStorage& operator=(const TypedCollectionReadStorage&)=delete;
