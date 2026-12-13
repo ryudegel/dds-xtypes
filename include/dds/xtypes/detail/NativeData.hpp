@@ -2,6 +2,9 @@
 #include "ValueLayout.hpp"
 #include "ScalarValue.hpp"
 #include "FixedScalarStorage.hpp"
+#include "BasicStringSample.hpp"
+#include <string>
+#include <string_view>
 #include "SampleStorageAllocator.hpp"
 #include <atomic>
 #include <cstddef>
@@ -39,7 +42,7 @@ class DynamicDecoder;
 
 /**
  * @brief 불변 ValueLayout과 실제 표본 값 및 접근 권한을 연결하는 root.
- * @note 현재 실행 가능한 저장 shape는 고정 스칼라 root(typedef 포함)이다.
+ * @note 현재 실행 가능한 저장 shape는 고정 스칼라 및 String8/16 root(typedef 포함)이다.
  *       복합 instance, typed collection, loan 및 stage 실행은 후속 구현 대상이다.
  *       동일 authority의 읽기/쓰기/이동/소멸은 외부에서 직렬화해야 한다.
  */
@@ -79,18 +82,14 @@ public:
         return read_scalar(*state_,out,budget);
     }
 
-    // 검증된 trivial 값만 대입하며 실패 시 값과 revision을 변경하지 않는다.
+    // 검증된 후보만 발행하며 실패 시 값과 revision을 변경하지 않는다.
     Status write(const ValueSelector& selector,const ValueInput& input,OperationBudget& budget) noexcept {
         if (!available(state_)) return Status::Precondition;
         if (!selector.path.empty()) return Status::NotFound;
         if (state_->revision==(std::numeric_limits<std::uint64_t>::max)())
             return Status::LimitExceeded;
-        FixedScalarValue value;
-        const auto validated=FixedScalarStorage::prepare(
-            state_->payload->resolved_type.spec(),input.kind,input.scalar,budget,value);
-        if (validated!=Status::Ok) return validated;
-        // 모든 실패 가능한 검증이 끝났으며 고정 값의 대입은 예외가 없다.
-        state_->payload->scalar=value;
+        const auto status=write_value(*state_->payload,input,budget);
+        if (status!=Status::Ok) return status;
         ++state_->revision;
         return Status::Ok;
     }
@@ -109,12 +108,11 @@ public:
     // 복제는 layout을 공유하지만 독립된 값/owner 장부/storage ID를 갖는다.
     Status clone(OperationBudget& budget,NativeData& out) const noexcept {
         if (!available(state_)) return Status::Precondition;
-        ValueInput initial{};
-        const auto status=read_scalar(*state_,initial,budget);
-        if (status!=Status::Ok) return status;
+        // caller-owned 문자열로 내보낸 뒤 다시 복사하지 않고 원본 payload에서
+        // 새 owner로 직접 복제한다. 자기 자신을 out으로 넘겨도 발행 전까지 원본 유지.
         const auto layout_copy=state_->payload->layout;
         const auto limits=state_->limits;
-        return create_scalar(layout_copy,&initial,limits,budget,out);
+        return create_scalar(layout_copy,nullptr,limits,budget,out,state_->payload.get());
     }
 
     Status bind_read(const ValueLayout&,ConstBoundAccess&) const noexcept;
@@ -134,15 +132,16 @@ private:
     friend class StagedWrite;
     friend class DynamicDecoder;
 
-    // 하나의 고정 값만 보유하며 원본 선언을 참조한다. 별도 타입 모델을 만들지 않는다.
+    using Text8=StringSampleStorage<char>::Storage;
+    using Text16=StringSampleStorage<char16_t>::Storage;
+    // 원본 선언을 참조하고 한 가지 값만 보유한다. text의 allocator는 root 장부와 동일하다.
     struct PayloadState {
-        PayloadState(ValueLayout layout_value,TypeRef resolved,Kind scalar_kind,FixedScalarValue sample)
-            : layout(std::move(layout_value)),resolved_type(std::move(resolved)),
-              kind(scalar_kind),scalar(std::move(sample)) {}
+        PayloadState(ValueLayout layout_value,TypeRef resolved,Kind scalar_kind)
+            : layout(std::move(layout_value)),resolved_type(std::move(resolved)),kind(scalar_kind) {}
         ValueLayout layout;
         TypeRef resolved_type;
         Kind kind;
-        FixedScalarValue scalar;
+        std::variant<FixedScalarValue,Text8,Text16> value;
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
     // 대여/단계/콜백의 실행 경계는 이후에도 동일 authority를 사용한다.
@@ -176,12 +175,119 @@ private:
         state_->payload.reset();
         state_.reset();
     }
+    // 단위 수와 바이트 수를 별도로 검사한다. UTF 검사와 복사 두 pass는
+    // 일괄 차감하며 실제 allocator 요청량은 별도의 owner 장부에서 관리한다.
+    template<class Char>
+    static Status assign_text(typename StringSampleStorage<Char>::Storage& target,
+                              std::basic_string_view<Char> input,const StringSpec& spec,
+                              OperationBudget& budget) noexcept {
+        const auto n=input.size();
+        if ((spec.bound && n>spec.bound) || n>target.max_size()) return Status::LimitExceeded;
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if (n>(max-1)/2 || n>max/(2*sizeof(Char))) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+2*n,n,2*n*sizeof(Char));
+        if (debit!=Status::Ok) return debit;
+        try {
+            const auto limit=spec.bound?static_cast<std::size_t>(spec.bound):target.max_size();
+            StringSampleStorage<Char>::assign(target,input,limit);
+            return Status::Ok;
+        } catch (const std::length_error&) { return Status::LimitExceeded; }
+          catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (const std::invalid_argument&) { return Status::InvalidArgument; }
+          catch (...) { return Status::Error; }
+    }
+
+    template<class Char>
+    static Status init_text(PayloadState& payload,const ValueInput* initial,
+                            const PayloadState* source,const SampleStorageAllocator<std::byte>& account,
+                            OperationBudget& budget) {
+        using Ops=StringSampleStorage<Char>;
+        using View=typename Ops::View;
+        using Storage=typename Ops::Storage;
+        View input;
+        if (source) {
+            const auto& old=std::get<Storage>(source->value);
+            input=View(old.data(),old.size());
+        } else if (initial) {
+            if (initial->kind!=payload.kind) return Status::InvalidArgument;
+            const auto* value=std::get_if<typename Ops::Value>(&initial->scalar);
+            if (!value) return Status::InvalidArgument;
+            input=View(*value);
+        } else {
+            const auto before=budget.remaining().steps;
+            auto remaining=before;
+            std::optional<View> selected;
+            try {
+                selected=Ops::default_for(payload.layout.model_type(),remaining);
+            } catch (const std::length_error&) {
+                const auto debit=budget.charge(before-remaining,0,0);
+                if (debit!=Status::Ok) return debit;
+                return Status::BudgetExceeded;
+            } catch (...) {
+                const auto debit=budget.charge(before-remaining,0,0);
+                if (debit!=Status::Ok) return debit;
+                throw;
+            }
+            const auto debit=budget.charge(before-remaining,0,0);
+            if (debit!=Status::Ok) return debit;
+            if (!selected) return Status::InsufficientInformation;
+            input=*selected;
+        }
+        // 아직 외부에 공개되지 않은 후보에서만 variant 대안을 변경한다.
+        auto& storage=payload.value.template emplace<Storage>(SampleStorageAllocator<Char>(account));
+        return assign_text<Char>(storage,input,std::get<StringSpec>(payload.resolved_type.spec()),budget);
+    }
+
+    static Status write_value(PayloadState& payload,const ValueInput& input,OperationBudget& budget) noexcept {
+        if (input.kind!=payload.kind) return Status::InvalidArgument;
+        const auto& spec=payload.resolved_type.spec();
+        if (payload.kind==Kind::String8) {
+            const auto* text=std::get_if<std::string>(&input.scalar);
+            if (!text) return Status::InvalidArgument;
+            return assign_text<char>(std::get<Text8>(payload.value),*text,std::get<StringSpec>(spec),budget);
+        }
+        if (payload.kind==Kind::String16) {
+            const auto* text=std::get_if<std::u16string>(&input.scalar);
+            if (!text) return Status::InvalidArgument;
+            return assign_text<char16_t>(std::get<Text16>(payload.value),*text,std::get<StringSpec>(spec),budget);
+        }
+        FixedScalarValue candidate;
+        const auto status=FixedScalarStorage::prepare(spec,input.kind,input.scalar,budget,candidate);
+        if (status==Status::Ok) std::get<FixedScalarValue>(payload.value)=candidate;
+        return status;
+    }
+
+    template<class Char>
+    static Status read_text(const typename StringSampleStorage<Char>::Storage& text,Kind kind,
+                            ValueInput& out,OperationBudget& budget) noexcept {
+        using Value=typename StringSampleStorage<Char>::Value;
+        const auto n=text.size();
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if (n==max || n>max/sizeof(Char)) return Status::BudgetExceeded;
+        const auto charged=budget.charge(1+n,n,n*sizeof(Char));
+        if (charged!=Status::Ok) return charged;
+        try {
+            // 출력은 호출자 소유 문자열. owner cap 외부이며 실패 시 기존 out 보존.
+            // allocating variant의 복사 생성 대신 최종 대안을 직접 생성한다.
+            ValueInput next{kind,ScalarValue(std::in_place_type<Value>,text.data(),text.size())};
+            static_assert(std::is_nothrow_move_assignable_v<ValueInput>);
+            out=std::move(next);
+            return Status::Ok;
+        } catch (const std::length_error&) { return Status::LimitExceeded; }
+          catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (...) { return Status::Error; }
+    }
+
     static Status read_scalar(const StorageState& state,ValueInput& out,
                               OperationBudget& budget) noexcept {
         const auto& payload=*state.payload;
+        if (payload.kind==Kind::String8)
+            return read_text<char>(std::get<Text8>(payload.value),payload.kind,out,budget);
+        if (payload.kind==Kind::String16)
+            return read_text<char16_t>(std::get<Text16>(payload.value),payload.kind,out,budget);
         const auto charged=budget.charge(1,1,FixedScalarStorage::width(payload.resolved_type.spec()));
         if (charged!=Status::Ok) return charged;
-        ValueInput next{payload.kind,FixedScalarStorage::export_value(payload.scalar)};
+        ValueInput next{payload.kind,FixedScalarStorage::export_value(std::get<FixedScalarValue>(payload.value))};
         static_assert(std::is_nothrow_move_assignable_v<ValueInput>);
         out=std::move(next);
         return Status::Ok;
@@ -198,7 +304,8 @@ private:
     }
 
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
-                                DataAccessLimits limits,OperationBudget& budget,NativeData& out) noexcept {
+                                DataAccessLimits limits,OperationBudget& budget,NativeData& out,
+                                const PayloadState* source=nullptr) noexcept {
         if (!layout_value) return Status::InvalidArgument;
         // compile에서 확정한 provenance로 실제 선언을 조회한다.
         // TypeRef는 layout과 동일한 Arena/metadata를 보유한다.
@@ -209,11 +316,20 @@ private:
         } catch (...) { return Status::Error; }
         const auto& spec=resolved.spec();
         const auto kind=binding_kind(spec);
-        if (!FixedScalarStorage::width(spec)) return Status::Unsupported;
+        const bool text=kind==Kind::String8 || kind==Kind::String16;
+        if (!text && !FixedScalarStorage::width(spec)) return Status::Unsupported;
         FixedScalarValue sample;
-        const auto prepared=initial?FixedScalarStorage::prepare(spec,initial->kind,initial->scalar,budget,sample):
-            FixedScalarStorage::default_value(layout_value.model_type(),spec,budget,sample);
-        if (prepared!=Status::Ok) return prepared;
+        if (!text) {
+            Status prepared=Status::Ok;
+            if (source) {
+                prepared=budget.charge(1,1,FixedScalarStorage::width(spec));
+                if (prepared==Status::Ok) sample=std::get<FixedScalarValue>(source->value);
+            } else {
+                prepared=initial?FixedScalarStorage::prepare(spec,initial->kind,initial->scalar,budget,sample):
+                    FixedScalarStorage::default_value(layout_value.model_type(),spec,budget,sample);
+            }
+            if (prepared!=Status::Ok) return prepared;
+        }
 
         // logical work와 실제 owner quota를 분리한다.
         // allocate_shared rebind는 제어 블록을 포함한 실제 allocator 요청을 같은 장부에 청구한다.
@@ -223,7 +339,13 @@ private:
         try {
             const SampleStorageAllocator<std::byte> account(limits.max_storage_bytes);
             auto payload=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
-                layout_value,std::move(resolved),kind,std::move(sample));
+                layout_value,std::move(resolved),kind);
+            // 문자 버퍼도 제어 블록과 같은 장부를 사용한다. 실패하면 후보 전체 해제.
+            Status prepared=Status::Ok;
+            if (kind==Kind::String8) prepared=init_text<char>(*payload,initial,source,account,budget);
+            else if (kind==Kind::String16) prepared=init_text<char16_t>(*payload,initial,source,account,budget);
+            else std::get<FixedScalarValue>(payload->value)=sample;
+            if (prepared!=Status::Ok) return prepared;
             auto candidate=std::allocate_shared<StorageState>(SampleStorageAllocator<StorageState>(account),
                 limits,account,std::move(payload));
             const auto id=next_storage_id();
@@ -236,6 +358,7 @@ private:
             return Status::Ok;
         } catch (const std::length_error&) { return Status::LimitExceeded; }
           catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (const std::invalid_argument&) { return Status::InvalidArgument; }
           catch (...) { return Status::Error; }
     }
     std::shared_ptr<StorageState> state_;

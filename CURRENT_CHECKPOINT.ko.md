@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-024 NativeData String8/String16 (CURRENT)
+
+부모 `2cf35a98469e7ebd41dac175a59bf1958a6d22d7`. 기존 BasicStringSample과 NativeData의 공유 StringSampleStorage helper, 같은 owner allocator 문자 저장, fixed/text root create/read/write/clone 및 bound access. DCR-015 등록, canonical 변경 없음. 한글 주석 및 UTF/bound/alias/70KB/peak/failure fixture 미실행. 다음 IMPL-025: TypedCollectionReadStorage/array/sequence 공통 NativeData authority, 동일 owner ledger 및 정확 폭 연속 block. DCR-008 Bitset OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — ChatGPT 신규 채팅창 인수인계 (CURRENT)
 
 사용자 요청으로 현재 대화의 문맥 한도 대비 신규 채팅창에서 구현을 이어갈 수 있도록 정리했다. [신규 ChatGPT 재개 지침](design/r2_3/CHATGPT_IMPLEMENTATION_RESUME.ko.md) 필독. 마지막 실제 소스 배치 IMPL-023 커밋 `c0567d37c1731580f5f2ed6042af1d5f907b2366`; 이번 인수인계는 문서만 변경한다. 다음 IMPL-024 WP04 String8/String16 NativeData 통합: 기존 BasicStringSample/UTF 검사/MemberDefaults와 동일 owner allocator를 재사용, 고정 스칼라 경로 유지. DCR-001~014 모두 독립 리뷰 대기, DCR-008 Bitset 미해결. 이전 설계/진행표 기준 유지. 전체 구현 전 configure/compile/test/CI 금지, 한글 기능별 주석, 변경 사유/DCR 기록, 배치별 원격 커밋. 신규 창에서 최신 원격 HEAD를 읽고 실제 구현을 재개한다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

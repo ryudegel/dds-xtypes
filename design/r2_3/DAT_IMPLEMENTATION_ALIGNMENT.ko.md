@@ -25,3 +25,6 @@ NativeData 및 ConstBoundAccess의 실제 Boolean/Int32 root 구현. 기존 Scal
 
 ## IMPL-023 후속 정합성
 NativeData의 narrow scalar payload를 고정 공통 variant로 교체하여 primitive 15종/Enum/Bitmask의 실제 root 저장/접근을 구현했다. 기존 검증/기본값 모델 재사용, 동일 control/owner 유지. DCR-013/014의 저장 표현과 Enum/Bitmask 로컬 정책은 독립 리뷰 대기. 문자열/복합/LoanLease/Stage 및 표준 공개 API와 wire/변환 미완. 실제 컴파일/시험 없음.
+
+## IMPL-024 후속 정합성
+기존 문자열 저장 검증/후보 교체 helper를 공유하며 NativeData fixed/text payload 및 동일 owner 장부에 연결. String8/16 root 및 alias default, 읽기/쓰기/복제 구현. DCR-015: 기존 wrapper의 별도 unit 제한과 NativeData owner/work 제한, clone/output 범위 및 STL 회계 검증. 전체 collection/compound/loan/stage/wire 미완. 독립 리뷰/컴파일/시험 미실행.
