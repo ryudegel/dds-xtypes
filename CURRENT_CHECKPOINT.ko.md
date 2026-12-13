@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 WP04 map 소스 점검 및 인계 (CURRENT)
+
+마지막 소스 커밋 `6eacbb88fe708973abdcb00297e79a709f960be7`. Int32 map의 owner/key/serial 검증, 삭제 후 재삽입, 삽입 한도와 공유 allocator 대장을 코드로 확인했다. 이 범위에 필요한 최소 소스 수정 사항은 확인되지 않아 코드에 손대지 않고 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 근거만 갱신했다. 컴파일·빌드·시험·수동 CI 없음. 일반 map·실제 allocator 계측·복합 loan은 미완료다.
+
+첫 후속은 WP04 `Int32DiscriminatedUnionSample::select`와 `write_branch`다. Unknown 기본값, no-active, 동일 branch 값 유지, 잘못된 branch ID에서의 발행·실패 경계를 확인한다. 이 배치 시작 시 관측된 Codex 5시간 잔여는 31%다. 이후 수치는 직접 확인할 수 없어 이 기록에서 종료한다.
+
 ## 2026-12-13 — R2.3 IMPL-011 structure value replacement (CURRENT)
 
 소스 기준 부모 `b66db77f24b366f0c47493bae26e1c303a7761a7`. 이번 `[skip ci]` 커밋은 `StructureScalarSample::replace_values_from`이 대상 선언 기본값을 유지하면서 원본의 현재 값 및 optional 존재를 같은 allocator 후보에 준비하도록 정리했다. 기존 same-snapshot·대상 loan 검사 및 실패 보존을 유지한다. 범용 stage나 복합 loan 정책은 확장하지 않았다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)의 한글 주석 및 fixture를 추가했으며 컴파일·빌드·시험·수동 CI 없음.
