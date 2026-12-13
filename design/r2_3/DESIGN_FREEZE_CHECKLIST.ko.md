@@ -1,3 +1,5 @@
+> 최신 R2.3-04 판정: 사용자 구현 승인 접수, 아키텍처 GO, D1 TECHNICAL_CONDITIONAL_GO. 기능별 미해결 계약은 해당 기능만 차단. [최종 통합 설계 검토](final_review/INTEGRATED_DESIGN_REVIEW_AND_D1.ko.md), [작업 목록](final_review/IMPLEMENTATION_WORKLIST_R23.tsv) 우선. 아래는 R2.3-01 설계 동결 당시 이력이며 G1–G7 제품 검증은 여전히 OPEN. 전체 구현 전 configure/build/test/CI 금지.
+
 # R2.3 동결 및 검증 게이트
 
 현재 설계 보정 단계. D1 NO-GO. 두 독립 리뷰 수신 완료는 구현 승인 아님. 아래 G1–G7은 R2.2 GATE_STATUS_R22.tsv의 의미를 유지하며, G6의 외부 제품 ABI 차단만 독립 제품 범위에 맞게 재분류한다.
