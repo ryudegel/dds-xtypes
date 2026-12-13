@@ -1,0 +1,2 @@
+path	blob	responsibility_candidates	record_kind	qualified_symbol	evidence_scope	ledger_locator	prior_row_ids	verification_state
+include/dds/xtypes/detail/MemberId.hpp	d979a93e3092bbf01a3bcabb2993ada70df09cbf	COMMON	PRIOR_CLASS_RECORD	dds::xtypes::detail::MemberIdInput	PRIOR_RECORD_CARRY_FORWARD	CLASS_CARRY_FORWARD_R21.tsv:197	196	IMPLEMENTATION_PARITY_PENDING

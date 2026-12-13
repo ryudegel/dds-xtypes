@@ -344,3 +344,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — A14-B09 TypeGraphDraft source audit / detailed queue close
 
 부모 `406f7116b15d049fc542027a8c85bdb6ae1e6480`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B09.ko.md). 1 body/blob match, 137 symbol records, 6 carry matches. A14 detailed queue 47/47, not full design/implementation. Existing draft/arena ownership and staged vs validated edits retained. Next active index/diagrams and residual gates. No product/build/test/CI change; D1 NO-GO.
+
+## 2026-12-13 — I01 active source index integration
+
+부모 `e5e104ca2c52579f7c6d36299cafc50c7a23751e`; [index](implementation/active_design/README.ko.md). 1847 unique ledger records, 1640 direct + 207 prior-only; all 382 historical reconciled; 11 group views, 70 prior-only gaps explicit. I02 design declarations/relationships next. D1 NO-GO, no product/build/test/CI.
