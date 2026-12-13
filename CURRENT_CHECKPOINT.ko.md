@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-069 WP07 optional PLAIN/DELIMITED encoding · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `84a6ccb36a704ccd1752c4e010b900dd07279f51`. XCDR1 optional PID/length/local origin via Core optional API (present body scratch exact length), XCDR2 presence via Core, absent RX clears prior staged field, both endian profile path, malformed rollback fixture. Zero-length present XCDR1 unsupported because Core length=0 means absent; scratch cost until size proof; mutable optional omission next. DCR-060. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-068 WP07 APPENDABLE exact graph framing · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `b948a6bb6a22b954e190f641a126b1633e7a0aa9`. XCDR1 APPENDABLE plain 및 XCDR2 delimited Core AggregateCodec TX/RX 연결. 동일 schema RX에서 DHEADER 내 미소진 tail 거부, 진화 skip은 ConversionPlan 후속. XCDR1/XCDR2 little-endian literal golden 및 tail rollback fixture. DCR-059. 상속 base별 framing 규칙 독립 검토 잔여. 다음 Optional. 컴파일/시험/CI 미실행.

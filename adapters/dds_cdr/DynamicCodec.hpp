@@ -478,7 +478,7 @@ public:
             if(e.kind!=Kind::Structure || e.extensibility==cdr::Extensibility::MUTABLE) return Status::Unsupported;
             for(const auto& m:e.members) {
                 const auto work=budget.charge(1,1,0);if(work!=Status::Ok) return work;
-                if(m.optional) return Status::Unsupported;
+                // Optional framing은 XCDR1 PID 또는 XCDR2 presence로 별도 실행한다.
             }
         }
         return Status::Ok;
@@ -537,12 +537,46 @@ private:
         if(status!=Status::Ok) return status;
         return id?node(b,m.child,*id,depth):Status::NotFound;
     }
+    struct MemberContext {Context& aggregate;const WirePlan::Member& member;};
+    static bool member_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& m=*static_cast<MemberContext*>(opaque);auto& c=m.aggregate;
+        c.status=c.self.member(b,m.member,c.instance,c.depth+1);
+        return c.status==Status::Ok;
+    }
+    // XCDR1 Optional의 길이는 payload-local origin 기준이다. Core scratch에서
+    // 정확한 길이를 얻고 Core Optional API로 복사한다 (size proof 최적화 전).
+    static bool copy_optional_bytes(cdr::CdrBuffer& b,void* opaque) {
+        const auto& bytes=*static_cast<const std::vector<std::uint8_t>*>(opaque);
+        return b.write_bytes(bytes.data(),bytes.size());
+    }
+    bool optional(cdr::CdrBuffer& b,Context& c,const WirePlan::Member& m) {
+        bool present=false;
+        c.status=access_.slot_present(c.instance,m.address,present,budget_);
+        if(c.status!=Status::Ok) return false;
+        MemberContext context{c,m};
+        if(b.version()==cdr::CdrVersion::XCDR2)
+            return cdr::AggregateCodec::write_optional(b,present,member_body,&context);
+        if(!present) return cdr::AggregateCodec::write_optional_xcdr1(b,m.id,false,0,nullptr,nullptr,m.must_understand);
+        const auto cap=(std::min)(plan_.profile().max_bytes,budget_.remaining().bytes/2);
+        if(!cap) {c.status=Status::BudgetExceeded;return false;}
+        cdr::CdrBuffer payload(b.version(),b.endianness(),cap);
+        if(!payload.set_string_validation(cdr::StringValidation::Strict) || !member_body(payload,&context)) return false;
+        const auto& bytes=payload.bytes();
+        if(bytes.empty() || bytes.size()>(std::numeric_limits<std::uint32_t>::max)()) {
+            c.status=Status::Unsupported;return false;
+        }
+        c.status=budget_.charge(1,0,2*bytes.size());if(c.status!=Status::Ok) return false;
+        return cdr::AggregateCodec::write_optional_xcdr1(b,m.id,true,static_cast<std::uint32_t>(bytes.size()),
+            copy_optional_bytes,const_cast<std::vector<std::uint8_t>*>(&bytes),m.must_understand);
+    }
     static bool structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
         const auto& e=c.self.plan_.entry(c.node);
         for(const auto& m:e.members) {
-            // optional 및 parameter-list는 후속 명시 framing 경로로만 허용.
-            if(m.optional) {c.status=Status::Unsupported;return false;}
+            if(m.optional) {
+                if(!c.self.optional(b,c,m)) return false;
+                continue;
+            }
             c.status=c.self.member(b,m,c.instance,c.depth+1);
             if(c.status!=Status::Ok) return false;
         }
@@ -876,10 +910,29 @@ private:
         const auto status=stage_.prepare_child(parent,m.address,id,budget_);
         return status==Status::Ok?node(b,m.child,id,depth):status;
     }
+    struct MemberContext {Context& aggregate;const WirePlan::Member& member;};
+    static bool member_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& m=*static_cast<MemberContext*>(opaque);auto& c=m.aggregate;
+        c.status=c.self.member(b,m.member,c.instance,c.depth+1);
+        return c.status==Status::Ok;
+    }
+    bool optional(cdr::CdrBuffer& b,Context& c,const WirePlan::Member& m) {
+        bool present=false;MemberContext context{c,m};
+        const bool ok=b.version()==cdr::CdrVersion::XCDR2?
+            cdr::AggregateCodec::read_optional(b,present,member_body,&context):
+            cdr::AggregateCodec::read_optional_xcdr1(b,m.id,present,member_body,&context);
+        if(!ok) return false;
+        // absent는 이전 target 값이나 default로 대체하지 않는다.
+        if(!present) c.status=stage_.clear_optional(c.instance,m.address,budget_);
+        return c.status==Status::Ok;
+    }
     static bool structure_body(cdr::CdrBuffer& b,void* opaque) {
         auto& c=*static_cast<Context*>(opaque);
         for(const auto& m:c.self.plan_.entry(c.node).members) {
-            if(m.optional) {c.status=Status::Unsupported;return false;}
+            if(m.optional) {
+                if(!c.self.optional(b,c,m)) return false;
+                continue;
+            }
             c.status=c.self.member(b,m,c.instance,c.depth+1);
             if(c.status!=Status::Ok) return false;
         }

@@ -123,4 +123,23 @@ int main(){
             ValueInput v{};check(dst.read(member(1),v,ab)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
         }
     }
+    // Optional absent/present 왕복과 기존 target optional 제거.
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}) {
+        OperationBudget ob({100000,100000,64,1024*1024});
+        BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,version};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(arena,8),{p,p,{4,0,0,65536},true},ob,support)==Status::Ok);
+        NativeData src,dst;check(support.create_sample(ob,src)==Status::Ok && support.create_sample(ob,dst)==Status::Ok);
+        check(dst.write(member(1),{Kind::Int64,std::int64_t{71}},ob)==Status::Ok);
+        std::vector<std::uint8_t> absent,present;
+        check(support.serialize(src,ob,absent)==Status::Ok);
+        check(support.deserialize_bare_exact({absent.data(),absent.size()},p,dst,ob)==Status::Ok);
+        bool has=true;check(dst.optional_present(member(1),has,ob)==Status::Ok && !has);
+        check(src.write(member(1),{Kind::Int64,std::int64_t{19}},ob)==Status::Ok);
+        check(support.serialize(src,ob,present)==Status::Ok);
+        check(support.deserialize_bare_exact({present.data(),present.size()},p,dst,ob)==Status::Ok);
+        ValueInput v{};check(dst.read(member(1),v,ob)==Status::Ok && std::get<std::int64_t>(v.scalar)==19);
+        check(support.deserialize_bare_exact({present.data(),present.size()-1},p,dst,ob)==Status::Malformed);
+        check(dst.read(member(1),v,ob)==Status::Ok && std::get<std::int64_t>(v.scalar)==19);
+    }
 }
