@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-022 NativeData scalar root/control/payload (CURRENT)
+
+부모 `7e02c96bc965da440d6072bc9ec64a5b28acd72a`. 실제 NativeData.hpp/ScalarValue.hpp, 기존 ScalarSample/MemberDefaults reuse 및 공통 steps 연결. Boolean/Int32 root create/read/write/clone/resolve_existing/bind_read/storage_usage, control/payload 분리 및 stale bound access. 동일 allocator 요청 회계, layout/장부 객체 제외. DCR-010~012 기록, canonical 계약 변경 없음. 한글 주석/미실행 fixture. 다음: 저장 shape 확장, 실제 LoanLease/StagedWrite 및 기존 typed storage 통합; DCR-008 bitset 미해결. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-021 WP04 공통 ValueLayout (CURRENT)
 
 부모 `1ed799052321bd476ab9f3c66a3e42cbdc59da8b`. 실제 ValueLayout.hpp의 compact immutable graph, 기존 TypeView base-first 순회 재사용, root MemberId 조회, alias/recursive graph 및 공통 OperationBudget 연결. Bitset MemberId 미확정으로 임시 Unsupported; annotation은 값 타입 제외. DCR-007~009 [원장](design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv) 기록, canonical 계약 변경 없음. 한글 주석 및 미실행 fixture; WP04 범용 NativeData/LoanLease/StagedWrite 미완료. 다음은 Bitset identity 상세 근거 및 NativeData root/control/payload, 기존 allocator/typed storage 통합. 전체 기능 구현 감사 전 configure/compile/test/CI 금지, fixed dds-cdr/main 변경 없음. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

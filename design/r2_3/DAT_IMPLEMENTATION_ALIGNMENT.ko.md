@@ -19,3 +19,6 @@ IMPL-019의 좁은 조회 최적화는 기존 VIEW/DAT 재사용을 위한 마�
 
 ## IMPL-021 후속 정합성
 공통 ValueLayout의 실제 코드가 추가되었다. 기존 좁은 layout과 단일 TypeArena를 그대로 유지하며 공통 projection/lookup 및 graph 재귀 연결을 구현했다. Bitset ID 미확정은 DCR-008, 공통 layout 상세와 discriminator는 DCR-007/009. NativeData 및 기존 typed storage 연결은 다음 배치. 설계 계약과 source signature 비교는 정적 검토이며 컴파일/독립 리뷰 미실행.
+
+## IMPL-022 후속 정합성
+NativeData 및 ConstBoundAccess의 실제 Boolean/Int32 root 구현. 기존 ScalarSample payload 재사용, control/payload 분리 및 revision/identity 검사. LoanLease 발행/중첩 및 StagedWrite/compound/collection 실행은 미완료. DCR-010~012로 private placement 및 자원/주소/steps 추적. 독립 리뷰 및 컴파일/시험 없음.

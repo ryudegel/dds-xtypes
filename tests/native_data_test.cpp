@@ -1,0 +1,116 @@
+#include <dds/xtypes/detail/NativeData.hpp>
+#include "allocation_failure_fixture.hpp"
+#include <type_traits>
+#include <utility>
+
+using namespace dds::xtypes::detail;
+namespace {
+OperationBudget enough() { return OperationBudget({100000,100000,64,1024*1024}); }
+constexpr DataAccessLimits limits{0,0,0,65536};
+std::int64_t read_int(const NativeData& data,OperationBudget& budget) {
+    ValueInput result{};
+    check(data.read({},result,budget)==Status::Ok && result.kind==Kind::Int32);
+    return std::get<std::int64_t>(result.scalar);
+}
+}
+int main() {
+    static_assert(!std::is_copy_constructible_v<NativeData>);
+    static_assert(std::is_nothrow_move_constructible_v<NativeData>);
+    TypeArenaBuilder builder({{4,8},1000});
+    for (unsigned i=0;i<4;++i) builder.reserve_node();
+    builder.define_node(0,PrimitiveSpec{Kind::Int32});
+    builder.define_node(1,AliasSpec{"Number",0});
+    builder.define_node(2,PrimitiveSpec{Kind::Boolean});
+    builder.define_node(3,SequenceSpec{0,10});
+    const auto arena=builder.freeze();
+    MemberDefaultBuilder defaults(arena);
+    defaults.add_alias(1,AnnotationValue{std::int64_t{12}});
+    DeclarationMetadataParts parts;
+    parts.defaults=defaults.freeze();
+    const auto metadata=std::make_shared<const DeclarationMetadata>(arena,parts);
+    const TypeRef number(arena,1,metadata);
+    auto budget=enough();
+    ValueLayout layout,other_layout,bool_layout,sequence_layout;
+    check(ValueLayout::compile(number,budget,layout)==Status::Ok);
+    check(ValueLayout::compile(number,budget,other_layout)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(arena,2),budget,bool_layout)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(arena,3),budget,sequence_layout)==Status::Ok);
+    NativeData data;
+    check(!data && NativeData::create({}, {},limits,budget,data)==Status::InvalidArgument);
+    check(NativeData::create(layout,{},limits,budget,data)==Status::Ok);
+    check(data && data.layout().identity()==layout.identity() && read_int(data,budget)==12);
+    DataStorageUsage usage{};
+    check(data.storage_usage(usage)==Status::Ok && usage.charged_bytes>0 &&
+        usage.live_instances==0 && usage.live_loans==0 && usage.lookup_tokens==0);
+    const auto actual_bytes=usage.charged_bytes;
+
+    // 접근자와 주소는 동일 권한과 layout/revision에 묶인다.
+    ConstBoundAccess access;
+    check(data.bind_read(layout,access)==Status::Ok);
+    check(data.bind_read(other_layout,access)==Status::InvalidArgument);
+    ValueInput result{Kind::Int32,std::int64_t{-1}};
+    check(access.read_root_value(result,budget)==Status::Ok && std::get<std::int64_t>(result.scalar)==12);
+    ValueAddress before{};
+    check(data.resolve_existing({},before,budget)==Status::Ok &&
+        before.kind==AddressKind::Root && before.storage_id!=0 && before.instance_id==0);
+    check(data.write({}, {Kind::Int32,std::int64_t{2147483648LL}},budget)==Status::InvalidArgument);
+    check(data.write({}, {Kind::Boolean,true},budget)==Status::InvalidArgument);
+    check(data.write({}, {Kind::Int32,std::uint64_t{1}},budget)==Status::InvalidArgument);
+    OperationBudget empty({0,0,0,0});
+    check(data.write({}, {Kind::Int32,std::int64_t{4}},empty)==Status::BudgetExceeded);
+    check(read_int(data,budget)==12 && access.read_root_value(result,budget)==Status::Ok);
+    check(data.write({}, {Kind::Int32,std::int64_t{45}},budget)==Status::Ok);
+    check(access.read_root_value(result,budget)==Status::Precondition &&
+        std::get<std::int64_t>(result.scalar)==12);
+    ValueAddress after{};
+    check(data.resolve_existing({},after,budget)==Status::Ok &&
+        after.storage_id==before.storage_id && after.epoch>before.epoch);
+    check(data.bind_read(layout,access)==Status::Ok);
+
+    // 이동은 권한 이전, 복제는 독립 값/장부/ID를 만든다.
+    NativeData moved(std::move(data));
+    check(!data && read_int(moved,budget)==45);
+    check(access.read_root_value(result,budget)==Status::Ok && std::get<std::int64_t>(result.scalar)==45);
+    NativeData copied;
+    check(moved.clone(budget,copied)==Status::Ok);
+    ValueAddress clone_address{};
+    check(copied.resolve_existing({},clone_address,budget)==Status::Ok &&
+        clone_address.storage_id!=after.storage_id && copied.layout().identity()==layout.identity());
+    check(copied.write({}, {Kind::Int32,std::int64_t{77}},budget)==Status::Ok && read_int(moved,budget)==45);
+
+    // 실제 owner 한도 부족 또는 heap 실패는 기존 root와 접근자를 보존한다.
+    auto too_small=limits;
+    too_small.max_storage_bytes=actual_bytes-1;
+    check(NativeData::create(layout,{},too_small,budget,moved)==Status::LimitExceeded);
+    check(NativeData::create(sequence_layout,{},limits,budget,moved)==Status::Unsupported);
+    check(read_int(moved,budget)==45 && access.read_root_value(result,budget)==Status::Ok);
+    const auto failures=sweep([&](std::size_t index) {
+        auto attempt_budget=enough();
+        Status status=Status::Error;
+        NativeData replacement;
+        {
+            FailAllocation guard(index);
+            status=NativeData::create(layout,{},limits,attempt_budget,replacement);
+        }
+        if (status==Status::NoMemory) check(!replacement);
+        else check(status==Status::Ok && replacement);
+        check(read_int(moved,budget)==45 && access.read_root_value(result,budget)==Status::Ok);
+        return status==Status::NoMemory;
+    });
+    check(failures>0);
+
+    // root 교체/소멸 이후 bound access는 이전 값을 읽지 못한다.
+    check(NativeData::create(bool_layout,{{{}, {Kind::Boolean,true}}},limits,budget,moved)==Status::Ok);
+    check(access.read_root_value(result,budget)==Status::Precondition);
+    check(moved.bind_read(bool_layout,access)==Status::Ok);
+    check(access.read_root_value(result,budget)==Status::Ok && std::get<bool>(result.scalar));
+    moved=NativeData{};
+    check(access.read_root_value(result,budget)==Status::Precondition && std::get<bool>(result.scalar));
+    check(read_int(copied,budget)==77);
+
+    // 명시 초기값 우선, 지원되지 않는 selector는 기존 결과 보존.
+    check(NativeData::create(layout,{{{}, {Kind::Int32,std::int64_t{9}}}},limits,budget,data)==Status::Ok);
+    const InitialValues nested{{ValueSelector{{MemberSelector{1}}},{Kind::Int32,std::int64_t{2}}}};
+    check(NativeData::create(layout,nested,limits,budget,data)==Status::Unsupported);
+    check(read_int(data,budget)==9);
+}

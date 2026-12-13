@@ -78,6 +78,10 @@ public:
         return resolve_type_default(target.type,steps);
     }
     MemberDefaultSelection lookup_alias(NodeId id,std::size_t steps=1000000) const {
+        return lookup_alias_with_budget(id,steps);
+    }
+    // 실제 alias 순회 소비량을 상위 연산의 누적 예산에 전달한다.
+    MemberDefaultSelection lookup_alias_with_budget(NodeId id,std::size_t& steps) const {
         if (!std::holds_alternative<AliasSpec>(arena_->at(id)))
             throw std::invalid_argument("default target is not alias");
         return resolve_type_default(id,steps);

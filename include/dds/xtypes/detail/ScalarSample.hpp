@@ -8,6 +8,7 @@
 
 namespace dds::xtypes::detail {
 class StructureScalarSample;
+class NativeData;
 class Int32DiscriminatedUnionSample;
 using ScalarSampleValue=std::variant<bool,std::int32_t>;
 
@@ -16,10 +17,7 @@ class ScalarSample final {
 public:
     explicit ScalarSample(TypeRef type,std::optional<ScalarSampleValue> initial={},
                           std::size_t steps=1000000)
-        : type_(std::move(type)),
-          kind_(value_kind(type_,steps)),
-          default_(find_default(type_,kind_,steps)),
-          value_(initial?validated(kind_,*initial):require_default(default_)) {}
+        : ScalarSample(std::move(type),initial,steps,SharedSteps{}) {}
 
     TypeRef model_type() const { return type_; }
     ScalarSampleValue read() const noexcept { return value_; }
@@ -29,6 +27,17 @@ public:
 private:
     friend class StructureScalarSample;
     friend class Int32DiscriminatedUnionSample;
+    friend class NativeData;
+
+    // 기존 검증과 기본값 처리를 공통 저장소에서도 재사용한다.
+    // 실패 시에도 상위 호출자가 실제 소비한 steps를 확인할 수 있다.
+    struct SharedSteps {};
+    ScalarSample(TypeRef type,std::optional<ScalarSampleValue> initial,
+                 std::size_t& steps,SharedSteps)
+        : type_(std::move(type)),
+          kind_(value_kind(type_,steps)),
+          default_(find_default(type_,kind_,steps)),
+          value_(initial?validated(kind_,*initial):require_default(default_)) {}
 
     static Kind value_kind(const TypeRef& type,std::size_t& steps) {
         const auto arena=type.arena();
@@ -66,10 +75,10 @@ private:
         throw std::logic_error("unknown member default policy");
     }
 
-    static std::optional<ScalarSampleValue> find_default(const TypeRef& type,Kind kind,std::size_t steps) {
+    static std::optional<ScalarSampleValue> find_default(const TypeRef& type,Kind kind,std::size_t& steps) {
         const auto metadata=type.metadata();
         if (metadata && metadata->parts().defaults && TypeView(type).get_kind()==Kind::Alias)
-            return declared_default(kind,metadata->parts().defaults->lookup_alias(type.node(),steps));
+            return declared_default(kind,metadata->parts().defaults->lookup_alias_with_budget(type.node(),steps));
         return declared_default(kind,{MemberDefaultKind::TypeDefault,type.node(),nullptr});
     }
 
