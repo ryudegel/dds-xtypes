@@ -189,3 +189,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-053 WP04 WriteIntent scalar resolution and apply · SOURCE_EDITED_NOT_BUILT
 
 부모 `e4f8cad6e3caa27636d233dc6468305cce8258dc`. DAT WriteIntentKind/WriteIntent, 비변경 resolve_for_write, storage/revision/parent/kind 재검증 apply_write, Existing/OptionalCreate/Append/MapInsert/UnionSelect 스칼라 경로, Edit stage apply. typed append 명시 입력으로 Unknown default 의존 제거, 문자열 후보 append. selector 복제 누적 작업량, stale/조작/다른 owner/abort fixture. DCR-044: compound WriteIntent, PSM 예약 및 decode authority 별도, journal 미완. 다음 IMPL-054 handle. configure/compile/test/CI 미실행.
+
+## IMPL-054 WP04 native DataMemberHandle and bounded reservations · SOURCE_EDITED_NOT_BUILT
+
+부모 `d139eb0ebb6100fb1853921a1e41b616d39b4b96`. root/active loan member index/name/describe/resolve/write, storage/view/revision 및 serial 검증, existing handle 무저장, absent Optional/Sequence append bounded owner POD reservation, read/loan selector는 미존재 예약 거부, stale invalidation/usage. DCR-045: native index/declared ID preview, map key tokens 및 PSM generated IDs/bitmask/discriminator 별도, stale capacity retained; fixture 작성·미실행. 다음 IMPL-055 Map key parsing/reservations. configure/compile/test/CI 미실행.

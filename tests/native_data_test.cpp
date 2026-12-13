@@ -136,4 +136,26 @@ int main() {
     check(data.item_count({},count,budget)==Status::Ok && count==0);
     check(data.apply_write(intent,{Kind::Int32,std::int64_t{33}},budget)==Status::Ok);
     check(data.read(index0,result,budget)==Status::Ok && std::get<std::int64_t>(result.scalar)==33);
+    // handle은 기존 값/부재 예약을 구별하고 revision 변경 시 만료한다.
+    DataMemberHandle handle{};
+    RuntimeMemberInfo info{};
+    ValueSelector resolved;
+    check(data.member_by_index(0,MemberLookupMode::ExistingOnly,budget,handle)==Status::Ok);
+    check(data.describe_member(handle,budget,info)==Status::Ok && info.present);
+    check(data.resolve_member(handle,budget,resolved)==Status::Ok && resolved.path.size()==1);
+    check(data.write_member(handle,{Kind::Int32,std::int64_t{34}},budget)==Status::Ok);
+    check(data.describe_member(handle,budget,info)==Status::Precondition);
+    check(data.member_by_index(1,MemberLookupMode::AllowInsertReservation,budget,handle)==Status::LimitExceeded);
+    seq_limits.max_lookup_tokens=1;
+    check(NativeData::create(sequence_layout,{},seq_limits,budget,data)==Status::Ok);
+    check(data.member_by_index(0,MemberLookupMode::ExistingOnly,budget,handle)==Status::NotFound);
+    check(data.member_by_index(0,MemberLookupMode::AllowInsertReservation,budget,handle)==Status::Ok && handle.serial!=0);
+    check(data.describe_member(handle,budget,info)==Status::Ok && !info.present);
+    check(data.resolve_member(handle,budget,resolved)==Status::NotFound);
+    DataMemberHandle duplicate{};
+    check(data.member_by_index(0,MemberLookupMode::AllowInsertReservation,budget,duplicate)==Status::Ok && duplicate.serial==handle.serial);
+    check(data.storage_usage(usage)==Status::Ok && usage.lookup_tokens==1);
+    check(data.write_member(handle,{Kind::Int32,std::int64_t{40}},budget)==Status::Ok);
+    check(data.storage_usage(usage)==Status::Ok && usage.lookup_tokens==0);
+    check(data.read(index0,result,budget)==Status::Ok && std::get<std::int64_t>(result.scalar)==40);
 }

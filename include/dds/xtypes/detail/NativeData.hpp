@@ -39,6 +39,14 @@ struct WriteIntent {
     std::uint64_t storage_id,parent_instance_id,epoch;
     ValueSelector selector;
 };
+enum class MemberLookupMode { ExistingOnly,AllowInsertReservation };
+// native handle은 public MemberId 단독으로 재사용할 수 없다. serial=0은 무저장 기존 handle.
+struct DataMemberHandle { std::uint64_t storage_id,view_id,serial,epoch; MemberId public_id; };
+struct RuntimeMemberInfo {
+    DataMemberHandle handle;TypeRef declared_type;
+    std::optional<MemberId> declaration_id;
+    bool present,key,optional;
+};
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues=std::vector<InitialValue>;
 struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
@@ -263,6 +271,28 @@ public:
         return status;
     }
 
+    // 기존 member handle과 명시 예약을 같은 storage/revision에서 검증한다.
+    Status member_by_index(std::uint64_t index,MemberLookupMode mode,OperationBudget& budget,DataMemberHandle& out) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return member_index(*state_,1,0,index,mode,true,out,budget);
+    }
+    Status member_by_name(std::string_view name,MemberLookupMode mode,OperationBudget& budget,DataMemberHandle& out) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return member_name(*state_,1,0,name,mode,true,out,budget);
+    }
+    Status describe_member(const DataMemberHandle& handle,OperationBudget& budget,RuntimeMemberInfo& out) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return describe_handle(*state_,1,0,handle,out,budget);
+    }
+    Status resolve_member(const DataMemberHandle& handle,OperationBudget& budget,ValueSelector& out) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return handle_selector(*state_,1,0,handle,out,budget);
+    }
+    Status write_member(const DataMemberHandle& handle,const ValueInput& input,OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return write_handle(*state_,1,0,handle,input,budget);
+    }
+
     // 복제는 layout을 공유하지만 독립된 값/owner 장부/storage ID를 갖는다.
     Status clone(OperationBudget& budget,NativeData& out) const noexcept {
         if (!available(state_)) return Status::Precondition;
@@ -466,7 +496,7 @@ public:
         out={(std::holds_alternative<TypedBlock>(state_->payload->value) ||
               std::holds_alternative<InstanceRecord>(state_->payload->value))?
                  std::size_t{1}+state_->payload->live_children:std::size_t{0},
-             0,state_->loans.size(),state_->account.requested_bytes().value_or(0)};
+             live_reservation_count(*state_),state_->loans.size(),state_->account.requested_bytes().value_or(0)};
         return Status::Ok;
     }
     ValueLayout layout() const noexcept { return live(state_) && !callback_busy(state_)?state_->payload->layout:ValueLayout{}; }
@@ -567,11 +597,14 @@ private:
         std::uint32_t declared_node;
         LoanMode mode;
     };
+    // Optional/append 예약은 owning selector를 저장하지 않고 검증된 단일 ID만 보유.
+    struct MemberReservation {DataMemberHandle handle;};
     struct StorageState {
         StorageState(DataAccessLimits configured,SampleStorageAllocator<std::byte> owner,
                      std::shared_ptr<PayloadState> value)
             : limits(configured),account(std::move(owner)),payload(std::move(value)),
-              loans(SampleStorageAllocator<LoanRecord>(account)) {}
+              loans(SampleStorageAllocator<LoanRecord>(account)),
+              reservations(SampleStorageAllocator<MemberReservation>(account)) {}
         std::uint64_t storage_id=0,revision=1,next_serial=1;
         bool root_alive=true;
         std::optional<std::uint64_t> active_leaf_serial,active_stage_serial;
@@ -585,6 +618,7 @@ private:
         bool stage_poisoned=false;
         // 활성 대여 경로만 보유한다. 뒤쪽이 active leaf, 앞쪽은 suspended.
         std::vector<LoanRecord,SampleStorageAllocator<LoanRecord>> loans;
+        std::vector<MemberReservation,SampleStorageAllocator<MemberReservation>> reservations;
     };
 
     // Flat registry: 자식의 destructor가 다른 자식 소유권을 재귀 해제하지 않는다.
@@ -1441,6 +1475,8 @@ private:
         state_->active_leaf_serial.reset();
         decltype(state_->loans) empty(state_->loans.get_allocator());
         state_->loans.swap(empty);
+        decltype(state_->reservations) no_reservations(state_->reservations.get_allocator());
+        state_->reservations.swap(no_reservations);
         state_->active_stage_serial.reset();
         state_->staged_payload.reset();
         state_->payload.reset();
@@ -1803,6 +1839,211 @@ private:
         const auto found=locate_member(payload,selector,parent,slot,budget,selector.path.size(),base);
         if(found!=Status::Ok) return found;
         return write_field(payload,*record_at(payload,parent),slot,input,budget);
+    }
+
+    // native 단일 view의 member provenance. public ID의 PSM 매핑은 별도 gate.
+    static constexpr MemberId native_self_id=0xffffffffu;
+    static bool same_handle(const DataMemberHandle& a,const DataMemberHandle& b) noexcept {
+        return a.storage_id==b.storage_id && a.view_id==b.view_id && a.serial==b.serial &&
+            a.epoch==b.epoch && a.public_id==b.public_id;
+    }
+    static bool reservation_live(const StorageState& control,const DataMemberHandle& handle) noexcept {
+        if(handle.epoch!=control.revision) return false;
+        if(handle.view_id==0) return true;
+        for(const auto& loan:control.loans) if(loan.token.view_id==handle.view_id) return true;
+        return false;
+    }
+    static std::size_t live_reservation_count(const StorageState& control) noexcept {
+        std::size_t count=0;
+        for(const auto& r:control.reservations) if(reservation_live(control,r.handle)) ++count;
+        return count;
+    }
+    // 실제 선언 타입 및 현재 존재 여부. collection index와 선언 MemberId는 분리한다.
+    static Status describe_id(const PayloadState& payload,std::uint64_t base,MemberId id,
+                              RuntimeMemberInfo& info,OperationBudget& budget) noexcept {
+        try {
+            const auto* record=record_at(payload,base);
+            const auto node=record?record->node:payload.layout.state_->resolved_root;
+            const auto& plan=payload.layout.state_->nodes[node];
+            if(plan.kind==Kind::Array || plan.kind==Kind::Sequence) {
+                if(id==native_self_id || !plan.element) return Status::NotFound;
+                const auto count=collection_size(payload,base);
+                if(!count) return Status::Error;
+                const auto cap=plan.bound?plan.bound:(std::numeric_limits<std::uint32_t>::max)();
+                if(id>=*count && (plan.kind!=Kind::Sequence || id!=*count || id>=cap)) return Status::NotFound;
+                const auto debit=budget.charge(1,1,0);
+                if(debit!=Status::Ok) return debit;
+                info.declared_type=declared_type(payload,*plan.element);
+                info.declaration_id.reset();info.present=id<*count;info.key=false;info.optional=false;
+                return Status::Ok;
+            }
+            if(plan.kind==Kind::Structure || plan.kind==Kind::Union) {
+                if(!record) return Status::Error;
+                std::size_t slot=0;
+                const auto status=find_slot(payload,*record,id,slot,budget);
+                if(status!=Status::Ok) return status;
+                const auto& declared=record_slots(payload,*record)[slot];
+                if(record->choice && record->choice->active!=slot) return Status::NotFound;
+                info.declared_type=declared_type(payload,declared.child);
+                info.declaration_id=declared.member;info.present=bool(record->aggregate.fields[slot].value);
+                info.key=declared.key;info.optional=declared.optional;
+                return Status::Ok;
+            }
+            if(base==1 && id==native_self_id && scalar_spec(payload.resolved_type.spec())) {
+                const auto debit=budget.charge(1,1,0);
+                if(debit!=Status::Ok) return debit;
+                info.declared_type=payload.layout.model_type();
+                info.declaration_id.reset();info.present=true;info.key=false;info.optional=false;
+                return Status::Ok;
+            }
+            return Status::Unsupported;
+        } catch(...) {return Status::Error;}
+    }
+    // ExistingOnly은 존재하는 값만 반환한다. 예약은 owner 장부의 bounded vector.
+    static Status mint_member(StorageState& control,std::uint64_t base,std::uint64_t view,
+                              MemberId id,MemberLookupMode mode,bool writable_view,
+                              DataMemberHandle& out,OperationBudget& budget) noexcept {
+        RuntimeMemberInfo info{};
+        const auto found=describe_id(*control.payload,base,id,info,budget);
+        if(found!=Status::Ok) return found;
+        DataMemberHandle next{control.storage_id,view,0,control.revision,id};
+        if(info.present) {out=next;return Status::Ok;}
+        if(mode!=MemberLookupMode::AllowInsertReservation || !writable_view) return Status::NotFound;
+        auto& reservations=control.reservations;
+        // revision 변화/대여 회수에 따른 무효 항목 제거; 살아 있는 예약은 동일 ID로 재사용.
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(control.loans.size()==max || reservations.size()>max/(1+control.loans.size())) return Status::BudgetExceeded;
+        const auto work=budget.charge(reservations.size()*(1+control.loans.size()),0,0);
+        if(work!=Status::Ok) return work;
+        reservations.erase(std::remove_if(reservations.begin(),reservations.end(),
+            [&](const auto& r){return !reservation_live(control,r.handle);}),reservations.end());
+        for(const auto& r:reservations)
+            if(r.handle.view_id==view && r.handle.public_id==id) {out=r.handle;return Status::Ok;}
+        if(reservations.size()>=control.limits.max_lookup_tokens ||
+           control.next_serial==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        try {
+            if(reservations.size()==reservations.capacity()) {
+                const auto cap=reservations.capacity();
+                const auto limit=(std::min)(reservations.max_size(),control.limits.max_lookup_tokens);
+                if(cap>=limit) return Status::LimitExceeded;
+                const auto size=cap?(cap>limit-cap?limit:2*cap):std::size_t{1};
+                if(size>max/sizeof(MemberReservation)) return Status::LimitExceeded;
+                const auto debit=budget.charge(reservations.size(),1,size*sizeof(MemberReservation));
+                if(debit!=Status::Ok) return debit;
+                reservations.reserve(size);
+            } else {
+                const auto debit=budget.charge(1,1,0);
+                if(debit!=Status::Ok) return debit;
+            }
+            next.serial=control.next_serial;
+            reservations.push_back({next});++control.next_serial;out=next;return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    static Status member_index(StorageState& control,std::uint64_t base,std::uint64_t view,
+                               std::uint64_t index,MemberLookupMode mode,bool writable_view,
+                               DataMemberHandle& out,OperationBudget& budget) noexcept {
+        const auto& payload=*control.payload;
+        const auto* record=record_at(payload,base);
+        const auto node=record?record->node:payload.layout.state_->resolved_root;
+        const auto kind=payload.layout.state_->nodes[node].kind;
+        if(kind==Kind::Array || kind==Kind::Sequence) {
+            if(index>=native_self_id) return Status::LimitExceeded;
+            return mint_member(control,base,view,static_cast<MemberId>(index),mode,writable_view,out,budget);
+        }
+        if(kind==Kind::Structure || kind==Kind::Union) {
+            const auto& slots=record_slots(payload,*record);
+            for(std::size_t i=0;i<slots.size();++i) {
+                const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+                if(!record->aggregate.fields[i].value) continue;
+                if(index==0) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget);
+                --index;
+            }
+            return Status::NotFound;
+        }
+        if(index) return Status::NotFound;
+        return mint_member(control,base,view,native_self_id,mode,writable_view,out,budget);
+    }
+    static Status member_name(StorageState& control,std::uint64_t base,std::uint64_t view,
+                              std::string_view name,MemberLookupMode mode,bool writable_view,
+                              DataMemberHandle& out,OperationBudget& budget) noexcept {
+        const auto& payload=*control.payload;
+        const auto* record=record_at(payload,base);
+        if(!record) return Status::Unsupported;
+        const auto& layout=*payload.layout.state_;
+        const auto kind=layout.nodes[record->node].kind;
+        if(kind!=Kind::Structure && kind!=Kind::Union) return Status::Unsupported;
+        try {
+            const auto& slots=record_slots(payload,*record);
+            const auto& sites=layout.member_sites[record->node];
+            for(std::size_t i=0;i<slots.size();++i) {
+                const auto& site=sites[i];
+                const auto& spec=layout.model.arena()->at(site.owner);
+                const auto& declared=std::holds_alternative<StructSpec>(spec)?
+                    std::get<StructSpec>(spec).members.at(site.index).name:
+                    std::get<UnionSpec>(spec).branches.at(site.index).name;
+                const auto debit=budget.charge(1,1,(std::min)(name.size(),declared.size()));
+                if(debit!=Status::Ok) return debit;
+                if(name==declared) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget);
+            }
+            return Status::NotFound;
+        } catch(...) {return Status::Error;}
+    }
+    static Status describe_handle(const StorageState& control,std::uint64_t base,std::uint64_t view,
+                                  const DataMemberHandle& handle,RuntimeMemberInfo& out,
+                                  OperationBudget& budget) noexcept {
+        if(handle.storage_id!=control.storage_id || handle.view_id!=view || handle.epoch!=control.revision)
+            return Status::Precondition;
+        RuntimeMemberInfo info{};
+        const auto status=describe_id(*control.payload,base,handle.public_id,info,budget);
+        if(status!=Status::Ok) return status;
+        if(!handle.serial) {
+            if(!info.present) return Status::NotFound;
+        } else {
+            const auto debit=budget.charge(control.reservations.size(),0,0);
+            if(debit!=Status::Ok) return debit;
+            bool matched=false;
+            for(const auto& r:control.reservations) if(same_handle(r.handle,handle)) {matched=true;break;}
+            if(!matched || info.present) return Status::Precondition;
+        }
+        info.handle=handle;out=std::move(info);return Status::Ok;
+    }
+    // 예약 handle은 read/loan의 실제 selector로 해소되지 않는다.
+    static Status handle_selector(const StorageState& control,std::uint64_t base,std::uint64_t view,
+                                   const DataMemberHandle& handle,ValueSelector& out,OperationBudget& budget,
+                                   bool allow_reserved=false) noexcept {
+        RuntimeMemberInfo info{};
+        const auto status=describe_handle(control,base,view,handle,info,budget);
+        if(status!=Status::Ok) return status;
+        if(!info.present && !allow_reserved) return Status::NotFound;
+        if(handle.public_id==native_self_id) {out.path.clear();return Status::Ok;}
+        const auto debit=budget.charge(1,1,sizeof(SelectorStep));
+        if(debit!=Status::Ok) return debit;
+        try {
+            ValueSelector next;
+            if(info.declaration_id) next.path.emplace_back(MemberSelector{*info.declaration_id});
+            else next.path.emplace_back(IndexSelector{handle.public_id});
+            out=std::move(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // scalar reserved append는 root/loan의 실제 parent에서 수행한다.
+    static Status write_handle(StorageState& control,std::uint64_t base,std::uint64_t view,
+                               const DataMemberHandle& handle,const ValueInput& input,
+                               OperationBudget& budget) noexcept {
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        ValueSelector path;
+        const auto status=handle_selector(control,base,view,handle,path,budget,true);
+        if(status!=Status::Ok) return status;
+        Status changed;
+        if(handle.serial && !path.path.empty() && std::holds_alternative<IndexSelector>(path.path.back())) {
+            WriteIntent intent{WriteIntentKind::Append,control.storage_id,base,control.revision,std::move(path)};
+            changed=apply_scalar_intent(*control.payload,intent,input,budget);
+        } else if(path.path.empty()) changed=write_value(*control.payload,input,budget);
+        else changed=write_relative(*control.payload,base,path,input,budget);
+        if(changed==Status::Ok) ++control.revision;
+        return changed;
     }
 
     // 경로 복제 비용: selector 객체와 owning key 문자열의 실제 길이를 차감한다.
@@ -3231,6 +3472,27 @@ public:
            child.control_!=control_ || child.token_.parent_view_id!=token_.view_id || !child.active())
             return Status::Precondition;
         child.release();return Status::Ok;
+    }
+    // 현재 active leaf view만 member 조회/예약/쓰기 권한을 갖는다.
+    Status member_by_index(std::uint64_t index,MemberLookupMode mode,OperationBudget& budget,DataMemberHandle& out) noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        return NativeData::member_index(*control_,lease->instance,token_.view_id,index,mode,lease->mode==LoanMode::ReadWrite,out,budget);
+    }
+    Status member_by_name(std::string_view name,MemberLookupMode mode,OperationBudget& budget,DataMemberHandle& out) noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        return NativeData::member_name(*control_,lease->instance,token_.view_id,name,mode,lease->mode==LoanMode::ReadWrite,out,budget);
+    }
+    Status describe_member(const DataMemberHandle& handle,OperationBudget& budget,RuntimeMemberInfo& out) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        return NativeData::describe_handle(*control_,lease->instance,token_.view_id,handle,out,budget);
+    }
+    Status resolve_member(const DataMemberHandle& handle,OperationBudget& budget,ValueSelector& out) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        return NativeData::handle_selector(*control_,lease->instance,token_.view_id,handle,out,budget);
+    }
+    Status write_member(const DataMemberHandle& handle,const ValueInput& input,OperationBudget& budget) noexcept {
+        const auto* lease=writable();if(!lease) return Status::Precondition;
+        return NativeData::write_handle(*control_,lease->instance,token_.view_id,handle,input,budget);
     }
     Status view_type(TypeRef& out) const noexcept {
         const auto* record=active();
