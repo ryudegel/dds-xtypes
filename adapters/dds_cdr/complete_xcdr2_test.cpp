@@ -5,6 +5,7 @@
 #include <dds/xtypes/detail/EndpointMatch.hpp>
 #include "TypeDiscoveryXcdr2.hpp"
 #include "DynamicExecutionTypeSupport.hpp"
+#include "BuiltinExecutionTypeSupport.hpp"
 #include "OrdinaryTypeInformation.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -249,6 +250,15 @@ int main() {
         check(executable.unregister_type(token,execution_budget)==Status::Ok);
         support.reset();
         check(pin && pin->get_type_name()=="Registered");
+        const w::CompleteAliasType text_alias{{"BuiltinText"},w::TypeIdentifier{w::StringIdentifier{0x70,16}}};
+        const auto text_bytes=X::encode_wire_object(text_alias);
+        const auto text_id=X::canonical_hash(text_alias);
+        const auto text_evidence=X::registration_evidence(text_id,range(text_bytes),limits);
+        auto text_options=options;text_options.graph=true;
+        check(register_builtin_string(executable,"BuiltinText",evidence,text_options,execution_budget,token)==Status::Unsupported);
+        check(register_builtin_string(executable,"BuiltinText",text_evidence,text_options,execution_budget,token)==Status::Ok);
+        check(executable.pin_execution(token,execution_budget,pin)==Status::Ok && pin->get_type_name()=="BuiltinText");
+        check(executable.unregister_type(token,execution_budget)==Status::Ok);
     }
     {
         // verified root mapping 없이는 두 서로 다른 hash domain을 짝짓지 않는다.

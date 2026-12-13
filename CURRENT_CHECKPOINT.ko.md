@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-160 TypeSupport 검증 등록과 실행 pin · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-161 내장 String 실행 등록 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `72f29e73424963b86f183fb54e72192165cf5e44`. 호출자가 주는 실제 physical name과 검증된 ordinary root에서 alias를 예산 내 확인하고 String8에만 기존 DynamicTypeSupport 실행 등록을 연결. 잘못된 종류 보호, 실행 pin 및 토큰 해제 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/BuiltinExecutionTypeSupport.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-153 독립 검토 대기. 번호 78/87. string 단건 내부 경계. KeyedString/Bytes/KeyedBytes, 전체 4종 atomic enable·Core 등록, 정확한 public 이름/ABI와 key 정책 미완료. 전체 기능률 미산정. 다음 IMPL-162 TypeSupport to/from CDR buffer 및 범위·원자성.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-160 TypeSupport 검증 등록과 실행 pin · PARTIAL/IN_PROGRESS
 
 부모 `3f0ae1cb8a79a8ab8cd98f62c79a0af1020c03cf`. ordinary Complete 의미 import와 동일 native snapshot에 prebind한 final DynamicExecutionTypeSupport만 registry의 private 실행 경로에 등록. metadata-only 충돌과 token 세대/수명 분리, 등록 해제 후 독립 execution pin fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeRegistry.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-152 독립 검토 대기. 번호 77/87. paired MINIMAL/COMPLETE closure pin, static trait correspondence, batch 등록·실제 Core/endpoint 수명과 규격 공개 정책은 미완료. 전체 기능률 미산정. 다음 IMPL-161 built-in 타입의 실제 등록/해제 경로와 동일 proof.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
