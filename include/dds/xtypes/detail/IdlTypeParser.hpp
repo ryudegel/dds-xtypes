@@ -49,13 +49,18 @@ private:
             advance();
             while(token_.kind!=IdlTokenKind::End){
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
-                if(accept("typedef"))roots_.push_back(alias());
-                else if(accept("struct"))roots_.push_back(structure());
-                else if(accept("union"))roots_.push_back(union_type());
-                else if(accept("enum"))roots_.push_back(enumeration());
-                else if(accept("bitmask"))roots_.push_back(bitmask());
-                else if(accept("bitset"))roots_.push_back(bitset());
-                else throw Failure{Status::Unsupported};
+                const auto annotations=aggregate_annotations();
+                if(accept("struct"))roots_.push_back(structure(annotations));
+                else if(accept("union"))roots_.push_back(union_type(annotations));
+                else{
+                    if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
+                        throw Failure{Status::Unsupported};
+                    if(accept("typedef"))roots_.push_back(alias());
+                    else if(accept("enum"))roots_.push_back(enumeration());
+                    else if(accept("bitmask"))roots_.push_back(bitmask());
+                    else if(accept("bitset"))roots_.push_back(bitset());
+                    else throw Failure{Status::Unsupported};
+                }
             }
             require(!roots_.empty());
             // 모든 이름/의존성이 닫힌 뒤 기존 ScopeArena에서 한 번 freeze한다.
@@ -93,7 +98,85 @@ private:
             return id;
         }
 
-        SourceTypeRef structure() {
+        static AggregateExt extensibility(std::string_view v) {
+            if(v=="final" || v=="FINAL")return AggregateExt::Final;
+            if(v=="appendable" || v=="APPENDABLE")return AggregateExt::Appendable;
+            if(v=="mutable" || v=="MUTABLE")return AggregateExt::Mutable;
+            throw Failure{Status::Malformed};
+        }
+
+        AnnotationSetting<bool> boolean_annotation() {
+            if(!accept("("))return AnnotationSetting<bool>::bare();
+            const bool value=accept("TRUE");
+            if(!value)expect("FALSE");
+            expect(")");return AnnotationSetting<bool>::explicit_value(value);
+        }
+
+        AggregateAnnotations aggregate_annotations() {
+            AggregateAnnotations out;
+            while(accept("@")){
+                const auto kind=name();
+                if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
+                    require(!out.extensibility);
+                    if(kind=="extensibility"){expect("(");out.extensibility=extensibility(name());expect(")");}
+                    else out.extensibility=extensibility(kind);
+                }else if(kind=="autoid"){
+                    require(!out.autoid.present());
+                    if(!accept("("))out.autoid=AnnotationSetting<AutoId>::bare();
+                    else{
+                        const auto value=name();
+                        require(value=="HASH" || value=="SEQUENTIAL");
+                        out.autoid=AnnotationSetting<AutoId>::explicit_value(value=="HASH"?AutoId::Hash:AutoId::Sequential);
+                        expect(")");
+                    }
+                }else if(kind=="nested"){require(!out.nested.present());out.nested=boolean_annotation();}
+                else throw Failure{Status::Unsupported};
+            }
+            return out;
+        }
+
+        StructMemberDeclaration member_annotations() {
+            StructMemberDeclaration out{};
+            while(accept("@")){
+                const auto kind=name();
+                if(kind=="id"){
+                    require(!out.id);expect("(");
+                    const auto value=unsigned_literal();expect(")");
+                    if(value>(std::numeric_limits<std::uint32_t>::max)())throw Failure{Status::LimitExceeded};
+                    out.id=static_cast<std::uint32_t>(value);
+                }else if(kind=="try_construct"){
+                    require(!out.try_construct.present());
+                    if(!accept("("))out.try_construct=AnnotationSetting<TryConstruct>::bare();
+                    else{
+                        const auto value=name();
+                        require(value=="DISCARD" || value=="USE_DEFAULT" || value=="TRIM");
+                        out.try_construct=AnnotationSetting<TryConstruct>::explicit_value(value=="DISCARD"?
+                            TryConstruct::Discard:value=="USE_DEFAULT"?TryConstruct::UseDefault:TryConstruct::Trim);
+                        expect(")");
+                    }
+                }else if(kind=="hashid"){
+                    require(!out.hashid.present());
+                    if(!accept("("))out.hashid=AnnotationSetting<std::string>::bare();
+                    else{
+                        require(token_.kind==IdlTokenKind::StringLiteral && token_.lexeme.front()=='"');
+                        const auto text=token_.lexeme.substr(1,token_.lexeme.size()-2);
+                        if(text.find('\\')!=std::string_view::npos)throw Failure{Status::Unsupported};
+                        check(budget_.charge(text.size(),0,text.size()));
+                        out.hashid=AnnotationSetting<std::string>::explicit_value(std::string(text));
+                        advance();expect(")");
+                    }
+                }else{
+                    auto* flag=kind=="key"?&out.key:kind=="optional"?&out.optional:
+                        kind=="must_understand"?&out.must_understand:kind=="external"?&out.external:
+                        kind=="non_serialized"?&out.non_serialized:nullptr;
+                    if(!flag)throw Failure{Status::Unsupported};
+                    require(!flag->present());*flag=boolean_annotation();
+                }
+            }
+            return out;
+        }
+
+        SourceTypeRef structure(const AggregateAnnotations& annotations) {
             const auto token=name();
             std::optional<SourceTypeRef> base;
             if(accept(":"))base=parse_type();
@@ -104,6 +187,7 @@ private:
             std::vector<StructMemberDeclaration> members;
             std::vector<SourceTypeRef> member_types;
             while(!accept("}")){
+                const auto settings=member_annotations();
                 const auto declared=parse_type();
                 do{
                     const auto member_token=name();
@@ -111,7 +195,7 @@ private:
                     check(budget_.charge(member_token.size()+1,1,member_token.size()+
                         sizeof(StructMemberDeclaration)+sizeof(SourceTypeRef)));
                     builder_.declare_member(owner,member_token);
-                    StructMemberDeclaration member{};
+                    auto member=settings;
                     member.name=idl_identifier(member_token);member.type=builder_.local_id(type);
                     members.push_back(std::move(member));member_types.push_back(type);
                 }while(accept(","));
@@ -119,7 +203,7 @@ private:
             }
             expect(";");
             // 기존 IDL 선행 멤버 ID와 유효 base의 metadata를 resolver에서 재사용한다.
-            define_scoped_struct(builder_,owner,base,members,member_types,{},default_ext_,budget_.remaining().steps);
+            define_scoped_struct(builder_,owner,base,members,member_types,annotations,default_ext_,budget_.remaining().steps);
             builder_.leave(scope);
             return owner;
         }
@@ -164,7 +248,7 @@ private:
             return value==magnitude?lo:-static_cast<std::int64_t>(value);
         }
 
-        SourceTypeRef union_type() {
+        SourceTypeRef union_type(const AggregateAnnotations& annotations) {
             const auto token=name();
             expect("switch");expect("(");
             const auto discriminator=parse_type();
@@ -189,18 +273,22 @@ private:
                     expect(":");
                 }
                 require(cases.is_default || !cases.labels.empty());
+                const auto settings=member_annotations();
+                if(settings.key.present() || settings.optional.present() || settings.must_understand.present() ||
+                   settings.non_serialized.present())throw Failure{Status::Unsupported};
                 auto type=parse_type();
                 const auto member_token=name();
                 type=declarator_array(type);expect(";");
                 check(budget_.charge(member_token.size()+1,1,member_token.size()+
                     sizeof(UnionBranchDeclaration)+sizeof(SourceTypeRef)));
                 builder_.declare_member(owner,member_token);
-                branches.push_back({idl_identifier(member_token),builder_.local_id(type),std::move(cases)});
+                branches.push_back({idl_identifier(member_token),builder_.local_id(type),std::move(cases),
+                    settings.id,settings.hashid,settings.external,settings.try_construct});
                 branch_types.push_back(type);
             }
             expect(";");
             define_scoped_union(builder_,owner,UnionIdPolicy::SeparateDiscriminator,discriminator,std::nullopt,
-                branches,branch_types,{},{},default_ext_,budget_.remaining().steps);
+                branches,branch_types,annotations,{},default_ext_,budget_.remaining().steps);
             builder_.leave(scope);
             return owner;
         }

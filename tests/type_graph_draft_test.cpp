@@ -117,7 +117,18 @@ int main() {
         check(enumeration.literals[1].value==1 && mask.flags[1].position==1 &&
             bits.local_extent==7 && bits.fields[0].holder==Kind::Boolean && bits.fields[1].position==3);
         check(output.roots[3].arena()->select_union_branch(output.roots[3].node(),std::int64_t{1})==0);
+        check(idl.load_document({"local:model.idl",
+            "@mutable @autoid(SEQUENTIAL) struct Record { @id(9) long a; @id(2) long b; "
+            "@key long c; @optional @try_construct(TRIM) string<8> label; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto& annotated=std::get<StructSpec>(output.roots[0].spec());
+        check(annotated.ext==AggregateExt::Mutable && annotated.members[0].id==9 &&
+            annotated.members[1].id==2 && annotated.members[2].id==3 && annotated.members[2].key &&
+            annotated.members[3].id==4 && annotated.members[3].optional &&
+            annotated.members[3].try_construct==TryConstruct::Trim);
         const auto saved=output.roots[0];
+        check(idl.load_document({"local:model.idl","struct Bad { @id(1) @id(2) long x; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","typedef sequence<long,0> Invalid;"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","typedef long Broken"},options,budget,output)==Status::Malformed &&
