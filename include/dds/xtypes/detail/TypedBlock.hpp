@@ -3,6 +3,7 @@
 #include "BulkAccess.hpp"
 #include "CanonicalBoolean.hpp"
 #include <cstring>
+#include <algorithm>
 #include "TypedCollectionReadStorage.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -96,6 +97,32 @@ public:
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
+    }
+    // 고정 배열은 extent를 보존하고 각 원소를 clear default로 복원한다.
+    // sequence 전체 clear는 길이 0. 단일 index clear는 현재 extent를 보존한다.
+    Status clear_values(OperationBudget& budget) noexcept {
+        if(!fixed_) return resize(0,budget);
+        FixedScalarValue value;
+        const auto status=FixedScalarStorage::clear_value(declared_,resolved_.spec(),budget,value);
+        if(status!=Status::Ok) return status;
+        const auto debit=charge_elements(size(),0,budget);
+        if(debit!=Status::Ok) return debit;
+        visit_values<void>([&](auto& values) {
+            using T=typename std::decay_t<decltype(values)>::value_type;
+            std::fill(values.begin(),values.end(),stored<T>(value));
+        });
+        return Status::Ok;
+    }
+    Status clear_element(std::uint64_t index,OperationBudget& budget) noexcept {
+        if(index>=size()) return Status::NotFound;
+        FixedScalarValue value;
+        const auto status=FixedScalarStorage::clear_value(declared_,resolved_.spec(),budget,value);
+        if(status!=Status::Ok) return status;
+        visit_values<void>([&](auto& values) {
+            using T=typename std::decay_t<decltype(values)>::value_type;
+            values[static_cast<std::size_t>(index)]=stored<T>(value);
+        });
+        return Status::Ok;
     }
     Status resize(std::uint64_t count,OperationBudget& budget) noexcept {
         if (fixed_) return Status::Unsupported;

@@ -209,3 +209,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-058 WP04 optional presence and explicit default materialization · SOURCE_EDITED_NOT_BUILT
 
 부모 `4c9a41a295d80dac2c217da8e60ec4d8f9f312e0`. optional_present/ensure_optional root/loan/stage, 부재 조회 비변경, 멱등 생성, underlying alias/type default로 명시 engage, 기존 scalar helper 원자 쓰기 및 compound 후보 생성, 기존 erase/reclaim 재사용. field default helper 공통화. DCR-049: optional 명시 기본값 생성은 native preview, implicit PSM 예약/compound copy/journal 미완. fixture 작성·미실행. 다음 clear. configure/compile/test/CI 미실행.
+
+## IMPL-059 WP04 clear value/all/nonkey candidate execution · SOURCE_EDITED_NOT_BUILT
+
+부모 `7cbc84dd687669981746e96b36db839c33724172`. ClearMode root/loan/stage, scalar/enum-first/default, typed/text array reset, sequence 전체 empty 및 index default, Map clear/entry erase, bitset zero, Union discriminator/branch, optional absence, 반복 subtree key projection 보존. 같은 owner 전체 후보로 원자화, map erase candidate 공통화. DCR-050: sequence 개별 clear default 및 map 개별 erase native 정책, non_serialized/Union key projection 세부 표준 리뷰, journal 미완. fixture 작성·미실행. 다음 IMPL-060 copy. configure/compile/test/CI 미실행.

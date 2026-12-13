@@ -134,6 +134,16 @@ public:
           catch (...) { return Status::Error; }
     }
 
+    // Clear의 enum 규칙은 생성용 @default literal과 구분한다.
+    static Status clear_value(const TypeRef& declared,const TypeSpec& spec,
+                              OperationBudget& budget,FixedScalarValue& out) noexcept {
+        if(const auto* enumeration=std::get_if<EnumSpec>(&spec)) {
+            if(enumeration->literals.empty()) return Status::InsufficientInformation;
+            return prepare(spec,Kind::Enum,ScalarValue{std::int64_t{enumeration->literals.front().value}},budget,out);
+        }
+        return default_value(declared,spec,budget,out);
+    }
+
     // 고정 값만 반환한다. owning 문자열 대안으로의 복사는 발생하지 않는다.
     static ScalarValue export_value(const FixedScalarValue& value) noexcept {
         return std::visit([](const auto& item)->ScalarValue {

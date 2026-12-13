@@ -571,4 +571,28 @@ int main(){
     check(NativeData::create(layout,{},limits,budget,root)==Status::Ok);
     check(root.ensure_optional(member(3),budget)==Status::LimitExceeded);
     check(root.optional_present(member(3),present,budget)==Status::Ok && !present);
+    // Clear 전체/개별/NonKey: 배열 extent 및 alias 기본값, optional absence.
+    check(NativeData::create(layout,{},option_limits,budget,root)==Status::Ok);
+    check(root.write(element(array,0),{Kind::Int32,std::int64_t{3}},budget)==Status::Ok);
+    check(root.clear(ClearMode::Value,element(array,0),budget)==Status::Ok);
+    check(root.read(element(array,0),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+    check(root.resize(seq,2,budget)==Status::Ok);
+    check(root.ensure_optional(member(3),budget)==Status::Ok);
+    check(root.clear(ClearMode::All,{},budget)==Status::Ok);
+    check(root.item_count(array,count,budget)==Status::Ok && count==4);
+    check(root.item_count(seq,count,budget)==Status::Ok && count==0);
+    check(root.optional_present(member(3),present,budget)==Status::Ok && !present);
+    TypeArenaBuilder clear_builder({{3,4},1000});
+    for(unsigned i=0;i<3;++i) clear_builder.reserve_node();
+    clear_builder.define_node(0,PrimitiveSpec{Kind::Int32});
+    clear_builder.define_node(1,EnumSpec{"ClearEnum",8,Extensibility::Final,{{"First",3},{"Other",5}}});
+    clear_builder.define_node(2,StructSpec{"ClearRoot",AggregateExt::Final,{},{{1,"key",0,true,false,true},{2,"value",1}}});
+    const auto ca=clear_builder.freeze();
+    ValueLayout cl;
+    check(ValueLayout::compile(TypeRef(ca,2),budget,cl)==Status::Ok);
+    check(NativeData::create(cl,{{member(1),{Kind::Int32,std::int64_t{44}}},
+        {member(2),{Kind::Enum,std::int64_t{5}}}},composite_limits,budget,root)==Status::Ok);
+    check(root.clear(ClearMode::NonKey,{},budget)==Status::Ok);
+    check(root.read(member(1),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==44);
+    check(root.read(member(2),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==3);
 }

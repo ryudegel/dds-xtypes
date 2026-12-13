@@ -34,6 +34,7 @@ using SelectorStep=std::variant<MemberSelector,IndexSelector,MapKey,Discriminato
 struct ValueSelector { std::vector<SelectorStep> path; };
 struct ValueInput { Kind kind; ScalarValue scalar; };
 enum class WriteIntentKind { Existing,OptionalCreate,Append,MapInsert,UnionSelect };
+enum class ClearMode { Value,All,NonKey };
 // 값 변경 권한 자체가 아니라 revision에 묶인 검증 가능한 쓰기 계획.
 struct WriteIntent {
     WriteIntentKind kind;
@@ -563,6 +564,11 @@ public:
     Status ensure_optional(const ValueSelector& selector,OperationBudget& budget) noexcept {
         if(!available(state_)) return Status::Precondition;
         return ensure_optional_instance(*state_,1,selector,budget);
+    }
+    // Clear는 성공한 same-owner 후보만 발행한다.
+    Status clear(ClearMode mode,const ValueSelector& selector,OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return clear_instance(*state_,1,mode,selector,budget);
     }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         if (!available(state_)) return Status::Precondition;
@@ -1705,40 +1711,44 @@ private:
         control.payload.swap(candidate);++control.revision;return Status::Ok;
     }
     // 삭제 시 기존 same-owner 후보 복제를 재사용한다.
-    static Status erase_map_value(StorageState& control,std::uint64_t id,const MapKey& key,
+    static Status erase_map_candidate(PayloadState& payload,std::uint64_t id,const MapKey& key,
                                   OperationBudget& budget) noexcept {
-        const auto* record=record_at(*control.payload,id);
+        const auto* record=record_at(payload,id);
         if(!record) return Status::NotFound;
         std::size_t index=0,position=0;
-        const auto found=find_map_entry(*control.payload,*record,key,index,budget,&position);
+        const auto found=find_map_entry(payload,*record,key,index,budget,&position);
         if(found!=Status::Ok) return found;
         const auto debit=budget.charge(record->aggregate.fields.size()-2*index,1,0);
         if(debit!=Status::Ok) return debit;
-        std::shared_ptr<PayloadState> candidate;
-        const auto status=clone_payload(control,budget,candidate);
-        if(status!=Status::Ok) return status;
         try {
-            auto& fields=record_at(*candidate,id)->aggregate.fields;
+            auto& fields=record_at(payload,id)->aggregate.fields;
             const auto& value=fields[2*index+1].value;
             if(!value) return Status::Error;
             if(const auto* child=std::get_if<ChildInstance>(&*value)) {
-                auto* removed=record_at(*candidate,child->id);
+                auto* removed=record_at(payload,child->id);
                 if(!removed || removed->parent_id!=id) return Status::Error;
-                const auto work=reserve_reclaim_work(*candidate,1,budget);
+                const auto work=reserve_reclaim_work(payload,1,budget);
                 if(work!=Status::Ok) return work;
-                retire_record(*candidate,*removed);
-                reclaim_descendants(*candidate);
+                retire_record(payload,*removed);
+                reclaim_descendants(payload);
             }
             const auto first=fields.begin()+static_cast<typename AggregateValueSlots::Fields::difference_type>(2*index);
-            auto& sorted=*record_at(*candidate,id)->map_index;
+            auto& sorted=*record_at(payload,id)->map_index;
             const auto work=budget.charge(sorted.size(),0,0);if(work!=Status::Ok) return work;
             fields.erase(first,first+2);
             sorted.erase(sorted.begin()+static_cast<typename InstanceRecord::MapIndex::difference_type>(position));
             for(auto& ordinal:sorted) if(ordinal>index) --ordinal;
-            control.payload.swap(candidate);++control.revision;return Status::Ok;
+            return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
+    }
+    static Status erase_map_value(StorageState& control,std::uint64_t id,const MapKey& key,
+                                  OperationBudget& budget) noexcept {
+        std::shared_ptr<PayloadState> candidate;
+        auto status=clone_payload(control,budget,candidate);if(status!=Status::Ok) return status;
+        status=erase_map_candidate(*candidate,id,key,budget);if(status!=Status::Ok) return status;
+        control.payload.swap(candidate);++control.revision;return Status::Ok;
     }
     static Status map_scalar_entry_at(const PayloadState& payload,std::uint64_t id,std::size_t index,
                                       MapKey& key,ValueInput& out,OperationBudget& budget) noexcept {
@@ -3131,6 +3141,222 @@ private:
         control.payload.swap(candidate);++control.revision;return Status::Ok;
     }
 
+    // Clear의 단일 scalar member default. Enum만 생성 기본값과 별도 규칙.
+    static Status clear_field(PayloadState& payload,InstanceRecord& record,std::size_t slot,
+                              OperationBudget& budget) {
+        auto& field=record.aggregate.fields[slot];
+        const auto& spec=field_spec(payload,field);
+        if(const auto* enumeration=std::get_if<EnumSpec>(&spec)) {
+            if(enumeration->literals.empty()) return Status::InsufficientInformation;
+            return write_field(payload,record,slot,{Kind::Enum,std::int64_t{enumeration->literals.front().value}},budget);
+        }
+        return initialize_field_default(payload,record,slot,budget);
+    }
+    static Status clear_root_scalar(PayloadState& payload,const SampleStorageAllocator<std::byte>& account,
+                                    OperationBudget& budget) {
+        if(payload.kind==Kind::String8) return init_text<char>(payload,nullptr,nullptr,account,budget);
+        if(payload.kind==Kind::String16) return init_text<char16_t>(payload,nullptr,nullptr,account,budget);
+        FixedScalarValue value;
+        const auto status=FixedScalarStorage::clear_value(payload.layout.model_type(),payload.resolved_type.spec(),budget,value);
+        if(status==Status::Ok) std::get<FixedScalarValue>(payload.value)=value;
+        return status;
+    }
+    static Status clear_text_element(PayloadState& payload,InstanceRecord& record,std::uint64_t index,
+                                     OperationBudget& budget) {
+        auto& text=*record.text;
+        if(index>=text.size()) return Status::NotFound;
+        return std::visit([&](auto& values)->Status {
+            using Char=typename std::decay_t<decltype(values)>::value_type::value_type;
+            std::basic_string_view<Char> view;
+            const auto status=text_default(payload,text,view,budget);
+            if(status!=Status::Ok) return status;
+            return assign_text<Char>(values[static_cast<std::size_t>(index)],view,text_spec(payload,text),budget);
+        },text.values);
+    }
+    // 전체 map 삭제는 child provenance/회수 작업을 먼저 검사하고 후보만 변경한다.
+    static Status clear_map(PayloadState& payload,std::uint64_t id,OperationBudget& budget) noexcept {
+        auto* record=record_at(payload,id);
+        if(!record || !record->map || !record->map_index) return Status::Unsupported;
+        auto& fields=record->aggregate.fields;
+        const auto debit=budget.charge(fields.size(),fields.size()/2,0);if(debit!=Status::Ok) return debit;
+        bool compound=false;
+        for(std::size_t i=1;i<fields.size();i+=2) {
+            if(!fields[i].value) return Status::Error;
+            if(const auto* child=std::get_if<ChildInstance>(&*fields[i].value)) {
+                const auto* next=record_at(payload,child->id);
+                if(!next || next->parent_id!=id) return Status::Error;
+                compound=true;
+            }
+        }
+        if(compound) {
+            const auto work=reserve_reclaim_work(payload,fields.size()/2,budget);if(work!=Status::Ok) return work;
+            for(std::size_t i=1;i<fields.size();i+=2)
+                if(const auto* child=std::get_if<ChildInstance>(&*fields[i].value))
+                    retire_record(payload,*record_at(payload,child->id));
+            reclaim_descendants(payload);
+        }
+        fields.clear();record->map_index->clear();return Status::Ok;
+    }
+    // clear subtree를 반복 작업 목록으로 처리한다. preserve=true는 상위 key
+    // projection에 포함된 값, root_nonkey=true는 clear_nonkey의 시작점이다.
+    static Status clear_tree(PayloadState& payload,std::uint64_t first,bool root_nonkey,
+                             std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                             OperationBudget& budget) {
+        struct Task {std::uint64_t id;bool preserve;bool root_nonkey;};
+        std::vector<Task,SampleStorageAllocator<Task>> pending{SampleStorageAllocator<Task>(account)};
+        const auto push=[&](Task task)->Status {
+            if(pending.size()==pending.max_size()) return Status::LimitExceeded;
+            const auto debit=budget.charge(1,1,sizeof(Task));if(debit!=Status::Ok) return debit;
+            if(pending.size()==pending.capacity()) {
+                const auto old=pending.capacity(),max=pending.max_size();
+                const auto cap=old?(old>max-old?max:old*2):std::size_t{1};
+                if(cap>(std::numeric_limits<std::size_t>::max)()/sizeof(Task)) return Status::LimitExceeded;
+                const auto work=budget.charge(pending.size(),0,cap*sizeof(Task));if(work!=Status::Ok) return work;
+                pending.reserve(cap);
+            }
+            pending.push_back(task);return Status::Ok;
+        };
+        auto status=push({first,false,root_nonkey});if(status!=Status::Ok) return status;
+        for(std::size_t cursor=0;cursor<pending.size();++cursor) {
+            const auto task=pending[cursor];
+            auto* record=record_at(payload,task.id);
+            if(auto* block=block_at(payload,task.id)) {
+                if(!task.preserve) {status=block->clear_values(budget);if(status!=Status::Ok) return status;}
+                continue;
+            }
+            if(!record) return Status::NotFound;
+            if(record->depth>budget.remaining().depth) return Status::BudgetExceeded;
+            const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+            const auto& plan=payload.layout.state_->nodes[record->node];
+            if(record->bits) {
+                if(!task.preserve) {
+                    status=budget.charge(record->bits->size(),0,record->bits->size());if(status!=Status::Ok) return status;
+                    std::fill(record->bits->begin(),record->bits->end(),0);
+                }
+                continue;
+            }
+            if(record->map) {
+                if(!task.preserve) {status=clear_map(payload,task.id,budget);if(status!=Status::Ok) return status;}
+                continue;
+            }
+            if(record->text) {
+                if(!task.preserve) {
+                    if(plan.kind==Kind::Sequence) status=resize_text(payload,*record,0,budget);
+                    else status=rebuild_text(payload,*record,record->text->size(),[&](std::size_t,auto& view) {
+                        return text_default(payload,*record->text,view,budget);
+                    },budget);
+                    if(status!=Status::Ok) return status;
+                }
+                continue;
+            }
+            if(record->elements) {
+                if(!task.preserve && plan.kind==Kind::Sequence) {
+                    status=resize_elements(payload,task.id,0,limit,account,budget);if(status!=Status::Ok) return status;
+                } else {
+                    for(auto child:*record->elements) {status=push({child,task.preserve,false});if(status!=Status::Ok) return status;}
+                }
+                continue;
+            }
+            if(record->choice) {
+                const auto& layout=*payload.layout.state_;
+                const bool keyed=layout.model.arena()->union_discriminator_is_key(layout.model_nodes[record->node]);
+                // key projection은 discriminator를 보존하고 branch 값은 clear한다.
+                if(!task.preserve && !(task.root_nonkey && keyed)) {
+                    status=select_union_candidate(payload,task.id,nullptr,limit,account,budget,false,true);
+                    if(status!=Status::Ok) return status;
+                    record=record_at(payload,task.id);
+                }
+                if(record->choice->active) {
+                    const auto slot=*record->choice->active;
+                    auto& field=record->aggregate.fields[slot];
+                    if(!field.value) return Status::Error;
+                    if(const auto* child=std::get_if<ChildInstance>(&*field.value))
+                        status=push({child->id,false,false});
+                    else status=clear_field(payload,*record,slot,budget);
+                    if(status!=Status::Ok) return status;
+                }
+                continue;
+            }
+            const auto& slots=record_slots(payload,*record);
+            status=budget.charge(slots.size(),slots.size(),0);if(status!=Status::Ok) return status;
+            bool keyed=false;
+            for(const auto& slot:slots) keyed|=slot.key;
+            // 선택된 keyless structure는 모든 직렬화 멤버가 key projection에 포함된다.
+            // 비직렬화 멤버의 세부 projection은 후속 표준 검토에서 정교화한다.
+            for(std::size_t i=0;i<slots.size();++i) {
+                auto& field=record->aggregate.fields[i];
+                const bool preserve=(task.preserve && (!keyed || slots[i].key)) ||
+                    (task.root_nonkey && slots[i].key);
+                if(slots[i].optional && !preserve) {
+                    status=erase_optional_field(payload,task.id,i,budget);if(status!=Status::Ok) return status;
+                    continue;
+                }
+                if(!field.value) {if(slots[i].optional) continue;return Status::Error;}
+                if(const auto* child=std::get_if<ChildInstance>(&*field.value))
+                    status=push({child->id,preserve,false});
+                else if(!preserve) status=clear_field(payload,*record,i,budget);
+                else status=Status::Ok;
+                if(status!=Status::Ok) return status;
+            }
+        }
+        return Status::Ok;
+    }
+    // 한 번의 candidate에서 ClearMode를 해소한다. 단일 map key clear는 erase.
+    static Status clear_candidate(PayloadState& payload,std::uint64_t base,ClearMode mode,const ValueSelector& selector,
+                                  std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                  OperationBudget& budget) noexcept {
+        try {
+            if(mode!=ClearMode::Value && mode!=ClearMode::All && mode!=ClearMode::NonKey) return Status::InvalidArgument;
+            if(mode!=ClearMode::Value && !selector.path.empty()) return Status::InvalidArgument;
+            if(selector.path.empty()) {
+                if(base==1 && !record_at(payload,1) && !block_at(payload,1))
+                    return clear_root_scalar(payload,account,budget);
+                return clear_tree(payload,base,mode==ClearMode::NonKey,limit,account,budget);
+            }
+            if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+            std::uint64_t id=0;std::uint32_t declared=0;
+            const auto found=locate_instance(payload,selector,id,declared,budget,selector.path.size()-1,base);
+            if(found!=Status::Ok) return found;
+            auto* record=record_at(payload,id);
+            const auto& last=selector.path.back();
+            if(std::holds_alternative<DiscriminatorSelector>(last))
+                return select_union_candidate(payload,id,nullptr,limit,account,budget,false,true);
+            if(const auto* index=std::get_if<IndexSelector>(&last)) {
+                if(auto* block=block_at(payload,id)) return block->clear_element(index->index,budget);
+                if(record && record->text) return clear_text_element(payload,*record,index->index,budget);
+                std::uint64_t child=0;
+                const auto status=lookup_collection_child(payload,id,index->index,child,budget);
+                return status==Status::Ok?clear_tree(payload,child,false,limit,account,budget):status;
+            }
+            if(const auto* key=std::get_if<MapKey>(&last))
+                return erase_map_candidate(payload,id,*key,budget);
+            const auto* member=std::get_if<MemberSelector>(&last);
+            if(!member || !record || record->map || record->bits || record->elements || record->block || record->text)
+                return Status::Unsupported;
+            std::size_t slot=0;
+            const auto status=find_slot(payload,*record,member->id,slot,budget);
+            if(status!=Status::Ok) return status;
+            if(record->choice && record->choice->active!=slot) return Status::NotFound;
+            if(record_slots(payload,*record)[slot].optional) return erase_optional_field(payload,id,slot,budget);
+            auto& field=record->aggregate.fields[slot];
+            if(!field.value) return Status::NotFound;
+            if(const auto* child=std::get_if<ChildInstance>(&*field.value))
+                return clear_tree(payload,child->id,false,limit,account,budget);
+            return clear_field(payload,*record,slot,budget);
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    static Status clear_instance(StorageState& control,std::uint64_t base,ClearMode mode,const ValueSelector& selector,
+                                 OperationBudget& budget) noexcept {
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::shared_ptr<PayloadState> candidate;
+        auto status=clone_payload(control,budget,candidate);if(status!=Status::Ok) return status;
+        status=clear_candidate(*candidate,base,mode,selector,control.limits.max_live_instances,control.account,budget);
+        if(status!=Status::Ok) return status;
+        control.payload.swap(candidate);++control.revision;return Status::Ok;
+    }
+
     // 미발행 stage candidate에서만 optional compound subtree를 생성한다.
     // 오류 후 부분 후보는 poison되어 commit할 수 없다.
     static Status create_optional_child(PayloadState& payload,std::uint64_t parent,std::size_t slot,
@@ -4159,6 +4385,10 @@ public:
         const auto* lease=writable();if(!lease) return Status::Precondition;
         return NativeData::ensure_optional_instance(*control_,lease->instance,selector,budget);
     }
+    Status clear(ClearMode mode,const ValueSelector& selector,OperationBudget& budget) noexcept {
+        const auto* lease=writable();if(!lease) return Status::Precondition;
+        return NativeData::clear_instance(*control_,lease->instance,mode,selector,budget);
+    }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         const auto* lease=writable();
         if(!lease) return Status::Precondition;
@@ -4383,6 +4613,14 @@ public:
         if(!record) return Status::NotFound;
         if(!NativeData::matches_slot(payload,*record,address)) return Status::InvalidArgument;
         const auto status=NativeData::ensure_optional_candidate(payload,parent,address.slot,
+            control_->limits.max_live_instances,control_->account,budget);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
+    }
+    // Clear 실패 후보는 commit할 수 없다.
+    Status clear(ClearMode mode,const ValueSelector& selector,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
+        const auto status=NativeData::clear_candidate(*control_->staged_payload,1,mode,selector,
             control_->limits.max_live_instances,control_->account,budget);
         if(status!=Status::Ok) control_->stage_poisoned=true;
         return status;
