@@ -2,6 +2,8 @@
 
 #include "IdlLexer.hpp"
 #include "EnumeratedResolver.hpp"
+#include "IntegerExpression.hpp"
+#include <map>
 #include "ScopedAggregateResolver.hpp"
 #include "TypeParser.hpp"
 
@@ -90,6 +92,8 @@ private:
                 expect(";");builder_.leave(scope);
                 return;
             }
+            if(!annotations.extensibility && !annotations.autoid.present() && !annotations.nested.present() &&
+               accept("const")){constant();return;}
             if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
             if(accept("struct"))roots_.push_back(structure(annotations));
             else if(accept("union"))roots_.push_back(union_type(annotations));
@@ -116,6 +120,53 @@ private:
             append(first);
             while(accept("::")){append("::");append(name());}
             return result;
+        }
+
+        IntegerValue constant_value() {
+            const bool absolute=accept("::");
+            return lookup_constant(scoped_identifier(name(),absolute));
+        }
+
+        IntegerValue lookup_constant(std::string_view token) {
+            check(budget_.charge(token.size()+1,0,0));
+            const auto id=builder_.resolve_constant(token);
+            const auto value=constants_.find(id);
+            require(value!=constants_.end());return value->second;
+        }
+
+        void constant() {
+            const auto kind=binding_kind(builder_.defined_at(resolved_type(parse_type())));
+            const auto width=integer_expression_width(kind);
+            const auto token=name();
+            expect("=");
+            std::string expression;
+            IdlToken previous;
+            while(token_.lexeme!=";"){
+                require(token_.kind!=IdlTokenKind::End);
+                const auto text=token_.lexeme;
+                const bool adjacent=previous.offset+previous.lexeme.size()==token_.offset;
+                const bool shift=adjacent && ((text=="<" && previous.lexeme=="<") ||
+                    (text==">" && previous.lexeme==">"));
+                const bool separate=!expression.empty() && !shift && text!="::" && previous.lexeme!="::";
+                const auto piece=text.size()+static_cast<std::size_t>(separate);
+                if(piece>4096-expression.size())throw Failure{Status::LimitExceeded};
+                check(budget_.charge(piece,0,piece));
+                if(separate)expression.push_back(' ');
+                expression.append(text);previous=token_;advance();
+            }
+            expect(";");
+            // 같은 work allowance에 기존 산술 evaluator와 lexical lookup을 모두 차감한다.
+            const auto initial=budget_.remaining().steps;
+            auto remaining=initial;
+            IntegerValue value;
+            try{
+                value=IntegerExpression(expression,width,remaining).evaluate(
+                    [&](std::string_view ref){return lookup_constant(ref);});
+            }catch(...){check(budget_.charge(initial-remaining,0,0));throw;}
+            check(budget_.charge(initial-remaining,0,0));
+            validate_integer_constant(kind,value);
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(IntegerValue)));
+            constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
         }
 
         SourceTypeRef alias() {
@@ -273,8 +324,11 @@ private:
             // signed/unsigned 리터럴의 폭을 유지하고 실제 discriminator 도메인은 UnionCases가 검사한다.
             const bool negative=accept("-");
             if(!negative)(void)accept("+");
-            const auto value=unsigned_literal();
-            if(!negative)return value;
+            const bool named=token_.kind==IdlTokenKind::Identifier || token_.lexeme=="::";
+            auto literal=named?constant_value():IntegerValue{unsigned_literal(),false};
+            if(negative && literal.magnitude)literal.negative=!literal.negative;
+            const auto value=literal.magnitude;
+            if(!literal.negative)return value;
             constexpr auto lo=(std::numeric_limits<std::int64_t>::min)();
             constexpr auto magnitude=std::uint64_t{1}<<63;
             if(value>magnitude)throw Failure{Status::LimitExceeded};
@@ -430,7 +484,10 @@ private:
         }
 
         std::uint32_t positive_bound() {
-            const auto value=unsigned_literal();
+            const bool named=token_.kind==IdlTokenKind::Identifier || token_.lexeme=="::";
+            const auto literal=named?constant_value():IntegerValue{unsigned_literal(),false};
+            require(!literal.negative);
+            const auto value=literal.magnitude;
             if(value>(std::numeric_limits<std::uint32_t>::max)())throw Failure{Status::LimitExceeded};
             require(value!=0);return static_cast<std::uint32_t>(value);
         }
@@ -502,6 +559,7 @@ private:
         std::size_t options_depth_=0;
         std::array<std::optional<SourceTypeRef>,0x12> primitives_{};
         std::vector<SourceTypeRef> roots_;
+        std::map<ScopeSymbolId,IntegerValue> constants_;
     };
 };
 

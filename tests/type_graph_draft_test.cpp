@@ -135,7 +135,16 @@ int main() {
         check(scoped_alias.name=="M::Inner::Local" && scoped_alias.base==output.roots[0].node() &&
             scoped_struct.name=="M::Packet" && scoped_struct.members[0].type==output.roots[1].node() &&
             output.roots[0].arena()==output.roots[2].arena());
+        check(idl.load_document({"local:model.idl",
+            "module M { const long A = 1 << 2; const long B = A + 2; typedef string<B> Label; }; "
+            "typedef sequence<long, ::M :: A> Items;"},options,budget,output)==Status::Ok && output.roots.size()==2);
+        const auto& label=std::get<AliasSpec>(output.roots[0].spec());
+        const auto& items=std::get<AliasSpec>(output.roots[1].spec());
+        check(std::get<StringSpec>(output.roots[0].arena()->at(label.base)).bound==6 &&
+            std::get<SequenceSpec>(output.roots[1].arena()->at(items.base)).bound==4);
         const auto saved=output.roots[0];
+        check(idl.load_document({"local:model.idl","const short Bad = 32768; typedef long X;"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","struct Bad { @id(1) @id(2) long x; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));
         check(idl.load_document({"local:model.idl","typedef sequence<long,0> Invalid;"},

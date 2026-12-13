@@ -345,6 +345,11 @@ public:
     ScopeSymbolId declare_other(std::string_view name, ScopeSymbolKind kind) {
         return scope_.declare(name, kind);
     }
+    ScopeSymbolId resolve_constant(std::string_view name) {
+        if (scope_.at(scope_.lookup(name)).kind != ScopeSymbolKind::Constant)
+            throw std::invalid_argument("name is not a constant");
+        return scope_.resolve(name);
+    }
     SourceTypeRef resolve_type(std::string_view name) {
         const auto node = scope_.at(scope_.lookup(name)).node;
         if (!node) throw std::invalid_argument("name is not a type");
