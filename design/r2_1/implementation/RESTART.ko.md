@@ -81,3 +81,7 @@
 ## 2026-12-13 A11 wire edition / flags / PL framing
 
 [표준 미결 감사](STANDARD_REVIEW_WIRE.ko.md)와 [16개 결정 현황](STANDARD_REVIEW_R21.tsv). S03/S04/S10 fresh source recheck, other rows inherited. 1.3 Table60 vs attached RTPS2.5 Table10.3 visual verification; pinned Core RTPS vs XTYPES distinct framing, explicit executable support guard; raw minimal flag discrepancy retained; strict unpadded XCDR1 and scoped receive compatibility. A11 partial; S03/S04/S10 not conformance PASS. A09/S05 actual adapter still OPEN. No product/Core/CMake change, compile/test 없음. D1 NO-GO.
+
+## 2026-12-13 S03 승인 및 S01/S02/S06 후속
+
+[상세](STANDARD_REVIEW_IDENTITY_MAP.ko.md): 사용자 승인 XTypes13/1.4 beta 공통 RTPS ID 기본 송신 유지; 1.4 rule15 Counted Map 확인, pinned Core explicit profiles and zero-progress restriction; Minimal order discrepancy retained, machine IDL primitive edition. No Map default change. S03 policy approved only, S01/S02/S06 partial, S07/S09 and A14 next. 11 modules, active 41/87; D1 NO-GO, no product/Core/compile/test.

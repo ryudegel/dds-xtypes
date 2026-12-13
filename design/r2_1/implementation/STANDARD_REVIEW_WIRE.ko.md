@@ -32,3 +32,7 @@ Annex B declares IS_EXTERNAL at bit2, IS_DEFAULT at bit6; numeric MemberFlagMini
 ## 5. Full decision inventory and next step
 
 All S01–S16 tracked; this batch fresh evidence is S03/S04/S10 only. Remaining rows inherit prior evidence, not independently re-certified. D1 NO-GO, G1–G7 OPEN. A11 partial, next S01/S02/S06/S07/S09 normative and canonical fixture review; A14 source/class inventory/derived diagrams; S05 actual Core ABI blocked. No product implementation/compilation. ddsgen independent, no shared C++ engine requirement. Use neutral DDS naming. 
+
+## 2026-12-13 S03 승인 및 S01/S02/S06 후속
+
+[상세](STANDARD_REVIEW_IDENTITY_MAP.ko.md): 사용자 승인 XTypes13/1.4 beta 공통 RTPS ID 기본 송신 유지; 1.4 rule15 Counted Map 확인, pinned Core explicit profiles and zero-progress restriction; Minimal order discrepancy retained, machine IDL primitive edition. No Map default change. S03 policy approved only, S01/S02/S06 partial, S07/S09 and A14 next. 11 modules, active 41/87; D1 NO-GO, no product/Core/compile/test.

@@ -57,6 +57,9 @@ enum class Encoding { Xcdr1, Xcdr2 };
 enum class Endian { Little, Big };
 enum class Framing { BarePayload, RtpsEncapsulation };
 enum class MapProfile { NotApplicable, PrintedV13, Counted };
+// XTypes13 denotes the RTPS identifier table common to 1.3 Table 60 and 1.4 beta Table 57.
+// Default send selection is XTypes13 when RTPS framing is requested; bare requires None.
+// This is a header policy only, not a claim of support for all 1.4 encoding rules.
 enum class HeaderEdition { None, XTypes13, Rtps25 };
 enum class WireFormat { Plain, Delimited, ParameterList };
 enum class RootExtensibility { Final, Appendable, Mutable };

@@ -1,3 +1,7 @@
+## 2026-12-13 — S03 승인 / Map·identity 표준 감사 (최신)
+
+부모 61137f75e7e3f6d361c326e35646a70390e8ab9b. [상세](design/r2_1/implementation/STANDARD_REVIEW_IDENTITY_MAP.ko.md), [현황](design/r2_1/implementation/STANDARD_REVIEW_R21.tsv). 사용자 승인 RTPS XTypes13 기본 송신(1.4 beta Table57 동일); 기존 Core 유지, Rtps25 별도 미지원. S02 1.4 Counted rule15 확인 및 pinned Core 두 모드/zero progress 제한, 기존 1.3 정책 유지. S01 Minimal order 및 S06 IDL omission 부분 재검토. S07/S09, A14 및 잔여 S05 next. D1 NO-GO; 설계만, 제품/Core/compile/test 없음. HEAD 기준 재개.
+
 ## 2026-12-13 — A11 표준 미결 wire 감사 (최신)
 
 부모 431c02abb89d983c08b6cee720f0de3c29102b20. [상세](design/r2_1/implementation/STANDARD_REVIEW_WIRE.ko.md), [결정 현황](design/r2_1/implementation/STANDARD_REVIEW_R21.tsv), [체크포인트](CURRENT_CHECKPOINT.ko.md). 1.3 Table60 vs 첨부 RTPS2.5 Table10.3 visual, S03/S04/S10 fresh text + pinned Core source. COMMON executable profile guard, no automatic header fallback; existing raw flag/PL contract retained. 13 baseline open + 3 beta deferred, only three fresh. Next S01/S02/S06/S07/S09 and A14, actual S05/adapter/fixtures OPEN. 11 modules, active 41/87; neutral DDS naming, ddsgen independent. No product/Core/CMake/compile/test, D1 NO-GO. HEAD 기준 재개.
