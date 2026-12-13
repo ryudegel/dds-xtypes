@@ -64,15 +64,25 @@ target_link_libraries(xtypes_type_object_wire INTERFACE xtypes_wire_core)
 
 # Initial typed primitive codec boundaries. These targets are build-only.
 set(static_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/primitive_xcdr2_static/include")
-set(static_leaf_headers ScalarPrint.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticFinalStructCodec.hpp FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
+set(static_leaf_headers ScalarPrint.hpp StaticTypeSupport.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticFinalStructCodec.hpp FixedScalarKeyWriter.hpp PrimitiveSequenceXcdr2.hpp PrimitiveArrayXcdr2.hpp
   Int32SequenceXcdr2.hpp BooleanSequenceXcdr2.hpp Int32ArrayXcdr2.hpp BooleanArrayXcdr2.hpp)
-set(static_leaf_detail_headers OperationBudget.hpp ByteView.hpp CanonicalBoolean.hpp KeyHash.hpp MemberId.hpp NameValidation.hpp
+set(static_leaf_detail_headers OperationBudget.hpp ByteView.hpp TypeSupport.hpp CanonicalBoolean.hpp KeyHash.hpp MemberId.hpp NameValidation.hpp
   Representation.hpp ScopeDefaults.hpp)
 xtypes_stage_cdr_headers("${static_leaf_root}" "${static_leaf_headers}" "${static_leaf_detail_headers}")
 add_library(xtypes_static_primitive_xcdr2 INTERFACE)
 add_library(dds::xtypes_static_primitive_xcdr2 ALIAS xtypes_static_primitive_xcdr2)
 target_include_directories(xtypes_static_primitive_xcdr2 INTERFACE "${static_leaf_root}")
 target_link_libraries(xtypes_static_primitive_xcdr2 INTERFACE xtypes_wire_core)
+if(XTYPES_BUILD_TESTS AND "type_support_contract" IN_LIST selected_modules)
+  # 정적 실행은 DAT/model을 제공하지 않는 기존 생성 allowlist에서만 컴파일한다.
+  set(static_support_source "${CMAKE_CURRENT_BINARY_DIR}/static_support_isolated.cpp")
+  file(GENERATE OUTPUT "${static_support_source}"
+    CONTENT "#include <dds/xtypes/wire/StaticTypeSupport.hpp>\n")
+  add_library(xtypes_static_support_isolated OBJECT "${static_support_source}")
+  set_target_properties(xtypes_static_support_isolated PROPERTIES UNITY_BUILD OFF)
+  target_link_libraries(xtypes_static_support_isolated PRIVATE dds::xtypes_static_primitive_xcdr2)
+  xtypes_strict(xtypes_static_support_isolated)
+endif()
 
 add_library(xtypes_dynamic_primitive_xcdr2 INTERFACE)
 add_library(dds::xtypes_dynamic_primitive_xcdr2 ALIAS xtypes_dynamic_primitive_xcdr2)

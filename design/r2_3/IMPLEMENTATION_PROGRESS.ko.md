@@ -668,3 +668,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-168 단일 제품 링크 검증 후보 · PARTIAL/IN_PROGRESS
 
 부모 `91e60ee9b8554d7e2ce1dac6e8e9f17f2d7afc5e`. 새 opt-in `XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE`가 기존 `xtypes_wire_core`의 고정 Core OBJECT를 한 번 사용하고 선택 XML 소스를 같은 `dds_xtypes` archive에 포함. 기존 preview/XML 설치는 legacy 구성에 유지. 소스와 target 분기를 정적 확인. 변경 경로 `CMakeLists.txt`, `adapters/dds_cdr/CMakeLists.txt`. DCR-160 독립 검토 대기. 번호 85/87. CMake 실행 없음. 단일 아카이브 source consumer 후보이며 공유 DLL/SO export와 기존 설치 소비자, 링크 맵, Windows/Linux 별 검증 및 제품 설치는 열려 있음. 전체 기능률 미산정. 다음 IMPL-169 11 관리 그룹의 소스 독립 검증 구성 및 기존 타깃 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-169 11 관리 그룹 독립 구성 · PARTIAL/IN_PROGRESS
+
+부모 `a323c9a855c7eae2434dda3548222ff67f60eb79`. WP01–WP11 이름으로 기존 CMake 시험/헤더 모듈을 선택하고 이전 모듈 직접 선택을 보존. 새 TypeSupport/Discovery 헤더 소유와 직접 의존성 명시. 정적 TypeSupport의 existing C09 generated allowlist에 DAT 없는 독립 translation unit을 연결. 변경 경로 `CMakeLists.txt`, `cmake/XTypesModules.cmake`, `cmake/XTypesVerificationGroups.cmake`, `adapters/dds_cdr/CMakeLists.txt`. DCR-161 독립 검토 대기. 번호 86/87. 소스 구성만. CMake/configure/컴파일/독립 소비자 어느 것도 미실행. WP12 전체 shared ABI·platform 증명은 미완료. 전체 기능률 미산정. 다음 IMPL-170 WP01–WP12 전체 소스 정적 감사 및 다음 미완료 우선순위.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
