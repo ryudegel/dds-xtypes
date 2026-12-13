@@ -1,5 +1,6 @@
 #pragma once
 #include "DynamicCodec.hpp"
+#include <dds/xtypes/detail/KeyHash.hpp>
 
 namespace dds::xtypes::detail {
 // 현재 증명된 flat fixed-scalar KeyHolder subset. 원본 layout과 declaration
@@ -67,5 +68,43 @@ private:
     friend class BoundKeyHash;
     struct State {ValueLayout layout;std::vector<Entry> entries;std::size_t maximum=0,byte_limit=0;};
     std::shared_ptr<const State> state_;
+};
+// projection과 size proof는 immutable snapshot으로 함께 보유한다.
+// caller가 hash mode/maximum을 임의 전달하는 경로를 제공하지 않는다.
+class BoundKeyHash final {
+public:
+    static Status bind(const CanonicalKeyProjection& projection,const ValueLayout& layout,
+                       OperationBudget& budget,BoundKeyHash& out) noexcept {
+        if(!projection || !layout || projection.layout().identity()!=layout.identity())return Status::InvalidArgument;
+        if(projection.keyless())return Status::Precondition;
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        BoundKeyHash next;next.projection_=projection;out=std::move(next);return Status::Ok;
+    }
+    explicit operator bool()const noexcept{return bool(projection_);}
+    std::size_t maximum_size()const noexcept{return projection_.maximum_size();}
+    bool uses_md5()const noexcept{return projection_ && maximum_size()>16;}
+    Status calculate(const NativeData& sample,OperationBudget& budget,KeyHash& out)const noexcept {
+        if(!projection_)return Status::Precondition;
+        try{
+            const auto& p=*projection_.state_;
+            ConstBoundAccess access;auto st=sample.bind_read(p.layout,access);if(st!=Status::Ok)return st;
+            st=budget.charge(1,0,p.maximum);if(st!=Status::Ok)return st;
+            cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,p.byte_limit);
+            if(!buffer.reserve_output(p.maximum))return Status::LimitExceeded;
+            for(const auto& e:p.entries){
+                ValueInput v{};st=access.read_slot(1,e.address,v,budget);if(st!=Status::Ok)return st;
+                if(!PrimitiveScalarCodec::write(buffer,e.leaf,v))return Status::Error;
+            }
+            if(buffer.input_size()!=p.maximum)return Status::Error;
+            st=budget.charge(1,0,p.maximum);if(st!=Status::Ok)return st;
+            const auto* bytes=reinterpret_cast<const char*>(buffer.input_data());
+            const auto next=finish_key_hash(std::string_view(bytes,p.maximum),p.maximum,p.byte_limit);
+            out=next;return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+private:
+    CanonicalKeyProjection projection_;
 };
 }

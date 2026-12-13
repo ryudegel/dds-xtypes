@@ -293,3 +293,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-079 WP07 canonical fixed-key projection · SOURCE_EDITED_NOT_BUILT
 
 부모 `5d4dced406fe15d06f502d01ad23c4be71a7caf6`. CanonicalKeyProjection: 동일 ValueLayout provenance, flat primitive key만 canonical MemberId order 및 PLAIN_CDR2 BE proof로 lower. keyless 상태 별도. optional/external/nonserialized, inheritance, nested/variable key는 Unsupported. DCR-070. 일반 KeyProjection/IR 및 witness proof 미완. 컴파일/시험/CI 미실행.
+
+## IMPL-080 WP07 immutable bound key hash execution · SOURCE_EDITED_NOT_BUILT
+
+부모 `2288e3cd7000a884a60592aea693a63711b7e47e`. BoundKeyHash: projection/layout identity 검증, immutable maximum, Core canonical PLAIN_CDR2 BE 및 기존 finish_key_hash, schema max <=16 padding / >16 MD5. keyless Precondition, 16/17 byte fixture 및 MemberId order. DCR-071. variable/compound key proof 미완. 컴파일/시험/CI 미실행.

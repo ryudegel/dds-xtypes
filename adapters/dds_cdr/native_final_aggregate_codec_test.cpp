@@ -1,4 +1,5 @@
 #include "DynamicTypeSupport.hpp"
+#include "CanonicalKeyProjection.hpp"
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 static void check(bool v){if(!v) std::abort();}
@@ -264,5 +265,29 @@ int main(){
         joined=wire;joined.insert(joined.end(),wire.begin(),wire.end());
         check(support.deserialize_framed_prefix({joined.data(),joined.size()},wire.size(),dst,gb,used)==Status::Ok && used==wire.size());
         used=99;check(support.deserialize_framed_prefix({joined.data(),joined.size()},3,dst,gb,used)!=Status::Ok && used==99);
+    }
+    // Declaration order differs from canonical MemberId order. 16/17 boundary
+    // must select hash mode from schema maximum, not runtime input length.
+    {
+        TypeArenaBuilder kb({{4,8},1000});
+        for(unsigned i=0;i<4;++i)kb.reserve_node();
+        kb.define_node(0,PrimitiveSpec{Kind::Int64});kb.define_node(1,PrimitiveSpec{Kind::Boolean});
+        kb.define_node(2,StructSpec{"Key16",AggregateExt::Final,{},{{9,"b",0,true},{1,"a",0,true}}});
+        kb.define_node(3,StructSpec{"Key17",AggregateExt::Final,{},{{9,"b",0,true},{1,"a",0,true},{10,"flag",1,true}}});
+        auto a=kb.freeze();
+        for(NodeId id:{2u,3u}){
+            OperationBudget gb({100000,100000,64,1024*1024});
+            ValueLayout l;check(ValueLayout::compile(TypeRef(a,id),gb,l)==Status::Ok);
+            NativeData sample;check(NativeData::create(l,{}, {4,0,0,65536},gb,sample)==Status::Ok);
+            check(sample.write(member(1),{Kind::Int64,std::int64_t{1}},gb)==Status::Ok);
+            check(sample.write(member(9),{Kind::Int64,std::int64_t{2}},gb)==Status::Ok);
+            CanonicalKeyProjection projection;check(CanonicalKeyProjection::lower(l,1024,gb,projection)==Status::Ok);
+            BoundKeyHash hash;check(BoundKeyHash::bind(projection,l,gb,hash)==Status::Ok);
+            check(hash.maximum_size()==(id==2?16u:17u) && hash.uses_md5()==(id==3));
+            std::string expected(16,'\0');expected[7]=1;expected[15]=2;
+            if(id==3)expected.push_back('\0');
+            KeyHash result{};check(hash.calculate(sample,gb,result)==Status::Ok);
+            check(result==finish_key_hash(expected,expected.size()));
+        }
     }
 }
