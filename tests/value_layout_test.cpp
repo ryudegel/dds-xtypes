@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/ValueLayout.hpp>
+#include <dds/xtypes/detail/NativeSchema.hpp>
 #include <cstdlib>
 #include <cstdint>
 #include <limits>
@@ -16,6 +17,26 @@ template<class T> struct can_borrow_temporary<T,std::void_t<decltype(std::declva
 
 int main() {
     static_assert(!can_borrow_temporary<ValueLayout>::value);
+    static_assert(!can_borrow_temporary<WireSchema>::value);
+    {
+        TypeArenaBuilder b({{3,2},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
+        b.define_node(0,StringSpec{Kind::String8,8});
+        b.define_node(1,SequenceSpec{0,0});
+        b.define_node(2,AliasSpec{"WireRoot",1});
+        auto arena=b.freeze();
+        auto budget=enough();
+        WireSchema schema;
+        check(NativeSchema::from_type(TypeRef(arena,2),budget,schema)==Status::Ok);
+        const auto& nodes=*schema.nodes();
+        const auto& seq=nodes[*nodes[schema.root()].related];
+        check(seq.kind==Kind::Sequence && seq.bound && *seq.bound==0 && seq.element_flags.external==false &&
+            nodes[*seq.element].bound==8);
+        const auto saved=schema;
+        auto incorrect=nodes;
+        incorrect[schema.root()].related=schema.root();
+        check(WireSchema::validate_graph(incorrect,schema.root(),budget,schema)==Status::Malformed &&
+            schema.same_snapshot(saved));
+    }
     // 기존 Arena의 재귀 구조체, 상속, alias 및 컬렉션의 연결을 그대로 보존한다.
     TypeArenaBuilder builder({{12,24},10000});
     for (unsigned i=0;i<12;++i) builder.reserve_node();

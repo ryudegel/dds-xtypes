@@ -1,0 +1,109 @@
+#pragma once
+
+#include "OperationBudget.hpp"
+#include "TypeMetadata.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <new>
+#include <optional>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+namespace dds::xtypes::detail {
+
+struct WireCollectionFlags {
+    std::optional<bool> external;
+    std::optional<TryConstruct> try_construct;
+};
+struct WireSchemaNode {
+    Kind kind=Kind::None;
+    // 값 없음은 Unknown이다. 알려진 0은 sequence/map/text의 unbounded 선언이다.
+    std::optional<std::uint32_t> bound;
+    std::optional<std::uint32_t> element,key,related;
+    std::vector<std::uint32_t> dimensions;
+    WireCollectionFlags element_flags,key_flags;
+};
+
+class WireSchema final {
+public:
+    explicit operator bool() const noexcept {return bool(state_);}
+    bool same_snapshot(const WireSchema& other) const noexcept {return state_ && state_==other.state_;}
+    std::uint32_t root() const noexcept {return state_?state_->root:0;}
+    const std::vector<WireSchemaNode>* nodes() const & noexcept {return state_?&state_->nodes:nullptr;}
+    const std::vector<WireSchemaNode>* nodes() const && =delete;
+
+    // CDR, TypeArena와 독립인 불변 projection. 이 검사는 표현/인덱스 구조만 확정한다.
+    static Status validate_graph(const std::vector<WireSchemaNode>& nodes,std::uint32_t root,
+                                 OperationBudget& budget,WireSchema& out) noexcept {
+        try{
+            auto st=validate(nodes,root,budget);if(st!=Status::Ok)return st;
+            st=charge_nodes(nodes.size(),budget);if(st!=Status::Ok)return st;
+            for(const auto& node:nodes){
+                st=budget.charge(node.dimensions.size(),0,node.dimensions.size()*sizeof(std::uint32_t));
+                if(st!=Status::Ok)return st;
+            }
+            out.state_=std::make_shared<State>(State{root,nodes});return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
+private:
+    friend class NativeSchema;
+    struct State {std::uint32_t root;std::vector<WireSchemaNode> nodes;};
+
+    static Status charge_nodes(std::size_t count,OperationBudget& budget) noexcept {
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(count>(max-sizeof(State))/sizeof(WireSchemaNode))return Status::LimitExceeded;
+        return budget.charge(count,count,sizeof(State)+count*sizeof(WireSchemaNode));
+    }
+
+    static Status validate(const std::vector<WireSchemaNode>& nodes,std::uint32_t root,OperationBudget& budget) {
+        const auto count=nodes.size();
+        if(root>=count || count>(std::numeric_limits<std::uint32_t>::max)())return Status::InvalidArgument;
+        auto st=budget.charge(count,count,count);if(st!=Status::Ok)return st;
+        const auto edge=[count](const auto& item){return !item || *item<count;};
+        for(const auto& node:nodes){
+            const auto kind=node.kind;
+            const bool collection=kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
+            const bool text=kind==Kind::String8 || kind==Kind::String16;
+            if(!is_primitive(kind) && !text && !collection && kind!=Kind::Alias)return Status::Unsupported;
+            if(!edge(node.related) || !edge(node.element) || !edge(node.key) ||
+               node.related.has_value()!=(kind==Kind::Alias) ||
+               node.element.has_value()!=collection || node.key.has_value()!=(kind==Kind::Map) ||
+               (node.bound && !text && kind!=Kind::Sequence && kind!=Kind::Map))
+                return Status::Malformed;
+            if(kind==Kind::Array){
+                if(node.dimensions.empty() || node.dimensions.size()>32)return Status::Malformed;
+                st=budget.charge(node.dimensions.size(),0,0);if(st!=Status::Ok)return st;
+                for(auto extent:node.dimensions)if(!extent)return Status::Malformed;
+            }else if(!node.dimensions.empty())return Status::Malformed;
+        }
+
+        // Alias-only 순환은 의미 정보를 얻지 못하는 경로다. 실제 collection
+        // edge는 결합된 snapshot에 보존하여 후속 호환성 검사가 사용할 수 있게 한다.
+        std::vector<std::uint8_t> marks(count,0);
+        for(std::size_t i=0;i<count;++i){
+            auto node=static_cast<std::uint32_t>(i);
+            while(nodes[node].related && marks[node]!=2){
+                st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(marks[node]==1)return Status::Malformed;
+                marks[node]=1;node=*nodes[node].related;
+            }
+            node=static_cast<std::uint32_t>(i);
+            while(marks[node]==1){
+                st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                marks[node]=2;node=*nodes[node].related;
+            }
+        }
+        return Status::Ok;
+    }
+
+    std::shared_ptr<const State> state_;
+};
+
+} // namespace dds::xtypes::detail

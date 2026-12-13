@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-109 WP05 cumulative Complete native import · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-110 WP06 WireSchema and NativeSchema · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `f98b8044e0de65e694d4a77b1c7680b5d71bd45a`. WP06 WIRE_SCHEMA/SCHEMA_NATIVE 및 WP02 provenance. `include/dds/xtypes/detail/WireSchema.hpp`에 immutable wire-only primitive/text/alias/collection graph의 구조 검증과 bound unknown 상태를 추가한다. `include/dds/xtypes/detail/NativeSchema.hpp`, `include/dds/xtypes/detail/ValueLayout.hpp`는 기존 ValueLayout/arena의 선언 bound·flags·edge를 읽어 단일 후보를 발행한다. `tests/value_layout_test.cpp`에 선언 0과 Unknown 차이, alias cycle 및 출력 보존 fixture 추가·미실행. DCR-101 독립 검토 대기. 번호 27/87. 기능은 지원 native wire projection까지이며 aggregate·verified remote evidence·일반 IR 재연결은 PARTIAL. 전체 기능률 미산정. 다음 IMPL-111 WireSchema의 target/source primitive·string assignability (알려진 kind/대소·unknown bound). 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-109 WP05 cumulative Complete native import · SOURCE_EDITED_NOT_BUILT
 
 부모 `5fd5c05c7d814e1771becc7932ef3db779bfea8d`. WP05 TOBJ_IMPORT/WP02 TypeArena. `include/dds/xtypes/detail/TypeArena.hpp`의 기존 freeze 구현에 잔여 작업량 진입점을 연결하고 `include/dds/xtypes/detail/TypeObjectImport.hpp`의 Complete import가 같은 단계 예산으로 arena 의미 검사까지 진행하도록 변경했다. 독립 graph node/edge cap·single arena·실패 시 미발행을 유지한다. `adapters/dds_cdr/complete_xcdr2_test.cpp`에 실제 semantic debit과 작은 allowance 거부 fixture 추가·미실행. DCR-100 독립 검토 대기. 번호 26/87. 기능은 Complete DTO lowering→same-arena validation의 누적 단계 예산이며 표준 범위를 넘는 named metadata/일반 Minimal import/전체 기능률은 미산정. 다음 IMPL-110 `WIRE_SCHEMA.hpp`와 `SCHEMA_NATIVE.hpp`의 native immutable view/evidence 경계. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

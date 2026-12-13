@@ -253,6 +253,7 @@ private:
     friend class BindingDataReference;
     friend class FinalAggregatePlan;
     friend class WirePlan;
+    friend class NativeSchema;
     friend class CanonicalKeyProjection;
     struct State {
         TypeRef model;
