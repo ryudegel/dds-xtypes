@@ -223,6 +223,12 @@ public:
         return scope_.enter_module(name, settings);
     }
     ScopeDefaults current_defaults() const { return scope_.current_defaults(); }
+    // 선언 전에 기존 lexical scope가 보유한 정규 이름으로 native descriptor 이름을 만든다.
+    std::string type_name_in_current_scope(std::string_view token) const {
+        auto local = idl_identifier(token);
+        const auto scope = current();
+        return source_model_name((scope ? scope_.qualified_name(scope) + "::" : std::string("::")) + local);
+    }
     // Narrow read-only lowering contract; indices refer only to this builder.
     // No mutable arena escapes. Borrowed descriptor references expire on mutation.
     const TypeSpec& defined_at(NodeId id) const { return arena_.defined_at(id); }

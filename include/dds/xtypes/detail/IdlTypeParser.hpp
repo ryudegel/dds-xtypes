@@ -47,21 +47,7 @@ private:
 
         ParsedTypeDocument document() {
             advance();
-            while(token_.kind!=IdlTokenKind::End){
-                if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
-                const auto annotations=aggregate_annotations();
-                if(accept("struct"))roots_.push_back(structure(annotations));
-                else if(accept("union"))roots_.push_back(union_type(annotations));
-                else{
-                    if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
-                        throw Failure{Status::Unsupported};
-                    if(accept("typedef"))roots_.push_back(alias());
-                    else if(accept("enum"))roots_.push_back(enumeration());
-                    else if(accept("bitmask"))roots_.push_back(bitmask());
-                    else if(accept("bitset"))roots_.push_back(bitset());
-                    else throw Failure{Status::Unsupported};
-                }
-            }
+            while(token_.kind!=IdlTokenKind::End)declaration(0);
             require(!roots_.empty());
             // 모든 이름/의존성이 닫힌 뒤 기존 ScopeArena에서 한 번 freeze한다.
             const auto model=builder_.freeze();
@@ -86,6 +72,52 @@ private:
             advance();return value;
         }
 
+        void declaration(std::size_t module_depth) {
+            const auto annotations=aggregate_annotations();
+            if(accept("module")){
+                if(annotations.extensibility || annotations.nested.present())throw Failure{Status::Unsupported};
+                if(module_depth>=64 || module_depth>=limits_.syntax_depth)throw Failure{Status::BudgetExceeded};
+                DepthGuard depth(budget_);check(depth.status());
+                const auto token=name();expect("{");
+                check(budget_.charge(token.size()+1,1,token.size()));
+                ModuleDefaultSettings defaults;defaults.autoid=annotations.autoid;
+                // 기존 모듈 심볼·재개방 기본값 계약을 그대로 사용한다.
+                const auto scope=builder_.enter_module(token,defaults);
+                while(!accept("}")){
+                    require(token_.kind!=IdlTokenKind::End);
+                    declaration(module_depth+1);
+                }
+                expect(";");builder_.leave(scope);
+                return;
+            }
+            if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
+            if(accept("struct"))roots_.push_back(structure(annotations));
+            else if(accept("union"))roots_.push_back(union_type(annotations));
+            else{
+                if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
+                    throw Failure{Status::Unsupported};
+                if(accept("typedef"))roots_.push_back(alias());
+                else if(accept("enum"))roots_.push_back(enumeration());
+                else if(accept("bitmask"))roots_.push_back(bitmask());
+                else if(accept("bitset"))roots_.push_back(bitset());
+                else throw Failure{Status::Unsupported};
+            }
+        }
+
+        std::string scoped_identifier(std::string_view first,bool absolute=false) {
+            std::string result;
+            const auto append=[&](std::string_view part){
+                if(result.size()>limits_.path_bytes || part.size()>limits_.path_bytes-result.size())
+                    throw Failure{Status::LimitExceeded};
+                check(budget_.charge(part.size(),0,part.size()));
+                result.append(part);
+            };
+            if(absolute)append("::");
+            append(first);
+            while(accept("::")){append("::");append(name());}
+            return result;
+        }
+
         SourceTypeRef alias() {
             auto type=parse_type();
             const auto token=name();
@@ -94,7 +126,7 @@ private:
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
             const auto id=builder_.reserve_node();
             builder_.declare_type(token,ScopeSymbolKind::Alias,id);
-            builder_.define_node(id,AliasSpec{idl_identifier(token),builder_.local_id(type)},{type});
+            builder_.define_node(id,AliasSpec{builder_.type_name_in_current_scope(token),builder_.local_id(type)},{type});
             return id;
         }
 
@@ -220,7 +252,8 @@ private:
 
         DiscriminatorValue case_value(Kind kind,NodeId discriminator) {
             if(kind==Kind::Enum){
-                const auto literal=builder_.resolve_enumerator(name());
+                const bool absolute=accept("::");
+                const auto literal=builder_.resolve_enumerator(scoped_identifier(name(),absolute));
                 require(builder_.local_id(literal.enumeration)==discriminator);
                 return std::int64_t{builder_.enumerator_at(literal).value};
             }
@@ -306,7 +339,7 @@ private:
             expect("}");expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
             const auto owner=builder_.reserve_node();
-            auto spec=resolve_enum(idl_identifier(token),declarations);
+            auto spec=resolve_enum(builder_.type_name_in_current_scope(token),declarations);
             builder_.define_enumeration(token,owner,std::move(spec),source_names);
             return owner;
         }
@@ -323,7 +356,7 @@ private:
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
             const auto owner=builder_.reserve_node();
             builder_.declare_type(token,ScopeSymbolKind::Bitmask,owner);
-            builder_.define_node(owner,resolve_bitmask(idl_identifier(token),flags));
+            builder_.define_node(owner,resolve_bitmask(builder_.type_name_in_current_scope(token),flags));
             return owner;
         }
 
@@ -360,7 +393,7 @@ private:
             builder_.declare_type(token,ScopeSymbolKind::Bitset,owner);
             const auto base_id=base?std::optional<NodeId>{builder_.local_id(*base)}:std::nullopt;
             const auto witnesses=base?std::vector<SourceTypeRef>{*base}:std::vector<SourceTypeRef>{};
-            builder_.define_node(owner,BitsetSpec{idl_identifier(token),extent,std::move(fields),base_id},witnesses);
+            builder_.define_node(owner,BitsetSpec{builder_.type_name_in_current_scope(token),extent,std::move(fields),base_id},witnesses);
             return owner;
         }
 
@@ -419,6 +452,7 @@ private:
             if(options_depth_>=64 || options_depth_>=limits_.syntax_depth)throw Failure{Status::BudgetExceeded};
             struct Depth {std::size_t& count;explicit Depth(std::size_t& v):count(v){++count;} ~Depth(){--count;}};
             const Depth depth(options_depth_);
+            if(accept("::"))return builder_.resolve_type(scoped_identifier(name(),true));
             require(token_.kind==IdlTokenKind::Identifier);
             const auto keyword=token_.lexeme;
             advance();
@@ -455,7 +489,8 @@ private:
             }};
             for(const auto& entry:primitives)if(keyword==entry.first)return primitive(entry.second);
             if(keyword=="uint8")return primitive(Kind::UInt8);
-            return builder_.resolve_type(keyword);
+            // 구분자 주변 공백을 제거한 source spelling을 기존 lookup에 넘긴다.
+            return builder_.resolve_type(scoped_identifier(keyword));
         }
 
         IdlLexer lexer_;

@@ -126,6 +126,15 @@ int main() {
             annotated.members[1].id==2 && annotated.members[2].id==3 && annotated.members[2].key &&
             annotated.members[3].id==4 && annotated.members[3].optional &&
             annotated.members[3].try_construct==TryConstruct::Trim);
+        check(idl.load_document({"local:model.idl",
+            "module M { typedef long Number; }; module M { module Inner { typedef Number Local; }; "
+            "struct Packet { ::M :: Inner :: Local value; }; };"},options,budget,output)==Status::Ok &&
+            output.roots.size()==3);
+        const auto& scoped_alias=std::get<AliasSpec>(output.roots[1].spec());
+        const auto& scoped_struct=std::get<StructSpec>(output.roots[2].spec());
+        check(scoped_alias.name=="M::Inner::Local" && scoped_alias.base==output.roots[0].node() &&
+            scoped_struct.name=="M::Packet" && scoped_struct.members[0].type==output.roots[1].node() &&
+            output.roots[0].arena()==output.roots[2].arena());
         const auto saved=output.roots[0];
         check(idl.load_document({"local:model.idl","struct Bad { @id(1) @id(2) long x; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved));

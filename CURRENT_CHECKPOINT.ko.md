@@ -1,4 +1,8 @@
-## 2026-12-13 — R2.3 한도 전 정지 · IMPL-123 체크포인트 (CURRENT)
+## 2026-12-13 — IMPL-124 WP08 IDL module scope · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `8bad7111ae0ea9ad673722bb6f489d8fbca43c73`. WP08 FRONT_IDL/BLD_SCOPE. 기존 ScopeArenaBuilder/ScopeRegistry로 중첩·재개방 module과 lexical/absolute FQN, 속한 scope의 descriptor 이름을 연결했다. source fixture에 상위 lookup, 절대 참조, 재개방 같은 arena를 추가했다. 정적으로 이름 생성과 lookup의 source spelling을 대조했다. 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/ScopeArena.hpp`, `tests/type_graph_draft_test.cpp`. DCR-116 독립 검토 대기. 번호 41/87. 지원 module/이름 해석 경로를 반영했다. module의 일반 annotation과 parser 전체 메모리 계측은 미완. 전체 기능률 미산정. 다음 IMPL-125 IdlTypeParser의 scope별 정수 상수 선언과 bound/label의 기존 IntegerExpression 연동. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — R2.3 한도 전 정지 · IMPL-123 체크포인트
 
 부모가 확인한 잔여량은 5시간 17%, 주간 43%였다. 잔여 10% 전에 멈추라는 최신 지시에 따라 IMPL-123을 저장하고 신규 배치에 착수하지 않았다. 이 작업 환경에서는 계정 사용량을 직접 조회할 수 없다.
 
