@@ -1,6 +1,7 @@
 #include "CompleteXcdr2.hpp"
 #include <dds/xtypes/detail/TypeLookupDto.hpp>
 #include <dds/xtypes/detail/TypeConsistency.hpp>
+#include <dds/xtypes/detail/Representation.hpp>
 #include "OrdinaryTypeInformation.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -127,8 +128,20 @@ int main() {
     check(alias_evidence.root_bytes()==wire_alias);
     {
         using namespace dds::xtypes::detail;
-        const auto narrow=TypeBuilderFactoryCore::create_string_type(Kind::String8,4,limits).model_type();
-        const auto wide=TypeBuilderFactoryCore::create_string_type(Kind::String8,8,limits).model_type();
+        OperationBudget budget({16,16,8,128});
+        RepresentationSelection selected;
+        const auto xcdr2=representation_bit(RepresentationId::Xcdr2);
+        check(select_representation(2,{0,2},{},{},xcdr2,budget,selected)==Status::Ok &&
+              selected.compatibility==RepresentationCompatibility::Matched && selected.selected==RepresentationId::Xcdr2);
+        check(select_representation(2,{0},{},{},xcdr2,budget,selected)==Status::Ok &&
+              selected.compatibility==RepresentationCompatibility::Incompatible && !selected.selected);
+        check(select_representation(0,{0},{},{},xcdr2,budget,selected)==Status::Ok &&
+              selected.compatibility==RepresentationCompatibility::Unsupported && !selected.selected);
+    }
+    {
+        using namespace dds::xtypes::detail;
+        const auto narrow=TypeBuilderFactoryCore::create_string_type(Kind::String8,4,limits);
+        const auto wide=TypeBuilderFactoryCore::create_string_type(Kind::String8,8,limits);
         OperationBudget budget({1000,1000,24,8192});
         TypeConsistencyPolicy policy;
         TypeConsistencyVerdict result=TypeConsistencyVerdict::Indeterminate;

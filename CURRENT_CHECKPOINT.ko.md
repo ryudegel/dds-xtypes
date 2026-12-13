@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-152 TypeConsistency 정책 연결 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-153 DataRepresentation QoS 교집합 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `ef61314235e9144b074609919d4c04527af4cc54`. Writer offer, reader 허용 목록, 양쪽 타입 제약 및 실제 codec 허용 mask를 분리해 선택. 표준 ID와 encapsulation을 분리하고 지원되지 않은 표현을 incompatibility와 구분. fixture 작성 및 IMPL-152의 `create_string_type` 반환형(TypeRef) 사용을 정적 수정(모두 미실행). 변경 경로 `include/dds/xtypes/detail/Representation.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-145 독립 검토 대기. 번호 70/87. 정책의 default/vendor 옵션·논리 ID→encapsulation admission 및 제품 endpoint QoS 공개 코드는 미구현. 전체 기능률 미산정. 다음 IMPL-154 TypeConsistency 및 representation 결과를 endpoint advisory에 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-152 TypeConsistency 정책 연결 · PARTIAL/IN_PROGRESS
 
 부모 `d70e5d5586df281cf2d2f990dde18f93c9d34bb7`. 동일 native snapshot·primitive·같은 폭 문자열의 TypeConsistency 결과를 별도 출력으로 정의. 문자열 bound는 기존 `NativeSchema`와 독립 read←write `WireAssignability` 경로를 재사용, coercion 비허용과 증거 부재를 구별. 양방향 bound fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeConsistency.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-144 독립 검토 대기. 번호 69/87. 재귀 sequence/member 이름·widening, 복합 도메인 equivalence 및 TypeSupport 변환은 미완료. force_validation은 endpoint 정책에서 적용. 전체 기능률 미산정. 다음 IMPL-153 `Representation.hpp`의 offered/accepted QoS와 구현 허용 범위.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

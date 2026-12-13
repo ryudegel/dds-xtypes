@@ -1,7 +1,10 @@
 #pragma once
+#include "OperationBudget.hpp"
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <vector>
 
 namespace dds::xtypes::detail {
 using RepresentationMask = std::uint32_t;
@@ -41,4 +44,32 @@ struct RepresentationRestriction {
     }
     bool permits(RepresentationId id) const { return (effective() & representation_bit(id)) != 0; }
 };
+
+enum class RepresentationCompatibility {Matched,Incompatible,Unsupported};
+struct RepresentationSelection {
+    RepresentationCompatibility compatibility=RepresentationCompatibility::Unsupported;
+    std::optional<RepresentationId> selected;
+};
+
+// DDS DataRepresentation 값과 로컬 구현 허용 mask를 대조한다. encapsulation 선택은 별도다.
+inline Status select_representation(std::int16_t offered,const std::vector<std::int16_t>& accepted,
+                                   RepresentationRestriction reader,RepresentationRestriction writer,
+                                   RepresentationMask codec_admitted,OperationBudget& budget,
+                                   RepresentationSelection& out) noexcept {
+    if(const auto work=budget.charge(accepted.size(),accepted.size(),0);work!=Status::Ok) return work;
+    RepresentationSelection next;
+    if(offered>=static_cast<std::int16_t>(RepresentationId::Xcdr1) &&
+       offered<=static_cast<std::int16_t>(RepresentationId::Xcdr2)) {
+        const auto id=static_cast<RepresentationId>(offered);
+        const auto bit=representation_bit(id);
+        if(std::find(accepted.begin(),accepted.end(),offered)==accepted.end() ||
+           (reader.effective()&writer.effective()&bit)==0) {
+            next.compatibility=RepresentationCompatibility::Incompatible;
+        } else if((codec_admitted&bit)!=0) {
+            next={RepresentationCompatibility::Matched,id};
+        }
+    }
+    out=next;
+    return Status::Ok;
+}
 } // namespace dds::xtypes::detail
