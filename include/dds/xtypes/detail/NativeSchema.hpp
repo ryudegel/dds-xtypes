@@ -52,6 +52,8 @@ public:
                         const auto& slot=input.slots[j];
                         node.members.push_back({slot.member,slot.child,member.name,member.key,member.optional,
                             member.external,member.try_construct});
+                        // MU의 차이를 원격 비교에서 양의 증거로 누락하지 않는다.
+                        node.members.back().must_understand=member.must_understand;
                     }
                 }else if(const auto* choice=std::get_if<UnionSpec>(&spec)){
                     const auto ext=choice->ext;

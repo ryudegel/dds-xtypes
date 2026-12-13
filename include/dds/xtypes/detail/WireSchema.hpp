@@ -32,6 +32,7 @@ struct WireAggregateMember {
     TryConstruct try_construct;
     std::vector<std::uint64_t> labels{};
     bool default_branch=false,reachable=true;
+    bool must_understand=false;
 };
 // Enum의 signed literal value 또는 Bitmask의 bit position과 wire flags.
 // canonical 순서는 선언 순서나 기본값 선택의 증거가 아니다.
@@ -91,7 +92,7 @@ private:
     }
 
     static Status validate(const std::vector<WireSchemaNode>& nodes,std::uint32_t root,
-                           OperationBudget& budget,bool native_members=false) {
+                           OperationBudget& budget,bool native_members=false,bool remote_enumerated=false) {
         const auto count=nodes.size();
         if(root>=count || count>(std::numeric_limits<std::uint32_t>::max)())return Status::InvalidArgument;
         auto st=budget.charge(count,count,count);if(st!=Status::Ok)return st;
@@ -101,7 +102,7 @@ private:
             const bool collection=kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
             const bool text=kind==Kind::String8 || kind==Kind::String16;
             const bool aggregate=(kind==Kind::Structure || kind==Kind::Union) && native_members;
-            const bool enumerated=(kind==Kind::Enum || kind==Kind::Bitmask) && native_members;
+            const bool enumerated=(kind==Kind::Enum || kind==Kind::Bitmask) && remote_enumerated;
             if(!is_primitive(kind) && !text && !collection && !aggregate && !enumerated && kind!=Kind::Alias)
                 return Status::Unsupported;
             if(enumerated){

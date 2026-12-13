@@ -111,8 +111,8 @@ private:
             const auto& r=reader.members[i];const auto& w=writer.members[i];
             auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
             if(r.id!=w.id || r.optional!=w.optional){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            // 다른 key 선정은 현재 projection의 양의 FINAL 증거에 포함되지 않는다.
-            if(r.key!=w.key)all_proven=false;
+            // 다른 key/MU 선정은 현재 projection의 양의 FINAL 증거에 포함되지 않는다.
+            if(r.key!=w.key || r.must_understand!=w.must_understand)all_proven=false;
             st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
             if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
             if(r.external || w.external){all_proven=false;continue;}

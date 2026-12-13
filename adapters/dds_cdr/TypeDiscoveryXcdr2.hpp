@@ -129,7 +129,7 @@ private:
         std::size_t resolved_count() const noexcept {return resolved_.size();}
         Status finish(Index root,detail::WireSchema& out) {
             // 검증된 원격 projection만 aggregate 허용 경계를 사용한다.
-            auto st=detail::WireSchema::validate(nodes_,root,budget_,true);if(st!=Status::Ok)return st;
+            auto st=detail::WireSchema::validate(nodes_,root,budget_,true,true);if(st!=Status::Ok)return st;
             st=detail::WireSchema::charge_nodes(nodes_.size(),budget_);if(st!=Status::Ok)return st;
             out.state_=std::make_shared<detail::WireSchema::State>(
                 detail::WireSchema::State{root,std::move(nodes_)});
@@ -197,7 +197,7 @@ private:
                 const bool key_member=(member.flags&0x20u)!=0,optional=(member.flags&8u)!=0;
                 const bool must_understand=(member.flags&0x10u)!=0;
                 if(key_member && (optional || !must_understand))return Status::Malformed;
-                // key 이외 MU의 의미는 현재 WireSchema에 표현되지 않는다.
+                // 비키 MU의 전체 정책은 후속 검토 범위다.
                 if(must_understand && !key_member)return Status::Unsupported;
                 detail::WireCollectionFlags f;
                 auto st=flags(member.flags&7u,f);if(st!=Status::Ok)return st;
@@ -214,6 +214,7 @@ private:
                 st=budget_.charge(1,1,sizeof(detail::WireAggregateMember));if(st!=Status::Ok)return st;
                 st=budget_.charge(member.name.size(),0,member.name.size());if(st!=Status::Ok)return st;
                 node.members.push_back({member.id,child,member.name,key_member,optional,*f.external,*f.try_construct});
+                node.members.back().must_understand=must_understand;
             }
             return Status::Ok;
         }

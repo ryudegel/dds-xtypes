@@ -75,3 +75,7 @@ OMG DDS-XTypes 1.3 §7.3.4.9.3 및 §7.6.3.2.1에 따라 TypeInformationWire 수
 ## 2026-12-14 IMPL-108d
 
 DDS-XTypes 1.3 §7.6.3.2.1의 -1 미공개 total 및 known total 이하의 부분 dependency 목록을 TypeInformationWire에서 송수신한다. 송신은 verified ordinary proof의 prefix 및 실제 count 또는 -1만 사용. 광고 DTO는 known_total/advertises_all로 불확실성 보존. check_ordinary_advertisement가 별도 proof의 root/hash/extent/known count/모든 제공 dependency와 비교하고 중복 및 budget 오류를 거부한다. Ok는 일관성일 뿐 신규 closure proof/등록 권한이 아니다. partial/unknown/full/invalid count/extent fixtures 작성·미실행. DCR-171 독립 검토 대기. 요청된 110c/110d/113c/113d/108b/108c/108d 및 선행 110b 각각 소스 후보 반영. 후속: IMPL-108/110/113 재감사, SCC Complete pair와 1.3 extent, remote inheritance/APPENDABLE/MUTABLE/enum/bitset/annotation, general assignability, endian/unknown mutable member, actual transport 및 WP13 잔여. Codex quota 직접 조회 불가. WP13/WP14 OPEN; configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 IMPL-108d-fix
+
+요청 7개 및 선행 110b 후 정적 소스 교차 검토에서 발견한 3개 경계를 수정했다. 원격 enum/bitmask 허용을 별도 private validation flag로 구분해 기존 NativeSchema Unsupported 계약을 유지한다. FINAL 구조체 native/remote MU를 보존하고 차이는 Indeterminate로 둔다. TypeInformation 광고 대조에서 moved-from/불완전 proof 목록은 Precondition으로 거부한다. MU 차이 fixture 작성·미실행. DCR-172 독립 검토 대기. 후속: IMPL-108/110/113 재감사 및 SCC Complete pair/extent, remote inheritance/APPENDABLE/MUTABLE/enum/bitset/annotation, general assignability, endian/unknown member, transport와 나머지 WP13 요구. 계정 사용량 직접 조회 불가. WP13/WP14 OPEN; configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

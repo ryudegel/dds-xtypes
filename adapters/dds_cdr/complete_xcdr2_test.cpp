@@ -487,6 +487,11 @@ int main() {
               assignment.verdict==WireAssignmentVerdict::Assignable);
         check(remote->compare_native_writer(native,compare_budget,assignment)==Status::Ok &&
               assignment.verdict==WireAssignmentVerdict::Assignable);
+        auto mu=plain;mu.members.front().flags=0x11;
+        const auto mu_bytes=X::encode_wire_object(mu);
+        const auto mu_native=X::decode_type_ref(X::canonical_hash(mu),range(mu_bytes),limits);
+        check(remote->compare_native_reader(mu_native,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Indeterminate);
         auto incompatible=plain;incompatible.members.front().type={Kind::Boolean};
         const auto wrong_bytes=X::encode_wire_object(incompatible);
         const auto wrong=X::decode_type_ref(X::canonical_hash(incompatible),range(wrong_bytes),limits);

@@ -243,6 +243,9 @@ private:
             const Dependencies& dependencies,detail::OperationBudget& budget) noexcept {
         using detail::Status;
         using Hash=decltype(root.id);
+        // 이동된 원본 등 목록을 보유하지 않는 proof는 일관성 비교에 사용하지 않는다.
+        if(root.dependent_typeid_count<0 || !root.serialized_body_size ||
+           static_cast<std::size_t>(root.dependent_typeid_count)!=dependencies.size())return Status::Precondition;
         auto st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
         if(advertised.dependent_typeid_count< -1 ||
            (advertised.dependent_typeid_count>=0 &&
