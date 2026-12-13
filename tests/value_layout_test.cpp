@@ -85,6 +85,29 @@ int main() {
         check(WireAssignability::compare(m,n,budget,verdict)==Status::Ok &&
             verdict.verdict==WireAssignmentVerdict::NotAssignable);
     }
+    // FINAL은 선언 순서와 optional 여부가 일치해야 하며 writer key bound 보존은 별도다.
+    {
+        auto budget=enough();
+        const auto make=[&](std::uint32_t limit,bool reverse){
+            TypeArenaBuilder b({{3,2},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
+            b.define_node(0,StringSpec{Kind::String8,limit});
+            b.define_node(1,PrimitiveSpec{Kind::Boolean});
+            std::vector<StructMember> fields{{4,"key",0,true},{1,"flag",1}};
+            if(reverse)std::swap(fields[0],fields[1]);
+            b.define_node(2,StructSpec{"Record",AggregateExt::Final,{},std::move(fields)});
+            WireSchema schema;
+            check(NativeSchema::from_type(TypeRef(b.freeze(),2),budget,schema)==Status::Ok);
+            return schema;
+        };
+        const auto short_key=make(4,false),long_key=make(8,false),reordered=make(4,true);
+        WireAssignment result;
+        check(WireAssignability::compare(long_key,short_key,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(short_key,long_key,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(short_key,reordered,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+    }
     // 기존 Arena의 재귀 구조체, 상속, alias 및 컬렉션의 연결을 그대로 보존한다.
     TypeArenaBuilder builder({{12,24},10000});
     for (unsigned i=0;i<12;++i) builder.reserve_node();

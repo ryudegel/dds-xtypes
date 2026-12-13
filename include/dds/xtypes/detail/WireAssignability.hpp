@@ -57,6 +57,11 @@ private:
                 out.all_source_string_lengths_fit=all_lengths_fit(reader,writer);
             return Status::Ok;
         }
+        if(reader.kind==Kind::Structure || writer.kind==Kind::Structure){
+            if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            if(depth==0)return final_structure(reader,writer,out);
+            return Status::Ok; // nested FINAL에는 별도 strong-equivalence 증거가 필요하다.
+        }
         const auto tc=collection(reader.kind),sc=collection(writer.kind);
         if(!tc || !sc){
             if((tc && wire_leaf_kind(writer.kind)) || (sc && wire_leaf_kind(reader.kind)))
@@ -88,6 +93,41 @@ private:
         out.verdict=child.verdict;
         if(out.verdict==Verdict::Assignable && reader.kind!=Kind::Array)
             out.all_source_collection_lengths_fit=all_lengths_fit(reader,writer);
+        return Status::Ok;
+    }
+
+    Status final_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,WireAssignment& out) noexcept {
+        if(reader.extensibility!=writer.extensibility){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
+        if(reader.members.size()!=writer.members.size()){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        if(reader.members.empty())return Status::Ok;
+        bool all_proven=true;
+        for(std::size_t i=0;i<reader.members.size();++i){
+            const auto& r=reader.members[i];const auto& w=writer.members[i];
+            auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
+            if(r.id!=w.id || r.optional!=w.optional){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
+            if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            if(r.external || w.external){all_proven=false;continue;}
+            WireAssignment child;
+            st=node(r.child,w.child,1,child);if(st!=Status::Ok)return st;
+            if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
+            if(child.verdict!=Verdict::Assignable)all_proven=false;
+            // Table 19의 writer key는 type assignability 외에 bound 보존을 요구한다.
+            if(w.key){
+                if(child.all_source_string_lengths_fit==false || child.all_source_collection_lengths_fit==false){
+                    out.verdict=Verdict::NotAssignable;return Status::Ok;
+                }
+                auto index=w.child;
+                st=resolve(source_,index,budget_);if(st!=Status::Ok)return st;
+                const auto kind=source_[index].kind;
+                if((kind==Kind::String8 || kind==Kind::String16) && !child.all_source_string_lengths_fit)
+                    all_proven=false;
+                if(collection(kind) && (kind==Kind::Array || !child.all_source_collection_lengths_fit))
+                    all_proven=false;
+            }
+        }
+        if(all_proven)out.verdict=Verdict::Assignable;
         return Status::Ok;
     }
 

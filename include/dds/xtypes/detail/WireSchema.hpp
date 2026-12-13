@@ -1,6 +1,7 @@
 #pragma once
 
 #include "OperationBudget.hpp"
+#include "MemberId.hpp"
 #include "TypeMetadata.hpp"
 
 #include <cstddef>
@@ -10,6 +11,7 @@
 #include <new>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -19,6 +21,14 @@ struct WireCollectionFlags {
     std::optional<bool> external;
     std::optional<TryConstruct> try_construct;
 };
+enum class WireAggregateExt {Final,Appendable,Mutable};
+struct WireStructureMember {
+    MemberId id;
+    std::uint32_t child;
+    std::string name;
+    bool key,optional,external;
+    TryConstruct try_construct;
+};
 struct WireSchemaNode {
     Kind kind=Kind::None;
     // 값 없음은 Unknown이다. 알려진 0은 sequence/map/text의 unbounded 선언이다.
@@ -26,6 +36,9 @@ struct WireSchemaNode {
     std::optional<std::uint32_t> element,key,related;
     std::vector<std::uint32_t> dimensions;
     WireCollectionFlags element_flags,key_flags;
+    std::optional<WireAggregateExt> extensibility;
+    // Native 검증을 거친 source의 base-first 직렬화 멤버만 수용한다.
+    std::vector<WireStructureMember> members;
 };
 
 class WireSchema final {
@@ -62,7 +75,8 @@ private:
         return budget.charge(count,count,sizeof(State)+count*sizeof(WireSchemaNode));
     }
 
-    static Status validate(const std::vector<WireSchemaNode>& nodes,std::uint32_t root,OperationBudget& budget) {
+    static Status validate(const std::vector<WireSchemaNode>& nodes,std::uint32_t root,
+                           OperationBudget& budget,bool native_members=false) {
         const auto count=nodes.size();
         if(root>=count || count>(std::numeric_limits<std::uint32_t>::max)())return Status::InvalidArgument;
         auto st=budget.charge(count,count,count);if(st!=Status::Ok)return st;
@@ -71,7 +85,15 @@ private:
             const auto kind=node.kind;
             const bool collection=kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
             const bool text=kind==Kind::String8 || kind==Kind::String16;
-            if(!is_primitive(kind) && !text && !collection && kind!=Kind::Alias)return Status::Unsupported;
+            const bool structure=kind==Kind::Structure && native_members;
+            if(!is_primitive(kind) && !text && !collection && !structure && kind!=Kind::Alias)
+                return Status::Unsupported;
+            if(structure!=node.extensibility.has_value() || (!structure && !node.members.empty()))
+                return Status::Malformed;
+            if(structure){
+                st=budget.charge(node.members.size(),0,0);if(st!=Status::Ok)return st;
+                for(const auto& m:node.members)if(m.child>=count)return Status::Malformed;
+            }
             if(!edge(node.related) || !edge(node.element) || !edge(node.key) ||
                node.related.has_value()!=(kind==Kind::Alias) ||
                node.element.has_value()!=collection || node.key.has_value()!=(kind==Kind::Map) ||

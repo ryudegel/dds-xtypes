@@ -35,10 +35,28 @@ public:
                     node.dimensions=input.dimensions;node.element_flags=flags(array->element_flags);
                 }else if(const auto* map=std::get_if<MapSpec>(&spec)){
                     node.bound=map->bound;node.element_flags=flags(map->element_flags);node.key_flags=flags(map->key_flags);
+                }else if(const auto* structure=std::get_if<StructSpec>(&spec)){
+                    const auto ext=structure->ext;
+                    node.extensibility=ext==AggregateExt::Final?WireAggregateExt::Final:
+                        ext==AggregateExt::Appendable?WireAggregateExt::Appendable:WireAggregateExt::Mutable;
+                    const auto count=input.slots.size();
+                    if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(WireStructureMember))
+                        return Status::LimitExceeded;
+                    st=budget.charge(count,count,count*sizeof(WireStructureMember));if(st!=Status::Ok)return st;
+                    node.members.reserve(count);
+                    for(std::size_t j=0;j<count;++j){
+                        const auto& site=state.member_sites[i][j];
+                        const auto& member=std::get<StructSpec>(state.model.arena()->at(site.owner)).members.at(site.index);
+                        if(member.non_serialized)continue;
+                        st=budget.charge(1,0,member.name.size());if(st!=Status::Ok)return st;
+                        const auto& slot=input.slots[j];
+                        node.members.push_back({slot.member,slot.child,member.name,member.key,member.optional,
+                            member.external,member.try_construct});
+                    }
                 }
                 nodes.push_back(std::move(node));
             }
-            st=WireSchema::validate(nodes,layout.root(),budget);if(st!=Status::Ok)return st;
+            st=WireSchema::validate(nodes,layout.root(),budget,true);if(st!=Status::Ok)return st;
             out.state_=std::make_shared<WireSchema::State>(WireSchema::State{layout.root(),std::move(nodes)});
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
