@@ -1,6 +1,7 @@
 #pragma once
 // R2 DESIGN ONLY: Participant-scoped registration and pinning
 #include "LOOK.hpp"
+#include "TYPEID.hpp" // directly used verified evidence and mapping
 #include "VIEW.hpp"
 #include "TOBJ_PROJECT.hpp"
 namespace dds::xtypes::design_r2 {
