@@ -1,6 +1,7 @@
 #include <dds/xtypes/detail/TypeBuilderCore.hpp>
 #include <dds/xtypes/detail/TypeParser.hpp>
 #include <dds/xtypes/detail/IdlLexer.hpp>
+#include <dds/xtypes/detail/IdlTypeParser.hpp>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {
@@ -68,6 +69,17 @@ int main() {
               output.roots.size()==1 && output.roots.front().same_snapshot(first));
         options.syntax=TypeSyntax::Json;
         check(parser.load_uri("model.idl",options,budget,output)==Status::Unsupported);
+        TypeParser idl(std::make_shared<Resolver>(),std::make_shared<IdlTypeParser>(),{});
+        options.syntax=TypeSyntax::Idl;options.memory=ParserMemoryPolicy::SourceBoundedDom;
+        options.limits.type_count=2;
+        check(idl.load_document({"local:model.idl","typedef long Number; typedef Number Other;"},
+            options,budget,output)==Status::Ok && output.roots.size()==2);
+        check(output.roots[0].arena()==output.roots[1].arena() &&
+            std::get<AliasSpec>(output.roots[0].spec()).name=="Number" &&
+            std::get<AliasSpec>(output.roots[1].spec()).base==output.roots[0].node());
+        const auto saved=output.roots[1];
+        check(idl.load_document({"local:model.idl","typedef long Broken"},options,budget,output)==Status::Malformed &&
+            output.roots[1].same_snapshot(saved));
     }
     check(TypeDescriptorView(TypeView(first).get_member(2)->get_type()).element_type().same_node(first));
     // root 순서와 반복을 유지하면서 상호 참조하는 노드를 한 arena에 발행한다.

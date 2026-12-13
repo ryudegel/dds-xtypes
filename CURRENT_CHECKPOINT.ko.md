@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-117 WP08 bounded IDL lexer · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-118 WP08 IDL primitive and typedef backend · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `de3e86cf7ffc558001cb2f4f5f38c6f64d4072d6`. WP08 FRONT_IDL/R23-02/R23-08. `include/dds/xtypes/detail/IdlTypeParser.hpp`에 preprocessed IDL primitive/alias parser를 연결했다. 기존 IdlLexer, ScopeArenaBuilder, TypeRef로 해당 문서 root를 한 arena에 발행한다. bounded-source opt-in만 허용한다. `cmake/XTypesModules.cmake`의 기존 dynamic_type→scope_binding 의존 방향과 `tests/type_graph_draft_test.cpp`의 실제 parser 진입, root provenance·실패 시 보존 fixture를 추가했다. fixture 미실행. DCR-110 독립 검토 대기. 번호 35/87. 기능은 지원 primitive/단일 alias 선언의 실행이며 collection/모듈/forward, accounted peak와 전체 기능률은 미산정. 다음 IMPL-119 `IdlTypeParser::Session::parse_type`의 string/sequence/map 및 typedef 배열 shape. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-117 WP08 bounded IDL lexer · SOURCE_EDITED_NOT_BUILT
 
 부모 `3117dedaafe7519c74bc7ef3c4eb484fcfa64966`. WP08 FRONT_IDL/R23-02/R23-16. `include/dds/xtypes/detail/IdlLexer.hpp`에서 allocation-free token view, 주석·CRLF·범위·문자/문자열 literal·숫자 표기와 명시 token allowance를 연결했다. `cmake/XTypesModules.cmake` staging, `tests/type_graph_draft_test.cpp` 위치/잘못된 주석/limit 출력 보존 fixture 추가·미실행. DCR-109 독립 검토 대기. 번호 34/87. 기능은 제한된 lexical stream이며 전체 숫자·literal 의미, preprocessor와 선언 파싱은 미완. 전체 기능률 미산정. 다음 IMPL-118 IdlParserBackend의 primitive/alias 선언과 기존 TypeGraphDraft 단일 발행. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
