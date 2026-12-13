@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-032 nested typed collection (CURRENT)
+
+부모 `cf5e41e6a4cb65dbc753edfc4592c60123a4f8d7`. 필수 Structure Array/Sequence child의 동일 registry/TypedBlock 및 mixed selector, resize/count/bulk/clone/bound/scoped read. DCR-023, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-033 optional compound 생성/제거, registry ID nonreuse 및 transaction; indexed initial/복합 collection/LoanLease/Stage/Map/Union/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-031 nested Structure registry (CURRENT)
 
 부모 `6e6ec0703e9c6c2d8c19b6efd322894d1896b35a`. NativeData flat child registry, 필수 중첩 Structure, 다단계 MemberId와 nested 초기값/기본값/clone, bound child/slot 접근. 동일 owner allocator, instance/depth cap. DCR-022, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-032 typed collection child 및 IndexSelector/resize/bulk/codec 연결; optional compound 동적 생성/삭제, recursive collection, LoanLease/Stage/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

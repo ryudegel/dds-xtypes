@@ -64,6 +64,9 @@ public:
     }
     TypedBlock(const TypedBlock&)=delete;
     TypedBlock& operator=(const TypedBlock&)=delete;
+    // Registry 재할당은 같은 owner의 vector 소유권만 이동한다.
+    TypedBlock(TypedBlock&&) noexcept=default;
+    TypedBlock& operator=(TypedBlock&&)=delete;
 
     Kind element_kind() const noexcept { return kind_; }
     std::size_t size() const noexcept {

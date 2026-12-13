@@ -49,3 +49,6 @@ Structure의 scalar/text 슬롯, 원본 선언 default 및 동일 owner 문자 �
 
 ## IMPL-031 후속 정합성
 필수 중첩 Structure의 flat instance registry를 NativeData에 연결했다. ID 기반 접근, 논리 깊이/개수 제한, 다단계 초기값과 기본값, clone 및 bound child 조회 구현. DCR-022. optional compound 동적 생성/삭제 및 collection child, recursive collection, loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-032 후속 정합성
+필수 중첩 고정 원소 Array/Sequence에 기존 TypedBlock 및 공통 registry/authority를 연결. mixed selector, bulk/resize/count/clone 및 bound child/scoped 접근 구현. DCR-023 record footprint/move/allocator 검토 대기. optional compound 동적 생성삭제, indexed initial, 복합 원소 collection/loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.
