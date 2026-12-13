@@ -48,6 +48,26 @@ int main(){
         check(data->set_int32_value(7,23)==RETCODE_OK && data->get_item_count()==1);
         check(data->get_member_id_at_index(0)==7);
     }
+    {
+        TypeDescriptor descriptor;descriptor.kind=TK_STRUCTURE;descriptor.name="Collections";
+        auto builder=f->create_type(&descriptor);
+        MemberDescriptor declaration;declaration.type=seq;declaration.name="readings";declaration.id=6;
+        check(builder->add_member(&declaration)==RETCODE_OK);
+        check(DynamicData::create(builder->build(),data)==RETCODE_OK);
+        const std::vector<std::int32_t> stored{4,5};
+        check(data->set_int32_values(6,stored)==RETCODE_OK);
+        DynamicDataRef detached;
+        check(data->get_complex_value(detached,6)==RETCODE_OK && detached);
+        const auto retained=detached;
+        check(data->get_complex_value(detached,77)!=RETCODE_OK && detached==retained);
+        check(detached->set_int32_value(0,11)==RETCODE_OK);
+        check(data->get_int32_values(output,6)==RETCODE_OK && output==stored);
+        auto loan=data->loan_value(6);
+        check(loan && loan->set_int32_value(0,13)==RETCODE_OK);
+        check(data->return_loaned_value(loan)==RETCODE_OK);
+        check(data->get_int32_values(output,6)==RETCODE_OK && output.front()==13);
+        check(detached->get_int32_value(v,0)==RETCODE_OK && v==11);
+    }
     const auto bits=f->create_array_type(f->get_primitive_type(TK_BOOLEAN),{3})->build();
     check(DynamicData::create(bits,data)==RETCODE_OK);
     std::vector<bool> flags{true,false,true},result;

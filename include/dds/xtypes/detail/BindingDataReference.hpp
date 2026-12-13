@@ -322,6 +322,16 @@ public:
         if(status==Status::Ok) child.owner_=std::monostate{};
         return status;
     }
+    // 대여권을 발급하지 않고 선택한 복합 값을 독립된 owner로 복제한다.
+    Status read_complex_copy(MemberId id,OperationBudget& budget,BindingDataReference& out) const noexcept {
+        ValueSelector path;const auto selected=selector(id,path,budget);
+        if(selected!=Status::Ok) return selected;
+        NativeData candidate;
+        const auto* root=std::get_if<Root>(&owner_);
+        const auto status=root?(*root)->read_complex_copy(path,budget,candidate):
+            std::get<Lease>(owner_)->read_complex_copy(path,budget,candidate);
+        return status==Status::Ok?make_root(std::move(candidate),budget,out):status;
+    }
     Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept {
         const auto* root=std::get_if<Root>(&owner_);
         if(!root) return Status::Unsupported;

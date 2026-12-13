@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-137 Traditional 표본과 선언 설명자 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-138 Traditional 복합 데이터 조회 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `9852f9f382bf235afdda634961bc462e16f7e6a4`. Annex C `get_complex_value`에 대응하는 기존 shared_ptr preview가 단일 budget으로 `NativeData`와 `LoanLease`의 복합 사본 경로 및 독립 root 발행을 공유. 오류 시 기존 출력 유지 및 loan/소유 사본 분리 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-130 독립 검토 대기. 번호 55/87. `set_complex_value`, 동일 schema 외 변환, 최종 Traditional `_ptr`/`_var` ABI 및 clear/collection 정책 미완료. `get_complex_value`는 preview 진입점에서만 적용. 전체 기능률 미산정. 다음 IMPL-139 Modern `include/dds/core/xtypes/DynamicType.hpp`의 native snapshot 및 타입 프로젝션.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-137 Traditional 표본과 선언 설명자 · PARTIAL/IN_PROGRESS
 
 부모 `bf14ef0e9b1c856ffb153122b7a035cd3f9c2fd8`. Traditional `DynamicData::get_descriptor`와 `DynamicTypeMember::get_descriptor`가 같은 선언 metadata/status 프로젝트 경로를 사용. 부재 optional의 이름·설명자와 실제 item count가 분리되고 잘못된 id에서 출력이 유지되는 public fixture 작성(미실행). 변경 경로 `include/dds/xtypes/traditional/DynamicType.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-129 독립 검토 대기. 번호 54/87. 기존 Struct 선언 설명자 preview 범위. collection 설명자, clear/promotion 및 최종 문자열 소유권은 보류. 전체 기능률 미산정. 다음 IMPL-138 Traditional loan/collection/complex는 `BindingDataReference::loan`, `return_loan`과 `DynamicData::loan_value`부터.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

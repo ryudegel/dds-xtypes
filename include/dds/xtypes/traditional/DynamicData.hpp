@@ -114,6 +114,19 @@ public:
         native::OperationBudget budget(options_.work);std::size_t count=0;
         require(ref_.item_count(count,budget));return preview_detail::count(count);
     }
+    // Annex C 복합 조회의 owning shared_ptr preview. 반환값은 loan이 아닌 독립 사본이다.
+    ReturnCode_t get_complex_value(DynamicDataRef& out,MemberId id) const noexcept {
+        try {
+            native::OperationBudget budget(options_.work);
+            native::BindingDataReference candidate;
+            const auto status=ref_.read_complex_copy(id,budget,candidate);
+            if(status!=native::Status::Ok) return code(status);
+            auto next=DynamicDataRef(new DynamicData(options_,std::move(candidate)));
+            out=std::move(next);
+            return RETCODE_OK;
+        } catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
+          catch(...) {return RETCODE_ERROR;}
+    }
     DynamicDataRef loan_value(MemberId id) {
         native::OperationBudget budget(options_.work);
         auto next=DynamicDataRef(new DynamicData(options_));
