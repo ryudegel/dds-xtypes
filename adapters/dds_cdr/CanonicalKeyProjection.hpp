@@ -1,58 +1,27 @@
 #pragma once
 #include "DynamicCodec.hpp"
 #include <dds/xtypes/detail/KeyHash.hpp>
+#include <array>
 
 namespace dds::xtypes::detail {
-// 현재 증명된 flat fixed-scalar KeyHolder subset. 원본 layout과 declaration
-// slot만 참조하며 새 Arena나 독립적인 TypeIdentifier를 만들지 않는다.
+// §7.6.8의 canonical KeyHash projection. 원본 immutable layout의 slot만 참조한다.
 class CanonicalKeyProjection final {
 public:
-    struct Entry {MemberId id;LayoutAddress address;PrimitiveWirePlan leaf;};
+    struct Entry {MemberId id;LayoutAddress address;PrimitiveWirePlan leaf;std::size_t depth;};
     // canonical PLAIN_CDR2 BE + MemberId 오름차순. root keyless는 별도 상태.
     static Status lower(const ValueLayout& layout,std::size_t byte_limit,OperationBudget& budget,
                         CanonicalKeyProjection& out) noexcept {
         if(!layout || !byte_limit)return Status::InvalidArgument;
         try {
-            const auto& l=*layout.state_;const auto root=l.resolved_root;
-            if(l.nodes[root].kind!=Kind::Structure)return Status::Unsupported;
-            const auto& spec=std::get<StructSpec>(l.model.arena()->at(l.model_nodes[root]));
-            // inheritance/compound key projection은 별도 표준 proof 전 admission하지 않는다.
-            if(spec.base)return Status::Unsupported;
-            auto st=budget.charge(1,0,sizeof(State));if(st!=Status::Ok)return st;
-            auto next=std::make_shared<State>();next->layout=layout;
-            next->byte_limit=byte_limit;
-            const auto& slots=l.nodes[root].slots;
-            for(std::size_t i=0;i<slots.size();++i){
-                st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
-                const auto& slot=slots[i];
-                if(!slot.key)continue;
-                const auto& site=l.member_sites[root][i];
-                const auto& m=std::get<StructSpec>(l.model.arena()->at(site.owner)).members.at(site.index);
-                if(m.optional || m.non_serialized || m.external || m.try_construct!=TryConstruct::Discard)
-                    return Status::Unsupported;
-                auto child=slot.child;
-                while(l.nodes[child].related){st=budget.charge(1,0,0);if(st!=Status::Ok)return st;child=*l.nodes[child].related;}
-                const auto kind=l.nodes[child].kind;
-                // 첫 proof 범위는 고정 primitive. enum/bitmask, string, nested
-                // key와 가변 collection은 legal canonical proof가 필요하다.
-                if(!is_primitive(kind))return Status::Unsupported;
-                PrimitiveWirePlan leaf;
-                BarePrimitiveProfile profile{cdr::Endianness::BIG,byte_limit,1,cdr::CdrVersion::XCDR2};
-                st=PrimitiveWirePlan::compile_node(layout,child,profile,budget,leaf);if(st!=Status::Ok)return st;
-                st=budget.charge(1,0,sizeof(Entry));if(st!=Status::Ok)return st;
-                next->entries.push_back({m.id,{layout.identity(),root,slot.slot},std::move(leaf)});
-            }
-            struct BudgetFailure{};
-            try{
-                std::sort(next->entries.begin(),next->entries.end(),[&](const Entry& a,const Entry& b){
-                    if(budget.charge(1,0,0)!=Status::Ok)throw BudgetFailure{};
-                    return a.id<b.id;
-                });
-            }catch(const BudgetFailure&){return Status::BudgetExceeded;}
+            SerializationIR ir;
+            auto st=SerializationIR::lower_native(layout,budget,ir);if(st!=Status::Ok)return st;
+            st=budget.charge(1,0,sizeof(State));if(st!=Status::Ok)return st;
+            auto next=std::make_shared<State>();next->layout=layout;next->byte_limit=byte_limit;
+            st=append_structure(ir,ir.root(),0,budget,*next);if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,(std::numeric_limits<std::size_t>::max)());
             for(const auto& e:next->entries){
                 st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
-                if(!size.scalar(e.leaf.width()))return Status::LimitExceeded;
+                if(e.leaf && !size.scalar(e.leaf.width()))return Status::LimitExceeded;
             }
             next->maximum=size.size();if(next->maximum>byte_limit)return Status::LimitExceeded;
             CanonicalKeyProjection value;value.state_=std::move(next);out=std::move(value);return Status::Ok;
@@ -67,6 +36,58 @@ public:
 private:
     friend class BoundKeyHash;
     struct State {ValueLayout layout;std::vector<Entry> entries;std::size_t maximum=0,byte_limit=0;};
+    static constexpr std::size_t max_depth=32;
+    struct BudgetFailure{};
+    static Status append_structure(const SerializationIR& ir,std::uint32_t node,std::size_t depth,
+                                   OperationBudget& budget,State& state) {
+        if(depth>=max_depth || depth>=budget.remaining().depth)return Status::BudgetExceeded;
+        const auto& l=*state.layout.state_;
+        if(l.nodes[node].kind!=Kind::Structure)return Status::Unsupported;
+        const auto& spec=std::get<StructSpec>(l.model.arena()->at(l.model_nodes[node]));
+        if(spec.base)return Status::Unsupported;
+        const auto& slots=l.nodes[node].slots;
+        if(slots.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(std::size_t))return Status::LimitExceeded;
+        auto st=budget.charge(slots.size(),slots.size(),slots.size()*sizeof(std::size_t));
+        if(st!=Status::Ok)return st;
+        std::vector<std::size_t> selected;
+        selected.reserve(slots.size());
+        for(std::size_t i=0;i<slots.size();++i)if(slots[i].key)selected.push_back(i);
+        // 루트 keyless 상태와 선택된 nested type에 key가 없는 경우는 다르다.
+        // 후자는 §7.6.8의 모든 멤버를 유지하고 각 깊이의 MemberId 순서로 넣는다.
+        if(selected.empty() && depth){
+            if(slots.empty())return Status::Unsupported;
+            st=budget.charge(slots.size(),0,0);if(st!=Status::Ok)return st;
+            for(std::size_t i=0;i<slots.size();++i)selected.push_back(i);
+        }
+        try{
+            std::sort(selected.begin(),selected.end(),[&](std::size_t a,std::size_t b){
+                if(budget.charge(1,0,0)!=Status::Ok)throw BudgetFailure{};
+                return slots[a].member<slots[b].member;
+            });
+        }catch(const BudgetFailure&){return Status::BudgetExceeded;}
+
+        for(const auto i:selected){
+            const auto& slot=slots[i];const auto& site=l.member_sites[node][i];
+            const auto& m=std::get<StructSpec>(l.model.arena()->at(site.owner)).members.at(site.index);
+            if(m.optional || m.non_serialized || m.external || m.try_construct!=TryConstruct::Discard)
+                return Status::Unsupported;
+            const auto edge=ir.entry(slot.child);if(!edge)return Status::Error;
+            const auto child=edge->resolved;
+            const auto kind=l.nodes[child].kind;
+            PrimitiveWirePlan leaf;
+            if(kind!=Kind::Structure){
+                if(!is_primitive(kind))return Status::Unsupported;
+                const BarePrimitiveProfile profile{cdr::Endianness::BIG,state.byte_limit,1,cdr::CdrVersion::XCDR2};
+                st=PrimitiveWirePlan::compile_node(state.layout,child,profile,budget,leaf);if(st!=Status::Ok)return st;
+            }
+            st=budget.charge(1,0,sizeof(Entry));if(st!=Status::Ok)return st;
+            state.entries.push_back({m.id,{state.layout.identity(),node,slot.slot},std::move(leaf),depth});
+            if(kind==Kind::Structure){
+                st=append_structure(ir,child,depth+1,budget,state);if(st!=Status::Ok)return st;
+            }
+        }
+        return Status::Ok;
+    }
     std::shared_ptr<const State> state_;
 };
 // projection과 size proof는 immutable snapshot으로 함께 보유한다.
@@ -91,9 +112,20 @@ public:
             st=budget.charge(1,0,p.maximum);if(st!=Status::Ok)return st;
             cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,p.byte_limit);
             if(!buffer.reserve_output(p.maximum))return Status::LimitExceeded;
+            std::array<std::uint64_t,CanonicalKeyProjection::max_depth> parent{};
+            parent.front()=1;
+            // 동일 revision의 child instance만 내려간다. 각 nested 구조는
+            // FINAL로 투영되어 부모나 필드 헤더를 따로 쓰지 않는다.
             for(const auto& e:p.entries){
-                ValueInput v{};st=access.read_slot(1,e.address,v,budget);if(st!=Status::Ok)return st;
-                if(!PrimitiveScalarCodec::write(buffer,e.leaf,v))return Status::Error;
+                if(!e.leaf){
+                    std::optional<std::uint64_t> child;
+                    st=access.resolve_child(parent[e.depth],e.address,child,budget);if(st!=Status::Ok)return st;
+                    if(!child)return Status::NotFound;
+                    parent[e.depth+1]=*child;
+                }else{
+                    ValueInput v{};st=access.read_slot(parent[e.depth],e.address,v,budget);if(st!=Status::Ok)return st;
+                    if(!PrimitiveScalarCodec::write(buffer,e.leaf,v))return Status::Error;
+                }
             }
             if(buffer.input_size()!=p.maximum)return Status::Error;
             st=budget.charge(1,0,p.maximum);if(st!=Status::Ok)return st;

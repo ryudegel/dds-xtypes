@@ -382,6 +382,30 @@ int main(){
             check(result==finish_key_hash(expected,expected.size()));
         }
     }
+    // root와 nested MemberId 정렬, nested key 없음의 전체 멤버 선택, 4-byte 최대 정렬.
+    {
+        TypeArenaBuilder kb({{5,6},1000});
+        for(unsigned i=0;i<5;++i)kb.reserve_node();
+        kb.define_node(0,PrimitiveSpec{Kind::UInt16});kb.define_node(1,PrimitiveSpec{Kind::Boolean});
+        kb.define_node(2,PrimitiveSpec{Kind::Int32});
+        kb.define_node(3,StructSpec{"KeyFields",AggregateExt::Appendable,{},{{7,"number",2},{2,"flag",1}}});
+        kb.define_node(4,StructSpec{"NestedKey",AggregateExt::Final,{},
+            {{8,"fields",3,true},{9,"ignored",2},{1,"first",0,true}}});
+        const auto a=kb.freeze();
+        OperationBudget gb({100000,100000,64,1024*1024});
+        ValueLayout l;check(ValueLayout::compile(TypeRef(a,4),gb,l)==Status::Ok);
+        NativeData sample;check(NativeData::create(l,{}, {4,0,0,65536},gb,sample)==Status::Ok);
+        check(sample.write(nested(8,2),{Kind::Boolean,true},gb)==Status::Ok);
+        check(sample.write(nested(8,7),{Kind::Int32,std::int64_t{0x01020304}},gb)==Status::Ok);
+        check(sample.write(member(1),{Kind::UInt16,std::uint64_t{0x1234}},gb)==Status::Ok);
+        CanonicalKeyProjection projection;
+        check(CanonicalKeyProjection::lower(l,1024,gb,projection)==Status::Ok);
+        BoundKeyHash hash;check(BoundKeyHash::bind(projection,l,gb,hash)==Status::Ok);
+        check(hash.maximum_size()==8 && !hash.uses_md5());
+        KeyHash observed{};check(hash.calculate(sample,gb,observed)==Status::Ok);
+        const std::string expected("\x12\x34\x01\x00\x01\x02\x03\x04",8);
+        check(observed==finish_key_hash(expected,8));
+    }
     // Static execution has no NativeData dependency; explicit candidates only.
     {
         OperationBudget gb({10000,10000,64,65536});
