@@ -1,0 +1,93 @@
+#include <dds/xtypes/detail/NativeData.hpp>
+#include "allocation_failure_fixture.hpp"
+#include <initializer_list>
+
+using namespace dds::xtypes::detail;
+namespace {
+OperationBudget enough(){return OperationBudget({100000,100000,64,4*1024*1024});}
+constexpr DataAccessLimits limits{4,0,0,1024*1024};
+ValueSelector path(std::initializer_list<MemberId> ids){
+    ValueSelector result;
+    for(auto id:ids) result.path.emplace_back(MemberSelector{id});
+    return result;
+}
+}
+int main(){
+    TypeArenaBuilder builder({{5,12},10000});
+    for(unsigned i=0;i<5;++i) builder.reserve_node();
+    builder.define_node(0,PrimitiveSpec{Kind::Int32});
+    builder.define_node(1,StringSpec{Kind::String8,0});
+    builder.define_node(2,StructSpec{"Leaf",AggregateExt::Mutable,{},{{7,"number",0},{8,"text",1}}});
+    builder.define_node(3,StructSpec{"Middle",AggregateExt::Mutable,{},{{3,"leaf",2}}});
+    builder.define_node(4,StructSpec{"Root",AggregateExt::Mutable,{},{
+        {1,"first",3},{2,"second",2},{9,"optional",2,false,true,false}}});
+    const auto arena=builder.freeze();
+    MemberDefaultBuilder defaults(arena);
+    defaults.mark_unknown_member({2,0});
+    DeclarationMetadataParts parts;
+    parts.defaults=defaults.freeze();
+    const auto metadata=std::make_shared<const DeclarationMetadata>(arena,parts);
+    auto budget=enough();
+    ValueLayout layout;
+    check(ValueLayout::compile(TypeRef(arena,4,metadata),budget,layout)==Status::Ok);
+    NativeData root;
+    const InitialValues initial{{path({1,3,7}),{Kind::Int32,std::int64_t{42}}},
+        {path({2,7}),{Kind::Int32,std::int64_t{9}}},
+        {path({1,3,8}),{Kind::String8,std::string(100,'a')}}};
+    check(NativeData::create(layout,{},limits,budget,root)==Status::InsufficientInformation);
+    check(NativeData::create(layout,initial,limits,budget,root)==Status::Ok);
+    DataStorageUsage usage{};
+    check(root.storage_usage(usage)==Status::Ok && usage.live_instances==4);
+    ValueInput value{};
+    check(root.read(path({1,3,7}),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
+    check(root.read(path({2,7}),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==9);
+    check(root.read(path({9,7}),value,budget)==Status::NotFound);
+    check(root.read(path({1}),value,budget)==Status::Unsupported);
+    std::size_t count=0;
+    check(root.item_count(path({1,3}),count,budget)==Status::Ok && count==2);
+    ValueAddress addr{};
+    check(root.resolve_existing(path({1,3,7}),addr,budget)==Status::Ok &&
+        addr.instance_id==4 && addr.kind==AddressKind::MemberSlot);
+    ConstBoundAccess bound;
+    check(root.bind_read(layout,bound)==Status::Ok);
+    LayoutAddress first{},second{},optional{};
+    check(layout.resolve_declared(1,first)==Status::Ok);
+    check(layout.resolve_declared(2,second)==Status::Ok);
+    check(layout.resolve_declared(9,optional)==Status::Ok);
+    std::optional<std::uint64_t> child;
+    check(bound.resolve_child(1,first,child,budget)==Status::Ok && child==2);
+    check(bound.resolve_child(1,second,child,budget)==Status::Ok && child==3);
+    check(bound.resolve_child(1,optional,child,budget)==Status::Ok && !child);
+    const auto& nodes=*layout.nodes();
+    const auto middle_node=nodes[first.node].slots[first.slot].child;
+    const LayoutAddress leaf_addr{layout.identity(),middle_node,0};
+    check(bound.resolve_child(2,leaf_addr,child,budget)==Status::Ok && child==4);
+    const auto leaf_node=nodes[middle_node].slots[0].child;
+    const LayoutAddress number{layout.identity(),leaf_node,0};
+    check(bound.read_slot(4,number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
+    check(bound.read_slot(2,number,value,budget)==Status::InvalidArgument);
+    check(root.write(path({1,3,7}),{Kind::Int32,std::int64_t{55}},budget)==Status::Ok);
+    check(bound.read_slot(4,number,value,budget)==Status::Precondition);
+    check(root.bind_read(layout,bound)==Status::Ok);
+    NativeData copy;
+    check(root.clone(budget,copy)==Status::Ok);
+    check(copy.read(path({1,3,8}),value,budget)==Status::Ok && std::get<std::string>(value.scalar).size()==100);
+    check(copy.write(path({1,3,7}),{Kind::Int32,std::int64_t{66}},budget)==Status::Ok);
+    check(root.read(path({1,3,7}),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==55);
+    auto small=limits;small.max_live_instances=3;
+    check(NativeData::create(layout,initial,small,budget,root)==Status::LimitExceeded);
+    OperationBudget shallow({100000,100000,2,1024*1024});
+    check(NativeData::create(layout,initial,limits,shallow,root)==Status::BudgetExceeded);
+    check(bound.read_slot(4,number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==55);
+    const auto failures=sweep([&](std::size_t index){
+        auto attempt=enough();NativeData candidate;Status status=Status::Error;
+        {FailAllocation fail(index);status=root.clone(attempt,candidate);}
+        if(status==Status::NoMemory) check(!candidate);
+        else check(status==Status::Ok && candidate);
+        check(bound.read_slot(4,number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==55);
+        return status==Status::NoMemory;
+    });
+    check(failures>0);
+    root=NativeData{};
+    check(bound.read_slot(4,number,value,budget)==Status::Precondition);
+}

@@ -46,3 +46,6 @@ root Structure의 fixed scalar/optional 슬롯에 공통 InstanceRecord 및 기�
 
 ## IMPL-030 후속 정합성
 Structure의 scalar/text 슬롯, 원본 선언 default 및 동일 owner 문자 저장을 연결했다. clone은 대상 owner로 명시 복제하며 독립 control을 유지한다. DCR-021 field footprint/allocator/default 검증 대기. nested compound registry 및 collection member/loan/stage/wire는 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-031 후속 정합성
+필수 중첩 Structure의 flat instance registry를 NativeData에 연결했다. ID 기반 접근, 논리 깊이/개수 제한, 다단계 초기값과 기본값, clone 및 bound child 조회 구현. DCR-022. optional compound 동적 생성/삭제 및 collection child, recursive collection, loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.
