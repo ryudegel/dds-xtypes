@@ -37,3 +37,6 @@ TypedBlock의 모든 고정 scalar holder 저장 및 root Array/Sequence exact k
 
 ## IMPL-027 후속 정합성
 COMMON ByteView 및 DAT exact native block read/write, validate_bulk_request, ConstBoundAccess read를 실제 소스에 연결. 동일 TypedBlock/authority 사용, caller buffer 계약과 restricted-domain 검증, 결과/값 실패 보존. DCR-018 상세 정책 기록. trusted callback/staged fill, nontrivial read_bulk, compound/loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-028 후속 정합성
+DAT trusted scoped block read를 실제 코드에 연결했다. 일시 control/payload pin, callback gate 및 root revoke 방어로 기존 root lifetime 계약 유지. DCR-019, 외부 동기화/no escape 전제 및 실제 codec 연결은 미검증. nontrivial raw read_bulk, staged fill, compound/loan/stage/wire는 미완. 컴파일/시험/독립 리뷰 없음.

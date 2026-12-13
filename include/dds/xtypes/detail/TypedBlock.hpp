@@ -182,6 +182,30 @@ private:
         return budget.charge(1+work,work,work*width());
     }
 
+    // ConstBoundAccess가 동일 authority를 독점 pin한 상태에서만 호출한다.
+    // typed vector의 실제 객체를 빌리므로 native alignment/holder width가 보존된다.
+    // count=0이면 nullptr로 정확히 한 번 호출한다. 외부 pointer escape는 금지한다.
+    Status with_block(BulkRequest request,void* context,ReadBlockFn read,
+                      OperationBudget& budget) const noexcept {
+        if (!read || request.kind!=kind_) return Status::InvalidArgument;
+        const auto checked=validate_bulk_request(request,size(),request.count,budget);
+        if (checked!=Status::Ok) return checked;
+        if (request.count>(std::numeric_limits<std::size_t>::max)()/width())
+            return Status::BudgetExceeded;
+        return visit_values<Status>([&](const auto& values) {
+            using T=typename std::decay_t<decltype(values)>::value_type;
+            if (sizeof(T)!=width()) return Status::Unsupported;
+            const auto* data=request.count?
+                values.data()+static_cast<std::size_t>(request.start):nullptr;
+            if (data && reinterpret_cast<std::uintptr_t>(data)%alignof(T)!=0)
+                return Status::Error;
+            // 접근 범위 자체의 작업량을 사전 차감. callback 내부 codec 작업은 추가 차감한다.
+            const auto charged=budget.charge(1,request.count,request.count*sizeof(T));
+            if (charged!=Status::Ok) return charged;
+            return read(context,data,request.count,budget);
+        });
+    }
+
     // Native typed block byte copy: endian 변환/정렬 패딩/encapsulation을 수행하지 않는다.
     // uint8_t view는 정렬되지 않아도 되며, typed 접근이 필요한 값은 memcpy로 지역 객체에 복사한다.
     Status read_block(BulkRequest request,MutableByteView output,BulkResult& result,

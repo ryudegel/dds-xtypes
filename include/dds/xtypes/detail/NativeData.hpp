@@ -71,6 +71,7 @@ public:
      */
     static Status create(const ValueLayout& layout,const InitialValues& initial,
                          DataAccessLimits limits,OperationBudget& budget,NativeData& out) noexcept {
+        if (callback_busy(out.state_)) return Status::Precondition;
         if (!layout || initial.size()>1) return Status::InvalidArgument;
         if (!initial.empty() && !initial.front().selector.path.empty()) return Status::Unsupported;
         return create_scalar(layout,initial.empty()?nullptr:&initial.front().value,limits,budget,out);
@@ -274,12 +275,12 @@ public:
 
     // 실제 allocator 요청 바이트의 순간값. scalar에는 compound instance가 없다.
     Status storage_usage(DataStorageUsage& out) const noexcept {
-        if (!live(state_)) return Status::Precondition;
+        if (!live(state_) || callback_busy(state_)) return Status::Precondition;
         out={std::holds_alternative<TypedBlock>(state_->payload->value)?std::size_t{1}:std::size_t{0},
              0,0,state_->account.requested_bytes().value_or(0)};
         return Status::Ok;
     }
-    ValueLayout layout() const noexcept { return live(state_)?state_->payload->layout:ValueLayout{}; }
+    ValueLayout layout() const noexcept { return live(state_) && !callback_busy(state_)?state_->payload->layout:ValueLayout{}; }
     explicit operator bool() const noexcept { return live(state_); }
 
 private:
@@ -324,6 +325,38 @@ private:
     static bool live(const std::shared_ptr<StorageState>& state) noexcept {
         return state && state->root_alive && state->payload;
     }
+    static bool callback_busy(const std::shared_ptr<StorageState>& state) noexcept {
+        return state && (state->callback_active || state->scoped_access_count!=0);
+    }
+
+    // 한 번의 내부 동기 callback 동안 control과 payload만 임시 pin한다.
+    // 모든 root/bound 접근은 available 검사에서 차단된다. root 파기는 권한 회수 후
+    // 자신의 payload를 분리하되 이 guard가 마지막 실제 할당을 안전하게 보유한다.
+    class ScopedBlockRead final {
+    public:
+        explicit ScopedBlockRead(std::shared_ptr<StorageState> control) noexcept
+            : control_(std::move(control)),payload_(control_->payload) {
+            // 진입 조건 available()에서 count==0 및 callback_active==false를 보장한다.
+            ++control_->scoped_access_count;
+            control_->callback_active=true;
+        }
+        ScopedBlockRead(const ScopedBlockRead&)=delete;
+        ScopedBlockRead& operator=(const ScopedBlockRead&)=delete;
+        ~ScopedBlockRead() noexcept {
+            payload_.reset();
+            control_->callback_active=false;
+            --control_->scoped_access_count;
+        }
+        const PayloadState& payload() const noexcept { return *payload_; }
+        bool still_live(std::uint64_t revision) const noexcept {
+            return control_->root_alive && control_->payload==payload_ &&
+                control_->revision==revision;
+        }
+    private:
+        std::shared_ptr<StorageState> control_;
+        std::shared_ptr<PayloadState> payload_;
+    };
+
     static bool available(const std::shared_ptr<StorageState>& state) noexcept {
         return live(state) && !state->active_leaf_serial && !state->active_stage_serial &&
             !state->callback_active && state->scoped_access_count==0;
@@ -506,6 +539,7 @@ private:
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out,
                                 const PayloadState* source=nullptr) noexcept {
+        if (callback_busy(out.state_)) return Status::Precondition;
         if (!layout_value) return Status::InvalidArgument;
         // compile에서 확정한 provenance로 실제 선언을 조회한다.
         // TypeRef는 layout과 동일한 Arena/metadata를 보유한다.
@@ -613,6 +647,32 @@ public:
         const auto* block=std::get_if<TypedBlock>(&control_->payload->value);
         if (!block || instance!=1) return Status::NotFound;
         return block->read_block(request,output,result,budget);
+    }
+    /**
+     * @brief 신뢰된 내부 codec에 현재 collection의 연속 typed block을 일시 제공한다.
+     * @param instance 현재 root collection instance ID
+     * @param request 정확한 Kind 및 원소 범위
+     * @param context 내부 호출자가 소유한 동기 callback context
+     * @param read noexcept 내부 읽기 함수
+     * @param budget 동일 연산의 누적 작업량
+     * @note 외부 동기화 필수. 임의 사용자 함수, pointer 저장, const 제거,
+     *       동일 authority 재진입/이동/파기는 계약상 금지된다.
+     *       방어적으로 root revoke가 발생해도 callback 동안 메모리만 pin하고,
+     *       성공으로 반환하지 않는다. callback 자체의 외부 side effect는 rollback하지 않는다.
+     */
+    Status with_collection_block(std::uint64_t instance,BulkRequest request,void* context,
+                                 ReadBlockFn read,OperationBudget& budget) const noexcept {
+        if (!valid()) return Status::Precondition;
+        if (!read) return Status::InvalidArgument;
+        if (instance!=1 || !std::holds_alternative<TypedBlock>(control_->payload->value))
+            return Status::NotFound;
+        const auto revision=revision_;
+        // callback이 bound handle을 교체하더라도 이후 this에 접근하지 않는다.
+        NativeData::ScopedBlockRead guard(control_);
+        const auto& block=std::get<TypedBlock>(guard.payload().value);
+        const auto status=block.with_block(request,context,read,budget);
+        if (!guard.still_live(revision)) return Status::Precondition;
+        return status;
     }
 private:
     bool valid() const noexcept {

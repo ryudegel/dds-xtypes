@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-028 scoped native block read (CURRENT)
+
+부모 `ca251f8f8052c5dbc81a380e53641fdfebb2d266`. ReadBlockFn/ConstBoundAccess::with_collection_block, TypedBlock scoped typed borrow, control/payload 임시 pin 및 callback gate; same-authority 접근/대상 교체 거부, root revoke 방어, 누적 작업량. DCR-019, canonical 변경 없음. 한글 주석/미실행 fixture. read_bulk nontrivial output 및 staged fill/실제 codec 연결 미완. 다음 IMPL-029 공통 compound instance와 Structure/Optional, indexed InitialValues 연계. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-027 native typed block bytes (CURRENT)
 
 부모 `7042a10166a62c86c78cdf379af51d2415332507`. ByteView/BulkAccess, NativeData native block read/write 및 ConstBoundAccess read, 일괄 복사 및 restricted-domain 전량 검증. native bytes != CDR. DCR-018, canonical 변경 없음. 한글 주석/80KB·unaligned·invalid/실패 fixture 미실행. 다음 IMPL-028 trusted scoped block callback 권한/재진입/수명 및 read_bulk 제한, indexed initial/compound 진입; staged fill 별도. LoanLease/StagedWrite/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

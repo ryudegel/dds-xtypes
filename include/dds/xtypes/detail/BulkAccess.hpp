@@ -10,6 +10,10 @@ namespace dds::xtypes::detail {
 struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
 struct BulkResult { std::size_t needed,actual; }; // 성공 시만 기록, 단위는 원소 수
 
+// 내부 codec의 신뢰된 동기 호출 전용. pointer를 보존하거나 원본을 변경하지 않는다.
+// 공개 PSM에서 임의 사용자 callback을 이 경계로 전달해서는 안 된다.
+using ReadBlockFn=Status (*)(void* context,const void* typed_data,std::size_t count,OperationBudget&) noexcept;
+
 // available/capacity는 바이트가 아닌 원소 수. start+count를 직접 더하지 않는다.
 // 실제 Kind/holder 및 바이트 범위는 TypedBlock에서 별도로 확인한다.
 inline Status validate_bulk_request(BulkRequest request,std::size_t available,
