@@ -260,3 +260,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · TypeDiscovery 상세 설계
 
 부모 f68e04deb443dd2dd02f129fdb2cc85465b32e5d. DCR-007/LOOK_REGISTRY_MATCH_DETAIL, TYPEID/COMP_EVIDENCE 및 실제 OrdinaryWireEvidence/OrdinaryLeafIdentifierMapping 대조. [상세](implementation/TYPE_DISCOVERY_DETAIL.ko.md): Core discovery/RPC 단일 책임, verified metadata store/assembly/pagination, injected registry and pins, endpoint type decision/revision. LOOK/REGISTRY/MATCH 및 manifest 동기화. 기존 제품/고정 Core/CMake 불변, GEN 후속. 실제 Core adapter와 S05/S09/S12/S13/독립 리뷰 미완, compile/test 없음, D1 NO-GO. 다음 TypeSupport/LanguageBinding.
+
+## 2026-12-13 · TypeSupport 상세 설계
+
+부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. 실제 PrimitiveSequenceXcdr2/Int32SequenceXcdr2Binding/CompleteTypeObjectBinding 및 DCR-016, DAT/DYN/REGISTRY 대조. [상세](implementation/TYPE_SUPPORT_DETAIL.ko.md): native facade와 DDS metadata composition 분리, static isolation, explicit sample init/profile/reader plan and typed bridge, dual-root advertisement pins, builtin/extension boundary. 4개 설계 계약과 manifest 동기화. manifest DAG/closure text 검증, 실제 컴파일/링크 아님. 제품 소스/CMake/고정 Core 불변. S05/S11/독립 리뷰 미결, compile/test 없음, D1 NO-GO. 다음 LanguageBinding.

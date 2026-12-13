@@ -45,3 +45,7 @@
 ## 2026-12-13 · TypeDiscovery 상세 (최신)
 
 부모 f68e04deb443dd2dd02f129fdb2cc85465b32e5d. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세](TYPE_DISCOVERY_DETAIL.ko.md), LOOK/REGISTRY/MATCH 및 manifest 동기화. Core 기존 discovery/RPC/등록 adapter 경계, bounded correlated assembly/pagination, registration 및 endpoint 독립 pin, match snapshot/reader policy. 다음 TypeSupport→LanguageBinding, GEN 후속. 실제 구현/표준/ABI/독립 리뷰 미완. D1 NO-GO, compile/test 없음.
+
+## 2026-12-13 · TypeSupport 상세 (최신)
+
+부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세](TYPE_SUPPORT_DETAIL.ko.md), SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT/DDS_COMPOSE 및 manifest 동기화. native codec identity/registry 독립, profile/initial value/typed bridge, optional DDS metadata/registration 및 4 builtin. 다음 LanguageBinding → runtime 계약/diagram/gate 감사. 실제 구현/표준/ABI/독립 리뷰 미완. D1 NO-GO, GEN 후속, compile/test 없음.

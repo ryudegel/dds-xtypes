@@ -973,27 +973,45 @@ template<class T> struct StaticTypeSupport {
     static std::string_view type_name() noexcept;
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
     static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;
+    // Bounded caller span; not a promise of direct Core writes or zero-copy.
+    static Status serialize_into(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t& written) noexcept;
     static Status deserialize(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;
+    static Status deserialize_bare(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
+    static Status deserialize_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t& consumed) noexcept;
     static Status key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
 };
 ```
-## SUP_DYNAMIC | DYN,SCHEMA_NATIVE,REGISTRY,TOBJ_PROJECT,TYPEID | Dynamic support composition
+## SUP_DYNAMIC | DYN,SCHEMA_NATIVE | Dynamic support composition
 ```cpp
+struct DynamicSupportOptions { ValidatedProfile profile; ReceiveCompatibility receive; bool prepare_key_hash; };
 class DynamicTypeSupport final {
 public:
-    static Status create(const TypeRef&, const ValidatedProfile&, const IdentityPolicy&, OperationBudget&, DynamicTypeSupport&) noexcept;
+    // Native codec facade only; identity/advertisement preparation belongs to DDS_COMPOSE.
+    static Status create(const TypeRef&, const DynamicSupportOptions&, OperationBudget&, DynamicTypeSupport&) noexcept;
+    explicit operator bool() const noexcept;
+    TypeRef type() const noexcept;
+    ValueLayout layout() const noexcept;
+    ValidatedProfile profile() const noexcept;
     Status create_sample(DataAccessLimits, OperationBudget&, NativeData&) const noexcept;
+    Status create_sample(const InitialValues&, DataAccessLimits, OperationBudget&, NativeData&) const noexcept;
+    Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;
+    SizeBound maximum_size() const noexcept;
     Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
-    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept;
+    Status serialize_into(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
+    Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept; // exact same-type profile
+    Status deserialize_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status deserialize_bare_prefix(ByteView, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
+    Status bind_reader(const WirePlan& writer, const ConversionPlan&, ReceiveCompatibility, OperationBudget&, DynamicDecoder&) const noexcept; // explicit remote writer plan
     Status key_hash(const NativeData&, OperationBudget&, KeyHash&) const noexcept;
-    Status type_information(OperationBudget&, TypeInformation&) const noexcept;
 private:
-    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DynamicEncoder encoder; DynamicDecoder decoder; KeyProjection key; TypeInformation information; };
+    struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; WirePlan plan; DynamicEncoder encoder; DynamicDecoder decoder; std::optional<KeyProjection> key; };
     std::shared_ptr<const State> state_;
 };
 ```
 ## SUP_CONVERT | DAT,STAT,COMP_NATIVE,SCHEMA_NATIVE | Explicit static/dynamic bridge
 ```cpp
+// T must provide reviewed typed access/semantic metadata; no sizeof(T) or wire roundtrip.
+// Same semantic type only in the first bridge; evolution requires an explicit separate conversion contract.
 template<class T> Status to_native_data(const T&, NativeData&, OperationBudget&) noexcept;
 template<class T> Status from_native_data(const NativeData&, T&, OperationBudget&) noexcept;
 ```
@@ -1019,6 +1037,16 @@ Status resolve_pending(const PendingMatch&, const ReaderEndpoint&, const WriterE
 ```
 ## DDS_COMPOSE | SUP_STATIC,SUP_DYNAMIC,MATCH,REGISTRY | DDS product wiring; optional built-in types registration
 ```cpp
+// Compose owns the optional TypeObject/registration dependencies, not native codecs.
+// A prepared value is not registration authority; registry revalidates native-root correspondence.
+struct TypeAdvertisement {
+    TypeRef native;
+    TypeIdentifier complete_root, minimal_root;
+    VerifiedTypeEvidence complete, minimal;
+    VerifiedOrdinaryMapping ordinary_mapping;
+    TypeInformation information;
+};
+Status prepare_type_advertisement(const TypeRef&, const IdentityPolicy&, std::size_t max_advertised_dependencies, OperationBudget&, TypeAdvertisement&) noexcept;
 enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
 struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };

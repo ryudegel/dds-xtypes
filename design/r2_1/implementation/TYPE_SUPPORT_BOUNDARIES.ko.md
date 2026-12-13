@@ -49,3 +49,7 @@ sequenceDiagram
 ```
 
 Static generated code의 lifetime/allocator ABI는 내부 template의 소유 방식을 숨기지 않는다. 각 PSM 연동은 실제 제품 header/CRT/allocator/exception mapping 및 독립 설치가 필요하다. Remote lookup의 partial count, SCC size·group ID와 continuation을 독립 증거로 취급한다. 기존 native preview의 성공을 제품 match/pub-sub 검증으로 사용하지 않는다. 이 문서의 설계와 어느 제품 런타임도 이번 커밋으로 발행되지 않는다.
+
+## 2026-12-13 상세 계약 조정
+
+[TypeSupport 상세 설계](TYPE_SUPPORT_DETAIL.ko.md)가 이전 경계 도식의 상세 선언을 보강한다. SUP_DYNAMIC은 native codec only, TypeInformation 및 registry/TOBJ_PROJECT 의존은 DDS_COMPOSE로 이동. GEN 없이 기존/hand-authored static fixtures 검증. paired advertisement는 양 root pin 필요. 실제 제품 ABI 및 dual-root 등록 조립은 S05 검토 전 미확정.

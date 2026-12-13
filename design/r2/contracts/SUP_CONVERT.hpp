@@ -5,6 +5,8 @@
 #include "COMP_NATIVE.hpp"
 #include "SCHEMA_NATIVE.hpp"
 namespace dds::xtypes::design_r2 {
+// T must provide reviewed typed access/semantic metadata; no sizeof(T) or wire roundtrip.
+// Same semantic type only in the first bridge; evolution requires an explicit separate conversion contract.
 template<class T> Status to_native_data(const T&, NativeData&, OperationBudget&) noexcept;
 template<class T> Status from_native_data(const NativeData&, T&, OperationBudget&) noexcept;
 }

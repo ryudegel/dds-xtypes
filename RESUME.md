@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 TypeSupport 상세 설계 (최신)
+
+- 부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [TypeSupport 상세](design/r2_1/implementation/TYPE_SUPPORT_DETAIL.ko.md). SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT/DDS_COMPOSE와 manifest 동기화, native codec에서 identity/registry 의존 제거, static isolation, explicit reader plan/initial values/typed bridge 및 DDS metadata/registration/builtin 조립 분리. 기존 typed codec 및 TYPEID 재사용. 다음 LanguageBinding → 전체 runtime 계약/다이어그램/gate 감사. GEN DEFERRED_GEN. 제품 소스/CMake/고정 Core 불변, compile/test 보류, S05/S11 및 독립 리뷰 미결, D1 NO-GO. 원격 HEAD 기준 재개.
+
 ## 2026-12-13 — R2.1 TypeDiscovery 상세 설계 (최신)
 
 - 부모 f68e04deb443dd2dd02f129fdb2cc85465b32e5d. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [TypeDiscovery 상세](design/r2_1/implementation/TYPE_DISCOVERY_DETAIL.ko.md). LOOK/REGISTRY/MATCH 선언 동기화, DDS Core 기존 discovery/RPC/registry와 중복 금지, immutable evidence/assembly request·pagination·quota/registration pin·endpoint pin, reader policy/representation/revision 구분. 기존 TYPEID/COMP 재사용. 다음 TypeSupport→LanguageBinding. GEN DEFERRED_GEN. 제품 소스/CMake/고정 Core 불변, compile/test 보류, S05/S09/S12/S13 및 독립 리뷰 미결, D1 NO-GO. 원격 HEAD 기준 재개.
