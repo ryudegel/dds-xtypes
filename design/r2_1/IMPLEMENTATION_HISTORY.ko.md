@@ -224,3 +224,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - 입력 복구 HEAD `aa48bb6041dc3e26ccaa8d040c501d5e00a33b85` / tree `058deba6afb359588ab8914ba87d63a8a75b0324`. SHA256SUMS 11/11, bundle/branch/commit/tree 일치. 원격에서 새 checkout 하지 않았다.
 - 설계 `668f0dc`의 [공용 typed collection owner](implementation/DYNAMIC_DATA_STORAGE.ko.md#고정-배열-읽기-대여--공용-typed-collection-owner-2026-12-13)를 먼저 기록했다. 소스 `a69455cbad6607f8d43513128730c6c32a0aae93`: 기존 시퀀스 storage를 `TypedCollectionReadStorage.hpp`로 이관하고 기존 이름을 alias로 유지. Int32/Boolean 배열에 동일 read lease, root revoke, allocator pin 및 mutation gate 연결. CMake 헤더 소유권에 추가했다. FlatIndex와 SampleIndex는 분리한다.
 - 상태 **이관 및 신규 구현 미검증**. Git diff --check 및 소스 검토만 수행. 컴파일·CMake 실행·시험·CI·push 없음. 배열당 shared state 할당 추가 및 기존 내부 오류 메시지 변경은 이후 회귀/성능 확인 사항이다. 복합/nested/map/write loan, 일반 staging 및 T3/T4 잔여 범위는 미완료다. 전체 D1 NO-GO, 고정 Core 변경 없음.
+
+## 2026-12-13 · DAT 상세 설계 및 빌드/배포 경계
+
+입력 HEAD `9ba7762b768d39f037b4ff436d9b5d3dcb449aa0` / tree `01785e243ce574e012646f5459933a9a68208ff9`; ZIP SHA256 11/11, RESTORE.sh와 Git tree 확인. [복합 값/loan/staging 설계](implementation/COMPOSITE_DATA_DETAIL.ko.md), [빌드·배포 후보](implementation/BUILD_DEPLOYMENT_BOUNDARIES.ko.md). 기존 DAT 계약 및 실제 allocator/typed/map 소스를 대조했다. primitive per-element record 금지, one active loan chain, RAII ancestor revoke, affected-container journal 선택은 내부 상세 후보; DAT.hpp/manifest 동기화와 독립 리뷰 미완. 기존 소스, CMake, 시험, 고정 CDR 미변경. 다음: 선언 델타 정합성, TypeInformation ordinary closure, COMP→IR/DYN/GEN 상세 설계. D1 NO-GO, 컴파일·시험·CI·push 없음.

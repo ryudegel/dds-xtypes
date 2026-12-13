@@ -266,3 +266,7 @@ sequenceDiagram
 - 배열의 extent는 고정이다. 모든 공개 내부 write 및 decoder의 staged replace는 기존과 동일한 mutation gate를 통과한다. Boolean은 0/1 byte만 보관하며 strict candidate 검사를 유지한다. 대여 중 읽기와 synchronous adapter read는 허용하되 콜백은 포인터 보존이나 mutation을 하지 않는다.
 - payload allocation은 기존 예산 계정으로 유지한다. root 폐기 후 lease가 pin을 놓기 전까지 payload 청구가 유지된다. owner state/control block 자체는 기존과 동일하게 payload cap 밖이다. 배열에 새 shared-state allocation 1개가 추가되므로 비용 측정은 후속 검증에서 수행한다.
 - 후속 시험: Int32/Boolean × sequence/array의 범위/빈 대여/동시 대여/잘못된 owner/반복 반환/move/RAII/root revoke/직접 write 및 staged replace 차단, strict Boolean 실패와 예산 실패의 기존 값 보존, 기존 코덱 바이트 및 독립 include/설치 회귀. 이번 배치는 내부 읽기 대여만 대상으로 하며 nested/map/write loan 및 공개 PSM은 범위 밖이다. 컴파일과 시험은 전체 승인된 구현 뒤 수행한다.
+
+## 범용 복합 저장·nested loan·staging 후속 상세 설계
+
+[COMPOSITE_DATA_DETAIL.ko.md](COMPOSITE_DATA_DETAIL.ko.md): 기존 typed preview를 유지하면서 root allocator, dense primitive slots, compound ID, address invalidation matrix, loan chain과 nonthrow affected-container journal을 구체화했다. 계약 후보이며 기존 DAT.hpp 선언/manifest와 동기화 및 독립 리뷰 필요. 구현·컴파일 없음.

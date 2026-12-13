@@ -9,3 +9,7 @@
 ## 2026-12-13 KST · 복원 이후 최신 체크포인트
 
 `aa48bb60`을 ZIP의 RESTORE.sh로 정확히 복원하고 고정 Core source ZIP을 별도 경로에 풀었다. 신규 설계 `668f0dc`, 마지막 소스 `a69455cbad6607f8d43513128730c6c32a0aae93`에서 Int32/Boolean 고정 배열의 read lease와 기존 sequence owner 공용화를 반영했다. 다음은 map/복합·nested storage/loan 및 staging 계약, TypeInformation ordinary pair/비어 있지 않은 closure, T4 일반 profile-aware IR/key/codegen 중 승인된 내부 단위다. 완료 slice는 재작성하지 않는다. 계정 잔여량은 이 환경에서 조회 불가. 이번 배치 컴파일/시험 없음, D1 NO-GO, 원격 push 없음.
+
+## 2026-12-13 · 상세 설계 재개 (최신)
+
+9ba7762 복구본에서 [COMPOSITE_DATA_DETAIL.ko.md](COMPOSITE_DATA_DETAIL.ko.md), [BUILD_DEPLOYMENT_BOUNDARIES.ko.md](BUILD_DEPLOYMENT_BOUNDARIES.ko.md)를 추가했다. 제품 코드/빌드 변경 없이 상세 설계 진행. 기존 R2 DAT 선언과 manifest를 신규 설계 델타(typed payload, selector width, nested loan 권한 및 revoke, journal, allocator error)와 동기화하기 전 범용 DAT 구현 확대 금지. 독립적으로 TypeInformation ordinary closure 및 COMP/IR/SIZE/DYN/GEN 설계를 진행한다. 기존 고정 slices 유지. 공개 ABI/S08/S09 등 미결과 D1 No-Go 유지. 승인 전체 구현 → 컴파일 → 모듈 시험 → 통합시험 순서 유지.

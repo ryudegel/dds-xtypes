@@ -107,3 +107,8 @@ host/옵션: frontend_idl / frontend_xml / codegen / text_data / discovery&DDS c
 **G1~G7 종료 산출물:** G1 target allowlist/export·negative deps, G2 source/class owner와 exact signature, G3 DAT 상태표/typed bulk/atomic peak, G4 예산·first diagnostic·no-throw commit, G5 pinned Core capability 및 sample/key/frame matrix, G6 표준 S01–13 및 S05 ABI 판정, G7 104파일·65+18 지적 trace와 parity 결과. 컴파일/시험은 D1 이후에만 실행. build 전 기존 문서의 과거 110/110·116/116을 새 설계의 결과로 사용하지 않는다.
 
 **중단 기준:** 신규 기능은 승인받은 배치만. 한도 확인 가능한 Codex 창 중 하나라도 잔여 20%면 신규 구현 중단, 검증된 커밋과 원격을 확인하고 미반영 변경·복구 ZIP·새창 인계를 준비한다(향후 구현 지시에 한함). 지금은 이 문서 커밋만 허용한다.
+
+## 2026-12-13 추가 설계 후보
+
+- [빌드와 배포 경계 분리](implementation/BUILD_DEPLOYMENT_BOUNDARIES.ko.md): 41 책임과 12 그룹 유지, 9개 타깃 개수 강제 없음. 통합 배포 후보와 static-only/neutral wire/PSM/host 격리 검증을 구분한다.
+- [DAT 복합 저장 상세 설계](implementation/COMPOSITE_DATA_DETAIL.ko.md): 기존 typed 구현 재사용, 단일 owner 계정 및 중첩 lease/단계 발행 정책. 기존 R2 private 선언과의 델타는 구현 전 동기화한다.

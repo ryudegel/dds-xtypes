@@ -1,3 +1,8 @@
+## 2026-12-13 — R2.1 복합 DAT 상세 설계 (최신)
+
+- 입력 `9ba7762` 복원 검증. [복합 DAT 설계](design/r2_1/implementation/COMPOSITE_DATA_DETAIL.ko.md)와 [빌드/배포 경계](design/r2_1/implementation/BUILD_DEPLOYMENT_BOUNDARIES.ko.md) 추가. 설계만 변경, 기존 소스 보존.
+- R2 DAT.hpp/manifest의 private 계약 델타 동기화 및 독립 리뷰 미완. [재개](design/r2_1/implementation/RESTART.ko.md), [이력](design/r2_1/IMPLEMENTATION_HISTORY.ko.md). TypeInformation ordinary closure, COMP/IR/DYN/GEN 후속 설계. 41 추적 책임, 12 관리 그룹 유지; 9 타깃 숫자 고정 금지. D1 NO-GO, 제품 ABI/표준 미결 유지. 승인 구현 완료 이후 컴파일 → 모듈시험 → 통합시험. push/CI 없음.
+
 ## 2026-12-13 — R2.1 복구 및 공용 collection read lease (최신)
 
 - 복구 입력 `aa48bb60`, SHA256SUMS 11/11 및 Git tree 일치. 설계 `668f0dc`, 소스 `a69455c`에서 Int32/Boolean 고정 배열과 기존 시퀀스 read lease owner를 공용화. [재개](design/r2_1/implementation/RESTART.ko.md), [이력](design/r2_1/IMPLEMENTATION_HISTORY.ko.md).
