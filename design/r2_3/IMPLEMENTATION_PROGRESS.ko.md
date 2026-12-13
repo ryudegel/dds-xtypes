@@ -584,3 +584,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-147 TypeDiscovery ordinary TypeObject 소유 바이트 · PARTIAL/IN_PROGRESS
 
 부모 `680423f8f5b2afb64d96f7c1bc968097f35db983`. Complete/Minimal ordinary evidence가 이미 비교·해시가 확인된 canonical encoder 출력 벡터를 이동 보존해 수신 버퍼와 독립인 조회 원본을 제공. 기존 decode 및 고정 Core 바이트 경로 재사용, 새 encode/복사 경로 없음. Complete 동일 body fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/OrdinaryWireEvidence.hpp`, `adapters/dds_cdr/CompleteXcdr2Wire.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-139 독립 검토 대기. 번호 64/87. ordinary 한 건과 도달 extents까지. 범용 TypeIdentifier 저장소, 타 도메인 매핑 검증, 모든 증거 소유 비용, DTO 응답 경계는 다음 단계. 전체 기능률 미산정. 다음 IMPL-148 `OrdinaryTypeInformation.hpp`와 `OrdinaryWireEvidence.hpp`에서 의존성 크기·순서 및 profile 근거.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-148 ordinary 조회 의존 목록 · PARTIAL/IN_PROGRESS
+
+부모 `87a6ff40086e7ee0eea3a52a8c163cb2c4d26a0d`. 기존 Complete/Minimal의 검증된 도달 hash/extents에서 결정적 페이지 생성. 실제 body 크기의 uint32 범위와 작업량, 잘못된 offset, 실패 출력 보존을 공통으로 처리. Complete 실제 sequence 의존 fixture 경계 추가(미실행). 변경 경로 `adapters/dds_cdr/OrdinaryWireEvidence.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-140 독립 검토 대기. 번호 65/87. offset은 immutable 증거 내부용. 멀티 root·SCC·paired mapping·ACK/peer에 결속한 wire continuation 및 설계된 TTL은 미구현. 전체 기능률 미산정. 다음 IMPL-149 TypeLookup DTO 내부 운반 형식과 continuation 길이·root 한도.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

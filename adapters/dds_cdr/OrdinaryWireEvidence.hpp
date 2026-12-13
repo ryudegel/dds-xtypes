@@ -1,6 +1,8 @@
 #pragma once
 
+#include <dds/xtypes/detail/OperationBudget.hpp>
 #include <dds/xtypes/detail/TypeObjectDto.hpp>
+#include <limits>
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -13,6 +15,39 @@ template<class Hash,class Object>
 class OrdinaryWireEvidence final {
 public:
     struct Dependency { Hash id; std::size_t serialized_body_size; };
+    struct DependencyWithSize {Hash id;std::uint32_t serialized_body_size;};
+    struct DependencyPage {
+        std::vector<DependencyWithSize> ids;
+        std::optional<std::size_t> next;
+    };
+    // 기존 증거의 결정적 hash 순서에서 한 페이지를 만든다. next는 이 snapshot 내부 오프셋이다.
+    detail::Status dependency_page(std::size_t offset,std::size_t page_size,
+                                  detail::OperationBudget& budget,DependencyPage& out) const noexcept {
+        using detail::Status;
+        if(!page_size || offset>dependencies_.size()) return Status::InvalidArgument;
+        const auto count=(std::min)(page_size,dependencies_.size()-offset);
+        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(DependencyWithSize))
+            return Status::LimitExceeded;
+        if(const auto status=budget.charge(count,count,count*sizeof(DependencyWithSize));status!=Status::Ok)
+            return status;
+        try {
+            DependencyPage next;
+            next.ids.reserve(count);
+            const auto end=offset+count;
+            for(auto i=offset;i<end;++i) {
+                const auto& dependency=dependencies_[i];
+                if(!dependency.serialized_body_size ||
+                    dependency.serialized_body_size>(std::numeric_limits<std::uint32_t>::max)())
+                    return Status::LimitExceeded;
+                next.ids.push_back({dependency.id,static_cast<std::uint32_t>(dependency.serialized_body_size)});
+            }
+            if(end<dependencies_.size()) next.next=end;
+            out=std::move(next);
+            return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
 
     Hash root_id() const noexcept { return id_; }
     std::size_t root_serialized_body_size() const noexcept { return root_bytes_.size(); }

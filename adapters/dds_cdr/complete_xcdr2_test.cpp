@@ -223,6 +223,18 @@ int main() {
     check(sequence_evidence.dependencies().size()==1);
     check(sequence_evidence.dependencies().front().id.bytes==aid.bytes);
     check(sequence_evidence.dependencies().front().serialized_body_size==wire_alias.size());
+    {
+        using namespace dds::xtypes::detail;
+        w::CompleteOrdinaryWireEvidence::DependencyPage page;
+        OperationBudget budget({16,16,8,4096});
+        check(sequence_evidence.dependency_page(0,1,budget,page)==Status::Ok);
+        check(page.ids.size()==1 && !page.next && page.ids.front().id.bytes==aid.bytes &&
+              page.ids.front().serialized_body_size==wire_alias.size());
+        check(sequence_evidence.dependency_page(2,1,budget,page)==Status::InvalidArgument && page.ids.size()==1);
+        OperationBudget exhausted({0,0,0,0});
+        check(sequence_evidence.dependency_page(0,1,exhausted,page)==Status::BudgetExceeded && page.ids.size()==1);
+        check(sequence_evidence.dependency_page(1,1,budget,page)==Status::Ok && page.ids.empty() && !page.next);
+    }
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};
