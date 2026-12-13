@@ -95,3 +95,7 @@ DDS-XTypes 1.3 §7.2.4.3/Table 19의 APPENDABLE 공통 index/ID/optional, ID/nam
 ## 2026-12-14 IMPL-113f
 
 DDS-XTypes 1.3 Table 19의 MUTABLE 비교를 113e 공통 helper에서 index 검사를 제외해 연결했다. ID/name 관계, 최소 공통 멤버, 양쪽 key/nonoptional MU 존재, primitive/string 및 writer string key bound 유지. 재배치/추가/삭제, disjoint, ID-name collision, 필수 MU와 budget failure fixture 및 native/remote APPENDABLE/MUTABLE 비교 fixture 작성·미실행. 복합·optional 차이·external·범용 QoS 및 재귀는 Indeterminate/OPEN. DCR-176 독립 리뷰 대기. 다음 110g enum discriminator, 108e Complete SCC pair 및 113g/h. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-108e
+
+DDS-XTypes 1.3 §7.3.4.9.2의 closed SCC TypeObjectSeq에 기존 Complete/Minimal XCDR2 writer를 재사용한다. group index 0, 내부 resolved member id/length, 외부 hash 거부, zero-local-hash canonical encoding, 실제 resolved bytes exact decode/reencode, Complete EquivalenceHash 검증을 추가했다. ClosedSccPairEvidence가 기존 MinimalXcdr2::verify_closed_component_projection의 strict graph/FQN order/Minimal hash/projection을 연결하며 광고 extent는 미검증으로 보존한다. 기존 owner/sequence SCC witness의 실제 digest, 변조, zero-hash receive 거부 fixture 작성·미실행. DCR-177 독립 리뷰 대기. 외부 SCC/ordinary dependency closure, SCC TypeInformation 송신 extent/transport, 110g/h, 113g/h, 108f/g/h OPEN. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

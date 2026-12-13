@@ -2,6 +2,7 @@
 
 #include "OrdinaryLeafIdentifierMapping.hpp"
 #include "CompleteXcdr2Wire.hpp"
+#include "MinimalXcdr2.hpp"
 #include <set>
 
 #include <cstdint>
@@ -390,6 +391,55 @@ private:
         :group_(group),advertised_size_(size){}
     MinimalComponentMemberId group_;
     std::uint32_t advertised_size_;
+};
+
+// 실제 Complete SCC 본문과 기존 strict Minimal projection을 결합한
+// 닫힌 group identity 증거. 1.3 광고 extent는 검증되지 않은 주장이다.
+class ClosedSccPairEvidence final {
+public:
+    static detail::Status verify(const detail::TypeIdentifierWithSize& complete,
+            std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
+            const MinimalComponents& minimal_components,detail::ArenaLimits limits,
+            std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
+            std::optional<ClosedSccPairEvidence>& out) noexcept {
+        using detail::Status;
+        const auto* c=std::get_if<CompleteComponentMemberId>(&complete.id.value);
+        const auto* m=std::get_if<MinimalComponentMemberId>(&minimal.id.value);
+        if(!c || !m || c->index || m->index || c->length!=m->length || c->length<2 ||
+           !complete.serialized_body_size || !minimal.serialized_body_size ||
+           !suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+        try {
+            // 기존 하위 verifier는 각 단계에서 독립 allowance를 쓴다.
+            // decode/encode, semantic import, projection/hash 및 비교의
+            // 상한을 누적 장부에서 선차감한다(실제 peak allocation과 별개).
+            for(unsigned i=0;i<6;++i){
+                const auto st=budget.charge(suboperation_steps,0,suboperation_bytes);
+                if(st!=Status::Ok)return st;
+            }
+            auto objects=CompleteXcdr2Wire::decode_closed_component(*c,complete_received,
+                suboperation_bytes,suboperation_steps);
+            CompleteComponents catalog;catalog.emplace(c->component.bytes,std::move(objects));
+            MinimalXcdr2::verify_closed_component_projection({c->component,c->length,1},catalog,
+                {m->component,m->length,1},minimal_components,limits,suboperation_bytes,suboperation_steps);
+            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+    CompleteComponentMemberId complete_group() const noexcept{return complete_;}
+    MinimalComponentMemberId minimal_group() const noexcept{return minimal_;}
+    // 광고값 그대로. SCC sequence의 표준 serialized size라고 단정하지 않는다.
+    std::uint32_t complete_advertised_size() const noexcept{return complete_size_;}
+    std::uint32_t minimal_advertised_size() const noexcept{return minimal_size_;}
+private:
+    ClosedSccPairEvidence(CompleteComponentMemberId c,MinimalComponentMemberId m,
+            std::uint32_t cs,std::uint32_t ms) noexcept
+        :complete_(c),minimal_(m),complete_size_(cs),minimal_size_(ms){}
+    CompleteComponentMemberId complete_;
+    MinimalComponentMemberId minimal_;
+    std::uint32_t complete_size_,minimal_size_;
 };
 
 } // namespace dds::xtypes::type_object_preview

@@ -911,6 +911,8 @@ private:
 
     cdr::CdrBuffer buffer_;
     const EquivalenceHash* local_component_;
+    // Complete SCC group 경계에서만 열리는 closed-reference 검증 문맥.
+    const CompleteComponentMemberId* complete_closed_group_=nullptr;
     std::vector<EquivalenceHash>* complete_references_=nullptr;
     const CompleteDependencies* complete_annotation_dependencies_=nullptr;
 };

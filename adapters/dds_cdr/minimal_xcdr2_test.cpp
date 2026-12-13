@@ -438,6 +438,34 @@ int main() {
     };
     verify_witness(witness_complete,witness_minimal,owner_id,witness_member);
     verify_witness(witness_complete,witness_minimal,complete_sequence_id,{witness_hash,2,2});
+    {
+        using namespace dds::xtypes::detail;
+        const w::CompleteComponentMemberId provisional{complete_hash,2,0};
+        const auto zero_bytes=w::CompleteXcdr2Wire::encode_closed_component_for_hash(
+            provisional,witness_complete.at(complete_hash.bytes));
+        const auto as_range=[](const auto& v){return std::string_view(reinterpret_cast<const char*>(v.data()),v.size());};
+        const w::CompleteHash digest{w::equivalence_hash_bytes(as_range(zero_bytes))};
+        const w::CompleteComponentMemberId actual{digest,2,0};
+        auto actual_owner=owner;actual_owner.members[0].type={w::CompleteComponentMemberId{digest,2,2}};
+        auto actual_sequence=complete_sequence;actual_sequence.element={w::CompleteComponentMemberId{digest,2,1}};
+        const std::vector<w::CompleteTypeObject> objects{actual_owner,actual_sequence};
+        check(w::CompleteXcdr2Wire::encode_closed_component_for_hash(actual,objects)==zero_bytes);
+        const auto received=w::CompleteXcdr2Wire::encode_closed_component(actual,objects);
+        check(w::CompleteXcdr2Wire::decode_closed_component(actual,as_range(received)).size()==2);
+        const TypeIdentifierWithSize ca{{actual},777},ma{{w::MinimalComponentMemberId{witness_hash,2,0}},888};
+        std::optional<w::ClosedSccPairEvidence> proof;
+        OperationBudget budget({100000,1000,64,1000000});
+        check(w::ClosedSccPairEvidence::verify(ca,as_range(received),ma,witness_minimal,
+            witness_limits,4096,4096,budget,proof)==Status::Ok);
+        check(proof && proof->complete_group().component.bytes==digest.bytes &&
+            proof->minimal_group().component.bytes==witness_hash.bytes &&
+            proof->complete_advertised_size()==777 && proof->minimal_advertised_size()==888);
+        auto changed=received;changed.back()^=1;
+        check(w::ClosedSccPairEvidence::verify(ca,as_range(changed),ma,witness_minimal,
+            witness_limits,4096,4096,budget,proof)==Status::Malformed);
+        check(proof && proof->complete_group().component.bytes==digest.bytes);
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_closed_component(actual,as_range(zero_bytes));});
+    }
     rejects<std::invalid_argument>([&] {verify_witness(witness_complete,witness_minimal,complete_sequence_id,witness_member);});
     rejects<std::invalid_argument>([&] {verify_witness({},witness_minimal,owner_id,witness_member);});
     rejects<std::length_error>([&] {verify_witness(witness_complete,witness_minimal,owner_id,witness_member,127);});

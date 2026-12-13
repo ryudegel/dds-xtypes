@@ -96,7 +96,68 @@ public:
         return CompleteOrdinaryWireEvidence(id,std::move(canonical),std::move(object),std::move(reachable));
     }
 
+    // §7.3.4.9.2: TypeObjectSeq의 내부 group hash를 0으로 치환한
+    // 정규 XCDR2 본문. 이 함수는 해시 계산용이며 자체로 증거를 발급하지 않는다.
+    static std::vector<std::uint8_t> encode_closed_component_for_hash(
+            const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return encode_closed_group(group,objects,true,max_bytes,steps);
+    }
+
+    // 실제 전송 후보는 모든 내부 참조가 resolved 상태인 group 본문이다.
+    static std::vector<std::uint8_t> encode_closed_component(
+            const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return encode_closed_group(group,objects,false,max_bytes,steps);
+    }
+
+    // 수신 전체 group의 canonical bytes와 zero-local-hash digest를 검증한다.
+    // 닫힌 단일 SCC만 수용하며, 실제 강연결성/FQN 순서/타입 의미는
+    // 상위 closed pair verifier가 기존 importer에서 검사한다.
+    static std::vector<CompleteTypeObject> decode_closed_component(
+            const CompleteComponentMemberId& group,std::string_view received,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require_group(group);
+        Wire reader(max_bytes);borrow(reader,received,max_bytes);
+        std::vector<CompleteTypeObject> objects;
+        reader.read_frame([&] {
+            const auto count=reader.read_sequence_count(steps);
+            require(count==static_cast<std::uint32_t>(group.length));
+            objects.reserve(count);
+            for(std::uint32_t i=0;i<count;++i)objects.push_back(read_body(reader,steps));
+        });
+        require(reader.buffer_.remaining()==0);
+        {
+            const auto canonical=encode_closed_group(group,objects,false,max_bytes,steps);
+            verify_canonical(canonical,received,steps);
+        }
+        const auto normalized=encode_closed_group(group,objects,true,max_bytes,steps);
+        verify_hash(group.component.bytes,range(normalized),steps);
+        return objects;
+    }
+
 private:
+    static void require_group(const CompleteComponentMemberId& group) {
+        require(group.index==0 && group.length>=2 && group.component.bytes!=EquivalenceHash{});
+    }
+    static std::vector<std::uint8_t> encode_closed_group(const CompleteComponentMemberId& group,
+            const std::vector<CompleteTypeObject>& objects,bool zero_hash,
+            std::size_t max_bytes,std::size_t& steps) {
+        require_group(group);
+        require(objects.size()==static_cast<std::size_t>(group.length));
+        debit(steps,objects.size());
+        Wire writer(max_bytes,zero_hash?&group.component.bytes:nullptr);
+        writer.complete_closed_group_=&group;
+        writer.delimited([&] {
+            writer.count(objects.size());
+            for(const auto& object:objects){
+                detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
+                write_type_object(writer,object,steps);
+            }
+        });
+        return writer.output();
+    }
+
     // Missing extent denotes a hash currently active on the recursion path.
     using VisitStates=std::map<EquivalenceHash,std::optional<std::size_t>>;
 
@@ -192,8 +253,21 @@ private:
             bool allow_none,bool allow_scc) {
         return Wire::validate_identifier_shape(id,steps,depth,true,allow_none,allow_scc);
     }
+    // 닫힌 SCC 안에는 같은 group의 실제 member 참조만 허용한다.
+    // ordinary hash나 외부 SCC는 별도 dependency closure 구현이 필요하다.
+    static void validate_closed_reference(const TypeIdentifier& id,const CompleteComponentMemberId& group,
+            std::size_t& steps,std::size_t depth=0) {
+        if(depth>64)throw std::length_error("Complete SCC reference depth");
+        debit(steps);
+        require(!std::holds_alternative<CompleteHash>(id.value));
+        if(const auto* member=std::get_if<CompleteComponentMemberId>(&id.value))
+            require(member->component.bytes==group.component.bytes && member->length==group.length);
+        if(const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value))
+            for(const auto& child:collection->children)validate_closed_reference(child,group,steps,depth+1);
+    }
     static void identifier(Wire& writer,const TypeIdentifier& id,std::size_t& steps,bool allow_none=false) {
-        validate_identifier(id,steps,0,allow_none,false);
+        validate_identifier(id,steps,0,allow_none,writer.complete_closed_group_!=nullptr);
+        if(writer.complete_closed_group_)validate_closed_reference(id,*writer.complete_closed_group_,steps);
         writer.identifier(id,true);
     }
     // Annex B optional fields in FINAL/APPENDABLE XCDR2 use a Boolean presence byte.
@@ -322,17 +396,21 @@ private:
     static std::vector<std::uint8_t> encode_body(const CompleteTypeObject& object,std::size_t max_bytes,
             std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr,
             const CompleteDependencies* annotation_dependencies=nullptr) {
-        debit(steps);
         Wire writer(max_bytes);
         writer.complete_references_=references;
         writer.complete_annotation_dependencies_=annotation_dependencies;
+        write_type_object(writer,object,steps);
+        return writer.output();
+    }
+    // ordinary와 SCC 모두 동일한 Complete TypeObject union codec을 사용한다.
+    static void write_type_object(Wire& writer,const CompleteTypeObject& object,std::size_t& steps) {
+        debit(steps);
         writer.delimited([&] {
             writer.scalar(std::uint8_t{0xf2});
             std::visit([&](const auto& value) {
                 write(writer,value,steps);
             },object);
         });
-        return writer.output();
     }
     static void write(Wire& w,const CompleteAliasType& v,std::size_t& steps) {
         require(!v.flags && !v.related_flags && !v.has_body_annotations);
