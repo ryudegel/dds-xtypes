@@ -152,6 +152,16 @@ struct TypeInformationAdvertisement {
         detail::TypeIdentifierWithSize root{};
         std::int32_t dependent_typeid_count=0;
         std::vector<detail::TypeIdentifierWithSize> dependent_typeids;
+        // -1은 total 미공개다. 목록 크기를 total로 추정하지 않는다.
+        std::optional<std::size_t> known_total() const noexcept {
+            if(dependent_typeid_count<0)return std::nullopt;
+            return static_cast<std::size_t>(dependent_typeid_count);
+        }
+        // 수신 광고상의 count 일치만 뜻하며 hash/closure의 검증이 아니다.
+        bool advertises_all() const noexcept {
+            return dependent_typeid_count>=0 &&
+                static_cast<std::size_t>(dependent_typeid_count)==dependent_typeids.size();
+        }
     };
     Domain minimal,complete;
 };
@@ -166,10 +176,21 @@ class TypeInformationWire final {
 public:
     static std::vector<std::uint8_t> encode(const OrdinaryTypeInformation& info,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return encode_partial(info,info.minimal_dependencies().size(),info.complete_dependencies().size(),
+            false,false,max_bytes,steps);
+    }
+
+    // §7.6.3.2.1: 송신 정책으로 검증된 목록의 일부를 생략할 수 있다.
+    // 공개 total은 원래 검증된 전체 수이고, 숨기면 -1을 보낸다.
+    static std::vector<std::uint8_t> encode_partial(const OrdinaryTypeInformation& info,
+            std::size_t minimal_limit,std::size_t complete_limit,bool hide_minimal_total,bool hide_complete_total,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         Wire writer((std::min)(max_bytes,steps));
         writer.delimited([&] {
-            write_domain(writer,0x1001,info.minimal(),info.minimal_dependencies(),false,steps);
-            write_domain(writer,0x1002,info.complete(),info.complete_dependencies(),true,steps);
+            write_domain(writer,0x1001,info.minimal(),info.minimal_dependencies(),false,
+                minimal_limit,hide_minimal_total,steps);
+            write_domain(writer,0x1002,info.complete(),info.complete_dependencies(),true,
+                complete_limit,hide_complete_total,steps);
         });
         auto bytes=writer.output();
         Wire::debit_read(steps,bytes.size());
@@ -177,7 +198,7 @@ public:
     }
 
     // 입력 wire만 해석하며 TypeObject hash 일치나 의존성 완결을 인증하지 않는다.
-    // 현재 known full 목록과 두 알려진 member만 수용한다. SCC group은 광고일 뿐이다.
+    // known/unknown total과 부분 목록을 보존한다. SCC group은 광고일 뿐이다.
     static TypeInformationAdvertisement decode(std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         if(received.size()>max_bytes)throw std::length_error("TypeInformation byte limit");
@@ -206,21 +227,71 @@ public:
         return out;
     }
 
+    // 광고와 독립적으로 확보한 ordinary pair의 일관성만 판정한다.
+    // Ok는 광고의 모든 알려진 필드가 proof와 일치한다는 뜻이며,
+    // 이 호출에서 새 proof나 원격 저장소/endpoint 권한을 발급하지 않는다.
+    static detail::Status check_ordinary_advertisement(const TypeInformationAdvertisement& advertisement,
+            const OrdinaryTypeInformation& proof,detail::OperationBudget& budget) noexcept {
+        auto st=check_domain(advertisement.minimal,proof.minimal(),proof.minimal_dependencies(),budget);
+        if(st!=detail::Status::Ok)return st;
+        return check_domain(advertisement.complete,proof.complete(),proof.complete_dependencies(),budget);
+    }
+
 private:
     template<class Root,class Dependencies>
+    static detail::Status check_domain(const Domain& advertised,const Root& root,
+            const Dependencies& dependencies,detail::OperationBudget& budget) noexcept {
+        using detail::Status;
+        using Hash=decltype(root.id);
+        auto st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+        if(advertised.dependent_typeid_count< -1 ||
+           (advertised.dependent_typeid_count>=0 &&
+            advertised.dependent_typeids.size()>static_cast<std::size_t>(advertised.dependent_typeid_count)))
+            return Status::Malformed;
+        const auto* root_id=std::get_if<Hash>(&advertised.root.id.value);
+        if(!root_id || root_id->bytes!=root.id.bytes ||
+           advertised.root.serialized_body_size!=root.serialized_body_size ||
+           (advertised.dependent_typeid_count>=0 && advertised.dependent_typeid_count!=root.dependent_typeid_count))
+            return Status::InsufficientInformation;
+        for(std::size_t i=0;i<advertised.dependent_typeids.size();++i){
+            st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+            const auto& entry=advertised.dependent_typeids[i];
+            const auto* hash=std::get_if<Hash>(&entry.id.value);
+            if(!hash || !entry.serialized_body_size)return Status::InsufficientInformation;
+            if(hash->bytes==root.id.bytes)return Status::Malformed;
+            // 공개 DTO가 수신 codec 밖에서 작성되었어도 중복을 거부한다.
+            st=budget.charge(i,0,0);if(st!=Status::Ok)return st;
+            for(std::size_t j=0;j<i;++j){
+                const auto* previous=std::get_if<Hash>(&advertised.dependent_typeids[j].id.value);
+                if(previous && previous->bytes==hash->bytes)return Status::Malformed;
+            }
+            st=budget.charge(dependencies.size(),0,0);if(st!=Status::Ok)return st;
+            const auto it=std::find_if(dependencies.begin(),dependencies.end(),
+                [&](const auto& dep){return dep.id.bytes==hash->bytes;});
+            if(it==dependencies.end() || it->serialized_body_size!=entry.serialized_body_size)
+                return Status::InsufficientInformation;
+        }
+        return Status::Ok;
+    }
+
+    template<class Root,class Dependencies>
     static void write_domain(Wire& writer,std::uint32_t member,const Root& root,
-                             const Dependencies& dependencies,bool complete,std::size_t& steps) {
+                             const Dependencies& dependencies,bool complete,std::size_t limit,
+                             bool hide_total,std::size_t& steps) {
         Wire::require_valid_wire(root.dependent_typeid_count>=0 &&
             static_cast<std::size_t>(root.dependent_typeid_count)==dependencies.size());
         // LC5의 NEXTINT는 APPENDABLE domain의 DHEADER 자체다.
         Wire::require_room(cdr::Xcdr2Codec::write_member_header(writer.buffer_,member,false,5));
         writer.delimited([&] {
             write_entry(writer,TypeIdentifier{root.id},root.serialized_body_size,complete,steps);
-            writer.scalar(root.dependent_typeid_count);
+            writer.scalar(hide_total?std::int32_t{-1}:root.dependent_typeid_count);
             writer.delimited([&] {
-                writer.count(dependencies.size());
-                for(const auto& dep:dependencies)
+                const auto count=(std::min)(limit,dependencies.size());
+                writer.count(count);
+                for(std::size_t i=0;i<count;++i){
+                    const auto& dep=dependencies[i];
                     write_entry(writer,TypeIdentifier{dep.id},dep.serialized_body_size,complete,steps);
+                }
             });
         });
     }
@@ -270,8 +341,9 @@ private:
             result.dependent_typeid_count=reader.read_scalar<std::int32_t>();
             reader.read_frame([&] {
                 const auto count=reader.read_scalar<std::uint32_t>();
-                Wire::require_valid_wire(result.dependent_typeid_count>=0 &&
-                    count==static_cast<std::uint32_t>(result.dependent_typeid_count) &&
+                Wire::require_valid_wire(result.dependent_typeid_count>=-1 &&
+                    (result.dependent_typeid_count==-1 ||
+                     count<=static_cast<std::uint32_t>(result.dependent_typeid_count)) &&
                     count<=reader.buffer_.remaining()/24);
                 Wire::debit_read(steps,count);
                 std::set<Key> seen{key_of(result.root,complete)};

@@ -285,6 +285,9 @@ int main() {
         check(std::get<w::MinimalHash>(decoded.minimal.root.id.value).bytes==id.bytes &&
               std::get<w::CompleteHash>(decoded.complete.root.id.value).bytes==aid.bytes &&
               decoded.minimal.dependent_typeids.empty() && decoded.complete.dependent_typeid_count==0);
+        auto invalid_count=advertised;
+        invalid_count[36]=0xfe;invalid_count[37]=invalid_count[38]=invalid_count[39]=0xff;
+        rejects<std::invalid_argument>([&]{(void)w::TypeInformationWire::decode(range(invalid_count));});
         auto trailing=std::string(range(advertised));trailing.push_back('\0');
         rejects<std::invalid_argument>([&]{(void)w::TypeInformationWire::decode(trailing);});
         rejects<std::length_error>([&]{(void)w::TypeInformationWire::decode(range(advertised),advertised.size()-1);});
@@ -394,6 +397,23 @@ int main() {
         check(info && info->minimal_dependencies().size()==1 &&
               info->minimal_dependencies().front().id.bytes==min_aid.bytes &&
               info->minimal_dependencies().front().serialized_body_size==w::MinimalXcdr2Wire::encode_object(min_alias).size());
+        // unknown total과 known partial을 구분하고 실제 proof와 비교한다.
+        const auto partial=w::TypeInformationWire::encode_partial(*info,0,0,true,false);
+        const auto announcement=w::TypeInformationWire::decode(range(partial));
+        check(!announcement.minimal.known_total() && !announcement.minimal.advertises_all() &&
+              announcement.minimal.dependent_typeids.empty());
+        check(announcement.complete.known_total()==1 && !announcement.complete.advertises_all() &&
+              announcement.complete.dependent_typeids.empty());
+        check(w::TypeInformationWire::check_ordinary_advertisement(announcement,*info,budget)==Status::Ok);
+        const auto full=w::TypeInformationWire::decode(range(w::TypeInformationWire::encode(*info)));
+        check(full.minimal.advertises_all() && full.complete.advertises_all() &&
+              w::TypeInformationWire::check_ordinary_advertisement(full,*info,budget)==Status::Ok);
+        auto bad_extent=full;
+        ++bad_extent.complete.dependent_typeids.front().serialized_body_size;
+        check(w::TypeInformationWire::check_ordinary_advertisement(bad_extent,*info,budget)==Status::InsufficientInformation);
+        auto bad_count=announcement;
+        bad_count.minimal.dependent_typeid_count=-2;
+        check(w::TypeInformationWire::check_ordinary_advertisement(bad_count,*info,budget)==Status::Malformed);
         // 같은 paired evidence의 Complete 본문을 저장소에서 읽어
         // 별도 native import 없이 WireSchema로 발행한다.
         struct Clock {std::uint64_t now=10;};
