@@ -61,6 +61,30 @@ int main() {
         check(WireAssignability::compare(schema(Kind::Int32,{}),schema(Kind::Int16,{}),budget,outcome)==Status::Ok &&
             outcome.verdict==WireAssignmentVerdict::NotAssignable);
     }
+    // 배열 차원, collection의 타입과 값 길이 및 map key의 strong rule을 분리한다.
+    {
+        auto budget=enough();
+        const auto make=[&](Kind collection,Kind key,std::vector<std::uint32_t> dims,std::uint32_t bound){
+            WireSchemaNode container;container.kind=collection;container.element=1;
+            container.dimensions=std::move(dims);
+            if(collection==Kind::Map)container.key=1;
+            if(collection!=Kind::Array)container.bound=bound;
+            WireSchemaNode child;child.kind=key;
+            WireSchema schema;
+            check(WireSchema::validate_graph({container,child},0,budget,schema)==Status::Ok);
+            return schema;
+        };
+        WireAssignment verdict;
+        auto a=make(Kind::Array,Kind::Int32,{2,3},0),b=make(Kind::Array,Kind::Int32,{3,2},0);
+        check(WireAssignability::compare(a,b,budget,verdict)==Status::Ok &&
+            verdict.verdict==WireAssignmentVerdict::NotAssignable);
+        auto x=make(Kind::Sequence,Kind::Int32,{},2),y=make(Kind::Sequence,Kind::Int32,{},4);
+        check(WireAssignability::compare(x,y,budget,verdict)==Status::Ok &&
+            verdict.verdict==WireAssignmentVerdict::Assignable && verdict.all_source_collection_lengths_fit==false);
+        auto m=make(Kind::Map,Kind::Int32,{},0),n=make(Kind::Map,Kind::Int16,{},0);
+        check(WireAssignability::compare(m,n,budget,verdict)==Status::Ok &&
+            verdict.verdict==WireAssignmentVerdict::NotAssignable);
+    }
     // 기존 Arena의 재귀 구조체, 상속, alias 및 컬렉션의 연결을 그대로 보존한다.
     TypeArenaBuilder builder({{12,24},10000});
     for (unsigned i=0;i<12;++i) builder.reserve_node();
