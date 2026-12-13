@@ -15,7 +15,7 @@
 | string, sequence, map, union, optional, nested generated struct | 멤버별 candidate construction, 소멸/allocator/alias 증명 | 전체 publish가 실패 불가능한 경우만 | 일반 지원 목표; 증명 전 Unsupported |
 | 임의 T/외부 staging | 검토되지 않은 trait 또는 외부 alias | arbitrary swap/rollback 복원 금지 | Unsupported |
 
-기존 Boolean/Int32 codec 및 existing vector staging 재사용. first implementation batch에서 scalar 2종의 실제 codec/traits를 먼저 구체화하되 최종 지원 목표를 2종으로 축소하지 않는다. 나머지 지원 형식은 D1 범위에서 type×operation×profile별 admission으로 명시하고 신규 승인 없이 성공 광고 금지. candidate의 모든 fallible work -> full-frame/semantic check -> preflight -> allocation-free publish -> consumed/result commit. copy_data/from_native_data/PublicFooTypeSupport도 동일 contract. preflight 실패, alias, unequal allocator, throwing candidate, late malformed, owner/CRT boundary 시험 계획. typed traits 실제 생성/해제 코드 증명 미완.
+기존 Boolean/Int32 codec 및 existing vector staging 재사용. 설계 단계에서 scalar 2종의 concrete codec/traits 경로를 먼저 구체화하고 승인된 구현 순서에서도 우선하되 최종 지원 목표를 2종으로 축소하지 않는다. 나머지 지원 형식은 D1 범위에서 type×operation×profile별 admission으로 명시하고 신규 승인 없이 성공 광고 금지. candidate의 모든 fallible work -> full-frame/semantic check -> preflight -> allocation-free publish -> consumed/result commit. copy_data/from_native_data/PublicFooTypeSupport도 동일 contract. preflight 실패, alias, unequal allocator, throwing candidate, late malformed, owner/CRT boundary 시험 계획. typed traits 실제 생성/해제 코드 증명 미완.
 
 ## 2. R23-02 resource accounting (P0)
 
@@ -42,7 +42,7 @@
 
 ## 3. R23-04/05/12/14/15/16 수명 및 profile/함수 계약
 
-- ConstSampleRef는 support pin만 가지므로 sample lifetime pin 아님. lvalue-only, const/nonconst rvalue deleted, 내부 동기 호출 동안만 사용. owner move/reset/delete/rebind 및 동시 mutation 금지. 반환·저장·비동기 capture 금지. public sample handle은 owner-backed로만.
+- ConstSampleRef는 support pin만 가지므로 sample lifetime pin 아님. lvalue-only, const/nonconst rvalue deleted, 하나의 내부 동기 작업 범위(mint/use/discard)에서만 사용. owner move/reset/delete/rebind 및 동시 접근 금지. 범위 밖 보관·반환·비동기 capture 금지. public sample handle은 owner-backed로만.
 - Framed admission: HeaderIdSet 0..32 explicit sorted unique; count 0은 framed 없음. Bare admission: bounded list of validated bare profiles, independently configured, count 0은 bare 없음. None/Framing::BarePayload, format/ext/map/projection/endian 일치 및 executable Core 검증. 두 집합 모두 empty면 receive disabled (TX only). TX에서 RX 추론 금지; remote writer plan은 exact writer schema/profile/compatibility/projection checked before DYN bind. DYN은 internal only, untrusted caller가 직접 우회하지 못함. 별개 encoding/endianness; framed extent from transport, bare prefix from exact profile. no automatic retry.
 - serialize_into strong caller span unchanged and written=0 retained. 기존 encode_direct의 bytes unspecified는 내부 codec 계약. pinned Core는 writable borrow 없음; atomic scratch/copy 필요 시 명시. public direct extension은 실제 필요/지원 시 별도 승인, 이번에 새 범용 API 추가하지 않음. to/from_cdr_buffer는 conversion, get/set_cdr_buffer는 attachment.
 - StaticTypeSupport typed bare exact/prefix 대칭. 기존 deserialize_bare는 design alias로만 유지 여부 확인, 새로운 구현의 기본 이름은 exact/prefix.
