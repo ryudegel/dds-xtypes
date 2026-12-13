@@ -60,6 +60,15 @@ int main(){
         std::size_t size=0;std::vector<std::uint8_t> actual;
         check(execution.serialized_size(readable,budget,size)==Status::Ok && size==1);
         check(execution.serialize(readable,budget,actual)==Status::Ok && actual==bytes);
+        std::shared_ptr<const DynamicExecutionTypeSupport> target;
+        check(DynamicExecutionTypeSupport::create("ReaderBoolean",TypeRef(arena,0),options,budget,target)==Status::Ok);
+        OwnedSample target_sample;
+        SampleRef target_write;ConstSampleRef target_read;
+        check(target->create_data(budget,target_sample)==Status::Ok);
+        check(target->borrow_data(target_sample,target_write)==Status::Ok && target->borrow_data(target_sample,target_read)==Status::Ok);
+        check(target->convert_from(*target,readable,target_write,budget)==Status::Precondition);
+        check(target->convert_from(*support,readable,target_write,budget)==Status::Ok);
+        check(target->serialize(target_read,budget,actual)==Status::Ok && actual==bytes);
     }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)

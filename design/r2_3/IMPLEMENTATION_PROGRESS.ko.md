@@ -628,3 +628,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-158 Dynamic TypeSupport 실행 연결 · PARTIAL/IN_PROGRESS
 
 부모 `f55a9074c09d744c302505cc1fb190d73a2cabed`. 기존 DynamicTypeSupport의 단일 ValueLayout/codec과 독립 TX/RX profile을 공통 TypeSupport 소유 표본에 연결. framed/bare 명시 경계를 유지. 기존 Boolean native codec fixture에서 가상 실행 경로와 동일 body 확인 코드를 추가(미실행). 변경 경로 `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-150 독립 검토 대기. 번호 75/87. 현재 DynamicCodec admission 범위만 해당. registry 실행 pin, conversion, key·print, 표준 TypeSupport 공개 ABI는 후속. 전체 기능률 미산정. 다음 IMPL-159 기존 `NativeConversionPlan`의 TypeSupport 표본 간 원자 변환.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-159 TypeSupport 방향 변환 · PARTIAL/IN_PROGRESS
+
+부모 `1bf41277014a7247466b08da61dcd62dbf1cff28`. 동적 타입 지원 사이의 표본 source/target binding을 각각 확인하고 두 기존 ValueLayout으로 `NativeConversionPlan`을 만들어 기존 staged atomic executor 사용. 다른 owner 거부와 성공한 Boolean 복사 fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-151 독립 검토 대기. 번호 76/87. 기존 지원 leaf/일부 구조체/TryConstruct 범위. static↔dynamic 변환, 범용 collections/union 및 unsafe self conversion은 미구현. 전체 기능률 미산정. 다음 IMPL-160 registry의 실행 및 ordinary native binding provenance.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

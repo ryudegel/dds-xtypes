@@ -1,5 +1,6 @@
 #pragma once
 #include "DynamicTypeSupport.hpp"
+#include <dds/xtypes/detail/NativeConversion.hpp>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
 namespace dds::xtypes::detail {
@@ -57,6 +58,19 @@ public:
         if(state_->options.rx_frame) return state_->execution.deserialize_framed_exact(bytes,*native,budget);
         if(!state_->options.rx) return Status::Unsupported;
         return state_->execution.deserialize_bare_exact(bytes,*state_->options.rx,*native,budget);
+    }
+    Status convert_from(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+                        const SampleRef& target,OperationBudget& budget) const noexcept {
+        const auto* native_source=static_cast<const NativeData*>(source_support.address(source));
+        auto* native_target=static_cast<NativeData*>(address(target));
+        if(!native_source || !native_target) return Status::Precondition;
+        if(native_source==native_target) return Status::InvalidArgument;
+        NativeConversionPlan plan;
+        const auto planned=NativeConversionPlan::make(state_->execution.layout(),source_support.state_->execution.layout(),
+            budget,plan);
+        if(planned!=Status::Ok) return planned;
+        // 동일 stage의 정책 판정/검증/commit으로 완성 전 대상 표본을 변경하지 않는다.
+        return NativeConversion::execute(plan,*native_target,*native_source,budget);
     }
 private:
     explicit DynamicExecutionTypeSupport(std::shared_ptr<const State> state) noexcept:state_(std::move(state)) {}
