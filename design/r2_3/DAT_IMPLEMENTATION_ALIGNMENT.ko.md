@@ -1,0 +1,18 @@
+# R2.3 WP04 구현-설계 정합성 점검 (IMPL-019)
+기준 설계: 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4. 소스 점검 기준: d9489d9d27be97ed8f53cde200739d81279461e0. 이 점검은 ChatGPT 자체 정적 소스 검토이며 독립 리뷰, 표준 전수 감사, 컴파일/AST/시험 결과가 아니다. 해당 두 커밋 비교에서 design/r2/contracts 및 CONTRACTS.md 변경 없음. 기준 tree recursive 목록은 truncated=false. 기존 파일명 검색은 클래스 부재의 완전한 증명이 아니므로 아래는 확인된 소스와 설계 차이 위주로 표시한다.
+
+| 계약 | 기존/현재 소스 | 판정과 다음 구현 |
+|---|---|---|
+| FND_GRAPH/MDL/VIEW: 단일 불변 타입 모델 | TypeArena.hpp, TypeRef.hpp, TypeView.hpp | 같은 TypeRef/arena snapshot 재사용 방향 일치. 모든 그래프 발행/호출자 확인은 별도. |
+| DAT LayoutAddress/ValueLayout | StructureSlotLayout, TypedArrayLayout, TypedSequenceLayout 등 | 전용 layout은 재사용 자산이며 공통 immutable graph layout, identity, node/slot/child, root/alias 계약은 확인되지 않음. 공통 ValueLayout 먼저 구현. |
+| DAT SampleIndex/MemberId/SlotIndex 분리 | TypeView.hpp, StructureScalarSample.hpp | 분리 유지. IMPL-019 정렬 snapshot, 직접 조회 추가. 범용 DataMemberHandle storage/view/serial/epoch와 selector/write intent는 별도 구현. |
+| DAT NativeData payload and control | ScalarSample, StructureScalarSample, Int32/Boolean typed sequence/array, map/union/string | 기존 좁은 shape별 저장 구현. 공통 root authority, compound instance IDs, nested storage, all type shapes는 미완. 별도 영구 엔진으로 중복 유지하지 않도록 기존 codec/typed block/allocator를 공통 payload로 이관 또는 내부 adapter로 재사용. |
+| DAT TypedBlock | TypedCollectionReadStorage.hpp | contiguous primitive vector 및 동일 owner allocator 활용. 범용 block kind/width/Boolean canonical, scoped callback, reentry 제한, nontrivial raw output 제한은 미완. |
+| DAT LoanLease root revoke | StructureScalarSample::Loan은 State를 strong pin하여 root 파기 후에도 읽고 씀; tests/scalar_sample_test.cpp가 이를 요구. TypedCollectionReadStorage::ReadLease는 root_alive=false로 사용 차단하나 State/값 vector를 계속 pin | legacy 동작이 최종 DAT 설계와 다름. 새 NativeData에서 control과 payload를 분리하고 root 파기 시 payload reset; scoped access만 일시 pin. legacy lease를 최종 LoanLease로 그대로 노출 금지. nested parent suspension, owner/serial/epoch 검사와 read-only/write 권한 구현. 기존 legacy 시험 계약은 통합 migration 때 명시적으로 정리. |
+| DAT StagedWrite | TypedCollectionDecodeStage, StructureScalarSample::replace_values_from | 동일 allocator 후보/교체 재사용. 범용 Purpose::Edit/Decode, private seal, authority/revision, poison/abort, allocation-free commit 및 full-frame validation 아직 없음. |
+| R23-02/Common budget | SampleStorageAllocator, 선택 control/layout 장부, 개별 steps | allocator 요청 바이트, 실제 생존 기간 원칙 부분 반영. DataAccessLimits 및 누적 OperationBudget 전 경로 공용 계약 미완. Layout/외부 snapshot은 owner payload cap 외부. strict 전체 cap이라고 광고 금지. |
+| R23-13 동시성 | 기존 외부 동기화 주석 | 방향 일치, 범용 authority 내 const/loan/stage/reentrancy의 강제 구현 미완. |
+| G1/제품 모듈 | cmake/XTypesModules.cmake의 기존 14 legacy INTERFACE 책임 및 adapter | 최종 11 관리 모듈/단일 제품 물리 패키징 WP12 미완. 설계의 logical DAG와 실제 build graph는 동일하다고 판단하지 않음. |
+
+## 진행 방향
+IMPL-019의 좁은 조회 최적화는 기존 VIEW/DAT 재사용을 위한 마지막 독립 보정으로 관리한다. 신규 일반 기능은 각 타입별 별도 public Sample/Loan/Stage를 계속 늘리는 대신 승인된 COMMON/ValueLayout/NativeData/LoanLease/StagedWrite 계약으로 수렴한다. 신규 공통 기능은 실제 타입 모델을 참조하고 동일 기존 allocator를 사용한다. 먼저 COMMON 누적 budget과 공통 ValueLayout을 구현하고, 이어서 root/control/payload 및 기존 typed storage 연계를 진행한다. C++17, one product, 11 management modules, pinned dds-cdr, static/dynamic 독립 및 Traditional/Modern 공통 내부 모델 유지. 다른 WP의 완전한 정합성 검토는 아직 수행하지 않았다. WP13에서 전체 42 계약 및 실제 기능/호출자 검토. G1–G7 OPEN; 새로운 독립 리뷰나 시험 합격 주장 금지.

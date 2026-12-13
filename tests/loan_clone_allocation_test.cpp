@@ -44,6 +44,25 @@ int main() {
         check(loan && loan.read()==ScalarSampleValue{std::int32_t{5}});
         return failed;
     });
+    // 기존 할당 실패 fixture가 감시하는 일반 new는 단일 성공 조회에서 호출하지 않는다.
+    check(!fail_at(0,[&]{check(original.member_at({0}).value==7);}));
+    original.write({9},false);
+    check(!fail_at(0,[&]{check(original.member_at({1}).value==9);}));
+    original.clear({9});
+    check(!fail_at(0,[&]{check(original.member_at({0}).value==7);}));
+
+    // 외부 스냅샷 할당 실패는 root의 값/활성 loan/이전 스냅샷을 변경하지 않는다.
+    const auto previous=original.sample_indices();
+    const auto index_failures=sweep([&](std::size_t i) {
+        std::optional<StructureSampleIndexView> result;
+        const bool failed=fail_at(i,[&]{result.emplace(original.sample_indices());});
+        if (failed) check(!result);
+        else check(result->size()==1 && result->slot_at({0}).value==0);
+        check(previous.size()==1 && loan && loan.read()==ScalarSampleValue{std::int32_t{5}});
+        check(!original.read({9}));
+        return failed;
+    });
+    check(index_failures>0);
     original.return_loan(loan);
     check(!loan);
     std::cout<<"clone allocation failures="<<clone_failures<<", construction allocation failures="<<construction_failures

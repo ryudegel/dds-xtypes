@@ -1,7 +1,9 @@
 #pragma once
 #include "TypeRef.hpp"
 #include "TypeEquality.hpp"
+#include <algorithm>
 #include <map>
+#include <optional>
 #include <memory>
 #include <memory_resource>
 #include <vector>
@@ -503,13 +505,31 @@ public:
             throw std::length_error("structure sample index budget");
         if (visible.size()>schema.slot_count())
             throw std::invalid_argument("structure sample item count");
+        // 임의 순서 스냅샷만 역방향 map을 생성한다.
+        by_slot_.emplace();
         for (std::size_t i=0;i<visible.size();++i) {
             const auto slot=visible[i].value;
             if (slot>=schema.slot_count()) throw std::out_of_range("structure sample slot");
-            if (!by_slot_.emplace(slot,i).second)
+            if (!by_slot_->emplace(slot,i).second)
                 throw std::invalid_argument("duplicate structure sample slot");
         }
         slots_=visible;
+    }
+
+    // 선언 슬롯 순서로 정렬된 목록은 단일 vector의 소유권만 인수한다.
+    // 범위·중복·순서 검사 후에만 스냅샷을 발행하며 역방향 map을 생성하지 않는다.
+    static StructureSampleIndexView from_ordered_slots(const StructureSlotLayout& schema,
+            std::vector<SlotIndex>&& visible,std::size_t max_items=100000,std::size_t steps=1000000) {
+        if (visible.size()>max_items || visible.size()>steps)
+            throw std::length_error("structure sample index budget");
+        if (visible.size()>schema.slot_count())
+            throw std::invalid_argument("structure sample item count");
+        for (std::size_t i=0;i<visible.size();++i) {
+            if (visible[i].value>=schema.slot_count()) throw std::out_of_range("structure sample slot");
+            if (i && visible[i-1].value>=visible[i].value)
+                throw std::invalid_argument("structure sample slot order");
+        }
+        return StructureSampleIndexView(schema.model_type(),std::move(visible),OrderedSlots{});
     }
 
     bool matches_schema(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
@@ -519,14 +539,25 @@ public:
         return slots_[static_cast<std::size_t>(index.value)];
     }
     std::optional<SampleIndex> find_index(SlotIndex slot) const {
-        const auto found=by_slot_.find(slot.value);
-        if (found==by_slot_.end()) return {};
+        // 정렬 스냅샷은 이진 탐색하고 임의 순서 스냅샷은 기존 map을 사용한다.
+        if (!by_slot_) {
+            const auto found=std::lower_bound(slots_.begin(),slots_.end(),slot,
+                [](SlotIndex left,SlotIndex right) { return left.value<right.value; });
+            if (found==slots_.end() || found->value!=slot.value) return {};
+            return SampleIndex{static_cast<std::uint64_t>(found-slots_.begin())};
+        }
+        const auto found=by_slot_->find(slot.value);
+        if (found==by_slot_->end()) return {};
         return SampleIndex{static_cast<std::uint64_t>(found->second)};
     }
 private:
+    struct OrderedSlots {};
+    StructureSampleIndexView(TypeRef type,std::vector<SlotIndex>&& slots,OrderedSlots)
+        : type_(std::move(type)),slots_(std::move(slots)) {}
     TypeRef type_;
     std::vector<SlotIndex> slots_;
-    std::map<std::size_t,std::size_t> by_slot_;
+    // MSVC의 빈 map 제어 노드 할당도 피하도록 정렬 경로에서는 생성 자체를 생략한다.
+    std::optional<std::map<std::size_t,std::size_t>> by_slot_;
 };
 
 // Fixed-array schema addressing; not a DynamicData MemberId or sample index.

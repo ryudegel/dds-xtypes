@@ -125,6 +125,19 @@ int main() {
     rejects<std::length_error>([&]{SampleView invalid(layout,{{0},{2}},1,2);});
     rejects<std::length_error>([&]{SampleView invalid(layout,{{0},{2}},2,1);});
     check(SampleView(layout,{{0},{2}},2,2).slot_at({0}).value==0);
+    // 정렬 fast path와 기존 임의 순서 path의 조회 계약은 동일하다.
+    const auto ordered=SampleView::from_ordered_slots(layout,{{0},{2}},2,2);
+    check(ordered.size()==2 && ordered.slot_at({1}).value==2);
+    check(ordered.find_index({0})->value==0 && ordered.find_index({2})->value==1);
+    check(!ordered.find_index({1}) && !ordered.find_index({3}));
+    const auto ordered_copy=ordered;
+    check(ordered_copy.find_index({2})->value==1);
+    check(SampleView::from_ordered_slots(layout,{},0,0).size()==0);
+    rejects<std::invalid_argument>([&]{(void)SampleView::from_ordered_slots(layout,{{2},{0}},2,2);});
+    rejects<std::invalid_argument>([&]{(void)SampleView::from_ordered_slots(layout,{{1},{1}},2,2);});
+    rejects<std::out_of_range>([&]{(void)SampleView::from_ordered_slots(layout,{{3}},1,1);});
+    rejects<std::length_error>([&]{(void)SampleView::from_ordered_slots(layout,{{0},{2}},1,2);});
+    rejects<std::length_error>([&]{(void)SampleView::from_ordered_slots(layout,{{0},{2}},2,1);});
     const auto type=[&](NodeId id){return TypeView(TypeRef(arena,id,metadata));};
     check(type(p).get_kind()==Kind::Int32 && type(p).get_member_count()==0);
     check(dt.key_projection_status()==KeyProjectionStatus::ValueProjection);

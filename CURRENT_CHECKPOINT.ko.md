@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-019 WP04 SampleIndex 및 DAT 정합성 점검 (CURRENT)
+
+부모 `d9489d9d27be97ed8f53cde200739d81279461e0`. 실제 제품 코드에 정렬 SampleIndex vector 경로와 단일 member_at 무할당 성공 경로를 추가했다. 임의 순서 뷰의 기존 동작 유지, 한글 주석 및 미실행 fixture. [DAT 정합성](design/r2_3/DAT_IMPLEMENTATION_ALIGNMENT.ko.md): 기존 TypeArena 및 narrow typed storage는 재사용 자산이지만 최종 ValueLayout/NativeData/LoanLease/StagedWrite 및 공통 OperationBudget 미완료. 기존 구조체 Loan은 root 파기 후 사용 가능하고 typed collection revoked lease는 payload pin을 유지하므로 최종 DAT authority와 별도 계약임을 표시. 다음 구현부터 COMMON budget 및 공통 ValueLayout 우선, 한 엔진으로 수렴하는 연결 작업에 집중. 기존 전용 경로의 전체 PSM 적합성이나 모듈 완료를 주장하지 않는다. C++17 Windows/Linux, 1 product/11 관리 모듈, fixed Core/main 무변경, WP13 전체 구현 감사 전 configure/compile/test/CI 금지.
+
 ## 2026-12-13 — R2.3 WP04 StructureSlotLayout 회계 (ChatGPT 인수인계 CURRENT)
 
 부모 `2072633f80cdbfc9063cea6f783e42edcf7a3197`. Codex 계정 한도 중단 후 사용자 요청에 따라 ChatGPT에서 동일 브랜치 구현 재개. 이번 소스 배치는 선택형 `layout_storage_bytes` 및 기존 장부 PMR adapter로 Layout/제어 블록/slot vector/ID map/상속 chain을 회계한다. clone은 불변 Layout 장부를 공유; 필드 계정은 독립. TypeView→DynamicData 헤더 역의존 없음. 한글 주석과 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md). 전체 strict cap/범용 DAT 미완료. 컴파일·빌드·시험·수동 CI 없음. 다음은 `StructureScalarSample::sample_indices/member_at` 임시 저장 및 조회 경계와 DAT 공통 ValueLayout/NativeData/authority 연결. Codex 20%/임시 10% 정책은 Codex에만 적용; 현재 계정 잔여 직접 조회 불가. Codex 재시작 없음. G1–G7 OPEN, WP13 미완료, 고정 Core/main 변경 금지.

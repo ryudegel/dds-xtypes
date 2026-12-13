@@ -172,16 +172,34 @@ public:
         target.fields.swap(candidate);
     }
 
-    // 이 저장소는 현재 존재하는 값을 슬롯 순서로 노출한다.
+    // 호출자 소유의 현재 노출 순서 스냅샷. 원본 수정/소멸 후에도 유효하다.
+    // 외부 결과 저장은 field/layout owner 한도와 별개이며 슬롯 수로 제한한다.
+    // 외부 동기화 조건에서 존재 필드 수를 먼저 계산해 vector 성장/복사를 줄인다.
     StructureSampleIndexView sample_indices() const {
         const auto& s=state();
+        std::size_t count=0;
+        for (const auto& field:s.fields) if (field.value) ++count;
         std::vector<StructureSlotLayout::SlotIndex> visible;
+        visible.reserve(count);
         for (std::size_t slot=0; slot<s.fields.size(); ++slot)
             if (s.fields[slot].value) visible.push_back({slot});
-        return StructureSampleIndexView(*s.layout,visible,s.fields.size(),s.fields.size());
+        return StructureSampleIndexView::from_ordered_slots(
+            *s.layout,std::move(visible),s.fields.size(),s.fields.size());
     }
+
+    // 단일 SampleIndex 조회는 전체 인덱스 스냅샷을 만들지 않는다.
+    // Optional 부재를 건너뛰며 성공 경로는 별도 동적 할당 없이 O(슬롯 수) 이내이다.
+    // uint64_t 인덱스를 size_t로 축소하지 않고 범위 밖이면 기존 예외를 반환한다.
     MemberId member_at(SampleIndex index) const {
-        return MemberId{state().layout->member_at(sample_indices().slot_at(index)).get_id().value()};
+        const auto& s=state();
+        auto remaining=index.value;
+        for (std::size_t slot=0;slot<s.fields.size();++slot) {
+            if (!s.fields[slot].value) continue;
+            if (remaining==0)
+                return MemberId{s.layout->member_at({slot}).get_id().value()};
+            --remaining;
+        }
+        throw std::out_of_range("structure sample index");
     }
 
 private:

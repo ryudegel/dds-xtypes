@@ -168,6 +168,7 @@ int main() {
     const TypeRef empty_type(arena,empty_structure);
     StructureScalarSample empty_payload(empty_type,{},{3,1000,1000,0});
     check(empty_payload.sample_indices().size()==0);
+    rejects<std::out_of_range>([&] {(void)empty_payload.member_at({0});});
     rejects<std::length_error>([&] {
         StructureScalarSample empty_accounted(empty_type,{},{3,1000,1000,0,true});
     });
@@ -285,9 +286,16 @@ int main() {
     record.write({3},true);
     check(record.sample_indices().size()==3 && record.member_at({1}).value==3);
     check(old_indices.size()==2 && old_indices.slot_at({1}).value==2);
+    check(!old_indices.find_index({1}) && old_indices.find_index({2})->value==1);
+    // 새 스냅샷과 이전 스냅샷은 optional 존재 상태를 각각 보존한다.
+    const auto present_indices=record.sample_indices();
+    check(present_indices.find_index({1})->value==1);
     record.clear({3});
     check(!record.read({3}) && record.member_at({1}).value==9);
     rejects<std::out_of_range>([&] { (void)record.member_at({2}); });
+    rejects<std::out_of_range>([&] {
+        (void)record.member_at({(std::numeric_limits<std::uint64_t>::max)()});
+    });
     rejects<std::out_of_range>([&] { record.clear({6}); });
     rejects<std::invalid_argument>([&] { record.write({8},true); });
     check(record.read({8})==ScalarSampleValue{std::int32_t{34}});
