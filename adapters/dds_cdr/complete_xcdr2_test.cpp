@@ -383,6 +383,40 @@ int main() {
         check(info && info->minimal_dependencies().size()==1 &&
               info->minimal_dependencies().front().id.bytes==min_aid.bytes &&
               info->minimal_dependencies().front().serialized_body_size==w::MinimalXcdr2Wire::encode_object(min_alias).size());
+        // 같은 paired evidence의 Complete 본문을 저장소에서 읽어
+        // 별도 native import 없이 WireSchema로 발행한다.
+        struct Clock {std::uint64_t now=10;};
+        const auto clock=std::make_shared<Clock>();
+        TypeLookupStore store(2,paired_bytes.size()+wire_alias.size(),2,7,
+            {clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}});
+        OperationBudget remote_budget({100000,1000,64,1000000});
+        LookupDeadline deadline;
+        check(store.deadline_after(10,deadline)==Status::Ok);
+        check(store.insert(X::decode_ordinary_evidence(paired_id,range(paired_bytes),deps).take_lookup_object(),
+              remote_budget)==Status::Ok);
+        std::optional<w::OrdinaryRemoteSchema> remote;
+        check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,remote_budget,remote)==Status::NotFound && !remote);
+        check(store.insert(X::decode_ordinary_evidence(aid,range(wire_alias)).take_lookup_object(),
+              remote_budget)==Status::Ok);
+        check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,remote_budget,remote)==Status::Ok);
+        check(remote && remote->root_id().bytes==paired_id.bytes);
+        const auto schema=remote->schema();
+        const auto& nodes=*schema.nodes();
+        const auto& root_node=nodes[schema.root()];
+        check(root_node.kind==Kind::Sequence && root_node.bound==5 &&
+              root_node.element_flags.try_construct==TryConstruct::Discard &&
+              root_node.element_flags.external==false);
+        const auto& alias_node=nodes[*root_node.element];
+        check(alias_node.kind==Kind::Alias && nodes[*alias_node.related].kind==Kind::Int32);
+        WireAssignment compared;
+        check(WireAssignability::compare(schema,schema,remote_budget,compared)==Status::Ok &&
+              compared.verdict==WireAssignmentVerdict::Assignable);
+        OperationBudget remote_exhausted({0,0,0,0});
+        check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,remote_exhausted,remote)==Status::BudgetExceeded &&
+              remote->schema().same_snapshot(schema));
+        clock->now=20;
+        check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,remote_budget,remote)==Status::Precondition &&
+              remote->schema().same_snapshot(schema));
         w::CompleteToMinimalIds wrong;
         OperationBudget bad({100000,100,64,1000000});
         check(w::OrdinaryTypeInformation::describe_closure(c,m,deps,min_deps,wrong,4096,4096,bad,info)==Status::InsufficientInformation);

@@ -1,5 +1,8 @@
 #pragma once
 #include "CompleteXcdr2.hpp"
+#include "OrdinaryTypeInformation.hpp"
+#include <dds/xtypes/detail/WireSchema.hpp>
+#include <map>
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
 #include <dds/xtypes/detail/TypeRegistry.hpp>
 
@@ -14,6 +17,219 @@ public:
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return detail::OrdinaryRegistrationEvidence(CompleteXcdr2::decode_type_ref(id,received,limits,dependencies,max_bytes,steps),id);
     }
+};
+
+// 검증된 Complete TypeInformation과 저장소의 실제 정규 본문을 결합한
+// 원격 wire-only 증거. Native TypeRef, 등록 권한, endpoint commit 권한은 없다.
+class OrdinaryRemoteSchema final {
+    using Status=detail::Status;
+    using Kind=detail::Kind;
+    using Node=detail::WireSchemaNode;
+    using Index=std::uint32_t;
+public:
+    CompleteHash root_id() const noexcept {return id_;}
+    detail::WireSchema schema() const noexcept {return schema_;}
+
+    /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
+     * @note alias/primitive/text/collection만 지원한다. SCC, aggregate,
+     *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
+     *       조회·정규 검증·투영·시한 재검사 모두 성공한 뒤 out을 교체한다.
+     */
+    static Status resolve(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+            const OrdinaryTypeInformation& info,std::size_t suboperation_bytes,
+            std::size_t suboperation_steps,detail::OperationBudget& budget,
+            std::optional<OrdinaryRemoteSchema>& out) noexcept {
+        if(!suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+        const auto root=info.complete();
+        const auto& expected=info.complete_dependencies();
+        if(root.dependent_typeid_count<0 ||
+           static_cast<std::size_t>(root.dependent_typeid_count)!=expected.size())
+            return Status::InsufficientInformation;
+        try {
+            if(expected.size()>=(std::numeric_limits<std::size_t>::max)()/sizeof(TypeIdentifier))
+                return Status::LimitExceeded;
+            const auto count=expected.size()+1;
+            auto st=budget.charge(count,count,count*sizeof(TypeIdentifier));if(st!=Status::Ok)return st;
+            detail::TypeObjectQuery query;
+            query.roots.reserve(count);
+            query.roots.push_back(TypeIdentifier{root.id});
+            for(const auto& dep:expected)query.roots.push_back(TypeIdentifier{dep.id});
+            detail::TypeObjectReply reply;
+            st=store.get_types_before(query,deadline,budget,reply);if(st!=Status::Ok)return st;
+            if(reply.objects.size()!=count)return Status::Malformed;
+            const auto matches=[](const detail::ObjectRecord& record,CompleteHash id,std::uint32_t extent) {
+                const auto* hash=std::get_if<CompleteHash>(&record.id.value);
+                return hash && hash->bytes==id.bytes && extent && record.body.size()==extent;
+            };
+            if(!matches(reply.objects.front(),root.id,root.serialized_body_size))return Status::Malformed;
+            const auto body=[](const auto& bytes) {
+                return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+            };
+            // 카탈로그는 호출자가 제공한 DTO가 아니라 같은 조회의 실제 본문에서
+            // 만든다. 각 하위 codec 허용량을 호출자 누적 장부에 선차감한다.
+            CompleteDependencies catalog;
+            for(std::size_t i=0;i<expected.size();++i){
+                const auto& dep=expected[i];const auto& record=reply.objects[i+1];
+                if(!matches(record,dep.id,dep.serialized_body_size))return Status::Malformed;
+                st=budget.charge(suboperation_steps,1,suboperation_bytes);if(st!=Status::Ok)return st;
+                auto object=CompleteXcdr2Wire::decode_wire_object(dep.id,body(record.body),
+                    suboperation_bytes,suboperation_steps);
+                if(!catalog.emplace(dep.id.bytes,std::move(object)).second)return Status::Malformed;
+            }
+            st=budget.charge(suboperation_steps,0,suboperation_bytes);if(st!=Status::Ok)return st;
+            const auto verified=CompleteXcdr2Wire::decode_ordinary_evidence(root.id,body(reply.objects.front().body),
+                catalog,suboperation_bytes,suboperation_steps);
+            if(verified.dependencies().size()!=expected.size())return Status::InsufficientInformation;
+            for(std::size_t i=0;i<expected.size();++i){
+                st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                const auto& dep=verified.dependencies()[i];
+                if(dep.id.bytes!=expected[i].id.bytes || dep.serialized_body_size!=expected[i].serialized_body_size)
+                    return Status::InsufficientInformation;
+            }
+            Projection projection(catalog,budget);
+            Index index=0;
+            st=projection.object(verified.root(),index);if(st!=Status::Ok)return st;
+            if(projection.resolved_count()!=catalog.size())return Status::InsufficientInformation;
+            detail::WireSchema schema;
+            st=projection.finish(index,schema);if(st!=Status::Ok)return st;
+            st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+            out=OrdinaryRemoteSchema(root.id,std::move(schema));return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+
+private:
+    // 이미 정규 검증을 끝낸 DTO에서 wire 필드만 읽는다. 임시 graph는
+    // 한 번 성공한 hash 노드를 공유하고 native arena를 만들지 않는다.
+    class Projection final {
+    public:
+        Projection(const CompleteDependencies& catalog,detail::OperationBudget& budget)
+            :catalog_(catalog),budget_(budget){}
+        std::size_t resolved_count() const noexcept {return resolved_.size();}
+        Status finish(Index root,detail::WireSchema& out) {
+            return detail::WireSchema::validate_graph(nodes_,root,budget_,out);
+        }
+        Status object(const CompleteTypeObject& input,Index& out) {
+            detail::DepthGuard depth(budget_);if(depth.status()!=Status::Ok)return depth.status();
+            auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            Node node;
+            if(const auto* a=std::get_if<CompleteAliasType>(&input)){
+                if(a->detail.ann_builtin || !a->ann_custom.empty() ||
+                   a->related_ann_builtin || !a->related_ann_custom.empty())return Status::Unsupported;
+                Index child=0;st=identifier(a->related_type,child);if(st!=Status::Ok)return st;
+                node.kind=Kind::Alias;node.related=child;
+            }else if(const auto* s=std::get_if<CompleteSequenceType>(&input)){
+                if((s->detail && s->detail->ann_builtin) || !s->ann_custom.empty() ||
+                   s->element_ann_builtin || !s->element_ann_custom.empty())return Status::Unsupported;
+                node.kind=Kind::Sequence;node.bound=s->bound;
+                st=element(node,s->element,s->element_flags);if(st!=Status::Ok)return st;
+            }else if(const auto* a=std::get_if<CompleteArrayType>(&input)){
+                if(a->detail.ann_builtin || !a->ann_custom.empty() ||
+                   a->element_ann_builtin || !a->element_ann_custom.empty())return Status::Unsupported;
+                node.kind=Kind::Array;
+                st=dimensions(node,a->dimensions);if(st!=Status::Ok)return st;
+                st=element(node,a->element,a->element_flags);if(st!=Status::Ok)return st;
+            }else if(const auto* m=std::get_if<CompleteMapType>(&input)){
+                if((m->detail && m->detail->ann_builtin) || !m->ann_custom.empty() ||
+                   m->element_ann_builtin || m->key_ann_builtin ||
+                   !m->element_ann_custom.empty() || !m->key_ann_custom.empty())return Status::Unsupported;
+                node.kind=Kind::Map;node.bound=m->bound;
+                st=element(node,m->element,m->element_flags);if(st!=Status::Ok)return st;
+                st=key(node,m->key,m->key_flags);if(st!=Status::Ok)return st;
+            }else return Status::Unsupported;
+            return append(std::move(node),out);
+        }
+
+    private:
+        Status append(Node node,Index& out) {
+            if(nodes_.size()>=(std::numeric_limits<Index>::max)())return Status::LimitExceeded;
+            const auto st=budget_.charge(1,1,sizeof(Node));if(st!=Status::Ok)return st;
+            const auto index=static_cast<Index>(nodes_.size());
+            nodes_.push_back(std::move(node));out=index;return Status::Ok;
+        }
+        Status dimensions(Node& node,const std::vector<std::uint32_t>& values) {
+            if(values.empty() || values.size()>32)return Status::Malformed;
+            const auto st=budget_.charge(values.size(),0,values.size()*sizeof(std::uint32_t));
+            if(st!=Status::Ok)return st;
+            node.dimensions=values;return Status::Ok;
+        }
+        static Status flags(std::uint16_t bits,detail::WireCollectionFlags& out) noexcept {
+            if((bits&~7u) || !(bits&3u))return Status::Malformed;
+            out.external=bool(bits&4u);
+            out.try_construct=(bits&3u)==1?detail::TryConstruct::Discard:
+                (bits&3u)==2?detail::TryConstruct::UseDefault:detail::TryConstruct::Trim;
+            return Status::Ok;
+        }
+        Status element(Node& node,const TypeIdentifier& id,std::uint16_t bits) {
+            auto st=flags(bits,node.element_flags);if(st!=Status::Ok)return st;
+            Index child=0;st=identifier(id,child);if(st!=Status::Ok)return st;
+            node.element=child;return Status::Ok;
+        }
+        Status key(Node& node,const TypeIdentifier& id,std::uint16_t bits) {
+            auto st=flags(bits,node.key_flags);if(st!=Status::Ok)return st;
+            Index child=0;st=identifier(id,child);if(st!=Status::Ok)return st;
+            node.key=child;
+            // 현재 지원되는 map key의 alias 해소 결과만 수용한다.
+            for(;;){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                const auto& n=nodes_[child];
+                if(!n.related){
+                    switch(n.kind){
+                    case Kind::Int8:case Kind::UInt8:case Kind::Int16:case Kind::UInt16:
+                    case Kind::Int32:case Kind::UInt32:case Kind::Int64:case Kind::UInt64:
+                    case Kind::String8:case Kind::String16:return Status::Ok;
+                    default:return Status::Unsupported;
+                    }
+                }
+                child=*n.related;
+            }
+        }
+        Status identifier(const TypeIdentifier& id,Index& out) {
+            detail::DepthGuard depth(budget_);if(depth.status()!=Status::Ok)return depth.status();
+            auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            Node node;
+            if(const auto* kind=std::get_if<Kind>(&id.value)){
+                if(!detail::is_primitive(*kind))return Status::Unsupported;
+                node.kind=*kind;
+            }else if(const auto* text=std::get_if<StringIdentifier>(&id.value)){
+                if(text->discriminator<0x70 || text->discriminator>0x73)return Status::Malformed;
+                node.kind=text->discriminator<=0x71?Kind::String8:Kind::String16;
+                node.bound=text->bound;
+            }else if(const auto* c=std::get_if<TypeIdentifier::PlainCollection>(&id.value)){
+                const auto d=c->discriminator;
+                const bool array=d==0x90 || d==0x91,map=d==0xa0 || d==0xa1;
+                if(!array && !map && d!=0x80 && d!=0x81)return Status::Unsupported;
+                if(c->children.size()!=(map?2u:1u) || (!array && c->bounds.size()!=1))
+                    return Status::Malformed;
+                node.kind=array?Kind::Array:map?Kind::Map:Kind::Sequence;
+                if(array){st=dimensions(node,c->bounds);if(st!=Status::Ok)return st;}
+                else node.bound=c->bounds.front();
+                st=element(node,c->children.front(),c->element_flags);if(st!=Status::Ok)return st;
+                if(map){st=key(node,c->children[1],c->key_flags);if(st!=Status::Ok)return st;}
+            }else if(const auto* hash=std::get_if<CompleteHash>(&id.value)){
+                const auto existing=resolved_.find(hash->bytes);
+                if(existing!=resolved_.end()){out=existing->second;return Status::Ok;}
+                const auto found=catalog_.find(hash->bytes);
+                if(found==catalog_.end())return Status::InsufficientInformation;
+                // ordinary closure의 cycle 거부가 선행한다. 완료한 노드만 등록.
+                st=budget_.charge(1,1,sizeof(EquivalenceHash)+sizeof(Index));if(st!=Status::Ok)return st;
+                st=object(found->second,out);if(st!=Status::Ok)return st;
+                resolved_.emplace(hash->bytes,out);return Status::Ok;
+            }else return Status::Unsupported;
+            return append(std::move(node),out);
+        }
+        const CompleteDependencies& catalog_;
+        detail::OperationBudget& budget_;
+        std::vector<Node> nodes_;
+        std::map<EquivalenceHash,Index> resolved_;
+    };
+
+    OrdinaryRemoteSchema(CompleteHash id,detail::WireSchema schema) noexcept
+        :id_(id),schema_(std::move(schema)){}
+    CompleteHash id_;
+    detail::WireSchema schema_;
 };
 
 // lookup의 ordinary Complete 레코드를 기존 canonical decode/native import로 연결한다.
