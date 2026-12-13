@@ -10,6 +10,9 @@ using KeyHash = std::array<std::uint8_t,16>; // relocate existing alias; not new
 struct ByteView { const std::uint8_t* data; std::size_t size; };
 struct MutableByteView { std::uint8_t* data; std::size_t size; };
 enum class [[nodiscard]] Status { Ok, InvalidArgument, NotFound, Precondition, Unsupported, BudgetExceeded, LimitExceeded, NoMemory, Malformed, InsufficientInformation, Error };
+// steps: logical operations; items: visited element/record positions;
+// bytes: charged byte-processing/allocation work, not RSS; depth: active semantic depth.
+// steps/items/bytes are cumulative within one operation; depth is a scoped limit.
 struct Limits { std::size_t steps, items, depth, bytes; };
 struct Binary128 { std::array<std::uint8_t,16> bits; };
 using ScalarValue = std::variant<bool,std::int64_t,std::uint64_t,float,double,Binary128,char,char16_t,std::string,std::u16string>;
@@ -22,11 +25,13 @@ public:
     explicit OperationBudget(Limits, DiagnosticSink = {nullptr}) noexcept;
     OperationBudget(const OperationBudget&) = delete;
     OperationBudget& operator=(const OperationBudget&) = delete;
+    // All three counters are checked before any debit; failed charge changes none.
+    // Successful debit is not refunded by stream/data rollback.
     Status charge(std::size_t steps, std::size_t items, std::size_t bytes) noexcept;
     Status enter() noexcept;
     void leave() noexcept;
-    Limits remaining() const noexcept;
-    void record_failure(const ErrorContext&) noexcept; // first causal failure only
+    Limits remaining() const noexcept; // depth = remaining semantic nesting slots
+    void record_failure(const ErrorContext&) noexcept; // first causal TERMINAL failure only; recovered alternatives are not errors
 private:
     Limits remaining_;
     DiagnosticSink diagnostic_; bool failure_recorded_ = false;
@@ -43,8 +48,11 @@ private:
     OperationBudget* entered_ = nullptr;
     Status status_;
 };
+// Pinned Core has local transactional counters, not a shared consumption callback.
+// One allowance per top-level decode attempt; reserve conservatively, never refund.
+// guard_depth is independent of semantic depth and must be 1..128.
 struct CoreDecodeAllowance { std::size_t callback_elements, bulk_bytes, guard_depth; };
-Status reserve_core_decode(OperationBudget&, CoreDecodeAllowance, std::size_t input_bytes) noexcept;
+Status reserve_core_decode(OperationBudget&, CoreDecodeAllowance, std::size_t input_bytes) noexcept; // input_bytes = admitted extent, not remaining buffer capacity
 enum class Encoding { Xcdr1, Xcdr2 };
 enum class Endian { Little, Big };
 enum class Framing { BarePayload, RtpsEncapsulation };
@@ -189,6 +197,9 @@ struct LoanRecord { LoanToken token; ValueAddress address; LoanMode mode; LoanPh
 // Only insertion reservations require retained tokens; existing members use identity/epoch checks.
 struct LookupToken { DataMemberHandle handle; WriteIntent intent; };
 struct DataAccessLimits { std::size_t max_live_instances, max_lookup_tokens, max_live_loans, max_storage_bytes; };
+// Actual charged allocator payload capacity (including old pinned/candidate blocks),
+// not process RSS, layout storage, or unrelated caller allocations.
+struct DataStorageUsage { std::size_t live_instances, lookup_tokens, live_loans, charged_bytes; };
 class NativeData;
 class ConstBoundAccess;
 class StagedWrite;
@@ -267,6 +278,7 @@ public:
     Status bind_read(const ValueLayout&, ConstBoundAccess&) const noexcept;
     Status begin_write(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;
     Status replace_from_staging(NativeData&) noexcept;
+    Status storage_usage(DataStorageUsage&) const noexcept; // owner-local snapshot; external synchronization
     ValueLayout layout() const noexcept;
     explicit operator bool() const noexcept;
 private:
@@ -755,6 +767,8 @@ public:
     virtual Status resolve(std::string_view, std::string_view, OperationBudget&, SourceText&) noexcept = 0; // legacy design seam
     // New provider contract: enforce max_bytes before allocating/reading the full input;
     // canonical identity stable within a session, no retained request views.
+    // Provider charges its I/O/materialization work; parser charges subsequent traversal.
+    // Failure leaves SourceText unchanged; no refund of consumed work.
     virtual Status resolve_source(const SourceRequest&, OperationBudget&, SourceText&) noexcept = 0;
 };
 class ExternalTypeSource {
@@ -822,6 +836,8 @@ struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation
 struct BindingFailure { BindingFailureKind kind; Status native_status; };
 Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
 Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept; // per-method nil/throw/return selection remains facade-owned
+// The facade must distinguish an established semantic rejection from an opaque Core false.
+// A false predicate or nil result is not a generic fallback for native failure.
 // Operation-specific nil/exception contract overrides generic classification; no false result on errors.
 struct FactoryEpoch { std::uint64_t context, generation; };
 enum class FactoryState { Active, Retired };
@@ -971,7 +987,7 @@ struct AssemblyTicket { std::uint64_t store_incarnation, serial; };
 struct LookupRequestId { std::uint64_t serial; }; // Core-provided correlation token, never a wire continuation
 struct AssemblyRequest { LookupRequestId request; TypeObjectQuery query; }; // one outstanding request per assembly
 struct AssemblyProgress { std::vector<TypeIdentifier> missing; bool awaiting_reply; bool ready_to_verify; };
-struct LookupUsage { std::size_t records, retained_bytes, pinned_snapshots, sessions, assemblies; }; // store-owned/accounted only
+struct LookupUsage { std::size_t records, retained_bytes, pinned_snapshots, sessions, assemblies; }; // store-owned/accounted only; retained_bytes includes concurrent reserved candidate capacity
 class LookupAdvertisementLease final {
 public:
     LookupAdvertisementLease() noexcept = default;

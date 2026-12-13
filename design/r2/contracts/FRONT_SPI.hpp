@@ -20,6 +20,8 @@ public:
     virtual Status resolve(std::string_view, std::string_view, OperationBudget&, SourceText&) noexcept = 0; // legacy design seam
     // New provider contract: enforce max_bytes before allocating/reading the full input;
     // canonical identity stable within a session, no retained request views.
+    // Provider charges its I/O/materialization work; parser charges subsequent traversal.
+    // Failure leaves SourceText unchanged; no refund of consumed work.
     virtual Status resolve_source(const SourceRequest&, OperationBudget&, SourceText&) noexcept = 0;
 };
 class ExternalTypeSource {

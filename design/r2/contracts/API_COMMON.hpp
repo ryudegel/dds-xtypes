@@ -12,6 +12,8 @@ struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation
 struct BindingFailure { BindingFailureKind kind; Status native_status; };
 Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
 Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept; // per-method nil/throw/return selection remains facade-owned
+// The facade must distinguish an established semantic rejection from an opaque Core false.
+// A false predicate or nil result is not a generic fallback for native failure.
 // Operation-specific nil/exception contract overrides generic classification; no false result on errors.
 struct FactoryEpoch { std::uint64_t context, generation; };
 enum class FactoryState { Active, Retired };

@@ -160,3 +160,7 @@ DAT.hpp 및 CONTRACTS.md의 DAT 본문을 동일하게 갱신했다. 이 선언�
 Bulk internal draft는 native typed **copy**만 의미한다. Kind가 요청과 정확히 일치할 때에만 사용, width/count/capacity/alignment 및 overflow 검증, bool canonical 확인, input/output alias 안전, output unchanged on error. ByteView의 byte storage를 T*로 임의 cast하지 않고 memcpy 또는 정렬된 typed access를 사용한다. 실제 zero-copy callback/borrow는 별도 계약 및 Core pin 검증 후 허용. 기존 public read_bulk(ValueInput*)는 유지. write_collection_block은 stage candidate만 변경. map scalar 접근은 key와 value 출력 모두 준비 후 publish; compound access는 child ID를 반환한다. 문자열 bulk 경로 및 Float128 host conversion은 아직 미확정. LoanMode 없는 기존 진입점의 public mapping은 S05에서 확정하며 read-only 권한 승격 금지. 
 
 추가 시험 후보 DAT-R21-10: UINT32_MAX 초과 selector truncation/epoch wrap; 11: scalar collection/map에서 instance 수 증가 없음, suffix epoch/재삽입; 12: typed copy alignment/width/count/boolean/alias 및 출력 보존; 13: poisoned stage와 quota/account 실패. 컴파일/시험 없음. 기존 제품 소스, allocator 구현 및 고정 Core 변경 없음. 독립 리뷰, DYN 연동 선언 및 전체 생성 도식 갱신 남음.
+
+## 2026-12-13 A08/A13 공통 계약 후속
+
+[공통 budget/오류 계약](RESOURCE_FAILURE_CONTRACT.ko.md)이 상세 경계를 보강한다. 기존 Core local counters rollback과 outer nonrefundable reservation 구분, owner allocator actual capacity 및 stage/pin/candidate accounting, opaque Core false의 원인 추정 금지, API family output/authority matrix. 실제 adapter/allocator/DOM 및 per-method mapping, ABI/검증은 OPEN. 제품 소스/고정 Core/CMake 불변, compile/test 없음. 다음 A09/A11/A14. D1 NO-GO.

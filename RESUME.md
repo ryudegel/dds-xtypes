@@ -1,3 +1,7 @@
+## 2026-12-13 — A08/A13 공통 resource/failure 계약 보강 (최신)
+
+부모 8865aaf7ed117b0314dbd80b067405030acccc2d. [상세](design/r2_1/implementation/RESOURCE_FAILURE_CONTRACT.ko.md), [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). 고정 Core DecodeBudget/CdrBuffer/Collection/Aggregate/ValueCodec 실제 source 및 SampleStorageAllocator 대조. outer cumulative budget vs local rollback vs retained quota, conservative reservation, owner peak, failure output/authority. COMMON/DAT/LOOK/FRONT_SPI/API_COMMON 동기화. A08/A13 부분 설계, actual adapter/DOM/PSM per-method/S05 미결. 다음 A09/A11/A14 및 잔여 gate. 활성 40/82, ddsgen 독립 후속, D1 NO-GO, 제품/CMake/Core 불변, compile/test 없음. HEAD 기준 재개.
+
 ## 2026-12-13 — ddsgen 분리 및 교차 계약 보강 (최신)
 
 부모 eb6c3a1159eddd29df350dc8ac57720fc234e4c8. [교차 계약](design/r2_1/implementation/CROSS_CONTRACT_REFINEMENT.ko.md), [현재 의존성](design/r2_1/implementation/CURRENT_DEPENDENCY_GRAPH.ko.md). 11 runtime 관리 모듈/39 내부 책임+외부 CDR, 활성 40 nodes/82 edges; 기존 41/89와 GEN C++ draft 역사 보존. ddsgen Python 독립, A04 강제 공유 제거, parity OPEN. A05 static metadata 준비와 실제 등록 ABI 구분, A07 paired native registration/dual pins, A12 BoundKeyHash 사전 바인딩 설계. 4개 계약 동기화. 다음 A08/A13/A09/A11/A14, S05 및 gate 미결. 제품 소스/CMake/Core 불변, compile/test 없음, D1 NO-GO. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md).

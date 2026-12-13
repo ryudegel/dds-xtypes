@@ -16,6 +16,9 @@ using KeyHash = std::array<std::uint8_t,16>; // relocate existing alias; not new
 struct ByteView { const std::uint8_t* data; std::size_t size; };
 struct MutableByteView { std::uint8_t* data; std::size_t size; };
 enum class [[nodiscard]] Status { Ok, InvalidArgument, NotFound, Precondition, Unsupported, BudgetExceeded, LimitExceeded, NoMemory, Malformed, InsufficientInformation, Error };
+// steps: logical operations; items: visited element/record positions;
+// bytes: charged byte-processing/allocation work, not RSS; depth: active semantic depth.
+// steps/items/bytes are cumulative within one operation; depth is a scoped limit.
 struct Limits { std::size_t steps, items, depth, bytes; };
 struct Binary128 { std::array<std::uint8_t,16> bits; };
 using ScalarValue = std::variant<bool,std::int64_t,std::uint64_t,float,double,Binary128,char,char16_t,std::string,std::u16string>;
@@ -28,11 +31,13 @@ public:
     explicit OperationBudget(Limits, DiagnosticSink = {nullptr}) noexcept;
     OperationBudget(const OperationBudget&) = delete;
     OperationBudget& operator=(const OperationBudget&) = delete;
+    // All three counters are checked before any debit; failed charge changes none.
+    // Successful debit is not refunded by stream/data rollback.
     Status charge(std::size_t steps, std::size_t items, std::size_t bytes) noexcept;
     Status enter() noexcept;
     void leave() noexcept;
-    Limits remaining() const noexcept;
-    void record_failure(const ErrorContext&) noexcept; // first causal failure only
+    Limits remaining() const noexcept; // depth = remaining semantic nesting slots
+    void record_failure(const ErrorContext&) noexcept; // first causal TERMINAL failure only; recovered alternatives are not errors
 private:
     Limits remaining_;
     DiagnosticSink diagnostic_; bool failure_recorded_ = false;
@@ -49,8 +54,11 @@ private:
     OperationBudget* entered_ = nullptr;
     Status status_;
 };
+// Pinned Core has local transactional counters, not a shared consumption callback.
+// One allowance per top-level decode attempt; reserve conservatively, never refund.
+// guard_depth is independent of semantic depth and must be 1..128.
 struct CoreDecodeAllowance { std::size_t callback_elements, bulk_bytes, guard_depth; };
-Status reserve_core_decode(OperationBudget&, CoreDecodeAllowance, std::size_t input_bytes) noexcept;
+Status reserve_core_decode(OperationBudget&, CoreDecodeAllowance, std::size_t input_bytes) noexcept; // input_bytes = admitted extent, not remaining buffer capacity
 enum class Encoding { Xcdr1, Xcdr2 };
 enum class Endian { Little, Big };
 enum class Framing { BarePayload, RtpsEncapsulation };

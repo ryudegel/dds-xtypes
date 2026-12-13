@@ -70,6 +70,9 @@ struct LoanRecord { LoanToken token; ValueAddress address; LoanMode mode; LoanPh
 // Only insertion reservations require retained tokens; existing members use identity/epoch checks.
 struct LookupToken { DataMemberHandle handle; WriteIntent intent; };
 struct DataAccessLimits { std::size_t max_live_instances, max_lookup_tokens, max_live_loans, max_storage_bytes; };
+// Actual charged allocator payload capacity (including old pinned/candidate blocks),
+// not process RSS, layout storage, or unrelated caller allocations.
+struct DataStorageUsage { std::size_t live_instances, lookup_tokens, live_loans, charged_bytes; };
 class NativeData;
 class ConstBoundAccess;
 class StagedWrite;
@@ -148,6 +151,7 @@ public:
     Status bind_read(const ValueLayout&, ConstBoundAccess&) const noexcept;
     Status begin_write(const ValueLayout&, StagedWrite&, OperationBudget&) noexcept;
     Status replace_from_staging(NativeData&) noexcept;
+    Status storage_usage(DataStorageUsage&) const noexcept; // owner-local snapshot; external synchronization
     ValueLayout layout() const noexcept;
     explicit operator bool() const noexcept;
 private:

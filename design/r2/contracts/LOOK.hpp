@@ -13,7 +13,7 @@ struct AssemblyTicket { std::uint64_t store_incarnation, serial; };
 struct LookupRequestId { std::uint64_t serial; }; // Core-provided correlation token, never a wire continuation
 struct AssemblyRequest { LookupRequestId request; TypeObjectQuery query; }; // one outstanding request per assembly
 struct AssemblyProgress { std::vector<TypeIdentifier> missing; bool awaiting_reply; bool ready_to_verify; };
-struct LookupUsage { std::size_t records, retained_bytes, pinned_snapshots, sessions, assemblies; }; // store-owned/accounted only
+struct LookupUsage { std::size_t records, retained_bytes, pinned_snapshots, sessions, assemblies; }; // store-owned/accounted only; retained_bytes includes concurrent reserved candidate capacity
 class LookupAdvertisementLease final {
 public:
     LookupAdvertisementLease() noexcept = default;
