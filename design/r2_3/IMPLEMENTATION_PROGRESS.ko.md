@@ -229,3 +229,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-063 WP04 staged verification and decode publication · SOURCE_EDITED_NOT_BUILT
 
 부모 `b93ac3c05d0d6de8296468f39281f3195bb3c03a`. StagedWrite verify/commit_checked, budget 기반 candidate required/union/extent/child provenance/Map permutation 검증, verified 이후 mutation 금지, private decoder seal에 동일 검증 연계(3곳). 기존 Edit commit의 no-allocation 호환 경로는 유지; decoder exact wire 검사는 기존 codec 책임. DCR-054: full candidate 복제 유지, Map 정렬/중복 semantic 및 향후 generalized wire decode 검증 보완 필요. fixture 작성 미실행. configure/compile/test/CI 미실행.
+
+## IMPL-064 WP04 affected-container append journal and local erase · SOURCE_EDITED_NOT_BUILT
+
+부모 `28cf3ebbcc0b6e295fc328fca3c812f3c5abf590`. AppendJournal로 compound Sequence grow/Optional compound create/Map compound insert의 tail rollback 및 live count 복원, Sequence shrink preflight 후 no-allocation, Map erase 모든 비용 선차감 + no-throw Field relocation, same-branch discriminator 직접 교체. 실패 시 logical value/기존 ID/revision 유지, capacity 증가는 실제 owner 장부에 남음. DCR-055: 미발행 신규 ID 재사용 가능, 공개 ID 미재사용. 범용 Clear/complex copy/cross-branch union/explicit stage는 전체 후보 복제 유지; Map key reservation/PSM identity/표준 parity/decoder semantic 검증 잔여. allocation-failure fixture 작성·미실행. IMPL-053~064 소스 배치 반영 완료, WP04 최종 완료 아님. configure/compile/test/CI 미실행.

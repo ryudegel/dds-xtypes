@@ -14,6 +14,7 @@
 #include <charconv>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <stdexcept>
 #include <type_traits>
@@ -792,6 +793,35 @@ private:
         // 활성 대여 경로만 보유한다. 뒤쪽이 active leaf, 앞쪽은 suspended.
         std::vector<LoanRecord,SampleStorageAllocator<LoanRecord>> loans;
         std::vector<MemberReservation,SampleStorageAllocator<MemberReservation>> reservations;
+    };
+
+    // 국소 append journal. 공개된 기존 ID는 그대로 보존한다. 실패한 신규
+    // record는 아직 외부에 노출되지 않았으므로 tail을 제거한다.
+    // reserve로 증가한 capacity는 owner 장부에 남고 실제 allocation으로 계속 계산된다.
+    // 호출자는 단일 authority를 독점하며 callback/loan 재진입을 허용하지 않는다.
+    class AppendJournal final {
+    public:
+        explicit AppendJournal(PayloadState& payload,std::uint64_t sequence=0) noexcept
+            : payload_(payload),size_(payload.children.size()),live_(payload.live_children),sequence_(sequence),
+              elements_(sequence?record_at(payload,sequence)->elements->size():0) {}
+        AppendJournal(const AppendJournal&)=delete;
+        AppendJournal& operator=(const AppendJournal&)=delete;
+        ~AppendJournal() noexcept {
+            if(committed_) return;
+            if(sequence_) {
+                auto& values=*record_at(payload_,sequence_)->elements;
+                while(values.size()>elements_) values.pop_back();
+            }
+            while(payload_.children.size()>size_) payload_.children.pop_back();
+            payload_.live_children=live_;
+        }
+        void commit() noexcept {committed_=true;}
+    private:
+        PayloadState& payload_;
+        std::size_t size_,live_;
+        std::uint64_t sequence_;
+        std::size_t elements_;
+        bool committed_=false;
     };
 
     // Flat registry: 자식의 destructor가 다른 자식 소유권을 재귀 해제하지 않는다.
@@ -1718,15 +1748,16 @@ private:
         const auto found=find_map_entry(*control.payload,*record,key,index,budget);
         if(found==Status::Ok) return Status::InvalidArgument;
         if(found!=Status::NotFound) return found;
-        std::shared_ptr<PayloadState> candidate;
-        auto status=clone_payload(control,budget,candidate);
-        if(status!=Status::Ok) return status;
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        // key/value/index는 reserve 및 신규 subtree 준비가 끝난 후 한 번에 발행된다.
+        AppendJournal journal(*control.payload);
         std::uint64_t child=0;
-        status=prepare_map_child(*candidate,id,key,control.limits.max_live_instances,control.account,budget,child,false,true);
+        const auto status=prepare_map_child(*control.payload,id,key,control.limits.max_live_instances,
+                                            control.account,budget,child,false,true);
         if(status!=Status::Ok) return status;
-        control.payload.swap(candidate);++control.revision;return Status::Ok;
+        journal.commit();++control.revision;return Status::Ok;
     }
-    // 삭제 시 기존 same-owner 후보 복제를 재사용한다.
+    // Map 삭제는 변경 대상 fields/index와 실제 제거 subtree만 변경한다.
     static Status erase_map_candidate(PayloadState& payload,std::uint64_t id,const MapKey& key,
                                   OperationBudget& budget) noexcept {
         const auto* record=record_at(payload,id);
@@ -1740,18 +1771,28 @@ private:
             auto& fields=record_at(payload,id)->aggregate.fields;
             const auto& value=fields[2*index+1].value;
             if(!value) return Status::Error;
-            if(const auto* child=std::get_if<ChildInstance>(&*value)) {
-                auto* removed=record_at(payload,child->id);
-                if(!removed || removed->parent_id!=id) return Status::Error;
-                const auto work=reserve_reclaim_work(payload,1,budget);
-                if(work!=Status::Ok) return work;
-                retire_record(payload,*removed);
-                reclaim_descendants(payload);
-            }
-            const auto first=fields.begin()+static_cast<typename AggregateValueSlots::Fields::difference_type>(2*index);
             auto& sorted=*record_at(payload,id)->map_index;
             const auto work=budget.charge(sorted.size(),0,0);if(work!=Status::Ok) return work;
-            fields.erase(first,first+2);
+            InstanceRecord* removed=nullptr;
+            if(const auto* child=std::get_if<ChildInstance>(&*value)) {
+                removed=record_at(payload,child->id);
+                if(!removed || removed->parent_id!=id) return Status::Error;
+                const auto reclaim=reserve_reclaim_work(payload,1,budget);
+                if(reclaim!=Status::Ok) return reclaim;
+            }
+            // 모든 실패 가능 검사/차감은 위에서 완료. Field move construction은
+            // no-throw이고 allocator가 동일하다. throwing move assignment 대신
+            // 동일 타입 객체를 제자리에서 재생성하여 삽입 ordinal을 유지한다.
+            using Field=AggregateValueSlots::Field;
+            static_assert(std::is_nothrow_move_constructible_v<Field>);
+            static_assert(std::is_nothrow_destructible_v<Field>);
+            if(removed) {retire_record(payload,*removed);reclaim_descendants(payload);}
+            for(std::size_t i=2*index;i+2<fields.size();++i) {
+                auto* destination=std::addressof(fields[i]);
+                destination->~Field();
+                ::new (static_cast<void*>(destination)) Field(std::move(fields[i+2]));
+            }
+            fields.pop_back();fields.pop_back();
             sorted.erase(sorted.begin()+static_cast<typename InstanceRecord::MapIndex::difference_type>(position));
             for(auto& ordinal:sorted) if(ordinal>index) --ordinal;
             return Status::Ok;
@@ -1761,10 +1802,10 @@ private:
     }
     static Status erase_map_value(StorageState& control,std::uint64_t id,const MapKey& key,
                                   OperationBudget& budget) noexcept {
-        std::shared_ptr<PayloadState> candidate;
-        auto status=clone_payload(control,budget,candidate);if(status!=Status::Ok) return status;
-        status=erase_map_candidate(*candidate,id,key,budget);if(status!=Status::Ok) return status;
-        control.payload.swap(candidate);++control.revision;return Status::Ok;
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto status=erase_map_candidate(*control.payload,id,key,budget);
+        if(status!=Status::Ok) return status;
+        ++control.revision;return Status::Ok;
     }
     static Status map_scalar_entry_at(const PayloadState& payload,std::uint64_t id,std::size_t index,
                                       MapKey& key,ValueInput& out,OperationBudget& budget) noexcept {
@@ -2868,8 +2909,21 @@ private:
         const auto* record=record_at(*control.payload,id);
         if(!record || !record->choice) return Status::Unsupported;
         if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        // 같은 branch에서는 discriminator만 검증하고 교체한다. 활성 값과
+        // 하위 ID는 유지하며 다른 branch 전환에는 기존 전체 후보를 사용한다.
+        FixedScalarValue discriminator;
+        auto status=FixedScalarStorage::prepare(node_spec(*control.payload,record->choice->resolved),
+                                                input.kind,input.scalar,budget,discriminator);
+        if(status!=Status::Ok) return status;
+        std::optional<std::size_t> selected;
+        status=union_branch_for(*control.payload,*record,discriminator,selected,budget);
+        if(status!=Status::Ok) return status;
+        if(record->choice->selected && record->choice->active==selected) {
+            record_at(*control.payload,id)->choice->discriminator=discriminator;
+            ++control.revision;return Status::Ok;
+        }
         std::shared_ptr<PayloadState> candidate;
-        auto status=clone_payload(control,budget,candidate);
+        status=clone_payload(control,budget,candidate);
         if(status!=Status::Ok) return status;
         status=select_union_candidate(*candidate,id,&input,control.limits.max_live_instances,control.account,budget,false,true);
         if(status!=Status::Ok) return status;
@@ -3135,7 +3189,7 @@ private:
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
     }
-    // 공개 authority는 compound 생성 전 전체 후보를 준비한다.
+    // 공개 authority는 compound 생성에 국소 append journal을 사용한다.
     // scalar는 기존 field helper의 성공 전 불변 보장으로 직접 처리한다.
     static Status ensure_optional_instance(StorageState& control,std::uint64_t base,const ValueSelector& path,
                                            OperationBudget& budget) noexcept {
@@ -3149,12 +3203,12 @@ private:
             if(status==Status::Ok) ++control.revision;
             return status;
         }
-        std::shared_ptr<PayloadState> candidate;
-        auto status=clone_payload(control,budget,candidate);
+        // create_optional_child는 신규 subtree가 완성된 후에만 부모 slot을 연결한다.
+        AppendJournal journal(*control.payload);
+        const auto status=ensure_optional_candidate(*control.payload,parent,slot,control.limits.max_live_instances,
+                                                     control.account,budget);
         if(status!=Status::Ok) return status;
-        status=ensure_optional_candidate(*candidate,parent,slot,control.limits.max_live_instances,control.account,budget);
-        if(status!=Status::Ok) return status;
-        control.payload.swap(candidate);++control.revision;return Status::Ok;
+        journal.commit();++control.revision;return Status::Ok;
     }
 
     // Clear의 단일 scalar member default. Enum만 생성 기본값과 별도 규칙.
@@ -4299,7 +4353,7 @@ private:
                        r->map_index->size()!=fields.size()/2 ||
                        fields.size()/2>(node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)()))
                         return Status::Error;
-                    // 정렬 인덱스의 permutation 및 순서/중복 불변조건.
+                    // 정렬 인덱스의 permutation 및 ordinal 중복 불변조건.
                     const auto pairs=fields.size()/2;
                     const auto debit=budget.charge(pairs,pairs,pairs);if(debit!=Status::Ok) return debit;
                     std::vector<std::uint8_t,SampleStorageAllocator<std::uint8_t>> seen(
@@ -4407,8 +4461,7 @@ private:
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
     }
-    // 기존 same-owner 후보 복제를 사용하여 root/active writable loan의 실패 원자성을 유지.
-    // affected-container journal 최적화 전까지 전체 payload 복제 비용이 남는다.
+    // root/active writable loan의 국소 collection journal. 전체 payload 복제하지 않는다.
     static Status resize_instance(StorageState& control,std::uint64_t id,std::uint64_t count,
                                   OperationBudget& budget) noexcept {
         if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
@@ -4431,12 +4484,13 @@ private:
         const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
         if(count>cap || count>record->elements->max_size()) return Status::LimitExceeded;
         if(count==record->elements->size()) return budget.charge(1,0,0);
-        std::shared_ptr<PayloadState> candidate;
-        auto status=clone_payload(control,budget,candidate);
+        // 성장 실패는 tail과 element links만 되돌린다. 축소는 모든 회수
+        // 비용/provenance 검사 이후 no-throw 삭제이므로 후보 복제 불필요.
+        AppendJournal journal(*control.payload,id);
+        const auto status=resize_elements(*control.payload,id,count,control.limits.max_live_instances,
+                                          control.account,budget);
         if(status!=Status::Ok) return status;
-        status=resize_elements(*candidate,id,count,control.limits.max_live_instances,control.account,budget);
-        if(status!=Status::Ok) return status;
-        control.payload.swap(candidate);++control.revision;
+        journal.commit();++control.revision;
         return Status::Ok;
     }
     std::shared_ptr<StorageState> state_;

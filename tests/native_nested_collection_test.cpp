@@ -660,4 +660,37 @@ int main(){
         check(parent.phase()==LoanPhase::Returned && moved.phase()==LoanPhase::Active);
         check(owner.return_loan(moved)==Status::Ok);
     }
+    // 국소 journal: 증가 중 allocation 실패 후 기존 값, ID, epoch 및
+    // live count가 유지된다. 성공한 축소는 새로운 allocation을 하지 않는다.
+    {
+        auto jb=enough();
+        NativeData data;
+        check(NativeData::create(sl,{},composite_limits,jb,data)==Status::Ok);
+        check(data.resize({},1,jb)==Status::Ok);
+        check(data.write(number,{Kind::Int32,std::int64_t{101}},jb)==Status::Ok);
+        ConstBoundAccess old;
+        check(data.bind_read(sl,old)==Status::Ok);
+        std::uint64_t old_id=0;
+        check(old.collection_child(1,0,old_id,jb)==Status::Ok);
+        for(std::size_t allocation=0;allocation<4;++allocation) {
+            auto trial=enough();
+            Status status=Status::Error;
+            {FailAllocation fail(allocation);status=data.resize({},4,trial);}
+            if(status==Status::Ok) {
+                check(data.resize({},1,trial)==Status::Ok);
+                check(data.bind_read(sl,old)==Status::Ok);
+            } else {
+                check(status==Status::NoMemory);
+                check(old.collection_count(1,count,trial)==Status::Ok && count==1);
+            }
+            std::uint64_t current_id=0;
+            check(old.collection_child(1,0,current_id,trial)==Status::Ok && current_id==old_id);
+            check(data.read(number,value,trial)==Status::Ok && std::get<std::int64_t>(value.scalar)==101);
+            check(data.storage_usage(usage)==Status::Ok && usage.live_instances==2);
+        }
+        check(data.resize({},3,jb)==Status::Ok);
+        {FailAllocation fail(0);check(data.resize({},1,jb)==Status::Ok);}
+        check(data.read(number,value,jb)==Status::Ok && std::get<std::int64_t>(value.scalar)==101);
+        check(data.storage_usage(usage)==Status::Ok && usage.live_instances==2);
+    }
 }
