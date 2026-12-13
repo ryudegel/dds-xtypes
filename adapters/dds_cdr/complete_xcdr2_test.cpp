@@ -450,6 +450,33 @@ int main() {
         check(n.kind==Kind::Structure && n.extensibility==WireAggregateExt::Final && n.members.size()==1 &&
               n.members.front().name=="value" && n.members.front().id==1);
     }
+    {
+        using namespace dds::xtypes::detail;
+        // 기존 Annex B union의 실제 signed label과 discriminator domain.
+        const auto bytes=X::encode_wire_object(u);
+        const auto id=X::canonical_hash(u);
+        const auto c=X::decode_ordinary_evidence(id,range(bytes));
+        const auto mobj=w::MinimalProjection::project(w::CompleteTypeObject{u},{});
+        const auto mb=w::MinimalXcdr2Wire::encode_object(mobj);
+        const auto m=w::MinimalXcdr2Wire::decode_ordinary_evidence(w::MinimalXcdr2Wire::canonical_hash(mobj),range(mb));
+        const auto mapping=w::OrdinaryLeafIdentifierMapping::verify(c,m);
+        check(mapping.has_value());
+        const auto info=w::OrdinaryTypeInformation::describe(c,m,*mapping);
+        check(info.has_value());
+        TypeLookupStore store(1,bytes.size(),1,10,{{},[](const void*) noexcept {return std::uint64_t{1};}});
+        OperationBudget budget({20000,200,32,65536});
+        LookupDeadline deadline;
+        check(store.deadline_after(10,deadline)==Status::Ok);
+        check(store.insert(X::decode_ordinary_evidence(id,range(bytes)).take_lookup_object(),budget)==Status::Ok);
+        std::optional<w::OrdinaryRemoteSchema> remote;
+        check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,budget,remote)==Status::Ok);
+        const auto schema=remote->schema();
+        const auto& n=(*schema.nodes())[schema.root()];
+        check(n.kind==Kind::Union && n.extensibility==WireAggregateExt::Final && n.members.size()==1 &&
+              (*schema.nodes())[*n.discriminator].kind==Kind::Int32);
+        check(n.members.front().labels==std::vector<std::uint64_t>({static_cast<std::uint64_t>(-2),3}) &&
+              n.members.front().reachable && !n.members.front().default_branch);
+    }
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};

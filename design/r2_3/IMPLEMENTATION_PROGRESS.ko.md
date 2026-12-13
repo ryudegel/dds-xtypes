@@ -688,3 +688,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110b non-inherited FINAL remote structure · PARTIAL/IN_PROGRESS
 
 부모 `6c94975d9f09011537db466ca133e776665e1987`. 선행 IMPL-110b를 보완한다. 기존 ordinary remote evidence의 검증된 FINAL 비상속 구조체만 기존 WireSchema private aggregate 검증 경계에 직접 연결한다. 선언 순서/ID/name/optional/external/TryConstruct 및 단순 key를 유지하고, 비키 MU/복합 key/상속/annotation/다른 extensibility는 Unsupported. native import를 만들지 않는다. 실제 paired root/store/structure fixture 작성·미실행. DCR-164 독립 검토 대기. 다음 IMPL-110c primitive discriminator FINAL union. WP13/WP14 OPEN, configure/build/compile/test/CI 미실행.
+
+## IMPL-110c remote FINAL union projection · PARTIAL/IN_PROGRESS
+
+부모 `dc40e60c12c72d400f747518629b677c48947a6c`. 검증된 ordinary Complete FINAL union을 기존 WireSchema에 직접 투영한다. primitive discriminator (alias 해소 포함), discriminator key, case ID/name/flags, Annex B signed long label의 기존 DiscriminatorDomain 정규화 및 전체 명시 case count로 default 도달성을 보존한다. enum discriminator, annotation, APPENDABLE/MUTABLE 및 범용 default/Minimal projection 정책은 미완. 실제 기존 signed union paired lookup fixture 추가·미실행. DCR-165 독립 검토 대기. 다음 IMPL-110d enum/bitmask wire-only evidence. WP13/WP14 OPEN, configure/build/compile/test/CI 미실행.

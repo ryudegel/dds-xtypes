@@ -2,6 +2,7 @@
 #include "CompleteXcdr2.hpp"
 #include "OrdinaryTypeInformation.hpp"
 #include <dds/xtypes/detail/WireSchema.hpp>
+#include <dds/xtypes/detail/UnionCases.hpp>
 #include <map>
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
 #include <dds/xtypes/detail/TypeRegistry.hpp>
@@ -31,7 +32,7 @@ public:
     detail::WireSchema schema() const noexcept {return schema_;}
 
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
-     * @note alias/primitive/text/collection 및 비상속 FINAL structure를 지원한다. SCC, 기타 aggregate,
+     * @note alias/primitive/text/collection 및 제한된 FINAL structure/union을 지원한다. SCC, 기타 aggregate,
      *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
      *       조회·정규 검증·투영·시한 재검사 모두 성공한 뒤 out을 교체한다.
      */
@@ -145,6 +146,8 @@ private:
                 st=key(node,m->key,m->key_flags);if(st!=Status::Ok)return st;
             }else if(const auto* structure=std::get_if<CompleteStructType>(&input)){
                 st=structure_node(*structure,node);if(st!=Status::Ok)return st;
+            }else if(const auto* choice=std::get_if<CompleteUnionType>(&input)){
+                st=union_node(*choice,node);if(st!=Status::Ok)return st;
             }else return Status::Unsupported;
             return append(std::move(node),out);
         }
@@ -179,6 +182,54 @@ private:
                 st=budget_.charge(1,1,sizeof(detail::WireAggregateMember));if(st!=Status::Ok)return st;
                 st=budget_.charge(member.name.size(),0,member.name.size());if(st!=Status::Ok)return st;
                 node.members.push_back({member.id,child,member.name,key_member,optional,*f.external,*f.try_construct});
+            }
+            return Status::Ok;
+        }
+
+        // ordinary DTO의 signed long 라벨을 실제 primitive discriminator
+        // domain에서 검증한다. 명시 case의 합으로 default 도달성을 판단한다.
+        // enum discriminator 및 확장 가능한 union은 후속 증거가 필요하다.
+        Status union_node(const CompleteUnionType& input,Node& node) {
+            if((input.flags&7u)!=1 || input.detail.ann_builtin || !input.ann_custom.empty() ||
+               input.discriminator_ann_builtin || !input.discriminator_ann_custom.empty())
+                return Status::Unsupported;
+            Index discriminator=0;
+            auto st=identifier(input.discriminator,discriminator);if(st!=Status::Ok)return st;
+            auto resolved=discriminator;
+            while(nodes_[resolved].related){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;resolved=*nodes_[resolved].related;
+            }
+            const auto kind=nodes_[resolved].kind;
+            if(!detail::is_primitive(kind))return Status::Unsupported;
+            const auto domain=detail::DiscriminatorDomain::primitive(kind);
+            node.kind=Kind::Union;node.extensibility=detail::WireAggregateExt::Final;
+            node.discriminator=discriminator;node.discriminator_key=bool(input.discriminator_flags&0x20u);
+            std::size_t total=0;
+            for(const auto& member:input.members){
+                if(member.ann_builtin || !member.ann_custom.empty() ||
+                   detail::ascii_iequals(member.name,"discriminator"))return Status::Unsupported;
+                if(member.labels.size()>(std::numeric_limits<std::size_t>::max)()-total)
+                    return Status::LimitExceeded;
+                total+=member.labels.size();
+            }
+            const auto all_covered=domain.all_values_covered(total);
+            for(const auto& member:input.members){
+                detail::WireCollectionFlags f;
+                st=flags(member.flags&7u,f);if(st!=Status::Ok)return st;
+                Index child=0;st=identifier(member.type,child);if(st!=Status::Ok)return st;
+                st=budget_.charge(1,1,sizeof(detail::WireAggregateMember));if(st!=Status::Ok)return st;
+                st=budget_.charge(member.name.size(),0,member.name.size());if(st!=Status::Ok)return st;
+                detail::WireAggregateMember projected{member.id,child,member.name,false,false,*f.external,*f.try_construct};
+                projected.default_branch=bool(member.flags&0x40u);
+                projected.reachable=!member.labels.empty() || (projected.default_branch && !all_covered);
+                if(member.labels.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(std::uint64_t))
+                    return Status::LimitExceeded;
+                st=budget_.charge(member.labels.size(),member.labels.size(),member.labels.size()*sizeof(std::uint64_t));
+                if(st!=Status::Ok)return st;
+                projected.labels.reserve(member.labels.size());
+                for(const auto label:member.labels)
+                    projected.labels.push_back(domain.normalize(std::int64_t{label}));
+                node.members.push_back(std::move(projected));
             }
             return Status::Ok;
         }
