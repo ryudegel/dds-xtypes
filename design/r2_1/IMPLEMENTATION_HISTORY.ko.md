@@ -340,3 +340,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — A14-B08 Minimal projection/compatibility audit
 
 부모 `d07c6c59be400010d979e1e2bae815b7a539ee44`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B08.ko.md). 1 body/blob match, 155 symbol records, 12 carry matches, 16 prior DTO moves preserved. A14 46/47, TypeGraphDraft only remains. S01/S06/S09 and annotation admission discrepancy tracked. No product/build/test/CI change; D1 NO-GO.
+
+## 2026-12-13 — A14-B09 TypeGraphDraft source audit / detailed queue close
+
+부모 `406f7116b15d049fc542027a8c85bdb6ae1e6480`; [감사](implementation/SOURCE_SYMBOL_AUDIT_B09.ko.md). 1 body/blob match, 137 symbol records, 6 carry matches. A14 detailed queue 47/47, not full design/implementation. Existing draft/arena ownership and staged vs validated edits retained. Next active index/diagrams and residual gates. No product/build/test/CI change; D1 NO-GO.
