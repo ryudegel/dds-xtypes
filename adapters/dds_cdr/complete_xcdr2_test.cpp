@@ -262,6 +262,18 @@ int main() {
     check(root_notes.size()==1 && member_notes.size()==1 && root_notes[0].decoded_origin && member_notes[0].decoded_origin);
     check(std::get<std::int64_t>(root_notes[0].values[1])==42 && !member_notes[0].decoded_origin->parameter_indices);
     rejects<std::invalid_argument>([&]{(void)X::decode_object(applied_id,range(applied_bytes),limits);});
+    // CompleteHash가 일치해도 annotation edge가 alias 객체를 가리키면 evidence로 승격하지 않는다.
+    {
+        auto wrong_role=applied;
+        wrong_role.ann_custom={{aid,{}}};wrong_role.members[0].ann_custom.clear();
+        const auto bytes=X::encode_wire_object(wrong_role);
+        const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};
+        (void)X::decode_wire_object(id,range(bytes));
+        const w::CompleteDependencies alias_only{{aid.bytes,alias}};
+        rejects<std::invalid_argument>([&]{(void)X::decode_ordinary_evidence(id,range(bytes),alias_only);});
+        const auto evidence=X::decode_ordinary_evidence(applied_id,range(applied_bytes),note_deps);
+        check(evidence.dependencies().size()==1 && evidence.dependencies().front().id.bytes==note_id.bytes);
+    }
     auto corrupt=applied;corrupt.ann_custom[0].param_seq->front().paramname_hash={};
     rejects<std::invalid_argument>([&]{(void)X::encode_object(corrupt,limits,note_deps);});
     corrupt=applied;corrupt.ann_custom[0].param_seq->push_back(corrupt.ann_custom[0].param_seq->front());

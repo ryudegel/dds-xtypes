@@ -870,6 +870,7 @@ private:
     cdr::CdrBuffer buffer_;
     const EquivalenceHash* local_component_;
     std::vector<EquivalenceHash>* complete_references_=nullptr;
+    const CompleteDependencies* complete_annotation_dependencies_=nullptr;
 };
 
 } // namespace dds::xtypes::type_object_preview

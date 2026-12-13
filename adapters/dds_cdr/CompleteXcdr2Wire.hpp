@@ -75,7 +75,7 @@ public:
             std::string_view received,const CompleteDependencies& dependencies={},
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         std::vector<EquivalenceHash> references;
-        auto object=decode_canonical(id,received,max_bytes,steps,&references);
+        auto object=decode_canonical(id,received,max_bytes,steps,&references,&dependencies);
         detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
         VisitStates states{{id.bytes,std::nullopt}};
         for (const auto& child:references)
@@ -108,7 +108,7 @@ private:
         std::vector<EquivalenceHash> references;
         std::size_t extent;
         {
-            const auto encoded=encode_body(entry->second,bytes,steps,&references);
+            const auto encoded=encode_body(entry->second,bytes,steps,&references,&dependencies);
             verify_hash(hash,range(encoded),steps);
             extent=encoded.size();
             bytes-=extent;
@@ -120,7 +120,8 @@ private:
 
     friend class CompleteXcdr2;
     static CompleteTypeObject decode_canonical(const CompleteHash& id,std::string_view received,
-            std::size_t& max_bytes,std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr) {
+            std::size_t& max_bytes,std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr,
+            const CompleteDependencies* annotation_dependencies=nullptr) {
         Wire reader(max_bytes);
         borrow(reader,received,max_bytes);
         verify_hash(id.bytes,received,steps);
@@ -128,7 +129,7 @@ private:
         // reader와 Complete writer에 동일한 잔여값을 참조로 전달한다.
         auto object=read_body(reader,steps);
         require(reader.buffer_.remaining()==0);
-        const auto canonical=encode_body(object,max_bytes,steps,references);
+        const auto canonical=encode_body(object,max_bytes,steps,references,annotation_dependencies);
         verify_canonical(canonical,received,steps);
         max_bytes-=canonical.size();
         return object;
@@ -260,6 +261,13 @@ private:
         debit(steps,values.size());std::optional<EquivalenceHash> previous;
         w.member_sequence(values,[&](const auto& app) {
             require(!previous || *previous<=app.annotation_typeid.bytes);previous=app.annotation_typeid.bytes;
+            // ordinary evidence에서는 hash 일치 외에 custom annotation edge의
+            // 대상 종류를 확인한다. wire-only DTO bytes 경로는 별도 범위다.
+            if(const auto* deps=w.complete_annotation_dependencies_){
+                debit(steps);
+                const auto target=deps->find(app.annotation_typeid.bytes);
+                require(target!=deps->end() && std::holds_alternative<CompleteAnnotationType>(target->second));
+            }
             identifier(w,TypeIdentifier{app.annotation_typeid},steps);
             presence(w,bool(app.param_seq));if (!app.param_seq) return;
             debit(steps,app.param_seq->size());std::optional<detail::NameHash> prior;
@@ -299,10 +307,12 @@ private:
         value.name=read_name(r);value.ann_builtin=read_builtin_member(r,steps);value.ann_custom=read_custom_annotations(r,steps);
     }
     static std::vector<std::uint8_t> encode_body(const CompleteTypeObject& object,std::size_t max_bytes,
-            std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr) {
+            std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr,
+            const CompleteDependencies* annotation_dependencies=nullptr) {
         debit(steps);
         Wire writer(max_bytes);
         writer.complete_references_=references;
+        writer.complete_annotation_dependencies_=annotation_dependencies;
         require(writer.buffer_.set_string_validation(cdr::StringValidation::Strict));
         writer.delimited([&] {
             writer.scalar(std::uint8_t{0xf2});
