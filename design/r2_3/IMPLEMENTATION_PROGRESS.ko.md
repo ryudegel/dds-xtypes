@@ -110,3 +110,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-034 WP04 optional compound lifecycle · SOURCE_EDITED_NOT_BUILT
 
 부모 `c3b7b0e87f077d8c13dbb5db84a4cbea4898d198`. Stage prepare_child에서 optional Structure/고정 원소 Array/Sequence subtree 생성, 실패 poison. clear_optional 및 NativeData erase에 동일 subtree 제거 경로 연결. flat registry parent ID 및 tombstone, 실제 live_children, 공개된 삭제 ID 비재사용. 동적 field/block 즉시 해제; tombstone capacity는 owner cap에 남고 반복 churn의 compact ID mapping 후속. clone에서 tombstone 보존. DCR-025, canonical 변경 없음. 한글 주석/80KB/삭제/재생성/limit/abort fixture 미실행. 다음 LoanLease authority, stage 잔여 계약 및 compound collection/Map/Union/Bitset. 전체 구현 전 configure/compile/test/CI 금지.
+
+## IMPL-035 WP04 LoanLease authority · SOURCE_EDITED_NOT_BUILT
+
+부모 `dbd9c8a359b950e04372908b85807c81d8f2099e`. NativeData/LoanLease 실제 compound loan mint/return, owner-accounted active chain, strict descendant suspension, ReadOnly/ReadWrite/no escalation, move/revoke/root-stage exclusion. Relative Member/Index read/write/resize/count/erase/native bulk 및 declared view_type 연결. DCR-026: chain 표현과 mode mapping 후보. 일반 complex copy/owning bulk/lookup/clear 및 scalar/other shape loan, legacy migration 미완. 기존 StagedWrite 실행 기반과 optional lifecycle 포함, WP04 전체 완료 아님. 한글 주석 및 nested loan/read-only/return/revoke/failure fixture 미실행. 다음 IMPL-036: 복합 원소 collection/Map/Union/Bitset 및 stage journal/WriteIntent/remaining API 보강; WP04 completion audit. 전체 구현 전 configure/compile/test/CI 금지.

@@ -58,3 +58,6 @@ StagedWrite의 같은 owner 후보 및 실제 authority/commit/abort/poison/priv
 
 ## IMPL-034 후속 정합성
 Optional Structure/typed collection 생성·삭제와 stage poison/flat registry live count를 연결. DCR-025 tombstone capacity/churn 및 미발행 ID 정책 검토 대기. 다른 compound 및 loan/stage journal 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-035 후속 정합성
+LoanLease의 actual compound chain/owner authority와 relative 접근을 연결했다. DCR-026, 전체 DAT API/legacy mapping 및 다른 저장 shape, stage journal 미완. 컴파일/시험/독립 리뷰 없음.

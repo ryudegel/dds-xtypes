@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-035 LoanLease authority (CURRENT)
+
+부모 `dbd9c8a359b950e04372908b85807c81d8f2099e`. compound loan chain, strict descendant suspension/return, read-only, relative read/write/resize/count/erase/native bulk, root-stage exclusion/revoke. DCR-026, canonical 변경 없음. IMPL-033~034 StagedWrite 및 optional compound 실행 기반 포함. WP04 미완: 복합 원소 collection/Map/Union/Bitset, lookup/WriteIntent/clear/copy/equality, full LoanLease API 및 legacy migration, affected-container stage journal, 실제 decoder seal 연결. 다음 IMPL-036 잔여 shape 및 계약 순차 구현. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-034 optional compound lifecycle (CURRENT)
 
 부모 `c3b7b0e87f077d8c13dbb5db84a4cbea4898d198`. Stage optional child 생성/poison, subtree erase/clear, parent ID/tombstone/live_children, published ID nonreuse 및 clone. DCR-025, tombstone compact/unknown default/other shapes 미완. 다음 IMPL-035 LoanLease authority 및 StagedWrite 잔여 기능. 전체 구현 전 configure/compile/test/CI 금지. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

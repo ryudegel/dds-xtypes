@@ -36,6 +36,9 @@ struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues=std::vector<InitialValue>;
 struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
 struct DataStorageUsage { std::size_t live_instances,lookup_tokens,live_loans,charged_bytes; };
+enum class LoanMode { ReadOnly,ReadWrite };
+enum class LoanPhase { Active,Suspended,Revoked,Returned };
+struct LoanToken { std::uint64_t storage_id,view_id,parent_view_id,serial; };
 
 class ConstBoundAccess;
 class LoanLease;
@@ -375,6 +378,9 @@ public:
 
     Status bind_read(const ValueLayout&,ConstBoundAccess&) const noexcept;
     Status begin_write(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
+    Status loan(const ValueSelector&,LoanLease&,OperationBudget&) noexcept;
+    Status loan(const ValueSelector&,LoanMode,LoanLease&,OperationBudget&) noexcept;
+    Status return_loan(LoanLease&) noexcept;
 
     // 실제 allocator 요청 바이트의 순간값. scalar에는 compound instance가 없다.
     Status storage_usage(DataStorageUsage& out) const noexcept {
@@ -382,7 +388,7 @@ public:
         out={(std::holds_alternative<TypedBlock>(state_->payload->value) ||
               std::holds_alternative<InstanceRecord>(state_->payload->value))?
                  std::size_t{1}+state_->payload->live_children:std::size_t{0},
-             0,0,state_->account.requested_bytes().value_or(0)};
+             0,state_->loans.size(),state_->account.requested_bytes().value_or(0)};
         return Status::Ok;
     }
     ValueLayout layout() const noexcept { return live(state_) && !callback_busy(state_)?state_->payload->layout:ValueLayout{}; }
@@ -439,10 +445,17 @@ private:
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
     // 대여/단계/콜백의 실행 경계는 이후에도 동일 authority를 사용한다.
+    struct LoanRecord {
+        LoanToken token;
+        std::uint64_t instance;
+        std::uint32_t declared_node;
+        LoanMode mode;
+    };
     struct StorageState {
         StorageState(DataAccessLimits configured,SampleStorageAllocator<std::byte> owner,
                      std::shared_ptr<PayloadState> value)
-            : limits(configured),account(std::move(owner)),payload(std::move(value)) {}
+            : limits(configured),account(std::move(owner)),payload(std::move(value)),
+              loans(SampleStorageAllocator<LoanRecord>(account)) {}
         std::uint64_t storage_id=0,revision=1,next_serial=1;
         bool root_alive=true;
         std::optional<std::uint64_t> active_leaf_serial,active_stage_serial;
@@ -454,6 +467,8 @@ private:
         // stage handle은 control만 보유. revoke 시 후보도 즉시 회수한다.
         std::shared_ptr<PayloadState> staged_payload;
         bool stage_poisoned=false;
+        // 활성 대여 경로만 보유한다. 뒤쪽이 active leaf, 앞쪽은 suspended.
+        std::vector<LoanRecord,SampleStorageAllocator<LoanRecord>> loans;
     };
 
     // Flat registry: 자식의 destructor가 다른 자식 소유권을 재귀 해제하지 않는다.
@@ -504,11 +519,12 @@ private:
     // 반복 순회이므로 긴 selector에서 C++ stack을 사용하지 않는다.
     static Status locate_member(const PayloadState& payload,const ValueSelector& selector,
                                 std::uint64_t& instance,std::size_t& out,OperationBudget& budget,
-                                std::size_t length=(std::numeric_limits<std::size_t>::max)()) noexcept {
+                                std::size_t length=(std::numeric_limits<std::size_t>::max)(),
+                                std::uint64_t base_instance=1) noexcept {
         length=(std::min)(length,selector.path.size());
         if(!length) return Status::Unsupported;
         if(length>budget.remaining().depth) return Status::BudgetExceeded;
-        std::uint64_t current=1;
+        std::uint64_t current=base_instance;
         for(std::size_t i=0;i<length;++i) {
             const auto* member=std::get_if<MemberSelector>(&selector.path[i]);
             if(!member) return Status::Unsupported;
@@ -530,16 +546,17 @@ private:
     // selector의 앞부분만 사용하여 typed collection을 찾는다. 임시 path 복사/할당 없음.
     static Status locate_block(const PayloadState& payload,const ValueSelector& selector,
                                std::uint64_t& id,OperationBudget& budget,
-                               std::size_t length=(std::numeric_limits<std::size_t>::max)()) noexcept {
+                               std::size_t length=(std::numeric_limits<std::size_t>::max)(),
+                               std::uint64_t base_instance=1) noexcept {
         length=(std::min)(length,selector.path.size());
         if(!length) {
-            if(!block_at(payload,1)) return Status::Unsupported;
-            id=1;
+            if(!block_at(payload,base_instance)) return Status::Unsupported;
+            id=base_instance;
             return Status::Ok;
         }
         std::uint64_t parent=0;
         std::size_t slot=0;
-        const auto found=locate_member(payload,selector,parent,slot,budget,length);
+        const auto found=locate_member(payload,selector,parent,slot,budget,length,base_instance);
         if(found!=Status::Ok) return found;
         const auto& field=record_at(payload,parent)->aggregate.fields[slot];
         if(!field.value) return Status::NotFound;
@@ -547,6 +564,35 @@ private:
         if(!child || !block_at(payload,child->id)) return Status::Unsupported;
         id=child->id;
         return Status::Ok;
+    }
+    // 존재하는 복합 멤버만 대여한다. 선언 alias와 실제 instance를 함께 보존한다.
+    static TypeRef declared_type(const PayloadState& payload,std::uint32_t node) {
+        return payload.layout.state_->model.related(payload.layout.state_->model_nodes[node]);
+    }
+    static Status locate_compound(const PayloadState& payload,std::uint64_t base_instance,
+                                  const ValueSelector& selector,std::uint64_t& id,
+                                  std::uint32_t& declared,OperationBudget& budget) noexcept {
+        std::uint64_t parent=0;
+        std::size_t slot=0;
+        const auto found=locate_member(payload,selector,parent,slot,budget,
+            selector.path.size(),base_instance);
+        if(found!=Status::Ok) return found;
+        const auto* record=record_at(payload,parent);
+        const auto& field=record->aggregate.fields[slot];
+        if(!field.value) return Status::NotFound;
+        const auto* child=std::get_if<ChildInstance>(&*field.value);
+        if(!child) return Status::Unsupported;
+        if(!record_at(payload,child->id)) return Status::Error;
+        id=child->id;declared=record_slots(payload,*record)[slot].child;
+        return Status::Ok;
+    }
+    static Status read_native_block(const TypedBlock& block,BulkRequest request,MutableByteView output,
+                                    BulkResult& result,OperationBudget& budget) noexcept {
+        return block.read_block(request,output,result,budget);
+    }
+    static Status write_native_block(TypedBlock& block,BulkRequest request,ByteView input,
+                                     OperationBudget& budget) noexcept {
+        return block.write_block(request,input,budget);
     }
     static Status read_element(const TypedBlock& block,std::uint64_t index,ValueInput& out,
                                OperationBudget& budget) noexcept {
@@ -700,6 +746,8 @@ private:
         if (!state_) return;
         state_->root_alive=false;
         state_->active_leaf_serial.reset();
+        decltype(state_->loans) empty(state_->loans.get_allocator());
+        state_->loans.swap(empty);
         state_->active_stage_serial.reset();
         state_->staged_payload.reset();
         state_->payload.reset();
@@ -806,6 +854,40 @@ private:
         } catch (const std::length_error&) { return Status::LimitExceeded; }
           catch (const std::bad_alloc&) { return Status::NoMemory; }
           catch (...) { return Status::Error; }
+    }
+
+    // loan의 relative selector에서 root와 같은 실제 저장/검증 함수를 사용한다.
+    static Status read_relative(const PayloadState& payload,std::uint64_t base,const ValueSelector& selector,
+                                ValueInput& out,OperationBudget& budget) noexcept {
+        if(selector.path.empty()) return Status::Unsupported;
+        if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+        if(const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
+            std::uint64_t id=0;
+            const auto found=locate_block(payload,selector,id,budget,selector.path.size()-1,base);
+            if(found!=Status::Ok) return found;
+            return read_element(*block_at(payload,id),index->index,out,budget);
+        }
+        std::uint64_t parent=0;
+        std::size_t slot=0;
+        const auto found=locate_member(payload,selector,parent,slot,budget,selector.path.size(),base);
+        if(found!=Status::Ok) return found;
+        return read_field(payload,*record_at(payload,parent),slot,out,budget);
+    }
+    static Status write_relative(PayloadState& payload,std::uint64_t base,const ValueSelector& selector,
+                                 const ValueInput& input,OperationBudget& budget) noexcept {
+        if(selector.path.empty()) return Status::Unsupported;
+        if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+        if(const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
+            std::uint64_t id=0;
+            const auto found=locate_block(payload,selector,id,budget,selector.path.size()-1,base);
+            if(found!=Status::Ok) return found;
+            return block_at(payload,id)->write(index->index,input.kind,input.scalar,budget);
+        }
+        std::uint64_t parent=0;
+        std::size_t slot=0;
+        const auto found=locate_member(payload,selector,parent,slot,budget,selector.path.size(),base);
+        if(found!=Status::Ok) return found;
+        return write_field(payload,*record_at(payload,parent),slot,input,budget);
     }
 
     static Status read_scalar(const StorageState& state,ValueInput& out,
@@ -1397,6 +1479,235 @@ private:
     std::shared_ptr<NativeData::StorageState> control_;
     std::uint64_t layout_id_=0,revision_=0;
 };
+
+/**
+ * @brief 단일 root authority의 복합 값 대여.
+ * @note 실제 값은 control의 live payload만 소유한다. 핸들은 payload를 pin하지 않는다.
+ *       strict descendant 대여 시 부모는 suspended, leaf만 읽기/쓰기 가능.
+ *       동일 authority의 모든 접근/이동/소멸은 외부 동기화가 필요하다.
+ *       현재 기존 Structure 및 고정 원소 collection의 접근/반환 범위.
+ */
+class LoanLease final {
+public:
+    LoanLease() noexcept=default;
+    LoanLease(const LoanLease&)=delete;
+    LoanLease& operator=(const LoanLease&)=delete;
+    LoanLease(LoanLease&& other) noexcept
+        : control_(std::move(other.control_)),token_(other.token_) {other.token_={};}
+    LoanLease& operator=(LoanLease&& other) noexcept {
+        if(this!=&other) {release();control_=std::move(other.control_);token_=other.token_;other.token_={};}
+        return *this;
+    }
+    ~LoanLease() noexcept {release();}
+
+    Status read(const ValueSelector& selector,ValueInput& out,OperationBudget& budget) const noexcept {
+        const auto* record=active();
+        if(!record) return Status::Precondition;
+        return NativeData::read_relative(*control_->payload,record->instance,selector,out,budget);
+    }
+    Status write(const ValueSelector& selector,const ValueInput& input,OperationBudget& budget) noexcept {
+        const auto* record=writable();
+        if(!record) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto status=NativeData::write_relative(*control_->payload,record->instance,selector,input,budget);
+        if(status==Status::Ok) ++control_->revision;
+        return status;
+    }
+    // 기본 mode는 부모 권한을 상속한다. explicit mode는 권한 확대 금지.
+    Status loan(const ValueSelector& selector,LoanLease& out,OperationBudget& budget) noexcept {
+        const auto* record=active();
+        if(!record) return Status::Precondition;
+        return mint(control_,record->instance,token_.view_id,selector,record->mode,out,budget);
+    }
+    Status loan(const ValueSelector& selector,LoanMode mode,LoanLease& out,OperationBudget& budget) noexcept {
+        const auto* record=active();
+        if(!record || (record->mode==LoanMode::ReadOnly && mode==LoanMode::ReadWrite))
+            return Status::Precondition;
+        return mint(control_,record->instance,token_.view_id,selector,mode,out,budget);
+    }
+    // 직계 자식 leaf만 명시 반환할 수 있다. 부모가 suspended이어도 반환은 가능하다.
+    Status return_loan(LoanLease& child) noexcept {
+        if(!NativeData::live(control_) || NativeData::callback_busy(control_) ||
+           child.control_!=control_ || child.token_.parent_view_id!=token_.view_id || !child.active())
+            return Status::Precondition;
+        child.release();return Status::Ok;
+    }
+    Status view_type(TypeRef& out) const noexcept {
+        const auto* record=active();
+        if(!record) return Status::Precondition;
+        try {
+            auto next=NativeData::declared_type(*control_->payload,record->declared_node);
+            out=std::move(next);return Status::Ok;
+        } catch(...) {return Status::Error;}
+    }
+    Status item_count(const ValueSelector& selector,std::size_t& out,OperationBudget& budget) const noexcept {
+        const auto* lease=active();
+        if(!lease) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        auto id=lease->instance;
+        if(!selector.path.empty()) {
+            std::uint32_t declared=0;
+            const auto found=NativeData::locate_compound(payload,id,selector,id,declared,budget);
+            if(found!=Status::Ok) return found;
+        }
+        if(const auto* block=NativeData::block_at(payload,id)) {
+            const auto debit=budget.charge(1,0,0);
+            if(debit!=Status::Ok) return debit;
+            out=block->size();return Status::Ok;
+        }
+        const auto* record=NativeData::record_at(payload,id);
+        if(!record) return Status::NotFound;
+        const auto count=record->aggregate.fields.size();
+        const auto debit=budget.charge(count,count,0);
+        if(debit!=Status::Ok) return debit;
+        std::size_t present=0;
+        for(const auto& field:record->aggregate.fields) if(field.value) ++present;
+        out=present;return Status::Ok;
+    }
+    Status resize(const ValueSelector& selector,std::uint64_t count,OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        auto& payload=*control_->payload;
+        std::uint64_t id=0;
+        const auto found=NativeData::locate_block(payload,selector,id,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        auto* block=NativeData::block_at(payload,id);
+        const auto before=block->size();
+        const auto status=block->resize(count,budget);
+        if(status==Status::Ok && block->size()!=before) ++control_->revision;
+        return status;
+    }
+    Status measure_bulk(const ValueSelector& selector,BulkRequest request,std::size_t& out,
+                        OperationBudget& budget) const noexcept {
+        const auto* lease=active();
+        if(!lease) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        std::uint64_t id=0;
+        const auto found=NativeData::locate_block(payload,selector,id,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        const auto* block=NativeData::block_at(payload,id);
+        if(request.kind!=block->element_kind()) return Status::InvalidArgument;
+        const auto debit=validate_bulk_request(request,block->size(),request.count,budget);
+        if(debit!=Status::Ok) return debit;
+        out=request.count;return Status::Ok;
+    }
+    Status read_collection_block(const ValueSelector& selector,BulkRequest request,MutableByteView output,
+                                 BulkResult& result,OperationBudget& budget) const noexcept {
+        const auto* lease=active();
+        if(!lease) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        std::uint64_t id=0;
+        const auto found=NativeData::locate_block(payload,selector,id,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::read_native_block(*NativeData::block_at(payload,id),request,output,result,budget);
+    }
+    Status write_collection_block(const ValueSelector& selector,BulkRequest request,ByteView input,
+                                  OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        if(request.count && control_->revision==(std::numeric_limits<std::uint64_t>::max)())
+            return Status::LimitExceeded;
+        auto& payload=*control_->payload;
+        std::uint64_t id=0;
+        const auto found=NativeData::locate_block(payload,selector,id,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        const auto status=NativeData::write_native_block(*NativeData::block_at(payload,id),request,input,budget);
+        if(status==Status::Ok && request.count) ++control_->revision;
+        return status;
+    }
+    Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        auto& payload=*control_->payload;
+        std::uint64_t parent=0;std::size_t slot=0;
+        const auto found=NativeData::locate_member(payload,selector,parent,slot,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        const bool present=NativeData::record_at(payload,parent)->aggregate.fields[slot].value.has_value();
+        const auto status=NativeData::erase_optional_field(payload,parent,slot,budget);
+        if(status==Status::Ok && present) ++control_->revision;
+        return status;
+    }
+private:
+    friend class NativeData;
+    const NativeData::LoanRecord* active() const noexcept {
+        if(!NativeData::live(control_) || NativeData::callback_busy(control_) ||
+           control_->active_stage_serial || control_->loans.empty() ||
+           control_->active_leaf_serial!=token_.serial ||
+           token_.storage_id!=control_->storage_id ||
+           control_->loans.back().token.serial!=token_.serial) return nullptr;
+        return &control_->loans.back();
+    }
+    const NativeData::LoanRecord* writable() const noexcept {
+        const auto* record=active();
+        return record && record->mode==LoanMode::ReadWrite?record:nullptr;
+    }
+    // 소멸은 자신 및 하위 대여를 회수한다. 폐기된 핸들은 control만 유지.
+    void release() noexcept {
+        if(NativeData::live(control_) && token_.storage_id==control_->storage_id) {
+            auto& loans=control_->loans;
+            for(std::size_t i=0;i<loans.size();++i) {
+                if(loans[i].token.serial!=token_.serial) continue;
+                while(loans.size()>i) loans.pop_back();
+                if(loans.empty()) control_->active_leaf_serial.reset();
+                else control_->active_leaf_serial=loans.back().token.serial;
+                break;
+            }
+        }
+        control_.reset();token_={};
+    }
+    static Status mint(const std::shared_ptr<NativeData::StorageState>& control,std::uint64_t base,
+                       std::uint64_t parent,const ValueSelector& selector,LoanMode mode,
+                       LoanLease& out,OperationBudget& budget) noexcept {
+        if(out.control_ || selector.path.empty()) return Status::Precondition;
+        if(mode!=LoanMode::ReadOnly && mode!=LoanMode::ReadWrite) return Status::InvalidArgument;
+        if(control->loans.size()>=control->limits.max_live_loans ||
+           control->next_serial==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_compound(*control->payload,base,selector,id,declared,budget);
+        if(found!=Status::Ok) return found;
+        const auto debit=budget.charge(1,1,sizeof(NativeData::LoanRecord));
+        if(debit!=Status::Ok) return debit;
+        try {
+            auto& loans=control->loans;
+            if(loans.size()==loans.capacity()) {
+                const auto cap=loans.capacity();
+                const auto max=(std::min)(loans.max_size(),control->limits.max_live_loans);
+                if(cap>=max) return Status::LimitExceeded;
+                const auto next=cap==0?std::size_t{1}:(cap>max-cap?max:cap*2);
+                const auto charged=budget.charge(loans.size(),0,next*sizeof(NativeData::LoanRecord));
+                if(charged!=Status::Ok) return charged;
+                loans.reserve(next);
+            }
+            const auto serial=control->next_serial;
+            const LoanToken token{control->storage_id,serial,parent,serial};
+            loans.push_back({token,id,declared,mode});
+            ++control->next_serial;
+            control->active_leaf_serial=serial;
+            out.control_=control;out.token_=token;
+            return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    std::shared_ptr<NativeData::StorageState> control_;
+    LoanToken token_{};
+};
+
+inline Status NativeData::loan(const ValueSelector& selector,LoanLease& out,OperationBudget& budget) noexcept {
+    return loan(selector,LoanMode::ReadWrite,out,budget);
+}
+inline Status NativeData::loan(const ValueSelector& selector,LoanMode mode,LoanLease& out,
+                               OperationBudget& budget) noexcept {
+    if(!available(state_)) return Status::Precondition;
+    return LoanLease::mint(state_,1,0,selector,mode,out,budget);
+}
+inline Status NativeData::return_loan(LoanLease& child) noexcept {
+    if(!live(state_) || callback_busy(state_) || child.control_!=state_ ||
+       child.token_.parent_view_id!=0 || !child.active()) return Status::Precondition;
+    child.release();return Status::Ok;
+}
 
 /**
  * @brief 동일 NativeData owner의 비공개 수정 후보.
