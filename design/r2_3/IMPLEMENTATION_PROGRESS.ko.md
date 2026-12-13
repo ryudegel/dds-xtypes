@@ -233,3 +233,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-064 WP04 affected-container append journal and local erase · SOURCE_EDITED_NOT_BUILT
 
 부모 `28cf3ebbcc0b6e295fc328fca3c812f3c5abf590`. AppendJournal로 compound Sequence grow/Optional compound create/Map compound insert의 tail rollback 및 live count 복원, Sequence shrink preflight 후 no-allocation, Map erase 모든 비용 선차감 + no-throw Field relocation, same-branch discriminator 직접 교체. 실패 시 logical value/기존 ID/revision 유지, capacity 증가는 실제 owner 장부에 남음. DCR-055: 미발행 신규 ID 재사용 가능, 공개 ID 미재사용. 범용 Clear/complex copy/cross-branch union/explicit stage는 전체 후보 복제 유지; Map key reservation/PSM identity/표준 parity/decoder semantic 검증 잔여. allocation-failure fixture 작성·미실행. IMPL-053~064 소스 배치 반영 완료, WP04 최종 완료 아님. configure/compile/test/CI 미실행.
+
+## IMPL-065 WP07 immutable wire graph planning · SOURCE_EDITED_NOT_BUILT
+
+부모 `89b6962987b7230a38cf64ee21ecd6191409ca17`. 기존 ValueLayout/TypeArena provenance 기반 WirePlan node table, alias 해소, aggregate extensibility/MemberId/flags, collection bound/primitive classification, 명시 Map profile 및 기존 PrimitiveWirePlan leaf 재사용. 실행 연결 및 size proof는 후속. XCDR1 enum/bitmask, Bitset 및 external/try_construct 변환 미허용(후속 normative/implementation gate). DCR-056: 승인 IR/plan의 concrete layout-index preview이며 별도 타입 모델 아님. 다음 IMPL-066 graph TX. 컴파일/시험/CI 미실행.

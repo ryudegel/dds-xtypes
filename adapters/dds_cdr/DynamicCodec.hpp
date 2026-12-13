@@ -2,6 +2,8 @@
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
+#include <dds/cdr/AggregateCodec.h>
+#include <dds/cdr/CollectionCodec.h>
 #include <algorithm>
 #include <limits>
 #include <new>
@@ -29,6 +31,7 @@ public:
     }
 private:
     friend class FinalAggregatePlan;
+    friend class WirePlan;
     // 같은 immutable layout 내 leaf에 대한 실행 trait. aggregate 경로에서도 재사용한다.
     static Status compile_node(const ValueLayout& layout,std::uint32_t node,BarePrimitiveProfile profile,
                                OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
@@ -331,6 +334,149 @@ private:
     }
 private:
     struct State {ValueLayout layout;BarePrimitiveProfile profile;std::size_t depth=0;std::vector<Leaf> leaves;};
+    std::shared_ptr<const State> state_;
+};
+
+/**
+ * @brief 불변 ValueLayout에 대한 공유 wire 실행 계획.
+ * @note 원본 Arena/선언 순서/slot 주소를 유지한다. 재귀 타입도 노드별로
+ *       한 번만 컴파일하며 값의 runtime depth는 별도 검사한다.
+ *       이 단계는 명시 graph 실행 경로의 계획이며 기존 primitive fast path를 보존한다.
+ */
+class WirePlan final {
+public:
+    struct Member {
+        LayoutAddress address{};
+        MemberId id=0;
+        std::uint32_t child=0;
+        bool optional=false,must_understand=false;
+    };
+    struct Entry {
+        Kind kind=Kind::None;
+        std::uint32_t resolved=0;
+        PrimitiveWirePlan leaf;
+        cdr::Extensibility extensibility=cdr::Extensibility::FINAL;
+        std::vector<Member> members;
+        std::optional<std::uint32_t> element,key,discriminator;
+        std::size_t extent=0,limit=0;
+        bool primitive_collection=false;
+    };
+    // profile은 명시 입력이며 map compatibility를 바이트로 추측하지 않는다.
+    static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
+                          cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) noexcept {
+        if(!layout || !profile.max_bytes ||
+           (profile.version!=cdr::CdrVersion::XCDR1 && profile.version!=cdr::CdrVersion::XCDR2) ||
+           (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE) ||
+           (map_profile!=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED && map_profile!=cdr::Xcdr2MapProfile::COUNTED))
+            return Status::InvalidArgument;
+        try {
+            const auto& l=*layout.state_;
+            const auto count=l.nodes.size(),max=(std::numeric_limits<std::size_t>::max)();
+            if(count>(max-sizeof(State))/sizeof(Entry)) return Status::BudgetExceeded;
+            auto status=budget.charge(count,count,sizeof(State)+count*sizeof(Entry));
+            if(status!=Status::Ok) return status;
+            auto state=std::make_shared<State>();
+            state->layout=layout;state->profile=profile;state->map_profile=map_profile;
+            state->root=l.resolved_root;state->entries.resize(count);
+            const auto resolve=[&](std::uint32_t id,std::uint32_t& result)->Status {
+                while(id<count) {
+                    const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
+                    if(!l.nodes[id].related) {result=id;return Status::Ok;}
+                    id=*l.nodes[id].related;
+                }
+                return Status::Error;
+            };
+            const auto ext=[](AggregateExt v) {
+                return v==AggregateExt::Final?cdr::Extensibility::FINAL:
+                    v==AggregateExt::Appendable?cdr::Extensibility::APPENDABLE:cdr::Extensibility::MUTABLE;
+            };
+            for(std::size_t i=0;i<count;++i) {
+                auto& entry=state->entries[i];const auto& node=l.nodes[i];
+                status=resolve(static_cast<std::uint32_t>(i),entry.resolved);if(status!=Status::Ok) return status;
+                entry.kind=node.kind;
+                if(node.related) continue;
+                const auto& spec=l.model.arena()->at(l.model_nodes[i]);
+                if(node.kind==Kind::Structure || node.kind==Kind::Union) {
+                    const auto* st=std::get_if<StructSpec>(&spec);
+                    const auto* un=std::get_if<UnionSpec>(&spec);
+                    if(!st && !un) return Status::Error;
+                    entry.extensibility=ext(st?st->ext:un->ext);
+                    if(node.slots.size()>max/sizeof(Member)) return Status::BudgetExceeded;
+                    status=budget.charge(node.slots.size(),node.slots.size(),node.slots.size()*sizeof(Member));
+                    if(status!=Status::Ok) return status;
+                    entry.members.reserve(node.slots.size());
+                    for(std::size_t j=0;j<node.slots.size();++j) {
+                        const auto& slot=node.slots[j];const auto& site=l.member_sites[i][j];
+                        const auto& owner=l.model.arena()->at(site.owner);
+                        bool mu=false;
+                        if(st) {
+                            const auto& m=std::get<StructSpec>(owner).members.at(site.index);
+                            if(m.non_serialized) continue;
+                            if(m.external || m.try_construct!=TryConstruct::Discard) return Status::Unsupported;
+                            mu=m.must_understand;
+                        } else {
+                            const auto& m=std::get<UnionSpec>(owner).branches.at(site.index);
+                            if(m.external || m.try_construct!=TryConstruct::Discard) return Status::Unsupported;
+                            mu=m.must_understand;
+                        }
+                        std::uint32_t child=0;
+                        status=resolve(slot.child,child);if(status!=Status::Ok) return status;
+                        entry.members.push_back({{layout.identity(),static_cast<std::uint32_t>(i),
+                            static_cast<std::uint32_t>(j)},slot.member,child,slot.optional,mu});
+                    }
+                    if(un) {
+                        if(!node.discriminator || un->discriminator_try_construct!=TryConstruct::Discard)
+                            return Status::Unsupported;
+                        std::uint32_t child=0;status=resolve(*node.discriminator,child);if(status!=Status::Ok) return status;
+                        entry.discriminator=child;
+                    }
+                } else if(node.kind==Kind::Array || node.kind==Kind::Sequence || node.kind==Kind::Map) {
+                    if(!node.element || node.bound>max) return Status::LimitExceeded;
+                    std::uint32_t child=0;status=resolve(*node.element,child);if(status!=Status::Ok) return status;
+                    entry.element=child;
+                    entry.primitive_collection=is_primitive(l.nodes[child].kind);
+                    if(node.kind==Kind::Array) {
+                        entry.extent=static_cast<std::size_t>(node.bound);entry.limit=entry.extent;
+                        if(entry.extent>profile.max_elements) return Status::LimitExceeded;
+                    } else {
+                        entry.limit=(std::min)(profile.max_elements,static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()));
+                        if(node.bound) entry.limit=(std::min)(entry.limit,static_cast<std::size_t>(node.bound));
+                    }
+                    if(node.kind==Kind::Map) {
+                        if(!node.key) return Status::Error;
+                        std::uint32_t key=0;status=resolve(*node.key,key);if(status!=Status::Ok) return status;
+                        entry.key=key;entry.primitive_collection=entry.primitive_collection && is_primitive(l.nodes[key].kind);
+                    }
+                    const auto valid=[](const CollectionFlags& f){return !f.external && f.try_construct==TryConstruct::Discard;};
+                    if(const auto* a=std::get_if<ArraySpec>(&spec)) {if(!valid(a->element_flags)) return Status::Unsupported;}
+                    if(const auto* a=std::get_if<SequenceSpec>(&spec)) {if(!valid(a->element_flags)) return Status::Unsupported;}
+                    if(const auto* a=std::get_if<MapSpec>(&spec)) {if(!valid(a->key_flags)||!valid(a->element_flags)) return Status::Unsupported;}
+                } else {
+                    // 스칼라의 실제 폭·문자열 bound는 기존 leaf plan과 동일 경로에서 검증.
+                    status=PrimitiveWirePlan::compile_node(layout,static_cast<std::uint32_t>(i),profile,budget,entry.leaf);
+                    if(status!=Status::Ok) return status;
+                }
+            }
+            WirePlan next;next.state_=std::move(state);out=std::move(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
+    explicit operator bool() const noexcept {return bool(state_);}
+    ValueLayout layout() const noexcept {return state_?state_->layout:ValueLayout{};}
+    BarePrimitiveProfile profile() const noexcept {return state_->profile;}
+    cdr::Xcdr2MapProfile map_profile() const noexcept {return state_->map_profile;}
+    std::uint32_t root() const noexcept {return state_->root;}
+    const Entry& entry(std::uint32_t node) const {return state_->entries.at(node);}
+    std::size_t entry_count() const noexcept {return state_?state_->entries.size():0;}
+private:
+    struct State {
+        ValueLayout layout;
+        BarePrimitiveProfile profile{};
+        cdr::Xcdr2MapProfile map_profile=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+        std::uint32_t root=0;
+        std::vector<Entry> entries;
+    };
     std::shared_ptr<const State> state_;
 };
 
