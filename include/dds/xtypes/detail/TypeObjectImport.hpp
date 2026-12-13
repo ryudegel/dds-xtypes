@@ -744,15 +744,16 @@ private:
         return result;
     }
 
-    AnnotationSpec import_annotation(const type_object_preview::CompleteAnnotationType& input,
-                                     std::size_t depth,const HashKey* enclosing) {
+    TypeSpec import_annotation(const type_object_preview::CompleteAnnotationType& input,
+                               std::size_t depth,const HashKey* enclosing) {
         validate_detail(input.detail);
         if (input.flags || input.detail.ann_builtin || !input.declaration_order)
             throw std::invalid_argument("unsupported Complete annotation flags or unknown provenance");
         debit(input.parameters.size());
         validate_order(*input.declaration_order,input.parameters.size());
-        AnnotationSpec result{input.detail.type_name,{}};
-        result.parameters.reserve(input.parameters.size());
+        TypeSpec result=AnnotationSpec{input.detail.type_name,{}};
+        auto& parameters=std::get<AnnotationSpec>(result).parameters;
+        parameters.reserve(input.parameters.size());
         for (const auto index:*input.declaration_order) {
             const auto& parameter=input.parameters[index];
             validate_name(parameter.name,true);
@@ -777,20 +778,33 @@ private:
                 debit(value->size());
             } else if (const auto* wide=std::get_if<std::u16string>(&parameter.default_value)) {
                 if (wide->size()>128) throw std::invalid_argument("annotation wide string bound");
+                // UTF-16 검증 작업량은 기존대로 code unit 수로 차감한다.
                 debit(wide->size());
             }
             AnnotationConstant::validate(type,parameter.default_value,steps_);
-            if (*parameter.explicit_default) {
-                const std::optional<AnnotationValue> value{clone_annotation_value(parameter.default_value)};
-                result.parameters.emplace_back(parameter.name,id,value);
-            } else {
+            if (!*parameter.explicit_default) {
                 const auto implicit=AnnotationConstant::implicit_default(type,steps_);
                 const auto* f=std::get_if<float>(&parameter.default_value);
                 const auto* d=std::get_if<double>(&parameter.default_value);
                 if (parameter.default_value!=implicit || (f && std::signbit(*f)) || (d && std::signbit(*d)))
                     throw std::invalid_argument("annotation implicit default witness mismatch");
-                result.parameters.emplace_back(parameter.name,id);
             }
+            parameters.emplace_back(parameter.name,id);
+        }
+        // 의존 타입을 모두 해소한 뒤 기존 arena 장부로 이름과 item을 포함한
+        // 후보를 점검한다. 명시 기본값은 복제 전에 누적 논리 바이트를
+        // 차감한다. UTF-16 code unit당 2바이트 및 overflow 검사는 공용
+        // charge_value를 재사용한다. 암시 기본값 증거는 보관하지 않는다.
+        auto retained_bytes=arena_.remaining_descriptor_bytes_after(result);
+        for (const auto index:*input.declaration_order) {
+            const auto& parameter=input.parameters[index];
+            if (*parameter.explicit_default)
+                AnnotationConstant::charge_value(parameter.default_value,retained_bytes);
+        }
+        for (std::size_t i=0;i<parameters.size();++i) {
+            const auto& parameter=input.parameters[(*input.declaration_order)[i]];
+            if (*parameter.explicit_default)
+                parameters[i].default_value.emplace(clone_annotation_value(parameter.default_value));
         }
         return result;
     }

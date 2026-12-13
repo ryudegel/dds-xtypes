@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-005 C10 source checkpoint (CURRENT)
+
+소스 기준 부모 `bc74018f3b6a039f9702b0795b84c980403ad98f`. 이번 `[skip ci]` 커밋은 UTF-16 annotation default의 기존 code-unit steps를 유지하고, 명시 기본값을 복제하기 전에 기존 arena 장부에서 누적 논리 바이트를 점검한다. `UnionCases.hpp`의 고정폭 정수·컨테이너 등 직접 include를 보완했다. 공개 nil 정책과 실제 allocator peak는 별도 미결이다. 한글 주석과 미실행 fixture를 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 남겼다. 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 WP02–WP03. `TypeGraphDraft::build`와 `build_filtered`에서 기존 owner-bound ID·도달 범위 수집·metadata 복사를 재사용하여 BLD_CORE `publish_draft`의 순서 보존 다중 root 및 단일 arena 발행을 연결한다. 배치 전 계정 잔여는 부모 확인 5시간 82%, 주간 68%. 이 환경에서는 배치 후 실측을 확인할 수 없어 추가 구현을 일시 중지한다.
+
 ## 2026-12-13 — R2.3 IMPL-004 C02 source checkpoint (CURRENT)
 
 소스 기준 부모 `2fbc89560680f91698da9738dc8c1a757c94f841`. 이번 `[skip ci]` 커밋은 Complete 구조체·유니온의 DTO 로컬 멤버 ID/이름, 플래그, 라벨 중복 및 default 검사를 증거 발행과 native import에서 공용화한다. raw canonical codec의 순서와 바이트, Core, native 상속·해소된 discriminator 도메인 검증은 기존 구현을 따른다. 한글 주석·미실행 fixture 범위는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 남겼다. 컴파일·빌드·시험·수동 CI 없음.

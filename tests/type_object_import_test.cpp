@@ -343,6 +343,29 @@ int main() {
     invalid_annotation.parameters[0].default_value=std::string(129,'a');
     rejects<std::invalid_argument>([&] { (void)native::CompleteObjectImport::import(invalid_annotation,enum_deps,limits); });
 
+    // ASCII code unit 1개와 surrogate pair 1개는 총 3 unit, 논리 6바이트다.
+    const std::u16string supplementary{char16_t{0xd83d},char16_t{0xde00}};
+    const wire::CompleteAnnotationType wide_defaults{0,{"M::Wide"},
+        {{0,{wire::StringIdentifier{0x72,0}},"a",Kind::String16,std::u16string(u"A"),true},
+         {0,{wire::StringIdentifier{0x72,0}},"b",Kind::String16,supplementary,true}},
+        std::vector<std::size_t>{0,1}};
+    auto retained_limit=limits;
+    retained_limit.name_bytes=wide_defaults.detail.type_name.size()+2+6;
+    const auto wide_ref=native::CompleteObjectImport::import(wide_defaults,{},retained_limit);
+    const auto& wide_spec=std::get<native::AnnotationSpec>(wide_ref.spec());
+    check(std::get<std::u16string>(*wide_spec.parameters[1].default_value)==supplementary);
+    --retained_limit.name_bytes;
+    rejects<std::length_error>([&] {
+        (void)native::CompleteObjectImport::import(wide_defaults,{},retained_limit);
+    });
+    // 완성된 암시 기본값은 확인에만 쓰고 retained bytes에 넣지 않는다.
+    auto implicit_wide=wide_defaults;
+    implicit_wide.parameters[1].default_value=std::u16string{};
+    implicit_wide.parameters[1].explicit_default=false;
+    retained_limit.name_bytes=implicit_wide.detail.type_name.size()+2+2;
+    const auto implicit_wide_ref=native::CompleteObjectImport::import(implicit_wide,{},retained_limit);
+    check(!std::get<native::AnnotationSpec>(implicit_wide_ref.spec()).parameters[1].default_value);
+
     // Annex B custom applications resolve NameHash against the imported declaration.
     wire::CompleteHash note_hash{};note_hash.bytes[0]=0x41;
     const wire::CompleteDependencies note_deps{{note_hash.bytes,annotation},{enum_hash.bytes,enumeration}};

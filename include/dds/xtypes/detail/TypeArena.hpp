@@ -343,6 +343,15 @@ public:
     static void charge_descriptor(const TypeSpec& spec,std::size_t& items,std::size_t& bytes) {
         std::visit([&](const auto& s){charge(s,items,bytes);},spec);
     }
+    // 아직 발행하지 않은 descriptor의 논리 item/byte 비용을 기존 계산으로
+    // 점검한다. 반환값은 후보를 제외한 잔여 바이트이며 예산을 실제 차감하지
+    // 않는다. 발행 시 define_node가 완성된 descriptor를 다시 검증·차감한다.
+    std::size_t remaining_descriptor_bytes_after(const TypeSpec& candidate) const {
+        auto items=limits_.metadata_items-metadata_items_;
+        auto bytes=limits_.name_bytes-name_bytes_;
+        charge_descriptor(candidate,items,bytes);
+        return bytes;
+    }
     void define_node(NodeId id, TypeSpec spec) {
         define_node_impl(id, std::move(spec), nullptr);
     }
@@ -410,7 +419,7 @@ private:
         if (dest) throw std::logic_error("node already defined");
         auto items = limits_.metadata_items - metadata_items_;
         auto bytes = limits_.name_bytes - name_bytes_;
-        std::visit([&](const auto& s) { charge(s, items, bytes); }, spec);
+        charge_descriptor(spec,items,bytes);
         Dependencies deps;
         std::visit([&](const auto& s) { validate_local(s, deps); }, spec);
         if (expected) {

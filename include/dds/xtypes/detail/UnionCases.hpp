@@ -1,13 +1,19 @@
 #pragma once
 #include "TypeMetadata.hpp"
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <optional>
+#include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace dds::xtypes::detail {
-// Resolved label values preserve the entire signed and unsigned 64-bit domain.
+// 라벨은 내부 signed/unsigned 64-bit 전체 범위를 보존한다.
 // Conversion to Annex B UnionCaseLabelSeq is a separate wire-profile concern.
 using DiscriminatorValue = std::variant<std::int64_t, std::uint64_t>;
 
