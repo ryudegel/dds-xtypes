@@ -1,4 +1,14 @@
-## 2026-12-13 — IMPL-123 WP08 scoped IDL builtin annotations · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — R2.3 한도 전 정지 · IMPL-123 체크포인트 (CURRENT)
+
+부모가 확인한 잔여량은 5시간 17%, 주간 43%였다. 잔여 10% 전에 멈추라는 최신 지시에 따라 IMPL-123을 저장하고 신규 배치에 착수하지 않았다. 이 작업 환경에서는 계정 사용량을 직접 조회할 수 없다.
+
+마지막 소스 커밋은 `069f90df4606e4053bf11f7c54044fde35603725`, tree는 `efa40b1b00a2b57559befc138e1989cf972aa008`다. 시작 `aa94e8adc445c9a2aed654435b31dd35d79d4574`에서 소스까지 42개 fast-forward 커밋(실행계획 1개, 구현/원장 41개)과 경로 40개를 GitHub compare로 확인했다. 번호 084–123으로 40/87 도달, 113a·113b는 같은 번호의 두 커밋. 각 source 커밋은 `[skip ci]`로 반영했고 해당 push Actions 조회는 0건이었다. 원격 브랜치 `xtypes-redesign-r2-1-impl-wire`만 갱신했다. 미커밋·미푸시 변경은 없다. 기존 로컬 및 다른 브랜치/고정 Core는 보존했다.
+
+부분 배치 091(Bitset sample wire), 097(정적 일반 collection), 098(정적 union/map), 100(일반 공용 포맷·실행), 108(일반 TypeInformation), 110(remote evidence와 전체 schema), 113a/113b(일반 aggregate assignability), 123(전체 annotation 문법). 나머지 32개 번호는 개별 기록의 제한된 소스 범위만 반영했다. 전체 기능률과 WP13은 미확정. 신규 DCR-075–115는 독립 검토 대기. configure/build/compile/test/vendor/perf/fuzz/CI는 실행하지 않았다.
+
+재개 첫 작업은 **IMPL-124**. `include/dds/xtypes/detail/IdlTypeParser.hpp`의 선언 루프를 기존 `ScopeArenaBuilder::enter_module` 및 scope lookup/FQN과 연결한다. [실행계획](design/r2_3/IMPLEMENTATION_EXECUTION_PLAN_R23.ko.md) 및 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)를 사용한다. 125–170 및 부분 배치의 잔여 작업을 유지한다. 새 창에서 현재 원격 HEAD를 확인한다.
+
+## 2026-12-13 — IMPL-123 WP08 scoped IDL builtin annotations · PARTIAL/IN_PROGRESS
 
 부모 `14e97a79983a28001e2c9c2dc59708c13efbb55a`. WP08 FRONT_IDL/BLD_SCOPE. `include/dds/xtypes/detail/IdlTypeParser.hpp`에 aggregate extensibility/autoid/nested와 일부 member built-in을 실제 owner 지점에서 연결한다. 기존 AnnotationSetting의 bare/명시 구분, resolver의 ID·키·TryConstruct 검사를 재사용했다. `tests/type_graph_draft_test.cpp`에 [9,2,implicit] source ID, optional/TRIM 및 중복 annotation 실패 fixture 추가·미실행. DCR-115 독립 검토 대기. 번호 40/87. 기능은 제한된 struct/union built-in이며 사용자 annotation, module/enum/bit site와 전체 기능률은 PARTIAL. 다음 IMPL-124 `ScopeArenaBuilder::enter_module`, FQN·lexical resolution과 reopened module. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
