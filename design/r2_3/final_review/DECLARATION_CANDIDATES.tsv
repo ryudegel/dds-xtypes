@@ -1,0 +1,292 @@
+group	responsibility	line_in_manifest_body	kind	name	declaration_candidate
+Common	COMMON	9	struct	ByteView	struct ByteView { const std::uint8_t* data; std::size_t size; };
+Common	COMMON	10	struct	MutableByteView	struct MutableByteView { std::uint8_t* data; std::size_t size; };
+Common	COMMON	11	enum class	Status	enum class [[nodiscard]] Status { Ok, InvalidArgument, NotFound, Precondition, Unsupported, BudgetExceeded, LimitExceeded, NoMemory, Malformed, InsufficientInformation, Error };
+Common	COMMON	15	struct	Limits	struct Limits { std::size_t steps, items, depth, bytes; };
+Common	COMMON	16	struct	Binary128	struct Binary128 { std::array<std::uint8_t,16> bits; }; // MSB-first canonical binary128 bits, not host long double
+Common	COMMON	20	enum class	ErrorStage	enum class ErrorStage { Validation, Binding, Encoding, Decoding, Publication };
+Common	COMMON	21	struct	ErrorContext	struct ErrorContext { Status code; ErrorStage stage; std::optional<std::size_t> offset; std::array<MemberId,32> path; std::size_t path_size; bool path_truncated; };
+Common	COMMON	22	struct	DiagnosticSink	struct DiagnosticSink { ErrorContext* output; }; // optional non-owning call-local sink
+Common	COMMON	23	class	OperationBudget	class OperationBudget final {
+Common	COMMON	40	class	DepthGuard	class DepthGuard final {
+Common	COMMON	54	struct	CoreDecodeAllowance	struct CoreDecodeAllowance { std::size_t callback_elements, bulk_bytes, guard_depth; };
+Common	COMMON	56	enum class	Encoding	enum class Encoding { Xcdr1, Xcdr2 };
+Common	COMMON	57	enum class	Endian	enum class Endian { Little, Big };
+Common	COMMON	58	enum class	Framing	enum class Framing { BarePayload, RtpsEncapsulation };
+Common	COMMON	59	enum class	MapProfile	enum class MapProfile { NotApplicable, PrintedV13, Counted };
+Common	COMMON	63	enum class	HeaderEdition	enum class HeaderEdition { None, XTypes13, Rtps25 };
+Common	COMMON	64	enum class	WireFormat	enum class WireFormat { Plain, Delimited, ParameterList };
+Common	COMMON	65	enum class	RootExtensibility	enum class RootExtensibility { Final, Appendable, Mutable };
+Common	COMMON	66	enum class	SampleProjection	enum class SampleProjection { FullSample, KeyHolder, KeyErased, CanonicalKeyHash };
+Common	COMMON	67	struct	SampleProfile	struct SampleProfile { Encoding encoding; Endian endian; WireFormat format; Framing framing; MapProfile map; HeaderEdition edition; SampleProjection projection; };
+Common	COMMON	68	enum class	Xcdr1HeaderPolicy	enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
+Common	COMMON	71	struct	ReceiveCompatibility	struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
+Common	COMMON	73	struct	HeaderIdSet	struct HeaderIdSet { std::array<std::uint16_t,32> values{}; std::uint8_t count = 0; };
+Common	COMMON	76	struct	BareProfileSet	struct BareProfileSet { std::array<SampleProfile,32> values{}; std::uint8_t count = 0; };
+Common	COMMON	77	struct	DecodePolicy	struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; BareProfileSet allowed_bare_profiles{}; }; // edition/map/projection apply to framed admission; bare uses its own profile. Empty sets disable their respective RX.
+Common	COMMON	78	struct	FramedExtent	struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
+Common	COMMON	79	class	ValidatedProfile	class ValidatedProfile final {
+Common	COMMON	88	struct	FrameInfo	struct FrameInfo { std::uint16_t identifier; std::uint8_t padding; std::size_t payload_offset, payload_size; ValidatedProfile profile; };
+Common	COMMON	99	enum class	SizeKind	enum class SizeKind { Finite, Unbounded, Unknown };
+Common	COMMON	100	struct	SizeBound	struct SizeBound { SizeKind kind; std::size_t bytes; };
+Common	COMMON	101	enum class	FailureGuarantee	enum class FailureGuarantee { Strong, Basic };
+Common	COMMON	102	struct	Digest128	struct Digest128 { std::array<std::uint8_t,16> bytes; };
+Common	COMMON	104	enum class	KeyHashMode	enum class KeyHashMode { Inline16, Md5 };
+Common	COMMON	105	enum class	KeySizeProofKind	enum class KeySizeProofKind { ExactMaximum, ProvenUnbounded, LegalValueExceeds16 };
+Common	COMMON	107	struct	KeySizeDecision	struct KeySizeDecision { SizeBound maximum; KeyHashMode mode; KeySizeProofKind proof = KeySizeProofKind::ExactMaximum; std::size_t witness_bytes = 0; };
+TypeModel	MDL	2	enum class	CollectionIdentityRequirement	enum class CollectionIdentityRequirement { InferFromSemantics, RequireTypeObject };
+TypeModel	MDL	4	struct	CollectionIdentityEntry	struct CollectionIdentityEntry {
+DynamicData	DAT	1	struct	LayoutAddress	struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_t slot; };
+DynamicData	DAT	3	enum class	AddressKind	enum class AddressKind { Root, MemberSlot, CollectionIndex, MapEntry, UnionBranch, Discriminator };
+DynamicData	DAT	4	struct	ValueAddress	struct ValueAddress { std::uint64_t storage_id, instance_id; AddressKind kind; std::uint64_t selector, epoch; }; // slot widened only for address representation; checked against layout
+DynamicData	DAT	5	struct	MemberSelector	struct MemberSelector { MemberId id; };
+DynamicData	DAT	6	struct	IndexSelector	struct IndexSelector { std::uint64_t index; };
+DynamicData	DAT	7	struct	MapKey	struct MapKey { Kind kind; ScalarValue value; }; // ultimate base: signed/unsigned integer, string8/16
+DynamicData	DAT	8	struct	DiscriminatorSelector	struct DiscriminatorSelector {};
+DynamicData	DAT	10	enum class	AccessDirection	enum class AccessDirection { Read, Write };
+DynamicData	DAT	11	enum class	LoanMode	enum class LoanMode { ReadOnly, ReadWrite };
+DynamicData	DAT	13	enum class	LoanPhase	enum class LoanPhase { Active, Suspended, Revoked, Returned };
+DynamicData	DAT	14	enum class	MemberLookupMode	enum class MemberLookupMode { ExistingOnly, AllowInsertReservation };
+DynamicData	DAT	15	struct	DataMemberHandle	struct DataMemberHandle { std::uint64_t storage_id, view_id, serial, epoch; MemberId public_id; };
+DynamicData	DAT	16	struct	RuntimeMemberInfo	struct RuntimeMemberInfo {
+DynamicData	DAT	25	struct	ValueSelector	struct ValueSelector { std::vector<SelectorStep> path; };
+DynamicData	DAT	26	struct	ValueInput	struct ValueInput { Kind kind; ScalarValue scalar; };
+DynamicData	DAT	27	enum class	WriteIntentKind	enum class WriteIntentKind { Existing, OptionalCreate, Append, MapInsert, UnionSelect };
+DynamicData	DAT	28	struct	WriteIntent	struct WriteIntent { WriteIntentKind kind; std::uint64_t storage_id, parent_instance_id, epoch; ValueSelector selector; };
+DynamicData	DAT	29	struct	InitialValue	struct InitialValue { ValueSelector selector; ValueInput value; };
+DynamicData	DAT	31	struct	BulkRequest	struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
+DynamicData	DAT	32	struct	BulkResult	struct BulkResult { std::size_t needed, actual; }; // element counts, only published on Ok
+DynamicData	DAT	38	enum class	MutationKind	enum class MutationKind { Write, Insert, Resize, Erase, SelectUnion, Clear, ClearAll, ClearNonKey, Replace };
+DynamicData	DAT	39	enum class	ClearMode	enum class ClearMode { Value, All, NonKey };
+DynamicData	DAT	40	struct	LoanToken	struct LoanToken { std::uint64_t storage_id, view_id, parent_view_id, serial; };
+DynamicData	DAT	41	struct	LayoutSlot	struct LayoutSlot { MemberId member; std::uint32_t declaration_index, slot, child; bool optional, key; };
+DynamicData	DAT	42	struct	BitfieldSlot	struct BitfieldSlot { MemberId member; std::uint32_t offset, width; Kind holder; };
+DynamicData	DAT	43	struct	LayoutNode	struct LayoutNode { Kind kind; std::vector<LayoutSlot> slots; std::vector<BitfieldSlot> bitfields; std::vector<std::uint32_t> dimensions; std::uint64_t bound; std::optional<std::uint32_t> element, key, discriminator, related; };
+DynamicData	DAT	44	class	ValueLayout	class ValueLayout final {
+DynamicData	DAT	56	struct	State	struct State { TypeRef model; std::uint64_t layout_id, revision; std::uint32_t root; std::vector<LayoutNode> nodes; };
+DynamicData	DAT	63	struct	TypedBlock	struct TypedBlock;
+DynamicData	DAT	64	struct	AggregateValueSlots	struct AggregateValueSlots;
+DynamicData	DAT	65	struct	UnionValueSlots	struct UnionValueSlots;
+DynamicData	DAT	66	struct	CollectionValueSlots	struct CollectionValueSlots;
+DynamicData	DAT	67	struct	MapValueSlots	struct MapValueSlots;
+DynamicData	DAT	68	struct	BitValueSlots	struct BitValueSlots;
+DynamicData	DAT	69	struct	InstanceRecord	struct InstanceRecord;
+DynamicData	DAT	70	struct	LoanRecord	struct LoanRecord { LoanToken token; ValueAddress address; LoanMode mode; LoanPhase phase; std::optional<std::uint64_t> child_serial; };
+DynamicData	DAT	72	struct	LookupToken	struct LookupToken { DataMemberHandle handle; WriteIntent intent; };
+DynamicData	DAT	73	struct	DataAccessLimits	struct DataAccessLimits { std::size_t max_live_instances, max_lookup_tokens, max_live_loans, max_storage_bytes; };
+DynamicData	DAT	76	struct	DataStorageUsage	struct DataStorageUsage { std::size_t live_instances, lookup_tokens, live_loans, charged_bytes; };
+DynamicData	DAT	77	class	NativeData	class NativeData;
+DynamicData	DAT	78	class	ConstBoundAccess	class ConstBoundAccess;
+DynamicData	DAT	79	class	StagedWrite	class StagedWrite;
+DynamicData	DAT	80	class	DynamicDecoder	class DynamicDecoder; // private decode authority only; no reverse include
+DynamicData	DAT	81	class	LoanLease	class LoanLease final {
+DynamicData	DAT	119	struct	PayloadState	struct PayloadState;
+DynamicData	DAT	122	struct	StorageState	struct StorageState {
+DynamicData	DAT	134	class	NativeData	class NativeData final {
+DynamicData	DAT	185	class	ConstBoundAccess	class ConstBoundAccess final {
+DynamicData	DAT	206	class	StagedWrite	class StagedWrite final {
+DynamicData	DAT	233	enum class	Purpose	enum class Purpose { Edit, Decode };
+DynamicData	DAT	234	enum class	Phase	enum class Phase { Open, Verified, Poisoned, Committed, Aborted };
+DynamicData	DAT	241	struct	State	struct State;
+DynamicData	TXT	1	enum class	DataSyntax	enum class DataSyntax { Xml, Json };
+TypeObject	TOBJ_DTO	58	struct	ObjectRecord	struct ObjectRecord { TypeIdentifier id; TypeObject object; Bytes canonical; };
+TypeObject	TOBJ_DTO	59	struct	ObjectGraph	struct ObjectGraph { std::vector<ObjectRecord> records; std::vector<TypeIdentifier> roots; };
+TypeObject	TOBJ_DTO	60	struct	TypeIdentifierWithSize	struct TypeIdentifierWithSize { TypeIdentifier id; std::uint32_t serialized_size; };
+TypeObject	TOBJ_DTO	61	struct	TypeIdentifierWithDependencies	struct TypeIdentifierWithDependencies { TypeIdentifierWithSize root; std::int32_t dependent_count; std::vector<TypeIdentifierWithSize> dependencies; };
+TypeObject	TOBJ_DTO	62	struct	TypeInformation	struct TypeInformation { TypeIdentifierWithDependencies minimal, complete; };
+TypeObject	TOBJ_DTO	65	struct	OrdinaryReferenceEdge	struct OrdinaryReferenceEdge { std::uint32_t from_record, to_record; };
+TypeObject	TOBJ_DTO	66	struct	ParsedTypeObjectSet	struct ParsedTypeObjectSet { ObjectGraph graph; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> ordinary_edges; };
+TypeObject	TOBJ_DTO	67	enum class	EquivalenceSelection	enum class EquivalenceSelection { Minimal, Complete, Both };
+TypeObject	TOBJ_DTO	68	enum class	MinimalMemberOrder	enum class MinimalMemberOrder { RequireAgreement, DeclarationIndex, MemberId };
+TypeObject	TOBJ_DTO	69	enum class	MinimalMemberFlags	enum class MinimalMemberFlags { RequireAgreement, NumericMask, NamedBits };
+TypeObject	TOBJ_DTO	70	enum class	TypeObjectIdlEdition	enum class TypeObjectIdlEdition { RequireAgreement, PdfAnnexB13, MachineIdl20190301 };
+TypeObject	TOBJ_DTO	71	enum class	SccSingletonPolicy	enum class SccSingletonPolicy { RejectAmbiguousSelfCycle, ExplicitSelfCycleComponent };
+TypeObject	TOBJ_DTO	72	struct	CanonicalIdentityProfile	struct CanonicalIdentityProfile {
+TypeObject	TOBJ_DTO	78	struct	IdentityPolicy	struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
+TypeObject	TOBJ_DTO	79	struct	IdentifierMapping	struct IdentifierMapping { TypeIdentifier complete, minimal; };
+TypeObject	TOBJ_DTO	81	struct	IdentityName	struct IdentityName { std::uint32_t record; std::string canonical_name; };
+TypeObject	TOBJ_DTO	82	struct	IdentityPlan	struct IdentityPlan { std::vector<std::vector<std::uint32_t>> groups; std::vector<IdentityName> source_names; EquivalenceSelection selection; };
+TypeObject	TYPEID	1	enum class	OrderingEvidence	enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
+TypeObject	TYPEID	2	struct	EvidenceScope	struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
+TypeObject	TYPEID	3	struct	OrdinaryRecordExtent	struct OrdinaryRecordExtent { std::uint32_t record; std::size_t canonical_body_size; };
+TypeObject	TYPEID	6	struct	SccExtentEvidence	struct SccExtentEvidence {
+TypeObject	TYPEID	13	class	VerifiedTypeEvidence	class VerifiedTypeEvidence final {
+TypeObject	TYPEID	28	struct	State	struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> verified_ordinary_edges; std::vector<OrdinaryRecordExtent> ordinary_extents; std::vector<SccExtentEvidence> scc_extent_evidence; };
+TypeObject	TYPEID	35	class	VerifiedOrdinaryMapping	class VerifiedOrdinaryMapping final {
+TypeObject	TYPEID	43	struct	State	struct State { VerifiedTypeEvidence complete, minimal; IdentifierMapping roots; std::vector<IdentifierMapping> mappings; };
+TypeObject	TYPEID	48	struct	TypeInformationRequest	struct TypeInformationRequest { TypeIdentifier minimal_root, complete_root; std::size_t max_advertised_dependencies; };
+TypeCompatibility	WIRE_SCHEMA	1	enum class	WireKind	enum class WireKind : std::uint8_t { Primitive, String, Enum, Bitmask, Bitset, Array, Sequence, Map, Structure, Union, Alias, Unsupported };
+TypeCompatibility	WIRE_SCHEMA	2	enum class	WireExt	enum class WireExt { Final, Appendable, Mutable };
+TypeCompatibility	WIRE_SCHEMA	3	enum class	DefaultKnowledge	enum class DefaultKnowledge { Absent, Explicit, TypeDefault, Unknown };
+TypeCompatibility	WIRE_SCHEMA	4	struct	WireDefault	struct WireDefault { DefaultKnowledge knowledge; std::optional<ScalarValue> value; };
+TypeCompatibility	WIRE_SCHEMA	5	enum class	NameKnowledge	enum class NameKnowledge { Absent, FullName, HashOnly };
+TypeCompatibility	WIRE_SCHEMA	6	struct	WireName	struct WireName { NameKnowledge knowledge; std::string full_name; std::array<std::uint8_t,4> hash; };
+TypeCompatibility	WIRE_SCHEMA	9	enum class	FlagKnowledge	enum class FlagKnowledge : std::uint8_t { Key=1, Optional=2, MustUnderstand=4, External=8, TryConstruct=16 };
+TypeCompatibility	WIRE_SCHEMA	10	struct	WireFlags	struct WireFlags { bool key, optional, must_understand, external; std::uint8_t try_construct; std::uint8_t known_mask = 0; };
+TypeCompatibility	WIRE_SCHEMA	11	enum class	BranchDefaultKnowledge	enum class BranchDefaultKnowledge { Absent, Present, Unknown };
+TypeCompatibility	WIRE_SCHEMA	12	struct	WireCaseLabel	struct WireCaseLabel { std::uint8_t type_kind; ScalarValue value; };
+TypeCompatibility	WIRE_SCHEMA	13	struct	WireMember	struct WireMember { MemberId id; std::uint32_t child, declaration_index; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; WireName name; WireDefault initial; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; }; // default_branch is valid only with known provenance
+TypeCompatibility	WIRE_SCHEMA	14	struct	WireLiteral	struct WireLiteral { std::int32_t value; bool is_default; WireName name; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
+TypeCompatibility	WIRE_SCHEMA	15	struct	WireBitflag	struct WireBitflag { std::uint32_t position; WireName name; };
+TypeCompatibility	WIRE_SCHEMA	16	struct	WireBitfield	struct WireBitfield { std::uint32_t position, width; std::uint8_t holder_kind; WireName name; };
+TypeCompatibility	WIRE_SCHEMA	17	struct	WireNode	struct WireNode {
+TypeCompatibility	WIRE_SCHEMA	28	class	WireSchema	class WireSchema final {
+TypeCompatibility	WIRE_SCHEMA	39	struct	State	struct State { std::uint32_t root; std::vector<WireNode> nodes; };
+TypeCompatibility	COMP_NATIVE	1	enum class	Verdict	enum class Verdict { Assignable, NotAssignable, Indeterminate };
+TypeCompatibility	COMP_NATIVE	2	struct	AssignabilityPolicy	struct AssignabilityPolicy { bool ignore_member_names, ignore_string_bounds, ignore_sequence_bounds, prevent_type_widening; };
+TypeCompatibility	COMP_NATIVE	4	struct	CompatibilityResult	struct CompatibilityResult { Verdict verdict; bool strong; std::vector<MemberId> path; Verdict strong_verdict = Verdict::Indeterminate; };
+TypeCompatibility	COMP_NATIVE	5	enum class	RelationView	enum class RelationView { Normal, KeyErased, KeyHolder };
+TypeCompatibility	COMP_NATIVE	6	enum class	RelationStrength	enum class RelationStrength { Base, Strong };
+TypeCompatibility	COMP_NATIVE	8	struct	CompatibilityContext	struct CompatibilityContext { AssignabilityPolicy policy; std::optional<Encoding> writer_encoding; };
+TypeCompatibility	COMP_NATIVE	10	struct	TargetSchema	struct TargetSchema { const WireSchema& ref; explicit constexpr TargetSchema(const WireSchema& value) noexcept : ref(value) {} TargetSchema(const WireSchema&&) = delete; };
+TypeCompatibility	COMP_NATIVE	11	struct	SourceSchema	struct SourceSchema { const WireSchema& ref; explicit constexpr SourceSchema(const WireSchema& value) noexcept : ref(value) {} SourceSchema(const WireSchema&&) = delete; };
+TypeCompatibility	COMP_NATIVE	13	enum class	ConvertAction	enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
+TypeCompatibility	COMP_NATIVE	14	enum class	ConstructionPolicy	enum class ConstructionPolicy { Discard, UseDefault, Trim, Unknown };
+TypeCompatibility	COMP_NATIVE	15	enum class	ConversionEdgeKind	enum class ConversionEdgeKind { Root, Member, Element, MapKey, MapValue, Discriminator, UnionBranch, MissingTarget, SkipSource };
+TypeCompatibility	COMP_NATIVE	16	struct	ConversionStep	struct ConversionStep { std::optional<std::uint32_t> source_node, target_node; std::optional<MemberId> source_member, target_member; ConvertAction action; std::optional<std::uint32_t> nested_plan; std::uint8_t try_construct; ConversionEdgeKind edge = ConversionEdgeKind::Member; ConstructionPolicy on_failure = ConstructionPolicy::Unknown; };
+TypeCompatibility	COMP_NATIVE	17	struct	ConversionNode	struct ConversionNode { std::uint32_t source_node; TypeRef target_type; std::vector<ConversionStep> steps; };
+TypeCompatibility	COMP_NATIVE	18	class	ConversionPlan	class ConversionPlan final {
+TypeCompatibility	COMP_NATIVE	29	struct	State	struct State { WireSchema source; TypeRef target; AssignabilityPolicy policy; std::uint32_t root; std::vector<ConversionNode> nodes; std::optional<Encoding> writer_encoding; };
+TypeCompatibility	COMP_EVIDENCE	2	struct	TargetEvidence	struct TargetEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; explicit TargetEvidence(const VerifiedTypeEvidence& e, const TypeIdentifier& r) noexcept : evidence(e), root(r) {} TargetEvidence(const VerifiedTypeEvidence&&, const TypeIdentifier&) = delete; TargetEvidence(const VerifiedTypeEvidence&, const TypeIdentifier&&) = delete; };
+TypeCompatibility	COMP_EVIDENCE	3	struct	SourceEvidence	struct SourceEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; explicit SourceEvidence(const VerifiedTypeEvidence& e, const TypeIdentifier& r) noexcept : evidence(e), root(r) {} SourceEvidence(const VerifiedTypeEvidence&&, const TypeIdentifier&) = delete; SourceEvidence(const VerifiedTypeEvidence&, const TypeIdentifier&&) = delete; };
+Serialization	IR	1	enum class	IROp	enum class IROp { Primitive, String, Enum, Bitmask, Bitset, Struct, Union, Array, Sequence, Map, Alias, RecursiveRef };
+Serialization	IR	2	struct	IRMember	struct IRMember { MemberId id; std::uint32_t source_declaration_index, child; WireFlags flags; bool default_branch; std::vector<WireCaseLabel> labels; BranchDefaultKnowledge default_knowledge = BranchDefaultKnowledge::Unknown; };
+Serialization	IR	3	struct	IRNode	struct IRNode { IROp op; std::uint32_t source_node; std::vector<IRMember> members; std::optional<std::uint32_t> base, discriminator, element, key, related, recursive_target; std::vector<std::uint32_t> bounds; bool bounds_known = false; }; // source_node retains remaining semantic knowledge
+Serialization	IR	4	class	SerializationIR	class SerializationIR final {
+Serialization	IR	16	struct	State	struct State { WireSchema schema; SampleProjection projection; std::uint32_t root; std::vector<IRNode> nodes; };
+Serialization	IR	19	class	KeyProjection	class KeyProjection final {
+Serialization	IR	29	struct	State	struct State { bool keyless; SerializationIR ir; };
+Serialization	SIZE	8	class	SizeProof	class SizeProof final {
+Serialization	SIZE	16	struct	State	struct State { SerializationIR ir; ValidatedProfile profile; SizeBound maximum; };
+Serialization	DYN	1	enum class	Opcode	enum class Opcode { Value, AggregateBegin, AggregateEnd, Member, Optional, UnionBranch, CollectionBegin, CollectionEnd, Call, Return };
+Serialization	DYN	2	enum class	MemberHeaderForm	enum class MemberHeaderForm { None, Xcdr1KnownLength, Xcdr1SizedExtended, Xcdr2ExplicitLength, Xcdr2Compact, Xcdr2Sized, Xcdr2ReusedNextInt };
+Serialization	DYN	3	enum class	CollectionWireForm	enum class CollectionWireForm { None, FixedArray, CountedSequence, CountedMap, DelimitedArray, DelimitedSequence, DelimitedMapPrinted, DelimitedMapCounted };
+Serialization	DYN	4	struct	InstructionWireRules	struct InstructionWireRules {
+Serialization	DYN	12	struct	Instruction	struct Instruction { Opcode op; std::uint32_t ir_node; std::optional<InstructionIndex> next; std::optional<MemberId> id; std::optional<EntryIndex> child_entry; std::optional<std::uint32_t> branch_table, fixed_wire_size; std::optional<std::uint8_t> length_code; InstructionWireRules rules; };
+Serialization	DYN	13	struct	WireEntry	struct WireEntry { std::uint32_t ir_node; InstructionIndex first; };
+Serialization	DYN	14	struct	BranchTarget	struct BranchTarget { std::vector<WireCaseLabel> labels; InstructionIndex entry; bool is_default; }; // instruction in the current WireEntry
+Serialization	DYN	15	struct	BranchTable	struct BranchTable { std::vector<BranchTarget> entries; std::optional<std::uint32_t> no_match_exit; };
+Serialization	DYN	16	enum class	ValueAccessKind	enum class ValueAccessKind { None, RootScalar, MemberScalar, CompoundRecord, ScalarCollectionElement, PrimitiveBlock, ScalarMapEntry, CompoundMapEntry, UnionScalar, UnionDiscriminator };
+Serialization	DYN	17	struct	SlotBinding	struct SlotBinding { InstructionIndex instruction; std::optional<LayoutAddress> address; std::optional<std::uint32_t> conversion_node; ValueAccessKind access; std::optional<std::uint32_t> conversion_step; }; // step index scoped to conversion_node
+Serialization	DYN	18	enum class	BoundAction	enum class BoundAction { Access, SkipWriterValue, DefaultReaderValue };
+Serialization	DYN	19	struct	BoundCall	struct BoundCall { InstructionIndex instruction; std::uint32_t target_context; };
+Serialization	DYN	20	struct	BindingContextNode	struct BindingContextNode { EntryIndex entry; std::optional<std::uint32_t> layout_node, conversion_node; BoundAction action; std::vector<SlotBinding> slots; std::vector<BoundCall> calls; };
+Serialization	DYN	23	struct	ExecutionFrame	struct ExecutionFrame { std::uint32_t context; InstructionIndex pc; std::optional<std::uint64_t> instance; std::size_t collection_index, collection_count; std::optional<InstructionIndex> return_pc; };
+Serialization	DYN	24	class	WirePlan	class WirePlan final {
+Serialization	DYN	33	struct	State	struct State { SerializationIR ir; ValidatedProfile profile; SizeProof proof; EntryIndex entry; std::vector<WireEntry> entries; std::vector<Instruction> instructions; std::vector<BranchTable> branches; };
+Serialization	DYN	36	class	DynamicEncoder	class DynamicEncoder final {
+Serialization	DYN	44	struct	State	struct State { WirePlan plan; ValueLayout layout; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
+Serialization	DYN	47	class	DynamicTypeSupport	class DynamicTypeSupport;
+Serialization	DYN	48	class	DynamicDecoder	class DynamicDecoder final {
+Serialization	DYN	60	struct	State	struct State { WirePlan writer_plan; ValueLayout reader_layout; std::optional<ConversionPlan> conversion; ReceiveCompatibility compatibility; std::uint32_t root_context; std::vector<BindingContextNode> contexts; };
+Serialization	DYN	65	class	BoundKeyHash	class BoundKeyHash final {
+Serialization	DYN	73	struct	State	struct State { KeyProjection projection; ValueLayout layout; KeySizeDecision decision; DynamicEncoder encoder; };
+Serialization	STAT	1	struct	TypeTraits	template<class T> struct TypeTraits;
+Serialization	STAT	14	struct	StaticPublishTraits	template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
+Serialization	STAT	15	struct	MemberTraits	template<class T, MemberId Id> struct MemberTraits;
+Serialization	STAT	16	struct	StaticCodec	template<class T> struct StaticCodec {
+TypeParser	FRONT_SPI	1	enum class	TypeSyntax	enum class TypeSyntax { Idl, Xml, Xsd, Json };
+TypeParser	FRONT_SPI	3	struct	SourceText	struct SourceText { std::string uri, text; };
+TypeParser	FRONT_SPI	4	enum class	SourceRequestKind	enum class SourceRequestKind { RootUri, XmlInclude, IdlQuotedInclude, IdlAngleInclude };
+TypeParser	FRONT_SPI	5	struct	SourceRequest	struct SourceRequest { SourceRequestKind kind; std::string_view referring_uri, reference; const std::vector<std::string>* include_roots; std::size_t max_bytes; }; // call-local views
+TypeParser	FRONT_SPI	7	struct	ParseLimits	struct ParseLimits { std::size_t source_bytes = 0, path_bytes = 0, include_count = 0, type_count = 0, include_depth = 0; std::size_t max_session_bytes = 0, max_diagnostic_bytes = 0; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; };
+TypeParser	FRONT_SPI	9	enum class	ParserMemoryPolicy	enum class ParserMemoryPolicy { AccountedPeakRequired, SourceBoundedDom };
+TypeParser	FRONT_SPI	10	enum class	IdlInputForm	enum class IdlInputForm { Preprocessed, RestrictedIncludes }; // no implied full preprocessor
+TypeParser	FRONT_SPI	11	struct	ParseOptions	struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; RootExtensibility default_ext = RootExtensibility::Appendable; IdlInputForm idl_input = IdlInputForm::Preprocessed; ParserMemoryPolicy memory = ParserMemoryPolicy::AccountedPeakRequired; };
+TypeParser	FRONT_SPI	12	struct	Diagnostic	struct Diagnostic { Status status; std::string uri, message; std::size_t line, column; };
+TypeParser	FRONT_SPI	13	struct	ModelDocument	struct ModelDocument { std::vector<TypeRef> roots; std::vector<Diagnostic> diagnostics; }; // success-only owning snapshot
+TypeParser	FRONT_SPI	14	struct	ParseFailure	struct ParseFailure { Status status; std::size_t line, column; std::array<char,256> uri; bool uri_truncated; }; // optional call-local diagnostic, bounded and nonallocating
+TypeParser	FRONT_SPI	15	class	SourceResolver	class SourceResolver {
+TypeParser	FRONT_SPI	29	class	ExternalTypeSource	class ExternalTypeSource {
+LanguageBinding	API_COMMON	1	struct	BindingContext	struct BindingContext { Limits limits; DataAccessLimits data_limits; };
+LanguageBinding	API_COMMON	2	enum class	BindingFailureKind	enum class BindingFailureKind { BadParameter, Precondition, Unsupported, OutOfResources, NoData, Error };
+LanguageBinding	API_COMMON	3	enum class	BindingResultKind	enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValue };
+LanguageBinding	API_COMMON	4	enum class	BindingOperation	enum class BindingOperation { General, MemberLookup, FactoryCreate, FactoryDelete, LoanAcquire, LoanReturn, ProviderLoad, WireReceive };
+LanguageBinding	API_COMMON	5	struct	BindingErrorPolicy	struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation; };
+LanguageBinding	API_COMMON	6	struct	BindingFailure	struct BindingFailure { BindingFailureKind kind; Status native_status; };
+LanguageBinding	API_COMMON	13	struct	FactoryEpoch	struct FactoryEpoch { std::uint64_t context, generation; };
+LanguageBinding	API_COMMON	14	enum class	FactoryState	enum class FactoryState { Active, Retired };
+LanguageBinding	API_COMMON	15	class	FactoryContext	class FactoryContext final {
+LanguageBinding	API_COMMON	28	struct	State	struct State;
+LanguageBinding	API_COMMON	33	class	BindingDataReference	class BindingDataReference final {
+LanguageBinding	API_TRAD	4	struct	TraditionalTypeReference	struct TraditionalTypeReference { TypeRef native; };
+LanguageBinding	API_TRAD	5	struct	TraditionalDataReference	struct TraditionalDataReference { BindingDataReference native; };
+LanguageBinding	API_MODERN	4	struct	ModernTypeDelegate	struct ModernTypeDelegate { TypeRef native; };
+LanguageBinding	API_MODERN	5	struct	ModernDataDelegate	struct ModernDataDelegate { BindingDataReference native; };
+LanguageBinding	API_INTEROP_FULL	1	class	VerifiedCompleteType	class VerifiedCompleteType final {
+LanguageBinding	API_INTEROP_FULL	8	struct	State	struct State { TypeRef native; VerifiedTypeEvidence evidence; TypeIdentifier root; };
+LanguageBinding	API_TRAD_FULL	1	class	TraditionalFullContext	class TraditionalFullContext final {
+LanguageBinding	API_TRAD_FULL	9	struct	State	struct State;
+LanguageBinding	API_MODERN_FULL	1	class	ModernFullContext	class ModernFullContext final {
+LanguageBinding	API_MODERN_FULL	9	struct	State	struct State;
+TypeDiscovery	LOOK	1	struct	LookupPolicy	struct LookupPolicy { CanonicalIdentityProfile profile; std::size_t max_records, max_sessions, max_reply_items, max_retained_bytes, max_pinned_snapshots, max_pending_assemblies; std::uint64_t ttl_ticks; std::size_t max_assemblies_per_peer = 8, max_sessions_per_peer = 8; };
+TypeDiscovery	LOOK	4	struct	LookupClock	struct LookupClock { std::shared_ptr<const void> context; std::uint64_t (*read_ticks)(const void*) noexcept = nullptr; };
+TypeDiscovery	LOOK	5	struct	WireContinuation	struct WireContinuation { Bytes bytes; }; // 1..32 when present; empty wire sequence maps to absent
+TypeDiscovery	LOOK	6	struct	LookupPeer	struct LookupPeer { std::array<std::uint8_t,16> participant_guid; std::uint64_t incarnation; };
+TypeDiscovery	LOOK	7	struct	DependencyQuery	struct DependencyQuery { std::vector<TypeIdentifier> roots; std::optional<WireContinuation> continuation; };
+TypeDiscovery	LOOK	8	struct	DependencyPage	struct DependencyPage { std::vector<TypeIdentifierWithSize> ids; std::optional<WireContinuation> continuation; };
+TypeDiscovery	LOOK	9	struct	TypeObjectQuery	struct TypeObjectQuery { std::vector<TypeIdentifier> roots; };
+TypeDiscovery	LOOK	10	struct	TypeObjectReply	struct TypeObjectReply { std::vector<ObjectRecord> objects; std::vector<IdentifierMapping> mappings; };
+TypeDiscovery	LOOK	11	struct	AssemblyTicket	struct AssemblyTicket { std::uint64_t store_incarnation, serial; };
+TypeDiscovery	LOOK	12	struct	LookupRequestId	struct LookupRequestId { std::uint64_t serial; }; // Core-provided correlation token, never a wire continuation
+TypeDiscovery	LOOK	13	struct	AssemblyRequest	struct AssemblyRequest { LookupRequestId request; TypeObjectQuery query; }; // one outstanding request per assembly
+TypeDiscovery	LOOK	14	struct	AssemblyProgress	struct AssemblyProgress { std::vector<TypeIdentifier> missing; bool awaiting_reply; bool ready_to_verify; };
+TypeDiscovery	LOOK	15	struct	LookupUsage	struct LookupUsage { std::size_t records, retained_bytes, pinned_snapshots, sessions, assemblies; }; // store-owned/accounted only; retained_bytes includes concurrent reserved candidate capacity
+TypeDiscovery	LOOK	16	class	LookupAdvertisementLease	class LookupAdvertisementLease final {
+TypeDiscovery	LOOK	24	struct	State	struct State; std::shared_ptr<const State> state_;
+TypeDiscovery	LOOK	27	class	TypeLookupStore	class TypeLookupStore final {
+TypeDiscovery	LOOK	59	struct	State	struct State; std::unique_ptr<State> state_;
+TypeDiscovery	REGISTRY	1	struct	RegistrationToken	struct RegistrationToken { std::uint64_t participant, generation, serial; };
+TypeDiscovery	REGISTRY	2	struct	RegistryLimits	struct RegistryLimits { std::size_t names, tokens, name_bytes, max_retained_bytes; };
+TypeDiscovery	REGISTRY	3	class	ParticipantRegistration	class ParticipantRegistration;
+TypeDiscovery	REGISTRY	4	struct	RegistrationRequest	struct RegistrationRequest { std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
+TypeDiscovery	REGISTRY	5	struct	RegistrationRecord	struct RegistrationRecord { RegistrationToken token; std::string name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; std::optional<VerifiedOrdinaryMapping> paired; }; // metadata snapshot, not execution authority
+TypeDiscovery	REGISTRY	6	struct	PairedRegistrationRequest	struct PairedRegistrationRequest { std::string name; TypeRef native; VerifiedOrdinaryMapping mapping; };
+TypeDiscovery	REGISTRY	8	struct	SupportRegistrationRequest	struct SupportRegistrationRequest { PairedRegistrationRequest metadata; std::shared_ptr<const TypeSupport> execution; };
+TypeDiscovery	REGISTRY	9	class	EndpointSupportLease	class EndpointSupportLease final {
+TypeDiscovery	REGISTRY	22	class	TypeRegistry	class TypeRegistry final {
+TypeDiscovery	REGISTRY	53	struct	State	struct State; std::unique_ptr<State> state_;
+TypeDiscovery	MATCH	1	enum class	AdvertisementState	enum class AdvertisementState { Absent, Advertised, Invalid };
+TypeDiscovery	MATCH	2	struct	EndpointAdvertisement	struct EndpointAdvertisement { std::uint64_t participant_incarnation, endpoint, revision; std::string type_name; AdvertisementState state; std::optional<TypeInformation> type_information; };
+TypeDiscovery	MATCH	5	struct	WriterRepresentation	struct WriterRepresentation { std::uint16_t offered; std::optional<Encoding> verified_encoding; };
+TypeDiscovery	MATCH	6	struct	ReaderRepresentation	struct ReaderRepresentation { std::vector<std::uint16_t> accepted; };
+TypeDiscovery	MATCH	7	enum class	TypeConsistencyKind	enum class TypeConsistencyKind { DisallowCoercion, AllowCoercion };
+TypeDiscovery	MATCH	8	struct	TypeConsistencyPolicy	struct TypeConsistencyPolicy { AssignabilityPolicy assignability; TypeConsistencyKind kind; bool force_validation; std::uint64_t revision; };
+TypeDiscovery	MATCH	9	struct	ReaderEndpoint	struct ReaderEndpoint { EndpointAdvertisement type; ReaderRepresentation representation; TypeConsistencyPolicy policy; };
+TypeDiscovery	MATCH	10	struct	WriterEndpoint	struct WriterEndpoint { EndpointAdvertisement type; WriterRepresentation representation; };
+TypeDiscovery	MATCH	11	enum class	MatchReason	enum class MatchReason { Equivalent, Assignable, LegacyName, MissingEvidence, InvalidEvidence, InconsistentType, IncompatibleRepresentation, Stale, UnsupportedProfile, Expired };
+TypeDiscovery	MATCH	12	enum class	MatchOutcome	enum class MatchOutcome { Compatible, Incompatible, PendingEvidence, Indeterminate };
+TypeDiscovery	MATCH	14	struct	MatchRequestContext	struct MatchRequestContext { std::uint64_t request, store_incarnation, deadline; };
+TypeDiscovery	MATCH	15	struct	PendingMatch	struct PendingMatch { ReaderEndpoint reader; WriterEndpoint writer; std::uint64_t request, store_incarnation; std::vector<TypeIdentifier> requested_roots; std::uint64_t deadline; };
+TypeDiscovery	MATCH	16	struct	MatchDecision	struct MatchDecision { Verdict type_verdict; MatchReason reason; bool representation_compatible; std::optional<std::uint16_t> selected_representation; std::optional<PendingMatch> pending; MatchOutcome outcome = MatchOutcome::Indeterminate; };
+TypeSupport	SUP_COMMON	1	class	StaticTypeSupport	template<class T> class StaticTypeSupport;
+TypeSupport	SUP_COMMON	2	class	DynamicTypeSupport	class DynamicTypeSupport;
+TypeSupport	SUP_COMMON	3	class	TypeSupport	class TypeSupport;
+TypeSupport	SUP_COMMON	4	class	TypeRegistry	class TypeRegistry; // local binding identity authority, no reverse include
+TypeSupport	SUP_COMMON	10	class	ConstSampleRef	class ConstSampleRef final {
+TypeSupport	SUP_COMMON	20	class	SampleRef	class SampleRef final {
+TypeSupport	SUP_COMMON	30	class	OwnedSample	class OwnedSample final {
+TypeSupport	SUP_COMMON	48	struct	PrintOptions	struct PrintOptions { std::size_t max_output_bytes, max_collection_elements, max_depth; };
+TypeSupport	SUP_COMMON	49	class	PrintSink	class PrintSink {
+TypeSupport	SUP_COMMON	60	class	TypeSupport	class TypeSupport {
+TypeSupport	SUP_STATIC	1	class	StaticTypeSupport	template<class T> class StaticTypeSupport final : public TypeSupport {
+TypeSupport	SUP_STATIC	41	struct	State	struct State { ValidatedProfile profile; DecodePolicy decode; SizeBound maximum; bool keyed; };
+TypeSupport	SUP_DYNAMIC	3	struct	DynamicSupportOptions	struct DynamicSupportOptions { ValidatedProfile profile; DecodePolicy decode; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
+TypeSupport	SUP_DYNAMIC	4	class	DynamicTypeSupport	class DynamicTypeSupport final : public TypeSupport {
+TypeSupport	SUP_DYNAMIC	46	struct	ReceivePlan	struct ReceivePlan { ValidatedProfile profile; DynamicDecoder decoder; };
+TypeSupport	SUP_DYNAMIC	47	struct	State	struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DecodePolicy decode; WirePlan plan; DynamicEncoder encoder; std::vector<ReceivePlan> receive_plans; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
+TypeSupport	DDS_COMPOSE	3	struct	TypeAdvertisement	struct TypeAdvertisement {
+TypeSupport	DDS_COMPOSE	14	struct	StaticTypeAdvertisement	struct StaticTypeAdvertisement {
+TypeSupport	DDS_COMPOSE	28	class	ParticipantRegistration	class ParticipantRegistration final {
+TypeSupport	DDS_COMPOSE	39	class	PublicSupportContext	class PublicSupportContext; // explicit factory configuration; no global provider or transport
+TypeSupport	DDS_COMPOSE	40	class	PublicTypeSupport	class PublicTypeSupport {
+TypeSupport	DDS_COMPOSE	54	class	PublicFooTypeSupport	template<class T> class PublicFooTypeSupport : public PublicTypeSupport {
+TypeSupport	DDS_COMPOSE	60	class	PublicDynamicTypeSupport	class PublicDynamicTypeSupport : public PublicFooTypeSupport<NativeData> {
+TypeSupport	DDS_COMPOSE	67	struct	AttachmentLimits	struct AttachmentLimits { std::size_t max_retained_bytes, max_live_snapshots; };
+TypeSupport	DDS_COMPOSE	68	struct	AttachmentAccount	struct AttachmentAccount;
+TypeSupport	DDS_COMPOSE	69	struct	AttachmentSnapshot	struct AttachmentSnapshot;
+TypeSupport	DDS_COMPOSE	70	class	CdrBufferLease	class CdrBufferLease final {
+TypeSupport	DDS_COMPOSE	81	class	CdrSampleAttachment	class CdrSampleAttachment final {
+TypeSupport	DDS_COMPOSE	100	enum class	BuiltinTypeKind	enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
+TypeSupport	DDS_COMPOSE	101	struct	BuiltinTypeDefinition	struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
+TypeSupport	DDS_COMPOSE	102	struct	BuiltinTypeSet	struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };
