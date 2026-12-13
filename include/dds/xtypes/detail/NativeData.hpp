@@ -5371,6 +5371,27 @@ public:
 private:
     friend class NativeData;
     friend class DynamicDecoder;
+    friend class GraphReader;
+    // decoder는 명시 scalar branch를 읽을 예정이므로 Unknown default를 먼저
+    // 합성할 필요가 없다. compound subtree는 기존 정상 생성 경로를 유지한다.
+    Status select_union_for_decode(std::uint64_t instance,const ValueInput& input,
+                                  std::optional<MemberId>& out,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
+        auto& p=*control_->staged_payload;
+        const auto* record=NativeData::record_at(p,instance);
+        if(!record || !record->choice) return Status::Unsupported;
+        FixedScalarValue fixed;
+        auto status=FixedScalarStorage::prepare(NativeData::node_spec(p,record->choice->resolved),
+            input.kind,input.scalar,budget,fixed);
+        if(status!=Status::Ok) return status;
+        std::optional<std::size_t> slot;
+        status=NativeData::union_branch_for(p,*record,fixed,slot,budget);if(status!=Status::Ok) return status;
+        const bool defer=slot && NativeData::scalar_spec(NativeData::field_spec(p,record->aggregate.fields[*slot]));
+        status=NativeData::select_union_candidate(p,instance,&input,control_->limits.max_live_instances,
+            control_->account,budget,defer,true);
+        if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
+        return NativeData::active_union_member(p,instance,out,budget);
+    }
     enum class Purpose {Edit,Decode};
     enum class Phase {Open,Verified,Poisoned,Committed,Aborted};
     bool authority() const noexcept {

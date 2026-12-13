@@ -257,3 +257,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-070 WP07 MUTABLE structure parameter-list graph execution · SOURCE_EDITED_NOT_BUILT
 
 부모 `2e8268dde3d5bc51148e75f5eb9fb854e0d8973f`. Core compact/sized member, XCDR1 sentinel, XCDR2 outer DHEADER, optional omission, required IDs precompiled, Core read_mutable duplicate/MU/extent 검사, absent staged clear. key MU mapping 후보. XCDR2 literal golden 및 XCDR1/2 rollback fixture. DCR-061: exact known-schema required list, evolution/default conversion 및 LC5–7 optimization/ID policy 후속. 다음 Union. 컴파일/시험/CI 미실행.
+
+## IMPL-071 WP07 union graph TX/RX · SOURCE_EDITED_NOT_BUILT
+
+부모 `7f2885c6c08d830800a20676fdce1b382e6801dc`. FINAL/APPENDABLE union discriminator+active branch/no-match, MUTABLE Core sized union and indexed reader, 명시 ReserveZero source policy와 ID0 충돌 거부, NativeData UnionCases 공유, Decode 전용 scalar default bypass 및 stage seal 유지. both-version fixture. DCR-062: 1.3 discriminator ID 불명확성 때문에 ReserveZero 명시 경로만, compound unknown defaults/evolution/byte parity 남음. 다음 Map. 컴파일/시험/CI 미실행.

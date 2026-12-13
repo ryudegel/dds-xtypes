@@ -361,6 +361,7 @@ public:
         std::optional<std::uint32_t> element,key,discriminator;
         std::size_t extent=0,limit=0;
         bool primitive_collection=false;
+        bool mutable_union_zero=false;
     };
     // profile은 명시 입력이며 map compatibility를 바이트로 추측하지 않는다.
     static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
@@ -433,6 +434,7 @@ public:
                             entry.required.push_back(slot.member);
                     }
                     if(un) {
+                        entry.mutable_union_zero=un->id_policy==UnionIdPolicy::ReserveZero;
                         if(!node.discriminator || un->discriminator_try_construct!=TryConstruct::Discard)
                             return Status::Unsupported;
                         std::uint32_t child=0;status=resolve(*node.discriminator,child);if(status!=Status::Ok) return status;
@@ -483,10 +485,13 @@ public:
         for(const auto& e:state_->entries) {
             const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
             if(e.kind==Kind::Alias || e.leaf || e.kind==Kind::Array || e.kind==Kind::Sequence) continue;
-            if(e.kind!=Kind::Structure) return Status::Unsupported;
+            if(e.kind!=Kind::Structure && e.kind!=Kind::Union) return Status::Unsupported;
+            if(e.kind==Kind::Union && e.extensibility==cdr::Extensibility::MUTABLE && !e.mutable_union_zero)
+                return Status::Unsupported;
             for(const auto& m:e.members) {
                 const auto work=budget.charge(1,1,0);if(work!=Status::Ok) return work;
-                if(e.extensibility==cdr::Extensibility::MUTABLE && m.id>=0x0fffffffu) return Status::Unsupported;
+                if(e.extensibility==cdr::Extensibility::MUTABLE &&
+                   (m.id>=0x0fffffffu || (e.kind==Kind::Union && m.id==0))) return Status::Unsupported;
             }
         }
         return Status::Ok;
@@ -629,6 +634,46 @@ private:
         }
         return c.status==Status::Ok;
     }
+    // discriminator와 선택 branch는 동일 bound revision에서 읽는다.
+    struct UnionContext {Context& aggregate;const WirePlan::Member* branch=nullptr;ValueInput discriminator{};};
+    static bool discriminator_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& u=*static_cast<UnionContext*>(opaque);auto& c=u.aggregate;
+        c.status=c.self.scalar(b,c.self.plan_.entry(*c.self.plan_.entry(c.node).discriminator),u.discriminator);
+        return c.status==Status::Ok;
+    }
+    static bool union_branch_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& u=*static_cast<UnionContext*>(opaque);auto& c=u.aggregate;
+        if(!u.branch) return true;
+        c.status=c.self.member(b,*u.branch,c.instance,c.depth+1);return c.status==Status::Ok;
+    }
+    static bool union_body(cdr::CdrBuffer& b,void* opaque) {
+        return discriminator_body(b,opaque) && union_branch_body(b,opaque);
+    }
+    static bool union_selector(void* opaque,std::uint32_t& id,cdr::BodyCodec& branch) {
+        auto& u=*static_cast<UnionContext*>(opaque);
+        id=u.branch?u.branch->id:0;branch=u.branch?union_branch_body:nullptr;return true;
+    }
+    bool write_union(cdr::CdrBuffer& b,Context& c) {
+        const auto& e=plan_.entry(c.node);
+        UnionContext u{c};
+        c.status=access_.union_discriminator(c.instance,u.discriminator,budget_);
+        if(c.status!=Status::Ok) return false;
+        std::optional<MemberId> active;
+        c.status=access_.union_active_member(c.instance,active,budget_);if(c.status!=Status::Ok) return false;
+        if(active) {
+            for(const auto& m:e.members) {
+                c.status=budget_.charge(1,0,0);if(c.status!=Status::Ok) return false;
+                if(m.id==*active) {u.branch=&m;break;}
+            }
+            if(!u.branch) {c.status=Status::Error;return false;}
+        }
+        if(e.extensibility==cdr::Extensibility::MUTABLE) {
+            const auto width=plan_.entry(*e.discriminator).leaf.width();
+            return cdr::AggregateCodec::write_mutable_union_sized(b,discriminator_body,
+                static_cast<std::uint32_t>(width),union_selector,&u,u.branch && u.branch->must_understand);
+        }
+        return cdr::AggregateCodec::write(b,e.extensibility,union_body,&u);
+    }
     // record ID는 실제 compound에서만 전달한다. scalar member/element는 위 access 사용.
     Status node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t instance,std::size_t depth) {
         if(depth>stack_limit || depth>budget_.remaining().depth) return Status::BudgetExceeded;
@@ -644,6 +689,8 @@ private:
         if(e.kind==Kind::Structure) {
             ok=cdr::AggregateCodec::write(b,e.extensibility,
                 e.extensibility==cdr::Extensibility::MUTABLE?mutable_body:structure_body,&context);
+        } else if(e.kind==Kind::Union) {
+            ok=write_union(b,context);
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             std::size_t count=0;
             auto status=access_.collection_count(instance,count,budget_);if(status!=Status::Ok) return status;
@@ -1013,6 +1060,51 @@ private:
         }
         return c.status==Status::Ok;
     }
+    // 실제 discriminator 도메인 검증 및 branch 선택은 NativeData의
+    // immutable UnionCases를 재사용한다. WirePlan에 별도 case 모델을 만들지 않는다.
+    struct UnionContext {Context& aggregate;const WirePlan::Member* branch=nullptr;};
+    static bool discriminator_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& u=*static_cast<UnionContext*>(opaque);auto& c=u.aggregate;auto& self=c.self;
+        const auto& e=self.plan_.entry(c.node);
+        ValueInput value{};
+        c.status=self.scalar(b,self.plan_.entry(*e.discriminator),value);if(c.status!=Status::Ok) return false;
+        std::optional<MemberId> active;
+        c.status=rx_status(self.stage_.select_union_for_decode(c.instance,value,active,self.budget_));
+        if(c.status!=Status::Ok) return false;
+        u.branch=nullptr;
+        if(active) {
+            for(const auto& m:e.members) {
+                c.status=self.budget_.charge(1,0,0);if(c.status!=Status::Ok) return false;
+                if(m.id==*active) {u.branch=&m;break;}
+            }
+            if(!u.branch) {c.status=Status::Error;return false;}
+        }
+        return true;
+    }
+    static bool union_branch_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& u=*static_cast<UnionContext*>(opaque);auto& c=u.aggregate;
+        if(!u.branch) return true;
+        c.status=c.self.member(b,*u.branch,c.instance,c.depth+1);return c.status==Status::Ok;
+    }
+    static bool union_body(cdr::CdrBuffer& b,void* opaque) {
+        auto& u=*static_cast<UnionContext*>(opaque);auto& c=u.aggregate;
+        if(!discriminator_body(b,opaque) || !union_branch_body(b,opaque)) return false;
+        if(b.version()==cdr::CdrVersion::XCDR2 &&
+           c.self.plan_.entry(c.node).extensibility==cdr::Extensibility::APPENDABLE && b.remaining()) {
+            c.status=Status::Malformed;return false;
+        }
+        return true;
+    }
+    static bool union_selector(void* opaque,std::uint32_t& id,cdr::BodyCodec& branch) {
+        auto& u=*static_cast<UnionContext*>(opaque);
+        id=u.branch?u.branch->id:0;branch=u.branch?union_branch_body:nullptr;return true;
+    }
+    bool read_union(cdr::CdrBuffer& b,Context& c) {
+        const auto& e=plan_.entry(c.node);UnionContext u{c};
+        if(e.extensibility==cdr::Extensibility::MUTABLE)
+            return cdr::AggregateCodec::read_mutable_union(b,discriminator_body,union_selector,&u);
+        return cdr::AggregateCodec::read(b,e.extensibility,union_body,&u);
+    }
     // 최소 원소 바이트는 inter-element padding을 제외한 보수적 하한.
     static std::size_t minimum_leaf(const WirePlan::Entry& e) noexcept {
         return !e.leaf?0:e.leaf.text()?4:e.leaf.width();
@@ -1048,6 +1140,8 @@ private:
         if(e.kind==Kind::Structure) {
             ok=e.extensibility==cdr::Extensibility::MUTABLE?mutable_structure(b,context):
                 cdr::AggregateCodec::read(b,e.extensibility,structure_body,&context);
+        } else if(e.kind==Kind::Union) {
+            ok=read_union(b,context);
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             const auto min=minimum_leaf(plan_.entry(*e.element));
             std::size_t count=0;

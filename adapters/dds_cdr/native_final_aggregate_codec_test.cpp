@@ -167,4 +167,31 @@ int main(){
             ValueInput v{};check(dst.read(member(1),v,mb)==Status::Ok && std::get<std::int64_t>(v.scalar)==7);
         }
     }
+    // Union의 선택 branch/no-match 및 명시 discriminator ID0 정책.
+    for(auto ext:{AggregateExt::Final,AggregateExt::Appendable,AggregateExt::Mutable}) {
+        TypeArenaBuilder ub({{3,4},1000});
+        for(unsigned i=0;i<3;++i) ub.reserve_node();
+        ub.define_node(0,PrimitiveSpec{Kind::Int32});ub.define_node(1,StringSpec{Kind::String8,8});
+        UnionSpec u{"WireUnion",ext,0,{{1,"number",0,{{std::int64_t{0}}}},
+            {2,"text",1,{{std::int64_t{1}}}}}};
+        u.id_policy=UnionIdPolicy::ReserveZero;
+        ub.define_node(2,std::move(u));auto a=ub.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}) {
+            OperationBudget gb({100000,100000,64,1024*1024});
+            BarePrimitiveProfile p{dds::cdr::Endianness::BIG,1024,32,version};
+            DynamicTypeSupport support;
+            check(DynamicTypeSupport::create(TypeRef(a,2),{p,p,{8,0,0,65536},true},gb,support)==Status::Ok);
+            NativeData src,dst;
+            check(support.create_sample(gb,src)==Status::Ok && support.create_sample(gb,dst)==Status::Ok);
+            check(src.write_union_branch({},2,{Kind::Int32,std::int64_t{1}},{Kind::String8,std::string("abc")},gb)==Status::Ok);
+            std::vector<std::uint8_t> wire;
+            check(support.serialize(src,gb,wire)==Status::Ok);
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,gb)==Status::Ok);
+            ValueInput v{};check(dst.read(member(2),v,gb)==Status::Ok && std::get<std::string>(v.scalar)=="abc");
+            check(src.select_union({},{Kind::Int32,std::int64_t{9}},gb)==Status::Ok);
+            check(support.serialize(src,gb,wire)==Status::Ok);
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,gb)==Status::Ok);
+            std::optional<MemberId> active;check(dst.union_active_member({},active,gb)==Status::Ok && !active);
+        }
+    }
 }
