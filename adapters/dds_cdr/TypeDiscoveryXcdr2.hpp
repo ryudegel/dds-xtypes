@@ -6,6 +6,7 @@
 #include <dds/xtypes/detail/WireAssignability.hpp>
 #include <dds/xtypes/detail/UnionCases.hpp>
 #include <map>
+#include <set>
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
 #include <dds/xtypes/detail/TypeRegistry.hpp>
 
@@ -21,6 +22,90 @@ public:
         return detail::OrdinaryRegistrationEvidence(CompleteXcdr2::decode_type_ref(id,received,limits,dependencies,max_bytes,steps),id);
     }
 };
+
+// 광고 목록은 부분적일 수 있다. 후보 매핑은 조회 힌트일 뿐이며
+// 실제 Complete/Minimal 양쪽 폐쇄와 투영, 광고의 모든 알려진 필드를 검증한다.
+// SCC는 별도 증거 경계로 남긴다. 실패 시 기존 out을 보존한다.
+inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
+        const CompleteToMinimalIds& candidates,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,
+        std::optional<OrdinaryTypeInformation>& out) noexcept {
+    using detail::Status;
+    if(!suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+    if(!candidates.components.empty())return Status::Unsupported;
+    const auto* complete=std::get_if<CompleteHash>(&advertisement.complete.root.id.value);
+    const auto* minimal=std::get_if<MinimalHash>(&advertisement.minimal.root.id.value);
+    if(!complete || !minimal)return Status::Unsupported;
+    try {
+        const auto n=candidates.objects.size();
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if(n>(max-2)/2 || 2+2*n>max/sizeof(TypeIdentifier))return Status::LimitExceeded;
+        auto st=budget.charge(2+2*n,2+2*n,(2+2*n)*sizeof(TypeIdentifier));
+        if(st!=Status::Ok)return st;
+        detail::TypeObjectQuery query;
+        query.roots.reserve(2+2*n);
+        query.roots.push_back(TypeIdentifier{*complete});
+        query.roots.push_back(TypeIdentifier{*minimal});
+        std::set<EquivalenceHash> minimal_ids;
+        for(const auto& entry:candidates.objects){
+            if(entry.first==complete->bytes || entry.second.bytes==minimal->bytes)
+                return Status::InsufficientInformation;
+            query.roots.push_back(TypeIdentifier{CompleteHash{entry.first}});
+            minimal_ids.insert(entry.second.bytes);
+        }
+        for(const auto& id:minimal_ids)query.roots.push_back(TypeIdentifier{MinimalHash{id}});
+        detail::TypeObjectReply reply;
+        st=store.get_types_before(query,deadline,budget,reply);if(st!=Status::Ok)return st;
+        if(reply.objects.size()!=query.roots.size())return Status::Malformed;
+        const auto body=[](const auto& bytes){
+            return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        };
+        const auto reserve=[&]{return budget.charge(suboperation_steps,0,suboperation_bytes);};
+        CompleteDependencies cd;
+        MinimalDependencies md;
+        for(std::size_t i=0;i<reply.objects.size();++i){
+            const auto& record=reply.objects[i];
+            if(record.body.empty())return Status::Malformed;
+            if(const auto* cid=std::get_if<CompleteHash>(&query.roots[i].value)){
+                const auto* got=std::get_if<CompleteHash>(&record.id.value);
+                if(!got || got->bytes!=cid->bytes)return Status::Malformed;
+                if(i>=2){
+                    st=reserve();if(st!=Status::Ok)return st;
+                    cd.emplace(cid->bytes,CompleteXcdr2Wire::decode_wire_object(*cid,body(record.body),
+                        suboperation_bytes,suboperation_steps));
+                }
+            }else{
+                const auto* mid=std::get_if<MinimalHash>(&query.roots[i].value);
+                const auto* got=std::get_if<MinimalHash>(&record.id.value);
+                if(!mid || !got || got->bytes!=mid->bytes)return Status::Malformed;
+                if(i>=2){
+                    st=reserve();if(st!=Status::Ok)return st;
+                    md.emplace(mid->bytes,MinimalXcdr2Wire::decode_wire_object(*mid,body(record.body),
+                        suboperation_bytes,suboperation_steps));
+                }
+            }
+        }
+        st=reserve();if(st!=Status::Ok)return st;
+        const auto c=CompleteXcdr2Wire::decode_ordinary_evidence(*complete,body(reply.objects[0].body),
+            cd,suboperation_bytes,suboperation_steps);
+        st=reserve();if(st!=Status::Ok)return st;
+        const auto m=MinimalXcdr2Wire::decode_ordinary_evidence(*minimal,body(reply.objects[1].body),
+            md,suboperation_bytes,suboperation_steps);
+        std::optional<OrdinaryTypeInformation> candidate;
+        st=OrdinaryTypeInformation::describe_closure(c,m,cd,md,candidates,suboperation_bytes,
+            suboperation_steps,budget,candidate);
+        if(st!=Status::Ok)return st;
+        st=TypeInformationWire::check_ordinary_advertisement(advertisement,*candidate,budget);
+        if(st!=Status::Ok)return st;
+        st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+        out=std::move(candidate);
+        return Status::Ok;
+    }catch(const std::length_error&){return Status::LimitExceeded;}
+    catch(const std::bad_alloc&){return Status::LimitExceeded;}
+    catch(const std::invalid_argument&){return Status::InsufficientInformation;}
+    catch(...){return Status::Malformed;}
+}
 
 // 검증된 Complete TypeInformation과 저장소의 실제 정규 본문을 결합한
 // 원격 wire-only 증거. Native TypeRef, 등록 권한, endpoint commit 권한은 없다.
@@ -56,6 +141,18 @@ public:
      *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
      *       조회·정규 검증·투영·시한 재검사 모두 성공한 뒤 out을 교체한다.
      */
+    // 수신 광고에서 검증된 두 도메인의 폐쇄를 거쳐 원격 wire schema로 연결한다.
+    static Status resolve_advertised(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+            const TypeInformationAdvertisement& advertisement,const CompleteToMinimalIds& candidates,
+            std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
+            std::optional<OrdinaryRemoteSchema>& out) noexcept {
+        std::optional<OrdinaryTypeInformation> info;
+        const auto st=resolve_ordinary_information(store,deadline,advertisement,candidates,
+            suboperation_bytes,suboperation_steps,budget,info);
+        if(st!=Status::Ok)return st;
+        return resolve(store,deadline,*info,suboperation_bytes,suboperation_steps,budget,out);
+    }
+
     static Status resolve(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
             const OrdinaryTypeInformation& info,std::size_t suboperation_bytes,
             std::size_t suboperation_steps,detail::OperationBudget& budget,

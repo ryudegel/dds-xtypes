@@ -756,3 +756,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108g TypeInformation endian and extension decoding · PARTIAL/IN_PROGRESS
 
 부모 `c40c4ec5fc3acde908ede819e60f7b65fb1b1d74`. TypeInformationWire XCDR2 LE/BE를 명시 선택하게 하고 고정 Core의 scalar endian/EMHEADER/DHEADER/read limit를 재사용한다. 기존 canonical TypeObject/EquivalenceHash codec은 LE 기본 유지. unknown MUTABLE member는 non-MU일 때만 checked boundary skip, duplicate known 및 unknown MU 거부. APPENDABLE entry/domain trailing extension만 허용하며 sequence와 known fields는 검증한다. BE, wrong endian, unknown non-MU/MU fixture 작성·미실행. DCR-181 독립 리뷰 대기. transport encapsulation/absent domain/evolution 전체 검증 및 SCC extent OPEN. 다음 108h ordinary lookup admission/113h 정책/108f SCC closure. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-108h ordinary advertisement to verified lookup closure · PARTIAL/IN_PROGRESS
+
+부모 `baf5e6326e80d63df38d32cacff696ec588744bf`. 부분/미공개 TypeInformation과 후보 Complete→Minimal 매핑으로 두 도메인의 저장 객체를 조회하고 정규 본문/hash, 실제 closure, projection 및 광고 일치 검사 후 ordinary evidence와 remote schema로 연결한다. Minimal wire-only decode는 등록 증거가 아니다. 누락된 후보와 저장 객체, budget/deadline 실패에서 발행 금지. 외부 discovery transport 및 SCC/annotation closure는 OPEN. 소스 fixture 추가, compile/test/CI 미실행. 다음 IMPL-113h QoS/KeyHolder 및 IMPL-108f 외부 SCC closure.

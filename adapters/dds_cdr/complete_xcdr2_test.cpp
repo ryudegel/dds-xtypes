@@ -433,7 +433,8 @@ int main() {
         // 별도 native import 없이 WireSchema로 발행한다.
         struct Clock {std::uint64_t now=10;};
         const auto clock=std::make_shared<Clock>();
-        TypeLookupStore store(2,paired_bytes.size()+wire_alias.size(),2,7,
+        const auto min_alias_bytes=w::MinimalXcdr2Wire::encode_object(min_alias);
+        TypeLookupStore store(4,paired_bytes.size()+wire_alias.size()+min_bytes.size()+min_alias_bytes.size(),4,7,
             {clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}});
         OperationBudget remote_budget({100000,1000,64,1000000});
         LookupDeadline deadline;
@@ -460,6 +461,25 @@ int main() {
         OperationBudget remote_exhausted({0,0,0,0});
         check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,remote_exhausted,remote)==Status::BudgetExceeded &&
               remote->schema().same_snapshot(schema));
+        // 부분 광고는 신뢰된 매핑 없이 직접 schema를 만들지 않는다.
+        OperationBudget lookup_budget({300000,3000,64,3000000});
+        std::optional<w::OrdinaryTypeInformation> lookup_info;
+        check(w::resolve_ordinary_information(store,deadline,announcement,mapping,4096,4096,
+              lookup_budget,lookup_info)==Status::NotFound && !lookup_info);
+        check(store.insert(w::MinimalXcdr2Wire::decode_ordinary_evidence(min_id,range(min_bytes),min_deps)
+              .take_lookup_object(),lookup_budget)==Status::Ok);
+        check(store.insert(w::MinimalXcdr2Wire::decode_ordinary_evidence(min_aid,range(min_alias_bytes))
+              .take_lookup_object(),lookup_budget)==Status::Ok);
+        check(w::resolve_ordinary_information(store,deadline,announcement,mapping,4096,4096,
+              lookup_budget,lookup_info)==Status::Ok);
+        check(lookup_info && lookup_info->complete().id.bytes==paired_id.bytes);
+        std::optional<w::OrdinaryRemoteSchema> advertised_remote;
+        check(w::OrdinaryRemoteSchema::resolve_advertised(store,deadline,announcement,mapping,
+              4096,4096,lookup_budget,advertised_remote)==Status::Ok);
+        check(advertised_remote && advertised_remote->root_id().bytes==paired_id.bytes);
+        check(w::resolve_ordinary_information(store,deadline,announcement,{},4096,4096,
+              lookup_budget,lookup_info)==Status::InsufficientInformation &&
+              lookup_info->complete().id.bytes==paired_id.bytes);
         clock->now=20;
         check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,remote_budget,remote)==Status::Precondition &&
               remote->schema().same_snapshot(schema));
