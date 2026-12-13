@@ -588,3 +588,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-148 ordinary 조회 의존 목록 · PARTIAL/IN_PROGRESS
 
 부모 `87a6ff40086e7ee0eea3a52a8c163cb2c4d26a0d`. 기존 Complete/Minimal의 검증된 도달 hash/extents에서 결정적 페이지 생성. 실제 body 크기의 uint32 범위와 작업량, 잘못된 offset, 실패 출력 보존을 공통으로 처리. Complete 실제 sequence 의존 fixture 경계 추가(미실행). 변경 경로 `adapters/dds_cdr/OrdinaryWireEvidence.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-140 독립 검토 대기. 번호 65/87. offset은 immutable 증거 내부용. 멀티 root·SCC·paired mapping·ACK/peer에 결속한 wire continuation 및 설계된 TTL은 미구현. 전체 기능률 미산정. 다음 IMPL-149 TypeLookup DTO 내부 운반 형식과 continuation 길이·root 한도.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-149 TypeLookup 운반 DTO · PARTIAL/IN_PROGRESS
+
+부모 `601e14f779b926768dabdb637dc6a65dbb43ea3d`. 일반 Object/Dependency 조회 DTO와 32바이트 opaque continuation 경계를 정의. 빈 continuation은 absent, 초과 입력은 기존 출력 보존. ordinary domain과 root 벡터의 개수/작업량 검사를 구현해 양쪽 질의가 쓰게 준비. 이진 토큰/한도 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeLookupDto.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-141 독립 검토 대기. 번호 66/87. 운반 payload는 검증 전 데이터. RPC transport/RPC correlation·SCC·endpoint pin·계정별 TTL은 아직 연결되지 않음. 전체 기능률 미산정. 다음 IMPL-150 `TypeLookupStore`의 ordinary 검증 기록 발행 및 get_types 응답.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
