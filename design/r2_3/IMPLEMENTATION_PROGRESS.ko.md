@@ -277,3 +277,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-075 WP07 exact graph size via Core calculator · SOURCE_EDITED_NOT_BUILT
 
 부모 `8288a2b657a39509210ccad8492df53c7b494071`. GraphSizer: actual sample traversal, Core CdrSizeCalculator, collection/aggregate/optional/union/map framing 및 XCDR1 local origin. graph size scratch 제거, optional payload scratch 제거, TX exact reserve + size parity guard. DCR-066: 추가 값 순회/문자열 복사 비용, maximum proof 별도. 컴파일/시험/CI 미실행.
+
+## IMPL-076 WP07 fixed schema maximum proof · SOURCE_EDITED_NOT_BUILT
+
+부모 `78bf57cf236950478dc13357d9e0f005b1283704`. GraphMaximum: deterministic fixed scalar/array/required struct 크기 증명. XCDR1 origin/XCDR2 delimiter, mutable header Core calculator 재사용. 가변·optional·union은 Unknown, budget/overflow는 별도 오류, 실행 max_bytes는 schema 최대값으로 사용하지 않음. DCR-067. 가변/재귀 proof와 general IR 미완. 컴파일/시험/CI 미실행.

@@ -569,6 +569,69 @@ struct PrimitiveBlockCodec final {
 
 // 동일 WirePlan의 실제 값 크기 계산. 바이트 버퍼 생성 없이 Core size 규칙을
 // 사용한다. XCDR1 member-local origin과 XCDR2 framing을 독립적으로 유지한다.
+// 정확한 schema maximum이 증명된 경우에만 Known. 실행 cap을 schema bound로
+// 오인하지 않는다. 가변 길이/optional/union/재귀는 현재 Unknown이다.
+struct GraphSizeBound {
+    enum class Knowledge {Unknown,Exact};
+    Knowledge knowledge=Knowledge::Unknown;
+    std::size_t bytes=0;
+};
+class GraphMaximum final {
+public:
+    static Status prove(const WirePlan& plan,OperationBudget& budget,GraphSizeBound& out) noexcept {
+        if(!plan)return Status::InvalidArgument;
+        try {
+            cdr::CdrSizeCalculator size(plan.profile().version,(std::numeric_limits<std::size_t>::max)());
+            GraphMaximum proof(plan,budget);
+            const auto st=proof.node(size,plan.root(),1);
+            if(st==Status::Unsupported){out={};return Status::Ok;}
+            if(st==Status::Ok)out={GraphSizeBound::Knowledge::Exact,size.size()};
+            return st;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
+    }
+private:
+    GraphMaximum(const WirePlan& p,OperationBudget& b):plan_(p),budget_(b){}
+    bool v1()const noexcept{return plan_.profile().version==cdr::CdrVersion::XCDR1;}
+    Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::size_t depth) {
+        if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
+        auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
+        const auto& e=plan_.entry(index);
+        if(e.leaf)return e.leaf.text()?Status::Unsupported:size.scalar(e.leaf.width())?Status::Ok:Status::LimitExceeded;
+        if(e.kind==Kind::Array){
+            const auto& child=plan_.entry(*e.element);
+            if(e.primitive_collection)return size.array(e.extent,child.leaf.width())?Status::Ok:Status::LimitExceeded;
+            if(!v1() && !size.dheader())return Status::LimitExceeded;
+            const auto start=size.size();
+            for(std::size_t i=0;i<e.extent;++i){st=node(size,*e.element,depth+1);if(st!=Status::Ok)return st;}
+            return !v1() && size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?Status::LimitExceeded:Status::Ok;
+        }
+        if(e.kind!=Kind::Structure)return Status::Unsupported;
+        const bool mut=e.extensibility==cdr::Extensibility::MUTABLE;
+        if(!v1() && e.extensibility!=cdr::Extensibility::FINAL && !size.dheader())return Status::LimitExceeded;
+        const auto start=size.size();
+        for(const auto& m:e.members){
+            if(m.optional)return Status::Unsupported;
+            const auto& child=plan_.entry(m.child);
+            if(mut){
+                const bool fixed=child.leaf && !child.leaf.text();
+                if(!(fixed?(v1()?size.parameter_header(m.id,static_cast<std::uint32_t>(child.leaf.width())):
+                        size.compact_emheader(static_cast<std::uint32_t>(child.leaf.width()))):size.sized_member_header(m.id)))
+                    return Status::LimitExceeded;
+            }
+            const auto body=size.size();
+            if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=node(size,m.child,depth+1);}
+            else st=node(size,m.child,depth+1);
+            if(st!=Status::Ok)return st;
+            if(mut && size.size()-body>(std::numeric_limits<std::uint32_t>::max)())return Status::LimitExceeded;
+        }
+        if(mut && v1() && !size.sentinel())return Status::LimitExceeded;
+        return !v1() && e.extensibility!=cdr::Extensibility::FINAL &&
+            size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?Status::LimitExceeded:Status::Ok;
+    }
+    const WirePlan& plan_;OperationBudget& budget_;
+};
+
 class GraphSizer final {
 public:
     GraphSizer(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
@@ -905,6 +968,10 @@ public:
         const auto status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
         const auto admitted=plan.admit_execution(budget);if(admitted!=Status::Ok) return admitted;
         out.plan_={};out.aggregate_={};out.graph_=plan;return Status::Ok;
+    }
+    Status maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
+        if(!graph_)return Status::Unsupported;
+        return GraphMaximum::prove(graph_,budget,out);
     }
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
         if(graph_) {
