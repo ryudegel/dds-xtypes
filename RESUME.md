@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 TypeParser runtime 상세 설계 (최신)
+
+- 부모 99242f09e8dc9f4c159b917036fa550ab4139a8a. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [TypeParser 상세](design/r2_1/implementation/TYPE_PARSER_DETAIL.ko.md). 기존 XML/ScopeRegistry/Builder/IntegerExpression 실제 소스 대조, 선택 provider 및 bounded resolver, IDL subset/atomic model publication/diagnostics. FRONT_SPI/FRONT_IDL/FRONT_XML 및 manifest 동기화. GEN DEFERRED_GEN. 다음 TypeDiscovery/TypeSupport/LanguageBinding. 제품 소스/CMake/고정 Core 불변, compile/test 보류, grammar/표준 및 독립 리뷰 미결, D1 NO-GO. GitHub HEAD 기준 재개.
+
 ## 2026-12-13 — 사용자 요청: GEN 최하위 후속 범위 (최신)
 
 - 부모 b32f7bf1b367941b68a3c313c8d36b927192f861. [CodeGenerator 범위 결정](design/r2_1/implementation/CODEGEN_PHASE_BOUNDARY.ko.md). M11 GEN host tool 자체는 1차 XTypes runtime 개발/독립 리뷰에서 제외하고 최하위 후속 작업(DEFERRED_GEN). 41 책임/12 관리 모듈 및 기존 소스/이력 유지. STAT/SUP_STATIC/shared IR/SIZE 및 runtime 정적 타입 기능 검증은 제외하지 않는다. 기존 typed/hand-authored fixture로 GEN 없는 runtime build/test를 검증할 계획. 후속 GEN은 별도 release review 및 output 검증. 다음 TypeParser runtime 범위 → Discovery/Support → LanguageBinding → runtime 설계 감사/독립 리뷰 및 승인. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). D1 NO-GO, 제품/CMake/고정 Core 불변, compile/test 보류.

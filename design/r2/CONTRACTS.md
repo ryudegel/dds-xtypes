@@ -718,31 +718,43 @@ template<class T> Status calculate_static_key_hash(const T&, OperationBudget&, K
 ## FRONT_SPI | BLD_CORE,COMMON | Explicit injected source resolver and owning result
 ```cpp
 enum class TypeSyntax { Idl, Xml, Xsd, Json };
+// URI is the resolver's canonical source identity, not a type name.
 struct SourceText { std::string uri, text; };
-struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; };
-struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; };
+enum class SourceRequestKind { RootUri, XmlInclude, IdlQuotedInclude, IdlAngleInclude };
+struct SourceRequest { SourceRequestKind kind; std::string_view referring_uri, reference; const std::vector<std::string>* include_roots; std::size_t max_bytes; }; // call-local views
+struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; };
+enum class IdlInputForm { Preprocessed, RestrictedIncludes }; // no implied full preprocessor
+struct ParseOptions { TypeSyntax syntax; std::vector<std::string> includes; ParseLimits limits; RootExtensibility default_ext = RootExtensibility::Appendable; IdlInputForm idl_input = IdlInputForm::Preprocessed; };
 struct Diagnostic { Status status; std::string uri, message; std::size_t line, column; };
-struct ModelDocument { std::vector<TypeRef> roots; std::vector<Diagnostic> diagnostics; };
+struct ModelDocument { std::vector<TypeRef> roots; std::vector<Diagnostic> diagnostics; }; // success-only owning snapshot
+struct ParseFailure { Status status; std::size_t line, column; std::array<char,256> uri; bool uri_truncated; }; // optional call-local diagnostic, bounded and nonallocating
 class SourceResolver {
 public:
     virtual ~SourceResolver() = default;
-    virtual Status resolve(std::string_view, std::string_view, OperationBudget&, SourceText&) noexcept = 0;
+    virtual Status resolve(std::string_view, std::string_view, OperationBudget&, SourceText&) noexcept = 0; // legacy design seam
+    // New provider contract: enforce max_bytes before allocating/reading the full input;
+    // canonical identity stable within a session, no retained request views.
+    virtual Status resolve_source(const SourceRequest&, OperationBudget&, SourceText&) noexcept = 0;
 };
 class ExternalTypeSource {
 public:
     virtual ~ExternalTypeSource() = default;
     virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;
     virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) const noexcept = 0;
+    virtual Status load_document(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept = 0;
+    virtual Status load_uri(std::string_view, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept = 0;
 };
 // Provider is injected as an owning reference into full PSM composition; no global slot.
 ```
 ## FRONT_IDL | FRONT_SPI,BLD_SCOPE | IDL adapter; no runtime dependency
 ```cpp
 Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) noexcept;
+Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) noexcept;
 ```
 ## FRONT_XML | FRONT_SPI,BLD_SCOPE | DDS XML adapter; XSD/JSON optional profiles
 ```cpp
 Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) noexcept;
+Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) noexcept;
 ```
 ## GEN | FRONT_SPI,IR,SCHEMA_NATIVE,TOBJ_PROJECT,TYPEID,CDR,SIZE | Host code generator; shares semantic IR
 ```cpp

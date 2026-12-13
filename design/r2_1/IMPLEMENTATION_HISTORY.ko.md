@@ -252,3 +252,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · CodeGenerator 독립 후속 범위 결정
 
 부모 b32f7bf1b367941b68a3c313c8d36b927192f861. 사용자 요청에 따라 GEN 자체의 상세 설계/구현/독립 리뷰를 1차 runtime 이후로 이관. [범위 결정](implementation/CODEGEN_PHASE_BOUNDARY.ko.md), 통합 설계 및 배포 경계, 인계 문서 갱신. 기존 primitive generator 보존. STAT/SUP_STATIC 및 공유 계약/fixture 검증은 runtime scope. GEN 전용 지적·gate 추적 유지, 별도 출시 리뷰. 제품/CMake/고정 Core 변경 없음, compile/test 없음, D1 NO-GO.
+
+## 2026-12-13 · TypeParser runtime 설계
+
+부모 99242f09e8dc9f4c159b917036fa550ab4139a8a. 실제 XmlTypeSource.cpp/.hpp, ExternalTypeSource.hpp, IntegerExpression.hpp, ScopedIntegerConstants.hpp, ScopeRegistry.hpp, TypeBuilderCore.hpp 및 이전 XML 리뷰 대조. [상세](implementation/TYPE_PARSER_DETAIL.ko.md): injected provider/bounded resolver, IDL grammar subset, source scope/metadata 및 atomic output, class/sequence/state. FRONT_SPI/FRONT_IDL/FRONT_XML와 manifest 동기화. 기존 XML 및 GEN 소스 보존, GEN DEFERRED_GEN. 제품/CMake/고정 Core 변경 없음, compile/test 미실행. 다음 TypeDiscovery/Support/LanguageBinding, D1 NO-GO.

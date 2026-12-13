@@ -37,3 +37,7 @@
 ## 2026-12-13 · GEN 후순위 범위 조정 (최신)
 
 부모 b32f7bf1b367941b68a3c313c8d36b927192f861. [범위 결정](CODEGEN_PHASE_BOUNDARY.ko.md), [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md). M11 자체 1차 개발·독립 리뷰 제외(DEFERRED_GEN), 최하위 별도 후속. STAT/SUP_STATIC/shared IR/SIZE 및 정적 타입 fixture 검증은 1차. 다음 TypeParser(runtime 범위), Discovery/Support, LanguageBinding. 기존 제품 코드·Core 불변, compile/test 없음, D1 NO-GO.
+
+## 2026-12-13 · TypeParser runtime 상세 (최신)
+
+부모 99242f09e8dc9f4c159b917036fa550ab4139a8a. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세 설계](TYPE_PARSER_DETAIL.ko.md)와 FRONT_SPI/FRONT_IDL/FRONT_XML 선언 동기화. 기존 XML/Builder/Scope/constant 재사용. optional provider 및 source budget/IDL subset/immutable atomic publication. 실제 구현 및 grammar/PSM/독립 리뷰 미완, GEN 후속. 다음 TypeDiscovery→TypeSupport→LanguageBinding, D1 NO-GO. compile/test 없음.

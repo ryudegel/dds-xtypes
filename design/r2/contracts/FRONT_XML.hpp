@@ -4,4 +4,5 @@
 #include "BLD_SCOPE.hpp"
 namespace dds::xtypes::design_r2 {
 Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) noexcept;
+Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) noexcept;
 }
