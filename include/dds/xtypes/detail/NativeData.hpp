@@ -33,6 +33,8 @@ struct ValueSelector { std::vector<SelectorStep> path; };
 struct ValueInput { Kind kind; ScalarValue scalar; };
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues=std::vector<InitialValue>;
+struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
+struct BulkResult { std::size_t needed,actual; }; // 단위는 원소 수
 struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
 struct DataStorageUsage { std::size_t live_instances,lookup_tokens,live_loans,charged_bytes; };
 
@@ -43,7 +45,7 @@ class DynamicDecoder;
 
 /**
  * @brief 불변 ValueLayout과 실제 표본 값 및 접근 권한을 연결하는 root.
- * @note 현재 실행 가능한 저장 shape는 고정 스칼라, String8/16, Boolean/Int32 Array/Sequence root이다.
+ * @note 현재 실행 가능한 저장 shape는 고정 스칼라, String8/16 및 고정 스칼라 Array/Sequence root이다.
  *       다른 collection/compound, loan 및 stage 실행은 후속 구현 대상이다.
  *       동일 authority의 읽기/쓰기/이동/소멸은 외부에서 직렬화해야 한다.
  */
@@ -161,6 +163,81 @@ public:
         const auto old=block->size();
         const auto status=block->resize(count,budget);
         if (status==Status::Ok && old!=block->size()) ++state_->revision;
+        return status;
+    }
+
+    /**
+     * @brief 현재 존재하는 typed block의 지정 범위에 필요한 원소 수를 계산한다.
+     * @note exact kind만 지원한다. 바이트 크기가 아닌 원소 수이며 실패 시 out을 유지한다.
+     */
+    Status measure_bulk(const ValueSelector& selector,BulkRequest request,std::size_t& out,
+                        OperationBudget& budget) const noexcept {
+        if (!available(state_)) return Status::Precondition;
+        if (!selector.path.empty()) return Status::NotFound;
+        const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        if (!block) return Status::Unsupported;
+        if (request.kind!=block->element_kind()) return Status::InvalidArgument;
+        if (request.start>block->size() ||
+            request.count>block->size()-static_cast<std::size_t>(request.start)) return Status::NotFound;
+        const auto charged=budget.charge(1,0,0);
+        if (charged!=Status::Ok) return charged;
+        out=request.count;
+        return Status::Ok;
+    }
+
+    /**
+     * @brief 전체 컬렉션을 caller-owned 값 목록으로 반환한다.
+     * @note 현재 exact-kind 고정 스칼라만 지원한다. 출력 allocation은 owner cap 외부이며
+     *       논리적 처리량으로 제한한다. 전체 후보 준비 후 swap하여 실패 시 기존 out을 보존한다.
+     */
+    Status read_collection_as(const ValueSelector& selector,Kind kind,OperationBudget& budget,
+                              std::vector<ValueInput>& out) const noexcept {
+        if (!available(state_)) return Status::Precondition;
+        if (!selector.path.empty()) return Status::NotFound;
+        const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        if (!block) return Status::Unsupported;
+        if (kind!=block->element_kind()) return Status::Unsupported;
+        const auto count=block->size();
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if (count>max/(sizeof(ValueInput)+block->width())) return Status::BudgetExceeded;
+        // 원소 방문/복사 및 owning 결과의 논리 저장 크기를 일괄 차감한다.
+        const auto charged=budget.charge(1+count,count,count*(sizeof(ValueInput)+block->width()));
+        if (charged!=Status::Ok) return charged;
+        try {
+            std::vector<ValueInput> next;
+            next.reserve(count);
+            // vector 종류를 한 번만 분기하고 연속 저장을 순회한다.
+            block->visit_values<void>([&](const auto& values) {
+                using T=typename std::decay_t<decltype(values)>::value_type;
+                for (const auto& value:values) {
+                    if constexpr (std::is_integral_v<T>) {
+                        if constexpr (std::is_signed_v<T>) next.push_back({kind,std::int64_t{value}});
+                        else if (kind==Kind::Boolean) next.push_back({kind,value!=0});
+                        else next.push_back({kind,std::uint64_t{value}});
+                    } else next.push_back({kind,value});
+                }
+            });
+            out.swap(next);
+            return Status::Ok;
+        } catch (const std::length_error&) { return Status::LimitExceeded; }
+          catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (...) { return Status::Error; }
+    }
+
+    /**
+     * @brief 같은 owner 장부에서 전체 typed block 교체 후보를 구성한다.
+     * @note 고정 배열은 동일 extent, sequence는 선언 bound를 유지한다.
+     *       오류 시 값/크기/revision 및 기존 접근자 권한을 변경하지 않는다.
+     */
+    Status replace_collection(const ValueSelector& selector,const std::vector<ValueInput>& input,
+                              OperationBudget& budget) noexcept {
+        if (!available(state_)) return Status::Precondition;
+        if (!selector.path.empty()) return Status::NotFound;
+        auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        if (!block) return Status::Unsupported;
+        if (state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto status=block->replace(input.size(),[&](std::size_t i)->const ValueInput& {return input[i];},budget);
+        if (status==Status::Ok) ++state_->revision;
         return status;
     }
 
@@ -387,8 +464,7 @@ private:
         const auto debit=budget.charge(before-remaining,0,0);
         if (debit!=Status::Ok) return debit;
         const auto resolved=declared.related(leaf);
-        const auto kind=binding_kind(resolved.spec());
-        if (kind!=Kind::Boolean && kind!=Kind::Int32) return Status::Unsupported;
+        if (!FixedScalarStorage::width(resolved.spec())) return Status::Unsupported;
         // Array extent는 ValueLayout compile에서 checked product로 계산된 값이다.
         const auto& node=payload.layout.state_->nodes[payload.layout.state_->resolved_root];
         const std::uint64_t limit=array?node.bound:(sequence->bound?sequence->bound:

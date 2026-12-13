@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-026 TypedBlock 고정 타입 및 owning bulk (CURRENT)
+
+부모 `45e894af5170760c62d7ad56915e910d66edfe93`. 15 fixed primitive/Enum/Bitmask exact holder vector, root Array/Sequence 확장, measure_bulk/read_collection_as/replace_collection. 동일 owner 후보 swap, 일괄 logical read debit, 교체 원소별 기존 검증. DCR-017, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-027: ByteView/native typed block read/write 및 validate_bulk_request, 범위/형식/실패 원자성; trusted scoped callback 별도. indexed InitialValues/compound/loan/stage/wire/Bitset OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-025 NativeData Boolean/Int32 TypedBlock (CURRENT)
 
 부모 `93d797038b117121baf806fe88dcda5839269566`. 기존 TypedCollectionValues 및 allocator 공유, NativeData root Array/Sequence Boolean/Int32 연속 저장 및 create/read/write/resize/clone/주소/개수/ConstBoundAccess. 단일 root instance ID 1, 동일 owner quota; legacy lease 권한 중복 없음. DCR-016, canonical 계약 변경 없음. 한글 주석/80KB 및 실패 fixture 미실행. 다음 IMPL-026 typed collection bulk/replace 및 다른 고정 타입 폭 확장; indexed InitialValues/compound/loan/stage/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

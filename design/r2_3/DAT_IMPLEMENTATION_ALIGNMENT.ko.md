@@ -31,3 +31,6 @@ NativeData의 narrow scalar payload를 고정 공통 variant로 교체하여 pri
 
 ## IMPL-025 후속 정합성
 기존 typed collection vector 표현/allocator 재사용, 공통 NativeData authority 내부 TypedBlock으로 Boolean/Int32 root Array/Sequence 연결. 별도 legacy lease를 생성하지 않고 root compound instance count/ID 및 revision을 통합. DCR-016 기록. bulk/native block callback, indexed initial, 다른 종류와 nested/loan/stage는 미완. 컴파일/시험/독립 리뷰 미실행.
+
+## IMPL-026 후속 정합성
+TypedBlock의 모든 고정 scalar holder 저장 및 root Array/Sequence exact kind 접근 확대. owning read_collection_as/replace_collection 및 measure_bulk 실제 구현, 기존 allocator와 단일 authority 유지. DCR-017. raw block/trusted callback, cross-kind, indexed initial, nested compound/loan/stage/wire는 미완. 컴파일/시험/독립 리뷰 없음.
