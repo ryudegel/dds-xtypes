@@ -412,6 +412,24 @@ int main(){
             }
         }
     }
+    // sequence<Node,1>으로 닫힌 순환은 수심별 count=1, 마지막 count=0.
+    // XCDR1과 다른 XCDR2 DHEADER의 전체 길이 상한 때문에 같은 결론을 내리지 않는다.
+    {
+        TypeArenaBuilder rb({{2,2},1000});rb.reserve_node();rb.reserve_node();
+        rb.define_node(0,StructSpec{"Node",AggregateExt::Final,{},{{1,"next",1}}});
+        rb.define_node(1,SequenceSpec{0,1});
+        const auto ra=rb.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            OperationBudget gb({100000,100000,64,1024*1024});
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,16,1,version};
+            DynamicTypeSupport support;
+            check(support.create(TypeRef(ra,0),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+            GraphSizeBound bound;
+            check(support.maximum_size(gb,bound)==Status::Ok);
+            check(bound.knowledge==(version==dds::cdr::CdrVersion::XCDR1?
+                GraphSizeBound::Knowledge::Unbounded:GraphSizeBound::Knowledge::Unknown));
+        }
+    }
     // String8의 terminator와 String16의 UTF-16 byte length를 Core 크기 규칙과 대조.
     {
         TypeArenaBuilder sb({{2,0},10000});

@@ -6,6 +6,7 @@
 #include <dds/cdr/CollectionCodec.h>
 #include <dds/cdr/Xcdr2Codec.h>
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <new>
 #include <vector>
@@ -574,11 +575,10 @@ struct PrimitiveBlockCodec final {
 
 // 동일 WirePlan의 실제 값 크기 계산. 바이트 버퍼 생성 없이 Core size 규칙을
 // 사용한다. XCDR1 member-local origin과 XCDR2 framing을 독립적으로 유지한다.
-// 정확한 schema maximum이 증명된 경우에만 Known. 실행 cap을 schema bound로
-// 오인하지 않는다. bounded string/primitive sequence도 선언 bound로 계산한다.
-// unbounded/복합 sequence/map/optional/union/재귀는 현재 Unknown이다.
+// 유한 최대와 구조적 비유한성을 각각 증명한다. 실행 cap, wire 필드의 표현
+// 한계, proof budget은 선언 bound와 구분하며 불충분한 경우 Unknown을 유지한다.
 struct GraphSizeBound {
-    enum class Knowledge {Unknown,Exact};
+    enum class Knowledge {Unknown,Exact,Unbounded};
     Knowledge knowledge=Knowledge::Unknown;
     std::size_t bytes=0;
 };
@@ -589,7 +589,11 @@ public:
         try {
             cdr::CdrSizeCalculator size(plan.profile().version,(std::numeric_limits<std::size_t>::max)());
             GraphMaximum proof(plan,budget);
-            const auto st=proof.node(size,plan.root(),1);
+            bool grows_without_limit=false;
+            auto st=proof.recursive_growth(grows_without_limit);
+            if(st!=Status::Ok)return st;
+            if(grows_without_limit){out={GraphSizeBound::Knowledge::Unbounded,0};return Status::Ok;}
+            st=proof.node(size,plan.root(),1);
             if(st==Status::Unsupported){out={};return Status::Ok;}
             if(st==Status::Ok)out={GraphSizeBound::Knowledge::Exact,size.size()};
             return st;
@@ -599,6 +603,27 @@ public:
 private:
     GraphMaximum(const WirePlan& p,OperationBudget& b):plan_(p),budget_(b){}
     bool v1()const noexcept{return plan_.profile().version==cdr::CdrVersion::XCDR1;}
+    Status recursive_growth(bool& result) {
+        // XCDR1 PLAIN의 1개 필수 필드 구조체와 nonprimitive sequence로
+        // 구성된 루트 순환만 인정한다. count=0으로 유한하게 끝낼 수 있고,
+        // count=1인 반복마다 양의 바이트가 증가한다. 누적 길이 필드가 없다.
+        if(!v1())return Status::Ok;
+        const auto root=plan_.root();
+        auto index=root;
+        bool saw_sequence=false;
+        for(std::size_t i=0;i<plan_.entry_count();++i){
+            const auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            const auto& e=plan_.entry(index);
+            if(e.kind==Kind::Sequence && !e.primitive_collection && e.element){
+                saw_sequence=true;index=*e.element;
+            }else if(e.kind==Kind::Structure && e.extensibility!=cdr::Extensibility::MUTABLE &&
+                     e.members.size()==1 && !e.members.front().optional){
+                index=e.members.front().child;
+            }else return Status::Ok;
+            if(index==root){result=saw_sequence;return Status::Ok;}
+        }
+        return Status::Ok;
+    }
     Status union_members(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::size_t depth) {
         if(!e.discriminator)return Status::Error;
         const auto& disc=plan_.entry(*e.discriminator);
@@ -675,8 +700,12 @@ private:
             Status::LimitExceeded:Status::Ok;
     }
     Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::size_t depth) {
-        if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
-        auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
+        if(depth>path_.size() || depth>budget_.remaining().depth)return Status::BudgetExceeded;
+        auto st=budget_.charge(depth,1,0);if(st!=Status::Ok)return st;
+        const auto end=path_.begin()+(depth-1);
+        // 구조적 증명에 해당하지 않는 순환은 depth/overflow를 Unbounded로 바꾸지 않는다.
+        if(std::find(path_.begin(),end,index)!=end)return Status::Unsupported;
+        *end=index;
         const auto& e=plan_.entry(index);
         if(e.leaf && !e.leaf.text())
             return size.scalar(e.leaf.width())?Status::Ok:Status::LimitExceeded;
@@ -771,6 +800,7 @@ private:
             size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?Status::LimitExceeded:Status::Ok;
     }
     const WirePlan& plan_;OperationBudget& budget_;
+    std::array<std::uint32_t,32> path_{};
 };
 
 class GraphSizer final {
