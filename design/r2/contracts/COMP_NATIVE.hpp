@@ -12,8 +12,8 @@ enum class RelationStrength { Base, Strong };
 // Explicit writer encoding is required to prove representation-dependent delimitability.
 struct CompatibilityContext { AssignabilityPolicy policy; std::optional<Encoding> writer_encoding; };
 // Explicit non-owning roles, call-local. No implicit conversion from WireSchema.
-struct TargetSchema { const WireSchema& ref; };
-struct SourceSchema { const WireSchema& ref; };
+struct TargetSchema { const WireSchema& ref; explicit constexpr TargetSchema(const WireSchema& value) noexcept : ref(value) {} TargetSchema(const WireSchema&&) = delete; };
+struct SourceSchema { const WireSchema& ref; explicit constexpr SourceSchema(const WireSchema& value) noexcept : ref(value) {} SourceSchema(const WireSchema&&) = delete; };
 // Plan action and sample-failure recovery are distinct. No implicit narrowing.
 enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
 enum class ConstructionPolicy { Discard, UseDefault, Trim, Unknown };
