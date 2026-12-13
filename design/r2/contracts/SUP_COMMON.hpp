@@ -5,7 +5,9 @@ namespace dds::xtypes::design_r2 {
 template<class T> class StaticTypeSupport;
 class DynamicTypeSupport;
 class TypeSupport;
-// Internal synchronous borrowed views; only trusted typed adapters can mint.
+// Internal synchronous nonescaping lvalue borrows; only trusted typed adapters can mint.
+// Binding pin is not sample ownership. Caller retains stable sample and excludes concurrent access,
+// move/reset/delete/rebind until call returns. Never store/return/capture these borrows across calls.
 // A support binding identity is local provenance, NOT a wire TypeIdentifier.
 class ConstSampleRef final {
 public:
@@ -66,6 +68,7 @@ public:
     virtual Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept = 0;
     virtual Status get_serialized_sample_max_size(SizeBound&) const noexcept = 0;
     virtual Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept = 0;
+    // Failure: written=0; entire caller span unchanged. May use scratch/copy; no zero-copy promise.
     virtual Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept = 0;
     virtual Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept = 0;
     virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;
