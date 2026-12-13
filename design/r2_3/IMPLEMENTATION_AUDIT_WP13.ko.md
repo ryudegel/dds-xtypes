@@ -91,3 +91,7 @@ ordinary remote structure의 Annex B FINAL/APPENDABLE/MUTABLE flags와 비키 MU
 ## 2026-12-14 IMPL-113e
 
 DDS-XTypes 1.3 §7.2.4.3/Table 19의 APPENDABLE 공통 index/ID/optional, ID/name 일관성, 공통 멤버 존재, 양방향 key/nonoptional MU 존재를 확인한다. 공유 helper에서 검증된 primitive/string 멤버만 양의 강한 호환성으로 판정, writer string key bound를 별도 검증한다. 복합 KeyErased/KeyHolder, external/optional MU 등은 Indeterminate. native source fixture 양방향 tail extension, reorder/name/required MU 거부 작성·미실행. DCR-175 독립 리뷰 대기. 다음 113f MUTABLE ID matching; 이후 110g/108e 및 남은 범위. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-113f
+
+DDS-XTypes 1.3 Table 19의 MUTABLE 비교를 113e 공통 helper에서 index 검사를 제외해 연결했다. ID/name 관계, 최소 공통 멤버, 양쪽 key/nonoptional MU 존재, primitive/string 및 writer string key bound 유지. 재배치/추가/삭제, disjoint, ID-name collision, 필수 MU와 budget failure fixture 및 native/remote APPENDABLE/MUTABLE 비교 fixture 작성·미실행. 복합·optional 차이·external·범용 QoS 및 재귀는 Indeterminate/OPEN. DCR-176 독립 리뷰 대기. 다음 110g enum discriminator, 108e Complete SCC pair 및 113g/h. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

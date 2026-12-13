@@ -105,6 +105,9 @@ private:
         if(reader.extensibility!=writer.extensibility){out.verdict=Verdict::NotAssignable;return Status::Ok;}
         if(reader.extensibility==WireAggregateExt::Appendable)
             return extensible_structure(reader,writer,true,out);
+        // MUTABLE은 공통 member index가 아니라 ID/name 대응으로 비교한다.
+        if(reader.extensibility==WireAggregateExt::Mutable)
+            return extensible_structure(reader,writer,false,out);
         if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
         if(reader.members.size()!=writer.members.size()){out.verdict=Verdict::NotAssignable;return Status::Ok;}
         if(reader.members.empty())return Status::Ok;

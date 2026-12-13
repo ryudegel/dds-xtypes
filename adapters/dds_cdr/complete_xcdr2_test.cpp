@@ -647,6 +647,17 @@ int main() {
             const auto schema=remote->schema();const auto& node=(*schema.nodes())[schema.root()];
             check(node.extensibility==(ext==2?WireAggregateExt::Appendable:WireAggregateExt::Mutable) &&
                 node.members.size()==2 && node.members[1].must_understand && !node.members[1].key);
+            const auto native=X::decode_type_ref(id,range(bytes),limits);
+            WireAssignment comparison;
+            check(remote->compare_native_reader(native,budget,comparison)==Status::Ok &&
+                comparison.verdict==WireAssignmentVerdict::Assignable);
+            check(remote->compare_native_writer(native,budget,comparison)==Status::Ok &&
+                comparison.verdict==WireAssignmentVerdict::Assignable);
+            auto reordered=object;std::reverse(reordered.members.begin(),reordered.members.end());
+            const auto rb=X::encode_wire_object(reordered);
+            const auto rn=X::decode_type_ref(X::canonical_hash(reordered),range(rb),limits);
+            check(remote->compare_native_reader(rn,budget,comparison)==Status::Ok &&
+                comparison.verdict==(ext==4?WireAssignmentVerdict::Assignable:WireAssignmentVerdict::NotAssignable));
         }
     }
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};

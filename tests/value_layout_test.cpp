@@ -139,6 +139,40 @@ int main() {
         check(WireAssignability::compare(required_extension,old,budget,result)==Status::Ok &&
             result.verdict==WireAssignmentVerdict::NotAssignable);
     }
+    // MUTABLE의 declaration order는 호환성 조건이 아니다. ID/name
+    // 관계와 필수 MU/key 존재는 APPENDABLE과 동일하게 적용된다.
+    {
+        auto budget=enough();
+        const auto make=[&](std::vector<StructMember> fields){
+            TypeArenaBuilder b({{2,fields.size()},1000});b.reserve_node();b.reserve_node();
+            b.define_node(0,PrimitiveSpec{Kind::Int32});
+            b.define_node(1,StructSpec{"MutableRecord",AggregateExt::Mutable,{},std::move(fields)});
+            WireSchema schema;
+            check(NativeSchema::from_type(TypeRef(b.freeze(),1),budget,schema)==Status::Ok);
+            return schema;
+        };
+        const auto old=make({{1,"x",0},{2,"y",0}}),reordered=make({{2,"y",0},{1,"x",0}}),
+            disjoint=make({{3,"z",0}}),collision=make({{3,"x",0},{2,"y",0}}),
+            reduced=make({{2,"y",0}});
+        StructMember required{1,"x",0};required.must_understand=true;
+        const auto with_required=make({required,{2,"y",0}});
+        WireAssignment result;
+        check(WireAssignability::compare(old,reordered,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(old,reduced,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(reduced,old,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(old,disjoint,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(old,collision,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(with_required,reduced,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+        OperationBudget exhausted({0,0,0,0});
+        check(WireAssignability::compare(old,reordered,exhausted,result)==Status::BudgetExceeded &&
+            result.verdict==WireAssignmentVerdict::NotAssignable);
+    }
     // 동일한 FINAL union case layout를 증명하고 discriminator 종류 불일치를 거부한다.
     {
         auto budget=enough();
