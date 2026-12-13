@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-108a ordinary non-leaf TypeInformation paired closure · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `57a0c237082c16398a98667c448859cb5f1da9a7`. 기존 OrdinaryTypeInformation::describe leaf 경로를 보존하고 describe_closure를 추가했다. Complete/Minimal canonical root 및 ordinary reachable dependencies를 기존 wire 검증기로 재검증하고, 공급된 CompleteToMinimalIds의 모든 도달 mapping을 RequireAgreement projection과 Minimal 정규 본문 exact 비교로 확인한다. 각 domain의 root 크기·known distinct dependency total·dependency serialized body extent를 성공 이후 발행하며 하위 허용량은 OperationBudget에 선차감한다. 지원 non-leaf paired sequence/alias, 매핑 누락 및 예산 실패 fixture 작성·미실행. DCR-162 독립 검토 대기. SCC, unknown/missing total, annotation closure 차이, 표준 TypeInformation wire, IMPL-110 remote schema 및 실제 allocation peak는 미완. 다음: 검증된 ordinary Complete closure의 원격 WireSchema projection을 기존 WireSchema에 연결하되 native import로 원본 증거를 대체하지 않는다. 계정/Codex 잔여량 직접 조회 불가; 작은 배치 저장 후 중단. configure/build/compile/test/vendor/perf/fuzz/CI 미실행. 현재 원격 HEAD는 활성 브랜치에서 조회한다. WP13/WP14 OPEN. 다음 재개 IMPL-110a.
+
 ## 2026-12-13 — IMPL-170 WP13 정적 감사와 재개 인계 · PARTIAL/IN_PROGRESS (CURRENT)
 
 마지막 소스 변경은 IMPL-169 `10392eb2d532e3c48c244025cb76aa119cbca27e` (tree `3c2d8866a3046ea5228eef78d31a05b1973b69de`). 이 인계 커밋의 정확한 SHA는 활성 브랜치 `xtypes-redesign-r2-1-impl-wire`의 원격 HEAD에서 확인한다. 번호 084–170 **87/87 도달**, 이번 세션 소스 배치 124–169 **46건** 및 이 감사 인계. 통합 기능률은 미산정이며 WP13의 소스 완성 gate와 WP14는 열려 있다.

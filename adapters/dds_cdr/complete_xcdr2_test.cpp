@@ -355,6 +355,42 @@ int main() {
         check(sequence_evidence.dependency_page(0,1,exhausted,page)==Status::BudgetExceeded && page.ids.size()==1);
         check(sequence_evidence.dependency_page(1,1,budget,page)==Status::Ok && page.ids.empty() && !page.next);
     }
+    {
+        // ordinary non-leaf root의 Complete/Minimal 폐쇄를 실제 정규 본문으로
+        // 대조한다. 잘못된 mapping이나 부족한 budget은 기존 결과를 보존한다.
+        using namespace dds::xtypes::detail;
+        const auto min_alias=w::MinimalProjection::project(w::CompleteTypeObject{alias},{});
+        const auto min_aid=w::MinimalXcdr2Wire::canonical_hash(min_alias);
+        const w::MinimalDependencies min_deps{{min_aid.bytes,min_alias}};
+        w::CompleteToMinimalIds mapping;mapping.objects.emplace(aid.bytes,min_aid);
+        const w::CompleteSequenceType paired{0,5,{},1,{aid}};
+        const auto paired_bytes=X::encode_wire_object(paired);
+        const auto paired_id=X::canonical_hash(paired);
+        const auto c=X::decode_ordinary_evidence(paired_id,range(paired_bytes),deps);
+        const auto projected=w::MinimalProjection::project(w::CompleteTypeObject{paired},mapping);
+        const auto min_bytes=w::MinimalXcdr2Wire::encode_object(projected,min_deps);
+        const auto min_id=w::MinimalXcdr2Wire::canonical_hash(projected,min_deps);
+        const auto m=w::MinimalXcdr2Wire::decode_ordinary_evidence(min_id,range(min_bytes),min_deps);
+        std::optional<w::OrdinaryTypeInformation> info;
+        OperationBudget budget({100000,100,64,1000000});
+        check(w::OrdinaryTypeInformation::describe_closure(c,m,deps,min_deps,mapping,4096,4096,budget,info)==Status::Ok);
+        check(info && info->complete().dependent_typeid_count==1 && info->minimal().dependent_typeid_count==1);
+        check(info && info->complete().serialized_body_size==paired_bytes.size() &&
+              info->minimal().serialized_body_size==min_bytes.size());
+        check(info && info->complete_dependencies().size()==1 &&
+              info->complete_dependencies().front().id.bytes==aid.bytes &&
+              info->complete_dependencies().front().serialized_body_size==wire_alias.size());
+        check(info && info->minimal_dependencies().size()==1 &&
+              info->minimal_dependencies().front().id.bytes==min_aid.bytes &&
+              info->minimal_dependencies().front().serialized_body_size==w::MinimalXcdr2Wire::encode_object(min_alias).size());
+        w::CompleteToMinimalIds wrong;
+        OperationBudget bad({100000,100,64,1000000});
+        check(w::OrdinaryTypeInformation::describe_closure(c,m,deps,min_deps,wrong,4096,4096,bad,info)==Status::InsufficientInformation);
+        check(info && info->complete().id.bytes==paired_id.bytes);
+        OperationBudget exhausted({0,0,0,0});
+        check(w::OrdinaryTypeInformation::describe_closure(c,m,deps,min_deps,mapping,4096,4096,exhausted,info)==Status::BudgetExceeded);
+        check(info && info->minimal().id.bytes==min_id.bytes);
+    }
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};

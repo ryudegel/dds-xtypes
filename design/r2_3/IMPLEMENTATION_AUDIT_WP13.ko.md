@@ -35,3 +35,7 @@ DCR-082, 088, 089, 091, 099, 101과 IMPL-113/123 및 이번 창의 DCR-116–161
 4. 한 TypeArena·한 내부 엔진·기존 Core·C++17 Windows/Linux·11 관리 그룹을 유지한다. 작은 검증 가능 배치마다 소스·진행표·DCR·체크포인트를 `[skip ci]` 비강제 push하고 실제 HEAD를 다시 확인한다. 현재 요청으로 configure/build/compile/test/vendor/perf/fuzz/CI·렌더를 시작하지 않는다. 사용자가 정한 순서는 전체 구현 및 WP13 승인 후 컴파일, 모듈 시험, 통합 시험과 나머지 release 검증이다. 새 창의 한도는 그 시점의 사용자 지시와 실제 관측값을 따른다.
 
 이 창에서 수행한 동작은 소스·Git metadata·워크플로 조회와 커밋·push다. 컴파일, 빌드, 시험, golden/vendor/performance/fuzz 실행 및 CI 시작은 없었다.
+
+## 2026-12-14 후속 IMPL-108a
+
+부모 `57a0c237082c16398a98667c448859cb5f1da9a7`. 기존 OrdinaryTypeInformation::describe leaf 경로를 보존하고 describe_closure를 추가했다. Complete/Minimal canonical root 및 ordinary reachable dependencies를 기존 wire 검증기로 재검증하고, 공급된 CompleteToMinimalIds의 모든 도달 mapping을 RequireAgreement projection과 Minimal 정규 본문 exact 비교로 확인한다. 각 domain의 root 크기·known distinct dependency total·dependency serialized body extent를 성공 이후 발행하며 하위 허용량은 OperationBudget에 선차감한다. 지원 non-leaf paired sequence/alias, 매핑 누락 및 예산 실패 fixture 작성·미실행. DCR-162 독립 검토 대기. SCC, unknown/missing total, annotation closure 차이, 표준 TypeInformation wire, IMPL-110 remote schema 및 실제 allocation peak는 미완. 다음: 검증된 ordinary Complete closure의 원격 WireSchema projection을 기존 WireSchema에 연결하되 native import로 원본 증거를 대체하지 않는다. 계정/Codex 잔여량 직접 조회 불가; 작은 배치 저장 후 중단. configure/build/compile/test/vendor/perf/fuzz/CI 미실행. 전체 소스 완료 판정은 변경하지 않는다.
