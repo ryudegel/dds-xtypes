@@ -77,7 +77,7 @@ Q06	D	J	commit
 Q06	D	U	Ok and consumed if prefix
 Q06	D	C	rollback local read where applicable
 Q06	D	J	abort
-Q06	D	U	old value unchanged, consumed zero if prefix
+Q06	D	U	old value and consumed unchanged on failure
 Q07	U	W	canonical candidate bytes and explicit extent
 Q07	W	U	parsed DTO or failure
 Q07	U	I	verify_closure of parsed set

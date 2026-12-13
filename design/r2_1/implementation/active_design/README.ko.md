@@ -42,3 +42,7 @@ I02 current CONTRACTS manifest and design header/index/diagram regeneration for 
 ## I05-A current CMake ownership and physical routes
 
 [Physical ownership audit](PHYSICAL_OWNERSHIP.ko.md): 139 paths, 81/81 detail manifest owner, wire/static build-only leaf direct literal closure; no actual build/link/install proof. I05-B per-method/remaining contracts next.
+
+## I05-B / I06 integrated review
+
+[Method review](METHOD_REVIEW.ko.md), [integrated self-review](INTEGRATED_REVIEW_R21.ko.md), [independent review request](INDEPENDENT_REVIEW_REQUEST_R21.ko.md). Candidate with limitations; D1 NO-GO. Independent reviewer and user approval pending.

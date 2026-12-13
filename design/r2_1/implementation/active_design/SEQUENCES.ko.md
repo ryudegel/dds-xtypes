@@ -171,7 +171,7 @@ participant U as Caller
 
 ## Q06 — 직렬화·역직렬화와 실패 복구
 
-관리 모듈: Serialization,DynamicData,Common. encode_direct 실패한 unpublished span bytes 폐기; written=0. encode_atomic 기존 owned output 불변. Prefix consumed 실패 0; exact extent 요구. malformed/resource failure를 try_construct로 복구하지 않음.
+관리 모듈: Serialization,DynamicData,Common. encode_direct 실패한 unpublished span bytes 폐기; written=0. encode_atomic 기존 owned output 불변. Prefix consumed 실패 시 기존 값 유지; exact extent 요구. malformed/resource failure를 try_construct로 복구하지 않음.
 
 근거: [RESOURCE_FAILURE_CONTRACT.ko.md](../RESOURCE_FAILURE_CONTRACT.ko.md), [WIRE_PLAN_BOUNDARIES.ko.md](../WIRE_PLAN_BOUNDARIES.ko.md), [TYPE_SUPPORT_PUBLIC_PRINT_CDR.ko.md](../TYPE_SUPPORT_PUBLIC_PRINT_CDR.ko.md).
 
@@ -204,7 +204,7 @@ participant U as Caller
  else invalid, exhausted or stale
    D->>C: rollback local read where applicable
    D->>J: abort
-   D-->>U: old value unchanged, consumed zero if prefix
+   D-->>U: old value and consumed unchanged on failure
  end
 ```
 

@@ -1,0 +1,16 @@
+id	status	current_disposition	evidence	remaining_gate
+A01	DESIGN_CORRECTED	Header role/manifest agreement	I02	No new implementation claim
+A02	DESIGN_CORRECTED	Current 41/87 closure regenerated	I02	Physical include/link/install open
+A03	PARTIAL_DESIGN	Identifier exact/prefix declarations and existing codec reuse	I03; I05B	Edition/SCC/extent fixture
+A04	DESIGN_SCOPE_REFINED	Python ddsgen independent, no mandatory C++ IR share	DDSGEN_DECISION	Static/runtime parity mandatory
+A05	BLOCKED_ABI	Static metadata preparation separated from native registration	CROSS_CONTRACT_REFINEMENT	Trusted typed metadata/actual registration seam
+A06	PARTIAL_DESIGN	WireSchema snapshot identity separate semantic equality	TYPE_COMPATIBILITY_DETAIL	Producer/consumer bind implementation
+A07	PARTIAL_DESIGN	Paired mapping/atomic registry pins	CROSS_CONTRACT_REFINEMENT	Actual Core effects and quotas
+A08	PARTIAL_DESIGN	Separate budget/account/local rollback	RESOURCE_FAILURE_CONTRACT; I05B	Allocator/DOM/LOOK actual accounting
+A09	PARTIAL_DESIGN	Owned-copy fallback, attachment lease separate	TYPE_SUPPORT_PUBLIC_PRINT_CDR; I05B	Persistent quota/ABI, no zero-copy claim
+A10	BLOCKED_EXTERNAL	Actual DDS ABI missing	S05	Approved product contract required
+A11	OPEN_STANDARD	S01-S16 trace and explicit profile guard	I04	1.3 remaining normative/fixture decisions, beta deferred
+A12	PARTIAL_DESIGN	BoundKeyHash prebinding	SERIALIZATION_DETAIL	General maximum and byte parity
+A13	PARTIAL_DESIGN	Status declaration inventory and failure rules	I05B	Actual per-method PSM/authority/exception proof
+A14	PARTIAL_DESIGN	139 routes, 47 detailed audits, 382 reconciled, diagrams and 83 trace	I01-I05A	70 prior-only path gaps, actual physical and semantic/render proof
+A15	DEFERRED_GEN	Independent Python tool design candidate	DDSGEN_DECISION	Own release implementation/review, shared runtime fixtures retained

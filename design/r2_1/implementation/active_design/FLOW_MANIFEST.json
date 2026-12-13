@@ -99,5 +99,15 @@
     "actual DDS ABI",
     "normative and independent review"
   ],
-  "gate": "D1_NO_GO"
+  "gate": "D1_NO_GO",
+  "corrections": [
+    {
+      "id": "I05B-01",
+      "basis": "48cfe9cf4cebe50a919e50a37f60f30466160b26",
+      "diagram": "Q06",
+      "rule": "consumed unchanged on failed prefix decode; written=0 is direct encode exception",
+      "authority": "RESOURCE_FAILURE_CONTRACT.ko.md",
+      "scope": "document correction only"
+    }
+  ]
 }

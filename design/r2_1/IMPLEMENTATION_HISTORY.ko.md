@@ -364,3 +364,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — I05-A actual CMake ownership / physical boundary
 
 부모 `13ed036ab99325769f9ee0b260989461180f6469`; [physical audit](implementation/active_design/PHYSICAL_OWNERSHIP.ko.md). 139 paths/81 detail manifest headers/14 old INTERFACE modules; selected 33 source files/60 literal edges; wire 14/static 13 allowlist closure matched. No physical freeze, no product/CMake/Core changes, no configure/compile/test/CI. I05-B method/remaining contract audit next. D1 NO-GO.
+
+## 2026-12-13 — I05-B / I06 integrated self-review
+
+부모 `48cfe9cf4cebe50a919e50a37f60f30466160b26`; [integrated](implementation/active_design/INTEGRATED_REVIEW_R21.ko.md), [request](implementation/active_design/INDEPENDENT_REVIEW_REQUEST_R21.ko.md). 334 active Status declaration candidate mappings, Q06 consumed discrepancy corrected; 7 open risks, 15 residual items. Independent review candidate with limitations; independent review not executed, D1 NO-GO; no product/build/test/CI.
