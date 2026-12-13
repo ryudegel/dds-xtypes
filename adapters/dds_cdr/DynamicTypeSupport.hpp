@@ -153,6 +153,31 @@ public:
             p.max_elements!=rx.max_elements)return Status::Unsupported;
         return decoder_.decode_bare_prefix(input,target,budget,consumed);
     }
+    // 실제 framed 크기는 Core의 encapsulation/RTPS 종료 규칙으로 계산한다.
+    Status framed_size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
+        if(!layout_)return Status::Precondition;
+        if(!options_.tx_frame)return Status::Unsupported;
+        const auto context=frame_context(*options_.tx_frame);
+        if(!context)return Status::Unsupported;
+        std::size_t body=0;
+        const auto st=size(data,budget,body);
+        return st==Status::Ok?framed_extent(options_.tx.version,*context,body,options_.tx.max_bytes,out):st;
+    }
+    Status framed_maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
+        if(!layout_)return Status::Precondition;
+        if(!options_.tx_frame)return Status::Unsupported;
+        const auto context=frame_context(*options_.tx_frame);
+        if(!context)return Status::Unsupported;
+        GraphSizeBound bound;
+        auto st=maximum_size(budget,bound);if(st!=Status::Ok)return st;
+        if(bound.knowledge==GraphSizeBound::Knowledge::Exact){
+            // 정렬된 frame 끝은 bare size에 단조이므로 달성 가능한 최대를 옮긴다.
+            st=framed_extent(options_.tx.version,*context,bound.bytes,
+                (std::numeric_limits<std::size_t>::max)(),bound.bytes);
+            if(st!=Status::Ok)return st;
+        }
+        out=bound;return Status::Ok;
+    }
     // 프레이밍 profile은 create에서 별도 승인한다. raw body 재사용으로
     // 정렬 원점은 body 시작 그대로 유지되고 출력 실패 시 caller 값 불변.
     Status serialize_framed(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
@@ -162,13 +187,9 @@ public:
         try {
             std::vector<std::uint8_t> body;auto st=serialize(data,budget,body);if(st!=Status::Ok)return st;
             const auto& profile=options_.tx;
-            if(profile.max_bytes<4 || body.size()>profile.max_bytes-4)return Status::LimitExceeded;
-            auto n=body.size()+4;
-            if(*context==cdr::WireContext::RTPS){
-                const auto padding=(4-n%4)%4;
-                if(padding>profile.max_bytes-n)return Status::LimitExceeded;
-                n+=padding;
-            }
+            std::size_t n=0;
+            st=framed_extent(profile.version,*context,body.size(),profile.max_bytes,n);
+            if(st!=Status::Ok)return st;
             st=budget.charge(1,0,n);if(st!=Status::Ok)return st;
             cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
             if(!buffer.reserve_output(n) || !cdr::write_encapsulation(buffer,tx_encoding_,*context) ||
@@ -200,7 +221,8 @@ public:
         if(!cdr::inspect_encapsulation(input.data,frame_bytes,*context,header))return Status::Malformed;
         if(header.version!=options_.rx->version || header.endian!=options_.rx->endian ||
            header.encoding!=rx_encoding_)return Status::Unsupported;
-        // XTypes 1.3 RTPS trailing padding must be zero; Core inspect validates extent/options only.
+        // Table 60의 RTPS profile은 padding=0 표기인 경우에도 전체가 4-byte 정렬이어야 한다.
+        if(*context==cdr::WireContext::RTPS && frame_bytes%4)return Status::Malformed;
         for(std::size_t i=frame_bytes-header.padding;i<frame_bytes;++i)if(input.data[i]!=0)return Status::Malformed;
         const auto body_bytes=frame_bytes-4-header.padding;
         st=decoder_.decode_exact({input.data+4,body_bytes},target,budget);
@@ -211,6 +233,14 @@ public:
         std::size_t consumed=0;return deserialize_framed_prefix(input,input.size,target,budget,consumed);
     }
 private:
+    static Status framed_extent(cdr::CdrVersion version,cdr::WireContext context,
+                                std::size_t body,std::size_t limit,std::size_t& out) noexcept {
+        cdr::CdrSizeCalculator size(version,limit);
+        if(!size.encapsulation() || !size.bytes(body) ||
+           (context==cdr::WireContext::RTPS && !size.finish_rtps_encapsulation()))
+            return Status::LimitExceeded;
+        out=size.size();return Status::Ok;
+    }
     static std::optional<cdr::WireContext> frame_context(SampleFraming f) noexcept {
         if(f==SampleFraming::CoreTable60)return cdr::WireContext::RTPS;
         if(f==SampleFraming::CoreTable39FourOctet)return cdr::WireContext::XTYPES;

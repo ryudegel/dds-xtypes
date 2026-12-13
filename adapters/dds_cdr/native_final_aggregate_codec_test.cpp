@@ -358,6 +358,36 @@ int main(){
         check(support.deserialize_framed_prefix({joined.data(),joined.size()},wire.size(),dst,gb,used)==Status::Ok && used==wire.size());
         used=99;check(support.deserialize_framed_prefix({joined.data(),joined.size()},3,dst,gb,used)!=Status::Ok && used==99);
     }
+    // 같은 Boolean 본문도 Table 60/39의 ID와 후행 정렬 계약은 서로 다르다.
+    {
+        OperationBudget gb({100000,100000,64,1024*1024});
+        BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+        for(auto frame:{SampleFraming::CoreTable60,SampleFraming::CoreTable39FourOctet}){
+            DynamicSupportOptions options{p,p,{4,0,0,65536},true};
+            options.tx_frame=frame;options.rx_frame=frame;
+            DynamicTypeSupport support;
+            check(support.create(TypeRef(arena,0),options,gb,support)==Status::Ok);
+            NativeData src,dst;check(support.create_sample(gb,src)==Status::Ok && support.create_sample(gb,dst)==Status::Ok);
+            check(src.write({},{Kind::Boolean,true},gb)==Status::Ok);
+            std::vector<std::uint8_t> bytes;
+            check(support.serialize_framed(src,gb,bytes)==Status::Ok);
+            const bool rtps=frame==SampleFraming::CoreTable60;
+            const auto expected=rtps?std::vector<std::uint8_t>{0,7,0,3,1,0,0,0}:
+                std::vector<std::uint8_t>{0,17,0,0,1};
+            check(bytes==expected);
+            std::size_t size=0;GraphSizeBound maximum;
+            check(support.framed_size(src,gb,size)==Status::Ok && size==bytes.size());
+            check(support.framed_maximum_size(gb,maximum)==Status::Ok &&
+                maximum.knowledge==GraphSizeBound::Knowledge::Exact && maximum.bytes==size);
+            check(support.deserialize_framed_exact({bytes.data(),bytes.size()},dst,gb)==Status::Ok);
+            if(rtps){
+                bytes.resize(5);bytes[3]=0;
+                std::size_t consumed=99;
+                check(support.deserialize_framed_prefix({bytes.data(),bytes.size()},bytes.size(),dst,gb,consumed)==
+                    Status::Malformed && consumed==99);
+            }
+        }
+    }
     // Declaration order differs from canonical MemberId order. 16/17 boundary
     // must select hash mode from schema maximum, not runtime input length.
     {
