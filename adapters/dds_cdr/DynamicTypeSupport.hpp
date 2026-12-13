@@ -104,6 +104,28 @@ public:
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
         return encoder_.size(data,budget,out);
     }
+    // 공용 print_data는 root Boolean/fixed integer token만 지원한다.
+    Status print_data(const NativeData& data,std::size_t max_chars,OperationBudget& budget,
+                      std::string& out) const noexcept {
+        if(!layout_)return Status::Precondition;
+        ConstBoundAccess access;
+        auto st=data.bind_read(layout_,access);if(st!=Status::Ok)return st;
+        ValueInput value{};
+        st=access.read_root_value(value,budget);if(st!=Status::Ok)return st;
+        switch(value.kind){
+        case Kind::Boolean:
+            if(const auto* v=std::get_if<bool>(&value.scalar))return print_scalar_token(*v,max_chars,budget,out);
+            break;
+        case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:
+            if(const auto* v=std::get_if<std::int64_t>(&value.scalar))return print_scalar_token(*v,max_chars,budget,out);
+            break;
+        case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:
+            if(const auto* v=std::get_if<std::uint64_t>(&value.scalar))return print_scalar_token(*v,max_chars,budget,out);
+            break;
+        default:return Status::Unsupported;
+        }
+        return Status::Error;
+    }
     Status serialize(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
         return encoder_.encode_atomic(data,budget,out);
     }

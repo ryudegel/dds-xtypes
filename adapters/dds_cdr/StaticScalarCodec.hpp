@@ -1,4 +1,5 @@
 #pragma once
+#include "ScalarPrint.hpp"
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
 #include <dds/xtypes/detail/ByteView.hpp>
@@ -70,6 +71,12 @@ public:
                 out.swap(next);return Status::Ok;
             }catch(const std::bad_alloc&){return Status::NoMemory;}catch(...){return Status::Error;}
         }
+    }
+    static Status print_data(const T& value,std::size_t max_chars,OperationBudget& budget,
+                             std::string& out) noexcept {
+        if constexpr(Traits::supported && std::is_integral_v<T>)
+            return print_scalar_token(value,max_chars,budget,out);
+        else return Status::Unsupported;
     }
     static Status decode_bare_exact(ByteView bytes,StaticScalarProfile p,T& target,OperationBudget& budget)noexcept{
         return decode(bytes,p,target,budget,nullptr);

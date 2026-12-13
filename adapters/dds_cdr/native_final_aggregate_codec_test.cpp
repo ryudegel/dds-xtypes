@@ -558,6 +558,26 @@ int main(){
         check(Codec::encode_atomic({7,true},p,gb,bytes)==Status::Unsupported &&
             bytes==std::vector<std::uint8_t>({0,1}));
     }
+    // 동일 scalar의 정적·동적 크기, wire bytes 및 print_data를 대조한다.
+    {
+        OperationBudget gb({10000,10000,64,65536});
+        BarePrimitiveProfile p{dds::cdr::Endianness::BIG,64,4,dds::cdr::CdrVersion::XCDR2};
+        DynamicTypeSupport support;check(support.create(TypeRef(arena,1),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+        NativeData sample;check(support.create_sample(gb,sample)==Status::Ok);
+        const auto value=(std::numeric_limits<std::int64_t>::min)();
+        check(sample.write({},{Kind::Int64,value},gb)==Status::Ok);
+        StaticScalarProfile sp{p.version,p.endian,p.max_bytes};
+        std::size_t ss=0,ds=0;
+        check(StaticScalarCodec<std::int64_t>::size(value,sp,gb,ss)==Status::Ok &&
+            support.size(sample,gb,ds)==Status::Ok && ss==ds && ds==8);
+        std::vector<std::uint8_t> a,b;
+        check(StaticScalarCodec<std::int64_t>::encode_atomic(value,sp,gb,a)==Status::Ok &&
+            support.serialize(sample,gb,b)==Status::Ok && a==b);
+        std::string x,y;
+        check(StaticScalarCodec<std::int64_t>::print_data(value,20,gb,x)==Status::Ok &&
+            support.print_data(sample,20,gb,y)==Status::Ok && x==y && y=="-9223372036854775808");
+        check(support.print_data(sample,19,gb,y)==Status::LimitExceeded && y==x);
+    }
     // 선언상 최대 길이와 실행 제한을 구분한다. Int64 sequence<10>은
     // XCDR1: count 4 + padding 4 + 80, XCDR2: count 4 + 80.
     // 실행 cap(32 bytes, 3 elements)보다 큰 schema 최대도 그대로 증명한다.

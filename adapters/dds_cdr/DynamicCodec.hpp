@@ -1,4 +1,5 @@
 #pragma once
+#include "StaticScalarCodec.hpp"
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/xtypes/detail/SerializationIR.hpp>
 #include <dds/cdr/CdrSizeCalculator.h>
@@ -157,12 +158,12 @@ struct PrimitiveScalarCodec final {
     template<class T,class V>
     static bool put(cdr::CdrBuffer& buffer,const ScalarValue& value) {
         const auto x=static_cast<T>(std::get<V>(value));
-        return buffer.write_scalar(&x,sizeof(x));
+        return ReviewedStaticScalar<T>::write(buffer,x);
     }
     template<class T,class V>
     static bool get(cdr::CdrBuffer& buffer,ScalarValue& value) {
         T x{};
-        if(!buffer.read_scalar(&x,sizeof(x))) return false;
+        if(!ReviewedStaticScalar<T>::read(buffer,x))return false;
         value=static_cast<V>(x);return true;
     }
     static bool write(cdr::CdrBuffer& b,const PrimitiveWirePlan& plan,const ValueInput& v) {
