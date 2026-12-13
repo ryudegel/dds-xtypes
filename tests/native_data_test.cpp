@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/NativeData.hpp>
+#include <dds/xtypes/detail/NativeConversion.hpp>
 #include "allocation_failure_fixture.hpp"
 #include <type_traits>
 #include <utility>
@@ -14,6 +15,43 @@ std::int64_t read_int(const NativeData& data,OperationBudget& budget) {
 }
 }
 int main() {
+    // 앞 필드를 후보에서 변경한 뒤 문자열 위반이 나도 기존 대상은 유지된다.
+    {
+        auto budget=enough();
+        const auto layout=[&](std::uint32_t bound,TryConstruct failure){
+            TypeArenaBuilder b({{3,2},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
+            b.define_node(0,PrimitiveSpec{Kind::Int32});
+            b.define_node(1,StringSpec{Kind::String8,bound});
+            StructMember text{2,"text",1};text.try_construct=failure;
+            b.define_node(2,StructSpec{"Sample",AggregateExt::Final,{},{{1,"number",0},text}});
+            ValueLayout result;
+            check(ValueLayout::compile(TypeRef(b.freeze(),2),budget,result)==Status::Ok);
+            return result;
+        };
+        const auto source_layout=layout(8,TryConstruct::Discard);
+        const ValueSelector number{{MemberSelector{1}}},text{{MemberSelector{2}}};
+        NativeData source;
+        check(NativeData::create(source_layout,{},limits,budget,source)==Status::Ok);
+        check(source.write(number,{Kind::Int32,std::int64_t{9}},budget)==Status::Ok);
+        check(source.write(text,{Kind::String8,std::string("a\xc3\xa9x")},budget)==Status::Ok);
+        for(const auto policy:{TryConstruct::Discard,TryConstruct::Trim,TryConstruct::UseDefault}){
+            const auto target_layout=layout(2,policy);
+            NativeData target;
+            check(NativeData::create(target_layout,{},limits,budget,target)==Status::Ok);
+            check(target.write(number,{Kind::Int32,std::int64_t{1}},budget)==Status::Ok);
+            check(target.write(text,{Kind::String8,std::string("ok")},budget)==Status::Ok);
+            NativeConversionPlan plan;
+            check(NativeConversionPlan::make(target_layout,source_layout,budget,plan)==Status::Ok);
+            const auto status=NativeConversion::execute(plan,target,source,budget);
+            const bool discarded=policy==TryConstruct::Discard;
+            check(status==(discarded?Status::LimitExceeded:Status::Ok));
+            ValueInput actual;
+            check(target.read(number,actual,budget)==Status::Ok &&
+                std::get<std::int64_t>(actual.scalar)==(discarded?1:9));
+            check(target.read(text,actual,budget)==Status::Ok &&
+                std::get<std::string>(actual.scalar)==(discarded?"ok":policy==TryConstruct::Trim?"a":""));
+        }
+    }
     static_assert(!std::is_copy_constructible_v<NativeData>);
     static_assert(std::is_nothrow_move_constructible_v<NativeData>);
     TypeArenaBuilder builder({{4,8},1000});
