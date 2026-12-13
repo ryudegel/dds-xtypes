@@ -465,6 +465,44 @@ int main() {
             witness_limits,4096,4096,budget,proof)==Status::Malformed);
         check(proof && proof->complete_group().component.bytes==digest.bytes);
         rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_closed_component(actual,as_range(zero_bytes));});
+        // SCC가 외부 ordinary alias를 참조하는 경우의 양쪽 hash/폐쇄/투영.
+        const w::CompleteAliasType external{{"M::External"},integer};
+        const auto external_id=w::CompleteXcdr2Wire::canonical_hash(external);
+        const w::CompleteDependencies cd{{external_id.bytes,external}};
+        auto ext_owner=owner;
+        ext_owner.members.push_back({2,1,{external_id},"value"});
+        const std::vector<w::CompleteTypeObject> provisional_objects{ext_owner,complete_sequence};
+        const auto ext_zero=w::CompleteXcdr2Wire::encode_component_with_ordinary(
+            provisional,provisional_objects,cd,true);
+        const w::CompleteHash ext_digest{w::equivalence_hash_bytes(as_range(ext_zero))};
+        const w::CompleteComponentMemberId ext_group{ext_digest,2,0};
+        ext_owner.members[0].type={w::CompleteComponentMemberId{ext_digest,2,2}};
+        auto ext_seq=complete_sequence;ext_seq.element={w::CompleteComponentMemberId{ext_digest,2,1}};
+        const std::vector<w::CompleteTypeObject> ext_objects{ext_owner,ext_seq};
+        const auto ext_body=w::CompleteXcdr2Wire::encode_component_with_ordinary(ext_group,ext_objects,cd,false);
+        check(w::CompleteXcdr2Wire::decode_component_with_ordinary(ext_group,as_range(ext_body),cd).size()==2);
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_ordinary(
+            ext_group,as_range(ext_body),{});});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_closed_component(ext_group,as_range(ext_body));});
+        w::CompleteToMinimalIds ext_ids;
+        ext_ids.objects.emplace(external_id.bytes,alias_id);
+        ext_ids.components.emplace(ext_digest.bytes,witness_hash);
+        const auto provisional_minimal=w::MinimalProjection::project_ordered_component(ext_objects,ext_ids,10000);
+        const w::MinimalComponents provisional_mc{{witness_hash.bytes,provisional_minimal}};
+        const auto min_zero=w::MinimalXcdr2::encode_ordered_component_for_hash(
+            {witness_hash,2,1},aliases,provisional_mc,4096,10000);
+        const w::MinimalHash ext_min_digest{w::equivalence_hash_bytes(as_range(min_zero))};
+        ext_ids.components.at(ext_digest.bytes)=ext_min_digest;
+        const w::MinimalComponents ext_mc{{ext_min_digest.bytes,
+            w::MinimalProjection::project_ordered_component(ext_objects,ext_ids,10000)}};
+        const TypeIdentifierWithSize ext_ca{{ext_group},123},ext_ma{{w::MinimalComponentMemberId{ext_min_digest,2,0}},456};
+        OperationBudget ext_budget({300000,3000,64,3000000});
+        check(w::ClosedSccPairEvidence::verify_with_ordinary(ext_ca,as_range(ext_body),ext_ma,
+            cd,aliases,ext_mc,ext_ids,witness_limits,4096,4096,ext_budget,proof)==Status::Ok);
+        check(proof && proof->complete_group().component.bytes==ext_digest.bytes);
+        check(w::ClosedSccPairEvidence::verify_with_ordinary(ext_ca,as_range(ext_body),ext_ma,
+            {},aliases,ext_mc,ext_ids,witness_limits,4096,4096,ext_budget,proof)==Status::Malformed);
+        check(proof && proof->complete_group().component.bytes==ext_digest.bytes);
     }
     rejects<std::invalid_argument>([&] {verify_witness(witness_complete,witness_minimal,complete_sequence_id,witness_member);});
     rejects<std::invalid_argument>([&] {verify_witness({},witness_minimal,owner_id,witness_member);});

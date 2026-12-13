@@ -309,9 +309,13 @@ private:
 
     static void verify_ordered_component_checked(const MinimalComponentMemberId& member,
             const MinimalDependencies& dependencies,const MinimalComponents& components,
-            std::size_t& steps,std::size_t max_bytes,bool require_aggregate_recursion) {
+            std::size_t& steps,std::size_t max_bytes,bool require_aggregate_recursion,
+            bool exact_ordinary_catalog=false) {
         Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,require_aggregate_recursion);
         validator.identifier({member},0,nullptr);
+        if(exact_ordinary_catalog)
+            require_valid_wire(validator.object_states_.size()==dependencies.size() &&
+                validator.component_states_.size()==1 && components.size()==1);
         auto& work=validator.steps_;
         verify_objects(validator,max_bytes,nullptr,&work);
         for(const auto& state:validator.component_states_){

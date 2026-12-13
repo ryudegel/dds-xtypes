@@ -117,6 +117,31 @@ public:
     static std::vector<CompleteTypeObject> decode_closed_component(
             const CompleteComponentMemberId& group,std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return decode_group(group,received,max_bytes,steps,nullptr);
+    }
+
+    // 단일 SCC에서 도달하는 외부 ordinary 의존성을 허용한다.
+    // 다른 SCC 그룹의 참조는 아직 지원하지 않는다.
+    static std::vector<std::uint8_t> encode_component_with_ordinary(
+            const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
+            const CompleteDependencies& dependencies,bool for_hash,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return encode_closed_group(group,objects,for_hash,max_bytes,steps,&dependencies);
+    }
+
+    // 그룹 digest/정규 본문과 외부 ordinary의 정확한 도달 폐쇄를 확인한다.
+    // DTO 결과는 native semantic 또는 Complete/Minimal pair 증거가 아니다.
+    static std::vector<CompleteTypeObject> decode_component_with_ordinary(
+            const CompleteComponentMemberId& group,std::string_view received,
+            const CompleteDependencies& dependencies,std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        return decode_group(group,received,max_bytes,steps,&dependencies);
+    }
+
+private:
+    static std::vector<CompleteTypeObject> decode_group(
+            const CompleteComponentMemberId& group,std::string_view received,
+            std::size_t max_bytes,std::size_t steps,const CompleteDependencies* dependencies) {
         require_group(group);
         Wire reader(max_bytes);borrow(reader,received,max_bytes);
         std::vector<CompleteTypeObject> objects;
@@ -127,27 +152,40 @@ public:
             for(std::uint32_t i=0;i<count;++i)objects.push_back(read_body(reader,steps));
         });
         require(reader.buffer_.remaining()==0);
+        std::vector<EquivalenceHash> references;
         {
-            const auto canonical=encode_closed_group(group,objects,false,max_bytes,steps);
+            const auto canonical=encode_closed_group(group,objects,false,max_bytes,steps,dependencies,&references);
             verify_canonical(canonical,received,steps);
         }
-        const auto normalized=encode_closed_group(group,objects,true,max_bytes,steps);
-        verify_hash(group.component.bytes,range(normalized),steps);
+        {
+            const auto normalized=encode_closed_group(group,objects,true,max_bytes,steps,dependencies);
+            verify_hash(group.component.bytes,range(normalized),steps);
+        }
+        if(dependencies){
+            // 정규 그룹의 수신 크기를 뺀 나머지를 외부 객체에 공유한다.
+            max_bytes-=received.size();
+            VisitStates states;
+            for(const auto& id:references)verify_ordinary(id,*dependencies,states,max_bytes,steps,1);
+            require(states.size()==dependencies->size());
+        }
         return objects;
     }
 
-private:
     static void require_group(const CompleteComponentMemberId& group) {
         require(group.index==0 && group.length>=2 && group.component.bytes!=EquivalenceHash{});
     }
     static std::vector<std::uint8_t> encode_closed_group(const CompleteComponentMemberId& group,
             const std::vector<CompleteTypeObject>& objects,bool zero_hash,
-            std::size_t max_bytes,std::size_t& steps) {
+            std::size_t max_bytes,std::size_t& steps,
+            const CompleteDependencies* dependencies=nullptr,
+            std::vector<EquivalenceHash>* references=nullptr) {
         require_group(group);
         require(objects.size()==static_cast<std::size_t>(group.length));
         debit(steps,objects.size());
         Wire writer(max_bytes,zero_hash?&group.component.bytes:nullptr);
         writer.complete_closed_group_=&group;
+        writer.complete_annotation_dependencies_=dependencies;
+        writer.complete_references_=references;
         writer.delimited([&] {
             writer.count(objects.size());
             for(const auto& object:objects){
@@ -256,18 +294,19 @@ private:
     // 닫힌 SCC 안에는 같은 group의 실제 member 참조만 허용한다.
     // ordinary hash나 외부 SCC는 별도 dependency closure 구현이 필요하다.
     static void validate_closed_reference(const TypeIdentifier& id,const CompleteComponentMemberId& group,
-            std::size_t& steps,std::size_t depth=0) {
+            std::size_t& steps,const CompleteDependencies* dependencies,std::size_t depth=0) {
         if(depth>64)throw std::length_error("Complete SCC reference depth");
         debit(steps);
-        require(!std::holds_alternative<CompleteHash>(id.value));
+        if(const auto* ordinary=std::get_if<CompleteHash>(&id.value))
+            require(dependencies && dependencies->find(ordinary->bytes)!=dependencies->end());
         if(const auto* member=std::get_if<CompleteComponentMemberId>(&id.value))
             require(member->component.bytes==group.component.bytes && member->length==group.length);
         if(const auto* collection=std::get_if<TypeIdentifier::PlainCollection>(&id.value))
-            for(const auto& child:collection->children)validate_closed_reference(child,group,steps,depth+1);
+            for(const auto& child:collection->children)validate_closed_reference(child,group,steps,dependencies,depth+1);
     }
     static void identifier(Wire& writer,const TypeIdentifier& id,std::size_t& steps,bool allow_none=false) {
         validate_identifier(id,steps,0,allow_none,writer.complete_closed_group_!=nullptr);
-        if(writer.complete_closed_group_)validate_closed_reference(id,*writer.complete_closed_group_,steps);
+        if(writer.complete_closed_group_)validate_closed_reference(id,*writer.complete_closed_group_,steps,writer.complete_annotation_dependencies_);
         writer.identifier(id,true);
     }
     // Annex B optional fields in FINAL/APPENDABLE XCDR2 use a Boolean presence byte.

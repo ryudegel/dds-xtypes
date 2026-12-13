@@ -123,3 +123,7 @@ TypeInformationWire XCDR2 LE/BE를 명시 선택하게 하고 고정 Core의 sca
 ## 2026-12-14 IMPL-113h
 
 WireAssignability와 TypeConsistency 정책, native endpoint 선택 RepresentationId 및 remote schema advisory를 연결한다. 기본 AllowCoercion과 root/leaf sequence strict bound를 지원하고 일반 name-erasure, prevent_type_widening, strict MINIMAL equivalence, 복합 bound 및 KeyHolder/KeyErased는 Indeterminate로 보류한다. remote advisory는 endpoint commit authority가 아니다. 소스 fixture 추가, compile/test/CI 미실행. 다음 IMPL-108f external SCC closure 및 미완료 110/113 증거 범위.
+
+## 2026-12-14 IMPL-108f
+
+단일 Complete SCC가 참조하는 외부 ordinary DAG의 정확한 도달 폐쇄 및 hash, zero-local-hash 정규 그룹 검증을 기존 codec으로 확장한다. Minimal exact ordinary closure 및 strict importer, 각 ordinary pair projection과 SCC pair projection을 결합하고 누락/과잉 의존성 및 다른 SCC 그룹 참조를 거부한다. 외부 SCC 간 DAG 및 SCC를 참조하는 ordinary root, annotation 도메인 차이, 1.3 extent/transport 미완료. 소스 fixture 추가, compile/test/CI 미실행. 다음 108/110/113 잔여: multi-SCC dependency graph; annotation/semantic enum evidence; extended union/full QoS/KeyHolder/KeyErased/recursive equivalence.

@@ -453,6 +453,44 @@ public:
          catch(const std::invalid_argument&){return Status::Malformed;}
          catch(...){return Status::Error;}
     }
+    // 외부 ordinary DAG가 있는 단일 SCC pair. 그룹 extent는 여전히
+    // 1.3 광고의 주장으로만 유지하고, 외부 SCC 그룹은 수용하지 않는다.
+    static detail::Status verify_with_ordinary(const detail::TypeIdentifierWithSize& complete,
+            std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
+            const CompleteDependencies& cd,const MinimalDependencies& md,
+            const MinimalComponents& minimal_components,const CompleteToMinimalIds& ids,
+            detail::ArenaLimits limits,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<ClosedSccPairEvidence>& out) noexcept {
+        using detail::Status;
+        const auto* c=std::get_if<CompleteComponentMemberId>(&complete.id.value);
+        const auto* m=std::get_if<MinimalComponentMemberId>(&minimal.id.value);
+        if(!c || !m || c->index || m->index || c->length!=m->length || c->length<2 ||
+           !complete.serialized_body_size || !minimal.serialized_body_size ||
+           !suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+        try {
+            // 각 독립 하위 검증의 전체 allowance를 선차감한다. ordinary
+            // pair별 재인코딩/투영도 누적 예산에 포함하며 환불하지 않는다.
+            for(unsigned i=0;i<8;++i){
+                const auto st=budget.charge(suboperation_steps,0,suboperation_bytes);if(st!=Status::Ok)return st;
+            }
+            for(const auto& dependency:cd){
+                (void)dependency;
+                for(unsigned i=0;i<4;++i){
+                    const auto st=budget.charge(suboperation_steps,1,suboperation_bytes);if(st!=Status::Ok)return st;
+                }
+            }
+            auto objects=CompleteXcdr2Wire::decode_component_with_ordinary(*c,complete_received,cd,
+                suboperation_bytes,suboperation_steps);
+            CompleteComponents catalog;catalog.emplace(c->component.bytes,std::move(objects));
+            MinimalXcdr2::verify_component_with_ordinary_projection({c->component,c->length,1},catalog,cd,
+                {m->component,m->length,1},minimal_components,md,ids,limits,suboperation_bytes,suboperation_steps);
+            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
     CompleteComponentMemberId complete_group() const noexcept{return complete_;}
     MinimalComponentMemberId minimal_group() const noexcept{return minimal_;}
     // 광고값 그대로. SCC sequence의 표준 serialized size라고 단정하지 않는다.

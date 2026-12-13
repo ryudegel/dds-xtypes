@@ -11,6 +11,47 @@ public:
     // 기존 importer의 정렬/재귀 검사 및 Minimal projection/정규 바이트를
     // 연결하며 Complete identity 또는 SCC equivalence를 승격하지 않는다.
     // 각 단계의 작업 예산은 독립 상한이며 카탈로그는 수정하지 않는다.
+    // 단일 SCC + ordinary DAG의 strict importer/Minimal projection 증거.
+    // Complete group과 ordinary 해시는 상위에서 별도 검증한 뒤 호출한다.
+    static void verify_component_with_ordinary_projection(
+            const CompleteComponentMemberId& cm,const CompleteComponents& cc,
+            const CompleteDependencies& cd,const MinimalComponentMemberId& mm,
+            const MinimalComponents& mc,const MinimalDependencies& md,
+            const CompleteToMinimalIds& ids,detail::ArenaLimits limits,
+            std::size_t max_bytes,std::size_t steps) {
+        require_valid_wire(cm.length>=2 && cm.index>=1 && cm.index<=cm.length &&
+            cm.length==mm.length && cm.index==mm.index && cc.size()==1 && mc.size()==1 &&
+            ids.components.size()==1 && ids.objects.size()==cd.size());
+        const auto c=cc.find(cm.component.bytes);const auto m=mc.find(mm.component.bytes);
+        const auto mapping=ids.components.find(cm.component.bytes);
+        require_valid_wire(c!=cc.end() && m!=mc.end() && mapping!=ids.components.end() &&
+            mapping->second.bytes==mm.component.bytes &&
+            c->second.size()==static_cast<std::size_t>(cm.length) && m->second.size()==c->second.size());
+        limits.validation_steps=(std::min)(limits.validation_steps,steps);
+        (void)detail::CompleteObjectImport::import_component(cm,cc,cd,limits,{SccReferenceForm::Resolved,true,true});
+        // exact ordinary closure와 Minimal group의 정규 hash를 함께 확인한다.
+        verify_ordered_component_checked(mm,md,mc,steps,max_bytes,true,true);
+        std::set<EquivalenceHash> covered;
+        for(const auto& dependency:cd){
+            debit_read(steps,1);
+            const auto pair=ids.objects.find(dependency.first);
+            require_valid_wire(pair!=ids.objects.end());
+            const auto object=md.find(pair->second.bytes);
+            require_valid_wire(object!=md.end());
+            const auto projected=MinimalProjection::project(dependency.second,ids,steps);
+            const auto a=encode_object(projected,md,max_bytes,steps);
+            const auto b=encode_object(object->second,md,max_bytes,steps);
+            debit_read(steps,a.size());debit_read(steps,b.size());
+            require_valid_wire(a==b);
+            covered.insert(pair->second.bytes);
+        }
+        require_valid_wire(covered.size()==md.size());
+        const auto projected=MinimalProjection::project_ordered_component(c->second,ids,steps);
+        const auto expected=encode_component_metered(projected,nullptr,max_bytes,steps);
+        const auto actual=encode_component_metered(m->second,nullptr,max_bytes,steps);
+        require_valid_wire(expected==actual);
+    }
+
     static void verify_closed_component_projection(const CompleteComponentMemberId& complete_member,
             const CompleteComponents& complete_components,const MinimalComponentMemberId& minimal_member,
             const MinimalComponents& minimal_components,detail::ArenaLimits limits,
