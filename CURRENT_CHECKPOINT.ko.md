@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-132 WP09 Traditional factory native adoption · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-133 WP09 Traditional builder handle precondition · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `1b59b8d010b251f031afb184367771cff3eb8dcf`. WP09 API_TRAD builder preview. 이동 후 handle 없는 객체의 mutation과 build가 기존 common builder를 역참조하기 전에 Precondition을 반환하도록 했다. 원래 descriptor nil 판정과 valid snapshot 발행을 유지한다. 공개 Traditional consumer fixture로 이동 후 output 보존과 이동 대상의 build를 기록했다. 변경 경로 `include/dds/xtypes/traditional/DynamicType.hpp`, `traditional_api_tests/consumer.cpp`. DCR-125 독립 검토 대기. 번호 50/87. 기존 wrapper의 handle 수명 보강이며 모든 builder 표준 ABI와 query 상태는 미완. 전체 기능률 미산정. 다음 IMPL-134 Traditional DynamicType 및 공용 TypeQueries의 owning member/view precondition. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-132 WP09 Traditional factory native adoption · SOURCE_EDITED_NOT_BUILT
 
 부모 `e3f08ac7e969c570f4e1bf58e79a9797af3b01d9`. WP09 API_TRAD/API_COMMON. 기존 Traditional factory의 Complete import와 URI/document 진입점이 이미 보유한 TypeRef를 공용 FactoryCore에 전달한다. 임시 binding wrapper를 제거하고 기존 snapshot copy·수명·성공 시 발행을 재사용한다. nil/primitive/delete_instance 정책에 변화 없이 직접 TypeRef 성공·실패 보존 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/BindingFacade.hpp`, `include/dds/xtypes/traditional/DynamicType.hpp`, `tests/factory_lifecycle_test.cpp`. DCR-124 독립 검토 대기. 번호 49/87. 기존 stateless preview 범위이며 공개 FactoryContext epoch/ABI 및 원격 evidence 등록은 미완. 전체 기능률 미산정. 다음 IMPL-133 Traditional DynamicTypeBuilder의 기존 draft publication과 오류 경계. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

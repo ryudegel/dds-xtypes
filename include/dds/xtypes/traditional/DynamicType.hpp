@@ -362,24 +362,37 @@ inline ReturnCode_t DynamicTypeMember::get_bit_flag_position(std::uint32_t& out)
 }
 inline ReturnCode_t DynamicTypeMember::get_annotation(AnnotationDescriptor& out,std::uint32_t index) const noexcept {return preview_detail::code(handle_->get_annotation(preview_detail::Access::annotation(out),index));}
 inline ReturnCode_t DynamicTypeMember::get_verbatim_text(VerbatimTextDescriptor& out,std::uint32_t index) const noexcept {return preview_detail::verbatim(handle_,out,index);}
+// 이동으로 소유권이 빠진 preview wrapper는 공통 builder를 호출할 수 없다.
+// 기존 valid handle 경로는 TypeBuilderCore의 원자적 draft를 사용한다.
 inline ReturnCode_t DynamicTypeBuilder::add_member(const MemberDescriptor* member) noexcept {
     if(!member)return RETCODE_BAD_PARAMETER;
+    if(!handle_)return RETCODE_PRECONDITION_NOT_MET;
     return preview_detail::boundary([&]{return handle_->add_member(preview_detail::Access::properties(*member),preview_detail::Access::options(*member));});
 }
 inline ReturnCode_t DynamicTypeBuilder::add_enum_literal(const ObjectName& name,std::int32_t value,std::uint32_t index) noexcept {
+    if(!handle_)return RETCODE_PRECONDITION_NOT_MET;
     return preview_detail::boundary([&]{
         if (get_kind()!=TK_ENUM) return bc::Status::Precondition;
         return handle_->add_enum_literal(native::EnumLiteral{name,value},index);
     });
 }
-inline ReturnCode_t DynamicTypeBuilder::apply_annotation(const AnnotationDescriptor* d) noexcept {return d?preview_detail::code(handle_->apply_annotation(preview_detail::Access::annotation(*d))):RETCODE_BAD_PARAMETER;}
+inline ReturnCode_t DynamicTypeBuilder::apply_annotation(const AnnotationDescriptor* d) noexcept {
+    if(!d)return RETCODE_BAD_PARAMETER;
+    if(!handle_)return RETCODE_PRECONDITION_NOT_MET;
+    return preview_detail::code(handle_->apply_annotation(preview_detail::Access::annotation(*d)));
+}
 inline ReturnCode_t DynamicTypeBuilder::apply_annotation_to_member(MemberId id,const AnnotationDescriptor* d) noexcept {
-    return d?preview_detail::code(handle_->apply_annotation_to_member(id,preview_detail::Access::annotation(*d))):RETCODE_BAD_PARAMETER;
+    if(!d)return RETCODE_BAD_PARAMETER;
+    if(!handle_)return RETCODE_PRECONDITION_NOT_MET;
+    return preview_detail::code(handle_->apply_annotation_to_member(id,preview_detail::Access::annotation(*d)));
 }
 inline ReturnCode_t DynamicTypeBuilder::apply_annotation_to_enumerated_member(std::uint32_t index,const AnnotationDescriptor* d) noexcept {
-    return d?preview_detail::code(handle_->apply_annotation_to_enumerated_member(index,preview_detail::Access::annotation(*d))):RETCODE_BAD_PARAMETER;
+    if(!d)return RETCODE_BAD_PARAMETER;
+    if(!handle_)return RETCODE_PRECONDITION_NOT_MET;
+    return preview_detail::code(handle_->apply_annotation_to_enumerated_member(index,preview_detail::Access::annotation(*d)));
 }
 inline ReturnCode_t DynamicTypeBuilder::build(DynamicTypeRef& out) const noexcept {
+    if(!handle_)return RETCODE_PRECONDITION_NOT_MET;
     return preview_detail::boundary([&]{bc::TypeHandle h;const auto s=handle_->build(h);if(s==bc::Status::Ok)out=preview_detail::Access::wrap(std::move(h));return s;});
 }
 inline DynamicTypeRef DynamicTypeBuilder::build() const noexcept {DynamicTypeRef out;(void)build(out);return out;}
