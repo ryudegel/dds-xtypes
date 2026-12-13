@@ -114,6 +114,8 @@ int main() {
     const auto aid=fixture(alias,"21000000f23000000d00000000000000050000004d3a3a4100000000050000000000040000","da50296609906a172b59297a27bf");
     // 이 짧은 alias는 읽기 2, 재인코딩 2, MD5 1, 바이트 대조 1 단계를 쓴다.
     const auto wire_alias=X::encode_wire_object(alias);
+    check(w::CompleteXcdr2Wire::canonical_hash(alias).bytes==aid.bytes);
+    rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::canonical_hash(alias,wire_alias.size(),2);});
     rejects<std::length_error>([&] {
         (void)X::decode_wire_object(aid,range(wire_alias),wire_alias.size(),5);
     });

@@ -83,6 +83,8 @@ int main() {
     const auto alias_bytes=w::MinimalXcdr2::encode_object(alias);
     const std::string_view alias_wire(reinterpret_cast<const char*>(alias_bytes.data()),alias_bytes.size());
     w::MinimalXcdr2::verify_object_bytes(alias_id,alias,alias_wire);
+    check(w::MinimalXcdr2Wire::canonical_hash(alias).bytes==alias_id.bytes);
+    rejects<std::length_error>([&]{(void)w::MinimalXcdr2Wire::canonical_hash(alias,{},alias_wire.size(),1);});
     const auto decoded_alias=std::get<w::MinimalAliasType>(w::MinimalXcdr2::decode_object(alias_id,alias_wire));
     check(decoded_alias.flags==0 && std::get<Kind>(decoded_alias.related_type.value)==Kind::Int32);
     const auto decoded_seq=std::get<w::MinimalSequenceType>(w::MinimalXcdr2::decode_object(sequence_id,

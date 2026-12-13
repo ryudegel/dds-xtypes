@@ -26,6 +26,20 @@ public:
         return encode_validated(object,max_bytes);
     }
 
+    // 이미 지원되는 ordinary DTO의 canonical 본문에서만 Minimal hash를 계산한다.
+    // 의존성 bytes/SCC를 검증하는 receive evidence 진입점과는 별도다.
+    static MinimalHash canonical_hash(const MinimalTypeObject& object,
+            const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        const MinimalComponents components;
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
+        validator.object(object,0,nullptr);
+        const auto bytes=encode_ordinary_checked(object,max_bytes,validator.steps_);
+        debit_read(validator.steps_,bytes.size());
+        const std::string_view body(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        return {equivalence_hash_bytes(body)};
+    }
+
     // Standalone identifier는 variant shape만 검증한다. 객체 closure evidence를 발행하지 않는다.
     static std::vector<std::uint8_t> encode_identifier(const TypeIdentifier& id,
             TypeIdentifierEdition edition,std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {

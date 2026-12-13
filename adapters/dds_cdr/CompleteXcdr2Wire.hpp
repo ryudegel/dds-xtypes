@@ -63,6 +63,14 @@ public:
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return encode_body(object,max_bytes,steps);
     }
+    // Complete root hash는 검증된 로컬 DTO의 canonical 본문에만 적용한다.
+    static CompleteHash canonical_hash(const CompleteTypeObject& object,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
+        const auto bytes=encode_body(object,max_bytes,steps);
+        return {hash_body(range(bytes),steps)};
+    }
+
     static CompleteTypeObject decode_wire_object(const CompleteHash& id,std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return decode_canonical(id,received,max_bytes,steps);
@@ -149,11 +157,14 @@ private:
         return {reinterpret_cast<const char*>(bytes.data()),bytes.size()};
     }
     // 기존 EquivalenceHash가 처리할 MD5 블록 수를 padding까지 먼저 차감한다.
-    static void verify_hash(const EquivalenceHash& id,std::string_view bytes,std::size_t& steps) {
+    static EquivalenceHash hash_body(std::string_view bytes,std::size_t& steps) {
         constexpr std::size_t block_bytes=64;
         const auto blocks=bytes.size()/block_bytes+(bytes.size()%block_bytes<56?1u:2u);
         debit(steps,blocks);
-        require(equivalence_hash_bytes(bytes)==id);
+        return equivalence_hash_bytes(bytes);
+    }
+    static void verify_hash(const EquivalenceHash& id,std::string_view bytes,std::size_t& steps) {
+        require(hash_body(bytes,steps)==id);
     }
     // 같은 길이의 canonical 후보를 최대 64바이트당 한 단계로 예약한 뒤 대조한다.
     // 나누기를 먼저 수행해 최대 길이에서도 올림 연산이 overflow하지 않는다.
