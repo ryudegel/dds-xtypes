@@ -1,0 +1,601 @@
+{
+  "basis": "1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4",
+  "manifest_blob": "250fce5655d0ead2da815c0070a5b9a8fd476251",
+  "groups": {
+    "Common": [
+      "COMMON"
+    ],
+    "TypeModel": [
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "TypeBuilder": [
+      "BLD_CORE",
+      "BLD_SCOPE"
+    ],
+    "DynamicData": [
+      "DAT",
+      "TXT"
+    ],
+    "TypeObject": [
+      "TOBJ_DTO",
+      "TOBJ_PROJECT",
+      "TW",
+      "TYPEID",
+      "TOBJ_IMPORT"
+    ],
+    "TypeCompatibility": [
+      "WIRE_SCHEMA",
+      "SCHEMA_NATIVE",
+      "SCHEMA_EVIDENCE",
+      "COMP_NATIVE",
+      "COMP_EVIDENCE"
+    ],
+    "Serialization": [
+      "CDR",
+      "IR",
+      "SIZE",
+      "DYN",
+      "STAT"
+    ],
+    "TypeParser": [
+      "FRONT_SPI",
+      "FRONT_IDL",
+      "FRONT_XML"
+    ],
+    "LanguageBinding": [
+      "API_COMMON",
+      "API_TRAD",
+      "API_MODERN",
+      "API_INTEROP",
+      "API_INTEROP_FULL",
+      "API_TRAD_FULL",
+      "API_MODERN_FULL"
+    ],
+    "TypeDiscovery": [
+      "LOOK",
+      "REGISTRY",
+      "MATCH"
+    ],
+    "TypeSupport": [
+      "SUP_COMMON",
+      "SUP_STATIC",
+      "SUP_DYNAMIC",
+      "SUP_CONVERT",
+      "DDS_COMPOSE"
+    ]
+  },
+  "active_nodes": 41,
+  "edges": 88,
+  "acyclic": true,
+  "checks": {
+    "static_no_DAT": true,
+    "static_no_type_model": true,
+    "trad_no_modern": true,
+    "modern_no_trad": true,
+    "project_no_CDR": true,
+    "runtime_no_GEN": true
+  },
+  "direct": {
+    "COMMON": [],
+    "CDR": [],
+    "FND_GRAPH": [
+      "COMMON"
+    ],
+    "MDL": [
+      "FND_GRAPH",
+      "COMMON"
+    ],
+    "VIEW": [
+      "MDL"
+    ],
+    "BLD_CORE": [
+      "VIEW",
+      "MDL"
+    ],
+    "BLD_SCOPE": [
+      "BLD_CORE"
+    ],
+    "DAT": [
+      "VIEW",
+      "COMMON"
+    ],
+    "TOBJ_DTO": [
+      "COMMON"
+    ],
+    "TOBJ_PROJECT": [
+      "TOBJ_DTO",
+      "VIEW"
+    ],
+    "TW": [
+      "TOBJ_DTO",
+      "CDR",
+      "COMMON"
+    ],
+    "TYPEID": [
+      "TW",
+      "TOBJ_DTO"
+    ],
+    "TOBJ_IMPORT": [
+      "TOBJ_DTO",
+      "TYPEID",
+      "BLD_CORE"
+    ],
+    "WIRE_SCHEMA": [
+      "COMMON"
+    ],
+    "SCHEMA_NATIVE": [
+      "WIRE_SCHEMA",
+      "VIEW"
+    ],
+    "SCHEMA_EVIDENCE": [
+      "WIRE_SCHEMA",
+      "TYPEID"
+    ],
+    "COMP_NATIVE": [
+      "WIRE_SCHEMA",
+      "VIEW"
+    ],
+    "COMP_EVIDENCE": [
+      "COMP_NATIVE",
+      "SCHEMA_EVIDENCE"
+    ],
+    "IR": [
+      "WIRE_SCHEMA",
+      "COMMON"
+    ],
+    "SIZE": [
+      "IR",
+      "CDR"
+    ],
+    "DYN": [
+      "IR",
+      "DAT",
+      "COMP_NATIVE",
+      "CDR",
+      "SIZE"
+    ],
+    "STAT": [
+      "COMMON",
+      "CDR"
+    ],
+    "FRONT_SPI": [
+      "BLD_CORE",
+      "COMMON"
+    ],
+    "FRONT_IDL": [
+      "FRONT_SPI",
+      "BLD_SCOPE"
+    ],
+    "FRONT_XML": [
+      "FRONT_SPI",
+      "BLD_SCOPE"
+    ],
+    "TXT": [
+      "DAT"
+    ],
+    "API_COMMON": [
+      "BLD_CORE",
+      "DAT",
+      "VIEW"
+    ],
+    "API_TRAD": [
+      "API_COMMON"
+    ],
+    "API_MODERN": [
+      "API_COMMON"
+    ],
+    "API_INTEROP": [
+      "API_TRAD",
+      "API_MODERN"
+    ],
+    "API_INTEROP_FULL": [
+      "API_INTEROP",
+      "TOBJ_IMPORT",
+      "TW",
+      "TYPEID"
+    ],
+    "API_TRAD_FULL": [
+      "API_TRAD",
+      "TOBJ_IMPORT",
+      "FRONT_SPI"
+    ],
+    "API_MODERN_FULL": [
+      "API_MODERN",
+      "TOBJ_IMPORT",
+      "FRONT_SPI"
+    ],
+    "LOOK": [
+      "TYPEID"
+    ],
+    "REGISTRY": [
+      "LOOK",
+      "VIEW",
+      "TOBJ_PROJECT",
+      "TYPEID",
+      "SUP_COMMON"
+    ],
+    "SUP_COMMON": [
+      "COMMON"
+    ],
+    "SUP_STATIC": [
+      "STAT",
+      "SUP_COMMON"
+    ],
+    "SUP_DYNAMIC": [
+      "DYN",
+      "SCHEMA_NATIVE",
+      "SUP_COMMON"
+    ],
+    "SUP_CONVERT": [
+      "DAT",
+      "STAT",
+      "COMP_NATIVE",
+      "SCHEMA_NATIVE"
+    ],
+    "MATCH": [
+      "LOOK",
+      "COMP_EVIDENCE"
+    ],
+    "DDS_COMPOSE": [
+      "SUP_STATIC",
+      "SUP_DYNAMIC",
+      "MATCH",
+      "REGISTRY",
+      "TOBJ_IMPORT",
+      "SUP_CONVERT"
+    ]
+  },
+  "transitive": {
+    "COMMON": [],
+    "CDR": [],
+    "FND_GRAPH": [
+      "COMMON"
+    ],
+    "MDL": [
+      "COMMON",
+      "FND_GRAPH"
+    ],
+    "VIEW": [
+      "COMMON",
+      "FND_GRAPH",
+      "MDL"
+    ],
+    "BLD_CORE": [
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "BLD_SCOPE": [
+      "BLD_CORE",
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "DAT": [
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "TOBJ_DTO": [
+      "COMMON"
+    ],
+    "TOBJ_PROJECT": [
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "TOBJ_DTO",
+      "VIEW"
+    ],
+    "TW": [
+      "CDR",
+      "COMMON",
+      "TOBJ_DTO"
+    ],
+    "TYPEID": [
+      "CDR",
+      "COMMON",
+      "TOBJ_DTO",
+      "TW"
+    ],
+    "TOBJ_IMPORT": [
+      "BLD_CORE",
+      "CDR",
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "TOBJ_DTO",
+      "TW",
+      "TYPEID",
+      "VIEW"
+    ],
+    "WIRE_SCHEMA": [
+      "COMMON"
+    ],
+    "SCHEMA_NATIVE": [
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ],
+    "SCHEMA_EVIDENCE": [
+      "CDR",
+      "COMMON",
+      "TOBJ_DTO",
+      "TW",
+      "TYPEID",
+      "WIRE_SCHEMA"
+    ],
+    "COMP_NATIVE": [
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ],
+    "COMP_EVIDENCE": [
+      "CDR",
+      "COMMON",
+      "COMP_NATIVE",
+      "FND_GRAPH",
+      "MDL",
+      "SCHEMA_EVIDENCE",
+      "TOBJ_DTO",
+      "TW",
+      "TYPEID",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ],
+    "IR": [
+      "COMMON",
+      "WIRE_SCHEMA"
+    ],
+    "SIZE": [
+      "CDR",
+      "COMMON",
+      "IR",
+      "WIRE_SCHEMA"
+    ],
+    "DYN": [
+      "CDR",
+      "COMMON",
+      "COMP_NATIVE",
+      "DAT",
+      "FND_GRAPH",
+      "IR",
+      "MDL",
+      "SIZE",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ],
+    "STAT": [
+      "CDR",
+      "COMMON"
+    ],
+    "FRONT_SPI": [
+      "BLD_CORE",
+      "COMMON",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "FRONT_IDL": [
+      "BLD_CORE",
+      "BLD_SCOPE",
+      "COMMON",
+      "FND_GRAPH",
+      "FRONT_SPI",
+      "MDL",
+      "VIEW"
+    ],
+    "FRONT_XML": [
+      "BLD_CORE",
+      "BLD_SCOPE",
+      "COMMON",
+      "FND_GRAPH",
+      "FRONT_SPI",
+      "MDL",
+      "VIEW"
+    ],
+    "TXT": [
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "API_COMMON": [
+      "BLD_CORE",
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "API_TRAD": [
+      "API_COMMON",
+      "BLD_CORE",
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "API_MODERN": [
+      "API_COMMON",
+      "BLD_CORE",
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "API_INTEROP": [
+      "API_COMMON",
+      "API_MODERN",
+      "API_TRAD",
+      "BLD_CORE",
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "MDL",
+      "VIEW"
+    ],
+    "API_INTEROP_FULL": [
+      "API_COMMON",
+      "API_INTEROP",
+      "API_MODERN",
+      "API_TRAD",
+      "BLD_CORE",
+      "CDR",
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "MDL",
+      "TOBJ_DTO",
+      "TOBJ_IMPORT",
+      "TW",
+      "TYPEID",
+      "VIEW"
+    ],
+    "API_TRAD_FULL": [
+      "API_COMMON",
+      "API_TRAD",
+      "BLD_CORE",
+      "CDR",
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "FRONT_SPI",
+      "MDL",
+      "TOBJ_DTO",
+      "TOBJ_IMPORT",
+      "TW",
+      "TYPEID",
+      "VIEW"
+    ],
+    "API_MODERN_FULL": [
+      "API_COMMON",
+      "API_MODERN",
+      "BLD_CORE",
+      "CDR",
+      "COMMON",
+      "DAT",
+      "FND_GRAPH",
+      "FRONT_SPI",
+      "MDL",
+      "TOBJ_DTO",
+      "TOBJ_IMPORT",
+      "TW",
+      "TYPEID",
+      "VIEW"
+    ],
+    "LOOK": [
+      "CDR",
+      "COMMON",
+      "TOBJ_DTO",
+      "TW",
+      "TYPEID"
+    ],
+    "REGISTRY": [
+      "CDR",
+      "COMMON",
+      "FND_GRAPH",
+      "LOOK",
+      "MDL",
+      "SUP_COMMON",
+      "TOBJ_DTO",
+      "TOBJ_PROJECT",
+      "TW",
+      "TYPEID",
+      "VIEW"
+    ],
+    "SUP_COMMON": [
+      "COMMON"
+    ],
+    "SUP_STATIC": [
+      "CDR",
+      "COMMON",
+      "STAT",
+      "SUP_COMMON"
+    ],
+    "SUP_DYNAMIC": [
+      "CDR",
+      "COMMON",
+      "COMP_NATIVE",
+      "DAT",
+      "DYN",
+      "FND_GRAPH",
+      "IR",
+      "MDL",
+      "SCHEMA_NATIVE",
+      "SIZE",
+      "SUP_COMMON",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ],
+    "SUP_CONVERT": [
+      "CDR",
+      "COMMON",
+      "COMP_NATIVE",
+      "DAT",
+      "FND_GRAPH",
+      "MDL",
+      "SCHEMA_NATIVE",
+      "STAT",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ],
+    "MATCH": [
+      "CDR",
+      "COMMON",
+      "COMP_EVIDENCE",
+      "COMP_NATIVE",
+      "FND_GRAPH",
+      "LOOK",
+      "MDL",
+      "SCHEMA_EVIDENCE",
+      "TOBJ_DTO",
+      "TW",
+      "TYPEID",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ],
+    "DDS_COMPOSE": [
+      "BLD_CORE",
+      "CDR",
+      "COMMON",
+      "COMP_EVIDENCE",
+      "COMP_NATIVE",
+      "DAT",
+      "DYN",
+      "FND_GRAPH",
+      "IR",
+      "LOOK",
+      "MATCH",
+      "MDL",
+      "REGISTRY",
+      "SCHEMA_EVIDENCE",
+      "SCHEMA_NATIVE",
+      "SIZE",
+      "STAT",
+      "SUP_COMMON",
+      "SUP_CONVERT",
+      "SUP_DYNAMIC",
+      "SUP_STATIC",
+      "TOBJ_DTO",
+      "TOBJ_IMPORT",
+      "TOBJ_PROJECT",
+      "TW",
+      "TYPEID",
+      "VIEW",
+      "WIRE_SCHEMA"
+    ]
+  },
+  "method": "manifest dependency graph; changed header text checked separately; not compiler proof"
+}
