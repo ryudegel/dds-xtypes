@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-042 PSM descriptor and ownership hardening (CURRENT)
+
+부모 a5b922aa509911484be0feec17131b6a5c3cdb68. 공통 MemberView 기반 선언 설명자 조회, TR get_descriptor / MO member_type, moved-from nil, leaf plan 외부 root bind 차단 및 collection depth. DCR-033. 기존 preview projection 비용/오류 매핑과 표준 전체 PSM/API/ABI, 나머지 DAT/DYN/SUP/registry 미완. 전체 구현 전 configure/compile/test/CI 금지.
+
 ## 2026-12-13 — IMPL-041 FINAL aggregate execution (CURRENT)
 
 부모 c71362c1680a8ac994e7d8f383ef8c3e72536d4b. FINAL mandatory nested structure/primitive collection/text leaf plan, same Core scalar/bulk/size and Stage commit; DynamicTypeSupport route. DCR-032. Optional/non-final/nonprimitive collection/Map/Union/Bitset/IR/framed/KeyHash/SUP_COMMON/full PSM 미완. 전체 구현 전 configure/compile/test/CI 금지.

@@ -31,6 +31,14 @@ struct DataBindingOptions {
  */
 class BindingDataReference final {
 public:
+    BindingDataReference()=default;
+    BindingDataReference(const BindingDataReference&)=default;
+    BindingDataReference& operator=(const BindingDataReference&)=default;
+    // 이동한 원본은 null shared_ptr alternative가 아니라 명시 nil이다.
+    BindingDataReference(BindingDataReference&& other) noexcept:owner_(std::move(other.owner_)) {other.owner_=std::monostate{};}
+    BindingDataReference& operator=(BindingDataReference&& other) noexcept {
+        if(this!=&other){owner_=std::move(other.owner_);other.owner_=std::monostate{};}return *this;
+    }
     static constexpr MemberId self_id=0xffffffffu;
     explicit operator bool() const noexcept {return !std::holds_alternative<std::monostate>(owner_);}
     static Status make_root(NativeData&& root,OperationBudget& budget,BindingDataReference& out) noexcept {
@@ -74,9 +82,30 @@ public:
             const auto& member=std::get<StructSpec>(layout.model.arena()->at(site.owner)).members[site.index];
             status=budget.charge(1,1,(std::min)(name.size(),member.name.size()));
             if(status!=Status::Ok) return status;
-            if(member.name==name){out=slots[i].member;return Status::Ok;}
+            if(std::string_view(member.name)==name){out=slots[i].member;return Status::Ok;}
         }
         return Status::NotFound;
+    }
+    // 현재 값 유무와 별개로 선언 metadata의 원본 MemberView를 돌려준다.
+    // 상속 멤버는 실제 declaring node 및 local index를 유지한다.
+    Status describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(view.kind!=Kind::Structure) return Status::Unsupported;
+        const auto& payload=*view.payload;
+        const auto* record=NativeData::record_at(payload,view.id);
+        if(!record) return Status::Error;
+        std::size_t slot=0;status=NativeData::find_slot(payload,*record,id,slot,budget);
+        if(status!=Status::Ok) return status;
+        try {
+            const auto& layout=*payload.layout.state_;
+            const auto& site=layout.member_sites[record->node][slot];
+            const auto& declared=NativeData::record_slots(payload,*record)[slot];
+            MemberView next(layout.model.related(site.owner),AnnotationSiteKind::StructMember,
+                            site.index,declared.declaration_index);
+            out=std::move(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
     }
     Status member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);

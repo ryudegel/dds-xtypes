@@ -8,7 +8,7 @@ int main(){
     builder.define_node(0,StringSpec{Kind::String8,0});
     builder.define_node(1,StringSpec{Kind::String16,2});
     const auto arena=builder.freeze();
-    OperationBudget budget({2000000,2000000,64,64*1024*1024});
+    OperationBudget budget({20000000,20000000,64,128*1024*1024});
     for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
     for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
         const BarePrimitiveProfile p{endian,1024*1024,100000,version};

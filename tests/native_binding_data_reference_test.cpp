@@ -17,6 +17,14 @@ int main(){
     check(binding_write(root,id,std::int32_t{17},budget)==Status::Ok);
     auto shared=root;std::int32_t out=0;
     check(binding_read(shared,id,out,budget)==Status::Ok && out==17);
+    auto moved=std::move(shared);check(!shared);
+    check(binding_read(shared,9,out,budget)==Status::Precondition && out==17);
+    check(binding_read(moved,9,out,budget)==Status::Ok && out==17);
+    std::optional<MemberView> member;
+    check(root.describe(9,member,budget)==Status::Ok && member && member->declaring_type().node()==2);
+    check(member->get_name()=="id" && member->get_id()==9);
+    check(root.describe(8,member,budget)==Status::Ok && member && member->get_id()==8);
+    check(root.describe(999,member,budget)==Status::NotFound && member->get_id()==8);
     check(root.member_by_index(1,id,budget)==Status::Ok && id==7);
     check(root.member_by_index(2,id,budget)==Status::NotFound);
     BindingDataReference loan;check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);

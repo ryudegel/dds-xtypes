@@ -41,6 +41,7 @@ public:
     }
 private:
     friend class StructType;
+    friend class DynamicData;
     template<class T> friend class UnionType;
     // A reflected argument must identify the exact declaring snapshot. A
     // detached input must match the current member's name, type and ordered

@@ -138,3 +138,10 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-041 WP07 FINAL aggregate execution · SOURCE_EDITED_NOT_BUILT
 
 부모 c71362c1680a8ac994e7d8f383ef8c3e72536d4b. FinalAggregatePlan은 원본 ValueLayout/declaring sites에 대한 필수 leaf paths만 저장하고 기존 PrimitiveWirePlan/Core size/typed scalar/block를 재사용. FINAL base-first/nested primitive/text/Array/Sequence bare XCDR1/2, same stream origin, extent preflight, Stage exact seal/commit, DynamicTypeSupport root-kind dispatch. DCR-032: flattened paths 임시, optional/external/non_serialized/non-FINAL/empty aggregate 및 nonprimitive collection/recursive/wire profiles 거부. 전체 IR/PSM/SUP/remaining DAT 미완. fixture 작성/미실행, canonical unchanged.
+
+### IMPL-042 — PSM descriptor and ownership hardening
+
+- Parent: a5b922aa509911484be0feec17131b6a5c3cdb68; DCR-033; SOURCE_EDITED_NOT_BUILT.
+- BindingDataReference moved-from nil, exact declaring MemberView (including inherited and absent optional declarations), Traditional get_descriptor / Modern member_type reuse existing projections.
+- Hide nested primitive leaf compile/access from root bind callers; account collection depth in FINAL plan. Add native reference regression fixture. Existing projection budget and standard descriptor policy/ABI still open.
+- No configure, compile, test or CI; independent review pending. WP04/07/09/11 partial.

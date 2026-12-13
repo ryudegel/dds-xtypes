@@ -64,6 +64,19 @@ public:
     ReturnCode_t set_wstring_value(MemberId id,const std::u16string& value) noexcept {
         native::OperationBudget budget(options_.work);return code(native::binding_write(ref_,id,value,budget));
     }
+    // 기존 선언 설명자 투영 재사용. 표본별/collection descriptor는 미지원.
+    ReturnCode_t get_descriptor(MemberDescriptor& out,MemberId id) const noexcept {
+        native::OperationBudget budget(options_.work);std::optional<native::MemberView> view;
+        const auto status=ref_.describe(id,view,budget);
+        if(status!=native::Status::Ok) return code(status);
+        return preview_detail::boundary([&]{
+            bc::DynamicTypeMember member(*view);
+            native::MemberDescriptorProperties p;native::MemberConstructionOptions o;
+            const auto s=member.get_descriptor(p,o);
+            if(s==bc::Status::Ok) out=preview_detail::Access::project(p,o);
+            return s;
+        });
+    }
     MemberId get_member_id_by_name(const ObjectName& name) const {
         native::OperationBudget budget(options_.work);MemberId id{};
         require(ref_.member_by_name(name,id,budget));return id;

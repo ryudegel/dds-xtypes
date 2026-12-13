@@ -1,5 +1,5 @@
 #pragma once
-#include "DynamicType.hpp"
+#include "MemberType.hpp"
 #include <dds/xtypes/detail/BindingDataReference.hpp>
 
 namespace dds::core::xtypes {
@@ -7,7 +7,7 @@ namespace preview_detail { struct DataCodecAccess; }
 /**
  * @brief 기존 Modern owning-reference preview의 DynamicData 접근.
  * @note historical value<T>() 호출 형식을 사용하며 최종 Reference<DELEGATE>
- *       ABI/MemberType/승격은 미완. 복사본은 동일 표본을 참조한다.
+ *       ABI/승격은 미완. 복사본은 동일 표본을 참조한다.
  */
 class DynamicData final {
     using NativeDataRef=dds::xtypes::detail::BindingDataReference;
@@ -28,6 +28,17 @@ public:
     }
     std::uint32_t member_id(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;require(ref_.member_by_name(name,id,budget));return id;
+    }
+    // 선언 metadata를 복제한 별도 Arena가 아니라 동일 MemberView를 투영.
+    MemberType member_type(std::uint32_t id) const {
+        Budget budget(options_.work);std::optional<dds::xtypes::detail::MemberView> view;
+        require(ref_.describe(id,view,budget));return MemberType::reflect(*view);
+    }
+    MemberType member_type(const std::string& name) const {
+        Budget budget(options_.work);std::uint32_t id=0;
+        require(ref_.member_by_name(name,id,budget));
+        std::optional<dds::xtypes::detail::MemberView> view;
+        require(ref_.describe(id,view,budget));return MemberType::reflect(*view);
     }
     template<class T> T value(std::uint32_t id) const {
         Budget budget(options_.work);T out{};require(dds::xtypes::detail::binding_read(ref_,id,out,budget));return out;

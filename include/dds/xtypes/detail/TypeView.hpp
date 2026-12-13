@@ -300,6 +300,7 @@ private:
         return {site_.node,site_.index};
     }
     friend class TypeView;
+    friend class BindingDataReference;
     MemberView(TypeRef owner, AnnotationSiteKind role, std::size_t local, std::size_t index)
         :owner_(std::move(owner)),site_{owner_.node(),role,local},index_(index) {}
     TypeRef owner_;

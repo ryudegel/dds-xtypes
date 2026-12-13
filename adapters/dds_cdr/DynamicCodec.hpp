@@ -27,6 +27,8 @@ public:
         if(!layout) return Status::InvalidArgument;
         return compile_node(layout,layout.root(),profile,budget,out);
     }
+private:
+    friend class FinalAggregatePlan;
     // 같은 immutable layout 내 leaf에 대한 실행 trait. aggregate 경로에서도 재사용한다.
     static Status compile_node(const ValueLayout& layout,std::uint32_t node,BarePrimitiveProfile profile,
                                OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
@@ -93,6 +95,7 @@ public:
         if(status!=Status::Ok) return status;
         out=std::move(next);return Status::Ok;
     }
+public:
     explicit operator bool() const noexcept {return bool(layout_);}
     bool collection() const noexcept {return root_==Kind::Array || root_==Kind::Sequence;}
     bool sequence() const noexcept {return root_==Kind::Sequence;}
@@ -267,6 +270,11 @@ public:
                 status=PrimitiveWirePlan::compile_node(layout,child,profile,budget,leaf);
                 if(status!=Status::Ok) return status;
                 const auto max=(std::numeric_limits<std::size_t>::max)();
+                if(leaf.collection()) {
+                    if(path.size()==max) return Status::BudgetExceeded;
+                    state->depth=(std::max)(state->depth,path.size()+1);
+                }
+                if(state->depth>budget.remaining().depth) return Status::BudgetExceeded;
                 if(path.size()>(max-sizeof(Leaf))/sizeof(LayoutAddress)) return Status::BudgetExceeded;
                 status=budget.charge(path.size(),1,sizeof(Leaf)+path.size()*sizeof(LayoutAddress));
                 if(status!=Status::Ok) return status;
@@ -291,6 +299,9 @@ public:
     ValueLayout layout() const noexcept {return state_->layout;}
     BarePrimitiveProfile profile() const noexcept {return state_->profile;}
     std::size_t depth() const noexcept {return state_->depth;}
+private:
+    friend class DynamicEncoder;
+    friend class DynamicDecoder;
     const std::vector<Leaf>& leaves() const & noexcept {return state_->leaves;}
     const std::vector<Leaf>& leaves() const &&=delete;
 

@@ -79,3 +79,7 @@ String8/16과 내부 DynamicTypeSupport 및 두 PSM preview→Core wire 실행 �
 
 ## IMPL-041 후속 정합성
 FINAL mandatory aggregate leaf plan/size/Core/Stage 및 DynamicTypeSupport route 연결. DCR-032, 일반 IR/profile과 다른 shape/표준 PSM 전체 미완.
+
+### IMPL-042
+
+공통 BindingDataReference에서 실제 declaring TypeRef/MemberView를 유지하는 선언 설명자 조회를 연결하였다. TR/MO 기존 preview projection을 재사용하며 runtime descriptor/표준 오류 및 비용 정책, collection/map/union descriptor는 아직 미완. 이동 원본 nil 처리와 FINAL leaf plan 접근 및 depth 보강. 소스 변경만 반영; 독립 검토와 빌드/시험 대기.
