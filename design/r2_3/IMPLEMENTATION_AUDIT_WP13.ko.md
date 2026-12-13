@@ -111,3 +111,7 @@ DDS-XTypes 1.3 §7.2.4.2/3에 따라 WireAssignability에 선택적 Representati
 ## 2026-12-14 IMPL-110h
 
 검증된 ordinary Complete Bitset의 Annex B field position/width/holder/name을 기존 BitfieldSpec 및 WireSchema에 보존한다. total extent, trailing reserved bits, source inheritance, sample CDR layout은 추정하지 않는다. NativeSchema 기존 지원 계약 및 bitset comparison Indeterminate 유지. paired lookup 및 unknown extent fixture 작성·미실행. annotation definition/application은 data schema와 별도 metadata evidence/closure 의미 검증이 필요하므로 미완. DCR-180 독립 리뷰 대기. 다음 108g TypeInformation endian/extension, 108h advertisement lookup integration, 113h policy, 108f SCC external closure. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-108g
+
+TypeInformationWire XCDR2 LE/BE를 명시 선택하게 하고 고정 Core의 scalar endian/EMHEADER/DHEADER/read limit를 재사용한다. 기존 canonical TypeObject/EquivalenceHash codec은 LE 기본 유지. unknown MUTABLE member는 non-MU일 때만 checked boundary skip, duplicate known 및 unknown MU 거부. APPENDABLE entry/domain trailing extension만 허용하며 sequence와 known fields는 검증한다. BE, wrong endian, unknown non-MU/MU fixture 작성·미실행. DCR-181 독립 리뷰 대기. transport encapsulation/absent domain/evolution 전체 검증 및 SCC extent OPEN. 다음 108h ordinary lookup admission/113h 정책/108f SCC closure. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

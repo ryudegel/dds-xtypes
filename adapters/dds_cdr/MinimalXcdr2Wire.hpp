@@ -199,8 +199,9 @@ private:
     friend class TypeInformationWire;
     friend class CompleteXcdr2;
     friend class MinimalXcdr2;
-    explicit MinimalXcdr2Wire(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr)
-        :buffer_(cdr::CdrVersion::XCDR2,cdr::Endianness::LITTLE,max_bytes),local_component_(local_component) {
+    explicit MinimalXcdr2Wire(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr,
+                              cdr::Endianness endian=cdr::Endianness::LITTLE)
+        :buffer_(cdr::CdrVersion::XCDR2,endian,max_bytes),local_component_(local_component) {
         // Minimal/Complete 및 SCC 정규 본문은 동일 XCDR2 LE/strict text에서
         // 시작한다. caller가 개별 경로의 Core 검증 모드를 선택하지 않는다.
         require_valid_wire(buffer_.set_string_validation(cdr::StringValidation::Strict));

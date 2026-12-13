@@ -285,6 +285,21 @@ int main() {
         check(std::get<w::MinimalHash>(decoded.minimal.root.id.value).bytes==id.bytes &&
               std::get<w::CompleteHash>(decoded.complete.root.id.value).bytes==aid.bytes &&
               decoded.minimal.dependent_typeids.empty() && decoded.complete.dependent_typeid_count==0);
+        // TypeInformation은 전송 endian을 사용하지만 TypeObject hash의
+        // canonical LE body는 변하지 않는다.
+        const auto big=w::TypeInformationWire::encode(*info,4096,4096,dds::cdr::Endianness::BIG);
+        check(big.size()==advertised.size() && big[3]==88 && big[4]==0x50 && big[7]==1);
+        const auto big_info=w::TypeInformationWire::decode(range(big),4096,4096,dds::cdr::Endianness::BIG);
+        check(std::get<w::CompleteHash>(big_info.complete.root.id.value).bytes==aid.bytes &&
+            big_info.complete.root.serialized_body_size==wire_alias.size());
+        rejects<std::invalid_argument>([&]{(void)w::TypeInformationWire::decode(range(big));});
+        // DHEADER 뒤에 unknown non-MU member LC0(1 byte)를 추가한다.
+        auto extension=advertised;extension[0]=93;
+        extension.insert(extension.end(),{3,0x10,0,0,0x7f});
+        const auto extended=w::TypeInformationWire::decode(range(extension));
+        check(std::get<w::CompleteHash>(extended.complete.root.id.value).bytes==aid.bytes);
+        extension[advertised.size()+3]=0x80;
+        rejects<std::invalid_argument>([&]{(void)w::TypeInformationWire::decode(range(extension));});
         auto invalid_count=advertised;
         invalid_count[36]=0xfe;invalid_count[37]=invalid_count[38]=invalid_count[39]=0xff;
         rejects<std::invalid_argument>([&]{(void)w::TypeInformationWire::decode(range(invalid_count));});

@@ -167,7 +167,7 @@ struct TypeInformationAdvertisement {
     Domain minimal,complete;
 };
 
-// DDS-XTypes 1.3 §7.6.3.2.1 / Annex B. XCDR2 LE body 전용.
+// DDS-XTypes 1.3 §7.6.3.2.1 / Annex B. XCDR2 body, 명시 LE/BE.
 // TypeInformation MUTABLE, ID 0x1001/0x1002; 각 domain과 entry는 APPENDABLE.
 // 고정 Core의 DHEADER/EMHEADER를 공유하고 transport encapsulation은 별도다.
 class TypeInformationWire final {
@@ -176,17 +176,20 @@ class TypeInformationWire final {
     using Entry=detail::TypeIdentifierWithSize;
 public:
     static std::vector<std::uint8_t> encode(const OrdinaryTypeInformation& info,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000,
+            cdr::Endianness endian=cdr::Endianness::LITTLE) {
         return encode_partial(info,info.minimal_dependencies().size(),info.complete_dependencies().size(),
-            false,false,max_bytes,steps);
+            false,false,max_bytes,steps,endian);
     }
 
     // §7.6.3.2.1: 송신 정책으로 검증된 목록의 일부를 생략할 수 있다.
     // 공개 total은 원래 검증된 전체 수이고, 숨기면 -1을 보낸다.
     static std::vector<std::uint8_t> encode_partial(const OrdinaryTypeInformation& info,
             std::size_t minimal_limit,std::size_t complete_limit,bool hide_minimal_total,bool hide_complete_total,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        Wire writer((std::min)(max_bytes,steps));
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000,
+            cdr::Endianness endian=cdr::Endianness::LITTLE) {
+        require_endian(endian);
+        Wire writer((std::min)(max_bytes,steps),nullptr,endian);
         writer.delimited([&] {
             write_domain(writer,0x1001,info.minimal(),info.minimal_dependencies(),false,
                 minimal_limit,hide_minimal_total,steps);
@@ -201,10 +204,12 @@ public:
     // 입력 wire만 해석하며 TypeObject hash 일치나 의존성 완결을 인증하지 않는다.
     // known/unknown total과 부분 목록을 보존한다. SCC group은 광고일 뿐이다.
     static TypeInformationAdvertisement decode(std::string_view received,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000,
+            cdr::Endianness endian=cdr::Endianness::LITTLE) {
+        require_endian(endian);
         if(received.size()>max_bytes)throw std::length_error("TypeInformation byte limit");
         Wire::debit_read(steps,received.size());
-        Wire reader(max_bytes);
+        Wire reader(max_bytes,nullptr,endian);
         Wire::require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
         TypeInformationAdvertisement out;
@@ -215,12 +220,18 @@ public:
                 cdr::MemberHeader header;
                 Wire::require_valid_wire(cdr::Xcdr2Codec::read_member_header(reader.buffer_,header));
                 const cdr::CdrBuffer::ScopedReadLimit limit(reader.buffer_,header.end);
-                Wire::require_valid_wire(limit.valid() && (header.length_code==4 || header.length_code==5));
-                if(header.id==0x1001 && !minimal){
+                Wire::require_valid_wire(limit.valid());
+                if(header.id==0x1001){
+                    Wire::require_valid_wire(!minimal && (header.length_code==4 || header.length_code==5));
                     out.minimal=read_domain(reader,false,steps);minimal=true;
-                }else if(header.id==0x1002 && !complete){
+                }else if(header.id==0x1002){
+                    Wire::require_valid_wire(!complete && (header.length_code==4 || header.length_code==5));
                     out.complete=read_domain(reader,true,steps);complete=true;
-                }else throw std::invalid_argument("unsupported or duplicate TypeInformation member");
+                }else{
+                    // MUTABLE의 알 수 없는 non-MU member만 Core에서 확인한
+                    // 경계까지 건너뛴다. 알 수 없는 MU는 전체 광고를 거부한다.
+                    Wire::require_valid_wire(!header.must_understand && reader.buffer_.seek(header.end));
+                }
                 Wire::require_valid_wire(reader.buffer_.remaining()==0);
             }
         });
@@ -239,6 +250,20 @@ public:
     }
 
 private:
+    static void require_endian(cdr::Endianness endian) {
+        Wire::require_valid_wire(endian==cdr::Endianness::LITTLE || endian==cdr::Endianness::BIG);
+    }
+    // TypeInformation의 APPENDABLE entry/domain에만 trailing extension을
+    // 허용한다. TypeObject canonical codec과 sequence framing은 그대로 둔다.
+    template<class Body>
+    static void read_appendable(Wire& reader,Body body) {
+        std::size_t end=0;
+        Wire::require_valid_wire(cdr::Xcdr2Codec::read_delimited(reader.buffer_,end));
+        const cdr::CdrBuffer::ScopedReadLimit limit(reader.buffer_,end);
+        Wire::require_valid_wire(limit.valid());
+        body();
+        Wire::require_valid_wire(reader.buffer_.seek(end));
+    }
     template<class Root,class Dependencies>
     static detail::Status check_domain(const Domain& advertised,const Root& root,
             const Dependencies& dependencies,detail::OperationBudget& budget) noexcept {
@@ -308,7 +333,7 @@ private:
     static Entry read_entry(Wire& reader,bool complete,std::size_t& steps) {
         Wire::debit_read(steps,1);
         Entry entry{};
-        reader.read_frame([&] {
+        read_appendable(reader,[&] {
             // 이 위치는 direct HASH 식별자만 허용한다. 복합 plain id를 읽지 않는다.
             const auto tag=reader.read_scalar<std::uint8_t>();
             if(tag==0xb0){
@@ -340,7 +365,7 @@ private:
     }
     static Domain read_domain(Wire& reader,bool complete,std::size_t& steps) {
         Domain result;
-        reader.read_frame([&] {
+        read_appendable(reader,[&] {
             result.root=read_entry(reader,complete,steps);
             result.dependent_typeid_count=reader.read_scalar<std::int32_t>();
             reader.read_frame([&] {
