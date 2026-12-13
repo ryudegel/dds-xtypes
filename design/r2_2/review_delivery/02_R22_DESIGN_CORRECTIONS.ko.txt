@@ -1,0 +1,369 @@
+DDS-XTypes R2.2 | source af906f4e1af743730748e4c47c31e7b5a62f954d | canonical c0b4d1ac88dbc5a455a992d9f733b1f4ea2ef3d2
+UTF-8; original paths/blob IDs; design candidate only. GEN historical/deferred.
+
+===== BEGIN design/r2_2/README.ko.md | blob be4c24589f45e65ecb4fbb399314a639f8e159a3 =====
+# R2.2 independent review remediation — active design checkpoint
+
+Baseline reviewed: dds-xtypes fbb717b409a18e82e2a1084d59729aac79108b22; pinned dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353. Parent active 4c4e2c37d99efa0a12532bfb71ba5c774767dc67. User authorizes design corrections, not D1 implementation. One product library, 11 management groups; C++17 Windows/Linux. No product source/build/compile/test/CI or Core change. All G1–G7 OPEN.
+
+Review source identifiers (user supplied attachments, not stored original bytes here): DDS_XTypes_R21_Independent_Review_fbb717b.ko.md.txt (IR21-01..10); XTypes_R2_1_Independent_Review.md and XTypes_R2_1_Followup_Review.md (same 8 observations, final Claude severity P1 3/P2 5); DDS-XTypes R2.1 독립 통합 설계 리뷰 보고서.md (R21-F01..13, C01..10); own I05B 8. 49 observation rows, overlapping causes not unique defects. 83 historical observations retained unchanged, no independent closure. Reports' claims are input, not blanket accepted findings. Ledger status CONTRACT_UPDATED denotes design-only, no execution proof.
+
+## Authority
+Current canonical declarations: design/r2/CONTRACTS.md and synchronized design/r2/contracts/*.hpp. R2.1 active_design derived files remain historical snapshot at fbb717b (Claude packet docs parent 4c4e2c37), **not current R2.2** until regenerated. Current runtime_dependency_closure.json recalculated 41/86. Read CURRENT_CHECKPOINT.ko.md for next batch. Do not build before explicit D1 approval.
+
+## Work queue
+01 model/COMP/projector contract updated; 02 DAT/loan/typed block/authority; 03 static publish, receive profile, CDR attachment/plan; 04 identity and wire/standards/source dispositions; 05 parser/lookup/PSM/physical; 06 regenerate derived classes/flows/methods/traces and integrated review. Actual code fixes only after design and owner approval. S05 remains blocked; unsupported standard choices explicit; ddsgen deferred as separate tool.
+
+## 02 completed design delta
+
+[DAT authority and typed bulk](DAT_AUTHORITY_AND_BULK.ko.md). Contract changes only; next 03. Derived R2.1 files remain historical; scoped state and flow diagrams in this document supersede DAT portions until regeneration.
+
+## 03 completed design delta
+
+[Serialization and attachment](SERIALIZATION_AND_ATTACHMENT.ko.md). Next 04. Actual trait/allocator/link and wire acceptance remain open.
+
+## 04 completed design delta
+
+[TypeObject standard and reuse](TYPEOBJECT_STANDARD_AND_REUSE.ko.md). Next 05. Focused independent delta review after full design synchronization, not whole repository re-review. Actual standards/ABI/product proofs open.
+
+## 05 completed design deltas
+
+[Parser/discovery](PARSER_DISCOVERY_BOUNDARY.ko.md), [binding/physical](BINDING_PHYSICAL_BOUNDARY.ko.md). Next 06 regenerate and cross-check. Independent focused delta review after 06; no full repo repeat needed. All implementation gates remain open.
+
+## 06 synchronized design — current authority
+
+[current_design](current_design/README.ko.md), [integrated delta review](current_design/INTEGRATED_DELTA_REVIEW.ko.md), [Gemini request](INDEPENDENT_DELTA_REVIEW_REQUEST_R22.ko.md). Historical R2.1 files remain historical; current derived set regenerated. Stop before independent review; D1 NO-GO. Actual implementation/ABI/standard proof and semantic/render checks remain open.
+
+===== END design/r2_2/README.ko.md =====
+
+===== BEGIN design/r2_2/REVIEW_DISPOSITION.tsv | blob 26c2c3ce82633ed531d2909a9ca6d4845598ce8f =====
+review_source	id	severity_at_source	disposition	decision_or_remaining	batch
+FINAL	R21-F01	P0	CONTRACT_UPDATED	COMP target-first and role types	01
+FINAL	R21-F02	P0	CONTRACT_UPDATED	IdentityPolicy moved; 41/86 closure	01
+FINAL	R21-F03	P0	CONTRACT_UPDATED	typed block copy/measure/mutation in Loan/Binding, direct scoped DAT path	02
+FINAL	R21-F04	P0	CONTRACT_UPDATED_PARTIAL	Entry naming, owner Id, roots; actual draft support pending	01
+FINAL	R21-F05	P1	CONTRACT_UPDATED	direct written=0 vs owned and public span; detail wording fixed	03
+FINAL	R21-F06	P1	CONTRACT_UPDATED	RX DecodePolicy, prebound profile-specific plans, explicit bare profile	03
+FINAL	R21-F07	P1	CONTRACT_UPDATED	pinned FINAL prototype preserved outside XTypes runtime; one CDR provider	03
+FINAL	R21-F08	P1	CONTRACT_UPDATED	49 existing DTO aliases, one catalog; wire parity and physical leaf proof remain	04
+FINAL	R21-F09	P1	CONTRACT_CLARIFIED_TRACE_UPDATED	binding handle levels retained; current trace overlay and no false single shared_ptr	02
+FINAL	R21-F10	P1	INDEX_UPDATED_PROOF_OPEN	337 active nonfriend Status lexical declarations, separate non-Status candidates; exact method proof/ABI remains	06
+FINAL	R21-F11	P2	CONTRACT_UPDATED_PROOF_OPEN	16-bit IDs, chars/ranges, nullable immutable borrows and status factories	04/05
+FINAL	R21-F12	P2	CONTRACT_UPDATED_PARTIAL	shared full composition, abstract lifecycle, remove legacy seams; measured journal/workspace and PSM open	02/03/05
+FINAL	R21-F13	P2	INDEX_UPDATED_PROOF_OPEN	current lexical nested/base vs text candidates; ambiguous retained, no false edge; semantic/render open	06
+FINAL	R21-C01	P1	RECLASSIFIED_MAPPING_OPEN	1.3 numeric sentinel not established in Annex C; retain preview; actual PSM S05/S08	04
+FINAL	R21-C02	P1	PRODUCT_FIX_PLANNED	bounded semantic field admission before canonical evidence	04
+FINAL	R21-C03	P1	CONTRACT_UPDATED_STANDARD_OPEN	local IDL Boolean allowed; strict Annex B holder policy rejects; no lossy rewrite	04
+FINAL	R21-C04	P1	PRODUCT_FIX_PLANNED	IDL predecessor vs Traditional descriptor max distinction; reuse assign helpers	04
+FINAL	R21-C05	P1	PRODUCT_FIX_PLANNED	shared cumulative budget for distinct phases; preview per-phase caps historical	03/04
+FINAL	R21-C06	P2	PRODUCT_FIX_PLANNED	checked variant and Indeterminate for unproved SCC	04
+FINAL	R21-C07	P2	PRODUCT_FIX_PLANNED	resolve site kind and owner; no unintended shared base edit	04
+FINAL	R21-C08	P2	PARTIAL_ACCEPT	provider injection; C++17 atomics valid, measure draft copy	04/05
+FINAL	R21-C09	P2	PRODUCT_FIX_PLANNED	owned generated allowlist sync, incremental acceptance	05
+FINAL	R21-C10	P3	PRODUCT_FIX_PLANNED	nil/annotation/header plan, product code deferred	04/05
+INTEGRATED	IR21-01	P1	CONTRACT_UPDATED	lease captures bytes/profile/charge snapshot, bounded account	03
+INTEGRATED	IR21-02	P1	CONTRACT_UPDATED	commit result precedes consumed; R2.2 sequence; old Q06 snapshot historical	02/03
+INTEGRATED	IR21-03	P1	CONTRACT_UPDATED_PROOF_OPEN	bounded resolver, strict accounted DOM or explicit source-bounded opt-in	05
+INTEGRATED	IR21-04	P1	CONTRACT_UPDATED_STANDARD_OPEN	edition matrix and no fallback, S01/S04/S06/S09 proof pending	04
+INTEGRATED	IR21-05	P1	CONTRACT_UPDATED_PARTIAL	root chain and binding authority, exact public mapping S05/S08	02/05
+INTEGRATED	IR21-06	P2	PRODUCT_FIX_PLANNED	same C09 owned-dir sync plan	05
+INTEGRATED	IR21-07	P2	CONTRACT_UPDATED	Same as F01	01
+INTEGRATED	IR21-08	P2	CONTRACT_UPDATED_PARTIAL	lease pair and registry generation/pin lifecycle, ABI open	03/05
+INTEGRATED	IR21-09	P2	DOC_UPDATED	current_design and checkpoint authority; historical R2.1 preserved	06
+INTEGRATED	IR21-10	P2	INDEX_UPDATED	238 historical links rechecked; 23 changed as of basis, old blobs preserved	06
+CLAUDE_FOLLOWUP	1	P1	CONTRACT_UPDATED	control/payload separated; scoped physical pin only	02
+CLAUDE_FOLLOWUP	2	P2	CONTRACT_UPDATED	clone independent, target-account candidates, actual peak capacity	02
+CLAUDE_FOLLOWUP	3	P1	CONTRACT_UPDATED	stage/loan phase matrix	02
+CLAUDE_FOLLOWUP	4	P1	CONTRACT_UPDATED	trusted direct fill/read, no per-element boxing	02
+CLAUDE_FOLLOWUP	5	P2	CONTRACT_UPDATED	trusted owner pattern, candidate fill verify then typed publish traits	02/03
+CLAUDE_FOLLOWUP	6	P2	CONTRACT_UPDATED_PARTIAL	fixed key reused, explicit decision not fake maximum; S07 remains	03
+CLAUDE_FOLLOWUP	7	P2	CONTRACT_UPDATED	reuse existing DTO and separate verified evidence/native import	04
+CLAUDE_FOLLOWUP	8	P2	CONTRACT_UPDATED_PARTIAL	explicit roots and budget; preserve rollback; measured copy optimization	01/04
+SELF	I05B-01	P1	CONTRACT_UPDATED	consumed success only and direct written zero; Q06 delta	03
+SELF	I05B-02	P1	CONTRACT_UPDATED	phase and operation matrix, allocation-free publish	02
+SELF	I05B-03	P0	CONTRACT_UPDATED_PROOF_OPEN	opt-in StaticPublishTraits plus preflight/semantic proof; P0 remains	03
+SELF	I05B-04	P1	CONTRACT_UPDATED	const ref ParseOptions/WireSchema; success-only make_root; independent native staging removed	01/02/05
+SELF	I05B-05	P0	BLOCKED_EXTERNAL	Actual DDS public ABI S05	05
+SELF	I05B-06	P1	CONTRACT_UPDATED	explicit bounded cleanup vs budgeted atomic lifecycle	05
+SELF	I05B-07	P0	CONTRACT_UPDATED_PROOF_OPEN	DAT/attachment/LOOK/DOM account scopes; implementation proof P0 remains	02/03/05
+SELF	I05B-08	P1	INDEX_UPDATED_PROOF_OPEN	14 sequences/14 states, 108 method name links; semantic/render validation open	06
+
+===== END design/r2_2/REVIEW_DISPOSITION.tsv =====
+
+===== BEGIN design/r2_2/CONTRACT_CORRECTIONS_01.ko.md | blob 842e30a50a17b5f81460d12f45e0f6a19445b4d9 =====
+# R2.2 계약 보정 01 — 모델·호환성·의존성
+
+기준 R2.1 review `fbb717b409a18e82e2a1084d59729aac79108b22`; 작업 부모 `4c4e2c37d99efa0a12532bfb71ba5c774767dc67`. 제품 코드 아닌 계약만 수정. 원본 reviewer observations preserved; no closure by assumption.
+
+- F01 / IR21-07: target-first and role-tagged SourceSchema/TargetSchema, SourceEvidence/TargetEvidence; single CompatibilityContext (no policy-only overloads in new internal design); legacy product API unchanged. Plan source/target getters remain semantic. Source-delimited proof only with known writer encoding. Verify asymmetric fixture, reverse roles fail type check, unknown encoding not positive evidence.
+- F02: move IdentityPolicy to TOBJ_DTO; remove TOBJ_PROJECT→TYPEID edge and include. Recomputed 41 active including CDR, 86 direct edges, acyclic; projector closure excludes TYPEID/TW/CDR. No claim of physical include/link isolation.
+- F04 / Claude #8: CollectionIdentityEntry is transient record; existing detail::CollectionDeclarationIdentity immutable sidecar preserved. Draft edit accepts owner-bound Id, not raw arena NodeId. Multi-root input vector explicit; reject empty/foreign/undefined roots; preserve input order and duplicate roots share snapshot; reachable union one mapping, one freeze, one metadata copy, atomic output. Failed budget/validation leaves output/draft unchanged. No std::span (C++17). Existing single-root build retained; implementation may reuse build_filtered path. metadata for filtered annotation-removal remains separate.
+- I05B-04: WireSchema validate_graph const reference; candidate copy inside noexcept status boundary. No consume-on-failure. Other consuming APIs still to reconcile.
+
+All 9 affected headers synchronized with manifest bodies. Historical R2.1 derived files (active_design modules, diagram, class/method/flow/trace indices) are review snapshot evidence, not current R2.2 canonical declarations; regenerate and reconcile before freeze. Current dependency closure JSON is R2.2. No product implementation, compilation, test, or ABI proof. D1 NO-GO.
+
+===== END design/r2_2/CONTRACT_CORRECTIONS_01.ko.md =====
+
+===== BEGIN design/r2_2/DAT_AUTHORITY_AND_BULK.ko.md | blob 02e9456bf6605130781a858749a3039679f91ad2 =====
+# R2.2 계약 보정 02 — DAT 권한·수명·stage·typed block
+
+Basis review fbb717b409a18e82e2a1084d59729aac79108b22; parent 301890c30462cd76097ca5af9f6cb494fab7a792. F03/F09, IR21-02/05, Claude followup #1–5, I05B-02/04/07. This document overrides conflicting R2.1 DAT/PSM/detail/flow text; old preview implementation not changed. One NativeData value, no DDS HistoryCache, one immutable TypeArena; no new runtime module.
+
+## 1. Control vs payload
+
+```mermaid
+classDiagram
+ NativeData --> StorageState : root authority
+ LoanLease --> StorageState : control + address/token
+ ConstBoundAccess --> StorageState : control + revision
+ StorageState --> PayloadState : live root owns current payload
+ StagedWrite --> StorageState : checked stage serial
+ StagedWrite --> CandidateJournal : same owner account
+ ScopedAccess --> PayloadState : call-local physical pin
+ PayloadState --> TypedBlock : contiguous primitive
+ PayloadState --> InstanceRecord : compound only
+```
+
+StorageState fields are logical control, not fixed production ABI/layout. Bounded LoanRecord/reservation ledger is accounted; revoked/returned records reclaimed, old token rejected by owner + serial, not permanent tombstones. PayloadState holds existing typed blocks, strings, compound/free-list/metadata/account. Existing SampleStorageAllocator rebind candidate pattern reused. Control may retain account while payload absent, not old data. Root destructor revokes and detaches payload, no allocation; scoped access in progress may retain allocation until call exits. Do not invalidate an actual borrowed pointer. Ordinary long-lived LoanLease/ConstBoundAccess holds control only, cannot access after root revoke. No persistent raw pointer exposed. Root move construction transfers authority (old moved-from invalid); move assignment revokes/detaches overwritten root then transfers source. Self move is no-op. Clear/replace on live root with active loan/stage/scoped access rejects rather than silently revoking; successful root replacement increments revision/generation, invalidates stale handles. Existing StructureScalarSample orphan-valid preview and TypedCollectionReadStorage retained-pin preview remain documented, not silently changed. Generic façade uses unified semantics. External serialization across root, leases, stage, scoped callback and destruction required; no concurrent mutation promise; no callback re-entry into same sample operations; destructor nonthrow and invalidates any pending publication. S05 mapping separately open.
+
+## 2. Authority and stage
+
+One active root loan chain. Descendant loan only from Active leaf, no permission escalation, strict descendant, parent Suspended; parent read/write/return rejected until child returned. Wrong owner/parent, self/ancestor output alias, nonempty output, stale generation/serial, invalid mode: reject unchanged before any permission mutation. Explicit failed return preserves prior authority; RAII parent destruction/move-overwrite revokes descendant chain, releases active quota exactly once, no allocation. No root write/second chain while active loan. Read of disjoint data by permitted active view uses existing validation; public operation semantics S08/S05 remain pending. No active loan or scoped borrow at root begin_write. Loan-local direct mutation validates permission/scope and uses same affected-container candidate mechanism without introducing another root authority.
+
+| Operation | Open stage | Poisoned stage |
+|---|---|---|
+| read published target | allowed only valid root, outside callback | same |
+| stage const query | valid candidate, query failure leaves phase | reject Precondition |
+| stage mutation | validate then mutate candidate; pre-mutation rejection keeps Open | reject Precondition |
+| root/loan mutation, new loan, second stage, clear, replace | Precondition, unchanged | same |
+| clone published target | allowed, independent owner/account, outside callback | same |
+| return loan | no live loan admitted at stage start; stale/foreign return Precondition | same |
+| move root | transfer source authority; overwrite revokes old target; stage bound to control not address | same |
+| root destruction | revoke, detach, stage loses authority | same |
+| commit | recheck identity/layout/revision/root alive/stage serial/borrow count; no allocation; success publishes once | Precondition |
+| abort / RAII | release candidate, close gate once | same |
+
+Stage pre-mutation failure (bad kind/owner/range, no candidate change) preserves Open **only when proven**; after any candidate mutation or callback entry followed by failure, or lost authority/revision, mark Poisoned, abort-only. Budget consumed remains charged even if Open. Failed const query cannot poison except lost authority prevents any later commit. commit rejection due to lost authority/invalid candidate poisons Open; repeat commit on Committed/Aborted rejects without transition. Publication consists solely of prevalidated nonthrow actions, generation/revision advance checked before mutation. If no proof of no-throw action, do not admit operation. abort idempotent, no budget/new allocation. On commit rejection output/target unchanged; prefix consumed published only after Status::Ok.
+
+```mermaid
+stateDiagram-v2
+ [*] --> Open: begin_write admitted
+ Open --> Open: validation failure before candidate mutation
+ Open --> Poisoned: failed partial change or lost authority
+ Open --> Committed: commit recheck Ok and nonthrow publish
+ Open --> Aborted: abort or destruction
+ Poisoned --> Aborted: abort or destruction
+ Committed --> [*]
+ Aborted --> [*]
+```
+
+## 3. Typed bulk and direct fill
+
+NativeData, LoanLease and BindingDataReference expose native copy block and measure/resize/erase/select operations with scope, kind, exact count/capacity/alignment and checked arithmetic; Binding handle resolves once. BulkResult counts elements, primary output only on success. PSM inout sequence mapping remains independent, not raw byte API. Primitive DAT/DYN/SUP_CONVERT never use vector<ValueInput> or per-element InstanceRecord. For exact primitive typed storage (first fixed Boolean octets / Int32 subset), ConstBoundAccess::with_collection_block and StagedWrite::fill_collection_block are internal trusted synchronous function-pointer+context paths. Not public arbitrary callback, no std::function or extra virtual dispatch per element. Validate current root/lease, revision, range, width, alignment, kind and work budget before acquiring call-local pin or candidate. Block with 0 count uses null-or-valid pointer, no dereference; checked count*sizeof(T). Scoped guard prevents mutation/reallocation/reentrant access for duration. Pointer must not escape callback; no untrusted extension/caller callback. Read invokes exactly once, no internal publication by consumer; decoder owns fill, checks full admitted extent, canonical bool, framing and semantics, only then calls commit. Callback must never own publication; failure/throw handling at adapter boundary before noexcept callback return. Copy fallback for unsupported storage/layout, conversion, endianness or Core constraints; no direct external writable CDR promise. No generic swap of independent NativeData staging. Static external T staging separately constrained in batch03.
+
+```mermaid
+sequenceDiagram
+ participant D as DynamicDecoder
+ participant S as StagedWrite
+ participant C as pinned dds-cdr
+ participant T as NativeData
+ D->>T: begin_write(layout,budget)
+ D->>S: prepare_collection
+ D->>S: fill_collection_block
+ S->>C: trusted fill candidate once
+ C-->>S: Status and validated range
+ alt fill and full frame valid
+  D->>S: commit
+  alt commit Ok
+   S-->>D: Ok
+   D-->>D: publish consumed
+  else commit rejected
+   S-->>D: failure; target unchanged
+   D->>S: abort
+  end
+ else failed fill or framing
+  D->>S: abort
+ end
+```
+
+## 4. Allocation and acceptance
+
+Independent clone uses new account and copy into target allocator (existing StructureScalarSample::clone); stage candidate uses target allocator and equality precheck (existing replace_sample_storage). Cap covers actual retained capacity old+candidate+journal+pin and bounded control storage, no blanket 2x/3x requirement; unaffected subtrees not duplicated, allocation failure leaves published data unchanged. Layout/immutable metadata and process overhead separately bounded/documented. No fixed memory multiplier or measured performance claimed. Distinguish cap vs overflow vs bad_alloc (bad_array_new_length before bad_alloc), typed causal status. Existing direct read adapter reentrancy guard candidate in later implementation. Test fixtures after approved implementation: nested wrong-owner/suspended/return/revoke/move, nonzero consumed sentinel, phase matrix, actual cap old/new and scoped pin, same-account swap, failure injection, large typed range/zero count/alias/canonical Boolean, callback reentry and single fill, no extra intermediate allocation, 64KiB/1MiB/10MiB. No tests executed. D1 NO-GO; exact public binding/ABI and actual allocator layout remain open.
+
+===== END design/r2_2/DAT_AUTHORITY_AND_BULK.ko.md =====
+
+===== BEGIN design/r2_2/SERIALIZATION_AND_ATTACHMENT.ko.md | blob e4dcad46a577a493e0c988179f0529ffc530d8e3 =====
+# R2.2 계약 보정 03 — typed publish / profile / attachment / Core plan
+
+Basis fbb717b409a18e82e2a1084d59729aac79108b22; parent 22dfc8594782f4797f4b0d11133a72185dfe57d6. F05/F06/F07, IR21-01/02/08, I05B-01/03/07, Claude #5/6/8. This is current R2.2 design, overriding conflicting R2.1 declarations/details; no actual code or build.
+
+## Static publication and typed staging (P0)
+
+The existing fixed typed path is preserved. No blanket assumption that generic T is no-throw swappable, copyable or allocator-compatible. STAT declares opt-in StaticPublishTraits<T>, default unsupported; reviewed generated or handwritten specialization exposes preflight(const T& target,const T& candidate) noexcept -> Status and publish(T& target,T& candidate) noexcept -> void. At instantiation verify both signatures and noexcept; semantic proof required for concrete type/allocator/member graph. Preflight validates identities, allocator equality or a proven legal propagation rule, no alias with source, target, staging or borrowed input, and commit preconditions; reserve all work/capacity beforehand. A noexcept swap with unequal nonpropagating allocators can still be invalid. No generic fallback to throwing assignment/catch after mutation. Private candidate constructed/copied/decoded within status boundary; exact framing, canonical bool and all required validation before publish. Unsupported T returns Unsupported before target mutation. Existing staged object explicitly may change after failure, but independent target never changes; external staging only enabled for reviewed traits with caller ownership, nonalias and compatible account. StaticTypeSupport::create, copy_data, deserialize, public Foo conversion and SUP_CONVERT::from_native_data follow same contract; not just STAT decode. Static leaf never depends on DAT/TypeArena/IR. No production template instantiation or trait proof yet. Candidate construction and arbitrary caller-side parameter construction remain distinct from noexcept body. Keep test candidates throwing copy/move, unequal allocators, self/alias, preflight rejection, failure after fill, prefix sentinel, output old sample.
+
+## Receive policy vs transmit profile
+
+DynamicSupportOptions.profile is TX, DecodePolicy decode independently controls RX. HeaderIdSet is bounded fixed storage for full uint16_t values (32 explicit IDs, normalized sorted unique count checked before access). Unknown/unimplemented ID never silently accepted; validate edition + actual Core support, projection, framing, map profile and receiver policy at admission. No automatic edition/map fallback. Prebind at support creation one immutable decoder/plan per admitted executable same-type profile, including LE/BE independently, bounded by allowlist. For bare payload, explicit validated receive profile and transport extent/limits; framed exact and framed-prefix derive profile only from validated header + extent. Bare receive plans may be explicitly admitted from the executable same-type profile set represented by policy/header profile mapping; no guess from transmit setting; if not prebound reject Unsupported. No per-sample plan compilation, no mutable global cache. Remote writer bind requires exact writer profile admission, source schema identity, reader layout and conversion context (including writer encoding), stored receive policy; never relax caller policy. Keep S03 XTypes13 TX policy approved only; RTPS25 unsupported in pinned Core. PSM/QoS representation distinct from encapsulation ID. Test LE and BE same type, XCDR1/2 where executable, rejected ID, empty/duplicate/malformed set, wrong bare profile, prefix extent, no fallback.
+
+## Failure output and Q06
+
+| Operation | Failure |
+|---|---|
+| DYN/STAT encode_direct into unpublished scratch | written=0, scratch bytes unspecified; never publish |
+| SUP serialize_into | written=0, caller span unchanged; owned encode then checked single copy fallback |
+| encode_atomic/serialize owned output | existing Bytes unchanged |
+| exact decode/typed copy | published target unchanged |
+| prefix decode | target and consumed unchanged, only publish after commit Ok |
+| typed external staging | explicitly private staging may change, target unchanged |
+All failures retain successful work debit; no implicit retry. Corrected WIRE_PLAN_BOUNDARIES direct written wording. Q06/S04 new flow in DAT_AUTHORITY_AND_BULK; old R2.1 sequence is historical.
+
+## CDR attachment
+
+```mermaid
+classDiagram
+ CdrSampleAttachment --> AttachmentAccount : finite quota
+ CdrSampleAttachment --> AttachmentSnapshot : current immutable
+ CdrBufferLease --> AttachmentSnapshot : retained immutable pair
+ AttachmentSnapshot --> AttachmentAccount : capacity charge until final release
+ AttachmentSnapshot : Bytes bytes
+ AttachmentSnapshot : ValidatedProfile profile
+```
+
+AttachmentSnapshot owns exactly one immutable {bytes, profile, charge}, including actual vector capacity and bounded snapshot count; reserve candidate before allocation (allocator charges actual capacity, rollback on failure). Account outlives attachment while leases exist. Retained old snapshot + new candidate + current bytes are all included, dedup same allocation, count once per snapshot, not per lease copy. Reserve control/metadata or state separate bounded count; no global memory limit claim. Snapshot charge released only after backing bytes freed, no throw. set validates input framing/profile/extent before publish, handles alias with previous lease by retaining valid source until copy done. On any failure prior pair unchanged. clear detaches current only. get_cdr_buffer returns one lease; get_profile on that lease is the same snapshot, no separate current attachment profile read. rvalue view deleted, borrow lifetime caller-held lease, no escaping raw pointer. External serialization of attachment/lease operations required; snapshot immutable sharing read-only. Does not verify sample body or authorize DDS pass-through. Conversion to/from_cdr_buffer distinct. Actual public ABI S05 blocked; actual quota allocator implementation and tests open. Test A(XCDR1) lease→set B(XCDR2)→clear→destroy, A pair valid; quota held until final A release; fail allocation and invalid input old pair unchanged.
+
+## KeyHash and workspace
+
+Preserve FixedScalarKeyLayout/Writer/Hash supported bool/int32 path and existing schema maximum helper. For general key projection use KeySizeDecision: finite exact <=16 inline; proven finite >16 or unbounded or witness >16 MD5; no proof -> InsufficientInformation; limits/no-memory separate from semantic proof. Never supply lower-bound witness as finite maximum or fake unbounded. Reuse MD5/zero-pad primitive, adapt explicit decision overload; no general key traversal in static leaf requiring DAT. Static and dynamic independently execute one canonical rule table, same golden bytes; S07 still open. Scratch reuse is caller-scoped and bounded, never shared mutable plan or hidden global cache. Avoid premature workspace abstraction; consider existing typed workspace pattern only when measured allocation/copy evidence supports it.
+
+## Pinned dds-cdr serialization plan disposition (F07)
+
+Source inspection at f9363e7a68124da5746da2ca1a2cc6383116c353:
+- serialization/include/dds/serialization/SerializationPlan.h blob f5423037af14565ce7a37a5f3a588fa09efe019f states FINAL only, no APPENDABLE/MUTABLE; schema/access/options/trust/SerializationWorkspace, typed plan. FinalPlan.h alias; SlotSerializationPlan.h blob 3b7d23000ae5822821ad939f05bb3e18e20209ae experimental slot access, same-kind identity and pointer ownership consumer contracts.
+- PrimitiveCollection.h blob 41fcc498907e7b10d3ba326b99f0e6848e5235d5 borrowed views rebind after resize/move. Reuse principles, primitive Core operations and proven direct typed paths; no automatic import of a second semantic type graph/plan.
+- serialization/CMakeLists.txt blob 8295df31f33e65f573a935af906c5914dfe9a90d dds_serialization STATIC links dds_cdr OBJECT. It is preserved in dds-cdr for its own consumers; not deprecated or removed. R2.2 XTypes runtime does not link dds_serialization or use it as a competing general plan executor. DYN wire plan is XTypes semantic lowering/dispatch over pinned Core; STAT independent typed execution. Future sharing requires separate cross-repo design and parity, not unilateral duplication or change to pinned Core. No duplicate CDR object archives in final XTypes product; existing wire/static leaves are independent verification, aggregate includes one canonical Core provider. Actual final link/install verification G1 deferred.
+- docs/integration/MODULE_BOUNDARIES.md blob 4a6f0caf101c971c4ba5f0c3d07a5a438a48410e confirms FINAL prototype, broader shared framework separate work. No source/plan execution inspection claimed beyond selected headers/build/docs, no actual link proof.
+
+## Gate status
+
+F05/F06/F07 design corrected, no runtime closure. I05B-03 static typed commit contract specified but P0 proof remains (traits implementation/fixtures). I05B-07 attachment and DAT account policy specified; LOOK/DOM/Core and actual allocation proof remain. S05 external block, G1–G7 OPEN, D1 NO-GO. No product source, Core, CMake, compile or test changes.
+
+===== END design/r2_2/SERIALIZATION_AND_ATTACHMENT.ko.md =====
+
+===== BEGIN design/r2_2/TYPEOBJECT_STANDARD_AND_REUSE.ko.md | blob 631d79397639ec82fe3eb5ff1c598f2f7a122a52 =====
+# R2.2-04 TypeObject 재사용, 표준 범위 및 기존 코드 개선 계약
+
+Reviewed basis fbb717b409a18e82e2a1084d59729aac79108b22; parent 349cb9e5c7206d3ee780d40eb4f7a85dd0f87d9c. C++17, single TypeArena and one product library. Contract-only; no product code/compile/test/CI or fixed Core change. This delta supersedes conflicting R2.1 DTO, identity and standards text. Source findings are triaged, not runtime-verified.
+
+## 1. One DTO authority (F08, Claude #7)
+
+Existing include/dds/xtypes/detail/TypeObjectDto.hpp blob a80b6c0197c53784623493bc7089ae4aebc5afc9 already declares identifiers and all 10 Complete + 10 Minimal alternatives; wire adapters and native importer use them. Replace speculative duplicate record definitions in TOBJ_DTO with aliases to existing type_object_preview records. Retain only new envelope TypeObject, ObjectRecord/Graph, TypeInformation and identity plan/evidence contracts. No parallel flattened/nested conversion model or duplicate MD5; existing EquivalenceHash/NameHash. Existing CompleteAnnotationType.detail, declaration_order, explicit_default and bitset extent witnesses retained, not simplified to name. Existing CompleteHash annotation ID (ordinary supported subset) stays; SCC or other unsupported annotation IDs not inferred. Unknown wire field/edition/extension must be rejected before publication, not silently erased. No claim that current DTO covers full Annex B. If extension justified, extend one DTO in place with migration and independent byte fixtures; do not replace existing shape wholesale. Wire-only leaf includes existing DTO; transitive AnnotationValue/UnionCases/TypeMetadata/MemberId helpers are current physical dependencies, not permission to pull TypeArena or CDR into projector. Extract minimal Kind/value/name constants/leaf helpers only if actual include audit requires it, no duplicate model. Current logical 41/86 unchanged; physical proof deferred G1.
+
+ScalarValue: remove host char signedness dependence; Kind identifies unsigned Char8/16 values, validate ranges (Char16 scalar validation distinct from UTF-16 string pair validation). Existing AnnotationValue uses uint64_t chars, native float/double, MSB-first binary128 array. Keep existing representation; validate support for exact wire bits, endian conversion and special values, reject unsupported if exact canonical round-trip cannot be proven. Do not hash C++ memory/variant indices or host float padding. PlainCollection.children value/element first then map key; validate count by discriminator. Existing optional source witnesses never participate as wire fields.
+
+```mermaid
+flowchart LR
+  B[Bounded bytes and edition] --> W[TW parse: existing DTO]
+  W --> A[Admit kind flags extent]
+  A --> C[Canonical encode and hash]
+  C --> E[TYPEID verified closure]
+  E --> P[TOBJ_IMPORT native semantic validation]
+  P --> N[Single TypeArena publish]
+  E --> M[Verified mapping / TypeInformation]
+```
+
+Each error stops that path; old output unchanged. Verified evidence is byte identity and closure, not native semantic validity, source ordering witness or assignability. Import consumes exact root/domain/profile and pins evidence until candidate published. graph() on empty evidence returns null, call-local borrowed pointer; no unbudgeted copying roots overload. Keep independent Minimal/Complete/SCC scope.
+
+## 2. Fresh normative cross-check
+
+Sources: OMG DDS-XTypes 1.3 formal/2020-02-04 https://www.omg.org/spec/DDS-XTypes/1.3/PDF; OMG IDL 4.2 formal/18-01-05 https://www.omg.org/spec/IDL/4.2/PDF; normative machine IDL https://www.omg.org/spec/DDS-XTypes/20190301/dds-xtypes_typeobject.idl; OMG DDSXTY14-8 https://issues.omg.org/issues/DDSXTY14-8. PDF text retrieved; screenshot attempts for XTypes physical pages 58,91,300,307 and IDL physical102 failed. No claim of image-verified page layout or full standard audit.
+
+C01/F11: 1.3 §7.2.2.4.4.4 printed p43 specifies 28-bit field and narrower application range. §7.5.2.5 printed p189 defines invalid sentinel role; §7.5.2.7.5 p193 uses it. Annex C pp291–306 text has MemberId typedef p295; fresh exact searches did NOT establish a numeric constant there. Older 1.1 numeric sentinel is not proof for 1.3. Therefore do not accept review's alleged Annex C constant unconditionally or change Traditional preview's 0xffffffffu. Keep optional IDs internally, existing StrictV13 policy (max 0x0fffbfff) distinct from wire mask 0x0fffffff; Full28Bit not default, no silent 1.4 correction. Public sentinel per actual mapping (S05/S08), distinguish root access, missing ID and reserved real ID. C01 reclassified as mapping/standard decision, not confirmed product bug.
+
+C03: IDL 4.2 §7.4.13.4.3 printed p93 (physical102) permits Boolean and selects it by default for width1. XTypes 1.3 Annex B CommonBitfield printed p285 (physical300), normative IDL lines821–825, constrain holder to primitive integer. Preserve existing local Boolean bitfield, width=1; strict wire projection/import/verification rejects that unsupported local shape, never auto-rewrite Boolean to Byte/UInt8, never widen allowed TypeObject kinds. Centralize domain policy in one existing holder validation helper or leaf helper: LocalResolved vs AnnexB13; same kind/width constraints, edition admission, explicit Unsupported for valid local shape not representable. Existing local/wire distinction intentional; eliminate duplicate policy without weakening strict wire; full standard resolution/interop remains open.
+
+C04: §7.3.1.2.1.1 pp76–77 sequential ID uses predecessor in declaration order, including inherited last member; §7.5.2.7.5 descriptor missing ID uses current maximum +1. These are distinct operations. Modern IDL-style preview sequential path must use existing assign_member_ids/assign_union_branch_ids with resolved explicit IDs, inheritance and union policy. Do not use member count/ordinal. Do not apply this predecessor rule to Traditional runtime descriptor auto-allocation blindly. Confirm exact Modern PSM mapping before API freeze. Fixtures [9,2,implicit] => [9,2,3] for sequential IDL, maximum-based descriptor =>10; collisions rejected.
+
+## 3. TypeObject edition admission matrix (IR21-04/S01/S04/S06/S09)
+
+| Shape | RequireAgreement | Explicit reviewed edition | Evidence status |
+|---|---|---|---|
+| Recognized primitive tags common to both | validate context, exact shape | same | candidate |
+| TK_NONE | only legal sentinel context | same | candidate |
+| Int8/UInt8 identifier or annotation value | Unsupported when disagreement; no retry | PDF/machine support separately proven per discriminator and field | OPEN S06 |
+| Unknown/TI_EXTENDED | no positive semantic evidence | unsupported until defined | OPEN |
+| Minimal order/flags divergence | reject without agreement | preserve selected exact profile and source witness | OPEN S01/S04 |
+| Named collection | preserve declaration identity, reject lossy import | same | limited preview |
+| Boolean local bitfield | no strict wire promotion | no silent kind rewrite | OPEN |
+| Ordinary verified mapping | exact closure + profile + measured extent | same | existing supported subset, not new runtime pass |
+| SCC | explicit group/member distinction; no advertisement | no advertisement until all proof and size rules | OPEN S09 |
+
+No implicit edition fallback or auto-retry on hash mismatch. S02/S03/S07/S10–13 policies unchanged; no new supported wire claim. 1.4 beta S14–16 deferred.
+
+## 4. Source dispositions (implementation only after D1)
+
+| ID | Existing path & observation | Required design/acceptance |
+|---|---|---|
+| C02 | CompleteXcdr2Wire.hpp blob 2705b875d9ad953cc279b905d1b520fb6f0f2855 L318–343 writes struct/union without all local validation; canonical equality alone not legal semantic fields | Reuse existing local flag/ID/name/label validators in both read and write admission; derive exact edition masks and discriminator domain, reject duplicate ID/name/global label/default and illegal name; inherited and cross-reference semantic validity remains importer/closure responsibility. Never mark hash-equal malformed graph verified. No new visitor where existing writer can record references. |
+| C05 | Complete canonical decode read_steps copied; MinimalXcdr2Wire.hpp cedf2f5a… public verify/encode by-value limits; OrdinaryLeafIdentifierMapping.hpp c7e94a9… projection then expected/actual encode with same steps; TypedArrayLayout/TypedSequenceLayout reuse type_steps | Preserve existing preview API behavior as historical; new TW/TYPEID/VIEW adapter shared OperationBudget once per operation, charge read traversal, encode traversal and distinct comparison, do not reset; separately bound live scratch and canonical retained bytes, do not count same debit twice. Legacy per-phase caps are not asserted as total-operation guarantees. Add internal helper accepting budget/ref only where needed; do not modify pinned Core. |
+| C06 | MinimalTypeObject.hpp blob 39cf66450942fc2dcf1291f411709f4ed80b2bb3 L601–620 falls through to get<PlainCollection> after primitive/string/hash | Explicit checked alternatives including SCC; unsupported/unverified SCC returns Indeterminate at relation entry (do not collapse to NotEquivalent or compare digest alone); structural identity only after whole-group/domain/index proof. No new SCC positive advertisement. |
+| C07 | TypeBuilderCore.hpp blob 94506c18776bcf073955c43e6c669d9d2c495ccf lines153,358,361–362 uses StructMember for member ID/default/range | Resolve actual owner and site kind (struct vs union branch; unsupported op rejected); check base shared authority; preserve transactional draft and source metadata. No implicit edit of unrelated shared root. |
+| C08 | TypeGraphDraft.hpp b136bd3… several State candidate copies, not every edit; ExternalTypeSource shared_ptr atomic functions valid C++17 | No confirmed correctness bug from C++20 deprecation. Preserve candidate-swap rollback; optimize only affected slot/import if measured cost and rollback proof warrant; inject provider via FRONT_SPI, no new global registry. |
+| C10 | BindingInterop nil behavior differs; TypeObjectImport.hpp cca1328… L778–779 wide length debit vs byte units; UnionCases.hpp bd059d8… transitive unordered_set | Decide extension nil policy with mapping, not public ABI claim; compare all annotation read/write admission branches and UTF16 byte charge with checked multiplication; add self-contained direct include during implementation. |
+
+The original report labels these existing-code defects; this review distinguishes confirmed source observations, actual contract gaps and unproven consequences. No production modification in this batch. Future tests: exact bytes and malformed record matrix, type-edition tags incl nested annotation, evidence nonpublication on any failure, cumulative debit exhaustion at later phase, multi-root shared dependencies, explicit ID sequence, bitfield local/wire profiles, SCC variant no exception leakage. G1–G7 OPEN, S05 blocked, D1 NO-GO.
+
+## 5. R2.2 delta review plan
+
+After batches05–06 and current derived index/diagram synchronization, send only changed contracts, relevant old/new detail and disposition rows, exact original source excerpts necessary to verify reuse, unresolved standard decisions and explicit scope. Gemini checks normative/architecture and newly introduced cross-contract conflicts; Claude receives focused DAT/StaticPublishTraits/RX/attachment/DTO changes (not entire repository). No closure by repeated review count or reviewer agreement. Actual owner approval and implementation proof remain separate gates.
+
+===== END design/r2_2/TYPEOBJECT_STANDARD_AND_REUSE.ko.md =====
+
+===== BEGIN design/r2_2/PARSER_DISCOVERY_BOUNDARY.ko.md | blob 67d6929b956f723a2d8d0fd9e4cf6a02e74a9f97 =====
+# R2.2-05A Parser/Discovery provider, resource and lifecycle
+
+Basis fbb717b409a18e82e2a1084d59729aac79108b22; parent dccb9073279ff65329728a470233ec62395dcad0. Design only. FRONT_SPI/IDL/XML, LOOK, REGISTRY synchronized; current delta overrides conflicting R2.1 details. No product/compile/test/CI/Core change.
+
+## Parser
+Existing frontend/xml/XmlTypeSource.cpp blob 9a30cdab464010a5186c3ac623781cf4fcf353cb uses xmlReadMemory with NONET, excludes DTD/NOENT/HUGE and parses local files/includes. Preserve semantic parser, scope, expression/annotation logic and security flags. New path must use caller-injected SourceResolver::resolve_source for every root URI and include, including XML; no hidden filesystem/network fallback or global provider. Root memory document is explicit caller input. Resolver accepts remaining bytes, canonical identity, explicit roots; bounded read before whole allocation, no retained request views. Distinguish lexical IDL includes from XML loaded-set; reject conflicting source identity. Bound source/path/depth/items/types/diagnostic bytes and counts; single work budget; success-only ModelDocument, optional bounded failure diagnostic. One load/parse API with optional diagnostic, remove legacy resolver from target contract (preview unchanged).
+
+AccountedPeakRequired default: admit only a backend with measured bounded session allocations (source, AST/DOM, bookkeeping, diagnostic, model candidate); otherwise Unsupported before parsing. Existing libxml2 DOM not proven hard bounded. SourceBoundedDom explicit trusted caller opt-in, retains source/depth/item/diagnostic limits and work debit; no hard DOM/RSS claim. Never change process-global allocator hooks around individual parse or treat a source-size multiplier as a proof. Streaming or context-accounted provider only if needed and independently validated. Output snapshot lifetime separate; old caller-held outputs outside session scope. No implicit XSD/JSON/full preprocessor support. S05/S06/S08 open.
+
+## Store and registration
+TypeLookupStore and TypeRegistry use status-returning create with shared_ptr output and private constructors, validate finite applicable caps and identities, allocate inside status boundary, output unchanged on failure. Noncopy; existing participant store injected, no duplicate Core store. Retained cap covers admitted measured evidence capacity, owned index/mapping/session/assembly/control allocations, reserved candidate peak, and old snapshots retained by store leases. Dedup allocation identities within account. Reject unaccountable admission with InsufficientInformation/Unsupported; serialized size is not memory capacity. Plain caller-held find handles and external original evidence after store ownership ends are outside store retention, not RSS guarantee. Store leases retain their reservations through final release, even after shutdown. Actual allocator/cap proof open. Registry separately bounds names/tokens/index/candidate capacities and name bytes, no duplicate evidence allocation per name.
+
+Reserve before preparing outside lock; no external callback under lock; revision/incarnation/deadline recheck and nonthrow publication. Stale/wrong reply unchanged; matching conflict can close private assembly. Prepare both closure pins before atomic name publication, endpoint lease independent of name. Valid independent cache admission may remain after failed register. No SCC advertisement, exact S09/S12/S13 open.
+
+| Operation | Contract |
+|---|---|
+| cancel(ticket) | No new credits or allocation, bounded indexed cleanup. Wrong incarnation Precondition, unknown/closed NotFound, matching active closes and releases once. |
+| cancel_peer / expire | Budgeted bounded scan, preflight affected set before mutation; failed debit/reservation/revision leaves unchanged. Expired ticket rejected regardless of sweep. |
+| erase / unregister_batch | Budgeted atomic preparation and closure/pin check. Independent endpoint lease survives name release. |
+| destructor / pin release | Mandatory nonthrow cleanup, no allocating or external callback, actual capacity credit at release. |
+
+Serial/incarnation/generation never reused within authority, checked overflow. S05 actual Core ownership/ABI may require adapter rather than second registry. No proof of implementation. Test candidates after D1: bounded provider read/no fallback, strict DOM unsupported vs explicit mode, diagnostics/output sentinel, old pinned+candidate quota, unmeasured evidence rejection, expired/stale/cancel exhausted credit, paired pin/name transaction. G1–G7 OPEN; next 05B binding and physical design, 06 regenerate diagrams/index. Focused delta review after synchronization.
+
+===== END design/r2_2/PARSER_DISCOVERY_BOUNDARY.ko.md =====
+
+===== BEGIN design/r2_2/BINDING_PHYSICAL_BOUNDARY.ko.md | blob 59fb02dc9644d723e14d380366e3b9f5ac18c33c =====
+# R2.2-05B LanguageBinding, TypeSupport and physical boundaries
+
+Basis fbb717b409a18e82e2a1084d59729aac79108b22; parent ef73b2628264ea77063ac394a4446dbb3953449a. Design only. 05A provider/lookup companion: PARSER_DISCOVERY_BOUNDARY.ko.md. Current delta overrides conflicting R2.1 details. 41/86 unchanged; product/Core/build/test/CI unchanged.
+
+## Binding and TypeSupport
+
+Traditional/Modern public surfaces independent; no facade wrapping the other. Full contexts remain distinct thin names but opaque State delegates to one private provider/import implementation within existing composition code. No new product library or dependency from basic binding to full parser/import. Copy ParseOptions inside create with output preserved on failure. FactoryContext::create validates finite settings and epoch, allocates inside status boundary, publishes owning handle only on success. retire is idempotent and nonallocating, already admitted operations keep context; existing independent samples/types survive. delete_data/delete_type_support validates ownership first, foreign/stale rejection unchanged, accepted release needs no new credits. Mandatory destructor/abort/revoke/lease release nonthrow at exhausted budget. Public nil/release/exception mapping S05/S08 open.
+
+Remove legacy nil-returning BindingDataReference::type() target helper; explicit view_type(Status) only. Binding handles may add one pointer/control-block level, retain one native authority and no sample copy, do not optimize at cost of public ABI/authority. Actual shared full implementation and cost verification pending. Existing preview signatures unchanged; nil conversion extension C10 requires explicit mapping decision, not blanket return nil for native errors.
+
+Internal abstract TypeSupport base copy/move protected (concrete immutable handles may share state); public support/provider/sink noncopy as appropriate, PublicFoo inherits noncopy. No public abstract base assignment or accidental slicing; no new virtual dispatch in per-element hot path. Borrowed nodes()/graph() returns const pointer or null for empty immutable handle; retain snapshot, no temporary borrow or unbudgeted vector copy. Other getters with valid-handle preconditions to enumerate at 06. Public typed conversion T uses reviewed StaticPublishTraits except NativeData-specific DAT path. No generic throwing assignment. StagedWrite opaque State/journal not requirement of heap per operation: owner-account bounded reusable journal is possible if measured, preserve abort/revoke. Workspace caller-scoped only, no mutable global cache.
+
+## Physical packaging and planned production fixes
+
+One product XTypes runtime library (DLL/Linux shared or owner-approved static config), 11 management modules for independent compilation and verification only. No mandatory 11/41 runtime libs. Existing static/wire/PSM/XML isolation source sets retained. Aggregate product includes one CDR object provider. Pinned dds_serialization FINAL prototype not linked as second plan engine; no Core change. Actual CMake/export changes only after D1.
+
+C09 source evidence: adapters/dds_cdr/CMakeLists.txt blob 87853b67141692d93876cb10c01803cc83fba37c xtypes_stage_cdr_headers lacks stale removal; use owned-dir cleanup pattern root CMakeLists.txt blob 02f35fed85b8d32554286b88c3a48bb2e69cd841 isolated_type_view. Delete only managed staged headers within verified generated build-tree root, no source/install tree deletion. Later verify clean and incremental add/remove, isolated include consumer without broad root, one CDR provider, consistent feature macros and CRT. Logical graph not proof of physical isolation. Existing leaf helper transitives and basic/full Traditional split: extract minimal necessary leaf helpers, no duplicate model/hash. C08 C++17 shared_ptr atomic functions valid, injected provider modernization not a defect verdict. C10 nil mapping, annotation debit/admission and direct include remain production plans.
+
+## Gate
+F11/F12 and I05B-04/06 contracts refined; resource cap implementation, exact public per-method S05, physical costs and standards still open. G1–G7 OPEN, D1 NO-GO. 05A/B complete as contract deltas only. Next 06 regenerate authoritative class/method/dependency/flow/trace indices and all diagrams, review cross-contract inconsistencies and reconcile observations, prepare focused independent delta review. No full independent repeat requested before synchronization. Actual product fixes deferred.
+
+===== END design/r2_2/BINDING_PHYSICAL_BOUNDARY.ko.md =====
