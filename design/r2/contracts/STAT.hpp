@@ -8,7 +8,9 @@ template<class T> struct TypeTraits;
 // A specialization provides Status preflight(const T&, const T&) noexcept and
 // void publish(T& target, T& candidate) noexcept; no allocation, no alias, compatible allocators.
 // noexcept expression is necessary, not sufficient; unsupported T rejected before target mutation.
-// First concrete candidates: bool/int32_t. Extend by type-specific construction, destruction,
+// First concrete candidates: bool/int32_t, independent local scalar, no-throw assignment and trivial destruction.
+// Bare scalar decode uses borrowed Core input and validates complete extent before assignment.
+// Extend by type-specific construction, destruction,
 // allocation domain, internal nonalias and no-throw publish evidence; no arbitrary T or staging.
 // Candidate only until full framing and semantic checks; publish before consumed/output success.
 template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
