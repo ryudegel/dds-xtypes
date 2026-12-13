@@ -536,3 +536,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-135 Traditional descriptor 문맥 판정 · SOURCE_EDITED_NOT_BUILT
 
 부모 `748498ff45a17b2b4cc0e61ae4e551340dad1903`. Traditional descriptor의 소유 구조체 상속/key 문맥 판정과 `add_member` 생성 검증이 `permits_member_key`를 공유. 기존 verdict/status 및 실패 시 builder 상태 유지 계약을 정적으로 대조. 공개 Traditional fixture에 key 거부 및 일반 멤버 추가 대조를 작성(미실행). 변경 경로 `include/dds/xtypes/detail/DescriptorConstruction.hpp`, `include/dds/xtypes/traditional/DynamicType.hpp`, `traditional_api_tests/consumer.cpp`. DCR-127 독립 검토 대기. 번호 52/87. 기존 preview의 지원 descriptor만 해당. Annex C ABI, 전체 descriptor 및 정책은 별도 미검증. 전체 기능률 미산정. 다음 IMPL-136 Traditional 데이터 팩토리 `include/dds/xtypes/traditional/DynamicData.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-136 Traditional 데이터 생성 경계 · PARTIAL/IN_PROGRESS
+
+부모 `5156a1b13fa7b4d6928052f490e5b43a6a37075f`. 기존 Traditional `DynamicData::create`가 단일 native layout/root 생성 및 작업 한도 판정을 먼저 완료한 뒤 owning preview wrapper를 발행하도록 연결. 한도·nil 실패의 출력/값 보존 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-128 독립 검토 대기. 번호 53/87. 공개 DynamicDataFactory singleton/ABI, 표준 자원 반환 정책과 allocator 소유 범위는 S05 독립 검토 대기. 전체 기능률 미산정. 다음 IMPL-137 Traditional 데이터 상태 조회·반영 `include/dds/xtypes/traditional/DynamicData.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

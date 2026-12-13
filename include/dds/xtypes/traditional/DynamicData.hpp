@@ -22,11 +22,14 @@ public:
         if(!type) return RETCODE_BAD_PARAMETER;
         try {
             native::OperationBudget budget(options.work);
-            auto next=DynamicDataRef(new DynamicData(options));
+            // 네이티브 후보가 성공한 뒤에만 PSM 래퍼를 만들고 출력에 발행한다.
+            native::BindingDataReference candidate;
             const auto status=native::BindingDataReference::create(
-                preview_detail::Access::get(type)->model_type(),options.storage,budget,next->ref_);
-            if(status==native::Status::Ok) out=std::move(next);
-            return code(status);
+                preview_detail::Access::get(type)->model_type(),options.storage,budget,candidate);
+            if(status!=native::Status::Ok) return code(status);
+            auto next=DynamicDataRef(new DynamicData(options,std::move(candidate)));
+            out=std::move(next);
+            return RETCODE_OK;
         } catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
           catch(...) {return RETCODE_ERROR;}
     }
@@ -136,7 +139,8 @@ public:
     }
 private:
     friend struct preview_detail::DataCodecAccess;
-    explicit DynamicData(native::DataBindingOptions options):options_(options){}
+    explicit DynamicData(native::DataBindingOptions options,native::BindingDataReference candidate={})
+        :options_(options),ref_(std::move(candidate)) {}
     static ReturnCode_t code(native::Status s) noexcept {
         return bc::traditional::return_code(native::data_binding_status(s));
     }
