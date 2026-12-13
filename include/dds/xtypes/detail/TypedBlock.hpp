@@ -1,5 +1,8 @@
 #pragma once
 #include "FixedScalarStorage.hpp"
+#include "BulkAccess.hpp"
+#include "CanonicalBoolean.hpp"
+#include <cstring>
 #include "TypedCollectionReadStorage.hpp"
 #include <cstddef>
 #include <cstdint>
@@ -120,6 +123,7 @@ public:
 
 private:
     friend class NativeData;
+    friend class ConstBoundAccess;
     static_assert(sizeof(Binary128)==16 && std::is_trivially_copyable_v<Binary128>,
                   "binary128 block requires 16 canonical octets");
 
@@ -176,6 +180,92 @@ private:
         const auto work=count+relocation;
         if (work==max || work>max/width()) return Status::BudgetExceeded;
         return budget.charge(1+work,work,work*width());
+    }
+
+    // Native typed block byte copy: endian 변환/정렬 패딩/encapsulation을 수행하지 않는다.
+    // uint8_t view는 정렬되지 않아도 되며, typed 접근이 필요한 값은 memcpy로 지역 객체에 복사한다.
+    Status read_block(BulkRequest request,MutableByteView output,BulkResult& result,
+                      OperationBudget& budget) const noexcept {
+        if (request.kind!=kind_) return Status::InvalidArgument;
+        const auto checked=validate_bulk_request(request,size(),output.size/width(),budget);
+        if (checked!=Status::Ok) return checked;
+        const auto bytes=request.count*width(); // capacity/width 검사 완료
+        if (output.size && !output.data) return Status::InvalidArgument;
+        if (byte_ranges_overlap(output.data,bytes,&result,sizeof(result)) ||
+            byte_ranges_overlap(output.data,bytes,&budget,sizeof(budget))) return Status::InvalidArgument;
+        return visit_values<Status>([&](const auto& values) {
+            using T=typename std::decay_t<decltype(values)>::value_type;
+            if (sizeof(T)!=width()) return Status::Unsupported;
+            if (byte_ranges_overlap(output.data,bytes,values.data(),values.size()*sizeof(T)) ||
+                byte_ranges_overlap(&result,sizeof(result),values.data(),values.size()*sizeof(T)))
+                return Status::InvalidArgument;
+            const auto charged=budget.charge(1,request.count,bytes);
+            if (charged!=Status::Ok) return charged;
+            if (bytes) std::memcpy(output.data,values.data()+static_cast<std::size_t>(request.start),bytes);
+            result={request.count,request.count};
+            return Status::Ok;
+        });
+    }
+
+    // 전체 입력의 도메인을 검사하기 전에 단 하나의 원소도 변경하지 않는다.
+    // 일반 fixed integers/IEEE float의 native bits는 그대로 보존한다.
+    // Boolean/Char16/Enum/Bitmask는 추가 검사 후 memmove 한 번으로 발행한다.
+    Status write_block(BulkRequest request,ByteView input,OperationBudget& budget) noexcept {
+        if (request.kind!=kind_) return Status::InvalidArgument;
+        const auto checked=validate_bulk_request(request,size(),input.size/width(),budget);
+        if (checked!=Status::Ok) return checked;
+        const auto bytes=request.count*width();
+        if (input.size!=bytes || (bytes && !input.data) ||
+            byte_ranges_overlap(input.data,bytes,&budget,sizeof(budget)))
+            return Status::InvalidArgument;
+        const auto* enumeration=std::get_if<EnumSpec>(&resolved_.spec());
+        const bool scan=kind_==Kind::Boolean || kind_==Kind::Char16 ||
+            kind_==Kind::Enum || kind_==Kind::Bitmask;
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        const auto per_element=enumeration?enumeration->literals.size():std::size_t{1};
+        // 검사와 복사 비용을 사전에 누적 차감. Enum은 최악의 literal 비교 횟수.
+        if (scan && (bytes>max/2 || per_element==max ||
+            request.count>(max-1)/(1+per_element))) return Status::BudgetExceeded;
+        const auto charged=budget.charge(scan?1+request.count*(1+per_element):1,
+            request.count,scan?bytes*2:bytes);
+        if (charged!=Status::Ok) return charged;
+        try {
+            return visit_values<Status>([&](auto& values) {
+                using T=typename std::decay_t<decltype(values)>::value_type;
+                if (sizeof(T)!=width()) return Status::Unsupported;
+                if (!request.count) return Status::Ok;
+                if (kind_==Kind::Boolean) require_boolean_octets(input.data,request.count);
+                else if (scan) {
+                    for (std::size_t i=0;i<request.count;++i) {
+                        T value{};
+                        std::memcpy(&value,input.data+i*sizeof(T),sizeof(T));
+                        if constexpr (std::is_integral_v<T>) {
+                            if (kind_==Kind::Char16) {
+                                const auto unit=static_cast<std::uint64_t>(value);
+                                if (unit>=0xd800u && unit<=0xdfffu) return Status::InvalidArgument;
+                            } else if (enumeration) {
+                                const auto v=static_cast<std::int64_t>(value);
+                                bool found=false;
+                                for (const auto& literal:enumeration->literals)
+                                    if (literal.value==v) {found=true;break;}
+                                if (!found) return Status::InvalidArgument;
+                            } else if (kind_==Kind::Bitmask) {
+                                const auto bound=std::get<BitmaskSpec>(resolved_.spec()).bound;
+                                if (bound==0 || bound>64 ||
+                                    (bound<64 && (static_cast<std::uint64_t>(value)>>bound)!=0))
+                                    return Status::InvalidArgument;
+                            }
+                        } else return Status::Error; // 검증된 Kind/holder 불변조건
+                    }
+                }
+                // memmove는 같은 valid byte range가 겹치는 경우에도 안전하다.
+                // 사용자는 root/control에 대한 외부 동기화와 입력 수명을 보장해야 한다.
+                std::memmove(values.data()+static_cast<std::size_t>(request.start),input.data,bytes);
+                return Status::Ok;
+            });
+        } catch (const std::invalid_argument&) { return Status::InvalidArgument; }
+          catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (...) { return Status::Error; }
     }
 
     // 전체 교체 후보를 동일 owner의 typed vector로 준비한다.

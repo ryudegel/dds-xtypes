@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-027 native typed block bytes (CURRENT)
+
+부모 `7042a10166a62c86c78cdf379af51d2415332507`. ByteView/BulkAccess, NativeData native block read/write 및 ConstBoundAccess read, 일괄 복사 및 restricted-domain 전량 검증. native bytes != CDR. DCR-018, canonical 변경 없음. 한글 주석/80KB·unaligned·invalid/실패 fixture 미실행. 다음 IMPL-028 trusted scoped block callback 권한/재진입/수명 및 read_bulk 제한, indexed initial/compound 진입; staged fill 별도. LoanLease/StagedWrite/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-026 TypedBlock 고정 타입 및 owning bulk (CURRENT)
 
 부모 `45e894af5170760c62d7ad56915e910d66edfe93`. 15 fixed primitive/Enum/Bitmask exact holder vector, root Array/Sequence 확장, measure_bulk/read_collection_as/replace_collection. 동일 owner 후보 swap, 일괄 logical read debit, 교체 원소별 기존 검증. DCR-017, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-027: ByteView/native typed block read/write 및 validate_bulk_request, 범위/형식/실패 원자성; trusted scoped callback 별도. indexed InitialValues/compound/loan/stage/wire/Bitset OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

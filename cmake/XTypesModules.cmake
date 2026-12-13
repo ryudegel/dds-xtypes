@@ -1,7 +1,7 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
 set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view key_layout dynamic_data dynamic_type psm2012_bridge type_object)
-set(xtypes_headers_foundation ScalarValue.hpp OperationBudget.hpp NameValidation.hpp TypeMetadata.hpp MemberId.hpp KeyHash.hpp CanonicalBoolean.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp AnnotationValue.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
+set(xtypes_headers_foundation ByteView.hpp ScalarValue.hpp OperationBudget.hpp NameValidation.hpp TypeMetadata.hpp MemberId.hpp KeyHash.hpp CanonicalBoolean.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp AnnotationValue.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
 set(xtypes_headers_arena TypeArena.hpp TopicPolicy.hpp RelatedKeyView.hpp)
@@ -37,9 +37,9 @@ set(xtypes_headers_key_layout FixedScalarKeyLayout.hpp)
 set(xtypes_deps_key_layout foundation arena model_ref type_view)
 set(xtypes_tests_key_layout fixed_scalar_key_layout_test)
 
-set(xtypes_headers_dynamic_data TypedBlock.hpp FixedScalarStorage.hpp NativeData.hpp ValueLayout.hpp ScalarSample.hpp StructureScalarSample.hpp SampleStorageAllocator.hpp TypedCollectionReadStorage.hpp TypedSequenceReadStorage.hpp Int32SequenceSample.hpp Int32ArraySample.hpp TypedSequenceLayout.hpp BooleanSequenceSample.hpp Int32MapSample.hpp Int32DiscriminatedUnionSample.hpp TypedArrayLayout.hpp BooleanArraySample.hpp BasicStringSample.hpp String8Sample.hpp String16Sample.hpp)
+set(xtypes_headers_dynamic_data BulkAccess.hpp TypedBlock.hpp FixedScalarStorage.hpp NativeData.hpp ValueLayout.hpp ScalarSample.hpp StructureScalarSample.hpp SampleStorageAllocator.hpp TypedCollectionReadStorage.hpp TypedSequenceReadStorage.hpp Int32SequenceSample.hpp Int32ArraySample.hpp TypedSequenceLayout.hpp BooleanSequenceSample.hpp Int32MapSample.hpp Int32DiscriminatedUnionSample.hpp TypedArrayLayout.hpp BooleanArraySample.hpp BasicStringSample.hpp String8Sample.hpp String16Sample.hpp)
 set(xtypes_deps_dynamic_data type_view)
-set(xtypes_tests_dynamic_data native_typed_block_extended_test native_typed_block_test native_text_test native_fixed_scalar_test native_data_test value_layout_test scalar_sample_test loan_clone_allocation_test)
+set(xtypes_tests_dynamic_data native_block_bytes_test native_typed_block_extended_test native_typed_block_test native_text_test native_fixed_scalar_test native_data_test value_layout_test scalar_sample_test loan_clone_allocation_test)
 
 set(xtypes_headers_dynamic_type AnnotationMemberInsertion.hpp TypeGraphDraft.hpp TypeBuilderCore.hpp BuiltinApplication.hpp Binary128Literal.hpp AnnotationLiteral.hpp AnnotationStringDescriptor.hpp DescriptorProperties.hpp DescriptorContext.hpp DescriptorConstruction.hpp BindingFacade.hpp DescriptorComparison.hpp BindingMapping.hpp ExternalTypeSource.hpp)
 set(xtypes_deps_dynamic_type model_ref annotations type_view)

@@ -33,8 +33,6 @@ struct ValueSelector { std::vector<SelectorStep> path; };
 struct ValueInput { Kind kind; ScalarValue scalar; };
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues=std::vector<InitialValue>;
-struct BulkRequest { std::uint64_t start; std::size_t count; Kind kind; };
-struct BulkResult { std::size_t needed,actual; }; // 단위는 원소 수
 struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
 struct DataStorageUsage { std::size_t live_instances,lookup_tokens,live_loans,charged_bytes; };
 
@@ -177,9 +175,7 @@ public:
         const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
         if (!block) return Status::Unsupported;
         if (request.kind!=block->element_kind()) return Status::InvalidArgument;
-        if (request.start>block->size() ||
-            request.count>block->size()-static_cast<std::size_t>(request.start)) return Status::NotFound;
-        const auto charged=budget.charge(1,0,0);
+        const auto charged=validate_bulk_request(request,block->size(),request.count,budget);
         if (charged!=Status::Ok) return charged;
         out=request.count;
         return Status::Ok;
@@ -238,6 +234,39 @@ public:
         if (state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         const auto status=block->replace(input.size(),[&](std::size_t i)->const ValueInput& {return input[i];},budget);
         if (status==Status::Ok) ++state_->revision;
+        return status;
+    }
+
+    /**
+     * @brief 현재 root typed collection의 native bytes를 호출자 버퍼에 복사한다.
+     * @param output 실제 유효한 외부 바이트 버퍼 (capacity는 bytes)
+     * @note 결과 원소 수는 성공 시에만 변경. 출력 범위와 result/budget/authority
+     *       객체는 서로 겹치지 않아야 한다. CDR 또는 endian 변환 API가 아니다.
+     */
+    Status read_collection_block(const ValueSelector& selector,BulkRequest request,
+                                 MutableByteView output,BulkResult& result,OperationBudget& budget) const noexcept {
+        if (!available(state_)) return Status::Precondition;
+        if (!selector.path.empty()) return Status::NotFound;
+        const auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        if (!block) return Status::Unsupported;
+        return block->read_block(request,output,result,budget);
+    }
+
+    /**
+     * @brief 이미 존재하는 원소 범위를 정확한 native holder bytes로 교체한다.
+     * @note 입력 크기는 count*holder width와 동일해야 한다. 크기 변경은 resize/replace.
+     *       실패 시 원본 및 revision 보존. 빈 범위 성공은 revision을 변경하지 않는다.
+     */
+    Status write_collection_block(const ValueSelector& selector,BulkRequest request,
+                                  ByteView input,OperationBudget& budget) noexcept {
+        if (!available(state_)) return Status::Precondition;
+        if (!selector.path.empty()) return Status::NotFound;
+        auto* block=std::get_if<TypedBlock>(&state_->payload->value);
+        if (!block) return Status::Unsupported;
+        if (request.count && state_->revision==(std::numeric_limits<std::uint64_t>::max)())
+            return Status::LimitExceeded;
+        const auto status=block->write_block(request,input,budget);
+        if (status==Status::Ok && request.count) ++state_->revision;
         return status;
     }
 
@@ -576,6 +605,14 @@ public:
         const auto status=block->read(index,next.scalar,budget);
         if (status==Status::Ok) out=std::move(next);
         return status;
+    }
+    // 기존 bound revision/authority를 검사한 뒤 같은 typed block copy 경로를 사용한다.
+    Status read_collection_block(std::uint64_t instance,BulkRequest request,MutableByteView output,
+                                 BulkResult& result,OperationBudget& budget) const noexcept {
+        if (!valid()) return Status::Precondition;
+        const auto* block=std::get_if<TypedBlock>(&control_->payload->value);
+        if (!block || instance!=1) return Status::NotFound;
+        return block->read_block(request,output,result,budget);
     }
 private:
     bool valid() const noexcept {

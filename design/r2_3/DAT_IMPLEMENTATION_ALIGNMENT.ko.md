@@ -34,3 +34,6 @@ NativeData의 narrow scalar payload를 고정 공통 variant로 교체하여 pri
 
 ## IMPL-026 후속 정합성
 TypedBlock의 모든 고정 scalar holder 저장 및 root Array/Sequence exact kind 접근 확대. owning read_collection_as/replace_collection 및 measure_bulk 실제 구현, 기존 allocator와 단일 authority 유지. DCR-017. raw block/trusted callback, cross-kind, indexed initial, nested compound/loan/stage/wire는 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-027 후속 정합성
+COMMON ByteView 및 DAT exact native block read/write, validate_bulk_request, ConstBoundAccess read를 실제 소스에 연결. 동일 TypedBlock/authority 사용, caller buffer 계약과 restricted-domain 검증, 결과/값 실패 보존. DCR-018 상세 정책 기록. trusted callback/staged fill, nontrivial read_bulk, compound/loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.
