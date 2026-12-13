@@ -290,4 +290,54 @@ int main(){
     check(root.read(text0,value,tb)==Status::Ok && std::get<std::u16string>(value.scalar)==u"한글");
     check(root.resize({},1,tb)==Status::Unsupported);
     check(root.replace_collection({},{{Kind::String16,std::u16string(u"x")}},tb)==Status::LimitExceeded);
+    // scalar map: 키 조회는 삽입하지 않으며, 명시 삽입 및 stage 후보만 새 entry 생성.
+    TypeArenaBuilder map_builder({{5,8},10000});
+    for(unsigned i=0;i<5;++i) map_builder.reserve_node();
+    map_builder.define_node(0,PrimitiveSpec{Kind::Int32});
+    map_builder.define_node(1,StringSpec{Kind::String8,32});
+    map_builder.define_node(2,MapSpec{0,1,2});
+    map_builder.define_node(3,MapSpec{1,0,4});
+    map_builder.define_node(4,StructSpec{"Maps",AggregateExt::Final,{},{{1,"numbers",2},{2,"names",3}}});
+    const auto ma=map_builder.freeze();
+    auto mb=enough();
+    ValueLayout map_layout,maps_layout;
+    check(ValueLayout::compile(TypeRef(ma,2),mb,map_layout)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(ma,4),mb,maps_layout)==Status::Ok);
+    const MapKey key1{Kind::Int32,std::int64_t{1}},key2{Kind::Int32,std::int64_t{2}};
+    const ValueSelector keypath{{key1}},keypath2{{key2}};
+    check(NativeData::create(map_layout,{},composite_limits,mb,root)==Status::Ok);
+    check(root.read(keypath,value,mb)==Status::NotFound);
+    check(root.write(keypath,{Kind::String8,std::string("a")},mb)==Status::NotFound);
+    check(root.insert_map({},key1,{Kind::String8,std::string("a")},mb)==Status::Ok);
+    check(root.insert_map({},key1,{Kind::String8,std::string("duplicate")},mb)==Status::InvalidArgument);
+    check(root.insert_map({},key2,{Kind::String8,std::string("b")},mb)==Status::Ok);
+    check(root.insert_map({},MapKey{Kind::Int32,std::int64_t{3}},{Kind::String8,std::string("c")},mb)==Status::LimitExceeded);
+    check(root.item_count({},count,mb)==Status::Ok && count==2);
+    check(root.read(keypath,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="a");
+    check(root.bind_read(map_layout,bound)==Status::Ok);
+    MapKey exported{};
+    check(bound.map_scalar_entry(1,0,exported,value,mb)==Status::Ok &&
+        std::get<std::int64_t>(exported.value)==1 && std::get<std::string>(value.scalar)=="a");
+    check(root.clone(mb,copy)==Status::Ok);
+    check(copy.erase(keypath,mb)==Status::Ok);
+    check(copy.read(keypath,value,mb)==Status::NotFound);
+    check(copy.read(keypath2,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="b");
+    check(root.begin_write(map_layout,stage,mb)==Status::Ok);
+    check(stage.write_map_scalar(1,key1,{Kind::String8,std::string("staged")},mb)==Status::Ok);
+    stage.abort();
+    check(root.read(keypath,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="a");
+    const MapKey name{Kind::String8,std::string("alpha")};
+    const ValueSelector namepath{{MemberSelector{2},name}};
+    check(NativeData::create(maps_layout,{{namepath,{Kind::Int32,std::int64_t{17}}}},
+        composite_limits,mb,root)==Status::Ok);
+    check(root.read(namepath,value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+    check(root.loan(member(2),LoanMode::ReadWrite,lease,mb)==Status::Ok);
+    check(lease.write(ValueSelector{{name}},{Kind::Int32,std::int64_t{18}},mb)==Status::Ok);
+    const MapKey name2{Kind::String8,std::string("beta")};
+    check(lease.insert_map({},name2,{Kind::Int32,std::int64_t{19}},mb)==Status::Ok);
+    check(lease.erase(ValueSelector{{name2}},mb)==Status::Ok);
+    check(root.return_loan(lease)==Status::Ok);
+    check(root.read(namepath,value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==18);
+    check(root.insert_map(member(2),MapKey{Kind::String8,std::string(1,static_cast<char>(0xff))},
+        {Kind::Int32,std::int64_t{1}},mb)==Status::InvalidArgument);
 }

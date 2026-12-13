@@ -81,7 +81,7 @@ public:
         if (callback_busy(out.state_)) return Status::Precondition;
         if (!layout) return Status::InvalidArgument;
         const auto kind=layout.state_->nodes[layout.state_->resolved_root].kind;
-        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence)
+        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map)
             return create_scalar(layout,nullptr,limits,budget,out,nullptr,&initial);
         if (initial.size()>1) return Status::InvalidArgument;
         if (!initial.empty() && !initial.front().selector.path.empty()) return Status::Unsupported;
@@ -92,6 +92,8 @@ public:
     Status read(const ValueSelector& selector,ValueInput& out,OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
         if (!selector.path.empty()) {
+            if(std::holds_alternative<MapKey>(selector.path.back()))
+                return read_relative(*state_->payload,1,selector,out,budget);
             if(const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
                 if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
                 std::uint64_t id=0;
@@ -127,7 +129,9 @@ public:
             return Status::LimitExceeded;
         Status status;
         const auto* index=selector.path.empty()?nullptr:std::get_if<IndexSelector>(&selector.path.back());
-        if(index) {
+        if(!selector.path.empty() && std::holds_alternative<MapKey>(selector.path.back()))
+            status=write_relative(*state_->payload,1,selector,input,budget);
+        else if(index) {
             if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
             std::uint64_t id=0;
             std::uint32_t declared=0;
@@ -162,11 +166,23 @@ public:
         auto kind=AddressKind::Root;
         std::uint64_t position=0;
         if (!selector.path.empty()) {
-            if (const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
+            if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
+                if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+                std::uint32_t declared=0;std::size_t entry=0;
+                const auto found=locate_instance(*state_->payload,selector,instance,declared,budget,selector.path.size()-1);
+                if(found!=Status::Ok) return found;
+                const auto* target=record_at(*state_->payload,instance);
+                if(!target) return Status::NotFound;
+                const auto lookup=find_map_entry(*state_->payload,*target,*key,entry,budget);
+                if(lookup!=Status::Ok) return lookup;
+                kind=AddressKind::MapEntry;position=entry;
+            } else if (const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
                 if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
                 std::uint32_t declared=0;
                 const auto status=locate_instance(*state_->payload,selector,instance,declared,budget,selector.path.size()-1);
                 if(status!=Status::Ok) return status;
+                const auto* parent=record_at(*state_->payload,instance);
+                if(parent && parent->map) return Status::Unsupported;
                 const auto count=collection_size(*state_->payload,instance);
                 if(!count) return Status::Unsupported;
                 if(index->index>=*count) return Status::NotFound;
@@ -305,8 +321,30 @@ public:
     }
 
     // Optional 멤버 제거. 부재 상태는 멱등 성공이며 revision을 변경하지 않는다.
+    // 명시적 insert preview. 일반 write는 이미 존재하는 key만 수정한다.
+    Status insert_map(const ValueSelector& selector,const MapKey& key,const ValueInput& input,
+                      OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
+        if(found!=Status::Ok) return found;
+        const auto status=write_map_value(*state_->payload,id,key,input,budget,true,true);
+        if(status==Status::Ok) ++state_->revision;
+        return status;
+    }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         if (!available(state_)) return Status::Precondition;
+        if(!selector.path.empty()) {
+            if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
+                if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+                if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+                std::uint64_t id=0;std::uint32_t declared=0;
+                const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size()-1);
+                if(found!=Status::Ok) return found;
+                return erase_map_value(*state_,id,*key,budget);
+            }
+        }
         if (!std::holds_alternative<InstanceRecord>(state_->payload->value)) return Status::Unsupported;
         std::uint64_t instance=0;
         std::size_t slot=0;
@@ -395,6 +433,10 @@ private:
         using Elements=std::vector<std::uint64_t,SampleStorageAllocator<std::uint64_t>>;
         std::optional<Elements> elements;
         std::optional<TextCollection> text;
+        // Map은 기존 owner 필드 vector를 [key,value] 쌍으로 재사용한다.
+        // 명시적인 map shape tag로 선언 멤버 slot과 혼동하지 않는다.
+        struct MapShape {std::uint32_t key,value;};
+        std::optional<MapShape> map;
     };
     // 원본 선언을 참조하고 한 가지 값만 보유한다. text의 allocator는 root 장부와 동일하다.
     struct PayloadState {
@@ -479,6 +521,7 @@ private:
         const auto* record=record_at(payload,id);
         if(record && record->elements) return record->elements->size();
         if(record && record->text) return record->text->size();
+        if(record && record->map) return record->aggregate.fields.size()/2;
         return {};
     }
     // 기존 불변 layout에서 원소 선언 및 alias 해소된 노드를 가져온다.
@@ -497,7 +540,7 @@ private:
             resolved=*layout.nodes[resolved].related;
         }
         const auto kind=layout.nodes[resolved].kind;
-        compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence ||
+        compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map ||
             kind==Kind::String8 || kind==Kind::String16; // record-backed, text는 scalar element
         return compound || FixedScalarStorage::width(layout.model.arena()->at(layout.model_nodes[resolved]))?
             Status::Ok:Status::Unsupported;
@@ -558,7 +601,7 @@ private:
             if(found!=Status::Ok) return found;
             declared=*node.element;
         } else if(const auto* member=std::get_if<MemberSelector>(&step)) {
-            if(record->block || record->elements || record->text) return Status::Unsupported;
+            if(record->block || record->elements || record->text || record->map) return Status::Unsupported;
             std::size_t slot=0;
             const auto status=find_slot(payload,*record,member->id,slot,budget);
             if(status!=Status::Ok) return status;
@@ -598,7 +641,7 @@ private:
         const auto status=locate_instance(payload,selector,current,declared,budget,length-1,base_instance);
         if(status!=Status::Ok) return status;
         const auto* record=record_at(payload,current);
-        if(!record || record->block || record->elements || record->text) return Status::Unsupported;
+        if(!record || record->block || record->elements || record->text || record->map) return Status::Unsupported;
         const auto found=find_slot(payload,*record,member->id,out,budget);
         if(found==Status::Ok) instance=current;
         return found;
@@ -720,7 +763,7 @@ private:
     static bool matches_slot(const PayloadState& payload,const InstanceRecord& record,
                              LayoutAddress address) noexcept {
         return address.layout_id==payload.layout.identity() &&
-            !record.block && !record.elements && !record.text && address.node==record.node && address.slot<record_slots(payload,record).size();
+            !record.block && !record.elements && !record.text && !record.map && address.node==record.node && address.slot<record_slots(payload,record).size();
     }
     static const TypeSpec& field_spec(const PayloadState& payload,const AggregateValueSlots::Field& field) noexcept {
         return payload.layout.state_->model.arena()->at(payload.layout.state_->model_nodes[field.resolved_node]);
@@ -728,7 +771,10 @@ private:
     static Status read_field(const PayloadState& payload,const InstanceRecord& record,std::size_t slot,
                              ValueInput& out,OperationBudget& budget) noexcept {
         if (slot>=record.aggregate.fields.size()) return Status::NotFound;
-        const auto& field=record.aggregate.fields[slot];
+        return read_field_value(payload,record.aggregate.fields[slot],out,budget);
+    }
+    static Status read_field_value(const PayloadState& payload,const AggregateValueSlots::Field& field,
+                                   ValueInput& out,OperationBudget& budget) noexcept {
         if (!field.value) return Status::NotFound;
         if (std::holds_alternative<ChildInstance>(*field.value)) return Status::Unsupported;
         const auto& spec=field_spec(payload,field);
@@ -746,24 +792,29 @@ private:
     static Status write_field(PayloadState& payload,InstanceRecord& record,std::size_t slot,
                               const ValueInput& input,OperationBudget& budget) noexcept {
         if (slot>=record.aggregate.fields.size()) return Status::NotFound;
-        auto& field=record.aggregate.fields[slot];
+        return write_field_value(payload,record.aggregate.fields[slot],record.aggregate.fields.get_allocator(),
+                                 input.kind,input.scalar,budget);
+    }
+    // 기존 구조체/문자열 저장 검증을 map의 key/value에도 적용한다.
+    static Status write_field_value(PayloadState& payload,AggregateValueSlots::Field& field,
+                                   const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
+                                   Kind input_kind,const ScalarValue& input,OperationBudget& budget) noexcept {
         const auto& spec=field_spec(payload,field);
         const auto kind=binding_kind(spec);
-        if (kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence) return Status::Unsupported;
-        if (input.kind!=kind) return Status::InvalidArgument;
-        const auto owner=record.aggregate.fields.get_allocator();
+        if (!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
+        if (input_kind!=kind) return Status::InvalidArgument;
         if (kind==Kind::String8) {
-            const auto* text=std::get_if<std::string>(&input.scalar);
+            const auto* text=std::get_if<std::string>(&input);
             if (!text) return Status::InvalidArgument;
             return write_field_text<char>(field,*text,std::get<StringSpec>(spec),owner,budget);
         }
         if (kind==Kind::String16) {
-            const auto* text=std::get_if<std::u16string>(&input.scalar);
+            const auto* text=std::get_if<std::u16string>(&input);
             if (!text) return Status::InvalidArgument;
             return write_field_text<char16_t>(field,*text,std::get<StringSpec>(spec),owner,budget);
         }
         FixedScalarValue candidate;
-        const auto status=FixedScalarStorage::prepare(spec,input.kind,input.scalar,budget,candidate);
+        const auto status=FixedScalarStorage::prepare(spec,input_kind,input,budget,candidate);
         // 고정 값 후보 검증 후에만 optional presence를 생성한다.
         if (status==Status::Ok) field.value.emplace(std::in_place_type<FixedScalarValue>,candidate);
         return status;
@@ -812,6 +863,167 @@ private:
         return write_field_text<Char>(field,input,spec,owner,budget);
     }
 
+    // DCR-009: portable exact key domain. 문자열 키 조회 시 owner 할당 없음.
+    static bool map_key_kind(Kind kind) noexcept {
+        switch(kind) {
+        case Kind::Int8: case Kind::UInt8: case Kind::Int16: case Kind::UInt16:
+        case Kind::Int32: case Kind::UInt32: case Kind::Int64: case Kind::UInt64:
+        case Kind::String8: case Kind::String16:return true;
+        default:return false;
+        }
+    }
+    static const TypeSpec& node_spec(const PayloadState& payload,std::uint32_t node) noexcept {
+        const auto& l=*payload.layout.state_;
+        return l.model.arena()->at(l.model_nodes[node]);
+    }
+    template<class Char>
+    static Status validate_key_text(const StringSpec& spec,const ScalarValue& value,
+                                    OperationBudget& budget) noexcept {
+        const auto* str=std::get_if<std::basic_string<Char>>(&value);
+        if(!str) return Status::InvalidArgument;
+        const auto size=str->size();
+        if(spec.bound && size>spec.bound) return Status::LimitExceeded;
+        if(size==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+size,size,0);
+        if(debit!=Status::Ok) return debit;
+        if constexpr(std::is_same_v<Char,char>)
+            return valid_utf8_no_nul(*str)?Status::Ok:Status::InvalidArgument;
+        else return valid_utf16_no_nul(*str)?Status::Ok:Status::InvalidArgument;
+    }
+    static Status validate_key(const TypeSpec& spec,const MapKey& key,OperationBudget& budget) noexcept {
+        const auto kind=binding_kind(spec);
+        if(!map_key_kind(kind)) return Status::Unsupported;
+        if(key.kind!=kind) return Status::InvalidArgument;
+        if(kind==Kind::String8) return validate_key_text<char>(std::get<StringSpec>(spec),key.value,budget);
+        if(kind==Kind::String16) return validate_key_text<char16_t>(std::get<StringSpec>(spec),key.value,budget);
+        FixedScalarValue checked;
+        return FixedScalarStorage::prepare(spec,key.kind,key.value,budget,checked);
+    }
+    template<class Char>
+    static Status equal_key_text(const typename StringSampleStorage<Char>::Storage& saved,
+                                const std::basic_string<Char>& input,bool& equal,OperationBudget& budget) noexcept {
+        const auto count=(std::min)(saved.size(),input.size());
+        if(count==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+count,0,0);
+        if(debit!=Status::Ok) return debit;
+        equal=std::basic_string_view<Char>(saved.data(),saved.size())==std::basic_string_view<Char>(input);
+        return Status::Ok;
+    }
+    // 기존 키 조회는 비변경이며 정확한 equality와 누적 작업 제한을 적용한다.
+    // 첫 구현은 삽입 순서의 bounded linear scan; typed index 최적화는 후속.
+    static Status find_map_entry(const PayloadState& payload,const InstanceRecord& record,const MapKey& key,
+                                 std::size_t& out,OperationBudget& budget) noexcept {
+        if(!record.map) return Status::Unsupported;
+        const auto valid=validate_key(node_spec(payload,record.map->key),key,budget);
+        if(valid!=Status::Ok) return valid;
+        const auto& fields=record.aggregate.fields;
+        for(std::size_t i=0;i<fields.size();i+=2) {
+            const auto debit=budget.charge(1,1,0);
+            if(debit!=Status::Ok) return debit;
+            const auto& value=*fields[i].value;
+            bool equal=false;Status status=Status::Ok;
+            if(key.kind==Kind::String8)
+                status=equal_key_text<char>(std::get<Text8>(value),std::get<std::string>(key.value),equal,budget);
+            else if(key.kind==Kind::String16)
+                status=equal_key_text<char16_t>(std::get<Text16>(value),std::get<std::u16string>(key.value),equal,budget);
+            else {
+                const auto& fixed=std::get<FixedScalarValue>(value);
+                if(const auto* v=std::get_if<std::int64_t>(&key.value)) equal=*v==std::get<std::int64_t>(fixed);
+                else equal=std::get<std::uint64_t>(key.value)==std::get<std::uint64_t>(fixed);
+            }
+            if(status!=Status::Ok) return status;
+            if(equal) {out=i/2;return Status::Ok;}
+        }
+        return Status::NotFound;
+    }
+    static Status read_map_value(const PayloadState& payload,std::uint64_t id,const MapKey& key,
+                                 ValueInput& out,OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,id);
+        if(!record) return Status::NotFound;
+        std::size_t index=0;
+        const auto found=find_map_entry(payload,*record,key,index,budget);
+        if(found!=Status::Ok) return found;
+        return read_field_value(payload,record->aggregate.fields[2*index+1],out,budget);
+    }
+    // key/value 모두 검증된 지역 후보를 구성한 후 2개 slot을 한 번에 발행한다.
+    static Status write_map_value(PayloadState& payload,std::uint64_t id,const MapKey& key,
+                                  const ValueInput& input,OperationBudget& budget,
+                                  bool insert,bool unique=false) noexcept {
+        auto* record=record_at(payload,id);
+        if(!record) return Status::NotFound;
+        if(!record->map) return Status::Unsupported;
+        auto& fields=record->aggregate.fields;
+        const auto owner=fields.get_allocator();
+        std::size_t index=0;
+        const auto found=find_map_entry(payload,*record,key,index,budget);
+        if(found==Status::Ok) {
+            if(unique) return Status::InvalidArgument;
+            return write_field_value(payload,fields[2*index+1],owner,input.kind,input.scalar,budget);
+        }
+        if(found!=Status::NotFound || !insert) return found;
+        const auto& node=payload.layout.state_->nodes[record->node];
+        const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
+        if(fields.size()/2>=cap || fields.max_size()-fields.size()<2) return Status::LimitExceeded;
+        try {
+            using Field=AggregateValueSlots::Field;
+            Field k{record->map->key,std::nullopt},v{record->map->value,std::nullopt};
+            auto status=write_field_value(payload,k,owner,key.kind,key.value,budget);
+            if(status!=Status::Ok) return status;
+            status=write_field_value(payload,v,owner,input.kind,input.scalar,budget);
+            if(status!=Status::Ok) return status;
+            const auto debit=budget.charge(2,2,0);
+            if(debit!=Status::Ok) return debit;
+            if(fields.capacity()-fields.size()<2) {
+                const auto old=fields.capacity(),max=fields.max_size();
+                const auto doubled=old>max-old?max:old*2;
+                const auto next=(std::max)(fields.size()+2,doubled);
+                if(next>(std::numeric_limits<std::size_t>::max)()/sizeof(Field)) return Status::LimitExceeded;
+                const auto charged=budget.charge(fields.size(),0,next*sizeof(Field));
+                if(charged!=Status::Ok) return charged;
+                fields.reserve(next);
+            }
+            static_assert(std::is_nothrow_move_constructible_v<Field>);
+            fields.push_back(std::move(k));fields.push_back(std::move(v));return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // 삭제 시 기존 same-owner 후보 복제를 재사용한다.
+    static Status erase_map_value(StorageState& control,std::uint64_t id,const MapKey& key,
+                                  OperationBudget& budget) noexcept {
+        const auto* record=record_at(*control.payload,id);
+        if(!record) return Status::NotFound;
+        std::size_t index=0;
+        const auto found=find_map_entry(*control.payload,*record,key,index,budget);
+        if(found!=Status::Ok) return found;
+        const auto debit=budget.charge(record->aggregate.fields.size()-2*index,1,0);
+        if(debit!=Status::Ok) return debit;
+        std::shared_ptr<PayloadState> candidate;
+        const auto status=clone_payload(control,budget,candidate);
+        if(status!=Status::Ok) return status;
+        try {
+            auto& fields=record_at(*candidate,id)->aggregate.fields;
+            const auto first=fields.begin()+static_cast<typename AggregateValueSlots::Fields::difference_type>(2*index);
+            fields.erase(first,first+2);
+            control.payload.swap(candidate);++control.revision;return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    static Status map_scalar_entry_at(const PayloadState& payload,std::uint64_t id,std::size_t index,
+                                      MapKey& key,ValueInput& out,OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,id);
+        if(!record) return Status::NotFound;
+        if(!record->map) return Status::Unsupported;
+        const auto& fields=record->aggregate.fields;
+        if(index>=fields.size()/2) return Status::NotFound;
+        ValueInput k{},v{};
+        auto status=read_field_value(payload,fields[2*index],k,budget);
+        if(status!=Status::Ok) return status;
+        status=read_field_value(payload,fields[2*index+1],v,budget);
+        if(status!=Status::Ok) return status;
+        key={k.kind,std::move(k.scalar)};out=std::move(v);return Status::Ok;
+    }
     static std::optional<std::uint64_t> element_index(const ValueSelector& selector) noexcept {
         if (selector.path.size()!=1) return {};
         const auto* index=std::get_if<IndexSelector>(&selector.path.front());
@@ -1179,6 +1391,12 @@ private:
                                 ValueInput& out,OperationBudget& budget) noexcept {
         if(selector.path.empty()) return Status::Unsupported;
         if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+        if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
+            std::uint64_t id=0;std::uint32_t declared=0;
+            const auto found=locate_instance(payload,selector,id,declared,budget,selector.path.size()-1,base);
+            if(found!=Status::Ok) return found;
+            return read_map_value(payload,id,*key,out,budget);
+        }
         if(const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
             std::uint64_t id=0;
             std::uint32_t declared=0;
@@ -1196,6 +1414,12 @@ private:
                                  const ValueInput& input,OperationBudget& budget) noexcept {
         if(selector.path.empty()) return Status::Unsupported;
         if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+        if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
+            std::uint64_t id=0;std::uint32_t declared=0;
+            const auto found=locate_instance(payload,selector,id,declared,budget,selector.path.size()-1,base);
+            if(found!=Status::Ok) return found;
+            return write_map_value(payload,id,*key,input,budget,false);
+        }
         if(const auto* index=std::get_if<IndexSelector>(&selector.path.back())) {
             std::uint64_t id=0;
             std::uint32_t declared=0;
@@ -1399,6 +1623,23 @@ private:
         const auto node=record_at(payload,id)->node;
         const auto depth=record_at(payload,id)->depth;
         const auto kind=layout.nodes[node].kind;
+        if(kind==Kind::Map) {
+            const auto& plan=layout.nodes[node];
+            if(!plan.key || !plan.element) return Status::Error;
+            auto key=*plan.key,value=*plan.element;
+            for(auto* resolved:{&key,&value}) {
+                while(layout.nodes[*resolved].related) {
+                    const auto debit=budget.charge(1,0,0);
+                    if(debit!=Status::Ok) return debit;
+                    *resolved=*layout.nodes[*resolved].related;
+                }
+            }
+            if(!map_key_kind(layout.nodes[key].kind)) return Status::Unsupported;
+            const auto& spec=node_spec(payload,value);
+            if(!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
+            record_at(payload,id)->map.emplace(InstanceRecord::MapShape{key,value});
+            return Status::Ok;
+        }
         if(kind==Kind::Array || kind==Kind::Sequence) {
             std::uint32_t declared=0,element=0;bool compound=false;
             const auto status=collection_shape(payload,node,declared,element,compound,budget);
@@ -1430,7 +1671,7 @@ private:
             }
             const auto& spec=layout.model.arena()->at(layout.model_nodes[child]);
             const auto kind=layout.nodes[child].kind;
-            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence;
+            const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
             if(!compound && !FixedScalarStorage::width(spec) &&
                !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
             record_at(payload,id)->aggregate.fields.push_back({child,std::nullopt});
@@ -1449,6 +1690,7 @@ private:
 
     static Status initialize_record_defaults(PayloadState& payload,InstanceRecord& record,
                                              OperationBudget& budget) {
+        if(record.map) return Status::Ok; // 삽입 시 key/value 모두 준비된 상태
         const auto& layout=*payload.layout.state_;
         const auto& slots=record_slots(payload,record);
         auto& fields=record.aggregate.fields;
@@ -1522,7 +1764,7 @@ private:
     }
     // 부모가 먼저 발급된 flat registry 순서에서 직접 제거 및 모든 후손을 회수한다.
     static void retire_record(PayloadState& payload,InstanceRecord& item) noexcept {
-        item.block.reset();item.elements.reset();item.text.reset();
+        item.block.reset();item.elements.reset();item.text.reset();item.map.reset();
         typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
         item.aggregate.fields.swap(empty);
         item.alive=false;--payload.live_children;
@@ -1535,7 +1777,7 @@ private:
     static Status erase_optional_field(PayloadState& payload,std::uint64_t parent,std::size_t slot,
                                        OperationBudget& budget) noexcept {
         auto* record=record_at(payload,parent);
-        if(!record || record->block || slot>=record->aggregate.fields.size()) return Status::NotFound;
+        if(!record || record->block || record->map || slot>=record->aggregate.fields.size()) return Status::NotFound;
         if(!record_slots(payload,*record)[slot].optional) return Status::Precondition;
         auto& field=record->aggregate.fields[slot];
         if(!field.value) return Status::Ok;
@@ -1564,11 +1806,11 @@ private:
                                        OperationBudget& budget,std::uint64_t& out) noexcept {
         try {
             auto* record=record_at(payload,parent);
-            if(!record || record->block || slot>=record->aggregate.fields.size()) return Status::NotFound;
+            if(!record || record->block || record->map || slot>=record->aggregate.fields.size()) return Status::NotFound;
             if(!record_slots(payload,*record)[slot].optional) return Status::Precondition;
             const auto node=record->aggregate.fields[slot].resolved_node;
             const auto kind=payload.layout.state_->nodes[node].kind;
-            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence) return Status::Unsupported;
+            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map) return Status::Unsupported;
             const auto depth=record->depth;
             if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
             std::uint64_t first=0;
@@ -1595,6 +1837,7 @@ private:
 
     static Status clone_record(PayloadState& payload,InstanceRecord& record,
                                const InstanceRecord& source,OperationBudget& budget) {
+        record.map=source.map;
         if(source.block) {
             const SampleStorageAllocator<std::byte> account(record.aggregate.fields.get_allocator());
             return init_child_block(payload,record,&*source.block,account,budget);
@@ -1673,7 +1916,8 @@ private:
             bool indexed_prefix=false;
             for(std::size_t i=0;i<path.size();++i) {
                 if(std::holds_alternative<IndexSelector>(path[i])) indexed_prefix|=(i+1<path.size());
-                else if(!std::holds_alternative<MemberSelector>(path[i])) return Status::Unsupported;
+                else if(!std::holds_alternative<MemberSelector>(path[i]) &&
+                    !(i+1==path.size() && std::holds_alternative<MapKey>(path[i]))) return Status::Unsupported;
             }
             if(indexed_prefix) ++count;
         }
@@ -1703,7 +1947,7 @@ private:
                     if(const auto* member=std::get_if<MemberSelector>(&x[i])) {
                         const auto other=std::get<MemberSelector>(y[i]).id;
                         if(member->id!=other) return member->id<other;
-                    } else {
+                    } else if(std::holds_alternative<IndexSelector>(x[i])) {
                         const auto index=std::get<IndexSelector>(x[i]).index;
                         const auto other=std::get<IndexSelector>(y[i]).index;
                         if(index!=other) return index>other;
@@ -1763,7 +2007,13 @@ private:
             const auto& path=item.selector.path;
             if(path.empty()) return Status::Unsupported;
             if(path.size()>budget.remaining().depth) return Status::BudgetExceeded;
-            if(const auto* element=std::get_if<IndexSelector>(&path.back())) {
+            if(const auto* key=std::get_if<MapKey>(&path.back())) {
+                std::uint64_t id=0;std::uint32_t declared=0;
+                const auto found=locate_instance(payload,item.selector,id,declared,budget,path.size()-1);
+                if(found!=Status::Ok) return found;
+                const auto status=write_map_value(payload,id,*key,item.value,budget,true,true);
+                if(status!=Status::Ok) return status;
+            } else if(const auto* element=std::get_if<IndexSelector>(&path.back())) {
                 std::uint64_t instance=0;
                 std::uint32_t declared=0;
                 const auto found=locate_instance(payload,item.selector,instance,declared,budget,path.size()-1);
@@ -1891,7 +2141,7 @@ private:
         const auto kind=binding_kind(spec);
         const bool text=kind==Kind::String8 || kind==Kind::String16;
         const bool collection=kind==Kind::Array || kind==Kind::Sequence;
-        const bool structure=kind==Kind::Structure;
+        const bool structure=kind==Kind::Structure || kind==Kind::Map;
         if (structure && limits.max_live_instances==0) return Status::LimitExceeded;
         if (collection) {
             if (initial) return Status::Unsupported; // scalar 입력과 indexed 입력을 구별
@@ -2132,6 +2382,12 @@ public:
         if (!valid()) return Status::Precondition;
         return NativeData::read_collection_element(*control_->payload,instance,index,out,budget);
     }
+    // scalar key/value owning 출력은 둘 다 준비한 뒤 교체한다.
+    Status map_scalar_entry(std::uint64_t instance,std::size_t index,MapKey& key,ValueInput& out,
+                            OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        return NativeData::map_scalar_entry_at(*control_->payload,instance,index,key,out,budget);
+    }
     // 기존 bound revision/authority를 검사한 뒤 같은 typed block copy 경로를 사용한다.
     Status read_collection_block(std::uint64_t instance,BulkRequest request,MutableByteView output,
                                  BulkResult& result,OperationBudget& budget) const noexcept {
@@ -2333,10 +2589,34 @@ public:
         if(status==Status::Ok && request.count) ++control_->revision;
         return status;
     }
+    // 활성 ReadWrite 대여를 통해 명시 map entry 삽입을 수행한다.
+    Status insert_map(const ValueSelector& selector,const MapKey& key,const ValueInput& input,
+                      OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,
+            selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        const auto status=NativeData::write_map_value(*control_->payload,id,key,input,budget,true,true);
+        if(status==Status::Ok) ++control_->revision;
+        return status;
+    }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         const auto* lease=writable();
         if(!lease) return Status::Precondition;
         if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        if(!selector.path.empty()) {
+            if(const auto* key=std::get_if<MapKey>(&selector.path.back())) {
+                if(selector.path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+                std::uint64_t id=0;std::uint32_t declared=0;
+                const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,
+                    selector.path.size()-1,lease->instance);
+                if(found!=Status::Ok) return found;
+                return NativeData::erase_map_value(*control_,id,*key,budget);
+            }
+        }
         auto& payload=*control_->payload;
         std::uint64_t parent=0;std::size_t slot=0;
         const auto found=NativeData::locate_member(payload,selector,parent,slot,budget,selector.path.size(),lease->instance);
@@ -2520,6 +2800,12 @@ public:
             control_->limits.max_live_instances,control_->account,budget);
         if(status!=Status::Ok) control_->stage_poisoned=true;
         return status;
+    }
+    // stage 내부의 scalar map upsert; decoder duplicate 정책은 별도 wire에서 검사.
+    Status write_map_scalar(std::uint64_t instance,const MapKey& key,const ValueInput& input,
+                            OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        return NativeData::write_map_value(*control_->staged_payload,instance,key,input,budget,true);
     }
     // stage candidate의 현재 child ID만 제공. abort/poison/commit 이후 사용 불가.
     Status collection_child(std::uint64_t instance,std::size_t index,std::uint64_t& out,
