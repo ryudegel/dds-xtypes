@@ -1,0 +1,1665 @@
+DDS-XTypes R2.2 | source af906f4e1af743730748e4c47c31e7b5a62f954d | lexical indices only, not semantic AST or verified ABI
+
+===== BEGIN design/r2_2/current_design/CLASS_DECLARATIONS.tsv | blob 0ce61b3387e4d8b767314f63d9b2f7ba28d5e8a3 =====
+id	responsibility	group	qualified_name	kind	stage	header_blob	block_line	lexical_parent_id
+D1	COMMON	Common	MemberId	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	1	-
+D2	COMMON	Common	Bytes	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	7	-
+D3	COMMON	Common	KeyHash	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	8	-
+D4	COMMON	Common	ByteView	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	9	-
+D5	COMMON	Common	MutableByteView	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	10	-
+D6	COMMON	Common	Status	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	11	-
+D7	COMMON	Common	Limits	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	15	-
+D8	COMMON	Common	Binary128	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	16	-
+D9	COMMON	Common	ScalarValue	using	ALIAS_OR_IMPORT	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	18	-
+D10	COMMON	Common	ErrorStage	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	20	-
+D11	COMMON	Common	ErrorContext	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	21	-
+D12	COMMON	Common	DiagnosticSink	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	22	-
+D13	COMMON	Common	OperationBudget	class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	23	-
+D14	COMMON	Common	DepthGuard	class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	40	-
+D15	COMMON	Common	CoreDecodeAllowance	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	54	-
+D16	COMMON	Common	Encoding	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	56	-
+D17	COMMON	Common	Endian	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	57	-
+D18	COMMON	Common	Framing	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	58	-
+D19	COMMON	Common	MapProfile	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	59	-
+D20	COMMON	Common	HeaderEdition	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	63	-
+D21	COMMON	Common	WireFormat	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	64	-
+D22	COMMON	Common	RootExtensibility	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	65	-
+D23	COMMON	Common	SampleProjection	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	66	-
+D24	COMMON	Common	SampleProfile	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	67	-
+D25	COMMON	Common	Xcdr1HeaderPolicy	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	68	-
+D26	COMMON	Common	ReceiveCompatibility	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	71	-
+D27	COMMON	Common	HeaderIdSet	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	73	-
+D28	COMMON	Common	DecodePolicy	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	74	-
+D29	COMMON	Common	FramedExtent	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	75	-
+D30	COMMON	Common	ValidatedProfile	class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	76	-
+D31	COMMON	Common	FrameInfo	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	85	-
+D32	COMMON	Common	SizeKind	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	93	-
+D33	COMMON	Common	SizeBound	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	94	-
+D34	COMMON	Common	FailureGuarantee	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	95	-
+D35	COMMON	Common	Digest128	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	96	-
+D36	COMMON	Common	KeyHashMode	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	98	-
+D37	COMMON	Common	KeySizeProofKind	enum class	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	99	-
+D38	COMMON	Common	KeySizeDecision	struct	DECLARATION	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	101	-
+D39	FND_GRAPH	TypeModel	detail::TypeGraph	using	ALIAS_OR_IMPORT	efdd1e31c3ed89da62faddf0d6f93afd0d40697d	1	-
+D40	FND_GRAPH	TypeModel	detail::TypeGraphBuilder	using	ALIAS_OR_IMPORT	efdd1e31c3ed89da62faddf0d6f93afd0d40697d	1	-
+D41	MDL	TypeModel	detail::TypeArena	using	ALIAS_OR_IMPORT	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	1	-
+D42	MDL	TypeModel	detail::DeclarationMetadata	using	ALIAS_OR_IMPORT	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	1	-
+D43	MDL	TypeModel	CollectionIdentityRequirement	enum class	DECLARATION	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	2	-
+D44	MDL	TypeModel	CollectionIdentityEntry	struct	DECLARATION	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	4	-
+D45	VIEW	TypeModel	detail::TypeRef	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	1	-
+D46	VIEW	TypeModel	detail::TypeView	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	1	-
+D47	VIEW	TypeModel	detail::MemberView	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	1	-
+D48	VIEW	TypeModel	detail::Kind	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	2	-
+D49	VIEW	TypeModel	detail::NodeId	using	ALIAS_OR_IMPORT	be87791090cf31a32c181408f96b8284bf289a28	2	-
+D50	BLD_CORE	TypeBuilder	detail::TypeArenaBuilder	using	ALIAS_OR_IMPORT	df420797ad7aad17f3c5c74a3408709991766e70	1	-
+D51	BLD_CORE	TypeBuilder	detail::TypeGraphDraft	using	ALIAS_OR_IMPORT	df420797ad7aad17f3c5c74a3408709991766e70	1	-
+D52	BLD_CORE	TypeBuilder	detail::TypeBuilderCore	using	ALIAS_OR_IMPORT	df420797ad7aad17f3c5c74a3408709991766e70	1	-
+D53	BLD_SCOPE	TypeBuilder	detail::ScopeRegistry	using	ALIAS_OR_IMPORT	6e325d781d91743ac6074fd6b4ce0e89051e70c8	1	-
+D54	DAT	DynamicData	LayoutAddress	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	1	-
+D55	DAT	DynamicData	AddressKind	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	3	-
+D56	DAT	DynamicData	ValueAddress	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	4	-
+D57	DAT	DynamicData	MemberSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	5	-
+D58	DAT	DynamicData	IndexSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	6	-
+D59	DAT	DynamicData	MapKey	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	7	-
+D60	DAT	DynamicData	DiscriminatorSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	8	-
+D61	DAT	DynamicData	SelectorStep	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	9	-
+D62	DAT	DynamicData	AccessDirection	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	10	-
+D63	DAT	DynamicData	LoanMode	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	11	-
+D64	DAT	DynamicData	LoanPhase	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	13	-
+D65	DAT	DynamicData	MemberLookupMode	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	14	-
+D66	DAT	DynamicData	DataMemberHandle	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	15	-
+D67	DAT	DynamicData	RuntimeMemberInfo	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	16	-
+D68	DAT	DynamicData	ValueSelector	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	25	-
+D69	DAT	DynamicData	ValueInput	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	26	-
+D70	DAT	DynamicData	WriteIntentKind	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	27	-
+D71	DAT	DynamicData	WriteIntent	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	28	-
+D72	DAT	DynamicData	InitialValue	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	29	-
+D73	DAT	DynamicData	InitialValues	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	30	-
+D74	DAT	DynamicData	BulkRequest	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	31	-
+D75	DAT	DynamicData	BulkResult	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	32	-
+D76	DAT	DynamicData	ReadBlockFn	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	35	-
+D77	DAT	DynamicData	FillBlockFn	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	36	-
+D78	DAT	DynamicData	MutationKind	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	38	-
+D79	DAT	DynamicData	ClearMode	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	39	-
+D80	DAT	DynamicData	LoanToken	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	40	-
+D81	DAT	DynamicData	LayoutSlot	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	41	-
+D82	DAT	DynamicData	BitfieldSlot	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	42	-
+D83	DAT	DynamicData	LayoutNode	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	43	-
+D84	DAT	DynamicData	ValueLayout	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	44	-
+D85	DAT	DynamicData	ValueLayout::State	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	56	D84
+D86	DAT	DynamicData	TypedBlock	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	63	-
+D87	DAT	DynamicData	AggregateValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	64	-
+D88	DAT	DynamicData	UnionValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	65	-
+D89	DAT	DynamicData	CollectionValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	66	-
+D90	DAT	DynamicData	MapValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	67	-
+D91	DAT	DynamicData	BitValueSlots	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	68	-
+D92	DAT	DynamicData	InstanceRecord	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	69	-
+D93	DAT	DynamicData	LoanRecord	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	70	-
+D94	DAT	DynamicData	LookupToken	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	72	-
+D95	DAT	DynamicData	DataAccessLimits	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	73	-
+D96	DAT	DynamicData	DataStorageUsage	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	76	-
+D97	DAT	DynamicData	NativeData	class	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	77	-
+D98	DAT	DynamicData	ConstBoundAccess	class	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	78	-
+D99	DAT	DynamicData	StagedWrite	class	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	79	-
+D100	DAT	DynamicData	LoanLease	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	80	-
+D101	DAT	DynamicData	LoanLease::PayloadState	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	118	D100
+D102	DAT	DynamicData	LoanLease::StorageState	struct	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	119	D100
+D103	DAT	DynamicData	NativeData	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	131	-
+D104	DAT	DynamicData	ConstBoundAccess	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	178	-
+D105	DAT	DynamicData	StagedWrite	class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	199	-
+D106	DAT	DynamicData	StagedWrite::Phase	enum class	DECLARATION	0a33c0f08f951465f81b15042f127758ffdd6fd4	224	D105
+D107	DAT	DynamicData	StagedWrite::State	struct	FORWARD	0a33c0f08f951465f81b15042f127758ffdd6fd4	228	D105
+D108	DAT	DynamicData	ConstDataView	using	ALIAS_OR_IMPORT	0a33c0f08f951465f81b15042f127758ffdd6fd4	232	-
+D109	TOBJ_DTO	TypeObject	type_object_preview::EquivalenceHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	3	-
+D110	TOBJ_DTO	TypeObject	type_object_preview::CompleteHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	4	-
+D111	TOBJ_DTO	TypeObject	type_object_preview::MinimalHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	5	-
+D112	TOBJ_DTO	TypeObject	type_object_preview::CompleteComponentMemberId	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	6	-
+D113	TOBJ_DTO	TypeObject	type_object_preview::MinimalComponentMemberId	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	7	-
+D114	TOBJ_DTO	TypeObject	type_object_preview::StringIdentifier	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	8	-
+D115	TOBJ_DTO	TypeObject	type_object_preview::TypeIdentifier	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	9	-
+D116	TOBJ_DTO	TypeObject	type_object_preview::AppliedAnnotationParameter	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	10	-
+D117	TOBJ_DTO	TypeObject	type_object_preview::AppliedAnnotation	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	11	-
+D118	TOBJ_DTO	TypeObject	type_object_preview::AppliedAnnotationSeq	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	12	-
+D119	TOBJ_DTO	TypeObject	type_object_preview::AppliedVerbatimAnnotation	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	13	-
+D120	TOBJ_DTO	TypeObject	type_object_preview::AppliedBuiltinTypeAnnotations	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	14	-
+D121	TOBJ_DTO	TypeObject	type_object_preview::BuiltinNumericValue	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	15	-
+D122	TOBJ_DTO	TypeObject	type_object_preview::AppliedBuiltinMemberAnnotations	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	16	-
+D123	TOBJ_DTO	TypeObject	type_object_preview::CompleteTypeDetail	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	17	-
+D124	TOBJ_DTO	TypeObject	type_object_preview::CompleteAliasType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	18	-
+D125	TOBJ_DTO	TypeObject	type_object_preview::MinimalAliasType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	19	-
+D126	TOBJ_DTO	TypeObject	type_object_preview::CompleteStructMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	20	-
+D127	TOBJ_DTO	TypeObject	type_object_preview::MinimalStructMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	21	-
+D128	TOBJ_DTO	TypeObject	type_object_preview::CompleteStructType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	22	-
+D129	TOBJ_DTO	TypeObject	type_object_preview::MinimalStructType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	23	-
+D130	TOBJ_DTO	TypeObject	type_object_preview::CompleteUnionMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	24	-
+D131	TOBJ_DTO	TypeObject	type_object_preview::MinimalUnionMember	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	25	-
+D132	TOBJ_DTO	TypeObject	type_object_preview::CompleteUnionType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	26	-
+D133	TOBJ_DTO	TypeObject	type_object_preview::MinimalUnionType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	27	-
+D134	TOBJ_DTO	TypeObject	type_object_preview::CompleteAnnotationParameter	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	28	-
+D135	TOBJ_DTO	TypeObject	type_object_preview::MinimalAnnotationParameter	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	29	-
+D136	TOBJ_DTO	TypeObject	type_object_preview::CompleteAnnotationType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	30	-
+D137	TOBJ_DTO	TypeObject	type_object_preview::MinimalAnnotationType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	31	-
+D138	TOBJ_DTO	TypeObject	type_object_preview::CompleteSequenceType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	32	-
+D139	TOBJ_DTO	TypeObject	type_object_preview::MinimalSequenceType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	33	-
+D140	TOBJ_DTO	TypeObject	type_object_preview::CompleteArrayType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	34	-
+D141	TOBJ_DTO	TypeObject	type_object_preview::MinimalArrayType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	35	-
+D142	TOBJ_DTO	TypeObject	type_object_preview::CompleteMapType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	36	-
+D143	TOBJ_DTO	TypeObject	type_object_preview::MinimalMapType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	37	-
+D144	TOBJ_DTO	TypeObject	type_object_preview::CompleteEnumeratedLiteral	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	38	-
+D145	TOBJ_DTO	TypeObject	type_object_preview::MinimalEnumeratedLiteral	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	39	-
+D146	TOBJ_DTO	TypeObject	type_object_preview::CompleteEnumeratedType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	40	-
+D147	TOBJ_DTO	TypeObject	type_object_preview::MinimalEnumeratedType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	41	-
+D148	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitflag	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	42	-
+D149	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitflag	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	43	-
+D150	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitmaskType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	44	-
+D151	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitmaskType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	45	-
+D152	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitfield	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	46	-
+D153	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitfield	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	47	-
+D154	TOBJ_DTO	TypeObject	type_object_preview::CompleteBitsetType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	48	-
+D155	TOBJ_DTO	TypeObject	type_object_preview::MinimalBitsetType	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	49	-
+D156	TOBJ_DTO	TypeObject	type_object_preview::CompleteTypeObject	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	50	-
+D157	TOBJ_DTO	TypeObject	type_object_preview::MinimalTypeObject	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	51	-
+D158	TOBJ_DTO	TypeObject	detail::NameHash	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	52	-
+D159	TOBJ_DTO	TypeObject	TypeObject	using	ALIAS_OR_IMPORT	717f62331b2c55bb20b9228295aecd3cc7f5264c	55	-
+D160	TOBJ_DTO	TypeObject	ObjectRecord	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	58	-
+D161	TOBJ_DTO	TypeObject	ObjectGraph	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	59	-
+D162	TOBJ_DTO	TypeObject	TypeIdentifierWithSize	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	60	-
+D163	TOBJ_DTO	TypeObject	TypeIdentifierWithDependencies	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	61	-
+D164	TOBJ_DTO	TypeObject	TypeInformation	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	62	-
+D165	TOBJ_DTO	TypeObject	OrdinaryReferenceEdge	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	65	-
+D166	TOBJ_DTO	TypeObject	ParsedTypeObjectSet	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	66	-
+D167	TOBJ_DTO	TypeObject	EquivalenceSelection	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	67	-
+D168	TOBJ_DTO	TypeObject	MinimalMemberOrder	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	68	-
+D169	TOBJ_DTO	TypeObject	MinimalMemberFlags	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	69	-
+D170	TOBJ_DTO	TypeObject	TypeObjectIdlEdition	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	70	-
+D171	TOBJ_DTO	TypeObject	SccSingletonPolicy	enum class	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	71	-
+D172	TOBJ_DTO	TypeObject	CanonicalIdentityProfile	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	72	-
+D173	TOBJ_DTO	TypeObject	IdentityPolicy	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	78	-
+D174	TOBJ_DTO	TypeObject	IdentifierMapping	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	79	-
+D175	TOBJ_DTO	TypeObject	IdentityName	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	81	-
+D176	TOBJ_DTO	TypeObject	IdentityPlan	struct	DECLARATION	717f62331b2c55bb20b9228295aecd3cc7f5264c	82	-
+D177	TYPEID	TypeObject	OrderingEvidence	enum class	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	1	-
+D178	TYPEID	TypeObject	EvidenceScope	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	2	-
+D179	TYPEID	TypeObject	OrdinaryRecordExtent	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	3	-
+D180	TYPEID	TypeObject	SccExtentEvidence	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	6	-
+D181	TYPEID	TypeObject	VerifiedTypeEvidence	class	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	13	-
+D182	TYPEID	TypeObject	VerifiedTypeEvidence::State	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	28	D181
+D183	TYPEID	TypeObject	VerifiedOrdinaryMapping	class	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	35	-
+D184	TYPEID	TypeObject	VerifiedOrdinaryMapping::State	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	43	D183
+D185	TYPEID	TypeObject	TypeInformationRequest	struct	DECLARATION	3dcc9152cf1fbc0750037d91abc1f9009b805520	48	-
+D186	WIRE_SCHEMA	TypeCompatibility	WireKind	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	1	-
+D187	WIRE_SCHEMA	TypeCompatibility	WireExt	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	2	-
+D188	WIRE_SCHEMA	TypeCompatibility	DefaultKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	3	-
+D189	WIRE_SCHEMA	TypeCompatibility	WireDefault	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	4	-
+D190	WIRE_SCHEMA	TypeCompatibility	NameKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	5	-
+D191	WIRE_SCHEMA	TypeCompatibility	WireName	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	6	-
+D192	WIRE_SCHEMA	TypeCompatibility	FlagKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	9	-
+D193	WIRE_SCHEMA	TypeCompatibility	WireFlags	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	10	-
+D194	WIRE_SCHEMA	TypeCompatibility	BranchDefaultKnowledge	enum class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	11	-
+D195	WIRE_SCHEMA	TypeCompatibility	WireCaseLabel	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	12	-
+D196	WIRE_SCHEMA	TypeCompatibility	WireMember	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	13	-
+D197	WIRE_SCHEMA	TypeCompatibility	WireLiteral	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	14	-
+D198	WIRE_SCHEMA	TypeCompatibility	WireBitflag	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	15	-
+D199	WIRE_SCHEMA	TypeCompatibility	WireBitfield	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	16	-
+D200	WIRE_SCHEMA	TypeCompatibility	WireNode	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	17	-
+D201	WIRE_SCHEMA	TypeCompatibility	WireSchema	class	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	28	-
+D202	WIRE_SCHEMA	TypeCompatibility	WireSchema::State	struct	DECLARATION	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	39	D201
+D203	COMP_NATIVE	TypeCompatibility	Verdict	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	1	-
+D204	COMP_NATIVE	TypeCompatibility	AssignabilityPolicy	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	2	-
+D205	COMP_NATIVE	TypeCompatibility	CompatibilityResult	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	4	-
+D206	COMP_NATIVE	TypeCompatibility	RelationView	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	5	-
+D207	COMP_NATIVE	TypeCompatibility	RelationStrength	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	6	-
+D208	COMP_NATIVE	TypeCompatibility	CompatibilityContext	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	8	-
+D209	COMP_NATIVE	TypeCompatibility	TargetSchema	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	10	-
+D210	COMP_NATIVE	TypeCompatibility	SourceSchema	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	11	-
+D211	COMP_NATIVE	TypeCompatibility	ConvertAction	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	13	-
+D212	COMP_NATIVE	TypeCompatibility	ConstructionPolicy	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	14	-
+D213	COMP_NATIVE	TypeCompatibility	ConversionEdgeKind	enum class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	15	-
+D214	COMP_NATIVE	TypeCompatibility	ConversionStep	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	16	-
+D215	COMP_NATIVE	TypeCompatibility	ConversionNode	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	17	-
+D216	COMP_NATIVE	TypeCompatibility	ConversionPlan	class	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	18	-
+D217	COMP_NATIVE	TypeCompatibility	ConversionPlan::State	struct	DECLARATION	d470a30053159a726ea4bc48c57c311b860a7f31	29	D216
+D218	COMP_EVIDENCE	TypeCompatibility	TargetEvidence	struct	DECLARATION	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	2	-
+D219	COMP_EVIDENCE	TypeCompatibility	SourceEvidence	struct	DECLARATION	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	3	-
+D220	IR	Serialization	IROp	enum class	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	1	-
+D221	IR	Serialization	IRMember	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	2	-
+D222	IR	Serialization	IRNode	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	3	-
+D223	IR	Serialization	SerializationIR	class	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	4	-
+D224	IR	Serialization	SerializationIR::State	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	16	D223
+D225	IR	Serialization	KeyProjection	class	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	19	-
+D226	IR	Serialization	KeyProjection::State	struct	DECLARATION	8a08e75fa340cfc12ff7818cb5604c1c4216c160	29	D225
+D227	SIZE	Serialization	SizeProof	class	DECLARATION	bead0217d6d551692c2a1805a5087c94aae959da	7	-
+D228	SIZE	Serialization	SizeProof::State	struct	DECLARATION	bead0217d6d551692c2a1805a5087c94aae959da	15	D227
+D229	DYN	Serialization	Opcode	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	1	-
+D230	DYN	Serialization	MemberHeaderForm	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	2	-
+D231	DYN	Serialization	CollectionWireForm	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	3	-
+D232	DYN	Serialization	InstructionWireRules	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	4	-
+D233	DYN	Serialization	InstructionIndex	using	ALIAS_OR_IMPORT	862c35ef5050b0cefdc69912900001e72bb40064	10	-
+D234	DYN	Serialization	EntryIndex	using	ALIAS_OR_IMPORT	862c35ef5050b0cefdc69912900001e72bb40064	11	-
+D235	DYN	Serialization	Instruction	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	12	-
+D236	DYN	Serialization	WireEntry	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	13	-
+D237	DYN	Serialization	BranchTarget	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	14	-
+D238	DYN	Serialization	BranchTable	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	15	-
+D239	DYN	Serialization	ValueAccessKind	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	16	-
+D240	DYN	Serialization	SlotBinding	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	17	-
+D241	DYN	Serialization	BoundAction	enum class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	18	-
+D242	DYN	Serialization	BoundCall	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	19	-
+D243	DYN	Serialization	BindingContextNode	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	20	-
+D244	DYN	Serialization	ExecutionFrame	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	23	-
+D245	DYN	Serialization	WirePlan	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	24	-
+D246	DYN	Serialization	WirePlan::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	33	D245
+D247	DYN	Serialization	DynamicEncoder	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	36	-
+D248	DYN	Serialization	DynamicEncoder::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	44	D247
+D249	DYN	Serialization	DynamicDecoder	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	47	-
+D250	DYN	Serialization	DynamicDecoder::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	56	D249
+D251	DYN	Serialization	BoundKeyHash	class	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	60	-
+D252	DYN	Serialization	BoundKeyHash::State	struct	DECLARATION	862c35ef5050b0cefdc69912900001e72bb40064	68	D251
+D253	STAT	Serialization	TypeTraits	struct	FORWARD	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	1	-
+D254	STAT	Serialization	StaticPublishTraits	struct	DECLARATION	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	6	-
+D255	STAT	Serialization	MemberTraits	struct	FORWARD	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	7	-
+D256	STAT	Serialization	StaticCodec	struct	DECLARATION	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	8	-
+D257	FRONT_SPI	TypeParser	TypeSyntax	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	1	-
+D258	FRONT_SPI	TypeParser	SourceText	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	3	-
+D259	FRONT_SPI	TypeParser	SourceRequestKind	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	4	-
+D260	FRONT_SPI	TypeParser	SourceRequest	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	5	-
+D261	FRONT_SPI	TypeParser	ParseLimits	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	6	-
+D262	FRONT_SPI	TypeParser	ParserMemoryPolicy	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	8	-
+D263	FRONT_SPI	TypeParser	IdlInputForm	enum class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	9	-
+D264	FRONT_SPI	TypeParser	ParseOptions	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	10	-
+D265	FRONT_SPI	TypeParser	Diagnostic	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	11	-
+D266	FRONT_SPI	TypeParser	ModelDocument	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	12	-
+D267	FRONT_SPI	TypeParser	ParseFailure	struct	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	13	-
+D268	FRONT_SPI	TypeParser	SourceResolver	class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	14	-
+D269	FRONT_SPI	TypeParser	ExternalTypeSource	class	DECLARATION	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	28	-
+D270	GEN	Deferred	CppMapping	enum class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	1	-
+D271	GEN	Deferred	GenerationMode	enum class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	2	-
+D272	GEN	Deferred	GeneratorLimits	struct	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	3	-
+D273	GEN	Deferred	GeneratorOptions	struct	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	4	-
+D274	GEN	Deferred	GeneratedFileKind	enum class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	12	-
+D275	GEN	Deferred	GeneratedFile	struct	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	13	-
+D276	GEN	Deferred	GenerationPlan	class	DECLARATION	01cc238e5685db6117ba8a560af249fbd62bb5f6	15	-
+D277	GEN	Deferred	GenerationPlan::State	struct	FORWARD	01cc238e5685db6117ba8a560af249fbd62bb5f6	22	D276
+D278	TXT	Serialization	DataSyntax	enum class	DECLARATION	314aedc3e7f91561f7dec8d807d3cb76f270df80	1	-
+D279	API_COMMON	LanguageBinding	BindingContext	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	1	-
+D280	API_COMMON	LanguageBinding	BindingFailureKind	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	2	-
+D281	API_COMMON	LanguageBinding	BindingResultKind	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	3	-
+D282	API_COMMON	LanguageBinding	BindingOperation	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	4	-
+D283	API_COMMON	LanguageBinding	BindingErrorPolicy	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	5	-
+D284	API_COMMON	LanguageBinding	BindingFailure	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	6	-
+D285	API_COMMON	LanguageBinding	FactoryEpoch	struct	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	12	-
+D286	API_COMMON	LanguageBinding	FactoryState	enum class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	13	-
+D287	API_COMMON	LanguageBinding	FactoryContext	class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	14	-
+D288	API_COMMON	LanguageBinding	FactoryContext::State	struct	FORWARD	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	27	D287
+D289	API_COMMON	LanguageBinding	BindingDataReference	class	DECLARATION	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	32	-
+D290	API_TRAD	LanguageBinding	TraditionalTypeReference	struct	DECLARATION	352fcf39b18b188263df03fa918e48262f5adfed	3	-
+D291	API_TRAD	LanguageBinding	TraditionalDataReference	struct	DECLARATION	352fcf39b18b188263df03fa918e48262f5adfed	4	-
+D292	API_MODERN	LanguageBinding	ModernTypeDelegate	struct	DECLARATION	40d91815c41f46e61049c45053b228ea5ff95f7f	3	-
+D293	API_MODERN	LanguageBinding	ModernDataDelegate	struct	DECLARATION	40d91815c41f46e61049c45053b228ea5ff95f7f	4	-
+D294	API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	class	DECLARATION	2b0a23d28b38444ea84154b81506eb97e13456f1	1	-
+D295	API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType::State	struct	DECLARATION	2b0a23d28b38444ea84154b81506eb97e13456f1	8	D294
+D296	API_TRAD_FULL	LanguageBinding	TraditionalFullContext	class	DECLARATION	92dba3b026d778d0bb9f16766d9711f4a1303340	1	-
+D297	API_TRAD_FULL	LanguageBinding	TraditionalFullContext::State	struct	FORWARD	92dba3b026d778d0bb9f16766d9711f4a1303340	9	D296
+D298	API_MODERN_FULL	LanguageBinding	ModernFullContext	class	DECLARATION	74490f77c6a993367a2c30d95c8429649ed25e2d	1	-
+D299	API_MODERN_FULL	LanguageBinding	ModernFullContext::State	struct	FORWARD	74490f77c6a993367a2c30d95c8429649ed25e2d	9	D298
+D300	LOOK	TypeDiscovery	LookupPolicy	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	1	-
+D301	LOOK	TypeDiscovery	WireContinuation	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	2	-
+D302	LOOK	TypeDiscovery	LookupPeer	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	3	-
+D303	LOOK	TypeDiscovery	DependencyQuery	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	4	-
+D304	LOOK	TypeDiscovery	DependencyPage	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	5	-
+D305	LOOK	TypeDiscovery	TypeObjectQuery	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	6	-
+D306	LOOK	TypeDiscovery	TypeObjectReply	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	7	-
+D307	LOOK	TypeDiscovery	AssemblyTicket	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	8	-
+D308	LOOK	TypeDiscovery	LookupRequestId	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	9	-
+D309	LOOK	TypeDiscovery	AssemblyRequest	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	10	-
+D310	LOOK	TypeDiscovery	AssemblyProgress	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	11	-
+D311	LOOK	TypeDiscovery	LookupUsage	struct	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	12	-
+D312	LOOK	TypeDiscovery	LookupAdvertisementLease	class	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	13	-
+D313	LOOK	TypeDiscovery	LookupAdvertisementLease::State	struct	FORWARD	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	21	D312
+D314	LOOK	TypeDiscovery	TypeLookupStore	class	DECLARATION	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	24	-
+D315	LOOK	TypeDiscovery	TypeLookupStore::State	struct	FORWARD	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	51	D314
+D316	REGISTRY	TypeDiscovery	RegistrationToken	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	1	-
+D317	REGISTRY	TypeDiscovery	RegistryLimits	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	2	-
+D318	REGISTRY	TypeDiscovery	RegistrationRequest	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	3	-
+D319	REGISTRY	TypeDiscovery	RegistrationRecord	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	4	-
+D320	REGISTRY	TypeDiscovery	PairedRegistrationRequest	struct	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	5	-
+D321	REGISTRY	TypeDiscovery	TypeRegistry	class	DECLARATION	173ad5a58b42a1f981eb00457d362633809549ad	6	-
+D322	REGISTRY	TypeDiscovery	TypeRegistry::State	struct	FORWARD	173ad5a58b42a1f981eb00457d362633809549ad	28	D321
+D323	SUP_COMMON	TypeSupport	StaticTypeSupport	class	FORWARD	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	1	-
+D324	SUP_COMMON	TypeSupport	DynamicTypeSupport	class	FORWARD	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	2	-
+D325	SUP_COMMON	TypeSupport	TypeSupport	class	FORWARD	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	3	-
+D326	SUP_COMMON	TypeSupport	ConstSampleRef	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	6	-
+D327	SUP_COMMON	TypeSupport	SampleRef	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	16	-
+D328	SUP_COMMON	TypeSupport	OwnedSample	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	26	-
+D329	SUP_COMMON	TypeSupport	PrintOptions	struct	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	44	-
+D330	SUP_COMMON	TypeSupport	PrintSink	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	45	-
+D331	SUP_COMMON	TypeSupport	TypeSupport	class	DECLARATION	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	56	-
+D332	SUP_STATIC	TypeSupport	StaticTypeSupport	class	DECLARATION	9c171f2f86b398c094e08dfd9bb25fdc705e5318	1	-
+D333	SUP_STATIC	TypeSupport	StaticTypeSupport::State	struct	DECLARATION	9c171f2f86b398c094e08dfd9bb25fdc705e5318	34	D332
+D334	SUP_DYNAMIC	TypeSupport	DynamicSupportOptions	struct	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	2	-
+D335	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	class	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	3	-
+D336	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport::ReceivePlan	struct	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	40	D335
+D337	SUP_DYNAMIC	TypeSupport	DynamicTypeSupport::State	struct	DECLARATION	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	41	D335
+D338	MATCH	TypeDiscovery	AdvertisementState	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	1	-
+D339	MATCH	TypeDiscovery	EndpointAdvertisement	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	2	-
+D340	MATCH	TypeDiscovery	WriterRepresentation	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	5	-
+D341	MATCH	TypeDiscovery	ReaderRepresentation	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	6	-
+D342	MATCH	TypeDiscovery	TypeConsistencyKind	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	7	-
+D343	MATCH	TypeDiscovery	TypeConsistencyPolicy	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	8	-
+D344	MATCH	TypeDiscovery	ReaderEndpoint	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	9	-
+D345	MATCH	TypeDiscovery	WriterEndpoint	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	10	-
+D346	MATCH	TypeDiscovery	MatchReason	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	11	-
+D347	MATCH	TypeDiscovery	MatchOutcome	enum class	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	12	-
+D348	MATCH	TypeDiscovery	MatchRequestContext	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	13	-
+D349	MATCH	TypeDiscovery	PendingMatch	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	14	-
+D350	MATCH	TypeDiscovery	MatchDecision	struct	DECLARATION	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	15	-
+D351	DDS_COMPOSE	TypeSupport	TypeAdvertisement	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	3	-
+D352	DDS_COMPOSE	TypeSupport	StaticTypeAdvertisement	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	14	-
+D353	DDS_COMPOSE	TypeSupport	ParticipantRegistration	class	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	24	-
+D354	DDS_COMPOSE	TypeSupport	PublicSupportContext	class	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	25	-
+D355	DDS_COMPOSE	TypeSupport	PublicTypeSupport	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	26	-
+D356	DDS_COMPOSE	TypeSupport	PublicFooTypeSupport	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	40	-
+D357	DDS_COMPOSE	TypeSupport	PublicDynamicTypeSupport	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	46	-
+D358	DDS_COMPOSE	TypeSupport	AttachmentLimits	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	53	-
+D359	DDS_COMPOSE	TypeSupport	AttachmentAccount	struct	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	54	-
+D360	DDS_COMPOSE	TypeSupport	AttachmentSnapshot	struct	FORWARD	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	55	-
+D361	DDS_COMPOSE	TypeSupport	CdrBufferLease	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	56	-
+D362	DDS_COMPOSE	TypeSupport	CdrSampleAttachment	class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	67	-
+D363	DDS_COMPOSE	TypeSupport	BuiltinTypeKind	enum class	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	86	-
+D364	DDS_COMPOSE	TypeSupport	BuiltinTypeDefinition	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	87	-
+D365	DDS_COMPOSE	TypeSupport	BuiltinTypeSet	struct	DECLARATION	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	88	-
+
+===== END design/r2_2/current_design/CLASS_DECLARATIONS.tsv =====
+
+===== BEGIN design/r2_2/current_design/CLASS_RELATIONS.tsv | blob 8dccb132ebfc90e339f9d013a003f5ce5203ac31 =====
+from_id	to_id_or_name	relation_kind	block_line
+D84	D85	LEXICAL_NESTED	56
+D100	D101	LEXICAL_NESTED	118
+D100	D102	LEXICAL_NESTED	119
+D105	D106	LEXICAL_NESTED	224
+D105	D107	LEXICAL_NESTED	228
+D181	D182	LEXICAL_NESTED	28
+D183	D184	LEXICAL_NESTED	43
+D201	D202	LEXICAL_NESTED	39
+D216	D217	LEXICAL_NESTED	29
+D223	D224	LEXICAL_NESTED	16
+D225	D226	LEXICAL_NESTED	29
+D227	D228	LEXICAL_NESTED	15
+D245	D246	LEXICAL_NESTED	33
+D247	D248	LEXICAL_NESTED	44
+D249	D250	LEXICAL_NESTED	56
+D251	D252	LEXICAL_NESTED	68
+D276	D277	LEXICAL_NESTED	22
+D287	D288	LEXICAL_NESTED	27
+D294	D295	LEXICAL_NESTED	8
+D296	D297	LEXICAL_NESTED	9
+D298	D299	LEXICAL_NESTED	9
+D312	D313	LEXICAL_NESTED	21
+D314	D315	LEXICAL_NESTED	51
+D321	D322	LEXICAL_NESTED	28
+D332	D333	LEXICAL_NESTED	34
+D335	D336	LEXICAL_NESTED	40
+D335	D337	LEXICAL_NESTED	41
+D332	D331	EXPLICIT_BASE	1
+D335	D331	EXPLICIT_BASE	3
+D356	D355	EXPLICIT_BASE	40
+D357	D356	EXPLICIT_BASE	46
+
+===== END design/r2_2/current_design/CLASS_RELATIONS.tsv =====
+
+===== BEGIN design/r2_2/current_design/TYPE_REFERENCE_CANDIDATES.tsv | blob 9696f9ea5d5c8bd9f98327e8120ca8629e77df61 =====
+from_id	to_id_candidates	relation_kind	token
+D10	D16	TEXT_TYPE_REFERENCE_CANDIDATE	Encoding
+D11	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D11	D10	TEXT_TYPE_REFERENCE_CANDIDATE	ErrorStage
+D12	D11	TEXT_TYPE_REFERENCE_CANDIDATE	ErrorContext
+D13	D7	TEXT_TYPE_REFERENCE_CANDIDATE	Limits
+D13	D12	TEXT_TYPE_REFERENCE_CANDIDATE	DiagnosticSink
+D13	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D13	D11	TEXT_TYPE_REFERENCE_CANDIDATE	ErrorContext
+D14	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D14	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D24	D16	TEXT_TYPE_REFERENCE_CANDIDATE	Encoding
+D24	D17	TEXT_TYPE_REFERENCE_CANDIDATE	Endian
+D24	D21	TEXT_TYPE_REFERENCE_CANDIDATE	WireFormat
+D24	D18	TEXT_TYPE_REFERENCE_CANDIDATE	Framing
+D24	D19	TEXT_TYPE_REFERENCE_CANDIDATE	MapProfile
+D24	D20	TEXT_TYPE_REFERENCE_CANDIDATE	HeaderEdition
+D24	D23	TEXT_TYPE_REFERENCE_CANDIDATE	SampleProjection
+D26	D25	TEXT_TYPE_REFERENCE_CANDIDATE	Xcdr1HeaderPolicy
+D28	D27	TEXT_TYPE_REFERENCE_CANDIDATE	HeaderIdSet
+D28	D20	TEXT_TYPE_REFERENCE_CANDIDATE	HeaderEdition
+D28	D19	TEXT_TYPE_REFERENCE_CANDIDATE	MapProfile
+D28	D23	TEXT_TYPE_REFERENCE_CANDIDATE	SampleProjection
+D28	D26	TEXT_TYPE_REFERENCE_CANDIDATE	ReceiveCompatibility
+D30	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D30	D24	TEXT_TYPE_REFERENCE_CANDIDATE	SampleProfile
+D30	D22	TEXT_TYPE_REFERENCE_CANDIDATE	RootExtensibility
+D31	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D33	D32	TEXT_TYPE_REFERENCE_CANDIDATE	SizeKind
+D38	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D38	D36	TEXT_TYPE_REFERENCE_CANDIDATE	KeyHashMode
+D38	D37	TEXT_TYPE_REFERENCE_CANDIDATE	KeySizeProofKind
+D44	D43	TEXT_TYPE_REFERENCE_CANDIDATE	CollectionIdentityRequirement
+D56	D55	TEXT_TYPE_REFERENCE_CANDIDATE	AddressKind
+D67	D66	TEXT_TYPE_REFERENCE_CANDIDATE	DataMemberHandle
+D71	D70	TEXT_TYPE_REFERENCE_CANDIDATE	WriteIntentKind
+D71	D68	TEXT_TYPE_REFERENCE_CANDIDATE	ValueSelector
+D72	D68	TEXT_TYPE_REFERENCE_CANDIDATE	ValueSelector
+D72	D69	TEXT_TYPE_REFERENCE_CANDIDATE	ValueInput
+D83	D81	TEXT_TYPE_REFERENCE_CANDIDATE	LayoutSlot
+D83	D82	TEXT_TYPE_REFERENCE_CANDIDATE	BitfieldSlot
+D84	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D84	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D84	D54	TEXT_TYPE_REFERENCE_CANDIDATE	LayoutAddress
+D84	D83	TEXT_TYPE_REFERENCE_CANDIDATE	LayoutNode
+D84	D85	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D85	D83	TEXT_TYPE_REFERENCE_CANDIDATE	LayoutNode
+D93	D80	TEXT_TYPE_REFERENCE_CANDIDATE	LoanToken
+D93	D56	TEXT_TYPE_REFERENCE_CANDIDATE	ValueAddress
+D93	D63	TEXT_TYPE_REFERENCE_CANDIDATE	LoanMode
+D93	D64	TEXT_TYPE_REFERENCE_CANDIDATE	LoanPhase
+D94	D66	TEXT_TYPE_REFERENCE_CANDIDATE	DataMemberHandle
+D94	D71	TEXT_TYPE_REFERENCE_CANDIDATE	WriteIntent
+D100	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D100	D68	TEXT_TYPE_REFERENCE_CANDIDATE	ValueSelector
+D100	D69	TEXT_TYPE_REFERENCE_CANDIDATE	ValueInput
+D100	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D100	D63	TEXT_TYPE_REFERENCE_CANDIDATE	LoanMode
+D100	D65	TEXT_TYPE_REFERENCE_CANDIDATE	MemberLookupMode
+D100	D66	TEXT_TYPE_REFERENCE_CANDIDATE	DataMemberHandle
+D100	D67	TEXT_TYPE_REFERENCE_CANDIDATE	RuntimeMemberInfo
+D100	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D100	D74	TEXT_TYPE_REFERENCE_CANDIDATE	BulkRequest
+D100	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D100	D75	TEXT_TYPE_REFERENCE_CANDIDATE	BulkResult
+D100	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D100	D79	TEXT_TYPE_REFERENCE_CANDIDATE	ClearMode
+D100	D104	TEXT_TYPE_REFERENCE_CANDIDATE	ConstBoundAccess
+D100	D105	TEXT_TYPE_REFERENCE_CANDIDATE	StagedWrite
+D100	D102	TEXT_TYPE_REFERENCE_CANDIDATE	StorageState
+D100	D56	TEXT_TYPE_REFERENCE_CANDIDATE	ValueAddress
+D100	D80	TEXT_TYPE_REFERENCE_CANDIDATE	LoanToken
+D103	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D103	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D103	D95	TEXT_TYPE_REFERENCE_CANDIDATE	DataAccessLimits
+D103	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D103	D65	TEXT_TYPE_REFERENCE_CANDIDATE	MemberLookupMode
+D103	D66	TEXT_TYPE_REFERENCE_CANDIDATE	DataMemberHandle
+D103	D67	TEXT_TYPE_REFERENCE_CANDIDATE	RuntimeMemberInfo
+D103	D68	TEXT_TYPE_REFERENCE_CANDIDATE	ValueSelector
+D103	D69	TEXT_TYPE_REFERENCE_CANDIDATE	ValueInput
+D103	D56	TEXT_TYPE_REFERENCE_CANDIDATE	ValueAddress
+D103	D71	TEXT_TYPE_REFERENCE_CANDIDATE	WriteIntent
+D103	D74	TEXT_TYPE_REFERENCE_CANDIDATE	BulkRequest
+D103	D75	TEXT_TYPE_REFERENCE_CANDIDATE	BulkResult
+D103	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D103	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D103	D79	TEXT_TYPE_REFERENCE_CANDIDATE	ClearMode
+D103	D100	TEXT_TYPE_REFERENCE_CANDIDATE	LoanLease
+D103	D63	TEXT_TYPE_REFERENCE_CANDIDATE	LoanMode
+D103	D104	TEXT_TYPE_REFERENCE_CANDIDATE	ConstBoundAccess
+D103	D105	TEXT_TYPE_REFERENCE_CANDIDATE	StagedWrite
+D103	D96	TEXT_TYPE_REFERENCE_CANDIDATE	DataStorageUsage
+D103	D102	TEXT_TYPE_REFERENCE_CANDIDATE	StorageState
+D104	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D104	D69	TEXT_TYPE_REFERENCE_CANDIDATE	ValueInput
+D104	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D104	D54	TEXT_TYPE_REFERENCE_CANDIDATE	LayoutAddress
+D104	D74	TEXT_TYPE_REFERENCE_CANDIDATE	BulkRequest
+D104	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D104	D75	TEXT_TYPE_REFERENCE_CANDIDATE	BulkResult
+D104	D59	TEXT_TYPE_REFERENCE_CANDIDATE	MapKey
+D104	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D104	D100	TEXT_TYPE_REFERENCE_CANDIDATE	LoanLease
+D104	D102	TEXT_TYPE_REFERENCE_CANDIDATE	StorageState
+D105	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D105	D69	TEXT_TYPE_REFERENCE_CANDIDATE	ValueInput
+D105	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D105	D54	TEXT_TYPE_REFERENCE_CANDIDATE	LayoutAddress
+D105	D71	TEXT_TYPE_REFERENCE_CANDIDATE	WriteIntent
+D105	D74	TEXT_TYPE_REFERENCE_CANDIDATE	BulkRequest
+D105	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D105	D59	TEXT_TYPE_REFERENCE_CANDIDATE	MapKey
+D105	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D105	D85	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D161	D160	TEXT_TYPE_REFERENCE_CANDIDATE	ObjectRecord
+D163	D162	TEXT_TYPE_REFERENCE_CANDIDATE	TypeIdentifierWithSize
+D164	D163	TEXT_TYPE_REFERENCE_CANDIDATE	TypeIdentifierWithDependencies
+D166	D161	TEXT_TYPE_REFERENCE_CANDIDATE	ObjectGraph
+D166	D165	TEXT_TYPE_REFERENCE_CANDIDATE	OrdinaryReferenceEdge
+D172	D168	TEXT_TYPE_REFERENCE_CANDIDATE	MinimalMemberOrder
+D172	D169	TEXT_TYPE_REFERENCE_CANDIDATE	MinimalMemberFlags
+D172	D170	TEXT_TYPE_REFERENCE_CANDIDATE	TypeObjectIdlEdition
+D172	D171	TEXT_TYPE_REFERENCE_CANDIDATE	SccSingletonPolicy
+D173	D172	TEXT_TYPE_REFERENCE_CANDIDATE	CanonicalIdentityProfile
+D176	D175	TEXT_TYPE_REFERENCE_CANDIDATE	IdentityName
+D176	D167	TEXT_TYPE_REFERENCE_CANDIDATE	EquivalenceSelection
+D178	D167	TEXT_TYPE_REFERENCE_CANDIDATE	EquivalenceSelection
+D178	D177	TEXT_TYPE_REFERENCE_CANDIDATE	OrderingEvidence
+D178	D172	TEXT_TYPE_REFERENCE_CANDIDATE	CanonicalIdentityProfile
+D180	D179	TEXT_TYPE_REFERENCE_CANDIDATE	OrdinaryRecordExtent
+D181	D178	TEXT_TYPE_REFERENCE_CANDIDATE	EvidenceScope
+D181	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D181	D161	TEXT_TYPE_REFERENCE_CANDIDATE	ObjectGraph
+D181	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D181	D179	TEXT_TYPE_REFERENCE_CANDIDATE	OrdinaryRecordExtent
+D181	D165	TEXT_TYPE_REFERENCE_CANDIDATE	OrdinaryReferenceEdge
+D181	D180	TEXT_TYPE_REFERENCE_CANDIDATE	SccExtentEvidence
+D181	D182	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D181	D166	TEXT_TYPE_REFERENCE_CANDIDATE	ParsedTypeObjectSet
+D181	D173	TEXT_TYPE_REFERENCE_CANDIDATE	IdentityPolicy
+D182	D184	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D182	D161	TEXT_TYPE_REFERENCE_CANDIDATE	ObjectGraph
+D182	D178	TEXT_TYPE_REFERENCE_CANDIDATE	EvidenceScope
+D182	D174	TEXT_TYPE_REFERENCE_CANDIDATE	IdentifierMapping
+D182	D165	TEXT_TYPE_REFERENCE_CANDIDATE	OrdinaryReferenceEdge
+D182	D179	TEXT_TYPE_REFERENCE_CANDIDATE	OrdinaryRecordExtent
+D182	D180	TEXT_TYPE_REFERENCE_CANDIDATE	SccExtentEvidence
+D183	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D183	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D183	D174	TEXT_TYPE_REFERENCE_CANDIDATE	IdentifierMapping
+D183	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D183	D184	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D184	D182	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D184	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D184	D174	TEXT_TYPE_REFERENCE_CANDIDATE	IdentifierMapping
+D189	D188	TEXT_TYPE_REFERENCE_CANDIDATE	DefaultKnowledge
+D191	D190	TEXT_TYPE_REFERENCE_CANDIDATE	NameKnowledge
+D196	D193	TEXT_TYPE_REFERENCE_CANDIDATE	WireFlags
+D196	D195	TEXT_TYPE_REFERENCE_CANDIDATE	WireCaseLabel
+D196	D191	TEXT_TYPE_REFERENCE_CANDIDATE	WireName
+D196	D189	TEXT_TYPE_REFERENCE_CANDIDATE	WireDefault
+D196	D194	TEXT_TYPE_REFERENCE_CANDIDATE	BranchDefaultKnowledge
+D197	D191	TEXT_TYPE_REFERENCE_CANDIDATE	WireName
+D197	D194	TEXT_TYPE_REFERENCE_CANDIDATE	BranchDefaultKnowledge
+D198	D191	TEXT_TYPE_REFERENCE_CANDIDATE	WireName
+D199	D191	TEXT_TYPE_REFERENCE_CANDIDATE	WireName
+D200	D186	TEXT_TYPE_REFERENCE_CANDIDATE	WireKind
+D200	D187	TEXT_TYPE_REFERENCE_CANDIDATE	WireExt
+D200	D191	TEXT_TYPE_REFERENCE_CANDIDATE	WireName
+D200	D193	TEXT_TYPE_REFERENCE_CANDIDATE	WireFlags
+D200	D196	TEXT_TYPE_REFERENCE_CANDIDATE	WireMember
+D200	D197	TEXT_TYPE_REFERENCE_CANDIDATE	WireLiteral
+D200	D198	TEXT_TYPE_REFERENCE_CANDIDATE	WireBitflag
+D200	D199	TEXT_TYPE_REFERENCE_CANDIDATE	WireBitfield
+D200	D189	TEXT_TYPE_REFERENCE_CANDIDATE	WireDefault
+D201	D200	TEXT_TYPE_REFERENCE_CANDIDATE	WireNode
+D201	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D201	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D201	D202	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D202	D200	TEXT_TYPE_REFERENCE_CANDIDATE	WireNode
+D205	D203	TEXT_TYPE_REFERENCE_CANDIDATE	Verdict
+D208	D204	TEXT_TYPE_REFERENCE_CANDIDATE	AssignabilityPolicy
+D208	D16	TEXT_TYPE_REFERENCE_CANDIDATE	Encoding
+D209	D201	TEXT_TYPE_REFERENCE_CANDIDATE	WireSchema
+D210	D201	TEXT_TYPE_REFERENCE_CANDIDATE	WireSchema
+D214	D211	TEXT_TYPE_REFERENCE_CANDIDATE	ConvertAction
+D214	D213	TEXT_TYPE_REFERENCE_CANDIDATE	ConversionEdgeKind
+D214	D212	TEXT_TYPE_REFERENCE_CANDIDATE	ConstructionPolicy
+D215	D214	TEXT_TYPE_REFERENCE_CANDIDATE	ConversionStep
+D216	D201	TEXT_TYPE_REFERENCE_CANDIDATE	WireSchema
+D216	D208	TEXT_TYPE_REFERENCE_CANDIDATE	CompatibilityContext
+D216	D215	TEXT_TYPE_REFERENCE_CANDIDATE	ConversionNode
+D216	D217	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D216	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D216	D210	TEXT_TYPE_REFERENCE_CANDIDATE	SourceSchema
+D216	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D217	D202	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D217	D201	TEXT_TYPE_REFERENCE_CANDIDATE	WireSchema
+D217	D204	TEXT_TYPE_REFERENCE_CANDIDATE	AssignabilityPolicy
+D217	D215	TEXT_TYPE_REFERENCE_CANDIDATE	ConversionNode
+D217	D16	TEXT_TYPE_REFERENCE_CANDIDATE	Encoding
+D218	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D219	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D221	D193	TEXT_TYPE_REFERENCE_CANDIDATE	WireFlags
+D221	D195	TEXT_TYPE_REFERENCE_CANDIDATE	WireCaseLabel
+D221	D194	TEXT_TYPE_REFERENCE_CANDIDATE	BranchDefaultKnowledge
+D222	D220	TEXT_TYPE_REFERENCE_CANDIDATE	IROp
+D222	D221	TEXT_TYPE_REFERENCE_CANDIDATE	IRMember
+D223	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D223	D201	TEXT_TYPE_REFERENCE_CANDIDATE	WireSchema
+D223	D23	TEXT_TYPE_REFERENCE_CANDIDATE	SampleProjection
+D223	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D223	D222	TEXT_TYPE_REFERENCE_CANDIDATE	IRNode
+D223	D224	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D224	D202,D226	AMBIGUOUS_TEXT_REFERENCE	State
+D224	D201	TEXT_TYPE_REFERENCE_CANDIDATE	WireSchema
+D224	D23	TEXT_TYPE_REFERENCE_CANDIDATE	SampleProjection
+D224	D222	TEXT_TYPE_REFERENCE_CANDIDATE	IRNode
+D225	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D225	D201	TEXT_TYPE_REFERENCE_CANDIDATE	WireSchema
+D225	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D225	D223	TEXT_TYPE_REFERENCE_CANDIDATE	SerializationIR
+D225	D226	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D226	D202,D224	AMBIGUOUS_TEXT_REFERENCE	State
+D226	D223	TEXT_TYPE_REFERENCE_CANDIDATE	SerializationIR
+D227	D223	TEXT_TYPE_REFERENCE_CANDIDATE	SerializationIR
+D227	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D227	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D227	D228	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D227	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D227	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D228	D202,D224,D226	AMBIGUOUS_TEXT_REFERENCE	State
+D228	D223	TEXT_TYPE_REFERENCE_CANDIDATE	SerializationIR
+D228	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D228	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D232	D230	TEXT_TYPE_REFERENCE_CANDIDATE	MemberHeaderForm
+D232	D231	TEXT_TYPE_REFERENCE_CANDIDATE	CollectionWireForm
+D235	D229	TEXT_TYPE_REFERENCE_CANDIDATE	Opcode
+D235	D232	TEXT_TYPE_REFERENCE_CANDIDATE	InstructionWireRules
+D237	D195	TEXT_TYPE_REFERENCE_CANDIDATE	WireCaseLabel
+D238	D237	TEXT_TYPE_REFERENCE_CANDIDATE	BranchTarget
+D240	D54	TEXT_TYPE_REFERENCE_CANDIDATE	LayoutAddress
+D240	D239	TEXT_TYPE_REFERENCE_CANDIDATE	ValueAccessKind
+D243	D241	TEXT_TYPE_REFERENCE_CANDIDATE	BoundAction
+D243	D240	TEXT_TYPE_REFERENCE_CANDIDATE	SlotBinding
+D243	D242	TEXT_TYPE_REFERENCE_CANDIDATE	BoundCall
+D245	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D245	D223	TEXT_TYPE_REFERENCE_CANDIDATE	SerializationIR
+D245	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D245	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D245	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D245	D227	TEXT_TYPE_REFERENCE_CANDIDATE	SizeProof
+D245	D246	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D246	D85,D202,D217,D224,D226,D228,D248,D250,D252	AMBIGUOUS_TEXT_REFERENCE	State
+D246	D223	TEXT_TYPE_REFERENCE_CANDIDATE	SerializationIR
+D246	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D246	D227	TEXT_TYPE_REFERENCE_CANDIDATE	SizeProof
+D246	D236	TEXT_TYPE_REFERENCE_CANDIDATE	WireEntry
+D246	D235	TEXT_TYPE_REFERENCE_CANDIDATE	Instruction
+D246	D238	TEXT_TYPE_REFERENCE_CANDIDATE	BranchTable
+D247	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D247	D245	TEXT_TYPE_REFERENCE_CANDIDATE	WirePlan
+D247	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D247	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D247	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D247	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D247	D248	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D248	D85,D202,D217,D224,D226,D228,D246,D250,D252	AMBIGUOUS_TEXT_REFERENCE	State
+D248	D245	TEXT_TYPE_REFERENCE_CANDIDATE	WirePlan
+D248	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D248	D243	TEXT_TYPE_REFERENCE_CANDIDATE	BindingContextNode
+D249	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D249	D245	TEXT_TYPE_REFERENCE_CANDIDATE	WirePlan
+D249	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D249	D216	TEXT_TYPE_REFERENCE_CANDIDATE	ConversionPlan
+D249	D26	TEXT_TYPE_REFERENCE_CANDIDATE	ReceiveCompatibility
+D249	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D249	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D249	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D249	D29	TEXT_TYPE_REFERENCE_CANDIDATE	FramedExtent
+D249	D250	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D250	D85,D202,D217,D224,D226,D228,D246,D248,D252	AMBIGUOUS_TEXT_REFERENCE	State
+D250	D245	TEXT_TYPE_REFERENCE_CANDIDATE	WirePlan
+D250	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D250	D216	TEXT_TYPE_REFERENCE_CANDIDATE	ConversionPlan
+D250	D26	TEXT_TYPE_REFERENCE_CANDIDATE	ReceiveCompatibility
+D250	D243	TEXT_TYPE_REFERENCE_CANDIDATE	BindingContextNode
+D251	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D251	D225	TEXT_TYPE_REFERENCE_CANDIDATE	KeyProjection
+D251	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D251	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D251	D38	TEXT_TYPE_REFERENCE_CANDIDATE	KeySizeDecision
+D251	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D251	D252	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D252	D85,D202,D217,D224,D226,D228,D246,D248,D250	AMBIGUOUS_TEXT_REFERENCE	State
+D252	D225	TEXT_TYPE_REFERENCE_CANDIDATE	KeyProjection
+D252	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D252	D38	TEXT_TYPE_REFERENCE_CANDIDATE	KeySizeDecision
+D252	D247	TEXT_TYPE_REFERENCE_CANDIDATE	DynamicEncoder
+D256	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D256	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D256	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D256	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D256	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D256	D28	TEXT_TYPE_REFERENCE_CANDIDATE	DecodePolicy
+D256	D29	TEXT_TYPE_REFERENCE_CANDIDATE	FramedExtent
+D260	D259	TEXT_TYPE_REFERENCE_CANDIDATE	SourceRequestKind
+D264	D257	TEXT_TYPE_REFERENCE_CANDIDATE	TypeSyntax
+D264	D261	TEXT_TYPE_REFERENCE_CANDIDATE	ParseLimits
+D264	D22	TEXT_TYPE_REFERENCE_CANDIDATE	RootExtensibility
+D264	D263	TEXT_TYPE_REFERENCE_CANDIDATE	IdlInputForm
+D264	D262	TEXT_TYPE_REFERENCE_CANDIDATE	ParserMemoryPolicy
+D265	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D266	D265	TEXT_TYPE_REFERENCE_CANDIDATE	Diagnostic
+D267	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D268	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D268	D260	TEXT_TYPE_REFERENCE_CANDIDATE	SourceRequest
+D268	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D268	D258	TEXT_TYPE_REFERENCE_CANDIDATE	SourceText
+D269	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D269	D258	TEXT_TYPE_REFERENCE_CANDIDATE	SourceText
+D269	D264	TEXT_TYPE_REFERENCE_CANDIDATE	ParseOptions
+D269	D268	TEXT_TYPE_REFERENCE_CANDIDATE	SourceResolver
+D269	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D269	D266	TEXT_TYPE_REFERENCE_CANDIDATE	ModelDocument
+D269	D267	TEXT_TYPE_REFERENCE_CANDIDATE	ParseFailure
+D273	D270	TEXT_TYPE_REFERENCE_CANDIDATE	CppMapping
+D273	D173	TEXT_TYPE_REFERENCE_CANDIDATE	IdentityPolicy
+D273	D24	TEXT_TYPE_REFERENCE_CANDIDATE	SampleProfile
+D273	D271	TEXT_TYPE_REFERENCE_CANDIDATE	GenerationMode
+D273	D272	TEXT_TYPE_REFERENCE_CANDIDATE	GeneratorLimits
+D275	D274	TEXT_TYPE_REFERENCE_CANDIDATE	GeneratedFileKind
+D276	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D276	D266	TEXT_TYPE_REFERENCE_CANDIDATE	ModelDocument
+D276	D273	TEXT_TYPE_REFERENCE_CANDIDATE	GeneratorOptions
+D276	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D276	D275	TEXT_TYPE_REFERENCE_CANDIDATE	GeneratedFile
+D276	D182,D184,D202,D224,D226,D228	AMBIGUOUS_TEXT_REFERENCE	State
+D279	D7	TEXT_TYPE_REFERENCE_CANDIDATE	Limits
+D279	D95	TEXT_TYPE_REFERENCE_CANDIDATE	DataAccessLimits
+D283	D281	TEXT_TYPE_REFERENCE_CANDIDATE	BindingResultKind
+D283	D282	TEXT_TYPE_REFERENCE_CANDIDATE	BindingOperation
+D284	D280	TEXT_TYPE_REFERENCE_CANDIDATE	BindingFailureKind
+D284	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D287	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D287	D279	TEXT_TYPE_REFERENCE_CANDIDATE	BindingContext
+D287	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D287	D285	TEXT_TYPE_REFERENCE_CANDIDATE	FactoryEpoch
+D287	D286	TEXT_TYPE_REFERENCE_CANDIDATE	FactoryState
+D287	D85	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D289	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D289	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D289	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D289	D66	TEXT_TYPE_REFERENCE_CANDIDATE	DataMemberHandle
+D289	D63	TEXT_TYPE_REFERENCE_CANDIDATE	LoanMode
+D289	D67	TEXT_TYPE_REFERENCE_CANDIDATE	RuntimeMemberInfo
+D289	D65	TEXT_TYPE_REFERENCE_CANDIDATE	MemberLookupMode
+D289	D69	TEXT_TYPE_REFERENCE_CANDIDATE	ValueInput
+D289	D74	TEXT_TYPE_REFERENCE_CANDIDATE	BulkRequest
+D289	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D289	D75	TEXT_TYPE_REFERENCE_CANDIDATE	BulkResult
+D289	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D289	D79	TEXT_TYPE_REFERENCE_CANDIDATE	ClearMode
+D289	D68	TEXT_TYPE_REFERENCE_CANDIDATE	ValueSelector
+D289	D100	TEXT_TYPE_REFERENCE_CANDIDATE	LoanLease
+D291	D289	TEXT_TYPE_REFERENCE_CANDIDATE	BindingDataReference
+D293	D289	TEXT_TYPE_REFERENCE_CANDIDATE	BindingDataReference
+D294	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D294	D166	TEXT_TYPE_REFERENCE_CANDIDATE	ParsedTypeObjectSet
+D294	D173	TEXT_TYPE_REFERENCE_CANDIDATE	IdentityPolicy
+D294	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D294	D295	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D295	D85,D182,D184	AMBIGUOUS_TEXT_REFERENCE	State
+D295	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D296	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D296	D287	TEXT_TYPE_REFERENCE_CANDIDATE	FactoryContext
+D296	D269	TEXT_TYPE_REFERENCE_CANDIDATE	ExternalTypeSource
+D296	D268	TEXT_TYPE_REFERENCE_CANDIDATE	SourceResolver
+D296	D264	TEXT_TYPE_REFERENCE_CANDIDATE	ParseOptions
+D296	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D296	D266	TEXT_TYPE_REFERENCE_CANDIDATE	ModelDocument
+D296	D267	TEXT_TYPE_REFERENCE_CANDIDATE	ParseFailure
+D296	D258	TEXT_TYPE_REFERENCE_CANDIDATE	SourceText
+D296	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D296	D85,D182,D184	AMBIGUOUS_TEXT_REFERENCE	State
+D298	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D298	D287	TEXT_TYPE_REFERENCE_CANDIDATE	FactoryContext
+D298	D269	TEXT_TYPE_REFERENCE_CANDIDATE	ExternalTypeSource
+D298	D268	TEXT_TYPE_REFERENCE_CANDIDATE	SourceResolver
+D298	D264	TEXT_TYPE_REFERENCE_CANDIDATE	ParseOptions
+D298	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D298	D266	TEXT_TYPE_REFERENCE_CANDIDATE	ModelDocument
+D298	D267	TEXT_TYPE_REFERENCE_CANDIDATE	ParseFailure
+D298	D258	TEXT_TYPE_REFERENCE_CANDIDATE	SourceText
+D298	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D298	D85,D182,D184	AMBIGUOUS_TEXT_REFERENCE	State
+D300	D172	TEXT_TYPE_REFERENCE_CANDIDATE	CanonicalIdentityProfile
+D303	D301	TEXT_TYPE_REFERENCE_CANDIDATE	WireContinuation
+D304	D162	TEXT_TYPE_REFERENCE_CANDIDATE	TypeIdentifierWithSize
+D304	D301	TEXT_TYPE_REFERENCE_CANDIDATE	WireContinuation
+D306	D160	TEXT_TYPE_REFERENCE_CANDIDATE	ObjectRecord
+D306	D174	TEXT_TYPE_REFERENCE_CANDIDATE	IdentifierMapping
+D309	D308	TEXT_TYPE_REFERENCE_CANDIDATE	LookupRequestId
+D309	D305	TEXT_TYPE_REFERENCE_CANDIDATE	TypeObjectQuery
+D312	D314	TEXT_TYPE_REFERENCE_CANDIDATE	TypeLookupStore
+D314	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D314	D300	TEXT_TYPE_REFERENCE_CANDIDATE	LookupPolicy
+D314	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D314	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D314	D183	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedOrdinaryMapping
+D314	D311	TEXT_TYPE_REFERENCE_CANDIDATE	LookupUsage
+D314	D302	TEXT_TYPE_REFERENCE_CANDIDATE	LookupPeer
+D314	D303	TEXT_TYPE_REFERENCE_CANDIDATE	DependencyQuery
+D314	D304	TEXT_TYPE_REFERENCE_CANDIDATE	DependencyPage
+D314	D305	TEXT_TYPE_REFERENCE_CANDIDATE	TypeObjectQuery
+D314	D306	TEXT_TYPE_REFERENCE_CANDIDATE	TypeObjectReply
+D314	D312	TEXT_TYPE_REFERENCE_CANDIDATE	LookupAdvertisementLease
+D314	D309	TEXT_TYPE_REFERENCE_CANDIDATE	AssemblyRequest
+D314	D307	TEXT_TYPE_REFERENCE_CANDIDATE	AssemblyTicket
+D314	D310	TEXT_TYPE_REFERENCE_CANDIDATE	AssemblyProgress
+D314	D173	TEXT_TYPE_REFERENCE_CANDIDATE	IdentityPolicy
+D318	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D319	D316	TEXT_TYPE_REFERENCE_CANDIDATE	RegistrationToken
+D319	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D319	D183	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedOrdinaryMapping
+D320	D183	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedOrdinaryMapping
+D321	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D321	D172	TEXT_TYPE_REFERENCE_CANDIDATE	CanonicalIdentityProfile
+D321	D317	TEXT_TYPE_REFERENCE_CANDIDATE	RegistryLimits
+D321	D314	TEXT_TYPE_REFERENCE_CANDIDATE	TypeLookupStore
+D321	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D321	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D321	D316	TEXT_TYPE_REFERENCE_CANDIDATE	RegistrationToken
+D321	D318	TEXT_TYPE_REFERENCE_CANDIDATE	RegistrationRequest
+D321	D320	TEXT_TYPE_REFERENCE_CANDIDATE	PairedRegistrationRequest
+D321	D319	TEXT_TYPE_REFERENCE_CANDIDATE	RegistrationRecord
+D321	D312	TEXT_TYPE_REFERENCE_CANDIDATE	LookupAdvertisementLease
+D321	D183	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedOrdinaryMapping
+D326	D331	TEXT_TYPE_REFERENCE_CANDIDATE	TypeSupport
+D327	D331	TEXT_TYPE_REFERENCE_CANDIDATE	TypeSupport
+D328	D331	TEXT_TYPE_REFERENCE_CANDIDATE	TypeSupport
+D330	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D331	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D331	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D331	D326	TEXT_TYPE_REFERENCE_CANDIDATE	ConstSampleRef
+D331	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D331	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D331	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D331	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D331	D327	TEXT_TYPE_REFERENCE_CANDIDATE	SampleRef
+D331	D328	TEXT_TYPE_REFERENCE_CANDIDATE	OwnedSample
+D331	D329	TEXT_TYPE_REFERENCE_CANDIDATE	PrintOptions
+D331	D330	TEXT_TYPE_REFERENCE_CANDIDATE	PrintSink
+D332	D331	TEXT_TYPE_REFERENCE_CANDIDATE	TypeSupport
+D332	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D332	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D332	D28	TEXT_TYPE_REFERENCE_CANDIDATE	DecodePolicy
+D332	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D332	D326	TEXT_TYPE_REFERENCE_CANDIDATE	ConstSampleRef
+D332	D327	TEXT_TYPE_REFERENCE_CANDIDATE	SampleRef
+D332	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D332	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D332	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D332	D328	TEXT_TYPE_REFERENCE_CANDIDATE	OwnedSample
+D332	D329	TEXT_TYPE_REFERENCE_CANDIDATE	PrintOptions
+D332	D29	TEXT_TYPE_REFERENCE_CANDIDATE	FramedExtent
+D332	D333	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D333	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D333	D28	TEXT_TYPE_REFERENCE_CANDIDATE	DecodePolicy
+D333	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D334	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D334	D28	TEXT_TYPE_REFERENCE_CANDIDATE	DecodePolicy
+D334	D95	TEXT_TYPE_REFERENCE_CANDIDATE	DataAccessLimits
+D335	D331	TEXT_TYPE_REFERENCE_CANDIDATE	TypeSupport
+D335	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D335	D334	TEXT_TYPE_REFERENCE_CANDIDATE	DynamicSupportOptions
+D335	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D335	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D335	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D335	D95	TEXT_TYPE_REFERENCE_CANDIDATE	DataAccessLimits
+D335	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D335	D33	TEXT_TYPE_REFERENCE_CANDIDATE	SizeBound
+D335	D5	TEXT_TYPE_REFERENCE_CANDIDATE	MutableByteView
+D335	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D335	D29	TEXT_TYPE_REFERENCE_CANDIDATE	FramedExtent
+D335	D245	TEXT_TYPE_REFERENCE_CANDIDATE	WirePlan
+D335	D216	TEXT_TYPE_REFERENCE_CANDIDATE	ConversionPlan
+D335	D249	TEXT_TYPE_REFERENCE_CANDIDATE	DynamicDecoder
+D335	D329	TEXT_TYPE_REFERENCE_CANDIDATE	PrintOptions
+D335	D326	TEXT_TYPE_REFERENCE_CANDIDATE	ConstSampleRef
+D335	D327	TEXT_TYPE_REFERENCE_CANDIDATE	SampleRef
+D335	D328	TEXT_TYPE_REFERENCE_CANDIDATE	OwnedSample
+D335	D337	TEXT_TYPE_REFERENCE_CANDIDATE	State
+D336	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D336	D249	TEXT_TYPE_REFERENCE_CANDIDATE	DynamicDecoder
+D337	D85,D202,D217,D224,D226,D228,D246,D248,D250,D252	AMBIGUOUS_TEXT_REFERENCE	State
+D337	D84	TEXT_TYPE_REFERENCE_CANDIDATE	ValueLayout
+D337	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D337	D28	TEXT_TYPE_REFERENCE_CANDIDATE	DecodePolicy
+D337	D245	TEXT_TYPE_REFERENCE_CANDIDATE	WirePlan
+D337	D247	TEXT_TYPE_REFERENCE_CANDIDATE	DynamicEncoder
+D337	D336	TEXT_TYPE_REFERENCE_CANDIDATE	ReceivePlan
+D337	D251	TEXT_TYPE_REFERENCE_CANDIDATE	BoundKeyHash
+D337	D95	TEXT_TYPE_REFERENCE_CANDIDATE	DataAccessLimits
+D339	D338	TEXT_TYPE_REFERENCE_CANDIDATE	AdvertisementState
+D339	D164	TEXT_TYPE_REFERENCE_CANDIDATE	TypeInformation
+D340	D16	TEXT_TYPE_REFERENCE_CANDIDATE	Encoding
+D343	D204	TEXT_TYPE_REFERENCE_CANDIDATE	AssignabilityPolicy
+D343	D342	TEXT_TYPE_REFERENCE_CANDIDATE	TypeConsistencyKind
+D344	D339	TEXT_TYPE_REFERENCE_CANDIDATE	EndpointAdvertisement
+D344	D341	TEXT_TYPE_REFERENCE_CANDIDATE	ReaderRepresentation
+D344	D343	TEXT_TYPE_REFERENCE_CANDIDATE	TypeConsistencyPolicy
+D345	D339	TEXT_TYPE_REFERENCE_CANDIDATE	EndpointAdvertisement
+D345	D340	TEXT_TYPE_REFERENCE_CANDIDATE	WriterRepresentation
+D349	D344	TEXT_TYPE_REFERENCE_CANDIDATE	ReaderEndpoint
+D349	D345	TEXT_TYPE_REFERENCE_CANDIDATE	WriterEndpoint
+D350	D203	TEXT_TYPE_REFERENCE_CANDIDATE	Verdict
+D350	D346	TEXT_TYPE_REFERENCE_CANDIDATE	MatchReason
+D350	D349	TEXT_TYPE_REFERENCE_CANDIDATE	PendingMatch
+D350	D347	TEXT_TYPE_REFERENCE_CANDIDATE	MatchOutcome
+D351	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D351	D183	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedOrdinaryMapping
+D351	D164	TEXT_TYPE_REFERENCE_CANDIDATE	TypeInformation
+D352	D183	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedOrdinaryMapping
+D352	D164	TEXT_TYPE_REFERENCE_CANDIDATE	TypeInformation
+D355	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D355	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D355	D331	TEXT_TYPE_REFERENCE_CANDIDATE	TypeSupport
+D355	D326	TEXT_TYPE_REFERENCE_CANDIDATE	ConstSampleRef
+D355	D329	TEXT_TYPE_REFERENCE_CANDIDATE	PrintOptions
+D355	D330	TEXT_TYPE_REFERENCE_CANDIDATE	PrintSink
+D356	D355	TEXT_TYPE_REFERENCE_CANDIDATE	PublicTypeSupport
+D356	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D356	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D356	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D357	D356	TEXT_TYPE_REFERENCE_CANDIDATE	PublicFooTypeSupport
+D357	D103	TEXT_TYPE_REFERENCE_CANDIDATE	NativeData
+D357	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D357	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D361	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D361	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D361	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D361	D362	TEXT_TYPE_REFERENCE_CANDIDATE	CdrSampleAttachment
+D362	D6	TEXT_TYPE_REFERENCE_CANDIDATE	Status
+D362	D358	TEXT_TYPE_REFERENCE_CANDIDATE	AttachmentLimits
+D362	D13	TEXT_TYPE_REFERENCE_CANDIDATE	OperationBudget
+D362	D4	TEXT_TYPE_REFERENCE_CANDIDATE	ByteView
+D362	D30	TEXT_TYPE_REFERENCE_CANDIDATE	ValidatedProfile
+D362	D361	TEXT_TYPE_REFERENCE_CANDIDATE	CdrBufferLease
+D364	D363	TEXT_TYPE_REFERENCE_CANDIDATE	BuiltinTypeKind
+D364	D181	TEXT_TYPE_REFERENCE_CANDIDATE	VerifiedTypeEvidence
+D365	D364	TEXT_TYPE_REFERENCE_CANDIDATE	BuiltinTypeDefinition
+
+===== END design/r2_2/current_design/TYPE_REFERENCE_CANDIDATES.tsv =====
+
+===== BEGIN design/r2_2/current_design/NON_STATUS_DECLARATIONS.tsv | blob 52cb48db92b02511dc823b65fbfceedf4ff00466 =====
+responsibility	group	lexical_owner	access	block_line	header_blob	exact_line	stage
+COMMON	Common	OperationBudget	public	26	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	OperationBudget(const OperationBudget&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	27	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	OperationBudget& operator=(const OperationBudget&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	32	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	void leave() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	33	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	Limits remaining() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	OperationBudget	public	34	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	void record_failure(const ErrorContext&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	42	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	explicit DepthGuard(OperationBudget&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	43	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	~DepthGuard() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	44	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	DepthGuard(const DepthGuard&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	DepthGuard	public	45	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	DepthGuard& operator=(const DepthGuard&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	ValidatedProfile	public	78	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	ValidatedProfile() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	ValidatedProfile	public	80	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMMON	Common	ValidatedProfile	public	81	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	SampleProfile value() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	48	0a33c0f08f951465f81b15042f127758ffdd6fd4	TypeRef model_type() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	49	0a33c0f08f951465f81b15042f127758ffdd6fd4	std::uint64_t identity() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	50	0a33c0f08f951465f81b15042f127758ffdd6fd4	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	52	0a33c0f08f951465f81b15042f127758ffdd6fd4	const std::vector<LayoutNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	53	0a33c0f08f951465f81b15042f127758ffdd6fd4	const std::vector<LayoutNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	ValueLayout	public	54	0a33c0f08f951465f81b15042f127758ffdd6fd4	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	82	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	83	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease(LoanLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	84	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease& operator=(LoanLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	85	0a33c0f08f951465f81b15042f127758ffdd6fd4	~LoanLease() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	86	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease(const LoanLease&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	LoanLease	public	87	0a33c0f08f951465f81b15042f127758ffdd6fd4	LoanLease& operator=(const LoanLease&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	133	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	134	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData(NativeData&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	135	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData& operator=(NativeData&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	136	0a33c0f08f951465f81b15042f127758ffdd6fd4	~NativeData() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	137	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData(const NativeData&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	138	0a33c0f08f951465f81b15042f127758ffdd6fd4	NativeData& operator=(const NativeData&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	173	0a33c0f08f951465f81b15042f127758ffdd6fd4	ValueLayout layout() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	NativeData	public	174	0a33c0f08f951465f81b15042f127758ffdd6fd4	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	201	0a33c0f08f951465f81b15042f127758ffdd6fd4	StagedWrite() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	202	0a33c0f08f951465f81b15042f127758ffdd6fd4	StagedWrite(StagedWrite&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	203	0a33c0f08f951465f81b15042f127758ffdd6fd4	StagedWrite& operator=(StagedWrite&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	204	0a33c0f08f951465f81b15042f127758ffdd6fd4	~StagedWrite() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DAT	DynamicData	StagedWrite	public	221	0a33c0f08f951465f81b15042f127758ffdd6fd4	void abort() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	15	3dcc9152cf1fbc0750037d91abc1f9009b805520	VerifiedTypeEvidence() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	16	3dcc9152cf1fbc0750037d91abc1f9009b805520	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	17	3dcc9152cf1fbc0750037d91abc1f9009b805520	EvidenceScope scope() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	20	3dcc9152cf1fbc0750037d91abc1f9009b805520	const ObjectGraph* graph() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedTypeEvidence	public	21	3dcc9152cf1fbc0750037d91abc1f9009b805520	const ObjectGraph* graph() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedOrdinaryMapping	public	37	3dcc9152cf1fbc0750037d91abc1f9009b805520	VerifiedOrdinaryMapping() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+TYPEID	TypeObject	VerifiedOrdinaryMapping	public	38	3dcc9152cf1fbc0750037d91abc1f9009b805520	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	30	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	32	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	const std::vector<WireNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	33	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	const std::vector<WireNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	34	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+WIRE_SCHEMA	TypeCompatibility	WireSchema	public	35	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	bool same_snapshot(const WireSchema&) const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	20	d470a30053159a726ea4bc48c57c311b860a7f31	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	21	d470a30053159a726ea4bc48c57c311b860a7f31	WireSchema source() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	22	d470a30053159a726ea4bc48c57c311b860a7f31	TypeRef target() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	23	d470a30053159a726ea4bc48c57c311b860a7f31	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	24	d470a30053159a726ea4bc48c57c311b860a7f31	CompatibilityContext context() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	26	d470a30053159a726ea4bc48c57c311b860a7f31	const std::vector<ConversionNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+COMP_NATIVE	TypeCompatibility	ConversionPlan	public	27	d470a30053159a726ea4bc48c57c311b860a7f31	const std::vector<ConversionNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	7	8a08e75fa340cfc12ff7818cb5604c1c4216c160	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	8	8a08e75fa340cfc12ff7818cb5604c1c4216c160	WireSchema schema() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	9	8a08e75fa340cfc12ff7818cb5604c1c4216c160	SampleProjection projection() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	10	8a08e75fa340cfc12ff7818cb5604c1c4216c160	bool same_snapshot(const SerializationIR&) const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	11	8a08e75fa340cfc12ff7818cb5604c1c4216c160	std::uint32_t root() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	13	8a08e75fa340cfc12ff7818cb5604c1c4216c160	const std::vector<IRNode>* nodes() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	SerializationIR	public	14	8a08e75fa340cfc12ff7818cb5604c1c4216c160	const std::vector<IRNode>* nodes() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	KeyProjection	public	25	8a08e75fa340cfc12ff7818cb5604c1c4216c160	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	KeyProjection	public	26	8a08e75fa340cfc12ff7818cb5604c1c4216c160	bool keyless() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+IR	Serialization	KeyProjection	public	27	8a08e75fa340cfc12ff7818cb5604c1c4216c160	SerializationIR ir() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	9	bead0217d6d551692c2a1805a5087c94aae959da	SizeProof() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	10	bead0217d6d551692c2a1805a5087c94aae959da	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	11	bead0217d6d551692c2a1805a5087c94aae959da	SerializationIR ir() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	12	bead0217d6d551692c2a1805a5087c94aae959da	ValidatedProfile profile() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SIZE	Serialization	SizeProof	public	13	bead0217d6d551692c2a1805a5087c94aae959da	SizeBound maximum() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	27	862c35ef5050b0cefdc69912900001e72bb40064	SizeBound maximum_size() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	28	862c35ef5050b0cefdc69912900001e72bb40064	SizeProof size_proof() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	29	862c35ef5050b0cefdc69912900001e72bb40064	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	30	862c35ef5050b0cefdc69912900001e72bb40064	ValidatedProfile profile() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	WirePlan	public	31	862c35ef5050b0cefdc69912900001e72bb40064	SerializationIR ir() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	BoundKeyHash	public	62	862c35ef5050b0cefdc69912900001e72bb40064	BoundKeyHash() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	BoundKeyHash	public	63	862c35ef5050b0cefdc69912900001e72bb40064	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DYN	Serialization	BoundKeyHash	public	65	862c35ef5050b0cefdc69912900001e72bb40064	KeySizeDecision decision() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	public	16	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	virtual ~SourceResolver() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	protected	18	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	SourceResolver() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	protected	19	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	SourceResolver(const SourceResolver&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	SourceResolver	protected	20	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	SourceResolver& operator=(const SourceResolver&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	public	30	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	virtual ~ExternalTypeSource() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	protected	32	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	ExternalTypeSource() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	protected	33	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	ExternalTypeSource(const ExternalTypeSource&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+FRONT_SPI	TypeParser	ExternalTypeSource	protected	34	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	ExternalTypeSource& operator=(const ExternalTypeSource&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+GEN	Deferred	GenerationPlan	public	17	01cc238e5685db6117ba8a560af249fbd62bb5f6	GenerationPlan() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+GEN	Deferred	GenerationPlan	public	18	01cc238e5685db6117ba8a560af249fbd62bb5f6	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	17	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	~FactoryContext() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	18	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryContext(const FactoryContext&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	19	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryContext& operator=(const FactoryContext&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	20	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryEpoch epoch() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	public	21	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryState state() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	FactoryContext	private	26	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	FactoryContext() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_COMMON	LanguageBinding	BindingDataReference	public	34	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	public	3	2b0a23d28b38444ea84154b81506eb97e13456f1	VerifiedCompleteType() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	public	5	2b0a23d28b38444ea84154b81506eb97e13456f1	TypeRef model_type() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+API_INTEROP_FULL	LanguageBinding	VerifiedCompleteType	public	6	2b0a23d28b38444ea84154b81506eb97e13456f1	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	15	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	LookupAdvertisementLease() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	16	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	LookupAdvertisementLease(LookupAdvertisementLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	17	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	LookupAdvertisementLease& operator=(LookupAdvertisementLease&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	18	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	~LookupAdvertisementLease() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	LookupAdvertisementLease	public	19	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	public	27	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	TypeLookupStore(const TypeLookupStore&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	public	28	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	TypeLookupStore& operator=(const TypeLookupStore&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	public	29	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	~TypeLookupStore() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+LOOK	TypeDiscovery	TypeLookupStore	private	50	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	TypeLookupStore() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	public	10	173ad5a58b42a1f981eb00457d362633809549ad	TypeRegistry(const TypeRegistry&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	public	11	173ad5a58b42a1f981eb00457d362633809549ad	TypeRegistry& operator=(const TypeRegistry&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	public	12	173ad5a58b42a1f981eb00457d362633809549ad	~TypeRegistry() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+REGISTRY	TypeDiscovery	TypeRegistry	private	27	173ad5a58b42a1f981eb00457d362633809549ad	TypeRegistry() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	ConstSampleRef	public	8	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	ConstSampleRef() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	SampleRef	public	18	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	SampleRef() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	28	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	29	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample(OwnedSample&&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	30	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample& operator=(OwnedSample&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	31	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample(const OwnedSample&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	32	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	OwnedSample& operator=(const OwnedSample&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	OwnedSample	public	33	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	public	47	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual ~PrintSink() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	protected	49	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	PrintSink() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	protected	50	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	PrintSink(const PrintSink&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	PrintSink	protected	51	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	PrintSink& operator=(const PrintSink&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	public	58	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual ~TypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	public	59	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual std::string_view get_type_name() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	76	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	78	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport(const TypeSupport&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	79	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport& operator=(const TypeSupport&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	80	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport(TypeSupport&&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	81	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	TypeSupport& operator=(TypeSupport&&) noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_COMMON	TypeSupport	TypeSupport	protected	82	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	virtual std::shared_ptr<const void> binding_identity() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	public	6	9c171f2f86b398c094e08dfd9bb25fdc705e5318	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	public	9	9c171f2f86b398c094e08dfd9bb25fdc705e5318	std::string_view get_type_name() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	public	23	9c171f2f86b398c094e08dfd9bb25fdc705e5318	static std::string_view type_name() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_STATIC	TypeSupport	StaticTypeSupport	private	33	9c171f2f86b398c094e08dfd9bb25fdc705e5318	std::shared_ptr<const void> binding_identity() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	7	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	8	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	TypeRef type() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	9	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	ValueLayout layout() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	10	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	ValidatedProfile profile() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	14	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	SizeBound maximum_size() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	public	26	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	std::string_view get_type_name() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+SUP_DYNAMIC	TypeSupport	DynamicTypeSupport	private	39	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	std::shared_ptr<const void> binding_identity() const noexcept override;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	28	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	virtual ~PublicTypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	protected	30	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	PublicTypeSupport() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	protected	31	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	PublicTypeSupport(const PublicTypeSupport&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	protected	32	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	PublicTypeSupport& operator=(const PublicTypeSupport&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	35	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	virtual std::string_view get_type_name() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	PublicTypeSupport	public	37	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	virtual std::shared_ptr<const TypeSupport> execution() const noexcept = 0;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	58	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrBufferLease() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	59	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	explicit operator bool() const noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	60	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	ByteView view() const & noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrBufferLease	public	61	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	ByteView view() const && = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	69	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment() noexcept = default;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	70	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment(CdrSampleAttachment&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	71	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment& operator=(CdrSampleAttachment&&) noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	72	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment(const CdrSampleAttachment&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	73	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	CdrSampleAttachment& operator=(const CdrSampleAttachment&) = delete;	LEXICAL_NON_STATUS_CANDIDATE
+DDS_COMPOSE	TypeSupport	CdrSampleAttachment	public	78	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	void clear() noexcept;	LEXICAL_NON_STATUS_CANDIDATE
+
+===== END design/r2_2/current_design/NON_STATUS_DECLARATIONS.tsv =====
+
+===== BEGIN design/r2_2/current_design/DEPENDENCY_CLOSURE.json | blob d921e3ab87f0dee452fc8f1457da59f3183981ef =====
+{
+  "COMMON": [],
+  "CDR": [],
+  "FND_GRAPH": [
+    "COMMON"
+  ],
+  "MDL": [
+    "COMMON",
+    "FND_GRAPH"
+  ],
+  "VIEW": [
+    "COMMON",
+    "FND_GRAPH",
+    "MDL"
+  ],
+  "BLD_CORE": [
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "BLD_SCOPE": [
+    "BLD_CORE",
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "DAT": [
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "TOBJ_DTO": [
+    "COMMON"
+  ],
+  "TOBJ_PROJECT": [
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "TOBJ_DTO",
+    "VIEW"
+  ],
+  "TW": [
+    "CDR",
+    "COMMON",
+    "TOBJ_DTO"
+  ],
+  "TYPEID": [
+    "CDR",
+    "COMMON",
+    "TOBJ_DTO",
+    "TW"
+  ],
+  "TOBJ_IMPORT": [
+    "BLD_CORE",
+    "CDR",
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "TOBJ_DTO",
+    "TW",
+    "TYPEID",
+    "VIEW"
+  ],
+  "WIRE_SCHEMA": [
+    "COMMON"
+  ],
+  "SCHEMA_NATIVE": [
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "SCHEMA_EVIDENCE": [
+    "CDR",
+    "COMMON",
+    "TOBJ_DTO",
+    "TW",
+    "TYPEID",
+    "WIRE_SCHEMA"
+  ],
+  "COMP_NATIVE": [
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "COMP_EVIDENCE": [
+    "CDR",
+    "COMMON",
+    "COMP_NATIVE",
+    "FND_GRAPH",
+    "MDL",
+    "SCHEMA_EVIDENCE",
+    "TOBJ_DTO",
+    "TW",
+    "TYPEID",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "IR": [
+    "COMMON",
+    "WIRE_SCHEMA"
+  ],
+  "SIZE": [
+    "CDR",
+    "COMMON",
+    "IR",
+    "WIRE_SCHEMA"
+  ],
+  "DYN": [
+    "CDR",
+    "COMMON",
+    "COMP_NATIVE",
+    "DAT",
+    "FND_GRAPH",
+    "IR",
+    "MDL",
+    "SIZE",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "STAT": [
+    "CDR",
+    "COMMON"
+  ],
+  "FRONT_SPI": [
+    "BLD_CORE",
+    "COMMON",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "FRONT_IDL": [
+    "BLD_CORE",
+    "BLD_SCOPE",
+    "COMMON",
+    "FND_GRAPH",
+    "FRONT_SPI",
+    "MDL",
+    "VIEW"
+  ],
+  "FRONT_XML": [
+    "BLD_CORE",
+    "BLD_SCOPE",
+    "COMMON",
+    "FND_GRAPH",
+    "FRONT_SPI",
+    "MDL",
+    "VIEW"
+  ],
+  "TXT": [
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "API_COMMON": [
+    "BLD_CORE",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "API_TRAD": [
+    "API_COMMON",
+    "BLD_CORE",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "API_MODERN": [
+    "API_COMMON",
+    "BLD_CORE",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "API_INTEROP": [
+    "API_COMMON",
+    "API_MODERN",
+    "API_TRAD",
+    "BLD_CORE",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "VIEW"
+  ],
+  "API_INTEROP_FULL": [
+    "API_COMMON",
+    "API_INTEROP",
+    "API_MODERN",
+    "API_TRAD",
+    "BLD_CORE",
+    "CDR",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "TOBJ_DTO",
+    "TOBJ_IMPORT",
+    "TW",
+    "TYPEID",
+    "VIEW"
+  ],
+  "API_TRAD_FULL": [
+    "API_COMMON",
+    "API_TRAD",
+    "BLD_CORE",
+    "CDR",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "FRONT_SPI",
+    "MDL",
+    "TOBJ_DTO",
+    "TOBJ_IMPORT",
+    "TW",
+    "TYPEID",
+    "VIEW"
+  ],
+  "API_MODERN_FULL": [
+    "API_COMMON",
+    "API_MODERN",
+    "BLD_CORE",
+    "CDR",
+    "COMMON",
+    "DAT",
+    "FND_GRAPH",
+    "FRONT_SPI",
+    "MDL",
+    "TOBJ_DTO",
+    "TOBJ_IMPORT",
+    "TW",
+    "TYPEID",
+    "VIEW"
+  ],
+  "LOOK": [
+    "CDR",
+    "COMMON",
+    "TOBJ_DTO",
+    "TW",
+    "TYPEID"
+  ],
+  "REGISTRY": [
+    "CDR",
+    "COMMON",
+    "FND_GRAPH",
+    "LOOK",
+    "MDL",
+    "TOBJ_DTO",
+    "TOBJ_PROJECT",
+    "TW",
+    "TYPEID",
+    "VIEW"
+  ],
+  "SUP_COMMON": [
+    "COMMON"
+  ],
+  "SUP_STATIC": [
+    "CDR",
+    "COMMON",
+    "STAT",
+    "SUP_COMMON"
+  ],
+  "SUP_DYNAMIC": [
+    "CDR",
+    "COMMON",
+    "COMP_NATIVE",
+    "DAT",
+    "DYN",
+    "FND_GRAPH",
+    "IR",
+    "MDL",
+    "SCHEMA_NATIVE",
+    "SIZE",
+    "SUP_COMMON",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "SUP_CONVERT": [
+    "CDR",
+    "COMMON",
+    "COMP_NATIVE",
+    "DAT",
+    "FND_GRAPH",
+    "MDL",
+    "SCHEMA_NATIVE",
+    "STAT",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "MATCH": [
+    "CDR",
+    "COMMON",
+    "COMP_EVIDENCE",
+    "COMP_NATIVE",
+    "FND_GRAPH",
+    "LOOK",
+    "MDL",
+    "SCHEMA_EVIDENCE",
+    "TOBJ_DTO",
+    "TW",
+    "TYPEID",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ],
+  "DDS_COMPOSE": [
+    "BLD_CORE",
+    "CDR",
+    "COMMON",
+    "COMP_EVIDENCE",
+    "COMP_NATIVE",
+    "DAT",
+    "DYN",
+    "FND_GRAPH",
+    "IR",
+    "LOOK",
+    "MATCH",
+    "MDL",
+    "REGISTRY",
+    "SCHEMA_EVIDENCE",
+    "SCHEMA_NATIVE",
+    "SIZE",
+    "STAT",
+    "SUP_COMMON",
+    "SUP_CONVERT",
+    "SUP_DYNAMIC",
+    "SUP_STATIC",
+    "TOBJ_DTO",
+    "TOBJ_IMPORT",
+    "TOBJ_PROJECT",
+    "TW",
+    "TYPEID",
+    "VIEW",
+    "WIRE_SCHEMA"
+  ]
+}
+
+===== END design/r2_2/current_design/DEPENDENCY_CLOSURE.json =====
+
+===== BEGIN design/r2_2/current_design/DEPENDENCY_EDGES.tsv | blob 08d020257247d2c6f358d3c1d3240412ef1c6264 =====
+consumer	provider
+FND_GRAPH	COMMON
+MDL	FND_GRAPH
+MDL	COMMON
+VIEW	MDL
+BLD_CORE	VIEW
+BLD_CORE	MDL
+BLD_SCOPE	BLD_CORE
+DAT	VIEW
+DAT	COMMON
+TOBJ_DTO	COMMON
+TOBJ_PROJECT	TOBJ_DTO
+TOBJ_PROJECT	VIEW
+TW	TOBJ_DTO
+TW	CDR
+TW	COMMON
+TYPEID	TW
+TYPEID	TOBJ_DTO
+TOBJ_IMPORT	TOBJ_DTO
+TOBJ_IMPORT	TYPEID
+TOBJ_IMPORT	BLD_CORE
+WIRE_SCHEMA	COMMON
+SCHEMA_NATIVE	WIRE_SCHEMA
+SCHEMA_NATIVE	VIEW
+SCHEMA_EVIDENCE	WIRE_SCHEMA
+SCHEMA_EVIDENCE	TYPEID
+COMP_NATIVE	WIRE_SCHEMA
+COMP_NATIVE	VIEW
+COMP_EVIDENCE	COMP_NATIVE
+COMP_EVIDENCE	SCHEMA_EVIDENCE
+IR	WIRE_SCHEMA
+IR	COMMON
+SIZE	IR
+SIZE	CDR
+DYN	IR
+DYN	DAT
+DYN	COMP_NATIVE
+DYN	CDR
+DYN	SIZE
+STAT	COMMON
+STAT	CDR
+FRONT_SPI	BLD_CORE
+FRONT_SPI	COMMON
+FRONT_IDL	FRONT_SPI
+FRONT_IDL	BLD_SCOPE
+FRONT_XML	FRONT_SPI
+FRONT_XML	BLD_SCOPE
+TXT	DAT
+API_COMMON	BLD_CORE
+API_COMMON	DAT
+API_COMMON	VIEW
+API_TRAD	API_COMMON
+API_MODERN	API_COMMON
+API_INTEROP	API_TRAD
+API_INTEROP	API_MODERN
+API_INTEROP_FULL	API_INTEROP
+API_INTEROP_FULL	TOBJ_IMPORT
+API_INTEROP_FULL	TW
+API_INTEROP_FULL	TYPEID
+API_TRAD_FULL	API_TRAD
+API_TRAD_FULL	TOBJ_IMPORT
+API_TRAD_FULL	FRONT_SPI
+API_MODERN_FULL	API_MODERN
+API_MODERN_FULL	TOBJ_IMPORT
+API_MODERN_FULL	FRONT_SPI
+LOOK	TYPEID
+REGISTRY	LOOK
+REGISTRY	VIEW
+REGISTRY	TOBJ_PROJECT
+SUP_COMMON	COMMON
+SUP_STATIC	STAT
+SUP_STATIC	SUP_COMMON
+SUP_DYNAMIC	DYN
+SUP_DYNAMIC	SCHEMA_NATIVE
+SUP_DYNAMIC	SUP_COMMON
+SUP_CONVERT	DAT
+SUP_CONVERT	STAT
+SUP_CONVERT	COMP_NATIVE
+SUP_CONVERT	SCHEMA_NATIVE
+MATCH	LOOK
+MATCH	COMP_EVIDENCE
+DDS_COMPOSE	SUP_STATIC
+DDS_COMPOSE	SUP_DYNAMIC
+DDS_COMPOSE	MATCH
+DDS_COMPOSE	REGISTRY
+DDS_COMPOSE	TOBJ_IMPORT
+DDS_COMPOSE	SUP_CONVERT
+
+===== END design/r2_2/current_design/DEPENDENCY_EDGES.tsv =====
+
+===== BEGIN design/r2_2/current_design/HEADER_AGREEMENT_01.tsv | blob 7e509215253b9afbb89cf394dfb14c135fecfaba =====
+responsibility	header_blob	result	include_preamble
+COMMON	b2ee3ddb241d464b6c2f3040d7e57cff3dfb0d88	BODY_EXACT	#include <array> #include <cstddef> #include <cstdint> #include <memory> #include <optional> #include <string> #include <string_view> #include <variant> #include <vector>
+CDR	37d3ecdb5d45b005f14d548e10c44e2ad18f20a2	BODY_EXACT	
+FND_GRAPH	efdd1e31c3ed89da62faddf0d6f93afd0d40697d	BODY_EXACT	#include "COMMON.hpp" #include <dds/xtypes/detail/TypeGraph.hpp>
+MDL	556ed34a6e8f1ddaab8e184ac36d5f537a5bca4a	BODY_EXACT	#include "FND_GRAPH.hpp" #include "COMMON.hpp" #include <dds/xtypes/detail/TypeArena.hpp> #include <dds/xtypes/detail/DeclarationMetadata.hpp>
+VIEW	be87791090cf31a32c181408f96b8284bf289a28	BODY_EXACT	#include "MDL.hpp" #include <dds/xtypes/detail/TypeRef.hpp> #include <dds/xtypes/detail/TypeView.hpp>
+BLD_CORE	df420797ad7aad17f3c5c74a3408709991766e70	BODY_EXACT	#include "VIEW.hpp" #include "MDL.hpp" #include <dds/xtypes/detail/TypeGraphDraft.hpp> #include <dds/xtypes/detail/TypeBuilderCore.hpp>
+BLD_SCOPE	6e325d781d91743ac6074fd6b4ce0e89051e70c8	BODY_EXACT	#include "BLD_CORE.hpp" #include <dds/xtypes/detail/ScopeRegistry.hpp>
+DAT	0a33c0f08f951465f81b15042f127758ffdd6fd4	BODY_EXACT	#include "VIEW.hpp" #include "COMMON.hpp"
+TOBJ_DTO	717f62331b2c55bb20b9228295aecd3cc7f5264c	BODY_EXACT	#include "COMMON.hpp" #include <dds/xtypes/detail/TypeObjectDto.hpp>
+TOBJ_PROJECT	b9083be75602401ef30fb6f46d5a0171adaf00a3	BODY_EXACT	#include "TOBJ_DTO.hpp" #include "VIEW.hpp"
+TW	ef3264b6781051959cff5a868136f677ae9f4bfa	BODY_EXACT	#include "TOBJ_DTO.hpp" #include "CDR.hpp" #include "COMMON.hpp"
+TYPEID	3dcc9152cf1fbc0750037d91abc1f9009b805520	BODY_EXACT	#include "TW.hpp" #include "TOBJ_DTO.hpp"
+TOBJ_IMPORT	31699a5076a75d2ca3761e2764b8c8f8d81fcd2d	BODY_EXACT	#include "TOBJ_DTO.hpp" #include "TYPEID.hpp" #include "BLD_CORE.hpp"
+WIRE_SCHEMA	cf0e1a9f0a82018c07cdbea39d39dd0bb7e906ef	BODY_EXACT	#include "COMMON.hpp"
+
+===== END design/r2_2/current_design/HEADER_AGREEMENT_01.tsv =====
+
+===== BEGIN design/r2_2/current_design/HEADER_AGREEMENT_02.tsv | blob c0921cea890a72a4c0d6cf411b372fe57c488c8d =====
+responsibility	header_blob	result	include_preamble
+SCHEMA_NATIVE	602550a1d664c041b405baba8ce1e1be2ac6855b	BODY_EXACT	#include "WIRE_SCHEMA.hpp" #include "VIEW.hpp"
+SCHEMA_EVIDENCE	91a2b658a04a27095df662cabe58cb4a668d4ac9	BODY_EXACT	#include "WIRE_SCHEMA.hpp" #include "TYPEID.hpp"
+COMP_NATIVE	d470a30053159a726ea4bc48c57c311b860a7f31	BODY_EXACT	#include "WIRE_SCHEMA.hpp" #include "VIEW.hpp"
+COMP_EVIDENCE	b9537faa8d65ebb7543c7cfb178a9372a0dd0e99	BODY_EXACT	#include "COMP_NATIVE.hpp" #include "SCHEMA_EVIDENCE.hpp"
+IR	8a08e75fa340cfc12ff7818cb5604c1c4216c160	BODY_EXACT	#include "WIRE_SCHEMA.hpp" #include "COMMON.hpp"
+SIZE	bead0217d6d551692c2a1805a5087c94aae959da	BODY_EXACT	#include "IR.hpp" #include "CDR.hpp"
+DYN	862c35ef5050b0cefdc69912900001e72bb40064	BODY_EXACT	#include "IR.hpp" #include "DAT.hpp" #include "COMP_NATIVE.hpp" #include "CDR.hpp" #include "SIZE.hpp"
+STAT	ec9650ae9ca9b8be1efdcc59afc1d1d0dd0daa5e	BODY_EXACT	#include "COMMON.hpp" #include "CDR.hpp"
+FRONT_SPI	7ec34f23adf5e60f1f53e93fded84a2bbd2051bb	BODY_EXACT	#include "BLD_CORE.hpp" #include "COMMON.hpp"
+FRONT_IDL	de698e4c5f57fb73b86448f54bc87054b97acdf9	BODY_EXACT	#include "FRONT_SPI.hpp" #include "BLD_SCOPE.hpp"
+FRONT_XML	46f7ccf948a11c11683d117a9f21403bac27eda7	BODY_EXACT	#include "FRONT_SPI.hpp" #include "BLD_SCOPE.hpp"
+GEN	01cc238e5685db6117ba8a560af249fbd62bb5f6	BODY_EXACT	#include "FRONT_SPI.hpp" #include "IR.hpp" #include "SCHEMA_NATIVE.hpp" #include "TOBJ_PROJECT.hpp" #include "TYPEID.hpp" #include "CDR.hpp" #include "SIZE.hpp"
+TXT	314aedc3e7f91561f7dec8d807d3cb76f270df80	BODY_EXACT	#include "DAT.hpp"
+API_COMMON	7d085bf629f4417cb1c47dae5f3e437dff5cafa1	BODY_EXACT	#include "BLD_CORE.hpp" #include "DAT.hpp" #include "VIEW.hpp"
+
+===== END design/r2_2/current_design/HEADER_AGREEMENT_02.tsv =====
+
+===== BEGIN design/r2_2/current_design/HEADER_AGREEMENT_03.tsv | blob 85ba84037630a9e490cc73001f6ce15c30f400a9 =====
+responsibility	header_blob	result	include_preamble
+API_TRAD	352fcf39b18b188263df03fa918e48262f5adfed	BODY_EXACT	#include "API_COMMON.hpp"
+API_MODERN	40d91815c41f46e61049c45053b228ea5ff95f7f	BODY_EXACT	#include "API_COMMON.hpp"
+API_INTEROP	f31554415c15b6677a759cc8c3e485775552fced	BODY_EXACT	#include "API_TRAD.hpp" #include "API_MODERN.hpp"
+API_INTEROP_FULL	2b0a23d28b38444ea84154b81506eb97e13456f1	BODY_EXACT	#include "API_INTEROP.hpp" #include "TOBJ_IMPORT.hpp" #include "TW.hpp" #include "TYPEID.hpp"
+API_TRAD_FULL	92dba3b026d778d0bb9f16766d9711f4a1303340	BODY_EXACT	#include "API_TRAD.hpp" #include "TOBJ_IMPORT.hpp" #include "FRONT_SPI.hpp"
+API_MODERN_FULL	74490f77c6a993367a2c30d95c8429649ed25e2d	BODY_EXACT	#include "API_MODERN.hpp" #include "TOBJ_IMPORT.hpp" #include "FRONT_SPI.hpp"
+LOOK	6e6f3ef695a87e0aa8102e41d04f2a27b5a152ab	BODY_EXACT	#include "TYPEID.hpp"
+REGISTRY	173ad5a58b42a1f981eb00457d362633809549ad	BODY_EXACT	#include "LOOK.hpp" #include "VIEW.hpp" #include "TOBJ_PROJECT.hpp"
+SUP_COMMON	ef8d3af09b837fee2bc00ba00c1f7cb653a0902b	BODY_EXACT	#include "COMMON.hpp"
+SUP_STATIC	9c171f2f86b398c094e08dfd9bb25fdc705e5318	BODY_EXACT	#include "STAT.hpp" #include "SUP_COMMON.hpp"
+SUP_DYNAMIC	c4bf29961bc3f3ddd0afdf21dbef9a1a4a92cc1e	BODY_EXACT	#include "DYN.hpp" #include "SCHEMA_NATIVE.hpp" #include "SUP_COMMON.hpp"
+SUP_CONVERT	114df62bf9c91803b91778d817172f0fb78da0b0	BODY_EXACT	#include "DAT.hpp" #include "STAT.hpp" #include "COMP_NATIVE.hpp" #include "SCHEMA_NATIVE.hpp"
+MATCH	8b6510ad838a5a5fd6bb0acfe97afe33a89549a0	BODY_EXACT	#include "LOOK.hpp" #include "COMP_EVIDENCE.hpp"
+DDS_COMPOSE	596d3c4926ee79e5e08f817af150c1a6f35dfb6d	BODY_EXACT	#include "SUP_STATIC.hpp" #include "SUP_DYNAMIC.hpp" #include "MATCH.hpp" #include "REGISTRY.hpp" #include "TOBJ_IMPORT.hpp" #include "SUP_CONVERT.hpp"
+
+===== END design/r2_2/current_design/HEADER_AGREEMENT_03.tsv =====
+
+===== BEGIN design/r2_2/current_design/DEFERRED_GEN.ko.md | blob fe79e0a08abc73da8737bb7b743d3aa2f1cf07c3 =====
+# Deferred GEN
+
+Not active runtime. Separate host tool, independent review/release.
+
+```cpp
+enum class CppMapping { Traditional, Modern };
+enum class GenerationMode { CodecOnly, WithTypeMetadata };
+struct GeneratorLimits { std::size_t types, files, output_bytes, identifier_bytes, path_bytes; };
+struct GeneratorOptions {
+    CppMapping mapping;
+    std::string namespace_prefix;
+    IdentityPolicy identity;
+    std::vector<SampleProfile> profiles; // explicit, per root validated; no implicit map/header edition
+    GenerationMode mode;
+    GeneratorLimits limits;
+};
+enum class GeneratedFileKind { Types, Traits, Codec, RegistrationMetadata, Manifest };
+struct GeneratedFile { std::string path, text; GeneratedFileKind kind; }; // normalized relative path, owned text
+// The plan owns immutable model snapshots; host-only, never linked by generated code.
+class GenerationPlan final {
+public:
+    GenerationPlan() noexcept = default;
+    explicit operator bool() const noexcept;
+    static Status compile(const ModelDocument&, const GeneratorOptions&, OperationBudget&, GenerationPlan&) noexcept;
+    Status emit(OperationBudget&, std::vector<GeneratedFile>&) const noexcept;
+private:
+    struct State;
+    std::shared_ptr<const State> state_;
+};
+Status generate_type(const TypeRef&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;
+Status generate(const ModelDocument&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;
+```
+
+===== END design/r2_2/current_design/DEFERRED_GEN.ko.md =====
