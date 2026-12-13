@@ -145,3 +145,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 - BindingDataReference moved-from nil, exact declaring MemberView (including inherited and absent optional declarations), Traditional get_descriptor / Modern member_type reuse existing projections.
 - Hide nested primitive leaf compile/access from root bind callers; account collection depth in FINAL plan. Add native reference regression fixture. Existing projection budget and standard descriptor policy/ABI still open.
 - No configure, compile, test or CI; independent review pending. WP04/07/09/11 partial.
+
+## IMPL-043 WP04/09 shared collection access · SOURCE_EDITED_NOT_BUILT
+
+부모 `93f99be2aee8400325df7834208c2619dc72d0df`. NativeData의 owning typed block 읽기 helper를 LoanLease와 공유하고, ReadWrite loan의 same-owner 전체 교체를 기존 TypedBlock::replace에 연결. BindingDataReference의 read_values/write_values 및 measure/read/write native block을 root/loan에 연결한다. 컬렉션 단위 preview self_id와 선언 MemberId를 구분; 기존 원소 index와 혼동하지 않음. DCR-034: 내부 preview 경로이며 canonical 계약 변경 없음. 한글 주석과 root/loan owning 교체, 권한·범위·실패 출력 보존 fixture 작성(미실행). 표준 TR/MO sequence ABI, DataMemberHandle/WriteIntent, 복합 원소/Map/Union/Bitset, stage journal 및 일반 wire 미완. 다음 IMPL-044: exact-kind typed PSM sequence projection 및 표준 API 매핑 검토; 이어서 잔여 DAT/wire. configure/compile/test/CI 미실행.

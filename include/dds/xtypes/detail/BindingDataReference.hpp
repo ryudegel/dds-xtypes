@@ -156,6 +156,52 @@ public:
         if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write(path,value,budget);
         return std::get<Lease>(owner_)->write(path,value,budget);
     }
+    /**
+     * @brief 선언 멤버 또는 현재 컬렉션 자체의 owning 원소 목록을 반환한다.
+     * @param id 구조체의 선언 MemberId 또는 컬렉션 자체의 preview self_id
+     * @param kind 정확한 원소 Kind
+     * @param budget 누적 작업량
+     * @param out 성공 시에만 교체되는 목록
+     * @note 기존 root/loan 권한을 유지하며 표준 PSM sequence ABI를 정의하지 않는다.
+     */
+    Status read_values(MemberId id,Kind kind,OperationBudget& budget,
+                       std::vector<ValueInput>& out) const noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read_collection_as(path,kind,budget,out);
+        return std::get<Lease>(owner_)->read_collection_as(path,kind,budget,out);
+    }
+    // 전체 원소를 먼저 검증하는 NativeData/LoanLease 경로로 전달한다.
+    // 범위/Kind/권한 오류 시 기존 값 유지; PSM 계층에서는 추가 복제하지 않는다.
+    Status write_values(MemberId id,const std::vector<ValueInput>& input,OperationBudget& budget) noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->replace_collection(path,input,budget);
+        return std::get<Lease>(owner_)->replace_collection(path,input,budget);
+    }
+    // native holder 원소 개수 조회. CDR 크기 또는 바이트 수와 구별한다.
+    Status measure_bulk(MemberId id,BulkRequest request,std::size_t& needed,OperationBudget& budget) const noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->measure_bulk(path,request,needed,budget);
+        return std::get<Lease>(owner_)->measure_bulk(path,request,needed,budget);
+    }
+    // 호출자 소유 native byte 범위 복사. 실제 CDR 직렬화나 endian 변환이 아니다.
+    Status read_collection_block(MemberId id,BulkRequest request,MutableByteView output,
+                                 BulkResult& result,OperationBudget& budget) const noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read_collection_block(path,request,output,result,budget);
+        return std::get<Lease>(owner_)->read_collection_block(path,request,output,result,budget);
+    }
+    // 기존 원소 범위를 정확한 native holder bytes로 교체한다. 크기 변경은 하지 않는다.
+    Status write_collection_block(MemberId id,BulkRequest request,ByteView input,
+                                  OperationBudget& budget) noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write_collection_block(path,request,input,budget);
+        return std::get<Lease>(owner_)->write_collection_block(path,request,input,budget);
+    }
     // wrapper 할당을 권한 획득보다 먼저 끝낸다.
     Status loan(MemberId id,LoanMode mode,BindingDataReference& out,OperationBudget& budget) noexcept {
         ValueSelector path;auto status=selector(id,path,budget);
@@ -220,6 +266,16 @@ private:
             return Status::Ok;
         }
         return Status::Precondition;
+    }
+    // 컬렉션 단위 API는 원소 index API와 다르다. 현재 배열/시퀀스에서는 self만
+    // 허용하고 구조체에서는 실제 선언 멤버를 사용한다. optional 생성은 하지 않는다.
+    Status collection_selector(MemberId id,ValueSelector& out,OperationBudget& budget) const noexcept {
+        View view{};const auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(view.kind==Kind::Array || view.kind==Kind::Sequence)
+            return id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
+        if(view.kind!=Kind::Structure) return Status::Unsupported;
+        return selector(id,out,budget);
     }
     Status selector(MemberId id,ValueSelector& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);if(status!=Status::Ok) return status;

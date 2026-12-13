@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-043 WP04/09 shared collection access · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `93f99be2aee8400325df7834208c2619dc72d0df`. NativeData의 owning typed block 읽기 helper를 LoanLease와 공유하고, ReadWrite loan의 same-owner 전체 교체를 기존 TypedBlock::replace에 연결. BindingDataReference의 read_values/write_values 및 measure/read/write native block을 root/loan에 연결한다. 컬렉션 단위 preview self_id와 선언 MemberId를 구분; 기존 원소 index와 혼동하지 않음. DCR-034: 내부 preview 경로이며 canonical 계약 변경 없음. 한글 주석과 root/loan owning 교체, 권한·범위·실패 출력 보존 fixture 작성(미실행). 표준 TR/MO sequence ABI, DataMemberHandle/WriteIntent, 복합 원소/Map/Union/Bitset, stage journal 및 일반 wire 미완. 다음 IMPL-044: exact-kind typed PSM sequence projection 및 표준 API 매핑 검토; 이어서 잔여 DAT/wire. configure/compile/test/CI 미실행.
+
 ## 2026-12-13 — IMPL-042 PSM descriptor and ownership hardening (CURRENT)
 
 부모 a5b922aa509911484be0feec17131b6a5c3cdb68. 공통 MemberView 기반 선언 설명자 조회, TR get_descriptor / MO member_type, moved-from nil, leaf plan 외부 root bind 차단 및 collection depth. DCR-033. 기존 preview projection 비용/오류 매핑과 표준 전체 PSM/API/ABI, 나머지 DAT/DYN/SUP/registry 미완. 전체 구현 전 configure/compile/test/CI 금지.

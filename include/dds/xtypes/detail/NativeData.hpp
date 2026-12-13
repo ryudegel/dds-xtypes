@@ -276,32 +276,7 @@ public:
         const auto found=locate_block(*state_->payload,selector,id,budget);
         if(found!=Status::Ok) return found;
         const auto* block=block_at(*state_->payload,id);
-        if (kind!=block->element_kind()) return Status::Unsupported;
-        const auto count=block->size();
-        const auto max=(std::numeric_limits<std::size_t>::max)();
-        if (count>max/(sizeof(ValueInput)+block->width())) return Status::BudgetExceeded;
-        // 원소 방문/복사 및 owning 결과의 논리 저장 크기를 일괄 차감한다.
-        const auto charged=budget.charge(1+count,count,count*(sizeof(ValueInput)+block->width()));
-        if (charged!=Status::Ok) return charged;
-        try {
-            std::vector<ValueInput> next;
-            next.reserve(count);
-            // vector 종류를 한 번만 분기하고 연속 저장을 순회한다.
-            block->visit_values<void>([&](const auto& values) {
-                using T=typename std::decay_t<decltype(values)>::value_type;
-                for (const auto& value:values) {
-                    if constexpr (std::is_integral_v<T>) {
-                        if constexpr (std::is_signed_v<T>) next.push_back({kind,std::int64_t{value}});
-                        else if (kind==Kind::Boolean) next.push_back({kind,value!=0});
-                        else next.push_back({kind,std::uint64_t{value}});
-                    } else next.push_back({kind,value});
-                }
-            });
-            out.swap(next);
-            return Status::Ok;
-        } catch (const std::length_error&) { return Status::LimitExceeded; }
-          catch (const std::bad_alloc&) { return Status::NoMemory; }
-          catch (...) { return Status::Error; }
+        return read_owned_block(*block,kind,budget,out);
     }
 
     /**
@@ -587,6 +562,39 @@ private:
         id=child->id;declared=record_slots(payload,*record)[slot].child;
         return Status::Ok;
     }
+    // root와 active loan은 동일한 typed vector를 읽는다. 후보 전체가 준비된 후에만
+    // 호출자 소유 결과를 교체하며 작업량은 동일 누적 budget에서 차감한다.
+    static Status read_owned_block(const TypedBlock& block_ref,Kind kind,OperationBudget& budget,
+                                   std::vector<ValueInput>& out) noexcept {
+        const auto* block=&block_ref;
+        if (kind!=block->element_kind()) return Status::Unsupported;
+        const auto count=block->size();
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        if (count>max/(sizeof(ValueInput)+block->width())) return Status::BudgetExceeded;
+        // 원소 방문/복사 및 owning 결과의 논리 저장 크기를 일괄 차감한다.
+        const auto charged=budget.charge(1+count,count,count*(sizeof(ValueInput)+block->width()));
+        if (charged!=Status::Ok) return charged;
+        try {
+            std::vector<ValueInput> next;
+            next.reserve(count);
+            // vector 종류를 한 번만 분기하고 연속 저장을 순회한다.
+            block->visit_values<void>([&](const auto& values) {
+                using T=typename std::decay_t<decltype(values)>::value_type;
+                for (const auto& value:values) {
+                    if constexpr (std::is_integral_v<T>) {
+                        if constexpr (std::is_signed_v<T>) next.push_back({kind,std::int64_t{value}});
+                        else if (kind==Kind::Boolean) next.push_back({kind,value!=0});
+                        else next.push_back({kind,std::uint64_t{value}});
+                    } else next.push_back({kind,value});
+                }
+            });
+            out.swap(next);
+            return Status::Ok;
+        } catch (const std::length_error&) { return Status::LimitExceeded; }
+          catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (...) { return Status::Error; }
+    }
+
     static Status read_native_block(const TypedBlock& block,BulkRequest request,MutableByteView output,
                                     BulkResult& result,OperationBudget& budget) noexcept {
         return block.read_block(request,output,result,budget);
@@ -1579,6 +1587,48 @@ public:
         if(status==Status::Ok && block->size()!=before) ++control_->revision;
         return status;
     }
+    /**
+     * @brief 대여 중인 컬렉션 또는 그 하위 컬렉션 전체를 독립 소유 값으로 복사한다.
+     * @param selector 현재 loan 기준 상대 경로 (빈 경로는 대여 컬렉션 자체)
+     * @param kind 요청한 원소의 정확한 Kind
+     * @param budget 호출 전체의 누적 작업량
+     * @param out 성공 시에만 교체되는 호출자 소유 목록
+     * @return 권한/경로/형식/자원 오류 시 기존 out 유지.
+     */
+    Status read_collection_as(const ValueSelector& selector,Kind kind,OperationBudget& budget,
+                              std::vector<ValueInput>& out) const noexcept {
+        const auto* lease=active();
+        if(!lease) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        std::uint64_t id=0;
+        const auto found=NativeData::locate_block(payload,selector,id,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::read_owned_block(*NativeData::block_at(payload,id),kind,budget,out);
+    }
+
+    /**
+     * @brief ReadWrite loan의 컬렉션 전체를 같은 owner 장부의 후보로 교체한다.
+     * @param selector 현재 loan 기준 상대 경로
+     * @param input 정확한 Kind의 원소 목록
+     * @param budget 누적 작업량
+     * @return 읽기 전용/중단된 loan, extent/bound/원소 오류는 발행하지 않는다.
+     * @note 성공 후에만 revision 증가. 기존 TypedBlock의 검증 및 swap 경로 재사용.
+     */
+    Status replace_collection(const ValueSelector& selector,const std::vector<ValueInput>& input,
+                              OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        auto& payload=*control_->payload;
+        std::uint64_t id=0;
+        const auto found=NativeData::locate_block(payload,selector,id,budget,selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        auto* block=NativeData::block_at(payload,id);
+        const auto status=block->replace(input.size(),[&](std::size_t i)->const ValueInput& {return input[i];},budget);
+        if(status==Status::Ok) ++control_->revision;
+        return status;
+    }
+
     Status measure_bulk(const ValueSelector& selector,BulkRequest request,std::size_t& out,
                         OperationBudget& budget) const noexcept {
         const auto* lease=active();
