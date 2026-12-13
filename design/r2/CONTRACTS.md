@@ -428,6 +428,10 @@ Status plan_identity(const ObjectGraph&, EquivalenceSelection, OperationBudget&,
 ```
 ## TW | TOBJ_DTO,CDR,COMMON | Canonical TypeObject and TypeObjectSeq bytes via CDR
 ```cpp
+// Reuse existing CompleteXcdr2/MinimalXcdr2 identifier codecs; exact vs prefix explicit.
+Status encode_identifier(const TypeIdentifier&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
+Status decode_identifier_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&) noexcept;
+Status decode_identifier_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeIdentifier&, std::size_t& consumed) noexcept;
 Status encode_object(const TypeObject&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
 Status encode_object_seq(const std::vector<TypeObject>&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
 Status decode_object_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeObject&) noexcept;
@@ -470,7 +474,9 @@ class VerifiedOrdinaryMapping final {
 public:
     VerifiedOrdinaryMapping() noexcept = default;
     explicit operator bool() const noexcept;
-    Status roots(IdentifierMapping&) const noexcept;
+    Status roots(IdentifierMapping&) const noexcept; // legacy design seam
+    Status roots(OperationBudget&, IdentifierMapping&) const noexcept;
+    Status evidence(VerifiedTypeEvidence& complete, VerifiedTypeEvidence& minimal) const noexcept; // immutable shared handles, not new evidence
     Status find_minimal(const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) const noexcept;
 private:
     struct State { VerifiedTypeEvidence complete, minimal; IdentifierMapping roots; std::vector<IdentifierMapping> mappings; };
@@ -526,6 +532,7 @@ public:
     const std::vector<WireNode>& nodes() const &;
     const std::vector<WireNode>& nodes() const && = delete;
     std::uint32_t root() const noexcept;
+    bool same_snapshot(const WireSchema&) const noexcept; // identity of immutable validated state, not semantic equality
     static Status validate_graph(std::vector<WireNode>, std::uint32_t, OperationBudget&, WireSchema&) noexcept;
 private:
     struct State { std::uint32_t root; std::vector<WireNode> nodes; };
@@ -747,7 +754,7 @@ public:
 };
 // Provider is injected as an owning reference into full PSM composition; no global slot.
 ```
-## FRONT_IDL | FRONT_SPI,BLD_SCOPE | IDL adapter; no runtime dependency
+## FRONT_IDL | FRONT_SPI,BLD_SCOPE | Optional IDL type frontend; no mandatory core runtime dependency
 ```cpp
 Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&) noexcept;
 Status parse_idl(const SourceText&, const ParseOptions&, SourceResolver&, OperationBudget&, ModelDocument&, ParseFailure*) noexcept;
@@ -760,8 +767,29 @@ Status parse_xml(const SourceText&, const ParseOptions&, SourceResolver&, Operat
 ## GEN | FRONT_SPI,IR,SCHEMA_NATIVE,TOBJ_PROJECT,TYPEID,CDR,SIZE | Host code generator; shares semantic IR
 ```cpp
 enum class CppMapping { Traditional, Modern };
-struct GeneratorOptions { CppMapping mapping; std::string namespace_prefix; IdentityPolicy identity; };
-struct GeneratedFile { std::string path, text; };
+enum class GenerationMode { CodecOnly, WithTypeMetadata };
+struct GeneratorLimits { std::size_t types, files, output_bytes, identifier_bytes, path_bytes; };
+struct GeneratorOptions {
+    CppMapping mapping;
+    std::string namespace_prefix;
+    IdentityPolicy identity;
+    std::vector<SampleProfile> profiles; // explicit, per root validated; no implicit map/header edition
+    GenerationMode mode;
+    GeneratorLimits limits;
+};
+enum class GeneratedFileKind { Types, Traits, Codec, RegistrationMetadata, Manifest };
+struct GeneratedFile { std::string path, text; GeneratedFileKind kind; }; // normalized relative path, owned text
+// The plan owns immutable model snapshots; host-only, never linked by generated code.
+class GenerationPlan final {
+public:
+    GenerationPlan() noexcept = default;
+    explicit operator bool() const noexcept;
+    static Status compile(const ModelDocument&, const GeneratorOptions&, OperationBudget&, GenerationPlan&) noexcept;
+    Status emit(OperationBudget&, std::vector<GeneratedFile>&) const noexcept;
+private:
+    struct State;
+    std::shared_ptr<const State> state_;
+};
 Status generate_type(const TypeRef&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;
 Status generate(const ModelDocument&, const GeneratorOptions&, OperationBudget&, std::vector<GeneratedFile>&) noexcept;
 ```
@@ -989,6 +1017,8 @@ public:
     Status find_names(const TypeIdentifier&, OperationBudget&, std::vector<std::string>&) const noexcept;
     // An endpoint obtains a distinct advertisement pin before use; unregistering a name does not revoke it.
     Status pin_endpoint(RegistrationToken, OperationBudget&, LookupAdvertisementLease&) noexcept;
+    // Paired advertisement requires verified mapping and a pin for BOTH root closures.
+    Status pin_paired_endpoint(RegistrationToken, const VerifiedOrdinaryMapping&, OperationBudget&, LookupAdvertisementLease&) noexcept;
 private:
     struct State; std::unique_ptr<State> state_;
 };

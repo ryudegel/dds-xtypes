@@ -1,3 +1,7 @@
+## 2026-12-13 — 사용자 요청: GEN 상세 설계 및 전체 자체 감사 (최신)
+
+- 부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. [GEN 상세](design/r2_1/implementation/CODE_GENERATOR_DETAIL.ko.md)와 [전체 감사](design/r2_1/implementation/INTEGRATED_DESIGN_AUDIT.ko.md), [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). 12개 모듈 설계 후보 확보, GEN 최하위 구현/1차 독립 리뷰 제외 유지. 41 header baseline 40/41 exact blob, FRONT_IDL role 수정, 41/89 DAG 및 10 isolation checks, closure/index 부분 갱신. A01–A15 추적, A04/A05/A07/A08/A12/A13 및 source/class/review trace/diagram/standard gate 후속. D1 NO-GO, G1–G7 OPEN. 제품/CMake/고정 Core 불변, compile/test 없음. 원격 HEAD 기준 재개.
+
 ## 2026-12-13 — R2.1 LanguageBinding 상세 설계 (최신)
 
 - 부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [LanguageBinding 상세](design/r2_1/implementation/LANGUAGE_BINDING_DETAIL.ko.md). DAT/7 API 설계 계약 및 manifest 동기화, 기존 Traditional/Modern type preview/interop/descriptor 재사용, common factory admission/loan/error, optional full provider/import. 실제 public DynamicData/SMART DDS ABI와 S05/S08 미결. 11개 runtime 기본·상세 설계 후보 확보, freeze 아님. 다음 전체 runtime 계약·파생 다이어그램/인덱스 갱신 및 G1–G7 감사, GEN DEFERRED_GEN. 제품/CMake/고정 Core 불변, compile/test 보류, D1 NO-GO. 원격 HEAD 기준 재개.

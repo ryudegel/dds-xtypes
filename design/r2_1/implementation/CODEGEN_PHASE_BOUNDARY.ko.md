@@ -33,3 +33,7 @@ flowchart TD
 3. 후속: GEN 상세 설계→독립 리뷰(별도, 배포 전)→구현→compile/test→생성 결과의 독립 vendor/byte parity 검증. 1차 runtime 승인 범위와 후속 generator 승인 범위는 구분. 자동 코드 생성 지원 완료 또는 전체 표준 적합성을 미리 주장하지 않는다. 기존 review candidate/final artifacts는 당시 이력으로 보존, 최종 runtime review package에서 범위 표기 갱신.
 
 CodeGenerator를 별개 저장소로 물리 분리하거나 별도 executable/packaging을 확정하는 것은 이번 승인 범위가 아니다. 저장소 내 host 모듈로 유지하고 실제 배포 설계에서 선택한다. 고정 dds-cdr 불변.
+
+## 2026-12-13 후속 사용자 지시
+
+GEN 상세 설계와 전체 설계 정합성 검토는 지금 수행한다([상세](CODE_GENERATOR_DETAIL.ko.md), [감사](INTEGRATED_DESIGN_AUDIT.ko.md)). 이전 문서에서 GEN 상세 설계를 후속으로만 둔 일정은 대체. 독립 host 도구, 최하위 구현 우선순위, 1차 runtime 자체 독립 리뷰 제외 및 static runtime 검증 유지. GEN release review 별도.

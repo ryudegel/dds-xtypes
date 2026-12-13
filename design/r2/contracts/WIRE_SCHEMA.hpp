@@ -35,6 +35,7 @@ public:
     const std::vector<WireNode>& nodes() const &;
     const std::vector<WireNode>& nodes() const && = delete;
     std::uint32_t root() const noexcept;
+    bool same_snapshot(const WireSchema&) const noexcept; // identity of immutable validated state, not semantic equality
     static Status validate_graph(std::vector<WireNode>, std::uint32_t, OperationBudget&, WireSchema&) noexcept;
 private:
     struct State { std::uint32_t root; std::vector<WireNode> nodes; };

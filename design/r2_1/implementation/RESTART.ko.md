@@ -53,3 +53,7 @@
 ## 2026-12-13 · LanguageBinding 상세 (최신)
 
 부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세](LANGUAGE_BINDING_DETAIL.ko.md), DAT/7 API 계약 및 manifest 동기화. 기존 type preview/interop 재사용, factory/loan/error 및 optional provider/import. 11개 runtime 설계 후보 확보. 다음 전체 contract audit/derived diagram refresh/G1–G7 evidence 및 review scope. 실제 public DynamicData/ABI/S05/S08/독립 리뷰 미완. GEN 후속, D1 NO-GO, compile/test 없음.
+
+## 2026-12-13 · GEN 상세 및 전체 자체 감사 (최신)
+
+부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md), [GEN](CODE_GENERATOR_DETAIL.ko.md), [전체 감사](INTEGRATED_DESIGN_AUDIT.ko.md). GEN 상세 설계와 전체 감사 포함, 구현/자체 독립 리뷰 후속. 41/89 DAG, 10 assertions, header/manifest delta 및 closure 수정, A01–A15. 다음 A04/A05/A07/A08/A12/A13, source/class/review trace 및 전체 derived artifacts, S01–S16/G1–G7. D1 NO-GO, compile/test 없음.

@@ -268,3 +268,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · LanguageBinding 상세 설계
 
 부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. DCR-011/019, 182-row Traditional inventory, Modern source/doc review, actual traditional/DynamicType.hpp, dds/core/xtypes/DynamicType.hpp/StructType.hpp, BindingMapping/Interop, DAT/FRONT_SPI 대조. [상세](implementation/LANGUAGE_BINDING_DETAIL.ko.md), DAT/7 API 선언 및 manifest 동기화. Existing public DynamicData header absent, actual Core ABI 미제공. 제품/CMake/고정 Core 불변, compile/test 없음. 11 runtime 설계 후보 확보, 다음 전체 정합성/파생 diagram/index/G1–G7 감사; GEN DEFERRED_GEN, D1 NO-GO.
+
+## 2026-12-13 · GEN 상세 설계 및 전체 정합성 자체 감사 1차
+
+부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. 사용자 최신 지시로 GEN 상세 설계/전체 감사 포함, 구현 우선순위 및 1차 독립 리뷰 제외 유지. [GEN](implementation/CODE_GENERATOR_DETAIL.ko.md), [감사](implementation/INTEGRATED_DESIGN_AUDIT.ko.md), [현재 DAG](implementation/CURRENT_DEPENDENCY_GRAPH.ko.md). 기존 primitive generator 소스 직접 대조. 41 header baseline exact blob 40/41, role 수정, 41/89 DAG/10 boundary assertions, updated closure. TW identifier, WireSchema snapshot, TYPEID evidence access, REGISTRY pair pin 및 GEN 계약 보강. A01–A15 잔여 기록. 전체 derived artifacts 및 source/class/trace audit 미완. 제품/CMake/고정 Core 불변, compile/test 없음, D1 NO-GO.

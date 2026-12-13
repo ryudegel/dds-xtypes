@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -31,10 +31,12 @@
 
 - LanguageBinding: [상세 설계](design/r2_1/implementation/LANGUAGE_BINDING_DETAIL.ko.md), DAT 및 7개 API 계약 동기화. 기존 Traditional/Modern type preview/interop/descriptor 재사용, common factory admission/loan/status 및 optional provider/import. 실제 public DynamicData 및 ABI/표준 검증 미완. 11개 runtime 관리 모듈 기본·상세 설계 후보 확보, 동결 아님.
 
+- 최신 사용자 지시: CodeGenerator도 상세 설계와 전체 정합성 감사 포함. [GEN 상세](design/r2_1/implementation/CODE_GENERATOR_DETAIL.ko.md), 구현 최하위/1차 독립 리뷰 제외 유지. [전체 자체 감사](design/r2_1/implementation/INTEGRATED_DESIGN_AUDIT.ko.md) 41개 header baseline 40/41, role 수정, DAG 41/89 및 10 boundary assertions, closure 갱신. A01–A15 추적. 12개 모듈 설계 후보 확보, freeze 아님.
+
 ## 다음 배치 (아직 미완료)
-1. 1차 runtime 전체 계약 정합성 감사(41 책임의 header/manifest/producer-consumer, DAG, source migration, 미결 S01–S16), 파생 diagram/index 갱신 및 G1–G7 범위별 근거 확인. S05 실제 SMART DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지. GEN 전용 지적만 DEFERRED_GEN.
+1. 전체 자체 감사 후속: A04/A05/A07/A08/A12/A13 계약 보강, source/class migration 및 original review trace 전수 대조, 파생 diagram/index 재생성(컴파일 금지), S01–S16 및 G1–G7 근거 확인. GEN 상세 설계는 포함, 자체 구현·1차 독립 리뷰만 DEFERRED_GEN. S05 실제 SMART DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
 2. 독립 리뷰 제출 가능 gate 확인 및 자료 준비. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
 
-3. 후속 GEN: 1차 runtime 개발·검증 이후 별도 상세 설계/구현/리뷰 및 생성 결과 검증. 기존 gate/지적은 GEN 전용과 공용으로 구분하고 삭제하지 않는다.
+3. 후속 GEN: 1차 runtime 개발·검증 이후 확정 설계에 따른 별도 구현/리뷰 및 생성 결과 검증. 기존 gate/지적은 GEN 전용과 공용으로 구분하고 삭제하지 않는다.
 
 현재 체크포인트는 설계이며 제품 소스 변경/컴파일/시험을 주장하지 않는다. 새 창 프롬프트: “ryudegel/dds-xtypes의 xtypes-redesign-r2-1-impl-wire 최신 HEAD에서 CURRENT_CHECKPOINT.ko.md와 AGENTS.md를 읽고 다음 미완료 설계부터 계속 진행해. 원격에 커밋하고 HEAD를 검증해.”

@@ -22,6 +22,8 @@ public:
     Status find_names(const TypeIdentifier&, OperationBudget&, std::vector<std::string>&) const noexcept;
     // An endpoint obtains a distinct advertisement pin before use; unregistering a name does not revoke it.
     Status pin_endpoint(RegistrationToken, OperationBudget&, LookupAdvertisementLease&) noexcept;
+    // Paired advertisement requires verified mapping and a pin for BOTH root closures.
+    Status pin_paired_endpoint(RegistrationToken, const VerifiedOrdinaryMapping&, OperationBudget&, LookupAdvertisementLease&) noexcept;
 private:
     struct State; std::unique_ptr<State> state_;
 };

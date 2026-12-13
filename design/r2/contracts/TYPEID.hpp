@@ -30,7 +30,9 @@ class VerifiedOrdinaryMapping final {
 public:
     VerifiedOrdinaryMapping() noexcept = default;
     explicit operator bool() const noexcept;
-    Status roots(IdentifierMapping&) const noexcept;
+    Status roots(IdentifierMapping&) const noexcept; // legacy design seam
+    Status roots(OperationBudget&, IdentifierMapping&) const noexcept;
+    Status evidence(VerifiedTypeEvidence& complete, VerifiedTypeEvidence& minimal) const noexcept; // immutable shared handles, not new evidence
     Status find_minimal(const TypeIdentifier& complete, OperationBudget&, TypeIdentifier&) const noexcept;
 private:
     struct State { VerifiedTypeEvidence complete, minimal; IdentifierMapping roots; std::vector<IdentifierMapping> mappings; };

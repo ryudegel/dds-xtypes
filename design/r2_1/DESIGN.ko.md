@@ -116,3 +116,7 @@ host/옵션: frontend_idl / frontend_xml / codegen / text_data / discovery&DDS c
 ## 2026-12-13 사용자 범위 조정: GEN 후속 개발
 
 [CodeGenerator 범위 결정](implementation/CODEGEN_PHASE_BOUNDARY.ko.md)이 이전 순서/리뷰 범위에 우선한다. M11 GEN은 독립 host 도구이며 1차 runtime 완료 및 독립 리뷰의 선행 조건이 아니다. GEN 전용 gate는 DEFERRED_GEN으로 보존, shared IR/SIZE/STAT/SUP_STATIC와 runtime 정적 타입 검증은 유지. 12 관리 모듈/41 책임 변경 없음. 생성기 자체 검증은 별도 출시 전에 수행한다. 기존 D1 NO-GO와 승인/컴파일/시험 순서 유지.
+
+## 2026-12-13 최신 사용자 지시: GEN 상세 설계도 포함
+
+[GEN 상세](implementation/CODE_GENERATOR_DETAIL.ko.md) 및 [전체 자체 감사](implementation/INTEGRATED_DESIGN_AUDIT.ko.md)를 추가. 12개 관리 모듈 모두 설계/정합성 검토 대상. GEN 자체 구현·1차 독립 리뷰는 기존대로 후속. 현재 41-node/89-edge 선언 DAG 및 10 boundary assertions, A01–A15 발견. G1–G7 OPEN, D1 NO-GO. 기존 physical target/diagram/class index는 최신 감사 전 재사용 금지.
