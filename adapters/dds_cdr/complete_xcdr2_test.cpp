@@ -468,10 +468,12 @@ int main() {
     {
         using namespace dds::xtypes::detail;
         // 기존 Annex B union의 실제 signed label과 discriminator domain.
-        const auto bytes=X::encode_wire_object(u);
-        const auto id=X::canonical_hash(u);
+        auto remote_union=u;
+        remote_union.members.push_back({8,1,{Kind::Boolean},{4},"other"});
+        const auto bytes=X::encode_wire_object(remote_union);
+        const auto id=X::canonical_hash(remote_union);
         const auto c=X::decode_ordinary_evidence(id,range(bytes));
-        const auto mobj=w::MinimalProjection::project(w::CompleteTypeObject{u},{});
+        const auto mobj=w::MinimalProjection::project(w::CompleteTypeObject{remote_union},{});
         const auto mb=w::MinimalXcdr2Wire::encode_object(mobj);
         const auto m=w::MinimalXcdr2Wire::decode_ordinary_evidence(w::MinimalXcdr2Wire::canonical_hash(mobj),range(mb));
         const auto mapping=w::OrdinaryLeafIdentifierMapping::verify(c,m);
@@ -487,10 +489,25 @@ int main() {
         check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,budget,remote)==Status::Ok);
         const auto schema=remote->schema();
         const auto& n=(*schema.nodes())[schema.root()];
-        check(n.kind==Kind::Union && n.extensibility==WireAggregateExt::Final && n.members.size()==1 &&
+        check(n.kind==Kind::Union && n.extensibility==WireAggregateExt::Final && n.members.size()==2 &&
               (*schema.nodes())[*n.discriminator].kind==Kind::Int32);
         check(n.members.front().labels==std::vector<std::uint64_t>({static_cast<std::uint64_t>(-2),3}) &&
               n.members.front().reachable && !n.members.front().default_branch);
+        auto reordered=remote_union;
+        std::reverse(reordered.members.begin(),reordered.members.end());
+        const auto reordered_bytes=X::encode_wire_object(reordered);
+        const auto native=X::decode_type_ref(X::canonical_hash(reordered),range(reordered_bytes),limits);
+        OperationBudget compare_budget({20000,2000,32,65536});
+        WireAssignment assignment;
+        check(remote->compare_native_reader(native,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Assignable);
+        check(remote->compare_native_writer(native,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Assignable);
+        reordered.members.front().labels={5};
+        const auto changed_bytes=X::encode_wire_object(reordered);
+        const auto changed=X::decode_type_ref(X::canonical_hash(reordered),range(changed_bytes),limits);
+        check(remote->compare_native_reader(changed,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Indeterminate);
     }
     {
         using namespace dds::xtypes::detail;

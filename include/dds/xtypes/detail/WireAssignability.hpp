@@ -148,15 +148,23 @@ private:
         if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
         if(reader.members.size()!=writer.members.size() || reader.members.empty())return Status::Ok;
         bool all_proven=true;
-        for(std::size_t i=0;i<reader.members.size();++i){
-            const auto& r=reader.members[i];const auto& w=writer.members[i];
-            st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
-            if(r.id!=w.id || r.default_branch!=w.default_branch || r.labels.size()!=w.labels.size())
-                return Status::Ok; // 재배치된 case의 대응 및 전체 label 집합 증명은 별도 범위.
+        for(const auto& w:writer.members){
+            // 선언 순서 대신 동일 member ID와 전체 정규 라벨 집합을 확인한다.
+            // 양쪽 validated graph의 case는 유일하다. ID/라벨 remap 또는
+            // default의 다른 영역 분할은 아직 Indeterminate이다.
+            st=budget_.charge(reader.members.size(),1,0);if(st!=Status::Ok)return st;
+            const auto found=std::find_if(reader.members.begin(),reader.members.end(),
+                [&](const auto& candidate){return candidate.id==w.id;});
+            if(found==reader.members.end())return Status::Ok;
+            const auto& r=*found;
+            if(r.default_branch!=w.default_branch || r.labels.size()!=w.labels.size() ||
+               r.reachable!=w.reachable)return Status::Ok;
             st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
             if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            st=budget_.charge(r.labels.size(),0,0);if(st!=Status::Ok)return st;
-            if(r.labels!=w.labels || r.reachable!=w.reachable)return Status::Ok;
+            for(const auto label:w.labels){
+                st=budget_.charge(r.labels.size(),0,0);if(st!=Status::Ok)return st;
+                if(std::find(r.labels.begin(),r.labels.end(),label)==r.labels.end())return Status::Ok;
+            }
             if(!w.reachable)continue;
             if(r.external || w.external){all_proven=false;continue;}
             WireAssignment child;

@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-113d FINAL union exact case correspondence · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `71094babc638a695952eaf0718c6531c62a1bae0`. WireAssignability의 FINAL union을 동일 member ID와 전체 normalized label set으로 대응시켜 동일 case의 선언 순서 차이를 허용한다. 모든 선형 검색에 누적 budget을 차감하고 서로 다른 default partition·case mapping은 Indeterminate. 기존 remote/native 비교에서 두 branch 순서 교체와 label 변경 fixture 추가·미실행. 범용 nested strong assignability, enum discriminator, extensible union, key/QoS policy와 데이터 변환은 미완. DCR-168 독립 검토 대기. 다음 IMPL-108b Annex B TypeInformation XCDR2 codec. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-113c directional native/remote FINAL structure comparison · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `2223fef7633cec5b3b028dbd9ba964fa8b3c3d43`. OrdinaryRemoteSchema에 compare_native_reader/writer를 추가해 기존 NativeSchema/ValueLayout과 WireAssignability를 reader←writer 방향 그대로 연결했다. FINAL structure의 서로 다른 key 선정은 양의 증거에서 제외한다. 기존 paired remote structure fixture에서 두 방향·다른 primitive·실패 출력 보존 작성·미실행. QoS/endpoint commit과 일반 상속/재귀/APPENDABLE/MUTABLE/키 투영은 미완. DCR-167 독립 검토 대기. 다음 IMPL-113d union label correspondence. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
