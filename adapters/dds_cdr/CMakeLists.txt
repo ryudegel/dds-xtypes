@@ -15,7 +15,27 @@ target_link_libraries(xtypes_type_object_xcdr2 INTERFACE
 # Use one staging rule for independently consumable adapter header sets.
 # Do not link both copies and original project headers into the same consumer.
 function(xtypes_stage_cdr_headers root adapter_headers detail_headers)
+  # Synchronize only the generated build-tree allowlists. Removed headers must
+  # not survive an incremental configure and mask a forbidden dependency.
+  if(NOT "${root}" STREQUAL "${CMAKE_CURRENT_BINARY_DIR}/type_object_wire/include" AND
+     NOT "${root}" STREQUAL "${CMAKE_CURRENT_BINARY_DIR}/primitive_xcdr2_static/include")
+    message(FATAL_ERROR "Unexpected generated XTypes CDR staging root: ${root}")
+  endif()
   file(MAKE_DIRECTORY "${root}/dds/xtypes/wire" "${root}/dds/xtypes/detail")
+  file(GLOB staged_wire LIST_DIRECTORIES false "${root}/dds/xtypes/wire/*.hpp")
+  foreach(path IN LISTS staged_wire)
+    get_filename_component(name "${path}" NAME)
+    if(NOT "${name}" IN_LIST adapter_headers)
+      file(REMOVE "${path}")
+    endif()
+  endforeach()
+  file(GLOB staged_detail LIST_DIRECTORIES false "${root}/dds/xtypes/detail/*.hpp")
+  foreach(path IN LISTS staged_detail)
+    get_filename_component(name "${path}" NAME)
+    if(NOT "${name}" IN_LIST detail_headers)
+      file(REMOVE "${path}")
+    endif()
+  endforeach()
   foreach(header IN LISTS adapter_headers)
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/${header}" "${root}/dds/xtypes/wire/${header}" COPYONLY)
   endforeach()
