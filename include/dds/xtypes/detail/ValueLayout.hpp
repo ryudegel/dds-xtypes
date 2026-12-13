@@ -253,6 +253,7 @@ private:
     friend class BindingDataReference;
     friend class FinalAggregatePlan;
     friend class WirePlan;
+    friend class CanonicalKeyProjection;
     struct State {
         TypeRef model;
         std::uint64_t layout_id=0,revision=0;

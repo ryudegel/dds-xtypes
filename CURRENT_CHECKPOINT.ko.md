@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-079 WP07 canonical fixed-key projection · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `5d4dced406fe15d06f502d01ad23c4be71a7caf6`. CanonicalKeyProjection: 동일 ValueLayout provenance, flat primitive key만 canonical MemberId order 및 PLAIN_CDR2 BE proof로 lower. keyless 상태 별도. optional/external/nonserialized, inheritance, nested/variable key는 Unsupported. DCR-070. 일반 KeyProjection/IR 및 witness proof 미완. 컴파일/시험/CI 미실행.
+
 ## 2026-12-13 — IMPL-078 WP07 exact writer bare prefix and span preflight · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `66d4c12d3961d67099bd4c4aeae75644e33bda92`. graph bare prefix는 known writer schema에서 실제 소비 위치를 stage commit 성공 후 발행, zero-length progress 거부, exact path trailing rejection 유지. framed extent 및 consumed sentinel fixture. span output은 exact size preflight + atomic copy; Core external write 미지원이므로 zero-copy direct로 주장하지 않음. DCR-069. 컴파일/시험/CI 미실행.

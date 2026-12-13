@@ -32,6 +32,7 @@ public:
 private:
     friend class FinalAggregatePlan;
     friend class WirePlan;
+    friend class CanonicalKeyProjection;
     // 같은 immutable layout 내 leaf에 대한 실행 trait. aggregate 경로에서도 재사용한다.
     static Status compile_node(const ValueLayout& layout,std::uint32_t node,BarePrimitiveProfile profile,
                                OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
