@@ -503,4 +503,22 @@ int main(){
     check(root.read(keypath,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="one");
     check(root.erase(keypath2,mb)==Status::Ok);
     check(root.read(keypath,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="one");
+    // branch+discriminator 명시 원자 쓰기, 불일치와 잘못된 값은 기존 root 보존.
+    check(NativeData::create(ul,{},composite_limits,ub,root)==Status::Ok);
+    std::optional<MemberId> active_branch;
+    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==1);
+    check(root.write_union_branch({},2,{Kind::Int32,std::int64_t{1}},
+        {Kind::String8,std::string("wrong")},ub)==Status::InvalidArgument);
+    check(root.write_union_branch({},2,{Kind::Int32,std::int64_t{2}},
+        {Kind::String8,std::string(33,'x')},ub)==Status::LimitExceeded);
+    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==1);
+    check(root.write_union_branch({},2,{Kind::Int32,std::int64_t{2}},
+        {Kind::String8,std::string("explicit")},ub)==Status::Ok);
+    check(root.union_active_member({},active_branch,ub)==Status::Ok && active_branch==2);
+    check(root.read(member(2),value,ub)==Status::Ok && std::get<std::string>(value.scalar)=="explicit");
+    check(root.begin_write(ul,stage,ub)==Status::Ok);
+    check(stage.write_union_branch(1,1,{Kind::Int32,std::int64_t{1}},
+        {Kind::Int32,std::int64_t{8}},ub)==Status::Ok);
+    check(stage.commit()==Status::Ok);
+    check(root.read(member(1),value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==8);
 }

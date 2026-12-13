@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-056 WP04 explicit Union branch transaction · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `57f5d1e30441a30d197786a928336b66af74548f`. root/loan/bound active member 조회, explicit discriminator+scalar branch write의 일치 검증 및 same-owner 후보 발행, stage atomic branch write/poison, 명시 값은 Unknown default 미요구. IMPL-055의 if-init 변수 이름 충돌 소스 수정. DCR-047: PSM discriminator ID와 implicit inactive branch selection, compound branch copy/decoder deferred validation 별도. fixture 작성·미실행. 다음 IMPL-057 Bitmask/Bitset. configure/compile/test/CI 미실행.
+
 ## 2026-12-13 — IMPL-055 WP04 map key lexical codec and ordered lookup index · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `f9b35709c33e8e9f221c4dbb06a5c1f1f4f5ff6e`. canonical signed/unsigned decimal, UTF8/UTF16 무손실 parse/format 및 alias validation, key ordinal sorted index (기존 삽입 순서 fields 유지), bounded binary search, insert/erase/clone/reclaim owner 회계. DCR-046: 인덱스 삽입/삭제 O(n), reserve 실패 시 capacity 변화 가능, Map key reservation 및 generated PSM ID 아직 미완. fixture 작성·미실행. 다음 Map reservation 및 Union access. configure/compile/test/CI 미실행.

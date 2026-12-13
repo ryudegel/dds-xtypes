@@ -330,14 +330,14 @@ public:
                 status=budget.charge(v->size(),v->size(),v->size());if(status!=Status::Ok) return status;
                 next=*v;
             } else {
-                const auto& v=std::get<std::u16string>(key.value);
-                if(v.size()>(std::numeric_limits<std::size_t>::max)()/3) return Status::BudgetExceeded;
-                status=budget.charge(v.size(),v.size(),v.size()*3);if(status!=Status::Ok) return status;
-                next.reserve(v.size()*3);
+                const auto& wide=std::get<std::u16string>(key.value);
+                if(wide.size()>(std::numeric_limits<std::size_t>::max)()/3) return Status::BudgetExceeded;
+                status=budget.charge(wide.size(),wide.size(),wide.size()*3);if(status!=Status::Ok) return status;
+                next.reserve(wide.size()*3);
                 // validate_key에서 surrogate pair를 검증한 이후의 변환.
-                for(std::size_t i=0;i<v.size();++i) {
-                    std::uint32_t cp=v[i];
-                    if(cp>=0xd800 && cp<=0xdbff) {cp=0x10000+((cp-0xd800)<<10)+(v[++i]-0xdc00);}
+                for(std::size_t i=0;i<wide.size();++i) {
+                    std::uint32_t cp=wide[i];
+                    if(cp>=0xd800 && cp<=0xdbff) {cp=0x10000+((cp-0xd800)<<10)+(wide[++i]-0xdc00);}
                     if(cp<0x80) next.push_back(static_cast<char>(cp));
                     else {
                         unsigned tail=cp<0x800?1:cp<0x10000?2:3;
@@ -479,6 +479,24 @@ public:
         return status;
     }
     // 복합 값의 기본 subtree 생성은 same-owner 미발행 후보에서 완료한다.
+    // native discriminator와 branch ID를 독립 전달하여 PSM 숫자 충돌을 피한다.
+    Status union_active_member(const ValueSelector& selector,std::optional<MemberId>& out,
+                               OperationBudget& budget) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
+        if(found!=Status::Ok) return found;
+        return active_union_member(*state_->payload,id,out,budget);
+    }
+    Status write_union_branch(const ValueSelector& selector,MemberId member,
+                              const ValueInput& discriminator,const ValueInput& input,
+                              OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
+        if(found!=Status::Ok) return found;
+        return write_union_instance(*state_,id,member,discriminator,input,budget);
+    }
     Status select_union(const ValueSelector& selector,const ValueInput& input,
                         OperationBudget& budget) noexcept {
         if(!available(state_)) return Status::Precondition;
@@ -1337,8 +1355,8 @@ private:
             if(const auto* v=std::get_if<std::int64_t>(&key.value)) {
                 const auto saved=std::get<std::int64_t>(fixed);order=saved<*v?-1:saved>*v?1:0;
             } else {
-                const auto v=std::get<std::uint64_t>(key.value),saved=std::get<std::uint64_t>(fixed);
-                order=saved<v?-1:saved>v?1:0;
+                const auto unsigned_value=std::get<std::uint64_t>(key.value),saved=std::get<std::uint64_t>(fixed);
+                order=saved<unsigned_value?-1:saved>unsigned_value?1:0;
             }
             return Status::Ok;
         } catch(...) {return Status::Error;}
@@ -2603,6 +2621,62 @@ private:
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
     }
+    // discriminator와 지정 branch의 일치 여부를 먼저 확인한다.
+    static Status verify_union_branch(const PayloadState& payload,std::uint64_t id,MemberId member,
+                                       const ValueInput& discriminator,std::size_t& slot,
+                                       OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,id);
+        if(!record || !record->choice) return Status::Unsupported;
+        const auto found=find_slot(payload,*record,member,slot,budget);
+        if(found!=Status::Ok) return found;
+        if(!scalar_spec(field_spec(payload,record->aggregate.fields[slot]))) return Status::Unsupported;
+        const auto& spec=node_spec(payload,record->choice->resolved);
+        FixedScalarValue value;
+        const auto prepared=FixedScalarStorage::prepare(spec,discriminator.kind,discriminator.scalar,budget,value);
+        if(prepared!=Status::Ok) return prepared;
+        std::optional<std::size_t> selected;
+        const auto status=union_branch_for(payload,*record,value,selected,budget);
+        if(status!=Status::Ok) return status;
+        return selected==slot?Status::Ok:Status::InvalidArgument;
+    }
+    // 명시 branch 값을 제공하면 Unknown branch default를 요구하지 않는다.
+    // 이 helper는 미발행 candidate에서만 실행. 실패 시 caller가 폐기/poison한다.
+    static Status write_union_candidate(PayloadState& payload,std::uint64_t id,MemberId member,
+                                        const ValueInput& discriminator,const ValueInput& input,
+                                        std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                        OperationBudget& budget) noexcept {
+        std::size_t slot=0;
+        auto status=verify_union_branch(payload,id,member,discriminator,slot,budget);
+        if(status!=Status::Ok) return status;
+        status=select_union_candidate(payload,id,&discriminator,limit,account,budget,true,true);
+        if(status!=Status::Ok) return status;
+        return write_field(payload,*record_at(payload,id),slot,input,budget);
+    }
+    static Status write_union_instance(StorageState& control,std::uint64_t id,MemberId member,
+                                       const ValueInput& discriminator,const ValueInput& input,
+                                       OperationBudget& budget) noexcept {
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::size_t slot=0;
+        auto status=verify_union_branch(*control.payload,id,member,discriminator,slot,budget);
+        if(status!=Status::Ok) return status;
+        std::shared_ptr<PayloadState> candidate;
+        status=clone_payload(control,budget,candidate);
+        if(status!=Status::Ok) return status;
+        status=write_union_candidate(*candidate,id,member,discriminator,input,
+            control.limits.max_live_instances,control.account,budget);
+        if(status!=Status::Ok) return status;
+        control.payload.swap(candidate);++control.revision;return Status::Ok;
+    }
+    static Status active_union_member(const PayloadState& payload,std::uint64_t id,
+                                      std::optional<MemberId>& out,OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,id);
+        if(!record || !record->choice) return Status::Unsupported;
+        if(!record->choice->selected) return Status::Precondition;
+        const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+        if(record->choice->active) out=record_slots(payload,*record)[*record->choice->active].member;
+        else out.reset();
+        return Status::Ok;
+    }
     // root/active writable loan의 union 전환은 기존 same-owner 후보 발행으로 원자화.
     static Status select_union_instance(StorageState& control,std::uint64_t id,const ValueInput& input,
                                         OperationBudget& budget) noexcept {
@@ -3460,6 +3534,10 @@ public:
         return NativeData::read_field(*control_->payload,*record,address.slot,out,budget);
     }
     // Union discriminator 및 선택 branch의 scalar 읽기는 동일 revision으로 보호.
+    Status union_active_member(std::uint64_t instance,std::optional<MemberId>& out,OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        return NativeData::active_union_member(*control_->payload,instance,out,budget);
+    }
     Status union_discriminator(std::uint64_t instance,ValueInput& out,OperationBudget& budget) const noexcept {
         if(!valid()) return Status::Precondition;
         return NativeData::read_discriminator(*control_->payload,instance,out,budget);
@@ -3796,6 +3874,26 @@ public:
         return status;
     }
     // ReadWrite 대여의 상대 경로에서 compound map entry를 삽입한다.
+    // 대여 view 내부의 union에 대해서만 explicit branch write를 허용한다.
+    Status union_active_member(const ValueSelector& selector,std::optional<MemberId>& out,
+                               OperationBudget& budget) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,
+            selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::active_union_member(*control_->payload,id,out,budget);
+    }
+    Status write_union_branch(const ValueSelector& selector,MemberId member,
+                              const ValueInput& discriminator,const ValueInput& input,
+                              OperationBudget& budget) noexcept {
+        const auto* lease=writable();if(!lease) return Status::Precondition;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,
+            selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::write_union_instance(*control_,id,member,discriminator,input,budget);
+    }
     Status select_union(const ValueSelector& selector,const ValueInput& input,
                         OperationBudget& budget) noexcept {
         const auto* lease=writable();
@@ -3983,6 +4081,15 @@ public:
         return NativeData::apply_scalar_intent(*control_->staged_payload,intent,input,budget);
     }
     // stage 내부에서 discriminator와 branch를 원자적 후보로 전환한다.
+    // 선택과 명시 값을 하나의 stage 연산으로 처리한다. 실패는 후보 발행을 금지한다.
+    Status write_union_branch(std::uint64_t instance,MemberId member,const ValueInput& discriminator,
+                              const ValueInput& input,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        const auto status=NativeData::write_union_candidate(*control_->staged_payload,instance,member,
+            discriminator,input,control_->limits.max_live_instances,control_->account,budget);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
+    }
     Status select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
         const auto status=NativeData::select_union_candidate(*control_->staged_payload,instance,&input,
