@@ -76,15 +76,18 @@ enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
 // supported fully decoded known XCDR1 member paths, not arbitrary trailing bytes.
 struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
 // Bounded explicit 16-bit IDs; sorted, unique, count <= capacity. No bit-shift by wire ID.
-struct HeaderIdSet { std::array<std::uint16_t,32> values; std::uint8_t count; };
-struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
+struct HeaderIdSet { std::array<std::uint16_t,32> values{}; std::uint8_t count = 0; };
+// Bare receive profiles are explicit, independent of framed IDs and TX; bounded, unique, count <= capacity.
+// Each raw SampleProfile is validated against the actual schema before binding. Empty means no bare receive.
+struct BareProfileSet { std::array<SampleProfile,32> values{}; std::uint8_t count = 0; };
+struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; BareProfileSet allowed_bare_profiles{}; }; // edition/map/projection apply to framed admission; bare uses its own profile. Empty sets disable their respective RX.
 struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
 class ValidatedProfile final {
 public:
     ValidatedProfile() noexcept = default;
     static Status validate(SampleProfile, RootExtensibility, bool has_nonprimitive_map, ValidatedProfile&) noexcept;
     explicit operator bool() const noexcept;
-    SampleProfile value() const noexcept;
+    SampleProfile value() const noexcept; // precondition: nonempty validated handle
 private:
     std::optional<SampleProfile> profile_;
 };
@@ -95,7 +98,10 @@ Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
 // Pinned Core RTPS supports XTypes13 Table 60, not RTPS2.5 XCDR2 Table 10.3.
 // XTYPES Core context is a distinct four-octet non-RTPS framing, not an alias.
 Status validate_core_profile_support(const ValidatedProfile&) noexcept;
-Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile&) noexcept;
+// Structural validation independent of TX; empty framed and bare sets permit TX-only support.
+Status validate_decode_policy(const DecodePolicy&) noexcept;
+// Actual schema-validated RX candidate, never TX; checks exact framed ID or explicit bare membership and Core support.
+Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile& receive_candidate) noexcept;
 enum class SizeKind { Finite, Unbounded, Unknown };
 struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };
@@ -268,6 +274,8 @@ private:
     // Logical control, no retained payload in a revoked lease. Payload storage is bounded and owned
     // by the live root via control; scoped access holds only the required allocation alive.
     struct PayloadState;
+    // All root/loan/stage/scoped access, including const reads, moves and destruction,
+    // on the same authority require external serialization. Separate authorities may run concurrently.
     struct StorageState {
         std::uint64_t storage_id, revision, next_serial;
         bool root_alive;
@@ -304,7 +312,7 @@ public:
     Status read_collection_as(const ValueSelector&, Kind, OperationBudget&, std::vector<ValueInput>&) const noexcept;
     Status replace_collection(const ValueSelector&, const std::vector<ValueInput>&, OperationBudget&) noexcept;
     Status measure_bulk(const ValueSelector&, BulkRequest, std::size_t& needed, OperationBudget&) const noexcept;
-    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept; // convenience only; never DYN primitive block
+    Status read_bulk(const ValueSelector&, BulkRequest, ValueInput*, std::size_t capacity, BulkResult&, OperationBudget&) const noexcept; // first scope: Unsupported for nontrivial output; use owning read_collection_as; never DYN primitive block
     Status read_collection_block(const ValueSelector&, BulkRequest, MutableByteView, BulkResult&, OperationBudget&) const noexcept;
     Status write_collection_block(const ValueSelector&, BulkRequest, ByteView, OperationBudget&) noexcept;
     Status resize(const ValueSelector&, std::uint64_t, OperationBudget&) noexcept;
@@ -327,6 +335,7 @@ public:
 private:
     std::shared_ptr<LoanLease::StorageState> state_;
 };
+// Const is not thread-safe for shared mutable authority; no callback escape or reentry.
 class ConstBoundAccess final {
 public:
     Status read_root_value(ValueInput&, OperationBudget&) const noexcept; // scalar root, no synthetic member
@@ -380,7 +389,7 @@ private:
     struct State;
     std::unique_ptr<State> state_;
 };
-// Non-owning, call-local views only; caller pins lifetime and excludes concurrent mutation.
+// Non-owning, call-local views only; caller pins lifetime and externally serializes all accesses on each authority.
 using ConstDataView = std::variant<const NativeData*,const LoanLease*>;
 Status equal_data_views(ConstDataView, ConstDataView, OperationBudget&, bool&) noexcept;
 ```
@@ -621,8 +630,8 @@ enum class RelationStrength { Base, Strong };
 // Explicit writer encoding is required to prove representation-dependent delimitability.
 struct CompatibilityContext { AssignabilityPolicy policy; std::optional<Encoding> writer_encoding; };
 // Explicit non-owning roles, call-local. No implicit conversion from WireSchema.
-struct TargetSchema { const WireSchema& ref; };
-struct SourceSchema { const WireSchema& ref; };
+struct TargetSchema { const WireSchema& ref; explicit constexpr TargetSchema(const WireSchema& value) noexcept : ref(value) {} TargetSchema(const WireSchema&&) = delete; };
+struct SourceSchema { const WireSchema& ref; explicit constexpr SourceSchema(const WireSchema& value) noexcept : ref(value) {} SourceSchema(const WireSchema&&) = delete; };
 // Plan action and sample-failure recovery are distinct. No implicit narrowing.
 enum class ConvertAction { Copy, Promote, Recurse, Default, Trim, Discard, Reject };
 enum class ConstructionPolicy { Discard, UseDefault, Trim, Unknown };
@@ -653,8 +662,8 @@ Status compile_conversion(const TypeRef& target, SourceSchema source, const Comp
 ## COMP_EVIDENCE | COMP_NATIVE,SCHEMA_EVIDENCE | Remote evidence matching; not data execution
 ```cpp
 // Each evidence role binds an exact root; references are call-local, never retained.
-struct TargetEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
-struct SourceEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; };
+struct TargetEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; explicit TargetEvidence(const VerifiedTypeEvidence& e, const TypeIdentifier& r) noexcept : evidence(e), root(r) {} TargetEvidence(const VerifiedTypeEvidence&&, const TypeIdentifier&) = delete; TargetEvidence(const VerifiedTypeEvidence&, const TypeIdentifier&&) = delete; };
+struct SourceEvidence { const VerifiedTypeEvidence& evidence; const TypeIdentifier& root; explicit SourceEvidence(const VerifiedTypeEvidence& e, const TypeIdentifier& r) noexcept : evidence(e), root(r) {} SourceEvidence(const VerifiedTypeEvidence&&, const TypeIdentifier&) = delete; SourceEvidence(const VerifiedTypeEvidence&, const TypeIdentifier&&) = delete; };
 Status check_evidence(const TypeRef& target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
 Status check_evidence_pair(TargetEvidence target, SourceEvidence source, const CompatibilityContext&, OperationBudget&, CompatibilityResult&) noexcept;
 ```
@@ -820,7 +829,8 @@ enum class TypeSyntax { Idl, Xml, Xsd, Json };
 struct SourceText { std::string uri, text; };
 enum class SourceRequestKind { RootUri, XmlInclude, IdlQuotedInclude, IdlAngleInclude };
 struct SourceRequest { SourceRequestKind kind; std::string_view referring_uri, reference; const std::vector<std::string>* include_roots; std::size_t max_bytes; }; // call-local views
-struct ParseLimits { std::size_t source_bytes, path_bytes, include_count, type_count, include_depth; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; std::size_t max_session_bytes, max_diagnostic_bytes; };
+// Explicit mandatory limits first; zero values have to be admitted by the provider policy (never unbounded by accident).
+struct ParseLimits { std::size_t source_bytes = 0, path_bytes = 0, include_count = 0, type_count = 0, include_depth = 0; std::size_t max_session_bytes = 0, max_diagnostic_bytes = 0; std::size_t syntax_depth = 64, syntax_items = 65536, diagnostics = 32; };
 // SourceBoundedDom is explicit opt-in, not a hard DOM allocation bound.
 enum class ParserMemoryPolicy { AccountedPeakRequired, SourceBoundedDom };
 enum class IdlInputForm { Preprocessed, RestrictedIncludes }; // no implied full preprocessor
@@ -1133,7 +1143,9 @@ private:
 template<class T> class StaticTypeSupport;
 class DynamicTypeSupport;
 class TypeSupport;
-// Internal synchronous borrowed views; only trusted typed adapters can mint.
+// Internal synchronous nonescaping lvalue borrows; only trusted typed adapters can mint.
+// Binding pin is not sample ownership. Caller retains stable sample and excludes concurrent access,
+// move/reset/delete/rebind until call returns. Never store/return/capture these borrows across calls.
 // A support binding identity is local provenance, NOT a wire TypeIdentifier.
 class ConstSampleRef final {
 public:
@@ -1194,6 +1206,7 @@ public:
     virtual Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept = 0;
     virtual Status get_serialized_sample_max_size(SizeBound&) const noexcept = 0;
     virtual Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept = 0;
+    // Failure: written=0; entire caller span unchanged. May use scratch/copy; no zero-copy promise.
     virtual Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept = 0;
     virtual Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept = 0;
     virtual Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept = 0;
@@ -1225,12 +1238,15 @@ public:
     explicit operator bool() const noexcept;
     Status borrow_sample(const T&, ConstSampleRef&) const noexcept;
     Status borrow_sample(T&, SampleRef&) const noexcept;
+    Status borrow_sample(const T&&, ConstSampleRef&) const = delete;
+    Status borrow_sample(T&&, SampleRef&) const = delete;
     std::string_view get_type_name() const noexcept override;
     Status get_profile(ValidatedProfile&) const noexcept override;
     Status is_keyed(bool&) const noexcept override;
     Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;
     Status get_serialized_sample_max_size(SizeBound&) const noexcept override;
     Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;
+    // Failure: written=0; entire caller span unchanged.
     Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;
     Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;
     Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
@@ -1242,9 +1258,13 @@ public:
     static std::string_view type_name() noexcept;
     static Status size(const T&, const ValidatedProfile&, OperationBudget&, std::size_t&) noexcept;
     static Status serialize(const T&, const ValidatedProfile&, OperationBudget&, Bytes&) noexcept;
-    // Bounded caller span; not a promise of direct Core writes or zero-copy.
+    // Bounded caller span; failure written=0 and entire caller span unchanged; no direct Core/zero-copy promise.
     static Status serialize_into(const T&, const ValidatedProfile&, MutableByteView, OperationBudget&, std::size_t& written) noexcept;
     static Status deserialize(ByteView, const DecodePolicy&, T&, OperationBudget&) noexcept;
+    // Bare exact rejects trailing bytes; prefix reports consumed only on success. Explicit RX profile.
+    static Status deserialize_bare_exact(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
+    static Status deserialize_bare_prefix(ByteView, const ValidatedProfile&, T&, OperationBudget&, std::size_t& consumed) noexcept;
+    // Historical design spelling: exact semantics only; retain solely if consumer audit requires it.
     static Status deserialize_bare(ByteView, const ValidatedProfile&, T&, OperationBudget&) noexcept;
     static Status deserialize_framed_prefix(ByteView, FramedExtent, const DecodePolicy&, T&, OperationBudget&, std::size_t& consumed) noexcept;
     static Status key_hash(const T&, OperationBudget&, KeyHash&) noexcept;
@@ -1256,7 +1276,8 @@ private:
 ```
 ## SUP_DYNAMIC | DYN,SCHEMA_NATIVE,SUP_COMMON | Dynamic support composition
 ```cpp
-// profile is transmit selection; decode is independent bounded receive policy.
+// profile is transmit selection; decode has independent bounded framed IDs and explicit bare profiles.
+// create validates and prebinds both RX sets against the schema; empty sets disable those receive paths.
 struct DynamicSupportOptions { ValidatedProfile profile; DecodePolicy decode; bool prepare_key_hash; std::optional<DataAccessLimits> default_data_limits; };
 class DynamicTypeSupport final : public TypeSupport {
 public:
@@ -1271,6 +1292,7 @@ public:
     Status size(const NativeData&, OperationBudget&, std::size_t&) const noexcept;
     SizeBound maximum_size() const noexcept;
     Status serialize(const NativeData&, OperationBudget&, Bytes&) const noexcept;
+    // Failure: written=0; entire caller span unchanged.
     Status serialize_into(const NativeData&, MutableByteView, OperationBudget&, std::size_t& written) const noexcept;
     Status deserialize(ByteView, NativeData&, OperationBudget&) const noexcept; // framed exact; admitted receive profile, not transmit profile
     Status deserialize_framed_prefix(ByteView, FramedExtent, NativeData&, OperationBudget&, std::size_t& consumed) const noexcept;
@@ -1281,12 +1303,15 @@ public:
     Status data_to_string(const NativeData&, const PrintOptions&, OperationBudget&, std::string&) const noexcept;
     Status borrow_sample(const NativeData&, ConstSampleRef&) const noexcept;
     Status borrow_sample(NativeData&, SampleRef&) const noexcept;
+    Status borrow_sample(const NativeData&&, ConstSampleRef&) const = delete;
+    Status borrow_sample(NativeData&&, SampleRef&) const = delete;
     std::string_view get_type_name() const noexcept override;
     Status get_profile(ValidatedProfile&) const noexcept override;
     Status is_keyed(bool&) const noexcept override;
     Status get_serialized_sample_size(const ConstSampleRef&, OperationBudget&, std::size_t&) const noexcept override;
     Status get_serialized_sample_max_size(SizeBound&) const noexcept override;
     Status serialize(const ConstSampleRef&, OperationBudget&, Bytes&) const noexcept override;
+    // Failure: written=0; entire caller span unchanged.
     Status serialize_into(const ConstSampleRef&, MutableByteView, OperationBudget&, std::size_t&) const noexcept override;
     Status deserialize(ByteView, const SampleRef&, OperationBudget&) const noexcept override;
     Status get_key_hash(const ConstSampleRef&, OperationBudget&, KeyHash&) const noexcept override;
@@ -1295,6 +1320,7 @@ public:
     Status data_to_string(const ConstSampleRef&, const PrintOptions&, OperationBudget&, std::string&) const noexcept override;
 private:
     std::shared_ptr<const void> binding_identity() const noexcept override;
+    // Framed and bare entries are distinct by exact validated profile, never inferred from TX.
     struct ReceivePlan { ValidatedProfile profile; DynamicDecoder decoder; };
     struct State { TypeRef type; ValueLayout layout; ValidatedProfile profile; DecodePolicy decode; WirePlan plan; DynamicEncoder encoder; std::vector<ReceivePlan> receive_plans; std::optional<BoundKeyHash> key; bool keyless; std::string type_name; std::optional<DataAccessLimits> default_data_limits; };
     std::shared_ptr<const State> state_;
