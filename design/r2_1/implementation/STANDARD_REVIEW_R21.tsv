@@ -5,9 +5,9 @@ S03	POLICY_APPROVED	1.3 Table60; 1.4 beta Table57; attached RTPS2.5 Table10.3; p
 S04	FRESH_TEXT_CONFIRMED	1.3 Annex B p264; DCR-012/015	0x003f vs 0x007b conflict; preserve raw and semantic facts	Canonical proof and independent interpretation
 S05	BLOCKED_ABI	DCR-019; TYPE_SUPPORT_PUBLIC_PRINT_CDR	Public logical names, no final ABI	Actual DDS Core headers, PSM per-method and allocator
 S06	FRESH_PARTIAL	20190301 IDL primitive omission; DCR-015 PDF comparison inherited	Explicit edition, preserve named collections	Exact kind/extension and named collection proof
-S07	PRIOR_REVIEW	DCR-016; CROSS_CONTRACT_REFINEMENT	BoundKeyHash and proof vs payload	Canonical key ordering, recursion and maximum proof
+S07	FRESH_PARTIAL	1.3 §7.6.8 pp237–241; fixed key/layout/RelatedKeyView source	Source bounds preserved; example3 discrepancy; schema max or legal threshold proof; bound reuse	Nested collection/union/inheritance rules, independent canonical fixtures and implementation
 S08	PRIOR_REVIEW	DCR-016; RESOURCE_FAILURE_CONTRACT	Default/loan/promotion candidate	Exact standard public operations
-S09	PRIOR_REVIEW	DCR-015; TYPE_INFORMATION	Ordinary closure and paired roots	SCC serialized size and evidence
+S09	FRESH_PARTIAL	1.3 §7.3.4.9.2/.3, §7.6.3.2.1, getTypes; ordinary evidence and limited SCC source	Group index0 vs member1..N; measure placeholder/resolved sequence and members separately; no SCC advertisement yet	Exact group size convention, whole closure/mapping and independent fixtures
 S10	FRESH_DESIGN_REFINED	1.3 §7.4.1.2.1 and rules24-30; pinned Xcdr1Codec/AggregateCodec	Unpadded writer, explicit scoped receive legacy, bounded tail	Independent bytes and evolution support
 S11	PRIOR_REVIEW	DCR-016	4 builtin types and optional profiles separated	Exact metadata, PSM, scope
 S12	PRIOR_REVIEW	DCR-006; TYPE_DISCOVERY_DETAIL	Verified multi-root/continuation and whole SCC	Exact RPC and continuation/SCC tests

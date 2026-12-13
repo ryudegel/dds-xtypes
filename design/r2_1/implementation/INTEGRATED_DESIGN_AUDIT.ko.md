@@ -91,3 +91,7 @@ A04: 공통 C++ 규칙 강제 의존 해소 방향, parity 검증 OPEN. A15: Pyt
 ## 2026-12-13 S03 승인 및 S01/S02/S06 후속
 
 [상세](STANDARD_REVIEW_IDENTITY_MAP.ko.md): 사용자 승인 XTypes13/1.4 beta 공통 RTPS ID 기본 송신 유지; 1.4 rule15 Counted Map 확인, pinned Core explicit profiles and zero-progress restriction; Minimal order discrepancy retained, machine IDL primitive edition. No Map default change. S03 policy approved only, S01/S02/S06 partial, S07/S09 and A14 next. 11 modules, active 41/87; D1 NO-GO, no product/Core/compile/test.
+
+## 2026-12-13 S07/S09 후속
+
+[KeyHash/SCC 표준 검토](STANDARD_REVIEW_KEY_SCC.ko.md): §7.6.8 and SCC/TypeInformation original text, existing key/evidence source; Example3 bound discrepancy, preserve declared bound, canonical projection and typed threshold proof, SCC member/group extent separated without selecting ambiguous advertisement size. IR/SIZE/TYPEID sync; no SCC advertisement enabled. S07/S09 partial, A14 next, remaining S05/ABI/fixtures open. D1 NO-GO; no product/Core/compile/test.

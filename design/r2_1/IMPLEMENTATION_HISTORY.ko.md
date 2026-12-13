@@ -300,3 +300,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## S03 승인 / Map·identity 감사
 
 [상세](implementation/STANDARD_REVIEW_IDENTITY_MAP.ko.md). User-approved header default only, S01/S02/S06 partial, no product implementation or tests.
+
+## S07/S09 표준 감사
+
+[상세](implementation/STANDARD_REVIEW_KEY_SCC.ko.md), 3 contract headers sync; partial standard evidence; no product implementation/compile/test.

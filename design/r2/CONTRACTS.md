@@ -473,6 +473,14 @@ enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
 struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
 struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 struct OrdinaryRecordExtent { std::uint32_t record; std::size_t canonical_body_size; };
+// Internal measured sizes only, not a wire TypeIdentifierWithSize policy decision.
+// Record indices belong to the immutable evidence graph. Group id has scc_index=0.
+struct SccExtentEvidence {
+    TypeIdentifier group;
+    std::vector<OrdinaryRecordExtent> resolved_members; // ordered by scc_index 1..N
+    std::size_t zero_hash_sequence_size;
+    std::size_t resolved_sequence_size;
+};
 // Only verify_closure may mint a nonempty handle. Incomplete input is never evidence.
 class VerifiedTypeEvidence final {
 public:
@@ -484,8 +492,11 @@ public:
     const ObjectGraph& graph() const && = delete;
     // Root-scoped ordinary graph; no SCC size inference, no copied DTO catalog.
     Status ordinary_closure(const TypeIdentifier&, OperationBudget&, std::vector<OrdinaryRecordExtent>&, std::vector<OrdinaryReferenceEdge>&) const noexcept;
+    // Whole verified group only; no selection of arbitrary member as the topic root.
+    // Until the group measurement proof exists, return Unsupported/InsufficientInformation.
+    Status scc_extents(const TypeIdentifier& group, OperationBudget&, SccExtentEvidence&) const noexcept;
 private:
-    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> verified_ordinary_edges; std::vector<OrdinaryRecordExtent> ordinary_extents; };
+    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> verified_ordinary_edges; std::vector<OrdinaryRecordExtent> ordinary_extents; std::vector<SccExtentEvidence> scc_extent_evidence; };
     std::shared_ptr<const State> state_;
     friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 };
@@ -638,6 +649,8 @@ private:
 class KeyProjection final {
 public:
     // Canonical KeyHash projection (1.3 §7.6.8), not a general KeyHolder type.
+    // Preserve source bounds; selected nested aggregate with no explicit keys retains its members.
+    // Root keyless remains distinct. Do not infer collection/union/inheritance rules from scalar fixtures.
     static Status lower(const WireSchema&, OperationBudget&, KeyProjection&) noexcept;
     explicit operator bool() const noexcept;
     bool keyless() const noexcept;
@@ -650,6 +663,8 @@ private:
 ## SIZE | IR,CDR | Shared maximum size and key-hash branch decision; no DAT or PSM
 ```cpp
 Status maximum_serialized_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeBound&) noexcept;
+// Both operations use bare canonical XCDR2 BE projection, not writer representation.
+// Legal threshold witness may establish MD5 without an exact maximum; no guessed bound.
 Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
 Status decide_key_hash(const KeyProjection&, OperationBudget&, KeySizeDecision&) noexcept;
 // Exact maximum and threshold proof are separate. Overflow is not Unbounded.

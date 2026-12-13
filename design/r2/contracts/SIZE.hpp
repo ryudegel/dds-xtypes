@@ -4,6 +4,8 @@
 #include "CDR.hpp"
 namespace dds::xtypes::design_r2 {
 Status maximum_serialized_size(const SerializationIR&, const ValidatedProfile&, OperationBudget&, SizeBound&) noexcept;
+// Both operations use bare canonical XCDR2 BE projection, not writer representation.
+// Legal threshold witness may establish MD5 without an exact maximum; no guessed bound.
 Status maximum_key_size(const KeyProjection&, OperationBudget&, SizeBound&) noexcept;
 Status decide_key_hash(const KeyProjection&, OperationBudget&, KeySizeDecision&) noexcept;
 // Exact maximum and threshold proof are separate. Overflow is not Unbounded.

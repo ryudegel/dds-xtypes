@@ -23,6 +23,8 @@ private:
 class KeyProjection final {
 public:
     // Canonical KeyHash projection (1.3 §7.6.8), not a general KeyHolder type.
+    // Preserve source bounds; selected nested aggregate with no explicit keys retains its members.
+    // Root keyless remains distinct. Do not infer collection/union/inheritance rules from scalar fixtures.
     static Status lower(const WireSchema&, OperationBudget&, KeyProjection&) noexcept;
     explicit operator bool() const noexcept;
     bool keyless() const noexcept;

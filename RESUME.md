@@ -1,3 +1,7 @@
+## 2026-12-13 — S07/S09 KeyHash 및 SCC 감사 (최신)
+
+부모 46087e61f389e2ab3c85c48fbedb73037c3df22a. [상세](design/r2_1/implementation/STANDARD_REVIEW_KEY_SCC.ko.md), [현황](design/r2_1/implementation/STANDARD_REVIEW_R21.tsv). §7.6.8 canonical KeyHash vs semantic holder; example3 bound discrepancy, source bound preserved; existing fixed key and evidence reuse, SCC group/index/size evidence separate, no unsupported advertisement. IR/SIZE/TYPEID sync; S07/S09 partial. Next A14 source/class reuse and diagram/index generation, residual S05/ABI/normative/fixtures gates. 11 modules active 41/87; neutral DDS naming, D1 NO-GO, no product/Core/compile/test. HEAD 기준 재개.
+
 ## 2026-12-13 — S03 승인 / Map·identity 표준 감사 (최신)
 
 부모 61137f75e7e3f6d361c326e35646a70390e8ab9b. [상세](design/r2_1/implementation/STANDARD_REVIEW_IDENTITY_MAP.ko.md), [현황](design/r2_1/implementation/STANDARD_REVIEW_R21.tsv). 사용자 승인 RTPS XTypes13 기본 송신(1.4 beta Table57 동일); 기존 Core 유지, Rtps25 별도 미지원. S02 1.4 Counted rule15 확인 및 pinned Core 두 모드/zero progress 제한, 기존 1.3 정책 유지. S01 Minimal order 및 S06 IDL omission 부분 재검토. S07/S09, A14 및 잔여 S05 next. D1 NO-GO; 설계만, 제품/Core/compile/test 없음. HEAD 기준 재개.

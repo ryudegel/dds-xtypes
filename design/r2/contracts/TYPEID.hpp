@@ -7,6 +7,14 @@ enum class OrderingEvidence { NotRequired, VerifiedSourceNames, Unproven };
 struct EvidenceScope { EquivalenceSelection selection; OrderingEvidence ordering; CanonicalIdentityProfile profile; };
 struct IdentityPolicy { CanonicalIdentityProfile profile; bool require_source_order_proof; };
 struct OrdinaryRecordExtent { std::uint32_t record; std::size_t canonical_body_size; };
+// Internal measured sizes only, not a wire TypeIdentifierWithSize policy decision.
+// Record indices belong to the immutable evidence graph. Group id has scc_index=0.
+struct SccExtentEvidence {
+    TypeIdentifier group;
+    std::vector<OrdinaryRecordExtent> resolved_members; // ordered by scc_index 1..N
+    std::size_t zero_hash_sequence_size;
+    std::size_t resolved_sequence_size;
+};
 // Only verify_closure may mint a nonempty handle. Incomplete input is never evidence.
 class VerifiedTypeEvidence final {
 public:
@@ -18,8 +26,11 @@ public:
     const ObjectGraph& graph() const && = delete;
     // Root-scoped ordinary graph; no SCC size inference, no copied DTO catalog.
     Status ordinary_closure(const TypeIdentifier&, OperationBudget&, std::vector<OrdinaryRecordExtent>&, std::vector<OrdinaryReferenceEdge>&) const noexcept;
+    // Whole verified group only; no selection of arbitrary member as the topic root.
+    // Until the group measurement proof exists, return Unsupported/InsufficientInformation.
+    Status scc_extents(const TypeIdentifier& group, OperationBudget&, SccExtentEvidence&) const noexcept;
 private:
-    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> verified_ordinary_edges; std::vector<OrdinaryRecordExtent> ordinary_extents; };
+    struct State { ObjectGraph graph; EvidenceScope scope; std::vector<IdentifierMapping> verified_mappings; std::vector<std::vector<std::uint32_t>> scc_groups; std::vector<OrdinaryReferenceEdge> verified_ordinary_edges; std::vector<OrdinaryRecordExtent> ordinary_extents; std::vector<SccExtentEvidence> scc_extent_evidence; };
     std::shared_ptr<const State> state_;
     friend Status verify_closure(const ParsedTypeObjectSet&, const IdentityPolicy&, OperationBudget&, VerifiedTypeEvidence&) noexcept;
 };
