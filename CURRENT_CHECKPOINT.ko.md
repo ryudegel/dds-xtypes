@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 99242f09e8dc9f4c159b917036fa550ab4139a8a. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 f68e04deb443dd2dd02f129fdb2cc85465b32e5d. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -25,8 +25,10 @@
 
 - TypeParser: [runtime 상세 설계](design/r2_1/implementation/TYPE_PARSER_DETAIL.ko.md), FRONT_SPI/FRONT_IDL/FRONT_XML 및 manifest 동기화. 기존 XML/ScopeRegistry/Builder/IntegerExpression 재사용, optional provider, bounded resolver, IDL subset 및 atomic publication 계약. 실제 구현/grammar matrix/독립 리뷰 남음.
 
+- TypeDiscovery: [LOOK/REGISTRY/MATCH 상세](design/r2_1/implementation/TYPE_DISCOVERY_DETAIL.ko.md) 및 3개 계약 선언 동기화. DDS Core 기존 discovery/RPC/registry와 중복 금지, immutable evidence/pagination/assembly correlation 및 registration/endpoint pin, reader policy와 representation/revision 분리. 실제 구현/S05/S09/S12/S13/독립 리뷰 남음.
+
 ## 다음 배치 (아직 미완료)
-1. TypeDiscovery / TypeSupport, Traditional / Modern public mapping 상세 보강. S05 실제 SMART DDS ABI, S01/S02/S03/S04/S08/S09/S10 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
+1. TypeSupport, Traditional / Modern public mapping 상세 보강. S05 실제 SMART DDS ABI, S01/S02/S03/S04/S08/S09/S10 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
 2. 1차 runtime 범위 전체 다이어그램 일괄 갱신 및 G1–G7 설계 감사/독립 리뷰. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
 
 3. 후속 GEN: 1차 runtime 개발·검증 이후 별도 상세 설계/구현/리뷰 및 생성 결과 검증. 기존 gate/지적은 GEN 전용과 공용으로 구분하고 삭제하지 않는다.

@@ -256,3 +256,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · TypeParser runtime 설계
 
 부모 99242f09e8dc9f4c159b917036fa550ab4139a8a. 실제 XmlTypeSource.cpp/.hpp, ExternalTypeSource.hpp, IntegerExpression.hpp, ScopedIntegerConstants.hpp, ScopeRegistry.hpp, TypeBuilderCore.hpp 및 이전 XML 리뷰 대조. [상세](implementation/TYPE_PARSER_DETAIL.ko.md): injected provider/bounded resolver, IDL grammar subset, source scope/metadata 및 atomic output, class/sequence/state. FRONT_SPI/FRONT_IDL/FRONT_XML와 manifest 동기화. 기존 XML 및 GEN 소스 보존, GEN DEFERRED_GEN. 제품/CMake/고정 Core 변경 없음, compile/test 미실행. 다음 TypeDiscovery/Support/LanguageBinding, D1 NO-GO.
+
+## 2026-12-13 · TypeDiscovery 상세 설계
+
+부모 f68e04deb443dd2dd02f129fdb2cc85465b32e5d. DCR-007/LOOK_REGISTRY_MATCH_DETAIL, TYPEID/COMP_EVIDENCE 및 실제 OrdinaryWireEvidence/OrdinaryLeafIdentifierMapping 대조. [상세](implementation/TYPE_DISCOVERY_DETAIL.ko.md): Core discovery/RPC 단일 책임, verified metadata store/assembly/pagination, injected registry and pins, endpoint type decision/revision. LOOK/REGISTRY/MATCH 및 manifest 동기화. 기존 제품/고정 Core/CMake 불변, GEN 후속. 실제 Core adapter와 S05/S09/S12/S13/독립 리뷰 미완, compile/test 없음, D1 NO-GO. 다음 TypeSupport/LanguageBinding.

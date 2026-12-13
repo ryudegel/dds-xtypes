@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 TypeDiscovery 상세 설계 (최신)
+
+- 부모 f68e04deb443dd2dd02f129fdb2cc85465b32e5d. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [TypeDiscovery 상세](design/r2_1/implementation/TYPE_DISCOVERY_DETAIL.ko.md). LOOK/REGISTRY/MATCH 선언 동기화, DDS Core 기존 discovery/RPC/registry와 중복 금지, immutable evidence/assembly request·pagination·quota/registration pin·endpoint pin, reader policy/representation/revision 구분. 기존 TYPEID/COMP 재사용. 다음 TypeSupport→LanguageBinding. GEN DEFERRED_GEN. 제품 소스/CMake/고정 Core 불변, compile/test 보류, S05/S09/S12/S13 및 독립 리뷰 미결, D1 NO-GO. 원격 HEAD 기준 재개.
+
 ## 2026-12-13 — R2.1 TypeParser runtime 상세 설계 (최신)
 
 - 부모 99242f09e8dc9f4c159b917036fa550ab4139a8a. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [TypeParser 상세](design/r2_1/implementation/TYPE_PARSER_DETAIL.ko.md). 기존 XML/ScopeRegistry/Builder/IntegerExpression 실제 소스 대조, 선택 provider 및 bounded resolver, IDL subset/atomic model publication/diagnostics. FRONT_SPI/FRONT_IDL/FRONT_XML 및 manifest 동기화. GEN DEFERRED_GEN. 다음 TypeDiscovery/TypeSupport/LanguageBinding. 제품 소스/CMake/고정 Core 불변, compile/test 보류, grammar/표준 및 독립 리뷰 미결, D1 NO-GO. GitHub HEAD 기준 재개.

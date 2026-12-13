@@ -41,3 +41,7 @@
 ## 2026-12-13 · TypeParser runtime 상세 (최신)
 
 부모 99242f09e8dc9f4c159b917036fa550ab4139a8a. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세 설계](TYPE_PARSER_DETAIL.ko.md)와 FRONT_SPI/FRONT_IDL/FRONT_XML 선언 동기화. 기존 XML/Builder/Scope/constant 재사용. optional provider 및 source budget/IDL subset/immutable atomic publication. 실제 구현 및 grammar/PSM/독립 리뷰 미완, GEN 후속. 다음 TypeDiscovery→TypeSupport→LanguageBinding, D1 NO-GO. compile/test 없음.
+
+## 2026-12-13 · TypeDiscovery 상세 (최신)
+
+부모 f68e04deb443dd2dd02f129fdb2cc85465b32e5d. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세](TYPE_DISCOVERY_DETAIL.ko.md), LOOK/REGISTRY/MATCH 및 manifest 동기화. Core 기존 discovery/RPC/등록 adapter 경계, bounded correlated assembly/pagination, registration 및 endpoint 독립 pin, match snapshot/reader policy. 다음 TypeSupport→LanguageBinding, GEN 후속. 실제 구현/표준/ABI/독립 리뷰 미완. D1 NO-GO, compile/test 없음.
