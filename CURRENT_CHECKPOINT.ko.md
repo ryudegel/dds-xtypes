@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-039 independent PSM DynamicData preview (CURRENT)
+
+부모 a9cd503fc6331a99a212ee07bddbcc5faef91c0a. Traditional/Modern 독립 DynamicData facade, typed get/set 및 clone/loan, 기존 opt-in preview에 통합. DCR-030, 표준 ABI/전체 API 미완. 다음 DynamicTypeSupport composition 및 wire 연계. 전체 구현 전 configure/compile/test/CI 금지.
+
 ## 2026-12-13 — IMPL-038 common PSM data dispatch (CURRENT)
 
 부모 56db492e43f5dd2a600bd11d93ba38b9e11f7a83. BindingDataReference root/lease 및 typed/member dispatch, name/visible index/clone/loan/return. DCR-029. 다음 IMPL-039 independent PSM preview와 DynamicTypeSupport 연결. 전체 구현 전 configure/compile/test/CI 금지.

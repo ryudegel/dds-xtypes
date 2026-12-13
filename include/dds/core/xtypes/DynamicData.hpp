@@ -1,0 +1,74 @@
+#pragma once
+#include "DynamicType.hpp"
+#include <dds/xtypes/detail/BindingDataReference.hpp>
+
+namespace dds::core::xtypes {
+namespace preview_detail { struct DataCodecAccess; }
+/**
+ * @brief 기존 Modern owning-reference preview의 DynamicData 접근.
+ * @note historical value<T>() 호출 형식을 사용하며 최종 Reference<DELEGATE>
+ *       ABI/MemberType/승격은 미완. 복사본은 동일 표본을 참조한다.
+ */
+class DynamicData final {
+    using NativeDataRef=dds::xtypes::detail::BindingDataReference;
+    using Options=dds::xtypes::detail::DataBindingOptions;
+    using Status=dds::xtypes::detail::Status;
+    using Budget=dds::xtypes::detail::OperationBudget;
+public:
+    DynamicData()=default;
+    explicit DynamicData(const DynamicType& type,Options options={}):options_(options) {
+        Budget budget(options_.work);
+        if(type.is_nil()) require(Status::InvalidArgument);
+        require(NativeDataRef::create(DynamicType::native(type).model_type(),options_.storage,budget,ref_));
+    }
+    bool is_nil() const noexcept {return !ref_;}
+    DynamicType type() const {
+        dds::xtypes::detail::TypeRef type;require(ref_.view_type(type));
+        return DynamicType::reflect(DynamicType::Native(type));
+    }
+    std::uint32_t member_id(const std::string& name) const {
+        Budget budget(options_.work);std::uint32_t id=0;require(ref_.member_by_name(name,id,budget));return id;
+    }
+    template<class T> T value(std::uint32_t id) const {
+        Budget budget(options_.work);T out{};require(dds::xtypes::detail::binding_read(ref_,id,out,budget));return out;
+    }
+    template<class T> void value(std::uint32_t id,const T& input) const {
+        Budget budget(options_.work);require(dds::xtypes::detail::binding_write(ref_,id,input,budget));
+    }
+    template<class T> T value(const std::string& name) const {
+        Budget budget(options_.work);std::uint32_t id=0;T out{};
+        require(ref_.member_by_name(name,id,budget));require(dds::xtypes::detail::binding_read(ref_,id,out,budget));return out;
+    }
+    template<class T> T value(const std::string& name,const T& input) const {
+        Budget budget(options_.work);std::uint32_t id=0;
+        require(ref_.member_by_name(name,id,budget));
+        // 반환 문자열 후보를 먼저 준비한다. 발행 후 실패할 복사를 남기지 않는다.
+        if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>) {
+            if(input.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(typename T::value_type))
+                require(Status::BudgetExceeded);
+            require(budget.charge(1,input.size(),input.size()*sizeof(typename T::value_type)));
+        }
+        T accepted=input;
+        require(dds::xtypes::detail::binding_write(ref_,id,accepted,budget));return accepted;
+    }
+    // 다음은 명시 preview extension이며 historical method inventory에 산입하지 않는다.
+    DynamicData clone() const {
+        DynamicData next;next.options_=options_;Budget budget(options_.work);
+        require(ref_.clone(budget,next.ref_));return next;
+    }
+    DynamicData loan_value(std::uint32_t id) const {
+        DynamicData next;next.options_=options_;Budget budget(options_.work);
+        require(ref_.loan(id,dds::xtypes::detail::LoanMode::ReadWrite,next.ref_,budget));return next;
+    }
+    void return_loaned_value(DynamicData& child) const {require(ref_.return_loan(child.ref_));}
+    void resize(std::size_t count) const {Budget budget(options_.work);require(ref_.resize(count,budget));}
+    std::size_t item_count() const {Budget budget(options_.work);std::size_t n=0;require(ref_.item_count(n,budget));return n;}
+private:
+    friend struct preview_detail::DataCodecAccess;
+    static void require(Status status) {
+        dds::xtypes::detail::binding_candidate::modern::require(dds::xtypes::detail::data_binding_status(status),true);
+    }
+    Options options_;
+    mutable NativeDataRef ref_;
+};
+} // namespace dds::core::xtypes

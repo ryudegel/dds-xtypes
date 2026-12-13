@@ -1,0 +1,108 @@
+#pragma once
+#include "DynamicType.hpp"
+#include <dds/xtypes/detail/BindingDataReference.hpp>
+
+namespace dds::xtypes::traditional {
+class DynamicData;
+using DynamicDataRef=std::shared_ptr<DynamicData>;
+namespace preview_detail { struct DataCodecAccess; }
+
+/**
+ * @brief Annex C 명칭의 독립 Traditional 데이터 preview.
+ * @note 기존 shared_ptr preview의 ABI만 사용. 최종 DDS _ptr/_var 및 allocator
+ *       매핑, promotion, factory singleton은 아직 확정되지 않았다.
+ */
+class DynamicData final {
+public:
+    DynamicData(const DynamicData&)=delete;
+    DynamicData& operator=(const DynamicData&)=delete;
+    // 명시적인 type 인자 및 소유 출력은 preview 생성 경계이다.
+    static ReturnCode_t create(const DynamicTypeRef& type,DynamicDataRef& out,
+                               native::DataBindingOptions options={}) noexcept {
+        if(!type) return RETCODE_BAD_PARAMETER;
+        try {
+            native::OperationBudget budget(options.work);
+            auto next=DynamicDataRef(new DynamicData(options));
+            const auto status=native::BindingDataReference::create(
+                preview_detail::Access::get(type)->model_type(),options.storage,budget,next->ref_);
+            if(status==native::Status::Ok) out=std::move(next);
+            return code(status);
+        } catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
+          catch(...) {return RETCODE_ERROR;}
+    }
+    // 정확한 kind의 getter/setter, 실패 시 기존 값/출력 보존.
+#define XTYPES_TR_VALUE(N,T,K) \
+    ReturnCode_t get_##N##_value(T& out,MemberId id) const noexcept { \
+        native::OperationBudget budget(options_.work);return code(native::binding_read<T,native::Kind::K>(ref_,id,out,budget));} \
+    ReturnCode_t set_##N##_value(MemberId id,T value) noexcept { \
+        native::OperationBudget budget(options_.work);return code(native::binding_write<T,native::Kind::K>(ref_,id,value,budget));}
+    XTYPES_TR_VALUE(boolean,bool,Boolean)
+    XTYPES_TR_VALUE(byte,std::uint8_t,Byte)
+    XTYPES_TR_VALUE(int8,std::int8_t,Int8)
+    XTYPES_TR_VALUE(uint8,std::uint8_t,UInt8)
+    XTYPES_TR_VALUE(int16,std::int16_t,Int16)
+    XTYPES_TR_VALUE(uint16,std::uint16_t,UInt16)
+    XTYPES_TR_VALUE(int32,std::int32_t,Int32)
+    XTYPES_TR_VALUE(uint32,std::uint32_t,UInt32)
+    XTYPES_TR_VALUE(int64,std::int64_t,Int64)
+    XTYPES_TR_VALUE(uint64,std::uint64_t,UInt64)
+    XTYPES_TR_VALUE(float32,float,Float32)
+    XTYPES_TR_VALUE(float64,double,Float64)
+    XTYPES_TR_VALUE(char8,char,Char8)
+    XTYPES_TR_VALUE(char16,char16_t,Char16)
+#undef XTYPES_TR_VALUE
+    // 소유 문자열 preview: 표준 char*& / wchar_t allocator 계약과 구분.
+    ReturnCode_t get_string_value(std::string& out,MemberId id) const noexcept {
+        native::OperationBudget budget(options_.work);return code(native::binding_read(ref_,id,out,budget));
+    }
+    ReturnCode_t set_string_value(MemberId id,const std::string& value) noexcept {
+        native::OperationBudget budget(options_.work);return code(native::binding_write(ref_,id,value,budget));
+    }
+    ReturnCode_t get_wstring_value(std::u16string& out,MemberId id) const noexcept {
+        native::OperationBudget budget(options_.work);return code(native::binding_read(ref_,id,out,budget));
+    }
+    ReturnCode_t set_wstring_value(MemberId id,const std::u16string& value) noexcept {
+        native::OperationBudget budget(options_.work);return code(native::binding_write(ref_,id,value,budget));
+    }
+    MemberId get_member_id_by_name(const ObjectName& name) const {
+        native::OperationBudget budget(options_.work);MemberId id{};
+        require(ref_.member_by_name(name,id,budget));return id;
+    }
+    MemberId get_member_id_at_index(std::uint32_t index) const {
+        native::OperationBudget budget(options_.work);MemberId id{};
+        require(ref_.member_by_index(index,id,budget));return id;
+    }
+    std::uint32_t get_item_count() const {
+        native::OperationBudget budget(options_.work);std::size_t count=0;
+        require(ref_.item_count(count,budget));return preview_detail::count(count);
+    }
+    DynamicDataRef loan_value(MemberId id) {
+        native::OperationBudget budget(options_.work);
+        auto next=DynamicDataRef(new DynamicData(options_));
+        require(ref_.loan(id,native::LoanMode::ReadWrite,next->ref_,budget));return next;
+    }
+    ReturnCode_t return_loaned_value(const DynamicDataRef& child) noexcept {
+        return child?code(ref_.return_loan(child->ref_)):RETCODE_BAD_PARAMETER;
+    }
+    DynamicDataRef clone() const {
+        native::OperationBudget budget(options_.work);auto next=DynamicDataRef(new DynamicData(options_));
+        require(ref_.clone(budget,next->ref_));return next;
+    }
+    // 명시 preview 확장: 표준 clear 및 append 예약과 구분.
+    ReturnCode_t erase_optional(MemberId id) noexcept {
+        native::OperationBudget budget(options_.work);return code(ref_.erase_optional(id,budget));
+    }
+    ReturnCode_t resize(std::size_t count) noexcept {
+        native::OperationBudget budget(options_.work);return code(ref_.resize(count,budget));
+    }
+private:
+    friend struct preview_detail::DataCodecAccess;
+    explicit DynamicData(native::DataBindingOptions options):options_(options){}
+    static ReturnCode_t code(native::Status s) noexcept {
+        return bc::traditional::return_code(native::data_binding_status(s));
+    }
+    static void require(native::Status s){if(s!=native::Status::Ok) throw preview_detail::StatusError(code(s));}
+    native::DataBindingOptions options_;
+    native::BindingDataReference ref_;
+};
+} // namespace dds::xtypes::traditional

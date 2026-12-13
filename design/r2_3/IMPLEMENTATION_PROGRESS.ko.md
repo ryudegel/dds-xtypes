@@ -126,3 +126,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-038 WP04/09 common PSM data dispatch · SOURCE_EDITED_NOT_BUILT
 
 부모 56db492e43f5dd2a600bd11d93ba38b9e11f7a83. 실제 shared root/lease holder, exact-kind typed read/write, 선언 name/visible index, clone/loan/return/erase/resize. DCR-029: preview self/index policy 및 ABI/승격/clear/complex/lookup 예약 미완. 한글 주석/fixture 미실행. 다음 independent PSM 및 DynamicTypeSupport. canonical 변경 없음.
+
+## IMPL-039 WP09 independent PSM DynamicData preview · SOURCE_EDITED_NOT_BUILT
+
+부모 a9cd503fc6331a99a212ee07bddbcc5faef91c0a. 기존 opt-in Traditional/Modern preview에 독립 DynamicData 헤더 및 consumer fixture, COMMON BindingDataReference 공유. TR typed scalar/owning text getter/setter, name/index/count/clone/loan; MO historical constructor/type/member_id/value<T> 및 명시 확장. DCR-030. final DDS ABI, factory epoch, promotion/MemberType/descriptor/clear/complex/bulk 등 미완. 컴파일/시험/CI 없음. canonical 변경 없음.

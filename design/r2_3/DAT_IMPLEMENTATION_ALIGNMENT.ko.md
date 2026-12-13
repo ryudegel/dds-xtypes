@@ -70,3 +70,6 @@ Core encode/scoped block 및 decode StagedWrite private seal 경계를 Boolean/I
 
 ## IMPL-038 후속 정합성
 공통 BindingDataReference를 실제 NativeData 및 LoanLease에 연결. DCR-029 preview mapping, 전체 표준 API/ABI 및 remaining DAT 미완.
+
+## IMPL-039 후속 정합성
+독립 Traditional/Modern preview DynamicData가 COMMON BindingDataReference를 통해 실제 표본 및 대여에 접근. DCR-030, 최종 표준 PSM ABI와 전체 메서드 미완.
