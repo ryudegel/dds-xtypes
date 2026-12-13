@@ -117,7 +117,11 @@ int main(){
     auto duplicate=initial;duplicate.push_back(initial.front());
     check(NativeData::create(layout,duplicate,limits,init_budget,root)==Status::InvalidArgument);
     check(NativeData::create(layout,{{element(member(3),0),{Kind::Int32,std::int64_t{1}}}},
-        limits,init_budget,root)==Status::NotFound);
+        limits,init_budget,root)==Status::LimitExceeded);
+    auto optional_limits=limits;optional_limits.max_live_instances=5;
+    check(NativeData::create(layout,{{element(member(3),0),{Kind::Int32,std::int64_t{1}}}},
+        optional_limits,init_budget,copy)==Status::Ok);
+    check(copy.read(element(member(3),0),value,init_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==1);
     auto small_owner=limits;small_owner.max_storage_bytes=4096;
     check(NativeData::create(layout,initial,small_owner,init_budget,root)==Status::LimitExceeded);
     check(bound.collection_count(4,count,init_budget)==Status::Ok && count==20000);
@@ -291,13 +295,15 @@ int main(){
     check(root.resize({},1,tb)==Status::Unsupported);
     check(root.replace_collection({},{{Kind::String16,std::u16string(u"x")}},tb)==Status::LimitExceeded);
     // scalar map: 키 조회는 삽입하지 않으며, 명시 삽입 및 stage 후보만 새 entry 생성.
-    TypeArenaBuilder map_builder({{5,8},10000});
-    for(unsigned i=0;i<5;++i) map_builder.reserve_node();
+    TypeArenaBuilder map_builder({{7,12},10000});
+    for(unsigned i=0;i<7;++i) map_builder.reserve_node();
     map_builder.define_node(0,PrimitiveSpec{Kind::Int32});
     map_builder.define_node(1,StringSpec{Kind::String8,32});
     map_builder.define_node(2,MapSpec{0,1,2});
     map_builder.define_node(3,MapSpec{1,0,4});
     map_builder.define_node(4,StructSpec{"Maps",AggregateExt::Final,{},{{1,"numbers",2},{2,"names",3}}});
+    map_builder.define_node(5,StructSpec{"MapTrack",AggregateExt::Final,{},{{7,"id",0},{8,"texts",2,false,true,false}}});
+    map_builder.define_node(6,MapSpec{1,5,4});
     const auto ma=map_builder.freeze();
     auto mb=enough();
     ValueLayout map_layout,maps_layout;
@@ -340,4 +346,43 @@ int main(){
     check(root.read(namepath,value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==18);
     check(root.insert_map(member(2),MapKey{Kind::String8,std::string(1,static_cast<char>(0xff))},
         {Kind::Int32,std::int64_t{1}},mb)==Status::InvalidArgument);
+    // compound Map value: 명시 하위 경로의 optional/map entry 생성 및 stage 접근.
+    ValueLayout compound_map;
+    check(ValueLayout::compile(TypeRef(ma,6),mb,compound_map)==Status::Ok);
+    const ValueSelector map_number{{name,MemberSelector{7}}};
+    const ValueSelector nested_map_value{{name,MemberSelector{8},key1}};
+    check(NativeData::create(compound_map,{{nested_map_value,{Kind::String8,std::string("nested")}},
+        {map_number,{Kind::Int32,std::int64_t{31}}}},composite_limits,mb,root)==Status::Ok);
+    check(root.item_count({},count,mb)==Status::Ok && count==1);
+    check(root.read(map_number,value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==31);
+    check(root.read(nested_map_value,value,mb)==Status::Ok && std::get<std::string>(value.scalar)=="nested");
+    check(root.storage_usage(usage)==Status::Ok && usage.live_instances==3);
+    check(root.bind_read(compound_map,bound)==Status::Ok);
+    std::uint64_t map_child=0;
+    check(bound.map_entry(1,0,exported,map_child,mb)==Status::Ok && map_child==2);
+    check(root.loan(ValueSelector{{name}},LoanMode::ReadWrite,lease,mb)==Status::Ok);
+    check(lease.write(member(7),{Kind::Int32,std::int64_t{32}},mb)==Status::Ok);
+    check(root.return_loan(lease)==Status::Ok);
+    check(root.insert_map_child({},name2,mb)==Status::Ok);
+    check(root.insert_map_child({},name2,mb)==Status::InvalidArgument);
+    check(root.begin_write(compound_map,stage,mb)==Status::Ok);
+    std::uint64_t stage_child=0;
+    check(stage.prepare_map_entry(1,name2,stage_child,mb)==Status::Ok);
+    check(stage_child>map_child);
+    const auto& map_nodes=*compound_map.nodes();
+    const LayoutAddress map_id{compound_map.identity(),*map_nodes[compound_map.root()].element,0};
+    check(stage.write_slot(stage_child,map_id,{Kind::Int32,std::int64_t{44}},mb)==Status::Ok);
+    check(stage.commit()==Status::Ok);
+    check(root.read(ValueSelector{{name2,MemberSelector{7}}},value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==44);
+    check(root.erase(ValueSelector{{name}},mb)==Status::Ok);
+    check(root.storage_usage(usage)==Status::Ok && usage.live_instances==2);
+    check(root.read(map_number,value,mb)==Status::NotFound);
+    check(root.insert_map_child({},name,mb)==Status::Ok);
+    check(root.bind_read(compound_map,bound)==Status::Ok);
+    std::uint64_t reinserted=0;
+    check(bound.map_entry(1,1,exported,reinserted,mb)==Status::Ok && reinserted>stage_child);
+    auto map_limit=composite_limits;map_limit.max_live_instances=2;
+    check(NativeData::create(compound_map,{{nested_map_value,{Kind::String8,std::string("nested")}}},
+        map_limit,mb,root)==Status::LimitExceeded);
+    check(bound.collection_count(1,count,mb)==Status::Ok && count==2);
 }

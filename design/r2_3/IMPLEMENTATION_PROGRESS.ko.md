@@ -173,3 +173,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-049 WP04 scalar Map storage · SOURCE_EDITED_NOT_BUILT
 
 부모 `d5054b17027a876e648d7a04ee001ef07e1903b6`. portable integer/String8/16 key 및 scalar/text value Map root/nested, InitialValues, MapKey read/write/erase, explicit insert preview(조회 및 일반 write 삽입 금지), revision 주소, clone, loan 상대 read/write/insert/erase, stage write_map_scalar, bound map_scalar_entry. 기존 allocator/field 검증과 pair slot vector 재사용, map shape tag로 구조체 선언 slot 분리. DCR-040: insertion-order vector, 누적 선형 lookup(typed index 후속), erase 전체 후보 clone. 공개 WriteIntent/PSM key token/parse-format/복합 map value/decoder duplicate 검증 및 wire 미완. 한글 주석과 fixture 작성·미실행. 다음 IMPL-050: compound Map registry 및 WriteIntent, 이후 Union/Bitset 및 부분 구현. configure/compile/test/CI 미실행.
+
+## IMPL-050 WP04 compound Map and optional initial prefixes · SOURCE_EDITED_NOT_BUILT
+
+부모 `27999c9b5002241b3d866bc3e1885ebf5122ddbb`. Map compound value를 기존 flat registry child ID로 연결, root/loan explicit insert_map_child 후보, mixed MapKey/Member/Index lookup, Stage prepare_map_entry 및 bound map_entry, child 삭제/후손 회수·ID 비재사용. InitialValues의 명시 prefix에서 absent optional compound 및 compound Map entry 생성, leaf default 지연; 같은 allocator/기존 BFS/limit/rollback 경로 재사용. DCR-041: 키별 PSM 예약/WriteIntent·typed index/parse-format·decoder duplicate·journal·범용 wire 미완. 기존 optional fixture 정책 변경 및 compound Map/optional/stage/limit fixture 작성·미실행. 다음 IMPL-051: Union discriminator/active branch 및 registry, 이후 Bitset과 DAT 잔여. configure/compile/test/CI 미실행.

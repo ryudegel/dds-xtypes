@@ -70,7 +70,7 @@ public:
      * @param initial 스칼라는 빈 selector의 단일 값, 구조체는 선언 MemberId 경로,
      *                컬렉션 원소는 IndexSelector, 복합 원소의 하위 멤버는 혼합 경로.
      * @note 시퀀스 초기 extent는 최대 명시 인덱스+1, 배열은 선언 extent 유지.
-     *       누락 원소는 선언 기본값; 중복/잘못된 경로는 실패. 부재 optional compound는 후속.
+     *       누락 원소는 선언 기본값; 중복/잘못된 경로는 실패. 명시 하위 경로의 optional compound는 생성.
      * @param limits 소유자 자원 제한
      * @param budget 누적 작업량
      * @param out 성공 시에만 교체되는 root
@@ -332,6 +332,16 @@ public:
         const auto status=write_map_value(*state_->payload,id,key,input,budget,true,true);
         if(status==Status::Ok) ++state_->revision;
         return status;
+    }
+    // 복합 값의 기본 subtree 생성은 same-owner 미발행 후보에서 완료한다.
+    Status insert_map_child(const ValueSelector& selector,const MapKey& key,
+                            OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
+        if(found!=Status::Ok) return found;
+        return insert_map_child_instance(*state_,id,key,budget);
     }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         if (!available(state_)) return Status::Precondition;
@@ -600,6 +610,20 @@ private:
             const auto found=lookup_collection_child(payload,current,index->index,child,budget);
             if(found!=Status::Ok) return found;
             declared=*node.element;
+        } else if(const auto* key=std::get_if<MapKey>(&step)) {
+            if(!record->map) return Status::Unsupported;
+            std::size_t entry=0;
+            const auto found=find_map_entry(payload,*record,*key,entry,budget);
+            if(found!=Status::Ok) return found;
+            const auto& field=record->aggregate.fields[2*entry+1];
+            if(!field.value) return Status::Error;
+            const auto* value=std::get_if<ChildInstance>(&*field.value);
+            if(!value) return Status::Unsupported;
+            const auto& node=payload.layout.state_->nodes[record->node];
+            if(!node.element) return Status::Error;
+            child=value->id;declared=*node.element;
+            const auto* next=record_at(payload,child);
+            if(!next || next->parent_id!=current) return Status::Error;
         } else if(const auto* member=std::get_if<MemberSelector>(&step)) {
             if(record->block || record->elements || record->text || record->map) return Status::Unsupported;
             std::size_t slot=0;
@@ -945,6 +969,27 @@ private:
         if(found!=Status::Ok) return found;
         return read_field_value(payload,record->aggregate.fields[2*index+1],out,budget);
     }
+    // 삽입 전 pair vector의 실제 할당 상한 및 bound를 확인한다.
+    // 실패 이후 공개 entry 수는 변경되지 않는다. registry 이동 전 호출한다.
+    static Status reserve_map_pair(PayloadState& payload,InstanceRecord& record,OperationBudget& budget) {
+        auto& fields=record.aggregate.fields;
+        const auto& node=payload.layout.state_->nodes[record.node];
+        const auto cap=node.bound?node.bound:(std::numeric_limits<std::uint32_t>::max)();
+        if(fields.size()/2>=cap || fields.max_size()-fields.size()<2) return Status::LimitExceeded;
+        const auto debit=budget.charge(2,2,0);
+        if(debit!=Status::Ok) return debit;
+        if(fields.capacity()-fields.size()<2) {
+            using Field=AggregateValueSlots::Field;
+            const auto old=fields.capacity(),max=fields.max_size();
+            const auto doubled=old>max-old?max:old*2;
+            const auto next=(std::max)(fields.size()+2,doubled);
+            if(next>(std::numeric_limits<std::size_t>::max)()/sizeof(Field)) return Status::LimitExceeded;
+            const auto charged=budget.charge(fields.size(),0,next*sizeof(Field));
+            if(charged!=Status::Ok) return charged;
+            fields.reserve(next);
+        }
+        return Status::Ok;
+    }
     // key/value 모두 검증된 지역 후보를 구성한 후 2개 slot을 한 번에 발행한다.
     static Status write_map_value(PayloadState& payload,std::uint64_t id,const MapKey& key,
                                   const ValueInput& input,OperationBudget& budget,
@@ -971,22 +1016,91 @@ private:
             if(status!=Status::Ok) return status;
             status=write_field_value(payload,v,owner,input.kind,input.scalar,budget);
             if(status!=Status::Ok) return status;
-            const auto debit=budget.charge(2,2,0);
-            if(debit!=Status::Ok) return debit;
-            if(fields.capacity()-fields.size()<2) {
-                const auto old=fields.capacity(),max=fields.max_size();
-                const auto doubled=old>max-old?max:old*2;
-                const auto next=(std::max)(fields.size()+2,doubled);
-                if(next>(std::numeric_limits<std::size_t>::max)()/sizeof(Field)) return Status::LimitExceeded;
-                const auto charged=budget.charge(fields.size(),0,next*sizeof(Field));
-                if(charged!=Status::Ok) return charged;
-                fields.reserve(next);
-            }
+            status=reserve_map_pair(payload,*record,budget);
+            if(status!=Status::Ok) return status;
             static_assert(std::is_nothrow_move_constructible_v<Field>);
             fields.push_back(std::move(k));fields.push_back(std::move(v));return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
+    }
+    /**
+     * @brief 미발행 후보에 compound Map value subtree를 준비한다.
+     * @note 기존 키는 같은 child ID, 새 키는 append-only registry ID를 사용한다.
+     *       부분 실패 후보는 폐기하거나 stage poison해야 한다. 기본값 지연은
+     *       최초 명시 초기값의 prefix 전개에서만 허용한다.
+     */
+    static Status prepare_map_child(PayloadState& payload,std::uint64_t id,const MapKey& key,
+                                    std::size_t limit,const SampleStorageAllocator<std::byte>& account,
+                                    OperationBudget& budget,std::uint64_t& out,
+                                    bool defer_initial=false,bool unique=false) noexcept {
+        try {
+            auto* record=record_at(payload,id);
+            if(!record) return Status::NotFound;
+            if(!record->map) return Status::Unsupported;
+            const auto value_node=record->map->value;
+            const auto kind=payload.layout.state_->nodes[value_node].kind;
+            if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map)
+                return Status::Unsupported;
+            std::size_t entry=0;
+            const auto found=find_map_entry(payload,*record,key,entry,budget);
+            if(found==Status::Ok) {
+                if(unique) return Status::InvalidArgument;
+                const auto& field=record->aggregate.fields[2*entry+1];
+                if(!field.value) return Status::Error;
+                const auto* child=std::get_if<ChildInstance>(&*field.value);
+                if(!child || !record_at(payload,child->id) || record_at(payload,child->id)->parent_id!=id)
+                    return Status::Error;
+                out=child->id;return Status::Ok;
+            }
+            if(found!=Status::NotFound) return found;
+            using Field=AggregateValueSlots::Field;
+            Field k{record->map->key,std::nullopt},v{value_node,std::nullopt};
+            const auto owner=record->aggregate.fields.get_allocator();
+            auto status=write_field_value(payload,k,owner,key.kind,key.value,budget);
+            if(status!=Status::Ok) return status;
+            status=reserve_map_pair(payload,*record,budget);
+            if(status!=Status::Ok) return status;
+            const auto depth=record->depth;
+            if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+            std::uint64_t first=0;
+            status=append_record(payload,value_node,depth+1,limit,account,budget,first,id);
+            if(status!=Status::Ok) return status;
+            for(auto child=first;child-1<=payload.children.size();++child) {
+                status=build_record(payload,child,limit,account,budget,defer_initial);
+                if(status!=Status::Ok) return status;
+            }
+            if(!defer_initial) {
+                for(auto child=first;child-1<=payload.children.size();++child) {
+                    status=initialize_record_defaults(payload,*record_at(payload,child),budget);
+                    if(status!=Status::Ok) return status;
+                }
+            }
+            v.value.emplace(std::in_place_type<ChildInstance>,ChildInstance{first});
+            auto& fields=record_at(payload,id)->aggregate.fields;
+            static_assert(std::is_nothrow_move_constructible_v<Field>);
+            fields.push_back(std::move(k));fields.push_back(std::move(v));
+            out=first;return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // root 및 active writable loan에서 새 복합 값을 생성하는 동일 후보 발행 경로.
+    static Status insert_map_child_instance(StorageState& control,std::uint64_t id,const MapKey& key,
+                                            OperationBudget& budget) noexcept {
+        const auto* record=record_at(*control.payload,id);
+        if(!record || !record->map) return Status::Unsupported;
+        std::size_t index=0;
+        const auto found=find_map_entry(*control.payload,*record,key,index,budget);
+        if(found==Status::Ok) return Status::InvalidArgument;
+        if(found!=Status::NotFound) return found;
+        std::shared_ptr<PayloadState> candidate;
+        auto status=clone_payload(control,budget,candidate);
+        if(status!=Status::Ok) return status;
+        std::uint64_t child=0;
+        status=prepare_map_child(*candidate,id,key,control.limits.max_live_instances,control.account,budget,child,false,true);
+        if(status!=Status::Ok) return status;
+        control.payload.swap(candidate);++control.revision;return Status::Ok;
     }
     // 삭제 시 기존 same-owner 후보 복제를 재사용한다.
     static Status erase_map_value(StorageState& control,std::uint64_t id,const MapKey& key,
@@ -1003,6 +1117,16 @@ private:
         if(status!=Status::Ok) return status;
         try {
             auto& fields=record_at(*candidate,id)->aggregate.fields;
+            const auto& value=fields[2*index+1].value;
+            if(!value) return Status::Error;
+            if(const auto* child=std::get_if<ChildInstance>(&*value)) {
+                auto* removed=record_at(*candidate,child->id);
+                if(!removed || removed->parent_id!=id) return Status::Error;
+                const auto work=reserve_reclaim_work(*candidate,1,budget);
+                if(work!=Status::Ok) return work;
+                retire_record(*candidate,*removed);
+                reclaim_descendants(*candidate);
+            }
             const auto first=fields.begin()+static_cast<typename AggregateValueSlots::Fields::difference_type>(2*index);
             fields.erase(first,first+2);
             control.payload.swap(candidate);++control.revision;return Status::Ok;
@@ -1023,6 +1147,24 @@ private:
         status=read_field_value(payload,fields[2*index+1],v,budget);
         if(status!=Status::Ok) return status;
         key={k.kind,std::move(k.scalar)};out=std::move(v);return Status::Ok;
+    }
+    // bound 접근의 compound map key와 child ID를 함께 발행한다.
+    static Status map_child_entry_at(const PayloadState& payload,std::uint64_t id,std::size_t index,
+                                    MapKey& key,std::uint64_t& out,OperationBudget& budget) noexcept {
+        const auto* record=record_at(payload,id);
+        if(!record || !record->map) return Status::Unsupported;
+        const auto& fields=record->aggregate.fields;
+        if(index>=fields.size()/2) return Status::NotFound;
+        const auto& value=fields[2*index+1].value;
+        if(!value) return Status::Error;
+        const auto* child=std::get_if<ChildInstance>(&*value);
+        if(!child) return Status::Unsupported;
+        const auto* next=record_at(payload,child->id);
+        if(!next || next->parent_id!=id) return Status::Error;
+        ValueInput k{};
+        const auto status=read_field_value(payload,fields[2*index],k,budget);
+        if(status!=Status::Ok) return status;
+        key={k.kind,std::move(k.scalar)};out=child->id;return Status::Ok;
     }
     static std::optional<std::uint64_t> element_index(const ValueSelector& selector) noexcept {
         if (selector.path.size()!=1) return {};
@@ -1636,7 +1778,10 @@ private:
             }
             if(!map_key_kind(layout.nodes[key].kind)) return Status::Unsupported;
             const auto& spec=node_spec(payload,value);
-            if(!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec)) return Status::Unsupported;
+            const auto vkind=layout.nodes[value].kind;
+            if(!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec) &&
+               vkind!=Kind::Structure && vkind!=Kind::Array && vkind!=Kind::Sequence && vkind!=Kind::Map)
+                return Status::Unsupported;
             record_at(payload,id)->map.emplace(InstanceRecord::MapShape{key,value});
             return Status::Ok;
         }
@@ -1803,11 +1948,12 @@ private:
     // 오류 후 부분 후보는 poison되어 commit할 수 없다.
     static Status create_optional_child(PayloadState& payload,std::uint64_t parent,std::size_t slot,
                                        std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                                       OperationBudget& budget,std::uint64_t& out) noexcept {
+                                       OperationBudget& budget,std::uint64_t& out,bool defer_initial=false) noexcept {
         try {
             auto* record=record_at(payload,parent);
             if(!record || record->block || record->map || slot>=record->aggregate.fields.size()) return Status::NotFound;
-            if(!record_slots(payload,*record)[slot].optional) return Status::Precondition;
+            if(!record_slots(payload,*record)[slot].optional || record->aggregate.fields[slot].value)
+                return Status::Precondition;
             const auto node=record->aggregate.fields[slot].resolved_node;
             const auto kind=payload.layout.state_->nodes[node].kind;
             if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map) return Status::Unsupported;
@@ -1818,12 +1964,14 @@ private:
             if(status!=Status::Ok) return status;
             // append 이후 부모의 참조를 다시 구한다.
             for(auto id=first;id-1<=payload.children.size();++id) {
-                status=build_record(payload,id,limit,account,budget);
+                status=build_record(payload,id,limit,account,budget,defer_initial);
                 if(status!=Status::Ok) return status;
             }
-            for(auto id=first;id-1<=payload.children.size();++id) {
-                status=initialize_record_defaults(payload,*record_at(payload,id),budget);
-                if(status!=Status::Ok) return status;
+            if(!defer_initial) {
+                for(auto id=first;id-1<=payload.children.size();++id) {
+                    status=initialize_record_defaults(payload,*record_at(payload,id),budget);
+                    if(status!=Status::Ok) return status;
+                }
             }
             record_at(payload,parent)->aggregate.fields[slot].value.emplace(
                 std::in_place_type<ChildInstance>,ChildInstance{first});
@@ -1913,13 +2061,10 @@ private:
             if(path.size()>budget.remaining().depth) return Status::BudgetExceeded;
             const auto debit=budget.charge(path.size(),path.size(),0);
             if(debit!=Status::Ok) return debit;
-            bool indexed_prefix=false;
-            for(std::size_t i=0;i<path.size();++i) {
-                if(std::holds_alternative<IndexSelector>(path[i])) indexed_prefix|=(i+1<path.size());
-                else if(!std::holds_alternative<MemberSelector>(path[i]) &&
-                    !(i+1==path.size() && std::holds_alternative<MapKey>(path[i]))) return Status::Unsupported;
-            }
-            if(indexed_prefix) ++count;
+            for(const auto& step:path)
+                if(!std::holds_alternative<IndexSelector>(step) && !std::holds_alternative<MemberSelector>(step) &&
+                   !std::holds_alternative<MapKey>(step)) return Status::Unsupported;
+            if(path.size()>1) ++count;
         }
         if(!count) return Status::Ok;
         const auto max=(std::numeric_limits<std::size_t>::max)();
@@ -1932,8 +2077,7 @@ private:
             const auto& path=item.selector.path;
             const auto scan=budget.charge(path.size(),0,0);
             if(scan!=Status::Ok) return scan;
-            for(std::size_t i=0;i+1<path.size();++i)
-                if(std::holds_alternative<IndexSelector>(path[i])) {paths.push_back(&item);break;}
+            if(path.size()>1) paths.push_back(&item);
         }
         // 엄격 약순서: selector 종류, MemberId 오름차순, Index 내림차순, 짧은 prefix 먼저.
         try {
@@ -1972,6 +2116,25 @@ private:
                         if(grown!=Status::Ok) return grown;
                     }
                 }
+                // 명시 하위 경로의 optional compound와 map value만 생성한다.
+                // leaf default는 모든 초기값의 적용 이후에 처리한다.
+                if(const auto* member=std::get_if<MemberSelector>(&path[i])) {
+                    const auto* record=record_at(payload,current);
+                    if(!record || record->block || record->elements || record->text || record->map)
+                        return Status::Unsupported;
+                    std::size_t slot=0;
+                    const auto found=find_slot(payload,*record,member->id,slot,budget);
+                    if(found!=Status::Ok) return found;
+                    if(!record->aggregate.fields[slot].value) {
+                        std::uint64_t created=0;
+                        const auto status=create_optional_child(payload,current,slot,limit,account,budget,created,true);
+                        if(status!=Status::Ok) return status;
+                    }
+                } else if(const auto* key=std::get_if<MapKey>(&path[i])) {
+                    std::uint64_t created=0;
+                    const auto status=prepare_map_child(payload,current,*key,limit,account,budget,created,true);
+                    if(status!=Status::Ok) return status;
+                }
                 std::uint64_t child=0;std::uint32_t declared=0;
                 const auto found=follow_child(payload,current,path[i],child,declared,budget);
                 if(found!=Status::Ok) return found;
@@ -1985,7 +2148,7 @@ private:
      * @brief 미발행 root/Structure의 초기값을 실제 typed block과 scalar slot에 적용.
      * @note 각 컬렉션은 최대 한 번 초기화한다. 입력 순서와 무관하게 중복 인덱스
      *       거부, 누락 default, 동일 owner quota 적용. 실패한 전체 후보는 폐기된다.
-     *       현재 필수 compound 경로만 해소하며 absent optional compound는 생성하지 않는다.
+     *       명시 경로의 compound prefix는 expand_initial_prefixes에서 먼저 준비한다.
      */
     static Status apply_initial_values(PayloadState& payload,const InitialValues& initial,
                                        const SampleStorageAllocator<std::byte>& account,
@@ -2388,6 +2551,12 @@ public:
         if(!valid()) return Status::Precondition;
         return NativeData::map_scalar_entry_at(*control_->payload,instance,index,key,out,budget);
     }
+    // compound entry의 key와 실제 child ID는 revision에 묶인다.
+    Status map_entry(std::uint64_t instance,std::size_t index,MapKey& key,std::uint64_t& out,
+                     OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        return NativeData::map_child_entry_at(*control_->payload,instance,index,key,out,budget);
+    }
     // 기존 bound revision/authority를 검사한 뒤 같은 typed block copy 경로를 사용한다.
     Status read_collection_block(std::uint64_t instance,BulkRequest request,MutableByteView output,
                                  BulkResult& result,OperationBudget& budget) const noexcept {
@@ -2603,6 +2772,18 @@ public:
         if(status==Status::Ok) ++control_->revision;
         return status;
     }
+    // ReadWrite 대여의 상대 경로에서 compound map entry를 삽입한다.
+    Status insert_map_child(const ValueSelector& selector,const MapKey& key,
+                            OperationBudget& budget) noexcept {
+        const auto* lease=writable();
+        if(!lease) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        std::uint64_t id=0;std::uint32_t declared=0;
+        const auto found=NativeData::locate_instance(*control_->payload,selector,id,declared,budget,
+            selector.path.size(),lease->instance);
+        if(found!=Status::Ok) return found;
+        return NativeData::insert_map_child_instance(*control_,id,key,budget);
+    }
     Status erase(const ValueSelector& selector,OperationBudget& budget) noexcept {
         const auto* lease=writable();
         if(!lease) return Status::Precondition;
@@ -2798,6 +2979,15 @@ public:
         if(record->elements->size()==count) return budget.charge(1,0,0);
         const auto status=NativeData::resize_elements(payload,instance,count,
             control_->limits.max_live_instances,control_->account,budget);
+        if(status!=Status::Ok) control_->stage_poisoned=true;
+        return status;
+    }
+    // 미발행 compound map entry를 준비한다. 실패한 stage는 발행 금지.
+    Status prepare_map_entry(std::uint64_t instance,const MapKey& key,std::uint64_t& out,
+                             OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        const auto status=NativeData::prepare_map_child(*control_->staged_payload,instance,key,
+            control_->limits.max_live_instances,control_->account,budget,out);
         if(status!=Status::Ok) control_->stage_poisoned=true;
         return status;
     }
