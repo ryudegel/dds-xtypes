@@ -47,7 +47,8 @@ endfunction()
 
 # Build-only wire leaf. The include path contains the exact XTypes allowlist.
 set(wire_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/type_object_wire/include")
-set(wire_leaf_headers CompleteXcdr2Wire.hpp MinimalXcdr2Wire.hpp OrdinaryWireEvidence.hpp TypeIdentifierWireExtent.hpp)
+set(wire_leaf_headers CompleteXcdr2Wire.hpp MinimalXcdr2Wire.hpp OrdinaryWireEvidence.hpp
+  OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp TypeIdentifierWireExtent.hpp)
 set(wire_leaf_detail_headers AnnotationValue.hpp BitsetLayout.hpp CompleteAggregateValidation.hpp MemberId.hpp
   MinimalTypeObject.hpp NameValidation.hpp Representation.hpp ScopeDefaults.hpp
   TypeMetadata.hpp TypeObjectDto.hpp UnionCases.hpp)

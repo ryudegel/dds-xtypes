@@ -1,4 +1,5 @@
 #include "CompleteXcdr2.hpp"
+#include "OrdinaryTypeInformation.hpp"
 #include <cstdlib>
 #include <iostream>
 
@@ -121,6 +122,24 @@ int main() {
     });
     const auto alias_evidence=X::decode_ordinary_evidence(aid,range(wire_alias),{},wire_alias.size(),6);
     check(alias_evidence.root_serialized_body_size()==wire_alias.size() && alias_evidence.dependencies().empty());
+    {
+        // verified root mapping 없이는 두 서로 다른 hash domain을 짝짓지 않는다.
+        const auto minimal=w::MinimalProjection::project(w::CompleteTypeObject{alias},w::CompleteToMinimalIds{});
+        const auto bytes=w::MinimalXcdr2Wire::encode_object(minimal);
+        const auto id=w::MinimalXcdr2Wire::canonical_hash(minimal);
+        const auto min_e=w::MinimalXcdr2Wire::decode_ordinary_evidence(id,range(bytes));
+        const auto mapping=w::OrdinaryLeafIdentifierMapping::verify(alias_evidence,min_e);
+        check(mapping.has_value());
+        const auto info=w::OrdinaryTypeInformation::describe(alias_evidence,min_e,*mapping);
+        check(info && info->complete().id.bytes==aid.bytes && info->minimal().id.bytes==id.bytes &&
+            info->complete().serialized_body_size==wire_alias.size() && info->minimal().serialized_body_size==bytes.size() &&
+            info->complete().dependent_typeid_count==0 && info->minimal().dependent_typeid_count==0);
+        const w::MinimalTypeObject other=w::MinimalAliasType{0,0,{Kind::Boolean}};
+        const auto other_bytes=w::MinimalXcdr2Wire::encode_object(other);
+        const auto other_id=w::MinimalXcdr2Wire::canonical_hash(other);
+        const auto other_e=w::MinimalXcdr2Wire::decode_ordinary_evidence(other_id,range(other_bytes));
+        check(!w::OrdinaryTypeInformation::describe(alias_evidence,other_e,*mapping));
+    }
     const w::CompleteDependencies deps{{aid.bytes,alias}};
     const w::CompleteStructType structure{1,{"M::S"},{Kind::None},{{9,1,{aid},"value"},{2,1,{Kind::Boolean},"ok"}}};
     const auto sid=fixture(structure,"5d000000f25101000d00000000000000050000004d3a3a5300000000410000000200000024000000090000000100f2da50296609906a172b59297a27bf0000000600000076616c7565000000110000000200000001000100030000006f6b000000","69416584cfc462075a6408f91b49",deps);
