@@ -126,7 +126,6 @@ public:
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        require_valid_wire(reader.buffer_.set_string_validation(cdr::StringValidation::Strict));
         auto read_steps=steps;
         std::vector<MinimalTypeObject> decoded;
         reader.read_frame([&] {
@@ -189,7 +188,11 @@ private:
     friend class CompleteXcdr2;
     friend class MinimalXcdr2;
     explicit MinimalXcdr2Wire(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr)
-        :buffer_(cdr::CdrVersion::XCDR2,cdr::Endianness::LITTLE,max_bytes),local_component_(local_component) {}
+        :buffer_(cdr::CdrVersion::XCDR2,cdr::Endianness::LITTLE,max_bytes),local_component_(local_component) {
+        // Minimal/Complete 및 SCC 정규 본문은 동일 XCDR2 LE/strict text에서
+        // 시작한다. caller가 개별 경로의 Core 검증 모드를 선택하지 않는다.
+        require_valid_wire(buffer_.set_string_validation(cdr::StringValidation::Strict));
+    }
 
     static void verify_hash(const EquivalenceHash& expected,const std::vector<std::uint8_t>& bytes) {
         const std::string_view range(reinterpret_cast<const char*>(bytes.data()),bytes.size());
@@ -203,7 +206,6 @@ private:
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        require_valid_wire(reader.buffer_.set_string_validation(cdr::StringValidation::Strict));
         // Root decode 이후 ordinary validation/re-encode가 같은 잔여 작업량을 받는다.
         auto object=reader.read_type_object(steps);
         require_valid_wire(reader.buffer_.remaining()==0);

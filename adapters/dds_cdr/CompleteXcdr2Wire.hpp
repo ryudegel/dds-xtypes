@@ -144,7 +144,6 @@ private:
     static void borrow(Wire& reader,std::string_view received,std::size_t max_bytes) {
         if (received.size()>max_bytes) throw std::length_error("Complete XCDR2 received byte limit");
         require(reader.buffer_.borrow_input(reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        require(reader.buffer_.set_string_validation(cdr::StringValidation::Strict));
     }
     static std::string_view range(const std::vector<std::uint8_t>& bytes) {
         return {reinterpret_cast<const char*>(bytes.data()),bytes.size()};
@@ -313,7 +312,6 @@ private:
         Wire writer(max_bytes);
         writer.complete_references_=references;
         writer.complete_annotation_dependencies_=annotation_dependencies;
-        require(writer.buffer_.set_string_validation(cdr::StringValidation::Strict));
         writer.delimited([&] {
             writer.scalar(std::uint8_t{0xf2});
             std::visit([&](const auto& value) {

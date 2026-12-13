@@ -278,6 +278,17 @@ int main() {
     rejects<std::invalid_argument>([&] {
         w::MinimalXcdr2::encode_object(annotation({w::StringIdentifier{0x70,0}},Kind::String8,std::string(129,'a')));
     });
+    // canonical writer의 strict UTF-16이 올바른 supplementary scalar를 보존한다.
+    const auto wide_object=annotation({w::StringIdentifier{0x72,4}},Kind::String16,std::u16string(u"\U0001f642"));
+    const auto wide_bytes=w::MinimalXcdr2Wire::encode_object(wide_object);
+    const std::string_view wide_wire(reinterpret_cast<const char*>(wide_bytes.data()),wide_bytes.size());
+    const w::MinimalHash wide_id{w::equivalence_hash_bytes(wide_wire)};
+    const auto decoded_wide=w::MinimalXcdr2Wire::decode_object(wide_id,wide_wire);
+    check(w::MinimalXcdr2Wire::encode_object(decoded_wide)==wide_bytes);
+    rejects<std::invalid_argument>([&] {
+        (void)w::MinimalXcdr2Wire::encode_object(annotation({w::StringIdentifier{0x72,4}},
+            Kind::String16,std::u16string(1,static_cast<char16_t>(0xd800u))));
+    });
     const w::TypeIdentifier large_small{w::StringIdentifier{0x71,255}};
     rejects<std::invalid_argument>([&] {check_id(large_small,{},large_small,{},{},{},100,128);});
 
