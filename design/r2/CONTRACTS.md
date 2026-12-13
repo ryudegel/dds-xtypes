@@ -512,7 +512,8 @@ Status decode_object_seq_prefix(ByteView, TypeObjectIdlEdition, OperationBudget&
 // Enable only profiles with independently established canonical size/framing rules.
 Status encode_information(const TypeInformation&, TypeObjectIdlEdition, OperationBudget&, Bytes&) noexcept;
 Status decode_information_exact(ByteView, TypeObjectIdlEdition, OperationBudget&, TypeInformation&) noexcept;
-// The transport supplies the precise object extent; trailing input is not guessed.
+// Unlike the other prefix forms, TypeInformation requires a caller-supplied transport extent.
+// Validate extent within ByteView; exact decode that slice; consumed changes only on success.
 Status decode_information_prefix(ByteView, std::size_t transport_extent, TypeObjectIdlEdition, OperationBudget&, TypeInformation&, std::size_t& consumed) noexcept;
 ```
 ## TYPEID | TW,TOBJ_DTO | Verify identity and closure; mint immutable evidence only
@@ -812,7 +813,8 @@ private:
     struct State { KeyProjection projection; ValueLayout layout; KeySizeDecision decision; DynamicEncoder encoder; };
     std::shared_ptr<const State> state_;
 };
-// Historical convenience seam; hot path uses BoundKeyHash.
+// Historical convenience seam; not a second key engine. If retained, bind then calculate only.
+// No new public exposure; consumer audit required before removal.
 Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
 ```
 ## STAT | COMMON,CDR | Host-generated typed direct CDR; no TypeRef
@@ -937,6 +939,7 @@ enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValu
 enum class BindingOperation { General, MemberLookup, FactoryCreate, FactoryDelete, LoanAcquire, LoanReturn, ProviderLoad, WireReceive };
 struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation; };
 struct BindingFailure { BindingFailureKind kind; Status native_status; };
+// Historical result-only helper is not the new dispatch authority; audit existing consumers before removal.
 Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
 Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept; // per-method nil/throw/return selection remains facade-owned
 // The facade must distinguish an established semantic rejection from an opaque Core false.
@@ -998,8 +1001,9 @@ private:
 ```
 ## API_TRAD | API_COMMON | Independent Traditional PSM; exact Annex C mapping gate open
 ```cpp
-// Public signature authority: audit/TRADITIONAL_SIGNATURES.tsv (182 records).
-// Existing preview is preserved; actual DDS Core adapter binds public ref/allocator/error types.
+// Source candidates: audit/TRADITIONAL_SIGNATURES.tsv (182 records); R2.3 per-method overlay.
+// Standalone owns its public reference/allocator/error ABI. Vendor ABI is not imported.
+// Existing preview is preserved; standalone public ref/allocator/error mapping still needs exact normative validation.
 struct TraditionalTypeReference { TypeRef native; };
 struct TraditionalDataReference { BindingDataReference native; };
 // Annex C methods delegate to API_COMMON/BLD_CORE/VIEW; no Modern dependency.
@@ -1009,12 +1013,13 @@ Status project_traditional_data(const BindingDataReference&, OperationBudget&, T
 ```
 ## API_MODERN | API_COMMON | Independent Modern PSM; official archive audit open
 ```cpp
-// Public source-level signature authority: audit/MODERN_SIGNATURES.ko.md.
+// Historical source-level candidates: audit/MODERN_SIGNATURES.ko.md; R2.3 73-entry overlay.
+// Standalone owns Reference/delegate and exception ABI; vendor ABI is not imported.
 // 2012 Reference/DELEGATE mapping is independent of Annex C.
 struct ModernTypeDelegate { TypeRef native; };
 struct ModernDataDelegate { BindingDataReference native; };
 // 2012 value() wrappers use common typed access. Additional operations explicit extensions.
-// Delegate storage pins borrowed name/member/annotation views; exact Reference ABI pending S05.
+// Delegate storage pins borrowed name/member/annotation views; exact standalone Reference ABI pending S05-A/B/C.
 Status project_modern_type(const TypeRef&, OperationBudget&, ModernTypeDelegate&) noexcept;
 Status project_modern_data(const BindingDataReference&, OperationBudget&, ModernDataDelegate&) noexcept;
 ```
@@ -1135,7 +1140,7 @@ private:
     struct State; std::unique_ptr<State> state_;
 };
 ```
-## REGISTRY | LOOK,VIEW,TOBJ_PROJECT | Participant-scoped registration and pinning
+## REGISTRY | LOOK,VIEW,TOBJ_PROJECT,TYPEID | Participant-scoped registration and pinning
 ```cpp
 struct RegistrationToken { std::uint64_t participant, generation, serial; };
 struct RegistryLimits { std::size_t names, tokens, name_bytes, max_retained_bytes; };
@@ -1402,7 +1407,7 @@ struct TypeAdvertisement {
 Status prepare_type_advertisement(const TypeRef&, const IdentityPolicy&, std::size_t max_advertised_dependencies, OperationBudget&, TypeAdvertisement&) noexcept;
 // Static codec correspondence is supplied by a reviewed local product adapter,
 // not inferred from a hash, name, sizeof(T), or untrusted metadata.
-// This is metadata preparation only; actual static registration ABI remains S05.
+// Metadata preparation only; standalone typed correspondence proof and registration remain S05-A/D.
 struct StaticTypeAdvertisement {
     VerifiedOrdinaryMapping mapping;
     TypeInformation information;
@@ -1411,10 +1416,12 @@ Status prepare_static_advertisement(const VerifiedOrdinaryMapping&, std::size_t 
 // Standard get_type() projection for a static type is explicit/lazy, never a codec prerequisite.
 // Adapter must first validate correspondence with its local typed metadata.
 Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, TypeRef&) noexcept;
-// Public PSM logical contracts; exact DDS participant/ref/ReturnCode ABI remains S05.
+// Standalone public PSM logical contracts; exact self-owned ref/ReturnCode and seam remain S05-A/B/D.
+// Actual external product ABI is deferred S05-F.
 // These names are design-only to avoid collisions with the neutral execution classes.
+// Narrow composition boundary, not a new DDS participant, registry or history cache.
 class ParticipantRegistration;
-class PublicSupportContext;
+class PublicSupportContext; // explicit factory configuration; no global provider or transport
 class PublicTypeSupport {
 public:
     virtual ~PublicTypeSupport() noexcept = default;
