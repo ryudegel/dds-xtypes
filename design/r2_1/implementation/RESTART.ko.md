@@ -5,3 +5,7 @@
 [구현 이력](../IMPLEMENTATION_HISTORY.ko.md)이 기존 구현, 과거 검증 SHA, 새 변경과 남은 기능의 기준이다. wire DTO 분리, ordinary Minimal/Complete root·크기 증거와 leaf 매핑 및 named collection opt-in을 이어 쓴다. DAT는 allocator/typed storage와 Int32·Boolean sequence read lease까지, T4는 fixed scalar key, Int32·Boolean exact array/sequence의 static/dynamic 경계와 첫 host header 생성까지 저장했다. 실제 컴파일·빌드·시험·CI를 시작하지 않았다. 이번 변경의 행동은 모두 미검증이며 diff와 literal include/Git inventory만 확인했다. 디자인 다이어그램은 구현 이력에서 연결한다.
 
 다음 창에서는 새 한도와 승인 범위를 확인하고, 이 체크포인트를 새로운 경로에 복원한다. T0/T1의 배열·복합 대여, 재귀값 및 일반 staging 계약과 T3 TypeInformation pair/표준 판정, T4 일반 profile-aware IR/key/codegen의 남은 항목을 확인한다. 확정된 내부 계약부터 이어가고 완료된 slice를 반복하지 않는다. S05 공개 DDS ABI와 S09 등 미결 표준, D1 제품 승인은 각각 보류다. 승인된 전체 구현을 마친 뒤 컴파일·빌드, 모듈별 시험, 통합시험 순서로 진행한다. main/stable, 기존 WIP, 설계 브랜치와 고정 Core를 수정하지 않는다. 수동 Actions, force push와 미검증 소스 push를 금지한다.
+
+## 2026-12-13 KST · 복원 이후 최신 체크포인트
+
+`aa48bb60`을 ZIP의 RESTORE.sh로 정확히 복원하고 고정 Core source ZIP을 별도 경로에 풀었다. 신규 설계 `668f0dc`, 마지막 소스 `a69455cbad6607f8d43513128730c6c32a0aae93`에서 Int32/Boolean 고정 배열의 read lease와 기존 sequence owner 공용화를 반영했다. 다음은 map/복합·nested storage/loan 및 staging 계약, TypeInformation ordinary pair/비어 있지 않은 closure, T4 일반 profile-aware IR/key/codegen 중 승인된 내부 단위다. 완료 slice는 재작성하지 않는다. 계정 잔여량은 이 환경에서 조회 불가. 이번 배치 컴파일/시험 없음, D1 NO-GO, 원격 push 없음.

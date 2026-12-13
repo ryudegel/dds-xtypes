@@ -218,3 +218,9 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 - 기존 Int32 sequence의 serial, 범위, revoke 및 allocation pin을 `TypedSequenceReadStorage.hpp`로 이관했다. Int32 API 이름을 유지하고 Boolean sequence도 bool 복사 읽기 및 동일한 owner 경계를 제공한다.
 - 두 타입의 직접 변경과 wire에서 가져오는 staged 교체를 같은 활성 lease guard로 검사한다. 배열·map·중첩 대여와 공개 PSM의 범위는 별도다.
 - 상태 **기존 경로 이관 및 Boolean 신규 구현 미검증**. wrong owner, 반환/폐기, 상한, candidate 보존과 기존 Int32 동작의 컴파일·시험은 후속이다.
+
+## 2026-12-13 KST · 복원 후 고정 배열 읽기 대여
+
+- 입력 복구 HEAD `aa48bb6041dc3e26ccaa8d040c501d5e00a33b85` / tree `058deba6afb359588ab8914ba87d63a8a75b0324`. SHA256SUMS 11/11, bundle/branch/commit/tree 일치. 원격에서 새 checkout 하지 않았다.
+- 설계 `668f0dc`의 [공용 typed collection owner](implementation/DYNAMIC_DATA_STORAGE.ko.md#고정-배열-읽기-대여--공용-typed-collection-owner-2026-12-13)를 먼저 기록했다. 소스 `a69455cbad6607f8d43513128730c6c32a0aae93`: 기존 시퀀스 storage를 `TypedCollectionReadStorage.hpp`로 이관하고 기존 이름을 alias로 유지. Int32/Boolean 배열에 동일 read lease, root revoke, allocator pin 및 mutation gate 연결. CMake 헤더 소유권에 추가했다. FlatIndex와 SampleIndex는 분리한다.
+- 상태 **이관 및 신규 구현 미검증**. Git diff --check 및 소스 검토만 수행. 컴파일·CMake 실행·시험·CI·push 없음. 배열당 shared state 할당 추가 및 기존 내부 오류 메시지 변경은 이후 회귀/성능 확인 사항이다. 복합/nested/map/write loan, 일반 staging 및 T3/T4 잔여 범위는 미완료다. 전체 D1 NO-GO, 고정 Core 변경 없음.

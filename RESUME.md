@@ -1,3 +1,8 @@
+## 2026-12-13 — R2.1 복구 및 공용 collection read lease (최신)
+
+- 복구 입력 `aa48bb60`, SHA256SUMS 11/11 및 Git tree 일치. 설계 `668f0dc`, 소스 `a69455c`에서 Int32/Boolean 고정 배열과 기존 시퀀스 read lease owner를 공용화. [재개](design/r2_1/implementation/RESTART.ko.md), [이력](design/r2_1/IMPLEMENTATION_HISTORY.ko.md).
+- 신규 소스는 미검증. 승인된 전체 내부 구현 → 컴파일/빌드 → 모듈별 시험 → 통합시험. 전체 D1 NO-GO, 공개 ABI와 표준 미결 사항 보류, 고정 Core/main/stable/설계 브랜치 수정 및 미검증 push 금지.
+
 ## R2.1 첫 구현 배치 및 이력 (2026-12-12 KST)
 
 - 별도 `xtypes-redesign-r2-1-impl-wire`에서 기존 TypeObject wire/DTO의 native 경계를 옮기는 첫 배치만 승인했다. 전체 D1 NO-GO를 유지한다. [구현 이력과 검증 범위](design/r2_1/IMPLEMENTATION_HISTORY.ko.md).
