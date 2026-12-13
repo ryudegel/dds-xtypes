@@ -185,3 +185,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-052 WP04 native Bitset logical field storage · SOURCE_EDITED_NOT_BUILT
 
 부모 `ae46fe14b228486594e56e1a3bd4d45f96fce96a`. ValueLayout extent 및 기존 TypeArena 상속/절대 위치 정보 재사용, 같은 owner packed logical bit vector, 정확한 holder 및 bit-width range, signed 64-bit 안전 변환, root/nested/collection/Map/Union shape, clone/reclaim, native 위치 read/write 및 loan/bound/stage. DCR-043: 위치는 MemberId가 아니며 canonical BitfieldSlot/PSM/InitialValues bitfield selector와 CDR wire는 미확정. 초기값은 native zero; reserved gap 접근 금지. 기존 layout gate fixture 수정 및 bitset fixture 추가·미실행. 다음: DAT WriteIntent/handles/clear/copy/equality/journal, PSM 및 wire 전체 연결. configure/compile/test/CI 미실행.
+
+## IMPL-053 WP04 WriteIntent scalar resolution and apply · SOURCE_EDITED_NOT_BUILT
+
+부모 `e4f8cad6e3caa27636d233dc6468305cce8258dc`. DAT WriteIntentKind/WriteIntent, 비변경 resolve_for_write, storage/revision/parent/kind 재검증 apply_write, Existing/OptionalCreate/Append/MapInsert/UnionSelect 스칼라 경로, Edit stage apply. typed append 명시 입력으로 Unknown default 의존 제거, 문자열 후보 append. selector 복제 누적 작업량, stale/조작/다른 owner/abort fixture. DCR-044: compound WriteIntent, PSM 예약 및 decode authority 별도, journal 미완. 다음 IMPL-054 handle. configure/compile/test/CI 미실행.

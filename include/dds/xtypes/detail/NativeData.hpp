@@ -32,6 +32,13 @@ struct DiscriminatorSelector {};
 using SelectorStep=std::variant<MemberSelector,IndexSelector,MapKey,DiscriminatorSelector>;
 struct ValueSelector { std::vector<SelectorStep> path; };
 struct ValueInput { Kind kind; ScalarValue scalar; };
+enum class WriteIntentKind { Existing,OptionalCreate,Append,MapInsert,UnionSelect };
+// 값 변경 권한 자체가 아니라 revision에 묶인 검증 가능한 쓰기 계획.
+struct WriteIntent {
+    WriteIntentKind kind;
+    std::uint64_t storage_id,parent_instance_id,epoch;
+    ValueSelector selector;
+};
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues=std::vector<InitialValue>;
 struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
@@ -221,6 +228,39 @@ public:
         if (charged!=Status::Ok) return charged;
         out={state_->storage_id,instance,kind,position,state_->revision};
         return Status::Ok;
+    }
+
+    /**
+     * @brief 현재 표본을 변경하지 않고 scalar 쓰기 의도를 해소한다.
+     * @note append는 정확히 sequence 끝, map 삽입은 존재하지 않는 유효 key만.
+     *       후보 selector 복제는 누적 budget을 차감한 후 발행한다.
+     */
+    Status resolve_for_write(const ValueSelector& selector,WriteIntent& out,
+                             OperationBudget& budget) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        WriteIntentKind kind{};std::uint64_t parent=0;
+        const auto status=classify_write(*state_->payload,selector,kind,parent,budget);
+        if(status!=Status::Ok) return status;
+        const auto debit=charge_selector_copy(selector,budget);
+        if(debit!=Status::Ok) return debit;
+        try {
+            WriteIntent next{kind,state_->storage_id,parent,state_->revision,selector};
+            out=std::move(next);return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // 발행 직전 storage/revision/경로/의도를 모두 재검사한다.
+    Status apply_write(const WriteIntent& intent,const ValueInput& input,OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto checked=validate_intent(*state_,*state_->payload,intent,budget);
+        if(checked!=Status::Ok) return checked;
+        if(intent.kind==WriteIntentKind::UnionSelect)
+            return select_union_instance(*state_,intent.parent_instance_id,input,budget);
+        const auto status=apply_scalar_intent(*state_->payload,intent,input,budget);
+        if(status==Status::Ok) ++state_->revision;
+        return status;
     }
 
     // 복제는 layout을 공유하지만 독립된 값/owner 장부/storage ID를 갖는다.
@@ -1763,6 +1803,123 @@ private:
         const auto found=locate_member(payload,selector,parent,slot,budget,selector.path.size(),base);
         if(found!=Status::Ok) return found;
         return write_field(payload,*record_at(payload,parent),slot,input,budget);
+    }
+
+    // 경로 복제 비용: selector 객체와 owning key 문자열의 실제 길이를 차감한다.
+    static Status charge_selector_copy(const ValueSelector& selector,OperationBudget& budget) noexcept {
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        const auto count=selector.path.size();
+        if(count>max/sizeof(SelectorStep)) return Status::BudgetExceeded;
+        auto status=budget.charge(count,count,count*sizeof(SelectorStep));
+        if(status!=Status::Ok) return status;
+        for(const auto& step:selector.path) if(const auto* key=std::get_if<MapKey>(&step)) {
+            if(const auto* str=std::get_if<std::string>(&key->value))
+                status=budget.charge(str->size(),str->size(),str->size());
+            else if(const auto* wide=std::get_if<std::u16string>(&key->value)) {
+                if(wide->size()>max/sizeof(char16_t)) return Status::BudgetExceeded;
+                status=budget.charge(wide->size(),wide->size(),wide->size()*sizeof(char16_t));
+            }
+            if(status!=Status::Ok) return status;
+        }
+        return Status::Ok;
+    }
+    static bool scalar_spec(const TypeSpec& spec) noexcept {
+        return FixedScalarStorage::width(spec)!=0 || std::holds_alternative<StringSpec>(spec);
+    }
+    // 해소는 어떤 값도 생성하지 않는다. 모든 parent는 현재 실제 instance이다.
+    static Status classify_write(const PayloadState& payload,const ValueSelector& selector,
+                                 WriteIntentKind& kind,std::uint64_t& parent,OperationBudget& budget) noexcept {
+        const auto& path=selector.path;
+        if(path.empty()) {
+            if(!scalar_spec(payload.resolved_type.spec())) return Status::Unsupported;
+            const auto debit=budget.charge(1,1,0);
+            if(debit==Status::Ok) {kind=WriteIntentKind::Existing;parent=0;}
+            return debit;
+        }
+        if(path.size()>budget.remaining().depth) return Status::BudgetExceeded;
+        std::uint32_t declared=0;
+        auto status=locate_instance(payload,selector,parent,declared,budget,path.size()-1);
+        if(status!=Status::Ok) return status;
+        const auto* record=record_at(payload,parent);
+        if(std::holds_alternative<DiscriminatorSelector>(path.back())) {
+            if(!record || !record->choice || !record->choice->selected) return Status::NotFound;
+            kind=WriteIntentKind::UnionSelect;return budget.charge(1,1,0);
+        }
+        if(const auto* key=std::get_if<MapKey>(&path.back())) {
+            if(!record || !record->map) return Status::Unsupported;
+            if(!scalar_spec(node_spec(payload,record->map->value))) return Status::Unsupported;
+            std::size_t entry=0;
+            status=find_map_entry(payload,*record,*key,entry,budget);
+            if(status==Status::Ok) {kind=WriteIntentKind::Existing;return Status::Ok;}
+            if(status!=Status::NotFound) return status;
+            const auto bound=payload.layout.state_->nodes[record->node].bound;
+            const auto cap=bound?bound:(std::numeric_limits<std::uint32_t>::max)();
+            if(record->aggregate.fields.size()/2>=cap) return Status::LimitExceeded;
+            kind=WriteIntentKind::MapInsert;return Status::Ok;
+        }
+        if(const auto* index=std::get_if<IndexSelector>(&path.back())) {
+            const auto* block=block_at(payload,parent);
+            if(!block && !(record && record->text)) return Status::Unsupported;
+            const auto count=block?block->size():record->text->size();
+            if(index->index<count) {kind=WriteIntentKind::Existing;return budget.charge(1,1,0);}
+            if(index->index!=count) return Status::NotFound;
+            const auto node=record?record->node:payload.layout.state_->resolved_root;
+            const auto& plan=payload.layout.state_->nodes[node];
+            if(plan.kind!=Kind::Sequence) return Status::NotFound;
+            const auto cap=plan.bound?plan.bound:(std::numeric_limits<std::uint32_t>::max)();
+            if(index->index>=cap) return Status::LimitExceeded;
+            kind=WriteIntentKind::Append;return budget.charge(1,1,0);
+        }
+        if(!record || record->block || record->elements || record->text || record->map || record->bits)
+            return Status::Unsupported;
+        const auto* member=std::get_if<MemberSelector>(&path.back());
+        if(!member) return Status::Unsupported;
+        std::size_t slot=0;
+        status=find_slot(payload,*record,member->id,slot,budget);
+        if(status!=Status::Ok) return status;
+        if(record->choice && record->choice->active!=slot) return Status::NotFound;
+        const auto& field=record->aggregate.fields[slot];
+        if(!scalar_spec(field_spec(payload,field))) return Status::Unsupported;
+        if(field.value) kind=WriteIntentKind::Existing;
+        else if(record_slots(payload,*record)[slot].optional) kind=WriteIntentKind::OptionalCreate;
+        else return Status::NotFound;
+        return Status::Ok;
+    }
+    static Status validate_intent(const StorageState& state,const PayloadState& payload,
+                                  const WriteIntent& intent,OperationBudget& budget) noexcept {
+        if(intent.storage_id!=state.storage_id || intent.epoch!=state.revision) return Status::Precondition;
+        WriteIntentKind kind{};std::uint64_t parent=0;
+        const auto status=classify_write(payload,intent.selector,kind,parent,budget);
+        if(status!=Status::Ok) return status;
+        return kind==intent.kind && parent==intent.parent_instance_id?Status::Ok:Status::Precondition;
+    }
+    // scalar append는 명시 입력을 기본값 대신 사용한다. stage도 같은 경로를 사용한다.
+    static Status apply_scalar_intent(PayloadState& payload,const WriteIntent& intent,
+                                      const ValueInput& input,OperationBudget& budget) noexcept {
+        const auto id=intent.parent_instance_id;
+        switch(intent.kind) {
+        case WriteIntentKind::Existing:
+        case WriteIntentKind::OptionalCreate:
+            return intent.selector.path.empty()?write_value(payload,input,budget):
+                write_relative(payload,1,intent.selector,input,budget);
+        case WriteIntentKind::MapInsert:
+            return write_map_value(payload,id,std::get<MapKey>(intent.selector.path.back()),input,budget,true,true);
+        case WriteIntentKind::Append: {
+            if(auto* block=block_at(payload,id)) return block->append(input.kind,input.scalar,budget);
+            auto* record=record_at(payload,id);
+            if(!record || !record->text) return Status::Unsupported;
+            const auto count=record->text->size();
+            if(count==(std::numeric_limits<std::size_t>::max)()) return Status::LimitExceeded;
+            return rebuild_text(payload,*record,count+1,[&](std::size_t i,auto& view)->Status {
+                using Char=typename std::decay_t<decltype(view)>::value_type;
+                if(i==count) return input_text(input,view);
+                const auto& old=std::get<TextValues<Char>>(record->text->values);
+                view={old[i].data(),old[i].size()};return Status::Ok;
+            },budget);
+        }
+        case WriteIntentKind::UnionSelect:return Status::Unsupported;
+        }
+        return Status::InvalidArgument;
     }
 
     static Status read_scalar(const StorageState& state,ValueInput& out,
@@ -3372,6 +3529,15 @@ public:
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
         return NativeData::write_field(p,*record,address.slot,input,budget);
+    }
+    // Edit stage의 의도는 현재 후보의 shape를 다시 검사한다. Decode에는 별도 권한만 허용.
+    Status apply(const WriteIntent& intent,const ValueInput& input,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
+        const auto checked=NativeData::validate_intent(*control_,*control_->staged_payload,intent,budget);
+        if(checked!=Status::Ok) return checked;
+        if(intent.kind==WriteIntentKind::UnionSelect)
+            return select_union(intent.parent_instance_id,input,budget);
+        return NativeData::apply_scalar_intent(*control_->staged_payload,intent,input,budget);
     }
     // stage 내부에서 discriminator와 branch를 원자적 후보로 전환한다.
     Status select_union(std::uint64_t instance,const ValueInput& input,OperationBudget& budget) noexcept {

@@ -77,6 +77,26 @@ public:
     Status initialize(OperationBudget& budget) noexcept {
         return fixed_?resize_impl(limit_,budget):Status::Ok;
     }
+    // 명시 원소 append: 기본값이 Unknown이어도 실제 입력만 검증한다.
+    // 고정 배열은 확장하지 않으며 실패 시 기존 값/길이를 유지한다.
+    Status append(Kind kind,const ScalarValue& input,OperationBudget& budget) noexcept {
+        if(fixed_) return Status::Unsupported;
+        if(size()>=limit_) return Status::LimitExceeded;
+        FixedScalarValue value;
+        const auto valid=FixedScalarStorage::prepare(resolved_.spec(),kind,input,budget,value);
+        if(valid!=Status::Ok) return valid;
+        try {
+            return visit_values<Status>([&](auto& values) {
+                using T=typename std::decay_t<decltype(values)>::value_type;
+                if(values.size()==values.max_size()) return Status::LimitExceeded;
+                const auto debit=charge_elements(1,values.size()==values.capacity()?values.size():0,budget);
+                if(debit!=Status::Ok) return debit;
+                values.push_back(stored<T>(value));return Status::Ok;
+            });
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
     Status resize(std::uint64_t count,OperationBudget& budget) noexcept {
         if (fixed_) return Status::Unsupported;
         return resize_impl(count,budget);

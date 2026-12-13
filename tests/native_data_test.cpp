@@ -113,4 +113,27 @@ int main() {
     const InitialValues nested{{ValueSelector{{MemberSelector{1}}},{Kind::Int32,std::int64_t{2}}}};
     check(NativeData::create(layout,nested,limits,budget,data)==Status::Unsupported);
     check(read_int(data,budget)==9);
+    // WriteIntent: resolve는 비변경, stale/다른 owner/조작된 의도는 거부.
+    WriteIntent intent{};
+    check(data.resolve_for_write({},intent,budget)==Status::Ok && intent.kind==WriteIntentKind::Existing);
+    auto invalid=intent;invalid.parent_instance_id=9;
+    check(data.apply_write(invalid,{Kind::Int32,std::int64_t{20}},budget)==Status::Precondition);
+    check(copied.apply_write(intent,{Kind::Int32,std::int64_t{20}},budget)==Status::Precondition);
+    check(data.apply_write(intent,{Kind::Boolean,true},budget)==Status::InvalidArgument);
+    check(data.apply_write(intent,{Kind::Int32,std::int64_t{20}},budget)==Status::Ok);
+    check(data.apply_write(intent,{Kind::Int32,std::int64_t{30}},budget)==Status::Precondition);
+    auto seq_limits=limits;seq_limits.max_live_instances=1;
+    check(NativeData::create(sequence_layout,{},seq_limits,budget,data)==Status::Ok);
+    const ValueSelector index0{{IndexSelector{0}}};
+    check(data.resolve_for_write(index0,intent,budget)==Status::Ok && intent.kind==WriteIntentKind::Append);
+    std::size_t count=99;
+    check(data.item_count({},count,budget)==Status::Ok && count==0);
+    StagedWrite stage;
+    check(data.begin_write(sequence_layout,stage,budget)==Status::Ok);
+    check(stage.apply(intent,{Kind::Int32,std::int64_t{31}},budget)==Status::Ok);
+    check(stage.apply(intent,{Kind::Int32,std::int64_t{32}},budget)==Status::Precondition);
+    stage.abort();
+    check(data.item_count({},count,budget)==Status::Ok && count==0);
+    check(data.apply_write(intent,{Kind::Int32,std::int64_t{33}},budget)==Status::Ok);
+    check(data.read(index0,result,budget)==Status::Ok && std::get<std::int64_t>(result.scalar)==33);
 }
