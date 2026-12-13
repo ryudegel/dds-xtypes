@@ -1,0 +1,51 @@
+digraph R21 {
+rankdir=LR; compound=true; node [shape=box,fontsize=10];
+graph [label="TypeParser — current design declarations; dotted references are candidates",labelloc=t];
+subgraph cluster_FRONT_SPI { label="FRONT_SPI";
+M_FRONT_SPI [shape=folder,label="FRONT_SPI"];
+C227 [label="TypeSyntax\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C227 [style=dotted,label="declares / refers"];
+C228 [label="SourceText\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C228 [style=dotted,label="declares / refers"];
+C229 [label="SourceRequestKind\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C229 [style=dotted,label="declares / refers"];
+C230 [label="SourceRequest\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C230 [style=dotted,label="declares / refers"];
+C231 [label="ParseLimits\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C231 [style=dotted,label="declares / refers"];
+C232 [label="IdlInputForm\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C232 [style=dotted,label="declares / refers"];
+C233 [label="ParseOptions\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C233 [style=dotted,label="declares / refers"];
+C234 [label="Diagnostic\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C234 [style=dotted,label="declares / refers"];
+C235 [label="ModelDocument\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C235 [style=dotted,label="declares / refers"];
+C236 [label="ParseFailure\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C236 [style=dotted,label="declares / refers"];
+C237 [label="SourceResolver\\n[class]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C237 [style=dotted,label="declares / refers"];
+C238 [label="ExternalTypeSource\\n[class]",style=filled,fillcolor="#edf1f6"];
+M_FRONT_SPI -> C238 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_FRONT_IDL { label="FRONT_IDL";
+M_FRONT_IDL [shape=folder,label="FRONT_IDL"];
+}
+subgraph cluster_FRONT_XML { label="FRONT_XML";
+M_FRONT_XML [shape=folder,label="FRONT_XML"];
+}
+C230 -> C229 [style=dashed,label="text reference"];
+C233 -> C227 [style=dashed,label="text reference"];
+C233 -> C231 [style=dashed,label="text reference"];
+C233 -> C232 [style=dashed,label="text reference"];
+C235 -> C234 [style=dashed,label="text reference"];
+C237 -> C228 [style=dashed,label="text reference"];
+C237 -> C230 [style=dashed,label="text reference"];
+C238 -> C233 [style=dashed,label="text reference"];
+C238 -> C237 [style=dashed,label="text reference"];
+C238 -> C235 [style=dashed,label="text reference"];
+C238 -> C228 [style=dashed,label="text reference"];
+C238 -> C236 [style=dashed,label="text reference"];
+M_FRONT_IDL -> M_FRONT_SPI [label="depends",color="#74869b"];
+M_FRONT_XML -> M_FRONT_SPI [label="depends",color="#74869b"];
+}

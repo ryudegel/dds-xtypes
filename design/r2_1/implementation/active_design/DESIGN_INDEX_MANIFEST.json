@@ -1,0 +1,70 @@
+{
+  "basis": "1eaf3d2a62c90a266e13f57cf403e81594e6b32e",
+  "manifest_blob": "bfee9ef8db9d23c4bcd42d8e45ab5adedd0e8f6b",
+  "header_matches": 42,
+  "active_responsibilities": 41,
+  "active_edges": 87,
+  "management_groups": 11,
+  "active_records": 313,
+  "active_kinds": {
+    "struct": 197,
+    "enum class": 62,
+    "class": 41,
+    "retained_reference": 13
+  },
+  "deferred_records": 7,
+  "relation_counts": {
+    "TEXT_TYPE_REFERENCE_CANDIDATE": 633,
+    "NESTED_DECLARATION": 19,
+    "EXPLICIT_BASE": 4
+  },
+  "ambiguous_text_references": 17,
+  "groups": {
+    "Common": {
+      "responsibilities": 1,
+      "records": 33
+    },
+    "TypeModel": {
+      "responsibilities": 3,
+      "records": 11
+    },
+    "TypeBuilder": {
+      "responsibilities": 2,
+      "records": 4
+    },
+    "DynamicData": {
+      "responsibilities": 1,
+      "records": 37
+    },
+    "TypeObject": {
+      "responsibilities": 5,
+      "records": 79
+    },
+    "TypeCompatibility": {
+      "responsibilities": 5,
+      "records": 30
+    },
+    "Serialization": {
+      "responsibilities": 5,
+      "records": 33
+    },
+    "TypeParser": {
+      "responsibilities": 3,
+      "records": 12
+    },
+    "LanguageBinding": {
+      "responsibilities": 7,
+      "records": 20
+    },
+    "TypeDiscovery": {
+      "responsibilities": 3,
+      "records": 33
+    },
+    "TypeSupport": {
+      "responsibilities": 5,
+      "records": 21
+    }
+  },
+  "scope": "Exact contract text and declaration-level lexical diagrams; not semantic C++ AST, code implementation or physical target proof",
+  "gate": "D1_NO_GO"
+}

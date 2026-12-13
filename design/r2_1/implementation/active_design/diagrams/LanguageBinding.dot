@@ -1,0 +1,91 @@
+digraph R21 {
+rankdir=LR; compound=true; node [shape=box,fontsize=10];
+graph [label="LanguageBinding — current design declarations; dotted references are candidates",labelloc=t];
+subgraph cluster_API_COMMON { label="API_COMMON";
+M_API_COMMON [shape=folder,label="API_COMMON"];
+C247 [label="BindingContext\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C247 [style=dotted,label="declares / refers"];
+C248 [label="BindingFailureKind\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C248 [style=dotted,label="declares / refers"];
+C249 [label="BindingResultKind\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C249 [style=dotted,label="declares / refers"];
+C250 [label="BindingOperation\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C250 [style=dotted,label="declares / refers"];
+C251 [label="BindingErrorPolicy\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C251 [style=dotted,label="declares / refers"];
+C252 [label="BindingFailure\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C252 [style=dotted,label="declares / refers"];
+C253 [label="FactoryEpoch\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C253 [style=dotted,label="declares / refers"];
+C254 [label="FactoryState\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C254 [style=dotted,label="declares / refers"];
+C255 [label="FactoryContext\\n[class]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C255 [style=dotted,label="declares / refers"];
+C256 [label="BindingDataReference\\n[class]",style=filled,fillcolor="#edf1f6"];
+M_API_COMMON -> C256 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_API_TRAD { label="API_TRAD";
+M_API_TRAD [shape=folder,label="API_TRAD"];
+C257 [label="TraditionalTypeReference\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_TRAD -> C257 [style=dotted,label="declares / refers"];
+C258 [label="TraditionalDataReference\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_TRAD -> C258 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_API_MODERN { label="API_MODERN";
+M_API_MODERN [shape=folder,label="API_MODERN"];
+C259 [label="ModernTypeDelegate\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_MODERN -> C259 [style=dotted,label="declares / refers"];
+C260 [label="ModernDataDelegate\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_MODERN -> C260 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_API_INTEROP { label="API_INTEROP";
+M_API_INTEROP [shape=folder,label="API_INTEROP"];
+}
+subgraph cluster_API_INTEROP_FULL { label="API_INTEROP_FULL";
+M_API_INTEROP_FULL [shape=folder,label="API_INTEROP_FULL"];
+C261 [label="VerifiedCompleteType\\n[class]",style=filled,fillcolor="#edf1f6"];
+M_API_INTEROP_FULL -> C261 [style=dotted,label="declares / refers"];
+C262 [label="VerifiedCompleteType::State\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_INTEROP_FULL -> C262 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_API_TRAD_FULL { label="API_TRAD_FULL";
+M_API_TRAD_FULL [shape=folder,label="API_TRAD_FULL"];
+C263 [label="TraditionalFullContext\\n[class]",style=filled,fillcolor="#edf1f6"];
+M_API_TRAD_FULL -> C263 [style=dotted,label="declares / refers"];
+C264 [label="TraditionalFullContext::State\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_TRAD_FULL -> C264 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_API_MODERN_FULL { label="API_MODERN_FULL";
+M_API_MODERN_FULL [shape=folder,label="API_MODERN_FULL"];
+C265 [label="ModernFullContext\\n[class]",style=filled,fillcolor="#edf1f6"];
+M_API_MODERN_FULL -> C265 [style=dotted,label="declares / refers"];
+C266 [label="ModernFullContext::State\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_API_MODERN_FULL -> C266 [style=dotted,label="declares / refers"];
+}
+C251 -> C249 [style=dashed,label="text reference"];
+C251 -> C250 [style=dashed,label="text reference"];
+C252 -> C248 [style=dashed,label="text reference"];
+C255 -> C247 [style=dashed,label="text reference"];
+C255 -> C253 [style=dashed,label="text reference"];
+C255 -> C254 [style=dashed,label="text reference"];
+C258 -> C256 [style=dashed,label="text reference"];
+C260 -> C256 [style=dashed,label="text reference"];
+C262 -> C261 [style=dashed,label="nested declaration"];
+C263 -> C255 [style=dashed,label="text reference"];
+C263 -> C253 [style=dashed,label="text reference"];
+C264 -> C263 [style=dashed,label="nested declaration"];
+C264 -> C255 [style=dashed,label="text reference"];
+C264 -> C253 [style=dashed,label="text reference"];
+C265 -> C255 [style=dashed,label="text reference"];
+C265 -> C253 [style=dashed,label="text reference"];
+C266 -> C265 [style=dashed,label="nested declaration"];
+C266 -> C255 [style=dashed,label="text reference"];
+C266 -> C253 [style=dashed,label="text reference"];
+M_API_TRAD -> M_API_COMMON [label="depends",color="#74869b"];
+M_API_MODERN -> M_API_COMMON [label="depends",color="#74869b"];
+M_API_INTEROP -> M_API_TRAD [label="depends",color="#74869b"];
+M_API_INTEROP -> M_API_MODERN [label="depends",color="#74869b"];
+M_API_INTEROP_FULL -> M_API_INTEROP [label="depends",color="#74869b"];
+M_API_TRAD_FULL -> M_API_TRAD [label="depends",color="#74869b"];
+M_API_MODERN_FULL -> M_API_MODERN [label="depends",color="#74869b"];
+}

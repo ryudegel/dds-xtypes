@@ -1,0 +1,19 @@
+digraph R21 {
+rankdir=LR; compound=true; node [shape=box,fontsize=10];
+graph [label="TypeBuilder — current design declarations; dotted references are candidates",labelloc=t];
+subgraph cluster_BLD_CORE { label="BLD_CORE";
+M_BLD_CORE [shape=folder,label="BLD_CORE"];
+C45 [label="detail::TypeArenaBuilder\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_BLD_CORE -> C45 [style=dotted,label="declares / refers"];
+C46 [label="detail::TypeGraphDraft\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_BLD_CORE -> C46 [style=dotted,label="declares / refers"];
+C47 [label="detail::TypeBuilderCore\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_BLD_CORE -> C47 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_BLD_SCOPE { label="BLD_SCOPE";
+M_BLD_SCOPE [shape=folder,label="BLD_SCOPE"];
+C48 [label="detail::ScopeRegistry\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_BLD_SCOPE -> C48 [style=dotted,label="declares / refers"];
+}
+M_BLD_SCOPE -> M_BLD_CORE [label="depends",color="#74869b"];
+}

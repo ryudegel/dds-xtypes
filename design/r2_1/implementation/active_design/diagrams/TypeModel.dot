@@ -1,0 +1,38 @@
+digraph R21 {
+rankdir=LR; compound=true; node [shape=box,fontsize=10];
+graph [label="TypeModel — current design declarations; dotted references are candidates",labelloc=t];
+subgraph cluster_FND_GRAPH { label="FND_GRAPH";
+M_FND_GRAPH [shape=folder,label="FND_GRAPH"];
+C34 [label="detail::TypeGraph\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_FND_GRAPH -> C34 [style=dotted,label="declares / refers"];
+C35 [label="detail::TypeGraphBuilder\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_FND_GRAPH -> C35 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_MDL { label="MDL";
+M_MDL [shape=folder,label="MDL"];
+C36 [label="CollectionIdentityRequirement\\n[enum class]",style=filled,fillcolor="#edf1f6"];
+M_MDL -> C36 [style=dotted,label="declares / refers"];
+C37 [label="CollectionDeclarationIdentity\\n[struct]",style=filled,fillcolor="#edf1f6"];
+M_MDL -> C37 [style=dotted,label="declares / refers"];
+C38 [label="detail::TypeArena\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_MDL -> C38 [style=dotted,label="declares / refers"];
+C39 [label="detail::DeclarationMetadata\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_MDL -> C39 [style=dotted,label="declares / refers"];
+}
+subgraph cluster_VIEW { label="VIEW";
+M_VIEW [shape=folder,label="VIEW"];
+C40 [label="detail::TypeRef\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_VIEW -> C40 [style=dotted,label="declares / refers"];
+C41 [label="detail::TypeView\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_VIEW -> C41 [style=dotted,label="declares / refers"];
+C42 [label="detail::MemberView\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_VIEW -> C42 [style=dotted,label="declares / refers"];
+C43 [label="detail::Kind\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_VIEW -> C43 [style=dotted,label="declares / refers"];
+C44 [label="detail::NodeId\\n[retained_reference]",style=filled,fillcolor="#e5f1e5"];
+M_VIEW -> C44 [style=dotted,label="declares / refers"];
+}
+C37 -> C36 [style=dashed,label="text reference"];
+M_MDL -> M_FND_GRAPH [label="depends",color="#74869b"];
+M_VIEW -> M_MDL [label="depends",color="#74869b"];
+}

@@ -26,3 +26,7 @@ Unique source-ledger records 1847 = 1640 direct + 207 prior-only. class/struct r
 
 ## 다음
 I02 current CONTRACTS manifest and design header/index/diagram regeneration for 41 active logical responsibilities incl CDR, 11 management modules; GEN deferred. Per-method exact declaration and class relationship check, sequence/state integration next. Old review_candidate/review_final diagrams remain historical. Original review trace 65+18 and G1–G7/S01–S16 still open. D1 NO-GO, no compile/test/CI or product changes.
+
+## I02 current design declarations
+
+[11 module class/interface designs and relationships](DESIGN_CLASSES.ko.md). Exact contract bodies and candidate reference diagrams separate from source evidence. I03 sequence/state next.
