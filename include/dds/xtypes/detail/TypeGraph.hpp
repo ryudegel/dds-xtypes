@@ -44,10 +44,23 @@ public:
     // Iterative Kosaraju on all dependencies, O(V+E). Labels are local
     // traversal results, NOT canonical DDS SCC identifiers or ordering.
     Components components() const {
-        std::vector<std::vector<NodeId>> reverse(size());
-        for (std::size_t i = 0; i < size(); ++i)
-            for (const auto& edge : edges_[i])
-                reverse[edge.target].push_back(static_cast<NodeId>(i));
+        // 역방향 edge는 대상별 연속 범위로 저장한다. 노드마다 별도 할당하지
+        // 않으며 입력 edge 순서와 기존 local SCC label 계약을 유지한다.
+        if(size()==(std::numeric_limits<std::size_t>::max)())
+            throw std::length_error("reverse graph offset space");
+        std::vector<std::size_t> offsets(size()+1,0);
+        for(const auto& edges:edges_)
+            for(const auto& edge:edges)
+                ++offsets[static_cast<std::size_t>(edge.target)+1];
+        for(std::size_t i=1;i<offsets.size();++i)
+            offsets[i]+=offsets[i-1];
+        std::vector<NodeId> reverse(offsets.back());
+        {
+            auto cursor=offsets;
+            for(std::size_t i=0;i<size();++i)
+                for(const auto& edge:edges_[i])
+                    reverse[cursor[edge.target]++]=static_cast<NodeId>(i);
+        }
         struct Frame { NodeId id; std::size_t next; };
         std::vector<Frame> stack;
         std::vector<NodeId> order;
@@ -82,7 +95,8 @@ public:
             while (!work.empty()) {
                 const auto id = work.back();
                 work.pop_back();
-                for (auto target : reverse[id]) {
+                for(std::size_t i=offsets[id];i<offsets[static_cast<std::size_t>(id)+1];++i){
+                    const auto target=reverse[i];
                     if (result.label[target] != unset) continue;
                     result.label[target] = label;
                     work.push_back(target);

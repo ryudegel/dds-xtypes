@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-105 WP05 canonical ordinary EquivalenceHash · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-106 WP05 compact SCC graph traversal · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `e17995e6dc4f3b2da0da262da49d7fc7ac326852`. WP02 FND_GRAPH/WP05 TYPEID, OMG DDS-XTypes 1.3 SCC의 내부 graph 단계. `include/dds/xtypes/detail/TypeGraph.hpp` 기존 반복 Kosaraju에서 역방향 간선을 연속 offset/NodeId 저장으로 변경했다. 단일 TypeArena graph와 입력 순서·local SCC labels를 유지한다. `tests/graph_test.cpp`에 중복 간선·self-loop·고립 node partition fixture 추가·미실행. DCR-097 독립 검토 대기. 번호 23/87. 기능은 기존 SCC partition의 저장 경계이며 표준 SCC member 순서/hash 및 전체 기능률은 미산정. 다음 IMPL-107 기존 Minimal ordered SCC 및 Complete import의 identifier/hash와 canonical order evidence 범위. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-105 WP05 canonical ordinary EquivalenceHash · SOURCE_EDITED_NOT_BUILT
 
 부모 `d251540b67ff6a99852d3251fa7d06050664c0c4`. WP05 TYPEID/TW, OMG DDS-XTypes 1.3 §7.3.4.5. `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/CompleteXcdr2Wire.hpp`에서 기존 canonical ordinary 본문 writer, 누적 budget 및 기존 MD5 14-byte truncation을 사용해 typed hash를 계산한다. Complete 수신 hash 확인 경로와 같은 블록 debit을 재사용한다. `adapters/dds_cdr/minimal_xcdr2_test.cpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`에 기존 고정 hash와 동일 결과 및 작업량 부족 fixture 추가·미실행. DCR-096 독립 검토 대기. 번호 22/87. 기능은 canonical ordinary root hash이며 SCC/member 관계와 수신 closure 증거는 별도, 전체 기능률 미산정. 다음 IMPL-106 TypeGraph/SCC 기존 graph owner·도달 정렬·용량의 미해결 경로. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

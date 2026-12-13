@@ -35,6 +35,19 @@ int main() {
     b.define_node(e, {{d,in}});
     check(graph->size() == 2 && b.freeze()->has_inline_cycle());
     check(b.freeze()->components().count == 3);
+    // 같은 대상의 중복 역방향 edge와 고립 노드가 SCC partition을 바꾸지 않는다.
+    {
+        TypeGraphBuilder h({4,6});
+        for(unsigned i=0;i<4;++i)h.reserve_node();
+        h.define_node(0,{{1,ind},{1,ind},{2,in}});
+        h.define_node(1,{{0,in}});
+        h.define_node(2,{{2,ind}});
+        h.define_node(3,{});
+        const auto grouped=h.freeze()->components();
+        check(grouped.count==3 && grouped.label[0]==grouped.label[1] &&
+            grouped.label[0]!=grouped.label[2] && grouped.label[2]!=grouped.label[3] &&
+            grouped.label[0]!=grouped.label[3]);
+    }
     // Exhaustive three-node directed graphs; independent transitive closure
     // checks SCC partition, and all-inline cycle detection, including loops.
     for (unsigned mask = 0; mask < 512; ++mask) {
