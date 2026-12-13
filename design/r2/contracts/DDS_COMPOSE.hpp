@@ -32,7 +32,19 @@ Status project_static_type(const VerifiedOrdinaryMapping&, OperationBudget&, Typ
 // Actual external product ABI is deferred S05-F.
 // These names are design-only to avoid collisions with the neutral execution classes.
 // Narrow composition boundary, not a new DDS participant, registry or history cache.
-class ParticipantRegistration;
+// Composition only; registry owns participant identity, generation, names and execution pins.
+// Private copy of concrete final support prevents rebinding through a mutable external alias.
+class ParticipantRegistration final {
+public:
+    static Status create(std::shared_ptr<TypeRegistry>, OperationBudget&, ParticipantRegistration&) noexcept;
+    Status register_dynamic(std::string_view, const DynamicTypeSupport&, const TypeAdvertisement&, OperationBudget&, RegistrationToken&) noexcept;
+    template<class T> Status register_static(std::string_view, const StaticTypeSupport<T>&, const StaticTypeAdvertisement&, OperationBudget&, RegistrationToken&) noexcept;
+    // Both methods validate exact typed/native correspondence, then submit trusted immutable copies.
+    Status unregister_type(RegistrationToken, OperationBudget&) noexcept;
+    Status pin_endpoint(RegistrationToken, OperationBudget&, EndpointSupportLease&) noexcept;
+private:
+    std::shared_ptr<TypeRegistry> registry_;
+};
 class PublicSupportContext; // explicit factory configuration; no global provider or transport
 class PublicTypeSupport {
 public:
@@ -97,6 +109,7 @@ Status from_cdr_buffer(const TypeSupport&, ByteView, const SampleRef&, Operation
 enum class BuiltinTypeKind { String, KeyedString, Bytes, KeyedBytes };
 struct BuiltinTypeDefinition { BuiltinTypeKind kind; std::string physical_name; TypeRef native; TypeIdentifier root; VerifiedTypeEvidence evidence; };
 struct BuiltinTypeSet { std::array<BuiltinTypeDefinition,4> types; };
+// Metadata-only historic path; not sufficient evidence for an executable DDS built-in registration.
 Status register_builtin_types(TypeRegistry&, const BuiltinTypeSet&, OperationBudget&, std::vector<RegistrationToken>&) noexcept;
 // DDS participant enable is the owning lifecycle boundary; no partial publication.
 }
