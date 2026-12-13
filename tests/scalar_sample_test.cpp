@@ -3,7 +3,11 @@
 #include <dds/xtypes/detail/String8Sample.hpp>
 #include <dds/xtypes/detail/String16Sample.hpp>
 #include <dds/xtypes/detail/TypedCollectionReadStorage.hpp>
+#include <cstddef>
 #include <cstdlib>
+#include <optional>
+#include <cstdint>
+#include <memory_resource>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -203,6 +207,67 @@ int main() {
     check(alias.model_type().same_snapshot(alias_type));
 
     const auto record_type=alias_type.related(record_node);
+
+    // Layout용 PMR 요청은 기존 allocator 계정과 정렬 계약을 공유한다.
+    const SampleStorageAllocator<StructureSlotLayout> layout_account(65536);
+    rejects<std::invalid_argument>([&] {
+        SampleStorageMemoryResource invalid_resource(untracked);
+        (void)invalid_resource;
+    });
+    std::weak_ptr<std::pmr::memory_resource> weak_resource;
+    std::shared_ptr<const StructureSlotLayout> retained_layout;
+    {
+        auto resource=std::allocate_shared<SampleStorageMemoryResource>(
+            SampleStorageAllocator<SampleStorageMemoryResource>(layout_account),layout_account);
+        weak_resource=resource;
+        const auto control_bytes=layout_account.requested_bytes().value();
+        void* aligned=resource->allocate(128,64);
+        check(reinterpret_cast<std::uintptr_t>(aligned)%64u==0u);
+        check(layout_account.requested_bytes()==control_bytes+128u);
+        resource->deallocate(aligned,128,64);
+        rejects<std::length_error>([&] {(void)resource->allocate(65536,alignof(std::max_align_t));});
+        check(layout_account.requested_bytes()==control_bytes);
+
+        // 슬롯 초과로 생성 도중 실패해도 chain, 슬롯, ID 테이블, 제어 블록을 반환한다.
+        rejects<std::length_error>([&] {
+            (void)std::allocate_shared<StructureSlotLayout>(
+                layout_account,record_type,1,1000,resource);
+        });
+        check(layout_account.requested_bytes()==control_bytes);
+        retained_layout=std::allocate_shared<StructureSlotLayout>(
+            layout_account,record_type,3,1000,resource);
+        check(layout_account.requested_bytes().value()>control_bytes);
+        check(retained_layout->slot_count()==3);
+        check(retained_layout->find_slot(StructureSlotLayout::MemberId{8})->value==0);
+        check(retained_layout->find_slot(StructureSlotLayout::MemberId{9})->value==2);
+    }
+    const auto layout_bytes=layout_account.requested_bytes().value();
+    check(!weak_resource.expired() && layout_bytes>0);
+    auto shared_layout=retained_layout;
+    retained_layout.reset();
+    check(layout_account.requested_bytes()==layout_bytes);
+    shared_layout.reset();
+    check(weak_resource.expired());
+    // weak_ptr가 resource 제어 블록을 보유하므로 마지막 weak pin 해제 후 0이다.
+    weak_resource.reset();
+    check(layout_account.requested_bytes()==0u);
+
+    // 기존 payload-only와 별개인 Layout 한도, clone/원본 수명을 확인한다.
+    rejects<std::length_error>([&] {
+        StructureScalarSample no_layout(record_type,{},{3,1000,1000,8192,true,0});
+    });
+    std::optional<StructureScalarSample> layout_clone;
+    {
+        StructureScalarSample with_layout(record_type,{},{3,1000,1000,8192,true,65536});
+        layout_clone.emplace(with_layout.clone());
+        with_layout.write({8},std::int32_t{41});
+        check(layout_clone->read({8})==ScalarSampleValue{std::int32_t{34}});
+    }
+    check(layout_clone->model_type().same_snapshot(record_type));
+    check(layout_clone->read({8})==ScalarSampleValue{std::int32_t{34}});
+    layout_clone->write({8},std::int32_t{52});
+    check(layout_clone->read({8})==ScalarSampleValue{std::int32_t{52}});
+
     // 선택형 회계를 사용하는 clone도 자체 owner와 동일 schema로 교체할 수 있다.
     StructureScalarSample accounted(record_type,{},{3,1000,1000,8192,true});
     auto accounted_clone=accounted.clone();

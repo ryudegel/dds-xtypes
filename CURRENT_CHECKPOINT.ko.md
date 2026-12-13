@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.3 WP04 StructureSlotLayout 회계 (ChatGPT 인수인계 CURRENT)
+
+부모 `2072633f80cdbfc9063cea6f783e42edcf7a3197`. Codex 계정 한도 중단 후 사용자 요청에 따라 ChatGPT에서 동일 브랜치 구현 재개. 이번 소스 배치는 선택형 `layout_storage_bytes` 및 기존 장부 PMR adapter로 Layout/제어 블록/slot vector/ID map/상속 chain을 회계한다. clone은 불변 Layout 장부를 공유; 필드 계정은 독립. TypeView→DynamicData 헤더 역의존 없음. 한글 주석과 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md). 전체 strict cap/범용 DAT 미완료. 컴파일·빌드·시험·수동 CI 없음. 다음은 `StructureScalarSample::sample_indices/member_at` 임시 저장 및 조회 경계와 DAT 공통 ValueLayout/NativeData/authority 연결. Codex 20%/임시 10% 정책은 Codex에만 적용; 현재 계정 잔여 직접 조회 불가. Codex 재시작 없음. G1–G7 OPEN, WP13 미완료, 고정 Core/main 변경 금지.
+
 ## 2026-12-13 — R2.3 WP04 구조체 제어 상태·필드 선택 회계 (CURRENT)
 
 부모 `c0d289fd5f7a8c70ada4513d153856353e15b879`. `StructureScalarSample`의 선택 모드는 기존 하나의 유한 allocator 장부에 State·제어 블록·필드·교체 후보를 청구한다. clone은 같은 한도의 독립 계정을 생성한다. 기본 payload-only 호환과 별도 layout 할당의 경계를 유지했다. 한글 주석과 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 있다. 컴파일·빌드·시험·수동 CI 없음.

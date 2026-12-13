@@ -12,8 +12,12 @@ struct StructureSampleLimits {
     std::size_t value_steps=1000000;
     std::optional<std::size_t> field_storage_bytes={};
     // 명시 선택 시 제어 상태와 필드·교체 후보를 한 유한 장부에 청구한다.
-    // 별도 불변 layout 및 allocator 장부 객체 자체의 할당은 범위 밖이다.
+    // 별도 불변 layout 및 allocator 장부 객체 자체의 할당은 이 필드 한도 범위 밖이다.
     bool account_control_block=false;
+    // 선택형 Layout 전용 한도. Layout/resource 제어 블록, 슬롯·ID 테이블,
+    // 생성 중 상속 chain을 청구한다. TypeArena와 장부 자체는 제외한다.
+    // clone은 불변 Layout과 이 장부를 공유하고 필드 장부만 새로 만든다.
+    std::optional<std::size_t> layout_storage_bytes={};
 };
 
 // 고정 구조체의 Boolean/Int32 필드와 optional 존재 상태를 보관한다.
@@ -80,7 +84,7 @@ public:
                                    StructureSampleLimits limits={})
         : state_(make_state(limits.field_storage_bytes,limits.account_control_block)) {
         auto& state=*state_;
-        state.layout=std::make_shared<const StructureSlotLayout>(std::move(type),limits.slots,limits.layout_steps);
+        state.layout=make_layout(std::move(type),limits);
         state.fields.reserve(state.layout->slot_count());
         auto steps=limits.value_steps;
         for (std::size_t slot=0; slot<state.layout->slot_count(); ++slot) {
@@ -136,7 +140,7 @@ public:
         value.release();
     }
     // 값과 한도 설정을 복제하되 원본과 다른 allocator 장부를 만든다.
-    // 불변 layout은 공유하고 대여 상태는 복제하지 않는다.
+    // 불변 layout과 별도 layout 장부는 공유하며 대여 상태는 복제하지 않는다.
     StructureScalarSample clone() const {
         const auto& source=state();
         auto copy=make_state(source.fields.get_allocator().limit(),source.account_control_block);
@@ -181,6 +185,19 @@ public:
     }
 
 private:
+    // Layout의 수명은 표본/clone/loan이 보유한 shared_ptr로 관리한다.
+    // 선택 모드에서는 두 제어 블록과 PMR 요청을 한 Layout 전용 장부에 청구한다.
+    static std::shared_ptr<const StructureSlotLayout> make_layout(TypeRef type,
+            const StructureSampleLimits& limits) {
+        if (!limits.layout_storage_bytes)
+            return std::make_shared<const StructureSlotLayout>(
+                std::move(type),limits.slots,limits.layout_steps);
+        const SampleStorageAllocator<StructureSlotLayout> owner(limits.layout_storage_bytes);
+        auto resource=std::allocate_shared<SampleStorageMemoryResource>(
+            SampleStorageAllocator<SampleStorageMemoryResource>(owner),owner);
+        return std::allocate_shared<StructureSlotLayout>(owner,
+            std::move(type),limits.slots,limits.layout_steps,std::move(resource));
+    }
     static std::shared_ptr<State> make_state(std::optional<std::size_t> byte_limit,bool account_control_block) {
         if (account_control_block && !byte_limit)
             throw std::invalid_argument("structure owner budget required");

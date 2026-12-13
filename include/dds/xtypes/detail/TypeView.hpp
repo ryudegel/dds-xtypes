@@ -2,6 +2,9 @@
 #include "TypeRef.hpp"
 #include "TypeEquality.hpp"
 #include <map>
+#include <memory>
+#include <memory_resource>
+#include <vector>
 
 namespace dds::xtypes::detail {
 // Native typed annotation descriptor. The public string-valued Annex C
@@ -392,10 +395,12 @@ private:
         });
         return result;
     }
-    template<class Visitor> void visit_members(std::size_t& steps,Visitor visit) const {
+    // Layout 생성에서만 별도 allocator를 전달한다. 일반 TypeView 순회는 기존 allocator를 유지한다.
+    template<class Visitor,class Allocator=std::allocator<NodeId>>
+    void visit_members(std::size_t& steps,Visitor visit,const Allocator& allocator=Allocator{}) const {
         const auto arena=type_.arena();
         const auto resolve=[&](NodeId id){return resolve_alias_node(id,[&](NodeId n)->const TypeSpec&{return arena->at(n);},steps);};
-        std::vector<NodeId> chain;
+        std::vector<NodeId,Allocator> chain(allocator);
         auto current=std::optional<NodeId>{type_.node()};
         while (current) {
             const auto node=resolve(*current);
@@ -433,9 +438,14 @@ public:
     struct SlotIndex { std::size_t value; };
 
     // base-first 평탄화. optional도 슬롯을 예약하며 존재 여부는 값 저장소 책임.
+    // 선택적 resource는 slot/ID 테이블과 생성 중 상속 chain의 할당에 사용한다.
+    // Layout이 resource를 소유하므로 공유 Layout의 마지막 해제까지 allocator가 유효하다.
+    // 미지정 시 표준 new/delete resource를 사용하며 DynamicData 전용 의존성이 없다.
     explicit StructureSlotLayout(TypeRef type, std::size_t max_slots=100000,
-                                 std::size_t steps=1000000)
-        : type_(std::move(type)) {
+                                 std::size_t steps=1000000,
+                                 std::shared_ptr<std::pmr::memory_resource> resource={})
+        : type_(std::move(type)),resource_(std::move(resource)),
+          members_(memory_resource()),by_id_(memory_resource()) {
         const auto arena=type_.arena();
         const auto root=resolve_alias_node(type_.node(),[&](NodeId n)->const TypeSpec& {
             return arena->at(n);
@@ -451,7 +461,7 @@ public:
             if (!by_id_.emplace(*id,slot).second) throw std::logic_error("duplicate structure member ID");
             members_.push_back(std::move(member));
             return true;
-        });
+        },std::pmr::polymorphic_allocator<NodeId>(memory_resource()));
     }
     StructureSlotLayout(const StructureSlotLayout&)=delete;
     StructureSlotLayout& operator=(const StructureSlotLayout&)=delete;
@@ -468,9 +478,14 @@ public:
     // 반환된 MemberView가 snapshot을 보유한다. 참조를 빌려주지 않는다.
     MemberView member_at(SlotIndex slot) const { return members_.at(slot.value); }
 private:
+    std::pmr::memory_resource* memory_resource() const noexcept {
+        return resource_?resource_.get():std::pmr::new_delete_resource();
+    }
     TypeRef type_;
-    std::vector<MemberView> members_;
-    std::map<std::uint32_t,std::size_t> by_id_;
+    // 컨테이너보다 먼저 선언하여 역순 소멸 때 resource가 마지막까지 살아 있도록 한다.
+    std::shared_ptr<std::pmr::memory_resource> resource_;
+    std::pmr::vector<MemberView> members_;
+    std::pmr::map<std::uint32_t,std::size_t> by_id_;
 };
 // 표본 안의 현재 노출 순서. 선언 순서 및 저장 슬롯 주소와 독립적이다.
 struct SampleIndex { std::uint64_t value; };

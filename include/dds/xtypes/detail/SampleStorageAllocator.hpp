@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <memory_resource>
 #include <new>
 #include <optional>
 #include <stdexcept>
@@ -18,6 +19,7 @@ public:
 
 private:
     template<class> friend class SampleStorageAllocator;
+    friend class SampleStorageMemoryResource;
 
     void reserve(std::size_t bytes) {
         auto used=used_.load(std::memory_order_relaxed);
@@ -90,6 +92,39 @@ public:
 
 private:
     template<class> friend class SampleStorageAllocator;
+    friend class SampleStorageMemoryResource;
+    std::shared_ptr<SampleStorageByteBudget> budget_;
+};
+
+// 기존 owner 장부를 PMR 컨테이너에 연결한다. 별도의 할당량 장부는 만들지 않는다.
+// bytes는 allocator 요청 크기이며 upstream의 부가 관리 비용/RSS는 포함하지 않는다.
+// alignment는 upstream에 그대로 전달하여 over-aligned 요청도 올바르게 처리한다.
+class SampleStorageMemoryResource final : public std::pmr::memory_resource {
+public:
+    template<class T>
+    explicit SampleStorageMemoryResource(const SampleStorageAllocator<T>& owner)
+        : budget_(owner.budget_) {
+        if (!budget_) throw std::invalid_argument("memory resource owner budget required");
+    }
+private:
+    void* do_allocate(std::size_t bytes,std::size_t alignment) override {
+        budget_->reserve(bytes);
+        try {
+            return std::pmr::new_delete_resource()->allocate(bytes,alignment);
+        } catch (...) {
+            // 실제 할당이 실패하면 이번 요청만 원복한다.
+            budget_->release(bytes);
+            throw;
+        }
+    }
+    void do_deallocate(void* address,std::size_t bytes,std::size_t alignment) override {
+        std::pmr::new_delete_resource()->deallocate(address,bytes,alignment);
+        budget_->release(bytes);
+    }
+    // 동일 객체의 컨테이너만 상호 deallocate 가능한 것으로 인정한다.
+    bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
+        return this==&other;
+    }
     std::shared_ptr<SampleStorageByteBudget> budget_;
 };
 
