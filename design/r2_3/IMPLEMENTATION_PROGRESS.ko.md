@@ -201,3 +201,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-056 WP04 explicit Union branch transaction · SOURCE_EDITED_NOT_BUILT
 
 부모 `57f5d1e30441a30d197786a928336b66af74548f`. root/loan/bound active member 조회, explicit discriminator+scalar branch write의 일치 검증 및 same-owner 후보 발행, stage atomic branch write/poison, 명시 값은 Unknown default 미요구. IMPL-055의 if-init 변수 이름 충돌 소스 수정. DCR-047: PSM discriminator ID와 implicit inactive branch selection, compound branch copy/decoder deferred validation 별도. fixture 작성·미실행. 다음 IMPL-057 Bitmask/Bitset. configure/compile/test/CI 미실행.
+
+## IMPL-057 WP04 bitmask flag access and native bitfield initialization · SOURCE_EDITED_NOT_BUILT
+
+부모 `707492c541444ab91d85da12532aadf196fc9bd7`. Bitmask holder bound 내 flag read/write/name lookup/named-set count, unnamed bit 보존, root/loan/stage 상대 scalar 경로 재사용. native BitfieldInitialValues 별도 생성 API, 동일 owner scratch 실제 instance/position duplicate 검사 및 원본 보존. DCR-048: native 위치 확장, Bitset MemberId 및 PSM mapping, absent compound prefix 생성/bitfield lookup 최적화 미완. fixture 작성·미실행. 다음 Optional lifecycle. configure/compile/test/CI 미실행.

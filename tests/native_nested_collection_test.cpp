@@ -521,4 +521,34 @@ int main(){
         {Kind::Int32,std::int64_t{8}},ub)==Status::Ok);
     check(stage.commit()==Status::Ok);
     check(root.read(member(1),value,ub)==Status::Ok && std::get<std::int64_t>(value.scalar)==8);
+    // Bitfield initial values: 명시 위치의 중복/폭 오류는 원본을 보존한다.
+    const BitfieldInitialValues bit_initial{{{},0,{Kind::Boolean,true}},
+        {{},2,{Kind::Int8,std::int64_t{-2}}}};
+    check(NativeData::create_with_bitfields(bl,{},bit_initial,composite_limits,bb,root)==Status::Ok);
+    check(root.read_bitfield({},2,value,bb)==Status::Ok && std::get<std::int64_t>(value.scalar)==-2);
+    auto duplicate_bits=bit_initial;duplicate_bits.push_back(bit_initial[0]);
+    check(NativeData::create_with_bitfields(bl,{},duplicate_bits,composite_limits,bb,root)==Status::InvalidArgument);
+    check(root.read_bitfield({},0,value,bb)==Status::Ok && std::get<bool>(value.scalar));
+    TypeArenaBuilder mask_builder({{2,2},1000});
+    mask_builder.reserve_node();mask_builder.reserve_node();
+    mask_builder.define_node(0,BitmaskSpec{"Mask",64,Extensibility::Final,{{"first",0},{"last",63}}});
+    mask_builder.define_node(1,StructSpec{"MaskRoot",AggregateExt::Final,{},{{1,"mask",0}}});
+    const auto mask_arena=mask_builder.freeze();
+    ValueLayout ml,mrl;
+    check(ValueLayout::compile(TypeRef(mask_arena,0),bb,ml)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(mask_arena,1),bb,mrl)==Status::Ok);
+    check(NativeData::create(ml,{},composite_limits,bb,root)==Status::Ok);
+    bool flag=false;std::uint32_t position=0;
+    check(root.bitmask_flag_by_name({},"last",position,bb)==Status::Ok && position==63);
+    check(root.write_bitmask_flag({},63,true,bb)==Status::Ok);
+    check(root.write_bitmask_flag({},17,true,bb)==Status::Ok);
+    check(root.read_bitmask_flag({},17,flag,bb)==Status::Ok && flag);
+    check(root.item_count({},count,bb)==Status::Ok && count==1);
+    check(root.write_bitmask_flag({},64,true,bb)==Status::NotFound);
+    check(root.write_bitmask_flag({},0,true,bb)==Status::Ok);
+    check(root.item_count({},count,bb)==Status::Ok && count==2);
+    check(NativeData::create(mrl,{},composite_limits,bb,root)==Status::Ok);
+    check(root.write_bitmask_flag(member(1),63,true,bb)==Status::Ok);
+    check(root.read_bitmask_flag(member(1),63,flag,bb)==Status::Ok && flag);
+    check(root.bitmask_item_count(member(1),count,bb)==Status::Ok && count==1);
 }

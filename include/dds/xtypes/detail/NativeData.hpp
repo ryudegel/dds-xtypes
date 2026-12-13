@@ -50,6 +50,9 @@ struct RuntimeMemberInfo {
 };
 struct InitialValue { ValueSelector selector; ValueInput value; };
 using InitialValues=std::vector<InitialValue>;
+// native 확장: 위치와 MemberId를 혼동하지 않도록 일반 InitialValues와 분리한다.
+struct BitfieldInitialValue {ValueSelector selector;std::uint32_t position;ValueInput value;};
+using BitfieldInitialValues=std::vector<BitfieldInitialValue>;
 struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
 struct DataStorageUsage { std::size_t live_instances,lookup_tokens,live_loans,charged_bytes; };
 enum class LoanMode { ReadOnly,ReadWrite };
@@ -104,6 +107,39 @@ public:
         return create_scalar(layout,initial.empty()?nullptr:&initial.front().value,limits,budget,out);
     }
 
+    // 기본 표본을 비공개 root로 만든 뒤 명시 bitfield 초기값을 모두 적용한다.
+    // duplicate는 실제 instance/position으로 검증; 실패 시 기존 out 및 authority 보존.
+    static Status create_with_bitfields(const ValueLayout& layout,const InitialValues& initial,
+                                         const BitfieldInitialValues& bits,DataAccessLimits limits,
+                                         OperationBudget& budget,NativeData& out) noexcept {
+        if(live(out.state_) && !available(out.state_)) return Status::Precondition;
+        NativeData candidate;
+        auto status=create(layout,initial,limits,budget,candidate);
+        if(status!=Status::Ok) return status;
+        try {
+            using Target=std::pair<std::uint64_t,std::uint32_t>;
+            if(bits.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(Target)) return Status::LimitExceeded;
+            status=budget.charge(bits.size(),bits.size(),bits.size()*sizeof(Target));
+            if(status!=Status::Ok) return status;
+            auto& state=*candidate.state_;
+            std::vector<Target,SampleStorageAllocator<Target>> seen{SampleStorageAllocator<Target>(state.account)};
+            seen.reserve(bits.size());
+            for(const auto& item:bits) {
+                std::uint64_t id=0;std::uint32_t declared=0;
+                status=locate_instance(*state.payload,item.selector,id,declared,budget,item.selector.path.size());
+                if(status!=Status::Ok) return status;
+                status=budget.charge(seen.size(),0,0);if(status!=Status::Ok) return status;
+                const Target target{id,item.position};
+                if(std::find(seen.begin(),seen.end(),target)!=seen.end()) return Status::InvalidArgument;
+                status=write_bitfield_at(*state.payload,id,item.position,item.value,budget);
+                if(status!=Status::Ok) return status;
+                seen.push_back(target);
+            }
+            out=std::move(candidate);return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
     // 빈 selector는 scalar 자체이며 합성 MemberId를 만들지 않는다.
     Status read(const ValueSelector& selector,ValueInput& out,OperationBudget& budget) const noexcept {
         if (!available(state_)) return Status::Precondition;
@@ -366,6 +402,8 @@ public:
     // root/중첩 구조체/컬렉션의 실제 원소 수를 공통 해소한다.
     Status item_count(const ValueSelector& selector,std::size_t& out,OperationBudget& budget) const noexcept {
         if(!available(state_)) return Status::Precondition;
+        if(selector.path.empty() && state_->payload->kind==Kind::Bitmask)
+            return mask_count(*state_->payload,1,selector,out,budget);
         std::uint64_t id=0;std::uint32_t declared=0;
         const auto status=locate_instance(*state_->payload,selector,id,declared,budget,selector.path.size());
         if(status!=Status::Ok) return status;
@@ -543,6 +581,26 @@ public:
     }
 
     // Native 전용: 절대 bitfield 위치 접근. PSM MemberId 계약과 독립적이다.
+    // Bitmask flag와 holder 값은 동일 scalar 저장을 사용한다.
+    Status read_bitmask_flag(const ValueSelector& path,std::uint32_t position,bool& out,OperationBudget& budget) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return mask_flag(*state_->payload,1,path,position,out,budget);
+    }
+    Status bitmask_flag_by_name(const ValueSelector& path,std::string_view name,std::uint32_t& out,OperationBudget& budget) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return mask_flag_name(*state_->payload,1,path,name,out,budget);
+    }
+    Status bitmask_item_count(const ValueSelector& path,std::size_t& out,OperationBudget& budget) const noexcept {
+        if(!available(state_)) return Status::Precondition;
+        return mask_count(*state_->payload,1,path,out,budget);
+    }
+    Status write_bitmask_flag(const ValueSelector& path,std::uint32_t position,bool enabled,OperationBudget& budget) noexcept {
+        if(!available(state_)) return Status::Precondition;
+        if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto status=set_mask_flag(*state_->payload,1,path,position,enabled,budget);
+        if(status==Status::Ok) ++state_->revision;
+        return status;
+    }
     Status read_bitfield(const ValueSelector& path,std::uint32_t position,ValueInput& out,
                          OperationBudget& budget) const noexcept {
         if(!available(state_)) return Status::Precondition;
@@ -788,6 +846,95 @@ private:
         std::size_t present=0;
         for(const auto& field:record->aggregate.fields) if(field.value) ++present;
         out=present;return Status::Ok;
+    }
+
+    // Bitmask의 실제 holder를 찾아 read/write가 동일한 선언 bound를 사용하게 한다.
+    static Status mask_value(const PayloadState& payload,std::uint64_t base,const ValueSelector& path,
+                             const BitmaskSpec*& out,std::uint64_t& bits,OperationBudget& budget) noexcept {
+        const TypeSpec* spec=nullptr;
+        const auto& steps=path.path;
+        if(steps.empty()) {
+            if(base!=1 || payload.kind!=Kind::Bitmask) return Status::Unsupported;
+            spec=&payload.resolved_type.spec();
+        } else {
+            if(steps.size()>budget.remaining().depth) return Status::BudgetExceeded;
+            std::uint64_t id=0;std::uint32_t declared=0;
+            const auto found=locate_instance(payload,path,id,declared,budget,steps.size()-1,base);
+            if(found!=Status::Ok) return found;
+            const auto* record=record_at(payload,id);
+            if(const auto* member=std::get_if<MemberSelector>(&steps.back())) {
+                if(!record || record->block || record->map || record->elements || record->text || record->bits)
+                    return Status::Unsupported;
+                std::size_t slot=0;
+                const auto status=find_slot(payload,*record,member->id,slot,budget);
+                if(status!=Status::Ok) return status;
+                if(record->choice && record->choice->active!=slot) return Status::NotFound;
+                spec=&field_spec(payload,record->aggregate.fields[slot]);
+            } else if(std::holds_alternative<IndexSelector>(steps.back())) {
+                const auto* block=block_at(payload,id);
+                if(!block) return Status::Unsupported;
+                spec=&block->resolved_.spec();
+            } else if(const auto* key=std::get_if<MapKey>(&steps.back())) {
+                if(!record || !record->map) return Status::Unsupported;
+                std::size_t ordinal=0;
+                const auto status=find_map_entry(payload,*record,*key,ordinal,budget);
+                if(status!=Status::Ok) return status;
+                spec=&field_spec(payload,record->aggregate.fields[2*ordinal+1]);
+            } else return Status::Unsupported;
+        }
+        const auto* mask=std::get_if<BitmaskSpec>(spec);
+        if(!mask) return Status::Unsupported;
+        ValueInput value{};
+        Status status;
+        if(steps.empty()) {
+            status=budget.charge(1,1,FixedScalarStorage::width(*spec));
+            if(status==Status::Ok) value={Kind::Bitmask,FixedScalarStorage::export_value(std::get<FixedScalarValue>(payload.value))};
+        } else status=read_relative(payload,base,path,value,budget);
+        if(status!=Status::Ok) return status;
+        const auto* v=std::get_if<std::uint64_t>(&value.scalar);
+        if(!v || value.kind!=Kind::Bitmask) return Status::Error;
+        out=mask;bits=*v;return Status::Ok;
+    }
+    static Status mask_flag(const PayloadState& payload,std::uint64_t base,const ValueSelector& path,
+                            std::uint32_t position,bool& out,OperationBudget& budget) noexcept {
+        const BitmaskSpec* mask=nullptr;std::uint64_t bits=0;
+        const auto status=mask_value(payload,base,path,mask,bits,budget);
+        if(status!=Status::Ok) return status;
+        if(position>=mask->bound || position>=64) return Status::NotFound;
+        out=(bits&(std::uint64_t{1}<<position))!=0;return Status::Ok;
+    }
+    static Status mask_flag_name(const PayloadState& payload,std::uint64_t base,const ValueSelector& path,
+                                 std::string_view name,std::uint32_t& out,OperationBudget& budget) noexcept {
+        const BitmaskSpec* mask=nullptr;std::uint64_t bits=0;
+        const auto status=mask_value(payload,base,path,mask,bits,budget);
+        if(status!=Status::Ok) return status;
+        for(const auto& flag:mask->flags) {
+            const auto debit=budget.charge(1,1,(std::min)(name.size(),flag.name.size()));
+            if(debit!=Status::Ok) return debit;
+            if(name==flag.name) {out=flag.position;return Status::Ok;}
+        }
+        return Status::NotFound;
+    }
+    static Status mask_count(const PayloadState& payload,std::uint64_t base,const ValueSelector& path,
+                             std::size_t& out,OperationBudget& budget) noexcept {
+        const BitmaskSpec* mask=nullptr;std::uint64_t bits=0;
+        const auto status=mask_value(payload,base,path,mask,bits,budget);
+        if(status!=Status::Ok) return status;
+        const auto debit=budget.charge(mask->flags.size(),mask->flags.size(),0);if(debit!=Status::Ok) return debit;
+        std::size_t count=0;
+        for(const auto& flag:mask->flags) if(bits&(std::uint64_t{1}<<flag.position)) ++count;
+        out=count;return Status::Ok;
+    }
+    // unnamed bit도 선언 bound 내에서는 보존한다. named set count와 별개이다.
+    static Status set_mask_flag(PayloadState& payload,std::uint64_t base,const ValueSelector& path,
+                                std::uint32_t position,bool enabled,OperationBudget& budget) noexcept {
+        const BitmaskSpec* mask=nullptr;std::uint64_t bits=0;
+        const auto status=mask_value(payload,base,path,mask,bits,budget);
+        if(status!=Status::Ok) return status;
+        if(position>=mask->bound || position>=64) return Status::NotFound;
+        const auto bit=std::uint64_t{1}<<position;
+        const ValueInput value{Kind::Bitmask,enabled?bits|bit:bits&~bit};
+        return path.path.empty()?write_value(payload,value,budget):write_relative(payload,base,path,value,budget);
     }
 
     // 원본 Arena의 상속 chain을 budget 내에서 방문한다. 위치는 MemberId가 아니다.
@@ -3671,6 +3818,26 @@ public:
     ~LoanLease() noexcept {release();}
 
     // 대여 범위의 상대 경로에 대해 위치 기반 bitfield 접근을 제공한다.
+    // active loan에서 상대 경로의 flag를 읽고 ReadWrite에서만 변경한다.
+    Status read_bitmask_flag(const ValueSelector& path,std::uint32_t position,bool& out,OperationBudget& budget) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        return NativeData::mask_flag(*control_->payload,lease->instance,path,position,out,budget);
+    }
+    Status bitmask_flag_by_name(const ValueSelector& path,std::string_view name,std::uint32_t& out,OperationBudget& budget) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        return NativeData::mask_flag_name(*control_->payload,lease->instance,path,name,out,budget);
+    }
+    Status bitmask_item_count(const ValueSelector& path,std::size_t& out,OperationBudget& budget) const noexcept {
+        const auto* lease=active();if(!lease) return Status::Precondition;
+        return NativeData::mask_count(*control_->payload,lease->instance,path,out,budget);
+    }
+    Status write_bitmask_flag(const ValueSelector& path,std::uint32_t position,bool enabled,OperationBudget& budget) noexcept {
+        const auto* lease=writable();if(!lease) return Status::Precondition;
+        if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto status=NativeData::set_mask_flag(*control_->payload,lease->instance,path,position,enabled,budget);
+        if(status==Status::Ok) ++control_->revision;
+        return status;
+    }
     Status read_bitfield(const ValueSelector& path,std::uint32_t position,ValueInput& out,
                          OperationBudget& budget) const noexcept {
         const auto* lease=active();
@@ -4043,6 +4210,11 @@ public:
     ~StagedWrite() noexcept {abort();}
 
     // stage의 미발행 후보만 변경한다. 유효 범위 실패는 값에 영향을 주지 않는다.
+    Status write_bitmask_flag(std::uint64_t instance,const ValueSelector& path,std::uint32_t position,
+                              bool enabled,OperationBudget& budget) noexcept {
+        if(!open()) return Status::Precondition;
+        return NativeData::set_mask_flag(*control_->staged_payload,instance,path,position,enabled,budget);
+    }
     Status write_bitfield(std::uint64_t instance,std::uint32_t position,const ValueInput& input,
                           OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
