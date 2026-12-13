@@ -1,0 +1,66 @@
+#pragma once
+#include "DynamicTypeSupport.hpp"
+#include <dds/xtypes/detail/TypeSupport.hpp>
+
+namespace dds::xtypes::detail {
+
+// 공통 실행 인터페이스를 기존 DynamicTypeSupport의 동일 layout/codec 계획에 연결한다.
+class DynamicExecutionTypeSupport final : public TypeSupport {
+    struct State {std::string name;DynamicSupportOptions options;DynamicTypeSupport execution;};
+public:
+    static Status create(std::string_view name,const TypeRef& type,const DynamicSupportOptions& options,
+                         OperationBudget& budget,std::shared_ptr<const DynamicExecutionTypeSupport>& out) noexcept {
+        if(name.empty()) return Status::InvalidArgument;
+        DynamicTypeSupport execution;
+        auto status=DynamicTypeSupport::create(type,options,budget,execution);
+        if(status!=Status::Ok) return status;
+        status=budget.charge(1,1,name.size());
+        if(status!=Status::Ok) return status;
+        try {
+            auto state=std::make_shared<const State>(State{std::string(name),options,std::move(execution)});
+            auto candidate=std::shared_ptr<const DynamicExecutionTypeSupport>(new DynamicExecutionTypeSupport(std::move(state)));
+            out=std::move(candidate);
+            return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
+
+    std::string_view get_type_name() const noexcept override {return state_->name;}
+    Status create_data(OperationBudget& budget,OwnedSample& out) const noexcept override {
+        NativeData candidate;
+        const auto status=state_->execution.create_sample(budget,candidate);
+        if(status!=Status::Ok) return status;
+        const auto work=budget.charge(1,1,sizeof(NativeData));
+        if(work!=Status::Ok) return work;
+        try {return adopt_owned(std::make_shared<NativeData>(std::move(candidate)),out);}
+        catch(const std::bad_alloc&) {return Status::NoMemory;}
+        catch(...) {return Status::Error;}
+    }
+
+    Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
+        const auto* native=static_cast<const NativeData*>(address(sample));
+        if(!native) return Status::Precondition;
+        return state_->options.tx_frame?state_->execution.framed_size(*native,budget,out)
+                                       :state_->execution.size(*native,budget,out);
+    }
+    Status serialize(const ConstSampleRef& sample,OperationBudget& budget,
+                     std::vector<std::uint8_t>& out) const noexcept override {
+        const auto* native=static_cast<const NativeData*>(address(sample));
+        if(!native) return Status::Precondition;
+        return state_->options.tx_frame?state_->execution.serialize_framed(*native,budget,out)
+                                       :state_->execution.serialize(*native,budget,out);
+    }
+    Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
+        auto* native=static_cast<NativeData*>(address(sample));
+        if(!native) return Status::Precondition;
+        if(state_->options.rx_frame) return state_->execution.deserialize_framed_exact(bytes,*native,budget);
+        if(!state_->options.rx) return Status::Unsupported;
+        return state_->execution.deserialize_bare_exact(bytes,*state_->options.rx,*native,budget);
+    }
+private:
+    explicit DynamicExecutionTypeSupport(std::shared_ptr<const State> state) noexcept:state_(std::move(state)) {}
+    std::shared_ptr<const void> binding_identity() const noexcept override {return state_;}
+    const std::shared_ptr<const State> state_;
+};
+} // namespace dds::xtypes::detail

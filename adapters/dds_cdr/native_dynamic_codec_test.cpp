@@ -1,5 +1,6 @@
 #include "DynamicCodec.hpp"
 #include "StaticTypeSupport.hpp"
+#include "DynamicExecutionTypeSupport.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include <cstdlib>
@@ -44,6 +45,22 @@ int main(){
     builder.define_node(6,StringSpec{Kind::String8,0});
     const auto arena=builder.freeze();
     auto budget=enough();
+    {
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,128,8};
+        const DynamicSupportOptions options{profile,profile,cap};
+        std::shared_ptr<const DynamicExecutionTypeSupport> support;
+        check(DynamicExecutionTypeSupport::create("Boolean",TypeRef(arena,0),options,budget,support)==Status::Ok);
+        const TypeSupport& execution=*support;
+        OwnedSample sample;
+        SampleRef writable;ConstSampleRef readable;
+        check(execution.create_data(budget,sample)==Status::Ok);
+        check(execution.borrow_data(sample,writable)==Status::Ok && execution.borrow_data(sample,readable)==Status::Ok);
+        const std::vector<std::uint8_t> bytes{1};
+        check(execution.deserialize({bytes.data(),bytes.size()},writable,budget)==Status::Ok);
+        std::size_t size=0;std::vector<std::uint8_t> actual;
+        check(execution.serialized_size(readable,budget,size)==Status::Ok && size==1);
+        check(execution.serialize(readable,budget,actual)==Status::Ok && actual==bytes);
+    }
     ValueLayout layouts[7];
     for(NodeId i=0;i<7;++i)
         check(ValueLayout::compile(TypeRef(arena,i),budget,layouts[i])==Status::Ok);
