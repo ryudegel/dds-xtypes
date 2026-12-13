@@ -81,6 +81,7 @@ private:
     struct State { KeyProjection projection; ValueLayout layout; KeySizeDecision decision; DynamicEncoder encoder; };
     std::shared_ptr<const State> state_;
 };
-// Historical convenience seam; hot path uses BoundKeyHash.
+// Historical convenience seam; not a second key engine. If retained, bind then calculate only.
+// No new public exposure; consumer audit required before removal.
 Status calculate_key_hash(const KeyProjection&, const NativeData&, OperationBudget&, KeyHash&) noexcept;
 }
