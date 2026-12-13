@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-041 FINAL aggregate execution (CURRENT)
+
+부모 c71362c1680a8ac994e7d8f383ef8c3e72536d4b. FINAL mandatory nested structure/primitive collection/text leaf plan, same Core scalar/bulk/size and Stage commit; DynamicTypeSupport route. DCR-032. Optional/non-final/nonprimitive collection/Map/Union/Bitset/IR/framed/KeyHash/SUP_COMMON/full PSM 미완. 전체 구현 전 configure/compile/test/CI 금지.
+
 ## 2026-12-13 — IMPL-040 DynamicTypeSupport and PSM wire link (CURRENT)
 
 부모 97644165a3bb3632d04cf0736103445931f28f98. String8/16 bare XCDR1/2 Core strict, internal DynamicTypeSupport explicit independent TX/RX, PSM bridge, fixture. DCR-031. 전체 표준 PSM/API/ABI 및 일반 SUP_COMMON 미완. 다음 FINAL/APPENDABLE/MUTABLE/compound wire 및 DAT/PSM 잔여. 전체 구현 전 configure/compile/test/CI 금지.

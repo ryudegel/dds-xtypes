@@ -75,6 +75,10 @@ target_include_directories(xtypes_dynamic_primitive_xcdr2 INTERFACE "${CMAKE_CUR
 target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE dds::xtypes_dynamic_data xtypes_wire_core)
 if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
   # Build-only DYN fixture. 기존 pinned wire_core를 그대로 링크한다.
+  add_executable(native_final_aggregate_codec_test native_final_aggregate_codec_test.cpp)
+  target_link_libraries(native_final_aggregate_codec_test PRIVATE dds::xtypes_dynamic_primitive_xcdr2 dds::xtypes_dynamic_type)
+  xtypes_strict(native_final_aggregate_codec_test)
+  add_test(NAME native_final_aggregate_codec_test COMMAND native_final_aggregate_codec_test)
   add_executable(native_text_codec_test native_text_codec_test.cpp)
   target_link_libraries(native_text_codec_test PRIVATE dds::xtypes_dynamic_primitive_xcdr2 dds::xtypes_dynamic_type)
   xtypes_strict(native_text_codec_test)

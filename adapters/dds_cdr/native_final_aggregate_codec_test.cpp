@@ -1,0 +1,70 @@
+#include "DynamicTypeSupport.hpp"
+#include <cstdlib>
+using namespace dds::xtypes::detail;
+static void check(bool v){if(!v) std::abort();}
+static ValueSelector member(MemberId id){return ValueSelector{{MemberSelector{id}}};}
+static ValueSelector nested(MemberId a,MemberId b){return ValueSelector{{MemberSelector{a},MemberSelector{b}}};}
+static ValueSelector at(ValueSelector s,std::uint64_t n){s.path.emplace_back(IndexSelector{n});return s;}
+int main(){
+    TypeArenaBuilder b({{10,18},10000});
+    for(unsigned i=0;i<10;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Boolean});
+    b.define_node(1,PrimitiveSpec{Kind::Int64});
+    b.define_node(2,StringSpec{Kind::String8,0});
+    b.define_node(3,PrimitiveSpec{Kind::UInt16});
+    b.define_node(4,ArraySpec{3,{2}});
+    b.define_node(5,SequenceSpec{1,10});
+    b.define_node(6,StructSpec{"Inner",AggregateExt::Final,{},{{1,"items",5},{2,"flag",0}}});
+    b.define_node(7,StructSpec{"Root",AggregateExt::Final,{},{
+        {1,"flag",0},{9,"number",1},{5,"name",2},{3,"array",4},{11,"inner",6}}});
+    b.define_node(8,StructSpec{"Optional",AggregateExt::Final,{},{{1,"value",1,false,true,false}}});
+    b.define_node(9,StructSpec{"Mutable",AggregateExt::Mutable,{},{{1,"value",1}}});
+    const auto arena=b.freeze();
+    OperationBudget budget({1000000,1000000,64,16*1024*1024});
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+        const BarePrimitiveProfile p{endian,1024*1024,100,version};
+        const DynamicSupportOptions options{p,p,{4,0,2,1024*1024}};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(arena,8),options,budget,support)==Status::Unsupported);
+        check(DynamicTypeSupport::create(TypeRef(arena,9),options,budget,support)==Status::Unsupported);
+        check(DynamicTypeSupport::create(TypeRef(arena,7),options,budget,support)==Status::Ok);
+        NativeData src,dst;
+        check(support.create_sample(budget,src)==Status::Ok);
+        check(support.create_sample(budget,dst)==Status::Ok);
+        check(src.write(member(1),{Kind::Boolean,true},budget)==Status::Ok);
+        check(src.write(member(9),{Kind::Int64,std::int64_t{-7}},budget)==Status::Ok);
+        check(src.write(member(5),{Kind::String8,std::string("abc")},budget)==Status::Ok);
+        check(src.write(at(member(3),0),{Kind::UInt16,std::uint64_t{0x1234}},budget)==Status::Ok);
+        check(src.write(at(member(3),1),{Kind::UInt16,std::uint64_t{0xabcd}},budget)==Status::Ok);
+        const auto seq=nested(11,1);
+        check(src.resize(seq,2,budget)==Status::Ok);
+        check(src.write(at(seq,0),{Kind::Int64,std::int64_t{11}},budget)==Status::Ok);
+        check(src.write(at(seq,1),{Kind::Int64,std::int64_t{-12}},budget)==Status::Ok);
+        check(src.write(nested(11,2),{Kind::Boolean,true},budget)==Status::Ok);
+        std::vector<std::uint8_t> wire;
+        check(support.serialize(src,budget,wire)==Status::Ok);
+        std::size_t size=0;check(support.size(src,budget,size)==Status::Ok && size==wire.size());
+        // 독립 hand-authored field order fixture with same pinned Core alignment.
+        dds::cdr::CdrBuffer expected(version,endian,p.max_bytes);
+        const std::int64_t number=-7,items[]{11,-12};
+        const std::uint16_t arr[]{0x1234,0xabcd};
+        check(dds::cdr::ValueCodec::write_bool(expected,true));
+        check(expected.write_scalar(&number,8));
+        check(dds::cdr::ValueCodec::write_string(expected,"abc",100));
+        check(dds::cdr::ValueCodec::write_primitive_array(expected,arr,2,2));
+        check(dds::cdr::ValueCodec::write_primitive_sequence(expected,items,2,8,10));
+        check(dds::cdr::ValueCodec::write_bool(expected,true));
+        std::vector<std::uint8_t> golden;check(expected.exchange_output(golden) && golden==wire);
+        ConstBoundAccess bound;check(dst.bind_read(support.layout(),bound)==Status::Ok);
+        auto bad=wire;bad.push_back(0);
+        check(support.deserialize_bare_exact({bad.data(),bad.size()},p,dst,budget)==Status::Malformed);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()-1},p,dst,budget)==Status::Malformed);
+        std::uint64_t root=0;check(bound.root_instance(root)==Status::Ok);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Ok);
+        check(bound.root_instance(root)==Status::Precondition);
+        ValueInput value{};check(dst.read(at(seq,1),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==-12);
+        check(dst.read(member(5),value,budget)==Status::Ok && std::get<std::string>(value.scalar)=="abc");
+        check(dst.read(nested(11,2),value,budget)==Status::Ok && std::get<bool>(value.scalar));
+    }
+}

@@ -134,3 +134,7 @@ Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Un
 ## IMPL-040 WP07/09/11 DynamicTypeSupport and PSM wire link · SOURCE_EDITED_NOT_BUILT
 
 부모 97644165a3bb3632d04cf0736103445931f28f98. String8/16 bare XCDR1/2 root strict Core + stage commit, logical text unit/byte caps. Internal DynamicTypeSupport create/size/serialize/serialize_into/deserialize_bare_exact, independent TX/RX prebind, exact layout. Build-only PsmDynamicCodec bridge: both existing previews to shared support/core. DCR-031. String scratch outside owner ledger, full SUP_COMMON/registry/identity/keyhash/framed/general IR/aggregate and complete PSM ABI/methods open. 70KB/UTF/atomic span/independent RX/PSM fixture not run. canonical unchanged.
+
+## IMPL-041 WP07 FINAL aggregate execution · SOURCE_EDITED_NOT_BUILT
+
+부모 c71362c1680a8ac994e7d8f383ef8c3e72536d4b. FinalAggregatePlan은 원본 ValueLayout/declaring sites에 대한 필수 leaf paths만 저장하고 기존 PrimitiveWirePlan/Core size/typed scalar/block를 재사용. FINAL base-first/nested primitive/text/Array/Sequence bare XCDR1/2, same stream origin, extent preflight, Stage exact seal/commit, DynamicTypeSupport root-kind dispatch. DCR-032: flattened paths 임시, optional/external/non_serialized/non-FINAL/empty aggregate 및 nonprimitive collection/recursive/wire profiles 거부. 전체 IR/PSM/SUP/remaining DAT 미완. fixture 작성/미실행, canonical unchanged.

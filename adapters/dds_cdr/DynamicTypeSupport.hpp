@@ -24,16 +24,34 @@ public:
     static Status create(const ValueLayout& layout,const DynamicSupportOptions& options,
                          OperationBudget& budget,DynamicTypeSupport& out) noexcept {
         DynamicTypeSupport next;next.layout_=layout;next.options_=options;
-        PrimitiveWirePlan plan;auto status=PrimitiveWirePlan::compile(layout,options.tx,budget,plan);
-        if(status!=Status::Ok) return status;
-        status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);
-        if(status!=Status::Ok) return status;
-        if(options.rx) {
-            PrimitiveWirePlan rx;
-            status=PrimitiveWirePlan::compile(layout,*options.rx,budget,rx);
+        Status status=Status::Error;
+        // 명시 root kind dispatch. 지원 실패를 다른 profile로 fallback하지 않는다.
+        if(FinalAggregatePlan::is_structure(layout)) {
+            FinalAggregatePlan plan;
+            status=FinalAggregatePlan::compile(layout,options.tx,budget,plan);
             if(status!=Status::Ok) return status;
-            status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,budget,next.decoder_);
+            status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);
             if(status!=Status::Ok) return status;
+            if(options.rx) {
+                FinalAggregatePlan rx;
+                status=FinalAggregatePlan::compile(layout,*options.rx,budget,rx);
+                if(status!=Status::Ok) return status;
+                status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,budget,next.decoder_);
+                if(status!=Status::Ok) return status;
+            }
+        } else {
+            PrimitiveWirePlan plan;
+            status=PrimitiveWirePlan::compile(layout,options.tx,budget,plan);
+            if(status!=Status::Ok) return status;
+            status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);
+            if(status!=Status::Ok) return status;
+            if(options.rx) {
+                PrimitiveWirePlan rx;
+                status=PrimitiveWirePlan::compile(layout,*options.rx,budget,rx);
+                if(status!=Status::Ok) return status;
+                status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,budget,next.decoder_);
+                if(status!=Status::Ok) return status;
+            }
         }
         out=std::move(next);return Status::Ok;
     }

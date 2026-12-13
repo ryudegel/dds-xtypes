@@ -76,3 +76,6 @@ Core encode/scoped block 및 decode StagedWrite private seal 경계를 Boolean/I
 
 ## IMPL-040 후속 정합성
 String8/16과 내부 DynamicTypeSupport 및 두 PSM preview→Core wire 실행 경계 연결. DCR-031; 일반 SUP_COMMON/registry/IR/profile/aggregate 및 표준 PSM 전체 검증 미완.
+
+## IMPL-041 후속 정합성
+FINAL mandatory aggregate leaf plan/size/Core/Stage 및 DynamicTypeSupport route 연결. DCR-032, 일반 IR/profile과 다른 shape/표준 PSM 전체 미완.

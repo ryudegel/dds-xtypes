@@ -24,12 +24,17 @@ public:
     // 기존 layout의 root/element alias를 해소하고 지원되는 정확한 형식만 허용한다.
     static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
                           OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
+        if(!layout) return Status::InvalidArgument;
+        return compile_node(layout,layout.root(),profile,budget,out);
+    }
+    // 같은 immutable layout 내 leaf에 대한 실행 trait. aggregate 경로에서도 재사용한다.
+    static Status compile_node(const ValueLayout& layout,std::uint32_t node,BarePrimitiveProfile profile,
+                               OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
         if(!layout || !profile.max_bytes ||
            (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE) ||
            (profile.version!=cdr::CdrVersion::XCDR1 && profile.version!=cdr::CdrVersion::XCDR2))
             return Status::InvalidArgument;
         const auto& nodes=*layout.nodes();
-        auto node=layout.root();
         const auto resolve=[&](std::uint32_t& i) noexcept {
             for(;;) {
                 const auto status=budget.charge(1,1,0);
@@ -103,16 +108,26 @@ public:
     // Core의 alignment/size 연산을 재사용. 실패 시 out 보존.
     Status measure(std::size_t count,std::size_t& out) const noexcept {
         if(!layout_) return Status::Precondition;
+        try {
+            cdr::CdrSizeCalculator size(profile_.version,profile_.max_bytes);
+            const auto status=advance_size(size,count);
+            if(status==Status::Ok) out=size.size();
+            return status;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    // aggregate 내부에서 앞 멤버까지 누적된 CDR offset을 유지한다.
+    Status advance_size(cdr::CdrSizeCalculator& size,std::size_t count) const noexcept {
+        if(!layout_) return Status::Precondition;
         if(((collection() || text()) && count>limit_) ||
            (root_==Kind::Array && count!=extent_) || (!collection() && !text() && count!=1))
             return Status::LimitExceeded;
         try {
-            cdr::CdrSizeCalculator size(profile_.version,profile_.max_bytes);
             const bool ok=text()?(root_==Kind::String8?size.string(count):size.wstring(count)):
                 sequence()?size.sequence(count,width()):
                 collection()?size.array(count,width()):size.scalar(width());
             if(!ok) return Status::LimitExceeded;
-            out=size.size();return Status::Ok;
+            return Status::Ok;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
     }
@@ -184,6 +199,130 @@ struct PrimitiveScalarCodec final {
     }
 };
 
+/**
+ * @brief FINAL structure의 현재 지원 leaf 실행 계획.
+ * @note 별도 TypeArena를 만들지 않는다. 원본 declaration 순서와 layout 주소만
+ *       유지하며 compile 시 미지원 shape/flag를 거부한다.
+ *       optional/non-serialized/external 및 non-FINAL은 별도 wire 계약이 필요하다.
+ *       전체 IR/recursive instruction table 이전의 제한된 내부 계획이다.
+ */
+class FinalAggregatePlan final {
+public:
+    struct Leaf {
+        std::vector<LayoutAddress> path;
+        PrimitiveWirePlan plan;
+    };
+    static bool is_structure(const ValueLayout& layout) noexcept {
+        return layout && layout.state_->nodes[layout.state_->resolved_root].kind==Kind::Structure;
+    }
+    static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
+                          OperationBudget& budget,FinalAggregatePlan& out) noexcept {
+        if(!is_structure(layout)) return Status::Unsupported;
+        try {
+            const auto& l=*layout.state_;
+            auto status=budget.charge(1,1,sizeof(State));
+            if(status!=Status::Ok) return status;
+            auto state=std::make_shared<State>();
+            state->layout=layout;state->profile=profile;
+            struct Frame {std::uint32_t node;std::size_t next;};
+            std::vector<Frame> frames;
+            std::vector<LayoutAddress> path;
+            const auto enter=[&](std::uint32_t node)->Status {
+                if(frames.size()>=budget.remaining().depth) return Status::BudgetExceeded;
+                const auto& spec=std::get<StructSpec>(l.model.arena()->at(l.model_nodes[node]));
+                if(spec.ext!=AggregateExt::Final || l.nodes[node].slots.empty()) return Status::Unsupported;
+                const auto debit=budget.charge(1,1,sizeof(Frame));
+                if(debit!=Status::Ok) return debit;
+                frames.push_back({node,0});return Status::Ok;
+            };
+            status=enter(l.resolved_root);if(status!=Status::Ok) return status;
+            while(!frames.empty()) {
+                const auto node=frames.back().node;
+                const auto& slots=l.nodes[node].slots;
+                if(frames.back().next==slots.size()){
+                    frames.pop_back();if(!frames.empty()) path.pop_back();continue;
+                }
+                const auto slot=frames.back().next++;
+                status=budget.charge(1,1,sizeof(LayoutAddress));
+                if(status!=Status::Ok) return status;
+                const auto& site=l.member_sites[node][slot];
+                const auto& owner=std::get<StructSpec>(l.model.arena()->at(site.owner));
+                const auto& member=owner.members[site.index];
+                // 실제 선언 flag의 안전한 subset만 승인한다.
+                if(owner.ext!=AggregateExt::Final || member.optional || member.non_serialized ||
+                   member.external || member.try_construct!=TryConstruct::Discard)
+                    return Status::Unsupported;
+                path.push_back({layout.identity(),node,static_cast<std::uint32_t>(slot)});
+                state->depth=(std::max)(state->depth,path.size());
+                auto child=slots[slot].child;
+                while(l.nodes[child].related) {
+                    status=budget.charge(1,0,0);if(status!=Status::Ok) return status;
+                    child=*l.nodes[child].related;
+                }
+                if(l.nodes[child].kind==Kind::Structure){
+                    status=enter(child);if(status!=Status::Ok) return status;
+                    continue;
+                }
+                PrimitiveWirePlan leaf;
+                status=PrimitiveWirePlan::compile_node(layout,child,profile,budget,leaf);
+                if(status!=Status::Ok) return status;
+                const auto max=(std::numeric_limits<std::size_t>::max)();
+                if(path.size()>(max-sizeof(Leaf))/sizeof(LayoutAddress)) return Status::BudgetExceeded;
+                status=budget.charge(path.size(),1,sizeof(Leaf)+path.size()*sizeof(LayoutAddress));
+                if(status!=Status::Ok) return status;
+                state->leaves.push_back({path,std::move(leaf)});
+                path.pop_back();
+            }
+            if(state->leaves.empty()) return Status::Unsupported;
+            cdr::CdrSizeCalculator minimum(profile.version,profile.max_bytes);
+            for(const auto& leaf:state->leaves) {
+                status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+                const auto& p=leaf.plan;
+                status=p.advance_size(minimum,p.sequence()||p.text()?0:p.collection()?p.extent():1);
+                if(status!=Status::Ok) return status;
+            }
+            FinalAggregatePlan next;next.state_=std::move(state);out=std::move(next);
+            return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
+    explicit operator bool() const noexcept {return bool(state_);}
+    ValueLayout layout() const noexcept {return state_->layout;}
+    BarePrimitiveProfile profile() const noexcept {return state_->profile;}
+    std::size_t depth() const noexcept {return state_->depth;}
+    const std::vector<Leaf>& leaves() const & noexcept {return state_->leaves;}
+    const std::vector<Leaf>& leaves() const &&=delete;
+
+    // 경로가 같은 immutable layout에 속하며 값 인스턴스 ID를 매번 해석한다.
+    static Status read_parent(const ConstBoundAccess& access,const Leaf& leaf,
+                              std::uint64_t& id,OperationBudget& budget) noexcept {
+        id=1;
+        for(std::size_t i=0;i+1<leaf.path.size();++i) {
+            std::optional<std::uint64_t> child;
+            const auto status=access.resolve_child(id,leaf.path[i],child,budget);
+            if(status!=Status::Ok) return status;
+            if(!child) return Status::Error;
+            id=*child;
+        }
+        return Status::Ok;
+    }
+    static Status write_parent(StagedWrite& stage,const Leaf& leaf,std::uint64_t& id,
+                               OperationBudget& budget) noexcept {
+        id=1;
+        for(std::size_t i=0;i+1<leaf.path.size();++i) {
+            std::uint64_t child=0;
+            const auto status=stage.prepare_child(id,leaf.path[i],child,budget);
+            if(status!=Status::Ok) return status;
+            id=child;
+        }
+        return Status::Ok;
+    }
+private:
+    struct State {ValueLayout layout;BarePrimitiveProfile profile;std::size_t depth=0;std::vector<Leaf> leaves;};
+    std::shared_ptr<const State> state_;
+};
+
 class DynamicEncoder final {
 public:
     /** @brief 동일 layout의 제한된 TX plan을 연결한다. */
@@ -192,9 +331,16 @@ public:
         if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
-        out.plan_=plan;return Status::Ok;
+        out.aggregate_={};out.plan_=plan;return Status::Ok;
+    }
+    static Status bind(const FinalAggregatePlan& plan,const ValueLayout& layout,
+                       OperationBudget& budget,DynamicEncoder& out) noexcept {
+        if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
+        const auto status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+        out.plan_={};out.aggregate_=plan;return Status::Ok;
     }
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
+        if(aggregate_) return aggregate_size(data,budget,out);
         ConstBoundAccess access;std::size_t count=0;
         const auto status=bind_sample(data,access,count,budget);
         return status==Status::Ok?plan_.measure(count,out):status;
@@ -206,6 +352,7 @@ public:
      */
     Status encode_atomic(const NativeData& data,OperationBudget& budget,
                          std::vector<std::uint8_t>& out) const noexcept {
+        if(aggregate_) return encode_aggregate(data,budget,out);
         ConstBoundAccess access;std::size_t count=0,bytes=0;
         ValueInput text_value{};
         auto status=bind_sample(data,access,count,budget,&text_value);
@@ -294,7 +441,96 @@ private:
         }
         count=1;return Status::Ok;
     }
+    // 동일 leaf 순서로 크기와 실제 쓰기를 수행한다. nested aggregate에는
+    // 새로운 alignment origin을 설정하지 않는다 (FINAL PLAIN).
+    Status aggregate_size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
+        if(aggregate_.depth()>budget.remaining().depth) return Status::BudgetExceeded;
+        ConstBoundAccess access;auto status=data.bind_read(aggregate_.layout(),access);
+        if(status!=Status::Ok) return status;
+        try {
+            const auto profile=aggregate_.profile();
+            cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
+            for(const auto& leaf:aggregate_.leaves()) {
+                std::uint64_t parent=0;
+                status=FinalAggregatePlan::read_parent(access,leaf,parent,budget);
+                if(status!=Status::Ok) return status;
+                std::size_t count=1;
+                const auto& p=leaf.plan;
+                if(p.collection()) {
+                    std::optional<std::uint64_t> id;
+                    status=access.resolve_child(parent,leaf.path.back(),id,budget);
+                    if(status!=Status::Ok) return status;
+                    if(!id) return Status::Error;
+                    status=access.collection_count(*id,count,budget);
+                    if(status!=Status::Ok) return status;
+                } else if(p.text()) {
+                    ValueInput value{};
+                    status=access.read_slot(parent,leaf.path.back(),value,budget);
+                    if(status!=Status::Ok) return status;
+                    count=p.element()==Kind::String8?std::get<std::string>(value.scalar).size():
+                        std::get<std::u16string>(value.scalar).size();
+                } else {
+                    bool present=false;status=access.slot_present(parent,leaf.path.back(),present,budget);
+                    if(status!=Status::Ok) return status;
+                    if(!present) return Status::Error;
+                }
+                status=p.advance_size(size,count);if(status!=Status::Ok) return status;
+            }
+            out=size.size();return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+    Status encode_aggregate(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
+        std::size_t bytes=0;auto status=aggregate_size(data,budget,bytes);
+        if(status!=Status::Ok) return status;
+        if(bytes>(std::numeric_limits<std::size_t>::max)()/2) return Status::BudgetExceeded;
+        status=budget.charge(1,0,2*bytes);if(status!=Status::Ok) return status;
+        ConstBoundAccess access;status=data.bind_read(aggregate_.layout(),access);
+        if(status!=Status::Ok) return status;
+        try {
+            const auto profile=aggregate_.profile();
+            cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
+            if(!buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
+            if(!buffer.reserve_output(bytes)) return Status::LimitExceeded;
+            for(const auto& leaf:aggregate_.leaves()) {
+                std::uint64_t parent=0;
+                status=FinalAggregatePlan::read_parent(access,leaf,parent,budget);
+                if(status!=Status::Ok) return status;
+                const auto& p=leaf.plan;
+                if(p.collection()) {
+                    std::optional<std::uint64_t> id;
+                    status=access.resolve_child(parent,leaf.path.back(),id,budget);
+                    if(status!=Status::Ok) return status;
+                    if(!id) return Status::Error;
+                    std::size_t count=0;status=access.collection_count(*id,count,budget);
+                    if(status!=Status::Ok) return status;
+                    EncodeContext context{&buffer,&p};
+                    status=access.with_collection_block(*id,{0,count,p.element()},&context,encode_block,budget);
+                    if(status!=Status::Ok) return status;
+                } else {
+                    ValueInput value{};
+                    status=access.read_slot(parent,leaf.path.back(),value,budget);
+                    if(status!=Status::Ok) return status;
+                    if(p.text()) {
+                        const auto units=p.element()==Kind::String8?std::get<std::string>(value.scalar).size():
+                            std::get<std::u16string>(value.scalar).size();
+                        if(units>(std::numeric_limits<std::size_t>::max)()/p.width()) return Status::BudgetExceeded;
+                        status=budget.charge(units,units,units*p.width());
+                        if(status!=Status::Ok) return status;
+                    }
+                    if(!PrimitiveScalarCodec::write(buffer,p,value)) return Status::Error;
+                }
+            }
+            if(buffer.input_size()!=bytes) return Status::Error;
+            std::vector<std::uint8_t> next;
+            if(!buffer.exchange_output(next)) return Status::Error;
+            out.swap(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
     PrimitiveWirePlan plan_;
+    FinalAggregatePlan aggregate_;
 };
 
 class PrimitiveDynamicSupport;
@@ -305,6 +541,7 @@ class PrimitiveDynamicSupport;
 class DynamicDecoder final {
 public:
     Status decode_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
+        if(aggregate_) return decode_aggregate(input,target,budget);
         if(!plan_) return Status::Precondition;
         if(input.size>plan_.profile().max_bytes) return Status::LimitExceeded;
         if(!input.data || !input.size) return Status::Malformed;
@@ -389,7 +626,74 @@ private:
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
     }
+    // Core가 모든 wire read를 담당한다. 길이 preflight 후에만 collection
+    // candidate를 확장하고, 전체 aggregate의 마지막 byte까지 검사한 후 발행.
+    Status decode_aggregate(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
+        const auto profile=aggregate_.profile();
+        if(aggregate_.depth()>budget.remaining().depth) return Status::BudgetExceeded;
+        if(input.size>profile.max_bytes) return Status::LimitExceeded;
+        if(!input.data || !input.size) return Status::Malformed;
+        const CoreDecodeAllowance allowance{0,input.size,8};
+        auto status=reserve_core_decode(budget,allowance,input.size);
+        if(status!=Status::Ok) return status;
+        try {
+            cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
+            if(!buffer.configure_decode_budgets(0,input.size,allowance.guard_depth) ||
+               !buffer.set_string_validation(cdr::StringValidation::Strict)) return Status::Error;
+            if(!buffer.borrow_input(input.data,input.size)) return Status::Malformed;
+            StagedWrite stage;status=target.begin_decode(aggregate_.layout(),stage,budget);
+            if(status!=Status::Ok) return status;
+            for(const auto& leaf:aggregate_.leaves()) {
+                std::uint64_t parent=0;
+                status=FinalAggregatePlan::write_parent(stage,leaf,parent,budget);
+                if(status!=Status::Ok) return status;
+                const auto& p=leaf.plan;
+                if(p.collection()) {
+                    std::size_t count=p.extent();
+                    if(p.sequence()) {
+                        std::uint32_t n=0;
+                        if(!buffer.read_scalar(&n,sizeof(n))) return Status::Malformed;
+                        count=n;
+                    }
+                    if(count>p.limit()) return Status::LimitExceeded;
+                    // 현재 absolute offset을 Core size calculator에 그대로 복원한다.
+                    cdr::CdrSizeCalculator extent(profile.version,input.size);
+                    if(!extent.bytes(buffer.position()) || !extent.array(count,p.width()))
+                        return Status::Malformed;
+                    std::uint64_t id=0;status=stage.prepare_child(parent,leaf.path.back(),id,budget);
+                    if(status!=Status::Ok) return status;
+                    status=stage.prepare_collection(id,count,budget);if(status!=Status::Ok) return status;
+                    DecodeContext context{&buffer,p.width(),p.element()};
+                    status=stage.fill_collection_block(id,{0,count,p.element()},&context,decode_block,budget);
+                } else {
+                    if(p.text()) {
+                        // 길이 probe는 Core read transaction으로 복원한다. 실제 read는
+                        // 문자열 Core API에 위임하고 scratch/검사 작업을 별도 차감.
+                        std::uint32_t n=0;
+                        {
+                            cdr::CdrBuffer::ReadTransaction probe(buffer);
+                            if(!buffer.read_scalar(&n,sizeof(n)) || n>buffer.remaining())
+                                return Status::Malformed;
+                        }
+                        status=budget.charge(n,n,n);
+                        if(status!=Status::Ok) return status;
+                    }
+                    ValueInput value{};
+                    if(!PrimitiveScalarCodec::read(buffer,p,value)) return Status::Malformed;
+                    status=stage.write_slot(parent,leaf.path.back(),value,budget);
+                }
+                if(status==Status::InvalidArgument) return Status::Malformed;
+                if(status!=Status::Ok) return status;
+            }
+            if(buffer.remaining()!=0) return Status::Malformed;
+            status=stage.seal_verified_decode();
+            return status==Status::Ok?stage.commit():status;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
     PrimitiveWirePlan plan_;
+    FinalAggregatePlan aggregate_;
 };
 
 // 내부 fixture와 후속 facade의 연결 경계. TX profile만으로 RX를 자동 활성화하지 않는다.
@@ -406,7 +710,18 @@ public:
            p.max_elements>allowed_rx->max_elements) return Status::Unsupported;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
-        out.plan_=writer;return Status::Ok;
+        out.aggregate_={};out.plan_=writer;return Status::Ok;
+    }
+    static Status bind_decoder(const FinalAggregatePlan& writer,const ValueLayout& reader,
+                               const std::optional<BarePrimitiveProfile>& allowed_rx,
+                               OperationBudget& budget,DynamicDecoder& out) noexcept {
+        if(!writer || !reader || writer.layout().identity()!=reader.identity()) return Status::InvalidArgument;
+        if(!allowed_rx) return Status::Unsupported;
+        const auto p=writer.profile();
+        if(p.endian!=allowed_rx->endian || p.version!=allowed_rx->version || p.max_bytes>allowed_rx->max_bytes ||
+           p.max_elements>allowed_rx->max_elements) return Status::Unsupported;
+        const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+        out.plan_={};out.aggregate_=writer;return Status::Ok;
     }
 };
 } // namespace dds::xtypes::detail

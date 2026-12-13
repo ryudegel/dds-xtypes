@@ -249,6 +249,7 @@ public:
 private:
     friend class NativeData;
     friend class BindingDataReference;
+    friend class FinalAggregatePlan;
     struct State {
         TypeRef model;
         std::uint64_t layout_id=0,revision=0;
