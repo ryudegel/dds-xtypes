@@ -347,10 +347,18 @@ inline void AnnotationDescriptor::type(const DynamicTypeRef& value) {value_.set_
 inline ReturnCode_t VerbatimTextDescriptor::copy_from(const VerbatimTextDescriptor* other) noexcept {return preview_detail::copy(*this,other);}
 inline ReturnCode_t VerbatimTextDescriptor::check_consistency(bool& out) const noexcept {return preview_detail::boundary([&]{return bc::check_verbatim_descriptor({placement,text},out);});}
 inline ReturnCode_t DynamicType::get_verbatim_text(VerbatimTextDescriptor& out,std::uint32_t index) const noexcept {return preview_detail::verbatim(handle_,out,index);}
+namespace preview_detail {
+// 선언 타입과 데이터가 동일한 선언 설명자 투영 및 출력 보존 규칙을 사용한다.
+inline bc::Status project_member_descriptor(const bc::DynamicTypeMember& member,MemberDescriptor& out) {
+    native::MemberDescriptorProperties properties;
+    native::MemberConstructionOptions options;
+    const auto status=member.get_descriptor(properties,options);
+    if(status==bc::Status::Ok) out=Access::project(properties,options);
+    return status;
+}
+}
 inline ReturnCode_t DynamicTypeMember::get_descriptor(MemberDescriptor& out) const noexcept {
-    return preview_detail::boundary([&]{native::MemberDescriptorProperties p;native::MemberConstructionOptions o;const auto s=handle_->get_descriptor(p,o);
-        if(s==bc::Status::Ok)out=preview_detail::Access::project(p,o);
-        return s;});
+    return preview_detail::boundary([&]{return preview_detail::project_member_descriptor(*handle_,out);});
 }
 inline ReturnCode_t DynamicTypeMember::get_enum_literal_value(std::int32_t& out) const noexcept {
     return preview_detail::boundary([&]{native::EnumLiteral literal;const auto rc=handle_->get_enum_literal(literal);

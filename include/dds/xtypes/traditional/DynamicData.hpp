@@ -99,11 +99,7 @@ public:
         const auto status=ref_.describe(id,view,budget);
         if(status!=native::Status::Ok) return code(status);
         return preview_detail::boundary([&]{
-            bc::DynamicTypeMember member(*view);
-            native::MemberDescriptorProperties p;native::MemberConstructionOptions o;
-            const auto s=member.get_descriptor(p,o);
-            if(s==bc::Status::Ok) out=preview_detail::Access::project(p,o);
-            return s;
+            return preview_detail::project_member_descriptor(bc::DynamicTypeMember(*view),out);
         });
     }
     MemberId get_member_id_by_name(const ObjectName& name) const {

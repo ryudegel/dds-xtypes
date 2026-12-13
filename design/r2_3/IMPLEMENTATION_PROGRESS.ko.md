@@ -540,3 +540,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-136 Traditional 데이터 생성 경계 · PARTIAL/IN_PROGRESS
 
 부모 `5156a1b13fa7b4d6928052f490e5b43a6a37075f`. 기존 Traditional `DynamicData::create`가 단일 native layout/root 생성 및 작업 한도 판정을 먼저 완료한 뒤 owning preview wrapper를 발행하도록 연결. 한도·nil 실패의 출력/값 보존 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-128 독립 검토 대기. 번호 53/87. 공개 DynamicDataFactory singleton/ABI, 표준 자원 반환 정책과 allocator 소유 범위는 S05 독립 검토 대기. 전체 기능률 미산정. 다음 IMPL-137 Traditional 데이터 상태 조회·반영 `include/dds/xtypes/traditional/DynamicData.hpp`.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-137 Traditional 표본과 선언 설명자 · PARTIAL/IN_PROGRESS
+
+부모 `bf14ef0e9b1c856ffb153122b7a035cd3f9c2fd8`. Traditional `DynamicData::get_descriptor`와 `DynamicTypeMember::get_descriptor`가 같은 선언 metadata/status 프로젝트 경로를 사용. 부재 optional의 이름·설명자와 실제 item count가 분리되고 잘못된 id에서 출력이 유지되는 public fixture 작성(미실행). 변경 경로 `include/dds/xtypes/traditional/DynamicType.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-129 독립 검토 대기. 번호 54/87. 기존 Struct 선언 설명자 preview 범위. collection 설명자, clear/promotion 및 최종 문자열 소유권은 보류. 전체 기능률 미산정. 다음 IMPL-138 Traditional loan/collection/complex는 `BindingDataReference::loan`, `return_loan`과 `DynamicData::loan_value`부터.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

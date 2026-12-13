@@ -30,6 +30,24 @@ int main(){
     check(data->set_int32_values(MEMBER_ID_INVALID,std::vector<std::int32_t>(20001))!=RETCODE_OK);
     check(data->set_uint32_values(MEMBER_ID_INVALID,{})==RETCODE_BAD_PARAMETER);
     check(data->get_int32_values(output,MEMBER_ID_INVALID)==RETCODE_OK && output==input);
+    {
+        const auto integer=f->get_primitive_type(TK_INT32);
+        TypeDescriptor descriptor;descriptor.kind=TK_STRUCTURE;descriptor.name="OptionalSample";
+        auto builder=f->create_type(&descriptor);
+        MemberDescriptor declaration;declaration.type=integer;declaration.name="reading";
+        declaration.id=7;declaration.is_optional=true;
+        check(builder->add_member(&declaration)==RETCODE_OK);
+        const auto sample_type=builder->build();
+        check(DynamicData::create(sample_type,data)==RETCODE_OK && data->get_item_count()==0);
+        MemberDescriptor from_data,from_type;
+        DynamicTypeMemberRef member;
+        check(sample_type->get_member(member,7)==RETCODE_OK && member->get_descriptor(from_type)==RETCODE_OK);
+        check(data->get_member_id_by_name("reading")==7);
+        check(data->get_descriptor(from_data,7)==RETCODE_OK && from_data.equals(&from_type));
+        check(data->get_descriptor(from_data,9)!=RETCODE_OK && from_data.equals(&from_type));
+        check(data->set_int32_value(7,23)==RETCODE_OK && data->get_item_count()==1);
+        check(data->get_member_id_at_index(0)==7);
+    }
     const auto bits=f->create_array_type(f->get_primitive_type(TK_BOOLEAN),{3})->build();
     check(DynamicData::create(bits,data)==RETCODE_OK);
     std::vector<bool> flags{true,false,true},result;
