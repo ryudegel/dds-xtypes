@@ -82,15 +82,18 @@ enum class Xcdr1HeaderPolicy { Strict, OpenDdsLegacyUserType };
 // supported fully decoded known XCDR1 member paths, not arbitrary trailing bytes.
 struct ReceiveCompatibility { Xcdr1HeaderPolicy xcdr1_header; bool allow_padded_length; bool ignore_unassigned_rtps_options; };
 // Bounded explicit 16-bit IDs; sorted, unique, count <= capacity. No bit-shift by wire ID.
-struct HeaderIdSet { std::array<std::uint16_t,32> values; std::uint8_t count; };
-struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; };
+struct HeaderIdSet { std::array<std::uint16_t,32> values{}; std::uint8_t count = 0; };
+// Bare receive profiles are explicit, independent of framed IDs and TX; bounded, unique, count <= capacity.
+// Each raw SampleProfile is validated against the actual schema before binding. Empty means no bare receive.
+struct BareProfileSet { std::array<SampleProfile,32> values{}; std::uint8_t count = 0; };
+struct DecodePolicy { HeaderIdSet allowed_header_ids; HeaderEdition edition; MapProfile map; SampleProjection projection; ReceiveCompatibility compatibility; BareProfileSet allowed_bare_profiles{}; }; // edition/map/projection apply to framed admission; bare uses its own profile. Empty sets disable their respective RX.
 struct FramedExtent { std::size_t sample_bytes; }; // known by transport, never guessed from header
 class ValidatedProfile final {
 public:
     ValidatedProfile() noexcept = default;
     static Status validate(SampleProfile, RootExtensibility, bool has_nonprimitive_map, ValidatedProfile&) noexcept;
     explicit operator bool() const noexcept;
-    SampleProfile value() const noexcept;
+    SampleProfile value() const noexcept; // precondition: nonempty validated handle
 private:
     std::optional<SampleProfile> profile_;
 };
@@ -101,7 +104,10 @@ Status resolve_header_id(const ValidatedProfile&, std::uint16_t&) noexcept;
 // Pinned Core RTPS supports XTypes13 Table 60, not RTPS2.5 XCDR2 Table 10.3.
 // XTYPES Core context is a distinct four-octet non-RTPS framing, not an alias.
 Status validate_core_profile_support(const ValidatedProfile&) noexcept;
-Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile&) noexcept;
+// Structural validation independent of TX; empty framed and bare sets permit TX-only support.
+Status validate_decode_policy(const DecodePolicy&) noexcept;
+// Actual schema-validated RX candidate, never TX; checks exact framed ID or explicit bare membership and Core support.
+Status validate_decode_policy(const DecodePolicy&, const ValidatedProfile& receive_candidate) noexcept;
 enum class SizeKind { Finite, Unbounded, Unknown };
 struct SizeBound { SizeKind kind; std::size_t bytes; };
 enum class FailureGuarantee { Strong, Basic };
