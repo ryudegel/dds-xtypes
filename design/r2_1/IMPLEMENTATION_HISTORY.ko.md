@@ -368,3 +368,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 — I05-B / I06 integrated self-review
 
 부모 `48cfe9cf4cebe50a919e50a37f60f30466160b26`; [integrated](implementation/active_design/INTEGRATED_REVIEW_R21.ko.md), [request](implementation/active_design/INDEPENDENT_REVIEW_REQUEST_R21.ko.md). 334 active Status declaration candidate mappings, Q06 consumed discrepancy corrected; 7 open risks, 15 residual items. Independent review candidate with limitations; independent review not executed, D1 NO-GO; no product/build/test/CI.
+
+## 2026-12-13 — Limited Claude review submissions
+
+기준 `fbb717b409a18e82e2a1084d59729aac79108b22`; [Claude limited review](implementation/active_design/claude_review/README.ko.md), 3 independent text packets A/B/C with selected design and actual source excerpts. No independent review yet, D1 NO-GO; no product/build/test/CI change.
