@@ -144,6 +144,10 @@ public:
         if (default_ && domain_.all_values_covered(explicit_.size()))
             throw std::invalid_argument("unreachable IDL union default label");
     }
+    // 명시 라벨이 discriminator의 유효 domain을 모두 덮으면 default-only는 도달 불가다.
+    bool default_reachable() const noexcept {
+        return default_.has_value() && !domain_.all_values_covered(explicit_.size());
+    }
     std::optional<std::size_t> select(DiscriminatorValue value) const {
         const auto it=explicit_.find(domain_.normalize(value));
         if (it!=explicit_.end()) return it->second;

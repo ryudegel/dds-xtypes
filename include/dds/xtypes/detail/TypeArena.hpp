@@ -273,6 +273,10 @@ public:
     std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
         return union_cases_.at(id).cases.select(value);
     }
+    // 최대 wire 크기 증명에서 동일한 유효 case table로 default 후보를 고른다.
+    bool union_default_reachable(NodeId id) const {
+        return union_cases_.at(id).cases.default_reachable();
+    }
     // Source-profile validation of the already normalized, effective case table.
     void require_idl_union_default_reachable(NodeId id) const {
         union_cases_.at(id).cases.require_idl_default_reachable();

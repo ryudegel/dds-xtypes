@@ -230,11 +230,38 @@ int main(){
             check(support.serialize(src,gb,wire)==Status::Ok);
             check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,gb)==Status::Ok);
             ValueInput v{};check(dst.read(member(2),v,gb)==Status::Ok && std::get<std::string>(v.scalar)=="abc");
-            check(src.select_union({},{Kind::Int32,std::int64_t{9}},gb)==Status::Ok);
+            check(src.write_union_branch({},2,{Kind::Int32,std::int64_t{1}},
+                {Kind::String8,std::string("abcdefgh")},gb)==Status::Ok);
             check(support.serialize(src,gb,wire)==Status::Ok);
+            const bool v1=version==dds::cdr::CdrVersion::XCDR1;
+            const auto expected=ext==AggregateExt::Mutable?(v1?40u:33u):
+                (ext==AggregateExt::Appendable&&!v1?21u:17u);
+            GraphSizeBound maximum;
+            check(support.maximum_size(gb,maximum)==Status::Ok &&
+                maximum.knowledge==GraphSizeBound::Knowledge::Exact && maximum.bytes==expected &&
+                maximum.bytes==wire.size());
+            check(src.select_union({},{Kind::Int32,std::int64_t{9}},gb)==Status::Ok);
+            check(support.serialize(src,gb,wire)==Status::Ok && wire.size()<maximum.bytes);
             check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,gb)==Status::Ok);
             std::optional<MemberId> active;check(dst.union_active_member({},active,gb)==Status::Ok && !active);
         }
+    }
+    // 명시 Boolean 라벨이 domain을 덮으면 default-only의 unbounded 값은 제외한다.
+    {
+        TypeArenaBuilder ub({{3,4},1000});
+        for(unsigned i=0;i<3;++i)ub.reserve_node();
+        ub.define_node(0,PrimitiveSpec{Kind::Boolean});ub.define_node(1,StringSpec{Kind::String8,0});
+        ub.define_node(2,UnionSpec{"Covered",AggregateExt::Final,0,{
+            {1,"small",0,{{std::uint64_t{0},std::uint64_t{1}},false}},
+            {2,"unreachable",1,{{},true}}}});
+        const auto a=ub.freeze();
+        OperationBudget gb({100000,100000,64,1024*1024});
+        BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+        DynamicTypeSupport support;
+        check(support.create(TypeRef(a,2),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+        GraphSizeBound bound;
+        check(support.maximum_size(gb,bound)==Status::Ok &&
+            bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==2);
     }
     // Map: printed/count 프로파일은 명시적으로 분리하고, 이전 target key 및
     // 중복 wire key는 각각 제거/거부한다.

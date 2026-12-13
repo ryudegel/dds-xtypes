@@ -353,7 +353,7 @@ public:
         LayoutAddress address{};
         MemberId id=0;
         std::uint32_t child=0;
-        bool optional=false,must_understand=false;
+        bool optional=false,must_understand=false,reachable=true;
     };
     struct Entry {
         Kind kind=Kind::None;
@@ -419,7 +419,7 @@ public:
                     for(std::size_t j=0;j<node.slots.size();++j) {
                         const auto& slot=node.slots[j];const auto& site=l.member_sites[i][j];
                         const auto& owner=l.model.arena()->at(site.owner);
-                        bool mu=false;
+                        bool mu=false,reachable=true;
                         if(st) {
                             const auto& m=std::get<StructSpec>(owner).members.at(site.index);
                             if(m.non_serialized) continue;
@@ -429,11 +429,14 @@ public:
                             const auto& m=std::get<UnionSpec>(owner).branches.at(site.index);
                             if(m.external || m.try_construct!=TryConstruct::Discard) return Status::Unsupported;
                             mu=m.must_understand;
+                            // base-first case table의 명시 라벨과 남은 domain을 사용한다.
+                            reachable=!m.cases.labels.empty() ||
+                                (m.cases.is_default && l.model.arena()->union_default_reachable(l.model_nodes[i]));
                         }
                         std::uint32_t child=0;
                         status=resolve(slot.child,child);if(status!=Status::Ok) return status;
                         entry.members.push_back({{layout.identity(),static_cast<std::uint32_t>(i),
-                            static_cast<std::uint32_t>(j)},slot.member,child,slot.optional,mu});
+                            static_cast<std::uint32_t>(j)},slot.member,child,slot.optional,mu,reachable});
                         if(st && entry.extensibility==cdr::Extensibility::MUTABLE && !slot.optional)
                             entry.required.push_back(slot.member);
                     }
@@ -596,6 +599,42 @@ public:
 private:
     GraphMaximum(const WirePlan& p,OperationBudget& b):plan_(p),budget_(b){}
     bool v1()const noexcept{return plan_.profile().version==cdr::CdrVersion::XCDR1;}
+    Status union_members(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::size_t depth) {
+        if(!e.discriminator)return Status::Error;
+        const auto& disc=plan_.entry(*e.discriminator);
+        if(!disc.leaf || disc.leaf.text())return Status::Unsupported;
+        const bool mut=e.extensibility==cdr::Extensibility::MUTABLE;
+        if(mut){
+            if(!e.mutable_union_zero)return Status::Unsupported;
+            const auto width=static_cast<std::uint32_t>(disc.leaf.width());
+            if(!(v1()?size.parameter_header(0,width):size.compact_emheader(width)))return Status::LimitExceeded;
+        }
+        Status st=Status::Error;
+        if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=node(size,*e.discriminator,depth+1);}
+        else st=node(size,*e.discriminator,depth+1);
+        if(st!=Status::Ok)return st;
+
+        auto largest=size;
+        bool reachable=false;
+        for(const auto& branch:e.members){
+            st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            if(!branch.reachable)continue;
+            reachable=true;
+            // 각 도달 가능 branch를 동일한 discriminator 끝/원점에서 비교한다.
+            // no-active는 여기서 끝나므로 어느 branch보다 커질 수 없다.
+            auto candidate=size;
+            if(mut && !candidate.sized_member_header(branch.id))return Status::LimitExceeded;
+            const auto body=candidate.size();
+            if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(candidate);st=node(candidate,branch.child,depth+1);}
+            else st=node(candidate,branch.child,depth+1);
+            if(st!=Status::Ok)return st;
+            if(mut && candidate.size()-body>(std::numeric_limits<std::uint32_t>::max)())return Status::LimitExceeded;
+            if(candidate.size()>largest.size())largest=candidate;
+        }
+        if(!reachable)return Status::Unsupported;
+        size=largest;
+        return Status::Ok;
+    }
     Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::size_t depth) {
         if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
@@ -648,11 +687,13 @@ private:
             for(std::size_t i=0;i<e.extent;++i){st=node(size,*e.element,depth+1);if(st!=Status::Ok)return st;}
             return !v1() && size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?Status::LimitExceeded:Status::Ok;
         }
-        if(e.kind!=Kind::Structure)return Status::Unsupported;
+        if(e.kind!=Kind::Structure && e.kind!=Kind::Union)return Status::Unsupported;
         const bool mut=e.extensibility==cdr::Extensibility::MUTABLE;
         if(!v1() && e.extensibility!=cdr::Extensibility::FINAL && !size.dheader())return Status::LimitExceeded;
         const auto start=size.size();
-        for(const auto& m:e.members){
+        if(e.kind==Kind::Union){
+            st=union_members(size,e,depth);if(st!=Status::Ok)return st;
+        }else for(const auto& m:e.members){
             // MUTABLE의 optional 부재는 생략된다. 발행 가능한 present의
             // 끝 오프셋이 앞서므로 일반 mutable 멤버 경로로 최대를 증명한다.
             if(m.optional && !mut){

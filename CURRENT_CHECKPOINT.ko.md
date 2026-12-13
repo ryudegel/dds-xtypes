@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-085 WP07 optional member maximum · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-086 WP07 reachable union maximum · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `ce350d145aef37cb2df15b347d66c6bca6923014`. WP07 SIZE/DYN과 WP02 TypeArena의 기존 case authority, OMG DDS-XTypes 1.3 XCDR1/XCDR2 bare. `UnionCases.hpp` 및 `TypeArena.hpp`로 immutable base-first 도달성 재사용, `adapters/dds_cdr/DynamicCodec.hpp`에서 동일 alignment 상태의 도달 branch 최댓값과 Core mutable discriminator/member 및 sentinel/DHEADER를 정적 대조. 도달 branch의 하위 최대가 미증명이면 Unknown. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 세 extensibility와 두 버전의 포화/비활성, Boolean domain coverage fixture 추가·미실행. DCR-077 독립 검토 대기. 배치 3/87. 기능은 지원 bare union 3×2 조합 중 discriminator와 모든 도달 branch를 증명 가능한 경우이며 map/재귀 및 전체 기능률은 미산정. 다음 IMPL-087 GraphMaximum의 map key cardinality 및 Core printed/counted framing. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-085 WP07 optional member maximum · SOURCE_EDITED_NOT_BUILT
 
 부모 `9733a1900f7b8904b93ae3eabb390e9fefb083b4`. WP07 SIZE/DYN, OMG DDS-XTypes 1.3 XCDR1/XCDR2 bare optional 구조체. `adapters/dds_cdr/DynamicCodec.hpp`의 GraphMaximum에서 XCDR1 PLAIN은 독립 payload 원점과 길이별 parameter header, XCDR2는 presence와 body, MUTABLE은 기존 present member 경로를 사용한다. GraphSizer/GraphWriter와 고정 Core length/header를 정적으로 대조했다. 0-byte XCDR1 PLAIN present는 Unknown. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp` 기존 FINAL/MUTABLE 두 버전 fixture에 actual wire의 12/20 bytes와 부재 비교 추가·미실행. DCR-076 독립 검토 대기. 배치 2/87. 기능은 하위 최대 증명이 되는 구조체 optional의 두 bare profile까지이며 union/map/재귀 및 전체 기능률은 미산정. 다음 IMPL-086 GraphMaximum과 GraphWriter::write_union의 branch 도달성과 헤더 프레이밍. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
