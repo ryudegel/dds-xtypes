@@ -87,6 +87,13 @@ int main() {
         const auto& map=std::get<MapSpec>(a->at(array.element));
         check(array.dimensions==std::vector<std::uint32_t>({2,3}) && map.bound==2 &&
             map.element==output.roots[0].node());
+        options.default_ext=AggregateExt::Final;
+        check(idl.load_document({"local:model.idl",
+            "struct Base { long x; }; struct Derived : Base { boolean flag; long values[2]; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==2);
+        const auto& structure=std::get<StructSpec>(output.roots[1].spec());
+        check(structure.ext==AggregateExt::Final && structure.base==output.roots[0].node() &&
+            structure.members.size()==2 && structure.members[0].id==1 && structure.members[1].id==2);
         const auto saved=output.roots[1];
         check(idl.load_document({"local:model.idl","typedef sequence<long,0> Invalid;"},
             options,budget,output)==Status::Malformed && output.roots[1].same_snapshot(saved));

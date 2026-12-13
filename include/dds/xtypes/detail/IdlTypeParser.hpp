@@ -1,7 +1,7 @@
 #pragma once
 
 #include "IdlLexer.hpp"
-#include "ScopeArena.hpp"
+#include "ScopedAggregateResolver.hpp"
 #include "TypeParser.hpp"
 
 #include <array>
@@ -19,7 +19,7 @@ public:
         if(source.text.size()>options.limits.source_bytes || source.text.size()>options.limits.max_session_bytes)
             return Status::LimitExceeded;
         try{
-            Session session(source.text,options.limits,budget);
+            Session session(source.text,options.limits,options.default_ext,budget);
             auto parsed=session.document();
             out.roots.swap(parsed.roots);return Status::Ok;
         }catch(const Failure& e){return e.status;}
@@ -36,30 +36,21 @@ private:
 
     class Session {
     public:
-        Session(std::string_view source,const TypeParseLimits& limits,OperationBudget& budget)
+        Session(std::string_view source,const TypeParseLimits& limits,AggregateExt default_ext,OperationBudget& budget)
             :lexer_(source,limits.syntax_items),
              builder_({{limits.syntax_items,limits.syntax_items},budget.remaining().steps,limits.syntax_items,
                         limits.max_session_bytes},
                       {limits.syntax_items,limits.max_session_bytes,limits.path_bytes,budget.remaining().steps},
                       limits.syntax_depth,budget.remaining().steps),
-             limits_(limits),budget_(budget) {}
+             limits_(limits),budget_(budget),default_ext_(default_ext) {}
 
         ParsedTypeDocument document() {
             advance();
             while(token_.kind!=IdlTokenKind::End){
-                if(!accept("typedef"))throw Failure{Status::Unsupported};
-                auto type=parse_type();
-                require(token_.kind==IdlTokenKind::Identifier);
-                const auto name=token_.lexeme;
-                advance();
-                type=declarator_array(type);
-                expect(";");
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
-                check(budget_.charge(name.size()+1,1,name.size()+sizeof(SourceTypeRef)));
-                const auto id=builder_.reserve_node();
-                builder_.declare_type(name,ScopeSymbolKind::Alias,id);
-                builder_.define_node(id,AliasSpec{idl_identifier(name),builder_.local_id(type)},{type});
-                roots_.push_back(id);
+                if(accept("typedef"))roots_.push_back(alias());
+                else if(accept("struct"))roots_.push_back(structure());
+                else throw Failure{Status::Unsupported};
             }
             require(!roots_.empty());
             // 모든 이름/의존성이 닫힌 뒤 기존 ScopeArena에서 한 번 freeze한다.
@@ -78,6 +69,55 @@ private:
             advance();return true;
         }
         void expect(std::string_view value){require(accept(value));}
+
+        std::string_view name() {
+            require(token_.kind==IdlTokenKind::Identifier);
+            const auto value=token_.lexeme;
+            advance();return value;
+        }
+
+        SourceTypeRef alias() {
+            auto type=parse_type();
+            const auto token=name();
+            type=declarator_array(type);
+            expect(";");
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
+            const auto id=builder_.reserve_node();
+            builder_.declare_type(token,ScopeSymbolKind::Alias,id);
+            builder_.define_node(id,AliasSpec{idl_identifier(token),builder_.local_id(type)},{type});
+            return id;
+        }
+
+        SourceTypeRef structure() {
+            const auto token=name();
+            std::optional<SourceTypeRef> base;
+            if(accept(":"))base=parse_type();
+            expect("{");
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
+            const auto owner=builder_.reserve_node();
+            const auto scope=builder_.begin_aggregate(token,ScopeSymbolKind::Structure,owner);
+            std::vector<StructMemberDeclaration> members;
+            std::vector<SourceTypeRef> member_types;
+            while(!accept("}")){
+                const auto declared=parse_type();
+                do{
+                    const auto member_token=name();
+                    const auto type=declarator_array(declared);
+                    check(budget_.charge(member_token.size()+1,1,member_token.size()+
+                        sizeof(StructMemberDeclaration)+sizeof(SourceTypeRef)));
+                    builder_.declare_member(owner,member_token);
+                    StructMemberDeclaration member{};
+                    member.name=idl_identifier(member_token);member.type=builder_.local_id(type);
+                    members.push_back(std::move(member));member_types.push_back(type);
+                }while(accept(","));
+                expect(";");
+            }
+            expect(";");
+            // 기존 IDL 선행 멤버 ID와 유효 base의 metadata를 resolver에서 재사용한다.
+            define_scoped_struct(builder_,owner,base,members,member_types,{},default_ext_,budget_.remaining().steps);
+            builder_.leave(scope);
+            return owner;
+        }
 
         SourceTypeRef primitive(Kind kind) {
             auto& existing=primitives_[static_cast<std::size_t>(kind)];
@@ -125,7 +165,7 @@ private:
 
         SourceTypeRef parse_type() {
             DepthGuard nesting(budget_);check(nesting.status());
-            if(options_depth_>=limits_.syntax_depth)throw Failure{Status::BudgetExceeded};
+            if(options_depth_>=64 || options_depth_>=limits_.syntax_depth)throw Failure{Status::BudgetExceeded};
             struct Depth {std::size_t& count;explicit Depth(std::size_t& v):count(v){++count;} ~Depth(){--count;}};
             const Depth depth(options_depth_);
             require(token_.kind==IdlTokenKind::Identifier);
@@ -171,6 +211,7 @@ private:
         ScopeArenaBuilder builder_;
         const TypeParseLimits& limits_;
         OperationBudget& budget_;
+        AggregateExt default_ext_;
         IdlToken token_;
         std::size_t options_depth_=0;
         std::array<std::optional<SourceTypeRef>,0x12> primitives_{};
