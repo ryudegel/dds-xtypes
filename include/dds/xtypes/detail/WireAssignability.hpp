@@ -2,6 +2,7 @@
 
 #include "WireLeafAssignment.hpp"
 #include "WireSchema.hpp"
+#include "Representation.hpp"
 #include <algorithm>
 #include <array>
 
@@ -18,9 +19,12 @@ struct WireAssignment {
 class WireAssignability final {
 public:
     static Status compare(const WireSchema& target,const WireSchema& source,
-                          OperationBudget& budget,WireAssignment& out) noexcept {
+                          OperationBudget& budget,WireAssignment& out,
+                          std::optional<RepresentationId> encoding={}) noexcept {
         if(!target || !source)return Status::InvalidArgument;
-        WireAssignability comparison(*target.nodes(),*source.nodes(),budget);
+        if(encoding && *encoding!=RepresentationId::Xcdr1 && *encoding!=RepresentationId::Xcdr2)
+            return Status::Unsupported;
+        WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding);
         WireAssignment next;
         const auto st=comparison.node(target.root(),source.root(),0,next);
         if(st==Status::Ok)out=next;
@@ -32,7 +36,8 @@ private:
     using Pair=std::pair<std::uint32_t,std::uint32_t>;
 
     WireAssignability(const std::vector<WireSchemaNode>& target,const std::vector<WireSchemaNode>& source,
-                      OperationBudget& budget) noexcept : target_(target),source_(source),budget_(budget) {}
+                      OperationBudget& budget,std::optional<RepresentationId> encoding) noexcept
+        : target_(target),source_(source),budget_(budget),encoding_(encoding) {}
 
     static bool collection(Kind kind) noexcept {
         return kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
@@ -45,7 +50,24 @@ private:
         return *source.bound!=0 && *source.bound<=*target.bound;
     }
 
-    Status node(std::uint32_t to,std::uint32_t from,std::size_t depth,WireAssignment& out) noexcept {
+    // §7.2.4.2/3: MUTABLE은 양쪽 CDR에서 delimited; APPENDABLE은
+    // XCDR2에서만 delimited이다. 표현 미선택은 XCDR2로 추정하지 않는다.
+    bool delimited_aggregate(const WireSchemaNode& source) const noexcept {
+        return source.extensibility==WireAggregateExt::Mutable ||
+            (source.extensibility==WireAggregateExt::Appendable && encoding_==RepresentationId::Xcdr2);
+    }
+    Status keyless_pair(const WireSchemaNode& reader,const WireSchemaNode& writer,bool& keyless) noexcept {
+        keyless=true;
+        for(const auto* n:{&reader,&writer}){
+            for(const auto& member:n->members){
+                const auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(member.key){keyless=false;return Status::Ok;}
+            }
+        }
+        return Status::Ok;
+    }
+    Status node(std::uint32_t to,std::uint32_t from,std::size_t depth,WireAssignment& out,
+                bool allow_nested_aggregate=true) noexcept {
         if(depth>=path_.size() || depth>=budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
         st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
@@ -57,10 +79,21 @@ private:
                 out.all_source_string_lengths_fit=all_lengths_fit(reader,writer);
             return Status::Ok;
         }
+        // aggregate와 collection 모두 동일한 active-pair 경계를 쓴다.
+        // 재귀 재방문은 MINIMAL equivalence의 증거가 아니다.
+        const auto end=path_.begin()+depth;
+        st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;
+        const Pair current{to,from};
+        if(std::find(path_.begin(),end,current)!=end)return Status::Ok;
+        *end=current;
         if(reader.kind==Kind::Structure || writer.kind==Kind::Structure){
             if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            if(depth==0)return final_structure(reader,writer,out);
-            return Status::Ok; // nested FINAL에는 별도 strong-equivalence 증거가 필요하다.
+            if(depth!=0){
+                if(!allow_nested_aggregate || !delimited_aggregate(writer))return Status::Ok;
+                bool keyless=false;st=keyless_pair(reader,writer,keyless);if(st!=Status::Ok)return st;
+                if(!keyless)return Status::Ok; // 일반 KeyErased/KeyHolder는 미완.
+            }
+            return final_structure(reader,writer,depth,out);
         }
         if(reader.kind==Kind::Union || writer.kind==Kind::Union){
             if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
@@ -74,25 +107,18 @@ private:
             return Status::Ok;
         }
         if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-        const auto end=path_.begin()+depth;
-        st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;
-        const Pair current{to,from};
-        // 순환 자체가 strong compatibility의 증거가 되지 않는다.
-        if(std::find(path_.begin(),end,current)!=end)return Status::Ok;
-        *end=current;
-
         if(reader.kind==Kind::Array){
             st=budget_.charge(reader.dimensions.size(),0,0);if(st!=Status::Ok)return st;
             if(reader.dimensions!=writer.dimensions){out.verdict=Verdict::NotAssignable;return Status::Ok;}
         }
-        // 현재 양의 nested 결과는 delimited primitive/text, 또는 그 요소만
-        // 포함한 유한 collection 경로에 한정한다. 재귀와 증거 부족은 보류한다.
+        // element의 강한 조건은 재귀적으로 검증한다. key 경로에서
+        // composite aggregate의 양의 판정은 일반 KeyHolder 구현까지 보류한다.
         WireAssignment child;
-        st=node(*reader.element,*writer.element,depth+1,child);if(st!=Status::Ok)return st;
+        st=node(*reader.element,*writer.element,depth+1,child,allow_nested_aggregate);if(st!=Status::Ok)return st;
         if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
         if(reader.kind==Kind::Map){
             WireAssignment key;
-            st=node(*reader.key,*writer.key,depth+1,key);if(st!=Status::Ok)return st;
+            st=node(*reader.key,*writer.key,depth+1,key,false);if(st!=Status::Ok)return st;
             if(key.verdict!=Verdict::Assignable){out.verdict=key.verdict;return Status::Ok;}
         }
         out.verdict=child.verdict;
@@ -101,13 +127,14 @@ private:
         return Status::Ok;
     }
 
-    Status final_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,WireAssignment& out) noexcept {
+    Status final_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,
+                           std::size_t depth,WireAssignment& out) noexcept {
         if(reader.extensibility!=writer.extensibility){out.verdict=Verdict::NotAssignable;return Status::Ok;}
         if(reader.extensibility==WireAggregateExt::Appendable)
-            return extensible_structure(reader,writer,true,out);
+            return extensible_structure(reader,writer,true,depth,out);
         // MUTABLE은 공통 member index가 아니라 ID/name 대응으로 비교한다.
         if(reader.extensibility==WireAggregateExt::Mutable)
-            return extensible_structure(reader,writer,false,out);
+            return extensible_structure(reader,writer,false,depth,out);
         if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
         if(reader.members.size()!=writer.members.size()){out.verdict=Verdict::NotAssignable;return Status::Ok;}
         if(reader.members.empty())return Status::Ok;
@@ -122,7 +149,7 @@ private:
             if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
             if(r.external || w.external){all_proven=false;continue;}
             WireAssignment child;
-            st=node(r.child,w.child,1,child);if(st!=Status::Ok)return st;
+            st=node(r.child,w.child,depth+1,child,!(r.key || w.key));if(st!=Status::Ok)return st;
             if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
             if(child.verdict!=Verdict::Assignable)all_proven=false;
             // Table 19의 writer key는 type assignability 외에 bound 보존을 요구한다.
@@ -147,7 +174,7 @@ private:
     // 공통 index/optional 조건을 검사한다. 양의 강한 호환성은 검증된
     // primitive/string 멤버만 증명한다. 복합 KeyErased/KeyHolder는 보류한다.
     Status extensible_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,
-                                bool ordered,WireAssignment& out) noexcept {
+                                bool ordered,std::size_t depth,WireAssignment& out) noexcept {
         bool all_proven=true,common=false;
         const auto reject=[&](){out.verdict=Verdict::NotAssignable;return Status::Ok;};
         if(ordered){
@@ -191,7 +218,14 @@ private:
             st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
             const auto& rn=target_[to];const auto& wn=source_[from];
             const auto leaf=wire_leaf_assignment(rn.kind,wn.kind);
-            if(!leaf){all_proven=false;continue;}
+            if(!leaf){
+                if(r.key || w.key){all_proven=false;continue;}
+                WireAssignment child;
+                st=node(to,from,depth+1,child);if(st!=Status::Ok)return st;
+                if(child.verdict==Verdict::NotAssignable)return reject();
+                if(child.verdict!=Verdict::Assignable)all_proven=false;
+                continue;
+            }
             if(!*leaf)return reject();
             if(w.key && (wn.kind==Kind::String8 || wn.kind==Kind::String16)){
                 const auto fits=all_lengths_fit(rn,wn);
@@ -255,6 +289,7 @@ private:
     const std::vector<WireSchemaNode>& target_;
     const std::vector<WireSchemaNode>& source_;
     OperationBudget& budget_;
+    std::optional<RepresentationId> encoding_;
     std::array<Pair,32> path_{};
 };
 

@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-113g representation-aware finite nested strong assignment · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `3c2ab4ec41dce076e7c47e62b12ba6d71b4db37c`. DDS-XTypes 1.3 §7.2.4.2/3에 따라 WireAssignability에 선택적 RepresentationId를 연결한다. keyless nested MUTABLE은 XCDR1/2, APPENDABLE은 명시 XCDR2일 때 기존 구조체 비교로 강한 호환성을 확인한다. FINAL nested, 미선택 APPENDABLE, nested key aggregate, union strong, recursive active pair는 Indeterminate 유지. depth를 실제 재귀에 전달하며 aggregate/collection active-pair 중복과 budget 제한을 공유한다. native/remote 비교에 encoding 전달, nested fixture 작성·미실행. DCR-179 독립 리뷰 대기. 다음 113h QoS/KeyHolder/KeyErased, 108f/g/h, 110h 및 잔여. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-110g remote enum discriminator and extensible union projection · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `bddcdba4c48f8671c795760aabef30bbcdc1f656`. ordinary Complete union의 FINAL/APPENDABLE/MUTABLE wire flags를 보존하고 기존 enum literal projection을 discriminator membership 검증에 연결한다. signed label, default branch reachability, 실제 enum value만 수용하며 implicit default/enum extensibility를 추정하지 않는다. APPENDABLE/MUTABLE/enum 비교는 기존 Indeterminate 유지. paired enum dependency lookup, valid label/invalid domain fixture 작성·미실행. DCR-178 독립 리뷰 대기. 다음 113g strong nested comparison/108f dependency closure/110h bitset annotation 및 나머지. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

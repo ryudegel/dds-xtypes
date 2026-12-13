@@ -173,6 +173,36 @@ int main() {
         check(WireAssignability::compare(old,reordered,exhausted,result)==Status::BudgetExceeded &&
             result.verdict==WireAssignmentVerdict::NotAssignable);
     }
+    // §7.2.4.2/3: nested APPENDABLE의 강한 호환성은 XCDR2일 때만
+    // 증명하고 MUTABLE은 두 CDR에서 가능하다. FINAL은 별도 MINIMAL proof가 필요하다.
+    {
+        auto budget=enough();
+        const auto make=[&](AggregateExt ext,bool extended){
+            TypeArenaBuilder b({{3,3},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
+            b.define_node(0,PrimitiveSpec{Kind::Int32});
+            std::vector<StructMember> fields{{1,"x",0}};
+            if(extended)fields.push_back({2,"y",0});
+            b.define_node(1,StructSpec{"Nested",ext,{},std::move(fields)});
+            b.define_node(2,StructSpec{"Outer",AggregateExt::Final,{},{{1,"inner",1}}});
+            WireSchema schema;
+            check(NativeSchema::from_type(TypeRef(b.freeze(),2),budget,schema)==Status::Ok);
+            return schema;
+        };
+        const auto a=make(AggregateExt::Appendable,false),ae=make(AggregateExt::Appendable,true);
+        const auto m=make(AggregateExt::Mutable,false),me=make(AggregateExt::Mutable,true);
+        const auto f=make(AggregateExt::Final,false);
+        WireAssignment result;
+        check(WireAssignability::compare(a,ae,budget,result,RepresentationId::Xcdr2)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(a,ae,budget,result,RepresentationId::Xcdr1)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Indeterminate);
+        check(WireAssignability::compare(a,ae,budget,result)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Indeterminate);
+        check(WireAssignability::compare(m,me,budget,result,RepresentationId::Xcdr1)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(f,f,budget,result,RepresentationId::Xcdr2)==Status::Ok &&
+            result.verdict==WireAssignmentVerdict::Indeterminate);
+    }
     // 동일한 FINAL union case layout를 증명하고 discriminator 종류 불일치를 거부한다.
     {
         auto budget=enough();

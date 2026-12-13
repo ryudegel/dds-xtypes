@@ -36,17 +36,19 @@ public:
     // 방향성 assignability의 reader←writer 계약. native는 기존 ValueLayout
     // projection을 사용한다. 이 결과는 QoS·endpoint admission 증거가 아니다.
     Status compare_native_reader(const detail::TypeRef& reader,detail::OperationBudget& budget,
-                                 detail::WireAssignment& out) const noexcept {
+                                 detail::WireAssignment& out,
+                                 std::optional<detail::RepresentationId> encoding={}) const noexcept {
         detail::WireSchema target;
         const auto st=detail::NativeSchema::from_type(reader,budget,target);
-        return st==Status::Ok?detail::WireAssignability::compare(target,schema_,budget,out):st;
+        return st==Status::Ok?detail::WireAssignability::compare(target,schema_,budget,out,encoding):st;
     }
 
     Status compare_native_writer(const detail::TypeRef& writer,detail::OperationBudget& budget,
-                                 detail::WireAssignment& out) const noexcept {
+                                 detail::WireAssignment& out,
+                                 std::optional<detail::RepresentationId> encoding={}) const noexcept {
         detail::WireSchema source;
         const auto st=detail::NativeSchema::from_type(writer,budget,source);
-        return st==Status::Ok?detail::WireAssignability::compare(schema_,source,budget,out):st;
+        return st==Status::Ok?detail::WireAssignability::compare(schema_,source,budget,out,encoding):st;
     }
 
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
