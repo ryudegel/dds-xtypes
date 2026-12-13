@@ -13,6 +13,9 @@ template<class T> struct TypeTraits;
 // Extend by type-specific construction, destruction,
 // allocation domain, internal nonalias and no-throw publish evidence; no arbitrary T or staging.
 // Candidate only until full framing and semantic checks; publish before consumed/output success.
+// Generated composite preflight validates all members and allocator domains before any target write.
+// Publish uses only reviewed nonthrowing swaps/assignments; optional/union transitions require
+// nonthrowing move/destruction of all participating alternatives. No generic arbitrary T swap.
 template<class T> struct StaticPublishTraits { static constexpr bool supported = false; };
 template<class T, MemberId Id> struct MemberTraits;
 template<class T> struct StaticCodec {
