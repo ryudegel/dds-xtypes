@@ -8,7 +8,7 @@
 #include <mutex>
 #include <string>
 
-namespace dds::xtypes::type_object_preview {class CompleteXcdr2;}
+namespace dds::xtypes::type_object_preview {class OrdinaryCompleteRegistration;}
 
 namespace dds::xtypes::detail {
 
@@ -18,7 +18,7 @@ public:
     const TypeRef& native() const noexcept {return native_;}
     type_object_preview::CompleteHash root() const noexcept {return root_;}
 private:
-    friend class type_object_preview::CompleteXcdr2;
+    friend class type_object_preview::OrdinaryCompleteRegistration;
     OrdinaryRegistrationEvidence(TypeRef native,type_object_preview::CompleteHash root) noexcept
         :native_(std::move(native)),root_(root) {}
     TypeRef native_;

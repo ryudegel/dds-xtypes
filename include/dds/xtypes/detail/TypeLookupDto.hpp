@@ -6,9 +6,39 @@
 #include <string_view>
 #include <vector>
 
+namespace dds::xtypes::type_object_preview {
+template<class Hash,class Object> class OrdinaryWireEvidence;
+}
+
 namespace dds::xtypes::detail {
 
 using type_object_preview::TypeIdentifier;
+
+// 응답 DTO에서 직접 만들 수 없는 검증된 ordinary root 본문.
+class VerifiedLookupObject final {
+private:
+    template<class Hash,class Object> friend class type_object_preview::OrdinaryWireEvidence;
+    friend class TypeLookupStore;
+    VerifiedLookupObject(TypeIdentifier id,std::vector<std::uint8_t> body)
+        :id_(std::move(id)),body_(std::move(body)) {}
+    TypeIdentifier id_;
+    std::vector<std::uint8_t> body_;
+};
+
+// 저장소가 소유하는 단조 시계. 콜백은 차단·재진입·할당 없이 tick만 공급한다.
+struct LookupClock {
+    std::shared_ptr<const void> context;
+    std::uint64_t (*read_ticks)(const void*) noexcept=nullptr;
+};
+
+class LookupDeadline final {
+public:
+    LookupDeadline()=default;
+private:
+    friend class TypeLookupStore;
+    LookupDeadline(std::uint64_t incarnation,std::uint64_t at) noexcept:incarnation_(incarnation),at_(at) {}
+    std::uint64_t incarnation_=0,at_=0;
+};
 
 // Annex B의 opaque continuation point. 비어 있는 wire 값은 absent로 변환한다.
 class WireContinuation final {

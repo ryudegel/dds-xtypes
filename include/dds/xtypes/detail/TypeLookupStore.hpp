@@ -5,37 +5,7 @@
 #include <memory>
 #include <mutex>
 
-namespace dds::xtypes::type_object_preview {
-template<class Hash,class Object> class OrdinaryWireEvidence;
-}
-
 namespace dds::xtypes::detail {
-
-// 응답 DTO에서 직접 만들 수 없는 검증된 ordinary root 본문.
-class VerifiedLookupObject final {
-private:
-    template<class Hash,class Object> friend class type_object_preview::OrdinaryWireEvidence;
-    friend class TypeLookupStore;
-    VerifiedLookupObject(TypeIdentifier id,std::vector<std::uint8_t> body)
-        :id_(std::move(id)),body_(std::move(body)) {}
-    TypeIdentifier id_;
-    std::vector<std::uint8_t> body_;
-};
-
-// 저장소가 소유하는 단조 시계. 콜백은 차단·재진입·할당 없이 tick만 공급한다.
-struct LookupClock {
-    std::shared_ptr<const void> context;
-    std::uint64_t (*read_ticks)(const void*) noexcept=nullptr;
-};
-
-class LookupDeadline final {
-public:
-    LookupDeadline()=default;
-private:
-    friend class TypeLookupStore;
-    LookupDeadline(std::uint64_t incarnation,std::uint64_t at) noexcept:incarnation_(incarnation),at_(at) {}
-    std::uint64_t incarnation_=0,at_=0;
-};
 
 // 현재 ordinary Complete/Minimal root 본문과 조회만 지원하는 내부 저장소.
 class TypeLookupStore final {

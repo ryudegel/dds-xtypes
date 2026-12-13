@@ -1,8 +1,20 @@
 #pragma once
 #include "CompleteXcdr2.hpp"
 #include <dds/xtypes/detail/TypeLookupStore.hpp>
+#include <dds/xtypes/detail/TypeRegistry.hpp>
 
 namespace dds::xtypes::type_object_preview {
+
+// 등록 authority는 내부 discovery composition에 두고 wire/설치 preview header에 노출하지 않는다.
+class OrdinaryCompleteRegistration final {
+public:
+    // 일반 Complete의 hash·정규 바이트·의미 import가 모두 성공해야 참가자 등록 증거를 발급한다.
+    static detail::OrdinaryRegistrationEvidence registration_evidence(const CompleteHash& id,std::string_view received,
+            detail::ArenaLimits limits,const CompleteDependencies& dependencies={},
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        return detail::OrdinaryRegistrationEvidence(CompleteXcdr2::decode_type_ref(id,received,limits,dependencies,max_bytes,steps),id);
+    }
+};
 
 // lookup의 ordinary Complete 레코드를 기존 canonical decode/native import로 연결한다.
 // 외부 닫힘·endpoint revision·Core commit에 대한 권한은 이 함수의 결과에 포함되지 않는다.

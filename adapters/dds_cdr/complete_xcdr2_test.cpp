@@ -223,7 +223,7 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
-        const auto evidence=X::registration_evidence(aid,range(wire_alias),limits);
+        const auto evidence=w::OrdinaryCompleteRegistration::registration_evidence(aid,range(wire_alias),limits);
         TypeRegistry registry(1,2,1,16);
         OperationBudget budget({100,100,8,1024});
         RegistrationToken token{},again{};
@@ -253,7 +253,7 @@ int main() {
         const w::CompleteAliasType text_alias{{"BuiltinText"},w::TypeIdentifier{w::StringIdentifier{0x70,16}}};
         const auto text_bytes=X::encode_wire_object(text_alias);
         const auto text_id=X::canonical_hash(text_alias);
-        const auto text_evidence=X::registration_evidence(text_id,range(text_bytes),limits);
+        const auto text_evidence=w::OrdinaryCompleteRegistration::registration_evidence(text_id,range(text_bytes),limits);
         auto text_options=options;text_options.graph=true;
         check(register_builtin_string(executable,"BuiltinText",evidence,text_options,execution_budget,token)==Status::Unsupported);
         check(register_builtin_string(executable,"BuiltinText",text_evidence,text_options,execution_budget,token)==Status::Ok);

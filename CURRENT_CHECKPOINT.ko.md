@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-164 TypeSupport 표본·binding 수명 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-165 preview·내부 실행 ABI 경계 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `c151912715348e4fa6c458408655ca7473d36a4d`. 등록 증거 mint는 내부 discovery adapter로 이동하고 wire evidence는 Core/model 비의존 DTO만 include. Wire build/install manifest에 필요한 DTO·OperationBudget을 명시하며 TypeRegistry/TypeLookupStore/TypeSupport는 공개 preview에서 노출하지 않음. 기존 fixture를 실제 내부 등록 경로로 갱신(미실행). 변경 경로 `include/dds/xtypes/detail/TypeRegistry.hpp`, `include/dds/xtypes/detail/TypeLookupDto.hpp`, `include/dds/xtypes/detail/TypeLookupStore.hpp`, `adapters/dds_cdr/OrdinaryWireEvidence.hpp`, `adapters/dds_cdr/CompleteXcdr2.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/CMakeLists.txt`, `adapters/dds_cdr/complete_xcdr2_test.cpp`, `cmake/XTypesModules.cmake`. DCR-157 독립 검토 대기. 번호 82/87. S05-A/B/C의 최종 per-method signature, export, MSVC/runtime·Linux ABI 및 source-less 사용자 검증은 열려 있음. RTI 확장이나 vendor ABI 보증 없음. 전체 기능률 미산정. 다음 IMPL-166 작업량/소유 바이트와 ≥64KiB 공통 제한의 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-164 TypeSupport 표본·binding 수명 · PARTIAL/IN_PROGRESS
 
 부모 `3011b6d54481113c7a2b31d964ffac65f2828cf6`. raw borrow 주소를 weak sample 참조로 교체해 기존 binding identity와 일치할 때만 operation 동안 표본 pin 획득. 삭제·교체 후 dangling 사용 거절 및 기존 deleter→binding 파괴 순서 유지. 삭제후 serialize 출력 보존 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-156 독립 검토 대기. 번호 81/87. 동기 대여 계약은 유지. allocator API·Core module pin의 제품 wiring, public persistent handles 및 지원 타입의 동시 수정은 미완료. 전체 기능률 미산정. 다음 IMPL-165 preview/extension/public ABI 설치 경계 감사.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

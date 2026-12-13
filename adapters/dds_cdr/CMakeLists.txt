@@ -50,8 +50,8 @@ set(wire_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/type_object_wire/include")
 set(wire_leaf_headers CompleteXcdr2Wire.hpp MinimalXcdr2Wire.hpp OrdinaryWireEvidence.hpp
   OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp TypeIdentifierWireExtent.hpp)
 set(wire_leaf_detail_headers AnnotationValue.hpp BitsetLayout.hpp CompleteAggregateValidation.hpp MemberId.hpp
-  MinimalTypeObject.hpp NameValidation.hpp Representation.hpp ScopeDefaults.hpp
-  TypeMetadata.hpp TypeObjectDto.hpp UnionCases.hpp WireLeafAssignment.hpp)
+  MinimalTypeObject.hpp NameValidation.hpp OperationBudget.hpp Representation.hpp ScopeDefaults.hpp
+  TypeLookupDto.hpp TypeMetadata.hpp TypeObjectDto.hpp UnionCases.hpp WireLeafAssignment.hpp)
 xtypes_stage_cdr_headers("${wire_leaf_root}" "${wire_leaf_headers}" "${wire_leaf_detail_headers}")
 add_library(xtypes_type_object_wire INTERFACE)
 add_library(dds::xtypes_type_object_wire ALIAS xtypes_type_object_wire)

@@ -1,8 +1,7 @@
 #pragma once
 
 #include <dds/xtypes/detail/OperationBudget.hpp>
-#include <dds/xtypes/detail/TypeLookupStore.hpp>
-#include <dds/xtypes/detail/TypeObjectDto.hpp>
+#include <dds/xtypes/detail/TypeLookupDto.hpp>
 #include <limits>
 #include <cstddef>
 #include <utility>
