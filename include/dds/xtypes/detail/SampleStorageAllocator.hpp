@@ -95,11 +95,4 @@ std::vector<T,SampleStorageAllocator<T>> prepare_sample_storage(
     return candidate;
 }
 
-template<class T,class Reader>
-void replace_sample_storage(std::vector<T,SampleStorageAllocator<T>>& values,
-                            std::size_t count,Reader&& read) {
-    auto candidate=prepare_sample_storage(values,count,std::forward<Reader>(read));
-    values.swap(candidate);
-}
-
 } // namespace dds::xtypes::detail

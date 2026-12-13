@@ -15,6 +15,7 @@
 namespace dds::xtypes::detail {
 
 class Int32ArrayAccess;
+class Int32ArrayXcdr2Binding;
 
 using Int32ArrayLimits=TypedArrayLimits;
 
@@ -81,10 +82,16 @@ public:
         return std::forward<Consumer>(consume)(sample.storage_.values().data(),sample.storage_.values().size());
     }
 
+private:
+    friend class Int32ArrayXcdr2Binding;
+
+    // 불변 layout의 전체 flat extent로만 후보를 준비한다. decoder가 실패하면
+    // 원래 저장은 유지되며 종류별 검사 및 loan 검사를 우회할 수 없다.
     template<class Reader>
-    static void replace(Int32ArraySample& sample,std::size_t count,Reader&& read) {
-        if (count!=sample.storage_.values().size()) throw std::invalid_argument("Int32 array staging extent");
-        replace_sample_storage(sample.storage_.mutable_values(),count,std::forward<Reader>(read));
+    static auto prepare(Int32ArraySample& sample,std::size_t count,Reader&& read) {
+        if (count!=sample.layout_.extent()) throw std::invalid_argument("Int32 array staging extent");
+        using Stage=TypedCollectionDecodeStage<Int32ArraySample::Storage,Int32ArrayAccess,Int32ArrayXcdr2Binding>;
+        return Stage(sample.storage_,count,std::forward<Reader>(read));
     }
 };
 

@@ -133,4 +133,35 @@ private:
     std::shared_ptr<State> state_;
 };
 
+// Exact primitive collection의 검증 완료 후보를 호출 안에서 보관한다.
+// 해당 typed access만 후보를 만들고 지정된 binding이 decoder 반환 뒤
+// 발행한다. 크기/범위 검사는 각 layout이 맡으며 저장 allocator를 공유한다.
+template<class Storage,class PrepareAccess,class Binding>
+class TypedCollectionDecodeStage final {
+public:
+    ~TypedCollectionDecodeStage()=default;
+    TypedCollectionDecodeStage(const TypedCollectionDecodeStage&)=delete;
+    TypedCollectionDecodeStage& operator=(const TypedCollectionDecodeStage&)=delete;
+
+private:
+    friend PrepareAccess;
+    friend Binding;
+
+    template<class Reader>
+    TypedCollectionDecodeStage(Storage& target,std::size_t count,Reader&& read)
+        : target_(&target),
+          candidate_(prepare_sample_storage(target.mutable_values(),count,std::forward<Reader>(read))) {}
+
+    // 같은 owner의 loan 상태를 다시 확인하고 검증된 후보를 한 번 교체한다.
+    // 이전 값은 후보의 소멸 시 해제되므로 교체 전후의 allocation 청구를 유지한다.
+    void commit() & {
+        if (!target_) throw std::logic_error("collection decode stage already committed");
+        target_->mutable_values().swap(candidate_);
+        target_=nullptr;
+    }
+
+    Storage* target_;
+    typename Storage::Values candidate_;
+};
+
 } // namespace dds::xtypes::detail

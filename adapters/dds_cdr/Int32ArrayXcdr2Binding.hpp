@@ -19,9 +19,11 @@ public:
 
     void decode_exact(const std::uint8_t* input,std::size_t size,Int32ArraySample& sample) const {
         require_sample(sample);
-        codec_.decode_to(input,size,[&sample](std::size_t count,const auto& read) {
-            Int32ArrayAccess::replace(sample,count,read);
+        // 전체 고정 payload와 값 검사를 완료한 뒤에만 해당 표본을 교체한다.
+        auto stage=codec_.decode_to(input,size,[&sample](std::size_t count,const auto& read) {
+            return Int32ArrayAccess::prepare(sample,count,read);
         });
+        stage.commit();
     }
 
 private:

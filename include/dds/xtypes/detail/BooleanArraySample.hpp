@@ -14,6 +14,7 @@
 namespace dds::xtypes::detail {
 
 class BooleanArrayAccess;
+class BooleanArrayXcdr2Binding;
 
 class BooleanArraySample final {
     using Storage=TypedCollectionReadStorage<std::uint8_t,bool,TypedArrayLayout::FlatIndex>;
@@ -79,10 +80,16 @@ public:
         return std::forward<Consumer>(consume)(sample.storage_.values().data(),sample.storage_.values().size());
     }
 
+private:
+    friend class BooleanArrayXcdr2Binding;
+
+    // 불변 layout의 전체 flat extent로만 후보를 준비한다. decoder가 실패하면
+    // 원래 저장은 유지되며 종류별 검사 및 loan 검사를 우회할 수 없다.
     template<class Reader>
-    static void replace(BooleanArraySample& sample,std::size_t count,Reader&& read) {
-        if (count!=sample.storage_.values().size()) throw std::invalid_argument("Boolean array staging extent");
-        replace_sample_storage(sample.storage_.mutable_values(),count,[&](std::uint8_t* out) {
+    static auto prepare(BooleanArraySample& sample,std::size_t count,Reader&& read) {
+        if (count!=sample.layout_.extent()) throw std::invalid_argument("Boolean array staging extent");
+        using Stage=TypedCollectionDecodeStage<BooleanArraySample::Storage,BooleanArrayAccess,BooleanArrayXcdr2Binding>;
+        return Stage(sample.storage_,count,[&](std::uint8_t* out) {
             std::forward<Reader>(read)(out);
             require_boolean_octets(out,count);
         });

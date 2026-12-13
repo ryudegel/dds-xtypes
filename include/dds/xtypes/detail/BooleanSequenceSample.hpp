@@ -12,6 +12,7 @@
 namespace dds::xtypes::detail {
 
 class BooleanSequenceAccess;
+class BooleanSequenceXcdr2Binding;
 
 // A typed Boolean sequence with a contiguous canonical 0/1 byte block.
 class BooleanSequenceSample final {
@@ -98,8 +99,10 @@ private:
     // 후보는 reader와 canonical 0/1 검사를 마친 뒤에만 binding으로 돌아간다.
     template<class Reader>
     static auto prepare(BooleanSequenceSample& sample,std::size_t count,Reader&& read) {
-        return TypedSequenceDecodeStage<std::uint8_t,bool>(
-            sample.storage_,sample.layout_,count,[&](std::uint8_t* out) {
+        sample.layout_.check_size(count,sample.storage_.mutable_values().max_size());
+        using Stage=TypedCollectionDecodeStage<BooleanSequenceSample::Storage,
+            BooleanSequenceAccess,BooleanSequenceXcdr2Binding>;
+        return Stage(sample.storage_,count,[&](std::uint8_t* out) {
                 std::forward<Reader>(read)(out);
                 require_boolean_octets(out,count);
             });

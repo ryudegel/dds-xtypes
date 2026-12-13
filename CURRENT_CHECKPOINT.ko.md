@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 IMPL-010 fixed array decode publication (CURRENT)
+
+소스 기준 부모 `00a23635a219c8997a3c58c2302d8e16aeaec2bc`. 이번 `[skip ci]` 커밋은 Int32·Boolean 고정 배열에도 기존 시퀀스의 동일 owner 후보 준비 및 exact decode 완료 후 발행을 적용한다. 배열의 고정 길이·snapshot·loan·값 검사를 유지하며 검증/예산 실패 시 기존 값이 보존된다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 한글 주석 및 미실행 fixture 범위를 기록했다. 컴파일·빌드·시험·수동 CI 없음.
+
+첫 후속은 WP04 구조체의 staged write. `StructureScalarSample::replace_values_from`와 optional/field 수정에서 DAT Edit purpose, 실제 allocator와 실패 처리를 대조한다. 배치 전 계정 잔여는 부모 확인 5시간 46%, 주간 62%. 배치 후 수치를 직접 조회할 수 없어 다음 실측 확인까지 구현을 중지한다.
+
 ## 2026-12-13 — R2.3 IMPL-009 sequence decode publication (CURRENT)
 
 소스 기준 부모 `d405e87f09d889432cbb983470a1d5a93f4645a3`. 이번 `[skip ci]` 커밋에서 Int32·Boolean sequence의 typed 후보는 동일 owner allocator를 사용하며, exact bare XCDR2 decoder가 완료된 뒤에만 두 binding이 값을 교체한다. snapshot·한도·loan·정규 Boolean 실패에서 기존 값이 유지되는 경계를 구현했다. 상세와 미실행 fixture는 [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)에 있다. 컴파일·빌드·시험·수동 CI 없음. framed 및 일반 DAT stage는 미구현이다.

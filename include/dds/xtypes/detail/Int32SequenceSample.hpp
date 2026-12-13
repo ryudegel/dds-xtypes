@@ -13,6 +13,7 @@ namespace dds::xtypes::detail {
 
 class Int32SequenceReadAccess;
 class Int32SequenceWriteAccess;
+class Int32SequenceXcdr2Binding;
 
 using Int32SequenceLimits=TypedSequenceLimits;
 
@@ -99,8 +100,10 @@ class Int32SequenceWriteAccess final {
 
     template<class Reader>
     static auto prepare(Int32SequenceSample& sample,std::size_t count,Reader&& read) {
-        return TypedSequenceDecodeStage<std::int32_t>(
-            sample.storage_,sample.layout_,count,std::forward<Reader>(read));
+        sample.layout_.check_size(count,sample.storage_.mutable_values().max_size());
+        using Stage=TypedCollectionDecodeStage<Int32SequenceSample::Storage,
+            Int32SequenceWriteAccess,Int32SequenceXcdr2Binding>;
+        return Stage(sample.storage_,count,std::forward<Reader>(read));
     }
 };
 
