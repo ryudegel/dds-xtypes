@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-061 WP04 native value equality · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `4d98d436727210f9cd5f1b4f9863fa3a42b24567`. NativeData equals exact 선언 snapshot, typed holder vector/문자열/구조체/Union discriminator/Optional presence/Bitset/Map sorted key 순회/복합 컬렉션 비교; registry ID와 삽입 순서 무관, owner scratch 및 cumulative budget, 실패 시 bool out 보존. DCR-052: numeric floating equality(NaN unequal, signed zero equal), unordered Map 제품 정책, required 누락 default 동치의 imported representation 및 cross-type/PSM parity는 후속 검토. fixture 작성·미실행. 다음 LoanLease. configure/compile/test/CI 미실행.
+
 ## 2026-12-13 — IMPL-060 WP04 exact-snapshot compound copy and loan clone · SOURCE_EDITED_NOT_BUILT (CURRENT)
 
 부모 `8c4a671741ebbe35e142f23f32e69649cbb81cfd`. read_complex_copy/write_complex_copy/LoanLease clone, 동일 Arena/metadata/declared snapshot 검증, 독립 layout의 NodeId 재매핑, typed block 및 flat compound subtree BFS 복제, 자식 ID 재발급, 기존 후손 tombstone, 부재 Optional의 default 없는 명시 copy, root/loan authority 및 원자 후보. DCR-051: assignability cross-type, absent map/append complex copy, map reservation/PSM, journal 후속. layout remap 선형 비용 및 전체 후보 peak 미최적화. fixture 작성·미실행. 다음 IMPL-061 equality. configure/compile/test/CI 미실행.

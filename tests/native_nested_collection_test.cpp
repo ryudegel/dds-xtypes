@@ -617,4 +617,21 @@ int main(){
     check(lease.write_complex_copy({},independent,copy_budget)==Status::Precondition);
     check(root.return_loan(lease)==Status::Ok);
     check(independent.read(element(member(4),0),value,copy_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==81);
+    // 독립 registry/선언 snapshot의 값 비교, 차이 및 실패 시 out 보존.
+    {
+        auto eq_budget=enough();
+        NativeData first,second;
+        check(NativeData::create(layout,{},option_limits,eq_budget,first)==Status::Ok);
+        check(first.resize(seq,2,eq_budget)==Status::Ok);
+        check(first.clone(eq_budget,second)==Status::Ok);
+        bool equal_result=false;
+        check(first.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
+        check(second.write(element(seq,1),{Kind::Int32,std::int64_t{91}},eq_budget)==Status::Ok);
+        check(first.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
+        check(first.write_complex_copy(member(2),independent,eq_budget)==Status::Ok);
+        check(first.clone(eq_budget,second)==Status::Ok);
+        check(first.equals(second,equal_result,eq_budget)==Status::Ok && equal_result);
+        check(second.ensure_optional(member(3),eq_budget)==Status::Ok);
+        check(first.equals(second,equal_result,eq_budget)==Status::Ok && !equal_result);
+    }
 }

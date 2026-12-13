@@ -410,6 +410,12 @@ public:
         return write_complex(*state_,1,state_->payload->layout.model_type(),selector,*source.state_,budget);
     }
 
+    // 동일 선언 snapshot의 실제 값만 비교한다. 내부 ID/registry tombstone은 비교하지 않는다.
+    Status equals(const NativeData& other,bool& out,OperationBudget& budget) const noexcept {
+        if(!available(state_) || !available(other.state_)) return Status::Precondition;
+        return equal_payload(*state_,*other.state_,out,budget);
+    }
+
     // root/중첩 구조체/컬렉션의 실제 원소 수를 공통 해소한다.
     Status item_count(const ValueSelector& selector,std::size_t& out,OperationBudget& budget) const noexcept {
         if(!available(state_)) return Status::Precondition;
@@ -3687,6 +3693,172 @@ private:
         } catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(const std::invalid_argument&) {return Status::InvalidArgument;}
+          catch(...) {return Status::Error;}
+    }
+
+    // Binary128의 numeric equality: NaN은 unequal, signed zero는 equal.
+    // 일반 유한값 및 infinity는 canonical MSB-first 표현을 비교한다.
+    template<class T> static bool equal_atom(const T& a,const T& b) noexcept {
+        if constexpr(std::is_same_v<T,Binary128>) {
+            const auto classify=[](const Binary128& value) {
+                const auto& bits=value.bits;
+                bool fraction=false;
+                for(std::size_t i=2;i<bits.size();++i) fraction|=bits[i]!=0;
+                const auto exponent=((static_cast<unsigned>(bits[0])&0x7fu)<<8)|bits[1];
+                return std::pair<bool,bool>{exponent==0x7fffu && fraction,exponent==0 && !fraction};
+            };
+            const auto x=classify(a),y=classify(b);
+            return !x.first && !y.first && ((x.second && y.second) || a.bits==b.bits);
+        } else return a==b;
+    }
+    template<class V> static bool equal_scalar_variant(const V& a,const V& b) noexcept {
+        return std::visit([&](const auto& value) {
+            using T=std::decay_t<decltype(value)>;
+            const auto* other=std::get_if<T>(&b);
+            return other && equal_atom(value,*other);
+        },a);
+    }
+    // 문자열은 복제하지 않고 논리 길이/내용만 비교한다.
+    template<class S>
+    static Status equal_text(const S& a,const S& b,bool& equal,OperationBudget& budget) noexcept {
+        if(a.size()!=b.size()) {equal=false;return budget.charge(1,0,0);}
+        if(a.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(typename S::value_type))
+            return Status::BudgetExceeded;
+        const auto debit=budget.charge(a.size(),0,a.size()*sizeof(typename S::value_type));
+        if(debit!=Status::Ok) return debit;
+        equal=a==b;return Status::Ok;
+    }
+    // TypedBlock 비교는 holder vector에서 직접 수행하며 임시 scalar vector가 없다.
+    static Status equal_block(const TypedBlock& a,const TypedBlock& b,bool& equal,
+                              OperationBudget& budget) noexcept {
+        if(a.kind_!=b.kind_ || a.size()!=b.size()) {equal=false;return budget.charge(1,0,0);}
+        const auto debit=a.charge_elements(a.size(),0,budget);if(debit!=Status::Ok) return debit;
+        return a.visit_values<Status>([&](const auto& values) {
+            using V=std::decay_t<decltype(values)>;
+            const auto* other=std::get_if<V>(&b.values_);
+            if(!other) return Status::Error;
+            equal=std::equal(values.begin(),values.end(),other->begin(),
+                [](const auto& x,const auto& y){return equal_atom(x,y);});
+            return Status::Ok;
+        });
+    }
+    // 두 registry의 독립 ID를 pair로 순회한다. map은 sorted ordinal을 사용하여
+    // 삽입 순서와 무관하게 동일 key/value를 비교한다.
+    static Status equal_payload(const StorageState& left,const StorageState& right,bool& out,
+                                OperationBudget& budget) noexcept {
+        try {
+            const auto& a=*left.payload;const auto& b=*right.payload;
+            const auto initial=budget.charge(1,1,0);if(initial!=Status::Ok) return initial;
+            if(!a.layout.model_type().same_snapshot(b.layout.model_type())) {out=false;return Status::Ok;}
+            bool equal=true;
+            if(const auto* value=std::get_if<FixedScalarValue>(&a.value)) {
+                const auto* other=std::get_if<FixedScalarValue>(&b.value);
+                const auto debit=budget.charge(1,1,FixedScalarStorage::width(a.resolved_type.spec()));
+                if(debit!=Status::Ok) return debit;
+                out=other && equal_scalar_variant(*value,*other);return Status::Ok;
+            }
+            if(const auto* value=std::get_if<Text8>(&a.value)) {
+                const auto* other=std::get_if<Text8>(&b.value);if(!other) return Status::Error;
+                const auto status=equal_text(*value,*other,equal,budget);
+                if(status==Status::Ok) out=equal;return status;
+            }
+            if(const auto* value=std::get_if<Text16>(&a.value)) {
+                const auto* other=std::get_if<Text16>(&b.value);if(!other) return Status::Error;
+                const auto status=equal_text(*value,*other,equal,budget);
+                if(status==Status::Ok) out=equal;return status;
+            }
+            using Pair=std::pair<std::uint64_t,std::uint64_t>;
+            std::vector<Pair,SampleStorageAllocator<Pair>> work{SampleStorageAllocator<Pair>(left.account)};
+            const auto enqueue=[&](Pair item)->Status {
+                const auto debit=budget.charge(1,1,sizeof(Pair));if(debit!=Status::Ok) return debit;
+                if(work.size()==work.capacity()) {
+                    const auto old=work.capacity(),max=work.max_size();if(old==max) return Status::LimitExceeded;
+                    const auto next=old?(old>max-old?max:old*2):std::size_t{1};
+                    if(next>(std::numeric_limits<std::size_t>::max)()/sizeof(Pair)) return Status::LimitExceeded;
+                    const auto charged=budget.charge(work.size(),0,next*sizeof(Pair));if(charged!=Status::Ok) return charged;
+                    work.reserve(next);
+                }
+                work.push_back(item);return Status::Ok;
+            };
+            auto status=enqueue({1,1});if(status!=Status::Ok) return status;
+            for(std::size_t cursor=0;equal && cursor<work.size();++cursor) {
+                const auto [id,other_id]=work[cursor];
+                if(const auto* block=block_at(a,id)) {
+                    const auto* other=block_at(b,other_id);if(!other) return Status::Error;
+                    status=equal_block(*block,*other,equal,budget);if(status!=Status::Ok) return status;
+                    continue;
+                }
+                const auto* x=record_at(a,id);const auto* y=record_at(b,other_id);
+                if(!x || !y || x->depth>budget.remaining().depth || y->depth>budget.remaining().depth)
+                    return !x || !y?Status::Error:Status::BudgetExceeded;
+                if(a.layout.state_->model_nodes[x->node]!=b.layout.state_->model_nodes[y->node])
+                    return Status::Error;
+                if(bool(x->choice)!=bool(y->choice) || bool(x->bits)!=bool(y->bits) ||
+                   bool(x->elements)!=bool(y->elements) || bool(x->text)!=bool(y->text) ||
+                   bool(x->map)!=bool(y->map)) return Status::Error;
+                if(x->choice) {
+                    if(!x->choice->selected || !y->choice->selected) return Status::Error;
+                    status=budget.charge(1,1,FixedScalarStorage::width(node_spec(a,x->choice->resolved)));
+                    if(status!=Status::Ok) return status;
+                    equal=x->choice->active==y->choice->active &&
+                        equal_scalar_variant(x->choice->discriminator,y->choice->discriminator);
+                    if(!equal) break;
+                }
+                if(x->bits) {
+                    status=equal_text(*x->bits,*y->bits,equal,budget);
+                    if(status!=Status::Ok) return status;
+                    continue;
+                }
+                if(x->elements) {
+                    if(x->elements->size()!=y->elements->size()) {equal=false;break;}
+                    for(std::size_t i=0;i<x->elements->size();++i) {
+                        status=enqueue({(*x->elements)[i],(*y->elements)[i]});if(status!=Status::Ok) return status;
+                    }
+                    continue;
+                }
+                if(x->text) {
+                    status=std::visit([&](const auto& values)->Status {
+                        using V=std::decay_t<decltype(values)>;
+                        const auto* other=std::get_if<V>(&y->text->values);if(!other) return Status::Error;
+                        if(values.size()!=other->size()) {equal=false;return Status::Ok;}
+                        for(std::size_t i=0;equal && i<values.size();++i) {
+                            const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+                            const auto result=equal_text(values[i],(*other)[i],equal,budget);
+                            if(result!=Status::Ok) return result;
+                        }
+                        return Status::Ok;
+                    },x->text->values);
+                    if(status!=Status::Ok) return status;
+                    continue;
+                }
+                const auto& xf=x->aggregate.fields;const auto& yf=y->aggregate.fields;
+                if(xf.size()!=yf.size()) {equal=false;break;}
+                if(x->map && (!x->map_index || !y->map_index ||
+                   x->map_index->size()!=xf.size()/2 || y->map_index->size()!=yf.size()/2)) return Status::Error;
+                for(std::size_t i=0;equal && i<xf.size();++i) {
+                    const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+                    const auto xi=x->map?2*(*x->map_index)[i/2]+i%2:i;
+                    const auto yi=y->map?2*(*y->map_index)[i/2]+i%2:i;
+                    if(xi>=xf.size() || yi>=yf.size()) return Status::Error;
+                    const auto& u=xf[xi].value;const auto& v=yf[yi].value;
+                    if(bool(u)!=bool(v)) {equal=false;break;}
+                    if(!u) continue; // 정상 발행 표본에서는 required 활성 값이 항상 존재.
+                    status=std::visit([&](const auto& value)->Status {
+                        using T=std::decay_t<decltype(value)>;
+                        const auto* other=std::get_if<T>(&*v);if(!other) return Status::Error;
+                        if constexpr(std::is_same_v<T,ChildInstance>) return enqueue({value.id,other->id});
+                        else if constexpr(std::is_same_v<T,FixedScalarValue>) {
+                            const auto charge=budget.charge(1,1,FixedScalarStorage::width(field_spec(a,xf[xi])));
+                            if(charge!=Status::Ok) return charge;
+                            equal=equal_scalar_variant(value,*other);return Status::Ok;
+                        } else return equal_text(value,*other,equal,budget);
+                    },*u);
+                    if(status!=Status::Ok) return status;
+                }
+            }
+            out=equal;return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
     }
 
