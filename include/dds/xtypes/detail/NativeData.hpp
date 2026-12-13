@@ -1,7 +1,7 @@
 #pragma once
 #include "ValueLayout.hpp"
 #include "ScalarValue.hpp"
-#include "ScalarSample.hpp"
+#include "FixedScalarStorage.hpp"
 #include "SampleStorageAllocator.hpp"
 #include <atomic>
 #include <cstddef>
@@ -39,7 +39,7 @@ class DynamicDecoder;
 
 /**
  * @brief 불변 ValueLayout과 실제 표본 값 및 접근 권한을 연결하는 root.
- * @note 현재 실행 가능한 저장 shape는 Boolean/Int32 scalar root(typedef 포함)이다.
+ * @note 현재 실행 가능한 저장 shape는 고정 스칼라 root(typedef 포함)이다.
  *       복합 instance, typed collection, loan 및 stage 실행은 후속 구현 대상이다.
  *       동일 authority의 읽기/쓰기/이동/소멸은 외부에서 직렬화해야 한다.
  */
@@ -85,13 +85,12 @@ public:
         if (!selector.path.empty()) return Status::NotFound;
         if (state_->revision==(std::numeric_limits<std::uint64_t>::max)())
             return Status::LimitExceeded;
-        ScalarSampleValue value;
-        const auto validated=to_scalar(state_->payload->kind,input,value);
+        FixedScalarValue value;
+        const auto validated=FixedScalarStorage::prepare(
+            state_->payload->resolved_type.spec(),input.kind,input.scalar,budget,value);
         if (validated!=Status::Ok) return validated;
-        const auto charged=budget.charge(1,1,scalar_width(input.kind));
-        if (charged!=Status::Ok) return charged;
-        // to_scalar에서 기존 ScalarSample의 kind 선행조건을 충족했다.
-        state_->payload->scalar.write(value);
+        // 모든 실패 가능한 검증이 끝났으며 고정 값의 대입은 예외가 없다.
+        state_->payload->scalar=value;
         ++state_->revision;
         return Status::Ok;
     }
@@ -135,13 +134,15 @@ private:
     friend class StagedWrite;
     friend class DynamicDecoder;
 
-    // 현재 scalar payload는 기존 ScalarSample을 소유한다. 검증 엔진을 복제하지 않는다.
+    // 하나의 고정 값만 보유하며 원본 선언을 참조한다. 별도 타입 모델을 만들지 않는다.
     struct PayloadState {
-        PayloadState(ValueLayout layout_value,Kind scalar_kind,ScalarSample sample)
-            : layout(std::move(layout_value)),kind(scalar_kind),scalar(std::move(sample)) {}
+        PayloadState(ValueLayout layout_value,TypeRef resolved,Kind scalar_kind,FixedScalarValue sample)
+            : layout(std::move(layout_value)),resolved_type(std::move(resolved)),
+              kind(scalar_kind),scalar(std::move(sample)) {}
         ValueLayout layout;
+        TypeRef resolved_type;
         Kind kind;
-        ScalarSample scalar;
+        FixedScalarValue scalar;
     };
     // control은 root 소멸 이후 남을 수 있지만 payload를 보유하지 않는다.
     // 대여/단계/콜백의 실행 경계는 이후에도 동일 authority를 사용한다.
@@ -175,34 +176,12 @@ private:
         state_->payload.reset();
         state_.reset();
     }
-    static std::size_t scalar_width(Kind kind) noexcept {
-        return kind==Kind::Boolean?std::size_t{1}:sizeof(std::int32_t);
-    }
-    // wide 전달형을 기존 narrow scalar 저장형으로 범위 검사 후 변환한다.
-    static Status to_scalar(Kind kind,const ValueInput& input,ScalarSampleValue& out) noexcept {
-        if (kind!=input.kind) return Status::InvalidArgument;
-        if (kind==Kind::Boolean) {
-            const auto* value=std::get_if<bool>(&input.scalar);
-            if (!value) return Status::InvalidArgument;
-            out=*value;
-        } else if (kind==Kind::Int32) {
-            const auto* value=std::get_if<std::int64_t>(&input.scalar);
-            if (!value || *value<(std::numeric_limits<std::int32_t>::min)() ||
-                *value>(std::numeric_limits<std::int32_t>::max)()) return Status::InvalidArgument;
-            out=static_cast<std::int32_t>(*value);
-        } else return Status::Unsupported;
-        return Status::Ok;
-    }
     static Status read_scalar(const StorageState& state,ValueInput& out,
                               OperationBudget& budget) noexcept {
-        const auto kind=state.payload->kind;
-        const auto charged=budget.charge(1,1,scalar_width(kind));
+        const auto& payload=*state.payload;
+        const auto charged=budget.charge(1,1,FixedScalarStorage::width(payload.resolved_type.spec()));
         if (charged!=Status::Ok) return charged;
-        const auto value=state.payload->scalar.read();
-        ValueInput next{kind,false};
-        if (kind==Kind::Boolean) next.scalar=std::get<bool>(value);
-        else next.scalar=std::int64_t{std::get<std::int32_t>(value)};
-        // 두 값 대안은 할당하지 않으며 출력 교체도 예외를 발생시키지 않는다.
+        ValueInput next{payload.kind,FixedScalarStorage::export_value(payload.scalar)};
         static_assert(std::is_nothrow_move_assignable_v<ValueInput>);
         out=std::move(next);
         return Status::Ok;
@@ -221,32 +200,19 @@ private:
     static Status create_scalar(const ValueLayout& layout_value,const ValueInput* initial,
                                 DataAccessLimits limits,OperationBudget& budget,NativeData& out) noexcept {
         if (!layout_value) return Status::InvalidArgument;
-        const auto kind=layout_value.state_->nodes[layout_value.state_->resolved_root].kind;
-        if (kind!=Kind::Boolean && kind!=Kind::Int32) return Status::Unsupported;
-        std::optional<ScalarSampleValue> value;
-        if (initial) {
-            ScalarSampleValue converted;
-            const auto valid=to_scalar(kind,*initial,converted);
-            if (valid!=Status::Ok) return valid;
-            value=converted;
-        }
-        const auto start=budget.charge(1,1,scalar_width(kind));
-        if (start!=Status::Ok) return start;
-
-        // 기존 alias/기본값 순회의 성공 차감은 예외 시에도 상위 예산에 반영한다.
-        const auto before=budget.remaining().steps;
-        auto remaining=before;
-        std::optional<ScalarSample> sample;
-        Status prepared=Status::Ok;
+        // compile에서 확정한 provenance로 실제 선언을 조회한다.
+        // TypeRef는 layout과 동일한 Arena/metadata를 보유한다.
+        TypeRef resolved;
         try {
-            sample=ScalarSample(layout_value.model_type(),value,remaining,ScalarSample::SharedSteps{});
-        } catch (const std::length_error&) { prepared=Status::BudgetExceeded; }
-          catch (const std::domain_error&) { prepared=Status::InsufficientInformation; }
-          catch (const std::bad_alloc&) { prepared=Status::NoMemory; }
-          catch (const std::invalid_argument&) { prepared=Status::InvalidArgument; }
-          catch (...) { prepared=Status::Error; }
-        const auto debit=budget.charge(before-remaining,0,0);
-        if (debit!=Status::Ok) return debit;
+            resolved=layout_value.model_type().related(
+                layout_value.state_->model_nodes[layout_value.state_->resolved_root]);
+        } catch (...) { return Status::Error; }
+        const auto& spec=resolved.spec();
+        const auto kind=binding_kind(spec);
+        if (!FixedScalarStorage::width(spec)) return Status::Unsupported;
+        FixedScalarValue sample;
+        const auto prepared=initial?FixedScalarStorage::prepare(spec,initial->kind,initial->scalar,budget,sample):
+            FixedScalarStorage::default_value(layout_value.model_type(),spec,budget,sample);
         if (prepared!=Status::Ok) return prepared;
 
         // logical work와 실제 owner quota를 분리한다.
@@ -257,7 +223,7 @@ private:
         try {
             const SampleStorageAllocator<std::byte> account(limits.max_storage_bytes);
             auto payload=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
-                layout_value,kind,std::move(*sample));
+                layout_value,std::move(resolved),kind,std::move(sample));
             auto candidate=std::allocate_shared<StorageState>(SampleStorageAllocator<StorageState>(account),
                 limits,account,std::move(payload));
             const auto id=next_storage_id();

@@ -22,3 +22,6 @@ IMPL-019의 좁은 조회 최적화는 기존 VIEW/DAT 재사용을 위한 마�
 
 ## IMPL-022 후속 정합성
 NativeData 및 ConstBoundAccess의 실제 Boolean/Int32 root 구현. 기존 ScalarSample payload 재사용, control/payload 분리 및 revision/identity 검사. LoanLease 발행/중첩 및 StagedWrite/compound/collection 실행은 미완료. DCR-010~012로 private placement 및 자원/주소/steps 추적. 독립 리뷰 및 컴파일/시험 없음.
+
+## IMPL-023 후속 정합성
+NativeData의 narrow scalar payload를 고정 공통 variant로 교체하여 primitive 15종/Enum/Bitmask의 실제 root 저장/접근을 구현했다. 기존 검증/기본값 모델 재사용, 동일 control/owner 유지. DCR-013/014의 저장 표현과 Enum/Bitmask 로컬 정책은 독립 리뷰 대기. 문자열/복합/LoanLease/Stage 및 표준 공개 API와 wire/변환 미완. 실제 컴파일/시험 없음.

@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-023 NativeData 고정 스칼라 확장 (CURRENT)
+
+부모 `4e4c4098aa00720b1037af918cf574ca9308b58b`. FixedScalarStorage.hpp 및 NativeData 공통 고정 값: primitive 15종, Enum/Bitmask, alias 기본값 및 기존 검증 재사용. Float128 canonical bits, IEEE host 조건, Enum/Bitmask 로컬 정책. DCR-013/014 기록; canonical 변경 없음. 한글 주석 및 미실행 fixture. String/WString/compound/typed collection/loan/stage와 cross-kind/range/wire 미완. 다음 기존 BasicStringSample 및 owner allocator 재사용 owning text 통합, 후속 typed block/authority. Bitset DCR-008 OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-022 NativeData scalar root/control/payload (CURRENT)
 
 부모 `7e02c96bc965da440d6072bc9ec64a5b28acd72a`. 실제 NativeData.hpp/ScalarValue.hpp, 기존 ScalarSample/MemberDefaults reuse 및 공통 steps 연결. Boolean/Int32 root create/read/write/clone/resolve_existing/bind_read/storage_usage, control/payload 분리 및 stale bound access. 동일 allocator 요청 회계, layout/장부 객체 제외. DCR-010~012 기록, canonical 계약 변경 없음. 한글 주석/미실행 fixture. 다음: 저장 shape 확장, 실제 LoanLease/StagedWrite 및 기존 typed storage 통합; DCR-008 bitset 미해결. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
