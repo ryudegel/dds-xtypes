@@ -4,5 +4,9 @@
 #include "API_MODERN.hpp"
 namespace dds::xtypes::design_r2 {
 // Existing BindingInteropAccess retained: same immutable TypeRef provenance.
-// Explicit projections only; no TypeObject import or byte serialization dependency.
+// Explicit type projections only; no TypeObject import or byte serialization dependency.
+// Nil maps to nil; nonnil retains the exact immutable native snapshot.
+Status to_traditional(const ModernTypeDelegate&, OperationBudget&, TraditionalTypeReference&) noexcept;
+Status to_modern(const TraditionalTypeReference&, OperationBudget&, ModernTypeDelegate&) noexcept;
+// Cross-PSM mutable data/loan aliasing is not part of this extension.
 }

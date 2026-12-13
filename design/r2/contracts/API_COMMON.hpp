@@ -7,8 +7,11 @@ namespace dds::xtypes::design_r2 {
 struct BindingContext { Limits limits; DataAccessLimits data_limits; };
 enum class BindingFailureKind { BadParameter, Precondition, Unsupported, OutOfResources, NoData, Error };
 enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValue };
+enum class BindingOperation { General, MemberLookup, FactoryCreate, FactoryDelete, LoanAcquire, LoanReturn, ProviderLoad, WireReceive };
+struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation; };
 struct BindingFailure { BindingFailureKind kind; Status native_status; };
 Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
+Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept; // per-method nil/throw/return selection remains facade-owned
 // Operation-specific nil/exception contract overrides generic classification; no false result on errors.
 struct FactoryEpoch { std::uint64_t context, generation; };
 enum class FactoryState { Active, Retired };
@@ -21,6 +24,8 @@ public:
     FactoryEpoch epoch() const noexcept;
     FactoryState state() const noexcept;
     Status retire() noexcept;
+    // Admission linearization with retire; copy configured limits, never reset a caller's budget.
+    Status admit(FactoryEpoch expected, BindingContext&) const noexcept;
 private:
     struct State;
     std::shared_ptr<State> state_;
@@ -34,6 +39,7 @@ public:
     Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
     Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
     Status loan(const DataMemberHandle&, OperationBudget&, BindingDataReference&) noexcept;
+    Status loan(const DataMemberHandle&, LoanMode, OperationBudget&, BindingDataReference&) noexcept;
     Status return_loan(BindingDataReference&) noexcept;
     Status clone(OperationBudget&, BindingDataReference&) const noexcept;
     Status equals(const BindingDataReference&, OperationBudget&, bool&) const noexcept;
@@ -46,7 +52,8 @@ public:
     Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(OperationBudget&, std::size_t&) const noexcept;
-    TypeRef type() const noexcept;
+    Status view_type(TypeRef&) const noexcept;
+    TypeRef type() const noexcept; // legacy helper: nil if no active valid view, not public error mapping
 private:
     std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
 };

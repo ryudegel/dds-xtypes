@@ -7,4 +7,7 @@ namespace dds::xtypes::design_r2 {
 struct ModernTypeDelegate { TypeRef native; };
 struct ModernDataDelegate { BindingDataReference native; };
 // 2012 value() wrappers use common typed access. Additional operations explicit extensions.
+// Delegate storage pins borrowed name/member/annotation views; exact Reference ABI pending S05.
+Status project_modern_type(const TypeRef&, OperationBudget&, ModernTypeDelegate&) noexcept;
+Status project_modern_data(const BindingDataReference&, OperationBudget&, ModernDataDelegate&) noexcept;
 }

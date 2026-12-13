@@ -7,4 +7,7 @@ namespace dds::xtypes::design_r2 {
 struct TraditionalTypeReference { TypeRef native; };
 struct TraditionalDataReference { BindingDataReference native; };
 // Annex C methods delegate to API_COMMON/BLD_CORE/VIEW; no Modern dependency.
+// Internal projection seams, not final _ptr/_var signatures. Do not expose native pointers.
+Status project_traditional_type(const TypeRef&, OperationBudget&, TraditionalTypeReference&) noexcept;
+Status project_traditional_data(const BindingDataReference&, OperationBudget&, TraditionalDataReference&) noexcept;
 }

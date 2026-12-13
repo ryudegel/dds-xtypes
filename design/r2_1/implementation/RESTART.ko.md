@@ -49,3 +49,7 @@
 ## 2026-12-13 · TypeSupport 상세 (최신)
 
 부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세](TYPE_SUPPORT_DETAIL.ko.md), SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT/DDS_COMPOSE 및 manifest 동기화. native codec identity/registry 독립, profile/initial value/typed bridge, optional DDS metadata/registration 및 4 builtin. 다음 LanguageBinding → runtime 계약/diagram/gate 감사. 실제 구현/표준/ABI/독립 리뷰 미완. D1 NO-GO, GEN 후속, compile/test 없음.
+
+## 2026-12-13 · LanguageBinding 상세 (최신)
+
+부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md) 우선. [상세](LANGUAGE_BINDING_DETAIL.ko.md), DAT/7 API 계약 및 manifest 동기화. 기존 type preview/interop 재사용, factory/loan/error 및 optional provider/import. 11개 runtime 설계 후보 확보. 다음 전체 contract audit/derived diagram refresh/G1–G7 evidence 및 review scope. 실제 public DynamicData/ABI/S05/S08/독립 리뷰 미완. GEN 후속, D1 NO-GO, compile/test 없음.

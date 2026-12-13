@@ -1,3 +1,7 @@
+## 2026-12-13 — R2.1 LanguageBinding 상세 설계 (최신)
+
+- 부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [LanguageBinding 상세](design/r2_1/implementation/LANGUAGE_BINDING_DETAIL.ko.md). DAT/7 API 설계 계약 및 manifest 동기화, 기존 Traditional/Modern type preview/interop/descriptor 재사용, common factory admission/loan/error, optional full provider/import. 실제 public DynamicData/SMART DDS ABI와 S05/S08 미결. 11개 runtime 기본·상세 설계 후보 확보, freeze 아님. 다음 전체 runtime 계약·파생 다이어그램/인덱스 갱신 및 G1–G7 감사, GEN DEFERRED_GEN. 제품/CMake/고정 Core 불변, compile/test 보류, D1 NO-GO. 원격 HEAD 기준 재개.
+
 ## 2026-12-13 — R2.1 TypeSupport 상세 설계 (최신)
 
 - 부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. [현재 체크포인트](CURRENT_CHECKPOINT.ko.md), [TypeSupport 상세](design/r2_1/implementation/TYPE_SUPPORT_DETAIL.ko.md). SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT/DDS_COMPOSE와 manifest 동기화, native codec에서 identity/registry 의존 제거, static isolation, explicit reader plan/initial values/typed bridge 및 DDS metadata/registration/builtin 조립 분리. 기존 typed codec 및 TYPEID 재사용. 다음 LanguageBinding → 전체 runtime 계약/다이어그램/gate 감사. GEN DEFERRED_GEN. 제품 소스/CMake/고정 Core 불변, compile/test 보류, S05/S11 및 독립 리뷰 미결, D1 NO-GO. 원격 HEAD 기준 재개.

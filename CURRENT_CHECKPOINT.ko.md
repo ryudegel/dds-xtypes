@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -29,9 +29,11 @@
 
 - TypeSupport: [상세 설계](design/r2_1/implementation/TYPE_SUPPORT_DETAIL.ko.md), SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT/DDS_COMPOSE 동기화. native codec에서 identity/registry 의존 제거, explicit profile/initial values/typed bridge 및 DDS 광고·등록/4 builtin 분리. 기존 typed codec 재사용. 실제 구현/S05/S11 및 독립 리뷰 남음.
 
+- LanguageBinding: [상세 설계](design/r2_1/implementation/LANGUAGE_BINDING_DETAIL.ko.md), DAT 및 7개 API 계약 동기화. 기존 Traditional/Modern type preview/interop/descriptor 재사용, common factory admission/loan/status 및 optional provider/import. 실제 public DynamicData 및 ABI/표준 검증 미완. 11개 runtime 관리 모듈 기본·상세 설계 후보 확보, 동결 아님.
+
 ## 다음 배치 (아직 미완료)
-1. LanguageBinding(Traditional / Modern public mapping) 상세 보강. S05 실제 SMART DDS ABI, S01/S02/S03/S04/S08/S09/S10 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.
-2. 1차 runtime 범위 전체 다이어그램 일괄 갱신 및 G1–G7 설계 감사/독립 리뷰. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
+1. 1차 runtime 전체 계약 정합성 감사(41 책임의 header/manifest/producer-consumer, DAG, source migration, 미결 S01–S16), 파생 diagram/index 갱신 및 G1–G7 범위별 근거 확인. S05 실제 SMART DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지. GEN 전용 지적만 DEFERRED_GEN.
+2. 독립 리뷰 제출 가능 gate 확인 및 자료 준비. 모든 gate 상태를 사실대로 기록. D1 승인 뒤 기존 구현 재사용하여 신규 기능 구현, 이후에만 컴파일·시험.
 
 3. 후속 GEN: 1차 runtime 개발·검증 이후 별도 상세 설계/구현/리뷰 및 생성 결과 검증. 기존 gate/지적은 GEN 전용과 공용으로 구분하고 삭제하지 않는다.
 

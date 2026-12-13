@@ -98,6 +98,7 @@ public:
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
     Status clone(OperationBudget&, NativeData&) const noexcept;
+    Status view_type(TypeRef&) const noexcept; // active valid loan; no raw owner access
 private:
     friend class NativeData;
     friend class ConstBoundAccess;

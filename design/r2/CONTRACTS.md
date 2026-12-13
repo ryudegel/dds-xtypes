@@ -217,6 +217,7 @@ public:
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(const ValueSelector&, std::size_t&, OperationBudget&) const noexcept;
     Status clone(OperationBudget&, NativeData&) const noexcept;
+    Status view_type(TypeRef&) const noexcept; // active valid loan; no raw owner access
 private:
     friend class NativeData;
     friend class ConstBoundAccess;
@@ -775,8 +776,11 @@ Status write_text(DataSyntax, const NativeData&, OperationBudget&, std::string&)
 struct BindingContext { Limits limits; DataAccessLimits data_limits; };
 enum class BindingFailureKind { BadParameter, Precondition, Unsupported, OutOfResources, NoData, Error };
 enum class BindingResultKind { ReturnCode, ReferenceOrNil, Predicate, ScalarValue };
+enum class BindingOperation { General, MemberLookup, FactoryCreate, FactoryDelete, LoanAcquire, LoanReturn, ProviderLoad, WireReceive };
+struct BindingErrorPolicy { BindingResultKind result; BindingOperation operation; };
 struct BindingFailure { BindingFailureKind kind; Status native_status; };
 Status translate_failure(Status, BindingResultKind, BindingFailure&) noexcept;
+Status translate_failure(Status, BindingErrorPolicy, BindingFailure&) noexcept; // per-method nil/throw/return selection remains facade-owned
 // Operation-specific nil/exception contract overrides generic classification; no false result on errors.
 struct FactoryEpoch { std::uint64_t context, generation; };
 enum class FactoryState { Active, Retired };
@@ -789,6 +793,8 @@ public:
     FactoryEpoch epoch() const noexcept;
     FactoryState state() const noexcept;
     Status retire() noexcept;
+    // Admission linearization with retire; copy configured limits, never reset a caller's budget.
+    Status admit(FactoryEpoch expected, BindingContext&) const noexcept;
 private:
     struct State;
     std::shared_ptr<State> state_;
@@ -802,6 +808,7 @@ public:
     Status read(const DataMemberHandle&, Kind, OperationBudget&, ScalarValue&) const noexcept;
     Status write(const DataMemberHandle&, Kind, const ScalarValue&, OperationBudget&) noexcept;
     Status loan(const DataMemberHandle&, OperationBudget&, BindingDataReference&) noexcept;
+    Status loan(const DataMemberHandle&, LoanMode, OperationBudget&, BindingDataReference&) noexcept;
     Status return_loan(BindingDataReference&) noexcept;
     Status clone(OperationBudget&, BindingDataReference&) const noexcept;
     Status equals(const BindingDataReference&, OperationBudget&, bool&) const noexcept;
@@ -814,7 +821,8 @@ public:
     Status write_values(const DataMemberHandle&, Kind, const std::vector<ValueInput>&, OperationBudget&) noexcept;
     Status clear(ClearMode, const ValueSelector&, OperationBudget&) noexcept;
     Status item_count(OperationBudget&, std::size_t&) const noexcept;
-    TypeRef type() const noexcept;
+    Status view_type(TypeRef&) const noexcept;
+    TypeRef type() const noexcept; // legacy helper: nil if no active valid view, not public error mapping
 private:
     std::variant<std::monostate,std::shared_ptr<NativeData>,std::shared_ptr<LoanLease>> owner_;
 };
@@ -826,6 +834,9 @@ private:
 struct TraditionalTypeReference { TypeRef native; };
 struct TraditionalDataReference { BindingDataReference native; };
 // Annex C methods delegate to API_COMMON/BLD_CORE/VIEW; no Modern dependency.
+// Internal projection seams, not final _ptr/_var signatures. Do not expose native pointers.
+Status project_traditional_type(const TypeRef&, OperationBudget&, TraditionalTypeReference&) noexcept;
+Status project_traditional_data(const BindingDataReference&, OperationBudget&, TraditionalDataReference&) noexcept;
 ```
 ## API_MODERN | API_COMMON | Independent Modern PSM; official archive audit open
 ```cpp
@@ -834,11 +845,18 @@ struct TraditionalDataReference { BindingDataReference native; };
 struct ModernTypeDelegate { TypeRef native; };
 struct ModernDataDelegate { BindingDataReference native; };
 // 2012 value() wrappers use common typed access. Additional operations explicit extensions.
+// Delegate storage pins borrowed name/member/annotation views; exact Reference ABI pending S05.
+Status project_modern_type(const TypeRef&, OperationBudget&, ModernTypeDelegate&) noexcept;
+Status project_modern_data(const BindingDataReference&, OperationBudget&, ModernDataDelegate&) noexcept;
 ```
 ## API_INTEROP | API_TRAD,API_MODERN | Optional explicit interop, not required by either PSM
 ```cpp
 // Existing BindingInteropAccess retained: same immutable TypeRef provenance.
-// Explicit projections only; no TypeObject import or byte serialization dependency.
+// Explicit type projections only; no TypeObject import or byte serialization dependency.
+// Nil maps to nil; nonnil retains the exact immutable native snapshot.
+Status to_traditional(const ModernTypeDelegate&, OperationBudget&, TraditionalTypeReference&) noexcept;
+Status to_modern(const TraditionalTypeReference&, OperationBudget&, ModernTypeDelegate&) noexcept;
+// Cross-PSM mutable data/loan aliasing is not part of this extension.
 ```
 ## API_INTEROP_FULL | API_INTEROP,TOBJ_IMPORT,TW,TYPEID | Optional verified Complete receive and dual PSM extension composition
 ```cpp
@@ -853,6 +871,8 @@ private:
     std::shared_ptr<const State> state_;
 };
 // Existing dual PSM projection extension is implemented by API_INTEROP, using model_type().
+// Receive validates requested Complete root/scope and semantic import before publication.
+// Neither PSM nor this extension authenticates peer identity or missing source witnesses.
 ```
 
 ## API_TRAD_FULL | API_TRAD,TOBJ_IMPORT,FRONT_SPI | Traditional explicit provider/import composition; backend injected
@@ -861,11 +881,14 @@ class TraditionalFullContext final {
 public:
     static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, TraditionalFullContext&) noexcept;
     Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
     Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
     Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
 private:
     struct State {
         std::shared_ptr<FactoryContext> factory;
+        FactoryEpoch epoch;
         std::shared_ptr<const ExternalTypeSource> provider;
         std::shared_ptr<SourceResolver> resolver;
         ParseOptions options;
@@ -879,11 +902,14 @@ class ModernFullContext final {
 public:
     static Status create(std::shared_ptr<FactoryContext>, std::shared_ptr<const ExternalTypeSource>, std::shared_ptr<SourceResolver>, ParseOptions, OperationBudget&, ModernFullContext&) noexcept;
     Status load_uri(std::string_view, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_uri(std::string_view, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
     Status load_document(const SourceText&, OperationBudget&, ModelDocument&) const noexcept;
+    Status load_document(const SourceText&, OperationBudget&, ModelDocument&, ParseFailure*) const noexcept;
     Status import_type(const VerifiedTypeEvidence&, const TypeIdentifier&, OperationBudget&, TypeRef&) const noexcept;
 private:
     struct State {
         std::shared_ptr<FactoryContext> factory;
+        FactoryEpoch epoch;
         std::shared_ptr<const ExternalTypeSource> provider;
         std::shared_ptr<SourceResolver> resolver;
         ParseOptions options;

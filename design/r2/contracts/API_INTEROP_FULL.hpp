@@ -16,4 +16,6 @@ private:
     std::shared_ptr<const State> state_;
 };
 // Existing dual PSM projection extension is implemented by API_INTEROP, using model_type().
+// Receive validates requested Complete root/scope and semantic import before publication.
+// Neither PSM nor this extension authenticates peer identity or missing source witnesses.
 }

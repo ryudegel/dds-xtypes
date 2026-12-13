@@ -264,3 +264,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · TypeSupport 상세 설계
 
 부모 a3f1b7a56c734e7dc4f6d60b41d53d7d1c162e90. 실제 PrimitiveSequenceXcdr2/Int32SequenceXcdr2Binding/CompleteTypeObjectBinding 및 DCR-016, DAT/DYN/REGISTRY 대조. [상세](implementation/TYPE_SUPPORT_DETAIL.ko.md): native facade와 DDS metadata composition 분리, static isolation, explicit sample init/profile/reader plan and typed bridge, dual-root advertisement pins, builtin/extension boundary. 4개 설계 계약과 manifest 동기화. manifest DAG/closure text 검증, 실제 컴파일/링크 아님. 제품 소스/CMake/고정 Core 불변. S05/S11/독립 리뷰 미결, compile/test 없음, D1 NO-GO. 다음 LanguageBinding.
+
+## 2026-12-13 · LanguageBinding 상세 설계
+
+부모 1a7735a85b3c8298c8b31346d89f0ef5648bf41b. DCR-011/019, 182-row Traditional inventory, Modern source/doc review, actual traditional/DynamicType.hpp, dds/core/xtypes/DynamicType.hpp/StructType.hpp, BindingMapping/Interop, DAT/FRONT_SPI 대조. [상세](implementation/LANGUAGE_BINDING_DETAIL.ko.md), DAT/7 API 선언 및 manifest 동기화. Existing public DynamicData header absent, actual Core ABI 미제공. 제품/CMake/고정 Core 불변, compile/test 없음. 11 runtime 설계 후보 확보, 다음 전체 정합성/파생 diagram/index/G1–G7 감사; GEN DEFERRED_GEN, D1 NO-GO.
