@@ -1,3 +1,9 @@
+## 2026-12-13 — R2.3 WP04 문자열 경계 fixture (CURRENT)
+
+부모 `e95e4b8a8feb5ef69bb81ead9585bad71b49a0c4`. `BasicStringSample::assign/clear`의 UTF-8 옥텟·UTF-16 코드 유닛 및 실패 시 기존 값 보존을 정적 대조하고, 미실행 fixture를 기존 scalar 시험 소스에 추가했다. 제품 소스 변경, 컴파일·빌드·시험·수동 CI 없음. Codex 5시간 잔여 19%, 주간 58%에서 Codex를 재시작하지 않고 ChatGPT에서 이 배치 하나만 진행했다.
+
+다음은 WP04 기존 `SampleStorageAllocator`의 old+candidate 요청 바이트 회계와 일반 DAT Edit/DecodeStage 실제 할당 위치 연결이다. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md)와 R2.3 실제 계약을 우선 확인한다. 전체 구현 전 컴파일·시험·CI 금지, 다음 배치를 자동 시작하지 않는다.
+
 ## 2026-12-13 — R2.3 WP04 union 값 보존 fixture (CURRENT)
 
 부모 `f1848f80b3727136941ec6cbe65604e3c4b5ee94`. `Int32DiscriminatedUnionSample::select/write_branch`의 기존 검증과 대입 순서를 검토했고, `scalar_sample_test.cpp`에 동일 가지·오류 시 값/discriminator 보존 fixture 하나를 추가했다. 제품 소스 변경, 컴파일·빌드·시험·수동 CI 없음. 배치 시작 시 부모 관측은 5시간 25%, 주간 59%. 배치 종료 후 실제 수치는 부모가 확인한다.

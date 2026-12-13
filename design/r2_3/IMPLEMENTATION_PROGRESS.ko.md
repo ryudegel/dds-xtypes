@@ -24,3 +24,7 @@
 기준 `f1848f80b3727136941ec6cbe65604e3c4b5ee94`. `Int32DiscriminatedUnionSample::select/write_branch`의 기존 검증과 대입 순서를 검토했다. 같은 가지의 값 유지, 활성 가지가 없는데 값을 전달하는 경우, 다른 branch ID로 쓰기, Unknown 기본값 실패에서 discriminator 및 값이 보존되는 단일 fixture를 `tests/scalar_sample_test.cpp`에 추가했다. 이 fixture는 실행하지 않았다.
 
 Next: WP04 `BasicStringSample::assign` and `clear`. Audit UTF-8/UTF-16 units, Unknown default, and retained/candidate allocator failure; start only after remaining account usage is confirmed. No configure, build, compiler, test, or CI has run. Existing 11 groups remain authoritative; all required WP01–WP12 implementation rows must be implemented or have an explicit reviewed exclusion before WP13 complete and first compile. P0 local admission and own ABI contracts remain open where noted; do not generate unreviewed stubs and call them complete. No global redesign or repeated owner approval needed for ordinary approved implementation scope. Main, pinned dds-cdr unchanged. User wanted design then implementation then compile then module tests then integration; preserve.
+
+## WP04 문자열 단위와 실패 보존 fixture · 1개 배치
+
+부모 `e95e4b8a8feb5ef69bb81ead9585bad71b49a0c4`. `BasicStringSample::assign/clear`의 기존 UTF-8 옥텟/UTF-16 코드 유닛 검증과 같은 allocator 후보-교체 방식을 유지했다. UTF-8 멀티바이트·UTF-16 surrogate unit 경계, Unknown alias 기본값 및 UTF-16 저장 한도 초과 시 값 보존 fixture를 `tests/scalar_sample_test.cpp`에 추가했다. 제품 소스 변경 없음. 컴파일·시험·CI 미실행. 다음은 WP04 typed scalar/collection에서 기존 `SampleStorageAllocator`의 old+candidate 요청 바이트 회계와 일반 DAT Edit/DecodeStage의 실제 할당 위치를 연결하는 범위다. 기존 구체 fixture나 codec을 반복 작성하지 않는다.
