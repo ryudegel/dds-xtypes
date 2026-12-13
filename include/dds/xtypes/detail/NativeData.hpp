@@ -43,7 +43,7 @@ class DynamicDecoder;
 
 /**
  * @brief 불변 ValueLayout과 실제 표본 값 및 접근 권한을 연결하는 root.
- * @note 현재 실행 가능한 저장 shape는 scalar/text/typed collection 및 고정 스칼라 Structure root이다.
+ * @note 현재 실행 가능한 저장 shape는 scalar/text/typed collection 및 scalar/text Structure root이다.
  *       다른 collection/compound, loan 및 stage 실행은 후속 구현 대상이다.
  *       동일 authority의 읽기/쓰기/이동/소멸은 외부에서 직렬화해야 한다.
  */
@@ -344,11 +344,12 @@ private:
 
     using Text8=StringSampleStorage<char>::Storage;
     using Text16=StringSampleStorage<char16_t>::Storage;
-    // 첫 compound record는 root Structure의 고정 스칼라 필드를 조밀하게 저장한다.
-    // layout node/slot은 immutable schema를 참조하고 optional 값은 inline 존재 상태를 가진다.
-    // 별도 root/loan/control 또는 멤버별 heap 객체를 만들지 않는다.
+    // root Structure는 fixed scalar/text 필드를 조밀하게 저장한다.
+    // 문자열 객체 자체는 슬롯에 위치하며 동적 문자 버퍼만 같은 owner 장부에서 할당한다.
+    // immutable layout 및 공통 root authority를 유지한다.
+    using FieldValue=std::variant<FixedScalarValue,Text8,Text16>;
     struct AggregateValueSlots {
-        struct Field { std::uint32_t resolved_node=0; std::optional<FixedScalarValue> value; };
+        struct Field { std::uint32_t resolved_node=0; std::optional<FieldValue> value; };
         using Fields=std::vector<Field,SampleStorageAllocator<Field>>;
         explicit AggregateValueSlots(const SampleStorageAllocator<std::byte>& account)
             : fields(SampleStorageAllocator<Field>(account)) {}
@@ -416,9 +417,14 @@ private:
         const auto& field=record.aggregate.fields[slot];
         if (!field.value) return Status::NotFound;
         const auto& spec=field_spec(payload,field);
+        const auto kind=binding_kind(spec);
+        if (kind==Kind::String8)
+            return read_text<char>(std::get<Text8>(*field.value),kind,out,budget);
+        if (kind==Kind::String16)
+            return read_text<char16_t>(std::get<Text16>(*field.value),kind,out,budget);
         const auto charged=budget.charge(1,1,FixedScalarStorage::width(spec));
         if (charged!=Status::Ok) return charged;
-        ValueInput next{binding_kind(spec),FixedScalarStorage::export_value(*field.value)};
+        ValueInput next{kind,FixedScalarStorage::export_value(std::get<FixedScalarValue>(*field.value))};
         out=std::move(next);
         return Status::Ok;
     }
@@ -426,11 +432,68 @@ private:
                               const ValueInput& input,OperationBudget& budget) noexcept {
         if (slot>=record.aggregate.fields.size()) return Status::NotFound;
         auto& field=record.aggregate.fields[slot];
+        const auto& spec=field_spec(payload,field);
+        const auto kind=binding_kind(spec);
+        if (input.kind!=kind) return Status::InvalidArgument;
+        const auto owner=record.aggregate.fields.get_allocator();
+        if (kind==Kind::String8) {
+            const auto* text=std::get_if<std::string>(&input.scalar);
+            if (!text) return Status::InvalidArgument;
+            return write_field_text<char>(field,*text,std::get<StringSpec>(spec),owner,budget);
+        }
+        if (kind==Kind::String16) {
+            const auto* text=std::get_if<std::u16string>(&input.scalar);
+            if (!text) return Status::InvalidArgument;
+            return write_field_text<char16_t>(field,*text,std::get<StringSpec>(spec),owner,budget);
+        }
         FixedScalarValue candidate;
-        const auto status=FixedScalarStorage::prepare(field_spec(payload,field),input.kind,input.scalar,budget,candidate);
+        const auto status=FixedScalarStorage::prepare(spec,input.kind,input.scalar,budget,candidate);
         // 고정 값 후보 검증 후에만 optional presence를 생성한다.
-        if (status==Status::Ok) field.value=candidate;
+        if (status==Status::Ok) field.value.emplace(std::in_place_type<FixedScalarValue>,candidate);
         return status;
+    }
+
+    // 이미 존재하는 문자열은 기존 same-allocator 교체 helper를 사용한다.
+    // 부재 문자열은 지역 후보에 모든 검증/할당을 끝낸 뒤에만 presence를 발행한다.
+    template<class Char>
+    static Status write_field_text(AggregateValueSlots::Field& field,std::basic_string_view<Char> input,
+                                   const StringSpec& spec,
+                                   const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
+                                   OperationBudget& budget) noexcept {
+        using Storage=typename StringSampleStorage<Char>::Storage;
+        try {
+            if (field.value)
+                return assign_text<Char>(std::get<Storage>(*field.value),input,spec,budget);
+            Storage candidate{SampleStorageAllocator<Char>(owner)};
+            const auto status=assign_text<Char>(candidate,input,spec,budget);
+            if (status!=Status::Ok) return status;
+            // allocator를 포함한 move construction만 사용한다. 다른 allocator로의
+            // move assignment를 하지 않으며 성공 이후 추가 allocation은 없다.
+            static_assert(std::is_nothrow_move_constructible_v<Storage>);
+            field.value.emplace(std::in_place_type<Storage>,std::move(candidate));
+            return Status::Ok;
+        } catch (const std::length_error&) { return Status::LimitExceeded; }
+          catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (...) { return Status::Error; }
+    }
+
+    // 원본 선언에서 이미 선택한 기본값을 owning 중간 문자열 없이 사용한다.
+    template<class Char>
+    static Status default_field_text(AggregateValueSlots::Field& field,const StringSpec& spec,
+                                     const MemberDefaultSelection& selection,
+                                     const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
+                                     OperationBudget& budget) noexcept {
+        using Ops=StringSampleStorage<Char>;
+        typename Ops::View input;
+        if (selection.kind==MemberDefaultKind::Unknown || selection.kind==MemberDefaultKind::Absent)
+            return Status::InsufficientInformation;
+        if (selection.kind==MemberDefaultKind::Explicit || selection.kind==MemberDefaultKind::AliasDefault) {
+            if (!selection.value) return Status::Error;
+            const auto* text=std::get_if<typename Ops::Value>(selection.value);
+            if (!text) return Status::InvalidArgument;
+            input=typename Ops::View(*text);
+        }
+        return write_field_text<Char>(field,input,spec,owner,budget);
     }
 
     static std::optional<std::uint64_t> element_index(const ValueSelector& selector) noexcept {
@@ -669,12 +732,30 @@ private:
         if (charged!=Status::Ok) return charged;
         auto& record=payload.value.emplace<InstanceRecord>(account);
         auto& fields=record.aggregate.fields;
+        fields.reserve(count);
         if (source) {
             const auto& old=std::get<InstanceRecord>(source->value).aggregate.fields;
-            fields.assign(old.begin(),old.end());
+            if (old.size()!=count) return Status::Error;
+            // vector::assign would copy each string allocator from the source.
+            // 반드시 대상 owner에서 각 문자 버퍼를 직접 생성한다.
+            for (const auto& item:old) {
+                fields.push_back({item.resolved_node,std::nullopt});
+                auto& field=fields.back();
+                if (!item.value) continue;
+                const auto& spec=field_spec(payload,field);
+                Status status=Status::Ok;
+                if (const auto* narrow=std::get_if<Text8>(&*item.value))
+                    status=write_field_text<char>(field,{narrow->data(),narrow->size()},
+                        std::get<StringSpec>(spec),fields.get_allocator(),budget);
+                else if (const auto* wide=std::get_if<Text16>(&*item.value))
+                    status=write_field_text<char16_t>(field,{wide->data(),wide->size()},
+                        std::get<StringSpec>(spec),fields.get_allocator(),budget);
+                else field.value.emplace(std::in_place_type<FixedScalarValue>,
+                    std::get<FixedScalarValue>(*item.value));
+                if (status!=Status::Ok) return status;
+            }
             return Status::Ok;
         }
-        fields.reserve(count);
         for (const auto& slot:slots) {
             auto node=slot.child;
             // immutable alias graph 해소. 값 재귀 전개는 아직 지원하지 않는다.
@@ -684,7 +765,8 @@ private:
                 node=*layout.nodes[node].related;
             }
             const auto& spec=layout.model.arena()->at(layout.model_nodes[node]);
-            if (!FixedScalarStorage::width(spec)) return Status::Unsupported;
+            if (!FixedScalarStorage::width(spec) && !std::holds_alternative<StringSpec>(spec))
+                return Status::Unsupported;
             fields.push_back({node,std::nullopt});
         }
         if (initial) {
@@ -720,11 +802,22 @@ private:
                 const auto debit=budget.charge(before-remaining,0,0);
                 if (debit!=Status::Ok) return debit;
             }
-            FixedScalarValue value;
-            const auto status=FixedScalarStorage::default_value(declared,field_spec(payload,fields[i]),
-                budget,value,&selection);
+            const auto& spec=field_spec(payload,fields[i]);
+            const auto kind=binding_kind(spec);
+            Status status;
+            if (kind==Kind::String8)
+                status=default_field_text<char>(fields[i],std::get<StringSpec>(spec),
+                    selection,fields.get_allocator(),budget);
+            else if (kind==Kind::String16)
+                status=default_field_text<char16_t>(fields[i],std::get<StringSpec>(spec),
+                    selection,fields.get_allocator(),budget);
+            else {
+                FixedScalarValue value;
+                status=FixedScalarStorage::default_value(declared,spec,budget,value,&selection);
+                if (status==Status::Ok)
+                    fields[i].value.emplace(std::in_place_type<FixedScalarValue>,value);
+            }
             if (status!=Status::Ok) return status;
-            fields[i].value=value;
         }
         return Status::Ok;
     }

@@ -1,3 +1,7 @@
+## 2026-12-13 — IMPL-030 Structure owning text (CURRENT)
+
+부모 `583052b4dba6d770b96471b5da88de99125d1df7`. Structure String8/16 필드, 동일 owner allocator, optional 생성/제거 및 UTF/길이 검사, 선언 기본값 및 대상 owner clone. DCR-021, canonical 변경 없음. 한글 주석 및 미실행 fixture. 다음 IMPL-031: nested compound registry, structure child/typed collection member 및 instance ID/selector/depth 연계. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).
+
 ## 2026-12-13 — IMPL-029 root Structure fixed scalar slots (CURRENT)
 
 부모 `8ec6c026a42a7ef46326ffcd7576538714eb2e01`. NativeData InstanceRecord/AggregateValueSlots root, base-first MemberId/원본 선언 provenance, fixed scalar member default/InitialValues, optional 생성/제거, read/write/주소/clone/ConstBoundAccess slot. 동일 owner allocator. DCR-020, canonical 변경 없음. 한글 주석/미실행 fixture. 다음 IMPL-030 선언 default 추가 fixture, text/compound slot 및 공통 instance registry 확장. indexed collection InitialValues/nested/LoanLease/StagedWrite/Bitset/wire OPEN. 전체 구현 전 configure/compile/test/CI 금지, fixed Core/main 불변. [진행표](design/r2_3/IMPLEMENTATION_PROGRESS.ko.md).

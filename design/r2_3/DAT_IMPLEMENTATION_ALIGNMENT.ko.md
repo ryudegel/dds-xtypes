@@ -43,3 +43,6 @@ DAT trusted scoped block read를 실제 코드에 연결했다. 일시 control/p
 
 ## IMPL-029 후속 정합성
 root Structure의 fixed scalar/optional 슬롯에 공통 InstanceRecord 및 기존 default/검증을 연결했다. 선언 provenance로 상속 멤버의 실제 선언 위치를 보존한다. DCR-020 기록. 단일 root compound에 한정, 일반 nested instance registry 및 text/collection/union/loan/stage/wire 미완. 컴파일/시험/독립 리뷰 없음.
+
+## IMPL-030 후속 정합성
+Structure의 scalar/text 슬롯, 원본 선언 default 및 동일 owner 문자 저장을 연결했다. clone은 대상 owner로 명시 복제하며 독립 control을 유지한다. DCR-021 field footprint/allocator/default 검증 대기. nested compound registry 및 collection member/loan/stage/wire는 미완. 컴파일/시험/독립 리뷰 없음.
