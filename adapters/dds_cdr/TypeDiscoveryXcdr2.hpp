@@ -50,7 +50,7 @@ public:
     }
 
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
-     * @note alias/primitive/text/collection, 제한된 FINAL aggregate 및 enum/bitmask wire 필드를 지원한다. SCC, 기타 aggregate,
+     * @note alias/primitive/text/collection, ordinary structure, 제한된 FINAL union 및 enum/bitmask wire 필드를 지원한다. SCC, 기타 aggregate,
      *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
      *       조회·정규 검증·투영·시한 재검사 모두 성공한 뒤 out을 교체한다.
      */
@@ -189,9 +189,16 @@ private:
         // 같은 extensibility의 멤버를 먼저 복사한다. ID/name 충돌과
         // 파생 타입의 새 key 선언을 거부하며 native TypeArena는 만들지 않는다.
         Status structure_node(const CompleteStructType& input,Node& node) {
-            if((input.flags&7u)!=1 || input.detail.ann_builtin || !input.ann_custom.empty())
-                return Status::Unsupported;
-            node.kind=Kind::Structure;node.extensibility=detail::WireAggregateExt::Final;
+            if(input.detail.ann_builtin || !input.ann_custom.empty())return Status::Unsupported;
+            node.kind=Kind::Structure;
+            // Annex B type flags를 공통 wire extensibility로 보존한다.
+            // 형식 투영 성공과 assignability 성공은 독립된 결과다.
+            switch(input.flags&7u){
+            case 1:node.extensibility=detail::WireAggregateExt::Final;break;
+            case 2:node.extensibility=detail::WireAggregateExt::Appendable;break;
+            case 4:node.extensibility=detail::WireAggregateExt::Mutable;break;
+            default:return Status::Malformed;
+            }
             const auto* base_kind=std::get_if<Kind>(&input.base.value);
             const bool derived=!base_kind || *base_kind!=Kind::None;
             if(derived){
@@ -221,8 +228,8 @@ private:
                     if(work!=Status::Ok)return work;
                     if(previous.name==member.name)return Status::Malformed;
                 }
-                // 비키 MU의 전체 정책은 후속 검토 범위다.
-                if(must_understand && !key_member)return Status::Unsupported;
+                // 비키 MU도 손실 없이 보존한다. 실제 비교 정책은
+                // WireAssignability가 optional 및 상대 멤버 존재와 함께 판단한다.
                 detail::WireCollectionFlags f;
                 auto st=flags(member.flags&7u,f);if(st!=Status::Ok)return st;
                 Index child=0;st=identifier(member.type,child);if(st!=Status::Ok)return st;

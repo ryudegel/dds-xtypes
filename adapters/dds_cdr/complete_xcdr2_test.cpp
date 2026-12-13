@@ -621,6 +621,34 @@ int main() {
         resolve_derived(w::CompleteStructType{1,{"RemoteDerived"},{parent_id},{{2,1,integer,"local_value"}}},Status::Ok);
         resolve_derived(w::CompleteStructType{1,{"RemoteConflict"},{parent_id},{{1,1,integer,"local_value"}}},Status::Malformed);
     }
+    {
+        using namespace dds::xtypes::detail;
+        // 동일 canonical lookup에서 APPENDABLE/MUTABLE 및 비키 MU를
+        // 보존한다. 비교 정책은 후속 IMPL-113에서 별도로 확인한다.
+        for(const auto ext:{std::uint16_t{2},std::uint16_t{4}}){
+            const w::CompleteStructType object{ext,{"RemoteExtensible"},{Kind::None},
+                {{1,1,integer,"value"},{2,0x11,integer,"required"}}};
+            const auto bytes=X::encode_wire_object(object);
+            const auto id=X::canonical_hash(object);
+            const auto c=X::decode_ordinary_evidence(id,range(bytes));
+            const auto mo=w::MinimalProjection::project(w::CompleteTypeObject{object},{});
+            const auto mb=w::MinimalXcdr2Wire::encode_object(mo);
+            const auto m=w::MinimalXcdr2Wire::decode_ordinary_evidence(w::MinimalXcdr2Wire::canonical_hash(mo),range(mb));
+            const auto mapping=w::OrdinaryLeafIdentifierMapping::verify(c,m);
+            check(mapping.has_value());
+            const auto info=w::OrdinaryTypeInformation::describe(c,m,*mapping);
+            check(info.has_value());
+            OperationBudget budget({100000,1000,64,1000000});
+            TypeLookupStore store(1,bytes.size(),1,13,{{},[](const void*) noexcept{return std::uint64_t{1};}});
+            LookupDeadline deadline;check(store.deadline_after(10,deadline)==Status::Ok);
+            check(store.insert(X::decode_ordinary_evidence(id,range(bytes)).take_lookup_object(),budget)==Status::Ok);
+            std::optional<w::OrdinaryRemoteSchema> remote;
+            check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,4096,budget,remote)==Status::Ok);
+            const auto schema=remote->schema();const auto& node=(*schema.nodes())[schema.root()];
+            check(node.extensibility==(ext==2?WireAggregateExt::Appendable:WireAggregateExt::Mutable) &&
+                node.members.size()==2 && node.members[1].must_understand && !node.members[1].key);
+        }
+    }
     const w::CompleteArrayType array{0,{2,256},{},6,{aid}};
     fixture(array,"3f000000f2610000370000000000000015000000020000000200000000010000000000000100000000000000130000000600f2da50296609906a172b59297a27bf0000","c86bc0077411567e8991f07ae877",deps);
     const w::CompleteMapType map{0,17,{},1,{Kind::UInt32},6,{aid}};

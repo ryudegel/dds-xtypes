@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-110f ordinary extensible remote structure projection · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `74e99cbc2b18d6da932cb2b42431c640f9c75942`. ordinary remote structure의 Annex B FINAL/APPENDABLE/MUTABLE flags와 비키 MU를 기존 WireSchema에 보존한다. 110e의 base-first, 동일 extensibility 및 ID/name 검증을 공유한다. 양의 assignability는 아직 별도 정책을 요구한다. paired APPENDABLE/MUTABLE non-key MU fixture 작성·미실행. DCR-174 독립 리뷰 대기. 다음 IMPL-113e/f Table 19 structure comparison, 110g enum discriminator 및 나머지 108/110/113 OPEN. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-110e verified base-first remote FINAL structure · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `675c3343a784d37be199aada1a09a3866f7a8eaf`. DDS-XTypes 1.3 Table 19의 base member expansion과 기존 TypeArena 상속 검증 계약을 따라 ordinary remote FINAL 구조체의 base hash/alias를 해소한다. 동일 extensibility, base-first 멤버 복사, 상속 ID/name 충돌 및 derived key 거부를 반영했다. 기존 graph/TypeInformation/lookup 재사용, 별도 native import 없음. paired base/derived lookup 및 collision fixture 작성·미실행. DCR-173 독립 리뷰 대기. 다음 110f APPENDABLE/MUTABLE projection. 복합 key, annotation, SCC, 범용 compatibility 미완. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
