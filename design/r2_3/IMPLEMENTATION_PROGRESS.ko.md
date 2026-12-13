@@ -548,3 +548,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-138 Traditional 복합 데이터 조회 · PARTIAL/IN_PROGRESS
 
 부모 `9852f9f382bf235afdda634961bc462e16f7e6a4`. Annex C `get_complex_value`에 대응하는 기존 shared_ptr preview가 단일 budget으로 `NativeData`와 `LoanLease`의 복합 사본 경로 및 독립 root 발행을 공유. 오류 시 기존 출력 유지 및 loan/소유 사본 분리 fixture 작성(미실행). 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-130 독립 검토 대기. 번호 55/87. `set_complex_value`, 동일 schema 외 변환, 최종 Traditional `_ptr`/`_var` ABI 및 clear/collection 정책 미완료. `get_complex_value`는 preview 진입점에서만 적용. 전체 기능률 미산정. 다음 IMPL-139 Modern `include/dds/core/xtypes/DynamicType.hpp`의 native snapshot 및 타입 프로젝션.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## IMPL-139 Modern DynamicType snapshot 반영 · SOURCE_EDITED_NOT_BUILT
+
+부모 `a3c086c523c0452fa33be50f355ffaec88eab89c`. `TPrimitiveType`이 기존 `DynamicType::reflect`로 native snapshot의 이름 및 주석을 반영하여 typed 생성과 일반 reflection 간 중복 테이블 제거. 이동 후 nil 및 이전된 reference identity/name fixture 작성(미실행). 변경 경로 `include/dds/core/xtypes/PrimitiveTypes.hpp`, `public_api_tests/psm2012_consumer.cpp`. DCR-131 독립 검토 대기. 번호 56/87. 기존 preview의 명시 primitive 이름/identity 범위. 최종 ABI, implicit 컬렉션 이름과 미승인 primitive는 유지보류. 전체 기능률 미산정. 다음 IMPL-140 Modern aggregate `include/dds/core/xtypes/{StructType,UnionType}.hpp`와 PSM projection.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.

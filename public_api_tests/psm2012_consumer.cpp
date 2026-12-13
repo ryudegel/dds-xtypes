@@ -12,6 +12,9 @@ int main() {
     check(i.kind()==TypeKind::INT_32_TYPE && i.name()=="int32_t" && isPrimitiveType(i));
     check(i==PrimitiveType<std::int32_t>() && i!=PrimitiveType<std::uint32_t>());
     const DynamicType nil;check(nil.is_nil() && nil.kind()==TypeKind::NO_TYPE && !isPrimitiveType(nil));
+    DynamicType snapshot=i;
+    DynamicType transferred=std::move(snapshot);
+    check(snapshot==nil && transferred==i && transferred.name()==i.name());
     const SequenceType s(i,32),unbounded(i);
     check(s.bounds()==32 && unbounded.bounds()==CollectionType::UNBOUNDED);
     check(isCollectionType(s) && isConstructedType(s) && !isAggregationType(s));
