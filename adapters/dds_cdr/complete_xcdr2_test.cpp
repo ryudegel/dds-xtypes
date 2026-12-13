@@ -122,6 +122,7 @@ int main() {
     });
     const auto alias_evidence=X::decode_ordinary_evidence(aid,range(wire_alias),{},wire_alias.size(),6);
     check(alias_evidence.root_serialized_body_size()==wire_alias.size() && alias_evidence.dependencies().empty());
+    check(alias_evidence.root_bytes()==wire_alias);
     {
         using namespace dds::xtypes::detail;
         const auto evidence=X::registration_evidence(aid,range(wire_alias),limits);

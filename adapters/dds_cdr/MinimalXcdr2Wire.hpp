@@ -91,10 +91,11 @@ public:
             std::string_view received,const MinimalDependencies& dependencies={},
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         std::vector<MinimalOrdinaryWireEvidence::Dependency> extents;
-        auto object=decode_and_verify_ordinary(id,received,dependencies,max_bytes,steps,&extents);
+        std::vector<std::uint8_t> canonical;
+        auto object=decode_and_verify_ordinary(id,received,dependencies,max_bytes,steps,&extents,&canonical);
         for (const auto& dep:extents)
             if (dep.id.bytes==id.bytes) throw std::invalid_argument("recursive direct Minimal hash");
-        return MinimalOrdinaryWireEvidence(id,received.size(),std::move(object),std::move(extents));
+        return MinimalOrdinaryWireEvidence(id,std::move(canonical),std::move(object),std::move(extents));
     }
 
     // 별도 수신기에서 해석한 ordinary TypeObject와 수신 본문을 대조한다.
@@ -211,7 +212,8 @@ private:
     }
     static MinimalTypeObject decode_and_verify_ordinary(const MinimalHash& id,std::string_view received,
             const MinimalDependencies& dependencies,std::size_t max_bytes,std::size_t steps,
-            std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents) {
+            std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents,
+            std::vector<std::uint8_t>* retained_bytes=nullptr) {
         if (received.size()>max_bytes) throw std::length_error("Minimal TypeObject received byte limit");
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
@@ -219,18 +221,19 @@ private:
         // Root decode 이후 ordinary validation/re-encode가 같은 잔여 작업량을 받는다.
         auto object=reader.read_type_object(steps);
         require_valid_wire(reader.buffer_.remaining()==0);
-        verify_ordinary_bytes(id,object,received,dependencies,max_bytes,steps,extents);
+        verify_ordinary_bytes(id,object,received,dependencies,max_bytes,steps,extents,retained_bytes);
         return object;
     }
     static void verify_ordinary_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,
             std::string_view received,const MinimalDependencies& dependencies,std::size_t max_bytes,std::size_t steps,
-            std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents) {
+            std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents,
+            std::vector<std::uint8_t>* retained_bytes=nullptr) {
         if (received.size()>max_bytes) throw std::length_error("Minimal TypeObject received byte limit");
         const MinimalComponents components;
         Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
         validator.object(decoded,0,nullptr);
         auto& remaining=validator.steps_;
-        const auto canonical=encode_ordinary_checked(decoded,max_bytes,remaining);
+        auto canonical=encode_ordinary_checked(decoded,max_bytes,remaining);
         debit_read(remaining,received.size());
         if (!matches_received(canonical,received))
             throw std::invalid_argument("received Minimal TypeObject differs from its canonical XCDR2 value");
@@ -238,6 +241,7 @@ private:
         verify_hash(id.bytes,canonical);
         max_bytes-=canonical.size();
         verify_objects(validator,max_bytes,extents,&remaining);
+        if(retained_bytes) *retained_bytes=std::move(canonical);
     }
     static std::vector<std::uint8_t> encode_ordinary_checked(const MinimalTypeObject& object,
             std::size_t max_bytes,std::size_t& steps) {

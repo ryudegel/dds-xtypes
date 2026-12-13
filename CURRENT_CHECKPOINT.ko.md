@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-146 참가자 ordinary Complete 이름 등록 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-147 TypeDiscovery ordinary TypeObject 소유 바이트 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `680423f8f5b2afb64d96f7c1bc968097f35db983`. Complete/Minimal ordinary evidence가 이미 비교·해시가 확인된 canonical encoder 출력 벡터를 이동 보존해 수신 버퍼와 독립인 조회 원본을 제공. 기존 decode 및 고정 Core 바이트 경로 재사용, 새 encode/복사 경로 없음. Complete 동일 body fixture 작성(미실행). 변경 경로 `adapters/dds_cdr/OrdinaryWireEvidence.hpp`, `adapters/dds_cdr/CompleteXcdr2Wire.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-139 독립 검토 대기. 번호 64/87. ordinary 한 건과 도달 extents까지. 범용 TypeIdentifier 저장소, 타 도메인 매핑 검증, 모든 증거 소유 비용, DTO 응답 경계는 다음 단계. 전체 기능률 미산정. 다음 IMPL-148 `OrdinaryTypeInformation.hpp`와 `OrdinaryWireEvidence.hpp`에서 의존성 크기·순서 및 profile 근거.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-146 참가자 ordinary Complete 이름 등록 · PARTIAL/IN_PROGRESS
 
 부모 `8cc2cad52c027941e238e31b9e7ba81a395ac6c4`. 기존 CDR Complete canonical/root hash 및 기존 native 의미 import의 성공에만 묶인 owning 등록 증거를 발급. 내부 `TypeRegistry` 이름/token 동시 발행·role/세대 검사·동일 snapshot 재등록·이름 한도·lookup 소유 및 실패 출력 보존을 소스에 연결. 기존 CDR fixture에 번호 재사용 차단·권한·한도 사례 작성(미실행). 변경 경로 `include/dds/xtypes/detail/TypeRegistry.hpp`, `adapters/dds_cdr/CompleteXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-138 독립 검토 대기. 번호 63/87. ordinary metadata 1건 범위. 범용 root proof, 기록/배치, 원격 store pin, 전체 소유 bytes, profile 협상 및 실행 TypeSupport 등록은 미구현. 계측은 등록 이름 실제 바이트와 항목만. 전체 기능률 미산정. 다음 IMPL-147 `CompleteXcdr2Wire`/`OrdinaryWireEvidence` TypeObject 캐시 근거.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

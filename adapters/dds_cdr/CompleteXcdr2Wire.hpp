@@ -83,7 +83,8 @@ public:
             std::string_view received,const CompleteDependencies& dependencies={},
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         std::vector<EquivalenceHash> references;
-        auto object=decode_canonical(id,received,max_bytes,steps,&references,&dependencies);
+        std::vector<std::uint8_t> canonical;
+        auto object=decode_canonical(id,received,max_bytes,steps,&references,&dependencies,&canonical);
         detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
         VisitStates states{{id.bytes,std::nullopt}};
         for (const auto& child:references)
@@ -92,7 +93,7 @@ public:
         reachable.reserve(states.size()-1);
         for (const auto& entry:states)
             if (entry.first!=id.bytes) reachable.push_back({CompleteHash{entry.first},entry.second.value()});
-        return CompleteOrdinaryWireEvidence(id,received.size(),std::move(object),std::move(reachable));
+        return CompleteOrdinaryWireEvidence(id,std::move(canonical),std::move(object),std::move(reachable));
     }
 
 private:
@@ -129,7 +130,8 @@ private:
     friend class CompleteXcdr2;
     static CompleteTypeObject decode_canonical(const CompleteHash& id,std::string_view received,
             std::size_t& max_bytes,std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr,
-            const CompleteDependencies* annotation_dependencies=nullptr) {
+            const CompleteDependencies* annotation_dependencies=nullptr,
+            std::vector<std::uint8_t>* retained_bytes=nullptr) {
         Wire reader(max_bytes);
         borrow(reader,received,max_bytes);
         verify_hash(id.bytes,received,steps);
@@ -137,9 +139,10 @@ private:
         // reader와 Complete writer에 동일한 잔여값을 참조로 전달한다.
         auto object=read_body(reader,steps);
         require(reader.buffer_.remaining()==0);
-        const auto canonical=encode_body(object,max_bytes,steps,references,annotation_dependencies);
+        auto canonical=encode_body(object,max_bytes,steps,references,annotation_dependencies);
         verify_canonical(canonical,received,steps);
         max_bytes-=canonical.size();
+        if(retained_bytes) *retained_bytes=std::move(canonical);
         return object;
     }
     static void require(bool valid) {
