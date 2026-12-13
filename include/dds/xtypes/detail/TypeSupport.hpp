@@ -1,8 +1,10 @@
 #pragma once
+#include "ByteView.hpp"
 #include "OperationBudget.hpp"
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace dds::xtypes::detail {
 
@@ -53,6 +55,9 @@ public:
     virtual ~TypeSupport() noexcept=default;
     virtual std::string_view get_type_name() const noexcept=0;
     virtual Status create_data(OperationBudget&,OwnedSample&) const noexcept=0;
+    virtual Status serialized_size(const ConstSampleRef&,OperationBudget&,std::size_t&) const noexcept=0;
+    virtual Status serialize(const ConstSampleRef&,OperationBudget&,std::vector<std::uint8_t>&) const noexcept=0;
+    virtual Status deserialize(ByteView,const SampleRef&,OperationBudget&) const noexcept=0;
 
     Status borrow_data(const OwnedSample& sample,ConstSampleRef& out) const noexcept {
         const auto binding=binding_identity();

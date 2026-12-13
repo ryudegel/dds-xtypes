@@ -1,4 +1,5 @@
 #include "DynamicCodec.hpp"
+#include "StaticTypeSupport.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include <cstdlib>
@@ -12,6 +13,26 @@ constexpr DataAccessLimits cap{1,0,0,4*1024*1024};
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 }
 int main(){
+    {
+        auto budget=enough();
+        const StaticScalarProfile profile{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,64};
+        std::shared_ptr<const StaticTypeSupport<std::int32_t>> support,other;
+        check(StaticTypeSupport<std::int32_t>::create("I32",profile,budget,support)==Status::Ok);
+        check(StaticTypeSupport<std::int32_t>::create("I32",profile,budget,other)==Status::Ok);
+        OwnedSample sample;
+        check(support->create_data(budget,sample)==Status::Ok && other->delete_data(sample)==Status::Precondition);
+        SampleRef writable;
+        ConstSampleRef readable;
+        check(support->borrow_data(sample,writable)==Status::Ok);
+        check(support->borrow_data(sample,readable)==Status::Ok);
+        const std::vector<std::uint8_t> bytes{7,0,0,0};
+        check(support->deserialize({bytes.data(),bytes.size()},writable,budget)==Status::Ok);
+        std::vector<std::uint8_t> actual;
+        check(support->serialize(readable,budget,actual)==Status::Ok && actual==bytes);
+        check(other->serialize(readable,budget,actual)==Status::Precondition && actual==bytes);
+        writable={};readable={};
+        check(support->delete_data(sample)==Status::Ok && !sample);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

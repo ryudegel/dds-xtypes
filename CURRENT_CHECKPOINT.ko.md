@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-156 TypeSupport 소유/borrow 공통 계약 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-13 — IMPL-157 Static TypeSupport 지원 스칼라 · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `7a453029a826c07b93c118a29e1d616d61daa749`. 검토된 fixed-width/Boolean 정적 codec에 공통 owning sample, profile 검증, 실제 size/encode/decode를 연결. 동일 이름의 별도 binding이 표본을 읽거나 해제할 수 없음을 기존 codec fixture에 추가(미실행). 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-149 독립 검토 대기. 번호 74/87. scalar bare profile만 지원. static string/collection/aggregate, KeyHash/print 통합 및 등록은 후속. 전체 기능률 미산정. 다음 IMPL-158 기존 DynamicTypeSupport의 공통 facade와 ValueLayout/DynamicCodec 재사용.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-156 TypeSupport 소유/borrow 공통 계약 · PARTIAL/IN_PROGRESS
 
 부모 `221281ee85844f7fd627d7b847d20db0cc07c57d`. 내부 TypeSupport가 타입별 binding identity와 deleter가 달린 OwnedSample의 생성·소유권 검증·동기 borrow·해제 계약을 제공. 기존 상세 설계의 표본→binding pin 정리 순서 구현. IMPL-155의 native import 뒤 deadline 재확인 보완. 실행 fixture는 concrete static/dynamic 연동 번호에서 사용. 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `include/dds/xtypes/detail/TypeLookupStore.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`. DCR-148 독립 검토 대기. 번호 73/87. 공통 codec/profile/key/print operation inventory, static/dynamic 진입점과 allocator accounting은 다음 배치. 공개 DDS PSM ABI 제외. 전체 기능률 미산정. 다음 IMPL-157 `StaticScalarCodec`의 실제 typed TypeSupport 연결.. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
