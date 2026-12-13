@@ -272,3 +272,7 @@ T0 schema 및 발행 불변식, T1 저장/loan 계약, T2 공개 ABI·독립 설
 ## 2026-12-13 · GEN 상세 설계 및 전체 정합성 자체 감사 1차
 
 부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. 사용자 최신 지시로 GEN 상세 설계/전체 감사 포함, 구현 우선순위 및 1차 독립 리뷰 제외 유지. [GEN](implementation/CODE_GENERATOR_DETAIL.ko.md), [감사](implementation/INTEGRATED_DESIGN_AUDIT.ko.md), [현재 DAG](implementation/CURRENT_DEPENDENCY_GRAPH.ko.md). 기존 primitive generator 소스 직접 대조. 41 header baseline exact blob 40/41, role 수정, 41/89 DAG/10 boundary assertions, updated closure. TW identifier, WireSchema snapshot, TYPEID evidence access, REGISTRY pair pin 및 GEN 계약 보강. A01–A15 잔여 기록. 전체 derived artifacts 및 source/class/trace audit 미완. 제품/CMake/고정 Core 불변, compile/test 없음, D1 NO-GO.
+
+## ddsgen 명칭 결정
+
+[최신 결정](implementation/DDSGEN_DECISION.ko.md), Python 독립 도구 방향 및 runtime 11개 모듈 경계 기록. 기존 소스/계약 보존, compile/test 없음.

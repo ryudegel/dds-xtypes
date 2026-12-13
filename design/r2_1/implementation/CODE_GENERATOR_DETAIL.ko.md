@@ -88,3 +88,7 @@ stateDiagram-v2
 ## 3. 수락 기준 (별도 후속, 미실행)
 
 GEN-R21-01 existing primitive output parity; 02 deterministic output across equivalent host input/order and Windows/Linux path; 03 scoped names/keywords/collision; 04 all selected kinds, nested/recursive declarations and explicit unsupported; 05 Traditional/Modern static generated source compile and standalone link; 06 generated static bytes/size/key vs dynamic same schema/profile + independent vendor; 07 metadata root and TypeInformation verification and isolated registration; 08 max limits and unchanged output; 09 GEN-free runtime build; 10 UMAA corpus and 64KiB+ size/performance. 05–08 and generator release gate are deferred; runtime static hand-authored fixture and negative dependencies remain mandatory first-phase. No implementation, compile, test, CI or independent review performed. GEN contract synchronized; 12 module design candidates now available.
+
+## 2026-12-13 최신 설계 방향: ddsgen
+
+사용자 확정 명칭은 **ddsgen**. [DDSGEN_DECISION](DDSGEN_DECISION.ko.md)이 이전 명칭/언어/GEN 공용 IR 의존 설명에 우선한다. Python 기반 독립 개발 도구 방향이며 기존 C++ GEN 상세 계약은 역사적 후보로 보존. 공통 C++ IR 및 WirePlan 재사용을 강제하지 않는다. runtime 11개 모듈 및 도구 별도 관리, 정적·동적 wire parity 검증 유지. D1 NO-GO.

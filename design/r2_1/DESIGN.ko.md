@@ -120,3 +120,7 @@ host/옵션: frontend_idl / frontend_xml / codegen / text_data / discovery&DDS c
 ## 2026-12-13 최신 사용자 지시: GEN 상세 설계도 포함
 
 [GEN 상세](implementation/CODE_GENERATOR_DETAIL.ko.md) 및 [전체 자체 감사](implementation/INTEGRATED_DESIGN_AUDIT.ko.md)를 추가. 12개 관리 모듈 모두 설계/정합성 검토 대상. GEN 자체 구현·1차 독립 리뷰는 기존대로 후속. 현재 41-node/89-edge 선언 DAG 및 10 boundary assertions, A01–A15 발견. G1–G7 OPEN, D1 NO-GO. 기존 physical target/diagram/class index는 최신 감사 전 재사용 금지.
+
+## 최신 ddsgen 결정
+
+[ddsgen 명칭 및 경계](implementation/DDSGEN_DECISION.ko.md)가 이전 GEN 설계를 보완/대체한다. runtime 11개 모듈과 독립 Python host 도구 방향. 기존 관리 번호/계약은 추적용 보존.

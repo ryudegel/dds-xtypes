@@ -61,3 +61,9 @@ P0은 독립 리뷰 전 해소하거나 명시된 지원 제한/승인 범위로
 | G7 | historical review/migration trace; this audit and current graph | OPEN: full trace/physical source reconciliation, regenerated class diagrams, independent review |
 
 D1 NO-GO. No gate marked PASS. Next priority A04/A05/A07/A08/A12/A13 contract correction, whole source/class/issue mapping and generated diagrams/index, S01–S13 explicit disposition and review readiness. GEN-only implementation/release review DEFERRED_GEN, common runtime contracts reviewed. User approval needed for implementation. No code/build/test before approved scope implementation completed.
+
+## 2026-12-13 최신 설계 방향: ddsgen
+
+사용자 확정 명칭은 **ddsgen**. [DDSGEN_DECISION](DDSGEN_DECISION.ko.md)이 이전 명칭/언어/GEN 공용 IR 의존 설명에 우선한다. Python 기반 독립 개발 도구 방향이며 기존 C++ GEN 상세 계약은 역사적 후보로 보존. 공통 C++ IR 및 WirePlan 재사용을 강제하지 않는다. runtime 11개 모듈 및 도구 별도 관리, 정적·동적 wire parity 검증 유지. D1 NO-GO.
+
+A04: 공통 C++ 규칙 강제 의존 해소 방향, parity 검증 OPEN. A15: Python 계약 재매핑 필요. 전체 감사 수치는 이전 C++ 계약 기준.

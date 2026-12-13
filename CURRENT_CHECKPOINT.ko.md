@@ -2,7 +2,7 @@
 
 저장소: ryudegel/dds-xtypes
 활성 브랜치: xtypes-redesign-r2-1-impl-wire
-기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
+기준: 원격 HEAD (이 파일을 포함한 커밋 또는 이후 커밋). 부모 223008625a570f5558d11779b70a278e3d78a61e. 최초 원격 이관 76c5b43, 기존 base 1e6f1965. 고정 dds-cdr f9363e7a68124da5746da2ca1a2cc6383116c353.
 
 ## 새 창 시작 절차 (반복 작업 금지)
 1. GitHub 활성 브랜치 HEAD 조회 및 이 파일 확인. AGENTS.md, RESUME.md의 최신 항목, design/r2_1/implementation/RESTART.ko.md, design/r2_1/IMPLEMENTATION_HISTORY.ko.md 읽기. 이전 로컬 ZIP 인계는 역사 기록; 원격 HEAD가 기준. 더 최신 커밋이 있으면 그 이력 확인.
@@ -10,7 +10,7 @@
 3. 다음 미완료 상세 설계부터 실제 GitHub 변경. coherent batch마다 계약 헤더/manifest 동일 확인, 변경 파일과 검증 범위 기록, 원격 HEAD 재조회. main/stable/다른 설계 브랜치/고정 Core 변경 금지, force push 금지. [skip ci] 사용, 수동 Actions 금지. 계정/창 잔여 한도를 직접 조회할 수 없으므로 매 배치마다 원격 checkpoint 보존.
 
 ## 현재 단계
-상세 설계 진행 중, D1 NO-GO. 사용자 지시: 클래스·시퀀스·상태 설계 완료 → 독립 리뷰 및 승인 → 승인된 전체 구현 → 컴파일 → 모듈별 시험 → 통합시험. 컴파일/시험/CI를 먼저 수행하지 않는다. 41 기능 책임/12 관리 모듈 유지, 물리 타깃 수 고정 금지. XTypes의 개별 값 저장과 DDS HistoryCache는 분리; DDS history/instance/QoS/reader loan 중복 금지.
+상세 설계 진행 중, D1 NO-GO. 사용자 지시: 클래스·시퀀스·상태 설계 완료 → 독립 리뷰 및 승인 → 승인된 전체 구현 → 컴파일 → 모듈별 시험 → 통합시험. 컴파일/시험/CI를 먼저 수행하지 않는다. 기존 41 기능 책임/12 관리 번호는 이력 보존, runtime 11개 모듈과 독립 ddsgen 도구로 구분, 물리 타깃 수 고정 금지. XTypes의 개별 값 저장과 DDS HistoryCache는 분리; DDS history/instance/QoS/reader loan 중복 금지.
 
 ## 이번까지 완료한 설계/미검증 구현
 - 기존 TypeArena/Builder/View/typed DAT, ordinary wire DTO/leaf evidence, fixed scalar key, Int32/Boolean array/sequence codec 및 loan, primitive generator: 기존 소스 재사용. 현 R2.1 신규 소스 컴파일/시험 미실행. 이전 시험 결과는 해당 SHA에만 적용.
@@ -32,6 +32,8 @@
 - LanguageBinding: [상세 설계](design/r2_1/implementation/LANGUAGE_BINDING_DETAIL.ko.md), DAT 및 7개 API 계약 동기화. 기존 Traditional/Modern type preview/interop/descriptor 재사용, common factory admission/loan/status 및 optional provider/import. 실제 public DynamicData 및 ABI/표준 검증 미완. 11개 runtime 관리 모듈 기본·상세 설계 후보 확보, 동결 아님.
 
 - 최신 사용자 지시: CodeGenerator도 상세 설계와 전체 정합성 감사 포함. [GEN 상세](design/r2_1/implementation/CODE_GENERATOR_DETAIL.ko.md), 구현 최하위/1차 독립 리뷰 제외 유지. [전체 자체 감사](design/r2_1/implementation/INTEGRATED_DESIGN_AUDIT.ko.md) 41개 header baseline 40/41, role 수정, DAG 41/89 및 10 boundary assertions, closure 갱신. A01–A15 추적. 12개 모듈 설계 후보 확보, freeze 아님.
+
+- 최신 사용자 명칭 확정: **ddsgen**. [독립 Python host 도구 설계 결정](design/r2_1/implementation/DDSGEN_DECISION.ko.md). C++ runtime IR/WirePlan 재사용 강제 제거. 이전 GEN C++ 계약/primitive 소스 보존. 실제 Python 상세 계약 및 인덱스 재정리는 후속. A04 parity 검증 여전히 OPEN.
 
 ## 다음 배치 (아직 미완료)
 1. 전체 자체 감사 후속: A04/A05/A07/A08/A12/A13 계약 보강, source/class migration 및 original review trace 전수 대조, 파생 diagram/index 재생성(컴파일 금지), S01–S16 및 G1–G7 근거 확인. GEN 상세 설계는 포함, 자체 구현·1차 독립 리뷰만 DEFERRED_GEN. S05 실제 SMART DDS ABI 등 표준 미결은 근거 확보 전 승인/구현 확대 금지.

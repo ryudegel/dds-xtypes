@@ -37,3 +37,7 @@ CodeGenerator를 별개 저장소로 물리 분리하거나 별도 executable/pa
 ## 2026-12-13 후속 사용자 지시
 
 GEN 상세 설계와 전체 설계 정합성 검토는 지금 수행한다([상세](CODE_GENERATOR_DETAIL.ko.md), [감사](INTEGRATED_DESIGN_AUDIT.ko.md)). 이전 문서에서 GEN 상세 설계를 후속으로만 둔 일정은 대체. 독립 host 도구, 최하위 구현 우선순위, 1차 runtime 자체 독립 리뷰 제외 및 static runtime 검증 유지. GEN release review 별도.
+
+## 2026-12-13 최신 설계 방향: ddsgen
+
+사용자 확정 명칭은 **ddsgen**. [DDSGEN_DECISION](DDSGEN_DECISION.ko.md)이 이전 명칭/언어/GEN 공용 IR 의존 설명에 우선한다. Python 기반 독립 개발 도구 방향이며 기존 C++ GEN 상세 계약은 역사적 후보로 보존. 공통 C++ IR 및 WirePlan 재사용을 강제하지 않는다. runtime 11개 모듈 및 도구 별도 관리, 정적·동적 wire parity 검증 유지. D1 NO-GO.

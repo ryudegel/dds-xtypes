@@ -57,3 +57,7 @@
 ## 2026-12-13 · GEN 상세 및 전체 자체 감사 (최신)
 
 부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. [현재 체크포인트](../../../CURRENT_CHECKPOINT.ko.md), [GEN](CODE_GENERATOR_DETAIL.ko.md), [전체 감사](INTEGRATED_DESIGN_AUDIT.ko.md). GEN 상세 설계와 전체 감사 포함, 구현/자체 독립 리뷰 후속. 41/89 DAG, 10 assertions, header/manifest delta 및 closure 수정, A01–A15. 다음 A04/A05/A07/A08/A12/A13, source/class/review trace 및 전체 derived artifacts, S01–S16/G1–G7. D1 NO-GO, compile/test 없음.
+
+## 2026-12-13 최신 설계 방향: ddsgen
+
+사용자 확정 명칭은 **ddsgen**. [DDSGEN_DECISION](DDSGEN_DECISION.ko.md)이 이전 명칭/언어/GEN 공용 IR 의존 설명에 우선한다. Python 기반 독립 개발 도구 방향이며 기존 C++ GEN 상세 계약은 역사적 후보로 보존. 공통 C++ IR 및 WirePlan 재사용을 강제하지 않는다. runtime 11개 모듈 및 도구 별도 관리, 정적·동적 wire parity 검증 유지. D1 NO-GO.

@@ -1,3 +1,7 @@
+## 2026-12-13 — ddsgen 명칭 확정 및 독립 도구 방향 (최신)
+
+사용자 확정 이름 **ddsgen**. [최신 설계 결정](design/r2_1/implementation/DDSGEN_DECISION.ko.md)이 이전 GEN 관련 명칭/공통 IR 의존 강제 설명보다 우선한다. Python 기반 독립 host 도구 방향, XTypes runtime 11개 모듈, 기존 41 계약/번호는 이력 유지. A04는 강제 공유 제거 방향으로 재검토, static/dynamic parity OPEN. ddsgen 자체 구현 최하위/1차 독립 리뷰 제외, 생성 결과 검증 유지. 실제 Python 패키지/새 repo 생성 및 기존 C++ GEN 삭제 없음. 다음 runtime 계약 감사 및 GEN inventory/diagram 재정리. D1 NO-GO, compile/test 없음. 원격 HEAD 기준 재개.
+
 ## 2026-12-13 — 사용자 요청: GEN 상세 설계 및 전체 자체 감사 (최신)
 
 - 부모 81252ac68cac31fd2e18cfb25f8760cc16f3e174. [GEN 상세](design/r2_1/implementation/CODE_GENERATOR_DETAIL.ko.md)와 [전체 감사](design/r2_1/implementation/INTEGRATED_DESIGN_AUDIT.ko.md), [현재 체크포인트](CURRENT_CHECKPOINT.ko.md). 12개 모듈 설계 후보 확보, GEN 최하위 구현/1차 독립 리뷰 제외 유지. 41 header baseline 40/41 exact blob, FRONT_IDL role 수정, 41/89 DAG 및 10 isolation checks, closure/index 부분 갱신. A01–A15 추적, A04/A05/A07/A08/A12/A13 및 source/class/review trace/diagram/standard gate 후속. D1 NO-GO, G1–G7 OPEN. 제품/CMake/고정 Core 불변, compile/test 없음. 원격 HEAD 기준 재개.
