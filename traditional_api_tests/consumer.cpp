@@ -10,16 +10,18 @@ int main() {
     const auto factory=DynamicTypeBuilderFactory::get_instance();
     auto i=factory->get_primitive_type(TK_INT32);
     {
-        // 소유권 이전 뒤 원래 wrapper의 실패가 유지 중인 결과를 변경하지 않는다.
-        auto original=factory->create_string_type(10);
-        check(bool(original) && bool(i));
-        DynamicTypeBuilder moved(std::move(*original));
+        // builder/type wrapper는 직접 이동되거나 복사되지 않는다. 실제
+        // 불완전한 enum draft의 실패는 이미 발행된 결과를 그대로 유지한다.
+        static_assert(!std::is_move_constructible_v<DynamicTypeBuilder>);
+        TypeDescriptor incomplete;
+        incomplete.kind=TK_ENUM;incomplete.name="IncompleteFixture";
+        auto original=factory->create_type(&incomplete);
         auto saved=i;
-        MemberDescriptor request;
-        check(original->build(saved)==RETCODE_PRECONDITION_NOT_MET && saved==i);
-        check(original->add_member(&request)==RETCODE_PRECONDITION_NOT_MET);
+        check(bool(original) && original->build(saved)!=RETCODE_OK && saved==i);
         check(original->add_member(nullptr)==RETCODE_BAD_PARAMETER);
-        check(moved.build(saved)==RETCODE_OK && saved->get_kind()==TK_STRING8);
+        auto retained=preview_detail::Access::get(saved);
+        saved.reset();
+        check(retained && retained->get_kind()==dds::xtypes::detail::Kind::Int32);
     }
     const auto b=factory->get_primitive_type(TK_BOOLEAN);
     check(i && b && i->get_name()=="Int32" && i->get_kind()==TK_INT32 && i->get_member_count()==0);

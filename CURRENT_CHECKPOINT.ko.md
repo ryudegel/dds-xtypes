@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-133 WP09 Traditional builder handle precondition · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-134 WP09 Traditional type snapshot ownership · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `a1d1ca119381ef4d277e53d03d7fea67603c2fae`. WP09 API_TRAD의 immutable TypeRef 수명을 위해 Access::get이 wrapper 내부 shared_ptr의 참조 대신 같은 소유 handle을 전달한다. 코드 대조에서 IMPL-133 fixture의 직접 이동은 기존 TypeQueries 계약으로 불가함을 확인해 도달 불가 guard와 fixture를 교정했다. 실제 불완전 draft 실패 및 snapshot 유지 fixture로 대체했다. 변경 경로 `include/dds/xtypes/traditional/DynamicType.hpp`, `traditional_api_tests/consumer.cpp`. DCR-126 독립 검토 대기. 번호 51/87. 기존 Traditional type/interop의 소유권 경계만 반영했다. IMPL-133의 직접 이동 설명은 철회됐으며 전체 Traditional ABI는 미완. 전체 기능률 미산정. 다음 IMPL-135 Traditional TypeDescriptor/MemberDescriptor의 기존 native projection 및 contextual consistency. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-133 WP09 Traditional builder handle precondition · SOURCE_EDITED_NOT_BUILT
 
 부모 `1b59b8d010b251f031afb184367771cff3eb8dcf`. WP09 API_TRAD builder preview. 이동 후 handle 없는 객체의 mutation과 build가 기존 common builder를 역참조하기 전에 Precondition을 반환하도록 했다. 원래 descriptor nil 판정과 valid snapshot 발행을 유지한다. 공개 Traditional consumer fixture로 이동 후 output 보존과 이동 대상의 build를 기록했다. 변경 경로 `include/dds/xtypes/traditional/DynamicType.hpp`, `traditional_api_tests/consumer.cpp`. DCR-125 독립 검토 대기. 번호 50/87. 기존 wrapper의 handle 수명 보강이며 모든 builder 표준 ABI와 query 상태는 미완. 전체 기능률 미산정. 다음 IMPL-134 Traditional DynamicType 및 공용 TypeQueries의 owning member/view precondition. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 
