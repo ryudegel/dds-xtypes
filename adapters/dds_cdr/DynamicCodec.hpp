@@ -1,5 +1,6 @@
 #pragma once
 #include <dds/xtypes/detail/NativeData.hpp>
+#include <dds/xtypes/detail/SerializationIR.hpp>
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
 #include <dds/cdr/AggregateCodec.h>
@@ -358,7 +359,6 @@ public:
     };
     struct Entry {
         Kind kind=Kind::None;
-        std::uint32_t resolved=0;
         PrimitiveWirePlan leaf;
         cdr::Extensibility extensibility=cdr::Extensibility::FINAL;
         std::vector<Member> members;
@@ -371,27 +371,28 @@ public:
     // profile은 명시 입력이며 map compatibility를 바이트로 추측하지 않는다.
     static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
                           cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) noexcept {
-        if(!layout || !profile.max_bytes ||
-           (profile.version!=cdr::CdrVersion::XCDR1 && profile.version!=cdr::CdrVersion::XCDR2) ||
-           (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE) ||
-           (map_profile!=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED && map_profile!=cdr::Xcdr2MapProfile::COUNTED))
-            return Status::InvalidArgument;
+        if(!layout || !valid_profile(profile,map_profile))return Status::InvalidArgument;
+        SerializationIR ir;
+        const auto status=SerializationIR::lower_native(layout,budget,ir);
+        return status==Status::Ok?compile(ir,profile,map_profile,budget,out):status;
+    }
+    // TX와 RX는 같은 의미 IR을 공유하면서 Core representation/cap은 독립 유지한다.
+    static Status compile(const SerializationIR& ir,BarePrimitiveProfile profile,
+                          cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) noexcept {
+        if(!ir || !valid_profile(profile,map_profile))return Status::InvalidArgument;
         try {
+            const auto layout=ir.layout();
             const auto& l=*layout.state_;
-            const auto count=l.nodes.size(),max=(std::numeric_limits<std::size_t>::max)();
+            const auto count=ir.entry_count(),max=(std::numeric_limits<std::size_t>::max)();
             if(count>(max-sizeof(State))/sizeof(Entry)) return Status::BudgetExceeded;
             auto status=budget.charge(count,count,sizeof(State)+count*sizeof(Entry));
             if(status!=Status::Ok) return status;
             auto state=std::make_shared<State>();
-            state->layout=layout;state->profile=profile;state->map_profile=map_profile;
-            state->root=l.resolved_root;state->entries.resize(count);
+            state->ir=ir;state->profile=profile;state->map_profile=map_profile;
+            state->entries.resize(count);
             const auto resolve=[&](std::uint32_t id,std::uint32_t& result)->Status {
-                while(id<count) {
-                    const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
-                    if(!l.nodes[id].related) {result=id;return Status::Ok;}
-                    id=*l.nodes[id].related;
-                }
-                return Status::Error;
+                const auto edge=ir.entry(id);if(!edge)return Status::Error;
+                result=edge->resolved;return Status::Ok;
             };
             const auto ext=[](AggregateExt v) {
                 return v==AggregateExt::Final?cdr::Extensibility::FINAL:
@@ -399,11 +400,12 @@ public:
             };
             for(std::size_t i=0;i<count;++i) {
                 auto& entry=state->entries[i];const auto& node=l.nodes[i];
-                status=resolve(static_cast<std::uint32_t>(i),entry.resolved);if(status!=Status::Ok) return status;
+                const auto op=ir.entry(static_cast<std::uint32_t>(i));
+                if(!op)return Status::Error;
                 entry.kind=node.kind;
-                if(node.related) continue;
+                if(op->op==SerializationIR::Op::Alias)continue;
                 const auto& spec=l.model.arena()->at(l.model_nodes[i]);
-                if(node.kind==Kind::Structure || node.kind==Kind::Union) {
+                if(op->op==SerializationIR::Op::Structure || op->op==SerializationIR::Op::Union) {
                     const auto* st=std::get_if<StructSpec>(&spec);
                     const auto* un=std::get_if<UnionSpec>(&spec);
                     if(!st && !un) return Status::Error;
@@ -448,7 +450,8 @@ public:
                         std::uint32_t child=0;status=resolve(*node.discriminator,child);if(status!=Status::Ok) return status;
                         entry.discriminator=child;
                     }
-                } else if(node.kind==Kind::Array || node.kind==Kind::Sequence || node.kind==Kind::Map) {
+                } else if(op->op==SerializationIR::Op::Array || op->op==SerializationIR::Op::Sequence ||
+                          op->op==SerializationIR::Op::Map) {
                     if(!node.element || node.bound>max) return Status::LimitExceeded;
                     std::uint32_t child=0;status=resolve(*node.element,child);if(status!=Status::Ok) return status;
                     entry.element=child;
@@ -481,10 +484,11 @@ public:
           catch(...) {return Status::Error;}
     }
     explicit operator bool() const noexcept {return bool(state_);}
-    ValueLayout layout() const noexcept {return state_?state_->layout:ValueLayout{};}
+    SerializationIR ir() const noexcept {return state_?state_->ir:SerializationIR{};}
+    ValueLayout layout() const noexcept {return ir().layout();}
     BarePrimitiveProfile profile() const noexcept {return state_->profile;}
     cdr::Xcdr2MapProfile map_profile() const noexcept {return state_->map_profile;}
-    std::uint32_t root() const noexcept {return state_->root;}
+    std::uint32_t root() const noexcept {return state_->ir.root();}
     const Entry& entry(std::uint32_t node) const {return state_->entries.at(node);}
     std::size_t entry_count() const noexcept {return state_?state_->entries.size():0;}
     // 실행 미지원 shape는 sample 처리 이전 binding에서 거부한다.
@@ -515,11 +519,16 @@ public:
         return Status::Ok;
     }
 private:
+    static bool valid_profile(BarePrimitiveProfile profile,cdr::Xcdr2MapProfile map_profile) noexcept {
+        return profile.max_bytes &&
+            (profile.version==cdr::CdrVersion::XCDR1 || profile.version==cdr::CdrVersion::XCDR2) &&
+            (profile.endian==cdr::Endianness::BIG || profile.endian==cdr::Endianness::LITTLE) &&
+            (map_profile==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED || map_profile==cdr::Xcdr2MapProfile::COUNTED);
+    }
     struct State {
-        ValueLayout layout;
+        SerializationIR ir;
         BarePrimitiveProfile profile{};
         cdr::Xcdr2MapProfile map_profile=cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
-        std::uint32_t root=0;
         std::vector<Entry> entries;
     };
     std::shared_ptr<const State> state_;

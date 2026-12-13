@@ -44,7 +44,8 @@ public:
             status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);if(status!=Status::Ok) return status;
             if(options.rx) {
                 WirePlan rx;
-                status=WirePlan::compile(layout,*options.rx,options.rx_map,budget,rx);if(status!=Status::Ok) return status;
+                // TX/RX plan은 source IR을 공유하되 표현과 decode admission은 따로 검증한다.
+                status=WirePlan::compile(plan.ir(),*options.rx,options.rx_map,budget,rx);if(status!=Status::Ok) return status;
                 next.rx_encoding_=encoding(rx.entry(rx.root()).extensibility,options.rx->version);
                 status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,options.rx_map,budget,next.decoder_);
                 if(status!=Status::Ok) return status;

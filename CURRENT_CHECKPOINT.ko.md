@@ -1,4 +1,8 @@
-## 2026-12-13 — IMPL-089 WP07 native serialization IR lowering · SOURCE_EDITED_NOT_BUILT (CURRENT)
+## 2026-12-13 — IMPL-090 WP07 wire plan uses shared IR · SOURCE_EDITED_NOT_BUILT (CURRENT)
+
+부모 `b70ce7ce28c2b71b5e85428056d9b14aee8672fb`. WP07 IR/DYN/SIZE, OMG DDS-XTypes 1.3 기존 bare profile. `adapters/dds_cdr/DynamicCodec.hpp`의 WirePlan::compile이 SerializationIR normalized root/edge 및 opcode를 사용하고 `adapters/dds_cdr/DynamicTypeSupport.hpp`의 graph TX/RX가 같은 IR을 공유한다. 각 표현·수신 계획, Core GraphSizer/Writer/Reader 및 narrow static/wire leaf 계약을 유지한다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 alias IR/plan identity와 직접 BE 4-byte roundtrip fixture 추가·미실행. DCR-081 독립 검토 대기. 배치 7/87. 기능은 기존 native graph의 공통 IR→WirePlan 경로이며 WireSchema 기반 lowering, 일반 IR 실행 및 static/key/TXT 연계는 미완. 전체 기능률 미산정. 다음 IMPL-091 Bitset: ValueLayout bitfield holders와 근거가 확인된 Core wire alignment/profile. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
+
+## 2026-12-13 — IMPL-089 WP07 native serialization IR lowering · SOURCE_EDITED_NOT_BUILT
 
 부모 `f060995e98fc78daaaf87874b4c07530dba59d93`. WP07 IR/DYN 및 WP02 기존 single-arena provenance, OMG DDS-XTypes 1.3 모델 종류. `include/dds/xtypes/detail/SerializationIR.hpp`에서 immutable native sample lowering 구현. ValueLayout을 보존하고 node 종류/해소 index만 보유하며, 그래프 재귀 edge와 선언 alias를 유지한다. bounded alias path compression과 실패 시 out 보존을 정적으로 검토했다. `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`에 alias-chain provenance와 budget failure fixture 추가·미실행. DCR-080 독립 검토 대기. 배치 6/87. 기능은 기존 NativeData layout에서 native sample IR 생성까지이며 wire-evidence source, canonical key 및 일반 실행기 연동은 미완. 전체 기능률 미산정. 다음 IMPL-090 WirePlan::compile의 중복 alias 해소를 동일 SerializationIR로 교체하고 정적 경계 보존. 계정 잔여량 직접 조회 불가. configure/build/compile/test/vendor/perf/fuzz/CI 실행 없음.
 

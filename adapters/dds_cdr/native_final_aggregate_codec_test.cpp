@@ -428,6 +428,18 @@ int main(){
         const auto alias=ir.entry(layout.root()), primitive=ir.entry(ir.root());
         check(alias && alias->op==SerializationIR::Op::Alias && alias->resolved==ir.root());
         check(primitive && primitive->op==SerializationIR::Op::Primitive && primitive->resolved==ir.root());
+        BarePrimitiveProfile p{dds::cdr::Endianness::BIG,32,4,dds::cdr::CdrVersion::XCDR1};
+        WirePlan wire;
+        check(WirePlan::compile(ir,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,gb,wire)==Status::Ok);
+        check(wire.layout().identity()==layout.identity() && wire.root()==ir.root() &&
+            wire.entry(wire.root()).kind==Kind::Int32);
+        DynamicTypeSupport support;
+        check(support.create(layout,{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+        NativeData src,dst;check(support.create_sample(gb,src)==Status::Ok && support.create_sample(gb,dst)==Status::Ok);
+        check(src.write({},{Kind::Int32,std::int64_t{0x01020304}},gb)==Status::Ok);
+        std::vector<std::uint8_t> bytes;
+        check(support.serialize(src,gb,bytes)==Status::Ok && bytes==std::vector<std::uint8_t>({1,2,3,4}));
+        check(support.deserialize_bare_exact({bytes.data(),bytes.size()},p,dst,gb)==Status::Ok);
         OperationBudget exhausted({0,0,64,65536});
         check(SerializationIR::lower_native(layout,exhausted,ir)==Status::BudgetExceeded &&
             ir.layout().identity()==layout.identity() && ir.entry_count()==3);
