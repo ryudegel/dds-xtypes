@@ -1320,6 +1320,15 @@ int main(){
         check(StructureTypeSupportConversion::to_dynamic_path(*stat,sr,*dyn,dw,{7,7},budget)==Status::Ok);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,budget)==Status::Ok);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==96);
+        // 필수 leaf와 부재 ancestor를 건드리지 않고 마지막 optional leaf만 제거한다.
+        check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{7,7},budget)==Status::Precondition);
+        check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{9,8},budget)==Status::NotFound);
+        check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{7,8},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{7,8},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,8},*stat,sw,budget)==Status::NotFound);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==96);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,budget)==Status::Ok);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==96);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

@@ -1441,3 +1441,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163af — write an exact leaf through existing structure ancestors · PARTIAL/IN_PROGRESS
 
 부모 `69123e42186ae8c15ffad7d7de6d2d006f9ed9bc`. 다중 MemberId 경로의 선언과 leaf field/profile을 사전 검증하고 같은 DAT Edit stage에서 실제 child 출처를 단계별 확인한다. prepare_structure_child에 생성 여부를 명시해 중간 optional이 부재하면 NotFound, 마지막 optional만 생성 가능. 기존 필수/optional 경로 및 실패·다른 leaf 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `include/dds/xtypes/detail/NativeData.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-346 독립 검토 대기. 다음: 다중 경로에서 마지막 optional child만 제거하고 중간 생성 금지. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-163ag — clear only the optional leaf of a checked structure path · PARTIAL/IN_PROGRESS
+
+부모 `4ab791408b2c2923dee0de2fd52616a07083aa1c`. 다중 경로에서 명시적 static schema와 마지막 optional 선언을 먼저 검증한 뒤 기존 중간 child만 따라가고 마지막 clear_structure_child를 호출한다. 중간 부재 시 NotFound, 필수 terminal 거부, 동일 stage 원자 발행. 반복 clear/다른 leaf 보존 fixture 작성·미실행. 이번 요청의 10개 소스 배치 IMPL-163x/y/z/aa/ab/ac/ad/ae/af/ag 각각 원격 저장 및 HEAD 확인. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-347 독립 검토 대기. 다음: 다중 경로와 direct 변환의 실패/allocator 경계 정적 감사, nested keys 및 일반 compound field descriptor의 설계 근거, WP13 잔여 기능 확인. SCC advertised extent·Bitset wire 독립 근거 대기. 사용량은 직접 조회 불가로 이번 요청 범위에서 중단. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

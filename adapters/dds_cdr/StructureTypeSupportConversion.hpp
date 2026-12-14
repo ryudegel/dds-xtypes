@@ -274,6 +274,41 @@ public:
         return candidate.commit_checked(budget);
     }
 
+    // 명시한 경로의 마지막 optional 구조체만 제거한다.
+    // 중간 경로를 생성하지 않고 actual candidate의 parent/node를 확인한다.
+    template<class T,class... Fields>
+    static Status clear_dynamic_path(const StaticTypeSupport<T,Fields...>& schema,
+                                     const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                     const std::vector<MemberId>& path,OperationBudget& budget) noexcept {
+        const auto target_pin=target_support.lock_sample(target);
+        auto* output=static_cast<NativeData*>(target_pin.get());
+        if(!output)return Status::Precondition;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        const auto layout=target_support.state_->execution.layout();
+        std::vector<SelectedChild> selected;
+        auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
+        const auto& leaf=selected.back();
+        if(!leaf.optional)return Status::Precondition;
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,schema.state_->framing,
+                                        target_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        StagedWrite candidate;
+        st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
+        std::uint64_t instance=0;
+        st=candidate.root_instance(instance);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i+1<selected.size();++i){
+            const auto& step=selected[i];
+            std::uint64_t child=0;
+            st=candidate.prepare_structure_child(instance,step.address,step.node,child,budget,false);
+            if(st!=Status::Ok)return st;
+            instance=child;
+        }
+        st=candidate.clear_structure_child(instance,leaf.address,leaf.node,budget);
+        if(st!=Status::Ok)return st;
+        return candidate.commit_checked(budget);
+    }
+
 private:
     struct SelectedChild {
         LayoutAddress address{};
