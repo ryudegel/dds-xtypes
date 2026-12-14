@@ -20,6 +20,7 @@ namespace dds::xtypes::detail {
 // Layout 주소는 특정 immutable layout 안에서만 유효하다.
 // node/slot은 TypeArena NodeId 및 DDS MemberId와 동일한 번호 체계가 아니다.
 struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_t slot; };
+struct LayoutMemberDeclaration {TypeRef owner;std::size_t index=0;};
 struct LayoutSlot {
     MemberId member;
     std::uint32_t declaration_index,slot,child;
@@ -236,6 +237,22 @@ public:
             [](const auto& entry,MemberId id) {return entry.first<id;});
         if (found==entries.end() || found->first!=member) return Status::NotFound;
         out={state_->layout_id,state_->resolved_root,found->second};
+        return Status::Ok;
+    }
+
+    // 현재 layout의 구조체 slot에서 실제 선언 type과 local index를 조회한다.
+    // 전달된 숫자 주소가 다른 layout을 가리키거나 slot이 없으면 출력을 유지한다.
+    Status structure_member_declaration(LayoutAddress address,OperationBudget& budget,
+                                        LayoutMemberDeclaration& out) const noexcept {
+        if(!state_)return Status::Precondition;
+        if(address.layout_id!=state_->layout_id || address.node>=state_->nodes.size())
+            return Status::InvalidArgument;
+        if(state_->nodes[address.node].kind!=Kind::Structure)return Status::Unsupported;
+        const auto& sites=state_->member_sites[address.node];
+        if(address.slot>=sites.size())return Status::InvalidArgument;
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        const auto& site=sites[address.slot];
+        out={state_->model.related(site.owner),site.index};
         return Status::Ok;
     }
 

@@ -155,13 +155,17 @@ private:
         st=layout.resolve_declared(F::id,address);
         if(st==Status::NotFound)return Status::InvalidArgument;
         if(st!=Status::Ok)return st;
-        const auto& slot=(*layout.nodes())[address.node].slots[address.slot];
-        if(slot.declaration_index>=definition.members.size())return Status::Error;
-        const auto& member=definition.members[slot.declaration_index];
+        LayoutMemberDeclaration declaration;
+        st=layout.structure_member_declaration(address,budget,declaration);
+        if(st!=Status::Ok)return st;
+        const auto* owner=std::get_if<StructSpec>(&declaration.owner.spec());
+        if(owner!=&definition)return Status::Unsupported;
+        if(declaration.index>=owner->members.size())return Status::Error;
+        const auto& member=owner->members[declaration.index];
         if(member.id!=F::id)return Status::Error;
         if(member.optional!=optional)return Status::InvalidArgument;
         if(member.key || member.external || member.non_serialized)return Status::Unsupported;
-        auto child=slot.child;
+        auto child=(*layout.nodes())[address.node].slots[address.slot].child;
         const auto& nodes=*layout.nodes();
         while(nodes[child].related){
             st=budget.charge(1,0,0);if(st!=Status::Ok)return st;

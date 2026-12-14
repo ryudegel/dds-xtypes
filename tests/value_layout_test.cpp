@@ -39,6 +39,29 @@ int main() {
         check(WireSchema::validate_graph(incorrect,schema.root(),budget,schema)==Status::Malformed &&
             schema.same_snapshot(saved));
     }
+    // base의 상속 slot과 derived local slot은 서로 다른 실제 선언 owner/index를 유지한다.
+    {
+        TypeArenaBuilder b({{3,8},1000});
+        for(NodeId i=0;i<3;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"Base",AggregateExt::Final,{},{{7,"base",0}}});
+        b.define_node(2,StructSpec{"Derived",AggregateExt::Final,1,{{4,"local",0}}});
+        const auto model=TypeRef(b.freeze(),2);
+        auto budget=enough();
+        ValueLayout layout,other;
+        check(ValueLayout::compile(model,budget,layout)==Status::Ok);
+        check(ValueLayout::compile(model,budget,other)==Status::Ok);
+        LayoutAddress base{},local{},foreign{};
+        check(layout.resolve_declared(7,base)==Status::Ok && layout.resolve_declared(4,local)==Status::Ok);
+        check(other.resolve_declared(7,foreign)==Status::Ok);
+        LayoutMemberDeclaration declaration;
+        check(layout.structure_member_declaration(base,budget,declaration)==Status::Ok &&
+            declaration.owner.same_snapshot(model.related(1)) && declaration.index==0);
+        check(layout.structure_member_declaration(local,budget,declaration)==Status::Ok &&
+            declaration.owner.same_snapshot(model) && declaration.index==0);
+        check(layout.structure_member_declaration(foreign,budget,declaration)==Status::InvalidArgument &&
+            declaration.owner.same_snapshot(model));
+    }
     // 문자열 타입 호환성과 실제 값 bound 보장은 방향별로 별도 판단한다.
     {
         auto budget=enough();

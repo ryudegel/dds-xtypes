@@ -1365,3 +1365,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163o — resolve native structure aliases in the existing owner · PARTIAL/IN_PROGRESS
 
 부모 `465693b9702e0a7276325061cfa62a5a17a3fb86`. layout에 pin된 같은 TypeArena 안에서만 구조체 alias chain을 예산 차감하며 해소한다. 기존 root layout 주소 및 exact member/profile 판정을 유지한다. 양방향 alias·scalar alias 거부·예산 실패 fixture 작성·미실행. 상속과 일반 evolution은 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-327 독립 검토 대기. 다음 IMPL-163p ValueLayout 실제 member declaration provenance를 validated LayoutAddress에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163p — resolve exact declaration provenance for structure layout addresses · PARTIAL/IN_PROGRESS
+
+부모 `78925cc1a462151b20df8970bdd70bfc501a8f79`. 슬롯 ordinal을 선언 index로 간주하지 않고 검증된 LayoutAddress에서 기존 member_sites의 실제 TypeRef owner·local index를 얻는다. 동시 layout foreign 주소와 base/local owner 분리 fixture 작성·미실행. 변환된 inherited 필드 발행은 후속 배치. 변경 `include/dds/xtypes/detail/ValueLayout.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `tests/value_layout_test.cpp`. DCR-328 독립 검토 대기. 다음 IMPL-163q 검토된 flattened FINAL field pack에서 base/local source origin을 따라 동일 필드 집합만 변환. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
