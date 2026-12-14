@@ -111,6 +111,23 @@ int main(){
         std::string diagnostic="saved";
         check(support->data_to_string(read,13,budget,diagnostic)==Status::LimitExceeded && diagnostic=="saved");
         check(support->data_to_string(read,14,budget,diagnostic)==Status::Ok && diagnostic=="\"\\ud83d\\ude00\"");
+        // 공통 TypeSupport 진입점에서 동일 UTF-16의 static/dynamic 진단과 실패 보존을 대조한다.
+        TypeArenaBuilder builder({{1,1},1000});
+        builder.reserve_node();builder.define_node(0,StringSpec{Kind::String16,2});
+        const BarePrimitiveProfile dynamic_wire{profile.wire.endian,64,2,profile.wire.version};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dynamic;
+        check(DynamicExecutionTypeSupport::create("Wide",TypeRef(builder.freeze(),0),
+            {dynamic_wire,dynamic_wire,{1,0,0,64}},budget,dynamic)==Status::Ok);
+        OwnedSample dyn_sample;
+        SampleRef dyn_write;ConstSampleRef dyn_read;
+        check(dynamic->create_data(budget,dyn_sample)==Status::Ok &&
+            dynamic->borrow_data(dyn_sample,dyn_write)==Status::Ok &&
+            dynamic->borrow_data(dyn_sample,dyn_read)==Status::Ok);
+        check(dynamic->set(dyn_write,{},ValueInput{Kind::String16,pair},budget)==Status::Ok);
+        const TypeSupport& common=*dynamic;
+        std::string dyn_diagnostic="saved";
+        check(common.data_to_string(dyn_read,13,budget,dyn_diagnostic)==Status::LimitExceeded && dyn_diagnostic=="saved");
+        check(common.data_to_string(dyn_read,14,budget,dyn_diagnostic)==Status::Ok && dyn_diagnostic==diagnostic);
     }
     {
         // 정적 Int32 sequence의 기존 XCDR2 codec, 공통 TypeSupport 및 atomic 실패 경계를 확인한다.

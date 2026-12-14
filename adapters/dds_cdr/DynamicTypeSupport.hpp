@@ -1,5 +1,6 @@
 #pragma once
 #include "DynamicCodec.hpp"
+#include "ScalarPrint.hpp"
 #include <dds/cdr/Encapsulation.h>
 #include <dds/xtypes/detail/BindingDataReference.hpp>
 #include <cstring>
@@ -104,7 +105,7 @@ public:
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
         return encoder_.size(data,budget,out);
     }
-    // 공용 print_data는 root Boolean/fixed integer token만 지원한다.
+    // root 스칼라와 String8/16 진단을 CDR 인코딩 없이 같은 token formatter로 발행한다.
     Status print_data(const NativeData& data,std::size_t max_chars,OperationBudget& budget,
                       std::string& out) const noexcept {
         if(!layout_)return Status::Precondition;
@@ -121,6 +122,12 @@ public:
             break;
         case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:
             if(const auto* v=std::get_if<std::uint64_t>(&value.scalar))return print_scalar_token(*v,max_chars,budget,out);
+            break;
+        case Kind::String8:
+            if(const auto* v=std::get_if<std::string>(&value.scalar))return print_text_token(*v,max_chars,budget,out);
+            break;
+        case Kind::String16:
+            if(const auto* v=std::get_if<std::u16string>(&value.scalar))return print_text_token(*v,max_chars,budget,out);
             break;
         default:return Status::Unsupported;
         }

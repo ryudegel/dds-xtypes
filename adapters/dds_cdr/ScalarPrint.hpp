@@ -1,5 +1,6 @@
 #pragma once
 #include <dds/xtypes/detail/OperationBudget.hpp>
+#include <dds/xtypes/detail/NameValidation.hpp>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -50,5 +51,50 @@ Status print_scalar_token(T value,std::size_t max_chars,OperationBudget& budget,
     const auto st=append_diagnostic_scalar(value,candidate,max_chars,budget);
     if(st==Status::Ok)out.swap(candidate);
     return st;
+}
+
+// native text와 진단 출력이 같은 UTF/NUL 도메인을 사용한다.
+template<class Char>
+Status validate_text_units(const std::basic_string<Char>& value,OperationBudget& budget) noexcept {
+    static_assert(std::is_same_v<Char,char> || std::is_same_v<Char,char16_t>);
+    const auto work=budget.charge(value.size(),0,0);
+    if(work!=Status::Ok)return work;
+    if constexpr(std::is_same_v<Char,char16_t>)return valid_utf16_no_nul(value)?Status::Ok:Status::InvalidArgument;
+    else return valid_utf8_no_nul(value)?Status::Ok:Status::InvalidArgument;
+}
+
+// 진단 바이트 한도를 적용한다. 좁은 UTF-8은 보존하고 wide 비ASCII unit은
+// 균일한 \uXXXX token으로 표시한다. 후보가 완성되기 전에는 기존 출력에 손대지 않는다.
+template<class Char>
+Status print_text_token(const std::basic_string<Char>& value,std::size_t max_chars,OperationBudget& budget,
+                        std::string& out) noexcept {
+    constexpr bool wide=std::is_same_v<Char,char16_t>;
+    if(max_chars<2 || value.size()>max_chars-2)return Status::LimitExceeded;
+    auto status=validate_text_units(value,budget);
+    if(status!=Status::Ok)return status;
+    std::string candidate;
+    status=append_diagnostic_text(candidate,"\"",max_chars,budget);
+    if(status!=Status::Ok)return status;
+    constexpr char hex[]="0123456789abcdef";
+    for(const Char code:value){
+        const auto unit=static_cast<std::make_unsigned_t<Char>>(code);
+        if(unit=='"' || unit=='\\'){
+            const char escaped[]={'\\',static_cast<char>(unit)};
+            status=append_diagnostic_text(candidate,{escaped,sizeof(escaped)},max_chars,budget,1);
+        }else if(unit<0x20 || unit==0x7f || (wide && unit>0x7f)){
+            const char escaped[]={'\\','u',hex[(unit>>12)&15],hex[(unit>>8)&15],
+                hex[(unit>>4)&15],hex[unit&15]};
+            status=append_diagnostic_text(candidate,{escaped,sizeof(escaped)},max_chars,budget,1);
+        }else{
+            char byte;
+            if constexpr(wide)byte=static_cast<char>(unit);
+            else byte=code;
+            status=append_diagnostic_text(candidate,{&byte,1},max_chars,budget,1);
+        }
+        if(status!=Status::Ok)return status;
+    }
+    status=append_diagnostic_text(candidate,"\"",max_chars,budget);
+    if(status==Status::Ok)out.swap(candidate);
+    return status;
 }
 }

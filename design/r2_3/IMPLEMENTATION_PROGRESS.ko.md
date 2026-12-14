@@ -1285,3 +1285,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123ap — retain direct lexical spelling for IDL numeric builtins · PARTIAL/IN_PROGRESS
 
 부모 `fa817b1b8fef48054cafac60f8704b093ff57c46`. @bit_bound/@value/@position/@id의 기존 checked integer evaluator에서 단일 positional/named 숫자 및 붙은 부호의 원문만 보존한다. scoped 상수·복합식은 typed-only. enum/bitmask의 명시 범위와 arithmetic occurrence fixture 작성·미실행. 범용 lexical expression 및 descriptor 적용은 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-307 독립 검토 대기. 다음 WP07/WP11 정적·동적 TypeSupport의 이미 확정된 text 진단 및 owner 변환 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-100c — share bounded UTF diagnostics across static and dynamic TypeSupport · PARTIAL/IN_PROGRESS
+
+부모 `ddbb4d04dcf47ca86aafc78ade663ad438130b28`. 기존 정적 String8/16 UTF/NUL·escape·cap 진단을 공통 formatter로 이동하고 검증된 동적 DAT root text에 연결한다. 구체 static/dynamic 공통 진입점과 wide exact cap 원자성 fixture 작성·미실행. 일반 compound 및 공개 PSM 진단 서식은 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/StaticTextCodec.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-308 독립 검토 대기. 다음 WP07 동적 fixed scalar collection 진단에서 기존 typed view 및 공통 token을 재사용. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
