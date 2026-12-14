@@ -79,6 +79,8 @@ public:
 private:
     template<class T,class F>
     using FieldType=std::remove_reference_t<decltype(std::declval<T&>().*F::pointer)>;
+    template<class T,class F>
+    using FieldTraits=StaticFinalFieldTraits<FieldType<T,F>>;
 
     template<class V>
     static constexpr Kind value_kind() noexcept {
@@ -102,7 +104,8 @@ private:
         try{
             std::vector<LayoutAddress> candidate;
             candidate.reserve(count);
-            if(!((st=map_field<Fields>(layout,*definition,value_kind<FieldType<T,Fields>>(),budget,candidate),
+            if(!((st=map_field<Fields>(layout,*definition,value_kind<typename FieldTraits<T,Fields>::Value>(),
+                                      FieldTraits<T,Fields>::optional,budget,candidate),
                   st==Status::Ok) && ...))return st;
             out.swap(candidate);
             return Status::Ok;
@@ -112,7 +115,7 @@ private:
     }
 
     template<class F>
-    static Status map_field(const ValueLayout& layout,const StructSpec& definition,Kind kind,
+    static Status map_field(const ValueLayout& layout,const StructSpec& definition,Kind kind,bool optional,
                             OperationBudget& budget,std::vector<LayoutAddress>& target) {
         if(kind==Kind::None)return Status::Unsupported;
         auto st=budget.charge(definition.members.size(),0,0);if(st!=Status::Ok)return st;
@@ -124,7 +127,8 @@ private:
         if(slot.declaration_index>=definition.members.size())return Status::Error;
         const auto& member=definition.members[slot.declaration_index];
         if(member.id!=F::id)return Status::Error;
-        if(member.optional || member.key || member.external || member.non_serialized)return Status::Unsupported;
+        if(member.optional!=optional)return Status::InvalidArgument;
+        if(member.key || member.external || member.non_serialized)return Status::Unsupported;
         auto child=slot.child;
         const auto& nodes=*layout.nodes();
         while(nodes[child].related){
@@ -139,7 +143,17 @@ private:
     template<class T,class F>
     static Status read_field(T& candidate,const ConstBoundAccess& access,std::uint64_t root,LayoutAddress address,
                              OperationBudget& budget) noexcept {
-        constexpr auto kind=value_kind<FieldType<T,F>>();
+        using Traits=FieldTraits<T,F>;
+        using V=typename Traits::Value;
+        constexpr auto kind=value_kind<V>();
+        auto& field=candidate.*F::pointer;
+        // optional 부재는 값 default와 구분하고 typed 후보만 변경한다.
+        if constexpr(Traits::optional){
+            bool present=false;
+            const auto presence=access.slot_present(root,address,present,budget);
+            if(presence!=Status::Ok)return presence;
+            if(!present){field.reset();return Status::Ok;}
+        }
         ValueInput value{};
         const auto st=access.read_slot(root,address,value,budget);
         if(st!=Status::Ok)return st;
@@ -147,13 +161,13 @@ private:
         if constexpr(kind==Kind::Boolean){
             const auto* boolean=std::get_if<bool>(&value.scalar);
             if(!boolean)return Status::Error;
-            candidate.*F::pointer=*boolean;
+            field=*boolean;
         }else if constexpr(kind==Kind::Int32){
             // 기존 typed DAT는 Int32의 checked 값을 int64 대안으로 읽는다.
             const auto* number=std::get_if<std::int64_t>(&value.scalar);
             if(!number || *number<(std::numeric_limits<std::int32_t>::min)() ||
                *number>(std::numeric_limits<std::int32_t>::max)())return Status::Error;
-            candidate.*F::pointer=static_cast<std::int32_t>(*number);
+            field=static_cast<V>(*number);
         }else return Status::Unsupported;
         return Status::Ok;
     }
@@ -161,11 +175,22 @@ private:
     template<class T,class F>
     static Status write_field(const T& sample,StagedWrite& candidate,std::uint64_t root,LayoutAddress address,
                               OperationBudget& budget) noexcept {
-        constexpr auto kind=value_kind<FieldType<T,F>>();
+        using Traits=FieldTraits<T,F>;
+        using V=typename Traits::Value;
+        constexpr auto kind=value_kind<V>();
+        const auto& field=sample.*F::pointer;
+        if constexpr(Traits::optional){
+            if(!field)return candidate.clear_optional(root,address,budget);
+        }
+        const V& value=[&]() -> const V& {
+            if constexpr(Traits::optional)return *field;
+            else return field;
+        }();
+        // stage.write_slot은 원소 검증 성공 후에만 optional presence를 만든다.
         if constexpr(kind==Kind::Boolean)
-            return candidate.write_slot(root,address,ValueInput{kind,sample.*F::pointer},budget);
+            return candidate.write_slot(root,address,ValueInput{kind,value},budget);
         else if constexpr(kind==Kind::Int32)
-            return candidate.write_slot(root,address,ValueInput{kind,std::int64_t{sample.*F::pointer}},budget);
+            return candidate.write_slot(root,address,ValueInput{kind,std::int64_t{value}},budget);
         else return Status::Unsupported;
     }
 };

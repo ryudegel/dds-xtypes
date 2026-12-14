@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163k (CURRENT)
+## 2026-12-14 — IMPL-163l (CURRENT)
+
+## IMPL-163l — preserve matching optional presence in structure conversion · PARTIAL/IN_PROGRESS
+
+부모 `667db03a52e42a7bdfa706a3d4875453d14dca39`. 동일 optional 선언만 매핑하고 DAT stage write/clear 및 static 후보 reset으로 checked present/absent 전이를 전달한다. 값과 부재를 구분하고 양방향 단계에서 실패 시 기존 대상 유지 fixture 작성·미실행. optional의 다른 wire profile 제한 및 generic default는 유지. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-324 독립 검토 대기. 다음 IMPL-163m 검토된 나머지 정수/IEEE fixed scalar의 exact kind 전달. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163k
 
 ## IMPL-163k — publish exact native structure values through the existing static candidate path · PARTIAL/IN_PROGRESS
 

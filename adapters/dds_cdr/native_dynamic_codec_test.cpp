@@ -701,6 +701,20 @@ int main(){
             dynamic_record->borrow_data(dynamic_struct,structure_read)==Status::Ok);
         check(structure_common.data_to_string(structure_read,32,budget,dyn_struct)==Status::Ok &&
             dyn_struct=="{7: true, 2: null}");
+        // exact optional mapping은 값/부재를 양방향으로 전달한다.
+        SampleRef structure_write;
+        check(dynamic_record->borrow_data(dynamic_struct,structure_write)==Status::Ok);
+        Record converted{};
+        check(StructureTypeSupportConversion::from_dynamic(*dynamic_record,structure_read,*support,write,budget)==Status::Ok);
+        check(support->get_final(read,budget,converted)==Status::Ok && converted.flag && !converted.value);
+        check(support->set_final(write,{true,19},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*support,read,*dynamic_record,structure_write,budget)==Status::Ok);
+        ValueInput stored{};
+        check(dynamic_record->get(structure_read,{{MemberSelector{2}}},budget,stored)==Status::Ok &&
+            std::get<std::int64_t>(stored.scalar)==19);
+        check(support->set_final(write,{true,std::nullopt},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*support,read,*dynamic_record,structure_write,budget)==Status::Ok);
+        check(dynamic_record->get(structure_read,{{MemberSelector{2}}},budget,stored)==Status::NotFound);
     }
     {
         // 구조체의 String8/16 필드는 root와 같은 escape, cap 및 optional 의미를 사용한다.
