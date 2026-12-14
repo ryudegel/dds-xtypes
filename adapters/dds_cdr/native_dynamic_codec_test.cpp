@@ -950,6 +950,49 @@ int main(){
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.small==-128 && actual.medium==65535 &&
             actual.precise && std::signbit(*actual.precise) && actual.large==largest);
     }
+    {
+        // 같은 reviewed APPENDABLE field 집합만 교환하고 실제 두 representation 바이트를 대조한다.
+        TypeArenaBuilder builder({{3,8},1000});
+        for(NodeId i=0;i<3;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(1,PrimitiveSpec{Kind::Int32});
+        builder.define_node(2,StructSpec{"Appendable",AggregateExt::Appendable,{},
+            {{7,"flag",0},{2,"count",1}}});
+        const auto model=TypeRef(builder.freeze(),2);
+        struct Record {bool flag;std::int32_t count;};
+        using Support=StaticTypeSupport<Record,StaticField<7,&Record::flag>,StaticField<2,&Record::count>>;
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            auto budget=enough();
+            const BarePrimitiveProfile profile{dds::cdr::Endianness::BIG,16,8,version};
+            const StaticScalarProfile stat_profile{version,profile.endian,profile.max_bytes};
+            std::shared_ptr<const Support> stat,wrong_final;
+            const auto created=version==dds::cdr::CdrVersion::XCDR1?
+                Support::create_plain_appendable_exact("Appendable",stat_profile,budget,stat):
+                Support::create_delimited_exact("Appendable",stat_profile,budget,stat);
+            check(created==Status::Ok && Support::create("Final",stat_profile,budget,wrong_final)==Status::Ok);
+            std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+            check(DynamicExecutionTypeSupport::create("Appendable",model,{profile,profile,{4,8,0,8192},true},
+                budget,dyn)==Status::Ok);
+            OwnedSample s,d,wrong;
+            SampleRef sw,dw;ConstSampleRef sr,dr,wrong_read;
+            check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+                stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+                dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
+                wrong_final->create_data(budget,wrong)==Status::Ok &&
+                wrong_final->borrow_data(wrong,wrong_read)==Status::Ok);
+            check(stat->set_final(sw,{true,-42},budget)==Status::Ok);
+            check(StructureTypeSupportConversion::to_dynamic(*wrong_final,wrong_read,*dyn,dw,budget)==Status::Unsupported);
+            check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+            std::vector<std::uint8_t> static_wire,dynamic_wire;
+            check(to_cdr_buffer(*stat,s,budget,static_wire)==Status::Ok &&
+                to_cdr_buffer(*dyn,d,budget,dynamic_wire)==Status::Ok && static_wire==dynamic_wire);
+            check(static_wire.size()==(version==dds::cdr::CdrVersion::XCDR1?8u:12u));
+            check(stat->set_final(sw,{false,0},budget)==Status::Ok);
+            check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+            Record actual{};
+            check(stat->get_final(sr,budget,actual)==Status::Ok && actual.flag && actual.count==-42);
+        }
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

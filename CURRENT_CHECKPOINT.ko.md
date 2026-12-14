@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163m (CURRENT)
+## 2026-12-14 — IMPL-163n (CURRENT)
+
+## IMPL-163n — admit exact reviewed APPENDABLE structure conversion profiles · PARTIAL/IN_PROGRESS
+
+부모 `b898d9546006a014fe28b596a2fcd1cf20579699`. 기존 reviewed exact APPENDABLE의 PLAIN_CDR/DELIMITED_CDR와 검증된 native graph 실행만 직접 field mapping에 연결한다. 같은 필드 집합·exact Kind·optional 계약을 유지하며 FINAL↔APPENDABLE 섞임을 거부한다. 두 표현에서 양방향 값/실제 Core 바이트 fixture 작성·미실행. 일반 schema evolution, inherited/compound/key는 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-326 독립 검토 대기. 다음 WP11 exact structure alias/root provenance 또는 WP07 Bitset 이외의 확정 diagnostics·WP13 감사 갱신. 이번 구간 소스 다섯 배치(IMPL-163j f448827, IMPL-163k 667db03, IMPL-163l 555d5e0, IMPL-163m b898d95, 이 커밋 IMPL-163n) 개별 저장. 부모 시작 실측 5시간 46%, 주간 9%, 직접 조회 불가로 새 실측 전 신규 착수 보류. SCC advertised extent·Bitset wire 독립 근거 대기. 미커밋·미푸시 없음. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163m
 
 ## IMPL-163m — transfer exact reviewed integer and IEEE structure fields · PARTIAL/IN_PROGRESS
 

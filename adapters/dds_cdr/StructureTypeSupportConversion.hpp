@@ -28,7 +28,8 @@ public:
         if(!input || !output)return Status::Precondition;
         const auto layout=target_support.state_->execution.layout();
         std::vector<LayoutAddress> mapping;
-        auto st=map_fields<T,Fields...>(layout,source_support.state_->framing,budget,mapping);
+        auto st=map_fields<T,Fields...>(layout,source_support.state_->framing,
+                                        target_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
         std::size_t measured=0;
         using Codec=StaticFinalStructCodec<T,Fields...>;
@@ -57,7 +58,8 @@ public:
         if(!input || !output)return Status::Precondition;
         const auto layout=source_support.state_->execution.layout();
         std::vector<LayoutAddress> mapping;
-        auto st=map_fields<T,Fields...>(layout,target_support.state_->framing,budget,mapping);
+        auto st=map_fields<T,Fields...>(layout,target_support.state_->framing,
+                                        source_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
@@ -104,13 +106,13 @@ private:
         std::conditional_t<std::is_signed_v<V>,std::int64_t,std::uint64_t>,V>;
 
     template<class T,class... Fields>
-    static Status map_fields(const ValueLayout& layout,StaticAggregateFraming framing,
+    static Status map_fields(const ValueLayout& layout,StaticAggregateFraming framing,bool native_graph,
                              OperationBudget& budget,std::vector<LayoutAddress>& out) noexcept {
         static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
         const auto type=layout.model_type();
         const auto* definition=std::get_if<StructSpec>(&type.spec());
-        if(!definition || definition->ext!=AggregateExt::Final || definition->base ||
-           framing!=StaticAggregateFraming::Bare)return Status::Unsupported;
+        if(!definition || definition->base || !matching_profile(definition->ext,framing,native_graph))
+            return Status::Unsupported;
         if(definition->members.size()!=sizeof...(Fields))return Status::InvalidArgument;
         constexpr auto count=sizeof...(Fields);
         if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(LayoutAddress))return Status::LimitExceeded;
@@ -126,6 +128,17 @@ private:
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
+    }
+
+    // DDS-XTypes 1.3 Table 35의 이미 지원되는 profile만 사용한다.
+    // APPENDABLE은 양쪽 exact field 집합과 실제 native graph 실행 증거가 있을 때만 열린다.
+    static bool matching_profile(AggregateExt ext,StaticAggregateFraming framing,bool native_graph) noexcept {
+        switch(framing){
+        case StaticAggregateFraming::Bare:return ext==AggregateExt::Final;
+        case StaticAggregateFraming::PlainAppendableExact:
+        case StaticAggregateFraming::DelimitedExact:return ext==AggregateExt::Appendable && native_graph;
+        }
+        return false;
     }
 
     template<class F>
