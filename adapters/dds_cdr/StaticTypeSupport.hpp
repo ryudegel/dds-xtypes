@@ -105,6 +105,23 @@ public:
         if(value==&input)return Status::InvalidArgument;
         return replace_sequence(input,*value,budget);
     }
+    // 고정 배열 전체 값 접근: extent는 C++ 타입이 결정하며 외부 주소를 저장하지 않는다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && array,int> =0>
+    Status get_array(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&out)return Status::InvalidArgument;
+        return replace_array(*value,out,budget);
+    }
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && array,int> =0>
+    Status set_array(const SampleRef& sample,const T& input,OperationBudget& budget) const noexcept {
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&input)return Status::InvalidArgument;
+        return replace_array(input,*value,budget);
+    }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
@@ -144,8 +161,10 @@ public:
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(const std::length_error&){return Status::LimitExceeded;}
              catch(...){return Status::Error;}
+        } else if constexpr(array) {
+            return replace_array(*from,*to,budget);
         } else {
-            const auto st=budget.charge(array?array_extent:1,array?array_extent:1,sizeof(T));
+            const auto st=budget.charge(1,1,sizeof(T));
             if(st==Status::Ok)*to=*from;
             return st;
         }
@@ -175,6 +194,23 @@ public:
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
+    Status replace_array(const T& source,T& target,OperationBudget& budget) const noexcept {
+        if constexpr(!array)return Status::Unsupported;
+        else{
+            // 검증과 복사 비용을 모두 차감한 다음 noexcept 대입으로 발행한다.
+            const auto work=budget.charge(array_extent,array_extent,sizeof(T));
+            if(work!=Status::Ok)return work;
+            if constexpr(boolean_array){
+                const auto validate=budget.charge(array_extent,0,0);
+                if(validate!=Status::Ok)return validate;
+                try{require_boolean_octets(source.data(),array_extent);}
+                catch(const std::invalid_argument&){return Status::InvalidArgument;}
+                catch(...){return Status::Error;}
+            }
+            static_assert(std::is_nothrow_copy_assignable_v<T>);
+            target=source;return Status::Ok;
+        }
+    }
     Status replace_sequence(const T& source,T& target,OperationBudget& budget) const noexcept {
         if constexpr(!sequence)return Status::Unsupported;
         else{

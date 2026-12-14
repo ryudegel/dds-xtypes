@@ -1140,3 +1140,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157f — add bounded typed sequence access · PARTIAL/IN_PROGRESS
 
 부모 `16f07d557fb0f1a9f2a6d9f5a7f9008a13df248c`. 검토된 Int32/Boolean sequence에 get_sequence/set_sequence 전체 typed 값 접근 연결. 같은 binding pin, cap size 검증, Boolean domain 및 논리 복제량 차감 후 후보 swap. 직접 borrow/allocator 교체 없음. 정적 검토: bound/owner/실패 출력 보존. fixture 미실행. DCR-274 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157g — add fixed typed array access · PARTIAL/IN_PROGRESS
+
+부모 `138c8d9fea3d2cebd0d25d0fd86795bad65f69c3`. Int32/Boolean 고정 배열 get_array/set_array를 기존 owner에 연결. extent는 타입이 결정, Boolean 0/1 검사 및 work 차감 뒤 noexcept 대입. copy_data도 같은 array 검증으로 합류. 정적 검토: foreign owner, 예산 실패, 결과 보존. fixture 미실행. DCR-275 독립 검토 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

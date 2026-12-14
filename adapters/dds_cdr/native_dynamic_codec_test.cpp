@@ -184,6 +184,36 @@ int main(){
         BoolSeq actual;
         check(flags->get_sequence(br,budget,actual)==Status::Ok && actual==BoolSeq({1,0}));
     }
+    {
+        // typed array 접근: 고정 extent, foreign owner, Boolean 값과 budget 실패 보존.
+        auto budget=enough();
+        using Arr=std::array<std::int32_t,2>;
+        using Flags=std::array<std::uint8_t,2>;
+        std::shared_ptr<const StaticTypeSupport<Arr>> support,foreign;
+        check(StaticTypeSupport<Arr>::create("Fixed",{dds::cdr::Endianness::BIG,8},budget,support)==Status::Ok);
+        check(StaticTypeSupport<Arr>::create("Other",{dds::cdr::Endianness::BIG,8},budget,foreign)==Status::Ok);
+        OwnedSample sample;SampleRef write;ConstSampleRef read;
+        check(support->create_data(budget,sample)==Status::Ok);
+        check(support->borrow_data(sample,write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
+        const Arr desired{{-1,9}},initial{{1,2}};
+        Arr result=initial;
+        check(support->set_array(write,desired,budget)==Status::Ok);
+        check(foreign->get_array(read,budget,result)==Status::Precondition && result==initial);
+        auto denied=OperationBudget({0,0,0,0});
+        check(support->get_array(read,denied,result)==Status::BudgetExceeded && result==initial);
+        check(support->set_array(write,initial,denied)==Status::BudgetExceeded);
+        check(support->get_array(read,budget,result)==Status::Ok && result==desired);
+        std::shared_ptr<const StaticTypeSupport<Flags>> flags;
+        check(StaticTypeSupport<Flags>::create("Flags",{dds::cdr::Endianness::LITTLE,2},budget,flags)==Status::Ok);
+        OwnedSample fs;SampleRef fw;ConstSampleRef fr;
+        check(flags->create_data(budget,fs)==Status::Ok);
+        check(flags->borrow_data(fs,fw)==Status::Ok && flags->borrow_data(fs,fr)==Status::Ok);
+        const Flags yes{{1,0}},bad{{1,2}};
+        check(flags->set_array(fw,yes,budget)==Status::Ok);
+        check(flags->set_array(fw,bad,budget)==Status::InvalidArgument);
+        Flags actual{};
+        check(flags->get_array(fr,budget,actual)==Status::Ok && actual==yes);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

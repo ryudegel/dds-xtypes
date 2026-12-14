@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-157g (CURRENT)
+
+## IMPL-157g — add fixed typed array access · PARTIAL/IN_PROGRESS
+
+부모 `138c8d9fea3d2cebd0d25d0fd86795bad65f69c3`. Int32/Boolean 고정 배열 get_array/set_array를 기존 owner에 연결. extent는 타입이 결정, Boolean 0/1 검사 및 work 차감 뒤 noexcept 대입. copy_data도 같은 array 검증으로 합류. 정적 검토: foreign owner, 예산 실패, 결과 보존. fixture 미실행. DCR-275 독립 검토 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-157f (CURRENT)
 
 ## IMPL-157f — add bounded typed sequence access · PARTIAL/IN_PROGRESS
