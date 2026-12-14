@@ -1329,3 +1329,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-100g — append bounded nested structure diagnostics through bound DAT · PARTIAL/IN_PROGRESS
 
 부모 `e6d0cdd566055588289812f66615f4e0815d66b8`. 같은 layout/bound DAT revision에서 checked child instance ID를 얻어 단일 후보에 중첩 구조체를 출력한다. 호출자 depth와 32수준 stack 제한, optional absence, 실패 출력 보존 fixture 작성·미실행. map/union 및 구조체 collection은 미완료. 변경 `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-318 독립 검토 대기. 다음 IMPL-100h nested fixed scalar collection의 checked child/span과 공통 목록 formatter 사용. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-100h — append nested typed collection diagnostics to the same record candidate · PARTIAL/IN_PROGRESS
+
+부모 `f31d2ac42560f9a2930dcb4b50593ba4826f8a3c`. 구조체의 checked Int32/Boolean array·sequence에서 같은 layout의 실제 child instance와 원소를 읽고 공통 목록 토큰을 단일 후보에 붙인다. depth/cap, optional null, 빈 sequence와 다중 child fixture 작성·미실행. map/union/general compound collection은 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-319 독립 검토 대기. 다음 WP11 exact Int32/Boolean root array 정적↔동적 전달을 기존 native block/owner 검증으로 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

@@ -750,6 +750,31 @@ int main(){
         check(support->data_to_string(read,40,shallow,out)==Status::BudgetExceeded && out=="saved");
         check(support->data_to_string(read,40,budget,out)==Status::Ok && out=="{11: {7: 9}, 10: null}");
     }
+    {
+        // 실제 child array와 빈 sequence를 bound DAT에서 읽어 바깥 구조체 후보에 붙인다.
+        TypeArenaBuilder builder({{5,10},1000});
+        for(NodeId i=0;i<5;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(1,PrimitiveSpec{Kind::Int32});
+        builder.define_node(2,ArraySpec{0,{2}});
+        builder.define_node(3,SequenceSpec{1,4});
+        builder.define_node(4,StructSpec{"Collections",AggregateExt::Final,{},
+            {{9,"flags",2},{3,"numbers",3},{5,"missing",3,false,true}}});
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,64,8};
+        auto budget=enough();
+        std::shared_ptr<const DynamicExecutionTypeSupport> support;
+        check(DynamicExecutionTypeSupport::create("Collections",TypeRef(builder.freeze(),4),
+            {profile,profile,{8,8,0,8192},true},budget,support)==Status::Ok);
+        OwnedSample sample;
+        SampleRef write;ConstSampleRef read;
+        check(support->create_data(budget,sample)==Status::Ok && support->borrow_data(sample,write)==Status::Ok &&
+            support->borrow_data(sample,read)==Status::Ok);
+        check(support->set(write,{{MemberSelector{9},IndexSelector{0}}},ValueInput{Kind::Boolean,true},budget)==Status::Ok);
+        std::string out;
+        check(support->data_to_string(read,48,budget,out)==Status::Ok && out=="{9: [true, false], 3: [], 5: null}");
+        check(support->data_to_string(read,12,budget,out)==Status::LimitExceeded &&
+            out=="{9: [true, false], 3: [], 5: null}");
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

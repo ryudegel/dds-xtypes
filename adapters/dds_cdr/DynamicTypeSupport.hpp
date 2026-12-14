@@ -116,10 +116,9 @@ public:
         st=resolve_print_node(nodes,root,budget);if(st!=Status::Ok)return st;
         const auto& shape=nodes[root];
         if(shape.kind==Kind::Array || shape.kind==Kind::Sequence){
-            if(!shape.element)return Status::Error;
-            auto element=*shape.element;
-            st=resolve_print_node(nodes,element,budget);if(st!=Status::Ok)return st;
-            return print_collection(access,nodes[element].kind,max_chars,budget,out);
+            Kind element=Kind::None;
+            st=diagnostic_collection_kind(nodes,shape,budget,element);if(st!=Status::Ok)return st;
+            return print_collection(access,element,max_chars,budget,out);
         }
         if(shape.kind==Kind::Structure)return print_structure(access,root,max_chars,budget,out);
         ValueInput value{};
@@ -180,9 +179,15 @@ private:
         for(const auto& field:nodes[node].slots){
             auto child=field.child;
             st=resolve_print_node(nodes,child,budget);if(st!=Status::Ok)return st;
-            const auto kind=nodes[child].kind;
-            if(kind!=Kind::Boolean && kind!=Kind::Int32 && kind!=Kind::String8 &&
-               kind!=Kind::String16 && kind!=Kind::Structure)return Status::Unsupported;
+            const auto& child_shape=nodes[child];
+            const auto kind=child_shape.kind;
+            const bool collection=kind==Kind::Array || kind==Kind::Sequence;
+            Kind collection_kind=Kind::None;
+            if(collection){
+                st=diagnostic_collection_kind(nodes,child_shape,budget,collection_kind);
+                if(st!=Status::Ok)return st;
+            }else if(kind!=Kind::Boolean && kind!=Kind::Int32 && kind!=Kind::String8 &&
+                     kind!=Kind::String16 && kind!=Kind::Structure)return Status::Unsupported;
             const LayoutAddress address{layout_.identity(),node,field.slot};
             bool present=true;
             if(field.optional){
@@ -193,12 +198,17 @@ private:
             if(st!=Status::Ok)return st;
             first=false;
             if(!present)st=append_diagnostic_text(candidate,"null",max_chars,budget,1);
-            else if(kind==Kind::Structure){
+            else if(kind==Kind::Structure || collection){
                 std::optional<std::uint64_t> child_instance;
                 st=access.resolve_child(instance,address,child_instance,budget);
                 if(st!=Status::Ok)return st;
                 if(!child_instance)return Status::Error;
-                st=append_structure(access,*child_instance,child,depth+1,max_chars,budget,candidate);
+                if(collection){
+                    if(depth>=32)return Status::BudgetExceeded;
+                    DepthGuard nested(budget);
+                    if(nested.status()!=Status::Ok)return nested.status();
+                    st=append_collection(access,*child_instance,collection_kind,max_chars,budget,candidate);
+                }else st=append_structure(access,*child_instance,child,depth+1,max_chars,budget,candidate);
             }else{
                 ValueInput value{};
                 st=access.read_slot(instance,address,value,budget);
@@ -236,22 +246,42 @@ private:
         return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
     }
 
+    static Status diagnostic_collection_kind(const std::vector<LayoutNode>& nodes,const LayoutNode& collection,
+                                             OperationBudget& budget,Kind& out) noexcept {
+        if(!collection.element)return Status::Error;
+        auto element=*collection.element;
+        const auto st=resolve_print_node(nodes,element,budget);
+        if(st!=Status::Ok)return st;
+        const auto kind=nodes[element].kind;
+        if(kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
+        out=kind;
+        return Status::Ok;
+    }
+
     static Status print_collection(const ConstBoundAccess& access,Kind kind,std::size_t max_chars,
                                    OperationBudget& budget,std::string& out) noexcept {
-        if(kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
         std::uint64_t root=0;
         auto st=access.root_instance(root);if(st!=Status::Ok)return st;
+        std::string candidate;
+        st=append_collection(access,root,kind,max_chars,budget,candidate);
+        if(st==Status::Ok)out.swap(candidate);
+        return st;
+    }
+
+    static Status append_collection(const ConstBoundAccess& access,std::uint64_t instance,Kind kind,
+                                    std::size_t max_chars,OperationBudget& budget,std::string& candidate) noexcept {
         std::size_t count=0;
-        st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
-        // bound DAT scope에 한 번 결속하고 중간 collection snapshot을 할당하지 않는다.
-        return print_list_tokens(count,max_chars,budget,out,
-            [&](std::size_t i,std::string& candidate) noexcept {
+        auto st=access.collection_count(instance,count,budget);if(st!=Status::Ok)return st;
+        // 현재 child instance에 결속된 원소 단위로 읽고 새 collection snapshot은 만들지 않는다.
+        return append_list_tokens(count,max_chars,budget,candidate,
+            [&](std::size_t i,std::string& output) noexcept {
                 ValueInput value{};
-                const auto read=access.collection_value(root,i,value,budget);
+                const auto read=access.collection_value(instance,i,value,budget);
                 if(read!=Status::Ok)return read;
-                return append_checked_element(value,kind,candidate,max_chars,budget);
+                return append_checked_element(value,kind,output,max_chars,budget);
             });
     }
+
 public:
     Status serialize(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
         return encoder_.encode_atomic(data,budget,out);

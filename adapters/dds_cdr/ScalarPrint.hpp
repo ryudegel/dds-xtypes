@@ -54,11 +54,10 @@ inline Status append_member_label(std::string& candidate,std::uint32_t id,bool f
     const auto st=append_diagnostic_scalar(id,candidate,max_chars,budget);
     return st==Status::Ok?append_diagnostic_text(candidate,": ",max_chars,budget):st;
 }
-// 정적 값 또는 bound DAT 읽기에서 얻은 원소를 후보에 한 개씩 붙여 전체 목록만 발행한다.
+// 정적 값 또는 bound DAT 원소를 기존 후보의 일부로 출력한다.
 template<class Append>
-Status print_list_tokens(std::size_t count,std::size_t max_chars,OperationBudget& budget,
-                         std::string& out,Append append) noexcept {
-    std::string candidate;
+Status append_list_tokens(std::size_t count,std::size_t max_chars,OperationBudget& budget,
+                          std::string& candidate,Append append) noexcept {
     auto st=append_diagnostic_text(candidate,"[",max_chars,budget);
     if(st!=Status::Ok)return st;
     for(std::size_t i=0;i<count;++i){
@@ -69,7 +68,14 @@ Status print_list_tokens(std::size_t count,std::size_t max_chars,OperationBudget
         st=append(i,candidate);
         if(st!=Status::Ok)return st;
     }
-    st=append_diagnostic_text(candidate,"]",max_chars,budget);
+    return append_diagnostic_text(candidate,"]",max_chars,budget);
+}
+
+template<class Append>
+Status print_list_tokens(std::size_t count,std::size_t max_chars,OperationBudget& budget,
+                         std::string& out,Append append) noexcept {
+    std::string candidate;
+    const auto st=append_list_tokens(count,max_chars,budget,candidate,append);
     if(st==Status::Ok)out.swap(candidate);
     return st;
 }

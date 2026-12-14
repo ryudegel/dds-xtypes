@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-100g (CURRENT)
+## 2026-12-14 — IMPL-100h (CURRENT)
+
+## IMPL-100h — append nested typed collection diagnostics to the same record candidate · PARTIAL/IN_PROGRESS
+
+부모 `f31d2ac42560f9a2930dcb4b50593ba4826f8a3c`. 구조체의 checked Int32/Boolean array·sequence에서 같은 layout의 실제 child instance와 원소를 읽고 공통 목록 토큰을 단일 후보에 붙인다. depth/cap, optional null, 빈 sequence와 다중 child fixture 작성·미실행. map/union/general compound collection은 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-319 독립 검토 대기. 다음 WP11 exact Int32/Boolean root array 정적↔동적 전달을 기존 native block/owner 검증으로 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-100g
 
 ## IMPL-100g — append bounded nested structure diagnostics through bound DAT · PARTIAL/IN_PROGRESS
 
