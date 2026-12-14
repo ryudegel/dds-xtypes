@@ -90,13 +90,9 @@ public:
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
-        std::uint64_t root=0;
-        st=access.root_instance(root);if(st!=Status::Ok)return st;
-        std::optional<ConstBoundAccess::ChildLocation> child;
-        st=access.resolve_child_location(root,selected.address,child,budget);if(st!=Status::Ok)return st;
-        if(!child)return Status::NotFound;
-        if(selected.node!=child->node)return Status::Error;
-        return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
+        std::optional<std::uint64_t> child;
+        st=read_path_instance(access,&selected,1,false,budget,child);if(st!=Status::Ok)return st;
+        return read_and_publish(target_support,*output,access,*child,mapping,budget);
     }
 
     // 명시한 구조체 MemberId 경로의 마지막 child를 독립 static 표본으로 복제한다.
@@ -121,16 +117,10 @@ public:
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
-        std::uint64_t instance=0;
-        st=access.root_instance(instance);if(st!=Status::Ok)return st;
-        for(const auto& step:selected){
-            std::optional<ConstBoundAccess::ChildLocation> child;
-            st=access.resolve_child_location(instance,step.address,child,budget);if(st!=Status::Ok)return st;
-            if(!child)return Status::NotFound;
-            if(step.node!=child->node)return Status::Error;
-            instance=child->instance;
-        }
-        return read_and_publish(target_support,*output,access,instance,mapping,budget);
+        std::optional<std::uint64_t> child;
+        st=read_path_instance(access,selected.data(),selected.size(),false,budget,child);
+        if(st!=Status::Ok)return st;
+        return read_and_publish(target_support,*output,access,*child,mapping,budget);
     }
 
     // Optional child의 부재를 성공적인 presence=false 결과로 전달한다.
@@ -157,13 +147,43 @@ public:
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
-        std::uint64_t root=0;
-        st=access.root_instance(root);if(st!=Status::Ok)return st;
-        std::optional<ConstBoundAccess::ChildLocation> child;
-        st=access.resolve_child_location(root,selected.address,child,budget);if(st!=Status::Ok)return st;
+        std::optional<std::uint64_t> child;
+        st=read_path_instance(access,&selected,1,true,budget,child);if(st!=Status::Ok)return st;
         if(!child){present=false;return Status::Ok;}
-        if(selected.node!=child->node)return Status::Error;
-        st=read_and_publish(target_support,*output,access,child->instance,mapping,budget);
+        st=read_and_publish(target_support,*output,access,*child,mapping,budget);
+        if(st==Status::Ok)present=true;
+        return st;
+    }
+
+    // 마지막 optional 구조체의 presence만 반환한다. 중간 부재는 NotFound이며
+    // 실패 시 presence와 기존 static 표본을 모두 보존한다.
+    template<class T,class... Fields>
+    static Status from_dynamic_optional_path(const DynamicExecutionTypeSupport& source_support,
+                                             const ConstSampleRef& source,const std::vector<MemberId>& path,
+                                             const StaticTypeSupport<T,Fields...>& target_support,
+                                             const SampleRef& target,bool& present,OperationBudget& budget) noexcept {
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=target_support.lock_sample(target);
+        const auto* input=static_cast<const NativeData*>(source_pin.get());
+        auto* output=static_cast<T*>(target_pin.get());
+        if(!input || !output)return Status::Precondition;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        const auto layout=source_support.state_->execution.layout();
+        std::vector<SelectedChild> selected;
+        auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
+        const auto& leaf=selected.back();
+        if(!leaf.optional)return Status::Precondition;
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,target_support.state_->framing,
+                                        source_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        ConstBoundAccess access;
+        st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
+        std::optional<std::uint64_t> child;
+        st=read_path_instance(access,selected.data(),selected.size(),true,budget,child);
+        if(st!=Status::Ok)return st;
+        if(!child){present=false;return Status::Ok;}
+        st=read_and_publish(target_support,*output,access,*child,mapping,budget);
         if(st==Status::Ok)present=true;
         return st;
     }
@@ -340,6 +360,29 @@ private:
            (*layout.nodes())[node].kind!=Kind::Structure)return Status::Unsupported;
         out={address,std::move(type),node,parent.optional};
         return Status::Ok;
+    }
+
+    // 하나의 bound revision에서만 실제 child instance를 찾는다.
+    // 마지막 optional 부재만 성공적인 빈 결과를 허용한다.
+    static Status read_path_instance(const ConstBoundAccess& access,const SelectedChild* selected,
+                                     std::size_t count,bool allow_absent_terminal,OperationBudget& budget,
+                                     std::optional<std::uint64_t>& out) noexcept {
+        if(!selected || !count)return Status::InvalidArgument;
+        std::uint64_t instance=0;
+        auto st=access.root_instance(instance);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i<count;++i){
+            const auto& step=selected[i];
+            std::optional<ConstBoundAccess::ChildLocation> child;
+            st=access.resolve_child_location(instance,step.address,child,budget);if(st!=Status::Ok)return st;
+            if(!child){
+                if(!step.optional)return Status::Error;
+                if(!allow_absent_terminal || i+1!=count)return Status::NotFound;
+                out.reset();return Status::Ok;
+            }
+            if(step.node!=child->node)return Status::Error;
+            instance=child->instance;
+        }
+        out=instance;return Status::Ok;
     }
 
     // 값 접근 전에 전체 경로를 같은 불변 layout에서 검증한다.

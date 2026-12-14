@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163ai (CURRENT)
+
+## IMPL-163ai — share bound structure traversal and optional terminal read · PARTIAL/IN_PROGRESS
+
+부모 `94967e6fd73d96dadb29294ab66c92c691f433d6`. direct/path/optional 읽기에서 실제 구조체 instance를 따라가는 helper를 공유하고 다단계 terminal optional presence API를 추가했다. 중간 부재는 NotFound, 마지막 부재만 성공 false, 실패 시 presence/표본 유지. fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-349 독립 검토 대기. 다음: DAT candidate 구조체 출처 검사 공용화. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163ah (CURRENT)
 
 ## IMPL-163ah — validate direct read schema before optional absence · PARTIAL/IN_PROGRESS

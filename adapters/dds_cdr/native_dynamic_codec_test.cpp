@@ -1312,6 +1312,10 @@ int main(){
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==72);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{9,7},*stat,sw,budget)==Status::NotFound);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,8},*stat,sw,budget)==Status::NotFound);
+        bool path_present=true;
+        check(StructureTypeSupportConversion::from_dynamic_optional_path(*dyn,dr,{9,8},*stat,sw,path_present,budget)==Status::NotFound && path_present);
+        check(StructureTypeSupportConversion::from_dynamic_optional_path(*dyn,dr,{7,7},*stat,sw,path_present,budget)==Status::Precondition && path_present);
+        check(StructureTypeSupportConversion::from_dynamic_optional_path(*dyn,dr,{7,8},*stat,sw,path_present,budget)==Status::Ok && !path_present);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7,7},*stat,sw,budget)==Status::Unsupported);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{},*stat,sw,budget)==Status::InvalidArgument);
         OperationBudget shallow({1000,1000,1,65536});
@@ -1323,6 +1327,7 @@ int main(){
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{9,7},*stat,sw,budget)==Status::NotFound);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==84);
         check(StructureTypeSupportConversion::to_dynamic_path(*stat,sr,*dyn,dw,{7,8},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic_optional_path(*dyn,dr,{7,8},*stat,sw,path_present,budget)==Status::Ok && path_present);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,8},*stat,sw,budget)==Status::Ok);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==84);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,budget)==Status::Ok);
