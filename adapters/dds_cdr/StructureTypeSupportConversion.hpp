@@ -270,11 +270,7 @@ public:
         if(st!=Status::Ok)return st;
         StagedWrite candidate;
         st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
-        std::uint64_t root=0;
-        st=candidate.root_instance(root);if(st!=Status::Ok)return st;
-        st=candidate.clear_structure_child(root,selected.address,selected.node,budget);
-        if(st!=Status::Ok)return st;
-        return candidate.commit_checked(budget);
+        return clear_and_commit(candidate,&selected,1,budget);
     }
 
     // 명시한 경로의 마지막 optional 구조체만 제거한다.
@@ -298,18 +294,7 @@ public:
         if(st!=Status::Ok)return st;
         StagedWrite candidate;
         st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
-        std::uint64_t instance=0;
-        st=candidate.root_instance(instance);if(st!=Status::Ok)return st;
-        for(std::size_t i=0;i+1<selected.size();++i){
-            const auto& step=selected[i];
-            std::uint64_t child=0;
-            st=candidate.prepare_structure_child(instance,step.address,step.node,child,budget,false);
-            if(st!=Status::Ok)return st;
-            instance=child;
-        }
-        st=candidate.clear_structure_child(instance,leaf.address,leaf.node,budget);
-        if(st!=Status::Ok)return st;
-        return candidate.commit_checked(budget);
+        return clear_and_commit(candidate,selected.data(),selected.size(),budget);
     }
 
 private:
@@ -374,6 +359,20 @@ private:
         return candidate.commit_checked(budget);
     }
 
+    // direct/path 공용 제거. 중간 경로는 읽기와 같은 존재 조건을 만족해야 한다.
+    // 마지막 optional 선언을 다시 확인하고 검증 성공한 후보만 발행한다.
+    static Status clear_and_commit(StagedWrite& candidate,const SelectedChild* selected,
+                                   std::size_t count,OperationBudget& budget) noexcept {
+        if(!selected || !count)return Status::InvalidArgument;
+        const auto& leaf=selected[count-1];
+        if(!leaf.optional)return Status::Precondition;
+        std::uint64_t parent=0;
+        auto st=walk_edit_path(candidate,selected,count-1,false,budget,parent);
+        if(st!=Status::Ok)return st;
+        st=candidate.clear_structure_child(parent,leaf.address,leaf.node,budget);
+        return st==Status::Ok?candidate.commit_checked(budget):st;
+    }
+
     // 하나의 bound revision에서만 실제 child instance를 찾는다.
     // 마지막 optional 부재만 성공적인 빈 결과를 허용한다.
     static Status read_path_instance(const ConstBoundAccess& access,const SelectedChild* selected,
@@ -428,6 +427,7 @@ private:
     static Status read_and_publish(const StaticTypeSupport<T,Fields...>& target_support,T& output,
                                    const ConstBoundAccess& access,std::uint64_t root,
                                    const std::vector<LayoutAddress>& mapping,OperationBudget& budget) noexcept {
+        if(mapping.size()!=sizeof...(Fields))return Status::Error;
         auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
         if(st!=Status::Ok)return st;
         try{

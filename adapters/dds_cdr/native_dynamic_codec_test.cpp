@@ -1345,6 +1345,11 @@ int main(){
         // 필수 leaf와 부재 ancestor를 건드리지 않고 마지막 optional leaf만 제거한다.
         check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{7,7},budget)==Status::Precondition);
         check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{9,8},budget)==Status::NotFound);
+        OperationBudget no_clear({0,0,0,0});
+        check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{7,8},no_clear)==Status::BudgetExceeded);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,8},*stat,sw,budget)==Status::Ok);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==84);
+        check(stat->set_final(sw,{96},budget)==Status::Ok);
         check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{7,8},budget)==Status::Ok);
         check(StructureTypeSupportConversion::clear_dynamic_path(*stat,*dyn,dw,{7,8},budget)==Status::Ok);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,8},*stat,sw,budget)==Status::NotFound);
