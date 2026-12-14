@@ -214,6 +214,30 @@ int main(){
         Flags actual{};
         check(flags->get_array(fr,budget,actual)==Status::Ok && actual==yes);
     }
+    {
+        // 검토된 FINAL field pack만 지원: 공유 정렬 원점, 공통 소유권, exact decode 및 copy.
+        struct Record {bool flag;std::int32_t value;};
+        using Support=StaticTypeSupport<Record,StaticField<0,&Record::flag>,StaticField<1,&Record::value>>;
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            auto budget=enough();
+            std::shared_ptr<const Support> support;
+            const StaticScalarProfile profile{version,dds::cdr::Endianness::LITTLE,16};
+            check(Support::create("FinalRecord",profile,budget,support)==Status::Ok);
+            const std::vector<std::uint8_t> bytes{1,0,0,0,7,0,0,0};
+            OwnedSample source,target;
+            check(from_cdr_buffer(*support,{bytes.data(),bytes.size()},budget,source)==Status::Ok);
+            check(support->create_data(budget,target)==Status::Ok);
+            ConstSampleRef read;SampleRef write;
+            check(support->borrow_data(source,read)==Status::Ok && support->borrow_data(target,write)==Status::Ok);
+            check(support->copy_data(read,write,budget)==Status::Ok);
+            std::vector<std::uint8_t> actual;
+            check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
+            auto bad=bytes;bad[0]=2;
+            check(support->deserialize({bad.data(),bad.size()},write,budget)==Status::Malformed);
+            check(support->deserialize({bytes.data(),bytes.size()-1},write,budget)==Status::Malformed);
+            check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
+        }
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

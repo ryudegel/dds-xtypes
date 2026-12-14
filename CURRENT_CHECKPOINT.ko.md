@@ -1,3 +1,13 @@
+## 2026-12-14 — IMPL-157h (CURRENT)
+
+## IMPL-157h — bind reviewed FINAL struct codec to common TypeSupport · PARTIAL/IN_PROGRESS
+
+부모 `32d8b156ef3b991ab00dbb35e73c1820f07913ac`. 기존 StaticFinalStructCodec의 명시 reviewed scalar/optional field pack을 같은 StaticTypeSupport에 연결. default 및 decode 후보 heap 사용, 논리 생성/복사 budget 선예약. 동일 CDR 정렬 원점, 소유 및 실패 보존 fixture 작성·미실행. 필드 완전성/중복, 생성기, 공개 ABI, allocator 실제 peak, optional/전체 profile 독립 검증 미완. 정적 검토: nonthrow aggregate 조건 및 기존 CDR 재사용. SCC/Bitset wire 변경 없음. DCR-276 독립 검토 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+이번 요청 10개 배치 IMPL-123q~123v, IMPL-157e~157h. 원격 SHA는 브랜치 HEAD 확인. 실제 fixture·컴파일·CI 미실행. DCR-267~276 독립 검토 대기. 87/87은 번호 기록이며 제품 전체 구현 완료가 아님.
+
+후속 후보 10개(새 HEAD 및 계약 확인 후 번호 확정): IMPL-123w explicit lexical provenance, 123x builtin occurrence 순서/적용 보존, 123y annotation 재정의 검증, 123z collection/alias base annotation, 123aa parameter annotation site, IMPL-157i 정적 collection XCDR1 연결 가능성, 157j 64KiB 초과 정적/동적 공통 TypeSupport fixture, 157k static FINAL optional/cap fixture, 157l static compound descriptor/필드 중복 검증, 157m static diagnostic format. SCC 광고 크기와 Bitset wire는 독립 표준 근거 전 OPEN.
+
 ## 2026-12-14 — IMPL-157g (CURRENT)
 
 ## IMPL-157g — add fixed typed array access · PARTIAL/IN_PROGRESS

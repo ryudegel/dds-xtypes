@@ -2,6 +2,7 @@
 #include "StaticTextCodec.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
+#include "StaticFinalStructCodec.hpp"
 #include <array>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
@@ -25,8 +26,11 @@ template<std::size_t N> struct ReviewedStaticBooleanArray<std::array<std::uint8_
     static constexpr std::size_t extent=N;
 };
 
-// 기존 직접 scalar, std::allocator 문자열/Int32 sequence codec을 같은 표본 바인딩으로 연결한다.
-template<class T> class StaticTypeSupport final : public TypeSupport {
+// 명시적인 검토 field pack을 가진 FINAL aggregate만 같은 owner에 연결한다.
+// 이 내부 템플릿은 IDL 생성기나 자동 reflection/필드 완전성 증명을 대체하지 않는다.
+template<class T,class... Fields> class StaticTypeSupport final : public TypeSupport {
+    static constexpr bool final_struct=sizeof...(Fields)!=0;
+    using FinalCodec=StaticFinalStructCodec<T,Fields...>;
     static constexpr bool text=std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>;
     static constexpr bool boolean_sequence=std::is_same_v<T,std::vector<std::uint8_t>>;
     static constexpr bool sequence=std::is_same_v<T,std::vector<std::int32_t>> || boolean_sequence;
@@ -35,7 +39,11 @@ template<class T> class StaticTypeSupport final : public TypeSupport {
     static constexpr bool array=array_extent!=0;
     using SequenceElement=std::conditional_t<boolean_sequence,std::uint8_t,std::int32_t>;
     using ArrayElement=std::conditional_t<boolean_array,std::uint8_t,std::int32_t>;
-    static_assert(ReviewedStaticScalar<T>::supported || text || sequence || array,"reviewed static value required");
+    static_assert(ReviewedStaticScalar<T>::supported || text || sequence || array || final_struct,
+        "reviewed static value required");
+    static_assert(!final_struct || (!text && !sequence && !array && !ReviewedStaticScalar<T>::supported &&
+        FinalCodec::reviewed && std::is_nothrow_default_constructible_v<T>),
+        "reviewed FINAL aggregate field pack and default construction required");
     using Profile=std::conditional_t<text,StaticTextSupportProfile,
         std::conditional_t<sequence,std::conditional_t<boolean_sequence,StaticXcdr2BooleanSequenceSupportProfile,StaticXcdr2SequenceSupportProfile>,
             std::conditional_t<array,std::conditional_t<boolean_array,StaticXcdr2BooleanArraySupportProfile,StaticXcdr2ArraySupportProfile>,StaticScalarProfile>>>;
@@ -48,7 +56,16 @@ public:
         // 큰 고정 배열을 크기 검증 목적으로 stack에 생성하지 않는다.
         Status status;
         if constexpr(array)status=array_size(profile,budget,size);
-        else status=size_value(T{},profile,budget,size);
+        else if constexpr(final_struct){
+            // field pack의 최소/default sample을 stack에 만들지 않는다.
+            status=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
+            if(status!=Status::Ok)return status;
+            try{
+                const auto candidate=std::make_unique<T>();
+                status=size_value(*candidate,profile,budget,size);
+            }catch(const std::bad_alloc&){return Status::NoMemory;}
+             catch(...){return Status::Error;}
+        }else status=size_value(T{},profile,budget,size);
         if(status!=Status::Ok) return status;
         status=budget.charge(1,1,name.size());
         if(status!=Status::Ok) return status;
@@ -63,7 +80,8 @@ public:
     }
     std::string_view get_type_name() const noexcept override {return state_->name;}
     Status create_data(OperationBudget& budget,OwnedSample& out) const noexcept override {
-        const auto work=budget.charge(array?array_extent:1,array?array_extent:1,sizeof(T));
+        constexpr auto items=array?array_extent:final_struct?sizeof...(Fields):1;
+        const auto work=budget.charge(items,items,sizeof(T));
         if(work!=Status::Ok) return work;
         try {return adopt_owned(std::make_shared<T>(),out);}
         catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -140,6 +158,7 @@ public:
             catch(const std::length_error&){return Status::LimitExceeded;}
             catch(...){return Status::Error;}
         }
+        else if constexpr(final_struct)return FinalCodec::encode_atomic(*value,state_->profile,budget,out);
         else return StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out);
     }
     Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
@@ -164,7 +183,8 @@ public:
         } else if constexpr(array) {
             return replace_array(*from,*to,budget);
         } else {
-            const auto st=budget.charge(1,1,sizeof(T));
+            constexpr auto items=final_struct?sizeof...(Fields):1;
+            const auto st=budget.charge(items,items,sizeof(T));
             if(st==Status::Ok)*to=*from;
             return st;
         }
@@ -175,7 +195,7 @@ public:
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
         if(!value)return Status::Precondition;
-        if constexpr(sequence || array)return Status::Unsupported;
+        if constexpr(sequence || array || final_struct)return Status::Unsupported;
         else return StaticScalarCodec<T>::print_data(*value,max_chars,budget,out);
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
@@ -191,6 +211,7 @@ public:
             catch(const std::length_error&){return Status::LimitExceeded;}
             catch(...){return Status::Error;}
         }
+        else if constexpr(final_struct)return FinalCodec::decode_bare_exact(bytes,state_->profile,*value,budget);
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
@@ -244,6 +265,7 @@ private:
             catch(const std::invalid_argument&){return Status::InvalidArgument;}
             catch(...){return Status::Error;}
         }else if constexpr(array)return array_size(profile,budget,out);
+        else if constexpr(final_struct)return FinalCodec::size(value,profile,budget,out);
         else return StaticScalarCodec<T>::size(value,profile,budget,out);
     }
     // create에서 endian 및 빈 frame 크기를 검증한 immutable profile만 실행에서 재사용한다.

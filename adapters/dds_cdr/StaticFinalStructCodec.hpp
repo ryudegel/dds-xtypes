@@ -3,6 +3,7 @@
 #include "StaticScalarCodec.hpp"
 
 #include <optional>
+#include <memory>
 #include <utility>
 
 namespace dds::xtypes::detail {
@@ -35,6 +36,8 @@ class StaticFinalStructCodec final {
         std::is_nothrow_copy_assignable_v<T> && (Traits<Field<Fields>>::supported && ...);
 
 public:
+    // 내부 TypeSupport는 이미 검토된 field pack의 codec 조건만 재사용한다.
+    static constexpr bool reviewed=supported;
     static Status size(const T& sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
@@ -86,15 +89,18 @@ public:
                 if(input.size!=measured)return Status::Malformed;
             }
             st=reserve_core_decode(budget,{0,input.size,8},input.size);if(st!=Status::Ok)return st;
+            // 후보 생성/최종 복사 비용을 선예약하고 큰 aggregate의 stack 후보를 피한다.
+            st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));if(st!=Status::Ok)return st;
+            st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));if(st!=Status::Ok)return st;
             try{
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
                 if(!b.configure_decode_budgets(0,input.size,8) ||
                    !b.borrow_input(input.data,input.size))return Status::Error;
                 // 기존 대상의 비직렬화 상태를 보존하며 독립 typed 후보에만 읽는다.
-                T candidate=target;
-                if(!(read_field(b,candidate.*Fields::pointer) && ...) ||
+                auto candidate=std::make_unique<T>(target);
+                if(!(read_field(b,(*candidate).*Fields::pointer) && ...) ||
                    b.remaining())return Status::Malformed;
-                target=candidate;return Status::Ok;
+                target=*candidate;return Status::Ok;
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(...){return Status::Error;}
         }

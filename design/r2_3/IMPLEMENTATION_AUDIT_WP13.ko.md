@@ -1,3 +1,11 @@
+# 2026-12-14 IMPL-157h — 후속 10개 배치 인계
+
+- 시작 HEAD 9bc20403447c5ff3332b9775c05a7139ffdd318f. IMPL-123q 4e02047 / 123r 9f3c9b8 / 123s 08f24af / 123t c048e2f / 123u d7e80b6 / 123v 5862ba7 / 157e 16f07d5 / 157f 138c8d9 / 157g 32d8b15 / 157h 원격 HEAD 확인. 개별 [skip ci] 비강제 push, DCR-267~276.
+- IDL: 공통 omission/spelling subset, bare provenance, custom 상대 순서, Boolean 상수, 단일 String/WString literal, enum identity, discriminator site 연결. explicit 원문과 builtin occurrence, 재정의 및 전체 parameter/site 미완.
+- 정적: explicit canonical Boolean octet collection, Int32/Boolean typed sequence 및 array, 명시 검토된 FINAL field pack 공통 TypeSupport 연결. collection XCDR1, full descriptor/ABI, allocator peak, 전체 validation 및 vendor evidence 미완.
+- 실제 빌드/시험/CI 미실행, SCC advertised extent 및 Bitset wire 근거 대기, WP13/WP14/G1–G7 OPEN.
+- 후속 후보 10개(새 HEAD 및 계약 확인 후 번호 확정): IMPL-123w explicit lexical provenance, 123x builtin occurrence 순서/적용 보존, 123y annotation 재정의 검증, 123z collection/alias base annotation, 123aa parameter annotation site, IMPL-157i 정적 collection XCDR1 연결 가능성, 157j 64KiB 초과 정적/동적 공통 TypeSupport fixture, 157k static FINAL optional/cap fixture, 157l static compound descriptor/필드 중복 검증, 157m static diagnostic format. SCC 광고 크기와 Bitset wire는 독립 표준 근거 전 OPEN.
+
 # 2026-12-14 IMPL-157d — 10개 배치 인계
 
 - 시작 HEAD 7ae4e60960152fc07162ae4f81f5c7b7fe1d10f4. 123i bde0175 / 123j 2cf18f3 / 123k d5b5d90 / 123l feac256 / 123m d1e79f6 / 123n 64a4410 / 123o fbe8951 / 123p 4542fd2 / 157c a2d443a / 157d (원격 HEAD 확인). 각 배치 별도 [skip ci] 커밋. DCR-257~266 독립 검토 대기.
