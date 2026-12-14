@@ -471,6 +471,8 @@ int main() {
         auto parent_owner=owner;
         parent_owner.detail.type_name="M::Parent";
         parent_owner.members.push_back({2,1,{w::CompleteComponentMemberId{digest,2,1}},"child"});
+        // 같은 외부 group의 다른 member 참조도 같은 extent를 공유한다.
+        parent_owner.members.push_back({3,1,{w::CompleteComponentMemberId{digest,2,2}},"child_items"});
         const std::vector<w::CompleteTypeObject> parent_provisional{parent_owner,complete_sequence};
         const auto parent_zero=w::CompleteXcdr2Wire::encode_component_with_components(
             provisional,parent_provisional,external_groups,true);
@@ -496,6 +498,25 @@ int main() {
             parent_group,as_range(parent_body),extra_groups);});
         rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
             parent_group,as_range(parent_body),external_groups,parent_body.size());});
+        // SCC-only 경로의 exact aggregate byte budget, 잘못된 member/length,
+        // root 재등록 및 mixed API와의 parity를 확인한다.
+        const auto parent_exact=parent_body.size()+received.size();
+        check(w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),external_groups,parent_exact).size()==2);
+        check(w::CompleteXcdr2Wire::decode_component_with_dependencies(
+            parent_group,as_range(parent_body),{},external_groups,parent_exact).size()==2);
+        rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),external_groups,parent_exact-1);});
+        auto wrong_member=parent_objects;
+        std::get<w::CompleteStructType>(wrong_member.front()).members[1].type={w::CompleteComponentMemberId{digest,2,0}};
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::encode_component_with_components(
+            parent_group,wrong_member,external_groups,false);});
+        std::get<w::CompleteStructType>(wrong_member.front()).members[1].type={w::CompleteComponentMemberId{digest,3,1}};
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::encode_component_with_components(
+            parent_group,wrong_member,external_groups,false);});
+        auto root_in_catalog=external_groups;root_in_catalog.emplace(parent_hash.bytes,parent_objects);
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
+            parent_group,as_range(parent_body),root_in_catalog);});
         // 다중 SCC의 Complete/Minimal pair를 strict importer와 각 group의
         // resolved projection으로 검증한다. root 후보 hash는 먼저 정규 계산한다.
         w::MinimalHash parent_placeholder{};parent_placeholder.bytes[0]=0x7b;
@@ -525,6 +546,7 @@ int main() {
         const w::CompleteHash bridge_hash{w::equivalence_hash_bytes(as_range(bridge_bytes))};
         const w::CompleteDependencies bridge_catalog{{bridge_hash.bytes,bridge}};
         auto mixed_owner=owner;
+        mixed_owner.detail.type_name="M::MixedOwner";
         mixed_owner.members.push_back({2,1,{bridge_hash},"bridge"});
         const std::vector<w::CompleteTypeObject> mixed_provisional{mixed_owner,complete_sequence};
         const auto mixed_zero=w::CompleteXcdr2Wire::encode_component_with_dependencies(

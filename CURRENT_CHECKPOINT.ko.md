@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-108i re-audit after 108j/108k · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `0221bf0477e020b192eece6f8f10667b991efd81`. 사용자 지정 IMPL-108i 재감사. 108j 공유 visitor와 108k strict pair 연결을 정적 대조했다. SCC-only와 empty-ordinary mixed 경로가 같은 외부 그룹을 한 번만 charge하며 root catalog 삽입을 거부하는 구조를 유지한다. 동일 외부 group의 두 member 참조, exact/one-less byte budget, group index 0/length 불일치, root 재등록, SCC-only/mixed parity fixture 추가. mixed fixture FQN 중복을 분리했다. 제품 코드·설계 변경 없음. 실제 시험·독립 리뷰 미실행. DCR-185/186/187 OPEN 유지. 다음 110i annotation evidence, 110j, 113i/j/k/l, 108m. WP13/WP14 OPEN.
+
 ## 2026-12-14 — IMPL-108k multi-component paired projection · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `78381780264bb0d5b58c857216db9d38998747ca`. IMPL-108k: 기존 strict Complete importer를 전체 mixed catalog에 적용하여 실제 SCC/FQN 순서를 검사하고, Minimal exact 다중 SCC/ordinary 폐쇄의 canonical hash 및 전체 Complete→Minimal mapping/각 resolved projection bytes를 대조한다. scoped ClosedSccPairEvidence 신규 진입에서 누적 allowance 선예약 및 성공 후만 출력 발행. 2-SCC pair/누락 mapping/기존 proof 보존 fixture 작성·미실행. 외부 및 Minimal 원본 수신 bytes, annotation 비대칭, ordinary root receive, 광고 extent/transport/실제 할당 peak는 OPEN. DCR-187 독립 리뷰 대기. WP13/WP14 OPEN; compile/test/CI 미실행. 다음 사용자 지정 108i 재감사, 이후 110i/110j/113i/113j/113k/113l/108m.
