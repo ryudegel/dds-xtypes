@@ -586,6 +586,22 @@ int main() {
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(explicit_ids));
         check(idl.load_document({"local:model.idl","@mutable struct Wrong { @id(value=0x0fffffff) long a; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(explicit_ids));
+        // @hashid의 escape는 원문 표기와 hash seed를 분리한다. 빈 명시값과 bare도 구분한다.
+        check(idl.load_document({"local:model.idl",
+            "@mutable struct HashIds { @hashid(value=\"a\\x62\") long escaped; "
+            "@hashid(\"\") long empty; @hashid long implicit; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto hash_ids=output.roots[0];
+        const auto& hashed=std::get<StructSpec>(hash_ids.spec()).members;
+        const auto& escaped_hash=hash_ids.builtin_occurrences({hash_ids.node(),AnnotationSiteKind::StructMember,0});
+        const auto& empty_hash=hash_ids.builtin_occurrences({hash_ids.node(),AnnotationSiteKind::StructMember,1});
+        const auto& bare_hash=hash_ids.builtin_occurrences({hash_ids.node(),AnnotationSiteKind::StructMember,2});
+        check(hashed[0].id==hash_member_id("ab") && hashed[1].id==hash_member_id("empty") &&
+            hashed[2].id==hash_member_id("implicit") && escaped_hash[0]->lexical &&
+            escaped_hash[0]->lexical->at("value")=="a\\x62" && empty_hash[0]->lexical &&
+            empty_hash[0]->lexical->at("value").empty() && bare_hash[0]->lexical && bare_hash[0]->lexical->empty());
+        check(idl.load_document({"local:model.idl","@mutable struct Wrong { @hashid(\"\\0\") long x; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(hash_ids));
         check(idl.load_document({"local:model.idl",
             "module M { typedef long Number; }; module M { module Inner { typedef Number Local; }; "
             "struct Packet { ::M :: Inner :: Local value; }; };"},options,budget,output)==Status::Ok &&

@@ -134,13 +134,15 @@ private:
         // source name은 parsing 동안 살아 있지만 include 종료 후 사라질 수 있다.
         // occurrence name은 catalog의 정적 storage만 참조한다.
         void record_builtin(std::vector<SourceBuiltin>& out,std::string_view name,
-                            AnnotationOrder order,bool bare,std::string_view value={},AnnotationSetting<bool> enum_names={}){
+                            AnnotationOrder order,bool bare,std::optional<std::string_view> value={},
+                            AnnotationSetting<bool> enum_names={}){
             const auto* entry=find_builtin_annotation(name);
             require(entry!=nullptr);
-            check(budget_.charge(1,1,sizeof(SourceBuiltin)+value.size()));
+            check(budget_.charge(1,1,sizeof(SourceBuiltin)+(value?value->size():0)));
             // 검증한 source token을 복제해 include 문서가 닫힌 뒤에도 보존한다.
+            // 명시 빈 문자열은 bare/원문 불명과 다르므로 optional 값의 유무를 사용한다.
             std::optional<std::string> literal;
-            if(!value.empty())literal.emplace(value);
+            if(value)literal.emplace(*value);
             out.push_back({entry->name,order,bare,std::move(literal),enum_names});
         }
 
@@ -434,7 +436,7 @@ private:
             if(accept("value"))expect("=");
         }
 
-        AnnotationSetting<bool> boolean_annotation(std::string_view* descriptor_value=nullptr) {
+        AnnotationSetting<bool> boolean_annotation(std::optional<std::string_view>* descriptor_value=nullptr) {
             if(!accept("("))return AnnotationSetting<bool>::bare();
             builtin_value_prefix();
             const bool value=accept("TRUE");
@@ -833,7 +835,7 @@ private:
                 }
                 const auto order=tokens_;
                 const bool bare=token_.lexeme!="(";
-                std::string_view descriptor_value;
+                std::optional<std::string_view> descriptor_value;
                 if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
                     require(!out.extensibility);
                     if(kind=="extensibility"){
@@ -882,7 +884,7 @@ private:
 
         // 단일 positional ID는 기존 literal 오류 분류와 spelling을 유지한다.
         // named/복합 식은 기존 scoped UInt32 evaluator에 전달하고 member ID 범위는 선언 resolver가 검사한다.
-        std::uint32_t member_id_argument(std::string_view& descriptor_value) {
+        std::uint32_t member_id_argument(std::optional<std::string_view>& descriptor_value) {
             expect("(");
             if(token_.kind==IdlTokenKind::Number){
                 auto probe=lexer_;
@@ -912,7 +914,7 @@ private:
                 }
                 const auto order=tokens_;
                 const bool bare=token_.lexeme!="(";
-                std::string_view descriptor_value;
+                std::optional<std::string_view> descriptor_value;
                 if(kind=="id"){
                     require(!out.id);
                     out.id=member_id_argument(descriptor_value);
@@ -932,12 +934,13 @@ private:
                     require(!out.hashid.present());
                     if(!accept("("))out.hashid=AnnotationSetting<std::string>::bare();
                     else{
-                        require(token_.kind==IdlTokenKind::StringLiteral && token_.lexeme.front()=='"');
-                        const auto text=token_.lexeme.substr(1,token_.lexeme.size()-2);
-                        if(text.find('\\')!=std::string_view::npos)throw Failure{Status::Unsupported};
-                        check(budget_.charge(text.size(),0,text.size()));
-                        out.hashid=AnnotationSetting<std::string>::explicit_value(std::string(text));
-                        advance();expect(")");
+                        builtin_value_prefix();
+                        const auto spelling=token_.lexeme;
+                        // 기존 IDL/descriptor decoder로 escape를 판정한 값만 hash seed로 전달한다.
+                        auto value=string_constant(StringSpec{Kind::String8,0});
+                        expect(")");
+                        descriptor_value=spelling.substr(1,spelling.size()-2);
+                        out.hashid=AnnotationSetting<std::string>::explicit_value(std::get<std::string>(std::move(value)));
                     }
                 }else{
                     auto* flag=kind=="key"?&out.key:kind=="optional"?&out.optional:

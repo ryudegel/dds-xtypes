@@ -1277,3 +1277,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123an — lower scoped IDL member ID integer expressions · PARTIAL/IN_PROGRESS
 
 부모 `1e23bb4141940877215c842b5e4cccac1fe6d383`. @id의 named/scoped UInt32 식을 기존 evaluator로 처리하고 기존 단일 literal 오류 구분과 안전한 원문도 보존한다. 기존 strict reserved ID, collision 및 predecessor 계약 fixture 작성·미실행. 일반 expression 원문과 공개 descriptor는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-305 독립 검토 대기. 다음 IMPL-123ao @hashid 단일 quoted string decoder 및 lexical occurrence 공유. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123ao — share checked IDL hashid text and source spelling · PARTIAL/IN_PROGRESS
+
+부모 `4f28e5b1e58f21866968d84bd43b5c5820e47f82`. @hashid의 단일 string positional/named 인자에서 기존 UTF·escape decoder와 seed hash를 공유한다. empty explicit와 bare를 원문 provenance에서 구분하며 NUL 실패 원자성 fixture 작성·미실행. generic string expression은 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-306 독립 검토 대기. 다음 IMPL-123ap의 enum/bitmask direct numeric builtin 원문과 lexical 재평가 경계 또는 독립 WP04/WP07. 이번 구간 소스 다섯 배치(IMPL-123ak d3f75dd, IMPL-123al e0b1cbe, IMPL-123am 1e23bb4, IMPL-123an 4f28e5b, 이 커밋 IMPL-123ao) 개별 저장. 부모 시작 실측 5시간 79%, 주간 14%. 직접 확인 불가로 실제 새 수치 전 신규 착수 보류. SCC advertised extent 및 Bitset wire 독립 근거 대기, 미커밋·미푸시 없음. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
