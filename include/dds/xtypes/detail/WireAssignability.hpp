@@ -163,6 +163,57 @@ private:
         return Status::Ok;
     }
 
+    // KeyErased/KeyHolder: 첫 단계는 동일 멤버 배열의 flat 구조체만 증명한다.
+    // 원래 graph를 복제하지 않으며 key 제거가 MU 제거를 의미하지 않는다.
+    Status flat_key_relation(const WireSchemaNode& r,const WireSchemaNode& w,
+                             bool holder,WireAssignment& out) noexcept {
+        if(r.extensibility!=w.extensibility || !delimited_aggregate(w) ||
+           r.members.empty() || r.members.size()!=w.members.size())return Status::Ok;
+        bool rk=false,wk=false;
+        for(std::size_t i=0;i<r.members.size();++i){
+            auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            rk=rk || r.members[i].key;wk=wk || w.members[i].key;
+        }
+        for(std::size_t i=0;i<r.members.size();++i){
+            const auto& rm=r.members[i];const auto& wm=w.members[i];
+            auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
+            st=budget_.charge((std::min)(rm.name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
+            if(rm.id!=wm.id || rm.name!=wm.name || rm.optional || wm.optional ||
+               rm.external || wm.external || rm.must_understand!=wm.must_understand)return Status::Ok;
+            auto to=rm.child,from=wm.child;
+            st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
+            st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
+            const auto& rn=target_[to];const auto& wn=source_[from];
+            const auto leaf=wire_leaf_assignment(rn.kind,wn.kind);
+            if(!leaf)return Status::Ok;
+            if(!*leaf){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            if(holder){
+                const bool rh=!rk || rm.key,wh=!wk || wm.key;
+                if(rh!=wh)return Status::Ok;
+                if(wh && (wn.kind==Kind::String8 || wn.kind==Kind::String16)){
+                    const auto fit=all_lengths_fit(rn,wn);
+                    if(fit==false){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+                    if(!fit)return Status::Ok;
+                }
+            }
+        }
+        out.verdict=Verdict::Assignable;return Status::Ok;
+    }
+
+    Status structure_member(const WireAggregateMember& r,const WireAggregateMember& w,
+                            std::size_t depth,WireAssignment& out) noexcept {
+        if(depth+1>=path_.size() || depth+1>=budget_.remaining().depth)return Status::BudgetExceeded;
+        auto to=r.child,from=w.child;
+        auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
+        st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
+        if(target_[to].kind==Kind::Structure && source_[from].kind==Kind::Structure &&
+           delimited_aggregate(source_[from])){
+            st=flat_key_relation(target_[to],source_[from],w.key,out);
+            if(st!=Status::Ok || out.verdict!=Verdict::Indeterminate)return st;
+        }
+        return node(to,from,depth,out,!(r.key || w.key));
+    }
+
     Status final_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,
                            std::size_t depth,WireAssignment& out) noexcept {
         if(reader.extensibility!=writer.extensibility){out.verdict=Verdict::NotAssignable;return Status::Ok;}
@@ -185,7 +236,7 @@ private:
             if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
             if(r.external || w.external){all_proven=false;continue;}
             WireAssignment child;
-            st=node(r.child,w.child,depth+1,child,!(r.key || w.key));if(st!=Status::Ok)return st;
+            st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
             if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
             if(child.verdict!=Verdict::Assignable)all_proven=false;
             // Table 19의 writer key는 type assignability 외에 bound 보존을 요구한다.
@@ -255,9 +306,9 @@ private:
             const auto& rn=target_[to];const auto& wn=source_[from];
             const auto leaf=wire_leaf_assignment(rn.kind,wn.kind);
             if(!leaf){
-                if(r.key || w.key){all_proven=false;continue;}
                 WireAssignment child;
-                st=node(to,from,depth+1,child);if(st!=Status::Ok)return st;
+                st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
+                if((r.key || w.key) && rn.kind!=Kind::Structure){all_proven=false;continue;}
                 if(child.verdict==Verdict::NotAssignable)return reject();
                 if(child.verdict!=Verdict::Assignable)all_proven=false;
                 continue;

@@ -622,6 +622,29 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
+        // Flat KeyHolder: outer key의 내부 string bound 손실을 구분한다.
+        const auto make_holder=[&](std::uint32_t bound){
+            w::CompleteStructType inner{4,{"M::Inner"},{Kind::None},
+                {{1,0x31,w::TypeIdentifier{w::StringIdentifier{0x70,bound}},"key"},{2,1,integer,"data"}}};
+            const auto ih=X::canonical_hash(inner);
+            w::CompleteStructType outer{1,{"M::Outer"},{Kind::None},{{1,0x31,{ih},"holder"}}};
+            const w::CompleteDependencies dep{{ih.bytes,inner}};
+            const auto bytes=X::encode_wire_object(outer);
+            return X::decode_type_ref(X::canonical_hash(outer),range(bytes),limits,dep);
+        };
+        const auto small=make_holder(8),large=make_holder(16);
+        OperationBudget budget({50000,5000,32,65536});
+        WireSchema rs,ws;
+        check(NativeSchema::from_type(small,budget,rs)==Status::Ok);
+        check(NativeSchema::from_type(large,budget,ws)==Status::Ok);
+        WireAssignment result;
+        check(WireAssignability::compare(rs,ws,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(ws,rs,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+    }
+    {
+        using namespace dds::xtypes::detail;
         const auto remote_enumerated=[&](const w::CompleteTypeObject& object,Kind kind,
                                         std::uint16_t bound,std::int32_t first,std::int32_t last){
             const auto bytes=X::encode_wire_object(object);

@@ -155,3 +155,7 @@ WireAssignability와 TypeConsistency 정책, native endpoint 선택 Representati
 ## 2026-12-14 IMPL-113i
 
 부모 `4c59d39a71aa805920d7c9ffa004212945ff1146`. IMPL-113i: Table 19 APPENDABLE/MUTABLE union의 primitive discriminator, 공통 label, 양방향 ID/name 관계, 명시 case와 default 대응을 기존 WireAssignability에 연결했다. child strong 판정 미지원/외부 저장소는 Indeterminate, 기존 FINAL 경로 유지. 양방향 추가 case, default type 불일치, 공통 label 없음 fixture 추가·미실행. 복합 discriminator/key/재귀 및 전체 QoS는 OPEN. DCR-190 독립 리뷰 대기. 다음 113j/k/l,108m. WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-113j
+
+부모 `5fbed1eb643e65d182d14315f05c6fd8d87b9414`. IMPL-113j: Table 19 KeyErased/KeyHolder의 동일 멤버 배열 flat 구조체 부분집합을 기존 WireAssignability에서 검사. 명시 key 또는 전체 implicit holder 선택과 string bound loss 검사, MU 유지, 별도 graph/identity 생성 금지. outer key의 양방향 string bound fixture 추가·미실행. 복합/재귀 holder, union 및 collection key 전체 규칙은 OPEN. DCR-191 독립 리뷰 대기. 다음 113k/l,108m. WP13/WP14 OPEN; compile/test/CI 미실행.
