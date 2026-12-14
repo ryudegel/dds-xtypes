@@ -16,15 +16,23 @@ struct WireAssignment {
     std::optional<bool> all_source_collection_lengths_fit;
 };
 
+// 정책을 graph 전체의 실제 대응 member/element 검사에 전달한다.
+struct WireAssignmentOptions {
+    bool ignore_sequence_bounds=true;
+    bool ignore_string_bounds=true;
+    bool ignore_member_names=false;
+};
+
 class WireAssignability final {
 public:
     static Status compare(const WireSchema& target,const WireSchema& source,
                           OperationBudget& budget,WireAssignment& out,
-                          std::optional<RepresentationId> encoding={}) noexcept {
+                          std::optional<RepresentationId> encoding={},
+                          WireAssignmentOptions options={}) noexcept {
         if(!target || !source)return Status::InvalidArgument;
         if(encoding && *encoding!=RepresentationId::Xcdr1 && *encoding!=RepresentationId::Xcdr2)
             return Status::Unsupported;
-        WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding);
+        WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding,options);
         WireAssignment next;
         const auto st=comparison.node(target.root(),source.root(),0,next);
         if(st==Status::Ok)out=next;
@@ -36,8 +44,9 @@ private:
     using Pair=std::pair<std::uint32_t,std::uint32_t>;
 
     WireAssignability(const std::vector<WireSchemaNode>& target,const std::vector<WireSchemaNode>& source,
-                      OperationBudget& budget,std::optional<RepresentationId> encoding) noexcept
-        : target_(target),source_(source),budget_(budget),encoding_(encoding) {}
+                      OperationBudget& budget,std::optional<RepresentationId> encoding,
+                      WireAssignmentOptions options) noexcept
+        : target_(target),source_(source),budget_(budget),encoding_(encoding),options_(options) {}
 
     static bool collection(Kind kind) noexcept {
         return kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
@@ -48,6 +57,14 @@ private:
         if(*target.bound==0)return true;
         if(!source.bound)return std::nullopt;
         return *source.bound!=0 && *source.bound<=*target.bound;
+    }
+
+    // Unknown bound는 strict QoS의 양의 근거가 아니다.
+    Verdict string_policy(const WireSchemaNode& reader,const WireSchemaNode& writer) const noexcept {
+        if(options_.ignore_string_bounds || (writer.kind!=Kind::String8 && writer.kind!=Kind::String16))
+            return Verdict::Assignable;
+        const auto fit=all_lengths_fit(reader,writer);
+        return !fit?Verdict::Indeterminate:*fit?Verdict::Assignable:Verdict::NotAssignable;
     }
 
     // §7.2.4.2/3: MUTABLE은 양쪽 CDR에서 delimited; APPENDABLE은
@@ -75,8 +92,10 @@ private:
         const auto matches=wire_leaf_assignment(reader.kind,writer.kind);
         if(matches){
             out.verdict=*matches?Verdict::Assignable:Verdict::NotAssignable;
-            if(*matches && (reader.kind==Kind::String8 || reader.kind==Kind::String16))
+            if(*matches && (reader.kind==Kind::String8 || reader.kind==Kind::String16)){
                 out.all_source_string_lengths_fit=all_lengths_fit(reader,writer);
+                out.verdict=string_policy(reader,writer);
+            }
             return Status::Ok;
         }
         // Table 15/18: bitmask끼리는 선언 bound가 동일해야 하며,
@@ -134,8 +153,13 @@ private:
             if(key.verdict!=Verdict::Assignable){out.verdict=key.verdict;return Status::Ok;}
         }
         out.verdict=child.verdict;
-        if(out.verdict==Verdict::Assignable && reader.kind!=Kind::Array)
+        if(out.verdict==Verdict::Assignable && reader.kind!=Kind::Array){
             out.all_source_collection_lengths_fit=all_lengths_fit(reader,writer);
+            if(reader.kind==Kind::Sequence && !options_.ignore_sequence_bounds){
+                const auto fit=out.all_source_collection_lengths_fit;
+                out.verdict=!fit?Verdict::Indeterminate:*fit?Verdict::Assignable:Verdict::NotAssignable;
+            }
+        }
         return Status::Ok;
     }
 
@@ -181,7 +205,7 @@ private:
             const auto& rm=r.members[i];const auto& wm=w.members[i];
             auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
             st=budget_.charge((std::min)(rm.name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
-            if(rm.id!=wm.id || rm.name!=wm.name || rm.optional || wm.optional ||
+            if(rm.id!=wm.id || (!options_.ignore_member_names && rm.name!=wm.name) || rm.optional || wm.optional ||
                rm.external || wm.external || rm.must_understand!=wm.must_understand)return Status::Ok;
             auto to=rm.child,from=wm.child;
             st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
@@ -190,6 +214,8 @@ private:
             const auto leaf=wire_leaf_assignment(rn.kind,wn.kind);
             if(!leaf)return Status::Ok;
             if(!*leaf){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            const auto policy=string_policy(rn,wn);
+            if(policy!=Verdict::Assignable){out.verdict=policy;return Status::Ok;}
             if(holder){
                 const bool rh=!rk || rm.key,wh=!wk || wm.key;
                 if(rh!=wh)return Status::Ok;
@@ -236,7 +262,7 @@ private:
             // 다른 key/MU 선정은 현재 projection의 양의 FINAL 증거에 포함되지 않는다.
             if(r.key!=w.key || r.must_understand!=w.must_understand)all_proven=false;
             st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
-            if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            if(!options_.ignore_member_names && r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
             if(r.external || w.external){all_proven=false;continue;}
             WireAssignment child;
             st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
@@ -282,7 +308,7 @@ private:
                 auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
                 const bool same_id=r.id==w.id,same_name=r.name==w.name;
-                if(same_id!=same_name)return reject();
+                if(!options_.ignore_member_names && same_id!=same_name)return reject();
                 if(same_id){found=true;break;}
             }
             if(!found){
@@ -317,6 +343,9 @@ private:
                 continue;
             }
             if(!*leaf)return reject();
+            const auto policy=string_policy(rn,wn);
+            if(policy==Verdict::NotAssignable)return reject();
+            if(policy!=Verdict::Assignable)all_proven=false;
             if(w.key && (wn.kind==Kind::String8 || wn.kind==Kind::String16)){
                 const auto fits=all_lengths_fit(rn,wn);
                 if(fits==false)return reject();
@@ -353,7 +382,7 @@ private:
             if(r.default_branch!=w.default_branch || r.labels.size()!=w.labels.size() ||
                r.reachable!=w.reachable)return Status::Ok;
             st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
-            if(r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            if(!options_.ignore_member_names && r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
             for(const auto label:w.labels){
                 st=budget_.charge(r.labels.size(),0,0);if(st!=Status::Ok)return st;
                 if(std::find(r.labels.begin(),r.labels.end(),label)==r.labels.end())return Status::Ok;
@@ -386,7 +415,7 @@ private:
             for(const auto& w:writer.members){
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
-                if((r.id==w.id)!=(r.name==w.name))return reject();
+                if(!options_.ignore_member_names && (r.id==w.id)!=(r.name==w.name))return reject();
             }
         }
         for(const auto& w:writer.members){
@@ -455,6 +484,7 @@ private:
     const std::vector<WireSchemaNode>& source_;
     OperationBudget& budget_;
     std::optional<RepresentationId> encoding_;
+    WireAssignmentOptions options_;
     std::array<Pair,32> path_{};
 };
 

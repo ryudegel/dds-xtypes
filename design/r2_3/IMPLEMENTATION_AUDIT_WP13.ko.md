@@ -163,3 +163,7 @@ WireAssignability와 TypeConsistency 정책, native endpoint 선택 Representati
 ## 2026-12-14 IMPL-113k
 
 부모 `e05973e78eab452c1d9f2805d4fd53867dfff1e2`. IMPL-113k: nested non-key delimited union의 strong assignability 및 실제 depth 전파. 기존 active pair는 근거 없는 양의 추론을 하지 않는다. ClosedSccPairEvidence가 검증한 양쪽 MINIMAL group/length/member index에 한해서 재귀 member strong equivalence 증거 연결. 서로 다른 identity는 Indeterminate, group index0/foreign member는 거부. XCDR1/2 nested union 및 SCC 실제 member fixture 추가·미실행. 일반 이종 재귀 graph fixpoint와 key/FINAL non-delimited 비교는 OPEN. DCR-192 독립 리뷰 대기. 다음 113l/108m. WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-113l
+
+부모 `889719183588cfecb0f0472fdf473711bf7bdab3`. IMPL-113l: TypeConsistency의 ALLOW 정책에서 member name 무시, string/sequence bound를 지원 graph의 실제 대응 member/element에 전달. unknown bound는 양의 근거 아님. key loss 검사는 정책과 별개. 원격 paired MINIMAL identity에 한해 strict equivalence를 직접 인정하는 advisory API 추가. 일반 prevent_type_widening, strict 비동일 identity, endpoint force_validation/name fallback 통합은 OPEN. 이름 변경+내부 string bound fixture 추가·미실행. DCR-193 독립 리뷰 대기. 다음 108m. WP13/WP14 OPEN; compile/test/CI 미실행.

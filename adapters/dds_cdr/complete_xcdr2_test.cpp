@@ -639,6 +639,28 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
+        // 복합 구조체의 이름 무시 및 nested string bound 정책 전파.
+        const auto make_policy_type=[&](const char* name,std::uint32_t bound){
+            w::CompleteStructType object{1,{"M::Policy"},{Kind::None},
+                {{1,1,w::TypeIdentifier{w::StringIdentifier{0x70,bound}},name}}};
+            const auto bytes=X::encode_wire_object(object);
+            return X::decode_type_ref(X::canonical_hash(object),range(bytes),limits);
+        };
+        const auto r=make_policy_type("old_name",8),wr=make_policy_type("new_name",16);
+        OperationBudget budget({50000,5000,32,65536});
+        TypeConsistencyPolicy policy;
+        TypeConsistencyVerdict verdict=TypeConsistencyVerdict::Indeterminate;
+        check(assess_type_consistency(r,wr,policy,budget,verdict)==Status::Ok &&
+              verdict==TypeConsistencyVerdict::Incompatible);
+        policy.ignore_member_names=true;
+        check(assess_type_consistency(r,wr,policy,budget,verdict)==Status::Ok &&
+              verdict==TypeConsistencyVerdict::Assignable);
+        policy.ignore_string_bounds=false;
+        check(assess_type_consistency(r,wr,policy,budget,verdict)==Status::Ok &&
+              verdict==TypeConsistencyVerdict::Incompatible);
+    }
+    {
+        using namespace dds::xtypes::detail;
         // Flat KeyHolder: outer key의 내부 string bound 손실을 구분한다.
         const auto make_holder=[&](std::uint32_t bound){
             w::CompleteStructType inner{4,{"M::Inner"},{Kind::None},

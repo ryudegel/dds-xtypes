@@ -126,6 +126,21 @@ public:
         return bool(schema_) && bool(other.schema_) && minimal_id_.bytes==other.minimal_id_.bytes;
     }
 
+    // paired MINIMAL identity는 strict policy에서도 직접 사용한다.
+    // 서로 다른 identity의 coercion은 graph 정책 판정으로 넘기며 endpoint 권한은 없다.
+    Status assess_remote_writer(const OrdinaryRemoteSchema& writer,
+            const detail::TypeConsistencyPolicy& policy,detail::OperationBudget& budget,
+            detail::TypeConsistencyVerdict& out,
+            std::optional<detail::RepresentationId> encoding={}) const noexcept {
+        if(policy.kind!=detail::TypeConsistencyKind::AllowCoercion &&
+           policy.kind!=detail::TypeConsistencyKind::DisallowCoercion)return Status::InvalidArgument;
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        if(same_minimal_wire_identity(writer)){
+            out=detail::TypeConsistencyVerdict::Equivalent;return Status::Ok;
+        }
+        return detail::assess_wire_consistency(schema_,writer.schema_,policy,budget,out,encoding);
+    }
+
     // 방향성 assignability의 reader←writer 계약. native는 기존 ValueLayout
     // projection을 사용한다. 이 결과는 QoS·endpoint admission 증거가 아니다.
     Status compare_native_reader(const detail::TypeRef& reader,detail::OperationBudget& budget,

@@ -25,51 +25,18 @@ inline Status assess_wire_consistency(const WireSchema& reader,const WireSchema&
         return Status::InvalidArgument;
     const auto work=budget.charge(1,0,0);if(work!=Status::Ok)return work;
     if(!reader || !writer){out=TypeConsistencyVerdict::MissingEvidence;return Status::Ok;}
-    // strict equivalence, name-erased matching 및 widening 방지의 일반
-    // 복합 판정에는 별도 증거가 필요하다. 기본 정책으로 대체하지 않는다.
-    if(policy.kind==TypeConsistencyKind::DisallowCoercion ||
-       policy.ignore_member_names || policy.prevent_type_widening){
+    // strict equivalence와 widening의 일반 판정은 identity/전체 규칙 증거가 필요하다.
+    if(policy.kind==TypeConsistencyKind::DisallowCoercion || policy.prevent_type_widening){
         out=TypeConsistencyVerdict::Indeterminate;return Status::Ok;
     }
     WireAssignment result;
-    const auto st=WireAssignability::compare(reader,writer,budget,result,encoding);
+    const WireAssignmentOptions options{policy.ignore_sequence_bounds,policy.ignore_string_bounds,
+                                        policy.ignore_member_names};
+    const auto st=WireAssignability::compare(reader,writer,budget,result,encoding,options);
     if(st!=Status::Ok)return st;
     auto verdict=TypeConsistencyVerdict::Indeterminate;
     if(result.verdict==WireAssignmentVerdict::NotAssignable)verdict=TypeConsistencyVerdict::Incompatible;
-    else if(result.verdict==WireAssignmentVerdict::Assignable){
-        // 현재 bound evidence는 root에 한정된다. strict bound 정책이면
-        // primitive/text root 또는 leaf-element sequence에만 양의 판정.
-        const auto resolve=[&](const WireSchema& schema,std::uint32_t& index){
-            for(;;){
-                const auto b=budget.charge(1,0,0);if(b!=Status::Ok)return b;
-                const auto& node=(*schema.nodes())[index];
-                if(!node.related)return Status::Ok;
-                index=*node.related;
-            }
-        };
-        auto index=writer.root();
-        auto b=resolve(writer,index);if(b!=Status::Ok)return b;
-        const auto& root=(*writer.nodes())[index];
-        if(policy.ignore_sequence_bounds && policy.ignore_string_bounds)
-            verdict=TypeConsistencyVerdict::Assignable;
-        else if(is_primitive(root.kind))verdict=TypeConsistencyVerdict::Assignable;
-        else if(root.kind==Kind::String8 || root.kind==Kind::String16){
-            if(policy.ignore_string_bounds || result.all_source_string_lengths_fit==true)
-                verdict=TypeConsistencyVerdict::Assignable;
-            else if(result.all_source_string_lengths_fit==false)
-                verdict=TypeConsistencyVerdict::Incompatible;
-        }else if(root.kind==Kind::Sequence && root.element){
-            auto element=*root.element;
-            b=resolve(writer,element);if(b!=Status::Ok)return b;
-            const auto kind=(*writer.nodes())[element].kind;
-            if(!policy.ignore_sequence_bounds && result.all_source_collection_lengths_fit==false)
-                verdict=TypeConsistencyVerdict::Incompatible;
-            else if((policy.ignore_sequence_bounds || result.all_source_collection_lengths_fit==true) &&
-                    (is_primitive(kind) || (policy.ignore_string_bounds &&
-                       (kind==Kind::String8 || kind==Kind::String16))))
-                verdict=TypeConsistencyVerdict::Assignable;
-        }
-    }
+    else if(result.verdict==WireAssignmentVerdict::Assignable)verdict=TypeConsistencyVerdict::Assignable;
     out=verdict;
     return Status::Ok;
 }
