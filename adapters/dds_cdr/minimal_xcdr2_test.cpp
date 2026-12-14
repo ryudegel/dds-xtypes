@@ -732,6 +732,15 @@ int main() {
         const dds::xtypes::detail::TypeObjectQuery bridge_query{{{bridge_hash},{bridge_min_hash},ca.id,ma.id}};
         check(w::resolve_mixed_ordinary_pair(bridge_store,bridge_deadline,bridge_query,bridge_hash,bridge_min_hash,
             bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok && bridge_proof->all_received());
+        const TypeIdentifierWithSize bridge_complete{{bridge_hash},static_cast<std::uint32_t>(bridge_bytes.size())};
+        const TypeIdentifierWithSize bridge_minimal{{bridge_min_hash},static_cast<std::uint32_t>(bridge_min_bytes.size())};
+        check(w::resolve_mixed_ordinary_roots(bridge_store,bridge_deadline,bridge_query,bridge_complete,bridge_minimal,
+            bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok);
+        auto incorrect_extent=bridge_complete;
+        ++incorrect_extent.serialized_body_size;
+        check(w::resolve_mixed_ordinary_roots(bridge_store,bridge_deadline,bridge_query,incorrect_extent,bridge_minimal,
+            bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::InsufficientInformation &&
+            bridge_proof->complete_received_size()==bridge_bytes.size());
         // 조회 전후에는 유효하지만 검증물을 발행하기 직전에 만료된다.
         clock_source->expire_on_read=clock_source->reads+3;
         check(w::resolve_mixed_ordinary_pair(bridge_store,bridge_deadline,bridge_query,bridge_hash,bridge_min_hash,

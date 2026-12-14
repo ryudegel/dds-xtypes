@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-123d validate IDL bit bound through enumerated type resolvers · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-108ac verify advertised ordinary root extents without guessing SCC extents · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `85b31d41fdc2b6db477f2080decea9de898e39a0`. 혼합 SCC 폐쇄의 ordinary Complete/Minimal root에 한해 실제 받은 개별 body 크기를 광고와 비교한다. 고정 조회 deadline에서 확인한 뒤 발행하며 잘못된 extent의 기존 출력 보존 fixture 작성·미실행. 의존 SCC의 광고 extent 및 전체 TypeInformation 연결은 여전히 미확정 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-235 독립 검토 대기. 다음 WP05/WP06 SCC remote projection의 지원 형상·identity 계약 정리 또는 독립 타입 파서 마감. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-123d validate IDL bit bound through enumerated type resolvers · PARTIAL/IN_PROGRESS
 
 부모 `4a0abe862805da1065e7901783e7751edb688aae`. @bit_bound를 enum/bitmask에만 적용하고 기존 resolver별 bound 허용 범위를 재사용한다. 기본 생략 32와 최대 bitmask 위치 63을 구분하고 유효·범위 및 대상 실패에서 기존 결과를 보존하는 fixture 작성·미실행. 원본 annotation provenance 전체 및 enum extensibility 설정은 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-234 독립 검토 대기. 다음 WP08 annotation declaration/typedef compatibility 또는 WP05·WP06 남은 원격 증거. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

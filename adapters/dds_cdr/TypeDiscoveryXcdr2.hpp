@@ -245,6 +245,29 @@ inline detail::Status resolve_mixed_ordinary_pair(const detail::TypeLookupStore&
     });
 }
 
+// 일반 root 두 개의 advertised extent만 실제 바이트 길이와 대조한다.
+// 의존 SCC의 advertised extent나 전체 TypeInformation 광고는 이 경계에서 판단하지 않는다.
+inline detail::Status resolve_mixed_ordinary_roots(const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const detail::TypeObjectQuery& query,
+        const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
+        const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
+        detail::OperationBudget& budget,std::optional<OrdinarySccPairEvidence>& out) noexcept {
+    using detail::Status;
+    const auto* c=std::get_if<CompleteHash>(&complete.id.value);
+    const auto* m=std::get_if<MinimalHash>(&minimal.id.value);
+    if(!c || !m)return Status::Unsupported;
+    if(!complete.serialized_body_size || !minimal.serialized_body_size)return Status::Malformed;
+    return resolve_mixed_lookup_evidence(store,deadline,query,budget,out,
+        [&](const auto& snapshot,auto& candidate) noexcept {
+            const auto st=verify_mixed_ordinary_snapshot(snapshot,*c,*m,mapping,limits,bytes,steps,budget,candidate);
+            if(st!=Status::Ok)return st;
+            if(candidate->complete_received_size()!=complete.serialized_body_size ||
+               candidate->minimal_received_size()!=minimal.serialized_body_size)
+                return Status::InsufficientInformation;
+            return Status::Ok;
+        });
+}
+
 // 등록 authority는 내부 discovery composition에 두고 wire/설치 preview header에 노출하지 않는다.
 class OrdinaryCompleteRegistration final {
 public:
