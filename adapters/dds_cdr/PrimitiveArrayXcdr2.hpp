@@ -3,6 +3,11 @@
 #include <dds/cdr/CdrSizeCalculator.h>
 #include <dds/cdr/ValueCodec.h>
 #include <dds/xtypes/detail/CanonicalBoolean.hpp>
+#include <dds/xtypes/detail/OperationBudget.hpp>
+#include <dds/xtypes/detail/ByteView.hpp>
+#include <algorithm>
+#include <limits>
+#include <new>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -23,6 +28,64 @@ public:
 
     std::size_t encoded_size() const noexcept { return size_; }
 
+    // 고정 배열 크기는 객체 생성 시 검증된 extent를 사용한다.
+    Status size_checked(OperationBudget& budget,std::size_t& out) const noexcept {
+        const auto st=budget.charge(1,0,0);
+        if(st==Status::Ok)out=size_;
+        return st;
+    }
+
+    // 기존 Core 배열 인코더를 재사용하고 성공 후에만 출력 버퍼를 교체한다.
+    Status encode_atomic(const Element* input,std::size_t count,OperationBudget& budget,
+                         std::vector<std::uint8_t>& out) const noexcept {
+        if(!input || count!=elements_)return Status::InvalidArgument;
+        const auto st=budget.charge(count,count,size_);
+        if(st!=Status::Ok)return st;
+        try{
+            auto candidate=encode(input,count);
+            out.swap(candidate);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::InvalidArgument;}
+         catch(...){return Status::Error;}
+    }
+
+    // 입력 전체와 임시 배열, 최종 복사를 각각 예약한다.
+    // Core 실패 또는 budget 부족 시 기존 표본에는 쓰지 않는다.
+    Status decode_exact_atomic(ByteView input,Element* target,std::size_t count,
+                               OperationBudget& budget) const noexcept {
+        if(!target || count!=elements_ || (!input.data && input.size))return Status::InvalidArgument;
+        if(input.size!=size_)return Status::Malformed;
+        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(Element))return Status::LimitExceeded;
+        const auto bytes=count*sizeof(Element);
+        const auto overlaps=[](const void* a,std::size_t an,const void* b,std::size_t bn) noexcept {
+            if(!an || !bn)return false;
+            const auto x=reinterpret_cast<std::uintptr_t>(a),y=reinterpret_cast<std::uintptr_t>(b);
+            return x<=y?y-x<an:x-y<bn;
+        };
+        if(overlaps(input.data,input.size,target,bytes) ||
+           overlaps(input.data,input.size,&budget,sizeof(budget)) ||
+           overlaps(target,bytes,&budget,sizeof(budget)))return Status::InvalidArgument;
+        auto st=reserve_core_decode(budget,{0,input.size,8},input.size);
+        if(st!=Status::Ok)return st;
+        st=budget.charge(count,count,bytes);
+        if(st!=Status::Ok)return st;
+        st=budget.charge(count,count,bytes);
+        if(st!=Status::Ok)return st;
+        try{
+            std::vector<Element> candidate(count);
+            decode_to_impl(input.data,input.size,[&](std::size_t,const auto& read){
+                read(candidate.data());
+            },true);
+            std::copy(candidate.begin(),candidate.end(),target);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+
     std::vector<std::uint8_t> encode(const Element* input,std::size_t count) const {
         if (!input || count!=elements_) throw std::invalid_argument("primitive array XCDR2 input extent");
         if constexpr (std::is_same_v<Element,std::uint8_t>) require_boolean_octets(input,count);
@@ -39,8 +102,16 @@ public:
     // The owner supplies a scoped output span with the fixed element extent.
     template<class OutputOwner>
     auto decode_to(const std::uint8_t* input,std::size_t size,OutputOwner&& owner) const {
+        return decode_to_impl(input,size,std::forward<OutputOwner>(owner),false);
+    }
+
+private:
+    template<class OutputOwner>
+    auto decode_to_impl(const std::uint8_t* input,std::size_t size,OutputOwner&& owner,bool bounded) const {
         if (!input || size!=size_) throw std::invalid_argument("primitive array XCDR2 payload extent");
         cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,size_);
+        if(bounded && !buffer.configure_decode_budgets(0,size,8))
+            throw std::logic_error("primitive array XCDR2 decode budget");
         if (!buffer.borrow_input(input,size)) throw std::invalid_argument("primitive array XCDR2 input");
         return std::forward<OutputOwner>(owner)(elements_,[&](Element* out) {
             if (!cdr::ValueCodec::read_primitive_array(buffer,out,elements_,sizeof(Element)) ||
@@ -50,6 +121,7 @@ public:
         });
     }
 
+public:
     std::vector<Element> decode_exact(const std::uint8_t* input,std::size_t size) const {
         return decode_to(input,size,[](std::size_t count,const auto& read) {
             std::vector<Element> values(count);

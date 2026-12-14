@@ -1104,3 +1104,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157c — static Int32 sequence TypeSupport 연결 · PARTIAL/IN_PROGRESS
 
 부모 `4542fd2953e22388e4d3d0594f68c4230cd8fca0`. 기존 PrimitiveSequenceXcdr2의 size/encode/decode_to를 상위 budget-aware atomic wrapper로 재사용하여 std::vector<Int32> bare XCDR2와 StaticTypeSupport 소유/size/CDR/copy를 연결. explicit extent와 Core split(0,input.size,8), alias 사전 거부, 후보 검증 후 swap; legacy decode 경로 유지. 정적 검토: 입력 exact 확인 후 할당, cap 및 work 부족에 기존 출력 유지, 정수 overflow 검사. empty/normal/truncated/no-work/copy fixture 작성·미실행. XCDR1, Boolean typed storage, typed get/set, 실제 allocator peak 및 ABI는 미완. DCR-265 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157d — 정적 Int32 고정 배열 TypeSupport 연결 · PARTIAL/IN_PROGRESS
+
+부모 `a2d443a48d5234e7a60b2a735173f07eb82138d9`. 기존 PrimitiveArrayXcdr2의 고정 Int32 extent를 StaticTypeSupport<std::array<int32_t,N>>에 연결. bare XCDR2 한정, size/encode/decode/copy/owner 경계 재사용. exact frame/overlap 검사, Core split 예약, heap 후보와 최종 복사 예산, 성공 후 trivial publish. 큰 stack 후보 미생성. 양 endian/한도/실패 보존 fixture 추가(미실행). 정적 검토: legacy decode_to 유지, zero extent 제외, CDR/제품 CMake/TypeArena 변경 없음; 실제 allocator peak/빌드/독립 검토 미확인. DCR-266 독립 검토 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

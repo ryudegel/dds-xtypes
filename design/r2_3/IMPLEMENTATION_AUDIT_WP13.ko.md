@@ -1,3 +1,11 @@
+# 2026-12-14 IMPL-157d — 10개 배치 인계
+
+- 시작 HEAD 7ae4e60960152fc07162ae4f81f5c7b7fe1d10f4. 123i bde0175 / 123j 2cf18f3 / 123k d5b5d90 / 123l feac256 / 123m d1e79f6 / 123n 64a4410 / 123o fbe8951 / 123p 4542fd2 / 157c a2d443a / 157d (원격 HEAD 확인). 각 배치 별도 [skip ci] 커밋. DCR-257~266 독립 검토 대기.
+- custom application은 기존 ScopeArena 및 attachment/metadata 경계 재사용. Boolean/정수와 지원된 site 부분 구현. lexical provenance, 다른 parameter kind 및 생략 정책은 미완료.
+- 정적 Int32 sequence/array TypeSupport의 bare XCDR2만 연결. 나머지 collection, XCDR1, typed 접근, 실제 메모리 peak 검증 미완료.
+- 정적 소스 검토 및 fixture 작성만 수행. configure/build/compile/test/CI 미실행. SCC 광고 크기와 Bitset wire 독립 표준 근거 대기. WP13/WP14 및 G1–G7 OPEN. 87/87은 번호 진행이며 제품 기능 완료가 아님.
+- 후속 후보 10개(새 HEAD/계약 재확인 후 확정): IMPL-123q omission/name-case 정책 및 DCR, 123r lexical provenance/occurrence 순서, 123s Boolean scoped constant, 123t string/wstring parameter, 123u enum parameter, 123v union discriminator 적용 위치, IMPL-157e canonical Boolean collection binding, 157f bounded typed sequence get/set, 157g fixed typed array get/set, 157h FINAL struct static TypeSupport 연결 가능성/계약 검토. SCC 광고 크기와 Bitset wire는 별도 독립 표준 근거 확보 전 OPEN.
+
 # 2026-12-14 WP13 종료 인계
 
 - 이번 창 소스 42개 개별 커밋. 아래 IMPL-170b 감사에 추가되는 IMPL-123g `8903987b9ccba6f4ffb1dbc2dcf009e87edf4021`는 builtin 단일 named value 구분을, IMPL-123h `ebee6ce8222d8b2fa20fade7a882b03ad616a50b`는 Boolean·정수 annotation parameter 선언과 명시 default의 scope 결속을 추가했다. 두 push Actions 조회는 각 0건이며 fixture는 미실행이다.

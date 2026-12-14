@@ -1,3 +1,13 @@
+## 2026-12-14 — IMPL-157d (CURRENT)
+
+## IMPL-157d — 정적 Int32 고정 배열 TypeSupport 연결 · PARTIAL/IN_PROGRESS
+
+부모 `a2d443a48d5234e7a60b2a735173f07eb82138d9`. 기존 PrimitiveArrayXcdr2의 고정 Int32 extent를 StaticTypeSupport<std::array<int32_t,N>>에 연결. bare XCDR2 한정, size/encode/decode/copy/owner 경계 재사용. exact frame/overlap 검사, Core split 예약, heap 후보와 최종 복사 예산, 성공 후 trivial publish. 큰 stack 후보 미생성. 양 endian/한도/실패 보존 fixture 추가(미실행). 정적 검토: legacy decode_to 유지, zero extent 제외, CDR/제품 CMake/TypeArena 변경 없음; 실제 allocator peak/빌드/독립 검토 미확인. DCR-266 독립 검토 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+이번 요청의 10개 배치(IMPL-123i~123p, IMPL-157c~157d) 인계. 최신 SHA는 원격 브랜치 HEAD 확인. 87/87 계획 번호는 전체 기능 완료가 아님.
+
+후속 후보 10개(새 HEAD/계약 재확인 후 확정): IMPL-123q omission/name-case 정책 및 DCR, 123r lexical provenance/occurrence 순서, 123s Boolean scoped constant, 123t string/wstring parameter, 123u enum parameter, 123v union discriminator 적용 위치, IMPL-157e canonical Boolean collection binding, 157f bounded typed sequence get/set, 157g fixed typed array get/set, 157h FINAL struct static TypeSupport 연결 가능성/계약 검토. SCC 광고 크기와 Bitset wire는 별도 독립 표준 근거 확보 전 OPEN.
+
 ## 2026-12-14 — IMPL-157c (CURRENT)
 
 ## IMPL-157c — static Int32 sequence TypeSupport 연결 · PARTIAL/IN_PROGRESS

@@ -1,6 +1,8 @@
 #pragma once
 #include "StaticTextCodec.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
+#include "PrimitiveArrayXcdr2.hpp"
+#include <array>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
 namespace dds::xtypes::detail {
@@ -8,21 +10,34 @@ namespace dds::xtypes::detail {
 struct StaticTextSupportProfile {StaticScalarProfile wire;std::size_t max_units;};
 // 기존 primitive sequence codec의 bare XCDR2 전용 명시 profile. 0 cap은 빈 sequence만 허용.
 struct StaticXcdr2SequenceSupportProfile {cdr::Endianness endian;std::size_t max_elements,max_bytes;};
+struct StaticXcdr2ArraySupportProfile {cdr::Endianness endian;std::size_t max_bytes;};
+
+// 현재 검증 대상으로 명시된 고정 Int32 배열만 허용한다.
+template<class T> struct ReviewedStaticInt32Array {static constexpr std::size_t extent=0;};
+template<std::size_t N> struct ReviewedStaticInt32Array<std::array<std::int32_t,N>> {
+    static constexpr std::size_t extent=N;
+};
 
 // 기존 직접 scalar, std::allocator 문자열/Int32 sequence codec을 같은 표본 바인딩으로 연결한다.
 template<class T> class StaticTypeSupport final : public TypeSupport {
     static constexpr bool text=std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>;
     static constexpr bool sequence=std::is_same_v<T,std::vector<std::int32_t>>;
-    static_assert(ReviewedStaticScalar<T>::supported || text || sequence,"reviewed static value required");
+    static constexpr auto array_extent=ReviewedStaticInt32Array<T>::extent;
+    static constexpr bool array=array_extent!=0;
+    static_assert(ReviewedStaticScalar<T>::supported || text || sequence || array,"reviewed static value required");
     using Profile=std::conditional_t<text,StaticTextSupportProfile,
-        std::conditional_t<sequence,StaticXcdr2SequenceSupportProfile,StaticScalarProfile>>;
+        std::conditional_t<sequence,StaticXcdr2SequenceSupportProfile,
+            std::conditional_t<array,StaticXcdr2ArraySupportProfile,StaticScalarProfile>>>;
     struct State {std::string name;Profile profile;};
 public:
     static Status create(std::string_view name,Profile profile,OperationBudget& budget,
                          std::shared_ptr<const StaticTypeSupport>& out) noexcept {
         if(name.empty()) return Status::InvalidArgument;
         std::size_t size=0;
-        auto status=size_value(T{},profile,budget,size);
+        // 큰 고정 배열을 크기 검증 목적으로 stack에 생성하지 않는다.
+        Status status;
+        if constexpr(array)status=array_size(profile,budget,size);
+        else status=size_value(T{},profile,budget,size);
         if(status!=Status::Ok) return status;
         status=budget.charge(1,1,name.size());
         if(status!=Status::Ok) return status;
@@ -37,7 +52,7 @@ public:
     }
     std::string_view get_type_name() const noexcept override {return state_->name;}
     Status create_data(OperationBudget& budget,OwnedSample& out) const noexcept override {
-        const auto work=budget.charge(1,1,sizeof(T));
+        const auto work=budget.charge(array?array_extent:1,array?array_extent:1,sizeof(T));
         if(work!=Status::Ok) return work;
         try {return adopt_owned(std::make_shared<T>(),out);}
         catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -75,6 +90,11 @@ public:
         if constexpr(text)return StaticTextCodec<typename T::value_type>::encode_atomic(*value,
             state_->profile.max_units,state_->profile.wire,budget,out);
         else if constexpr(sequence)return sequence_codec(state_->profile).encode_atomic(*value,budget,out);
+        else if constexpr(array){
+            try{return array_codec(state_->profile).encode_atomic(value->data(),array_extent,budget,out);}
+            catch(const std::length_error&){return Status::LimitExceeded;}
+            catch(...){return Status::Error;}
+        }
         else return StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out);
     }
     Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
@@ -97,7 +117,7 @@ public:
              catch(const std::length_error&){return Status::LimitExceeded;}
              catch(...){return Status::Error;}
         } else {
-            const auto st=budget.charge(1,1,sizeof(T));
+            const auto st=budget.charge(array?array_extent:1,array?array_extent:1,sizeof(T));
             if(st==Status::Ok)*to=*from;
             return st;
         }
@@ -108,7 +128,7 @@ public:
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
         if(!value)return Status::Precondition;
-        if constexpr(sequence)return Status::Unsupported;
+        if constexpr(sequence || array)return Status::Unsupported;
         else return StaticScalarCodec<T>::print_data(*value,max_chars,budget,out);
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
@@ -119,6 +139,11 @@ public:
         if constexpr(text)return StaticTextCodec<typename T::value_type>::decode_bare_exact(bytes,
             state_->profile.max_units,state_->profile.wire,*value,budget);
         else if constexpr(sequence)return sequence_codec(state_->profile).decode_exact_atomic(bytes,*value,budget);
+        else if constexpr(array){
+            try{return array_codec(state_->profile).decode_exact_atomic(bytes,value->data(),array_extent,budget);}
+            catch(const std::length_error&){return Status::LimitExceeded;}
+            catch(...){return Status::Error;}
+        }
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
@@ -128,9 +153,20 @@ private:
             try{return sequence_codec(profile).size_checked(value.size(),budget,out);}
             catch(const std::invalid_argument&){return Status::InvalidArgument;}
             catch(...){return Status::Error;}
-        }else return StaticScalarCodec<T>::size(value,profile,budget,out);
+        }else if constexpr(array)return array_size(profile,budget,out);
+        else return StaticScalarCodec<T>::size(value,profile,budget,out);
     }
     // create에서 endian 및 빈 frame 크기를 검증한 immutable profile만 실행에서 재사용한다.
+    static PrimitiveArrayXcdr2<std::int32_t> array_codec(StaticXcdr2ArraySupportProfile p){
+        return PrimitiveArrayXcdr2<std::int32_t>(p.endian,array_extent,p.max_bytes);
+    }
+    static Status array_size(StaticXcdr2ArraySupportProfile p,OperationBudget& budget,std::size_t& out) noexcept {
+        try{return array_codec(p).size_checked(budget,out);}
+        catch(const std::invalid_argument&){return Status::InvalidArgument;}
+        catch(const std::length_error&){return Status::LimitExceeded;}
+        catch(const std::bad_alloc&){return Status::NoMemory;}
+        catch(...){return Status::Error;}
+    }
     static PrimitiveSequenceXcdr2<std::int32_t> sequence_codec(StaticXcdr2SequenceSupportProfile p) {
         return PrimitiveSequenceXcdr2<std::int32_t>(p.endian,p.max_elements,p.max_bytes);
     }

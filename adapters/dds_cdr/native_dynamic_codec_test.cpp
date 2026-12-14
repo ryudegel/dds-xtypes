@@ -99,6 +99,41 @@ int main(){
         check(support->deserialize({empty.data(),empty.size()},write,budget)==Status::Ok);
         check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==empty);
     }
+    {
+        // 고정 extent, 양 endian, 동일 binding copy, 실패 시 표본 보존.
+        using Array=std::array<std::int32_t,3>;
+        for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+            auto budget=enough();
+            std::shared_ptr<const StaticTypeSupport<Array>> support,other;
+            const StaticXcdr2ArraySupportProfile profile{endian,12};
+            check(StaticTypeSupport<Array>::create("Fixed",profile,budget,support)==Status::Ok);
+            const auto saved=support;
+            check(StaticTypeSupport<Array>::create("Fixed",{endian,11},budget,support)==Status::LimitExceeded && support==saved);
+            check(StaticTypeSupport<Array>::create("Fixed",profile,budget,other)==Status::Ok);
+            const std::vector<std::uint8_t> bytes=endian==dds::cdr::Endianness::LITTLE?
+                std::vector<std::uint8_t>{7,0,0,0,255,255,255,255,8,0,0,0}:
+                std::vector<std::uint8_t>{0,0,0,7,255,255,255,255,0,0,0,8};
+            OwnedSample sample,target;
+            check(support->create_data(budget,sample)==Status::Ok);
+            std::vector<std::uint8_t> actual;
+            check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==std::vector<std::uint8_t>(12,0));
+            check(from_cdr_buffer(*support,{bytes.data(),bytes.size()},budget,sample)==Status::Ok);
+            SampleRef write;ConstSampleRef read;
+            check(support->create_data(budget,target)==Status::Ok);
+            check(support->borrow_data(target,write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
+            std::size_t size=0;
+            check(support->serialized_size(read,budget,size)==Status::Ok && size==12);
+            check(other->serialize(read,budget,actual)==Status::Precondition);
+            check(support->copy_data(read,write,budget)==Status::Ok);
+            check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
+            check(support->deserialize({bytes.data(),bytes.size()-1},write,budget)==Status::Malformed);
+            auto trailing=bytes;trailing.push_back(0);
+            check(support->deserialize({trailing.data(),trailing.size()},write,budget)==Status::Malformed);
+            auto denied=OperationBudget({0,0,0,0});
+            check(support->deserialize({bytes.data(),bytes.size()},write,denied)==Status::BudgetExceeded);
+            check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
+        }
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
