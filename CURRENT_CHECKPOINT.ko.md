@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-113u match native and remote endpoint roles with admitted representation · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-113v check enum discriminator domains for related union key holders · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `f15f60298db24599d1ebf2959d6bdff34dc814e8`. 기존 enum KeyHolder 관계가 확정되는 경우 writer literal의 signed 값마다 기존 label/default 및 branch bounds를 재사용해 관련 union key를 확인한다. 음수 literal의 default 영역과 reader←writer bound 방향 fixture 작성·미실행. 원격 Unknown enum 및 data union 확장 domain은 보류 변경 경로 `include/dds/xtypes/detail/WireAssignability.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-220 독립 검토 대기. 다음 IMPL-108y annotation-only enum의 원본 선언 증거를 요구하는 기존 importer 경계 또는 독립 parser/WP04 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-113u match native and remote endpoint roles with admitted representation · PARTIAL/IN_PROGRESS
 
 부모 `610152bdc4c998d8ed2ffd33f4910dd15120027a`. native reader와 remote writer 및 역방향을 각각 실제 광고 Complete root와 연결하고 공용 representation/name 정책 및 선택 encoding을 같은 reader 정책에 전달한다. identity 미확정 strict, 원격 대기, 광고 mismatch 출력 보존 fixture 작성·미실행. endpoint commit 및 atomic updates는 보류 변경 경로 `include/dds/xtypes/detail/EndpointMatch.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-219 독립 검토 대기. 다음 IMPL-113v 기존 Minimal identity 증거를 사용할 수 있는 native/remote QoS의 범위, 또는 명시 KeyHolder 정책의 남은 영역. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

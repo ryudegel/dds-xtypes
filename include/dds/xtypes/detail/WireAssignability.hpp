@@ -407,10 +407,10 @@ private:
         auto ri=*r.discriminator,wi=*w.discriminator;
         auto st=resolve(target_,ri,budget_);if(st!=Status::Ok)return st;
         st=resolve(source_,wi,budget_);if(st!=Status::Ok)return st;
-        if(target_[ri].kind!=source_[wi].kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-        if(!is_primitive(source_[wi].kind))return Status::Ok;
+        const auto kind=source_[wi].kind;
+        if(target_[ri].kind!=kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        if(!is_primitive(kind) && kind!=Kind::Enum)return Status::Ok;
         try{
-            const auto domain=DiscriminatorDomain::primitive(source_[wi].kind);
             const WireAggregateMember* rd=nullptr;const WireAggregateMember* wd=nullptr;
             for(const auto& b:r.members){
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
@@ -432,6 +432,26 @@ private:
                 else if(child.verdict!=Verdict::Assignable)unknown=true;
                 return Status::Ok;
             };
+            if(kind==Kind::Enum){
+                // writer의 실제 enum literal만 선택 영역이다. 확정된 두 enum의
+                // KeyHolder 관계부터 확인하며 원격 Unknown ext로 양의 판정을 만들지 않는다.
+                WireAssignment discriminator;
+                st=key_holder(ri,wi,depth+1,discriminator);if(st!=Status::Ok)return st;
+                if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
+                for(const auto& literal:source_[wi].enumerated){
+                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                    const auto label=static_cast<std::uint64_t>(literal.value);
+                    const WireAggregateMember* rb=nullptr;const WireAggregateMember* wb=nullptr;
+                    st=find_label(w,label,wb);if(st!=Status::Ok)return st;
+                    if(!wb && !wd)continue;
+                    st=find_label(r,label,rb);if(st!=Status::Ok)return st;
+                    st=compare_branch(rb?rb:rd,wb?wb:wd);if(st!=Status::Ok)return st;
+                    if(rejected)break;
+                }
+                out.verdict=rejected?Verdict::NotAssignable:unknown?Verdict::Indeterminate:Verdict::Assignable;
+                return Status::Ok;
+            }
+            const auto domain=DiscriminatorDomain::primitive(kind);
             std::size_t distinct=0;
             const auto add_label=[&](){
                 if(distinct==(std::numeric_limits<std::size_t>::max)())return Status::LimitExceeded;

@@ -736,11 +736,13 @@ int main() {
     {
         using namespace dds::xtypes::detail;
         // KeyHolder union: writer default 영역과 실제 branch bound를 보존한다.
-        const auto make=[&](bool fallback,std::uint32_t bound){
+        const auto make=[&](bool fallback,std::uint32_t bound,bool enum_domain=false){
             TypeArenaBuilder builder({{8,16},10000});
             const auto disc=builder.reserve_node(),number=builder.reserve_node(),text=builder.reserve_node();
             const auto choice=builder.reserve_node(),root=builder.reserve_node();
-            builder.define_node(disc,PrimitiveSpec{Kind::Boolean});
+            if(enum_domain)builder.define_node(disc,EnumSpec{"M::ChoiceKind",32,Extensibility::Final,
+                {{"negative",-1},{"zero",0}}});
+            else builder.define_node(disc,PrimitiveSpec{Kind::Boolean});
             builder.define_node(number,PrimitiveSpec{Kind::Int32});
             builder.define_node(text,StringSpec{Kind::String8,bound});
             UnionSpec u{"M::Choice",AggregateExt::Mutable,disc,
@@ -762,6 +764,16 @@ int main() {
         check(WireAssignability::compare(ws,ns,budget,result)==Status::Ok &&
               result.verdict==WireAssignmentVerdict::Assignable);
         check(WireAssignability::compare(ms,ns,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::NotAssignable);
+        WireSchema enum_narrow,enum_wide,enum_missing;
+        check(NativeSchema::from_type(make(true,8,true),budget,enum_narrow)==Status::Ok);
+        check(NativeSchema::from_type(make(true,16,true),budget,enum_wide)==Status::Ok);
+        check(NativeSchema::from_type(make(false,8,true),budget,enum_missing)==Status::Ok);
+        check(WireAssignability::compare(enum_narrow,enum_wide,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(enum_wide,enum_narrow,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(enum_missing,enum_narrow,budget,result)==Status::Ok &&
               result.verdict==WireAssignmentVerdict::NotAssignable);
     }
     {
