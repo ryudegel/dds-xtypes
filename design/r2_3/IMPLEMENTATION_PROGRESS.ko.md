@@ -1361,3 +1361,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163n — admit exact reviewed APPENDABLE structure conversion profiles · PARTIAL/IN_PROGRESS
 
 부모 `b898d9546006a014fe28b596a2fcd1cf20579699`. 기존 reviewed exact APPENDABLE의 PLAIN_CDR/DELIMITED_CDR와 검증된 native graph 실행만 직접 field mapping에 연결한다. 같은 필드 집합·exact Kind·optional 계약을 유지하며 FINAL↔APPENDABLE 섞임을 거부한다. 두 표현에서 양방향 값/실제 Core 바이트 fixture 작성·미실행. 일반 schema evolution, inherited/compound/key는 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-326 독립 검토 대기. 다음 WP11 exact structure alias/root provenance 또는 WP07 Bitset 이외의 확정 diagnostics·WP13 감사 갱신. 이번 구간 소스 다섯 배치(IMPL-163j f448827, IMPL-163k 667db03, IMPL-163l 555d5e0, IMPL-163m b898d95, 이 커밋 IMPL-163n) 개별 저장. 부모 시작 실측 5시간 46%, 주간 9%, 직접 조회 불가로 새 실측 전 신규 착수 보류. SCC advertised extent·Bitset wire 독립 근거 대기. 미커밋·미푸시 없음. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163o — resolve native structure aliases in the existing owner · PARTIAL/IN_PROGRESS
+
+부모 `465693b9702e0a7276325061cfa62a5a17a3fb86`. layout에 pin된 같은 TypeArena 안에서만 구조체 alias chain을 예산 차감하며 해소한다. 기존 root layout 주소 및 exact member/profile 판정을 유지한다. 양방향 alias·scalar alias 거부·예산 실패 fixture 작성·미실행. 상속과 일반 evolution은 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-327 독립 검토 대기. 다음 IMPL-163p ValueLayout 실제 member declaration provenance를 validated LayoutAddress에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

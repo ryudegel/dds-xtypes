@@ -109,7 +109,12 @@ private:
     static Status map_fields(const ValueLayout& layout,StaticAggregateFraming framing,bool native_graph,
                              OperationBudget& budget,std::vector<LayoutAddress>& out) noexcept {
         static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
-        const auto type=layout.model_type();
+        auto type=layout.model_type();
+        // alias는 이미 pin한 layout과 같은 Arena에서만 따라간다. 새 타입 또는 임시 선언은 만들지 않는다.
+        while(const auto* alias=std::get_if<AliasSpec>(&type.spec())){
+            const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok)return debit;
+            type=type.related(alias->base);
+        }
         const auto* definition=std::get_if<StructSpec>(&type.spec());
         if(!definition || definition->base || !matching_profile(definition->ext,framing,native_graph))
             return Status::Unsupported;

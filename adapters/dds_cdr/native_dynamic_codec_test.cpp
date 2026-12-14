@@ -993,6 +993,43 @@ int main(){
             check(stat->get_final(sr,budget,actual)==Status::Ok && actual.flag && actual.count==-42);
         }
     }
+    {
+        // alias 체인에서 참조한 같은 구조체 선언과 기존 root layout 주소만 사용한다.
+        TypeArenaBuilder builder({{5,8},1000});
+        for(NodeId i=0;i<5;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,StructSpec{"Root",AggregateExt::Final,{},{{7,"value",0}}});
+        builder.define_node(2,AliasSpec{"First",1});
+        builder.define_node(3,AliasSpec{"Second",2});
+        builder.define_node(4,AliasSpec{"Scalar",0});
+        const auto arena=builder.freeze();
+        auto budget=enough();
+        struct Value {std::int32_t value;};
+        using Support=StaticTypeSupport<Value,StaticField<7,&Value::value>>;
+        std::shared_ptr<const Support> stat;
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,16,4};
+        check(Support::create("Root",{profile.version,profile.endian,profile.max_bytes},budget,stat)==Status::Ok);
+        std::shared_ptr<const DynamicExecutionTypeSupport> alias,scalar;
+        check(DynamicExecutionTypeSupport::create("Second",TypeRef(arena,3),
+            {profile,profile,{4,4,0,4096},true},budget,alias)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Scalar",TypeRef(arena,4),
+            {profile,profile,{4,4,0,4096},true},budget,scalar)==Status::Ok);
+        OwnedSample s,d,w;
+        SampleRef sw,dw,ww;ConstSampleRef sr,dr;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && alias->create_data(budget,d)==Status::Ok &&
+            alias->borrow_data(d,dw)==Status::Ok && alias->borrow_data(d,dr)==Status::Ok &&
+            scalar->create_data(budget,w)==Status::Ok && scalar->borrow_data(w,ww)==Status::Ok);
+        check(stat->set_final(sw,{42},budget)==Status::Ok);
+        OperationBudget tiny({1,16,8,1024});
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*alias,dw,tiny)==Status::BudgetExceeded);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*scalar,ww,budget)==Status::Unsupported);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*alias,dw,budget)==Status::Ok);
+        check(stat->set_final(sw,{0},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*alias,dr,*stat,sw,budget)==Status::Ok);
+        Value actual{};
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.value==42);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
