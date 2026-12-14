@@ -5283,10 +5283,11 @@ public:
         out=child->id;return Status::Ok;
     }
     // 선택한 구조체 자식의 실제 candidate 소유권과 layout node를 검증한다.
-    // 선언 node가 일치할 때만 기존 prepare_child로 부재 optional을 생성한다.
+    // 선언 node가 일치하고 호출자가 허용할 때만 기존 prepare_child로 부재 optional을 생성한다.
+    // create_if_absent=false는 중간 경로 탐색용이며 부재를 NotFound로 반환한다.
     // 생성 뒤 검증에 실패하면 해당 stage는 발행할 수 없으며 out은 유지한다.
     Status prepare_structure_child(std::uint64_t parent,LayoutAddress address,std::uint32_t expected_node,
-                                   std::uint64_t& out,OperationBudget& budget) noexcept {
+                                   std::uint64_t& out,OperationBudget& budget,bool create_if_absent=true) noexcept {
         if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
         auto& payload=*control_->staged_payload;
         const auto* record=NativeData::record_at(payload,parent);
@@ -5297,6 +5298,10 @@ public:
         const auto& field=record->aggregate.fields[address.slot];
         if(field.resolved_node!=expected_node ||
            binding_kind(NativeData::field_spec(payload,field))!=Kind::Structure) return Status::InvalidArgument;
+        if(!field.value && !create_if_absent) {
+            const auto debit=budget.charge(1,1,0);
+            return debit==Status::Ok?Status::NotFound:debit;
+        }
         std::uint64_t id=0;
         const auto status=prepare_child(parent,address,id,budget);
         if(status!=Status::Ok) return status;

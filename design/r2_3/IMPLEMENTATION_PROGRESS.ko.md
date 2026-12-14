@@ -1437,3 +1437,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163ae — read checked multi-level structure member paths · PARTIAL/IN_PROGRESS
 
 부모 `2e0d6ef97811175164fa0904deebc53f4b3b5781`. 명시적인 MemberId 경로 전체의 원본 선언/alias/node와 leaf field pack을 먼저 확인하고 하나의 DAT bound revision에서 단계별 실제 구조체 instance를 해소한다. 경로 깊이·임시 mapping 요청량 한도를 검사한다. 읽기 child의 parent provenance도 보강했다. 중간/끝 optional 부재, ID 충돌, scalar·empty·depth 실패 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `include/dds/xtypes/detail/NativeData.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-345 독립 검토 대기. 다음: 같은 path proof를 Edit stage의 기존 중간 child/선택 마지막 optional 쓰기에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-163af — write an exact leaf through existing structure ancestors · PARTIAL/IN_PROGRESS
+
+부모 `69123e42186ae8c15ffad7d7de6d2d006f9ed9bc`. 다중 MemberId 경로의 선언과 leaf field/profile을 사전 검증하고 같은 DAT Edit stage에서 실제 child 출처를 단계별 확인한다. prepare_structure_child에 생성 여부를 명시해 중간 optional이 부재하면 NotFound, 마지막 optional만 생성 가능. 기존 필수/optional 경로 및 실패·다른 leaf 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `include/dds/xtypes/detail/NativeData.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-346 독립 검토 대기. 다음: 다중 경로에서 마지막 optional child만 제거하고 중간 생성 금지. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

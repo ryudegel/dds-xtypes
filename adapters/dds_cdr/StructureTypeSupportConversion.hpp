@@ -204,6 +204,48 @@ public:
         return candidate.commit_checked(budget);
     }
 
+    // 여러 단계의 경로에서 마지막 child의 값만 변경한다.
+    // 중간 optional 부재는 자동 생성하지 않는다. 기존 부모의 무관한 기본값을 만들지 않기 위함이다.
+    template<class T,class... Fields>
+    static Status to_dynamic_path(const StaticTypeSupport<T,Fields...>& source_support,const ConstSampleRef& source,
+                                  const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                  const std::vector<MemberId>& path,OperationBudget& budget) noexcept {
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=target_support.lock_sample(target);
+        const auto* input=static_cast<const T*>(source_pin.get());
+        auto* output=static_cast<NativeData*>(target_pin.get());
+        if(!input || !output)return Status::Precondition;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        const auto layout=target_support.state_->execution.layout();
+        std::vector<SelectedChild> selected;
+        auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
+        const auto& leaf=selected.back();
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,source_support.state_->framing,
+                                        target_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        std::size_t measured=0;
+        using Codec=StaticFinalStructCodec<T,Fields...>;
+        st=Codec::size(*input,source_support.state_->profile,budget,measured,source_support.state_->framing);
+        if(st!=Status::Ok)return st;
+        StagedWrite candidate;
+        st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
+        std::uint64_t instance=0;
+        st=candidate.root_instance(instance);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i<selected.size();++i){
+            const auto& step=selected[i];
+            std::uint64_t child=0;
+            const bool terminal=i+1==selected.size();
+            st=candidate.prepare_structure_child(instance,step.address,step.node,child,budget,terminal);
+            if(st!=Status::Ok)return st;
+            instance=child;
+        }
+        std::size_t index=0;
+        if(!((st=write_field<T,Fields>(*input,candidate,instance,mapping[index++],budget),st==Status::Ok) && ...))
+            return st;
+        return candidate.commit_checked(budget);
+    }
+
     // 명시적 정적 child schema와 동일한 optional native child만 제거한다.
     // 표본 값의 default/0과 부재를 혼동하지 않으며 실제 제거는 DAT 후보에서 수행한다.
     template<class T,class... Fields>
