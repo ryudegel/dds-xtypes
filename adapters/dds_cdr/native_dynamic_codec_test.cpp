@@ -726,6 +726,30 @@ int main(){
         check(support->data_to_string(read,out.size()-1,budget,out)==Status::LimitExceeded &&
             out=="{7: \"a\\u000a\", 3: \"\\u03bb\"}");
     }
+    {
+        // 실제 nested child와 optional absence를 읽되 depth 실패 시 외부 출력을 교체하지 않는다.
+        TypeArenaBuilder builder({{3,8},1000});
+        builder.reserve_node();builder.reserve_node();builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,StructSpec{"Child",AggregateExt::Final,{},{{7,"count",0}}});
+        builder.define_node(2,StructSpec{"Parent",AggregateExt::Final,{},
+            {{11,"required",1},{10,"missing",1,false,true}}});
+        auto budget=enough();
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,64,8};
+        std::shared_ptr<const DynamicExecutionTypeSupport> support;
+        check(DynamicExecutionTypeSupport::create("Parent",TypeRef(builder.freeze(),2),
+            {profile,profile,{4,8,0,8192},true},budget,support)==Status::Ok);
+        OwnedSample sample;
+        SampleRef write;ConstSampleRef read;
+        check(support->create_data(budget,sample)==Status::Ok && support->borrow_data(sample,write)==Status::Ok &&
+            support->borrow_data(sample,read)==Status::Ok);
+        check(support->set(write,{{MemberSelector{11},MemberSelector{7}}},
+            ValueInput{Kind::Int32,std::int64_t{9}},budget)==Status::Ok);
+        std::string out="saved";
+        auto shallow=OperationBudget({1000,1000,1,1000});
+        check(support->data_to_string(read,40,shallow,out)==Status::BudgetExceeded && out=="saved");
+        check(support->data_to_string(read,40,budget,out)==Status::Ok && out=="{11: {7: 9}, 10: null}");
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

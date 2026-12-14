@@ -1325,3 +1325,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-100f — share UTF diagnostic tokens for dynamic structure fields · PARTIAL/IN_PROGRESS
 
 부모 `a82edd9765136450bd0e9bbf4ac0ee6605fe5b61`. 동적 구조체의 String8/16 필드와 optional 부재를 기존 bound read 및 root text와 같은 UTF/escape로 진단한다. 공통 append는 상위 후보의 남은 cap을 적용하며 완성 후에만 발행한다. wide/narrow·optional·cap 실패 fixture 작성·미실행. 중첩 복합은 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-317 독립 검토 대기. 다음 IMPL-100g bounded nested structure의 실제 child instance 및 동일 revision 읽기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-100g — append bounded nested structure diagnostics through bound DAT · PARTIAL/IN_PROGRESS
+
+부모 `e6d0cdd566055588289812f66615f4e0815d66b8`. 같은 layout/bound DAT revision에서 checked child instance ID를 얻어 단일 후보에 중첩 구조체를 출력한다. 호출자 depth와 32수준 stack 제한, optional absence, 실패 출력 보존 fixture 작성·미실행. map/union 및 구조체 collection은 미완료. 변경 `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-318 독립 검토 대기. 다음 IMPL-100h nested fixed scalar collection의 checked child/span과 공통 목록 formatter 사용. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

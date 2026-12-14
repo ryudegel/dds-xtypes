@@ -155,13 +155,25 @@ private:
         return Status::Ok;
     }
 
-    // layout slot의 선언 순서·MemberId를 사용한다. checked Boolean/Int32와 String8/16을 진단한다.
+    // root에서 한 후보만 만들고 중첩은 bound access와 후보를 공유한다.
     Status print_structure(const ConstBoundAccess& access,std::uint32_t node,std::size_t max_chars,
                            OperationBudget& budget,std::string& out) const noexcept {
         std::uint64_t instance=0;
         auto st=access.root_instance(instance);if(st!=Status::Ok)return st;
         std::string candidate;
-        st=append_diagnostic_text(candidate,"{",max_chars,budget);
+        st=append_structure(access,instance,node,1,max_chars,budget,candidate);
+        if(st==Status::Ok)out.swap(candidate);
+        return st;
+    }
+
+    // 선언 slot과 실제 child instance를 함께 추적한다. 호출자 depth와 고정 stack 한도를 적용한다.
+    Status append_structure(const ConstBoundAccess& access,std::uint64_t instance,std::uint32_t node,
+                            std::size_t depth,std::size_t max_chars,OperationBudget& budget,
+                            std::string& candidate) const noexcept {
+        if(depth>32)return Status::BudgetExceeded;
+        DepthGuard guard(budget);
+        if(guard.status()!=Status::Ok)return guard.status();
+        auto st=append_diagnostic_text(candidate,"{",max_chars,budget);
         if(st!=Status::Ok)return st;
         const auto& nodes=*layout_.nodes();
         bool first=true;
@@ -169,8 +181,8 @@ private:
             auto child=field.child;
             st=resolve_print_node(nodes,child,budget);if(st!=Status::Ok)return st;
             const auto kind=nodes[child].kind;
-            if(kind!=Kind::Boolean && kind!=Kind::Int32 &&
-               kind!=Kind::String8 && kind!=Kind::String16)return Status::Unsupported;
+            if(kind!=Kind::Boolean && kind!=Kind::Int32 && kind!=Kind::String8 &&
+               kind!=Kind::String16 && kind!=Kind::Structure)return Status::Unsupported;
             const LayoutAddress address{layout_.identity(),node,field.slot};
             bool present=true;
             if(field.optional){
@@ -181,7 +193,13 @@ private:
             if(st!=Status::Ok)return st;
             first=false;
             if(!present)st=append_diagnostic_text(candidate,"null",max_chars,budget,1);
-            else{
+            else if(kind==Kind::Structure){
+                std::optional<std::uint64_t> child_instance;
+                st=access.resolve_child(instance,address,child_instance,budget);
+                if(st!=Status::Ok)return st;
+                if(!child_instance)return Status::Error;
+                st=append_structure(access,*child_instance,child,depth+1,max_chars,budget,candidate);
+            }else{
                 ValueInput value{};
                 st=access.read_slot(instance,address,value,budget);
                 if(st!=Status::Ok)return st;
@@ -189,9 +207,7 @@ private:
             }
             if(st!=Status::Ok)return st;
         }
-        st=append_diagnostic_text(candidate,"}",max_chars,budget);
-        if(st==Status::Ok)out.swap(candidate);
-        return st;
+        return append_diagnostic_text(candidate,"}",max_chars,budget);
     }
 
     // root text와 같은 UTF·escape를 구조체의 단일 후보에 붙인다.

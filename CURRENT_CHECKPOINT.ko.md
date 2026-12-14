@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-100f (CURRENT)
+## 2026-12-14 — IMPL-100g (CURRENT)
+
+## IMPL-100g — append bounded nested structure diagnostics through bound DAT · PARTIAL/IN_PROGRESS
+
+부모 `e6d0cdd566055588289812f66615f4e0815d66b8`. 같은 layout/bound DAT revision에서 checked child instance ID를 얻어 단일 후보에 중첩 구조체를 출력한다. 호출자 depth와 32수준 stack 제한, optional absence, 실패 출력 보존 fixture 작성·미실행. map/union 및 구조체 collection은 미완료. 변경 `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-318 독립 검토 대기. 다음 IMPL-100h nested fixed scalar collection의 checked child/span과 공통 목록 formatter 사용. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-100f
 
 ## IMPL-100f — share UTF diagnostic tokens for dynamic structure fields · PARTIAL/IN_PROGRESS
 
