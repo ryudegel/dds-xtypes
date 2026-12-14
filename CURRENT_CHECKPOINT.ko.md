@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123aj (CURRENT)
+## 2026-12-14 — IMPL-170d 새 창 인계 · PARTIAL/IN_PROGRESS (CURRENT)
+
+마지막 소스 IMPL-123aj `e729e414360c793ab6b4938dd03d1faee31ab51e`, tree `f8b903f379515e24f28c3d69a25ac9560cb9c56c`. 이번 구간 개별 소스 배치 IMPL-123ag/123ah/157s/123ai/123aj. 부모 시작 실측 5시간 85%, 주간 15%. 자체 조회 불가로 다섯 배치 후 신규 소스 편집을 멈췄다. 미커밋·미푸시 소스 없음. configure/build/compile/test/CI 미실행.
+
+정적 확인: `IdlTypeParser.hpp::custom_metadata`는 optional lexical 재평가에 generic `work`를 넘긴다. `Binary128Literal::parse`의 113비트 significand 계산은 작은 schema의 `work`를 초과할 수 있고 descriptor `std::length_error`가 그대로 전파된다. IMPL-123ag의 `@Quad(1.5)` fixture는 이 경로가 남아 있으며 미실행이다. 다음 첫 배치 IMPL-123ak에서 Float128의 bounded descriptor replay와 typed-only fallback을 분리하고, 양쪽의 진짜 파서/attachment 예산 오류는 보존한다. 그 뒤 enum 이름 정책의 native pair fixture 또는 독립 WP04/WP07 작업을 검토한다. SCC advertised extent와 Bitset wire 및 DCR-297~301 독립 검토 대기. WP13/WP14/G1–G7 OPEN.
+
+## 2026-12-14 — IMPL-123aj
 
 ## IMPL-123aj — lower enum literal-name policy into existing declaration metadata · PARTIAL/IN_PROGRESS
 

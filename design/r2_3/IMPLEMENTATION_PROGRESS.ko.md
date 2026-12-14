@@ -1257,3 +1257,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123aj — lower enum literal-name policy into existing declaration metadata · PARTIAL/IN_PROGRESS
 
 부모 `8ad520cdf33d786c5087d9036f9e30fa87704b6a`. @ignore_literal_names의 bare/explicit Bool을 기존 enum semantic sidecar 및 source occurrence에 함께 연결한다. 단일 enum site, 중복/잘못된 site 거부 및 이전 출력 보존 fixture 작성·미실행. Remote WireSchema policy와 type evolution은 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-301 독립 검토 대기. 다음 IMPL-123ak의 @ignore_literal_names native pair 소비 증거를 기존 COMP 테스트와 대조하거나 독립 WP04/WP07 잔여. 이번 구간 소스 5개 개별 저장 확인(IMPL-123ag bffe38e, IMPL-123ah 2ca82a3, IMPL-157s 0d33bf3, IMPL-123ai 8ad520c, 이 커밋 123aj). 부모 시작 실측 5시간 85%, 주간 15%; 직접 확인 불가로 새 관측 전 신규 착수 보류. SCC advertised extent와 Bitset wire는 독립 근거 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+### IMPL-170d record binary128 lexical replay gap at handoff · PARTIAL/IN_PROGRESS
+
+정적 확인: `IdlTypeParser.hpp::custom_metadata`는 optional lexical 재평가에 generic `work`를 넘긴다. `Binary128Literal::parse`의 113비트 significand 계산은 작은 schema의 `work`를 초과할 수 있고 descriptor `std::length_error`가 그대로 전파된다. IMPL-123ag의 `@Quad(1.5)` fixture는 이 경로가 남아 있으며 미실행이다. 다음 첫 배치 IMPL-123ak에서 Float128의 bounded descriptor replay와 typed-only fallback을 분리하고, 양쪽의 진짜 파서/attachment 예산 오류는 보존한다. 소스는 `e729e414360c793ab6b4938dd03d1faee31ab51e`까지 반영됐으며 시험은 실행하지 않았다.

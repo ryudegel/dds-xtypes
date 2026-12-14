@@ -1,3 +1,7 @@
+# 2026-12-14 IMPL-170d — 소스 5배치 후 정적 감사
+
+소스 `e729e414360c793ab6b4938dd03d1faee31ab51e`까지 IMPL-123ag/123ah/157s/123ai/123aj 개별 푸시. 정적 확인: `IdlTypeParser.hpp::custom_metadata`는 optional lexical 재평가에 generic `work`를 넘긴다. `Binary128Literal::parse`의 113비트 significand 계산은 작은 schema의 `work`를 초과할 수 있고 descriptor `std::length_error`가 그대로 전파된다. IMPL-123ag의 `@Quad(1.5)` fixture는 이 경로가 남아 있으며 미실행이다. 다음 첫 배치 IMPL-123ak에서 Float128의 bounded descriptor replay와 typed-only fallback을 분리하고, 양쪽의 진짜 파서/attachment 예산 오류는 보존한다. 실제 컴파일·시험 근거는 없다. WP13/WP14 OPEN.
+
 # 2026-12-14 IMPL-157m — 후속 10개 배치 인계
 
 - 시작 HEAD c21bcd562b5039c0deb95574600de2e1db229467. IMPL-123w 68ef392 / 123x 824221f / 123y af2c711 / 123z bae82a4 / 123aa 528fb1a / 157i e704d28 / 157j ffc8510 / 157k 7ffe3c2 / 157l 39612af / 157m 원격 HEAD 확인. 개별 [skip ci] 비강제 push, DCR-277~286.
