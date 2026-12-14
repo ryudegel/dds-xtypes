@@ -203,6 +203,17 @@ public:
             max_bytes,validator.steps_);
     }
 
+    /** @brief 검증할 카탈로그에서 실제 resolved group sequence를 생성한다.
+     * @note 정규 hash 및 정확한 도달 폐쇄를 먼저 검증한다. 광고 extent와 별개다.
+     */
+    static std::vector<std::uint8_t> encode_ordered_component_resolved(
+            const MinimalComponentMemberId& member,const MinimalDependencies& dependencies,
+            const MinimalComponents& components,std::size_t max_bytes=64u*1024u*1024u,
+            std::size_t steps=1000000) {
+        verify_ordered_component_checked(member,dependencies,components,steps,max_bytes,true,true,true);
+        return encode_component_metered(components.at(member.component.bytes),nullptr,max_bytes,steps);
+    }
+
     static void verify_ordered_component(const MinimalComponentMemberId& member,
             const MinimalDependencies& dependencies,const MinimalComponents& components,
             std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u,

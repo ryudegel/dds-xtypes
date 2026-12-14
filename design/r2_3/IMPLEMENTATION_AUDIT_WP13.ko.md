@@ -211,3 +211,7 @@ WireAssignability와 TypeConsistency 정책, native endpoint 선택 Representati
 ## 2026-12-14 IMPL-108q
 
 부모 `6b44482b7120f41670036f4e1b6735b81f9ac266`. IMPL-108q: closed SCC pair 양쪽 실제 resolved bytes 검증 후에만 sealed group body 생성. 기존 TypeLookupStore에 ordinary와 분리된 domain/hash/length/index0 저장 키 및 전체 group 단위 조회(동일 lock, deadline, 공유 record/byte 상한, 실패 출력 보존) 추가. TypeInformation known zero-dependency 양쪽 group 조회를 raw pair 재검증에 연결. RTPS TypeObjectReply의 개별 body와 내부 sequence를 구분. 외부 SCC/ordinary 혼합 discovery transport, SCC advertised extent, Remote WireSchema 및 endpoint 연계 OPEN. 누락/정상/잘못된 index·length/unknown count fixture 작성·미실행. DCR-204 독립 리뷰 대기. 사용자 지정 10개 배치 소스 반영 종료(전체 요구사항 완료 아님). WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-108r verify resolved bytes for mixed SCC root pair · PARTIAL/IN_PROGRESS
+
+부모 `8f5cb8dfd519a1564894e4265191f072e7701660`. SCC root mixed pair의 기존 strict/hash 검증 후 Complete root 제외/Minimal root 포함 실제 resolved 전체 본문을 exact key와 공동 도메인 byte 한도로 비교. 양쪽 원본 완료 표시 및 누락 실패시 이전 증거 유지 fixture 작성·미실행. 다음 108s. DCR-205 독립 리뷰 대기. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

@@ -768,6 +768,40 @@ public:
          catch(const std::invalid_argument&){return Status::Malformed;}
          catch(...){return Status::Error;}
     }
+    /** @brief SCC root와 양쪽의 모든 도달 의존 본문을 대조한다.
+     * @param cco Complete root 제외 외부 group 원본; mco Minimal root 포함 group 원본
+     * @note hash/의미/투영 검증과 resolved bytes 일치를 모두 요구한다.
+     *       성공 시에만 out 교체. 광고 extent 해석 및 등록 권한은 포함하지 않는다.
+     */
+    static detail::Status verify_received_with_dependencies(
+            const detail::TypeIdentifierWithSize& complete,std::string_view complete_received,
+            const detail::TypeIdentifierWithSize& minimal,const CompleteDependencies& cd,
+            const CompleteComponents& external,const MinimalDependencies& md,const MinimalComponents& mc,
+            const CompleteToMinimalIds& ids,const OrdinarySccPairEvidence::ReceivedBodies& cdo,
+            const OrdinarySccPairEvidence::ReceivedBodies& cco,const OrdinarySccPairEvidence::ReceivedBodies& mdo,
+            const OrdinarySccPairEvidence::ReceivedBodies& mco,detail::ArenaLimits limits,
+            std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+            std::optional<ClosedSccPairEvidence>& out) noexcept {
+        using detail::Status;
+        if(complete_received.size()>bytes)return Status::LimitExceeded;
+        std::optional<ClosedSccPairEvidence> candidate;
+        auto st=verify_with_dependencies(complete,complete_received,minimal,cd,external,md,mc,ids,
+            limits,bytes,steps,budget,candidate);
+        if(st!=Status::Ok)return st;
+        try{
+            st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+            CompleteXcdr2Wire::match_catalog_received(cd,external,cdo,cco,bytes-complete_received.size(),steps);
+            st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+            MinimalXcdr2Wire::match_catalog_received(md,mc,mdo,mco,bytes,steps);
+            candidate->all_received_=true;
+            out=std::move(candidate);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+    bool all_received() const noexcept{return all_received_;}
+
     // §7.2.4.3/4.4.1: 검증된 MINIMAL identity에 한해서 재귀 SCC member의
     // strong assignability를 확인한다. 광고 index 0은 실제 member가 아니다.
     // 서로 다른 identity는 비호환 증거가 아니므로 Indeterminate를 유지한다.
@@ -799,6 +833,7 @@ private:
     CompleteComponentMemberId complete_;
     MinimalComponentMemberId minimal_;
     std::uint32_t complete_size_,minimal_size_;
+    bool all_received_=false;
 };
 
 } // namespace dds::xtypes::type_object_preview

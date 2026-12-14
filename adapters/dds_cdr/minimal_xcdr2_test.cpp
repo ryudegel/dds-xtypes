@@ -564,6 +564,19 @@ int main() {
         check(w::ClosedSccPairEvidence::verify_with_dependencies(parent_ca,as_range(parent_body),parent_ma,
             {},external_groups,{},parent_mc,parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Ok);
         check(proof && proof->complete_group().component.bytes==parent_hash.bytes);
+        // 양쪽 원본 group sequence를 모두 대조할 때만 raw 증거 표시.
+        const auto parent_min_body=w::MinimalXcdr2::encode_ordered_component_resolved(
+            {parent_min_hash,2,1},{},parent_mc,4096,10000);
+        using RawGroups=w::OrdinarySccPairEvidence::ReceivedBodies;
+        const RawGroups cr{{digest.bytes,as_range(received)}};
+        const RawGroups mr{{witness_hash.bytes,witness_resolved},{parent_min_hash.bytes,as_range(parent_min_body)}};
+        check(w::ClosedSccPairEvidence::verify_received_with_dependencies(parent_ca,as_range(parent_body),
+            parent_ma,{},external_groups,{},parent_mc,parent_ids,{},cr,{},mr,
+            witness_limits,4096,10000,parent_budget,proof)==Status::Ok && proof->all_received());
+        auto missing_raw=mr;missing_raw.erase(witness_hash.bytes);
+        check(w::ClosedSccPairEvidence::verify_received_with_dependencies(parent_ca,as_range(parent_body),
+            parent_ma,{},external_groups,{},parent_mc,parent_ids,{},cr,{},missing_raw,
+            witness_limits,4096,10000,parent_budget,proof)==Status::Malformed && proof->all_received());
         // group identity로 실제 index를 구속하고, index 0 및 외부 group은 거부.
         Result strong=Result::Indeterminate;
         const w::CompleteComponentMemberId member1{parent_hash,2,1},member2{parent_hash,2,2};
