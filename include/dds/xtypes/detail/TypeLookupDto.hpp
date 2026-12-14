@@ -8,17 +8,19 @@
 
 namespace dds::xtypes::type_object_preview {
 template<class Hash,class Object> class OrdinaryWireEvidence;
+class ClosedSccPairEvidence;
 }
 
 namespace dds::xtypes::detail {
 
 using type_object_preview::TypeIdentifier;
 
-// 응답 DTO에서 직접 만들 수 없는 검증된 ordinary root 본문.
+// 응답 DTO에서 직접 만들 수 없는 검증된 ordinary root 또는 closed SCC group 본문.
 class VerifiedLookupObject final {
 private:
     template<class Hash,class Object> friend class type_object_preview::OrdinaryWireEvidence;
     friend class TypeLookupStore;
+    friend class type_object_preview::ClosedSccPairEvidence;
     VerifiedLookupObject(TypeIdentifier id,std::vector<std::uint8_t> body)
         :id_(std::move(id)),body_(std::move(body)) {}
     TypeIdentifier id_;
@@ -74,6 +76,9 @@ struct TypeObjectQuery {std::vector<TypeIdentifier> roots;};
 struct ObjectRecord {TypeIdentifier id;std::vector<std::uint8_t> body;};
 struct IdentifierMapping {TypeIdentifier complete;TypeIdentifier minimal;};
 struct TypeObjectReply {std::vector<ObjectRecord> objects;std::vector<IdentifierMapping> mappings;};
+
+// 내부 SCC 조회의 body는 resolved 전체 sequence. RTPS TypeObjectReply와 구별한다.
+struct SccGroupReply {std::vector<ObjectRecord> groups;};
 
 inline Status validate_ordinary_lookup_roots(const std::vector<TypeIdentifier>& roots,std::size_t max_roots,
                                             OperationBudget& budget) noexcept {

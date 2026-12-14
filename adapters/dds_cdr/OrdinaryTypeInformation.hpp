@@ -605,6 +605,54 @@ private:
 // 닫힌 group identity 증거. 1.3 광고 extent는 검증되지 않은 주장이다.
 class ClosedSccPairEvidence final {
 public:
+    // 양쪽 실제 resolved sequence를 검증한 closed pair만 발행한다.
+    static detail::Status verify_received(const detail::TypeIdentifierWithSize& complete,
+            std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
+            std::string_view minimal_received,detail::ArenaLimits limits,
+            std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
+            std::optional<ClosedSccPairEvidence>& out) noexcept {
+        using detail::Status;
+        const auto* m=std::get_if<MinimalComponentMemberId>(&minimal.id.value);
+        if(!m || m->index!=0 || m->length<2 || !suboperation_bytes || !suboperation_steps)
+            return Status::InvalidArgument;
+        try {
+            const auto work=budget.charge(suboperation_steps,0,suboperation_bytes);
+            if(work!=Status::Ok)return work;
+            MinimalComponents catalog;
+            MinimalXcdr2::receive_ordered_component({m->component,m->length,1},minimal_received,{},catalog,
+                suboperation_bytes,suboperation_steps);
+            return verify(complete,complete_received,minimal,catalog,limits,suboperation_bytes,
+                suboperation_steps,budget,out);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+
+    using LookupPair=std::pair<detail::VerifiedLookupObject,detail::VerifiedLookupObject>;
+    // 검증 직후 같은 원본을 소유하는 두 sealed group body를 생성한다.
+    // 별도 호출에서 proof에 임의의 bytes를 다시 붙일 수 없다.
+    static detail::Status verify_lookup_objects(const detail::TypeIdentifierWithSize& complete,
+            std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
+            std::string_view minimal_received,detail::ArenaLimits limits,
+            std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
+            std::optional<LookupPair>& out) noexcept {
+        using detail::Status;
+        std::optional<ClosedSccPairEvidence> proof;
+        auto st=verify_received(complete,complete_received,minimal,minimal_received,limits,
+            suboperation_bytes,suboperation_steps,budget,proof);
+        if(st!=Status::Ok)return st;
+        st=budget.charge(complete_received.size(),1,complete_received.size());if(st!=Status::Ok)return st;
+        st=budget.charge(minimal_received.size(),1,minimal_received.size());if(st!=Status::Ok)return st;
+        try {
+            detail::VerifiedLookupObject c(complete.id,{complete_received.begin(),complete_received.end()});
+            detail::VerifiedLookupObject m(minimal.id,{minimal_received.begin(),minimal_received.end()});
+            out=LookupPair(std::move(c),std::move(m));return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
     static detail::Status verify(const detail::TypeIdentifierWithSize& complete,
             std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
             const MinimalComponents& minimal_components,detail::ArenaLimits limits,

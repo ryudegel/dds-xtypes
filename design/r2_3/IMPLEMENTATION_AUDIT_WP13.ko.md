@@ -207,3 +207,7 @@ WireAssignability와 TypeConsistency 정책, native endpoint 선택 Representati
 ## 2026-12-14 IMPL-113p
 
 부모 `54c720ea3cccc8c1894ee1d2286600636e2e103e`. IMPL-113p: prevent_type_widening을 graph member 검사에 전달하고 reader-only nonoptional member를 거부한다. DDS-XTypes 1.3 §7.6.3.4.1의 방향 표현은 RTI reader-wider 사례와 대조하여 reader←writer 방향으로 제한 구현, 독립 리뷰에서 규범 해석 확인 필요. Union partition 차이는 widening 미확정 유지. 검증된 ordinary MINIMAL hash의 strict 비동등, endpoint invalid policy 사전 거부 추가. 방향/optional fixture 작성·미실행. 범용 widening/강한 재귀/key/remote endpoint 연계 OPEN. DCR-203 독립 리뷰 대기. 다음 108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-108q
+
+부모 `6b44482b7120f41670036f4e1b6735b81f9ac266`. IMPL-108q: closed SCC pair 양쪽 실제 resolved bytes 검증 후에만 sealed group body 생성. 기존 TypeLookupStore에 ordinary와 분리된 domain/hash/length/index0 저장 키 및 전체 group 단위 조회(동일 lock, deadline, 공유 record/byte 상한, 실패 출력 보존) 추가. TypeInformation known zero-dependency 양쪽 group 조회를 raw pair 재검증에 연결. RTPS TypeObjectReply의 개별 body와 내부 sequence를 구분. 외부 SCC/ordinary 혼합 discovery transport, SCC advertised extent, Remote WireSchema 및 endpoint 연계 OPEN. 누락/정상/잘못된 index·length/unknown count fixture 작성·미실행. DCR-204 독립 리뷰 대기. 사용자 지정 10개 배치 소스 반영 종료(전체 요구사항 완료 아님). WP13/WP14 OPEN; compile/test/CI 미실행.

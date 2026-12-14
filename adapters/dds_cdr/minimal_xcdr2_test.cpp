@@ -1,5 +1,6 @@
 #include "OrdinaryTypeInformation.hpp"
 #include "MinimalXcdr2.hpp"
+#include "TypeDiscoveryXcdr2.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -460,6 +461,33 @@ int main() {
         check(proof && proof->complete_group().component.bytes==digest.bytes &&
             proof->minimal_group().component.bytes==witness_hash.bytes &&
             proof->complete_advertised_size()==777 && proof->minimal_advertised_size()==888);
+        // 실제 양쪽 group body를 검증하고 index 0 단위로 내부 조회한다.
+        OperationBudget lookup_budget({1000000,10000,64,10000000});
+        std::optional<w::ClosedSccPairEvidence::LookupPair> lookup;
+        check(w::ClosedSccPairEvidence::verify_lookup_objects(ca,as_range(received),ma,witness_resolved,
+            witness_limits,4096,4096,lookup_budget,lookup)==Status::Ok && lookup);
+        TypeLookupStore store(2,received.size()+witness_resolved.size(),2,1,
+            {{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+        LookupDeadline deadline;check(store.deadline_after(10,deadline)==Status::Ok);
+        check(store.insert(lookup->first,lookup_budget)==Status::InvalidArgument);
+        check(store.insert_component(lookup->first,lookup_budget)==Status::Ok);
+        w::TypeInformationAdvertisement advertisement;
+        advertisement.complete.root=ca;advertisement.minimal.root=ma;
+        std::optional<w::ClosedSccPairEvidence> resolved;
+        check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
+            lookup_budget,resolved)==Status::NotFound && !resolved);
+        check(store.insert_component(lookup->second,lookup_budget)==Status::Ok);
+        check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
+            lookup_budget,resolved)==Status::Ok && resolved && resolved->minimal_group().component.bytes==witness_hash.bytes);
+        SccGroupReply groups;
+        check(store.get_components_before({{ca.id,ma.id}},deadline,lookup_budget,groups)==Status::Ok && groups.groups.size()==2);
+        check(store.get_components_before({{{w::CompleteComponentMemberId{digest,2,1}}}},deadline,lookup_budget,groups)
+            ==Status::Unsupported && groups.groups.size()==2);
+        check(store.get_components_before({{{w::CompleteComponentMemberId{digest,3,0}}}},deadline,lookup_budget,groups)
+            ==Status::NotFound && groups.groups.size()==2);
+        advertisement.complete.dependent_typeid_count=-1;
+        check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
+            lookup_budget,resolved)==Status::InsufficientInformation && resolved);
         auto changed=received;changed.back()^=1;
         check(w::ClosedSccPairEvidence::verify(ca,as_range(changed),ma,witness_minimal,
             witness_limits,4096,4096,budget,proof)==Status::Malformed);

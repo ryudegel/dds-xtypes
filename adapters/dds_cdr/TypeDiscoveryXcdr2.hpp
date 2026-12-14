@@ -13,6 +13,38 @@
 
 namespace dds::xtypes::type_object_preview {
 
+// TypeInformation의 closed SCC group index 0과 내부 조회의 실제 본문을 연결한다.
+// 외부 의존성 및 advertised extent의 의미는 추정하지 않는다. 전송/등록 권한이 아니다.
+inline detail::Status resolve_closed_scc_pair(const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
+        detail::ArenaLimits limits,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+        detail::OperationBudget& budget,std::optional<ClosedSccPairEvidence>& out) noexcept {
+    using detail::Status;
+    const auto& c=advertisement.complete;const auto& m=advertisement.minimal;
+    if(c.dependent_typeid_count!=0 || m.dependent_typeid_count!=0 ||
+       !c.dependent_typeids.empty() || !m.dependent_typeids.empty())return Status::InsufficientInformation;
+    const auto* ci=std::get_if<CompleteComponentMemberId>(&c.root.id.value);
+    const auto* mi=std::get_if<MinimalComponentMemberId>(&m.root.id.value);
+    if(!ci || !mi || ci->index || mi->index || ci->length<2 || ci->length!=mi->length ||
+       !c.root.serialized_body_size || !m.root.serialized_body_size)return Status::InvalidArgument;
+    try {
+        detail::SccGroupReply reply;
+        auto st=budget.charge(2,2,2*sizeof(TypeIdentifier));if(st!=Status::Ok)return st;
+        st=store.get_components_before({{c.root.id,m.root.id}},deadline,budget,reply);if(st!=Status::Ok)return st;
+        if(reply.groups.size()!=2)return Status::Malformed;
+        const auto body=[](const detail::ObjectRecord& r){return std::string_view(
+            reinterpret_cast<const char*>(r.body.data()),r.body.size());};
+        std::optional<ClosedSccPairEvidence> candidate;
+        st=ClosedSccPairEvidence::verify_received(c.root,body(reply.groups[0]),m.root,body(reply.groups[1]),
+            limits,suboperation_bytes,suboperation_steps,budget,candidate);
+        if(st!=Status::Ok)return st;
+        st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+        out=std::move(candidate);return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(...){return Status::Error;}
+}
+
 // 등록 authority는 내부 discovery composition에 두고 wire/설치 preview header에 노출하지 않는다.
 class OrdinaryCompleteRegistration final {
 public:

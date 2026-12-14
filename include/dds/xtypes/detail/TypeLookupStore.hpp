@@ -4,10 +4,12 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <tuple>
 
 namespace dds::xtypes::detail {
 
-// 현재 ordinary Complete/Minimal root 본문과 조회만 지원하는 내부 저장소.
+// ordinary 본문 및 검증된 closed SCC 전체 group의 내부 저장소.
+// SCC sequence는 개별 TypeObject reply로 변환하지 않는다.
 class TypeLookupStore final {
 public:
     TypeLookupStore(std::size_t max_records,std::size_t max_bytes,std::size_t max_query_items) noexcept
@@ -42,7 +44,44 @@ public:
     }
 
     Status insert(const VerifiedLookupObject& verified,OperationBudget& budget) noexcept {
-        const auto key=ordinary_key(verified.id_);
+        return insert_record(verified,ordinary_key(verified.id_),budget);
+    }
+
+    // group 하나가 저장 단위다. 개별 index나 ordinary body는 이 경로에서 거부한다.
+    Status insert_component(const VerifiedLookupObject& verified,OperationBudget& budget) noexcept {
+        return insert_record(verified,component_key(verified.id_),budget);
+    }
+
+    Status get_components_before(const TypeObjectQuery& query,LookupDeadline deadline,
+                                 OperationBudget& budget,SccGroupReply& out) const noexcept {
+        auto status=check_deadline(deadline);if(status!=Status::Ok)return status;
+        if(query.roots.empty())return Status::InvalidArgument;
+        if(query.roots.size()>max_query_items_)return Status::LimitExceeded;
+        status=budget.charge(query.roots.size(),query.roots.size(),0);if(status!=Status::Ok)return status;
+        try {
+            SccGroupReply candidate;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                candidate.groups.reserve(query.roots.size());
+                for(const auto& root:query.roots){
+                    const auto key=component_key(root);if(!key)return Status::Unsupported;
+                    const auto found=records_.find(*key);if(found==records_.end())return Status::NotFound;
+                    status=budget.charge(1,1,found->second.size());if(status!=Status::Ok)return status;
+                    candidate.groups.push_back({root,found->second});
+                }
+            }
+            status=check_deadline(deadline);if(status!=Status::Ok)return status;
+            out=std::move(candidate);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
+private:
+    enum class Domain {Complete,Minimal,CompleteScc,MinimalScc};
+    using Key=std::tuple<Domain,type_object_preview::EquivalenceHash,std::int32_t>;
+    Status insert_record(const VerifiedLookupObject& verified,const std::optional<Key>& key,
+                         OperationBudget& budget) noexcept {
         if(!key || verified.body_.empty()) return Status::InvalidArgument;
         const auto work=budget.charge(1,1,verified.body_.size());
         if(work!=Status::Ok) return work;
@@ -60,6 +99,7 @@ public:
           catch(...) {return Status::Error;}
     }
 
+public:
     Status get_types(const TypeObjectQuery& query,OperationBudget& budget,TypeObjectReply& out) const noexcept {
         const auto checked=validate_ordinary_lookup_roots(query.roots,max_query_items_,budget);
         if(checked!=Status::Ok) return checked;
@@ -103,14 +143,24 @@ private:
             return Status::Ok;
         } catch(...) {return Status::Error;}
     }
-    enum class Domain {Complete,Minimal};
-    using Key=std::pair<Domain,type_object_preview::EquivalenceHash>;
-
     static std::optional<Key> ordinary_key(const TypeIdentifier& id) noexcept {
         if(const auto* hash=std::get_if<type_object_preview::CompleteHash>(&id.value))
-            return Key{Domain::Complete,hash->bytes};
+            return Key{Domain::Complete,hash->bytes,0};
         if(const auto* hash=std::get_if<type_object_preview::MinimalHash>(&id.value))
-            return Key{Domain::Minimal,hash->bytes};
+            return Key{Domain::Minimal,hash->bytes,0};
+        return std::nullopt;
+    }
+
+    static std::optional<Key> component_key(const TypeIdentifier& id) noexcept {
+        using namespace type_object_preview;
+        if(const auto* c=std::get_if<CompleteComponentMemberId>(&id.value)){
+            if(c->index==0 && c->length>=2 && c->component.bytes!=EquivalenceHash{})
+                return Key{Domain::CompleteScc,c->component.bytes,c->length};
+        }
+        if(const auto* m=std::get_if<MinimalComponentMemberId>(&id.value)){
+            if(m->index==0 && m->length>=2 && m->component.bytes!=EquivalenceHash{})
+                return Key{Domain::MinimalScc,m->component.bytes,m->length};
+        }
         return std::nullopt;
     }
 
