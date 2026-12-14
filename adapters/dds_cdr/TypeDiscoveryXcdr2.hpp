@@ -118,6 +118,13 @@ class OrdinaryRemoteSchema final {
 public:
     CompleteHash root_id() const noexcept {return id_;}
     detail::WireSchema schema() const noexcept {return schema_;}
+    // paired TypeInformation에서 이미 검증된 MINIMAL wire identity를 보존한다.
+    // enum 원본 extensibility/implicit default 등 Annex B에 없는 선언 의미의
+    // 복원이나 endpoint 권한을 뜻하지 않는다.
+    MinimalHash minimal_root_id() const noexcept {return minimal_id_;}
+    bool same_minimal_wire_identity(const OrdinaryRemoteSchema& other) const noexcept {
+        return bool(schema_) && bool(other.schema_) && minimal_id_.bytes==other.minimal_id_.bytes;
+    }
 
     // 방향성 assignability의 reader←writer 계약. native는 기존 ValueLayout
     // projection을 사용한다. 이 결과는 QoS·endpoint admission 증거가 아니다.
@@ -182,9 +189,11 @@ public:
             std::optional<OrdinaryRemoteSchema>& out) noexcept {
         if(!suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
         const auto root=info.complete();
+        const auto minimal_root=info.minimal();
         const auto& expected=info.complete_dependencies();
-        if(root.dependent_typeid_count<0 ||
-           static_cast<std::size_t>(root.dependent_typeid_count)!=expected.size())
+        if(root.dependent_typeid_count<0 || minimal_root.dependent_typeid_count<0 ||
+           static_cast<std::size_t>(root.dependent_typeid_count)!=expected.size() ||
+           static_cast<std::size_t>(minimal_root.dependent_typeid_count)!=info.minimal_dependencies().size())
             return Status::InsufficientInformation;
         try {
             if(expected.size()>=(std::numeric_limits<std::size_t>::max)()/sizeof(TypeIdentifier))
@@ -234,7 +243,7 @@ public:
             detail::WireSchema schema;
             st=projection.finish(index,schema);if(st!=Status::Ok)return st;
             st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
-            out=OrdinaryRemoteSchema(root.id,std::move(schema));return Status::Ok;
+            out=OrdinaryRemoteSchema(root.id,minimal_root.id,std::move(schema));return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(const std::invalid_argument&){return Status::Malformed;}
@@ -541,9 +550,10 @@ private:
         std::map<EquivalenceHash,Index> resolved_;
     };
 
-    OrdinaryRemoteSchema(CompleteHash id,detail::WireSchema schema) noexcept
-        :id_(id),schema_(std::move(schema)){}
+    OrdinaryRemoteSchema(CompleteHash id,MinimalHash minimal_id,detail::WireSchema schema) noexcept
+        :id_(id),minimal_id_(minimal_id),schema_(std::move(schema)){}
     CompleteHash id_;
+    MinimalHash minimal_id_;
     detail::WireSchema schema_;
 };
 

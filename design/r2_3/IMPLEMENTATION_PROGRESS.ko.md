@@ -788,3 +788,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110i ordinary annotation-only pair evidence · PARTIAL/IN_PROGRESS
 
 부모 `82108d8db0271ddd7d5867c1a6c7debfec6dc634`. IMPL-110i: ordinary TypeInformation의 명시 opt-in annotation 경로를 기존 pair 검증에 연결했다. 실제 도달 Complete 객체를 canonical 재decode 후 기존 strict importer에서 선언/적용 NameHash/값/기본값을 검증하고, direct primitive/string parameter annotation만 Complete-only 생략을 허용한다. mapped count와 양쪽 closure 별도 유지, 기존 일반 경로의 거부 계약 및 실패 출력 보존. 기존 applied fixture의 Complete count 1/Minimal count 0, 잘못된 NameHash, 구 API 거부 fixture 작성·미실행. 일반 annotation 의존 graph, metadata sidecar remote 공개, lookup admission 및 SCC annotation 비대칭은 OPEN. DCR-188 독립 리뷰 대기. 다음 110j,113i/j/k/l,108m. WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## IMPL-110j enumerated wire identity and root bitmask assignment · PARTIAL/IN_PROGRESS
+
+부모 `d5f54b01ca37730317b54c8ed7b1941f273e592f`. IMPL-110j: OMG DDS-XTypes 1.3 §7.2.4.4.4 Table 15 및 §7.2.4.4.7 Table 18 text(official PDF) 기반으로 검증된 root Bitmask의 동일 bound 및 양방향 unsigned holder bucket assignability를 구현. 원격 schema는 paired MINIMAL wire identity를 별도 보존하며 enum의 source extensibility/implicit default/ignore_literal_names는 추정하지 않는다. 기존 NativeSchema 제한, nested/key/변환 및 일반 enum semantic equivalence는 OPEN. enum Indeterminate/bitmask positive/UInt64 양방향/UInt32 reject 및 paired identity fixture 작성·미실행. 공식 PDF screenshot 시도 실패, text 확인 범위. DCR-189 독립 리뷰 대기. 다음 113i/j/k/l,108m. WP13/WP14 OPEN; compile/test/CI 미실행.

@@ -79,6 +79,15 @@ private:
                 out.all_source_string_lengths_fit=all_lengths_fit(reader,writer);
             return Status::Ok;
         }
+        // Table 15/18: bitmask끼리는 선언 bound가 동일해야 하며,
+        // unsigned integer와는 bound의 holder bucket이 일치해야 한다.
+        // key/nested loss 및 conversion 실행 계약은 별도 근거가 필요하다.
+        // Enum의 wire literal 목록만으로 extensibility/ignore_literal_names를
+        // 추정하지 않으므로 이 경로에서 양의 enum 판정을 만들지 않는다.
+        if(reader.kind==Kind::Bitmask || writer.kind==Kind::Bitmask){
+            if(depth==0)return bitmask(reader,writer,out);
+            return Status::Ok;
+        }
         // aggregate와 collection 모두 동일한 active-pair 경계를 쓴다.
         // 재귀 재방문은 MINIMAL equivalence의 증거가 아니다.
         const auto end=path_.begin()+depth;
@@ -124,6 +133,33 @@ private:
         out.verdict=child.verdict;
         if(out.verdict==Verdict::Assignable && reader.kind!=Kind::Array)
             out.all_source_collection_lengths_fit=all_lengths_fit(reader,writer);
+        return Status::Ok;
+    }
+
+    static std::optional<unsigned> unsigned_width(Kind kind) noexcept {
+        switch(kind){
+        case Kind::UInt8:return 8;case Kind::UInt16:return 16;
+        case Kind::UInt32:return 32;case Kind::UInt64:return 64;
+        default:return std::nullopt;
+        }
+    }
+    static unsigned bitmask_holder(unsigned bound) noexcept {
+        return bound<=8?8u:bound<=16?16u:bound<=32?32u:64u;
+    }
+    Status bitmask(const WireSchemaNode& reader,const WireSchemaNode& writer,WireAssignment& out) noexcept {
+        const auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+        if(reader.kind==Kind::Bitmask && writer.kind==Kind::Bitmask){
+            if(reader.bit_bound && writer.bit_bound)
+                out.verdict=*reader.bit_bound==*writer.bit_bound?Verdict::Assignable:Verdict::NotAssignable;
+        }else if(reader.kind==Kind::Bitmask){
+            const auto width=unsigned_width(writer.kind);
+            if(reader.bit_bound && width)
+                out.verdict=bitmask_holder(*reader.bit_bound)==*width?Verdict::Assignable:Verdict::NotAssignable;
+        }else{
+            const auto width=unsigned_width(reader.kind);
+            if(writer.bit_bound && width)
+                out.verdict=bitmask_holder(*writer.bit_bound)==*width?Verdict::Assignable:Verdict::NotAssignable;
+        }
         return Status::Ok;
     }
 

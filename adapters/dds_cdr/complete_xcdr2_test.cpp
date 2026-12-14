@@ -618,7 +618,22 @@ int main() {
                   n.enumerated.front().value==first && n.enumerated.back().value==last);
             WireAssignment comparison;
             check(WireAssignability::compare(schema,schema,budget,comparison)==Status::Ok &&
-                  comparison.verdict==WireAssignmentVerdict::Indeterminate);
+                  comparison.verdict==(kind==Kind::Bitmask?WireAssignmentVerdict::Assignable:
+                      WireAssignmentVerdict::Indeterminate));
+            check(remote->minimal_root_id().bytes==m.root_id().bytes && remote->same_minimal_wire_identity(*remote));
+            if(kind==Kind::Bitmask){
+                WireSchemaNode uint_node;uint_node.kind=Kind::UInt64;
+                WireSchema primitive;
+                check(WireSchema::validate_graph({uint_node},0,budget,primitive)==Status::Ok);
+                check(WireAssignability::compare(schema,primitive,budget,comparison)==Status::Ok &&
+                    comparison.verdict==WireAssignmentVerdict::Assignable);
+                check(WireAssignability::compare(primitive,schema,budget,comparison)==Status::Ok &&
+                    comparison.verdict==WireAssignmentVerdict::Assignable);
+                uint_node.kind=Kind::UInt32;
+                check(WireSchema::validate_graph({uint_node},0,budget,primitive)==Status::Ok);
+                check(WireAssignability::compare(schema,primitive,budget,comparison)==Status::Ok &&
+                    comparison.verdict==WireAssignmentVerdict::NotAssignable);
+            }
         };
         remote_enumerated(w::CompleteEnumeratedType{0,8,{"RemoteEnum"},{{-3,0,"Neg"},{8,0,"Pos"}}},
             Kind::Enum,8,-3,8);
