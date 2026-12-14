@@ -329,6 +329,7 @@ public:
     }
 private:
     friend class CollectionTypeSupportConversion;
+    friend class StructureTypeSupportConversion;
     // SUP_CONVERT만 동기 source text view를 얻는다. 임의 callback이나 caller view 반환은 없다.
     template<class Char>
     friend Status copy_text_to_dynamic(const StaticTypeSupport<std::basic_string<Char>>&,

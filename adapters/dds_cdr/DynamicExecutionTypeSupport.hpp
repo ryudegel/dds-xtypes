@@ -157,6 +157,7 @@ public:
     }
 private:
     friend class CollectionTypeSupportConversion;
+    friend class StructureTypeSupportConversion;
 
     static Status make_bound(std::string_view name,const DynamicSupportOptions& options,DynamicTypeSupport execution,
                              OperationBudget& budget,std::shared_ptr<const DynamicExecutionTypeSupport>& out) noexcept {

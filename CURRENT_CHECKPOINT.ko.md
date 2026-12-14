@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163i (CURRENT)
+## 2026-12-14 — IMPL-163j (CURRENT)
+
+## IMPL-163j — map reviewed static structure fields into the checked DAT edit stage · PARTIAL/IN_PROGRESS
+
+부모 `03849e1d37cebed7b03a743ac27eac1e1b0aa759`. 요구 Boolean/Int32 필드 pack을 native direct FINAL 필드의 MemberId·exact kind로 검증한다. 선언 순서와 무관한 실제 layout address에서 기존 DAT edit stage로 값을 넣고 검증 뒤 발행한다. foreign owner·타입 불일치·필드 재순서 fixture 작성·미실행. optional/inheritance/key 및 범용 변환은 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-322 독립 검토 대기. 다음 IMPL-163k 같은 mapping의 dynamic→static typed 후보와 최종 발행. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163i
 
 ## IMPL-163i — transfer exact root sequences through owned replacement · PARTIAL/IN_PROGRESS
 

@@ -3,6 +3,7 @@
 #include "DynamicExecutionTypeSupport.hpp"
 #include "TextTypeSupportConversion.hpp"
 #include "CollectionTypeSupportConversion.hpp"
+#include "StructureTypeSupportConversion.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include <cstdlib>
@@ -856,6 +857,41 @@ int main(){
         check(CollectionTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
         std::vector<std::uint8_t> empty;
         check(to_cdr_buffer(*dyn,d,budget,empty)==Status::Ok && empty==std::vector<std::uint8_t>(4,0));
+    }
+    {
+        // 검토한 static field 순서와 dynamic 선언 순서가 달라도 동일 MemberId만 교환한다.
+        TypeArenaBuilder builder({{4,12},1000});
+        for(NodeId i=0;i<4;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(1,PrimitiveSpec{Kind::Int32});
+        builder.define_node(2,StructSpec{"Reordered",AggregateExt::Final,{},{{2,"amount",1},{7,"is_set",0}}});
+        builder.define_node(3,StructSpec{"Wrong",AggregateExt::Final,{},{{2,"amount",0},{7,"is_set",1}}});
+        const auto arena=builder.freeze();
+        auto budget=enough();
+        struct Record {bool flag;std::int32_t count;};
+        using Support=StaticTypeSupport<Record,StaticField<7,&Record::flag>,StaticField<2,&Record::count>>;
+        std::shared_ptr<const Support> stat;
+        check(Support::create("Record",{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,16},
+            budget,stat)==Status::Ok);
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,16,8};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn,wrong;
+        check(DynamicExecutionTypeSupport::create("Reordered",TypeRef(arena,2),{profile,profile,{4,8,0,8192},true},
+            budget,dyn)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Wrong",TypeRef(arena,3),{profile,profile,{4,8,0,8192},true},
+            budget,wrong)==Status::Ok);
+        OwnedSample s,d,w;
+        SampleRef sw,dw,ww;ConstSampleRef sr,dr;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+            dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
+            wrong->create_data(budget,w)==Status::Ok && wrong->borrow_data(w,ww)==Status::Ok);
+        check(stat->set_final(sw,{true,-42},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*wrong,ww,budget)==Status::InvalidArgument);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,ww,budget)==Status::Precondition);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        ValueInput value{};
+        check(dyn->get(dr,{{MemberSelector{7}}},budget,value)==Status::Ok && std::get<bool>(value.scalar));
+        check(dyn->get(dr,{{MemberSelector{2}}},budget,value)==Status::Ok && std::get<std::int64_t>(value.scalar)==-42);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
