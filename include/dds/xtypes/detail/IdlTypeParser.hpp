@@ -108,7 +108,7 @@ private:
             std::optional<std::uint32_t> bit_bound;
             std::vector<CustomApplication> custom;
             const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
-            // 이번 단계는 구조체 정의의 bare/단일 positional application만 지원한다.
+            // 이번 단계는 구조체 정의의 Boolean/정수 custom application만 지원한다.
             if(!custom.empty() && token_.lexeme!="struct")throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
@@ -238,7 +238,8 @@ private:
             require(value!=constants_.end());return value->second;
         }
 
-        IntegerValue integer_expression(Kind kind,std::string_view delimiter,bool allow_named_value=false) {
+        IntegerValue integer_expression(Kind kind,std::string_view delimiter,bool allow_named_value=false,
+                                        bool* more_arguments=nullptr) {
             const auto width=integer_expression_width(kind);
             std::string expression;
             IdlToken previous;
@@ -252,7 +253,7 @@ private:
                 }
             }
             std::size_t parentheses=0;
-            while(token_.lexeme!=delimiter || parentheses){
+            while((token_.lexeme!=delimiter && !(more_arguments && token_.lexeme==",")) || parentheses){
                 require(token_.kind!=IdlTokenKind::End);
                 const auto text=token_.lexeme;
                 // annotation의 닫는 괄호와 표현식 안쪽 괄호를 구분한다.
@@ -268,7 +269,9 @@ private:
                 if(separate)expression.push_back(' ');
                 expression.append(text);previous=token_;advance();
             }
-            expect(delimiter);
+            // 다중 named 인자의 쉼표는 괄호 밖에서만 종료자로 인정한다.
+            if(more_arguments)*more_arguments=accept(",");
+            if(!more_arguments || !*more_arguments)expect(delimiter);
             // 같은 work allowance에 기존 산술 evaluator와 lexical lookup을 모두 차감한다.
             const auto initial=budget_.remaining().steps;
             auto remaining=initial;
@@ -325,27 +328,59 @@ private:
         struct CustomApplication {
             SourceAnnotationRef annotation;
             std::optional<AnnotationValue> positional;
+            std::vector<AnnotationArgument> named;
         };
         struct PendingCustom {NodeId target;CustomApplication application;};
 
-        // 단일 positional 인자는 선언의 실제 kind와 기존 상수 평가기를 사용한다.
-        void parse_custom(std::string name,std::vector<CustomApplication>& out) {
-            check(budget_.charge(name.size()+1,1,sizeof(CustomApplication)));
-            CustomApplication application{builder_.resolve_annotation(name),{}};
+        // 실제 선언 parameter의 kind로 값을 읽는다. 기존 bounded expression을 공유한다.
+        AnnotationValue custom_value(const AnnotationParameter& parameter,bool* more=nullptr) {
+            const auto kind=binding_kind(builder_.defined_at(resolved_type_id(parameter.type)));
+            if(kind==Kind::Boolean){
+                const bool value=accept("TRUE");
+                if(!value)expect("FALSE");
+                if(more)*more=accept(",");
+                if(!more || !*more)expect(")");
+                return value;
+            }
+            const auto value=integer_expression(kind,")",false,more);
+            if(AnnotationScalarConstant::signed_kind(kind))return IntegerExpression::narrow<std::int64_t>(value);
+            return value.magnitude;
+        }
+        void parse_custom(std::string annotation_name,std::vector<CustomApplication>& out) {
+            check(budget_.charge(annotation_name.size()+1,1,sizeof(CustomApplication)));
+            CustomApplication application{builder_.resolve_annotation(annotation_name),{},{}};
             if(accept("(")){
                 const auto& spec=builder_.annotation_spec(application.annotation);
-                require(spec.parameters.size()==1);
-                const auto kind=binding_kind(builder_.defined_at(resolved_type_id(spec.parameters[0].type)));
-                if(kind==Kind::Boolean){
-                    const bool value=accept("TRUE");
-                    if(!value)expect("FALSE");
-                    expect(")");
-                    application.positional.emplace(value);
+                // 이름 뒤 '='가 있을 때만 named로 분류한다. 상수 이름은 positional일 수 있다.
+                bool named=false;
+                if(token_.kind==IdlTokenKind::Identifier){
+                    auto probe=lexer_;
+                    IdlToken following;
+                    check(probe.next(budget_,following));
+                    named=following.lexeme=="=";
+                }
+                if(named){
+                    bool more=false;
+                    do{
+                        const auto parameter=idl_identifier(name());
+                        expect("=");
+                        std::size_t index=0;
+                        for(;index<spec.parameters.size();++index){
+                            check(budget_.charge(1,0,0));
+                            // 두 omission/spelling profile에 공통인 정확한 선언 이름만 인정한다.
+                            if(spec.parameters[index].name==parameter)break;
+                        }
+                        require(index<spec.parameters.size());
+                        for(const auto& prior:application.named){
+                            check(budget_.charge(1,0,0));
+                            require(prior.index!=index);
+                        }
+                        check(budget_.charge(1,1,sizeof(AnnotationArgument)));
+                        application.named.push_back({index,custom_value(spec.parameters[index],&more)});
+                    }while(more);
                 }else{
-                    const auto value=integer_expression(kind,")");
-                    if(kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64)
-                        application.positional.emplace(IntegerExpression::narrow<std::int64_t>(value));
-                    else application.positional.emplace(value.magnitude);
+                    require(spec.parameters.size()==1);
+                    application.positional.emplace(custom_value(spec.parameters[0]));
                 }
             }
             out.push_back(std::move(application));
@@ -362,20 +397,28 @@ private:
                 const auto& spec=std::get<AnnotationSpec>(arena->at(*schema));
                 // IDL 4.2와 XTypes 1.3에서 공통으로 허용되는 bare subset만 발행한다.
                 // 생략 정책이 다른 형태, lexical provenance 및 다른 site는 후속 계약이다.
-                if(!item.application.positional &&
+                if(!item.application.positional && item.application.named.empty() &&
                    (spec.parameters.size()>1 || (!spec.parameters.empty() && !spec.parameters[0].default_value)))
                     throw Failure{Status::Unsupported};
                 const auto n=arena->size();
                 if(n>((std::numeric_limits<std::size_t>::max)()-32)/4)throw Failure{Status::LimitExceeded};
-                const auto work=4*n+32;
-                check(budget_.charge(work,1+spec.parameters.size(),sizeof(AnnotationDeclaration)+
-                    2*sizeof(AppliedAnnotation)+4*sizeof(AnnotationValue)));
+                const auto unit_work=4*n+32;
+                const auto count=spec.parameters.size();
+                constexpr auto max=(std::numeric_limits<std::size_t>::max)();
+                constexpr auto unit_bytes=4*sizeof(AnnotationValue)+sizeof(NodeId)+sizeof(const AnnotationValue*);
+                constexpr auto base_bytes=sizeof(AnnotationDeclaration)+2*sizeof(AppliedAnnotation);
+                if(count>limits_.syntax_items || count>(max-base_bytes)/unit_bytes ||
+                   count>max/16 || count>max/unit_work)throw Failure{Status::LimitExceeded};
+                const auto work=unit_work*(std::max)(count,std::size_t{1});
+                check(budget_.charge(work,1+count,base_bytes+count*unit_bytes));
                 auto declaration=std::make_shared<const AnnotationDeclaration>(arena,*schema,
-                    AnnotationLimits{1,16,work});
+                    AnnotationLimits{count,16*count,work});
                 const AnnotationSite site{item.target,AnnotationSiteKind::Type,0};
                 if(item.application.positional)
                     attachments.add_custom_positional(site,std::move(declaration),*item.application.positional,
                         AnnotationOmissionPolicy::Idl42);
+                else if(!item.application.named.empty())
+                    attachments.add_custom(site,std::move(declaration),item.application.named,AnnotationOmissionPolicy::Idl42);
                 else attachments.add_custom_bare(site,std::move(declaration),AnnotationOmissionPolicy::Idl42);
             }
             DeclarationMetadataParts parts;

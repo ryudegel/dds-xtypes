@@ -171,6 +171,21 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Rank { short value; }; @Rank(32768) struct Item { long x; };"},
                 options,annotation_budget,applied)!=Status::Ok && applied.roots[1].same_snapshot(flag));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rule { long rank; boolean flag default TRUE; }; @Rule(rank=(2+3)*4) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto named_custom=applied.roots[1];
+            const auto& values=named_custom.custom_annotations({named_custom.node(),AnnotationSiteKind::Type,0})[0].values;
+            check(std::get<std::int64_t>(values[0])==20 && std::get<bool>(values[1]));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rule { long rank; boolean flag; }; @Rule(flag=FALSE,rank=9) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto reordered=applied.roots[1];
+            const auto& reordered_values=reordered.custom_annotations({reordered.node(),AnnotationSiteKind::Type,0})[0].values;
+            check(std::get<std::int64_t>(reordered_values[0])==9 && !std::get<bool>(reordered_values[1]));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rule { long rank; }; @Rule(rank=1,rank=2) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(reordered));
         }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));

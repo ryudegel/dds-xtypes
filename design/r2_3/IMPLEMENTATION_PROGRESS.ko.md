@@ -1076,3 +1076,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123j — 단일 positional custom annotation의 기존 상수 평가 연결 · PARTIAL/IN_PROGRESS
 
 부모 `bde0175d10e7aae1737aafd6948eece49b544680`. ScopeArenaBuilder의 소유 검증 annotation_spec 읽기 및 alias 해소를 재사용하여 Boolean·정수 단일 인자 평가. freeze된 동일 schema로 add_custom_positional 호출. scope 상수·Boolean·범위 실패 출력 보존 fixture 작성·미실행. 다중 named, lexical provenance, 다른 site 보류; 정적 검토로 참조는 arena 변경 전 소비, 실패는 문서 발행 전 처리. DCR-258 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123k — 다중 named custom annotation 인자 해석 · PARTIAL/IN_PROGRESS
+
+부모 `2cf18f35ee5cd60e56c76a3fbe6a1e5c9f480aa1`. 기존 lexical evaluator의 종료자를 괄호 밖 쉼표까지 확장하고 실제 parameter index를 정확한 이름으로 해석한다. 명시 인자 순서와 선언 순서 분리, 중복/미지 이름 거부, 명시 default 생략은 기존 Idl42 적용기로 검증. 이름과 '='의 lookahead는 budget 소비. 정적 검토: parameter 수 기반 논리 예산 overflow 확인, 동일 arena 및 실패 원자성 유지. 순서·default·중복 fixture 작성·미실행. case/생략 정책 차이 및 provenance 보류. DCR-259 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
