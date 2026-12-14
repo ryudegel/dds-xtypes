@@ -251,12 +251,46 @@ public:
          catch(const std::invalid_argument&){return Status::Malformed;}
          catch(...){return Status::Error;}
     }
+    using ReceivedBodies=std::map<EquivalenceHash,std::string_view>;
+    /** @brief 양쪽 root와 모든 도달 의존 원본 본문이 있는 경우에만 증거를 발행한다.
+     * @note root 포함 도메인별 bytes 상한 및 호출자 누적 작업량을 적용한다.
+     *       SCC 광고 extent의 해석은 별도이며 sequence 길이로 추정하지 않는다.
+     */
+    static detail::Status verify_received(CompleteHash c,std::string_view cb,MinimalHash m,std::string_view mb,
+            const CompleteDependencies& cd,const CompleteComponents& cc,
+            const MinimalDependencies& md,const MinimalComponents& mc,const CompleteToMinimalIds& ids,
+            const ReceivedBodies& cdo,const ReceivedBodies& cco,const ReceivedBodies& mdo,const ReceivedBodies& mco,
+            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
+            detail::OperationBudget& budget,std::optional<OrdinarySccPairEvidence>& out) noexcept {
+        using detail::Status;
+        if(cb.size()>bytes || mb.size()>bytes)return Status::LimitExceeded;
+        std::optional<OrdinarySccPairEvidence> candidate;
+        const auto verified=verify(c,cb,m,mb,cd,cc,md,mc,ids,limits,bytes,steps,budget,candidate);
+        if(verified!=Status::Ok)return verified;
+        try{
+            auto st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+            CompleteXcdr2Wire::match_catalog_received(cd,cc,cdo,cco,bytes-cb.size(),steps);
+            st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+            MinimalXcdr2Wire::match_catalog_received(md,mc,mdo,mco,bytes-mb.size(),steps);
+            candidate->all_received_=true;
+            candidate->complete_size_=cb.size();candidate->minimal_size_=mb.size();
+            out=std::move(candidate);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
     CompleteHash complete() const noexcept{return complete_;}
     MinimalHash minimal() const noexcept{return minimal_;}
+    bool all_received() const noexcept{return all_received_;}
+    std::size_t complete_received_size() const noexcept{return complete_size_;}
+    std::size_t minimal_received_size() const noexcept{return minimal_size_;}
 private:
     OrdinarySccPairEvidence(CompleteHash c,MinimalHash m) noexcept:complete_(c),minimal_(m){}
     CompleteHash complete_;
     MinimalHash minimal_;
+    bool all_received_=false;
+    std::size_t complete_size_=0,minimal_size_=0;
 };
 
 // 수신 광고는 canonical identity/폐쇄 증거와 구분한다. decode 결과를

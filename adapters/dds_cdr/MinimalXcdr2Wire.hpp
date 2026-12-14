@@ -156,6 +156,34 @@ public:
         return root;
     }
 
+    /** @brief 검증된 Minimal 카탈로그와 실제 수신된 resolved 본문을 비교한다.
+     * @note 수신 뷰 수명은 호출자가 보장한다. sequence extent와 광고 크기를 혼동하지 않는다.
+     */
+    static void match_catalog_received(const MinimalDependencies& ordinary,const MinimalComponents& components,
+            const std::map<EquivalenceHash,std::string_view>& ordinary_received,
+            const std::map<EquivalenceHash,std::string_view>& component_received,
+            std::size_t bytes,std::size_t steps) {
+        require_valid_wire(ordinary.size()==ordinary_received.size() && components.size()==component_received.size());
+        for(const auto& entry:ordinary){
+            debit_read(steps,1);
+            const auto found=ordinary_received.find(entry.first);
+            require_valid_wire(found!=ordinary_received.end());
+            const auto canonical=encode_ordinary_checked(entry.second,bytes,steps);
+            debit_read(steps,chunks(canonical.size()));
+            require_valid_wire(matches_received(canonical,found->second));
+            bytes-=canonical.size();
+        }
+        for(const auto& entry:components){
+            debit_read(steps,1);
+            const auto found=component_received.find(entry.first);
+            require_valid_wire(found!=component_received.end());
+            const auto canonical=encode_component_metered(entry.second,nullptr,bytes,steps);
+            debit_read(steps,chunks(canonical.size()));
+            require_valid_wire(matches_received(canonical,found->second));
+            bytes-=canonical.size();
+        }
+    }
+
     // 별도 수신기에서 해석한 ordinary TypeObject와 수신 본문을 대조한다.
     // hash는 본문 전체에 적용하며, 도달 가능한 ordinary 의존성도 검증한다.
     static void verify_object_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,std::string_view received,

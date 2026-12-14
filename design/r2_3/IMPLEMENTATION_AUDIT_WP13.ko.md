@@ -179,3 +179,7 @@ WireAssignability와 TypeConsistency 정책, native endpoint 선택 Representati
 ## 2026-12-14 IMPL-108o
 
 부모 `eebf40aed8d084cf2d66053abba94a4f6df30e7e`. IMPL-108o: Minimal ordinary mixed root의 canonical/hash/exact closure를 기존 Validator 및 SCC 의존 검증 helper에 연결. 기존 MinimalXcdr2 catalog projection을 공통화하고 strict Complete import + 양쪽 root projection을 결합한 scoped OrdinarySccPairEvidence 추가. alias→SCC pair 및 잘못된 mapping/실패 출력 보존 fixture 작성·미실행. 외부 원본 bytes/광고 extent/annotation 비대칭은 OPEN. DCR-196 독립 리뷰 대기. 다음 108p,110k,110l,113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-108p
+
+부모 `19adc47707ac0ebf5ac27ba596fb524b0ab1b883`. IMPL-108p: OrdinarySccPairEvidence의 원본 의존 bytes opt-in을 추가했다. 양쪽 root 및 exact closure 검증 이후 동일 codec의 resolved canonical bytes를 도메인별 원본 ordinary/SCC 목록과 정확 비교하고 원본 전체 일치만 표시한다. 루트 실제 extent 기록, SCC sequence extent를 광고 individual extent로 승격하지 않는다. 변조/출력보존 fixture 작성·미실행. SCC root raw pair/광고 SCC extent 표준 해석 및 actual allocation peak OPEN. DCR-197 독립 리뷰 대기. 다음 110k,110l,113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.

@@ -580,6 +580,19 @@ int main() {
             as_range(bridge_min_bytes),{},external_groups,{},witness_minimal,{},
             witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Malformed);
         check(bridge_proof && bridge_proof->complete().bytes==bridge_hash.bytes);
+        // 원본 외부 SCC resolved bytes까지 검증한 경우만 별도 증거 표시.
+        using Bodies=w::OrdinarySccPairEvidence::ReceivedBodies;
+        const Bodies c_raw{{digest.bytes,as_range(received)}},m_raw{{witness_hash.bytes,witness_resolved}};
+        check(w::OrdinarySccPairEvidence::verify_received(bridge_hash,as_range(bridge_bytes),bridge_min_hash,
+            as_range(bridge_min_bytes),{},external_groups,{},witness_minimal,bridge_ids,
+            {},c_raw,{},m_raw,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok);
+        check(bridge_proof->all_received() && bridge_proof->complete_received_size()==bridge_bytes.size());
+        auto bad_raw=received;bad_raw.back()^=1;
+        const Bodies corrupt_raw{{digest.bytes,as_range(bad_raw)}};
+        check(w::OrdinarySccPairEvidence::verify_received(bridge_hash,as_range(bridge_bytes),bridge_min_hash,
+            as_range(bridge_min_bytes),{},external_groups,{},witness_minimal,bridge_ids,
+            {},corrupt_raw,{},m_raw,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Malformed);
+        check(bridge_proof->all_received());
         auto mixed_owner=owner;
         mixed_owner.detail.type_name="M::MixedOwner";
         mixed_owner.members.push_back({2,1,{bridge_hash},"bridge"});

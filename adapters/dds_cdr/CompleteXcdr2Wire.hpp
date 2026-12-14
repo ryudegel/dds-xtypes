@@ -221,6 +221,35 @@ public:
         return object;
     }
 
+    /** @brief 이미 hash/폐쇄 검증을 마친 카탈로그의 실제 수신 본문을 대조한다.
+     * @note 문자열 뷰는 호출 중에만 차용한다. group의 resolved sequence 크기는
+     *       TypeInformation에 광고된 개별 TypeObject 크기라고 간주하지 않는다.
+     *       이 함수 단독으로 hash/등록 증거를 발급하지 않는다.
+     */
+    static void match_catalog_received(const CompleteDependencies& ordinary,const CompleteComponents& components,
+            const std::map<EquivalenceHash,std::string_view>& ordinary_received,
+            const std::map<EquivalenceHash,std::string_view>& component_received,
+            std::size_t bytes,std::size_t steps) {
+        require(ordinary.size()==ordinary_received.size() && components.size()==component_received.size());
+        for(const auto& entry:ordinary){
+            debit(steps);
+            const auto found=ordinary_received.find(entry.first);
+            require(found!=ordinary_received.end());
+            const auto canonical=encode_body(entry.second,bytes,steps,nullptr,&ordinary,&components);
+            verify_canonical(canonical,found->second,steps);
+            bytes-=canonical.size();
+        }
+        for(const auto& entry:components){
+            debit(steps);
+            const auto found=component_received.find(entry.first);
+            require(found!=component_received.end() && entry.second.size()<=static_cast<std::size_t>((std::numeric_limits<std::int32_t>::max)()));
+            const CompleteComponentMemberId group{{entry.first},static_cast<std::int32_t>(entry.second.size()),0};
+            const auto canonical=encode_closed_group(group,entry.second,false,bytes,steps,&ordinary,nullptr,&components);
+            verify_canonical(canonical,found->second,steps);
+            bytes-=canonical.size();
+        }
+    }
+
 private:
     static std::vector<CompleteTypeObject> decode_group(
             const CompleteComponentMemberId& group,std::string_view received,
