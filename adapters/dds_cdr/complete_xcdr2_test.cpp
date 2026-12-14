@@ -589,7 +589,15 @@ int main() {
         const auto changed_bytes=X::encode_wire_object(reordered);
         const auto changed=X::decode_type_ref(X::canonical_hash(reordered),range(changed_bytes),limits);
         check(remote->compare_native_reader(changed,compare_budget,assignment)==Status::Ok &&
-              assignment.verdict==WireAssignmentVerdict::Indeterminate);
+              assignment.verdict==WireAssignmentVerdict::NotAssignable);
+        // 동일 FINAL label domain을 다른 branch로 분할해도 대응 타입을 비교한다.
+        auto split=remote_union;
+        split.members.front().labels={-2};
+        split.members.push_back({9,1,integer,{3},"split"});
+        const auto sb=X::encode_wire_object(split);
+        const auto sn=X::decode_type_ref(X::canonical_hash(split),range(sb),limits);
+        check(remote->compare_native_reader(sn,compare_budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Assignable);
     }
     {
         using namespace dds::xtypes::detail;

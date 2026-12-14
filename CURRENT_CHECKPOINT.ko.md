@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-113m union partitions · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `a78fbbd8c5d37cb16175db75dbdfd5fbaa7407de`. IMPL-113m: 기존 MinimalAssignability union_type과 대조하여 FINAL/APPENDABLE/MUTABLE label partition 비교를 공통 경로로 정리. FINAL은 양쪽 명시 label 집합 및 default 존재, extensible은 공통 label, ID/name·대응 branch 검사. native enum discriminator는 ext/bitbound 판정 및 동일 domain에서만 양의 결과 허용. FINAL label 누락 reject/분할 fixture 수정·추가, 미실행. 서로 다른 enum domain/복합 key/재귀 및 conversion OPEN. DCR-200 독립 리뷰 대기. 다음 113n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-110l native enumerated projection · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `22797aca698840472bc1e9f07264bdcafaee50e9`. IMPL-110l: NativeSchema의 Enum/Bitmask 실제 arena metadata를 정규 값/위치 배열 및 별도 ext/default 증거로 투영. Native enum 양쪽 ext/동일 bit_bound/이름 충돌 없는 제한 비교를 기존 Minimal 규칙과 대조 적용, nested 동일 Bitmask 허용. 원격 ext/default는 추정하지 않음. 기존 witnessed fixture로 native projection/비교 시험 추가·미실행. 일반 enum 이름 무시·원격 선언 증거·bitmask key cross-kind·enum bound 일반화 OPEN. DCR-199 독립 리뷰 대기. 다음 113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.

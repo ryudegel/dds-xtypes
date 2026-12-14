@@ -393,51 +393,33 @@ private:
         if(reader.extensibility!=writer.extensibility || reader.discriminator_key!=writer.discriminator_key){
             out.verdict=Verdict::NotAssignable;return Status::Ok;
         }
-        if(reader.extensibility==WireAggregateExt::Appendable ||
-           reader.extensibility==WireAggregateExt::Mutable)
-            return extensible_union(reader,writer,depth,out);
-        if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
-        WireAssignment discriminator;
-        auto st=node(*reader.discriminator,*writer.discriminator,depth+1,discriminator);if(st!=Status::Ok)return st;
-        if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
-        if(reader.members.size()!=writer.members.size() || reader.members.empty())return Status::Ok;
-        bool all_proven=true;
-        for(const auto& w:writer.members){
-            // 선언 순서 대신 동일 member ID와 전체 정규 라벨 집합을 확인한다.
-            // 양쪽 validated graph의 case는 유일하다. ID/라벨 remap 또는
-            // default의 다른 영역 분할은 아직 Indeterminate이다.
-            st=budget_.charge(reader.members.size(),1,0);if(st!=Status::Ok)return st;
-            const auto found=std::find_if(reader.members.begin(),reader.members.end(),
-                [&](const auto& candidate){return candidate.id==w.id;});
-            if(found==reader.members.end())return Status::Ok;
-            const auto& r=*found;
-            if(r.default_branch!=w.default_branch || r.labels.size()!=w.labels.size() ||
-               r.reachable!=w.reachable)return Status::Ok;
-            st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
-            if(!options_.ignore_member_names && r.name!=w.name){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            for(const auto label:w.labels){
-                st=budget_.charge(r.labels.size(),0,0);if(st!=Status::Ok)return st;
-                if(std::find(r.labels.begin(),r.labels.end(),label)==r.labels.end())return Status::Ok;
-            }
-            if(!w.reachable)continue;
-            if(r.external || w.external){all_proven=false;continue;}
-            WireAssignment child;
-            st=node(r.child,w.child,depth+1,child);if(st!=Status::Ok)return st;
-            if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
-            if(child.verdict!=Verdict::Assignable)all_proven=false;
-        }
-        if(all_proven)out.verdict=Verdict::Assignable;
-        return Status::Ok;
+        if(!reader.extensibility)return Status::Ok;
+        return union_partitions(reader,writer,depth,out);
     }
 
-    // Table 19: extensible union의 공통 label, default 대응 및 ID/name 관계.
-    // 모든 명시 label과 양쪽 default를 검사하며 미지원 child는 양의 증거가 아니다.
-    Status extensible_union(const WireSchemaNode& reader,const WireSchemaNode& writer,
+    // 기존 MinimalAssignability::union_type의 Table 19 규칙을 공통 wire
+    // projection에도 적용한다. FINAL은 양쪽 명시 label 집합/default 존재가
+    // 동일해야 하고 extensible은 공통 명시 label을 요구한다.
+    Status union_partitions(const WireSchemaNode& reader,const WireSchemaNode& writer,
                             std::size_t depth,WireAssignment& out) noexcept {
         WireAssignment discriminator;
         auto st=node(*reader.discriminator,*writer.discriminator,depth+1,discriminator);
         if(st!=Status::Ok)return st;
         if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
+        // Enum의 확장된 domain은 default 영역을 바꾼다. 동일 값 domain만
+        // 현재 양의 판정으로 수용하고 나머지는 추후 증거로 남긴다.
+        auto rd_index=*reader.discriminator,wd_index=*writer.discriminator;
+        st=resolve(target_,rd_index,budget_);if(st!=Status::Ok)return st;
+        st=resolve(source_,wd_index,budget_);if(st!=Status::Ok)return st;
+        const auto& rdomain=target_[rd_index];const auto& wdomain=source_[wd_index];
+        if(rdomain.kind==Kind::Enum || wdomain.kind==Kind::Enum){
+            if(rdomain.kind!=wdomain.kind || rdomain.enumerated.size()!=wdomain.enumerated.size())return Status::Ok;
+            for(std::size_t i=0;i<rdomain.enumerated.size();++i){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(rdomain.enumerated[i].value!=wdomain.enumerated[i].value)return Status::Ok;
+            }
+        }
+        const bool final=reader.extensibility==WireAggregateExt::Final;
         const auto reject=[&](){out.verdict=Verdict::NotAssignable;return Status::Ok;};
         const WireAggregateMember* rd=nullptr;
         const WireAggregateMember* wd=nullptr;
@@ -482,22 +464,24 @@ private:
                 const WireAggregateMember* r=nullptr;
                 st=lookup(reader,label,r);if(st!=Status::Ok)return st;
                 if(r)common=true;
-                else if(rd && rd->reachable)r=rd;
+                else if(final)return reject();
+                else if(rd)r=rd;
                 if(r){st=match(*r,w);if(st!=Status::Ok)return st;if(invalid)return reject();}
             }
         }
-        if(!common)return reject();
-        if(wd){
-            for(const auto& r:reader.members){
-                for(const auto label:r.labels){
-                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
-                    const WireAggregateMember* w=nullptr;
-                    st=lookup(writer,label,w);if(st!=Status::Ok)return st;
-                    if(!w && wd->reachable){st=match(r,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
-                }
+        if(!final && !common)return reject();
+        for(const auto& r:reader.members){
+            for(const auto label:r.labels){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                const WireAggregateMember* w=nullptr;
+                st=lookup(writer,label,w);if(st!=Status::Ok)return st;
+                if(!w && final)return reject();
+                if(!w && wd){st=match(r,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
             }
-            if(rd){st=match(*rd,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
         }
+        if(final && bool(rd)!=bool(wd))return reject();
+        // 표준 관련 타입의 default designation 자체도 비교한다.
+        if(rd && wd){st=match(*rd,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
         if(all_proven)out.verdict=Verdict::Assignable;
         return Status::Ok;
     }
