@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-157j (CURRENT)
+
+## IMPL-157j — add over 64KiB cross TypeSupport fixture · PARTIAL/IN_PROGRESS
+
+부모 `e704d281c998fdb2c144cce05b173d8f86e66736`. 기존 20000 Int32(80004-byte) 양 endian 동적 codec fixture에 공통 StaticTypeSupport/DynamicExecutionTypeSupport 양방향 from/to CDR, size, typed 값/실패 보존 교차 fixture 추가. static sequence copy도 동일 bounded replace 경로 공유. fixture는 미실행이며 vendor/perf/allocator peak 근거 아님. DCR-283 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-157i (CURRENT)
 
 ## IMPL-157i — bind explicit XCDR1 primitive static collections · PARTIAL/IN_PROGRESS

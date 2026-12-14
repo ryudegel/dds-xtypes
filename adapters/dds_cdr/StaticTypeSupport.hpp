@@ -183,7 +183,10 @@ public:
         auto* to=static_cast<T*>(target_pin.get());
         if(!from || !to)return Status::Precondition;
         if(from==to)return Status::InvalidArgument;
-        if constexpr(text || sequence) {
+        if constexpr(sequence){
+            // typed set/get과 같은 cap/Boolean 후보 검증을 copy에도 적용한다.
+            return replace_sequence(*from,*to,budget);
+        }else if constexpr(text) {
             constexpr auto unit=sizeof(typename T::value_type);
             if(from->size()>(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
             const auto st=budget.charge(from->size(),from->size(),from->size()*unit);

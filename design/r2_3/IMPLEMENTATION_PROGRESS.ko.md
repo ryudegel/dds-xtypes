@@ -1177,3 +1177,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157i — bind explicit XCDR1 primitive static collections · PARTIAL/IN_PROGRESS
 
 부모 `528fb1acc145e89dcfebd7cd93122dff7547b129`. 고정 dds-cdr f9363e7의 CdrSizeCalculator::sequence/array 및 ValueCodec primitive 경로 확인. Int32/Boolean bare collection의 explicit XCDR1/2 profile과 공통 codec 연결. 기존 Xcdr2 codec alias는 XCDR2 제한, support profile 구 이름은 기본 XCDR2 호환 alias. Boolean validation work 추가. 양 endian golden/truncation/invalid version fixture 미실행. 일반 nonprimitive framing 미포함. DCR-282 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157j — add over 64KiB cross TypeSupport fixture · PARTIAL/IN_PROGRESS
+
+부모 `e704d281c998fdb2c144cce05b173d8f86e66736`. 기존 20000 Int32(80004-byte) 양 endian 동적 codec fixture에 공통 StaticTypeSupport/DynamicExecutionTypeSupport 양방향 from/to CDR, size, typed 값/실패 보존 교차 fixture 추가. static sequence copy도 동일 bounded replace 경로 공유. fixture는 미실행이며 vendor/perf/allocator peak 근거 아님. DCR-283 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

@@ -398,6 +398,34 @@ int main(){
             check(support->copy_data(read,target,common_budget)==Status::Ok);
             std::vector<std::uint8_t> copied_body;
             check(to_cdr_buffer(*support,copied,common_budget,copied_body)==Status::Ok && copied_body==wire);
+            // 64KiB를 넘는 동일 payload를 정적/동적 공통 TypeSupport 양방향으로 교환한다.
+            using Sequence=std::vector<std::int32_t>;
+            std::shared_ptr<const StaticTypeSupport<Sequence>> stat_support;
+            check(StaticTypeSupport<Sequence>::create("StaticLongSequence",
+                {endian,20000,80004,dds::cdr::CdrVersion::XCDR2},common_budget,stat_support)==Status::Ok);
+            OwnedSample static_sample;
+            check(stat_support->create_data(common_budget,static_sample)==Status::Ok);
+            SampleRef stat_write;ConstSampleRef stat_read;
+            check(stat_support->borrow_data(static_sample,stat_write)==Status::Ok &&
+                stat_support->borrow_data(static_sample,stat_read)==Status::Ok);
+            check(stat_support->set_sequence(stat_write,ints,common_budget)==Status::Ok);
+            std::size_t measured=0;
+            const TypeSupport& generic_static=*stat_support;
+            check(generic_static.serialized_size(stat_read,common_budget,measured)==Status::Ok && measured==80004);
+            std::vector<std::uint8_t> static_body;
+            check(to_cdr_buffer(generic_static,static_sample,common_budget,static_body)==Status::Ok && static_body==wire);
+            OwnedSample dyn_from_static;
+            check(from_cdr_buffer(*support,{static_body.data(),static_body.size()},common_budget,dyn_from_static)==Status::Ok);
+            std::vector<std::uint8_t> dyn_body;
+            check(to_cdr_buffer(*support,dyn_from_static,common_budget,dyn_body)==Status::Ok && dyn_body==static_body);
+            OwnedSample static_from_dyn;
+            check(from_cdr_buffer(generic_static,{dyn_body.data(),dyn_body.size()},common_budget,static_from_dyn)==Status::Ok);
+            ConstSampleRef roundtrip_read;
+            check(stat_support->borrow_data(static_from_dyn,roundtrip_read)==Status::Ok);
+            Sequence result;
+            check(stat_support->get_sequence(roundtrip_read,common_budget,result)==Status::Ok && result==ints);
+            check(from_cdr_buffer(generic_static,{dyn_body.data(),dyn_body.size()-1},common_budget,static_from_dyn)==Status::Malformed);
+            check(to_cdr_buffer(generic_static,static_from_dyn,common_budget,static_body)==Status::Ok && static_body==wire);
         }
         check(root.resize({},0,budget)==Status::Ok);
         check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);
