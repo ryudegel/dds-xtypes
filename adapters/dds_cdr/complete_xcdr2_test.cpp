@@ -921,6 +921,24 @@ int main() {
     witnessed_fixture(enumeration,"5c000000f24000001000000008000000080000004d3a3a456e756d0040000000020000001b00000006000000fdffffff00000000090000004e656761746976650000000018000000060000000800000040000000060000004669727374000000","5b6b6c31ae2a25bdbad709e9f1a1");
     const w::CompleteBitmaskType mask{0,64,{"M::Mask"},{{1,0,"Low"},{63,0,"High"}},order};
     witnessed_fixture(mask,"4f000000f241000047000000000000001000000040000000080000004d3a3a4d61736b002b000000020000000e00000001000000040000004c6f7700000000000f0000003f0000000500000048696768000000","835a17e34cc7826fcac1f422524b");
+    // Native enum/bitmask projection은 선언 기본값과 wire 정규 순서를 분리한다.
+    {
+        using namespace dds::xtypes::detail;
+        const auto eb=X::encode_wire_object(enumeration),bb=X::encode_wire_object(mask);
+        const auto er=X::verify_projected_type_ref(X::canonical_hash(enumeration),range(eb),enumeration,limits);
+        const auto br=X::verify_projected_type_ref(X::canonical_hash(mask),range(bb),mask,limits);
+        OperationBudget budget({50000,5000,32,65536});
+        WireSchema es,bs;
+        check(NativeSchema::from_type(er,budget,es)==Status::Ok);
+        check(NativeSchema::from_type(br,budget,bs)==Status::Ok);
+        const auto& en=es.nodes()->at(es.root());
+        check(en.enumerated_ext && en.enum_default_value==8 && en.enumerated.front().value==-3);
+        WireAssignment result;
+        check(WireAssignability::compare(es,es,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(bs,bs,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+    }
     const w::CompleteBitsetType bitset{0,{"M::Bits"},{{2,0,4,Kind::UInt8,"Small"},{16,0,8,Kind::UInt16,"Large"}},32};
     witnessed_fixture(bitset,"58000000f253000050000000000000001000000000000000080000004d3a3a426974730034000000020000001400000002000000040d000006000000536d616c6c000000140000001000000008060000060000004c61726765000000","826899a7e681c5938d73de712f69");
     const w::CompleteAnnotationType annotation{0,{"M::Note"},{{0,integer,"count",Kind::Int32,std::int64_t{3},true},

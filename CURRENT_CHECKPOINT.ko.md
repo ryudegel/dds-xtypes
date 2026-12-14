@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-110l native enumerated projection · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `22797aca698840472bc1e9f07264bdcafaee50e9`. IMPL-110l: NativeSchema의 Enum/Bitmask 실제 arena metadata를 정규 값/위치 배열 및 별도 ext/default 증거로 투영. Native enum 양쪽 ext/동일 bit_bound/이름 충돌 없는 제한 비교를 기존 Minimal 규칙과 대조 적용, nested 동일 Bitmask 허용. 원격 ext/default는 추정하지 않음. 기존 witnessed fixture로 native projection/비교 시험 추가·미실행. 일반 enum 이름 무시·원격 선언 증거·bitmask key cross-kind·enum bound 일반화 OPEN. DCR-199 독립 리뷰 대기. 다음 113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-110k annotation-only alias closure · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `4248424f2051a7e3bb2c59ea3bda649c9e8b5ac6`. IMPL-110k: 110i의 정적 결함 수정(재decode annotation은 declaration_order/explicit_default가 없어서 strict importer가 무조건 거부). wire 값 검사에만 임시 canonical 순서/유효 default 표현을 사용하고 native 결과를 폐기해 원본 provenance를 발행하지 않는다. annotation-only plain alias parameter 폐쇄를 추적하고 data 경로의 누락은 projection에서 거부. Remote schema의 custom alias/collection/union 사이트 및 alias 도달 카탈로그를 확장. enum/bitset source witness, builtin의 wire 적용, SCC 비대칭은 OPEN. alias annotation fixture 및 기존 110i fixture 재검토·미실행. DCR-198 독립 리뷰 대기. 다음 110l,113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.

@@ -55,6 +55,9 @@ struct WireSchemaNode {
     std::vector<WireAggregateMember> members;
     std::optional<std::uint16_t> bit_bound;
     std::vector<WireEnumeratedEntry> enumerated;
+    // Native 선언에서만 확정되는 의미 정보. Annex B 정규 목록에서 추정 금지.
+    std::optional<Extensibility> enumerated_ext;
+    std::optional<std::int32_t> enum_default_value;
     // Annex B에서 관찰 가능한 logical bitfield만 저장한다.
     // 전체 extent/상속/샘플 CDR layout은 알 수 없으며 별도 계약이다.
     std::vector<BitfieldSpec> bitfields;
@@ -125,17 +128,28 @@ private:
                 if(!node.bit_bound || !*node.bit_bound || *node.bit_bound>(kind==Kind::Enum?32u:64u) ||
                    (kind==Kind::Enum && node.enumerated.empty()))return Status::Malformed;
                 st=budget.charge(node.enumerated.size(),0,0);if(st!=Status::Ok)return st;
+                if(node.enumerated_ext && !valid_ext(*node.enumerated_ext))return Status::Malformed;
+                if(kind!=Kind::Enum && node.enum_default_value)return Status::Malformed;
+                bool default_found=!node.enum_default_value,explicit_default=false;
                 std::optional<std::int32_t> previous;
                 for(const auto& entry:node.enumerated){
                     if(previous && entry.value<=*previous)return Status::Malformed;
                     if(kind==Kind::Enum){
                         if(!enum_fits_holder(*node.bit_bound,entry.value) || (entry.flags&~0x40u))
                             return Status::Malformed;
+                        if(entry.flags&0x40u){
+                            if(explicit_default || (node.enum_default_value && *node.enum_default_value!=entry.value))
+                                return Status::Malformed;
+                            explicit_default=true;
+                        }
+                        if(node.enum_default_value==entry.value)default_found=true;
                     }else if(entry.value<0 || entry.value>=*node.bit_bound || entry.flags)
                         return Status::Malformed;
                     previous=entry.value;
                 }
-            }else if(node.bit_bound || !node.enumerated.empty())return Status::Malformed;
+                if(!default_found)return Status::Malformed;
+            }else if(node.bit_bound || !node.enumerated.empty() || node.enumerated_ext || node.enum_default_value)
+                return Status::Malformed;
             if(aggregate!=node.extensibility.has_value() || (!aggregate && !node.members.empty()) ||
                node.discriminator.has_value()!=(kind==Kind::Union) || !edge(node.discriminator))
                 return Status::Malformed;

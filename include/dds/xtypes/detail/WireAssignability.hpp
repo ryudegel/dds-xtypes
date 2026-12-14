@@ -104,7 +104,13 @@ private:
         // Enum의 wire literal 목록만으로 extensibility/ignore_literal_names를
         // 추정하지 않으므로 이 경로에서 양의 enum 판정을 만들지 않는다.
         if(reader.kind==Kind::Bitmask || writer.kind==Kind::Bitmask){
-            if(depth==0)return bitmask(reader,writer,out);
+            if(depth==0 || (reader.kind==Kind::Bitmask && writer.kind==Kind::Bitmask))
+                return bitmask(reader,writer,out);
+            return Status::Ok;
+        }
+        if(reader.kind==Kind::Enum || writer.kind==Kind::Enum){
+            if(reader.kind==Kind::Enum && writer.kind==Kind::Enum)
+                return enumeration(reader,writer,out);
             return Status::Ok;
         }
         // aggregate와 collection 모두 동일한 active-pair 경계를 쓴다.
@@ -161,6 +167,31 @@ private:
             }
         }
         return Status::Ok;
+    }
+
+    // 기존 MinimalAssignability의 enum 규칙과 동일한 방향성.
+    // native 양쪽 ext가 확정된 경우만 사용. literal-name 무시 증거가
+    // 없으므로 이름 충돌은 부정 단정하지 않고 Indeterminate를 유지한다.
+    Status enumeration(const WireSchemaNode& r,const WireSchemaNode& w,WireAssignment& out) noexcept {
+        if(!r.enumerated_ext || !w.enumerated_ext || !r.bit_bound || !w.bit_bound)return Status::Ok;
+        if(r.enumerated_ext!=w.enumerated_ext){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        if(r.bit_bound!=w.bit_bound)return Status::Ok;
+        const bool final=r.enumerated_ext==Extensibility::Final;
+        if(final && r.enumerated.size()!=w.enumerated.size()){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        for(const auto& re:r.enumerated)for(const auto& we:w.enumerated){
+            auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            st=budget_.charge((std::min)(re.name.size(),we.name.size()),0,0);if(st!=Status::Ok)return st;
+            if((re.name==we.name)!=(re.value==we.value))return Status::Ok;
+        }
+        if(final){
+            for(std::size_t i=0;i<r.enumerated.size();++i){
+                const auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(r.enumerated[i].value!=w.enumerated[i].value){
+                    out.verdict=Verdict::NotAssignable;return Status::Ok;
+                }
+            }
+        }
+        out.verdict=Verdict::Assignable;return Status::Ok;
     }
 
     static std::optional<unsigned> unsigned_width(Kind kind) noexcept {

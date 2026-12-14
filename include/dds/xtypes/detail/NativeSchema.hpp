@@ -2,6 +2,7 @@
 
 #include "ValueLayout.hpp"
 #include "WireSchema.hpp"
+#include <algorithm>
 
 namespace dds::xtypes::detail {
 
@@ -35,6 +36,20 @@ public:
                     node.dimensions=input.dimensions;node.element_flags=flags(array->element_flags);
                 }else if(const auto* map=std::get_if<MapSpec>(&spec)){
                     node.bound=map->bound;node.element_flags=flags(map->element_flags);node.key_flags=flags(map->key_flags);
+                }else if(const auto* enumeration=std::get_if<EnumSpec>(&spec)){
+                    node.bit_bound=static_cast<std::uint16_t>(enumeration->bound);
+                    node.enumerated_ext=enumeration->ext;
+                    node.enum_default_value=enumeration->literals[default_literal_index(enumeration->literals)].value;
+                    for(const auto& literal:enumeration->literals){
+                        st=enumerated_entry(node,literal.value,literal.is_default?std::uint16_t{0x40}:std::uint16_t{0},
+                            literal.name,budget);if(st!=Status::Ok)return st;
+                    }
+                }else if(const auto* mask=std::get_if<BitmaskSpec>(&spec)){
+                    node.bit_bound=static_cast<std::uint16_t>(mask->bound);node.enumerated_ext=mask->ext;
+                    for(const auto& flag:mask->flags){
+                        st=enumerated_entry(node,static_cast<std::int32_t>(flag.position),0,flag.name,budget);
+                        if(st!=Status::Ok)return st;
+                    }
                 }else if(const auto* structure=std::get_if<StructSpec>(&spec)){
                     const auto ext=structure->ext;
                     node.extensibility=ext==AggregateExt::Final?WireAggregateExt::Final:
@@ -90,7 +105,7 @@ public:
                 }
                 nodes.push_back(std::move(node));
             }
-            st=WireSchema::validate(nodes,layout.root(),budget,true);if(st!=Status::Ok)return st;
+            st=WireSchema::validate(nodes,layout.root(),budget,true,true);if(st!=Status::Ok)return st;
             out.state_=std::make_shared<WireSchema::State>(WireSchema::State{layout.root(),std::move(nodes)});
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -99,6 +114,16 @@ public:
     }
 
 private:
+    // 선언 순서는 default 산정에만 사용하고 wire 정규 순서는 값/위치 기준.
+    // 삽입 이동 및 검색 비용을 선차감한다.
+    static Status enumerated_entry(WireSchemaNode& node,std::int32_t value,std::uint16_t flags,
+            const std::string& name,OperationBudget& budget) {
+        auto st=budget.charge(node.enumerated.size(),1,sizeof(WireEnumeratedEntry));if(st!=Status::Ok)return st;
+        st=budget.charge(name.size(),0,name.size());if(st!=Status::Ok)return st;
+        const auto it=std::lower_bound(node.enumerated.begin(),node.enumerated.end(),value,
+            [](const auto& entry,std::int32_t v){return entry.value<v;});
+        node.enumerated.insert(it,{value,flags,name});return Status::Ok;
+    }
     static WireCollectionFlags flags(const CollectionFlags& value) noexcept {
         return {value.external,value.try_construct};
     }
