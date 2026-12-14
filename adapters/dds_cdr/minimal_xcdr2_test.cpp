@@ -734,6 +734,20 @@ int main() {
             consistency==TypeConsistencyVerdict::Indeterminate);
         check(w::assess_verified_scc_members(*proof,member1,*proof,member1,strict,parent_budget,consistency,
             RepresentationId::Xml)==Status::Unsupported && consistency==TypeConsistencyVerdict::Indeterminate);
+        ReaderEndpoint reader_endpoint{{"Parent",AdvertisementState::Advertised,{},{}},{2},strict};
+        WriterEndpoint writer_endpoint{{"Parent",AdvertisementState::Advertised,{},{}},2,
+            representation_bit(RepresentationId::Xcdr2)};
+        MatchDecision endpoint_decision;
+        check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member1,&*proof,
+            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::Compatible &&
+            endpoint_decision.reason==MatchReason::Equivalent);
+        check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member2,&*proof,
+            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::Indeterminate);
+        check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member1,nullptr,
+            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.outcome==MatchOutcome::PendingEvidence);
+        writer_endpoint.offered=0;
+        check(w::match_scc_endpoints(reader_endpoint,member1,&*proof,writer_endpoint,member1,&*proof,
+            parent_budget,endpoint_decision)==Status::Ok && endpoint_decision.reason==MatchReason::IncompatibleRepresentation);
         check(proof->strongly_assignable_member(member1,*proof,member1,parent_budget,strong)==Status::Ok &&
               strong==Result::Equivalent);
         check(proof->strongly_assignable_member(member1,*proof,member2,parent_budget,strong)==Status::Ok &&

@@ -71,6 +71,22 @@ inline detail::Status assess_verified_scc_members(const ClosedSccPairEvidence& r
     return Status::Ok;
 }
 
+// SCC member의 verified identity는 양쪽 표현 및 reader의 QoS를 통과한 advisory에만 사용한다.
+inline detail::Status match_scc_endpoints(const detail::ReaderEndpoint& reader,
+        const CompleteComponentMemberId& reader_member,const ClosedSccPairEvidence* reader_evidence,
+        const detail::WriterEndpoint& writer,const CompleteComponentMemberId& writer_member,
+        const ClosedSccPairEvidence* writer_evidence,detail::OperationBudget& budget,
+        detail::MatchDecision& out) noexcept {
+    return detail::match_endpoints_using(reader,writer,budget,out,[&](auto& verdict,auto encoding) noexcept {
+        if(!reader_evidence || !writer_evidence){
+            verdict=detail::TypeConsistencyVerdict::MissingEvidence;
+            return detail::Status::Ok;
+        }
+        return assess_verified_scc_members(*reader_evidence,reader_member,*writer_evidence,writer_member,
+            reader.policy,budget,verdict,encoding);
+    });
+}
+
 // Snapshot의 실제 body를 빌린 뷰. 호출자 소유의 snapshot 수명 안에서만 사용한다.
 struct MixedLookupCatalog {
     using Bodies=OrdinarySccPairEvidence::ReceivedBodies;
