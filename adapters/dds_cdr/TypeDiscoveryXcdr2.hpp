@@ -46,6 +46,31 @@ inline detail::Status resolve_closed_scc_pair(const detail::TypeLookupStore& sto
      catch(...){return Status::Error;}
 }
 
+// 실제 양쪽 원본 증거의 MINIMAL group/length/index가 같은 경우만 SCC member의 QoS 동등성을 판단한다.
+inline detail::Status assess_verified_scc_members(const ClosedSccPairEvidence& reader_evidence,
+        const CompleteComponentMemberId& reader,const ClosedSccPairEvidence& writer_evidence,
+        const CompleteComponentMemberId& writer,const detail::TypeConsistencyPolicy& policy,
+        detail::OperationBudget& budget,detail::TypeConsistencyVerdict& out,
+        std::optional<detail::RepresentationId> encoding={}) noexcept {
+    using detail::Status;
+    using detail::TypeConsistencyKind;
+    using detail::TypeConsistencyVerdict;
+    if(policy.kind!=TypeConsistencyKind::DisallowCoercion && policy.kind!=TypeConsistencyKind::AllowCoercion)
+        return Status::InvalidArgument;
+    if(encoding && *encoding!=detail::RepresentationId::Xcdr1 && *encoding!=detail::RepresentationId::Xcdr2)
+        return Status::Unsupported;
+    if(!reader_evidence.all_received() || !writer_evidence.all_received()){
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        out=TypeConsistencyVerdict::MissingEvidence;
+        return Status::Ok;
+    }
+    MinimalEquivalenceResult decision;
+    const auto st=reader_evidence.strongly_assignable_member(reader,writer_evidence,writer,budget,decision);
+    if(st!=Status::Ok)return st;
+    out=decision==MinimalEquivalenceResult::Equivalent?TypeConsistencyVerdict::Equivalent:TypeConsistencyVerdict::Indeterminate;
+    return Status::Ok;
+}
+
 // Snapshot의 실제 body를 빌린 뷰. 호출자 소유의 snapshot 수명 안에서만 사용한다.
 struct MixedLookupCatalog {
     using Bodies=OrdinarySccPairEvidence::ReceivedBodies;

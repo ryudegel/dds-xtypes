@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-110v resolve mixed SCC member wire shapes under the common lookup deadline · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-113x apply SCC member identity to QoS only with verified received evidence · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `8cbdf761417c14edf78c387886c9c4d7e1afb3d4`. Complete member를 자신의 받음 증거와 구속하고 두 MINIMAL group/length/index가 같은 경우 기존 strong helper를 통해 QoS Equivalent를 발행한다. 원본 없는 proof, index 차이 및 미지원 표현의 fixture 작성·미실행. 다른 SCC identity의 호환성과 endpoint commit은 미확정 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-242 독립 검토 대기. 다음 혼합 graph의 추가 ordinary 의존 projection 또는 WP13 독립 리뷰 인계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-110v resolve mixed SCC member wire shapes under the common lookup deadline · PARTIAL/IN_PROGRESS
 
 부모 `9ba65e6d153c6cb711a44ab86fb4cfee4dfcf383`. mixed SCC root/외부 SCC의 실제 단일 조회 및 기존 최종 deadline을 형상 발행에 연결한다. SCC와 ordinary root의 wire shape 발행 경계를 공유한다. 조회 member index·foreign deadline 실패의 출력 보존 fixture 작성·미실행. SCC+ordinary 전체 혼합 형상과 endpoint identity는 접점 미완료 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-241 독립 검토 대기. 다음 WP13 잔여 또는 IMPL-113x SCC member 형상/검증된 MINIMAL identity의 명시 경계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

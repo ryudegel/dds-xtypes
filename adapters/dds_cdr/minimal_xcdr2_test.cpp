@@ -461,6 +461,11 @@ int main() {
         check(proof && proof->complete_group().component.bytes==digest.bytes &&
             proof->minimal_group().component.bytes==witness_hash.bytes &&
             proof->complete_advertised_size()==777 && proof->minimal_advertised_size()==888);
+        TypeConsistencyPolicy strict;strict.kind=TypeConsistencyKind::DisallowCoercion;
+        TypeConsistencyVerdict consistency=TypeConsistencyVerdict::Indeterminate;
+        const w::CompleteComponentMemberId owner_member{digest,2,1};
+        check(w::assess_verified_scc_members(*proof,owner_member,*proof,owner_member,strict,budget,consistency)==Status::Ok &&
+            consistency==TypeConsistencyVerdict::MissingEvidence);
         // 실제 양쪽 group body를 검증하고 index 0 단위로 내부 조회한다.
         OperationBudget lookup_budget({1000000,10000,64,10000000});
         std::optional<w::ClosedSccPairEvidence::LookupPair> lookup;
@@ -702,6 +707,12 @@ int main() {
         // group identity로 실제 index를 구속하고, index 0 및 외부 group은 거부.
         Result strong=Result::Indeterminate;
         const w::CompleteComponentMemberId member1{parent_hash,2,1},member2{parent_hash,2,2};
+        check(w::assess_verified_scc_members(*proof,member1,*proof,member1,strict,parent_budget,consistency,
+            RepresentationId::Xcdr2)==Status::Ok && consistency==TypeConsistencyVerdict::Equivalent);
+        check(w::assess_verified_scc_members(*proof,member1,*proof,member2,strict,parent_budget,consistency)==Status::Ok &&
+            consistency==TypeConsistencyVerdict::Indeterminate);
+        check(w::assess_verified_scc_members(*proof,member1,*proof,member1,strict,parent_budget,consistency,
+            RepresentationId::Xml)==Status::Unsupported && consistency==TypeConsistencyVerdict::Indeterminate);
         check(proof->strongly_assignable_member(member1,*proof,member1,parent_budget,strong)==Status::Ok &&
               strong==Result::Equivalent);
         check(proof->strongly_assignable_member(member1,*proof,member2,parent_budget,strong)==Status::Ok &&
