@@ -53,6 +53,49 @@ struct StaticKeyStructField : StaticStructField<MemberId,Pointer,ChildFields...>
 template<std::uint32_t Id,auto Pointer,class... Children>
 struct StaticFieldIsKey<StaticKeyStructField<Id,Pointer,Children...>> : std::true_type {};
 
+// 고정 길이 primitive 배열의 명시 descriptor. std::array의 extent는 IDL 선언과
+// 일치한다고 생성자/호출자가 검토해야 하며 암시적인 native object 복사는 하지 않는다.
+template<std::uint32_t MemberId, auto Pointer>
+struct StaticArrayField : StaticField<MemberId,Pointer> {};
+
+template<class F> struct StaticFieldIsArray : std::false_type {};
+template<std::uint32_t Id,auto Pointer>
+struct StaticFieldIsArray<StaticArrayField<Id,Pointer>> : std::true_type {};
+
+template<class V> struct StaticFixedArray {
+    static constexpr bool supported=false;
+};
+template<class E,std::size_t N> struct StaticFixedArray<std::array<E,N>> {
+    using Scalar=ReviewedStaticScalar<E>;
+    static constexpr bool supported=Scalar::supported && N!=0 &&
+        N<=(std::numeric_limits<std::uint32_t>::max)();
+
+    // primitive 배열에는 별도 count/DHEADER가 없다. 부모와 같은 CDR 원점을
+    // 사용하며 원소 반복 전에 전체 작업량을 차감한다.
+    static Status layout(cdr::CdrSizeCalculator& size,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i<N;++i)
+            if(!size.scalar(Scalar::width))return Status::LimitExceeded;
+        return Status::Ok;
+    }
+    static Status write(cdr::CdrBuffer& buffer,const std::array<E,N>& field,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
+        for(const auto& element:field)
+            if(!Scalar::write(buffer,element))return Status::Error;
+        return Status::Ok;
+    }
+    // 상위 typed candidate의 inline 배열에만 기록한다. 실패한 후보는 발행하지 않는다.
+    static Status read(cdr::CdrBuffer& buffer,std::array<E,N>& field,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(N,N,0);if(st!=Status::Ok)return st;
+        for(auto& element:field)
+            if(!Scalar::read(buffer,element))return Status::Malformed;
+        return Status::Ok;
+    }
+};
+
 template<class T,class... Fields> class StaticFinalStructCodec;
 
 template<class... Fields> struct StaticFieldPack {};
@@ -78,7 +121,9 @@ class StaticFinalStructCodec final {
     template<class F> using Value=typename StaticFinalFieldTraits<Field<F>>::Value;
     template<class F> using Nested=StaticNestedCodec<Value<F>,F>;
     template<class F> static constexpr bool field_supported() noexcept {
-        if constexpr(Nested<F>::nested)
+        if constexpr(StaticFieldIsArray<F>::value)
+            return !StaticFinalFieldTraits<Field<F>>::optional && StaticFixedArray<Value<F>>::supported;
+        else if constexpr(Nested<F>::nested)
             return Nested<F>::Codec::reviewed &&
                 (!StaticFinalFieldTraits<Field<F>>::optional || std::is_nothrow_default_constructible_v<Value<F>>);
         else return Traits<Field<F>>::supported;
@@ -105,7 +150,7 @@ class StaticFinalStructCodec final {
      // 선택된 child에 명시 key가 없는 경우 전체 field가 effective key다.
     // 이 좁은 projection에서는 optional 및 고정 정수/Boolean 이외 leaf는 거부한다.
     template<class F> static constexpr bool key_field_supported() noexcept {
-        if constexpr(StaticFinalFieldTraits<Field<F>>::optional)return false;
+        if constexpr(StaticFinalFieldTraits<Field<F>>::optional || StaticFieldIsArray<F>::value)return false;
         else if constexpr(Nested<F>::nested)return Nested<F>::Codec::canonical_nested_key_supported;
         else return Traits<Field<F>>::supported && std::is_integral_v<Value<F>>;
     }
@@ -377,7 +422,9 @@ private:
     // 하위 FINAL은 부모 calculator/buffer를 사용한다. 별도 encapsulation/DHEADER는 없다.
     template<class F>
     static Status size_member(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested){
+        if constexpr(StaticFieldIsArray<F>::value)
+            return StaticFixedArray<Value<F>>::layout(size,budget);
+        else if constexpr(Nested<F>::nested){
             const auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
                 if(!size.optional_xcdr2())return Status::LimitExceeded;
@@ -388,7 +435,9 @@ private:
     }
     template<class F>
     static Status layout_member(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested){
+        if constexpr(StaticFieldIsArray<F>::value)
+            return StaticFixedArray<Value<F>>::layout(size,budget);
+        else if constexpr(Nested<F>::nested){
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
                 if(!size.optional_xcdr2())return Status::LimitExceeded;
                 if(!present)return Status::Ok;
@@ -398,7 +447,9 @@ private:
     }
     template<class F>
     static Status write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested){
+        if constexpr(StaticFieldIsArray<F>::value)
+            return StaticFixedArray<Value<F>>::write(buffer,sample.*F::pointer,budget);
+        else if constexpr(Nested<F>::nested){
             const auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
                 if(!cdr::ValueCodec::write_bool(buffer,field.has_value()))return Status::Error;
@@ -409,7 +460,9 @@ private:
     }
     template<class F>
     static Status read_member(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested){
+        if constexpr(StaticFieldIsArray<F>::value)
+            return StaticFixedArray<Value<F>>::read(buffer,sample.*F::pointer,budget);
+        else if constexpr(Nested<F>::nested){
             auto& field=sample.*F::pointer;
             if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
                 bool present=false;

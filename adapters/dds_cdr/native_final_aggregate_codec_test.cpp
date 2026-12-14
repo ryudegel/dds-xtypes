@@ -746,6 +746,54 @@ int main(){
                 target.flag && target.value==42 && target.untouched==13);
         }
     }
+    // 고정 primitive 배열은 count/DHEADER 없이 부모의 정렬 원점을 공유한다.
+    // wire 끝의 Boolean이 비정규이면 이미 읽은 배열도 원래 표본에 발행하지 않는다.
+    {
+        struct Sample {bool flag;std::array<std::int64_t,2> values;bool tail;};
+        using Codec=StaticFinalStructCodec<Sample,StaticField<1,&Sample::flag>,
+            StaticArrayField<2,&Sample::values>,StaticField<3,&Sample::tail>>;
+        using Implicit=StaticFinalStructCodec<Sample,StaticField<2,&Sample::values>>;
+        using Wrong=StaticFinalStructCodec<Sample,StaticArrayField<1,&Sample::flag>>;
+        static_assert(Codec::reviewed && !Implicit::reviewed && !Wrong::reviewed);
+        struct Empty {std::array<std::int64_t,0> values;};
+        using EmptyCodec=StaticFinalStructCodec<Empty,StaticArrayField<1,&Empty::values>>;
+        static_assert(!EmptyCodec::reviewed);
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            OperationBudget gb({10000,10000,64,65536});
+            StaticScalarProfile p{version,dds::cdr::Endianness::BIG,64};
+            const Sample src{true,{42,43},true};
+            const std::size_t offset=version==dds::cdr::CdrVersion::XCDR1?8u:4u;
+            std::vector<std::uint8_t> expected(offset+17,0),wire;
+            expected.front()=1;expected[offset+7]=42;expected[offset+15]=43;expected.back()=1;
+            std::size_t size=0,maximum=0;
+            check(Codec::size(src,p,gb,size)==Status::Ok && size==expected.size());
+            check(Codec::max_bare_size(p,gb,maximum)==Status::Ok && maximum==size);
+            check(Codec::encode_atomic(src,p,gb,wire)==Status::Ok && wire==expected);
+            Sample target{false,{7,8},false};
+            wire.back()=2;
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},p,target,gb)==Status::Malformed &&
+                !target.flag && target.values[0]==7 && target.values[1]==8 && !target.tail);
+            wire.back()=1;
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},p,target,gb)==Status::Ok &&
+                target.flag && target.values==src.values && target.tail);
+            OperationBudget exhausted({4,4,64,65536});
+            const auto prior=wire;
+            check(Codec::encode_atomic(src,p,exhausted,wire)==Status::BudgetExceeded && wire==prior);
+        }
+    }
+    // Boolean 배열은 정수 메모리 복사 대신 Core의 엄격한 Boolean 경로를 사용한다.
+    {
+        struct Sample {std::array<bool,2> flags;};
+        using Codec=StaticFinalStructCodec<Sample,StaticArrayField<1,&Sample::flags>>;
+        OperationBudget gb({10000,10000,64,65536});
+        StaticScalarProfile p{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,64};
+        std::vector<std::uint8_t> wire;
+        check(Codec::encode_atomic({{true,false}},p,gb,wire)==Status::Ok &&
+            wire==std::vector<std::uint8_t>({1,0}));
+        Sample target{{false,true}};wire[1]=2;
+        check(Codec::decode_bare_exact({wire.data(),wire.size()},p,target,gb)==Status::Malformed &&
+            !target.flags[0] && target.flags[1]);
+    }
     // XCDR2 optional 유무와 이후 필드까지 유효한 경우에만 전체 대상을 발행한다.
     {
         struct Sample {std::optional<std::int32_t> id;bool tail;};
