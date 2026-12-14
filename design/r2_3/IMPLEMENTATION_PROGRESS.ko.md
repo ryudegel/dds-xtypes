@@ -1004,3 +1004,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-113x apply SCC member identity to QoS only with verified received evidence · PARTIAL/IN_PROGRESS
 
 부모 `8cbdf761417c14edf78c387886c9c4d7e1afb3d4`. Complete member를 자신의 받음 증거와 구속하고 두 MINIMAL group/length/index가 같은 경우 기존 strong helper를 통해 QoS Equivalent를 발행한다. 원본 없는 proof, index 차이 및 미지원 표현의 fixture 작성·미실행. 다른 SCC identity의 호환성과 endpoint commit은 미확정 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-242 독립 검토 대기. 다음 혼합 graph의 추가 ordinary 의존 projection 또는 WP13 독립 리뷰 인계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-110w project verified ordinary dependencies reached by SCC members · PARTIAL/IN_PROGRESS
+
+부모 `025647cd20e279568a47b77bc53b88a80503fe22`. SCC member가 도달하는 검증 ordinary 객체를 기존 hash cache로 연결하고 전체 Complete catalogue 도달성 확인을 추가한다. signed Int32 alias가 SCC 구조체에 붙는 실제 raw paired fixture 작성·미실행. group 상속/유니온과 미검증 annotation 의미는 보류 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-243 독립 검토 대기. 다음 WP13 인계 또는 ordinary root에서 복수 SCC group/ordinary 의존을 같은 graph로 투영. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

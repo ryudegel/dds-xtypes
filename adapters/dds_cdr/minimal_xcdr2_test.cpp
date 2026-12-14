@@ -872,6 +872,20 @@ int main() {
         check(w::ClosedSccPairEvidence::verify_with_ordinary(ext_ca,as_range(ext_body),ext_ma,
             cd,aliases,ext_mc,ext_ids,witness_limits,4096,4096,ext_budget,proof)==Status::Ok);
         check(proof && proof->complete_group().component.bytes==ext_digest.bytes);
+        const auto ext_min_body=w::MinimalXcdr2::encode_ordered_component_resolved(
+            {ext_min_digest,2,1},aliases,ext_mc,4096,4096);
+        const auto ext_ordinary=w::CompleteXcdr2Wire::encode_wire_object(external);
+        const MixedLookupReply ext_snapshot{{
+            {ext_ca.id,ext_body},{ext_ma.id,ext_min_body},
+            {{external_id},ext_ordinary},{{alias_id},snapshot_body(alias_wire)}}};
+        WireSchema ext_shape;
+        check(w::OrdinaryRemoteSchema::project_mixed_components(ext_snapshot,ext_ca,ext_ma,1,ext_ids,
+            witness_limits,4096,4096,ext_budget,ext_shape)==Status::Ok);
+        const auto& shape_root=ext_shape.nodes()->at(ext_shape.root());
+        check(shape_root.members.size()==2);
+        const auto& external_alias=ext_shape.nodes()->at(shape_root.members[1].child);
+        check(external_alias.kind==Kind::Alias && external_alias.related &&
+            ext_shape.nodes()->at(*external_alias.related).kind==Kind::Int32);
         check(w::ClosedSccPairEvidence::verify_with_ordinary(ext_ca,as_range(ext_body),ext_ma,
             {},aliases,ext_mc,ext_ids,witness_limits,4096,4096,ext_budget,proof)==Status::Malformed);
         check(proof && proof->complete_group().component.bytes==ext_digest.bytes);

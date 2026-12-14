@@ -633,8 +633,8 @@ public:
          catch(...){return Status::Error;}
     }
 
-    // SCC root와 외부 SCC의 구조체/시퀀스가 공유 graph에서 각 실제 slot을 가리킨다.
-    // ordinary 객체 의존 및 지원 밖의 group 형상은 별도 구현 범위다.
+    // SCC root, 외부 SCC 및 ordinary 객체를 같은 graph에 연결한다.
+    // SCC의 선할당 slot은 base 없는 구조체/시퀀스에만 적용한다.
     static Status project_mixed_components(const detail::MixedLookupReply& snapshot,
             const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
             std::int32_t member_index,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
@@ -647,7 +647,6 @@ public:
         MixedLookupCatalog catalog;
         auto st=decode_mixed_lookup_catalog(snapshot,complete.id,minimal.id,bytes,steps,budget,catalog);
         if(st!=Status::Ok)return st;
-        if(!catalog.complete.empty() || !catalog.minimal.empty())return Status::Unsupported;
         std::optional<ClosedSccPairEvidence> proof;
         st=ClosedSccPairEvidence::verify_received_with_dependencies(complete,catalog.complete_body,minimal,
             catalog.complete,catalog.complete_groups,catalog.minimal,catalog.minimal_groups,mapping,
@@ -669,6 +668,8 @@ public:
             for(const auto& dependency:catalog.complete_groups) {
                 st=projection.fill_component(dependency.first,dependency.second);if(st!=Status::Ok)return st;
             }
+            // ordinary는 도달할 때만 기존 hash cache에 만들며 검증 폐쇄를 모두 소비해야 한다.
+            if(projection.resolved_count()!=catalog.complete.size())return Status::InsufficientInformation;
             return projection.finish(static_cast<Index>(member_index-1),out);
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
