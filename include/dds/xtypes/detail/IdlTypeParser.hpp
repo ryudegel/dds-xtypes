@@ -98,7 +98,11 @@ private:
 
         void declaration(std::size_t module_depth) {
             if(token_.lexeme=="#"){include_document(module_depth);return;}
-            const auto annotations=aggregate_annotations();
+            std::optional<std::uint32_t> bit_bound;
+            const auto annotations=aggregate_annotations(bit_bound);
+            // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
+            if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
+                throw Failure{Status::Unsupported};
             if(accept("module")){
                 if(annotations.extensibility || annotations.nested.present())throw Failure{Status::Unsupported};
                 if(module_depth>=64 || module_depth>=limits_.syntax_depth)throw Failure{Status::BudgetExceeded};
@@ -124,8 +128,8 @@ private:
                 if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
                     throw Failure{Status::Unsupported};
                 if(accept("typedef"))aliases();
-                else if(accept("enum"))roots_.push_back(enumeration());
-                else if(accept("bitmask"))roots_.push_back(bitmask());
+                else if(accept("enum"))roots_.push_back(enumeration(bit_bound.value_or(32)));
+                else if(accept("bitmask"))roots_.push_back(bitmask(bit_bound.value_or(32)));
                 else if(accept("bitset"))roots_.push_back(bitset());
                 else throw Failure{Status::Unsupported};
             }
@@ -281,7 +285,7 @@ private:
             expect(")");return AnnotationSetting<bool>::explicit_value(value);
         }
 
-        AggregateAnnotations aggregate_annotations() {
+        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound) {
             AggregateAnnotations out;
             while(accept("@")){
                 const auto kind=name();
@@ -299,6 +303,11 @@ private:
                         expect(")");
                     }
                 }else if(kind=="nested"){require(!out.nested.present());out.nested=boolean_annotation();}
+                else if(kind=="bit_bound"){
+                    require(!bit_bound);expect("(");
+                    bit_bound=positive_bound();
+                    expect(")");
+                }
                 else throw Failure{Status::Unsupported};
             }
             return out;
@@ -480,7 +489,7 @@ private:
             return owner;
         }
 
-        SourceTypeRef enumeration() {
+        SourceTypeRef enumeration(std::uint32_t bound) {
             const auto token=name();expect("{");
             std::vector<EnumLiteralDeclaration> declarations;
             std::vector<std::string_view> source_names;
@@ -514,12 +523,12 @@ private:
             expect("}");expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
             const auto owner=builder_.reserve_node();
-            auto spec=resolve_enum(builder_.type_name_in_current_scope(token),declarations);
+            auto spec=resolve_enum(builder_.type_name_in_current_scope(token),declarations,bound);
             builder_.define_enumeration(token,owner,std::move(spec),source_names);
             return owner;
         }
 
-        SourceTypeRef bitmask() {
+        SourceTypeRef bitmask(std::uint32_t bound) {
             const auto token=name();expect("{");
             std::vector<BitFlagDeclaration> flags;
             do{
@@ -539,7 +548,7 @@ private:
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
             const auto owner=builder_.reserve_node();
             builder_.declare_type(token,ScopeSymbolKind::Bitmask,owner);
-            builder_.define_node(owner,resolve_bitmask(builder_.type_name_in_current_scope(token),flags));
+            builder_.define_node(owner,resolve_bitmask(builder_.type_name_in_current_scope(token),flags,bound));
             return owner;
         }
 

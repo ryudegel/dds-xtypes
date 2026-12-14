@@ -968,3 +968,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123c parse explicit bitmask position in IDL declarations · PARTIAL/IN_PROGRESS
 
 부모 `7c7dd8e3b39ce42cf968fb0d5fb8a56e35efa445`. DDS-XTypes positional bitflag annotation을 기존 resolve_bitmask 진행·중복·bound 계약에 연결한다. implicit successor 및 선언 기본 bound 초과에서 기존 출력 보존 fixture 작성·미실행. @bit_bound·일반 annotation semantics는 다음 단계 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-233 독립 검토 대기. 다음 WP08 `IdlTypeParser.hpp` enum/bitmask에만 적용하는 @bit_bound. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-123d validate IDL bit bound through enumerated type resolvers · PARTIAL/IN_PROGRESS
+
+부모 `4a0abe862805da1065e7901783e7751edb688aae`. @bit_bound를 enum/bitmask에만 적용하고 기존 resolver별 bound 허용 범위를 재사용한다. 기본 생략 32와 최대 bitmask 위치 63을 구분하고 유효·범위 및 대상 실패에서 기존 결과를 보존하는 fixture 작성·미실행. 원본 annotation provenance 전체 및 enum extensibility 설정은 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-234 독립 검토 대기. 다음 WP08 annotation declaration/typedef compatibility 또는 WP05·WP06 남은 원격 증거. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

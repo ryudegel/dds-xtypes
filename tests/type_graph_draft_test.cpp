@@ -134,6 +134,16 @@ int main() {
         const auto saved_mask=output.roots[0];
         check(idl.load_document({"local:model.idl","bitmask Bad { @position(32) Outside };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_mask));
+        check(idl.load_document({"local:model.idl","@bit_bound(64) bitmask Wide { @position(63) Flag };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        check(std::get<BitmaskSpec>(output.roots[0].spec()).bound==64);
+        check(idl.load_document({"local:model.idl","@bit_bound(8) enum ShortEnum { @value(-3) Low, High };"},
+            options,budget,output)==Status::Ok && std::get<EnumSpec>(output.roots[0].spec()).bound==8);
+        const auto bounded_enum=output.roots[0];
+        check(idl.load_document({"local:model.idl","@bit_bound(33) enum Oversize { A };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(bounded_enum));
+        check(idl.load_document({"local:model.idl","@bit_bound(8) struct Wrong { long value; };"},
+            options,budget,output)==Status::Unsupported && output.roots[0].same_snapshot(bounded_enum));
         check(idl.load_document({"local:model.idl",
             "enum Level { Low, High }; bitmask Perm { Read, Write }; "
             "bitset Bits { bitfield<1> good; bitfield<2>; bitfield<4, short> count; }; "
