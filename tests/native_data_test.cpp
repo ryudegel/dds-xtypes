@@ -61,6 +61,14 @@ int main() {
         check(sample.write_union_branch(choice,8,integer(2),{Kind::String8,std::string("ok")},text_budget)==Status::Ok);
         check(sample.read(text,value,budget)==Status::Ok && std::get<std::string>(value.scalar)=="ok");
         check(before.root_instance(root_id)==Status::Precondition);
+        // discriminator만 변경해도 scalar default와 no-active를 작은 예산에서 발행한다.
+        auto default_budget=OperationBudget({100000,100000,64,512});
+        check(sample.select_union(choice,integer(0),default_budget)==Status::Ok);
+        check(sample.read(number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+        auto inactive_budget=OperationBudget({100000,100000,64,512});
+        check(sample.select_union(choice,integer(99),inactive_budget)==Status::Ok);
+        std::optional<MemberId> active;
+        check(sample.active_union_member(choice,active,budget)==Status::Ok && !active);
         // 기존 compound branch 회수도 사전 예산 검증 실패 시 원본을 보존한다.
         auto switch_budget=enough();
         check(sample.select_union(choice,integer(3),switch_budget)==Status::Ok);

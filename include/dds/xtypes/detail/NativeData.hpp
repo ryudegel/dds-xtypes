@@ -2939,26 +2939,41 @@ private:
         status=write_field_value(payload,candidate,fields.get_allocator(),input.kind,input.scalar,budget);
         if(status!=Status::Ok) return status;
         if(!candidate.value) return Status::Error;
-        // 기존 복합 branch는 실제 parent/child 관계와 전체 회수 비용을 먼저 확인한다.
-        // 새 branch는 scalar/text이므로 registry에 새 record를 추가하지 않는다.
+        return publish_union_local(control,id,slot,next_discriminator,candidate.value,budget);
+    }
+    // 지역 후보 발행 공통 경계: 이전 branch 회수는 모든 검증 이후에만 실행한다.
+    static Status publish_union_local(StorageState& control,std::uint64_t id,
+                                      std::optional<std::size_t> selected,const FixedScalarValue& discriminator,
+                                      std::optional<FieldValue>& candidate,OperationBudget& budget) noexcept {
+        auto& payload=*control.payload;
+        auto* record=record_at(payload,id);
+        if(!record || !record->choice || !record->choice->selected) return Status::Precondition;
+        auto& choice=*record->choice;
+        auto& fields=record->aggregate.fields;
+        const auto previous=choice.active;
+        if(previous && *previous>=fields.size()) return Status::Error;
+        if(selected && *selected>=fields.size()) return Status::Error;
+        if(!selected && candidate) return Status::Error;
+        if(selected && previous!=selected && fields[*selected].value) return Status::Error;
         InstanceRecord* removed=nullptr;
         if(previous && fields[*previous].value) {
             if(const auto* child=std::get_if<ChildInstance>(&*fields[*previous].value)) {
-                if(*previous==slot || child->id<=id) return Status::Error;
+                if(previous==selected || child->id<=id) return Status::Error;
                 removed=record_at(payload,child->id);
                 if(!removed || removed->parent_id!=id) return Status::Error;
-                status=reserve_reclaim_work(payload,1,budget);
+                const auto status=reserve_reclaim_work(payload,1,budget);
                 if(status!=Status::Ok) return status;
             }
         }
-        // 여기부터는 allocation/실패 가능한 검증 없이 발행한다.
         static_assert(std::is_nothrow_move_constructible_v<FieldValue>);
         static_assert(std::is_nothrow_copy_assignable_v<FixedScalarValue>);
         if(removed) {retire_record(payload,*removed);reclaim_descendants(payload);}
-        if(previous && *previous!=slot) fields[*previous].value.reset();
-        fields[slot].value.emplace(std::move(*candidate.value));
-        choice.discriminator=next_discriminator;
-        choice.active=slot;
+        if(previous && previous!=selected) fields[*previous].value.reset();
+        if(selected) {
+            if(candidate) fields[*selected].value.emplace(std::move(*candidate));
+            else fields[*selected].value.reset();
+        }
+        choice.discriminator=discriminator;choice.active=selected;
         ++control.revision;
         return Status::Ok;
     }
@@ -2990,6 +3005,24 @@ private:
         if(record->choice->selected && record->choice->active==selected) {
             record_at(*control.payload,id)->choice->discriminator=discriminator;
             ++control.revision;return Status::Ok;
+        }
+        // scalar/default 및 no-active 전환은 전체 후보 없이 기존 기본값 계약을 재사용한다.
+        if(record->choice->selected && (!selected ||
+            scalar_spec(field_spec(*control.payload,record->aggregate.fields[*selected])))) {
+            try {
+                std::optional<FieldValue> prepared;
+                if(selected) {
+                    AggregateValueSlots::Field field{record->aggregate.fields[*selected].resolved_node,std::nullopt};
+                    if(!record_slots(*control.payload,*record)[*selected].optional) {
+                        status=prepare_field_default(*control.payload,*record,*selected,field,budget);
+                        if(status!=Status::Ok) return status;
+                    }
+                    if(field.value) prepared.emplace(std::move(*field.value));
+                }
+                return publish_union_local(control,id,selected,discriminator,prepared,budget);
+            } catch(const std::length_error&) {return Status::LimitExceeded;}
+              catch(const std::bad_alloc&) {return Status::NoMemory;}
+              catch(...) {return Status::Error;}
         }
         std::shared_ptr<PayloadState> candidate;
         status=clone_payload(control,budget,candidate);
@@ -3115,11 +3148,12 @@ private:
 
     // 단일 선언 field의 기본값 복원. optional presence를 명시 생성하는 경우
     // 멤버의 Absent 정책이 아니라 underlying 선언 타입/alias 기본값을 사용한다.
-    static Status initialize_field_default(PayloadState& payload,InstanceRecord& record,std::size_t i,
-                                            OperationBudget& budget,bool engage_optional=false) {
+    static Status prepare_field_default(PayloadState& payload,const InstanceRecord& record,std::size_t i,
+                                        AggregateValueSlots::Field& candidate,OperationBudget& budget,
+                                        bool engage_optional=false) {
         const auto& layout=*payload.layout.state_;
         const auto& slots=record_slots(payload,record);
-        auto& fields=record.aggregate.fields;
+        const auto& fields=record.aggregate.fields;
         if(i>=slots.size() || i>=fields.size()) return Status::NotFound;
         const auto declared=layout.model.related(layout.model_nodes[slots[i].child]);
         MemberDefaultSelection selection{MemberDefaultKind::TypeDefault,declared.node(),nullptr};
@@ -3140,15 +3174,21 @@ private:
             }
             const auto debit=budget.charge(before-remaining,0,0);if(debit!=Status::Ok) return debit;
         }
-        const auto& spec=field_spec(payload,fields[i]);const auto kind=binding_kind(spec);
+        const auto& spec=field_spec(payload,candidate);const auto kind=binding_kind(spec);
         if(kind==Kind::String8)
-            return default_field_text<char>(fields[i],std::get<StringSpec>(spec),selection,fields.get_allocator(),budget);
+            return default_field_text<char>(candidate,std::get<StringSpec>(spec),selection,fields.get_allocator(),budget);
         if(kind==Kind::String16)
-            return default_field_text<char16_t>(fields[i],std::get<StringSpec>(spec),selection,fields.get_allocator(),budget);
+            return default_field_text<char16_t>(candidate,std::get<StringSpec>(spec),selection,fields.get_allocator(),budget);
         FixedScalarValue value;
         const auto status=FixedScalarStorage::default_value(declared,spec,budget,value,&selection);
-        if(status==Status::Ok) fields[i].value.emplace(std::in_place_type<FixedScalarValue>,value);
+        if(status==Status::Ok) candidate.value.emplace(std::in_place_type<FixedScalarValue>,value);
         return status;
+    }
+    // 기존 초기화와 국소 후보 모두 동일 선언/default 선택을 사용한다.
+    static Status initialize_field_default(PayloadState& payload,InstanceRecord& record,std::size_t i,
+                                            OperationBudget& budget,bool engage_optional=false) {
+        if(i>=record.aggregate.fields.size()) return Status::NotFound;
+        return prepare_field_default(payload,record,i,record.aggregate.fields[i],budget,engage_optional);
     }
     static Status initialize_record_defaults(PayloadState& payload,InstanceRecord& record,
                                              OperationBudget& budget) {

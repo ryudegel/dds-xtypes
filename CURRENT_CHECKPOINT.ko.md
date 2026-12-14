@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-064b (CURRENT)
+
+## IMPL-064b — prepare discriminator-only scalar branch defaults locally · PARTIAL/IN_PROGRESS
+
+부모 `3b1090bd1fb10b7cd96d0462a86cb470e15e9b6c`. 명시 branch 발행 경계 공용화, 선언 default 준비와 발행을 분리. scalar/text 및 no-active discriminator 전환에 전체 복제 제거. 기존 optional/default 계약 유지. 80KB sibling/작은 예산/no-active fixture 작성·미실행. DCR-370 독립 검토 대기. 다음: 064c compound 전환. WP04 우선 개발. WP13/WP14/G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 잔여량 직접 조회 불가, 사용자 12개 계획 범위 지정.
+
 ## 2026-12-14 — IMPL-064a (CURRENT)
 
 ## IMPL-064a — publish explicit scalar/text union branches without cloning the root · PARTIAL/IN_PROGRESS
