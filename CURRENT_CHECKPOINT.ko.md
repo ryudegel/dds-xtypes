@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-108z publish whole verified mixed lookup closures atomically · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-108aa admit ordinary roots anchored in verified SCC lookup closures · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `4878204e1b20fca3f6f7187bb269a3b18607deea`. SCC와 ordinary root가 공용 bounded raw catalogue parser를 쓰고 ordinary root의 양쪽 실제 body·SCC 도달 폐쇄를 기존 paired verifier에 연결한다. 검증 완성 후 같은 atomic batch에 넣는다. SCC-referencing alias를 저장·조회·재검증하는 fixture 작성·미실행 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-224 독립 검토 대기. 다음 IMPL-108ab ordinary-with-SCC의 명시 deadline 조회 및 후속 광고 extent는 별도 검토. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-108z publish whole verified mixed lookup closures atomically · PARTIAL/IN_PROGRESS
 
 부모 `f30421175fd6ba99081ead05bc186583a2e8a60f`. 같은 raw closure에서 검증된 ordinary·SCC 소유 본문 전부를 한 atomic store batch로 등록. 기존 SCC 두 항목 삽입도 같은 후보/한도 경로를 재사용한다. 사전 child 삽입 없는 왕복과 전체 용량 실패 시 부분 등록 없음의 미실행 fixture를 추가했다. peer 수집·advertised extent 미확정 변경 경로 `include/dds/xtypes/detail/TypeLookupStore.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-223 독립 검토 대기. 다음 IMPL-108aa ordinary root with SCC의 raw closure 진입점 및 독립 annotation 경계.. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

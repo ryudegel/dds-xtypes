@@ -713,6 +713,20 @@ int main() {
             as_range(bridge_min_bytes),{},external_groups,{},witness_minimal,bridge_ids,
             {},c_raw,{},m_raw,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok);
         check(bridge_proof->all_received() && bridge_proof->complete_received_size()==bridge_bytes.size());
+        MixedLookupReply bridge_snapshot{{
+            {{bridge_hash},bridge_bytes},{{bridge_min_hash},bridge_min_bytes},
+            {{w::CompleteComponentMemberId{digest,2,0}},snapshot_body(as_range(received))},
+            {{w::MinimalComponentMemberId{witness_hash,2,0}},snapshot_body(witness_resolved)}}};
+        TypeLookupStore bridge_store(4,bridge_bytes.size()+bridge_min_bytes.size()+received.size()+witness_resolved.size(),
+            4,10,{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+        LookupDeadline bridge_deadline;
+        check(bridge_store.deadline_after(10,bridge_deadline)==Status::Ok);
+        check(w::MixedSccLookupAdmission::insert_ordinary(bridge_store,std::move(bridge_snapshot),bridge_hash,
+            bridge_min_hash,bridge_ids,witness_limits,4096,10000,bridge_budget)==Status::Ok);
+        check(bridge_store.get_mixed_before({{{bridge_hash},{bridge_min_hash},ca.id,ma.id}},
+            bridge_deadline,bridge_budget,bridge_snapshot)==Status::Ok);
+        check(w::verify_mixed_ordinary_snapshot(bridge_snapshot,bridge_hash,bridge_min_hash,bridge_ids,
+            witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok && bridge_proof->all_received());
         auto bad_raw=received;bad_raw.back()^=1;
         const Bodies corrupt_raw{{digest.bytes,as_range(bad_raw)}};
         check(w::OrdinarySccPairEvidence::verify_received(bridge_hash,as_range(bridge_bytes),bridge_min_hash,

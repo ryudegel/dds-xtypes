@@ -46,8 +46,83 @@ inline detail::Status resolve_closed_scc_pair(const detail::TypeLookupStore& sto
      catch(...){return Status::Error;}
 }
 
-// 동일 조회 snapshot에 있는 두 도메인의 raw 본문에서만 혼합 SCC 증거를 발행한다.
-// TypeIdentifierWithSize의 advertised extent는 실제 그룹 본문 길이로 단정하지 않는다.
+// Snapshot의 실제 body를 빌린 뷰. 호출자 소유의 snapshot 수명 안에서만 사용한다.
+struct MixedLookupCatalog {
+    using Bodies=OrdinarySccPairEvidence::ReceivedBodies;
+    Bodies complete_raw,complete_groups_raw,minimal_raw,minimal_groups_raw;
+    CompleteDependencies complete;
+    CompleteComponents complete_groups;
+    MinimalDependencies minimal;
+    MinimalComponents minimal_groups;
+    std::string_view complete_body,minimal_body;
+};
+
+inline detail::Status decode_mixed_lookup_catalog(const detail::MixedLookupReply& snapshot,
+        const TypeIdentifier& complete,const TypeIdentifier& minimal,std::size_t bytes,std::size_t steps,
+        detail::OperationBudget& budget,MixedLookupCatalog& out) noexcept {
+    using detail::Status;
+    if(!bytes || !steps)return Status::InvalidArgument;
+    const auto* complete_id=std::get_if<CompleteHash>(&complete.value);
+    const auto* minimal_id=std::get_if<MinimalHash>(&minimal.value);
+    const auto* complete_group=std::get_if<CompleteComponentMemberId>(&complete.value);
+    const auto* minimal_group=std::get_if<MinimalComponentMemberId>(&minimal.value);
+    try {
+        auto st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+        std::size_t raw_remaining=bytes,decode_steps=steps;
+        MixedLookupCatalog candidate;
+        for(const auto& record:snapshot.records) {
+            st=budget.charge(1,2,sizeof(MixedLookupCatalog::Bodies::value_type));if(st!=Status::Ok)return st;
+            if(record.body.empty())return Status::Malformed;
+            if(record.body.size()>raw_remaining)return Status::LimitExceeded;
+            raw_remaining-=record.body.size();
+            const std::string_view body(reinterpret_cast<const char*>(record.body.data()),record.body.size());
+            if(const auto* c=std::get_if<CompleteHash>(&record.id.value)) {
+                if(complete_id && complete_id->bytes==c->bytes){
+                    if(!candidate.complete_body.empty())return Status::Malformed;
+                    candidate.complete_body=body;
+                } else {
+                    if(!candidate.complete_raw.emplace(c->bytes,body).second)return Status::Malformed;
+                    candidate.complete.emplace(c->bytes,CompleteXcdr2Wire::decode_object_candidate(body,body.size(),decode_steps));
+                }
+            } else if(const auto* m=std::get_if<MinimalHash>(&record.id.value)) {
+                if(minimal_id && minimal_id->bytes==m->bytes){
+                    if(!candidate.minimal_body.empty())return Status::Malformed;
+                    candidate.minimal_body=body;
+                } else {
+                    if(!candidate.minimal_raw.emplace(m->bytes,body).second)return Status::Malformed;
+                    candidate.minimal.emplace(m->bytes,MinimalXcdr2Wire::decode_object_candidate(body,body.size(),decode_steps));
+                }
+            } else if(const auto* cg=std::get_if<CompleteComponentMemberId>(&record.id.value)) {
+                if(cg->index)return Status::Malformed;
+                if(complete_group && cg->component.bytes==complete_group->component.bytes) {
+                    if(!candidate.complete_body.empty() || cg->length!=complete_group->length)return Status::Malformed;
+                    candidate.complete_body=body;
+                } else {
+                    if(!candidate.complete_groups_raw.emplace(cg->component.bytes,body).second)return Status::Malformed;
+                    candidate.complete_groups.emplace(cg->component.bytes,CompleteXcdr2Wire::decode_component_candidate(
+                        *cg,body,body.size(),decode_steps));
+                }
+            } else if(const auto* mg=std::get_if<MinimalComponentMemberId>(&record.id.value)) {
+                // SCC proof는 Minimal root까지 같은 component catalogue에서 투영한다.
+                if(!candidate.minimal_groups_raw.emplace(mg->component.bytes,body).second)return Status::Malformed;
+                candidate.minimal_groups.emplace(mg->component.bytes,MinimalXcdr2Wire::decode_component_candidate(
+                    *mg,body,body.size(),decode_steps));
+                if(minimal_group && mg->component.bytes==minimal_group->component.bytes){
+                    if(mg->length!=minimal_group->length)return Status::Malformed;
+                    candidate.minimal_body=body;
+                }
+            } else return Status::Malformed;
+        }
+        if(candidate.complete_body.empty() || candidate.minimal_body.empty())return Status::InsufficientInformation;
+        out=std::move(candidate);
+        return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Malformed;}
+     catch(...){return Status::Error;}
+}
+
+// advertised extent를 실제 SCC sequence 길이로 해석하지 않는다.
 inline detail::Status verify_mixed_scc_snapshot(const detail::MixedLookupReply& snapshot,
         const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
         const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
@@ -56,53 +131,27 @@ inline detail::Status verify_mixed_scc_snapshot(const detail::MixedLookupReply& 
     const auto* root=std::get_if<CompleteComponentMemberId>(&complete.id.value);
     const auto* peer=std::get_if<MinimalComponentMemberId>(&minimal.id.value);
     if(!root || !peer || root->index || peer->index || root->length<2 || root->length!=peer->length ||
-       !complete.serialized_body_size || !minimal.serialized_body_size || !bytes || !steps)
-        return Status::InvalidArgument;
-    try {
-        auto st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
-        std::size_t raw_remaining=bytes,decode_steps=steps;
-        using Bodies=OrdinarySccPairEvidence::ReceivedBodies;
-        Bodies cdo,cco,mdo,mco;
-        CompleteDependencies cd;
-        CompleteComponents cc;
-        MinimalDependencies md;
-        MinimalComponents mc;
-        std::string_view complete_body;
-        for(const auto& record:snapshot.records) {
-            st=budget.charge(1,2,sizeof(Bodies::value_type));if(st!=Status::Ok)return st;
-            if(record.body.empty())return Status::Malformed;
-            if(record.body.size()>raw_remaining)return Status::LimitExceeded;
-            raw_remaining-=record.body.size();
-            const std::string_view body(reinterpret_cast<const char*>(record.body.data()),record.body.size());
-            if(const auto* c=std::get_if<CompleteHash>(&record.id.value)) {
-                if(!cdo.emplace(c->bytes,body).second)return Status::Malformed;
-                cd.emplace(c->bytes,CompleteXcdr2Wire::decode_object_candidate(body,body.size(),decode_steps));
-            } else if(const auto* m=std::get_if<MinimalHash>(&record.id.value)) {
-                if(!mdo.emplace(m->bytes,body).second)return Status::Malformed;
-                md.emplace(m->bytes,MinimalXcdr2Wire::decode_object_candidate(body,body.size(),decode_steps));
-            } else if(const auto* group=std::get_if<CompleteComponentMemberId>(&record.id.value)) {
-                if(group->index)return Status::Malformed;
-                if(group->component.bytes==root->component.bytes) {
-                    if(!complete_body.empty() || group->length!=root->length)return Status::Malformed;
-                    complete_body=body;
-                } else {
-                    if(!cco.emplace(group->component.bytes,body).second)return Status::Malformed;
-                    cc.emplace(group->component.bytes,CompleteXcdr2Wire::decode_component_candidate(
-                        *group,body,body.size(),decode_steps));
-                }
-            } else if(const auto* minimal_group=std::get_if<MinimalComponentMemberId>(&record.id.value)) {
-                if(!mco.emplace(minimal_group->component.bytes,body).second)return Status::Malformed;
-                mc.emplace(minimal_group->component.bytes,MinimalXcdr2Wire::decode_component_candidate(
-                    *minimal_group,body,body.size(),decode_steps));
-            } else return Status::Malformed;
-        }
-        if(complete_body.empty() || mc.find(peer->component.bytes)==mc.end())return Status::InsufficientInformation;
-        return ClosedSccPairEvidence::verify_received_with_dependencies(complete,complete_body,minimal,
-            cd,cc,md,mc,mapping,cdo,cco,mdo,mco,limits,bytes,steps,budget,out);
-    }catch(const std::bad_alloc&){return Status::NoMemory;}
-     catch(const std::length_error&){return Status::LimitExceeded;}
-     catch(const std::invalid_argument&){return Status::Malformed;}
-     catch(...){return Status::Error;}
+       !complete.serialized_body_size || !minimal.serialized_body_size)return Status::InvalidArgument;
+    MixedLookupCatalog catalog;
+    const auto st=decode_mixed_lookup_catalog(snapshot,complete.id,minimal.id,bytes,steps,budget,catalog);
+    if(st!=Status::Ok)return st;
+    return ClosedSccPairEvidence::verify_received_with_dependencies(complete,catalog.complete_body,minimal,
+        catalog.complete,catalog.complete_groups,catalog.minimal,catalog.minimal_groups,mapping,
+        catalog.complete_raw,catalog.complete_groups_raw,catalog.minimal_raw,catalog.minimal_groups_raw,
+        limits,bytes,steps,budget,out);
+}
+
+inline detail::Status verify_mixed_ordinary_snapshot(const detail::MixedLookupReply& snapshot,
+        CompleteHash complete,MinimalHash minimal,const CompleteToMinimalIds& mapping,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+        std::optional<OrdinarySccPairEvidence>& out) noexcept {
+    MixedLookupCatalog catalog;
+    const auto st=decode_mixed_lookup_catalog(snapshot,{complete},{minimal},bytes,steps,budget,catalog);
+    if(st!=detail::Status::Ok)return st;
+    return OrdinarySccPairEvidence::verify_received(complete,catalog.complete_body,minimal,catalog.minimal_body,
+        catalog.complete,catalog.complete_groups,catalog.minimal,catalog.minimal_groups,mapping,
+        catalog.complete_raw,catalog.complete_groups_raw,catalog.minimal_raw,catalog.minimal_groups_raw,
+        limits,bytes,steps,budget,out);
 }
 
 class MixedSccLookupAdmission final {
@@ -119,6 +168,26 @@ public:
         const auto st=verify_mixed_scc_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,proof);
         if(st!=Status::Ok)return st;
         if(!proof || !proof->all_received())return Status::InsufficientInformation;
+        return publish(store,std::move(snapshot),budget);
+    }
+
+    // ordinary root의 양쪽 SCC 의존성도 같은 실제 폐쇄에서 한 번에 등록한다.
+    static detail::Status insert_ordinary(detail::TypeLookupStore& store,detail::MixedLookupReply&& received,
+            CompleteHash complete,MinimalHash minimal,const CompleteToMinimalIds& mapping,
+            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget) noexcept {
+        using detail::Status;
+        auto snapshot=std::move(received);
+        std::optional<OrdinarySccPairEvidence> proof;
+        const auto st=verify_mixed_ordinary_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,proof);
+        if(st!=Status::Ok)return st;
+        if(!proof || !proof->all_received())return Status::InsufficientInformation;
+        return publish(store,std::move(snapshot),budget);
+    }
+
+private:
+    static detail::Status publish(detail::TypeLookupStore& store,detail::MixedLookupReply&& snapshot,
+            detail::OperationBudget& budget) noexcept {
+        using detail::Status;
         try {
             const auto count=snapshot.records.size();
             if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(detail::VerifiedLookupObject))
