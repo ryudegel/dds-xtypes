@@ -107,8 +107,8 @@ inline detail::Status verify_mixed_scc_snapshot(const detail::MixedLookupReply& 
 
 class MixedSccLookupAdmission final {
 public:
-    // 후보 snapshot을 소유한 뒤 원본과 전체 폐쇄를 검증한다. 같은 root
-    // 벡터만 기존 atomic pair insert에 넘기며, 실패해도 저장소는 유지한다.
+    // 후보 snapshot을 소유한 뒤 원본과 전체 폐쇄를 검증한다.
+    // 같은 소유 벡터를 등록하며 실패해도 저장소는 유지한다.
     static detail::Status insert(detail::TypeLookupStore& store,detail::MixedLookupReply&& received,
             const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
             const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
@@ -119,22 +119,22 @@ public:
         const auto st=verify_mixed_scc_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,proof);
         if(st!=Status::Ok)return st;
         if(!proof || !proof->all_received())return Status::InsufficientInformation;
-        detail::ObjectRecord* c=nullptr;
-        detail::ObjectRecord* m=nullptr;
-        const auto complete_group=proof->complete_group();
-        const auto minimal_group=proof->minimal_group();
-        for(auto& record:snapshot.records) {
-            const auto work=budget.charge(1,0,0);if(work!=Status::Ok)return work;
-            if(const auto* id=std::get_if<CompleteComponentMemberId>(&record.id.value)){
-                if(id->component.bytes==complete_group.component.bytes)c=&record;
-            } else if(const auto* minimal_id=std::get_if<MinimalComponentMemberId>(&record.id.value)){
-                if(minimal_id->component.bytes==minimal_group.component.bytes)m=&record;
-            }
-        }
-        if(!c || !m)return Status::InsufficientInformation;
-        detail::VerifiedLookupObject first(TypeIdentifier{complete_group},std::move(c->body));
-        detail::VerifiedLookupObject second(TypeIdentifier{minimal_group},std::move(m->body));
-        return store.insert_component_pair(first,second,budget);
+        try {
+            const auto count=snapshot.records.size();
+            if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(detail::VerifiedLookupObject))
+                return Status::LimitExceeded;
+            const auto work=budget.charge(count,count,count*sizeof(detail::VerifiedLookupObject));
+            if(work!=Status::Ok)return work;
+            std::vector<detail::VerifiedLookupObject> records;
+            records.reserve(count);
+            // 도달 폐쇄가 원본과 일치했으므로 소유한 ordinary와 SCC 레코드를
+            // 함께 밀봉한다. root만 등록해 의존 레코드가 빠지는 상태를 피한다.
+            for(auto& record:snapshot.records)
+                records.push_back(detail::VerifiedLookupObject(std::move(record.id),std::move(record.body)));
+            return store.insert_verified_snapshot(records,budget);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
     }
 };
 

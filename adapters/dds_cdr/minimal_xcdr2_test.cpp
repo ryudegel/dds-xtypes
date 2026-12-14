@@ -635,7 +635,15 @@ int main() {
             4,8,{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
         LookupDeadline roundtrip_deadline;
         check(roundtrip.deadline_after(10,roundtrip_deadline)==Status::Ok);
-        check(roundtrip.insert_component_pair(lookup->first,lookup->second,parent_budget)==Status::Ok);
+        TypeLookupStore short_store(3,parent_body.size()+parent_min_body.size()+received.size()+witness_resolved.size(),
+            4,9,{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+        LookupDeadline short_deadline;
+        check(short_store.deadline_after(10,short_deadline)==Status::Ok);
+        auto too_many=snapshot;
+        check(w::MixedSccLookupAdmission::insert(short_store,std::move(too_many),parent_ca,parent_ma,parent_ids,
+            witness_limits,4096,10000,parent_budget)==Status::LimitExceeded);
+        SccGroupReply untouched_groups;
+        check(short_store.get_components_before({{ca.id}},short_deadline,parent_budget,untouched_groups)==Status::NotFound);
         auto invalid_snapshot=snapshot;
         invalid_snapshot.records.back().body.pop_back();
         check(w::MixedSccLookupAdmission::insert(roundtrip,std::move(invalid_snapshot),parent_ca,parent_ma,parent_ids,

@@ -62,39 +62,15 @@ public:
         if(!c || !m || std::get<0>(*c)!=Domain::CompleteScc || std::get<0>(*m)!=Domain::MinimalScc ||
            std::get<2>(*c)!=std::get<2>(*m) || complete.body_.empty() || minimal.body_.empty())
             return Status::InvalidArgument;
-        auto st=budget.charge(complete.body_.size(),1,complete.body_.size());if(st!=Status::Ok)return st;
-        st=budget.charge(minimal.body_.size(),1,minimal.body_.size());if(st!=Status::Ok)return st;
-        try {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            const auto ci=records_.find(*c),mi=records_.find(*m);
-            if((ci!=records_.end() && ci->second!=complete.body_) ||
-               (mi!=records_.end() && mi->second!=minimal.body_))return Status::InvalidArgument;
-            const bool new_c=ci==records_.end(),new_m=mi==records_.end();
-            auto capacity=max_records_-records_.size();
-            auto bytes=max_bytes_-body_bytes_;
-            if(new_c){
-                if(!capacity || complete.body_.size()>bytes)return Status::LimitExceeded;
-                --capacity;bytes-=complete.body_.size();
-            }
-            if(new_m){
-                if(!capacity || minimal.body_.size()>bytes)return Status::LimitExceeded;
-                --capacity;bytes-=minimal.body_.size();
-            }
-            // 삽입 완료 전까지 byte 장부는 갱신하지 않는다. 두 번째 할당
-            // 실패 시 이번에 추가된 첫 번째 node만 제거한다.
-            auto inserted=records_.end();
-            try{
-                if(new_c)inserted=records_.emplace(*c,complete.body_).first;
-                if(new_m)records_.emplace(*m,minimal.body_);
-            }catch(...){
-                if(inserted!=records_.end())records_.erase(inserted);
-                throw;
-            }
-            body_bytes_=max_bytes_-bytes;
-            return Status::Ok;
-        }catch(const std::bad_alloc&){return Status::NoMemory;}
-         catch(const std::length_error&){return Status::LimitExceeded;}
-         catch(...){return Status::Error;}
+        const std::array<const VerifiedLookupObject*,2> batch{&complete,&minimal};
+        return insert_batch(batch,budget,[](const auto* record){return record;});
+    }
+
+    // 각 body에 발급된 seal이 있어야 한다. ordinary와 SCC를 한 번에 등록한다.
+    Status insert_verified_snapshot(const std::vector<VerifiedLookupObject>& verified,
+            OperationBudget& budget) noexcept {
+        if(verified.empty())return Status::InvalidArgument;
+        return insert_batch(verified,budget,[](const auto& record){return &record;});
     }
 
     Status get_components_before(const TypeObjectQuery& query,LookupDeadline deadline,
@@ -155,6 +131,44 @@ private:
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
     }
+    template<class Range,class Entry>
+    Status insert_batch(const Range& records,OperationBudget& budget,Entry entry) noexcept {
+        try{
+            const std::lock_guard<std::mutex> lock(mutex_);
+            auto capacity=max_records_-records_.size();
+            auto bytes=max_bytes_-body_bytes_;
+            // 같은 allocator의 별도 map에서 새 node를 완성한다. 실제 장부와
+            // 조회 가능한 map은 모든 충돌·한도 검사 및 후보 할당이 끝난 뒤 변경한다.
+            std::map<Key,std::vector<std::uint8_t>> staged;
+            for(const auto& item:records){
+                const auto& object=*entry(item);
+                auto key=ordinary_key(object.id_);if(!key)key=component_key(object.id_);
+                if(!key || object.body_.empty())return Status::InvalidArgument;
+                const auto st=budget.charge(object.body_.size(),1,object.body_.size());
+                if(st!=Status::Ok)return st;
+                const auto present=records_.find(*key);
+                const auto pending=staged.find(*key);
+                if(present!=records_.end()){
+                    if(present->second!=object.body_)return Status::InvalidArgument;
+                    continue;
+                }
+                if(pending!=staged.end()){
+                    if(pending->second!=object.body_)return Status::InvalidArgument;
+                    continue;
+                }
+                if(!capacity || object.body_.size()>bytes)return Status::LimitExceeded;
+                staged.emplace(*key,object.body_);
+                --capacity;
+                bytes-=object.body_.size();
+            }
+            records_.merge(staged);
+            body_bytes_=max_bytes_-bytes;
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
     Status insert_record(const VerifiedLookupObject& verified,const std::optional<Key>& key,
                          OperationBudget& budget) noexcept {
         if(!key || verified.body_.empty()) return Status::InvalidArgument;
