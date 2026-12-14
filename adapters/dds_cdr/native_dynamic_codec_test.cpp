@@ -1,6 +1,7 @@
 #include "DynamicCodec.hpp"
 #include "StaticTypeSupport.hpp"
 #include "DynamicExecutionTypeSupport.hpp"
+#include "TextTypeSupportConversion.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include <cstdlib>
@@ -137,6 +138,25 @@ int main(){
         std::string dyn_diagnostic="saved";
         check(common.data_to_string(dyn_read,13,budget,dyn_diagnostic)==Status::LimitExceeded && dyn_diagnostic=="saved");
         check(common.data_to_string(dyn_read,14,budget,dyn_diagnostic)==Status::Ok && dyn_diagnostic==diagnostic);
+        // SUP_CONVERT는 서로 다른 binding을 각 소유자로 확인하고 exact String16 값만 발행한다.
+        check(dynamic->set_text(dyn_write,std::u16string_view(u"A"),budget)==Status::Ok);
+        check(copy_text_to_dynamic(*support,read,*dynamic,dyn_write,budget)==Status::Ok);
+        check(dynamic->get_text(dyn_read,budget,dyn_value)==Status::Ok && dyn_value==pair);
+        check(support->set_text(write,u"A",budget)==Status::Ok);
+        check(copy_text_from_dynamic(*dynamic,dyn_read,*support,write,budget)==Status::Ok);
+        check(support->get_text(read,budget,actual)==Status::Ok && actual==pair);
+        check(copy_text_to_dynamic(*support,read,*dynamic,write,budget)==Status::Precondition);
+        check(copy_text_from_dynamic(*dynamic,dyn_read,*support,dyn_write,budget)==Status::Precondition);
+        std::shared_ptr<const StaticTypeSupport<Text>> narrow;
+        check(StaticTypeSupport<Text>::create("NarrowWide",{profile.wire,1},budget,narrow)==Status::Ok);
+        OwnedSample narrow_sample;
+        SampleRef narrow_write;ConstSampleRef narrow_read;
+        check(narrow->create_data(budget,narrow_sample)==Status::Ok &&
+            narrow->borrow_data(narrow_sample,narrow_write)==Status::Ok &&
+            narrow->borrow_data(narrow_sample,narrow_read)==Status::Ok);
+        check(narrow->set_text(narrow_write,u"A",budget)==Status::Ok);
+        check(copy_text_from_dynamic(*dynamic,dyn_read,*narrow,narrow_write,budget)==Status::LimitExceeded);
+        check(narrow->get_text(narrow_read,budget,actual)==Status::Ok && actual==u"A");
     }
     {
         // 실제 dynamic execution TX profile의 최대값을 기존 Core encapsulation과 대조한다.

@@ -1,0 +1,36 @@
+#pragma once
+
+#include "DynamicExecutionTypeSupport.hpp"
+#include "StaticTypeSupport.hpp"
+
+#include <string>
+#include <string_view>
+
+namespace dds::xtypes::detail {
+
+// 같은 문자 종류의 정적 값을 기존 동적 root owner로 전달한다.
+// 각 support가 자기 sample을 pin하고 입력 view는 set_text 호출 밖에 남지 않는다.
+template<class Char>
+Status copy_text_to_dynamic(const StaticTypeSupport<std::basic_string<Char>>& source_support,
+                            const ConstSampleRef& source,
+                            const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                            OperationBudget& budget) noexcept {
+    std::basic_string<Char> value;
+    const auto status=source_support.get_text(source,budget,value);
+    if(status!=Status::Ok)return status;
+    return target_support.set_text(target,std::basic_string_view<Char>(value),budget);
+}
+
+// 동적 root가 만든 독립 owning 값을 정적 target에 전달한다.
+// 정적 profile의 code-unit/wire cap 및 UTF는 기존 set_text가 다시 검증한다.
+template<class Char>
+Status copy_text_from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+                              const StaticTypeSupport<std::basic_string<Char>>& target_support,
+                              const SampleRef& target,OperationBudget& budget) noexcept {
+    std::basic_string<Char> value;
+    const auto status=source_support.get_text(source,budget,value);
+    if(status!=Status::Ok)return status;
+    return target_support.set_text(target,value,budget);
+}
+
+} // namespace dds::xtypes::detail

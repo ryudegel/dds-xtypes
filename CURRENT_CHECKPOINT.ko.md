@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163d (CURRENT)
+## 2026-12-14 — IMPL-163e (CURRENT)
+
+## IMPL-163e — connect reviewed static and dynamic text conversion · PARTIAL/IN_PROGRESS
+
+부모 `5a95f1f17fd66293a8f994603c8ebe58c36ce020`. source와 target이 각각 자기 sample을 pin하고 동일 문자 종류 값만 기존 checked get/set으로 전달한다. CDR 변환 없이 owning 후보와 동기 view를 사용하고 대상 cap·권한 실패를 원자 처리한다. 양방향 String16·foreign binding·대상 cap 보존 fixture 작성·미실행. 공개 ABI 및 범용 복합 변환은 미완료. 변경 `adapters/dds_cdr/TextTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-313 독립 검토 대기. 다음 WP11 변환의 static target 후보 복제 비용 또는 64KB 초과 string transfer 경계 보강. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163d
 
 ## IMPL-163d — bind typed dynamic root text to the existing DAT owner · PARTIAL/IN_PROGRESS
 
