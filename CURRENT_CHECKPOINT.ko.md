@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ab (CURRENT)
+## 2026-12-14 — IMPL-157n (CURRENT)
+
+## IMPL-157n — add bounded static String8 and String16 value access · PARTIAL/IN_PROGRESS
+
+부모 `875c66f1cbd7af30d64894ea55937305dd4605f6`. String8/16 typed get/set와 copy_data가 동일 owner pin, 기존 wire sizing 및 native UTF 검사, 논리 사본 예산, noexcept swap을 공유한다. UTF-8/16·bound·실패 보존 fixture 작성·미실행. allocator peak 및 공개 PSM는 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-288 독립 검토 대기. 다음 IMPL-123ac scope metadata 또는 IMPL-157o bounded text diagnostics. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ab
 
 ## IMPL-123ab — retain supported explicit builtin descriptor tokens · PARTIAL/IN_PROGRESS
 

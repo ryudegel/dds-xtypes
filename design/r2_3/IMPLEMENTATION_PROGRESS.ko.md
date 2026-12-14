@@ -1201,3 +1201,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123ab — retain supported explicit builtin descriptor tokens · PARTIAL/IN_PROGRESS
 
 부모 `4df8c09559e419195928d47cd85736d06055b001`. 기존 lowering에서 검증한 explicit Extensibility·AutoId·TryConstruct enum token과 Boolean token을 동일 builtin occurrence의 descriptor 값으로 보존한다. 소스 include 수명·복제 예산을 분리한다. lowercase legacy alias, 문자열·정수식 등의 provenance는 미완료. site 및 occurrence 순서 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-287 독립 검토 대기. 다음 IMPL-123ac의 module scope builtin metadata 계약 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157n — add bounded static String8 and String16 value access · PARTIAL/IN_PROGRESS
+
+부모 `875c66f1cbd7af30d64894ea55937305dd4605f6`. String8/16 typed get/set와 copy_data가 동일 owner pin, 기존 wire sizing 및 native UTF 검사, 논리 사본 예산, noexcept swap을 공유한다. UTF-8/16·bound·실패 보존 fixture 작성·미실행. allocator peak 및 공개 PSM는 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-288 독립 검토 대기. 다음 IMPL-123ac scope metadata 또는 IMPL-157o bounded text diagnostics. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

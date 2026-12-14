@@ -4,6 +4,7 @@
 #include "PrimitiveArrayXcdr2.hpp"
 #include "StaticFinalStructCodec.hpp"
 #include <array>
+#include <dds/xtypes/detail/NameValidation.hpp>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
 namespace dds::xtypes::detail {
@@ -121,6 +122,23 @@ public:
         if(status==Status::Ok) *value=input;
         return status;
     }
+    // String8/16 값은 owner를 확인하고 독립 사본으로만 교환한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && text,int> =0>
+    Status get_text(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&out)return Status::InvalidArgument;
+        return replace_text(*value,out,budget);
+    }
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && text,int> =0>
+    Status set_text(const SampleRef& sample,const T& input,OperationBudget& budget) const noexcept {
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&input)return Status::InvalidArgument;
+        return replace_text(input,*value,budget);
+    }
     // sequence 전체 값 접근: 내부 소유 저장소를 노출하지 않고 독립 후보만 발행한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && sequence,int> =0>
     Status get_sequence(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
@@ -187,17 +205,7 @@ public:
             // typed set/get과 같은 cap/Boolean 후보 검증을 copy에도 적용한다.
             return replace_sequence(*from,*to,budget);
         }else if constexpr(text) {
-            constexpr auto unit=sizeof(typename T::value_type);
-            if(from->size()>(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
-            const auto st=budget.charge(from->size(),from->size(),from->size()*unit);
-            if(st!=Status::Ok)return st;
-            try {
-                // std::allocator 소유 문자열/sequence의 후보를 만든 뒤에만 대상 값을 바꾼다.
-                T candidate(*from);to->swap(candidate);
-                return Status::Ok;
-            }catch(const std::bad_alloc&){return Status::NoMemory;}
-             catch(const std::length_error&){return Status::LimitExceeded;}
-             catch(...){return Status::Error;}
+            return replace_text(*from,*to,budget);
         } else if constexpr(array) {
             return replace_array(*from,*to,budget);
         } else {
@@ -274,6 +282,35 @@ private:
             }
             static_assert(std::is_nothrow_copy_assignable_v<T>);
             target=source;return Status::Ok;
+        }
+    }
+    Status replace_text(const T& source,T& target,OperationBudget& budget) const noexcept {
+        if constexpr(!text)return Status::Unsupported;
+        else{
+            // wire cap과 code-unit 한도를 기존 size 경로로 확인한다. 검증에 CDR 후보는 필요 없다.
+            std::size_t measured=0;
+            const auto st=size_value(source,state_->profile,budget,measured);
+            if(st!=Status::Ok)return st;
+            constexpr auto unit=sizeof(typename T::value_type);
+            if(source.size()>=(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
+            const auto validate=budget.charge(source.size(),0,0);
+            if(validate!=Status::Ok)return validate;
+            if constexpr(std::is_same_v<T,std::string>){
+                if(!valid_utf8_no_nul(source))return Status::InvalidArgument;
+            }else{
+                if(!valid_utf16_no_nul(source))return Status::InvalidArgument;
+            }
+            // 종결 unit을 포함한 논리 사본을 예약하고 swap까지 기존 값을 유지한다.
+            const auto copy=budget.charge(source.size(),source.size(),(source.size()+1)*unit);
+            if(copy!=Status::Ok)return copy;
+            try{
+                T candidate(source);
+                static_assert(noexcept(target.swap(candidate)));
+                target.swap(candidate);
+                return Status::Ok;
+            }catch(const std::bad_alloc&){return Status::NoMemory;}
+             catch(const std::length_error&){return Status::LimitExceeded;}
+             catch(...){return Status::Error;}
         }
     }
     Status replace_sequence(const T& source,T& target,OperationBudget& budget) const noexcept {

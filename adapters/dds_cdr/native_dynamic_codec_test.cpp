@@ -71,6 +71,35 @@ int main(){
         check(support->borrow_data(other,write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
         check(support->copy_data(read,write,budget)==Status::Ok);
         check(to_cdr_buffer(*support,other,budget,actual)==Status::Ok && actual==bytes);
+        // typed 값 접근도 같은 소유권·wire cap·UTF 검사를 사용하며 실패 시 기존 값을 유지한다.
+        std::string text="saved";
+        auto denied=OperationBudget({0,0,0,0});
+        check(support->get_text(read,denied,text)==Status::BudgetExceeded && text=="saved");
+        check(support->get_text(read,budget,text)==Status::Ok && text=="dds");
+        check(support->set_text(write,"long",budget)==Status::LimitExceeded);
+        check(support->set_text(write,std::string(1,static_cast<char>(0xff)),budget)==Status::InvalidArgument);
+        check(to_cdr_buffer(*support,other,budget,actual)==Status::Ok && actual==bytes);
+        check(support->set_text(write,"new",budget)==Status::Ok);
+        const std::vector<std::uint8_t> updated{4,0,0,0,'n','e','w',0};
+        check(to_cdr_buffer(*support,other,budget,actual)==Status::Ok && actual==updated);
+    }
+    {
+        // UTF-16 pair는 두 code unit이며 단독 surrogate 또는 초과 bound는 발행하지 않는다.
+        auto budget=enough();
+        using Text=std::u16string;
+        const StaticTextSupportProfile profile{{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,64},2};
+        std::shared_ptr<const StaticTypeSupport<Text>> support;
+        check(StaticTypeSupport<Text>::create("Wide",profile,budget,support)==Status::Ok);
+        OwnedSample sample;
+        SampleRef write;ConstSampleRef read;
+        check(support->create_data(budget,sample)==Status::Ok && support->borrow_data(sample,write)==Status::Ok);
+        check(support->borrow_data(sample,read)==Status::Ok);
+        const Text pair{char16_t{0xd83d},char16_t{0xde00}};
+        check(support->set_text(write,pair,budget)==Status::Ok);
+        check(support->set_text(write,Text(1,char16_t{0xd83d}),budget)==Status::InvalidArgument);
+        check(support->set_text(write,u"abc",budget)==Status::LimitExceeded);
+        Text actual;
+        check(support->get_text(read,budget,actual)==Status::Ok && actual==pair);
     }
     {
         // 정적 Int32 sequence의 기존 XCDR2 codec, 공통 TypeSupport 및 atomic 실패 경계를 확인한다.
