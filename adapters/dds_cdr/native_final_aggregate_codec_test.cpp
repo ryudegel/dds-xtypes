@@ -513,6 +513,20 @@ int main(){
         check(Unsupported::key_maximum_size(gb,maximum)==Status::Unsupported && maximum==3);
         OperationBudget shallow({1000,1000,1,65536});
         check(Fallback::key_maximum_size(shallow,maximum)==Status::BudgetExceeded && maximum==3);
+        Outer sample{{0x01020304,true},0x1234,99};
+        const std::string fallback_bytes("\x12\x34\x01\x00\x01\x02\x03\x04",8);
+        const std::string explicit_bytes("\x12\x34\x01",3);
+        const auto fallback_hash=finish_key_hash(fallback_bytes,8);
+        const auto explicit_hash=finish_key_hash(explicit_bytes,3);
+        KeyHash hash{};
+        check(Fallback::calculate_key_hash(sample,8,gb,hash)==Status::Ok && hash==fallback_hash);
+        check(Explicit::calculate_key_hash(sample,3,gb,hash)==Status::Ok && hash==explicit_hash);
+        sample.child.number=77;sample.ignored=-1;
+        check(Explicit::calculate_key_hash(sample,3,gb,hash)==Status::Ok && hash==explicit_hash);
+        check(Fallback::calculate_key_hash(sample,7,gb,hash)==Status::LimitExceeded && hash==explicit_hash);
+        check(Fallback::calculate_key_hash(sample,8,shallow,hash)==Status::BudgetExceeded && hash==explicit_hash);
+        check(Keyless::calculate_key_hash(sample,8,gb,hash)==Status::Precondition && hash==explicit_hash);
+        check(Unsupported::calculate_key_hash(OptionalOuter{},8,gb,hash)==Status::Unsupported && hash==explicit_hash);
     }
     // 정적 field descriptor의 canonical 최대는 non-key와 선언 순서에 무관하다.
     {

@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164n (CURRENT)
+
+## IMPL-164n — execute static nested canonical key in one Core buffer · PARTIAL/IN_PROGRESS
+
+부모 `840bb884206f241f0a53910dd1f6df8edaf77edb`. 정적 nested key hash writer를 최대 크기와 같은 key_entries projection 및 동일 Core XCDR2 BE buffer에 연결했다. 각 scope의 명시 key 또는 선택된 child의 전체 field fallback을 재귀 실행하며 semantic depth·dispatch budget·extent·scratch cap을 확인하고 성공 시에만 hash 발행한다. 독립 기대 bytes, explicit/fallback, non-key 변화, cap/depth 실패 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-366 독립 검토 대기. 다음: 정적/동적 keyed nested TypeSupport 및 변환 일치 fixture와 최종 저장. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-164m (CURRENT)
 
 ## IMPL-164m — lower explicit static nested canonical key maximum · PARTIAL/IN_PROGRESS

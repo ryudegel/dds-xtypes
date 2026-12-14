@@ -102,11 +102,7 @@ class StaticFinalStructCodec final {
     }
     static constexpr std::size_t key_count=(std::size_t{0}+...+
         (StaticFieldIsKey<Fields>::value?std::size_t{1}:std::size_t{0}));
-    // 첫 실행 범위는 검토된 정수/Boolean key만이다. non-key의 종류는 key 최대에 영향이 없다.
-    static constexpr bool fixed_key_supported=((!StaticFieldIsKey<Fields>::value ||
-        (Traits<Field<Fields>>::supported && std::is_integral_v<typename StaticFinalFieldTraits<Field<Fields>>::Value> &&
-         !StaticFinalFieldTraits<Field<Fields>>::optional)) && ...);
-    // 선택된 child에 명시 key가 없는 경우 전체 field가 effective key다.
+     // 선택된 child에 명시 key가 없는 경우 전체 field가 effective key다.
     // 이 좁은 projection에서는 optional 및 고정 정수/Boolean 이외 leaf는 거부한다.
     template<class F> static constexpr bool key_field_supported() noexcept {
         if constexpr(StaticFinalFieldTraits<Field<F>>::optional)return false;
@@ -232,7 +228,7 @@ public:
     // 현재 표본의 wire profile이나 길이로 hash 모드를 결정하지 않는다.
     static Status calculate_key_hash(const T& sample,std::size_t byte_limit,OperationBudget& budget,
                                      KeyHash& out) noexcept {
-        if constexpr(!supported || !fixed_key_supported)return Status::Unsupported;
+        if constexpr(!supported || !key_projection_supported<false>())return Status::Unsupported;
         else if constexpr(!key_count)return Status::Precondition;
         else{
             if(!byte_limit)return Status::InvalidArgument;
@@ -243,13 +239,7 @@ public:
             try{
                 cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,maximum);
                 if(!buffer.reserve_output(maximum))return Status::LimitExceeded;
-                constexpr auto entries=key_entries();
-                for(const auto& entry:entries){
-                    // ID dispatch는 각 descriptor를 방문할 수 있으므로 실제 상한을 차감한다.
-                    st=budget.charge(sizeof...(Fields),1,0);if(st!=Status::Ok)return st;
-                    if(!((entry.id==Fields::id && write_key_field<Fields>(buffer,sample)) || ...))
-                        return Status::Error;
-                }
+                st=key_write_body<false>(buffer,sample,budget);if(st!=Status::Ok)return st;
                 const auto actual=buffer.input_size();
                 if(actual!=maximum)return Status::Error;
                 st=budget.charge(1,0,actual);if(st!=Status::Ok)return st;
@@ -475,15 +465,29 @@ private:
         else return size.scalar(Traits<Field<F>>::width)?Status::Ok:Status::LimitExceeded;
     }
 
-    // key marker가 없는 field는 값을 읽지 않는다. optional/지원하지 않는 key는
-    // 상위 fixed_key_supported가 이미 거부하며 Core scalar writer를 그대로 사용한다.
+    // 크기 산정과 동일한 scope별 정렬 및 effective key 선택을 사용한다.
+    // child의 sample framing이나 별도 CDR origin을 만들지 않는다.
+    template<bool All>
+    static Status key_write_body(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        constexpr auto entries=key_entries<All>();
+        for(const auto& entry:entries){
+            auto st=budget.charge(sizeof...(Fields),1,0);if(st!=Status::Ok)return st;
+            if(!((entry.id==Fields::id && (st=key_write_member<Fields>(buffer,sample,budget),true)) || ...))
+                return Status::Error;
+            if(st!=Status::Ok)return st;
+        }
+        return Status::Ok;
+    }
+    static Status nested_key_write(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
+        return key_write_body<key_count==0>(buffer,sample,budget);
+    }
     template<class F>
-    static bool write_key_field(cdr::CdrBuffer& buffer,const T& sample) {
-        if constexpr(StaticFieldIsKey<F>::value && !StaticFinalFieldTraits<Field<F>>::optional &&
-                     Traits<Field<F>>::supported &&
-                     std::is_integral_v<typename StaticFinalFieldTraits<Field<F>>::Value>)
-            return Traits<Field<F>>::write(buffer,sample.*F::pointer);
-        else return false;
+    static Status key_write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
+        if constexpr(!key_field_supported<F>())return Status::Unsupported;
+        else if constexpr(Nested<F>::nested)
+            return Nested<F>::Codec::nested_key_write(buffer,sample.*F::pointer,budget);
+        else return Traits<Field<F>>::write(buffer,sample.*F::pointer)?Status::Ok:Status::Error;
     }
 
     // 중첩 출력도 하나의 임시 문자열에 추가한다. 중간에 완성된 child 문자열을 발행하지 않는다.

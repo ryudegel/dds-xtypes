@@ -1517,3 +1517,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164m — lower explicit static nested canonical key maximum · PARTIAL/IN_PROGRESS
 
 부모 `18441c8be11fa9176f1ad9549adb8ac3d91ebbcc`. StaticKeyStructField로 명시 required FINAL key child를 표현한다. 기존 dynamic canonical projection과 동일하게 선택된 child에 명시 key가 있으면 해당 key만, 없으면 모든 child field를 MemberId 순서로 포함한다. 고정 정수/Boolean leaf와 동일 Core calculator를 재사용하고 optional/미지원 leaf는 거부한다. nested canonical 최대 산정 및 root keyless·depth 실패 fixture 작성·미실행. nested hash writer는 다음 배치 전까지 거부 유지. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-365 독립 검토 대기. 다음: 동일 projection의 재귀 canonical writer 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164n — execute static nested canonical key in one Core buffer · PARTIAL/IN_PROGRESS
+
+부모 `840bb884206f241f0a53910dd1f6df8edaf77edb`. 정적 nested key hash writer를 최대 크기와 같은 key_entries projection 및 동일 Core XCDR2 BE buffer에 연결했다. 각 scope의 명시 key 또는 선택된 child의 전체 field fallback을 재귀 실행하며 semantic depth·dispatch budget·extent·scratch cap을 확인하고 성공 시에만 hash 발행한다. 독립 기대 bytes, explicit/fallback, non-key 변화, cap/depth 실패 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-366 독립 검토 대기. 다음: 정적/동적 keyed nested TypeSupport 및 변환 일치 fixture와 최종 저장. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
