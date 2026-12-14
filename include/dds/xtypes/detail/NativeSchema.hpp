@@ -18,6 +18,7 @@ public:
         if(!layout)return Status::InvalidArgument;
         try{
             const auto& state=*layout.state_;
+            const auto metadata=state.model.metadata();
             auto st=WireSchema::charge_nodes(state.nodes.size(),budget);if(st!=Status::Ok)return st;
             std::vector<WireSchemaNode> nodes;
             nodes.reserve(state.nodes.size());
@@ -39,6 +40,11 @@ public:
                 }else if(const auto* enumeration=std::get_if<EnumSpec>(&spec)){
                     node.bit_bound=static_cast<std::uint16_t>(enumeration->bound);
                     node.enumerated_ext=enumeration->ext;
+                    // 같은 native arena에서 보존한 explicit/bare opt-in만 COMP로 전달한다.
+                    if(metadata && metadata->parts().builtin){
+                        st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                        node.enum_ignore_literal_names=metadata->parts().builtin->enum_policy(state.model_nodes[i]).ignore();
+                    }
                     // 기본 literal 탐색도 실제 선언 개수만큼 선차감한다.
                     st=budget.charge(enumeration->literals.size(),0,0);if(st!=Status::Ok)return st;
                     node.enum_default_value=enumeration->literals[default_literal_index(enumeration->literals)].value;

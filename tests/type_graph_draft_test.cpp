@@ -2,6 +2,8 @@
 #include <dds/xtypes/detail/TypeParser.hpp>
 #include <dds/xtypes/detail/IdlLexer.hpp>
 #include <dds/xtypes/detail/IdlTypeParser.hpp>
+#include <dds/xtypes/detail/NativeSchema.hpp>
+#include <dds/xtypes/detail/WireAssignability.hpp>
 #include <cmath>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
@@ -509,6 +511,29 @@ int main() {
             options,budget,output)==Status::Unsupported && output.roots[0].same_snapshot(saved_name_policy));
         check(idl.load_document({"local:model.idl","@ignore_literal_names @ignore_literal_names(FALSE) enum Wrong { A };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_name_policy));
+        // 실제 IDL 결과의 두 native projection에서만 이름을 무시한다.
+        check(idl.load_document({"local:model.idl",
+            "@ignore_literal_names @final enum Left { L }; @ignore_literal_names(TRUE) @final enum Right { R }; "
+            "@ignore_literal_names(FALSE) @final enum StrictSide { S }; "
+            "@ignore_literal_names @final enum OtherValue { @value(1) V };"},
+            options,budget,output)==Status::Ok && output.roots.size()==4);
+        OperationBudget compare_budget({100000,100000,64,1024*1024});
+        WireSchema left,right,strict_side,other_value;
+        check(NativeSchema::from_type(output.roots[0],compare_budget,left)==Status::Ok &&
+            NativeSchema::from_type(output.roots[1],compare_budget,right)==Status::Ok &&
+            NativeSchema::from_type(output.roots[2],compare_budget,strict_side)==Status::Ok &&
+            NativeSchema::from_type(output.roots[3],compare_budget,other_value)==Status::Ok);
+        WireAssignment comparison;
+        check(WireAssignability::compare(left,right,compare_budget,comparison)==Status::Ok &&
+            comparison.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(right,left,compare_budget,comparison)==Status::Ok &&
+            comparison.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(left,strict_side,compare_budget,comparison)==Status::Ok &&
+            comparison.verdict==WireAssignmentVerdict::Indeterminate);
+        check(WireAssignability::compare(left,other_value,compare_budget,comparison)==Status::Ok &&
+            comparison.verdict==WireAssignmentVerdict::NotAssignable);
+        WireSchema forged;
+        check(WireSchema::validate_graph(*left.nodes(),left.root(),compare_budget,forged)==Status::Malformed && !forged);
         const auto bounded_enum=output.roots[0];
         check(idl.load_document({"local:model.idl","@bit_bound(33) enum Oversize { A };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(bounded_enum));

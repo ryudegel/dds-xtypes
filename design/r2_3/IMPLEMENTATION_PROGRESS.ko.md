@@ -1265,3 +1265,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123ak — bound binary128 lexical replay without weakening required errors · PARTIAL/IN_PROGRESS
 
 부모 `4fc59e50e4fbf59b059c0426792bc72b9f69b705`. source Float128 실제 변환 steps를 optional descriptor replay에 별도 예약한다. descriptor 제한의 typed-only fallback을 실제 parser 및 attachment 발행 오류 처리와 분리한다. 1.5 raw provenance와 주석 사이 unary sign의 typed-only fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-302 독립 검토 대기. 다음 IMPL-123al native enum name 정책의 방향/양쪽 opt-in fixture 및 기존 COMP source 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123al — consume mutual native opt-in in enum assignability · PARTIAL/IN_PROGRESS
+
+부모 `d3f75ddfe997b2ce33b1169af12bc01fbb9109f1`. 원본 arena의 enum semantic sidecar를 검증 native projection에 전달하고 두 native 선언 모두 opt-in일 때만 이름 비교를 생략한다. 기존 FINAL domain·KeyHolder·remote Unknown 경계 유지. 방향, opt-out, 다른 값 및 generic graph 증거 거부 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/NativeSchema.hpp`, `include/dds/xtypes/detail/WireSchema.hpp`, `include/dds/xtypes/detail/WireAssignability.hpp`, `tests/type_graph_draft_test.cpp`. DCR-303 독립 검토 대기. 다음 IMPL-123am enum key/union domain fixture 보강 또는 독립 reserved-member/WP07 follow-up. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

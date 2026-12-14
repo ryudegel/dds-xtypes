@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ak (CURRENT)
+## 2026-12-14 — IMPL-123al (CURRENT)
+
+## IMPL-123al — consume mutual native opt-in in enum assignability · PARTIAL/IN_PROGRESS
+
+부모 `d3f75ddfe997b2ce33b1169af12bc01fbb9109f1`. 원본 arena의 enum semantic sidecar를 검증 native projection에 전달하고 두 native 선언 모두 opt-in일 때만 이름 비교를 생략한다. 기존 FINAL domain·KeyHolder·remote Unknown 경계 유지. 방향, opt-out, 다른 값 및 generic graph 증거 거부 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/NativeSchema.hpp`, `include/dds/xtypes/detail/WireSchema.hpp`, `include/dds/xtypes/detail/WireAssignability.hpp`, `tests/type_graph_draft_test.cpp`. DCR-303 독립 검토 대기. 다음 IMPL-123am enum key/union domain fixture 보강 또는 독립 reserved-member/WP07 follow-up. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ak
 
 ## IMPL-123ak — bound binary128 lexical replay without weakening required errors · PARTIAL/IN_PROGRESS
 

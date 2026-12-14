@@ -63,6 +63,8 @@ struct WireSchemaNode {
     // 절대 bit position은 sample CDR offset이나 C++ ABI가 아니다.
     std::vector<BitfieldSpec> bitfields;
     std::optional<std::uint32_t> bitset_extent;
+    // 검증된 NativeSchema의 enum 선언만 이름 무시 opt-in을 증명할 수 있다.
+    bool enum_ignore_literal_names=false;
 };
 
 class WireSchema final {
@@ -82,6 +84,7 @@ public:
             auto st=validate(nodes,root,budget);if(st!=Status::Ok)return st;
             st=charge_nodes(nodes.size(),budget);if(st!=Status::Ok)return st;
             for(const auto& node:nodes){
+                if(node.enum_ignore_literal_names)return Status::Malformed;
                 st=budget.charge(node.dimensions.size(),0,node.dimensions.size()*sizeof(std::uint32_t));
                 if(st!=Status::Ok)return st;
             }
@@ -145,7 +148,8 @@ private:
                    (kind==Kind::Enum && node.enumerated.empty()))return Status::Malformed;
                 st=budget.charge(node.enumerated.size(),0,0);if(st!=Status::Ok)return st;
                 if(node.enumerated_ext && !valid_ext(*node.enumerated_ext))return Status::Malformed;
-                if(kind!=Kind::Enum && node.enum_default_value)return Status::Malformed;
+                if(kind!=Kind::Enum && (node.enum_default_value || node.enum_ignore_literal_names))
+                    return Status::Malformed;
                 bool default_found=!node.enum_default_value,explicit_default=false;
                 std::optional<std::int32_t> previous;
                 for(const auto& entry:node.enumerated){
@@ -164,7 +168,8 @@ private:
                     previous=entry.value;
                 }
                 if(!default_found)return Status::Malformed;
-            }else if(node.bit_bound || !node.enumerated.empty() || node.enumerated_ext || node.enum_default_value)
+            }else if(node.bit_bound || !node.enumerated.empty() || node.enumerated_ext ||
+                     node.enum_default_value || node.enum_ignore_literal_names)
                 return Status::Malformed;
             if(aggregate!=node.extensibility.has_value() || (!aggregate && !node.members.empty()) ||
                (node.extensibility && !valid_aggregate_ext(*node.extensibility)) ||

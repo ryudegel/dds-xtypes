@@ -34,13 +34,14 @@ public:
         if(!target || !source)return Status::InvalidArgument;
         if(encoding && *encoding!=RepresentationId::Xcdr1 && *encoding!=RepresentationId::Xcdr2)
             return Status::Unsupported;
-        WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding,options);
+        const bool native_pair=target.has_native_graph_evidence() && source.has_native_graph_evidence();
+        WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding,options,native_pair);
         WireAssignment next;
         auto st=comparison.node(target.root(),source.root(),0,next);
         // 일반 재방문은 여전히 unknown이다. 양쪽 검증된 native graph에
         // 대해서만 제한된 pair-obligation 폐쇄를 별도로 증명한다.
         if(st==Status::Ok && next.verdict==WireAssignmentVerdict::Indeterminate &&
-           target.has_native_graph_evidence() && source.has_native_graph_evidence())
+           native_pair)
             st=comparison.prove_recursive_subset(target.root(),source.root(),next);
         if(st==Status::Ok)out=next;
         return st;
@@ -65,8 +66,9 @@ private:
 
     WireAssignability(const std::vector<WireSchemaNode>& target,const std::vector<WireSchemaNode>& source,
                       OperationBudget& budget,std::optional<RepresentationId> encoding,
-                      WireAssignmentOptions options) noexcept
-        : target_(target),source_(source),budget_(budget),encoding_(encoding),options_(options) {}
+                      WireAssignmentOptions options,bool native_pair) noexcept
+        : target_(target),source_(source),budget_(budget),encoding_(encoding),options_(options),
+          native_pair_(native_pair) {}
 
     // 독립 TypeArena의 제한적 coinductive graph 검증: 각 pair는 한 번만
     // 조사하고, 다시 나타난 pair는 미해결 obligation으로 취급한다.
@@ -264,19 +266,20 @@ private:
         return Status::Ok;
     }
 
-    // 기존 MinimalAssignability의 enum 규칙과 동일한 방향성.
-    // native 양쪽 ext가 확정된 경우만 사용. literal-name 무시 증거가
-    // 없으므로 이름 충돌은 부정 단정하지 않고 Indeterminate를 유지한다.
+    // XTypes 1.3 Table 18의 enum domain 검사를 유지한다. 양쪽 native opt-in이
+    // 확인된 경우에만 literal-name 비교를 건너뛰고, 나머지 이름 충돌은 기존 Indeterminate다.
     Status enumeration(const WireSchemaNode& r,const WireSchemaNode& w,WireAssignment& out) noexcept {
         if(!r.enumerated_ext || !w.enumerated_ext || !r.bit_bound || !w.bit_bound)return Status::Ok;
         if(r.enumerated_ext!=w.enumerated_ext){out.verdict=Verdict::NotAssignable;return Status::Ok;}
         if(r.bit_bound!=w.bit_bound)return Status::Ok;
         const bool final=r.enumerated_ext==Extensibility::Final;
         if(final && r.enumerated.size()!=w.enumerated.size()){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-        for(const auto& re:r.enumerated)for(const auto& we:w.enumerated){
-            auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
-            st=budget_.charge((std::min)(re.name.size(),we.name.size()),0,0);if(st!=Status::Ok)return st;
-            if((re.name==we.name)!=(re.value==we.value))return Status::Ok;
+        if(!(native_pair_ && r.enum_ignore_literal_names && w.enum_ignore_literal_names)){
+            for(const auto& re:r.enumerated)for(const auto& we:w.enumerated){
+                auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                st=budget_.charge((std::min)(re.name.size(),we.name.size()),0,0);if(st!=Status::Ok)return st;
+                if((re.name==we.name)!=(re.value==we.value))return Status::Ok;
+            }
         }
         if(final){
             for(std::size_t i=0;i<r.enumerated.size();++i){
@@ -763,6 +766,7 @@ private:
     OperationBudget& budget_;
     std::optional<RepresentationId> encoding_;
     WireAssignmentOptions options_;
+    bool native_pair_;
     std::array<std::optional<ActivePair>,32> path_{};
 };
 
