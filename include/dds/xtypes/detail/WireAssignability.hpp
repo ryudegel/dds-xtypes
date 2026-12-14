@@ -48,6 +48,19 @@ public:
 private:
     using Verdict=WireAssignmentVerdict;
     using Pair=std::pair<std::uint32_t,std::uint32_t>;
+    enum class RelatedView {Normal,Data,Holder};
+    struct ActivePair {Pair pair;RelatedView view;};
+    // 재귀의 현재 경로만 유지한다. 형제 분기나 이전 실패한 related
+    // 비교의 slot이 남아 다음 KeyHolder를 순환으로 오인하지 않게 한다.
+    struct ActiveScope {
+        std::optional<ActivePair>& slot;
+        ~ActiveScope(){slot.reset();}
+    };
+    bool active(Pair pair,RelatedView view,std::size_t depth) const noexcept {
+        for(std::size_t i=0;i<depth;++i)
+            if(path_[i] && path_[i]->pair==pair && path_[i]->view==view)return true;
+        return false;
+    }
 
     WireAssignability(const std::vector<WireSchemaNode>& target,const std::vector<WireSchemaNode>& source,
                       OperationBudget& budget,std::optional<RepresentationId> encoding,
@@ -190,11 +203,11 @@ private:
         }
         // aggregate와 collection 모두 동일한 active-pair 경계를 쓴다.
         // 재귀 재방문은 MINIMAL equivalence의 증거가 아니다.
-        const auto end=path_.begin()+depth;
         st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;
         const Pair current{to,from};
-        if(std::find(path_.begin(),end,current)!=end)return Status::Ok;
-        *end=current;
+        if(active(current,RelatedView::Normal,depth))return Status::Ok;
+        path_[depth]=ActivePair{current,RelatedView::Normal};
+        const ActiveScope scope{path_[depth]};
         if(reader.kind==Kind::Structure || writer.kind==Kind::Structure){
             if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
             if(depth!=0){
@@ -322,6 +335,11 @@ private:
             return enumeration(r,w,out);
         }
         if(w.kind==Kind::Structure)return related_structure(to,from,true,depth,out);
+        st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;
+        const Pair current{to,from};
+        if(active(current,RelatedView::Holder,depth))return Status::Ok;
+        path_[depth]=ActivePair{current,RelatedView::Holder};
+        const ActiveScope scope{path_[depth]};
         if(w.kind==Kind::Union){
             if(r.extensibility!=w.extensibility || r.discriminator_key!=w.discriminator_key)
                 {out.verdict=Verdict::NotAssignable;return Status::Ok;}
@@ -353,9 +371,11 @@ private:
                              std::size_t depth,WireAssignment& out) noexcept {
         if(depth>=path_.size() || depth>=budget_.remaining().depth)return Status::BudgetExceeded;
         const Pair current{to,from};
+        const auto view=holder?RelatedView::Holder:RelatedView::Data;
         auto st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;
-        if(std::find(path_.begin(),path_.begin()+depth,current)!=path_.begin()+depth)return Status::Ok;
-        path_[depth]=current;
+        if(active(current,view,depth))return Status::Ok;
+        path_[depth]=ActivePair{current,view};
+        const ActiveScope scope{path_[depth]};
         const auto& r=target_[to];const auto& w=source_[from];
         if(r.extensibility!=w.extensibility || !delimited_aggregate(w) ||
            r.members.empty() || w.members.empty())return Status::Ok;
@@ -640,7 +660,7 @@ private:
     OperationBudget& budget_;
     std::optional<RepresentationId> encoding_;
     WireAssignmentOptions options_;
-    std::array<Pair,32> path_{};
+    std::array<std::optional<ActivePair>,32> path_{};
 };
 
 } // namespace dds::xtypes::detail

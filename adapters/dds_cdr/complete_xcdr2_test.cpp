@@ -1000,6 +1000,13 @@ int main() {
         check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
         seq.element_flags.try_construct.reset();seq.key_flags.external=false;
         check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
+        // 순환 shape-only collection은 재방문을 동등성으로 승격하지 않는다.
+        WireSchemaNode cycle;cycle.kind=Kind::Sequence;cycle.element=0;cycle.bound=8;
+        WireSchema recursive;
+        check(WireSchema::validate_graph({cycle},0,budget,recursive)==Status::Ok);
+        WireAssignment comparison;
+        check(WireAssignability::compare(recursive,recursive,budget,comparison)==Status::Ok &&
+              comparison.verdict==WireAssignmentVerdict::Indeterminate);
         leaf.discriminator_key=true;
         check(WireSchema::validate_graph({leaf},0,budget,schema)==Status::Malformed && schema.same_snapshot(old));
     }

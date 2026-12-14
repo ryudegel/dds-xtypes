@@ -876,3 +876,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110n validate wire projection flags · PARTIAL/IN_PROGRESS
 
 부모 `b15d2967d31c1c0b336691122566da3c425a8be0`. IMPL-110n: 공용 WireSchema publication 시 TryConstruct enum, collection flag 적용 위치, aggregate ext, discriminator key, structure/union member flag 및 default 구조를 검증. Unknown flag는 기존 계약처럼 허용하되 잘못된 알려진 값은 거부. shape graph의 잘못된 enum/위치/출력 보존 fixture 작성·미실행. DCR-210 독립 리뷰 대기. 다음 113q. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-113q scoped active relation paths · PARTIAL/IN_PROGRESS
+
+부모 `66834301ec61bfaec8be4cb2ea225a001b2868a2`. IMPL-113q: WireAssignability의 active path를 Normal/Data/Holder 별로 구분하고 RAII scope가 종료 시 slot을 해제한다. 기존 depth/steps 경계 유지, KeyHolder collection/union 재귀도 실제 active-pair 검사. 재방문은 양의 증거가 아님. shape-only 순환 collection Indeterminate fixture 작성·미실행. DCR-211 독립 리뷰 대기. 다음 113r. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
