@@ -477,6 +477,15 @@ int main(){
         wire[4]=2;
         check(Codec::decode_bare_exact({wire.data(),wire.size()},profile,decoded,gb)==Status::Malformed &&
             decoded.child && decoded.child->extra==0x01020304);
+        std::string rendered;
+        check(Codec::print_data(decoded,128,gb,rendered)==Status::Ok);
+        check(rendered.find("4660")!=std::string::npos && rendered.find("16909060")!=std::string::npos);
+        const auto saved=rendered;
+        check(Codec::print_data(decoded,1,gb,rendered)==Status::LimitExceeded && rendered==saved);
+        OperationBudget shallow({1000,1000,1,65536});
+        check(Codec::print_data(decoded,128,shallow,rendered)==Status::BudgetExceeded && rendered==saved);
+        decoded.child.reset();
+        check(Codec::print_data(decoded,128,gb,rendered)==Status::Ok && rendered.find("null")!=std::string::npos);
     }
     // 정적 field descriptor의 canonical 최대는 non-key와 선언 순서에 무관하다.
     {

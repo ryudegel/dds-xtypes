@@ -1497,3 +1497,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164h — support optional static nested FINAL fields with recursive extent · PARTIAL/IN_PROGRESS
 
 부모 `86ba4e31741ca4156f2adcc09530084c01f6201b`. XCDR2 PLAIN optional 구조체의 presence와 동일 CDR body를 연결했다. 하위 optional 존재 여부를 상위 framing 검증에 재귀 반영하며 XCDR1 optional은 기존 보류 범위 유지. 최소/최대 크기, absent/present, 역직렬화 후보 내 emplace/reset 및 malformed rollback fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-360 독립 검토 대기. 다음: 정적 중첩 진단 출력의 공통 formatter 연계. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164i — render reviewed nested static structure diagnostics atomically · PARTIAL/IN_PROGRESS
+
+부모 `1e1791f225e63e32a5c5c52b8b041966b61d1071`. 기존 scalar 진단 formatter로 하위 required/optional FINAL 구조체의 MemberId label 및 null 표현을 재귀 구성한다. 동일 문자 cap·누적 예산·깊이 guard, 전부 성공한 문자열만 swap. 지원하지 않는 leaf의 기존 Unsupported 유지. nested 출력, null, cap/depth 실패 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-361 독립 검토 대기. 다음: Static/Dynamic compound schema mapping의 재귀 field descriptor 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164i (CURRENT)
+
+## IMPL-164i — render reviewed nested static structure diagnostics atomically · PARTIAL/IN_PROGRESS
+
+부모 `1e1791f225e63e32a5c5c52b8b041966b61d1071`. 기존 scalar 진단 formatter로 하위 required/optional FINAL 구조체의 MemberId label 및 null 표현을 재귀 구성한다. 동일 문자 cap·누적 예산·깊이 guard, 전부 성공한 문자열만 swap. 지원하지 않는 leaf의 기존 Unsupported 유지. nested 출력, null, cap/depth 실패 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-361 독립 검토 대기. 다음: Static/Dynamic compound schema mapping의 재귀 field descriptor 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-164h (CURRENT)
 
 ## IMPL-164h — support optional static nested FINAL fields with recursive extent · PARTIAL/IN_PROGRESS

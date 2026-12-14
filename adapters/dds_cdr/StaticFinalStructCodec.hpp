@@ -76,6 +76,10 @@ class StaticFinalStructCodec final {
     }
     // required child 안의 optional도 상위 representation admission에 반영한다.
     static constexpr bool optional=(field_has_optional<Fields>() || ...);
+    template<class F> static constexpr bool field_printable() noexcept {
+        if constexpr(Nested<F>::nested)return Nested<F>::Codec::diagnostic_supported;
+        else return std::is_integral_v<Value<F>>;
+    }
     static constexpr std::size_t key_count=(std::size_t{0}+...+
         (StaticFieldIsKey<Fields>::value?std::size_t{1}:std::size_t{0}));
     // 첫 실행 범위는 검토된 정수/Boolean key만이다. non-key의 종류는 key 최대에 영향이 없다.
@@ -135,6 +139,7 @@ public:
     // 내부 TypeSupport는 이미 검토된 field pack의 codec 조건만 재사용한다.
     static constexpr bool reviewed=supported;
     static constexpr bool has_optional_fields=optional;
+    static constexpr bool diagnostic_supported=supported && (field_printable<Fields>() && ...);
     // 이 순서는 wire의 선언 순서이며 ID 정렬 결과가 아니다.
     static constexpr std::array<std::uint32_t,sizeof...(Fields)> member_ids{{Fields::id...}};
     static Status size(const T& sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out,
@@ -252,18 +257,13 @@ public:
     }
 
     // 이름 reflection이 없는 검토 field pack은 선언 순서의 member ID를 진단 label로 사용한다.
-    // 기존 scalar formatter가 지원하는 integral/Boolean 및 그 optional만 발행한다.
+    // integral/Boolean leaf 및 이를 포함하는 명시적 구조체를 공통 formatter로 출력한다.
     static Status print_data(const T& sample,std::size_t max_chars,OperationBudget& budget,
                              std::string& out) noexcept {
-        if constexpr(!supported || !(std::is_integral_v<typename StaticFinalFieldTraits<Field<Fields>>::Value> && ...))
-            return Status::Unsupported;
+        if constexpr(!diagnostic_supported)return Status::Unsupported;
         else{
             std::string candidate;
-            auto status=append_diagnostic_text(candidate,"{",max_chars,budget);
-            if(status!=Status::Ok)return status;
-            bool first=true;
-            if(!(append_field<Fields>(sample,candidate,max_chars,budget,first,status) && ...))return status;
-            status=append_diagnostic_text(candidate,"}",max_chars,budget);
+            const auto status=append_structure(sample,candidate,max_chars,budget);
             if(status==Status::Ok)out.swap(candidate);
             return status;
         }
@@ -433,6 +433,17 @@ private:
         else return false;
     }
 
+    // 중첩 출력도 하나의 임시 문자열에 추가한다. 중간에 완성된 child 문자열을 발행하지 않는다.
+    static Status append_structure(const T& sample,std::string& candidate,std::size_t max_chars,
+                                   OperationBudget& budget) noexcept {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        auto status=append_diagnostic_text(candidate,"{",max_chars,budget);
+        if(status!=Status::Ok)return status;
+        bool first=true;
+        if(!(append_field<Fields>(sample,candidate,max_chars,budget,first,status) && ...))return status;
+        return append_diagnostic_text(candidate,"}",max_chars,budget);
+    }
+
     template<class F>
     static bool append_field(const T& sample,std::string& candidate,std::size_t max_chars,
                              OperationBudget& budget,bool& first,Status& status) noexcept {
@@ -441,9 +452,13 @@ private:
         first=false;
         const auto& value=sample.*F::pointer;
         if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
-            if(value)status=append_diagnostic_scalar(*value,candidate,max_chars,budget);
-            else status=append_diagnostic_text(candidate,"null",max_chars,budget,1);
-        }else status=append_diagnostic_scalar(value,candidate,max_chars,budget);
+            if(!value)status=append_diagnostic_text(candidate,"null",max_chars,budget,1);
+            else if constexpr(Nested<F>::nested)
+                status=Nested<F>::Codec::append_structure(*value,candidate,max_chars,budget);
+            else status=append_diagnostic_scalar(*value,candidate,max_chars,budget);
+        }else if constexpr(Nested<F>::nested)
+            status=Nested<F>::Codec::append_structure(value,candidate,max_chars,budget);
+        else status=append_diagnostic_scalar(value,candidate,max_chars,budget);
         return status==Status::Ok;
     }
     template<class V>
