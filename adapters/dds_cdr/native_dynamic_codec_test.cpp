@@ -1152,6 +1152,31 @@ int main(){
             StructureTypeSupportConversion::from_dynamic(*dyn,dr,*keyed,kw,budget)==Status::Ok);
         check(keyed->get_final(kr,budget,actual)==Status::Ok && actual.key==33 && actual.flag);
     }
+    {
+        // 동적 checked 정수 field는 static과 같은 signed/unsigned decimal token을 사용한다.
+        TypeArenaBuilder builder({{3,8},1000});
+        for(NodeId i=0;i<3;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int8});
+        builder.define_node(1,PrimitiveSpec{Kind::UInt64});
+        builder.define_node(2,StructSpec{"Numeric",AggregateExt::Final,{},{{7,"small",0},{2,"large",1}}});
+        auto budget=enough();
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,32,8};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(DynamicExecutionTypeSupport::create("Numeric",TypeRef(builder.freeze(),2),
+            {profile,profile,{4,8,0,4096},true},budget,dyn)==Status::Ok);
+        OwnedSample sample;
+        SampleRef write;ConstSampleRef read;
+        check(dyn->create_data(budget,sample)==Status::Ok && dyn->borrow_data(sample,write)==Status::Ok &&
+            dyn->borrow_data(sample,read)==Status::Ok);
+        check(dyn->set(write,{{MemberSelector{7}}},ValueInput{Kind::Int8,std::int64_t{-128}},budget)==Status::Ok);
+        check(dyn->set(write,{{MemberSelector{2}}},ValueInput{Kind::UInt64,(std::numeric_limits<std::uint64_t>::max)()},
+            budget)==Status::Ok);
+        std::string output;
+        check(dyn->data_to_string(read,64,budget,output)==Status::Ok &&
+            output=="{7: -128, 2: 18446744073709551615}");
+        check(dyn->data_to_string(read,12,budget,output)==Status::LimitExceeded &&
+            output=="{7: -128, 2: 18446744073709551615}");
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

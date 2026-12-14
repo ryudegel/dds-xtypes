@@ -123,25 +123,10 @@ public:
         if(shape.kind==Kind::Structure)return print_structure(access,root,max_chars,budget,out);
         ValueInput value{};
         st=access.read_root_value(value,budget);if(st!=Status::Ok)return st;
-        switch(value.kind){
-        case Kind::Boolean:
-            if(const auto* v=std::get_if<bool>(&value.scalar))return print_scalar_token(*v,max_chars,budget,out);
-            break;
-        case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:
-            if(const auto* v=std::get_if<std::int64_t>(&value.scalar))return print_scalar_token(*v,max_chars,budget,out);
-            break;
-        case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:
-            if(const auto* v=std::get_if<std::uint64_t>(&value.scalar))return print_scalar_token(*v,max_chars,budget,out);
-            break;
-        case Kind::String8:
-            if(const auto* v=std::get_if<std::string>(&value.scalar))return print_text_token(*v,max_chars,budget,out);
-            break;
-        case Kind::String16:
-            if(const auto* v=std::get_if<std::u16string>(&value.scalar))return print_text_token(*v,max_chars,budget,out);
-            break;
-        default:return Status::Unsupported;
-        }
-        return Status::Error;
+        std::string candidate;
+        st=append_checked_field(value,shape.kind,candidate,max_chars,budget);
+        if(st==Status::Ok)out.swap(candidate);
+        return st;
     }
 private:
     static Status resolve_print_node(const std::vector<LayoutNode>& nodes,std::uint32_t& index,
@@ -186,7 +171,7 @@ private:
             if(collection){
                 st=diagnostic_collection_kind(nodes,child_shape,budget,collection_kind);
                 if(st!=Status::Ok)return st;
-            }else if(kind!=Kind::Boolean && kind!=Kind::Int32 && kind!=Kind::String8 &&
+            }else if(!diagnostic_integral(kind) && kind!=Kind::String8 &&
                      kind!=Kind::String16 && kind!=Kind::Structure)return Status::Unsupported;
             const LayoutAddress address{layout_.identity(),node,field.slot};
             bool present=true;
@@ -235,6 +220,16 @@ private:
         return append_checked_element(value,kind,candidate,max_chars,budget);
     }
 
+    static bool diagnostic_signed(Kind kind) noexcept {
+        return kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64;
+    }
+
+    static bool diagnostic_integral(Kind kind) noexcept {
+        return kind==Kind::Boolean || diagnostic_signed(kind) || kind==Kind::UInt8 ||
+            kind==Kind::UInt16 || kind==Kind::UInt32 || kind==Kind::UInt64;
+    }
+
+    // 선언 Kind가 정한 canonical DAT 대안만 locale-independent formatter에 전달한다.
     static Status append_checked_element(const ValueInput& value,Kind kind,std::string& candidate,
                                          std::size_t max_chars,OperationBudget& budget) noexcept {
         if(value.kind!=kind)return Status::Error;
@@ -242,7 +237,12 @@ private:
             const auto* boolean=std::get_if<bool>(&value.scalar);
             return boolean?append_diagnostic_scalar(*boolean,candidate,max_chars,budget):Status::Error;
         }
-        const auto* number=std::get_if<std::int64_t>(&value.scalar);
+        if(diagnostic_signed(kind)){
+            const auto* number=std::get_if<std::int64_t>(&value.scalar);
+            return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
+        }
+        if(!diagnostic_integral(kind))return Status::Unsupported;
+        const auto* number=std::get_if<std::uint64_t>(&value.scalar);
         return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
     }
 

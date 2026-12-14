@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163t (CURRENT)
+## 2026-12-14 — IMPL-100i (CURRENT)
+
+## IMPL-100i — share checked signed and unsigned root and field diagnostics · PARTIAL/IN_PROGRESS
+
+부모 `e71fc946a36dbf76de30a5546627449adf2c4b81`. 동적 root·구조체 fixed-width 정수의 실제 Kind와 canonical signed/unsigned holder에서 공통 locale-independent formatter를 호출한다. Int8 최소·UInt64 최대 및 cap 실패 보존 fixture 작성·미실행. Float/Bitset 및 일반 compound는 미완료. 변경 `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-333 독립 검토 대기. 다음 WP07 같은 holder를 갖는 고정 정수 array/sequence 진단의 기존 collection block 계약에 연결(IMPL-100j). WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163t
 
 ## IMPL-163t — match reviewed static key fields for exact structure value conversion · PARTIAL/IN_PROGRESS
 
