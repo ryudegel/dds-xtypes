@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123m (CURRENT)
+
+## IMPL-123m — union type 및 branch custom annotation 연결 · PARTIAL/IN_PROGRESS
+
+부모 `feac256502ad73a056155395fa7086d6ad89b5c3`. 기존 union case 해석, discriminator 검증, 별도 ID 정책을 유지하며 type와 branch local index에 같은 적용을 결속. forward 적용 및 discriminator site는 보류. 정적 검토: label 여러 개가 한 branch site, 순서 변경 없음, 전체 문서 실패 보존. fixture 작성·미실행. DCR-261 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123l (CURRENT)
 
 ## IMPL-123l — 구조체 local member의 custom annotation 연결 · PARTIAL/IN_PROGRESS

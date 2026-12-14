@@ -198,6 +198,16 @@ int main() {
                 {derived.node(),AnnotationSiteKind::StructMember,0})[0].values[0])==4);
             check(base.metadata()==derived.metadata() &&
                 derived.custom_annotations({derived.node(),AnnotationSiteKind::Type,0}).empty());
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rank { long value; }; @Rank(1) union Choice switch (long) { case 1: case 2: @Rank(8) long x; default: @Rank(9) long y; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto choice=applied.roots[1];
+            check(std::get<std::int64_t>(choice.custom_annotations({choice.node(),AnnotationSiteKind::Type,0})[0].values[0])==1);
+            check(std::get<std::int64_t>(choice.custom_annotations({choice.node(),AnnotationSiteKind::UnionBranch,0})[0].values[0])==8);
+            check(std::get<std::int64_t>(choice.custom_annotations({choice.node(),AnnotationSiteKind::UnionBranch,1})[0].values[0])==9);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rank { long value; }; @Rank(1) union Choice;"},
+                options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(choice));
         }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));

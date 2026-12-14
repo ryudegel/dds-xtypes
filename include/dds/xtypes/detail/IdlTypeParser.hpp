@@ -108,8 +108,9 @@ private:
             std::optional<std::uint32_t> bit_bound;
             std::vector<CustomApplication> custom;
             const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
-            // 이번 단계는 구조체 정의의 Boolean/정수 custom application만 지원한다.
-            if(!custom.empty() && token_.lexeme!="struct")throw Failure{Status::Unsupported};
+            // 구조체/union의 실제 정의 site에만 custom application을 발행한다.
+            if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union")
+                throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
                 throw Failure{Status::Unsupported};
@@ -137,7 +138,12 @@ private:
                     publish_root(*root);
                 }else if(!custom.empty())throw Failure{Status::Unsupported};
             }
-            else if(accept("union")){if(const auto root=union_type(annotations))publish_root(*root);}
+            else if(accept("union")){
+                if(const auto root=union_type(annotations)){
+                    queue_custom({builder_.local_id(*root),AnnotationSiteKind::Type,0},custom);
+                    publish_root(*root);
+                }else if(!custom.empty())throw Failure{Status::Unsupported};
+            }
             else{
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
                 if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
@@ -647,7 +653,8 @@ private:
                     expect(":");
                 }
                 require(cases.is_default || !cases.labels.empty());
-                const auto settings=member_annotations();
+                std::vector<CustomApplication> custom;
+                const auto settings=member_annotations(&custom);
                 if(settings.key.present() || settings.optional.present() || settings.must_understand.present() ||
                    settings.non_serialized.present())throw Failure{Status::Unsupported};
                 auto type=parse_type();
@@ -656,6 +663,8 @@ private:
                 check(budget_.charge(member_token.size()+1,1,member_token.size()+
                     sizeof(UnionBranchDeclaration)+sizeof(SourceTypeRef)));
                 builder_.declare_member(owner,member_token);
+                // label 개수가 아니라 실제 선언 branch 순서로 site를 결속한다.
+                queue_custom({builder_.local_id(owner),AnnotationSiteKind::UnionBranch,branches.size()},custom);
                 branches.push_back({idl_identifier(member_token),builder_.local_id(type),std::move(cases),
                     settings.id,settings.hashid,settings.external,settings.try_construct});
                 branch_types.push_back(type);

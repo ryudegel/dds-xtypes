@@ -1084,3 +1084,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123l — 구조체 local member의 custom annotation 연결 · PARTIAL/IN_PROGRESS
 
 부모 `d5b5d90359de42e3eeee336ca3eb3c96bd95242d`. 구조체 type/멤버에 실제 AnnotationSite를 보관하며 상속 member ID나 wire 정렬로 site를 추정하지 않는다. 다중 declarator별 독립 scalar 인자 복제 및 논리 budget 차감. 정적 검토: source local index, scope, metadata 발행 실패 원자성. 다중 멤버 및 base/derived fixture 작성·미실행. builtin 원본 occurrence 및 전체 provenance는 미완료. DCR-260 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123m — union type 및 branch custom annotation 연결 · PARTIAL/IN_PROGRESS
+
+부모 `feac256502ad73a056155395fa7086d6ad89b5c3`. 기존 union case 해석, discriminator 검증, 별도 ID 정책을 유지하며 type와 branch local index에 같은 적용을 결속. forward 적용 및 discriminator site는 보류. 정적 검토: label 여러 개가 한 branch site, 순서 변경 없음, 전체 문서 실패 보존. fixture 작성·미실행. DCR-261 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
