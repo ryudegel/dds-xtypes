@@ -72,6 +72,12 @@ public:
         return state_->options.tx_frame?state_->execution.framed_size(*native,budget,out)
                                        :state_->execution.size(*native,budget,out);
     }
+    // 실제 송신 profile과 같은 framing을 선택하고 기존 graph proof의 Exact/Unknown/Unbounded를 보존한다.
+    // 불완전한 profile이나 실패 예산은 caller result에 발행하지 않는다.
+    Status maximum_serialized_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
+        return state_->options.tx_frame?state_->execution.framed_maximum_size(budget,out)
+                                       :state_->execution.maximum_size(budget,out);
+    }
     Status serialize(const ConstSampleRef& sample,OperationBudget& budget,
                      std::vector<std::uint8_t>& out) const noexcept override {
         const auto pin=lock_sample(sample);

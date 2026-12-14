@@ -130,6 +130,43 @@ int main(){
         check(common.data_to_string(dyn_read,14,budget,dyn_diagnostic)==Status::Ok && dyn_diagnostic==diagnostic);
     }
     {
+        // 실제 dynamic execution TX profile의 최대값을 기존 Core encapsulation과 대조한다.
+        TypeArenaBuilder builder({{3,3},1000});
+        builder.reserve_node();builder.reserve_node();builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(1,StringSpec{Kind::String8,32});
+        builder.define_node(2,StringSpec{Kind::String8,0});
+        const auto arena=builder.freeze();
+        auto budget=enough();
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,8,2};
+        DynamicSupportOptions options{profile,profile,{1,0,0,128},true};
+        std::shared_ptr<const DynamicExecutionTypeSupport> bare,framed,bounded,unbounded,legacy;
+        check(DynamicExecutionTypeSupport::create("Bare",TypeRef(arena,0),options,budget,bare)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Bounded",TypeRef(arena,1),options,budget,bounded)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Unknown",TypeRef(arena,2),options,budget,unbounded)==Status::Ok);
+        options.tx_frame=SampleFraming::CoreTable60;
+        check(DynamicExecutionTypeSupport::create("Framed",TypeRef(arena,0),options,budget,framed)==Status::Ok);
+        options.graph=false;options.tx_frame.reset();
+        check(DynamicExecutionTypeSupport::create("Legacy",TypeRef(arena,0),options,budget,legacy)==Status::Ok);
+        GraphSizeBound bound{GraphSizeBound::Knowledge::Unbounded,77};
+        auto denied=OperationBudget({0,0,0,0});
+        check(bare->maximum_serialized_size(denied,bound)==Status::BudgetExceeded &&
+            bound.knowledge==GraphSizeBound::Knowledge::Unbounded && bound.bytes==77);
+        check(bare->maximum_serialized_size(budget,bound)==Status::Ok &&
+            bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==1);
+        check(framed->maximum_serialized_size(budget,bound)==Status::Ok &&
+            bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==8);
+        OwnedSample sample;
+        std::vector<std::uint8_t> frame;
+        check(framed->create_data(budget,sample)==Status::Ok &&
+            to_cdr_buffer(*framed,sample,budget,frame)==Status::Ok && frame.size()==bound.bytes);
+        check(bounded->maximum_serialized_size(budget,bound)==Status::Ok &&
+            bound.knowledge==GraphSizeBound::Knowledge::Exact && bound.bytes==37);
+        check(legacy->maximum_serialized_size(budget,bound)==Status::Unsupported && bound.bytes==37);
+        check(unbounded->maximum_serialized_size(budget,bound)==Status::Ok &&
+            bound.knowledge==GraphSizeBound::Knowledge::Unknown && bound.bytes==0);
+    }
+    {
         // 정적 Int32 sequence의 기존 XCDR2 codec, 공통 TypeSupport 및 atomic 실패 경계를 확인한다.
         auto budget=enough();
         using Sequence=std::vector<std::int32_t>;
