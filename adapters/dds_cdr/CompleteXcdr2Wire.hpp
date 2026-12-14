@@ -160,6 +160,35 @@ public:
         return decode_group(group,received,max_bytes,steps,nullptr,&external);
     }
 
+    // Ordinary/SCC 혼합 카탈로그의 정규 본문 후보. root 그룹은 외부
+    // 카탈로그에 포함하지 않는다. 인코딩 자체는 의존 hash 증거가 아니다.
+    static std::vector<std::uint8_t> encode_component_with_dependencies(
+            const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
+            const CompleteDependencies& ordinary,const CompleteComponents& external,bool for_hash,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require(external.find(group.component.bytes)==external.end());
+        return encode_closed_group(group,objects,for_hash,max_bytes,steps,&ordinary,nullptr,&external);
+    }
+
+    // 두 종류의 참조가 섞인 root SCC의 도달 폐쇄를 검증한다.
+    // 원본 root bytes 및 재구성된 의존 hash만 증명하며 의미/등록 권한은 별도다.
+    static std::vector<CompleteTypeObject> decode_component_with_dependencies(
+            const CompleteComponentMemberId& group,std::string_view received,
+            const CompleteDependencies& ordinary,const CompleteComponents& external,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require(external.find(group.component.bytes)==external.end());
+        return decode_group(group,received,max_bytes,steps,&ordinary,&external);
+    }
+
+    // SCC member를 참조하는 ordinary DTO의 본문 후보. 기존 ordinary API의
+    // SCC 거부 계약은 유지하며 명시적 카탈로그에서만 이 경로를 사용한다.
+    static std::vector<std::uint8_t> encode_object_with_components(const CompleteTypeObject& object,
+            const CompleteDependencies& ordinary,const CompleteComponents& external,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
+        return encode_body(object,max_bytes,steps,nullptr,&ordinary,&external);
+    }
+
 private:
     static std::vector<CompleteTypeObject> decode_group(
             const CompleteComponentMemberId& group,std::string_view received,
@@ -186,20 +215,19 @@ private:
             const auto normalized=encode_closed_group(group,objects,true,max_bytes,steps,dependencies,nullptr,external);
             verify_hash(group.component.bytes,range(normalized),steps);
         }
-        if(dependencies){
-            // 정규 그룹의 수신 크기를 뺀 나머지를 외부 객체에 공유한다.
+        if(dependencies || external){
+            // 혼합 그래프에서도 root extent는 한 번만 차감한다.
+            // ordinary/group 방문 장부를 분리하되 작업량과 바이트는 공유한다.
             max_bytes-=received.size();
-            VisitStates states;
-            for(const auto& id:references)verify_ordinary(id,*dependencies,states,max_bytes,steps,1);
-            require(states.size()==dependencies->size());
-        }
-        if(external){
-            // root와 각 도달 group의 resolved canonical extent를 한도에서 한 번씩 차감한다.
-            max_bytes-=received.size();
-            VisitStates states;
-            for(const auto& child:component_references)
-                verify_external_component(child,*external,states,max_bytes,steps,1);
-            require(states.size()==external->size());
+            VisitStates ordinary_states,component_states;
+            if(dependencies)
+                for(const auto& id:references)
+                    verify_ordinary(id,*dependencies,ordinary_states,max_bytes,steps,1,external,&component_states);
+            if(external)
+                for(const auto& child:component_references)
+                    verify_external_component(child,*external,component_states,max_bytes,steps,1,dependencies,&ordinary_states);
+            require(!dependencies || ordinary_states.size()==dependencies->size());
+            require(!external || component_states.size()==external->size());
         }
         return objects;
     }
@@ -240,7 +268,8 @@ private:
     // 순환을 거부하고 공유 의존성의 hash/extent를 중복 계산하지 않는다.
     static void verify_external_component(const CompleteComponentMemberId& member,
             const CompleteComponents& external,VisitStates& states,
-            std::size_t& bytes,std::size_t& steps,std::size_t depth) {
+            std::size_t& bytes,std::size_t& steps,std::size_t depth,
+            const CompleteDependencies* ordinary=nullptr,VisitStates* ordinary_states=nullptr) {
         if(depth>64)throw std::length_error("Complete SCC dependency depth");
         debit(steps);
         const auto entry=external.find(member.component.bytes);
@@ -254,25 +283,32 @@ private:
         const auto visited=states.emplace(member.component.bytes,std::nullopt).first;
         const CompleteComponentMemberId group{member.component,member.length,0};
         std::vector<CompleteComponentMemberId> children;
+        std::vector<EquivalenceHash> ordinary_children;
         std::size_t extent;
         {
             const auto resolved=encode_closed_group(group,entry->second,false,bytes,steps,
-                nullptr,nullptr,&external,&children);
+                ordinary,ordinary?&ordinary_children:nullptr,&external,&children);
             extent=resolved.size();
         }
         {
             const auto normalized=encode_closed_group(group,entry->second,true,bytes,steps,
-                nullptr,nullptr,&external);
+                ordinary,nullptr,&external);
             verify_hash(group.component.bytes,range(normalized),steps);
         }
         bytes-=extent;
+        if(ordinary){
+            require(ordinary_states!=nullptr);
+            for(const auto& child:ordinary_children)
+                verify_ordinary(child,*ordinary,*ordinary_states,bytes,steps,depth+1,&external,&states);
+        }
         for(const auto& child:children)
-            verify_external_component(child,external,states,bytes,steps,depth+1);
+            verify_external_component(child,external,states,bytes,steps,depth+1,ordinary,ordinary_states);
         visited->second=extent;
     }
 
     static void verify_ordinary(const EquivalenceHash& hash,const CompleteDependencies& dependencies,
-            VisitStates& states,std::size_t& bytes,std::size_t& steps,std::size_t depth) {
+            VisitStates& states,std::size_t& bytes,std::size_t& steps,std::size_t depth,
+            const CompleteComponents* external=nullptr,VisitStates* component_states=nullptr) {
         if (depth>64) throw std::length_error("Complete ordinary closure depth");
         debit(steps);
         const auto known=states.find(hash);
@@ -286,15 +322,22 @@ private:
         detail::CompleteAggregateValidation::validate(entry->second,detail::MemberIdRange::StrictV13,steps);
         const auto visited=states.emplace(hash,std::nullopt).first;
         std::vector<EquivalenceHash> references;
+        std::vector<CompleteComponentMemberId> component_references;
         std::size_t extent;
         {
-            const auto encoded=encode_body(entry->second,bytes,steps,&references,&dependencies);
+            const auto encoded=encode_body(entry->second,bytes,steps,&references,&dependencies,
+                external,external?&component_references:nullptr);
             verify_hash(hash,range(encoded),steps);
             extent=encoded.size();
             bytes-=extent;
         }
         for (const auto& child:references)
-            verify_ordinary(child,dependencies,states,bytes,steps,depth+1);
+            verify_ordinary(child,dependencies,states,bytes,steps,depth+1,external,component_states);
+        if(external){
+            require(component_states!=nullptr);
+            for(const auto& child:component_references)
+                verify_external_component(child,*external,*component_states,bytes,steps,depth+1,&dependencies,&states);
+        }
         visited->second=extent;
     }
 
@@ -365,7 +408,7 @@ private:
     }
     // 기본 경로는 같은 SCC의 실제 member만 허용한다. 명시적 카탈로그를
     // 제공한 경우에만 외부 참조를 허용하며 모든 도달 그룹의 검증은 상위에서 수행한다.
-    static void validate_closed_reference(const TypeIdentifier& id,const CompleteComponentMemberId& group,
+    static void validate_closed_reference(const TypeIdentifier& id,const CompleteComponentMemberId* group,
             std::size_t& steps,const CompleteDependencies* dependencies,
             const CompleteComponents* external,std::vector<CompleteComponentMemberId>* references,
             std::size_t depth=0) {
@@ -374,7 +417,7 @@ private:
         if(const auto* ordinary=std::get_if<CompleteHash>(&id.value))
             require(dependencies && dependencies->find(ordinary->bytes)!=dependencies->end());
         if(const auto* member=std::get_if<CompleteComponentMemberId>(&id.value)){
-            if(member->component.bytes==group.component.bytes)require(member->length==group.length);
+            if(group && member->component.bytes==group->component.bytes)require(member->length==group->length);
             else {
                 require(external!=nullptr);
                 const auto target=external->find(member->component.bytes);
@@ -387,8 +430,9 @@ private:
                 validate_closed_reference(child,group,steps,dependencies,external,references,depth+1);
     }
     static void identifier(Wire& writer,const TypeIdentifier& id,std::size_t& steps,bool allow_none=false) {
-        validate_identifier(id,steps,0,allow_none,writer.complete_closed_group_!=nullptr);
-        if(writer.complete_closed_group_)validate_closed_reference(id,*writer.complete_closed_group_,steps,
+        validate_identifier(id,steps,0,allow_none,writer.complete_closed_group_!=nullptr || writer.complete_external_components_!=nullptr);
+        if(writer.complete_closed_group_ || writer.complete_external_components_)
+            validate_closed_reference(id,writer.complete_closed_group_,steps,
             writer.complete_annotation_dependencies_,writer.complete_external_components_,writer.complete_component_references_);
         writer.identifier(id,true);
     }
@@ -517,10 +561,14 @@ private:
     }
     static std::vector<std::uint8_t> encode_body(const CompleteTypeObject& object,std::size_t max_bytes,
             std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr,
-            const CompleteDependencies* annotation_dependencies=nullptr) {
+            const CompleteDependencies* annotation_dependencies=nullptr,
+            const CompleteComponents* external=nullptr,
+            std::vector<CompleteComponentMemberId>* component_references=nullptr) {
         Wire writer(max_bytes);
         writer.complete_references_=references;
         writer.complete_annotation_dependencies_=annotation_dependencies;
+        writer.complete_external_components_=external;
+        writer.complete_component_references_=component_references;
         write_type_object(writer,object,steps);
         return writer.output();
     }

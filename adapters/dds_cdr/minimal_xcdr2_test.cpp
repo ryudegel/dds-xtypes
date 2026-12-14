@@ -495,6 +495,33 @@ int main() {
             parent_group,as_range(parent_body),extra_groups);});
         rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
             parent_group,as_range(parent_body),external_groups,parent_body.size());});
+        // root SCC -> ordinary alias -> 하위 SCC 경로의 공동 폐쇄/한도.
+        const w::CompleteAliasType bridge{{"M::Bridge"},{w::CompleteComponentMemberId{digest,2,1}}};
+        const auto bridge_bytes=w::CompleteXcdr2Wire::encode_object_with_components(bridge,{},external_groups);
+        const w::CompleteHash bridge_hash{w::equivalence_hash_bytes(as_range(bridge_bytes))};
+        const w::CompleteDependencies bridge_catalog{{bridge_hash.bytes,bridge}};
+        auto mixed_owner=owner;
+        mixed_owner.members.push_back({2,1,{bridge_hash},"bridge"});
+        const std::vector<w::CompleteTypeObject> mixed_provisional{mixed_owner,complete_sequence};
+        const auto mixed_zero=w::CompleteXcdr2Wire::encode_component_with_dependencies(
+            provisional,mixed_provisional,bridge_catalog,external_groups,true);
+        const w::CompleteHash mixed_hash{w::equivalence_hash_bytes(as_range(mixed_zero))};
+        const w::CompleteComponentMemberId mixed_group{mixed_hash,2,0};
+        mixed_owner.members[0].type={w::CompleteComponentMemberId{mixed_hash,2,2}};
+        auto mixed_sequence=complete_sequence;
+        mixed_sequence.element={w::CompleteComponentMemberId{mixed_hash,2,1}};
+        const std::vector<w::CompleteTypeObject> mixed_objects{mixed_owner,mixed_sequence};
+        const auto mixed_body=w::CompleteXcdr2Wire::encode_component_with_dependencies(
+            mixed_group,mixed_objects,bridge_catalog,external_groups,false);
+        const auto exact_bytes=mixed_body.size()+bridge_bytes.size()+received.size();
+        check(w::CompleteXcdr2Wire::decode_component_with_dependencies(mixed_group,as_range(mixed_body),
+            bridge_catalog,external_groups,exact_bytes).size()==2);
+        rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_dependencies(
+            mixed_group,as_range(mixed_body),bridge_catalog,external_groups,exact_bytes-1);});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_dependencies(
+            mixed_group,as_range(mixed_body),bridge_catalog,{});});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_dependencies(
+            mixed_group,as_range(mixed_body),{},external_groups);});
         // SCC가 외부 ordinary alias를 참조하는 경우의 양쪽 hash/폐쇄/투영.
         const w::CompleteAliasType external{{"M::External"},integer};
         const auto external_id=w::CompleteXcdr2Wire::canonical_hash(external);

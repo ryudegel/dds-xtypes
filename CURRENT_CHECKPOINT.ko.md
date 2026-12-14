@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-108j mixed Complete dependency closure · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `6b903528ea221227e20b39023b1c5d6479a1cd35`. IMPL-108j: 기존 Complete SCC/ordinary 방문을 상호 연결하여 SCC→ordinary→외부 SCC 및 외부 SCC→ordinary 혼합 폐쇄를 지원한다. 타입별 active/done 장부와 공용 잔여 bytes/steps, root extent 단일 차감, 누락/과잉 검사를 유지한다. 명시적 ordinary SCC-reference 인코딩 후보 추가; 기존 단독 API의 보수적 경계 보존. 정상 혼합·정확 한도·누락 fixture 작성·미실행. Complete root 수신과 재구성 dependency hash 범위이며 raw dependency bytes, strict FQN/SCC semantic, Minimal pair, ordinary root 수신, annotation/extent/transport는 OPEN. DCR-186 독립 리뷰 대기. WP13/WP14 OPEN; compile/test/CI 미실행. 사용자 지정 후속 순서 108k → 108i 재감사 → 110i → 110j → 113i → 113j → 113k → 113l → 108m.
+
 ## 2026-12-14 — IMPL-108i Complete SCC-only dependency DAG · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `ff2b9e11b4aae8cb7044a92d247150f20f80d33f`. Complete SCC-only 외부 DAG의 정규 root 수신, 각 도달 외부 group의 zero-local-hash, member index/length, exact catalog, active/done 방문 및 공용 bytes/steps 한도를 기존 codec에 연결했다. 외부 DTO의 원본 수신 bytes, 실제 SCC/FQN 의미 검증, Complete/Minimal pair 및 ordinary 혼합 그래프는 증명하지 않는다. 기존 closed/ordinary 경로 유지. 두 SCC 정상/누락/과잉/hash 변경/byte limit 및 기존 경로 거부 fixture 작성·미실행. DCR-185 독립 리뷰 대기. 다음: mixed ordinary/SCC DAG, strict native/import 및 Minimal pair 증거. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행. 계정 사용량 직접 조회 불가.
