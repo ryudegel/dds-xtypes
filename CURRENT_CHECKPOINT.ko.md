@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-157e (CURRENT)
+
+## IMPL-157e — bind canonical Boolean static collections · PARTIAL/IN_PROGRESS
+
+부모 `5862ba7fa935828e980b9ad3cc980b53f69ab739`. canonical Boolean uint8_t sequence/array를 명시 Boolean profile로만 기존 PrimitiveSequenceXcdr2/PrimitiveArrayXcdr2에 연결. vector<bool> 및 일반 Octet 매핑은 제외. 기존 strict 0/1 검증, owner 및 exact decode 실패 보존 재사용. 정적 검토: profile/element 분리, 소유 및 copy invariant. fixture 미실행. DCR-273 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123v (CURRENT)
 
 ## IMPL-123v — attach IDL annotations to union discriminator · PARTIAL/IN_PROGRESS

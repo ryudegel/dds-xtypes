@@ -1132,3 +1132,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123v — attach IDL annotations to union discriminator · PARTIAL/IN_PROGRESS
 
 부모 `d7e80b6414a6a31789d2c781f061bdbb9e6a627b`. switch discriminator의 custom annotation을 독립 Discriminator site에 결속하고 @key/@try_construct는 기존 DiscriminatorAnnotations resolver에 전달. branch 전용 설정 거부. 정적 검토: owner, lexical scope, local site 및 실패 보존. builtin 원본 occurrence 및 다른 site는 미완. fixture 미실행. DCR-272 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157e — bind canonical Boolean static collections · PARTIAL/IN_PROGRESS
+
+부모 `5862ba7fa935828e980b9ad3cc980b53f69ab739`. canonical Boolean uint8_t sequence/array를 명시 Boolean profile로만 기존 PrimitiveSequenceXcdr2/PrimitiveArrayXcdr2에 연결. vector<bool> 및 일반 Octet 매핑은 제외. 기존 strict 0/1 검증, owner 및 exact decode 실패 보존 재사용. 정적 검토: profile/element 분리, 소유 및 copy invariant. fixture 미실행. DCR-273 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

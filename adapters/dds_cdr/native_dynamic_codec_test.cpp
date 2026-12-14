@@ -134,6 +134,29 @@ int main(){
             check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
         }
     }
+    {
+        // 명시 Boolean profile에 한해 0/1 octet collection을 기존 strict codec으로 연결한다.
+        auto budget=enough();
+        using Seq=std::vector<std::uint8_t>;
+        using Arr=std::array<std::uint8_t,2>;
+        std::shared_ptr<const StaticTypeSupport<Seq>> seq;
+        std::shared_ptr<const StaticTypeSupport<Arr>> arr;
+        check(StaticTypeSupport<Seq>::create("Flags",{dds::cdr::Endianness::LITTLE,2,16},budget,seq)==Status::Ok);
+        check(StaticTypeSupport<Arr>::create("FixedFlags",{dds::cdr::Endianness::LITTLE,2},budget,arr)==Status::Ok);
+        const std::vector<std::uint8_t> seq_bytes{2,0,0,0,1,0},arr_bytes{1,0};
+        OwnedSample seq_sample,arr_sample;
+        check(from_cdr_buffer(*seq,{seq_bytes.data(),seq_bytes.size()},budget,seq_sample)==Status::Ok);
+        check(from_cdr_buffer(*arr,{arr_bytes.data(),arr_bytes.size()},budget,arr_sample)==Status::Ok);
+        std::vector<std::uint8_t> actual;
+        auto bad_seq=seq_bytes;bad_seq.back()=2;
+        auto bad_arr=arr_bytes;bad_arr.back()=2;
+        SampleRef sw,aw;
+        check(seq->borrow_data(seq_sample,sw)==Status::Ok && arr->borrow_data(arr_sample,aw)==Status::Ok);
+        check(seq->deserialize({bad_seq.data(),bad_seq.size()},sw,budget)==Status::Malformed);
+        check(arr->deserialize({bad_arr.data(),bad_arr.size()},aw,budget)==Status::Malformed);
+        check(to_cdr_buffer(*seq,seq_sample,budget,actual)==Status::Ok && actual==seq_bytes);
+        check(to_cdr_buffer(*arr,arr_sample,budget,actual)==Status::Ok && actual==arr_bytes);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

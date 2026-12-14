@@ -12,22 +12,33 @@ struct StaticTextSupportProfile {StaticScalarProfile wire;std::size_t max_units;
 struct StaticXcdr2SequenceSupportProfile {cdr::Endianness endian;std::size_t max_elements,max_bytes;};
 struct StaticXcdr2ArraySupportProfile {cdr::Endianness endian;std::size_t max_bytes;};
 
-// 현재 검증 대상으로 명시된 고정 Int32 배열만 허용한다.
+// uint8_t collection은 이 바인딩에서 octet이 아니라 canonical Boolean임을 명시한다.
+// vector<bool> proxy나 bool object layout을 wire storage로 사용하지 않는다.
+struct StaticXcdr2BooleanSequenceSupportProfile {cdr::Endianness endian;std::size_t max_elements,max_bytes;};
+struct StaticXcdr2BooleanArraySupportProfile {cdr::Endianness endian;std::size_t max_bytes;};
 template<class T> struct ReviewedStaticInt32Array {static constexpr std::size_t extent=0;};
 template<std::size_t N> struct ReviewedStaticInt32Array<std::array<std::int32_t,N>> {
+    static constexpr std::size_t extent=N;
+};
+template<class T> struct ReviewedStaticBooleanArray {static constexpr std::size_t extent=0;};
+template<std::size_t N> struct ReviewedStaticBooleanArray<std::array<std::uint8_t,N>> {
     static constexpr std::size_t extent=N;
 };
 
 // 기존 직접 scalar, std::allocator 문자열/Int32 sequence codec을 같은 표본 바인딩으로 연결한다.
 template<class T> class StaticTypeSupport final : public TypeSupport {
     static constexpr bool text=std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>;
-    static constexpr bool sequence=std::is_same_v<T,std::vector<std::int32_t>>;
-    static constexpr auto array_extent=ReviewedStaticInt32Array<T>::extent;
+    static constexpr bool boolean_sequence=std::is_same_v<T,std::vector<std::uint8_t>>;
+    static constexpr bool sequence=std::is_same_v<T,std::vector<std::int32_t>> || boolean_sequence;
+    static constexpr bool boolean_array=ReviewedStaticBooleanArray<T>::extent!=0;
+    static constexpr auto array_extent=boolean_array?ReviewedStaticBooleanArray<T>::extent:ReviewedStaticInt32Array<T>::extent;
     static constexpr bool array=array_extent!=0;
+    using SequenceElement=std::conditional_t<boolean_sequence,std::uint8_t,std::int32_t>;
+    using ArrayElement=std::conditional_t<boolean_array,std::uint8_t,std::int32_t>;
     static_assert(ReviewedStaticScalar<T>::supported || text || sequence || array,"reviewed static value required");
     using Profile=std::conditional_t<text,StaticTextSupportProfile,
-        std::conditional_t<sequence,StaticXcdr2SequenceSupportProfile,
-            std::conditional_t<array,StaticXcdr2ArraySupportProfile,StaticScalarProfile>>>;
+        std::conditional_t<sequence,std::conditional_t<boolean_sequence,StaticXcdr2BooleanSequenceSupportProfile,StaticXcdr2SequenceSupportProfile>,
+            std::conditional_t<array,std::conditional_t<boolean_array,StaticXcdr2BooleanArraySupportProfile,StaticXcdr2ArraySupportProfile>,StaticScalarProfile>>>;
     struct State {std::string name;Profile profile;};
 public:
     static Status create(std::string_view name,Profile profile,OperationBudget& budget,
@@ -157,18 +168,18 @@ private:
         else return StaticScalarCodec<T>::size(value,profile,budget,out);
     }
     // create에서 endian 및 빈 frame 크기를 검증한 immutable profile만 실행에서 재사용한다.
-    static PrimitiveArrayXcdr2<std::int32_t> array_codec(StaticXcdr2ArraySupportProfile p){
-        return PrimitiveArrayXcdr2<std::int32_t>(p.endian,array_extent,p.max_bytes);
+    template<class P> static PrimitiveArrayXcdr2<ArrayElement> array_codec(P p){
+        return PrimitiveArrayXcdr2<ArrayElement>(p.endian,array_extent,p.max_bytes);
     }
-    static Status array_size(StaticXcdr2ArraySupportProfile p,OperationBudget& budget,std::size_t& out) noexcept {
+    template<class P> static Status array_size(P p,OperationBudget& budget,std::size_t& out) noexcept {
         try{return array_codec(p).size_checked(budget,out);}
         catch(const std::invalid_argument&){return Status::InvalidArgument;}
         catch(const std::length_error&){return Status::LimitExceeded;}
         catch(const std::bad_alloc&){return Status::NoMemory;}
         catch(...){return Status::Error;}
     }
-    static PrimitiveSequenceXcdr2<std::int32_t> sequence_codec(StaticXcdr2SequenceSupportProfile p) {
-        return PrimitiveSequenceXcdr2<std::int32_t>(p.endian,p.max_elements,p.max_bytes);
+    template<class P> static PrimitiveSequenceXcdr2<SequenceElement> sequence_codec(P p) {
+        return PrimitiveSequenceXcdr2<SequenceElement>(p.endian,p.max_elements,p.max_bytes);
     }
     explicit StaticTypeSupport(std::shared_ptr<const State> state) noexcept:state_(std::move(state)) {}
     std::shared_ptr<const void> binding_identity() const noexcept override {return state_;}
