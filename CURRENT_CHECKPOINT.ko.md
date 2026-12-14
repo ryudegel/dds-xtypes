@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-113y match verified SCC endpoints through shared QoS policy · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-110y project verified recursive unions with primitive discriminators · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `be2c209affac86fe3c5f3a0b66798e8b83b7180f`. 기존 wire union의 primitive discriminator 및 label 검증을 재사용해 실제 branch→시퀀스→union SCC edge를 보존한다. 원본 Complete/Minimal group pair로 검증→투영 fixture 작성·미실행. enum/alias discriminator와 상속 SCC는 여전히 보류 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-246 독립 검토 대기. 다음 WP13 및 SCC/ordinary 동등·형상·광고 근거의 독립 검토, 또는 기존 WP04 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-113y match verified SCC endpoints through shared QoS policy · PARTIAL/IN_PROGRESS
 
 부모 `c7d53a9b868979e7a85a177fa1305d14302f6e73`. 검증된 SCC member reader/writer identity를 공용 endpoint 표현과 reader 정책 이후에만 사용한다. 동일 identity, 다른 member, 원격 증거 대기와 representation 불일치 fixture 작성·미실행. 다른 SCC identity coercion 및 Core endpoint 수명 재검증은 미완료 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-245 독립 검토 대기. 다음 WP13 독립 리뷰·체크포인트 또는 혼합 SCC 원격 구조의 union support. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

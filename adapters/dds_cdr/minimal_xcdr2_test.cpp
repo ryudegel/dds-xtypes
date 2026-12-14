@@ -925,6 +925,38 @@ int main() {
             {},aliases,ext_mc,ext_ids,witness_limits,4096,4096,ext_budget,proof)==Status::Malformed);
         check(proof && proof->complete_group().component.bytes==ext_digest.bytes);
     }
+    {
+        using namespace dds::xtypes::detail;
+        const auto body=[](const auto& bytes) {
+            return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        };
+        w::CompleteUnionType choice{1,{"M::RecursiveChoice"},1,{Kind::Boolean},{{1,1,{complete_sequence_id},{0},"items"}}};
+        auto elements=complete_sequence;
+        const auto zero=w::CompleteXcdr2Wire::encode_closed_component_for_hash({complete_hash,2,0},{choice,elements});
+        const w::CompleteHash id{w::equivalence_hash_bytes(body(zero))};
+        const w::CompleteComponentMemberId group{id,2,0};
+        choice.members.front().type={w::CompleteComponentMemberId{id,2,2}};
+        elements.element={w::CompleteComponentMemberId{id,2,1}};
+        const std::vector<w::CompleteTypeObject> objects{choice,elements};
+        const auto received=w::CompleteXcdr2Wire::encode_closed_component(group,objects);
+        w::CompleteToMinimalIds ids;
+        ids.components.emplace(id.bytes,witness_hash);
+        const w::MinimalComponents provisional{{witness_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
+        const auto min_zero=w::MinimalXcdr2Wire::encode_ordered_component_for_hash({witness_hash,2,1},{},provisional);
+        const w::MinimalHash min_hash{w::equivalence_hash_bytes(body(min_zero))};
+        ids.components.at(id.bytes)=min_hash;
+        const w::MinimalComponents paired{{min_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
+        const auto min_body=w::MinimalXcdr2Wire::encode_ordered_component_resolved({min_hash,2,1},{},paired);
+        const TypeIdentifierWithSize complete{{group},1},minimal{{w::MinimalComponentMemberId{min_hash,2,0}},1};
+        WireSchema schema;
+        OperationBudget budget({300000,3000,64,1000000});
+        check(w::OrdinaryRemoteSchema::project_closed_component(complete,body(received),minimal,body(min_body),1,
+            witness_limits,4096,4096,budget,schema)==Status::Ok);
+        const auto& root=schema.nodes()->at(schema.root());
+        check(root.kind==Kind::Union && root.members.size()==1 && root.members.front().labels==std::vector<std::uint64_t>{0});
+        const auto& sequence_node=schema.nodes()->at(root.members.front().child);
+        check(sequence_node.kind==Kind::Sequence && sequence_node.element==schema.root());
+    }
     rejects<std::invalid_argument>([&] {verify_witness(witness_complete,witness_minimal,complete_sequence_id,witness_member);});
     rejects<std::invalid_argument>([&] {verify_witness({},witness_minimal,owner_id,witness_member);});
     rejects<std::length_error>([&] {verify_witness(witness_complete,witness_minimal,owner_id,witness_member,127);});

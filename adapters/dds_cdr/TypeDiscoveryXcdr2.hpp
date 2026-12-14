@@ -590,7 +590,7 @@ public:
         return st==Status::Ok?detail::WireAssignability::compare(schema_,source,budget,out,encoding):st;
     }
 
-    // 검증된 단일 SCC에서 base 없는 구조체와 시퀀스만 wire graph로 옮긴다.
+    // 검증된 단일 SCC의 무상속 구조체, 시퀀스 및 primitive discriminator union을 투영한다.
     // 출력은 해당 Complete member의 shape이며 native TypeRef 또는 등록 권한을 주지 않는다.
     static Status project_closed_component(const detail::TypeIdentifierWithSize& complete,
             std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
@@ -619,7 +619,7 @@ public:
     }
 
     // 검증된 ordinary root의 외부 SCC/ordinary 폐쇄를 같은 wire graph에 넣는다.
-    // SCC는 구조체(무상속)·시퀀스 shape만 지원하며 원본 DTO를 재사용한다.
+    // SCC의 지원 shape만 기존 슬롯에 놓고 원본 DTO를 재사용한다.
     static Status project_mixed_ordinary(const detail::MixedLookupReply& snapshot,CompleteHash complete,
             MinimalHash minimal,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
             std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
@@ -649,7 +649,7 @@ public:
     }
 
     // SCC root, 외부 SCC 및 ordinary 객체를 같은 graph에 연결한다.
-    // SCC의 선할당 slot은 base 없는 구조체/시퀀스에만 적용한다.
+    // 선할당 slot은 무상속 구조체·시퀀스·primitive discriminator union에만 적용한다.
     static Status project_mixed_components(const detail::MixedLookupReply& snapshot,
             const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
             std::int32_t member_index,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
@@ -927,6 +927,10 @@ private:
                 if(const auto* structure=std::get_if<CompleteStructType>(&declaration)){
                     const auto* base=std::get_if<Kind>(&structure->base.value);
                     if(!base || *base!=Kind::None)return Status::Unsupported;
+                }else if(const auto* variant=std::get_if<CompleteUnionType>(&declaration)){
+                    // discriminator는 미완성 SCC slot을 읽지 않는다. branch edge만 재귀 슬롯을 사용한다.
+                    const auto* kind=std::get_if<Kind>(&variant->discriminator.value);
+                    if(!kind || !detail::is_primitive(*kind))return Status::Unsupported;
                 }else if(!std::holds_alternative<CompleteSequenceType>(declaration))return Status::Unsupported;
                 Index index=0;
                 const auto st=append(Node{},index);if(st!=Status::Ok)return st;
