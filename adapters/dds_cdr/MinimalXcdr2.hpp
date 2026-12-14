@@ -74,8 +74,33 @@ public:
         limits.validation_steps=(std::min)(limits.validation_steps,steps);
         (void)detail::CompleteObjectImport::import_component(cm,cc,cd,limits,{SccReferenceForm::Resolved,true,true});
         verify_ordered_component_checked(mm,md,mc,steps,max_bytes,true,true,true);
-        // 도메인별 매핑 전체를 확인한다. Complete annotation만 존재하는 등
-        // 폐쇄의 비대칭은 이 제한 계약의 양의 증거로 승격하지 않는다.
+        verify_catalog_projection(cc,cd,mc,md,ids,max_bytes,steps);
+    }
+
+    /** @brief 검증된 ordinary root 쌍과 혼합 의존 카탈로그를 의미/투영으로 대조한다.
+     * @note 두 root 및 도달 해시는 상위 수신 경계에서 먼저 검사해야 한다.
+     *       원본 bytes나 등록 권한을 독립 발급하지 않는다.
+     */
+    static void verify_ordinary_projection(const CompleteTypeObject& complete,const MinimalTypeObject& minimal,
+            const CompleteDependencies& cd,const CompleteComponents& cc,
+            const MinimalDependencies& md,const MinimalComponents& mc,
+            const CompleteToMinimalIds& ids,detail::ArenaLimits limits,std::size_t max_bytes,std::size_t steps) {
+        require_valid_wire(ids.objects.size()==cd.size() && ids.components.size()==cc.size());
+        limits.validation_steps=(std::min)(limits.validation_steps,steps);
+        (void)detail::CompleteObjectImport::import(complete,cd,limits,cc,{SccReferenceForm::Resolved,true,true});
+        const auto projected=MinimalProjection::project(complete,ids,steps);
+        const auto expected=encode_ordinary_checked(projected,max_bytes,steps);
+        const auto actual=encode_ordinary_checked(minimal,max_bytes,steps);
+        debit_read(steps,chunks(expected.size()));debit_read(steps,chunks(actual.size()));
+        require_valid_wire(expected==actual);
+        verify_catalog_projection(cc,cd,mc,md,ids,max_bytes,steps);
+    }
+
+private:
+    // 두 root 형태에서 동일한 전체 매핑과 canonical projection을 검사한다.
+    static void verify_catalog_projection(const CompleteComponents& cc,const CompleteDependencies& cd,
+            const MinimalComponents& mc,const MinimalDependencies& md,const CompleteToMinimalIds& ids,
+            std::size_t max_bytes,std::size_t& steps) {
         std::set<EquivalenceHash> covered_objects,covered_components;
         for(const auto& dependency:cd){
             debit_read(steps,1);
@@ -106,6 +131,7 @@ public:
         require_valid_wire(covered_objects.size()==md.size() && covered_components.size()==mc.size());
     }
 
+public:
     static void verify_closed_component_projection(const CompleteComponentMemberId& complete_member,
             const CompleteComponents& complete_components,const MinimalComponentMemberId& minimal_member,
             const MinimalComponents& minimal_components,detail::ArenaLimits limits,

@@ -219,6 +219,46 @@ private:
     std::vector<CompleteHash> annotation_only_;
 };
 
+// SCC를 참조하는 ordinary root의 두 도메인 수신 및 의미 투영 증거.
+ // 등록/광고 extent/외부 원본 bytes의 증거와 분리한다.
+class OrdinarySccPairEvidence final {
+public:
+    /** @brief 양쪽 root 원본과 exact mixed closure, strict import, projection을 검증한다.
+     * @return 성공 시에만 out 교체. 하위 작업 allowance를 호출자 budget에 선예약한다.
+     */
+    static detail::Status verify(CompleteHash c,std::string_view cb,MinimalHash m,std::string_view mb,
+            const CompleteDependencies& cd,const CompleteComponents& cc,
+            const MinimalDependencies& md,const MinimalComponents& mc,const CompleteToMinimalIds& ids,
+            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
+            detail::OperationBudget& budget,std::optional<OrdinarySccPairEvidence>& out) noexcept {
+        using detail::Status;
+        if(!bytes || !steps || cc.empty() || mc.empty())return Status::InvalidArgument;
+        try{
+            // root codec 2회, strict native import, projection 및 재인코딩.
+            // 객체/그룹별 추가 투영 비용도 별도로 예약한다.
+            const auto reserve=[&](){return budget.charge(steps,0,bytes);};
+            for(unsigned i=0;i<7;++i){const auto st=reserve();if(st!=Status::Ok)return st;}
+            for(const auto& dep:cd){(void)dep;for(unsigned i=0;i<4;++i){
+                const auto st=reserve();if(st!=Status::Ok)return st;}}
+            for(const auto& group:cc){(void)group;for(unsigned i=0;i<4;++i){
+                const auto st=reserve();if(st!=Status::Ok)return st;}}
+            const auto complete=CompleteXcdr2Wire::decode_object_with_components(c,cb,cd,cc,bytes,steps);
+            const auto minimal=MinimalXcdr2Wire::decode_object_with_components(m,mb,md,mc,bytes,steps);
+            MinimalXcdr2::verify_ordinary_projection(complete,minimal,cd,cc,md,mc,ids,limits,bytes,steps);
+            out=OrdinarySccPairEvidence(c,m);return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+    CompleteHash complete() const noexcept{return complete_;}
+    MinimalHash minimal() const noexcept{return minimal_;}
+private:
+    OrdinarySccPairEvidence(CompleteHash c,MinimalHash m) noexcept:complete_(c),minimal_(m){}
+    CompleteHash complete_;
+    MinimalHash minimal_;
+};
+
 // 수신 광고는 canonical identity/폐쇄 증거와 구분한다. decode 결과를
 // OrdinaryTypeInformation 또는 등록 권한으로 직접 변환할 수 없다.
 struct TypeInformationAdvertisement {

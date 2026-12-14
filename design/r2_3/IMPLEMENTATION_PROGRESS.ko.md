@@ -816,3 +816,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108n verify Complete ordinary root with mixed SCC closure · PARTIAL/IN_PROGRESS
 
 부모 `fca65486f816b71b76a4a67c60c8fbc80ed7c510`. 기존 Complete mixed visitor를 ordinary root에 연결하고 root 제외/exact closure, root canonical/hash, shared bytes/steps를 적용했다. 기존 단독 API는 SCC 거부 유지. alias→SCC 정상/누락/root 재등록/한도/legacy 거부 fixture 작성·미실행. 다음 108o,108p,110k,110l,113m/n/o/p,108q. DCR-195 독립 리뷰 대기. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-108o ordinary mixed paired evidence · PARTIAL/IN_PROGRESS
+
+부모 `eebf40aed8d084cf2d66053abba94a4f6df30e7e`. IMPL-108o: Minimal ordinary mixed root의 canonical/hash/exact closure를 기존 Validator 및 SCC 의존 검증 helper에 연결. 기존 MinimalXcdr2 catalog projection을 공통화하고 strict Complete import + 양쪽 root projection을 결합한 scoped OrdinarySccPairEvidence 추가. alias→SCC pair 및 잘못된 mapping/실패 출력 보존 fixture 작성·미실행. 외부 원본 bytes/광고 extent/annotation 비대칭은 OPEN. DCR-196 독립 리뷰 대기. 다음 108p,110k,110l,113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.

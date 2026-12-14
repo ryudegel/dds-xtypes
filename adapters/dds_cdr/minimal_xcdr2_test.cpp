@@ -566,6 +566,20 @@ int main() {
             bridge_hash,as_range(bridge_bytes),bridge_catalog,external_groups);});
         rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_wire_object(
             bridge_hash,as_range(bridge_bytes));});
+        w::CompleteToMinimalIds bridge_ids;bridge_ids.components.emplace(digest.bytes,witness_hash);
+        const auto bridge_min=w::MinimalProjection::project(bridge,bridge_ids);
+        const auto bridge_min_bytes=w::MinimalXcdr2Wire::encode_object_with_components(bridge_min,{},witness_minimal);
+        const w::MinimalHash bridge_min_hash{w::equivalence_hash_bytes(as_range(bridge_min_bytes))};
+        std::optional<w::OrdinarySccPairEvidence> bridge_proof;
+        OperationBudget bridge_budget({1000000,10000,64,10000000});
+        check(w::OrdinarySccPairEvidence::verify(bridge_hash,as_range(bridge_bytes),bridge_min_hash,
+            as_range(bridge_min_bytes),{},external_groups,{},witness_minimal,bridge_ids,
+            witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok);
+        check(bridge_proof && bridge_proof->minimal().bytes==bridge_min_hash.bytes);
+        check(w::OrdinarySccPairEvidence::verify(bridge_hash,as_range(bridge_bytes),bridge_min_hash,
+            as_range(bridge_min_bytes),{},external_groups,{},witness_minimal,{},
+            witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Malformed);
+        check(bridge_proof && bridge_proof->complete().bytes==bridge_hash.bytes);
         auto mixed_owner=owner;
         mixed_owner.detail.type_name="M::MixedOwner";
         mixed_owner.members.push_back({2,1,{bridge_hash},"bridge"});

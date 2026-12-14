@@ -116,6 +116,46 @@ public:
         return MinimalOrdinaryWireEvidence(id,std::move(canonical),std::move(object),std::move(extents));
     }
 
+    /** @brief SCC 의존성을 가진 ordinary Minimal 본문 후보를 생성한다.
+     * @note DTO 구조/도달 참조 검사만 수행하며 hash 증거는 발행하지 않는다.
+     */
+    static std::vector<std::uint8_t> encode_object_with_components(const MinimalTypeObject& object,
+            const MinimalDependencies& dependencies,const MinimalComponents& components,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,true);
+        validator.object(object,0,nullptr);
+        return encode_ordinary_checked(object,max_bytes,validator.steps_);
+    }
+
+    /** @brief ordinary Minimal root의 실제 본문/해시 및 전체 혼합 카탈로그를 검증한다.
+     * @return 검증된 root DTO. SCC의 FQN 순서 및 원본 의존 bytes는 별도 증거다.
+     * @note root 중복/누락/과잉/순환은 invalid_argument, 한도는 length_error.
+     */
+    static MinimalTypeObject decode_object_with_components(const MinimalHash& id,
+            std::string_view received,const MinimalDependencies& dependencies,const MinimalComponents& components,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        if(received.size()>max_bytes)throw std::length_error("Minimal mixed root byte limit");
+        require_valid_wire(dependencies.find(id.bytes)==dependencies.end());
+        MinimalXcdr2Wire reader(max_bytes);
+        require_valid_wire(reader.buffer_.borrow_input(
+            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
+        auto root=reader.read_type_object(steps);
+        require_valid_wire(reader.buffer_.remaining()==0);
+        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,true);
+        validator.object(root,0,nullptr);
+        require_valid_wire(validator.object_states_.size()==dependencies.size() &&
+                           validator.component_states_.size()==components.size());
+        auto& work=validator.steps_;
+        const auto canonical=encode_ordinary_checked(root,max_bytes,work);
+        debit_read(work,received.size());
+        require_valid_wire(matches_received(canonical,received));
+        debit_read(work,canonical.size()/64+(canonical.size()%64<56?1u:2u));
+        verify_hash(id.bytes,canonical);
+        max_bytes-=canonical.size();
+        verify_mixed_dependencies(validator,max_bytes,work);
+        return root;
+    }
+
     // 별도 수신기에서 해석한 ordinary TypeObject와 수신 본문을 대조한다.
     // hash는 본문 전체에 적용하며, 도달 가능한 ordinary 의존성도 검증한다.
     static void verify_object_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,std::string_view received,
@@ -320,15 +360,20 @@ private:
                 (exact_multi_component_catalog?validator.component_states_.size()==components.size():
                     validator.component_states_.size()==1 && components.size()==1));
         auto& work=validator.steps_;
+        verify_mixed_dependencies(validator,max_bytes,work);
+        steps=work;
+    }
+
+    // ordinary/SCC root가 공통 사용. 정규 의존 extent를 한 번씩 차감한다.
+    static void verify_mixed_dependencies(const Validator& validator,std::size_t max_bytes,std::size_t& work) {
         verify_objects(validator,max_bytes,nullptr,&work);
         for(const auto& state:validator.component_states_){
-            const auto bytes=encode_component_metered(components.at(state.first),&state.first,max_bytes,work);
+            const auto bytes=encode_component_metered(validator.components_.at(state.first),&state.first,max_bytes,work);
             // MD5 길이 패딩까지 포함해 별도 작업량을 차감한다.
             debit_read(work,bytes.size()/64+(bytes.size()%64<56?1u:2u));
             verify_hash(state.first,bytes);
             max_bytes-=bytes.size();
         }
-        steps=work;
     }
     static std::vector<std::uint8_t> encode_component(const std::vector<MinimalTypeObject>& objects,
             const EquivalenceHash* local_component,std::size_t max_bytes) {
