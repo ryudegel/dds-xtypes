@@ -957,6 +957,45 @@ int main() {
         const auto& sequence_node=schema.nodes()->at(root.members.front().child);
         check(sequence_node.kind==Kind::Sequence && sequence_node.element==schema.root());
     }
+    {
+        using namespace dds::xtypes::detail;
+        const auto body=[](const auto& bytes) {
+            return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+        };
+        // M::AliasCycle < M::Owner < M::Owner.items. 익명 collection은 직접 멤버이므로 정규 이름을 증명할 수 있다.
+        w::CompleteAliasType cycle_alias{{"M::AliasCycle"},{w::CompleteComponentMemberId{complete_hash,3,2}}};
+        auto aggregate=owner;
+        aggregate.members.front().type={w::CompleteComponentMemberId{complete_hash,3,3}};
+        auto elements=complete_sequence;
+        elements.element={w::CompleteComponentMemberId{complete_hash,3,1}};
+        const auto zero=w::CompleteXcdr2Wire::encode_closed_component_for_hash({complete_hash,3,0},{cycle_alias,aggregate,elements});
+        const w::CompleteHash id{w::equivalence_hash_bytes(body(zero))};
+        const w::CompleteComponentMemberId group{id,3,0};
+        cycle_alias.related_type={w::CompleteComponentMemberId{id,3,2}};
+        aggregate.members.front().type={w::CompleteComponentMemberId{id,3,3}};
+        elements.element={w::CompleteComponentMemberId{id,3,1}};
+        const std::vector<w::CompleteTypeObject> objects{cycle_alias,aggregate,elements};
+        const auto received=w::CompleteXcdr2Wire::encode_closed_component(group,objects);
+        w::CompleteToMinimalIds ids;
+        ids.components.emplace(id.bytes,witness_hash);
+        const w::MinimalComponents provisional{{witness_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
+        const auto min_zero=w::MinimalXcdr2Wire::encode_ordered_component_for_hash({witness_hash,3,1},{},provisional);
+        const w::MinimalHash min_hash{w::equivalence_hash_bytes(body(min_zero))};
+        ids.components.at(id.bytes)=min_hash;
+        const w::MinimalComponents paired{{min_hash.bytes,w::MinimalProjection::project_ordered_component(objects,ids)}};
+        const auto min_body=w::MinimalXcdr2Wire::encode_ordered_component_resolved({min_hash,3,1},{},paired);
+        const TypeIdentifierWithSize complete{{group},1},minimal{{w::MinimalComponentMemberId{min_hash,3,0}},1};
+        WireSchema schema;
+        OperationBudget budget({300000,3000,64,1000000});
+        check(w::OrdinaryRemoteSchema::project_closed_component(complete,body(received),minimal,body(min_body),1,
+            witness_limits,4096,4096,budget,schema)==Status::Ok);
+        const auto& alias_node=schema.nodes()->at(schema.root());
+        check(alias_node.kind==Kind::Alias && alias_node.related);
+        const auto& aggregate_node=schema.nodes()->at(*alias_node.related);
+        check(aggregate_node.kind==Kind::Structure && aggregate_node.members.size()==1);
+        const auto& seq_node=schema.nodes()->at(aggregate_node.members.front().child);
+        check(seq_node.kind==Kind::Sequence && seq_node.element==schema.root());
+    }
     rejects<std::invalid_argument>([&] {verify_witness(witness_complete,witness_minimal,complete_sequence_id,witness_member);});
     rejects<std::invalid_argument>([&] {verify_witness({},witness_minimal,owner_id,witness_member);});
     rejects<std::length_error>([&] {verify_witness(witness_complete,witness_minimal,owner_id,witness_member,127);});

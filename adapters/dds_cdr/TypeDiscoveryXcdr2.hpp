@@ -590,7 +590,7 @@ public:
         return st==Status::Ok?detail::WireAssignability::compare(schema_,source,budget,out,encoding):st;
     }
 
-    // 검증된 단일 SCC의 무상속 구조체, 시퀀스 및 primitive discriminator union을 투영한다.
+    // 검증된 단일 SCC의 무상속 구조체/시퀀스/alias와 제한 union을 투영한다.
     // 출력은 해당 Complete member의 shape이며 native TypeRef 또는 등록 권한을 주지 않는다.
     static Status project_closed_component(const detail::TypeIdentifierWithSize& complete,
             std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
@@ -649,7 +649,7 @@ public:
     }
 
     // SCC root, 외부 SCC 및 ordinary 객체를 같은 graph에 연결한다.
-    // 선할당 slot은 무상속 구조체·시퀀스·primitive discriminator union에만 적용한다.
+    // 선할당 slot은 무상속 구조체·시퀀스·alias·primitive discriminator union에 적용한다.
     static Status project_mixed_components(const detail::MixedLookupReply& snapshot,
             const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
             std::int32_t member_index,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
@@ -931,7 +931,9 @@ private:
                     // discriminator는 미완성 SCC slot을 읽지 않는다. branch edge만 재귀 슬롯을 사용한다.
                     const auto* kind=std::get_if<Kind>(&variant->discriminator.value);
                     if(!kind || !detail::is_primitive(*kind))return Status::Unsupported;
-                }else if(!std::holds_alternative<CompleteSequenceType>(declaration))return Status::Unsupported;
+                }else if(!std::holds_alternative<CompleteSequenceType>(declaration) &&
+                         !std::holds_alternative<CompleteAliasType>(declaration))return Status::Unsupported;
+                // 이미 canonical SCC 증거로 검사한 alias edge도 같은 슬롯으로 연결한다.
                 Index index=0;
                 const auto st=append(Node{},index);if(st!=Status::Ok)return st;
             }

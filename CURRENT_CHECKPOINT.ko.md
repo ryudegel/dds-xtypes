@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-110y project verified recursive unions with primitive discriminators · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-110z retain proven recursive alias edges inside remote SCC shapes · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `8a23bcb7996ccb265c5b14c39139b1835749de66`. 엄격한 원본 SCC 검증이 완료된 alias를 기존 slot과 일반 alias projection에 연결한다. 증명 가능한 이름 순서의 alias→구조체→직접 익명 시퀀스 재귀 fixture 작성·미실행. 이름 추정이 필요한 typedef-origin collection과 alias-only 순환은 기존 검증 경계 유지 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-247 독립 검토 대기. 다음 WP13 독립 검토, 원격 SCC inheritance 및 정확한 advertised extent는 별도 근거 필요. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-110y project verified recursive unions with primitive discriminators · PARTIAL/IN_PROGRESS
 
 부모 `be2c209affac86fe3c5f3a0b66798e8b83b7180f`. 기존 wire union의 primitive discriminator 및 label 검증을 재사용해 실제 branch→시퀀스→union SCC edge를 보존한다. 원본 Complete/Minimal group pair로 검증→투영 fixture 작성·미실행. enum/alias discriminator와 상속 SCC는 여전히 보류 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-246 독립 검토 대기. 다음 WP13 및 SCC/ordinary 동등·형상·광고 근거의 독립 검토, 또는 기존 WP04 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 
