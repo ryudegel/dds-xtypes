@@ -53,7 +53,11 @@ private:
         const auto& l=*state.layout.state_;
         if(l.nodes[node].kind!=Kind::Structure)return Status::Unsupported;
         const auto& spec=std::get<StructSpec>(l.model.arena()->at(l.model_nodes[node]));
-        if(spec.base)return Status::Unsupported;
+        // ValueLayout already supplies flattened base-first slots and original
+        // declaration sites. Preserve the legacy fixed-scalar inherited root
+        // projection; broader inherited/nested key semantics remain deferred.
+        if(spec.base && depth)return Status::Unsupported;
+        const bool inherited_root=bool(spec.base);
         const auto& slots=l.nodes[node].slots;
         if(slots.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(std::size_t))return Status::LimitExceeded;
         auto st=budget.charge(slots.size(),slots.size(),slots.size()*sizeof(std::size_t));
@@ -83,6 +87,7 @@ private:
             const auto edge=ir.entry(slot.child);if(!edge)return Status::Error;
             const auto child=edge->resolved;
             const auto kind=l.nodes[child].kind;
+            if(inherited_root && kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
             PrimitiveWirePlan leaf;
             std::size_t max_units=1;
             if(kind!=Kind::Structure){

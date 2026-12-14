@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003e1 최신 재개/개발 상태
+
+[CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `3487f4a05f345a7d1ee47c55c7d171f04fda13e3`; dynamic FixedScalarKeyHash 제거, 기존 CanonicalKeyProjection/BoundKeyHash로 상속 root Boolean/Int32 범위 이관, TypeObject import NativeData fixture 이관. Static writer/layout 및 남은 ScalarSample/StructureScalarSample 유지. DCR-381 PENDING. 다음 RFA-003e2 legacy scalar/structure와 owner/loan/clone/failure fixture의 실제 기능·caller 감사 및 공통화. 전체 inherited key/플래그 표준 판정 및 전체 caller 감사 OPEN. 컴파일/시험/CI/benchmark/독립 리뷰 미실행. 최신 원격 HEAD를 확인해 재개. main/고정 CDR 변경 금지. 파일 수 목표 없음.
+
 ## 2026-12-15 — RFA-003d 최신 재개/개발 상태
 
 [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `15e5b374bb3e5585c7173703caa444f0155fe895`; bare primitive root exact Array/Sequence decode의 old 원소 전체 복제 제거, 동일 owner final-extent candidate와 기존 검증/commit 사용. 일반 edit/graph/aggregate 경로 불변. DCR-380 PENDING. 다음 RFA-003e scalar/structure/key 실제 caller 정리 및 기능 보존 이관; 이후 graph/aggregate 복제/중복 domain scan 비용 감사. 컴파일/시험/CI/benchmark/독립 리뷰 미실행. 최신 원격 HEAD를 확인해 재개. main/고정 CDR 변경 금지. 파일 수 목표 없음.

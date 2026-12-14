@@ -110,3 +110,21 @@
 - 후속 benchmark 동일 환경 old/new, root Boolean/Int32/Float128, XCDR1/XCDR2 및 endian, old/new 0/1/20,000/large, peak owner bytes, heap alloc count, logical budget, latency/throughput. 독립 리뷰에서 exact whole overwrite invariant/Unknown default/operation budget/동시 charge 검증. graph/aggregate/partial edit는 현 배치 비대상. 표준 원문 전체 적합성 OPEN.
 
 실제 4 경로: TypedBlock.hpp, NativeData.hpp, DynamicCodec.hpp, primitive_collection_decode_test.cpp. 제품 파일 수 동일, 성능 검증 완료 주장 금지.
+
+## RFA-003e1 — KeyHash 및 imported type caller 이관
+
+| 기존 책임 | 공통 경로/판정 |
+|---|---|
+| FixedScalarKeyHash constructor: FixedScalarKeyLayout + CdrSizeCalculator | ValueLayout + CanonicalKeyProjection::lower의 원본 slot/declaration provenance 및 Core size; 상속 root의 기존 Boolean/Int32 범위만 추가 admission |
+| calculate: StructureScalarSample::read_slot + FixedScalarKeyWriter | BoundKeyHash::calculate, ConstBoundAccess, PrimitiveScalarCodec 및 finish_key_hash; 같은 immutable layout/authority, 실행 cap과 schema maximum 분리 |
+| old FixedScalarKeyHash CMake INTERFACE | 기존 xtypes_dynamic_primitive_xcdr2 target 사용, 기존 test 이름/CTest label 유지 |
+| static FixedScalarKeyLayout / FixedScalarKeyWriter | 정적 독립 책임과 기존 static staging allowlist 및 key_layout 시험 보존; 이번 삭제 대상 아님 |
+| imported alias/struct scalar sample | NativeData::create/read/write/clear/clone, ValueLayout 동일 snapshot, explicit init/Unknown default/optional presence |
+| scalar member loan | old prototype은 scalar에 직접 대여하고 root 접근을 허용했지만 승인 DAT는 strict descendant compound only. 구형 API는 재도입하지 않음; stage authority 및 기존 compound loan 시험 유지. |
+
+실제 확인: 기존 FixedScalarKeyHash.hpp 및 fixed_scalar_key_hash_test.cpp 전부; CanonicalKeyProjection.hpp 전체; FixedScalarKeyLayout.hpp/Writer.hpp, SerializationIR.hpp, RelatedKeyView.hpp, ValueLayout.hpp의 base-first slot/원본 선언 site, TypeArena의 derived key 제한 및 NativeData 실제 read_slot/bind/clone, TypeObjectImport의 publish_unknown_defaults. DCR-016은 inherited flattening과 S07 open ambiguity를 함께 기록하고 있으므로 기존 prototype의 지원 사례만 이관하고 일반 inherited key admission을 무조건 활성화하지 않는다. root inherited Boolean/Int32 외와 nested inherited는 계속 Unsupported. optional/nonserialized/external/try_construct gate 불변. legacy key layout의 플래그 admission 차이 및 표준 검토는 OPEN. 별도 canonical wire 구현/해시 알고리즘 추가 없음.
+
+실제 시험 변경: 기존 상속 root 8-byte inline 및 Mutable 20-byte MD5 독립 기대값 유지, non-key 변경/값 변경/clone/다른 layout 및 잘못된 slot/active stage/7-byte 실행 cap 시 output 보존. TypeObject fixture를 NativeData로 전부 이관하여 imported alias와 required scalar의 Unknown default 실패, 명시 init/clear 실패 이후 값 보존, optional 생성/삭제 및 member index, clone/snapshot 독립성 확인. 기존 scalar loan prototype은 동작 그대로 보존하지 않으며 제품 계약으로 대체. Static key layout/writer와 실제 remaining scalar/structure fixture는 보존.
+
+직접 caller 감사: 기존 adapter 및 관련 테스트, DynamicCodec/DynamicTypeSupport/DynamicExecutionTypeSupport/BuiltinExecutionTypeSupport/StaticTypeSupport/StaticFinalStructCodec/StructureTypeSupportConversion/ScalarTypeSupportConversion/PsmDynamicCodec, NativeData, canonical projection, CMake root/adapter/module/verification/check dependency, generator/verification scripts 및 complete consumer 등 관련 생존 경로 직접 검색. 후보 tree의 5경로만 변경, old FixedScalarKeyHash 제품 헤더 1개 제거. 전체 active branch 전수 lexical/AST/외부 caller 감사 미완료. 이번 성능 측정 없음(동일 key engine 재사용 및 의존성 개선). 003e2에서 남은 scalar/structure fixture와 PMR owner/clone의 차이를 다시 점검할 것. 실제 시험 미실행.
+
