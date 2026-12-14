@@ -184,16 +184,19 @@ private:
             first=false;
             if(!present)st=append_diagnostic_text(candidate,"null",max_chars,budget,1);
             else if(kind==Kind::Structure || collection){
-                std::optional<std::uint64_t> child_instance;
-                st=access.resolve_child(instance,address,child_instance,budget);
+                std::optional<ConstBoundAccess::ChildLocation> child_instance;
+                st=access.resolve_child_location(instance,address,child_instance,budget);
                 if(st!=Status::Ok)return st;
                 if(!child_instance)return Status::Error;
                 if(collection){
                     if(depth>=32)return Status::BudgetExceeded;
                     DepthGuard nested(budget);
                     if(nested.status()!=Status::Ok)return nested.status();
-                    st=append_collection(access,*child_instance,collection_kind,max_chars,budget,candidate);
-                }else st=append_structure(access,*child_instance,child,depth+1,max_chars,budget,candidate);
+                    st=append_collection(access,child_instance->instance,collection_kind,max_chars,budget,candidate);
+                }else{
+                    if(child_instance->node!=child)return Status::Error;
+                    st=append_structure(access,child_instance->instance,child_instance->node,depth+1,max_chars,budget,candidate);
+                }
             }else{
                 ValueInput value{};
                 st=access.read_slot(instance,address,value,budget);

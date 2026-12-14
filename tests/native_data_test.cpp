@@ -15,6 +15,41 @@ std::int64_t read_int(const NativeData& data,OperationBudget& budget) {
 }
 }
 int main() {
+    // child lookup은 실제 instance/node를 같은 bound revision으로 반환한다.
+    {
+        auto budget=enough();
+        TypeArenaBuilder b({{4,8},1000});
+        for(NodeId i=0;i<4;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"Inner",AggregateExt::Final,{},{{3,"value",0}}});
+        b.define_node(2,AliasSpec{"InnerAlias",1});
+        b.define_node(3,StructSpec{"Outer",AggregateExt::Final,{},{{7,"child",2},{9,"absent",1,false,true}}});
+        const auto model=TypeRef(b.freeze(),3);
+        ValueLayout layout,foreign_layout;
+        check(ValueLayout::compile(model,budget,layout)==Status::Ok &&
+            ValueLayout::compile(model,budget,foreign_layout)==Status::Ok);
+        NativeData data;
+        check(NativeData::create(layout,{},{4,8,0,8192},budget,data)==Status::Ok);
+        ConstBoundAccess bound;
+        check(data.bind_read(layout,bound)==Status::Ok);
+        std::uint64_t root=0;
+        check(bound.root_instance(root)==Status::Ok);
+        LayoutAddress child{},absent{},foreign{};
+        check(layout.resolve_declared(7,child)==Status::Ok && layout.resolve_declared(9,absent)==Status::Ok &&
+            foreign_layout.resolve_declared(7,foreign)==Status::Ok);
+        std::optional<ConstBoundAccess::ChildLocation> actual;
+        check(bound.resolve_child_location(root,child,actual,budget)==Status::Ok && actual &&
+            actual->instance!=root && (*layout.nodes())[actual->node].kind==Kind::Structure);
+        const auto saved=*actual;
+        check(bound.resolve_child_location(root,foreign,actual,budget)==Status::InvalidArgument &&
+            actual && actual->instance==saved.instance && actual->node==saved.node);
+        LayoutAddress value_address{};
+        check(layout.resolve_structure_member(actual->node,3,budget,value_address)==Status::Ok);
+        ValueInput value{};
+        check(bound.read_slot(actual->instance,value_address,value,budget)==Status::Ok &&
+            value.kind==Kind::Int32 && std::get<std::int64_t>(value.scalar)==0);
+        check(bound.resolve_child_location(root,absent,actual,budget)==Status::Ok && !actual);
+    }
     // 앞 필드를 후보에서 변경한 뒤 문자열 위반이 나도 기존 대상은 유지된다.
     {
         auto budget=enough();

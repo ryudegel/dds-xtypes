@@ -4583,9 +4583,12 @@ public:
         if(!record || !record->choice) return Status::Unsupported;
         return read_slot(instance,address,out,budget);
     }
-    // compound slot에서 자식 ID만 반환한다. scalar slot 및 부재 optional은 구분한다.
-    Status resolve_child(std::uint64_t parent,LayoutAddress address,std::optional<std::uint64_t>& out,
-                         OperationBudget& budget) const noexcept {
+    struct ChildLocation {std::uint64_t instance;std::uint32_t node;};
+
+    // 동일 bound revision에서 실제 자식 instance와 layout node를 함께 확인한다.
+    // scalar slot 및 부재 optional은 구분하고, 구조체의 선언 child와 실제 node가 달라지면 발행하지 않는다.
+    Status resolve_child_location(std::uint64_t parent,LayoutAddress address,std::optional<ChildLocation>& out,
+                                  OperationBudget& budget) const noexcept {
         if(!valid()) return Status::Precondition;
         const auto& payload=*control_->payload;
         const auto* record=NativeData::record_at(payload,parent);
@@ -4599,10 +4602,23 @@ public:
         if(debit!=Status::Ok) return debit;
         if(!field.value) {out.reset();return Status::Ok;}
         const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value);
-        if(!child || !NativeData::record_at(payload,child->id)) return Status::Error;
-        out=child->id;
+        if(!child)return Status::Error;
+        const auto* child_record=NativeData::record_at(payload,child->id);
+        if(!child_record || (kind==Kind::Structure && child_record->node!=field.resolved_node))
+            return Status::Error;
+        out=ChildLocation{child->id,child_record->node};
         return Status::Ok;
     }
+
+    // 기존 codec에는 같은 결과의 instance ID만 전달한다.
+    Status resolve_child(std::uint64_t parent,LayoutAddress address,std::optional<std::uint64_t>& out,
+                         OperationBudget& budget) const noexcept {
+        std::optional<ChildLocation> location;
+        const auto status=resolve_child_location(parent,address,location,budget);
+        if(status==Status::Ok)out=location?std::optional<std::uint64_t>{location->instance}:std::nullopt;
+        return status;
+    }
+
     // root compound instance의 codec 내부 읽기 경계.
     Status root_instance(std::uint64_t& out) const noexcept {
         if (!valid()) return Status::Precondition;
