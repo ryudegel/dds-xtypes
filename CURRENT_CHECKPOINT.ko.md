@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-126b limit IDL include directives to the first token on a line · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-138b publish Traditional complex writes through existing native copy · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `c0f5db788a8468ea72dd947314e0edb86ed013fd`. 기존 exact snapshot native 복합 복사를 Traditional preview `set_complex_value`와 공통 BindingDataReference에 연결한다. source root만 허용하고 대상 활성 loan은 기존 권한으로 판단한다. 기존 값 보존·복사 독립성·nil fixture 작성·미실행. 최종 ABI와 변환 정책은 별도 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-228 독립 검토 대기. 다음 IMPL-143b 동일 native 경로를 Modern `value<DynamicData>` 쓰기에 제한적으로 연결. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-126b limit IDL include directives to the first token on a line · PARTIAL/IN_PROGRESS
 
 부모 `d3fdbee83e96f7d7a4251a71b0542eb17ab09f29`. 기존 lexer token에서 공백·주석을 제외한 행 첫 토큰을 추적하여 같은 행 선언 뒤 #include를 provider 호출 전 거부. 앞쪽 주석과 CRLF의 정상 처리 및 실패 시 원래 출력 보존 fixture 작성·미실행. macro, line splice, conditional은 계속 부분 변경 경로 `include/dds/xtypes/detail/IdlLexer.hpp`, `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-227 독립 검토 대기. 다음 WP08 independent annotation/parser 또는 IMPL-108/110의 공개되지 않은 증거 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

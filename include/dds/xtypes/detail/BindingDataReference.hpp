@@ -332,6 +332,16 @@ public:
             std::get<Lease>(owner_)->read_complex_copy(path,budget,candidate);
         return status==Status::Ok?make_root(std::move(candidate),budget,out):status;
     }
+    Status write_complex_copy(MemberId id,const BindingDataReference& source,OperationBudget& budget) noexcept {
+        const auto* owning_source=std::get_if<Root>(&source.owner_);
+        if(!owning_source || !*owning_source)return Status::Precondition;
+        ValueSelector path;
+        const auto selected=selector(id,path,budget);
+        if(selected!=Status::Ok)return selected;
+        // 대상의 기존 allocator/loan 및 동일 schema 규칙으로 완성 후보를 발행한다.
+        if(auto* root=std::get_if<Root>(&owner_))return (*root)->write_complex_copy(path,**owning_source,budget);
+        return std::get<Lease>(owner_)->write_complex_copy(path,**owning_source,budget);
+    }
     Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept {
         const auto* root=std::get_if<Root>(&owner_);
         if(!root) return Status::Unsupported;

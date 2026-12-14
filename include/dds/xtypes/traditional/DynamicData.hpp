@@ -127,6 +127,12 @@ public:
         } catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
           catch(...) {return RETCODE_ERROR;}
     }
+    // 복합 입력의 root 소유권은 유지한다. 대상의 checked native 복사만 수행한다.
+    ReturnCode_t set_complex_value(MemberId id,const DynamicDataRef& source) noexcept {
+        if(!source)return RETCODE_BAD_PARAMETER;
+        native::OperationBudget budget(options_.work);
+        return code(ref_.write_complex_copy(id,source->ref_,budget));
+    }
     DynamicDataRef loan_value(MemberId id) {
         native::OperationBudget budget(options_.work);
         auto next=make_result(options_);
