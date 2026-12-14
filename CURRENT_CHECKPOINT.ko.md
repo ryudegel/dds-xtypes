@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-113i extensible union assignment · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `4c59d39a71aa805920d7c9ffa004212945ff1146`. IMPL-113i: Table 19 APPENDABLE/MUTABLE union의 primitive discriminator, 공통 label, 양방향 ID/name 관계, 명시 case와 default 대응을 기존 WireAssignability에 연결했다. child strong 판정 미지원/외부 저장소는 Indeterminate, 기존 FINAL 경로 유지. 양방향 추가 case, default type 불일치, 공통 label 없음 fixture 추가·미실행. 복합 discriminator/key/재귀 및 전체 QoS는 OPEN. DCR-190 독립 리뷰 대기. 다음 113j/k/l,108m. WP13/WP14 OPEN; compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-110j enumerated wire identity and root bitmask assignment · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `d5f54b01ca37730317b54c8ed7b1941f273e592f`. IMPL-110j: OMG DDS-XTypes 1.3 §7.2.4.4.4 Table 15 및 §7.2.4.4.7 Table 18 text(official PDF) 기반으로 검증된 root Bitmask의 동일 bound 및 양방향 unsigned holder bucket assignability를 구현. 원격 schema는 paired MINIMAL wire identity를 별도 보존하며 enum의 source extensibility/implicit default/ignore_literal_names는 추정하지 않는다. 기존 NativeSchema 제한, nested/key/변환 및 일반 enum semantic equivalence는 OPEN. enum Indeterminate/bitmask positive/UInt64 양방향/UInt32 reject 및 paired identity fixture 작성·미실행. 공식 PDF screenshot 시도 실패, text 확인 범위. DCR-189 독립 리뷰 대기. 다음 113i/j/k/l,108m. WP13/WP14 OPEN; compile/test/CI 미실행.

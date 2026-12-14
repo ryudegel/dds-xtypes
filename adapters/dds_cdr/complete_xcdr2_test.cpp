@@ -593,6 +593,35 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
+        // APPENDABLE/MUTABLE: 공통 label, 추가 case와 default 대응 및 거부.
+        for(const auto flags:{2,4}){
+            auto r=u;r.flags=flags;r.members={{1,1,integer,{1},"first"},{2,0x41,integer,{},"fallback"}};
+            auto wobj=r;wobj.members.push_back({3,1,integer,{2},"extra"});
+            OperationBudget budget({50000,5000,32,65536});
+            const auto make=[&](const w::CompleteUnionType& obj){
+                const auto bytes=X::encode_wire_object(obj);
+                const auto native=X::decode_type_ref(X::canonical_hash(obj),range(bytes),limits);
+                WireSchema schema;check(NativeSchema::from_type(native,budget,schema)==Status::Ok);
+                return schema;
+            };
+            const auto rs=make(r),ws=make(wobj);
+            WireAssignment result;
+            check(WireAssignability::compare(rs,ws,budget,result)==Status::Ok &&
+                  result.verdict==WireAssignmentVerdict::Assignable);
+            check(WireAssignability::compare(ws,rs,budget,result)==Status::Ok &&
+                  result.verdict==WireAssignmentVerdict::Assignable);
+            wobj.members.back().type={Kind::Boolean};
+            const auto incompatible=make(wobj);
+            check(WireAssignability::compare(rs,incompatible,budget,result)==Status::Ok &&
+                  result.verdict==WireAssignmentVerdict::NotAssignable);
+            auto disjoint=r;disjoint.members.front().labels={9};
+            const auto ds=make(disjoint);
+            check(WireAssignability::compare(rs,ds,budget,result)==Status::Ok &&
+                  result.verdict==WireAssignmentVerdict::NotAssignable);
+        }
+    }
+    {
+        using namespace dds::xtypes::detail;
         const auto remote_enumerated=[&](const w::CompleteTypeObject& object,Kind kind,
                                         std::uint16_t bound,std::int32_t first,std::int32_t last){
             const auto bytes=X::encode_wire_object(object);

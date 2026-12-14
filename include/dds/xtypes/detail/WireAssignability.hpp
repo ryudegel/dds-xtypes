@@ -278,6 +278,9 @@ private:
         if(reader.extensibility!=writer.extensibility || reader.discriminator_key!=writer.discriminator_key){
             out.verdict=Verdict::NotAssignable;return Status::Ok;
         }
+        if(reader.extensibility==WireAggregateExt::Appendable ||
+           reader.extensibility==WireAggregateExt::Mutable)
+            return extensible_union(reader,writer,out);
         if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
         WireAssignment discriminator;
         auto st=node(*reader.discriminator,*writer.discriminator,1,discriminator);if(st!=Status::Ok)return st;
@@ -307,6 +310,78 @@ private:
             st=node(r.child,w.child,1,child);if(st!=Status::Ok)return st;
             if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
             if(child.verdict!=Verdict::Assignable)all_proven=false;
+        }
+        if(all_proven)out.verdict=Verdict::Assignable;
+        return Status::Ok;
+    }
+
+    // Table 19: extensible union의 공통 label, default 대응 및 ID/name 관계.
+    // 모든 명시 label과 양쪽 default를 검사하며 미지원 child는 양의 증거가 아니다.
+    Status extensible_union(const WireSchemaNode& reader,const WireSchemaNode& writer,
+                            WireAssignment& out) noexcept {
+        WireAssignment discriminator;
+        auto st=node(*reader.discriminator,*writer.discriminator,1,discriminator);
+        if(st!=Status::Ok)return st;
+        if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
+        const auto reject=[&](){out.verdict=Verdict::NotAssignable;return Status::Ok;};
+        const WireAggregateMember* rd=nullptr;
+        const WireAggregateMember* wd=nullptr;
+        for(const auto& r:reader.members){
+            st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            if(r.default_branch)rd=&r;
+            for(const auto& w:writer.members){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                st=budget_.charge((std::min)(r.name.size(),w.name.size()),0,0);if(st!=Status::Ok)return st;
+                if((r.id==w.id)!=(r.name==w.name))return reject();
+            }
+        }
+        for(const auto& w:writer.members){
+            st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            if(w.default_branch)wd=&w;
+        }
+        const auto lookup=[&](const WireSchemaNode& u,std::uint64_t label,
+                              const WireAggregateMember*& found){
+            found=nullptr;
+            for(const auto& m:u.members){
+                auto result=budget_.charge(1,0,0);if(result!=Status::Ok)return result;
+                result=budget_.charge(m.labels.size(),0,0);if(result!=Status::Ok)return result;
+                if(std::find(m.labels.begin(),m.labels.end(),label)!=m.labels.end()){
+                    found=&m;break;
+                }
+            }
+            return Status::Ok;
+        };
+        bool all_proven=true,common=false,invalid=false;
+        const auto match=[&](const WireAggregateMember& r,const WireAggregateMember& w){
+            if(r.external || w.external){all_proven=false;return Status::Ok;}
+            WireAssignment child;
+            const auto result=node(r.child,w.child,1,child);
+            if(result!=Status::Ok)return result;
+            if(child.verdict==Verdict::NotAssignable)invalid=true;
+            if(child.verdict!=Verdict::Assignable)all_proven=false;
+            return Status::Ok;
+        };
+        for(const auto& w:writer.members){
+            for(const auto label:w.labels){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                const WireAggregateMember* r=nullptr;
+                st=lookup(reader,label,r);if(st!=Status::Ok)return st;
+                if(r)common=true;
+                else if(rd && rd->reachable)r=rd;
+                if(r){st=match(*r,w);if(st!=Status::Ok)return st;if(invalid)return reject();}
+            }
+        }
+        if(!common)return reject();
+        if(wd){
+            for(const auto& r:reader.members){
+                for(const auto label:r.labels){
+                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                    const WireAggregateMember* w=nullptr;
+                    st=lookup(writer,label,w);if(st!=Status::Ok)return st;
+                    if(!w && wd->reachable){st=match(r,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
+                }
+            }
+            if(rd){st=match(*rd,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
         }
         if(all_proven)out.verdict=Verdict::Assignable;
         return Status::Ok;
