@@ -17,14 +17,16 @@
 
 namespace dds::xtypes::detail {
 
-// Static payload for an already-lowered fixed primitive array in IDL flat order.
-template<class Element>
-class PrimitiveArrayXcdr2 final {
+// IDL flat order의 primitive 배열은 XCDR1/2 공용 Core 경로로 처리한다.
+// 기존 XCDR2 전용 alias는 representation 변경을 허용하지 않는다.
+template<class Element,bool Xcdr2Only=false>
+class PrimitiveArrayCodec final {
     static_assert(std::is_same_v<Element,std::int32_t> || std::is_same_v<Element,std::uint8_t>,
                   "Supported primitive array is Int32 or canonical Boolean octets.");
 public:
-    PrimitiveArrayXcdr2(cdr::Endianness endian,std::size_t elements,std::size_t max_bytes)
-        : endian_(endian),elements_(elements),size_(payload_size(endian,elements,max_bytes)) {}
+    PrimitiveArrayCodec(cdr::Endianness endian,std::size_t elements,std::size_t max_bytes,
+                        cdr::CdrVersion version=cdr::CdrVersion::XCDR2)
+        : endian_(endian),elements_(elements),size_(payload_size(endian,elements,max_bytes,version)),version_(version) {}
 
     std::size_t encoded_size() const noexcept { return size_; }
 
@@ -41,6 +43,10 @@ public:
         if(!input || count!=elements_)return Status::InvalidArgument;
         const auto st=budget.charge(count,count,size_);
         if(st!=Status::Ok)return st;
+        if constexpr(std::is_same_v<Element,std::uint8_t>){
+            const auto validate=budget.charge(count,0,0);
+            if(validate!=Status::Ok)return validate;
+        }
         try{
             auto candidate=encode(input,count);
             out.swap(candidate);
@@ -73,6 +79,9 @@ public:
         if(st!=Status::Ok)return st;
         st=budget.charge(count,count,bytes);
         if(st!=Status::Ok)return st;
+        if constexpr(std::is_same_v<Element,std::uint8_t>){
+            st=budget.charge(count,0,0);if(st!=Status::Ok)return st;
+        }
         try{
             std::vector<Element> candidate(count);
             decode_to_impl(input.data,input.size,[&](std::size_t,const auto& read){
@@ -89,7 +98,7 @@ public:
     std::vector<std::uint8_t> encode(const Element* input,std::size_t count) const {
         if (!input || count!=elements_) throw std::invalid_argument("primitive array XCDR2 input extent");
         if constexpr (std::is_same_v<Element,std::uint8_t>) require_boolean_octets(input,count);
-        cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,size_);
+        cdr::CdrBuffer buffer(version_,endian_,size_);
         if (!buffer.reserve_output(size_) ||
                 !cdr::ValueCodec::write_primitive_array(buffer,input,count,sizeof(Element)))
             throw std::length_error("primitive array XCDR2 write");
@@ -109,7 +118,7 @@ private:
     template<class OutputOwner>
     auto decode_to_impl(const std::uint8_t* input,std::size_t size,OutputOwner&& owner,bool bounded) const {
         if (!input || size!=size_) throw std::invalid_argument("primitive array XCDR2 payload extent");
-        cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,size_);
+        cdr::CdrBuffer buffer(version_,endian_,size_);
         if(bounded && !buffer.configure_decode_budgets(0,size,8))
             throw std::logic_error("primitive array XCDR2 decode budget");
         if (!buffer.borrow_input(input,size)) throw std::invalid_argument("primitive array XCDR2 input");
@@ -131,10 +140,13 @@ public:
     }
 
 private:
-    static std::size_t payload_size(cdr::Endianness endian,std::size_t elements,std::size_t max_bytes) {
-        if ((endian!=cdr::Endianness::BIG && endian!=cdr::Endianness::LITTLE) || !elements)
-            throw std::invalid_argument("primitive array XCDR2 schema");
-        cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,max_bytes);
+    static std::size_t payload_size(cdr::Endianness endian,std::size_t elements,std::size_t max_bytes,
+                                    cdr::CdrVersion version) {
+        if ((endian!=cdr::Endianness::BIG && endian!=cdr::Endianness::LITTLE) || !elements ||
+            (version!=cdr::CdrVersion::XCDR1 && version!=cdr::CdrVersion::XCDR2) ||
+            (Xcdr2Only && version!=cdr::CdrVersion::XCDR2))
+            throw std::invalid_argument("primitive array representation/schema");
+        cdr::CdrSizeCalculator size(version,max_bytes);
         if (!size.array(elements,sizeof(Element))) throw std::length_error("primitive array XCDR2 byte limit");
         return size.size();
     }
@@ -142,6 +154,9 @@ private:
     cdr::Endianness endian_;
     std::size_t elements_;
     std::size_t size_;
+    cdr::CdrVersion version_;
 };
+template<class Element>
+using PrimitiveArrayXcdr2=PrimitiveArrayCodec<Element,true>;
 
 } // namespace dds::xtypes::detail

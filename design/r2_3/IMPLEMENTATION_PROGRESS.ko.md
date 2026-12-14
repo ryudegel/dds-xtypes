@@ -1173,3 +1173,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123aa — attach custom annotations to annotation parameters · PARTIAL/IN_PROGRESS
 
 부모 `bae82a4540ae3dcc5a99d33a35313aa4d049f2dc`. annotation parameter 선언에 기존 AnnotationParameter site/local index와 custom attachment 연결. parameter annotation이 있는 재정의는 양쪽 어느 쪽에 있어도 Unsupported; 동등성 계약 미결. same builder node accessor와 default clone 논리 비용 추가. builtin parameter lowering/self-reference 미완. fixture 미실행. DCR-281 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157i — bind explicit XCDR1 primitive static collections · PARTIAL/IN_PROGRESS
+
+부모 `528fb1acc145e89dcfebd7cd93122dff7547b129`. 고정 dds-cdr f9363e7의 CdrSizeCalculator::sequence/array 및 ValueCodec primitive 경로 확인. Int32/Boolean bare collection의 explicit XCDR1/2 profile과 공통 codec 연결. 기존 Xcdr2 codec alias는 XCDR2 제한, support profile 구 이름은 기본 XCDR2 호환 alias. Boolean validation work 추가. 양 endian golden/truncation/invalid version fixture 미실행. 일반 nonprimitive framing 미포함. DCR-282 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

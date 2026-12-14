@@ -16,23 +16,26 @@
 
 namespace dds::xtypes::detail {
 
-// Static, headerless XCDR2 sample payload for a supported primitive sequence. The caller
-// owns the typed input span for the duration of the encode call.
-template<class Element>
-class PrimitiveSequenceXcdr2 final {
+// XCDR1/2 bare primitive sequence는 동일 pinned Core count/array 경로를 사용한다.
+// Xcdr2Only는 기존 XCDR2 전용 호출의 representation 계약을 유지한다.
+template<class Element,bool Xcdr2Only=false>
+class PrimitiveSequenceCodec final {
     static_assert(std::is_same_v<Element,std::int32_t> || std::is_same_v<Element,std::uint8_t>,
                   "Supported primitive sequence is Int32 or canonical Boolean octets.");
 public:
-    PrimitiveSequenceXcdr2(cdr::Endianness endian,std::size_t max_elements,std::size_t max_bytes)
-        : endian_(endian),max_elements_(max_elements),max_bytes_(max_bytes) {
-        if (endian!=cdr::Endianness::BIG && endian!=cdr::Endianness::LITTLE)
-            throw std::invalid_argument("primitive sequence XCDR2 endianness");
+    PrimitiveSequenceCodec(cdr::Endianness endian,std::size_t max_elements,std::size_t max_bytes,
+                           cdr::CdrVersion version=cdr::CdrVersion::XCDR2)
+        : endian_(endian),max_elements_(max_elements),max_bytes_(max_bytes),version_(version) {
+        if ((endian!=cdr::Endianness::BIG && endian!=cdr::Endianness::LITTLE) ||
+            (version!=cdr::CdrVersion::XCDR1 && version!=cdr::CdrVersion::XCDR2) ||
+            (Xcdr2Only && version!=cdr::CdrVersion::XCDR2))
+            throw std::invalid_argument("primitive sequence representation");
     }
 
     std::size_t encoded_size(std::size_t count) const {
         if (count>max_elements_ || count>(std::numeric_limits<std::uint32_t>::max)())
             throw std::length_error("primitive sequence XCDR2 element limit");
-        cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,max_bytes_);
+        cdr::CdrSizeCalculator size(version_,max_bytes_);
         if (!size.sequence(count,sizeof(Element)))
             throw std::length_error("primitive sequence XCDR2 byte limit");
         return size.size();
@@ -42,7 +45,7 @@ public:
         if (count && !input) throw std::invalid_argument("primitive sequence XCDR2 input");
         const auto size=encoded_size(count);
         if constexpr (std::is_same_v<Element,std::uint8_t>) require_boolean_octets(input,count);
-        cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,max_bytes_);
+        cdr::CdrBuffer buffer(version_,endian_,max_bytes_);
         if (!buffer.reserve_output(size) ||
                 !cdr::ValueCodec::write_primitive_sequence(buffer,input,count,sizeof(*input),max_elements_))
             throw std::length_error("primitive sequence XCDR2 write");
@@ -68,6 +71,9 @@ public:
         if(st!=Status::Ok)return st;
         st=budget.charge(value.size(),value.size(),size);
         if(st!=Status::Ok)return st;
+        if constexpr(std::is_same_v<Element,std::uint8_t>){
+            st=budget.charge(value.size(),0,0);if(st!=Status::Ok)return st;
+        }
         try {
             auto candidate=encode(value.data(),value.size());
             out.swap(candidate);return Status::Ok;
@@ -99,6 +105,10 @@ public:
                 if(count>max/sizeof(Element))return Status::LimitExceeded;
                 const auto work=budget.charge(count,count,count*sizeof(Element));
                 if(work!=Status::Ok)return work;
+                if constexpr(std::is_same_v<Element,std::uint8_t>){
+                    const auto validate=budget.charge(count,0,0);
+                    if(validate!=Status::Ok)return validate;
+                }
                 std::vector<Element> candidate(count);
                 read(candidate.data());
                 static_assert(noexcept(target.swap(candidate)));
@@ -123,7 +133,7 @@ private:
         if (size>max_bytes_) throw std::length_error("primitive sequence XCDR2 byte limit");
         if (!input || size<sizeof(std::uint32_t))
             throw std::invalid_argument("primitive sequence XCDR2 payload extent");
-        cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,endian_,max_bytes_);
+        cdr::CdrBuffer buffer(version_,endian_,max_bytes_);
         // 기존 legacy 호출은 유지하고, TypeSupport 호출에만 상위에서 예약한 split을 적용한다.
         if(bounded && !buffer.configure_decode_budgets(0,size,8))
             throw std::logic_error("primitive sequence XCDR2 decode budget");
@@ -152,6 +162,9 @@ private:
     cdr::Endianness endian_;
     std::size_t max_elements_;
     std::size_t max_bytes_;
+    cdr::CdrVersion version_;
 };
+template<class Element>
+using PrimitiveSequenceXcdr2=PrimitiveSequenceCodec<Element,true>;
 
 } // namespace dds::xtypes::detail

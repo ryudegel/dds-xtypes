@@ -238,6 +238,46 @@ int main(){
             check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
         }
     }
+    {
+        // 두 representation 및 양 endian의 Int32/Boolean bare collection 독립 golden body.
+        using Seq=std::vector<std::int32_t>;
+        using Arr=std::array<std::int32_t,2>;
+        using BoolSeq=std::vector<std::uint8_t>;
+        using BoolArr=std::array<std::uint8_t,2>;
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+                auto budget=enough();
+                std::shared_ptr<const StaticTypeSupport<Seq>> seq;
+                std::shared_ptr<const StaticTypeSupport<Arr>> arr;
+                std::shared_ptr<const StaticTypeSupport<BoolSeq>> bseq;
+                std::shared_ptr<const StaticTypeSupport<BoolArr>> barr;
+                check(StaticTypeSupport<Seq>::create("Seq",{endian,2,12,version},budget,seq)==Status::Ok);
+                check(StaticTypeSupport<Arr>::create("Arr",{endian,8,version},budget,arr)==Status::Ok);
+                check(StaticTypeSupport<BoolSeq>::create("BSeq",{endian,2,6,version},budget,bseq)==Status::Ok);
+                check(StaticTypeSupport<BoolArr>::create("BArr",{endian,2,version},budget,barr)==Status::Ok);
+                const auto little=endian==dds::cdr::Endianness::LITTLE;
+                const std::vector<std::uint8_t> numbers=little?
+                    std::vector<std::uint8_t>{2,0,0,0,7,0,0,0,255,255,255,255}:
+                    std::vector<std::uint8_t>{0,0,0,2,0,0,0,7,255,255,255,255};
+                const std::vector<std::uint8_t> fixed(numbers.begin()+4,numbers.end());
+                std::vector<std::uint8_t> flags(numbers.begin(),numbers.begin()+4);
+                flags.push_back(1);flags.push_back(0);
+                const std::vector<std::uint8_t> fixed_flags{1,0};
+                const auto roundtrip=[&](const TypeSupport& support,const std::vector<std::uint8_t>& expected){
+                    OwnedSample sample;std::vector<std::uint8_t> actual;
+                    check(from_cdr_buffer(support,{expected.data(),expected.size()},budget,sample)==Status::Ok);
+                    check(to_cdr_buffer(support,sample,budget,actual)==Status::Ok && actual==expected);
+                    check(from_cdr_buffer(support,{expected.data(),expected.size()-1},budget,sample)==Status::Malformed);
+                    check(to_cdr_buffer(support,sample,budget,actual)==Status::Ok && actual==expected);
+                };
+                roundtrip(*seq,numbers);roundtrip(*arr,fixed);
+                roundtrip(*bseq,flags);roundtrip(*barr,fixed_flags);
+                auto saved=seq;
+                check(StaticTypeSupport<Seq>::create("Invalid",{endian,2,12,static_cast<dds::cdr::CdrVersion>(255)},budget,seq)
+                    ==Status::InvalidArgument && seq==saved);
+            }
+        }
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
