@@ -547,6 +547,19 @@ int main() {
             comparison.verdict==WireAssignmentVerdict::NotAssignable);
         WireSchema forged;
         check(WireSchema::validate_graph(*left.nodes(),left.root(),compare_budget,forged)==Status::Malformed && !forged);
+        // direct numeric descriptor spelling은 named prefix에서 분리한다.
+        check(idl.load_document({"local:model.idl",
+            "@bit_bound(value=8) enum Lexical { @value(value=-0x3) Low, High }; "
+            "@bit_bound(8) bitmask OtherLexical { @position(value=0x3) On, @position(2+2) More };"},
+            options,budget,output)==Status::Ok && output.roots.size()==2);
+        const auto lex_enum=output.roots[0],lex_mask=output.roots[1];
+        const auto& bound_occ=lex_enum.builtin_occurrences({lex_enum.node(),AnnotationSiteKind::Type,0});
+        const auto& literal_occ=lex_enum.builtin_occurrences({lex_enum.node(),AnnotationSiteKind::EnumLiteral,0});
+        const auto& flag_occ=lex_mask.builtin_occurrences({lex_mask.node(),AnnotationSiteKind::BitFlag,0});
+        const auto& computed_occ=lex_mask.builtin_occurrences({lex_mask.node(),AnnotationSiteKind::BitFlag,1});
+        check(bound_occ[0]->lexical && bound_occ[0]->lexical->at("value")=="8" &&
+            literal_occ[0]->lexical && literal_occ[0]->lexical->at("value")=="-0x3" &&
+            flag_occ[0]->lexical && flag_occ[0]->lexical->at("value")=="0x3" && !computed_occ[0]->lexical);
         const auto bounded_enum=output.roots[0];
         check(idl.load_document({"local:model.idl","@bit_bound(33) enum Oversize { A };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(bounded_enum));

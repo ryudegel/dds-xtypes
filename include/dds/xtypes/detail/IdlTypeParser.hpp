@@ -314,7 +314,8 @@ private:
         }
 
         IntegerValue integer_expression(Kind kind,std::string_view delimiter,bool allow_named_value=false,
-                                        bool* more_arguments=nullptr) {
+                                        bool* more_arguments=nullptr,
+                                        std::optional<std::string_view>* descriptor_value=nullptr) {
             const auto width=integer_expression_width(kind);
             std::string expression;
             IdlToken previous;
@@ -327,6 +328,9 @@ private:
                     expression=previous.lexeme;
                 }
             }
+            const auto first=token_;
+            const auto first_ordinal=tokens_;
+            const bool starts_expression=expression.empty();
             std::size_t parentheses=0;
             while((token_.lexeme!=delimiter && !(more_arguments && token_.lexeme==",")) || parentheses){
                 require(token_.kind!=IdlTokenKind::End);
@@ -343,6 +347,14 @@ private:
                 check(budget_.charge(piece,0,piece));
                 if(separate)expression.push_back(' ');
                 expression.append(text);previous=token_;advance();
+            }
+            // descriptor의 숫자 문법으로 같은 값을 해석할 수 있는 원본 slice만 보존한다.
+            // named prefix는 값에서 제외하고 scoped 상수/복합식은 기존 typed 결과만 유지한다.
+            if(descriptor_value && starts_expression && previous.kind==IdlTokenKind::Number){
+                if(tokens_-first_ordinal==1)*descriptor_value=first.lexeme;
+                else if(tokens_-first_ordinal==2 && (first.lexeme=="+" || first.lexeme=="-") &&
+                        first.offset+first.lexeme.size()==previous.offset)
+                    *descriptor_value=source_.substr(first.offset,first.lexeme.size()+previous.lexeme.size());
             }
             // 다중 named 인자의 쉼표는 괄호 밖에서만 종료자로 인정한다.
             if(more_arguments)*more_arguments=accept(",");
@@ -872,7 +884,7 @@ private:
                     continue;
                 }else if(kind=="bit_bound"){
                     require(!enumerated.bit_bound);expect("(");
-                    const auto value=integer_expression(Kind::UInt32,")",true);
+                    const auto value=integer_expression(Kind::UInt32,")",true,nullptr,&descriptor_value);
                     require(value.magnitude!=0);
                     enumerated.bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
@@ -898,7 +910,7 @@ private:
                     return static_cast<std::uint32_t>(value);
                 }
             }
-            return static_cast<std::uint32_t>(integer_expression(Kind::UInt32,")",true).magnitude);
+            return static_cast<std::uint32_t>(integer_expression(Kind::UInt32,")",true,nullptr,&descriptor_value).magnitude);
         }
 
         StructMemberDeclaration member_annotations(std::vector<CustomApplication>* custom=nullptr,
@@ -1226,6 +1238,7 @@ private:
                     }
                     const auto order=tokens_;
                     const bool bare=token_.lexeme!="(";
+                    std::optional<std::string_view> descriptor_value;
                     if(annotation=="default_literal"){
                         require(!declaration.default_literal);
                         if(accept("("))expect(")");
@@ -1233,11 +1246,11 @@ private:
                     }else if(annotation=="value"){
                         require(!declaration.value);
                         expect("(");
-                        const auto value=integer_expression(Kind::Int32,")",true);
+                        const auto value=integer_expression(Kind::Int32,")",true,nullptr,&descriptor_value);
                         const auto magnitude=static_cast<std::int64_t>(value.magnitude);
                         declaration.value=value.negative?-magnitude:magnitude;
                     }else {parse_custom(scoped_identifier(annotation),custom);continue;}
-                    record_builtin(builtin,annotation,order,bare || annotation=="default_literal");
+                    record_builtin(builtin,annotation,order,bare || annotation=="default_literal",descriptor_value);
                 }
                 const auto literal=name();
                 check(budget_.charge(literal.size()+1,1,literal.size()+sizeof(EnumLiteralDeclaration)+sizeof(std::string_view)));
@@ -1272,8 +1285,9 @@ private:
                         require(!position);
                         expect("(");
                         // @position도 같은 lexical 상수와 unsigned 범위 규칙을 사용한다.
-                        position=integer_expression(Kind::UInt32,")",true).magnitude;
-                        record_builtin(builtin,annotation,order,false);
+                        std::optional<std::string_view> descriptor_value;
+                        position=integer_expression(Kind::UInt32,")",true,nullptr,&descriptor_value).magnitude;
+                        record_builtin(builtin,annotation,order,false,descriptor_value);
                     }else parse_custom(scoped_identifier(annotation,absolute),custom);
                 }
                 const auto flag=name();

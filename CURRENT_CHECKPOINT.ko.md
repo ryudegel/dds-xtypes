@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ao (CURRENT)
+## 2026-12-14 — IMPL-123ap (CURRENT)
+
+## IMPL-123ap — retain direct lexical spelling for IDL numeric builtins · PARTIAL/IN_PROGRESS
+
+부모 `fa817b1b8fef48054cafac60f8704b093ff57c46`. @bit_bound/@value/@position/@id의 기존 checked integer evaluator에서 단일 positional/named 숫자 및 붙은 부호의 원문만 보존한다. scoped 상수·복합식은 typed-only. enum/bitmask의 명시 범위와 arithmetic occurrence fixture 작성·미실행. 범용 lexical expression 및 descriptor 적용은 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-307 독립 검토 대기. 다음 WP07/WP11 정적·동적 TypeSupport의 이미 확정된 text 진단 및 owner 변환 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ao
 
 ## IMPL-123ao — share checked IDL hashid text and source spelling · PARTIAL/IN_PROGRESS
 
