@@ -784,3 +784,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108i re-audit after 108j/108k · fixture only
 
 부모 `0221bf0477e020b192eece6f8f10667b991efd81`. 사용자 지정 IMPL-108i 재감사. 108j 공유 visitor와 108k strict pair 연결을 정적 대조했다. SCC-only와 empty-ordinary mixed 경로가 같은 외부 그룹을 한 번만 charge하며 root catalog 삽입을 거부하는 구조를 유지한다. 동일 외부 group의 두 member 참조, exact/one-less byte budget, group index 0/length 불일치, root 재등록, SCC-only/mixed parity fixture 추가. mixed fixture FQN 중복을 분리했다. 제품 코드·설계 변경 없음. 실제 시험·독립 리뷰 미실행. DCR-185/186/187 OPEN 유지. 다음 110i annotation evidence, 110j, 113i/j/k/l, 108m. WP13/WP14 OPEN.
+
+## IMPL-110i ordinary annotation-only pair evidence · PARTIAL/IN_PROGRESS
+
+부모 `82108d8db0271ddd7d5867c1a6c7debfec6dc634`. IMPL-110i: ordinary TypeInformation의 명시 opt-in annotation 경로를 기존 pair 검증에 연결했다. 실제 도달 Complete 객체를 canonical 재decode 후 기존 strict importer에서 선언/적용 NameHash/값/기본값을 검증하고, direct primitive/string parameter annotation만 Complete-only 생략을 허용한다. mapped count와 양쪽 closure 별도 유지, 기존 일반 경로의 거부 계약 및 실패 출력 보존. 기존 applied fixture의 Complete count 1/Minimal count 0, 잘못된 NameHash, 구 API 거부 fixture 작성·미실행. 일반 annotation 의존 graph, metadata sidecar remote 공개, lookup admission 및 SCC annotation 비대칭은 OPEN. DCR-188 독립 리뷰 대기. 다음 110j,113i/j/k/l,108m. WP13/WP14 OPEN; compile/test/CI 미실행.

@@ -871,6 +871,28 @@ int main() {
         const auto evidence=X::decode_ordinary_evidence(applied_id,range(applied_bytes),note_deps);
         check(evidence.dependencies().size()==1 && evidence.dependencies().front().id.bytes==note_id.bytes);
     }
+    // Complete-only annotation 의존성과 Minimal data closure는 별도 count를 가진다.
+    {
+        const auto complete_evidence=X::decode_ordinary_evidence(applied_id,range(applied_bytes),note_deps);
+        const auto projected=w::MinimalProjection::project(applied,{});
+        const auto minimal_bytes=w::MinimalXcdr2Wire::encode_object(projected);
+        const w::MinimalHash minimal_id{w::equivalence_hash_bytes(range(minimal_bytes))};
+        const auto minimal_evidence=w::MinimalXcdr2Wire::decode_ordinary_evidence(minimal_id,range(minimal_bytes));
+        d::OperationBudget annotation_budget({1000000,10000,64,10000000});
+        std::optional<w::OrdinaryTypeInformation> info;
+        check(w::OrdinaryTypeInformation::describe_closure(complete_evidence,minimal_evidence,
+            note_deps,{}, {},4096,10000,annotation_budget,info)==d::Status::InsufficientInformation && !info);
+        check(w::OrdinaryTypeInformation::describe_closure_with_annotations(complete_evidence,minimal_evidence,
+            note_deps,{}, {},limits,4096,10000,annotation_budget,info)==d::Status::Ok);
+        check(info && info->complete().dependent_typeid_count==1 && info->minimal().dependent_typeid_count==0);
+        auto invalid=applied;invalid.ann_custom[0].param_seq->front().paramname_hash={};
+        const auto bytes=X::encode_wire_object(invalid);
+        const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};
+        const auto malformed=X::decode_ordinary_evidence(id,range(bytes),note_deps);
+        check(w::OrdinaryTypeInformation::describe_closure_with_annotations(malformed,minimal_evidence,
+            note_deps,{}, {},limits,4096,10000,annotation_budget,info)==d::Status::InsufficientInformation);
+        check(info && info->complete().id.bytes==applied_id.bytes);
+    }
     auto corrupt=applied;corrupt.ann_custom[0].param_seq->front().paramname_hash={};
     rejects<std::invalid_argument>([&]{(void)X::encode_object(corrupt,limits,note_deps);});
     corrupt=applied;corrupt.ann_custom[0].param_seq->push_back(corrupt.ann_custom[0].param_seq->front());

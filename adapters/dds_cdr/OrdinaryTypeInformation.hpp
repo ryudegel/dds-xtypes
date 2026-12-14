@@ -50,6 +50,31 @@ public:
             const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,
             const CompleteToMinimalIds& ids,std::size_t suboperation_bytes,std::size_t suboperation_steps,
             detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out) noexcept {
+        return describe_closure_impl(complete,minimal,complete_dependencies,minimal_dependencies,ids,
+            suboperation_bytes,suboperation_steps,budget,out,nullptr);
+    }
+
+    // Complete에만 존재하는 ordinary annotation declaration을 명시적으로 허용한다.
+    // 현재 매핑 생략은 직접 primitive/string parameter만 갖는 annotation에 한정한다.
+    // 기존 native importer로 적용 사이트/이름/값/기본값을 검증하되 native arena를
+    // wire identity나 endpoint 등록 권한으로 사용하지 않는다.
+    static detail::Status describe_closure_with_annotations(
+            const CompleteOrdinaryWireEvidence& complete,const MinimalOrdinaryWireEvidence& minimal,
+            const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,
+            const CompleteToMinimalIds& ids,detail::ArenaLimits limits,
+            std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out) noexcept {
+        return describe_closure_impl(complete,minimal,complete_dependencies,minimal_dependencies,ids,
+            suboperation_bytes,suboperation_steps,budget,out,&limits);
+    }
+
+private:
+    static detail::Status describe_closure_impl(
+            const CompleteOrdinaryWireEvidence& complete,const MinimalOrdinaryWireEvidence& minimal,
+            const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,
+            const CompleteToMinimalIds& ids,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out,
+            const detail::ArenaLimits* annotation_limits) noexcept {
         using detail::Status;
         if(!suboperation_bytes || !suboperation_steps || !ids.components.empty())
             return Status::InvalidArgument;
@@ -69,7 +94,30 @@ public:
             // 모든 Complete 의존성이 정확히 하나의 검증 가능한 Minimal
             // 의존성으로 대응해야 한다. 서로 다른 Complete가 같은 Minimal로
             // 축약되는 것은 허용하되 Minimal 폐쇄의 누락/외부 ID는 거부한다.
-            if(ids.objects.size()!=cd.size())return Status::InsufficientInformation;
+            if((!annotation_limits && ids.objects.size()!=cd.size()) || ids.objects.size()>cd.size())
+                return Status::InsufficientInformation;
+            if(annotation_limits){
+                // caller DTO에만 존재하는 declaration order 등의 witness를 신뢰하지 않는다.
+                // 실제 도달 객체의 정규 bytes를 다시 decode한 카탈로그에서 의미 검사를 수행한다.
+                CompleteDependencies decoded;
+                for(const auto& dep:cd){
+                    const auto source=complete_dependencies.find(dep.id.bytes);
+                    if(source==complete_dependencies.end())return Status::InsufficientInformation;
+                    st=reserve();if(st!=Status::Ok)return st;
+                    const auto bytes=CompleteXcdr2Wire::encode_wire_object(source->second,
+                        suboperation_bytes,suboperation_steps);
+                    st=reserve();if(st!=Status::Ok)return st;
+                    auto object=CompleteXcdr2Wire::decode_wire_object(dep.id,body(bytes),
+                        suboperation_bytes,suboperation_steps);
+                    st=budget.charge(1,1,sizeof(CompleteTypeObject));if(st!=Status::Ok)return st;
+                    decoded.emplace(dep.id.bytes,std::move(object));
+                }
+                auto limits=*annotation_limits;
+                limits.validation_steps=(std::min)(limits.validation_steps,suboperation_steps);
+                st=reserve();if(st!=Status::Ok)return st;
+                (void)detail::CompleteObjectImport::import(c.root(),decoded,limits,{},
+                    {SccReferenceForm::Resolved,true,true});
+            }
             const auto verify_pair=[&](const CompleteTypeObject& input,const std::vector<std::uint8_t>& actual) {
                 auto status=reserve();if(status!=Status::Ok)return status;
                 const auto projected=MinimalProjection::project(input,ids,suboperation_steps);
@@ -81,12 +129,27 @@ public:
             };
             st=verify_pair(c.root(),m.root_bytes());if(st!=Status::Ok)return st;
             std::set<EquivalenceHash> covered;
+            std::size_t mapped_count=0;
             for(const auto& dep:cd) {
                 st=budget.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
                 const auto mapped=ids.objects.find(dep.id.bytes);
                 const auto source=complete_dependencies.find(dep.id.bytes);
-                if(mapped==ids.objects.end() || source==complete_dependencies.end())
-                    return Status::InsufficientInformation;
+                if(source==complete_dependencies.end())return Status::InsufficientInformation;
+                if(mapped==ids.objects.end()){
+                    if(!annotation_limits)return Status::InsufficientInformation;
+                    const auto* declaration=std::get_if<CompleteAnnotationType>(&source->second);
+                    if(!declaration)return Status::InsufficientInformation;
+                    // 별도 타입 의존성이 있는 annotation은 아직 제외할 수 없다.
+                    // 실제 적용의 NameHash/값/기본값은 위 strict import에서 검사했다.
+                    for(const auto& parameter:declaration->parameters){
+                        st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                        if(!std::holds_alternative<detail::Kind>(parameter.type.value) &&
+                           !std::holds_alternative<StringIdentifier>(parameter.type.value))
+                            return Status::InsufficientInformation;
+                    }
+                    continue;
+                }
+                ++mapped_count;
                 const auto target=std::lower_bound(md.begin(),md.end(),mapped->second.bytes,
                     [](const auto& item,const auto& hash){return item.id.bytes<hash;});
                 if(target==md.end() || target->id.bytes!=mapped->second.bytes)
@@ -100,7 +163,7 @@ public:
                 st=verify_pair(source->second,actual);if(st!=Status::Ok)return st;
                 covered.insert(mapped->second.bytes);
             }
-            if(covered.size()!=md.size())return Status::InsufficientInformation;
+            if(mapped_count!=ids.objects.size() || covered.size()!=md.size())return Status::InsufficientInformation;
 
             const auto limit=(std::numeric_limits<std::uint32_t>::max)();
             const auto count_limit=(std::numeric_limits<std::int32_t>::max)();
@@ -129,6 +192,7 @@ public:
           catch(...) {return Status::Error;}
     }
 
+public:
     const std::vector<CompleteDependency>& complete_dependencies() const & noexcept {return complete_dependencies_;}
     const std::vector<MinimalDependency>& minimal_dependencies() const & noexcept {return minimal_dependencies_;}
     const std::vector<CompleteDependency>& complete_dependencies() const && =delete;
