@@ -1,4 +1,5 @@
 #include "DynamicTypeSupport.hpp"
+#include "DynamicExecutionTypeSupport.hpp"
 #include "CanonicalKeyProjection.hpp"
 #include "StaticScalarCodec.hpp"
 #include "StaticTextCodec.hpp"
@@ -447,6 +448,33 @@ int main(){
         check(hash.calculate(foreign,gb,observed)!=Status::Ok && observed==finish_key_hash(expected,8));
         OperationBudget no_work({0,0,0,0});
         check(hash.calculate(sample,no_work,observed)==Status::BudgetExceeded && observed==finish_key_hash(expected,8));
+
+        // 공통 실행 support는 같은 layout에 prebind한 canonical key만 표본에서 계산한다.
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,1024,16};
+        const DynamicSupportOptions opts{profile,profile,{4,0,0,65536},true};
+        std::shared_ptr<const DynamicExecutionTypeSupport> support,other;
+        check(DynamicExecutionTypeSupport::create("NestedKey",TypeRef(a,4),opts,gb,support)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("NestedKey",TypeRef(a,4),opts,gb,other)==Status::Ok);
+        OwnedSample owned;
+        SampleRef write;ConstSampleRef read;
+        check(support->create_data(gb,owned)==Status::Ok && support->borrow_data(owned,write)==Status::Ok &&
+              support->borrow_data(owned,read)==Status::Ok);
+        check(support->set(write,nested(8,2),{Kind::Boolean,true},gb)==Status::Ok);
+        check(support->set(write,nested(8,7),{Kind::Int32,std::int64_t{0x01020304}},gb)==Status::Ok);
+        check(support->set(write,member(1),{Kind::UInt16,std::uint64_t{0x1234}},gb)==Status::Ok);
+        BoundKeyHash binding,foreign_binding,unbound;
+        check(support->bind_key_hash(1024,gb,binding)==Status::Ok && binding.maximum_size()==8);
+        check(other->bind_key_hash(1024,gb,foreign_binding)==Status::Ok);
+        check(support->calculate_key_hash(binding,read,gb,observed)==Status::Ok && observed==finish_key_hash(expected,8));
+        check(support->calculate_key_hash(foreign_binding,read,gb,observed)==Status::InvalidArgument &&
+              observed==finish_key_hash(expected,8));
+        check(other->calculate_key_hash(binding,read,gb,observed)==Status::Precondition);
+        check(support->calculate_key_hash(unbound,read,gb,observed)==Status::Precondition);
+        check(support->set(write,member(9),{Kind::Int32,std::int64_t{100}},gb)==Status::Ok);
+        check(support->calculate_key_hash(binding,read,gb,observed)==Status::Ok && observed==finish_key_hash(expected,8));
+        check(support->bind_key_hash(4,gb,binding)==Status::Ok && binding.maximum_size()==8);
+        check(support->calculate_key_hash(binding,read,gb,observed)==Status::LimitExceeded &&
+              observed==finish_key_hash(expected,8));
     }
     // §7.6.8 bounded UTF-8 key는 현재 작은 값이어도 선언 최대가 16보다 크면 MD5.
     {

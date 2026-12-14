@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164b (CURRENT)
+
+## IMPL-164b — expose reusable native canonical key binding through execution TypeSupport · PARTIAL/IN_PROGRESS
+
+부모 `08989b756eeecb2f5403feea559ca745c0325114`. DynamicExecutionTypeSupport에 명시적 scratch cap 기반 bind_key_hash와 표본 owner/동일 layout을 확인하는 calculate_key_hash를 연결한다. 기존 CanonicalKeyProjection/BoundKeyHash 및 finish 알고리즘 재사용, 송신 representation과 별개, per-sample lowering 없음. nested key canonical bytes, foreign binding, unbound, cap 및 non-key fixture 작성·미실행. 변경 `adapters/dds_cdr/CanonicalKeyProjection.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-354 독립 검토 대기. 다음: 검토된 정적 flat key의 canonical 최대 크기 독립 산정. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-164a (CURRENT)
 
 ## IMPL-164a — bind canonical nested key execution to actual child provenance · PARTIAL/IN_PROGRESS

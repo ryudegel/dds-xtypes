@@ -1,5 +1,6 @@
 #pragma once
 #include "DynamicTypeSupport.hpp"
+#include "CanonicalKeyProjection.hpp"
 #include <dds/xtypes/detail/NativeConversion.hpp>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 #include <dds/xtypes/detail/TypeRegistry.hpp>
@@ -102,6 +103,28 @@ public:
         return state_->options.tx_frame?state_->execution.framed_maximum_size(budget,out)
                                        :state_->execution.maximum_size(budget,out);
     }
+    // KeyHolder의 immutable projection은 한 번 준비하고 여러 표본에서 재사용한다.
+    // DDS-XTypes 1.3 §7.6.8 canonical PLAIN_CDR2 BE 규칙은 TX/RX profile과 별개다.
+    // byte_limit은 실행 scratch cap이지 선언 schema maximum을 제한하는 값이 아니다.
+    Status bind_key_hash(std::size_t byte_limit,OperationBudget& budget,BoundKeyHash& out) const noexcept {
+        const auto layout=state_->execution.layout();
+        CanonicalKeyProjection projection;
+        auto st=CanonicalKeyProjection::lower(layout,byte_limit,budget,projection);
+        if(st!=Status::Ok)return st;
+        return BoundKeyHash::bind(projection,layout,budget,out);
+    }
+
+    // 같은 support의 소유 표본 및 같은 layout에 prebind된 key만 실행한다.
+    // 실패 시 기존 hash 출력은 보존한다.
+    Status calculate_key_hash(const BoundKeyHash& binding,const ConstSampleRef& sample,
+                              OperationBudget& budget,KeyHash& out) const noexcept {
+        const auto pin=lock_sample(sample);
+        const auto* native=static_cast<const NativeData*>(pin.get());
+        if(!native || !binding)return Status::Precondition;
+        if(!binding.matches_layout(state_->execution.layout()))return Status::InvalidArgument;
+        return binding.calculate(*native,budget,out);
+    }
+
     Status serialize(const ConstSampleRef& sample,OperationBudget& budget,
                      std::vector<std::uint8_t>& out) const noexcept override {
         const auto pin=lock_sample(sample);

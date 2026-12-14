@@ -125,6 +125,10 @@ public:
     explicit operator bool()const noexcept{return bool(projection_);}
     std::size_t maximum_size()const noexcept{return projection_.maximum_size();}
     bool uses_md5()const noexcept{return projection_ && maximum_size()>16;}
+    // 원래 불변 layout과 같은 실행 binding인지 확인한다. 타입 이름/hash만으로 대체하지 않는다.
+    bool matches_layout(const ValueLayout& layout)const noexcept {
+        return projection_ && layout && projection_.layout().identity()==layout.identity();
+    }
     Status calculate(const NativeData& sample,OperationBudget& budget,KeyHash& out)const noexcept {
         if(!projection_)return Status::Precondition;
         try{
