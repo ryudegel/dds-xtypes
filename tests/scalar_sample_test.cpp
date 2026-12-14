@@ -1,4 +1,3 @@
-#include <dds/xtypes/detail/Int32DiscriminatedUnionSample.hpp>
 #include <dds/xtypes/detail/StructureScalarSample.hpp>
 #include <dds/xtypes/detail/TypedCollectionReadStorage.hpp>
 #include <cstddef>
@@ -22,35 +21,7 @@ void rejects(Call call) {
 }
 
 int main() {
-    // 동일 가지의 값은 유지되며 실패한 select/write_branch는 discriminator와 값을 함께 보존한다.
-    TypeArenaBuilder union_builder({{4,8},100});
-    const auto scalar=union_builder.reserve_node();
-    const auto choice=union_builder.reserve_node();
-    union_builder.define_node(scalar,PrimitiveSpec{Kind::Int32});
-    union_builder.define_node(choice,UnionSpec{"SampleUnion",AggregateExt::Final,scalar,
-        {{5,"known",scalar,{{std::int64_t{1},std::int64_t{2}}}},
-         {7,"unknown",scalar,{{std::int64_t{3}}}}}});
-    const auto union_arena=union_builder.freeze();
-    MemberDefaultBuilder union_defaults(union_arena);
-    union_defaults.mark_unknown_member({choice,1});
-    DeclarationMetadataParts union_parts;
-    union_parts.defaults=union_defaults.freeze();
-    const TypeRef union_type(union_arena,choice,std::make_shared<const DeclarationMetadata>(union_arena,union_parts));
-    Int32DiscriminatedUnionSample union_sample(union_type,1,ScalarSampleValue{std::int32_t{42}});
-    union_sample.select(2);
-    const auto check_preserved=[&] {
-        const auto branch=union_sample.active_branch();
-        check(branch && branch->value==5 && union_sample.discriminator()==2 &&
-            union_sample.read_branch()==ScalarSampleValue{std::int32_t{42}});
-    };
-    check_preserved();
-    rejects<std::invalid_argument>([&] {union_sample.select(4,ScalarSampleValue{std::int32_t{9}});});
-    check_preserved();
-    rejects<std::invalid_argument>([&] {union_sample.write_branch({7},std::int32_t{9});});
-    check_preserved();
-    rejects<std::domain_error>([&] {union_sample.select(3);});
-    check_preserved();
-
+    // Union 선택 및 실패 보존 시험은 공통 NativeData의 native_data_test.cpp에서 수행한다.
     // 문자열 검증과 기본값/한도 시험은 공통 NativeData의 native_text_test.cpp에서 수행한다.
 
     // 명시적 동일 owner 장부는 State, 기존 값, 후보 요청을 함께 계산한다.

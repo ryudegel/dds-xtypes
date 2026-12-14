@@ -9,7 +9,6 @@
 namespace dds::xtypes::detail {
 class StructureScalarSample;
 class NativeData;
-class Int32DiscriminatedUnionSample;
 using ScalarSampleValue=std::variant<bool,std::int32_t>;
 
 // 기존 불변 선언을 소유하는 독립 Boolean/Int32 표본이다.
@@ -26,7 +25,6 @@ public:
 
 private:
     friend class StructureScalarSample;
-    friend class Int32DiscriminatedUnionSample;
     friend class NativeData;
 
     // 기존 검증과 기본값 처리를 공통 저장소에서도 재사용한다.

@@ -1,6 +1,8 @@
 #include <dds/xtypes/detail/NativeData.hpp>
 #include <dds/xtypes/detail/NativeConversion.hpp>
 #include "allocation_failure_fixture.hpp"
+#include <cstdint>
+#include <optional>
 #include <type_traits>
 #include <utility>
 
@@ -15,6 +17,85 @@ std::int64_t read_int(const NativeData& data,OperationBudget& budget) {
 }
 }
 int main() {
+    // RFA-003a: 전용 Int32 Union 표본의 의미를 공통 NativeData에서 검증한다.
+    // 동일 branch 전환, 실패 시 값/활성 branch/revision 보존 및 Unknown default를 확인한다.
+    {
+        auto budget=enough();
+        TypeArenaBuilder builder({{4,8},100});
+        const auto scalar=builder.reserve_node();
+        const auto choice=builder.reserve_node();
+        builder.define_node(scalar,PrimitiveSpec{Kind::Int32});
+        builder.define_node(choice,UnionSpec{"SampleUnion",AggregateExt::Final,scalar,
+            {{5,"known",scalar,{{std::int64_t{1},std::int64_t{2}}}},
+             {7,"unknown",scalar,{{std::int64_t{3}}}}}});
+        const auto arena=builder.freeze();
+        MemberDefaultBuilder defaults(arena);
+        defaults.mark_unknown_member({choice,1});
+        DeclarationMetadataParts parts;
+        parts.defaults=defaults.freeze();
+        const TypeRef type(arena,choice,std::make_shared<const DeclarationMetadata>(arena,parts));
+        ValueLayout layout;
+        check(ValueLayout::compile(type,budget,layout)==Status::Ok);
+        NativeData sample;
+        const ValueSelector root{},disc{{DiscriminatorSelector{}}};
+        const ValueSelector known{{MemberSelector{5}}},unknown{{MemberSelector{7}}};
+        const auto integer=[](std::int64_t n){return ValueInput{Kind::Int32,n};};
+        // 생성 시 명시 discriminator와 branch 값을 같은 미발행 후보에서 적용한다.
+        const InitialValues initial{{disc,integer(1)},{known,integer(42)}};
+        const DataAccessLimits union_limits{0,0,4,65536};
+        check(NativeData::create(layout,initial,union_limits,budget,sample)==Status::Ok);
+        const auto check_state=[&](std::int64_t expected_disc,std::optional<MemberId> expected_branch,
+                                   std::int64_t expected_value) {
+            std::optional<MemberId> active;
+            std::size_t count=0;
+            ValueInput value{};
+            check(sample.union_active_member(root,active,budget)==Status::Ok && active==expected_branch);
+            check(sample.item_count(root,count,budget)==Status::Ok && count==(active?2u:1u));
+            check(sample.read(disc,value,budget)==Status::Ok && value.kind==Kind::Int32 &&
+                std::get<std::int64_t>(value.scalar)==expected_disc);
+            if(active) {
+                const ValueSelector branch{{MemberSelector{*active}}};
+                check(sample.read(branch,value,budget)==Status::Ok && value.kind==Kind::Int32 &&
+                    std::get<std::int64_t>(value.scalar)==expected_value);
+            }
+        };
+        check_state(1,MemberId{5},42);
+        check(sample.select_union(root,integer(2),budget)==Status::Ok);
+        check_state(2,MemberId{5},42);
+
+        // 명시 값을 제공한 no-active 선택 및 비활성 branch 쓰기는 실패해야 한다.
+        ConstBoundAccess before;
+        check(sample.bind_read(layout,before)==Status::Ok);
+        const auto check_preserved=[&] {
+            std::uint64_t id=0;
+            check(before.root_instance(id)==Status::Ok);
+            check_state(2,MemberId{5},42);
+        };
+        check(sample.write_union_branch(root,5,integer(4),integer(9),budget)==Status::InvalidArgument);
+        check_preserved();
+        check(sample.write(unknown,integer(9),budget)==Status::NotFound);
+        check_preserved();
+        // Unknown은 임의 0으로 대체하지 않는다. 이전 root와 revision도 유지한다.
+        check(sample.select_union(root,integer(3),budget)==Status::InsufficientInformation);
+        check_preserved();
+        const InitialValues missing_default{{disc,integer(3)}};
+        check(NativeData::create(layout,missing_default,union_limits,budget,sample)==Status::InsufficientInformation);
+        check_preserved();
+
+        // 활성 branch에 대한 일반 쓰기와 Unknown branch에 대한 명시 값 쓰기는 유효하다.
+        check(sample.write(known,integer(43),budget)==Status::Ok);
+        check_state(2,MemberId{5},43);
+        std::uint64_t stale=0;
+        check(before.root_instance(stale)==Status::Precondition);
+        check(sample.write_union_branch(root,7,integer(3),integer(9),budget)==Status::Ok);
+        check_state(3,MemberId{7},9);
+        // 값 없는 no-active 선택은 정상이며 항목 수는 discriminator 하나다.
+        check(sample.select_union(root,integer(4),budget)==Status::Ok);
+        check_state(4,std::nullopt,0);
+        ValueInput out{};
+        check(sample.read(unknown,out,budget)==Status::NotFound);
+    }
+
     // 명시 Union scalar/text branch의 국소 후보는 큰 sibling을 복제하지 않는다.
     {
         auto budget=enough();

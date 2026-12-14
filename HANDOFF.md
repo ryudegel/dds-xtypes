@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003a 최신 재개/개발 상태
+
+[CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `17fd5e140e236e9571d917b7382477eaf9143d8d`; Int32DiscriminatedUnionSample 삭제 및 NativeData fixture 이관, 제품 158개, DCR-376 PENDING. 다음 RFA-003b primitive collection sample/binding/layout 공통 이관; 나머지 함수/알고리즘 의미 감사 OPEN. 컴파일/시험/CI 및 독립 리뷰 미실행. 실제 원격 HEAD를 확인하여 재개. main/고정 CDR 변경 금지.
+
 ## 2026-12-15 — RFA 구조 정리 재개 (최신; 과거 NO-GO/다음 작업보다 우선)
 
 [새 창 인계 문서](design/r2_3/RFA_RESTART.ko.md) 필독. 최신 HEAD 확인 후 현재 RFA 작업을 진행한다. 마지막 실제 코드 `55045cdfa4ec5eabdba3591ef67b951544791ff7` (RFA-002b, 제품 159개, 초기 163개에서 4개 삭제). main `465a1db1800869249ad7a7a0b8fae80d394e8c0a` 23파일과 DynamicType `8cb26cde218ff5fbc67a12ca5886a5c6e9c62d91` 핵심 4파일을 비교했다. 현재 전수 함수/알고리즘 추적은 OPEN. 기존 코드는 필요한 구현 참조용이며 파일/클래스 보존 의무 없음. dds-cdr `f9363e7a68124da5746da2ca1a2cc6383116c353` 실제 공통 Core 재사용 및 변경 금지. 제품 50개 이하 목표(46개 후보, 기능/격리/ABI 우선), 승인 R2.3 `1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4` 42 계약/11 WP 유지. 다음: main 23파일 및 DynamicType 핵심 책임을 실제 클래스·함수·알고리즘 기준으로 추적한 뒤 RFA-003a union/collection 전용 구현 이관 및 제거. 구조 정리 후 독립 리뷰 준비; 잔여 기능 개발은 보류. D1 OWNER_APPROVED/TECHNICAL_CONDITIONAL_GO, G1~G7/WP13/WP14 OPEN. 전체 구현 후 빌드/시험/CI, 현재 [skip ci]. 배치마다 커밋 및 HEAD 확인. 사용량 직접 확인 불가 시 명시적 다중 배치 지시 없는 경우 1배치. 이번 인계는 문서만 변경.

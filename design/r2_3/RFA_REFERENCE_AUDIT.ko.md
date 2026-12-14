@@ -51,3 +51,18 @@
 | SUP | adapters/dds_cdr/DynamicTypeSupport.hpp, DynamicExecutionTypeSupport.hpp, StaticTypeSupport.hpp, detail/TypeSupport.hpp | 중복 support identity 제거 후보, 공개 PSM/ABI OPEN |
  
 표준 근거 기준은 기존 DDS-XTypes 1.3 §7.2/7.3/7.4/7.5/7.6 및 승인 42개 계약이다. 이번 배치에서 normative 원문/벤더 byte 검증을 재실행하지 않았으므로 각 함수의 표준 적합성은 OPEN. 첨부 1.4 beta를 1.3 baseline에 혼입하지 않는다. 현재 RFA_RESTART §6.1에 따라 의미 감사 먼저, RFA-003a 제품 변경은 이후. 제품 159개 그대로. configure/build/compile/test/CI 실행하지 않음. 독립 리뷰 요청 패키지는 구조 정리 이후, Gemini/Claude 결과 미수신.
+
+## RFA-003a — Union 전용 구현 실제 제거
+
+기준 `17fd5e140e236e9571d917b7382477eaf9143d8d`. 제품 파일 집계 159→158, detail 104→103. 기존 RFA-002b 303 경로 직접 lexical 감사 이후 마지막 제품 커밋 `55045cdf`에서 본 부모까지 compare 결과 문서 변경만 있었다. 삭제 대상 및 알려진 참조 경로(ScalarSample.hpp, scalar_sample_test.cpp, XTypesModules.cmake)를 직접 다시 읽고 후보 변경 후 식별자가 남지 않음을 확인했다. 전체 신규 AST/동적 include/외부 고객 검증은 아니다. 실제 tree delta는 삭제 1, 수정 4이며 NativeData 본체 변경은 없다.
+
+| 기존 함수/책임 | 이관 경로 및 실제 소스 근거(부모 기준) | 상태 |
+|---|---|---|
+| constructor / model_type | NativeData::create / ValueLayout::compile 및 layout의 TypeRef (NativeData L100–109, 4371–4409, 4412–4485) | 기존 명시 초기값을 InitialValues로 전달. 초기 discriminator는 expand_initial_prefixes L4240–4259, branch 값은 apply_initial_values L4308–4316. fixture 미실행. |
+| discriminator / active_branch / item_count / read_branch | NativeData::read L146–176, union_active_member L565–572, count_instance L954–969, read_field L1407–1426 | MemberId와 selector를 사용; no-active count=1, 활성 branch count=2. fixture 미실행. |
+| select / supplied value | select_union L582–589, write_union_branch L573–580, verify_union_branch L2928–2943, select_union_instance L3032–3112 | 동일 branch 값 유지, no-active와 명시 값 불일치 구분. publish_union_local L2986–3019가 검증 후 발행. |
+| write_branch | NativeData::write L180–216, write_field L1428–1433 | 비활성 branch는 NotFound, 일반 쓰기는 활성 branch만; 전환+값 쓰기는 별도 공통 호출. |
+| Unknown default 및 예외 | prepare_field_default L3231–3265, FixedScalarStorage::default_value L85–130 | InsufficientInformation, 기존 예외 기반 내부 prototype API 유지하지 않음. 초기값 누락 생성 실패에서도 기존 root 보존 확인 fixture 추가. |
+| revision/owner | NativeData same-owner publish, ConstBoundAccess | 실패 후 기존 bound read 유효, 성공 후 stale Precondition 검사 추가. 기존 large sibling/loan/stage 시험은 유지. |
+
+기존 main의 L103–135, L238–259, L607–644 책임 비교는 RFA-003-pre 기록 유지. 승인 DAT의 NativeData, ValueLayout, selector 기반 접근 및 단일 authority를 채택하며 자체 Union 저장 클래스/새 adapter/새 CDR은 도입하지 않는다. XTypes 1.3 §7.2/7.5 및 Annex C는 추적 대상이며 이번에는 normative 원문 전수 적합성 검토를 완료하지 않았다. Unknown은 현행 내부 metadata 상태이며 공개 PSM 매핑 확정 주장 없음. 기존 테스트의 1→2, 4+명시 값 실패, 비활성 7 쓰기 실패, 3 Unknown default 실패 조건을 이관하고 성공적인 명시 값 쓰기 및 no-active를 추가했다. 제품 158개. DCR-376 PENDING. 전체 함수별 audit는 OPEN; 다음 collection 책임 범위의 수동 매핑과 제거 진행. 테스트/컴파일/CI 미실행.

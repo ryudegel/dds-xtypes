@@ -109,3 +109,21 @@
 
 부모 `8ebdd939943c7f140e3bee07e9d761b7d133f09f`. main 고정 23/23 및 DynamicType 핵심 4/4 파일 본문 전체 fetch, 각 Git tree byte count 일치, blob SHA 및 source line 기록. [역추적 감사](RFA_REFERENCE_AUDIT.ko.md), 3개 TSV(27 FILE + 1540 lexical 후보). lexical 후보는 중복/호출문/누락 가능, 전수 의미 매핑·표준 판정 아님. DAT union의 main/legacy/NativeData 소스 및 승인 DAT 계약 직접 대조, 동일 branch 보존 및 실패 원자성 fixture 이관 계획 기록. DCR-375 PENDING. 제품 소스 변경/삭제 없음(159개 유지), 테스트/CI 미실행, canonical/Core/main/DynamicType 변경 없음. 다음: TSV의 수동 함수/알고리즘·승인 계약·실제 현행 구현·표준 근거·보존/대체/삭제 판정 보완(OPEN), 특히 WP04 union/collection 선행, 이후 RFA-003a 실제 이관·삭제. 사용자 사용량 직접 조회 불가, 소규모 1배치 종료. WP13/WP14/G1~G7 OPEN. [skip ci].
 
+## 2026-12-15 — RFA-003a: 전용 Int32 Union 표본 제거 (PARTIAL/IN_PROGRESS)
+
+부모 `17fd5e140e236e9571d917b7382477eaf9143d8d`. WP04 Union 범위에 한해 main DynamicData/legacy sample/NativeData/FixedScalarStorage 및 승인 DAT를 직접 역추적하여 기존 fixture를 공통 NativeData로 이관했다. Int32DiscriminatedUnionSample.hpp 삭제, ScalarSample의 forward/friend 제거, CMake header 소유 갱신. 기존 시험에서 의미를 이관하고 생성 초기값/동일 branch/비활성 branch/불일치 discriminator/Unknown default/실패 후 값·revision 보존/명시 Unknown 값/no-active item count를 추가 검증하도록 작성(미실행). 후보 tree 비교 5개 실제 source/test/build 경로 delta, 제품 159→158(내부 detail 104→103), 최초 163 대비 5개 삭제. RFA-002b 전수 lexical caller 감사와 이후 부모까지 제품·시험·빌드 경로 변화 없음(문서만 변경)을 확인; 매크로/외부 caller/AST 미검증. DCR-376 독립 리뷰 PENDING. 전체 1540 lexical 후보의 함수별 의미/표준 판정은 OPEN; 범위 한정 선행 감사 후 실제 이관을 수행했으며 나머지 전수 매핑은 계속한다. NativeData 엔진/승인 canonical/고정 dds-cdr/main/DynamicType 불변. configure/build/compile/test/CI 미실행, [skip ci]. 다음 RFA-003b: primitive collection 전용 sample/binding/layout 실제 기능·caller 감사 및 공통 NativeData/TypedBlock/DynamicCodec 이관. 사용량 직접 조회 불가로 1배치 종료. WP13/WP14/G1~G7 OPEN.
+
+## RFA-003a — Union 전용 구현 실제 제거
+
+기준 `17fd5e140e236e9571d917b7382477eaf9143d8d`. 제품 파일 집계 159→158, detail 104→103. 기존 RFA-002b 303 경로 직접 lexical 감사 이후 마지막 제품 커밋 `55045cdf`에서 본 부모까지 compare 결과 문서 변경만 있었다. 삭제 대상 및 알려진 참조 경로(ScalarSample.hpp, scalar_sample_test.cpp, XTypesModules.cmake)를 직접 다시 읽고 후보 변경 후 식별자가 남지 않음을 확인했다. 전체 신규 AST/동적 include/외부 고객 검증은 아니다. 실제 tree delta는 삭제 1, 수정 4이며 NativeData 본체 변경은 없다.
+
+| 기존 함수/책임 | 이관 경로 및 실제 소스 근거(부모 기준) | 상태 |
+|---|---|---|
+| constructor / model_type | NativeData::create / ValueLayout::compile 및 layout의 TypeRef (NativeData L100–109, 4371–4409, 4412–4485) | 기존 명시 초기값을 InitialValues로 전달. 초기 discriminator는 expand_initial_prefixes L4240–4259, branch 값은 apply_initial_values L4308–4316. fixture 미실행. |
+| discriminator / active_branch / item_count / read_branch | NativeData::read L146–176, union_active_member L565–572, count_instance L954–969, read_field L1407–1426 | MemberId와 selector를 사용; no-active count=1, 활성 branch count=2. fixture 미실행. |
+| select / supplied value | select_union L582–589, write_union_branch L573–580, verify_union_branch L2928–2943, select_union_instance L3032–3112 | 동일 branch 값 유지, no-active와 명시 값 불일치 구분. publish_union_local L2986–3019가 검증 후 발행. |
+| write_branch | NativeData::write L180–216, write_field L1428–1433 | 비활성 branch는 NotFound, 일반 쓰기는 활성 branch만; 전환+값 쓰기는 별도 공통 호출. |
+| Unknown default 및 예외 | prepare_field_default L3231–3265, FixedScalarStorage::default_value L85–130 | InsufficientInformation, 기존 예외 기반 내부 prototype API 유지하지 않음. 초기값 누락 생성 실패에서도 기존 root 보존 확인 fixture 추가. |
+| revision/owner | NativeData same-owner publish, ConstBoundAccess | 실패 후 기존 bound read 유효, 성공 후 stale Precondition 검사 추가. 기존 large sibling/loan/stage 시험은 유지. |
+
+기존 main의 L103–135, L238–259, L607–644 책임 비교는 RFA-003-pre 기록 유지. 승인 DAT의 NativeData, ValueLayout, selector 기반 접근 및 단일 authority를 채택하며 자체 Union 저장 클래스/새 adapter/새 CDR은 도입하지 않는다. XTypes 1.3 §7.2/7.5 및 Annex C는 추적 대상이며 이번에는 normative 원문 전수 적합성 검토를 완료하지 않았다. Unknown은 현행 내부 metadata 상태이며 공개 PSM 매핑 확정 주장 없음. 기존 테스트의 1→2, 4+명시 값 실패, 비활성 7 쓰기 실패, 3 Unknown default 실패 조건을 이관하고 성공적인 명시 값 쓰기 및 no-active를 추가했다. 제품 158개. DCR-376 PENDING. 전체 함수별 audit는 OPEN; 다음 collection 책임 범위의 수동 매핑과 제거 진행. 테스트/컴파일/CI 미실행.
