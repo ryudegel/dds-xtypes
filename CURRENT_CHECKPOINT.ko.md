@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123n (CURRENT)
+
+## IMPL-123n — enum type 및 literal annotation · PARTIAL/IN_PROGRESS
+
+부모 `d1e79f62f0a98d499f5ea2eeef4a1a5542c30e42`. enum의 선언 순서 literal index에 custom metadata를 연결하고 @value/@default_literal/@bit_bound의 기존 resolver를 유지. 정적 검토: 동일 owner 예약, site와 wire 정렬 분리, 중복 실패 출력 보존. 혼합 builtin/custom fixture 작성·미실행. builtin 원본 provenance는 미완. DCR-262 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123m (CURRENT)
 
 ## IMPL-123m — union type 및 branch custom annotation 연결 · PARTIAL/IN_PROGRESS

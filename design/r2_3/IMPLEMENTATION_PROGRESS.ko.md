@@ -1088,3 +1088,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123m — union type 및 branch custom annotation 연결 · PARTIAL/IN_PROGRESS
 
 부모 `feac256502ad73a056155395fa7086d6ad89b5c3`. 기존 union case 해석, discriminator 검증, 별도 ID 정책을 유지하며 type와 branch local index에 같은 적용을 결속. forward 적용 및 discriminator site는 보류. 정적 검토: label 여러 개가 한 branch site, 순서 변경 없음, 전체 문서 실패 보존. fixture 작성·미실행. DCR-261 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123n — enum type 및 literal annotation · PARTIAL/IN_PROGRESS
+
+부모 `d1e79f62f0a98d499f5ea2eeef4a1a5542c30e42`. enum의 선언 순서 literal index에 custom metadata를 연결하고 @value/@default_literal/@bit_bound의 기존 resolver를 유지. 정적 검토: 동일 owner 예약, site와 wire 정렬 분리, 중복 실패 출력 보존. 혼합 builtin/custom fixture 작성·미실행. builtin 원본 provenance는 미완. DCR-262 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

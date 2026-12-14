@@ -208,6 +208,18 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Rank { long value; }; @Rank(1) union Choice;"},
                 options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(choice));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @Tag(3) @bit_bound(8) enum Code { @Tag(4) @value(5) A, @Tag(6) @default_literal B };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto code=applied.roots[1];
+            const auto& enum_spec=std::get<EnumSpec>(code.spec());
+            check(enum_spec.bit_bound==8 && enum_spec.literals[0].value==5 && enum_spec.literals[1].is_default);
+            check(std::get<std::int64_t>(code.custom_annotations({code.node(),AnnotationSiteKind::Type,0})[0].values[0])==3);
+            check(std::get<std::int64_t>(code.custom_annotations({code.node(),AnnotationSiteKind::EnumLiteral,0})[0].values[0])==4);
+            check(std::get<std::int64_t>(code.custom_annotations({code.node(),AnnotationSiteKind::EnumLiteral,1})[0].values[0])==6);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; enum Bad { @Tag(1) @value(2) A, @Tag(3) @value(2) B };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(code));
         }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));

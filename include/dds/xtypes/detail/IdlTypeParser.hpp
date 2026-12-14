@@ -108,8 +108,8 @@ private:
             std::optional<std::uint32_t> bit_bound;
             std::vector<CustomApplication> custom;
             const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
-            // 구조체/union의 실제 정의 site에만 custom application을 발행한다.
-            if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union")
+            // 지원된 실제 정의 site에만 custom application을 발행한다.
+            if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" && token_.lexeme!="enum")
                 throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
@@ -149,7 +149,11 @@ private:
                 if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
                     throw Failure{Status::Unsupported};
                 if(accept("typedef"))aliases();
-                else if(accept("enum"))roots_.push_back(enumeration(bit_bound.value_or(32)));
+                else if(accept("enum")){
+                    const auto root=enumeration(bit_bound.value_or(32));
+                    queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
+                    publish_root(root);
+                }
                 else if(accept("bitmask"))roots_.push_back(bitmask(bit_bound.value_or(32)));
                 else if(accept("bitset"))roots_.push_back(bitset());
                 else throw Failure{Status::Unsupported};
@@ -720,12 +724,20 @@ private:
 
         SourceTypeRef enumeration(std::uint32_t bound) {
             const auto token=name();expect("{");
+            // literal site가 가리킬 실제 enum NodeId를 선예약한다.
+            const auto owner=builder_.reserve_node();
             std::vector<EnumLiteralDeclaration> declarations;
             std::vector<std::string_view> source_names;
             do{
                 EnumLiteralDeclaration declaration;
+                std::vector<CustomApplication> custom;
                 while(accept("@")){
+                    const bool absolute=accept("::");
                     const auto annotation=name();
+                    if(absolute || token_.lexeme=="::"){
+                        parse_custom(scoped_identifier(annotation,absolute),custom);
+                        continue;
+                    }
                     if(annotation=="default_literal"){
                         require(!declaration.default_literal);
                         if(accept("("))expect(")");
@@ -736,18 +748,19 @@ private:
                         const auto value=integer_expression(Kind::Int32,")",true);
                         const auto magnitude=static_cast<std::int64_t>(value.magnitude);
                         declaration.value=value.negative?-magnitude:magnitude;
-                    }else throw Failure{Status::Unsupported};
+                    }else parse_custom(scoped_identifier(annotation),custom);
                 }
                 const auto literal=name();
                 check(budget_.charge(literal.size()+1,1,literal.size()+sizeof(EnumLiteralDeclaration)+sizeof(std::string_view)));
                 // native enum resolver가 명시값 이후 진행, 중복 및 기본 literal 의미를 검증한다.
                 declaration.name=idl_identifier(literal);
+                // 원본 선언 순서를 site index로 사용하며 값/이름의 wire 정렬을 사용하지 않는다.
+                queue_custom({builder_.local_id(owner),AnnotationSiteKind::EnumLiteral,declarations.size()},custom);
                 declarations.push_back(std::move(declaration));
                 source_names.push_back(literal);
             }while(accept(","));
             expect("}");expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
-            const auto owner=builder_.reserve_node();
             auto spec=resolve_enum(builder_.type_name_in_current_scope(token),declarations,bound);
             builder_.define_enumeration(token,owner,std::move(spec),source_names);
             return owner;
