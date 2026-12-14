@@ -908,3 +908,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110o project advertised remote schema from the verified lookup snapshot · PARTIAL/IN_PROGRESS
 
 부모 `484dd9ab6164fb823c33952dee9b7cc3f369f5c9`. 광고에서 두 도메인을 확인한 같은 조회의 Complete root와 catalogue 소유 DTO를 wire-only projection에 넘겨 재조회·중복 decode를 제거한다. 별도 verified TypeInformation 진입점과 annotation 경로가 투영·deadline을 공유한다. 한 번 조회 경계의 clock fixture 작성·미실행. SCC schema와 미지원 annotation은 보류 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-218 독립 검토 대기. 다음 IMPL-113u native/remote pair QoS의 검증 encoding과 방향성 경계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-113u match native and remote endpoint roles with admitted representation · PARTIAL/IN_PROGRESS
+
+부모 `610152bdc4c998d8ed2ffd33f4910dd15120027a`. native reader와 remote writer 및 역방향을 각각 실제 광고 Complete root와 연결하고 공용 representation/name 정책 및 선택 encoding을 같은 reader 정책에 전달한다. identity 미확정 strict, 원격 대기, 광고 mismatch 출력 보존 fixture 작성·미실행. endpoint commit 및 atomic updates는 보류 변경 경로 `include/dds/xtypes/detail/EndpointMatch.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-219 독립 검토 대기. 다음 IMPL-113v 기존 Minimal identity 증거를 사용할 수 있는 native/remote QoS의 범위, 또는 명시 KeyHolder 정책의 남은 영역. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

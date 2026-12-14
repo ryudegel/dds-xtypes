@@ -5,6 +5,7 @@
 #include <dds/xtypes/detail/NativeSchema.hpp>
 #include <dds/xtypes/detail/WireAssignability.hpp>
 #include <dds/xtypes/detail/TypeConsistency.hpp>
+#include <dds/xtypes/detail/EndpointMatch.hpp>
 #include <dds/xtypes/detail/UnionCases.hpp>
 #include <map>
 #include <set>
@@ -826,6 +827,28 @@ private:
 
 // lookup의 ordinary Complete 레코드를 기존 canonical decode/native import로 연결한다.
 // 외부 닫힘·endpoint revision·Core commit에 대한 권한은 이 함수의 결과에 포함되지 않는다.
+// 조회된 원격 증거는 실제 광고 root에 묶고, native/remote의 읽기·쓰기 역할을 분리한다.
+// 공용 endpoint 표현/이름 정책을 재사용하되 Core commit 권한은 발행하지 않는다.
+inline detail::Status match_native_reader_remote_writer(const detail::ReaderEndpoint& reader,
+        const detail::WriterEndpoint& writer,CompleteHash advertised,const OrdinaryRemoteSchema* remote,
+        detail::OperationBudget& budget,detail::MatchDecision& out) noexcept {
+    if(remote && (!remote->schema() || remote->root_id().bytes!=advertised.bytes))return detail::Status::InvalidArgument;
+    return detail::match_endpoints_using(reader,writer,budget,out,[&](auto& verdict,auto encoding) noexcept {
+        if(!remote){verdict=detail::TypeConsistencyVerdict::MissingEvidence;return detail::Status::Ok;}
+        return remote->assess_native_reader(reader.type.verified_type,reader.policy,budget,verdict,encoding);
+    });
+}
+
+inline detail::Status match_remote_reader_native_writer(const detail::ReaderEndpoint& reader,
+        const detail::WriterEndpoint& writer,CompleteHash advertised,const OrdinaryRemoteSchema* remote,
+        detail::OperationBudget& budget,detail::MatchDecision& out) noexcept {
+    if(remote && (!remote->schema() || remote->root_id().bytes!=advertised.bytes))return detail::Status::InvalidArgument;
+    return detail::match_endpoints_using(reader,writer,budget,out,[&](auto& verdict,auto encoding) noexcept {
+        if(!remote){verdict=detail::TypeConsistencyVerdict::MissingEvidence;return detail::Status::Ok;}
+        return remote->assess_native_writer(writer.type.verified_type,reader.policy,budget,verdict,encoding);
+    });
+}
+
 inline detail::Status resolve_ordinary_complete(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
         CompleteHash root,const CompleteDependencies& dependencies,detail::ArenaLimits arena,
         std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,

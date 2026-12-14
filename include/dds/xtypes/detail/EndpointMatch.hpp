@@ -34,8 +34,9 @@ struct MatchDecision {
 
 // 동일 Topic에서 Core가 소집한 endpoint snapshot의 내부 판정이다.
 // type 증거를 받기 전에는 같은 이름으로 광고된 증거를 대신하지 않는다.
-inline Status match_endpoints(const ReaderEndpoint& reader,const WriterEndpoint& writer,
-                              OperationBudget& budget,MatchDecision& out) noexcept {
+template<class Assess>
+Status match_endpoints_using(const ReaderEndpoint& reader,const WriterEndpoint& writer,
+        OperationBudget& budget,MatchDecision& out,Assess&& assess) noexcept {
     if(reader.policy.kind!=TypeConsistencyKind::AllowCoercion &&
        reader.policy.kind!=TypeConsistencyKind::DisallowCoercion)return Status::InvalidArgument;
     RepresentationSelection selected;
@@ -63,7 +64,8 @@ inline Status match_endpoints(const ReaderEndpoint& reader,const WriterEndpoint&
         }
     } else {
         TypeConsistencyVerdict verdict;
-        const auto status=assess_type_consistency(reader.type.verified_type,writer.type.verified_type,reader.policy,budget,verdict,selected.selected);
+        // 타입 판정은 이미 양쪽 표현 계약으로 허용된 동일 encoding만 사용한다.
+        const auto status=assess(verdict,selected.selected);
         if(status!=Status::Ok) return status;
         switch(verdict) {
         case TypeConsistencyVerdict::Equivalent:
@@ -79,5 +81,13 @@ inline Status match_endpoints(const ReaderEndpoint& reader,const WriterEndpoint&
     }
     out=decision;
     return Status::Ok;
+}
+
+inline Status match_endpoints(const ReaderEndpoint& reader,const WriterEndpoint& writer,
+                              OperationBudget& budget,MatchDecision& out) noexcept {
+    return match_endpoints_using(reader,writer,budget,out,[&](auto& verdict,auto encoding) noexcept {
+        return assess_type_consistency(reader.type.verified_type,writer.type.verified_type,
+            reader.policy,budget,verdict,encoding);
+    });
 }
 } // namespace dds::xtypes::detail

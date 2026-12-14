@@ -536,6 +536,21 @@ int main() {
               assignment.verdict==WireAssignmentVerdict::Assignable);
         check(remote->compare_native_writer(native,compare_budget,assignment)==Status::Ok &&
               assignment.verdict==WireAssignmentVerdict::Assignable);
+        ReaderEndpoint reader{{"sample",AdvertisementState::Advertised,native,{}},{2},{}};
+        WriterEndpoint writer{{"sample",AdvertisementState::Advertised,native,{}},2,
+            representation_bit(RepresentationId::Xcdr2)};
+        MatchDecision decision;
+        check(w::match_native_reader_remote_writer(reader,writer,id,&*remote,compare_budget,decision)==Status::Ok &&
+              decision.outcome==MatchOutcome::Compatible && decision.representation==RepresentationId::Xcdr2);
+        check(w::match_remote_reader_native_writer(reader,writer,id,&*remote,compare_budget,decision)==Status::Ok &&
+              decision.outcome==MatchOutcome::Compatible);
+        check(w::match_remote_reader_native_writer(reader,writer,aid,&*remote,compare_budget,decision)==Status::InvalidArgument &&
+              decision.outcome==MatchOutcome::Compatible);
+        check(w::match_native_reader_remote_writer(reader,writer,id,nullptr,compare_budget,decision)==Status::Ok &&
+              decision.outcome==MatchOutcome::PendingEvidence);
+        reader.policy.kind=TypeConsistencyKind::DisallowCoercion;
+        check(w::match_native_reader_remote_writer(reader,writer,id,&*remote,compare_budget,decision)==Status::Ok &&
+              decision.outcome==MatchOutcome::Indeterminate);
         auto mu=plain;mu.members.front().flags=0x11;
         const auto mu_bytes=X::encode_wire_object(mu);
         const auto mu_native=X::decode_type_ref(X::canonical_hash(mu),range(mu_bytes),limits);
