@@ -99,32 +99,62 @@ public:
 
     Status get_components_before(const TypeObjectQuery& query,LookupDeadline deadline,
                                  OperationBudget& budget,SccGroupReply& out) const noexcept {
-        auto status=check_deadline(deadline);if(status!=Status::Ok)return status;
+        SccGroupReply candidate;
+        const auto st=read_before(query,deadline,QueryDomain::Components,budget,candidate.groups);
+        if(st==Status::Ok)out=std::move(candidate);
+        return st;
+    }
+
+    /** @brief ordinary와 SCC group index 0을 같은 snapshot에서 조회한다.
+     * @return 누락/지원하지 않는 ID/만료/한도 실패 시 기존 out 보존.
+     * @note closure와 Complete/Minimal mapping 검증은 상위 경계의 책임이다.
+     */
+    Status get_mixed_before(const TypeObjectQuery& query,LookupDeadline deadline,
+                            OperationBudget& budget,MixedLookupReply& out) const noexcept {
+        MixedLookupReply candidate;
+        const auto st=read_before(query,deadline,QueryDomain::Mixed,budget,candidate.records);
+        if(st==Status::Ok)out=std::move(candidate);
+        return st;
+    }
+
+private:
+    enum class Domain {Complete,Minimal,CompleteScc,MinimalScc};
+    enum class QueryDomain {Ordinary,Components,Mixed};
+    using Key=std::tuple<Domain,type_object_preview::EquivalenceHash,std::int32_t>;
+    // 동일 mutex 아래 모든 본문 복사. deadline 확인은 clock lock의
+    // 역순 중첩을 막기 위해 저장소 lock 밖에서 수행한다.
+    Status read_before(const TypeObjectQuery& query,LookupDeadline deadline,QueryDomain domain,
+                       OperationBudget& budget,std::vector<ObjectRecord>& out) const noexcept {
+        auto st=check_deadline(deadline);if(st!=Status::Ok)return st;
+        std::vector<ObjectRecord> candidate;
+        st=read_records(query,domain,budget,candidate);if(st!=Status::Ok)return st;
+        st=check_deadline(deadline);if(st!=Status::Ok)return st;
+        out=std::move(candidate);return Status::Ok;
+    }
+    Status read_records(const TypeObjectQuery& query,QueryDomain domain,OperationBudget& budget,
+                        std::vector<ObjectRecord>& out) const noexcept {
         if(query.roots.empty())return Status::InvalidArgument;
-        if(query.roots.size()>max_query_items_)return Status::LimitExceeded;
-        status=budget.charge(query.roots.size(),query.roots.size(),0);if(status!=Status::Ok)return status;
-        try {
-            SccGroupReply candidate;
-            {
-                const std::lock_guard<std::mutex> lock(mutex_);
-                candidate.groups.reserve(query.roots.size());
-                for(const auto& root:query.roots){
-                    const auto key=component_key(root);if(!key)return Status::Unsupported;
-                    const auto found=records_.find(*key);if(found==records_.end())return Status::NotFound;
-                    status=budget.charge(1,1,found->second.size());if(status!=Status::Ok)return status;
-                    candidate.groups.push_back({root,found->second});
-                }
+        const auto n=query.roots.size();
+        if(n>max_query_items_ || n>(std::numeric_limits<std::size_t>::max)()/sizeof(ObjectRecord))
+            return Status::LimitExceeded;
+        auto st=budget.charge(n,n,n*sizeof(ObjectRecord));if(st!=Status::Ok)return st;
+        try{
+            std::vector<ObjectRecord> candidate;
+            const std::lock_guard<std::mutex> lock(mutex_);
+            candidate.reserve(n);
+            for(const auto& root:query.roots){
+                auto key=domain==QueryDomain::Components?component_key(root):ordinary_key(root);
+                if(!key && domain==QueryDomain::Mixed)key=component_key(root);
+                if(!key)return Status::Unsupported;
+                const auto found=records_.find(*key);if(found==records_.end())return Status::NotFound;
+                st=budget.charge(1,1,found->second.size());if(st!=Status::Ok)return st;
+                candidate.push_back({root,found->second});
             }
-            status=check_deadline(deadline);if(status!=Status::Ok)return status;
             out=std::move(candidate);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
     }
-
-private:
-    enum class Domain {Complete,Minimal,CompleteScc,MinimalScc};
-    using Key=std::tuple<Domain,type_object_preview::EquivalenceHash,std::int32_t>;
     Status insert_record(const VerifiedLookupObject& verified,const std::optional<Key>& key,
                          OperationBudget& budget) noexcept {
         if(!key || verified.body_.empty()) return Status::InvalidArgument;
@@ -146,26 +176,10 @@ private:
 
 public:
     Status get_types(const TypeObjectQuery& query,OperationBudget& budget,TypeObjectReply& out) const noexcept {
-        const auto checked=validate_ordinary_lookup_roots(query.roots,max_query_items_,budget);
-        if(checked!=Status::Ok) return checked;
-        try {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            TypeObjectReply candidate;
-            candidate.objects.reserve(query.roots.size());
-            for(const auto& root:query.roots) {
-                const auto key=ordinary_key(root);
-                const auto found=records_.find(*key);
-                if(found==records_.end()) return Status::NotFound;
-                const auto work=budget.charge(1,1,found->second.size());
-                if(work!=Status::Ok) return work;
-                candidate.objects.push_back({root,found->second});
-            }
-            // 한 요청의 모든 본문이 같은 조회 시점에서 준비된 뒤 결과를 바꾼다.
-            out=std::move(candidate);
-            return Status::Ok;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(const std::length_error&) {return Status::LimitExceeded;}
-          catch(...) {return Status::Error;}
+        TypeObjectReply candidate;
+        const auto st=read_records(query,QueryDomain::Ordinary,budget,candidate.objects);
+        if(st==Status::Ok)out=std::move(candidate);
+        return st;
     }
 
     Status check_deadline(LookupDeadline deadline) const noexcept {

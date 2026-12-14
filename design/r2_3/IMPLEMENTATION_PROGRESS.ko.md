@@ -864,3 +864,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108t atomic SCC group insertion · PARTIAL/IN_PROGRESS
 
 부모 `e09506d8c89f9246d3cf2e56b615d8c997896610`. IMPL-108t: sealed Complete/Minimal SCC 두 항목을 동일 lock, shared capacity/bytes로 사전 검사하고 두 번째 할당 실패 시 첫 신규 node rollback. 기존 항목과 동일 body는 멱등. 쌍의 의미 권한은 부여하지 않고 조회 시 기존 pair 검증 유지. capacity 부족 무변경/역순 거부/한 항목 선등록/멱등 fixture 작성·미실행. DCR-207 독립 리뷰 대기. 다음 108u. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-108u mixed lookup snapshot · PARTIAL/IN_PROGRESS
+
+부모 `1b28d25fbd7adb4fa784cc6c0da45ded133d39b0`. IMPL-108u: mixed ordinary/SCC 원본을 동일 lock과 deadline의 내부 snapshot으로 조회. ordinary와 SCC 기존 경로가 같은 read_records를 재사용하며 DTO 종류는 별도 유지, ObjectRecord 메타데이터 예약 바이트도 선차감. 누락/혼합 정상/실패 출력 보존 fixture 작성·미실행. DCR-208 독립 리뷰 대기. 다음 110m. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

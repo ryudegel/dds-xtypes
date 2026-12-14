@@ -79,6 +79,9 @@ struct TypeObjectReply {std::vector<ObjectRecord> objects;std::vector<Identifier
 
 // 내부 SCC 조회의 body는 resolved 전체 sequence. RTPS TypeObjectReply와 구별한다.
 struct SccGroupReply {std::vector<ObjectRecord> groups;};
+// ordinary body와 SCC 전체 sequence를 한 시점에 소유 복사한 내부 조회 결과.
+// 각 id의 variant가 본문 종류를 구분한다. RTPS RPC reply가 아니다.
+struct MixedLookupReply {std::vector<ObjectRecord> records;};
 
 inline Status validate_ordinary_lookup_roots(const std::vector<TypeIdentifier>& roots,std::size_t max_roots,
                                             OperationBudget& budget) noexcept {

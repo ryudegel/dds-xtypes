@@ -494,6 +494,20 @@ int main() {
         check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
             lookup_budget,resolved)==Status::Ok && resolved && resolved->all_received() &&
             resolved->minimal_group().component.bytes==witness_hash.bytes);
+        TypeLookupStore mixed_store(3,received.size()+witness_resolved.size()+alias_wire.size(),3,3,
+            {{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+        LookupDeadline mixed_deadline;check(mixed_store.deadline_after(10,mixed_deadline)==Status::Ok);
+        check(mixed_store.insert_component_pair(lookup->first,lookup->second,lookup_budget)==Status::Ok);
+        MixedLookupReply mixed_reply;
+        check(mixed_store.get_mixed_before({{ca.id,{alias_id},ma.id}},mixed_deadline,lookup_budget,mixed_reply)
+            ==Status::NotFound && mixed_reply.records.empty());
+        check(mixed_store.insert(w::MinimalXcdr2Wire::decode_ordinary_evidence(alias_id,alias_wire)
+            .take_lookup_object(),lookup_budget)==Status::Ok);
+        check(mixed_store.get_mixed_before({{ca.id,{alias_id},ma.id}},mixed_deadline,lookup_budget,mixed_reply)
+            ==Status::Ok && mixed_reply.records.size()==3);
+        check(std::holds_alternative<w::MinimalHash>(mixed_reply.records[1].id.value));
+        check(mixed_store.get_mixed_before({{ca.id,{sequence_id}}},mixed_deadline,lookup_budget,mixed_reply)
+            ==Status::NotFound && mixed_reply.records.size()==3);
         SccGroupReply groups;
         check(store.get_components_before({{ca.id,ma.id}},deadline,lookup_budget,groups)==Status::Ok && groups.groups.size()==2);
         check(store.get_components_before({{{w::CompleteComponentMemberId{digest,2,1}}}},deadline,lookup_budget,groups)
