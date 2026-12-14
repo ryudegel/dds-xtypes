@@ -1225,3 +1225,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123af — lower Char8 and Char16 annotation literals · PARTIAL/IN_PROGRESS
 
 부모 `248a8ed0d125d96c312e863f351237ea4cf39b56`. Char8/16 선언 기본값과 적용 인자에서 quote 종류를 확인하고 기존 descriptor 문자 decoder·model validation을 공유한다. escape·wide provenance 및 잘못된 prefix·surrogate 실패 보존 fixture 작성·미실행. 상수 표현식·일반 union case 문자 도메인 확대는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/AnnotationLiteral.hpp`, `tests/type_graph_draft_test.cpp`. DCR-293 독립 검토 대기. 다음 IMPL-157p 검토된 FINAL aggregate typed get/set. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157p — add checked whole-value access for reviewed static FINAL samples · PARTIAL/IN_PROGRESS
+
+부모 `2a3b727228c79d965bb43935226a48c4f4d9ea04`. 검토 field pack의 typed get/set 및 copy_data가 동일 sample owner·실제 wire cap·논리 복사 예산·noexcept 발행 경로를 공유한다. optional presence, 좁은 cap, 다른 owner 및 실패 보존의 양 endian fixture 작성·미실행. 일반 struct나 공개 ABI는 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-294 독립 검토 대기. 다음 IMPL-157q FINAL 선언 wire 상한의 정렬과 optional presence 증명. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

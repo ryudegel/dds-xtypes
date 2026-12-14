@@ -353,6 +353,17 @@ int main(){
             check(from_cdr_buffer(*narrow,{absent.data(),absent.size()},budget,limited)==Status::Ok);
             check(from_cdr_buffer(*narrow,{present.data(),present.size()},budget,limited)==Status::LimitExceeded);
             check(to_cdr_buffer(*narrow,limited,budget,actual)==Status::Ok && actual==absent);
+            // typed FINAL access는 cap과 owner 및 optional 상태를 같은 경로에서 확인한다.
+            SampleRef limited_write;ConstSampleRef read;
+            check(narrow->borrow_data(limited,limited_write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
+            Record value{false,9};
+            check(support->get_final(read,denied,value)==Status::BudgetExceeded && !value.flag && value.value==9);
+            check(support->get_final(read,budget,value)==Status::Ok && value.flag && !value.value);
+            check(support->set_final(write,{true,7},budget)==Status::Ok);
+            check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==present);
+            check(narrow->set_final(limited_write,{false,7},budget)==Status::LimitExceeded);
+            check(support->set_final(limited_write,{false,7},budget)==Status::Precondition);
+            check(to_cdr_buffer(*narrow,limited,budget,actual)==Status::Ok && actual==absent);
         }
     }
     {

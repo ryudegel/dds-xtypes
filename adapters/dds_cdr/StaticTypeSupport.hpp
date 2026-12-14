@@ -172,6 +172,23 @@ public:
         if(value==&input)return Status::InvalidArgument;
         return replace_array(input,*value,budget);
     }
+    // 검토된 FINAL field pack의 전체 값만 복제한다. 지원 instance의 sample owner를 확인한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    Status get_final(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&out)return Status::InvalidArgument;
+        return replace_final(*value,out,budget);
+    }
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    Status set_final(const SampleRef& sample,const T& input,OperationBudget& budget) const noexcept {
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&input)return Status::InvalidArgument;
+        return replace_final(input,*value,budget);
+    }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
@@ -207,9 +224,10 @@ public:
             return replace_text(*from,*to,budget);
         } else if constexpr(array) {
             return replace_array(*from,*to,budget);
+        } else if constexpr(final_struct) {
+            return replace_final(*from,*to,budget);
         } else {
-            constexpr auto items=final_struct?sizeof...(Fields):1;
-            const auto st=budget.charge(items,items,sizeof(T));
+            const auto st=budget.charge(1,1,sizeof(T));
             if(st==Status::Ok)*to=*from;
             return st;
         }
@@ -282,6 +300,20 @@ private:
             }
             static_assert(std::is_nothrow_copy_assignable_v<T>);
             target=source;return Status::Ok;
+        }
+    }
+    Status replace_final(const T& source,T& target,OperationBudget& budget) const noexcept {
+        if constexpr(!final_struct)return Status::Unsupported;
+        else{
+            // optional presence를 포함한 실제 wire 크기와 후보 복사 비용을 발행 전에 검사한다.
+            std::size_t measured=0;
+            const auto st=FinalCodec::size(source,state_->profile,budget,measured);
+            if(st!=Status::Ok)return st;
+            const auto copy=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
+            if(copy!=Status::Ok)return copy;
+            static_assert(std::is_nothrow_copy_assignable_v<T>);
+            target=source;
+            return Status::Ok;
         }
     }
     Status replace_text(const T& source,T& target,OperationBudget& budget) const noexcept {
