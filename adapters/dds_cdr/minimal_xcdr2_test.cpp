@@ -768,11 +768,19 @@ int main() {
         check(w::resolve_mixed_ordinary_roots(bridge_store,bridge_deadline,bridge_query,incorrect_extent,bridge_minimal,
             bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::InsufficientInformation &&
             bridge_proof->complete_received_size()==bridge_bytes.size());
+        WireSchema bridge_from_store;
+        check(w::OrdinaryRemoteSchema::resolve_mixed_ordinary(bridge_store,bridge_deadline,bridge_query,bridge_hash,
+            bridge_min_hash,bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_from_store)==Status::Ok);
+        check(bridge_from_store.nodes()->at(bridge_from_store.root()).kind==Kind::Alias);
+        const auto before_expiration=bridge_from_store;
         // 조회 전후에는 유효하지만 검증물을 발행하기 직전에 만료된다.
         clock_source->expire_on_read=clock_source->reads+3;
         check(w::resolve_mixed_ordinary_pair(bridge_store,bridge_deadline,bridge_query,bridge_hash,bridge_min_hash,
             bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Precondition &&
             bridge_proof->all_received() && bridge_proof->complete().bytes==bridge_hash.bytes);
+        check(w::OrdinaryRemoteSchema::resolve_mixed_ordinary(bridge_store,bridge_deadline,bridge_query,bridge_hash,
+            bridge_min_hash,bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_from_store)==Status::Precondition &&
+            bridge_from_store.same_snapshot(before_expiration));
         auto bad_raw=received;bad_raw.back()^=1;
         const Bodies corrupt_raw{{digest.bytes,as_range(bad_raw)}};
         check(w::OrdinarySccPairEvidence::verify_received(bridge_hash,as_range(bridge_bytes),bridge_min_hash,

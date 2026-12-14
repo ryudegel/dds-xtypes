@@ -608,6 +608,23 @@ public:
          catch(...){return Status::Error;}
     }
 
+    // 혼합 snapshot의 wire-only 투영도 원본 paired 증거와 같은 deadline을 사용한다.
+    static Status resolve_mixed_ordinary(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+            const detail::TypeObjectQuery& query,CompleteHash complete,MinimalHash minimal,
+            const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
+            detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
+        std::optional<detail::WireSchema> verified;
+        const auto st=resolve_mixed_lookup_evidence(store,deadline,query,budget,verified,
+            [&](const auto& snapshot,auto& candidate) noexcept {
+                detail::WireSchema shape;
+                const auto status=project_mixed_ordinary(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,shape);
+                if(status==Status::Ok)candidate=std::move(shape);
+                return status;
+            });
+        if(st==Status::Ok)out=std::move(*verified);
+        return st;
+    }
+
     // 같은 시한에서 조회한 명시 closed 두 그룹의 실제 body만 구조로 투영한다.
     // 알려지지 않은 advertised extent나 외부 의존을 이 경로에서 해석하지 않는다.
     static Status resolve_closed_component(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
