@@ -485,9 +485,30 @@ private:
             std::vector<EnumLiteralDeclaration> declarations;
             std::vector<std::string_view> source_names;
             do{
+                EnumLiteralDeclaration declaration;
+                while(accept("@")){
+                    const auto annotation=name();
+                    if(annotation=="default_literal"){
+                        require(!declaration.default_literal);
+                        if(accept("("))expect(")");
+                        declaration.default_literal=true;
+                    }else if(annotation=="value"){
+                        require(!declaration.value);
+                        expect("(");
+                        const bool negative=accept("-");
+                        if(!negative)(void)accept("+");
+                        const auto magnitude=unsigned_literal();
+                        const auto max=static_cast<std::uint64_t>((std::numeric_limits<std::int32_t>::max)());
+                        require(magnitude<=max+static_cast<std::uint64_t>(negative));
+                        declaration.value=negative?-static_cast<std::int64_t>(magnitude):static_cast<std::int64_t>(magnitude);
+                        expect(")");
+                    }else throw Failure{Status::Unsupported};
+                }
                 const auto literal=name();
                 check(budget_.charge(literal.size()+1,1,literal.size()+sizeof(EnumLiteralDeclaration)+sizeof(std::string_view)));
-                declarations.push_back({idl_identifier(literal),{},false});
+                // native enum resolver가 명시값 이후 진행, 중복 및 기본 literal 의미를 검증한다.
+                declaration.name=idl_identifier(literal);
+                declarations.push_back(std::move(declaration));
                 source_names.push_back(literal);
             }while(accept(","));
             expect("}");expect(";");

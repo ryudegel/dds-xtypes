@@ -117,6 +117,16 @@ int main() {
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(choice));
         options.limits.type_count=4;options.limits.source_bytes=256;
         options.limits.max_session_bytes=384;
+        check(idl.load_document({"local:model.idl","enum Step { @value(-3) Low, Mid, @default_literal @value(5) High };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto& step=std::get<EnumSpec>(output.roots[0].spec());
+        check(step.literals[0].value==-3 && step.literals[1].value==-2 &&
+            step.literals[2].value==5 && step.literals[2].is_default);
+        const auto saved_enum=output.roots[0];
+        check(idl.load_document({"local:model.idl","enum Bad { @default_literal A, @default_literal B };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));
+        check(idl.load_document({"local:model.idl","enum Bad { @value(2147483648) A };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));
         check(idl.load_document({"local:model.idl",
             "enum Level { Low, High }; bitmask Perm { Read, Write }; "
             "bitset Bits { bitfield<1> good; bitfield<2>; bitfield<4, short> count; }; "

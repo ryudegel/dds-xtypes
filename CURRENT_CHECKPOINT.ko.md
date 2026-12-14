@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-118b parse independent declarators in one IDL typedef · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-123b parse source enum value and default literal annotations · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `be3ca7bc636af2fcccc8cd925bda6a35dbf4659a`. OMG DDS-XTypes 1.3 enum literal @value의 signed Int32 positional 입력 및 @default_literal을 기존 EnumeratedResolver와 scope에 연결한다. 음수 predecessor 진행, 명시 default 및 중복·범위 실패의 원래 결과 보존 fixture 작성·미실행. 일반 annotation/named expression 및 remote enum source witness는 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-232 독립 검토 대기. 다음 WP08 bitmask position/bit_bound 또는 WP05·WP06의 독립 후속. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-118b parse independent declarators in one IDL typedef · PARTIAL/IN_PROGRESS
 
 부모 `11d60adaa0e75cb4596ae5f252931a6d775330c6`. OMG IDL 4.2 declarators 문법의 comma-separated typedef에서 각 alias가 원래 base와 자체 배열 차원을 사용하도록 기존 ScopeArena/anonymous array 발행을 재사용한다. duplicate·root limit 실패 시 기존 문서 결과를 보존하는 fixture 작성·미실행. struct의 다중 선언자는 별도 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-231 독립 검토 대기. 다음 IMPL-120b struct member declarator 목록과 ID·복사되는 주석의 계약 또는 WP06 원격 증거 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 
