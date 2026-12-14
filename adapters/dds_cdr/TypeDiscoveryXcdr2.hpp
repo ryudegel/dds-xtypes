@@ -608,6 +608,49 @@ public:
          catch(...){return Status::Error;}
     }
 
+    // SCC root와 외부 SCC의 구조체/시퀀스가 공유 graph에서 각 실제 slot을 가리킨다.
+    // ordinary 객체 의존 및 지원 밖의 group 형상은 별도 구현 범위다.
+    static Status project_mixed_components(const detail::MixedLookupReply& snapshot,
+            const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
+            std::int32_t member_index,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
+            std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
+        const auto* group=std::get_if<CompleteComponentMemberId>(&complete.id.value);
+        const auto* peer=std::get_if<MinimalComponentMemberId>(&minimal.id.value);
+        if(!group || !peer || group->index || peer->index || member_index<1 || member_index>group->length ||
+           group->length!=peer->length || !complete.serialized_body_size || !minimal.serialized_body_size)
+            return Status::InvalidArgument;
+        MixedLookupCatalog catalog;
+        auto st=decode_mixed_lookup_catalog(snapshot,complete.id,minimal.id,bytes,steps,budget,catalog);
+        if(st!=Status::Ok)return st;
+        if(!catalog.complete.empty() || !catalog.minimal.empty())return Status::Unsupported;
+        std::optional<ClosedSccPairEvidence> proof;
+        st=ClosedSccPairEvidence::verify_received_with_dependencies(complete,catalog.complete_body,minimal,
+            catalog.complete,catalog.complete_groups,catalog.minimal,catalog.minimal_groups,mapping,
+            catalog.complete_raw,catalog.complete_groups_raw,catalog.minimal_raw,catalog.minimal_groups_raw,
+            limits,bytes,steps,budget,proof);
+        if(st!=Status::Ok)return st;
+        st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+        try {
+            auto remaining=steps;
+            const auto root=CompleteXcdr2Wire::decode_component_candidate(*group,catalog.complete_body,bytes,remaining);
+            const std::vector<CompleteHash> annotations;
+            Projection projection(catalog.complete,budget,annotations,false);
+            st=projection.reserve_component(*group,root);if(st!=Status::Ok)return st;
+            for(const auto& dependency:catalog.complete_groups) {
+                const CompleteComponentMemberId id{{dependency.first},static_cast<std::int32_t>(dependency.second.size()),0};
+                st=projection.reserve_component(id,dependency.second);if(st!=Status::Ok)return st;
+            }
+            st=projection.fill_component(group->component.bytes,root);if(st!=Status::Ok)return st;
+            for(const auto& dependency:catalog.complete_groups) {
+                st=projection.fill_component(dependency.first,dependency.second);if(st!=Status::Ok)return st;
+            }
+            return projection.finish(static_cast<Index>(member_index-1),out);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+
     // 혼합 snapshot의 wire-only 투영도 원본 paired 증거와 같은 deadline을 사용한다.
     static Status resolve_mixed_ordinary(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
             const detail::TypeObjectQuery& query,CompleteHash complete,MinimalHash minimal,
@@ -780,6 +823,7 @@ private:
     // 이미 정규 검증을 끝낸 DTO에서 wire 필드만 읽는다. 임시 graph는
     // 한 번 성공한 hash 노드를 공유하고 native arena를 만들지 않는다.
     class Projection final {
+        struct ComponentSlots {Index first;std::int32_t length;};
     public:
         Projection(const CompleteDependencies& catalog,detail::OperationBudget& budget,
                    const std::vector<CompleteHash>& annotations,bool verified_annotation_context)
@@ -797,8 +841,15 @@ private:
         }
         Status closed_component(const CompleteComponentMemberId& group,
                                 const std::vector<CompleteTypeObject>& declarations) {
-            if(!nodes_.empty() || group.length<2 || declarations.size()!=static_cast<std::size_t>(group.length))
-                return Status::InvalidArgument;
+            const auto st=reserve_component(group,declarations);
+            return st==Status::Ok?fill_component(group.component.bytes,declarations):st;
+        }
+        Status reserve_component(const CompleteComponentMemberId& group,
+                                 const std::vector<CompleteTypeObject>& declarations) {
+            if(group.length<2 || declarations.size()!=static_cast<std::size_t>(group.length) ||
+               components_.count(group.component.bytes))return Status::InvalidArgument;
+            if(nodes_.size()>=(std::numeric_limits<Index>::max)())return Status::LimitExceeded;
+            const auto first=static_cast<Index>(nodes_.size());
             for(const auto& declaration:declarations){
                 if(const auto* structure=std::get_if<CompleteStructType>(&declaration)){
                     const auto* base=std::get_if<Kind>(&structure->base.value);
@@ -807,11 +858,20 @@ private:
                 Index index=0;
                 const auto st=append(Node{},index);if(st!=Status::Ok)return st;
             }
-            closed_group_=group;
-            // 내부 순환 edge는 검증한 group의 실제 순서대로 먼저 할당한 slot을 가리킨다.
-            for(Index index=0;index<declarations.size();++index){
+            const auto st=budget_.charge(1,1,sizeof(EquivalenceHash)+sizeof(ComponentSlots));
+            if(st!=Status::Ok)return st;
+            components_.emplace(group.component.bytes,ComponentSlots{first,group.length});
+            return Status::Ok;
+        }
+        Status fill_component(const EquivalenceHash& id,const std::vector<CompleteTypeObject>& declarations) {
+            const auto found=components_.find(id);
+            if(found==components_.end() || declarations.size()!=static_cast<std::size_t>(found->second.length))
+                return Status::Malformed;
+            // 모든 group을 예약한 뒤 실제 순서의 slot을 채우므로 내부·외부 edge가 같은 graph를 사용한다.
+            for(Index i=0;i<declarations.size();++i){
+                const auto index=found->second.first+i;
                 auto result=index;
-                const auto st=object(declarations[index],result,index);if(st!=Status::Ok)return st;
+                const auto st=object(declarations[i],result,index);if(st!=Status::Ok)return st;
             }
             return Status::Ok;
         }
@@ -1137,10 +1197,11 @@ private:
                 st=element(node,c->children.front(),c->element_flags);if(st!=Status::Ok)return st;
                 if(map){st=key(node,c->children[1],c->key_flags);if(st!=Status::Ok)return st;}
             }else if(const auto* member=std::get_if<CompleteComponentMemberId>(&id.value)){
-                if(!closed_group_ || member->component.bytes!=closed_group_->component.bytes)return Status::Unsupported;
-                if(member->length!=closed_group_->length || member->index<1 || member->index>member->length)
+                const auto found=components_.find(member->component.bytes);
+                if(found==components_.end())return Status::Unsupported;
+                if(member->length!=found->second.length || member->index<1 || member->index>member->length)
                     return Status::Malformed;
-                out=static_cast<Index>(member->index-1);
+                out=found->second.first+static_cast<Index>(member->index-1);
                 return Status::Ok;
             }else if(const auto* hash=std::get_if<CompleteHash>(&id.value)){
                 const auto existing=resolved_.find(hash->bytes);
@@ -1157,7 +1218,7 @@ private:
         const CompleteDependencies& catalog_;
         detail::OperationBudget& budget_;
         std::vector<Node> nodes_;
-        std::optional<CompleteComponentMemberId> closed_group_;
+        std::map<EquivalenceHash,ComponentSlots> components_;
         std::map<EquivalenceHash,Index> resolved_;
         const std::vector<CompleteHash>& annotations_;
         bool verified_annotation_context_;

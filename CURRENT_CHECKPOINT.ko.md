@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-110t reuse mixed lookup deadline for ordinary SCC wire schema · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-110u project verified inter-component SCC edges in a single remote wire graph · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `f30cbede860c0faea446322af75ca7799fbeecdc`. 검증된 SCC root 및 외부 SCC의 형상 slot을 그룹별로 선예약하고 기존 빌더로 채워 같은 graph 안의 cross-group edge를 보존한다. 기존 단일 SCC와 같은 projection 사용. 실제 parent→외부 group fixture 작성·미실행. ordinary 의존이 섞인 group, 상속/기타 형상은 미완료 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-240 독립 검토 대기. 다음 IMPL-110v mixed SCC WireSchema 단일 조회 deadline 또는 원격 member identity의 좁은 후속. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-110t reuse mixed lookup deadline for ordinary SCC wire schema · PARTIAL/IN_PROGRESS
 
 부모 `048f9b61eb617d0adea881a57e6c0ba6638971b2`. 원격 ordinary with SCC WireSchema의 검증·투영·최종 발행을 동일 lookup deadline helper로 묶는다. store 왕복과 만료 후 기존 shape 보존 fixture 작성·미실행. 단일 외부 SCC 형상, 전체 discovery 광고·QoS는 별도 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-239 독립 검토 대기. 다음 IMPL-110u 원격 SCC group 수 증가 또는 SCC member identity의 근거를 보존하는 작은 후속. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

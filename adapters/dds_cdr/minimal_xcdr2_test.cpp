@@ -652,6 +652,13 @@ int main() {
             {{w::MinimalComponentMemberId{witness_hash,2,0}},snapshot_body(witness_resolved)}}};
         check(w::verify_mixed_scc_snapshot(snapshot,parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,
             parent_budget,proof)==Status::Ok && proof->all_received());
+        WireSchema mixed_wire;
+        check(w::OrdinaryRemoteSchema::project_mixed_components(snapshot,parent_ca,parent_ma,1,parent_ids,
+            witness_limits,4096,10000,parent_budget,mixed_wire)==Status::Ok);
+        const auto& mixed_root=mixed_wire.nodes()->at(mixed_wire.root());
+        check(mixed_root.kind==Kind::Structure && mixed_root.members.size()==3);
+        const auto external_node=mixed_root.members[1].child;
+        check(external_node!=mixed_wire.root() && mixed_wire.nodes()->at(external_node).kind==Kind::Structure);
         TypeLookupStore roundtrip(4,parent_body.size()+parent_min_body.size()+received.size()+witness_resolved.size(),
             4,8,{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
         LookupDeadline roundtrip_deadline;
