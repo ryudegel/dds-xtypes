@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-138c copy from active complex loans without transferring loan rights · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-100b share bounded scalar diagnostic formatting through TypeSupport · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `02d91373dbeff4ab3cdb8cfa476ec5fa92d5e3f2`. 공통 TypeSupport의 소유 확인을 기존 static/dynamic scalar 진단 formatter에 연결한다. 양쪽 Boolean/정수 token 및 잘못된 binding·문자 한도의 출력 보존 fixture 작성·미실행. 문자열/부동/복합 출력과 공유 최대치 증명은 보류 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-251 독립 검토 대기. 다음 WP13과 static collection/compound print 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-138c copy from active complex loans without transferring loan rights · PARTIAL/IN_PROGRESS
 
 부모 `1e584f12753e395e1d54f55d08145dc9c44d79f3`. 양쪽 PSM 공통 복합 값 입력에서 활성 source loan은 기존 독립 clone을 거쳐 같은 호출 예산과 대상 owner 규칙으로 발행한다. 읽기 전용은 소비 후 그대로 유지되고 만료된 source 실패는 대상 값 보존 fixture에 포함(미실행). 추가 사본의 계측 및 allocator peak 검증은 미완료 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `tests/native_binding_data_reference_test.cpp`. DCR-250 독립 검토 대기. 다음 WP04 storage peak/optional 및 WP13 독립 검토. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

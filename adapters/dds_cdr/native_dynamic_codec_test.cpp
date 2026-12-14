@@ -38,6 +38,11 @@ int main(){
         check(support->get(readable,budget,scalar)==Status::Ok && scalar==7);
         check(support->set(writable,8,budget)==Status::Ok);
         check(support->get(readable,budget,scalar)==Status::Ok && scalar==8);
+        std::string text="saved";
+        const TypeSupport& abstract=*support;
+        check(abstract.data_to_string(readable,0,budget,text)==Status::LimitExceeded && text=="saved");
+        check(abstract.data_to_string(readable,1,budget,text)==Status::Ok && text=="8");
+        check(other->data_to_string(readable,1,budget,text)==Status::Precondition && text=="8");
         writable={};readable={};
         const std::vector<std::uint8_t> next{11,0,0,0};
         check(from_cdr_buffer(*support,{next.data(),next.size()},budget,sample)==Status::Ok);
@@ -87,6 +92,8 @@ int main(){
         std::size_t size=0;std::vector<std::uint8_t> actual;
         check(execution.serialized_size(readable,budget,size)==Status::Ok && size==1);
         check(execution.serialize(readable,budget,actual)==Status::Ok && actual==bytes);
+        std::string text;
+        check(execution.data_to_string(readable,4,budget,text)==Status::Ok && text=="true");
         ValueInput scalar{};
         check(support->get(readable,{},budget,scalar)==Status::Ok && std::get<bool>(scalar.scalar));
         check(support->set(writable,{},ValueInput{Kind::Int32,std::int64_t{5}},budget)!=Status::Ok);

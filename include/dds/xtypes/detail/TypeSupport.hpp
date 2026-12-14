@@ -3,6 +3,7 @@
 #include "OperationBudget.hpp"
 #include <cstring>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -59,6 +60,8 @@ public:
     virtual Status serialized_size(const ConstSampleRef&,OperationBudget&,std::size_t&) const noexcept=0;
     virtual Status serialize(const ConstSampleRef&,OperationBudget&,std::vector<std::uint8_t>&) const noexcept=0;
     virtual Status deserialize(ByteView,const SampleRef&,OperationBudget&) const noexcept=0;
+    // 진단 문자열만 생성한다. codec과 동일 표본 소유 확인 및 실패 출력 보존을 사용한다.
+    virtual Status data_to_string(const ConstSampleRef&,std::size_t max_chars,OperationBudget&,std::string&) const noexcept=0;
 
     Status serialize_into(const ConstSampleRef& sample,MutableByteView output,OperationBudget& budget,
                           std::size_t& written) const noexcept {

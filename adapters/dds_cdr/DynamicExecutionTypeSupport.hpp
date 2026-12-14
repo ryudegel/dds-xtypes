@@ -80,6 +80,12 @@ public:
         return state_->options.tx_frame?state_->execution.serialize_framed(*native,budget,out)
                                        :state_->execution.serialize(*native,budget,out);
     }
+    Status data_to_string(const ConstSampleRef& sample,std::size_t max_chars,OperationBudget& budget,
+                          std::string& out) const noexcept override {
+        const auto pin=lock_sample(sample);
+        const auto* native=static_cast<const NativeData*>(pin.get());
+        return native?state_->execution.print_data(*native,max_chars,budget,out):Status::Precondition;
+    }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
         const auto pin=lock_sample(sample);
         auto* native=static_cast<NativeData*>(pin.get());
