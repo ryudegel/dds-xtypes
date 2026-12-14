@@ -105,12 +105,30 @@ public:
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
         return encoder_.size(data,budget,out);
     }
-    // root 스칼라와 String8/16 진단을 CDR 인코딩 없이 같은 token formatter로 발행한다.
+    // root 스칼라·문자열 및 검토된 typed collection을 CDR 인코딩 없이 진단한다.
     Status print_data(const NativeData& data,std::size_t max_chars,OperationBudget& budget,
                       std::string& out) const noexcept {
         if(!layout_)return Status::Precondition;
         ConstBoundAccess access;
         auto st=data.bind_read(layout_,access);if(st!=Status::Ok)return st;
+        const auto& nodes=*layout_.nodes();
+        const auto resolve=[&](std::uint32_t& index){
+            while(nodes[index].related){
+                const auto charged=budget.charge(1,0,0);
+                if(charged!=Status::Ok)return charged;
+                index=*nodes[index].related;
+            }
+            return Status::Ok;
+        };
+        auto root=layout_.root();
+        st=resolve(root);if(st!=Status::Ok)return st;
+        const auto& shape=nodes[root];
+        if(shape.kind==Kind::Array || shape.kind==Kind::Sequence){
+            if(!shape.element)return Status::Error;
+            auto element=*shape.element;
+            st=resolve(element);if(st!=Status::Ok)return st;
+            return print_collection(access,nodes[element].kind,max_chars,budget,out);
+        }
         ValueInput value{};
         st=access.read_root_value(value,budget);if(st!=Status::Ok)return st;
         switch(value.kind){
@@ -133,6 +151,30 @@ public:
         }
         return Status::Error;
     }
+private:
+    static Status print_collection(const ConstBoundAccess& access,Kind kind,std::size_t max_chars,
+                                   OperationBudget& budget,std::string& out) noexcept {
+        if(kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
+        std::uint64_t root=0;
+        auto st=access.root_instance(root);if(st!=Status::Ok)return st;
+        std::size_t count=0;
+        st=access.collection_count(root,count,budget);if(st!=Status::Ok)return st;
+        // bound DAT scope에 한 번 결속하고 중간 collection snapshot을 할당하지 않는다.
+        return print_list_tokens(count,max_chars,budget,out,
+            [&](std::size_t i,std::string& candidate) noexcept {
+                ValueInput value{};
+                const auto read=access.collection_value(root,i,value,budget);
+                if(read!=Status::Ok)return read;
+                if(value.kind!=kind)return Status::Error;
+                if(kind==Kind::Boolean){
+                    const auto* boolean=std::get_if<bool>(&value.scalar);
+                    return boolean?append_diagnostic_scalar(*boolean,candidate,max_chars,budget):Status::Error;
+                }
+                const auto* number=std::get_if<std::int64_t>(&value.scalar);
+                return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
+            });
+    }
+public:
     Status serialize(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
         return encoder_.encode_atomic(data,budget,out);
     }

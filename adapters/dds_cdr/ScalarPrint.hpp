@@ -44,6 +44,25 @@ Status append_diagnostic_scalar(T value,std::string& candidate,std::size_t max_c
     const auto st=scalar_token_view(value,chars,token);
     return st==Status::Ok?append_diagnostic_text(candidate,token,max_chars,budget,1):st;
 }
+// 정적 값 또는 bound DAT 읽기에서 얻은 원소를 후보에 한 개씩 붙여 전체 목록만 발행한다.
+template<class Append>
+Status print_list_tokens(std::size_t count,std::size_t max_chars,OperationBudget& budget,
+                         std::string& out,Append append) noexcept {
+    std::string candidate;
+    auto st=append_diagnostic_text(candidate,"[",max_chars,budget);
+    if(st!=Status::Ok)return st;
+    for(std::size_t i=0;i<count;++i){
+        if(i){
+            st=append_diagnostic_text(candidate,", ",max_chars,budget);
+            if(st!=Status::Ok)return st;
+        }
+        st=append(i,candidate);
+        if(st!=Status::Ok)return st;
+    }
+    st=append_diagnostic_text(candidate,"]",max_chars,budget);
+    if(st==Status::Ok)out.swap(candidate);
+    return st;
+}
 // 외부 문자열은 완성된 후보만 발행한다. 기존 scalar 진단도 같은 formatter를 사용한다.
 template<class T>
 Status print_scalar_token(T value,std::size_t max_chars,OperationBudget& budget,std::string& out) noexcept {

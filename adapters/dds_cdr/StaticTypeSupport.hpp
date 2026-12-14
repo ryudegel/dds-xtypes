@@ -307,23 +307,13 @@ private:
                                    std::string& out) noexcept {
         if constexpr(!(sequence || array))return Status::Unsupported;
         else{
-            std::string candidate;
-            auto st=append_diagnostic_text(candidate,"[",max_chars,budget);
-            if(st!=Status::Ok)return st;
-            for(std::size_t i=0;i<value.size();++i){
-                if(i){
-                    st=append_diagnostic_text(candidate,", ",max_chars,budget);
-                    if(st!=Status::Ok)return st;
-                }
-                if constexpr(boolean_sequence || boolean_array){
-                    if(value[i]>1)return Status::InvalidArgument;
-                    st=append_diagnostic_scalar(value[i]!=0,candidate,max_chars,budget);
-                }else st=append_diagnostic_scalar(value[i],candidate,max_chars,budget);
-                if(st!=Status::Ok)return st;
-            }
-            st=append_diagnostic_text(candidate,"]",max_chars,budget);
-            if(st==Status::Ok)out.swap(candidate);
-            return st;
+            return print_list_tokens(value.size(),max_chars,budget,out,
+                [&](std::size_t i,std::string& candidate) noexcept {
+                    if constexpr(boolean_sequence || boolean_array){
+                        if(value[i]>1)return Status::InvalidArgument;
+                        return append_diagnostic_scalar(value[i]!=0,candidate,max_chars,budget);
+                    }else return append_diagnostic_scalar(value[i],candidate,max_chars,budget);
+                });
         }
     }
     Status replace_array(const T& source,T& target,OperationBudget& budget) const noexcept {

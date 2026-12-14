@@ -524,6 +524,24 @@ int main(){
         check(seq->data_to_string(nr,7,budget,output)==Status::Ok && output=="[1, -2]");
         check(seq->data_to_string(nr,6,budget,output)==Status::LimitExceeded && output=="[1, -2]");
         check(flags->data_to_string(fr,13,budget,output)==Status::Ok && output=="[true, false]");
+        // 같은 진입점에서 동적 typed array와 정적 array의 결과 및 cap 실패를 대조한다.
+        TypeArenaBuilder diagnostic_builder({{2,2},1000});
+        diagnostic_builder.reserve_node();diagnostic_builder.reserve_node();
+        diagnostic_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        diagnostic_builder.define_node(1,ArraySpec{0,{2}});
+        const BarePrimitiveProfile diagnostic_wire{dds::cdr::Endianness::LITTLE,2,2};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dynamic_array;
+        check(DynamicExecutionTypeSupport::create("Flags",TypeRef(diagnostic_builder.freeze(),1),
+            {diagnostic_wire,diagnostic_wire,{4,2,0,128}},budget,dynamic_array)==Status::Ok);
+        std::vector<std::uint8_t> frame;
+        check(to_cdr_buffer(*flags,booleans,budget,frame)==Status::Ok);
+        OwnedSample dynamic_flags;ConstSampleRef dynamic_read;
+        check(from_cdr_buffer(*dynamic_array,{frame.data(),frame.size()},budget,dynamic_flags)==Status::Ok &&
+            dynamic_array->borrow_data(dynamic_flags,dynamic_read)==Status::Ok);
+        const TypeSupport& common=*dynamic_array;
+        std::string dyn_output="saved";
+        check(common.data_to_string(dynamic_read,12,budget,dyn_output)==Status::LimitExceeded && dyn_output=="saved");
+        check(common.data_to_string(dynamic_read,13,budget,dyn_output)==Status::Ok && dyn_output==output);
         auto denied=OperationBudget({0,0,0,0});
         check(flags->data_to_string(fr,13,denied,output)==Status::BudgetExceeded && output=="[true, false]");
         check(seq->set_sequence(nw,Seq{},budget)==Status::Ok);
