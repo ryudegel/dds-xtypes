@@ -573,6 +573,7 @@ private:
                                                bool* more=nullptr){
             const auto first=token_;
             const auto begin=tokens_;
+            auto probe=lexer_;
             auto value=custom_value(parameter,more);
             if(!application.lexical_complete)return value;
             auto literal=first.lexeme;
@@ -590,6 +591,16 @@ private:
                 const auto prefix=kind==Kind::String16 || kind==Kind::Char16?2u:1u;
                 literal=literal.substr(prefix,literal.size()-prefix-1);
                 supported=true;
+            }
+            // 원본에서 붙어 있는 unary sign+number 두 토큰만 복원하지 않고 그대로 재사용한다.
+            // 공백·주석을 사이에 둔 표기나 여러 토큰 식은 기존 typed-only 정책을 유지한다.
+            if(!supported && tokens_-begin==3 && (literal=="+" || literal=="-")){
+                IdlToken number;
+                check(probe.next(budget_,number));
+                if(number.kind==IdlTokenKind::Number && number.offset==first.offset+first.lexeme.size()){
+                    literal=source_.substr(first.offset,first.lexeme.size()+number.lexeme.size());
+                    supported=true;
+                }
             }
             if(!supported || literal.size()>256 || parameter.name.size()>256 || application.lexical.size()>=1024){
                 application.lexical_complete=false;application.lexical.clear();return value;

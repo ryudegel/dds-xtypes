@@ -1241,3 +1241,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123ag — reuse canonical binary128 converter for IDL annotations · PARTIAL/IN_PROGRESS
 
 부모 `0b3a9b170366da191d136c692f8f588fe2ea65d4`. IDL long double 선언 기본값과 적용 인자를 기존 bounded Binary128Literal과 canonical MSB-first bits에 연결한다. unary sign, signed zero, descriptor 재평가, overflow 시 기존 출력 보존 fixture 작성·미실행. 일반 산술식·상수 및 allocator peak는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/AnnotationLiteral.hpp`, `tests/type_graph_draft_test.cpp`. DCR-297 독립 검토 대기. 다음 IMPL-123ah IDL numeric signed-token provenance 또는 독립 static frame 잔여. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123ah — retain contiguous signed IDL annotation literal spelling · PARTIAL/IN_PROGRESS
+
+부모 `bffe38ec3b95edd4ecf361b517bfa0aefc514921`. 붙어 있는 sign+numeric 두 토큰의 원본 slice만 기존 descriptor 재평가에 연결한다. 공백·주석·일반 식은 typed 값으로 유지한다. signed zero와 separated spelling fixture 작성·미실행. 일반 expression provenance는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-298 독립 검토 대기. 다음 기존 StaticTypeSupport/XCDR1 reviewed APPENDABLE exact 계약과 Core 비교(IMPL-157s). WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

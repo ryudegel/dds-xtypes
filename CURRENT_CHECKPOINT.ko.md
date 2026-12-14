@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ag (CURRENT)
+## 2026-12-14 — IMPL-123ah (CURRENT)
+
+## IMPL-123ah — retain contiguous signed IDL annotation literal spelling · PARTIAL/IN_PROGRESS
+
+부모 `bffe38ec3b95edd4ecf361b517bfa0aefc514921`. 붙어 있는 sign+numeric 두 토큰의 원본 slice만 기존 descriptor 재평가에 연결한다. 공백·주석·일반 식은 typed 값으로 유지한다. signed zero와 separated spelling fixture 작성·미실행. 일반 expression provenance는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-298 독립 검토 대기. 다음 기존 StaticTypeSupport/XCDR1 reviewed APPENDABLE exact 계약과 Core 비교(IMPL-157s). WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ag
 
 ## IMPL-123ag — reuse canonical binary128 converter for IDL annotations · PARTIAL/IN_PROGRESS
 

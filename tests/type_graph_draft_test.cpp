@@ -379,6 +379,18 @@ int main() {
                 options,annotation_budget,applied)==Status::Ok);
             const auto expression=applied.roots[1];
             check(!expression.custom_annotations({expression.node(),AnnotationSiteKind::Type,0})[0].lexical);
+            // contiguous 부호는 descriptor와 같은 값일 때만 lexical map에 남는다.
+            check(idl.load_document({"local:model.idl",
+                "@annotation Number { double value; }; @Number(-0.0) struct Signed { long x; }; "
+                "@Number(- /*typed*/ 0.0) struct Separated { long x; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==3);
+            const auto signed_item=applied.roots[1];
+            const auto separated=applied.roots[2];
+            const auto& signed_value=signed_item.custom_annotations({signed_item.node(),AnnotationSiteKind::Type,0})[0];
+            const auto& separated_value=separated.custom_annotations({separated.node(),AnnotationSiteKind::Type,0})[0];
+            check(signed_value.lexical && signed_value.lexical->at("value")=="-0.0" &&
+                std::signbit(std::get<double>(signed_value.values[0])) && !separated_value.lexical &&
+                std::signbit(std::get<double>(separated_value.values[0])));
             // 같은 scope의 재정의는 같은 resolved 타입/default를 요구하며 root는 하나다.
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value default 2; }; @annotation Tag { long value default 1+1; }; @Tag struct Item { long x; };"},
