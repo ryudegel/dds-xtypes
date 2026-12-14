@@ -1408,6 +1408,37 @@ int main(){
         check(keyless->calculate_key_hash(kr,128,budget,stat_hash)==Status::Precondition && stat_hash==expected);
         check(keyless->key_maximum_size(budget,maximum)==Status::Precondition && maximum==17);
     }
+    {
+        // Optional child의 부재가 하위 MemberId 불일치를 숨기면 안 된다.
+        TypeArenaBuilder nb({{3,6},1000});
+        for(NodeId i=0;i<3;++i)nb.reserve_node();
+        nb.define_node(0,PrimitiveSpec{Kind::Int32});
+        nb.define_node(1,StructSpec{"Inner",AggregateExt::Final,{},{{7,"value",0}}});
+        nb.define_node(2,StructSpec{"Outer",AggregateExt::Final,{},{{1,"head",0},{2,"child",1,false,true}}});
+        auto budget=enough();
+        struct Inner {std::int32_t value;};
+        struct Outer {std::int32_t head;std::optional<Inner> child;};
+        using Wrong=StaticTypeSupport<Outer,StaticField<1,&Outer::head>,
+            StaticStructField<2,&Outer::child,StaticField<8,&Inner::value>>>;
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,128,16};
+        std::shared_ptr<const Wrong> wrong;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(Wrong::create("Wrong",{profile.version,profile.endian,profile.max_bytes},budget,wrong)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Outer",TypeRef(nb.freeze(),2),
+            {profile,profile,{4,8,0,65536},true},budget,dyn)==Status::Ok);
+        OwnedSample s,d;
+        SampleRef sw,dw;ConstSampleRef sr,dr;
+        check(wrong->create_data(budget,s)==Status::Ok && wrong->borrow_data(s,sw)==Status::Ok &&
+              wrong->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+              dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok);
+        check(wrong->set_final(sw,{42,std::nullopt},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*wrong,sw,budget)==Status::InvalidArgument);
+        check(StructureTypeSupportConversion::to_dynamic(*wrong,sr,*dyn,dw,budget)==Status::InvalidArgument);
+        Outer saved{};
+        check(wrong->get_final(sr,budget,saved)==Status::Ok && saved.head==42 && !saved.child);
+        ValueInput value{};
+        check(dyn->get(dr,{{MemberSelector{1}}},budget,value)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

@@ -26,7 +26,7 @@ public:
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
         const auto layout=target_support.state_->execution.layout();
-        std::vector<LayoutAddress> mapping;
+        std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,source_support.state_->framing,
                                         target_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -53,7 +53,7 @@ public:
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
         const auto layout=source_support.state_->execution.layout();
-        std::vector<LayoutAddress> mapping;
+        std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,target_support.state_->framing,
                                         source_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -79,9 +79,9 @@ public:
         SelectedChild selected;
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         // 부재 여부보다 선언의 일치 여부를 먼저 검증한다.
-        std::vector<LayoutAddress> mapping;
+        std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
                                        source_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -103,11 +103,11 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         const auto layout=source_support.state_->execution.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
-        std::vector<LayoutAddress> mapping;
+        std::vector<FieldMapping> mapping;
         const auto& leaf=selected.back();
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,target_support.state_->framing,
                                         source_support.state_->options.graph,budget,mapping);
@@ -137,8 +137,8 @@ public:
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
         if(!selected.optional)return Status::Precondition;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
-        std::vector<LayoutAddress> mapping;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
+        std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
                                         source_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -164,13 +164,13 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         const auto layout=source_support.state_->execution.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
         const auto& leaf=selected.back();
         if(!leaf.optional)return Status::Precondition;
-        std::vector<LayoutAddress> mapping;
+        std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,target_support.state_->framing,
                                         source_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -201,8 +201,8 @@ public:
         SelectedChild selected;
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
-        std::vector<LayoutAddress> mapping;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
+        std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,source_support.state_->framing,
                                         target_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -228,12 +228,12 @@ public:
         const auto* input=static_cast<const T*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         const auto layout=target_support.state_->execution.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
         const auto& leaf=selected.back();
-        std::vector<LayoutAddress> mapping;
+        std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,source_support.state_->framing,
                                         target_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -263,8 +263,8 @@ public:
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
         if(!selected.optional)return Status::Precondition;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
-        std::vector<LayoutAddress> mapping;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
+        std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,schema.state_->framing,
                                         target_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -282,13 +282,13 @@ public:
         const auto target_pin=target_support.lock_sample(target);
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!output)return Status::Precondition;
-        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         const auto layout=target_support.state_->execution.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
         const auto& leaf=selected.back();
         if(!leaf.optional)return Status::Precondition;
-        std::vector<LayoutAddress> mapping;
+        std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,schema.state_->framing,
                                         target_support.state_->options.graph,budget,mapping);
         if(st!=Status::Ok)return st;
@@ -298,6 +298,14 @@ public:
     }
 
 private:
+    // 정적 descriptor 순서를 유지하며 각 하위의 해소된 layout node를 보존한다.
+    // vector는 임시 변환 계획에만 속하며 NativeData와 별도 value storage를 만들지 않는다.
+    struct FieldMapping {
+        LayoutAddress address{};
+        std::uint32_t node=0;
+        std::vector<FieldMapping> children;
+    };
+
     struct SelectedChild {
         LayoutAddress address{};
         TypeRef type;
@@ -350,11 +358,11 @@ private:
     // 모든 field를 동일 미발행 후보에 적용하고 검증이 끝난 경우에만 발행한다.
     template<class T,class... Fields>
     static Status write_and_commit(const T& input,StagedWrite& candidate,std::uint64_t instance,
-                                   const std::vector<LayoutAddress>& mapping,OperationBudget& budget) noexcept {
+                                   const std::vector<FieldMapping>& mapping,OperationBudget& budget) noexcept {
         if(mapping.size()!=sizeof...(Fields))return Status::Error;
         std::size_t index=0;
         Status st=Status::Ok;
-        if(!((st=write_field<T,Fields>(input,candidate,instance,mapping[index++],budget),st==Status::Ok) && ...))
+        if(!((st=write_field<T,Fields>(input,candidate,instance,mapping[index++].address,budget),st==Status::Ok) && ...))
             return st;
         return candidate.commit_checked(budget);
     }
@@ -426,14 +434,14 @@ private:
     template<class T,class... Fields>
     static Status read_and_publish(const StaticTypeSupport<T,Fields...>& target_support,T& output,
                                    const ConstBoundAccess& access,std::uint64_t root,
-                                   const std::vector<LayoutAddress>& mapping,OperationBudget& budget) noexcept {
+                                   const std::vector<FieldMapping>& mapping,OperationBudget& budget) noexcept {
         if(mapping.size()!=sizeof...(Fields))return Status::Error;
         auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
         if(st!=Status::Ok)return st;
         try{
             auto candidate=std::make_unique<T>(output);
             std::size_t index=0;
-            if(!((st=read_field<T,Fields>(*candidate,access,root,mapping[index++],budget),st==Status::Ok) && ...))
+            if(!((st=read_field<T,Fields>(*candidate,access,root,mapping[index++].address,budget),st==Status::Ok) && ...))
                 return st;
             // 대상 profile의 wire cap과 no-throw assignment는 기존 FINAL 값 교체가 관리한다.
             return target_support.replace_final(*candidate,output,budget);
@@ -448,7 +456,7 @@ private:
 
     template<class T,class... Fields>
     static Status map_fields(const ValueLayout& layout,StaticAggregateFraming framing,bool native_graph,
-                             OperationBudget& budget,std::vector<LayoutAddress>& out) noexcept {
+                             OperationBudget& budget,std::vector<FieldMapping>& out) noexcept {
         auto type=layout.model_type();
         auto resolved=layout.root();
         const auto st=resolve_declared_node(layout,type,resolved,budget);
@@ -472,8 +480,9 @@ private:
     template<class T,class... Fields>
     static Status map_node_fields(const ValueLayout& layout,const TypeRef& type,std::uint32_t resolved,
                                   StaticAggregateFraming framing,bool native_graph,OperationBudget& budget,
-                                  std::vector<LayoutAddress>& out) noexcept {
+                                  std::vector<FieldMapping>& out) noexcept {
         static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto& nodes=*layout.nodes();
         const auto* definition=std::get_if<StructSpec>(&type.spec());
         if(!definition || !matching_profile(definition->ext,framing,native_graph) ||
@@ -482,14 +491,12 @@ private:
         const auto member_count=nodes[resolved].slots.size();
         if(member_count!=sizeof...(Fields))return Status::InvalidArgument;
         constexpr auto count=sizeof...(Fields);
-        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(LayoutAddress))return Status::LimitExceeded;
-        auto st=budget.charge(count,count,count*sizeof(LayoutAddress));if(st!=Status::Ok)return st;
+        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(FieldMapping))return Status::LimitExceeded;
+        auto st=budget.charge(count,count,count*sizeof(FieldMapping));if(st!=Status::Ok)return st;
         try{
-            std::vector<LayoutAddress> candidate;
+            std::vector<FieldMapping> candidate;
             candidate.reserve(count);
-            if(!((st=map_field<Fields>(layout,resolved,definition->ext,
-                                      ScalarValueTransfer::kind<typename FieldTraits<T,Fields>::Value>(),FieldTraits<T,Fields>::optional,
-                                      budget,candidate),
+            if(!((st=map_field<T,Fields>(layout,resolved,definition->ext,native_graph,budget,candidate),
                   st==Status::Ok) && ...))return st;
             out.swap(candidate);
             return Status::Ok;
@@ -509,9 +516,21 @@ private:
         return false;
     }
 
-    template<class F>
-    static Status map_field(const ValueLayout& layout,std::uint32_t node,AggregateExt ext,Kind kind,
-                            bool optional,OperationBudget& budget,std::vector<LayoutAddress>& target) {
+    // 하위 descriptor는 새로운 arena 없이 실제 child type과 layout node를 따라간다.
+    template<class V,class... Children>
+    static Status map_nested(const ValueLayout& layout,const TypeRef& type,std::uint32_t node,
+                             bool native_graph,OperationBudget& budget,std::vector<FieldMapping>& out,
+                             StaticFieldPack<Children...>) noexcept {
+        return map_node_fields<V,Children...>(layout,type,node,StaticAggregateFraming::Bare,native_graph,budget,out);
+    }
+
+    template<class T,class F>
+    static Status map_field(const ValueLayout& layout,std::uint32_t node,AggregateExt ext,bool native_graph,
+                            OperationBudget& budget,std::vector<FieldMapping>& target) {
+        using Traits=FieldTraits<T,F>;
+        using V=typename Traits::Value;
+        using Nested=StaticNestedCodec<V,F>;
+        constexpr auto kind=Nested::nested?Kind::Structure:ScalarValueTransfer::kind<V>();
         if(kind==Kind::None)return Status::Unsupported;
         LayoutAddress address{};
         auto st=layout.resolve_structure_member(node,F::id,budget,address);
@@ -525,16 +544,18 @@ private:
         const auto& member=owner->members[declaration.index];
         if(member.id!=F::id)return Status::Error;
         // 키 표시가 양쪽 선언에서 같을 때만 exact 값을 전달한다.
-        if(member.optional!=optional || member.key!=StaticFieldIsKey<F>::value)return Status::InvalidArgument;
+        if(member.optional!=Traits::optional || member.key!=StaticFieldIsKey<F>::value)return Status::InvalidArgument;
         if(member.external || member.non_serialized)return Status::Unsupported;
         auto child=(*layout.nodes())[address.node].slots[address.slot].child;
-        const auto& nodes=*layout.nodes();
-        while(nodes[child].related){
-            st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-            child=*nodes[child].related;
+        auto type=declaration.owner.related(member.type);
+        st=resolve_declared_node(layout,type,child,budget);if(st!=Status::Ok)return st;
+        if((*layout.nodes())[child].kind!=kind)return Status::InvalidArgument;
+        FieldMapping mapping{address,child,{}};
+        if constexpr(Nested::nested){
+            st=map_nested<V>(layout,type,child,native_graph,budget,mapping.children,typename Nested::Fields{});
+            if(st!=Status::Ok)return st;
         }
-        if(nodes[child].kind!=kind)return Status::InvalidArgument;
-        target.push_back(address);
+        target.push_back(std::move(mapping));
         return Status::Ok;
     }
 
@@ -544,6 +565,8 @@ private:
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
         constexpr auto kind=ScalarValueTransfer::kind<V>();
+        if constexpr(StaticNestedCodec<V,F>::nested)return Status::Unsupported;
+        else {
         auto& field=candidate.*F::pointer;
         // optional 부재는 값 default와 구분하고 typed 후보만 변경한다.
         if constexpr(Traits::optional){
@@ -562,6 +585,7 @@ private:
             if(checked==Status::Ok)field=decoded;
             return checked;
         }
+        }
     }
 
     template<class T,class F>
@@ -570,6 +594,8 @@ private:
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
         constexpr auto kind=ScalarValueTransfer::kind<V>();
+        if constexpr(StaticNestedCodec<V,F>::nested)return Status::Unsupported;
+        else {
         const auto& field=sample.*F::pointer;
         if constexpr(Traits::optional){
             if(!field)return candidate.clear_optional(root,address,budget);
@@ -581,6 +607,7 @@ private:
         // stage.write_slot은 원소 검증 성공 후에만 optional presence를 만든다.
         if constexpr(kind==Kind::None)return Status::Unsupported;
         else return candidate.write_slot(root,address,ScalarValueTransfer::pack(value),budget);
+        }
     }
 };
 

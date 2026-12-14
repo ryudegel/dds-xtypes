@@ -47,6 +47,8 @@ struct StaticStructField : StaticField<MemberId,Pointer> {};
 
 template<class T,class... Fields> class StaticFinalStructCodec;
 
+template<class... Fields> struct StaticFieldPack {};
+
 template<class V,class F> struct StaticNestedCodec {
     static constexpr bool nested=false;
 };
@@ -54,6 +56,7 @@ template<class V,std::uint32_t Id,auto Pointer,class... ChildFields>
 struct StaticNestedCodec<V,StaticStructField<Id,Pointer,ChildFields...>> {
     static constexpr bool nested=true;
     using Codec=StaticFinalStructCodec<V,ChildFields...>;
+    using Fields=StaticFieldPack<ChildFields...>;
 };
 
 template<class T,class... Fields>
@@ -76,6 +79,12 @@ class StaticFinalStructCodec final {
     }
     // required child 안의 optional도 상위 representation admission에 반영한다.
     static constexpr bool optional=(field_has_optional<Fields>() || ...);
+    // 선택된 부분 표본 API는 하위의 실제 key 표시도 놓치지 않아야 한다.
+    template<class F> static constexpr bool field_has_key() noexcept {
+        if constexpr(StaticFieldIsKey<F>::value)return true;
+        else if constexpr(Nested<F>::nested)return Nested<F>::Codec::has_key_fields;
+        else return false;
+    }
     template<class F> static constexpr bool field_printable() noexcept {
         if constexpr(Nested<F>::nested)return Nested<F>::Codec::diagnostic_supported;
         else return std::is_integral_v<Value<F>>;
@@ -139,6 +148,7 @@ public:
     // 내부 TypeSupport는 이미 검토된 field pack의 codec 조건만 재사용한다.
     static constexpr bool reviewed=supported;
     static constexpr bool has_optional_fields=optional;
+    static constexpr bool has_key_fields=(field_has_key<Fields>() || ...);
     static constexpr bool diagnostic_supported=supported && (field_printable<Fields>() && ...);
     // 이 순서는 wire의 선언 순서이며 ID 정렬 결과가 아니다.
     static constexpr std::array<std::uint32_t,sizeof...(Fields)> member_ids{{Fields::id...}};

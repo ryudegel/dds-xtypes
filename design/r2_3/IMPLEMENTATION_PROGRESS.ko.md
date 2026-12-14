@@ -1501,3 +1501,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164i — render reviewed nested static structure diagnostics atomically · PARTIAL/IN_PROGRESS
 
 부모 `1e1791f225e63e32a5c5c52b8b041966b61d1071`. 기존 scalar 진단 formatter로 하위 required/optional FINAL 구조체의 MemberId label 및 null 표현을 재귀 구성한다. 동일 문자 cap·누적 예산·깊이 guard, 전부 성공한 문자열만 swap. 지원하지 않는 leaf의 기존 Unsupported 유지. nested 출력, null, cap/depth 실패 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-361 독립 검토 대기. 다음: Static/Dynamic compound schema mapping의 재귀 field descriptor 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164j — map explicit nested static descriptors to immutable native structure slots · PARTIAL/IN_PROGRESS
+
+부모 `f6b246d945e8f785c03fcd3576b6896fdd5d0612`. StaticStructField의 하위 field pack을 원본 native layout의 실제 child 선언/alias node와 재귀적으로 검증한다. FieldMapping의 각 하위 vector 요청량 및 활성 깊이 제한, key/optional/Kind/MemberId/extent 검사. 기존 selected child/path는 하위 key까지 감지해 보수적으로 거부한다. 읽기/쓰기 실제 nested 값 실행은 다음 배치까지 Unsupported 유지. 존재 여부와 무관한 잘못된 하위 schema 거부 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-362 독립 검토 대기. 다음: 동일 bound revision의 nested typed candidate 읽기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
