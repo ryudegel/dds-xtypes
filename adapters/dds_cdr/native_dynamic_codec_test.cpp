@@ -1357,6 +1357,57 @@ int main(){
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,budget)==Status::Ok);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==96);
     }
+    {
+        // 독립 정적/동적 실행에서 동일 flat key의 canonical bytes를 비교한다.
+        // static TX는 XCDR1 LE, dynamic TX는 XCDR2 LE로 서로 달라도 key는 XCDR2 BE다.
+        TypeArenaBuilder key_builder({{3,8},1000});
+        for(NodeId i=0;i<3;++i)key_builder.reserve_node();
+        key_builder.define_node(0,PrimitiveSpec{Kind::Int64});
+        key_builder.define_node(1,PrimitiveSpec{Kind::Boolean});
+        key_builder.define_node(2,StructSpec{"Keyed",AggregateExt::Final,{},
+            {{9,"b",0,true},{1,"a",0,true},{10,"flag",1,true},{11,"ignored",0}}});
+        auto budget=enough();
+        struct Keyed {std::int64_t b,a;bool flag;std::int64_t ignored;};
+        using Support=StaticTypeSupport<Keyed,StaticKeyField<9,&Keyed::b>,StaticKeyField<1,&Keyed::a>,
+            StaticKeyField<10,&Keyed::flag>,StaticField<11,&Keyed::ignored>>;
+        using Keyless=StaticTypeSupport<Keyed,StaticField<9,&Keyed::b>,StaticField<1,&Keyed::a>,
+            StaticField<10,&Keyed::flag>,StaticField<11,&Keyed::ignored>>;
+        const StaticScalarProfile sp{dds::cdr::CdrVersion::XCDR1,dds::cdr::Endianness::LITTLE,128};
+        const BarePrimitiveProfile dp{dds::cdr::Endianness::LITTLE,128,16};
+        std::shared_ptr<const Support> stat,foreign;
+        std::shared_ptr<const Keyless> keyless;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(Support::create("Keyed",sp,budget,stat)==Status::Ok &&
+            Support::create("Keyed",sp,budget,foreign)==Status::Ok &&
+            Keyless::create("Keyless",sp,budget,keyless)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Keyed",TypeRef(key_builder.freeze(),2),
+            {dp,dp,{4,0,0,65536},true},budget,dyn)==Status::Ok);
+        OwnedSample s,d,k;
+        SampleRef sw,dw;ConstSampleRef sr,dr,kr;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+            dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
+            keyless->create_data(budget,k)==Status::Ok && keyless->borrow_data(k,kr)==Status::Ok);
+        check(stat->set_final(sw,{2,1,true,99},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        BoundKeyHash binding;
+        check(dyn->bind_key_hash(128,budget,binding)==Status::Ok && binding.maximum_size()==17 && binding.uses_md5());
+        std::size_t maximum=0;
+        check(stat->key_maximum_size(budget,maximum)==Status::Ok && maximum==17);
+        std::string canonical(17,'\0');canonical[7]=1;canonical[15]=2;canonical[16]=1;
+        const auto expected=finish_key_hash(canonical,17);
+        KeyHash stat_hash{},dyn_hash{};
+        check(stat->calculate_key_hash(sr,128,budget,stat_hash)==Status::Ok && stat_hash==expected);
+        check(dyn->calculate_key_hash(binding,dr,budget,dyn_hash)==Status::Ok && dyn_hash==expected);
+        check(stat->set_final(sw,{2,1,true,-42},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        check(stat->calculate_key_hash(sr,128,budget,stat_hash)==Status::Ok && stat_hash==expected);
+        check(dyn->calculate_key_hash(binding,dr,budget,dyn_hash)==Status::Ok && dyn_hash==expected);
+        check(foreign->calculate_key_hash(sr,128,budget,stat_hash)==Status::Precondition && stat_hash==expected);
+        check(stat->calculate_key_hash(sr,16,budget,stat_hash)==Status::LimitExceeded && stat_hash==expected);
+        check(keyless->calculate_key_hash(kr,128,budget,stat_hash)==Status::Precondition && stat_hash==expected);
+        check(keyless->key_maximum_size(budget,maximum)==Status::Precondition && maximum==17);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

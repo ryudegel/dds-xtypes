@@ -1481,3 +1481,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164d — calculate reviewed static canonical fixed integral KeyHash · PARTIAL/IN_PROGRESS
 
 부모 `ae3b060d822bbe6ed83ad8469dfc7ebaba9789d9`. 검토된 정적 고정 정수/Boolean key projection 순서대로 기존 Core XCDR2 BE scalar writer에 값을 기록하고 기존 finish_key_hash를 호출한다. schema 최대와 scratch cap 분리, non-key 제외, 정확한 canonical extent 확인 및 실패 출력 보존. 16/17 경계·순서·non-key·cap·budget fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-356 독립 검토 대기. 다음: StaticTypeSupport owner 검증 및 정적/동적 동일 키 비교 연계. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164e — expose static key execution and cross-check native key parity · PARTIAL/IN_PROGRESS
+
+부모 `6272cce64ebc7d964177340f39d0e0edd7b25665`. StaticTypeSupport의 검토된 구조체에 key_maximum_size 및 owner-checked calculate_key_hash를 연결한다. DynamicExecutionTypeSupport의 동일 정수/Boolean key와 독립 canonical 기대 바이트로 비교하는 fixture, 다른 TX profile·non-key 변경·foreign sample·cap·keyless 실패 출력 보존 fixture 작성·미실행. 이번 요청 10개 소스 배치 IMPL-163ah/ai/aj/ak/al 및 IMPL-164a/b/c/d/e 각각 원격 저장 및 HEAD 확인. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-357 독립 검토 대기. 다음: 정적 중첩 FINAL compound descriptor와 canonical nested key projection의 구체 trait 및 동일 CDR origin/예산 증거, 전체 복합 필드 변환과 WP13 잔여 감사. SCC advertised extent·Bitset wire 독립 근거 대기. 이번 요청 10개 범위에서 신규 작업 중단. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

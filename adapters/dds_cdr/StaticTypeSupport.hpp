@@ -226,6 +226,22 @@ public:
         if(value==&input)return Status::InvalidArgument;
         return replace_final(input,*value,budget);
     }
+    // 검토된 구조체의 고정 key 선언 최대는 sample wire profile과 독립이다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    Status key_maximum_size(OperationBudget& budget,std::size_t& out) const noexcept {
+        return FinalCodec::key_maximum_size(budget,out);
+    }
+    // 같은 support가 소유한 표본에서만 canonical key를 읽는다.
+    // byte_limit은 실행 scratch cap이며 실패 시 hash 출력은 유지한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    Status calculate_key_hash(const ConstSampleRef& sample,std::size_t byte_limit,
+                              OperationBudget& budget,KeyHash& out) const noexcept {
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
+        if(!value)return Status::Precondition;
+        return FinalCodec::calculate_key_hash(*value,byte_limit,budget,out);
+    }
+
     // FINAL에서는 이전과 동일하게 bare body 타입 상한을 반환한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
     Status max_final_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
