@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123h bind IDL annotation declarations in the existing source arena · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-170c 새 창 인계 · PARTIAL/IN_PROGRESS (CURRENT)
+
+활성 브랜치 `xtypes-redesign-r2-1-impl-wire`. 마지막 소스 IMPL-123h `ebee6ce8222d8b2fa20fade7a882b03ad616a50b`, tree `49a40f967945803ca17bf4e0b2e0d7de2566dfcf`. 이번 창에 소스 배치 42건을 개별 [skip ci]로 비강제 push했으며 미커밋·미푸시 변경은 없다. 부모가 마지막으로 확인한 5시간 잔여 19%, 주간 18%에서 15% 기준 전 보존 여유를 두고 신규 작업을 중지했다. 이 작업 환경에서 사용량을 직접 조회할 수 없다.
+
+새 창에서는 먼저 활성 브랜치 HEAD를 확인하고 WP08 `include/dds/xtypes/detail/IdlTypeParser.hpp`의 custom annotation 적용과 기존 lexical lookup, checked node 계약을 대조한다. Boolean·정수 parameter 선언과 명시 default는 IMPL-123h에 있으며 관련 fixture는 미실행이다. SCC advertised extent와 Bitset wire는 독립 표준 근거가 필요하다. [WP13 후속 감사](design/r2_3/IMPLEMENTATION_AUDIT_WP13.ko.md)의 항목을 재사용한다. WP13/WP14와 G1–G7은 열려 있다. configure/build/compile/test/vendor/perf/fuzz/CI·렌더 미실행.
+
+## 2026-12-14 — IMPL-123h bind IDL annotation declarations in the existing source arena · PARTIAL/IN_PROGRESS
 
 부모 `8903987b9ccba6f4ffb1dbc2dcf009e87edf4021`. IDL @annotation 선언의 Boolean·정수 parameter와 명시 default를 기존 ScopeArena annotation symbol 및 checked node에 결속. module FQN·중복 parameter에서 이전 출력 보존 fixture 작성·미실행. annotation 적용·재정의·다른 매개변수 kind는 보류 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-256 독립 검토 대기. 다음 WP08 custom application의 기존 lexical dependency 및 임시 declaration 적합성 검토 또는 보존 인계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

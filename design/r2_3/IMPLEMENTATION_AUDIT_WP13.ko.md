@@ -1,3 +1,8 @@
+# 2026-12-14 WP13 종료 인계
+
+- 이번 창 소스 42개 개별 커밋. 아래 IMPL-170b 감사에 추가되는 IMPL-123g `8903987b9ccba6f4ffb1dbc2dcf009e87edf4021`는 builtin 단일 named value 구분을, IMPL-123h `ebee6ce8222d8b2fa20fade7a882b03ad616a50b`는 Boolean·정수 annotation parameter 선언과 명시 default의 scope 결속을 추가했다. 두 push Actions 조회는 각 0건이며 fixture는 미실행이다.
+- DCR-255/256 독립 검토 대기. custom application, 재정의, 나머지 kind는 미완료다. WP13/WP14 및 G1–G7 OPEN. 부모 실측 5시간 19%, 주간 18%에서 신규 작업을 중단했다. 미커밋·미푸시 소스 없음.
+
 # 2026-12-14 WP13 후속 소스 감사
 
 - 시작 원격 `9b192137f01eca5370200c3949a4f76a90cb4d37`, 현 소스 `c8594037ff97e625b6aae0d1ad142a7c7781e1b5` 및 tree `ad7f0a2d5d5fe5cc7b17bfbb1a2a34078c7e88e0`. 브랜치 `xtypes-redesign-r2-1-impl-wire`만 사용했다.
