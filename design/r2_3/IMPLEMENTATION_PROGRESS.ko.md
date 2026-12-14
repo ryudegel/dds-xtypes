@@ -1024,3 +1024,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110z retain proven recursive alias edges inside remote SCC shapes · PARTIAL/IN_PROGRESS
 
 부모 `8a23bcb7996ccb265c5b14c39139b1835749de66`. 엄격한 원본 SCC 검증이 완료된 alias를 기존 slot과 일반 alias projection에 연결한다. 증명 가능한 이름 순서의 alias→구조체→직접 익명 시퀀스 재귀 fixture 작성·미실행. 이름 추정이 필요한 typedef-origin collection과 alias-only 순환은 기존 검증 경계 유지 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-247 독립 검토 대기. 다음 WP13 독립 검토, 원격 SCC inheritance 및 정확한 advertised extent는 별도 근거 필요. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-157b reuse reviewed static text codecs through common TypeSupport · PARTIAL/IN_PROGRESS
+
+부모 `53966018fdadb69e415b0fa22727a3f2bbb190b2`. 기존 StaticTypeSupport 소유·CDR 경계에 std::allocator String8/String16용 StaticTextCodec 및 명시 unit cap을 연결한다. 기존 scalar typed get/set의 지원 범위를 보존한다. UTF 실패 시 기존 sample 보존 fixture 작성·미실행. 고급 static collection·allocator·출시 ABI는 미완료 변경 경로 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-248 독립 검토 대기. 다음 WP07/WP11 static collection binding 및 WP13 통합 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

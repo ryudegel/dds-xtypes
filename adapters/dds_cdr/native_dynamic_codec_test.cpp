@@ -48,6 +48,19 @@ int main(){
         check(support->delete_data(sample)==Status::Ok && !sample);
         check(support->serialize(readable,budget,actual)==Status::Precondition && actual==next);
     }
+    {
+        auto budget=enough();
+        const StaticTextSupportProfile profile{{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,64},3};
+        std::shared_ptr<const StaticTypeSupport<std::string>> support;
+        check(StaticTypeSupport<std::string>::create("Text",profile,budget,support)==Status::Ok);
+        const std::vector<std::uint8_t> bytes{4,0,0,0,'d','d','s',0};
+        OwnedSample sample;
+        check(from_cdr_buffer(*support,{bytes.data(),bytes.size()},budget,sample)==Status::Ok);
+        auto invalid=bytes;invalid[4]=0xff;
+        check(from_cdr_buffer(*support,{invalid.data(),invalid.size()},budget,sample)==Status::Malformed);
+        std::vector<std::uint8_t> actual;
+        check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==bytes);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

@@ -1,19 +1,23 @@
 #pragma once
-#include "StaticScalarCodec.hpp"
+#include "StaticTextCodec.hpp"
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
 namespace dds::xtypes::detail {
 
-// 검토된 직접 scalar만 지원하며 DynamicData나 새 Core 인스턴스를 만들지 않는다.
+struct StaticTextSupportProfile {StaticScalarProfile wire;std::size_t max_units;};
+
+// 기존 직접 scalar와 std::allocator 문자열 codec을 동일 표본 바인딩으로 연결한다.
 template<class T> class StaticTypeSupport final : public TypeSupport {
-    static_assert(ReviewedStaticScalar<T>::supported,"reviewed static scalar required");
-    struct State {std::string name;StaticScalarProfile profile;};
+    static constexpr bool text=std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>;
+    static_assert(ReviewedStaticScalar<T>::supported || text,"reviewed static scalar or text required");
+    using Profile=std::conditional_t<text,StaticTextSupportProfile,StaticScalarProfile>;
+    struct State {std::string name;Profile profile;};
 public:
-    static Status create(std::string_view name,StaticScalarProfile profile,OperationBudget& budget,
+    static Status create(std::string_view name,Profile profile,OperationBudget& budget,
                          std::shared_ptr<const StaticTypeSupport>& out) noexcept {
         if(name.empty()) return Status::InvalidArgument;
         std::size_t size=0;
-        auto status=StaticScalarCodec<T>::size(T{},profile,budget,size);
+        auto status=size_value(T{},profile,budget,size);
         if(status!=Status::Ok) return status;
         status=budget.charge(1,1,name.size());
         if(status!=Status::Ok) return status;
@@ -34,6 +38,7 @@ public:
         catch(const std::bad_alloc&) {return Status::NoMemory;}
         catch(...) {return Status::Error;}
     }
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && ReviewedStaticScalar<U>::supported,int> =0>
     Status get(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
@@ -42,6 +47,7 @@ public:
         if(status==Status::Ok) out=*value;
         return status;
     }
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && ReviewedStaticScalar<U>::supported,int> =0>
     Status set(const SampleRef& sample,T input,OperationBudget& budget) const noexcept {
         const auto pin=lock_sample(sample);
         auto* value=static_cast<T*>(pin.get());
@@ -54,20 +60,31 @@ public:
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
-        return value?StaticScalarCodec<T>::size(*value,state_->profile,budget,out):Status::Precondition;
+        return value?size_value(*value,state_->profile,budget,out):Status::Precondition;
     }
     Status serialize(const ConstSampleRef& sample,OperationBudget& budget,
                      std::vector<std::uint8_t>& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
-        return value?StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out):Status::Precondition;
+        if(!value)return Status::Precondition;
+        if constexpr(text)return StaticTextCodec<typename T::value_type>::encode_atomic(*value,
+            state_->profile.max_units,state_->profile.wire,budget,out);
+        else return StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out);
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
         const auto pin=lock_sample(sample);
         auto* value=static_cast<T*>(pin.get());
-        return value?StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget):Status::Precondition;
+        if(!value)return Status::Precondition;
+        // 기존 문자열 codec이 strict UTF 및 exact frame을 검증한 뒤에만 대상에 발행한다.
+        if constexpr(text)return StaticTextCodec<typename T::value_type>::decode_bare_exact(bytes,
+            state_->profile.max_units,state_->profile.wire,*value,budget);
+        else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
+    static Status size_value(const T& value,Profile profile,OperationBudget& budget,std::size_t& out) noexcept {
+        if constexpr(text)return StaticTextCodec<typename T::value_type>::size(value,profile.max_units,profile.wire,budget,out);
+        else return StaticScalarCodec<T>::size(value,profile,budget,out);
+    }
     explicit StaticTypeSupport(std::shared_ptr<const State> state) noexcept:state_(std::move(state)) {}
     std::shared_ptr<const void> binding_identity() const noexcept override {return state_;}
     const std::shared_ptr<const State> state_;
