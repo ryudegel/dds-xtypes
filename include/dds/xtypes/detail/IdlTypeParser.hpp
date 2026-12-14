@@ -110,23 +110,32 @@ private:
             bool lexical_complete=true;
         };
 
-        struct SourceBuiltin {std::string_view name;AnnotationOrder order;bool bare;};
+        struct SourceBuiltin {
+            std::string_view name;
+            AnnotationOrder order;
+            bool bare;
+            std::optional<std::string> explicit_value;
+        };
         struct PendingBuiltin {AnnotationSite site;SourceBuiltin occurrence;};
 
         void queue_builtin(AnnotationSite site,const std::vector<SourceBuiltin>& occurrences){
             for(const auto& occurrence:occurrences){
                 check(budget_.charge(1,1,sizeof(PendingBuiltin)+occurrence.name.size()));
+                if(occurrence.explicit_value)check(budget_.charge(0,0,occurrence.explicit_value->size()));
                 builtins_.push_back({site,occurrence});
             }
         }
         // source name은 parsing 동안 살아 있지만 include 종료 후 사라질 수 있다.
         // occurrence name은 catalog의 정적 storage만 참조한다.
         void record_builtin(std::vector<SourceBuiltin>& out,std::string_view name,
-                            AnnotationOrder order,bool bare){
+                            AnnotationOrder order,bool bare,std::string_view value={}){
             const auto* entry=find_builtin_annotation(name);
             require(entry!=nullptr);
-            check(budget_.charge(1,1,sizeof(SourceBuiltin)));
-            out.push_back({entry->name,order,bare});
+            check(budget_.charge(1,1,sizeof(SourceBuiltin)+value.size()));
+            // 검증한 source token을 복제해 include 문서가 닫힌 뒤에도 보존한다.
+            std::optional<std::string> literal;
+            if(!value.empty())literal.emplace(value);
+            out.push_back({entry->name,order,bare,std::move(literal)});
         }
 
         void declaration(std::size_t module_depth) {
@@ -404,11 +413,13 @@ private:
             throw Failure{Status::Malformed};
         }
 
-        AnnotationSetting<bool> boolean_annotation() {
+        AnnotationSetting<bool> boolean_annotation(std::string_view* descriptor_value=nullptr) {
             if(!accept("("))return AnnotationSetting<bool>::bare();
             const bool value=accept("TRUE");
             if(!value)expect("FALSE");
-            expect(")");return AnnotationSetting<bool>::explicit_value(value);
+            expect(")");
+            if(descriptor_value)*descriptor_value=value?"TRUE":"FALSE";
+            return AnnotationSetting<bool>::explicit_value(value);
         }
 
         // 스코프 해석은 적용 시점에 수행한다. freeze 후 이름을 다시 탐색하지 않는다.
@@ -682,6 +693,11 @@ private:
                     check(budget_.charge(2,1,sizeof(BuiltinOccurrence)+item.occurrence.name.size()));
                     std::optional<AnnotationLexicalValues> lexical;
                     if(item.occurrence.bare)lexical.emplace();
+                    else if(item.occurrence.explicit_value){
+                        const auto& value=*item.occurrence.explicit_value;
+                        check(budget_.charge(1,0,sizeof(AnnotationLexicalValues::value_type)+5+value.size()));
+                        lexical.emplace().emplace("value",value);
+                    }
                     builtin.add_occurrence(item.site,std::make_shared<const BuiltinOccurrence>(
                         std::string(item.occurrence.name),std::move(lexical),item.occurrence.order));
                 }
@@ -708,20 +724,31 @@ private:
                 }
                 const auto order=tokens_;
                 const bool bare=token_.lexeme!="(";
+                std::string_view descriptor_value;
                 if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
                     require(!out.extensibility);
-                    if(kind=="extensibility"){expect("(");out.extensibility=extensibility(name());expect(")");}
-                    else out.extensibility=extensibility(kind);
+                    if(kind=="extensibility"){
+                        expect("(");
+                        const auto value=name();
+                        out.extensibility=extensibility(value);
+                        expect(")");
+                        // lowercase legacy 별칭은 descriptor enum의 정확한 literal이 아니다.
+                        if(value=="FINAL" || value=="APPENDABLE" || value=="MUTABLE")descriptor_value=value;
+                    }else out.extensibility=extensibility(kind);
                 }else if(kind=="autoid"){
                     require(!out.autoid.present());
                     if(!accept("("))out.autoid=AnnotationSetting<AutoId>::bare();
                     else{
                         const auto value=name();
                         require(value=="HASH" || value=="SEQUENTIAL");
+                        descriptor_value=value;
                         out.autoid=AnnotationSetting<AutoId>::explicit_value(value=="HASH"?AutoId::Hash:AutoId::Sequential);
                         expect(")");
                     }
-                }else if(kind=="nested"){require(!out.nested.present());out.nested=boolean_annotation();}
+                }else if(kind=="nested"){
+                    require(!out.nested.present());
+                    out.nested=boolean_annotation(&descriptor_value);
+                }
                 else if(kind=="bit_bound"){
                     require(!bit_bound);expect("(");
                     const auto value=integer_expression(Kind::UInt32,")",true);
@@ -729,7 +756,7 @@ private:
                     bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
                 else {parse_custom(scoped_identifier(kind),custom);continue;}
-                record_builtin(builtin,kind,order,bare);
+                record_builtin(builtin,kind,order,bare,descriptor_value);
             }
             return out;
         }
@@ -747,6 +774,7 @@ private:
                 }
                 const auto order=tokens_;
                 const bool bare=token_.lexeme!="(";
+                std::string_view descriptor_value;
                 if(kind=="id"){
                     require(!out.id);expect("(");
                     const auto value=unsigned_literal();expect(")");
@@ -758,6 +786,7 @@ private:
                     else{
                         const auto value=name();
                         require(value=="DISCARD" || value=="USE_DEFAULT" || value=="TRIM");
+                        descriptor_value=value;
                         out.try_construct=AnnotationSetting<TryConstruct>::explicit_value(value=="DISCARD"?
                             TryConstruct::Discard:value=="USE_DEFAULT"?TryConstruct::UseDefault:TryConstruct::Trim);
                         expect(")");
@@ -782,10 +811,10 @@ private:
                         parse_custom(scoped_identifier(kind),*custom);
                         continue;
                     }else{
-                        require(!flag->present());*flag=boolean_annotation();
+                        require(!flag->present());*flag=boolean_annotation(&descriptor_value);
                     }
                 }
-                if(builtin)record_builtin(*builtin,kind,order,bare);
+                if(builtin)record_builtin(*builtin,kind,order,bare,descriptor_value);
             }
             return out;
         }

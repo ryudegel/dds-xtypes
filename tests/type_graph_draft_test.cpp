@@ -263,6 +263,17 @@ int main() {
             check(builtin.size()==1 && builtin[0]->name=="final" && builtin[0]->lexical &&
                 builtin[0]->lexical->empty() && *occurrences[0].order<*builtin[0]->order &&
                 *builtin[0]->order<*occurrences[1].order);
+            // 검증한 builtin enum·Boolean token을 해당 site의 descriptor 인자로 보존한다.
+            check(idl.load_document({"local:model.idl",
+                "@extensibility(FINAL) @autoid(SEQUENTIAL) @nested(FALSE) struct Explicit { @key(TRUE) long id; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto explicit_root=applied.roots[0];
+            const auto& type_builtin=explicit_root.builtin_occurrences({explicit_root.node(),AnnotationSiteKind::Type,0});
+            check(type_builtin.size()==3 && type_builtin[0]->lexical && type_builtin[1]->lexical &&
+                type_builtin[2]->lexical && type_builtin[0]->lexical->at("value")=="FINAL" &&
+                type_builtin[1]->lexical->at("value")=="SEQUENTIAL" && type_builtin[2]->lexical->at("value")=="FALSE");
+            const auto& member_builtin=explicit_root.builtin_occurrences({explicit_root.node(),AnnotationSiteKind::StructMember,0});
+            check(member_builtin.size()==1 && member_builtin[0]->lexical && member_builtin[0]->lexical->at("value")=="TRUE");
             // 동일 scope registry로 Boolean 상수를 해소하되 정수 상수와 혼용하지 않는다.
             check(idl.load_document({"local:model.idl",
                 "module M { const boolean Enabled=TRUE; @annotation Flag { boolean value default Enabled; }; }; @M::Flag(::M::Enabled) struct Item { long x; };"},

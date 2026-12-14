@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-157m (CURRENT)
+## 2026-12-14 — IMPL-123ab (CURRENT)
+
+## IMPL-123ab — retain supported explicit builtin descriptor tokens · PARTIAL/IN_PROGRESS
+
+부모 `4df8c09559e419195928d47cd85736d06055b001`. 기존 lowering에서 검증한 explicit Extensibility·AutoId·TryConstruct enum token과 Boolean token을 동일 builtin occurrence의 descriptor 값으로 보존한다. 소스 include 수명·복제 예산을 분리한다. lowercase legacy alias, 문자열·정수식 등의 provenance는 미완료. site 및 occurrence 순서 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-287 독립 검토 대기. 다음 IMPL-123ac의 module scope builtin metadata 계약 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-157m
 
 ## IMPL-157m — add bounded static collection and FINAL diagnostics · PARTIAL/IN_PROGRESS
 

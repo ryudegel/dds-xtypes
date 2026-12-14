@@ -1198,3 +1198,6 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 
 후속 후보 10개(새 HEAD 및 계약 확인 후 확정): IMPL-123ab explicit builtin descriptor provenance, 123ac module scope builtin metadata, 123ad enum/bitmask extensibility lowering, 123ae Float32/64 annotation parameter, 123af Char/WChar annotation parameter, IMPL-157n static text typed 접근, 157o static text 진단, 157p reviewed FINAL typed get/set, 157q FINAL 최대 wire 크기/optional cap 계약, 157r 제한된 APPENDABLE static compound codec 연결 검토. SCC advertised extent 및 Bitset wire는 독립 표준 근거 전 OPEN.
 
+## IMPL-123ab — retain supported explicit builtin descriptor tokens · PARTIAL/IN_PROGRESS
+
+부모 `4df8c09559e419195928d47cd85736d06055b001`. 기존 lowering에서 검증한 explicit Extensibility·AutoId·TryConstruct enum token과 Boolean token을 동일 builtin occurrence의 descriptor 값으로 보존한다. 소스 include 수명·복제 예산을 분리한다. lowercase legacy alias, 문자열·정수식 등의 provenance는 미완료. site 및 occurrence 순서 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-287 독립 검토 대기. 다음 IMPL-123ac의 module scope builtin metadata 계약 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
