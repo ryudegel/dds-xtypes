@@ -98,6 +98,13 @@ private:
             advance();return value;
         }
 
+        // 해석된 declaration handle과 이미 평가된 scalar 인자만 저장한다.
+        struct CustomApplication {
+            SourceAnnotationRef annotation;
+            std::optional<AnnotationValue> positional;
+            std::vector<AnnotationArgument> named;
+        };
+
         void declaration(std::size_t module_depth) {
             if(token_.lexeme=="#"){include_document(module_depth);return;}
             const bool annotated=accept("@");
@@ -110,7 +117,7 @@ private:
             const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
             // 지원된 실제 정의 site에만 custom application을 발행한다.
             if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" &&
-               token_.lexeme!="enum" && token_.lexeme!="bitmask")
+               token_.lexeme!="enum" && token_.lexeme!="bitmask" && token_.lexeme!="typedef")
                 throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
@@ -149,7 +156,7 @@ private:
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
                 if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
                     throw Failure{Status::Unsupported};
-                if(accept("typedef"))aliases();
+                if(accept("typedef"))aliases(custom);
                 else if(accept("enum")){
                     const auto root=enumeration(bit_bound.value_or(32));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
@@ -306,7 +313,7 @@ private:
             constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
         }
 
-        void aliases() {
+        void aliases(const std::vector<CustomApplication>& custom) {
             const auto base=parse_type();
             do {
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
@@ -317,6 +324,8 @@ private:
                 const auto id=builder_.reserve_node();
                 builder_.declare_type(token,ScopeSymbolKind::Alias,id);
                 builder_.define_node(id,AliasSpec{builder_.type_name_in_current_scope(token),builder_.local_id(type)},{type});
+                // typedef 자체의 annotation은 공유 base가 아닌 각 alias 선언에 붙인다.
+                queue_custom({builder_.local_id(id),AnnotationSiteKind::Type,0},custom);
                 publish_root(id);
             }while(accept(","));
             expect(";");
@@ -337,11 +346,6 @@ private:
         }
 
         // 스코프 해석은 적용 시점에 수행한다. freeze 후 이름을 다시 탐색하지 않는다.
-        struct CustomApplication {
-            SourceAnnotationRef annotation;
-            std::optional<AnnotationValue> positional;
-            std::vector<AnnotationArgument> named;
-        };
         struct PendingCustom {AnnotationSite site;CustomApplication application;};
 
         // 한 IDL 멤버 선언의 여러 declarator에도 각각의 local site를 결속한다.

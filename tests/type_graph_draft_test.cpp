@@ -232,6 +232,20 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; bitmask Bad { @Tag(1) @position(2) @position(3) A };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(mask));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @Tag(3) typedef long Plain, Matrix[2][3];"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==3);
+            for(std::size_t i=1;i<3;++i){
+                const auto alias=applied.roots[i];
+                const auto& records=alias.custom_annotations({alias.node(),AnnotationSiteKind::Type,0});
+                check(records.size()==1 && std::get<std::int64_t>(records[0].values[0])==3);
+                const auto base=alias.related(std::get<AliasSpec>(alias.spec()).base);
+                check(base.custom_annotations({base.node(),AnnotationSiteKind::Type,0}).empty());
+            }
+            const auto saved=applied.roots[1];
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(saved));
         }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));

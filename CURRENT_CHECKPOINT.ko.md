@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123p (CURRENT)
+
+## IMPL-123p — typedef alias custom annotation · PARTIAL/IN_PROGRESS
+
+부모 `fbe8951fb1f6fcc8f7639673116dd1005b6b9679`. typedef declaration의 custom application을 각 실제 alias node에 연결. 공유 underlying type/anonymous array에는 적용하지 않으며 AliasBase 및 collection element의 별도 문법은 미완료. CustomApplication 내부 선언을 사용 전에 배치. 정적 검토: 각 declarator의 site·복제 budget·실패 시 문서 보존. fixture 작성·미실행. 다음 WP07/WP11 정적 collection. DCR-264 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123o (CURRENT)
 
 ## IMPL-123o — bitmask type 및 flag annotation · PARTIAL/IN_PROGRESS
