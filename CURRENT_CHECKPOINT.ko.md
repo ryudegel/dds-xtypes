@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164o (CURRENT)
+
+## IMPL-164o — verify nested keyed structure declaration provenance and canonical parity · PARTIAL/IN_PROGRESS
+
+부모 `8f06c6a3d72d242a31f88badf5a183660e6ff0c2`. ValueLayout 원본 node/arena/metadata 일치 확인을 추가하고 recursive conversion alias 해소 시 매 edge의 provenance와 terminal kind를 확인한다. 실패 시 입력 선언/좌표 보존. 명시 nested key와 keyless child fallback의 static↔dynamic 양방향 변환, alias, 서로 다른 TX representation, canonical KeyHash 독립 기대값 및 non-key 변화 fixture 작성·미실행. 이번 요청 10개 소스 배치 IMPL-164f~164o 원격 저장 및 각 HEAD 확인. 변경 `include/dds/xtypes/detail/ValueLayout.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-367 독립 검토 대기. 다음: 정적 compound array/sequence field descriptor 및 공통 CDR origin·실제 저장소 예산 검토, nested key collection 범위 및 WP13 전체 감사. SCC advertised extent와 Bitset wire 독립 근거 대기. 이번 요청 10개 범위에서 신규 작업 중단. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-164n (CURRENT)
 
 ## IMPL-164n — execute static nested canonical key in one Core buffer · PARTIAL/IN_PROGRESS

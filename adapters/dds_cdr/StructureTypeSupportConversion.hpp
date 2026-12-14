@@ -462,14 +462,27 @@ private:
     // NodeId와 layout 좌표는 다르므로 원래 같은 타입의 alias link를 각각 따라간다.
     static Status resolve_declared_node(const ValueLayout& layout,TypeRef& type,std::uint32_t& resolved,
                                         OperationBudget& budget) noexcept {
+        if(!layout || !type)return Status::InvalidArgument;
         const auto& nodes=*layout.nodes();
-        while(const auto* alias=std::get_if<AliasSpec>(&type.spec())){
+        auto node=resolved;
+        auto declared=type;
+        // 각 alias edge의 두 좌표계가 실제 원본 선언을 가리키는지 확인한다.
+        // 실패 시 호출자의 type/node는 변경하지 않는다.
+        for(;;){
+            if(node>=nodes.size() || !layout.matches_declared_node(node,declared) ||
+                nodes[node].kind!=binding_kind(declared.spec()))return Status::Error;
+            const auto* alias=std::get_if<AliasSpec>(&declared.spec());
+            if(!alias){
+                if(nodes[node].related)return Status::Error;
+                type=std::move(declared);
+                resolved=node;
+                return Status::Ok;
+            }
             const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok)return debit;
-            if(!nodes[resolved].related)return Status::Error;
-            resolved=*nodes[resolved].related;
-            type=type.related(alias->base);
+            if(!nodes[node].related)return Status::Error;
+            node=*nodes[node].related;
+            declared=declared.related(alias->base);
         }
-        return Status::Ok;
     }
 
     template<class T,class... Fields>
@@ -479,6 +492,8 @@ private:
         static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto& nodes=*layout.nodes();
+        if(!type || resolved>=nodes.size() || !layout.matches_declared_node(resolved,type))
+            return Status::Error;
         const auto* definition=std::get_if<StructSpec>(&type.spec());
         if(!definition || !matching_profile(definition->ext,framing,native_graph) ||
            (definition->base && definition->ext!=AggregateExt::Final))return Status::Unsupported;

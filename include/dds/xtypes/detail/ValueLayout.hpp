@@ -282,6 +282,14 @@ public:
     TypeRef model_type() const noexcept { return state_?state_->model:TypeRef{}; }
     std::uint64_t identity() const noexcept { return state_?state_->layout_id:0; }
     std::uint32_t root() const noexcept { return state_?state_->root:0; }
+    // 동일 Kind만으로 선언 provenance를 판단하지 않는다.
+    // 원래 arena/metadata snapshot 및 해당 layout node의 원본 NodeId가 모두 같아야 한다.
+    bool matches_declared_node(std::uint32_t node,const TypeRef& declared) const noexcept {
+        return state_ && declared && node<state_->model_nodes.size() &&
+            state_->model.arena()==declared.arena() &&
+            state_->model.metadata()==declared.metadata() &&
+            state_->model_nodes[node]==declared.node();
+    }
     // 임시 handle에서 raw vector를 빌릴 수 없다. lvalue의 snapshot 수명 내에서만 사용한다.
     const std::vector<LayoutNode>* nodes() const & noexcept { return state_?&state_->nodes:nullptr; }
     const std::vector<LayoutNode>* nodes() const && =delete;

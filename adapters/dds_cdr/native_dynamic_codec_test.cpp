@@ -1409,6 +1409,73 @@ int main(){
         check(keyless->key_maximum_size(budget,maximum)==Status::Precondition && maximum==17);
     }
     {
+        // 명시 key child와 keyless child의 effective key fallback을 독립 static/dynamic 경로로 대조한다.
+        struct Inner {std::int32_t number;bool flag;};
+        struct Outer {Inner child;std::uint16_t first;std::int32_t ignored;};
+        using Fallback=StaticTypeSupport<Outer,
+            StaticKeyStructField<8,&Outer::child,StaticField<7,&Inner::number>,StaticField<2,&Inner::flag>>,
+            StaticKeyField<1,&Outer::first>,StaticField<9,&Outer::ignored>>;
+        using Explicit=StaticTypeSupport<Outer,
+            StaticKeyStructField<8,&Outer::child,StaticField<7,&Inner::number>,StaticKeyField<2,&Inner::flag>>,
+            StaticKeyField<1,&Outer::first>,StaticField<9,&Outer::ignored>>;
+        const auto exercise=[&](auto tag,bool explicit_child){
+            using Support=typename decltype(tag)::element_type;
+            auto budget=enough();
+            TypeArenaBuilder kb({{6,12},1000});
+            for(NodeId i=0;i<6;++i)kb.reserve_node();
+            kb.define_node(0,PrimitiveSpec{Kind::UInt16});
+            kb.define_node(1,PrimitiveSpec{Kind::Boolean});
+            kb.define_node(2,PrimitiveSpec{Kind::Int32});
+            kb.define_node(3,StructSpec{"KeyFields",AggregateExt::Final,{},
+                {{7,"number",2},{2,"flag",1,explicit_child}}});
+            kb.define_node(4,AliasSpec{"KeyAlias",3});
+            kb.define_node(5,StructSpec{"NestedKey",AggregateExt::Final,{},
+                {{8,"child",4,true},{1,"first",0,true},{9,"ignored",2}}});
+            const auto arena=kb.freeze();
+            const StaticScalarProfile sp{dds::cdr::CdrVersion::XCDR1,dds::cdr::Endianness::LITTLE,128};
+            const BarePrimitiveProfile dp{dds::cdr::Endianness::LITTLE,128,16};
+            std::shared_ptr<const Support> stat;
+            std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+            check(Support::create("NestedKey",sp,budget,stat)==Status::Ok);
+            check(DynamicExecutionTypeSupport::create("NestedKey",TypeRef(arena,5),
+                {dp,dp,{4,0,0,65536},true},budget,dyn)==Status::Ok);
+            ValueLayout layout;
+            check(ValueLayout::compile(TypeRef(arena,5),budget,layout)==Status::Ok);
+            check(layout.matches_declared_node(layout.root(),TypeRef(arena,5)));
+            check(!layout.matches_declared_node(layout.root(),TypeRef(arena,3)));
+            check(!layout.matches_declared_node(layout.root(),TypeRef{}));
+            OwnedSample s,d;
+            SampleRef sw,dw;ConstSampleRef sr,dr;
+            check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+                stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+                dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok);
+            check(stat->set_final(sw,{{0x01020304,true},0x1234,99},budget)==Status::Ok);
+            check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+            const std::string canonical=explicit_child?std::string("\x12\x34\x01",3):
+                std::string("\x12\x34\x01\x00\x01\x02\x03\x04",8);
+            const auto expected=finish_key_hash(canonical,canonical.size());
+            BoundKeyHash binding;
+            check(dyn->bind_key_hash(128,budget,binding)==Status::Ok &&
+                binding.maximum_size()==canonical.size() && !binding.uses_md5());
+            std::size_t maximum=0;
+            check(stat->key_maximum_size(budget,maximum)==Status::Ok && maximum==canonical.size());
+            KeyHash sh{},dh{};
+            check(stat->calculate_key_hash(sr,128,budget,sh)==Status::Ok && sh==expected);
+            check(dyn->calculate_key_hash(binding,dr,budget,dh)==Status::Ok && dh==expected);
+            check(dyn->set(dw,{{MemberSelector{9}}},{Kind::Int32,std::int64_t{-5}},budget)==Status::Ok);
+            if(explicit_child)
+                check(dyn->set(dw,{{MemberSelector{8},MemberSelector{7}}},{Kind::Int32,std::int64_t{77}},budget)==Status::Ok);
+            check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+            Outer value{};
+            check(stat->get_final(sr,budget,value)==Status::Ok && value.ignored==-5 &&
+                value.child.number==(explicit_child?77:0x01020304));
+            check(stat->calculate_key_hash(sr,128,budget,sh)==Status::Ok && sh==expected);
+            check(dyn->calculate_key_hash(binding,dr,budget,dh)==Status::Ok && dh==expected);
+        };
+        exercise(std::shared_ptr<Fallback>{},false);
+        exercise(std::shared_ptr<Explicit>{},true);
+    }
+    {
         // Optional child의 부재가 하위 MemberId 불일치를 숨기면 안 된다.
         TypeArenaBuilder nb({{3,6},1000});
         for(NodeId i=0;i<3;++i)nb.reserve_node();
