@@ -253,7 +253,8 @@ private:
         const auto st=resolve_print_node(nodes,element,budget);
         if(st!=Status::Ok)return st;
         const auto kind=nodes[element].kind;
-        if(kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
+        // DAT가 이미 검증하는 fixed-width 정수/Boolean holder의 배열 및 시퀀스만 출력한다.
+        if(!diagnostic_integral(kind))return Status::Unsupported;
         out=kind;
         return Status::Ok;
     }

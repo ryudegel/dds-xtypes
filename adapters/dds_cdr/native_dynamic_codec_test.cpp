@@ -1177,6 +1177,36 @@ int main(){
         check(dyn->data_to_string(read,12,budget,output)==Status::LimitExceeded &&
             output=="{7: -128, 2: 18446744073709551615}");
     }
+    {
+        // 동일 bound DAT 원소 읽기로 좁은 signed array와 wide unsigned sequence를 진단한다.
+        TypeArenaBuilder builder({{4,8},1000});
+        for(NodeId i=0;i<4;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int16});
+        builder.define_node(1,PrimitiveSpec{Kind::UInt64});
+        builder.define_node(2,ArraySpec{0,{2}});
+        builder.define_node(3,SequenceSpec{1,2});
+        const auto arena=builder.freeze();
+        auto budget=enough();
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,32,2};
+        std::shared_ptr<const DynamicExecutionTypeSupport> array,sequence;
+        check(DynamicExecutionTypeSupport::create("Signed",TypeRef(arena,2),
+            {profile,profile,{4,4,0,4096}},budget,array)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Unsigned",TypeRef(arena,3),
+            {profile,profile,{4,4,0,4096}},budget,sequence)==Status::Ok);
+        const std::vector<std::uint8_t> array_bytes{0xff,0xff,0,0x80};
+        const std::vector<std::uint8_t> seq_bytes{1,0,0,0,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff};
+        OwnedSample a,s;
+        ConstSampleRef ar,sr;
+        check(from_cdr_buffer(*array,{array_bytes.data(),array_bytes.size()},budget,a)==Status::Ok &&
+            array->borrow_data(a,ar)==Status::Ok);
+        check(from_cdr_buffer(*sequence,{seq_bytes.data(),seq_bytes.size()},budget,s)==Status::Ok &&
+            sequence->borrow_data(s,sr)==Status::Ok);
+        std::string output;
+        check(array->data_to_string(ar,16,budget,output)==Status::Ok && output=="[-1, -32768]");
+        check(sequence->data_to_string(sr,22,budget,output)==Status::Ok && output=="[18446744073709551615]");
+        check(sequence->data_to_string(sr,21,budget,output)==Status::LimitExceeded &&
+            output=="[18446744073709551615]");
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
