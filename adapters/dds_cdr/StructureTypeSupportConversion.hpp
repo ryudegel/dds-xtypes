@@ -110,23 +110,30 @@ private:
                              OperationBudget& budget,std::vector<LayoutAddress>& out) noexcept {
         static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
         auto type=layout.model_type();
+        const auto& nodes=*layout.nodes();
+        auto resolved=layout.root();
         // alias는 이미 pin한 layout과 같은 Arena에서만 따라간다. 새 타입 또는 임시 선언은 만들지 않는다.
         while(const auto* alias=std::get_if<AliasSpec>(&type.spec())){
             const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok)return debit;
+            if(!nodes[resolved].related)return Status::Error;
+            resolved=*nodes[resolved].related;
             type=type.related(alias->base);
         }
         const auto* definition=std::get_if<StructSpec>(&type.spec());
-        if(!definition || definition->base || !matching_profile(definition->ext,framing,native_graph))
-            return Status::Unsupported;
-        if(definition->members.size()!=sizeof...(Fields))return Status::InvalidArgument;
+        if(!definition || !matching_profile(definition->ext,framing,native_graph) ||
+           (definition->base && definition->ext!=AggregateExt::Final))return Status::Unsupported;
+        // FINAL 상속은 기존 base-first layout의 전체 effective field 집합만 대조한다.
+        const auto member_count=nodes[resolved].slots.size();
+        if(member_count!=sizeof...(Fields))return Status::InvalidArgument;
         constexpr auto count=sizeof...(Fields);
         if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(LayoutAddress))return Status::LimitExceeded;
         auto st=budget.charge(count,count,count*sizeof(LayoutAddress));if(st!=Status::Ok)return st;
         try{
             std::vector<LayoutAddress> candidate;
             candidate.reserve(count);
-            if(!((st=map_field<Fields>(layout,*definition,value_kind<typename FieldTraits<T,Fields>::Value>(),
-                                      FieldTraits<T,Fields>::optional,budget,candidate),
+            if(!((st=map_field<Fields>(layout,definition->ext,member_count,
+                                      value_kind<typename FieldTraits<T,Fields>::Value>(),FieldTraits<T,Fields>::optional,
+                                      budget,candidate),
                   st==Status::Ok) && ...))return st;
             out.swap(candidate);
             return Status::Ok;
@@ -147,10 +154,10 @@ private:
     }
 
     template<class F>
-    static Status map_field(const ValueLayout& layout,const StructSpec& definition,Kind kind,bool optional,
-                            OperationBudget& budget,std::vector<LayoutAddress>& target) {
+    static Status map_field(const ValueLayout& layout,AggregateExt ext,std::size_t member_count,Kind kind,
+                            bool optional,OperationBudget& budget,std::vector<LayoutAddress>& target) {
         if(kind==Kind::None)return Status::Unsupported;
-        auto st=budget.charge(definition.members.size(),0,0);if(st!=Status::Ok)return st;
+        auto st=budget.charge(member_count,0,0);if(st!=Status::Ok)return st;
         LayoutAddress address{};
         st=layout.resolve_declared(F::id,address);
         if(st==Status::NotFound)return Status::InvalidArgument;
@@ -159,8 +166,7 @@ private:
         st=layout.structure_member_declaration(address,budget,declaration);
         if(st!=Status::Ok)return st;
         const auto* owner=std::get_if<StructSpec>(&declaration.owner.spec());
-        if(owner!=&definition)return Status::Unsupported;
-        if(declaration.index>=owner->members.size())return Status::Error;
+        if(!owner || owner->ext!=ext || declaration.index>=owner->members.size())return Status::Error;
         const auto& member=owner->members[declaration.index];
         if(member.id!=F::id)return Status::Error;
         if(member.optional!=optional)return Status::InvalidArgument;

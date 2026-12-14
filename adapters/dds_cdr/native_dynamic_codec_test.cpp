@@ -1030,6 +1030,44 @@ int main(){
         Value actual{};
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.value==42);
     }
+    {
+        // C++ 직접 필드 pack과 native FINAL 상속의 effective base-first 필드를 정확히 교환한다.
+        TypeArenaBuilder builder({{4,8},1000});
+        for(NodeId i=0;i<4;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(1,PrimitiveSpec{Kind::Int32});
+        builder.define_node(2,StructSpec{"Base",AggregateExt::Final,{},{{7,"base_flag",0}}});
+        builder.define_node(3,StructSpec{"Derived",AggregateExt::Final,2,{{2,"local_count",1}}});
+        auto budget=enough();
+        struct Flat {bool inherited;std::int32_t own;};
+        using Support=StaticTypeSupport<Flat,StaticField<7,&Flat::inherited>,StaticField<2,&Flat::own>>;
+        using Incomplete=StaticTypeSupport<Flat,StaticField<2,&Flat::own>>;
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,16,8};
+        const StaticScalarProfile static_profile{profile.version,profile.endian,profile.max_bytes};
+        std::shared_ptr<const Support> stat;
+        std::shared_ptr<const Incomplete> incomplete;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(Support::create("Derived",static_profile,budget,stat)==Status::Ok &&
+            Incomplete::create("MissingBase",static_profile,budget,incomplete)==Status::Ok &&
+            DynamicExecutionTypeSupport::create("Derived",TypeRef(builder.freeze(),3),
+                {profile,profile,{4,8,0,8192},true},budget,dyn)==Status::Ok);
+        OwnedSample s,d,w;
+        SampleRef sw,dw;ConstSampleRef sr,dr,wrong_read;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+            dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
+            incomplete->create_data(budget,w)==Status::Ok && incomplete->borrow_data(w,wrong_read)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*incomplete,wrong_read,*dyn,dw,budget)==Status::InvalidArgument);
+        check(stat->set_final(sw,{true,-24},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        std::vector<std::uint8_t> static_wire,dynamic_wire;
+        check(to_cdr_buffer(*stat,s,budget,static_wire)==Status::Ok &&
+            to_cdr_buffer(*dyn,d,budget,dynamic_wire)==Status::Ok && static_wire==dynamic_wire);
+        check(stat->set_final(sw,{},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+        Flat actual{};
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.inherited && actual.own==-24);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
