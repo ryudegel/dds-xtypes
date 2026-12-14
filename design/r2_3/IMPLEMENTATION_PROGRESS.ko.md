@@ -1393,3 +1393,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-100j — reuse checked scalar tokens for dynamic fixed integer collections · PARTIAL/IN_PROGRESS
 
 부모 `733faf8e58b512d9d67f89494a5ec85b96d8a39c`. 동적 array/sequence의 기존 verified fixed integer holder를 공통 root/nested 진단 도메인에 포함한다. 부호와 넓은 값, byte cap 및 실패 출력 보존 fixture 작성·미실행. 정적 array/sequence의 다른 타입 및 Float/Bitset/일반 complex 자료는 미완료. 변경 `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-334 독립 검토 대기. 다음 WP11 nested 구조체 변환의 current DAT child resolve/prepare와 static reviewed field pack 계약, 또는 include/dds/xtypes/detail/SerializationIR.hpp의 미결 정적 실행 경계 감사. 이번 구간 소스 세 배치(IMPL-163t e71fc94, IMPL-100i 733faf8, 이 커밋 IMPL-100j) 개별 저장. 부모 시작 실측 5시간 32%, 주간 6%. 직접 조회 불가로 즉시 저장 정리 및 새 실측 전 신규 착수 보류. SCC extent/Bitset wire 독립 근거 대기. 미커밋·미푸시 없음. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163u — resolve member IDs within an explicit structure layout node · PARTIAL/IN_PROGRESS
+
+부모 `7842a819c2ce5778bc1fd8842cbe887e28755fd4`. 같은 immutable layout에서 지정한 structure node 또는 alias의 MemberId를 유효 slot으로 해소한다. 기존 root exact conversion mapping도 동일 checked 진입점을 재사용한다. child/root의 같은 ID 분리, 실제 원본과 예산 실패 보존 fixture 작성·미실행. 중첩 값 변환은 미완료. 변경 `include/dds/xtypes/detail/ValueLayout.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `tests/value_layout_test.cpp`. DCR-335 독립 검토 대기. 다음 IMPL-163v 실제 bound DAT child instance의 layout type 검증과 함께 내보내기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

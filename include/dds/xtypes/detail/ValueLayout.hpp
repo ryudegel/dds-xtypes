@@ -240,6 +240,28 @@ public:
         return Status::Ok;
     }
 
+    // 어느 구조체 node에서 보는 MemberId인지 명시한다. alias가 있으면 동일 layout 안에서만 해소한다.
+    // 결과는 layout slot이며, 해당 값 instance에 실제로 접근할 수 있는지는 DAT가 따로 검사한다.
+    Status resolve_structure_member(std::uint32_t node,MemberId id,OperationBudget& budget,
+                                    LayoutAddress& out) const noexcept {
+        if(!state_)return Status::Precondition;
+        if(node>=state_->nodes.size())return Status::InvalidArgument;
+        while(state_->nodes[node].related){
+            const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+            node=*state_->nodes[node].related;
+        }
+        const auto& structure=state_->nodes[node];
+        if(structure.kind!=Kind::Structure)return Status::Unsupported;
+        for(const auto& slot:structure.slots){
+            const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+            if(slot.member==id){
+                out={state_->layout_id,node,slot.slot};
+                return Status::Ok;
+            }
+        }
+        return Status::NotFound;
+    }
+
     // 현재 layout의 구조체 slot에서 실제 선언 type과 local index를 조회한다.
     // 전달된 숫자 주소가 다른 layout을 가리키거나 slot이 없으면 출력을 유지한다.
     Status structure_member_declaration(LayoutAddress address,OperationBudget& budget,

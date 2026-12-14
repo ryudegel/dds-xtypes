@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-100j (CURRENT)
+## 2026-12-14 — IMPL-163u (CURRENT)
+
+## IMPL-163u — resolve member IDs within an explicit structure layout node · PARTIAL/IN_PROGRESS
+
+부모 `7842a819c2ce5778bc1fd8842cbe887e28755fd4`. 같은 immutable layout에서 지정한 structure node 또는 alias의 MemberId를 유효 slot으로 해소한다. 기존 root exact conversion mapping도 동일 checked 진입점을 재사용한다. child/root의 같은 ID 분리, 실제 원본과 예산 실패 보존 fixture 작성·미실행. 중첩 값 변환은 미완료. 변경 `include/dds/xtypes/detail/ValueLayout.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `tests/value_layout_test.cpp`. DCR-335 독립 검토 대기. 다음 IMPL-163v 실제 bound DAT child instance의 layout type 검증과 함께 내보내기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-100j
 
 ## IMPL-100j — reuse checked scalar tokens for dynamic fixed integer collections · PARTIAL/IN_PROGRESS
 

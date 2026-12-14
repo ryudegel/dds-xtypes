@@ -62,6 +62,31 @@ int main() {
         check(layout.structure_member_declaration(foreign,budget,declaration)==Status::InvalidArgument &&
             declaration.owner.same_snapshot(model));
     }
+    // 같은 MemberId가 다른 구조체에 있을 때 지정한 child alias의 선언만 해소한다.
+    {
+        TypeArenaBuilder b({{4,8},1000});
+        for(NodeId i=0;i<4;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"Child",AggregateExt::Final,{},{{7,"count",0}}});
+        b.define_node(2,AliasSpec{"ChildAlias",1});
+        b.define_node(3,StructSpec{"Root",AggregateExt::Final,{},{{7,"child",2}}});
+        const auto model=TypeRef(b.freeze(),3);
+        auto budget=enough();
+        ValueLayout layout;
+        check(ValueLayout::compile(model,budget,layout)==Status::Ok);
+        LayoutAddress root{},child{};
+        check(layout.resolve_structure_member(layout.root(),7,budget,root)==Status::Ok);
+        const auto child_alias=(*layout.nodes())[root.node].slots[root.slot].child;
+        check(layout.resolve_structure_member(child_alias,7,budget,child)==Status::Ok && root.node!=child.node);
+        LayoutMemberDeclaration declaration;
+        check(layout.structure_member_declaration(child,budget,declaration)==Status::Ok &&
+            declaration.owner.same_snapshot(model.related(1)) && declaration.index==0);
+        const auto old=child;
+        auto denied=OperationBudget({0,0,0,0});
+        check(layout.resolve_structure_member(child_alias,7,denied,child)==Status::BudgetExceeded &&
+            child.layout_id==old.layout_id && child.node==old.node && child.slot==old.slot);
+        check(layout.resolve_structure_member(child_alias,8,budget,child)==Status::NotFound && child.node==old.node);
+    }
     // 문자열 타입 호환성과 실제 값 bound 보장은 방향별로 별도 판단한다.
     {
         auto budget=enough();

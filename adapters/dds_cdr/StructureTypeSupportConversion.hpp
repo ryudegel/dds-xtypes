@@ -109,7 +109,7 @@ private:
         try{
             std::vector<LayoutAddress> candidate;
             candidate.reserve(count);
-            if(!((st=map_field<Fields>(layout,definition->ext,member_count,
+            if(!((st=map_field<Fields>(layout,resolved,definition->ext,
                                       ScalarValueTransfer::kind<typename FieldTraits<T,Fields>::Value>(),FieldTraits<T,Fields>::optional,
                                       budget,candidate),
                   st==Status::Ok) && ...))return st;
@@ -132,12 +132,11 @@ private:
     }
 
     template<class F>
-    static Status map_field(const ValueLayout& layout,AggregateExt ext,std::size_t member_count,Kind kind,
+    static Status map_field(const ValueLayout& layout,std::uint32_t node,AggregateExt ext,Kind kind,
                             bool optional,OperationBudget& budget,std::vector<LayoutAddress>& target) {
         if(kind==Kind::None)return Status::Unsupported;
-        auto st=budget.charge(member_count,0,0);if(st!=Status::Ok)return st;
         LayoutAddress address{};
-        st=layout.resolve_declared(F::id,address);
+        auto st=layout.resolve_structure_member(node,F::id,budget,address);
         if(st==Status::NotFound)return Status::InvalidArgument;
         if(st!=Status::Ok)return st;
         LayoutMemberDeclaration declaration;
