@@ -1207,6 +1207,36 @@ int main(){
         check(sequence->data_to_string(sr,21,budget,output)==Status::LimitExceeded &&
             output=="[18446744073709551615]");
     }
+    {
+        // parent와 alias child의 동일 MemberId는 구분한다. 부재 optional에서 목적지 값을 보존한다.
+        TypeArenaBuilder builder({{4,8},1000});
+        for(NodeId i=0;i<4;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,StructSpec{"Child",AggregateExt::Final,{},{{7,"amount",0}}});
+        builder.define_node(2,AliasSpec{"ChildAlias",1});
+        builder.define_node(3,StructSpec{"Parent",AggregateExt::Final,{},{{7,"child",2},{9,"missing",2,false,true}}});
+        auto budget=enough();
+        struct Child {std::int32_t amount;};
+        using Support=StaticTypeSupport<Child,StaticField<7,&Child::amount>>;
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,32,8};
+        std::shared_ptr<const Support> stat;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(Support::create("Child",{profile.version,profile.endian,profile.max_bytes},budget,stat)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Parent",TypeRef(builder.freeze(),3),
+            {profile,profile,{4,8,0,8192},true},budget,dyn)==Status::Ok);
+        OwnedSample d,s;
+        SampleRef dw,sw;ConstSampleRef dr,sr;
+        check(dyn->create_data(budget,d)==Status::Ok && dyn->borrow_data(d,dw)==Status::Ok &&
+            dyn->borrow_data(d,dr)==Status::Ok && stat->create_data(budget,s)==Status::Ok &&
+            stat->borrow_data(s,sw)==Status::Ok && stat->borrow_data(s,sr)==Status::Ok);
+        check(dyn->set(dw,{{MemberSelector{7},MemberSelector{7}}},ValueInput{Kind::Int32,std::int64_t{42}},budget)==Status::Ok);
+        check(stat->set_final(sw,{19},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,9,*stat,sw,budget)==Status::NotFound);
+        Child actual{};
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==19);
+        check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,7,*stat,sw,budget)==Status::Ok);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==42);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

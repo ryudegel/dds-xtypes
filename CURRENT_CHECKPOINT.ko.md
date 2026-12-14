@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163v (CURRENT)
+## 2026-12-14 — IMPL-163w (CURRENT)
+
+## IMPL-163w — read a selected native structure child into a reviewed static candidate · PARTIAL/IN_PROGRESS
+
+부모 `5a216bb25f27610accd6ae0c3a90332f91d5645b`. MemberId의 실제 child instance/원본 선언·alias layout 좌표를 함께 검증하고 기존 exact field mapping과 static 후보 발행을 재사용한다. 선택한 단일 direct child의 읽기만 지원하며 parent/child ID 충돌·부재 optional·목적지 보존 fixture 작성·미실행. 전체 중첩 변환, nested keys와 쓰기는 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-337 독립 검토 대기. 다음 StructureTypeSupportConversion.hpp에 선택한 nested structure 쓰기를 추가한다면 NativeData.hpp StagedWrite::prepare_child의 후보 origin/authority 검증 및 optional 생성·clear를 별도 대조. 부모 마지막 시작 실측 5시간 22%, 주간 5%에서 안전 여유를 위해 이번 구간 한 배치만 저장하고 종료. 직접 조회 불가, 미커밋·미푸시 없음. SCC 광고 extent와 Bitset wire 독립 근거 및 WP13 검증 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163v
 
 ## IMPL-163v — carry actual bound DAT child instance and layout identity · PARTIAL/IN_PROGRESS
 

@@ -64,20 +64,70 @@ public:
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
         std::uint64_t root=0;
         st=access.root_instance(root);if(st!=Status::Ok)return st;
-        st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
+        return read_and_publish(target_support,*output,access,root,mapping,budget);
+    }
+
+    // 선택한 direct child 구조체의 값만 독립 static 표본에 복제한다.
+    // parent를 변경하거나 nested key/합성 static compound schema를 추정하지 않는다.
+    template<class T,class... Fields>
+    static Status from_dynamic_child(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+                                     MemberId member,const StaticTypeSupport<T,Fields...>& target_support,
+                                     const SampleRef& target,OperationBudget& budget) noexcept {
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=target_support.lock_sample(target);
+        const auto* input=static_cast<const NativeData*>(source_pin.get());
+        auto* output=static_cast<T*>(target_pin.get());
+        if(!input || !output)return Status::Precondition;
+        const auto layout=source_support.state_->execution.layout();
+        LayoutAddress address{};
+        auto st=layout.resolve_structure_member(layout.root(),member,budget,address);
+        if(st!=Status::Ok)return st;
+        LayoutMemberDeclaration declaration;
+        st=layout.structure_member_declaration(address,budget,declaration);
+        if(st!=Status::Ok)return st;
+        const auto* owner=std::get_if<StructSpec>(&declaration.owner.spec());
+        if(!owner || declaration.index>=owner->members.size())return Status::Error;
+        const auto& parent=owner->members[declaration.index];
+        if(parent.key || parent.external || parent.non_serialized || (StaticFieldIsKey<Fields>::value || ...))
+            return Status::Unsupported;
+        ConstBoundAccess access;
+        st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
+        std::uint64_t root=0;
+        st=access.root_instance(root);if(st!=Status::Ok)return st;
+        std::optional<ConstBoundAccess::ChildLocation> child;
+        st=access.resolve_child_location(root,address,child,budget);if(st!=Status::Ok)return st;
+        if(!child)return Status::NotFound;
+        const auto& nodes=*layout.nodes();
+        if(nodes[child->node].kind!=Kind::Structure)return Status::Unsupported;
+        auto child_type=declaration.owner.related(parent.type);
+        auto child_node=nodes[address.node].slots[address.slot].child;
+        st=resolve_declared_node(layout,child_type,child_node,budget);if(st!=Status::Ok)return st;
+        if(child_node!=child->node)return Status::Error;
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,child_type,child_node,target_support.state_->framing,
+                                       source_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
+    }
+
+private:
+    template<class T,class... Fields>
+    static Status read_and_publish(const StaticTypeSupport<T,Fields...>& target_support,T& output,
+                                   const ConstBoundAccess& access,std::uint64_t root,
+                                   const std::vector<LayoutAddress>& mapping,OperationBudget& budget) noexcept {
+        auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
         if(st!=Status::Ok)return st;
         try{
-            auto candidate=std::make_unique<T>(*output);
+            auto candidate=std::make_unique<T>(output);
             std::size_t index=0;
             if(!((st=read_field<T,Fields>(*candidate,access,root,mapping[index++],budget),st==Status::Ok) && ...))
                 return st;
             // 대상 profile의 wire cap과 no-throw assignment는 기존 FINAL 값 교체가 관리한다.
-            return target_support.replace_final(*candidate,*output,budget);
+            return target_support.replace_final(*candidate,output,budget);
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(...){return Status::Error;}
     }
 
-private:
     template<class T,class F>
     using FieldType=std::remove_reference_t<decltype(std::declval<T&>().*F::pointer)>;
     template<class T,class F>
@@ -86,17 +136,32 @@ private:
     template<class T,class... Fields>
     static Status map_fields(const ValueLayout& layout,StaticAggregateFraming framing,bool native_graph,
                              OperationBudget& budget,std::vector<LayoutAddress>& out) noexcept {
-        static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
         auto type=layout.model_type();
-        const auto& nodes=*layout.nodes();
         auto resolved=layout.root();
-        // alias는 이미 pin한 layout과 같은 Arena에서만 따라간다. 새 타입 또는 임시 선언은 만들지 않는다.
+        const auto st=resolve_declared_node(layout,type,resolved,budget);
+        if(st!=Status::Ok)return st;
+        return map_node_fields<T,Fields...>(layout,type,resolved,framing,native_graph,budget,out);
+    }
+
+    // NodeId와 layout 좌표는 다르므로 원래 같은 타입의 alias link를 각각 따라간다.
+    static Status resolve_declared_node(const ValueLayout& layout,TypeRef& type,std::uint32_t& resolved,
+                                        OperationBudget& budget) noexcept {
+        const auto& nodes=*layout.nodes();
         while(const auto* alias=std::get_if<AliasSpec>(&type.spec())){
             const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok)return debit;
             if(!nodes[resolved].related)return Status::Error;
             resolved=*nodes[resolved].related;
             type=type.related(alias->base);
         }
+        return Status::Ok;
+    }
+
+    template<class T,class... Fields>
+    static Status map_node_fields(const ValueLayout& layout,const TypeRef& type,std::uint32_t resolved,
+                                  StaticAggregateFraming framing,bool native_graph,OperationBudget& budget,
+                                  std::vector<LayoutAddress>& out) noexcept {
+        static_assert(sizeof...(Fields)>0 && StaticFinalStructCodec<T,Fields...>::reviewed);
+        const auto& nodes=*layout.nodes();
         const auto* definition=std::get_if<StructSpec>(&type.spec());
         if(!definition || !matching_profile(definition->ext,framing,native_graph) ||
            (definition->base && definition->ext!=AggregateExt::Final))return Status::Unsupported;
