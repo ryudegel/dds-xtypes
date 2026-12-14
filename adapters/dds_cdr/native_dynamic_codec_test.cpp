@@ -123,7 +123,16 @@ int main(){
         check(dynamic->create_data(budget,dyn_sample)==Status::Ok &&
             dynamic->borrow_data(dyn_sample,dyn_write)==Status::Ok &&
             dynamic->borrow_data(dyn_sample,dyn_read)==Status::Ok);
-        check(dynamic->set(dyn_write,{},ValueInput{Kind::String16,pair},budget)==Status::Ok);
+        // view 입력은 dynamic binding owner의 UTF와 code-unit bound를 공유한다.
+        check(dynamic->set_text(dyn_write,std::u16string_view(pair),budget)==Status::Ok);
+        check(dynamic->set_text(dyn_write,std::u16string_view(u"abc"),budget)==Status::LimitExceeded);
+        check(dynamic->set_text(dyn_write,std::u16string_view(pair.data(),1),budget)==Status::InvalidArgument);
+        check(dynamic->set_text(dyn_write,std::string_view("wrong kind"),budget)==Status::InvalidArgument);
+        check(dynamic->set_text(write,std::u16string_view(pair),budget)==Status::Precondition);
+        auto no_work=OperationBudget({0,0,0,0});
+        Text dyn_value=u"saved";
+        check(dynamic->get_text(dyn_read,no_work,dyn_value)==Status::BudgetExceeded && dyn_value==u"saved");
+        check(dynamic->get_text(dyn_read,budget,dyn_value)==Status::Ok && dyn_value==pair);
         const TypeSupport& common=*dynamic;
         std::string dyn_diagnostic="saved";
         check(common.data_to_string(dyn_read,13,budget,dyn_diagnostic)==Status::LimitExceeded && dyn_diagnostic=="saved");

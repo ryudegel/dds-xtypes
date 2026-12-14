@@ -65,6 +65,30 @@ public:
         // 실제 selector·kind·권한 검증 및 변경은 기존 DAT storage에 위임한다.
         return native?native->write(selector,input,budget):Status::Precondition;
     }
+    // typed root text를 같은 binding의 DAT에서 읽고 owning 후보만 외부에 발행한다.
+    template<class Char>
+    Status get_text(const ConstSampleRef& sample,OperationBudget& budget,
+                    std::basic_string<Char>& out) const noexcept {
+        static_assert(std::is_same_v<Char,char> || std::is_same_v<Char,char16_t>);
+        ValueInput value{};
+        const auto status=get(sample,{},budget,value);
+        if(status!=Status::Ok)return status;
+        constexpr auto kind=std::is_same_v<Char,char>?Kind::String8:Kind::String16;
+        if(value.kind!=kind)return Status::InvalidArgument;
+        auto* text=std::get_if<std::basic_string<Char>>(&value.scalar);
+        if(!text)return Status::Error;
+        out.swap(*text);
+        return Status::Ok;
+    }
+
+    // 동기 view를 DAT allocator에 바로 복사한다. 중간 std::string/ValueInput 사본을 만들지 않는다.
+    template<class Char>
+    Status set_text(const SampleRef& sample,std::basic_string_view<Char> input,
+                    OperationBudget& budget) const noexcept {
+        const auto pin=lock_sample(sample);
+        auto* native=static_cast<NativeData*>(pin.get());
+        return native?native->write_root_text(input,budget):Status::Precondition;
+    }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* native=static_cast<const NativeData*>(pin.get());

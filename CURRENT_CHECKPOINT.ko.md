@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-158b (CURRENT)
+## 2026-12-14 — IMPL-163d (CURRENT)
+
+## IMPL-163d — bind typed dynamic root text to the existing DAT owner · PARTIAL/IN_PROGRESS
+
+부모 `22354c1f7b1421c291b6637e008fbcc78673590f`. typed String8/16의 root view를 중간 owning 문자열 없이 같은 NativeData allocator 후보에 복사한다. 기존 ValueInput과 kind/bound/UTF/revision 경로를 공유하고 owning read만 성공 시 발행한다. foreign binding·UTF·bound·budget 실패 fixture 작성·미실행. 복합 슬롯과 일반 공개 매핑은 미완료. 변경 `include/dds/xtypes/detail/NativeData.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-312 독립 검토 대기. 다음 WP11 SUP_CONVERT의 정적↔동적 text exact transfer를 기존 owner 진입점으로 구현. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-158b
 
 ## IMPL-158b — expose selected dynamic TX size proof on execution TypeSupport · PARTIAL/IN_PROGRESS
 

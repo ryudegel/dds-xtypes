@@ -216,6 +216,18 @@ public:
         return Status::Ok;
     }
 
+    // root text의 동기 view 입력을 같은 소유 계정의 checked 후보에 복사한다.
+    // view를 보존하지 않으며 예산·문자 검증·revision 실패 시 현재 값을 유지한다.
+    template<class Char>
+    Status write_root_text(std::basic_string_view<Char> input,OperationBudget& budget) noexcept {
+        static_assert(std::is_same_v<Char,char> || std::is_same_v<Char,char16_t>);
+        if(!available(state_))return Status::Precondition;
+        if(state_->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+        const auto status=write_text_value(*state_->payload,input,budget);
+        if(status==Status::Ok)++state_->revision;
+        return status;
+    }
+
     // scalar root는 0, 현재 단일 collection root는 1을 instance ID로 사용한다.
     // 원소 selector와 instance ID는 DDS MemberId 및 DDS instance handle과 다르다.
     Status resolve_existing(const ValueSelector& selector,ValueAddress& out,
@@ -1975,18 +1987,28 @@ private:
         return assign_text<Char>(storage,input,std::get<StringSpec>(payload.resolved_type.spec()),budget);
     }
 
+    // 기존 ValueInput과 borrowed root view에 동일한 kind/arena 검사 및 allocator를 적용한다.
+    template<class Char>
+    static Status write_text_value(PayloadState& payload,std::basic_string_view<Char> input,
+                                   OperationBudget& budget) noexcept {
+        constexpr auto kind=std::is_same_v<Char,char>?Kind::String8:Kind::String16;
+        if(payload.kind!=kind)return Status::InvalidArgument;
+        auto& value=std::get<typename StringSampleStorage<Char>::Storage>(payload.value);
+        return assign_text<Char>(value,input,std::get<StringSpec>(payload.resolved_type.spec()),budget);
+    }
+
     static Status write_value(PayloadState& payload,const ValueInput& input,OperationBudget& budget) noexcept {
         if (input.kind!=payload.kind) return Status::InvalidArgument;
         const auto& spec=payload.resolved_type.spec();
         if (payload.kind==Kind::String8) {
             const auto* text=std::get_if<std::string>(&input.scalar);
             if (!text) return Status::InvalidArgument;
-            return assign_text<char>(std::get<Text8>(payload.value),*text,std::get<StringSpec>(spec),budget);
+            return write_text_value(payload,std::string_view(*text),budget);
         }
         if (payload.kind==Kind::String16) {
             const auto* text=std::get_if<std::u16string>(&input.scalar);
             if (!text) return Status::InvalidArgument;
-            return assign_text<char16_t>(std::get<Text16>(payload.value),*text,std::get<StringSpec>(spec),budget);
+            return write_text_value(payload,std::u16string_view(*text),budget);
         }
         FixedScalarValue candidate;
         const auto status=FixedScalarStorage::prepare(spec,input.kind,input.scalar,budget,candidate);
