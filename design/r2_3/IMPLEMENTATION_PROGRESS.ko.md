@@ -1553,3 +1553,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## RFA-002b — 전용 문자열 및 Int32 Map 제품 파일 제거 · PARTIAL/IN_PROGRESS
 
 부모 `61bf65d28653adc17da73579189c7d480eafa50c`. 활성 브랜치 303개 제품·시험·빌드·tool 경로 직접 읽고 17 legacy 후보 및 shared helper 식별자 검색(검색 인덱스 미사용; design 역사 자료 제외; 정적 텍스트 검색, AST/동적 include 미검증). 문자열 전용 두 alias와 BasicStringSample class/limit 삭제, 실제 공용 StringSampleStorage 연산은 NativeData private에 그대로 이관. 직접 사용처 없는 Int32MapSample 삭제, NativeData 공통 Int32/Int32 map 삽입·조회·변경·삭제·재삽입·bound fixture 추가; DataMemberHandle map reservation 및 PSM mapping은 기존 미완료 상태 유지(구형 EntryHandle 보존 대상 아님). CMake header ownership에서 4개 삭제. 제품 파일 163→159(내부 detail 108→104), 50 이하 목표 유지. DCR-374 독립 검토 대기. 다음 RFA-003a: Int32DiscriminatedUnionSample의 scalar_sample_test 이관 및 제거, 이후 4개 primitive collection binding과 전용 sample/layout 이관. 컴파일/시험/CI 미실행, WP13/WP14/G1~G7 OPEN. Codex 잔여량 직접 조회 불가, 1배치 저장.
+
+## 2026-12-15 — RFA 인계 문서 갱신
+
+[RFA_RESTART.ko.md](RFA_RESTART.ko.md) 기준으로 새 창에서 재개. 마지막 소스 55045cdf; main 비교 기반 함수 감사 선행, RFA-003a 실제 이관. 문서 변경만, DCR-374 유지.

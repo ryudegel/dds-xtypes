@@ -100,3 +100,7 @@
 | TypedCollectionReadStorage | TypedBlock/NativeData의 TypedCollectionValues, 전용 array/seq, scalar_sample_test | 실제 필요한 allocator vector alias와 시험을 공통 엔진으로 이관 후 legacy lease 제거 검토 |
 
 실제 제품 파일 4개 삭제. 이전 163→159; 내부 detail 108→104. CMake owner 원장 동기화. 기존 RFA_SOURCE_INVENTORY는 163 기준 역사 원장이므로 유지하고 이번 삭제는 이 기록으로 추적. 기능 검증 미실행. 기준 설계, dds-cdr, main 변경 없음. 다음 RFA-003a union 전용 경로 이관/삭제.
+
+## 2026-12-15 — main/DynamicType 비교 및 구조 정리 재개
+
+[최신 인계](RFA_RESTART.ko.md). main `465a1db1800869249ad7a7a0b8fae80d394e8c0a` 23개, DynamicType `8cb26cde218ff5fbc67a12ca5886a5c6e9c62d91` 핵심 4개 확인. 활성 제품 159개, 동일 경로/blob 없음은 알고리즘 미재사용 증거가 아니다. 50개 이하 목표 및 46개 후보, main 전체 함수/클래스 추적을 다음 배치의 선행 작업으로 추가. DCR-374 이후 코드 변경 없음; 독립 리뷰 및 시험 미실행.

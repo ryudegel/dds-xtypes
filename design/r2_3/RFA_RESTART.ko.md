@@ -1,0 +1,76 @@
+# DDS-XTypes R2.3 구조 정리 재개 지침 (2026-12-15 KST)
+
+## 1. 시작점 및 우선순위
+
+- 저장소: `ryudegel/dds-xtypes`; 활성 브랜치: `xtypes-redesign-r2-1-impl-wire`.
+- 마지막 실제 제품 코드 커밋: `55045cdfa4ec5eabdba3591ef67b951544791ff7` (RFA-002b). 이 인계 문서의 커밋 이후 최신 원격 HEAD가 있으면 최신 HEAD를 먼저 조사한다. main에는 쓰지 않는다.
+- 최초 승인 R2.3 canonical: `1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4`. D1 OWNER_APPROVED / TECHNICAL_CONDITIONAL_GO. [통합 결정](final_review/INTEGRATED_DESIGN_REVIEW_AND_D1.ko.md). 역사적 R2/R2.1 NO-GO 문구가 현재 상태를 덮어쓰지 않는다. WP13/WP14/G1~G7 OPEN; 공개 PSM/ABI, 표준 전체 적합성, 상호운용성, 성능, 출시 미검증.
+- 읽기 순서: 이 문서 → AGENTS.md 맨 위 → CURRENT_CHECKPOINT.ko.md 맨 위 → [구조 정리 원장](RFA_REFACTOR_ALIGNMENT.ko.md) → [제품 소스 기준 원장](RFA_SOURCE_INVENTORY.tsv) → [DCR 원장](DESIGN_CHANGE_REGISTER_R23.tsv) → 실제 계약 design/r2/contracts/*.hpp 및 필요한 소스. RESUME/HANDOFF/DEVELOPMENT_STATUS의 과거 이력은 필요한 경우에만 읽는다. 현재 단계는 잔여 기능 추가가 아니라 구조 정리이다.
+- 사용자 의도: **기존 코드 재사용은 필요한 알고리즘/구현을 참조한다는 뜻이지, 기존 파일이나 클래스 보존이 아니다.** 새 설계 책임 우선. 다만 별도 개발 완료한 dds-cdr 엔진은 실제로 직접 재사용한다. 표준이 요구하지 않는 레이어, wrapper, adapter, 전용 타입 저장소는 줄인다. 무조건 기존 main으로 회귀하거나 새로 전체 rewrite 하지 않는다.
+
+## 2. 비교 기준: 직접 조회된 소스와 남은 감사
+
+| 저장소 및 고정 기준 | 관찰 사실 | 사용 방법 |
+|---|---|---|
+| dds-xtypes main `465a1db1800869249ad7a7a0b8fae80d394e8c0a` | include/smartdds/xtypes 아래 제품 header 23개. 기존 DynamicType.hpp 616줄, Descriptors.hpp 157줄, DynamicData.hpp 711줄, IdlTypeParser.hpp 632줄, XmlTypeParser.hpp 546줄, TypeDocumentLoader.hpp 73줄. 자체 XCDR1/2 포함. | 파일/클래스/함수/알고리즘 전수 식별; 필요한 구현만 참고. 표준/성능 검증 없이 그대로 채택 금지. |
+| DynamicType main `8cb26cde218ff5fbc67a12ca5886a5c6e9c62d91` | CTypeRegistry.h/.cpp 272/2391줄, CDynamicInstance.h/.cpp 556/3356줄. 타입 모델/생성/파싱과 표본 저장/접근/기존 직렬화 핵심 4파일. 별도 tools/dss_idl_gen.py는 host generator. | 단순한 책임 배치, PIMPL, 실제 데이터 접근 및 저장 알고리즘 참고. DSS SHM, UDP, @cond 같은 전용 기능을 XTypes에 포함하지 않는다. |
+| dds-cdr `f9363e7a68124da5746da2ca1a2cc6383116c353` | ValueCodec, CollectionCodec, AggregateCodec, CdrBuffer, CdrSizeCalculator 및 XCDR1/2 제공. docs/integration/MODULE_BOUNDARIES.md 소비자 소유 adapter. | 그대로 pinned 실제 엔진 활용. 별도 CDR 엔진, framing, endian, alignment 구현 금지. native 타입 의미/기본값/ownership 검증과 wire 검사는 구분. |
+| 활성 구현 `55045cdfa4ec5eabdba3591ef67b951544791ff7` | 제품 159개 = 158 header +1 cpp (tool GEN 별도 제외). 내부 detail 104개. 초기 163개에서 4개 삭제. main 제품과 동일 경로/동일 blob 없음. | 알고리즘 재사용 여부는 파일명/blob으로 단정하지 않고 실제 함수 단위 추적한다. |
+
+집계 기준: include/, src/, adapters/, frontend/의 제품 C/C++ 파일에서 test/consumer fixture 제외. 독립 host codegen, 설계, 문서, CMake, 시험, 외부 dds-cdr 제외. main 23개와 활성 159개는 완전 기능 동등성의 증거가 아니다. RFA 원장 초기 163개는 역사적 snapshot이다. main/active의 전체 트리 직접 조회 및 주요 main 파일 본문 확인은 완료했으나 **main 23개 전체 클래스·함수·알고리즘 전수 매핑 및 표준 적합성 판정은 미완료**. 기존 main의 구조가 단순하다는 사실과 정확성을 구분한다.
+
+## 3. main 23개 파일의 역할 후보 (전수 파일 목록, 함수 감사 아님)
+
+경로는 include/smartdds/xtypes/ 하위이다. 마지막 열은 물리 배치가 아닌 후보 설계 책임.
+| 기존 파일 | 재설계 대응 후보 |
+|---|---|
+| XTypesCommon.hpp | COMMON |
+| Md5Hash.hpp | TYPEID/SIZE; 실제 공통 hash 구현 경계 검토 |
+| Descriptors.hpp | MDL/VIEW/PSM descriptor |
+| DynamicType.hpp | MDL/VIEW/BLD_CORE/PSM |
+| DynamicData.hpp | DAT/PSM |
+| PrimitiveCollectionAccess.hpp | DAT bulk / typed block |
+| BuiltinTypes.hpp | TOBJ/SUP/DDS_COMPOSE |
+| TypeObject.hpp | TOBJ_DTO/TOBJ_PROJECT/TW/TYPEID/TOBJ_IMPORT |
+| TypeAssignability.hpp | WIRE_SCHEMA/COMP_NATIVE/COMP_EVIDENCE |
+| Xcdr1Serializer.hpp | 고정 CDR + DYN semantic traversal |
+| Xcdr2Serializer.hpp | 고정 CDR + DYN semantic traversal |
+| KeyHash.hpp | IR/SIZE/CDR key projection |
+| IdlTypeParser.hpp | FRONT_IDL |
+| XmlTypeParser.hpp | FRONT_XML |
+| TypeDocumentLoader.hpp | FRONT_SPI |
+| DiscoveryTypes.hpp | LOOK/REGISTRY 및 neutral DTO |
+| TypeRegistry.hpp | REGISTRY/TYPEID/TOBJ_IMPORT |
+| TypeLookupService.hpp | LOOK/MATCH, wire boundary |
+| DynamicTypeSupport.hpp | SUP_COMMON/SUP_STATIC/SUP_DYNAMIC/SUP_CONVERT |
+| DynamicEndpoints.hpp | DDS_COMPOSE; 외부 DDS endpoint 통합 보류 |
+| IdlGenerator.hpp | GEN 별도 개발 보류 |
+| JsonDataSerializer.hpp | TXT; canonical 범위/기능 확인 |
+| XmlDataSerializer.hpp | TXT; canonical 범위/기능 확인 |
+
+## 4. 구조 목표 (사용자와 논의한 후보, 확정 ABI/파일 배치 아님)
+
+제품 50개 이하 목표. 46개 후보: WP01 Common 2, WP02 TypeModel 2, WP03 TypeBuilder 2, WP04 DynamicData 4, WP05 TypeObject 4, WP06 TypeCompatibility 2, WP07 Serialization 4, WP08 TypeParser 3, WP09 LanguageBinding 2, WP10 TypeDiscovery 2, WP11 TypeSupport 3, 공개/경계 header 16. 30 내부 + 16 공개 = 46. 파일 수에 맞춰 기능 삭제하거나 giant umbrella header로 의존성을 무너뜨리지 않는다. 기존 42 계약(40 내부 책임+고정 CDR+GEN 보류), 11 관리 WP, 한 제품 라이브러리, 단일 TypeArena/NativeData/participant registry, Traditional/Modern 독립 바인딩 및 공통 engine, Static의 DAT 비의존 유지. 비템플릿 구현은 CPP, 템플릿/표준 공개 경로 유지, PIMPL 또는 최소 private 구조, 단일 DLL/SO 목표. 공개 ABI는 아직 미확정.
+
+특히 TypeModel/TypeBuilder/TypeParser는 RFA 최초 원장 기준 27/14/11 = 52개 파일 후보로 과도한 분리 여부 우선 검토. Annotation/Builtin/Scope/descriptor 처리의 실제 책임을 확인하여 공통 타입 모델 및 builder 구현 안에서 묶는다. IDL/XML은 parser 공용 인터페이스와 semantic builder 재사용, XML 외부 의존성 격리 유지. 동일한 이름이나 역할이라고 바로 병합하지 않는다.
+
+## 5. 완료/미완료 상태
+
+- RFA-001 `b0c27662`: 전체 163 파일 후보 매핑, DCR-372, union 시험 잘못된 함수명 2개 수정.
+- RFA-002a `61bf65d`: String8/16 시험을 NativeData로 이관, root scalar/text clear whole clone 제거, DCR-373.
+- RFA-002b `55045cdf`: 303개 product/test/build/tool 경로 직접 lexical scan, 17 후보 및 공통 helper 참조 확인. String8Sample.hpp, String16Sample.hpp, BasicStringSample.hpp, Int32MapSample.hpp 제거. StringSampleStorage 알고리즘 NativeData private 이관, generic Int32 map fixture 추가, CMake 소유 동기화. DCR-374. 실제 4개 제거. AST/외부 고객 호출자/매크로 전체 검증 미완료. 시험/빌드 없음.
+- RFA-002b 결과 표는 [구조 정리 원장](RFA_REFACTOR_ALIGNMENT.ko.md)에 보존. 기존 Int32DiscriminatedUnionSample은 scalar_sample_test 및 ScalarSample friend 사용. 네 Int32/Boolean array/sequence 전용 sample 및 네 Xcdr2Binding은 primitive_collection_decode_test에서 사용; TypedArrayLayout/TypedSequenceLayout/TypedSequenceReadStorage 연계. ScalarSample/StructureScalarSample은 KeyHash, loan_clone_allocation_test, type_object_scalar_sample_test 등 이관 필요. TypedCollectionReadStorage의 실제 TypedCollectionValues alias는 TypedBlock/NativeData에서 사용. map reservation 및 PSM map ID/handle 미완료.
+- 기존 WP04 IMPL-064a~c local union publish 및 append journal partial. compound→compound 전체 후보, complex copy/clear/stage/WriteIntent/map handle/loan audit 등 064d~l 보류. 064c 실패 fixture가 진짜 journal append 후 rollback인지 검증 필요. 최근 root clear와 문자열 이관의 예외/owner/revision 보존 미검증. WP07 static compound array/sequence IMPL-164q 보류. SCC advertised extent와 bitset wire 독립 근거 미확정. 기존 WP01~11 미완료 기능 및 독립 검토 DCR은 구조 정리로 자동 완료되지 않는다.
+
+## 6. 새 창에서 수행할 실제 다음 작업
+
+1. **RFA-003a 시작 전에 main 기준 역추적을 선행**: main 23개 고정 소스의 모든 클래스/함수/알고리즘, 승인 계약, 현재 대응 구현, 필요성, 중복, 표준 근거, 보존·참고·대체·삭제, 검증 상태를 행 단위로 기록. DynamicType의 CTypeRegistry/CDynamicInstance도 동일 책임 중심으로 비교. 전체를 읽지 않은 것은 OPEN으로 남긴다. 현재 RFA inventory의 primary는 후보일 뿐 전체 클래스/함수 감사 완료가 아니다.
+2. WP04 RFA-003a: Int32DiscriminatedUnionSample의 기존 시험 의미를 NativeData로 이관 후 해당 클래스/friend/header 제거; 이어 RFA-003b 이후 4 primitive collection binding과 legacy sample/layout을 공통 NativeData/DynamicCodec/TypedBlock으로 이관한다. 직접 caller/실제 기능/오류/loan/owner/budget 검토 및 CMake 소유·include·test manifest 동시 업데이트. 각 batch 실제 소스 delta 및 제거 수 확인. 고정 Core 변경 금지.
+3. WP04 공통 저장소와 HPP/CPP 구조를 확정한 후 다른 WP도 기존 main/DynamicType의 단순한 책임 배치와 승인 계약 중심으로 정리. TypeModel/Builder/Parser 과잉 분리, IR의 ValueLayout 직접 의존(승인 IR은 WireSchema), DynamicTypeSupport와 DynamicExecutionTypeSupport 이중 구조, FRONT_SPI 차이 우선 조사. 정적 직렬화는 DAT/TypeRef 비의존 유지.
+4. 전체 정리 후 RFA-010 설계/기능 정합성 감사 → RFA-011 독립 리뷰 요청 자료 준비(Gemini/Claude 별도 전달 가능한 고정 SHA와 읽을 수 있는 소스, class/function 매핑, 삭제·변경 근거, DCR, 기능·실패·메모리·성능·ABI·wire 검증 계획 및 미검증 범위). 독립 리뷰를 실제로 받지 않았으면 완료라고 쓰지 않는다. 이후 잔여 기능 개발 재개(RFA-012), 구현 전체 완료 후 기존 승인 순서대로 configure/build/compile, 모듈 시험, 통합, 벤더 상호운용성/성능 검증. 현재 단계 CI/빌드/시험 실행 금지 및 [skip ci] 유지.
+5. C++17, Windows/Linux, OMG DDS-XTypes 1.3 baseline; 1.4 beta 별도 참고, normative 근거 확인. 표준 명칭 및 한국어 주석. 한 배치마다 실제 소스/문서와 DCR 추적 및 nonforce expected HEAD 커밋, 원격 HEAD 검증. 사용자에게 새 질문 반복 금지. 전체 소스 확인할 수 없으면 범위를 명시.
+6. 사용자 기존 사용량 제한: 주간 잔여 2% 또는 5시간 잔여 15%에 도달하면 중단·커밋. 직접 계정 잔여량 확인 불가 시 명시적 다중 배치 지시가 없는 경우 소규모 1배치만 저장 후 중단. main, dds-cdr, DynamicType 및 다른 브랜치에는 쓰지 않는다.
+
+## 새 창 요청 예시
+
+DDS-XTypes R2.3 구조 정리 작업을 이어서 진행해줘. 저장소 ryudegel/dds-xtypes, 활성 브랜치 xtypes-redesign-r2-1-impl-wire. 최신 HEAD 및 design/r2_3/RFA_RESTART.ko.md, AGENTS.md, CURRENT_CHECKPOINT.ko.md를 읽고 다음 미완료 작업부터 실제 수행해줘.
