@@ -75,3 +75,11 @@
 6. 구조 정합성/기능 보존 감사 후 보류 구현 재개. 전체 구현 완료 이후 configure/compile/test/CI 순서 유지. G1~G7 OPEN.
 
 이번에는 소스 삭제 없음. 기존 전체 소스 유지가 목표가 아니라 아직 모든 호출자 증명이 없기 때문이다. Codex 잔여량을 직접 확인할 수 없어 한 소규모 배치 후 중단. main 및 고정 Core 변경 금지. 각 후속 배치 실제 source delta와 검증 미실행 여부, DCR 추적을 남긴다.
+
+## RFA-002a — 제품 50개 이하 목표와 CDR 경계 및 문자열 이관
+
+- 목표: WP01~11 내부 34 + 기존 공개/경계 헤더 16 = 최대 50 제품 파일 후보(시험/설계/CMake/외부 Core 제외). 실제 선언/템플릿 격리 및 컴파일/ABI가 우선이며 50을 달성했다고 주장하지 않는다.
+- Core 기준 `f9363e7a68124da5746da2ca1a2cc6383116c353`: `include/dds/cdr/{ValueCodec,CollectionCodec,CdrBuffer}.h`, `docs/integration/MODULE_BOUNDARIES.md` 직접 확인. XTypes의 값 저장/타입 의미/기본값/owner/Loan과 Core의 wire codec/버퍼/정렬/Endian/프레이밍을 분리한다. Static은 사용자 객체 직접 접근 및 Core 호출, NativeData 복사 금지. XTypes native UTF/range/enum 의미 검증은 CDR wire 검사와 별도 필요; UTF 공통 알고리즘은 Core의 지원 공개 경계를 검토하고 private include/reverse dependency 추가 금지.
+- String8Sample/String16Sample의 시험 사용을 native_text_test로 이관: 2 octet UTF-8 및 UTF-16 bound, 실패 값 보존, 기본값 및 Unknown alias, owner byte limit와 revision 보존. 기존 scalar_sample_test에서는 문자열 블록 제거. UTF-16 caller unit limit는 선언 bound2 fixture로 검증하며 legacy 독립 limit API는 유지 목표 아님. 공통 root clear가 전체 clone 대신 기존 scalar 후보/같은 allocator 문자열 후보만 사용하도록 변경. 단순 root 외는 기존 경로 유지.
+- Code search String8Sample/String16Sample/BasicStringSample가 incomplete=true/0을 반환; 활성 브랜치 전체 300개 관련 source/build 경로에서 직접 grep 수행한 결과는 아님. 17 후보 전수 caller 검사는 OPEN. 파일 삭제 없음; 163개 유지. 기존 legacy header 보존은 안전한 이관 전 임시 상태.
+- 리뷰 시점: 구조 정리와 caller/계약 감사 후 독립 리뷰 자료(고정 SHA, 파일/클래스/의존성 매핑, 삭제 이유, DCR, 기능 보존 fixture, 성능/메모리 및 미검증 범위) 준비. 실제 독립 리뷰/compile/test 실행은 아직 없음.

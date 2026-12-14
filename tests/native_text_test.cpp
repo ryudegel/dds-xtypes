@@ -16,8 +16,8 @@ Text read_text(const NativeData& data,Kind kind,OperationBudget& budget) {
 }
 
 int main() {
-    TypeArenaBuilder builder({{7,8},10000});
-    for (unsigned i=0;i<7;++i) builder.reserve_node();
+    TypeArenaBuilder builder({{9,12},10000});
+    for (unsigned i=0;i<9;++i) builder.reserve_node();
     builder.define_node(0,StringSpec{Kind::String8,0});
     builder.define_node(1,StringSpec{Kind::String16,0});
     builder.define_node(2,StringSpec{Kind::String8,3});
@@ -25,16 +25,20 @@ int main() {
     builder.define_node(4,AliasSpec{"TextDefault",0});
     builder.define_node(5,AliasSpec{"TextUnknown",1});
     builder.define_node(6,PrimitiveSpec{Kind::Int32});
+    builder.define_node(7,StringSpec{Kind::String8,2});
+    builder.define_node(8,AliasSpec{"TextLargeDefault",1});
     const auto arena=builder.freeze();
     MemberDefaultBuilder defaults(arena);
     defaults.add_alias(4,AnnotationValue{std::string{"default"}});
     defaults.mark_unknown_alias(5);
+    const std::u16string large_default(96,u'x');
+    defaults.add_alias(8,AnnotationValue{large_default});
     DeclarationMetadataParts parts;
     parts.defaults=defaults.freeze();
     const auto metadata=std::make_shared<const DeclarationMetadata>(arena,parts);
     auto budget=enough();
-    ValueLayout layouts[7];
-    for (NodeId i=0;i<7;++i)
+    ValueLayout layouts[9];
+    for (NodeId i=0;i<9;++i)
         check(ValueLayout::compile(TypeRef(arena,i,metadata),budget,layouts[i])==Status::Ok);
 
     NativeData data;
@@ -55,6 +59,16 @@ int main() {
     check(data.write({}, {Kind::String8,std::string("a")},budget)==Status::Ok);
     check(bound.read_root_value(result,budget)==Status::Precondition);
 
+    // 전용 String8Sample 시험 이관: 2옥텟 bound, 잘린 UTF-8, 기본값 clear.
+    check(NativeData::create(layouts[7],{{{}, {Kind::String8,std::string("\xc3\xa9",2)}}},cap,budget,data)==Status::Ok);
+    check(data.write({}, {Kind::String8,std::string("\xe2\x82\xac",3)},budget)==Status::LimitExceeded);
+    check(data.write({}, {Kind::String8,std::string("\xc3",1)},budget)==Status::InvalidArgument);
+    check(read_text<std::string>(data,Kind::String8,budget)==std::string("\xc3\xa9",2));
+    check(data.bind_read(layouts[7],bound)==Status::Ok);
+    check(data.clear(ClearMode::All,{},budget)==Status::Ok);
+    check(read_text<std::string>(data,Kind::String8,budget).empty());
+    check(bound.read_root_value(result,budget)==Status::Precondition);
+
     // UTF-16 bound는 code unit 수이며 정상 surrogate pair는 두 단위다.
     check(NativeData::create(layouts[3],{},cap,budget,data)==Status::Ok);
     const std::u16string pair{char16_t{0xd83d},char16_t{0xde00}};
@@ -71,6 +85,31 @@ int main() {
     check(read_text<std::string>(data,Kind::String8,budget)=="default");
     check(NativeData::create(layouts[5],{{{}, {Kind::String16,pair}}},cap,budget,data)==Status::Ok);
     check(read_text<std::u16string>(data,Kind::String16,budget)==pair);
+    // Unknown alias는 clear에서도 합성하지 않으며 기존 bound/revision을 유지한다.
+    check(data.bind_read(layouts[5],bound)==Status::Ok);
+    check(data.clear(ClearMode::All,{},budget)==Status::InsufficientInformation);
+    check(bound.read_root_value(result,budget)==Status::Ok && std::get<std::u16string>(result.scalar)==pair);
+
+    // 기존 전용 String16Sample의 owner 한도 fixture를 공통 저장소로 이관한다.
+    // 실제 control/표본의 초기 요청량에 64바이트만 여유를 주고 큰 기본값 복원을 거절한다.
+    const InitialValues small_text{{{}, {Kind::String16,std::u16string(u"old")}}};
+    NativeData measured_text;
+    check(NativeData::create(layouts[8],small_text,cap,budget,measured_text)==Status::Ok);
+    DataStorageUsage small_usage{};
+    check(measured_text.storage_usage(small_usage)==Status::Ok);
+    const DataAccessLimits text_cap{0,0,0,small_usage.charged_bytes+64};
+    NativeData limited_text;
+    check(NativeData::create(layouts[8],small_text,text_cap,budget,limited_text)==Status::Ok);
+    check(limited_text.bind_read(layouts[8],bound)==Status::Ok);
+    check(limited_text.write({}, {Kind::String16,large_default},budget)==Status::LimitExceeded);
+    check(limited_text.clear(ClearMode::All,{},budget)==Status::LimitExceeded);
+    check(bound.read_root_value(result,budget)==Status::Ok && std::get<std::u16string>(result.scalar)==u"old");
+    check(read_text<std::u16string>(limited_text,Kind::String16,budget)==u"old");
+    // 동일 기본값의 정상 복원 및 revision 변경.
+    check(measured_text.bind_read(layouts[8],bound)==Status::Ok);
+    check(measured_text.clear(ClearMode::All,{},budget)==Status::Ok);
+    check(read_text<std::u16string>(measured_text,Kind::String16,budget)==large_default);
+    check(bound.read_root_value(result,budget)==Status::Precondition);
 
     // 64KiB 초과 문자열 및 동일 owner의 old+candidate peak 제한.
     const std::string large(70000,'a'),replacement(70000,'b');

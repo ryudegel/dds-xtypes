@@ -1,3 +1,7 @@
+## RFA-002a — 공통 문자열 시험 이관 및 root scalar clear 단순화 · PARTIAL/IN_PROGRESS
+
+부모 `b0c2766230ec0bd4ab4b879c03c99b5e44b9da15`. 제품 50개 이하(잠정 내부 34 + 공개/경계 헤더 16) 목표, 기능/표준/격리 보존 우선. dds-cdr `f9363e7a68124da5746da2ca1a2cc6383116c353` 실제 ValueCodec/CollectionCodec/CdrBuffer와 소비자 경계 문서 대조: XTypes는 native 값·타입·owner/loan/default만 관리, wire framing/alignment/endian/primitive/collection 규칙은 Core 호출. Static은 native storage 비의존. 기존 String8/16Sample 시험을 NativeData로 이관(UTF, bound, clear, Unknown, owner cap), root scalar/text clear의 전체 payload clone을 제거하고 기존 동일 owner 문자열 후보를 사용. 복합 clear 기존 경로 유지. 기존 전용 헤더 삭제는 GitHub code search incomplete 및 활성 브랜치 전체 caller 미증명으로 보류. 제품 163개 유지. DCR-373 독립 검토 대기. 다음 RFA-002b: 17개 후보의 활성 브랜치 직접 include/클래스 사용 전수 검사 및 삭제 가능 그룹 확정. 구조 정리 완료 후 독립 리뷰(코드/기능/경계/성능), 그 전 리뷰 완료 주장 금지. [skip ci], configure/build/compile/test 미실행; WP13/WP14/G1~G7 OPEN. Codex 잔여량 직접 조회 불가, 소규모 배치 저장.
+
 ## RFA-001 — 승인 설계 기준 구조 정리 우선 전환 · PARTIAL/IN_PROGRESS
 
 부모 `ef0bd0355153b769ebdcf4f867c6296c3876516f`. 사용자 재사용 의미 정정: 필요한 구현/알고리즘을 참조하며 기존 파일/클래스를 유지할 의무 없음. 승인 canonical `1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4` 유지; 42 계약 및 실제 163 파일 전수 후보 매핑, 17 legacy 통합/삭제 후보 표시, 원래 117→163 비교. [구조 정리](design/r2_3/RFA_REFACTOR_ALIGNMENT.ko.md), [원장](design/r2_3/RFA_SOURCE_INVENTORY.tsv). native_data_test.cpp 064b/c 잘못된 함수명 2개 실제 공개 union_active_member로 수정. 전체 클래스/함수·caller 감사 및 실제 파일 통합은 다음 RFA-002부터. 064d~064l/164q 기능 추가 보류. [skip ci], configure/build/compile/test 미실행. WP13/WP14/G1~G7 OPEN. DCR-372 독립 검토 대기. 사용량 직접 조회 불가, 1배치 저장 후 중단.

@@ -1982,7 +1982,11 @@ private:
             if (!selected) return Status::InsufficientInformation;
             input=*selected;
         }
-        // 아직 외부에 공개되지 않은 후보에서만 variant 대안을 변경한다.
+        // 기존 root 문자열은 동일 owner의 assign_text 후보로만 교체한다.
+        // 기본값 조회/검증/할당 실패 시 이전 값과 variant 대안은 유지된다.
+        if(auto* existing=std::get_if<Storage>(&payload.value))
+            return assign_text<Char>(*existing,input,std::get<StringSpec>(payload.resolved_type.spec()),budget);
+        // 새 variant 대안은 아직 공개되지 않은 초기화 후보에서만 생성한다.
         auto& storage=payload.value.template emplace<Storage>(SampleStorageAllocator<Char>(account));
         return assign_text<Char>(storage,input,std::get<StringSpec>(payload.resolved_type.spec()),budget);
     }
@@ -3568,6 +3572,21 @@ private:
     static Status clear_instance(StorageState& control,std::uint64_t base,ClearMode mode,const ValueSelector& selector,
                                  OperationBudget& budget) noexcept {
         if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        if(mode!=ClearMode::Value && mode!=ClearMode::All && mode!=ClearMode::NonKey) return Status::InvalidArgument;
+        if(mode!=ClearMode::Value && !selector.path.empty()) return Status::InvalidArgument;
+        // root 단순 값은 기존 공통 clear의 지역 후보만 사용한다.
+        // 표본 전체 clone 없이 scalar/default 또는 동일 owner 문자열 후보를 발행하며
+        // 실패 시 값·revision을 유지한다. 복합 값은 기존 원자적 전체 후보 경로를 유지한다.
+        auto& payload=*control.payload;
+        if(base==1 && selector.path.empty() && !record_at(payload,1) && !block_at(payload,1)) {
+            try {
+                const auto status=clear_root_scalar(payload,control.account,budget);
+                if(status==Status::Ok) ++control.revision;
+                return status;
+            } catch(const std::length_error&) {return Status::LimitExceeded;}
+              catch(const std::bad_alloc&) {return Status::NoMemory;}
+              catch(...) {return Status::Error;}
+        }
         std::shared_ptr<PayloadState> candidate;
         auto status=clone_payload(control,budget,candidate);if(status!=Status::Ok) return status;
         status=clear_candidate(*candidate,base,mode,selector,control.limits.max_live_instances,control.account,budget);

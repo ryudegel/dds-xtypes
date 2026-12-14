@@ -1,7 +1,5 @@
 #include <dds/xtypes/detail/Int32DiscriminatedUnionSample.hpp>
 #include <dds/xtypes/detail/StructureScalarSample.hpp>
-#include <dds/xtypes/detail/String8Sample.hpp>
-#include <dds/xtypes/detail/String16Sample.hpp>
 #include <dds/xtypes/detail/TypedCollectionReadStorage.hpp>
 #include <cstddef>
 #include <cstdlib>
@@ -53,50 +51,7 @@ int main() {
     rejects<std::domain_error>([&] {union_sample.select(3);});
     check_preserved();
 
-    // String8은 UTF-8 옥텟, String16은 UTF-16 코드 유닛으로 한도를 검사한다.
-    TypeArenaBuilder text_builder({{8,16},1000});
-    const auto utf8_node=text_builder.reserve_node();
-    const auto utf16_node=text_builder.reserve_node();
-    const auto unknown_text=text_builder.reserve_node();
-    const auto large_default=text_builder.reserve_node();
-    text_builder.define_node(utf8_node,StringSpec{Kind::String8,2});
-    text_builder.define_node(utf16_node,StringSpec{Kind::String16,256});
-    text_builder.define_node(unknown_text,AliasSpec{"M::UnknownText",utf16_node});
-    text_builder.define_node(large_default,AliasSpec{"M::LargeDefault",utf16_node});
-    const auto text_arena=text_builder.freeze();
-
-    String8Sample utf8(TypeRef(text_arena,utf8_node),std::string_view{"\xc3\xa9",2});
-    rejects<std::length_error>([&] { utf8.assign(std::string_view{"\xe2\x82\xac",3}); });
-    rejects<std::invalid_argument>([&] { utf8.assign(std::string_view{"\xc3",1}); });
-    check(utf8.size()==2 && utf8.read()==std::string("\xc3\xa9",2));
-    utf8.clear();
-    check(utf8.size()==0);
-
-    const char16_t surrogate_pair[]{char16_t{0xd83d},char16_t{0xde42}};
-    String16Sample utf16(TypeRef(text_arena,utf16_node),
-        std::u16string_view{surrogate_pair,2},{2,1000,{}});
-    rejects<std::length_error>([&] { utf16.assign(u"ABC"); });
-    rejects<std::invalid_argument>([&] { utf16.assign(std::u16string_view{surrogate_pair,1}); });
-    check(utf16.size()==2 && utf16.read()==std::u16string(surrogate_pair,2));
-
-    // 기본값 부재와 저장 한도 초과로 clear가 실패해도 기존 값을 유지한다.
-    MemberDefaultBuilder text_defaults(text_arena);
-    text_defaults.mark_unknown_alias(unknown_text);
-    const std::u16string large_value(96,u'x');
-    text_defaults.add_alias(large_default,AnnotationValue{large_value});
-    DeclarationMetadataParts text_parts;
-    text_parts.defaults=text_defaults.freeze();
-    const auto text_metadata=std::make_shared<const DeclarationMetadata>(text_arena,text_parts);
-    String16Sample unknown_default(TypeRef(text_arena,unknown_text,text_metadata),std::u16string_view{u"old"});
-    rejects<std::domain_error>([&] { unknown_default.clear(); });
-    check(unknown_default.read()==u"old");
-
-    String16Sample quota_limited(TypeRef(text_arena,large_default,text_metadata),
-        std::u16string_view{u"old"},{256,1000,64});
-    rejects<std::length_error>([&] { quota_limited.assign(std::u16string_view{large_value}); });
-    check(quota_limited.read()==u"old");
-    rejects<std::length_error>([&] { quota_limited.clear(); });
-    check(quota_limited.read()==u"old");
+    // 문자열 검증과 기본값/한도 시험은 공통 NativeData의 native_text_test.cpp에서 수행한다.
 
     // 명시적 동일 owner 장부는 State, 기존 값, 후보 요청을 함께 계산한다.
     struct StorageIndex { std::size_t value; };
