@@ -64,6 +64,25 @@ int main() {
         stage.abort();
         check(data.bind_read(layout,bound)==Status::Ok);
         check(bound.resolve_child_location(root,absent,actual,budget)==Status::Ok && !actual);
+        // 부재 clear는 새 instance를 만들지 않으며 필수 자식은 제거할 수 없다.
+        check(data.begin_write(layout,stage,budget)==Status::Ok);
+        check(stage.clear_structure_child(root,child,saved.node,budget)==Status::Precondition);
+        check(stage.clear_structure_child(root,foreign,saved.node,budget)==Status::InvalidArgument);
+        check(stage.clear_structure_child(root,absent,layout.root(),budget)==Status::InvalidArgument);
+        check(stage.clear_structure_child(root,absent,saved.node,budget)==Status::Ok);
+        check(stage.prepare_structure_child(root,absent,saved.node,selected,budget)==Status::Ok);
+        check(stage.commit_checked(budget)==Status::Ok);
+        check(data.begin_write(layout,stage,budget)==Status::Ok);
+        check(stage.clear_structure_child(root,absent,saved.node,budget)==Status::Ok);
+        stage.abort();
+        check(data.bind_read(layout,bound)==Status::Ok);
+        check(bound.resolve_child_location(root,absent,actual,budget)==Status::Ok && actual);
+        check(data.begin_write(layout,stage,budget)==Status::Ok);
+        check(stage.clear_structure_child(root,absent,saved.node,budget)==Status::Ok);
+        check(stage.clear_structure_child(root,absent,saved.node,budget)==Status::Ok);
+        check(stage.commit_checked(budget)==Status::Ok);
+        check(data.bind_read(layout,bound)==Status::Ok);
+        check(bound.resolve_child_location(root,absent,actual,budget)==Status::Ok && !actual);
     }
     // 앞 필드를 후보에서 변경한 뒤 문자열 위반이 나도 기존 대상은 유지된다.
     {

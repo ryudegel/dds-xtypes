@@ -5335,6 +5335,33 @@ public:
         if(!NativeData::matches_slot(p,*record,address)) return Status::InvalidArgument;
         return NativeData::erase_optional_field(p,parent,address.slot,budget);
     }
+    // 명시된 optional 구조체 자식만 제거한다. 부재를 생성하거나 기본값으로 바꾸지 않는다.
+    // stage 내 실제 child 출처 검증 후 기존 subtree reclaim 경로를 사용한다.
+    Status clear_structure_child(std::uint64_t parent,LayoutAddress address,std::uint32_t expected_node,
+                                 OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
+        auto& payload=*control_->staged_payload;
+        const auto* record=NativeData::record_at(payload,parent);
+        if(!record) return Status::NotFound;
+        if(!NativeData::matches_slot(payload,*record,address) ||
+           address.slot>=record->aggregate.fields.size()) return Status::InvalidArgument;
+        if(record->choice || record->bits) return Status::Unsupported;
+        const auto& field=record->aggregate.fields[address.slot];
+        if(field.resolved_node!=expected_node ||
+           binding_kind(NativeData::field_spec(payload,field))!=Kind::Structure) return Status::InvalidArgument;
+        if(!NativeData::record_slots(payload,*record)[address.slot].optional) return Status::Precondition;
+        const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok)return debit;
+        if(field.value) {
+            const auto* location=std::get_if<NativeData::ChildInstance>(&*field.value);
+            const auto* child=location?NativeData::record_at(payload,location->id):nullptr;
+            if(!child || location->id<=parent || child->parent_id!=parent || child->node!=expected_node) {
+                control_->stage_poisoned=true;
+                return Status::Error;
+            }
+        }
+        return clear_optional(parent,address,budget);
+    }
+
     Status prepare_collection(std::uint64_t instance,std::size_t count,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
         auto& payload=*control_->staged_payload;

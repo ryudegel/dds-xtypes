@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163ab (CURRENT)
+
+## IMPL-163ab — validate selected optional child clear without creating data · PARTIAL/IN_PROGRESS
+
+부모 `5210bb5cd86dfa19b6252087e3a30068a70e6d9d`. Edit stage의 clear_structure_child에서 실제 layout 주소·resolved Structure node·optional 선언 및 존재하는 child의 parent/node를 확인한다. 부재에서는 생성하지 않으며 기존 clear_optional의 reclaim 경로를 재사용한다. required/foreign/wrong node, abort 및 idempotent clear fixture 작성·미실행. 변경 `include/dds/xtypes/detail/NativeData.hpp`, `tests/native_data_test.cpp`. DCR-342 독립 검토 대기. 다음: StructureTypeSupportConversion의 정확한 child clear 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163aa (CURRENT)
 
 ## IMPL-163aa — materialize selected optional structure child in edit stage · PARTIAL/IN_PROGRESS
