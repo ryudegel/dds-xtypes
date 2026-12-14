@@ -1381,3 +1381,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163s — publish exact native scalar roots through the shared static setter · PARTIAL/IN_PROGRESS
 
 부모 `1522bcec615e43c72115767469b301a6a0b66d95`. 정확한 Kind/alias와 source/target owner를 검증해 기존 DAT read→공통 canonical holder 검증→static setter로 값을 발행한다. UInt8 왕복, Byte·foreign owner·예산 실패 및 이전 값 보존 fixture 작성·미실행. coercion, derived enum, public ABI 미완료. 변경 `adapters/dds_cdr/ScalarTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-331 독립 검토 대기. 다음 WP11 정확한 변환 표에서 nested/key/annotations 잔여와 WP07 진단/IR 및 WP13 실질 gate 재대조. 이번 구간 소스 다섯 배치(IMPL-163o 78925cc, IMPL-163p be621ec, IMPL-163q 5aea2ce, IMPL-163r 1522bce, 이 커밋 IMPL-163s) 개별 저장. 부모 시작 실측 5시간 39%, 주간 8%. 현재 직접 조회 불가로 새 실측 전 신규 착수 보류. SCC advertised extent·Bitset wire 독립 근거 대기. 미커밋·미푸시 없음. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163t — match reviewed static key fields for exact structure value conversion · PARTIAL/IN_PROGRESS
+
+부모 `c61bad7a887fb6a2e7b996ffd8e479c400223be2`. 검토된 정적 key marker와 native MemberId/Kind/key를 대조해 일치하는 독립 표본의 값만 기존 후보로 전달한다. optional key와 미표시 key mismatch를 거부한다. 양방향 값과 실패 보존 fixture 작성·미실행. KeyHash, 등록된 인스턴스 및 nested key는 별도 미완. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-332 독립 검토 대기. 다음 WP07 root/nested 구조체의 fixed signed/unsigned 진단 도메인을 공통 token에 정렬. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

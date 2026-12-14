@@ -147,8 +147,9 @@ private:
         if(!owner || owner->ext!=ext || declaration.index>=owner->members.size())return Status::Error;
         const auto& member=owner->members[declaration.index];
         if(member.id!=F::id)return Status::Error;
-        if(member.optional!=optional)return Status::InvalidArgument;
-        if(member.key || member.external || member.non_serialized)return Status::Unsupported;
+        // 키 표시가 양쪽 선언에서 같을 때만 exact 값을 전달한다.
+        if(member.optional!=optional || member.key!=StaticFieldIsKey<F>::value)return Status::InvalidArgument;
+        if(member.external || member.non_serialized)return Status::Unsupported;
         auto child=(*layout.nodes())[address.node].slots[address.slot].child;
         const auto& nodes=*layout.nodes();
         while(nodes[child].related){

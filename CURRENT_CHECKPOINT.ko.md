@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163s (CURRENT)
+## 2026-12-14 — IMPL-163t (CURRENT)
+
+## IMPL-163t — match reviewed static key fields for exact structure value conversion · PARTIAL/IN_PROGRESS
+
+부모 `c61bad7a887fb6a2e7b996ffd8e479c400223be2`. 검토된 정적 key marker와 native MemberId/Kind/key를 대조해 일치하는 독립 표본의 값만 기존 후보로 전달한다. optional key와 미표시 key mismatch를 거부한다. 양방향 값과 실패 보존 fixture 작성·미실행. KeyHash, 등록된 인스턴스 및 nested key는 별도 미완. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-332 독립 검토 대기. 다음 WP07 root/nested 구조체의 fixed signed/unsigned 진단 도메인을 공통 token에 정렬. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163s
 
 ## IMPL-163s — publish exact native scalar roots through the shared static setter · PARTIAL/IN_PROGRESS
 

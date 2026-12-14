@@ -23,6 +23,14 @@ struct StaticField {
     static constexpr auto pointer=Pointer;
 };
 
+// 검토된 정적 키 선언을 값 변환에 전달한다. 이 표시는 KeyHash/등록 근거를 만들지 않는다.
+template<std::uint32_t MemberId, auto Pointer>
+struct StaticKeyField : StaticField<MemberId,Pointer> {};
+
+template<class F> struct StaticFieldIsKey : std::false_type {};
+template<std::uint32_t MemberId, auto Pointer>
+struct StaticFieldIsKey<StaticKeyField<MemberId,Pointer>> : std::true_type {};
+
 template<class T> struct StaticFinalFieldTraits {
     using Value=T;
     static constexpr bool optional=false;
@@ -61,6 +69,7 @@ class StaticFinalStructCodec final {
         if constexpr(sizeof...(Fields)==0)return false;
         else return (direct_member(Fields::pointer) && ...) &&
             (valid_member_id(Fields::id,MemberIdRange::StrictV13) && ...) &&
+            ((!StaticFieldIsKey<Fields>::value || !StaticFinalFieldTraits<Field<Fields>>::optional) && ...) &&
             unique_fields<Fields...>();
     }
     static constexpr bool supported=valid_fields() && std::is_aggregate_v<T> && !std::is_union_v<T> &&

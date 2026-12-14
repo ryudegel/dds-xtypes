@@ -1113,6 +1113,45 @@ int main(){
         check(ScalarTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
         check(stat->get(sr,budget,output)==Status::Ok && output==255);
     }
+    {
+        // 동일 key marker만 값 변환을 허용한다. optional key pack은 검토 조건에서 제외한다.
+        TypeArenaBuilder builder({{3,8},1000});
+        for(NodeId i=0;i<3;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(2,StructSpec{"Keyed",AggregateExt::Final,{},
+            {{7,"key",0,true,false,true},{2,"flag",1}}});
+        struct Record {std::int32_t key;bool flag;};
+        struct Optional {std::optional<std::int32_t> key;};
+        static_assert(!StaticFinalStructCodec<Optional,StaticKeyField<7,&Optional::key>>::reviewed);
+        using Keyed=StaticTypeSupport<Record,StaticKeyField<7,&Record::key>,StaticField<2,&Record::flag>>;
+        using Unmarked=StaticTypeSupport<Record,StaticField<7,&Record::key>,StaticField<2,&Record::flag>>;
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,16,8};
+        const StaticScalarProfile wire{profile.version,profile.endian,profile.max_bytes};
+        auto budget=enough();
+        std::shared_ptr<const Keyed> keyed;
+        std::shared_ptr<const Unmarked> unmarked;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(Keyed::create("Keyed",wire,budget,keyed)==Status::Ok && Unmarked::create("Unmarked",wire,budget,unmarked)==Status::Ok &&
+            DynamicExecutionTypeSupport::create("Keyed",TypeRef(builder.freeze(),2),
+                {profile,profile,{4,8,0,8192},true},budget,dyn)==Status::Ok);
+        OwnedSample key_sample,unmarked_sample,dynamic_sample;
+        SampleRef kw,uw,dw;ConstSampleRef kr,ur,dr;
+        check(keyed->create_data(budget,key_sample)==Status::Ok && keyed->borrow_data(key_sample,kw)==Status::Ok &&
+            keyed->borrow_data(key_sample,kr)==Status::Ok && unmarked->create_data(budget,unmarked_sample)==Status::Ok &&
+            unmarked->borrow_data(unmarked_sample,uw)==Status::Ok && unmarked->borrow_data(unmarked_sample,ur)==Status::Ok &&
+            dyn->create_data(budget,dynamic_sample)==Status::Ok && dyn->borrow_data(dynamic_sample,dw)==Status::Ok &&
+            dyn->borrow_data(dynamic_sample,dr)==Status::Ok);
+        check(keyed->set_final(kw,{33,true},budget)==Status::Ok && unmarked->set_final(uw,{11,false},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*unmarked,ur,*dyn,dw,budget)==Status::InvalidArgument);
+        check(StructureTypeSupportConversion::to_dynamic(*keyed,kr,*dyn,dw,budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*unmarked,uw,budget)==Status::InvalidArgument);
+        Record actual{};
+        check(unmarked->get_final(ur,budget,actual)==Status::Ok && actual.key==11 && !actual.flag);
+        check(keyed->set_final(kw,{0,false},budget)==Status::Ok &&
+            StructureTypeSupportConversion::from_dynamic(*dyn,dr,*keyed,kw,budget)==Status::Ok);
+        check(keyed->get_final(kr,budget,actual)==Status::Ok && actual.key==33 && actual.flag);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
