@@ -141,6 +141,16 @@ inline detail::Status verify_mixed_scc_snapshot(const detail::MixedLookupReply& 
         limits,bytes,steps,budget,out);
 }
 
+inline detail::Status verify_mixed_ordinary_catalog(const MixedLookupCatalog& catalog,
+        CompleteHash complete,MinimalHash minimal,const CompleteToMinimalIds& mapping,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+        std::optional<OrdinarySccPairEvidence>& out) noexcept {
+    return OrdinarySccPairEvidence::verify_received(complete,catalog.complete_body,minimal,catalog.minimal_body,
+        catalog.complete,catalog.complete_groups,catalog.minimal,catalog.minimal_groups,mapping,
+        catalog.complete_raw,catalog.complete_groups_raw,catalog.minimal_raw,catalog.minimal_groups_raw,
+        limits,bytes,steps,budget,out);
+}
+
 inline detail::Status verify_mixed_ordinary_snapshot(const detail::MixedLookupReply& snapshot,
         CompleteHash complete,MinimalHash minimal,const CompleteToMinimalIds& mapping,
         detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
@@ -148,10 +158,7 @@ inline detail::Status verify_mixed_ordinary_snapshot(const detail::MixedLookupRe
     MixedLookupCatalog catalog;
     const auto st=decode_mixed_lookup_catalog(snapshot,{complete},{minimal},bytes,steps,budget,catalog);
     if(st!=detail::Status::Ok)return st;
-    return OrdinarySccPairEvidence::verify_received(complete,catalog.complete_body,minimal,catalog.minimal_body,
-        catalog.complete,catalog.complete_groups,catalog.minimal,catalog.minimal_groups,mapping,
-        catalog.complete_raw,catalog.complete_groups_raw,catalog.minimal_raw,catalog.minimal_groups_raw,
-        limits,bytes,steps,budget,out);
+    return verify_mixed_ordinary_catalog(catalog,complete,minimal,mapping,limits,bytes,steps,budget,out);
 }
 
 class MixedSccLookupAdmission final {
@@ -564,6 +571,37 @@ public:
             Projection projection(catalog,budget,annotations,false);
             st=projection.closed_component(*group,declarations);if(st!=Status::Ok)return st;
             return projection.finish(static_cast<Index>(member_index-1),out);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+
+    // 한 검증된 SCC만 참조하는 ordinary root의 초도 wire shape. 동일 raw
+    // snapshot에서 해석한 외부 DTO를 재사용하며 native schema는 만들지 않는다.
+    static Status project_mixed_ordinary(const detail::MixedLookupReply& snapshot,CompleteHash complete,
+            MinimalHash minimal,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
+            std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
+        MixedLookupCatalog catalog;
+        auto st=decode_mixed_lookup_catalog(snapshot,{complete},{minimal},bytes,steps,budget,catalog);
+        if(st!=Status::Ok)return st;
+        if(!catalog.complete.empty() || !catalog.minimal.empty() ||
+           catalog.complete_groups.size()!=1 || catalog.minimal_groups.size()!=1)return Status::Unsupported;
+        std::optional<OrdinarySccPairEvidence> proof;
+        st=verify_mixed_ordinary_catalog(catalog,complete,minimal,mapping,limits,bytes,steps,budget,proof);
+        if(st!=Status::Ok)return st;
+        st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+        try {
+            auto remaining=steps;
+            const auto root=CompleteXcdr2Wire::decode_object_candidate(catalog.complete_body,bytes,remaining);
+            const auto& group=*catalog.complete_groups.begin();
+            const CompleteComponentMemberId id{{group.first},static_cast<std::int32_t>(group.second.size()),0};
+            const std::vector<CompleteHash> annotations;
+            Projection projection(catalog.complete,budget,annotations,false);
+            st=projection.closed_component(id,group.second);if(st!=Status::Ok)return st;
+            Index index=0;
+            st=projection.object(root,index);if(st!=Status::Ok)return st;
+            return projection.finish(index,out);
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(const std::invalid_argument&){return Status::Malformed;}

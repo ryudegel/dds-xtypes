@@ -740,6 +740,12 @@ int main() {
             {{w::MinimalComponentMemberId{witness_hash,2,0}},snapshot_body(witness_resolved)}}};
         struct BridgeClock {mutable unsigned reads=0;unsigned expire_on_read=0;};
         const auto clock_source=std::make_shared<BridgeClock>();
+        WireSchema bridge_schema;
+        check(w::OrdinaryRemoteSchema::project_mixed_ordinary(bridge_snapshot,bridge_hash,bridge_min_hash,bridge_ids,
+            witness_limits,4096,10000,bridge_budget,bridge_schema)==Status::Ok);
+        const auto& bridge_node=bridge_schema.nodes()->at(bridge_schema.root());
+        check(bridge_node.kind==Kind::Alias && bridge_node.related &&
+            bridge_schema.nodes()->at(*bridge_node.related).kind==Kind::Structure);
         TypeLookupStore bridge_store(4,bridge_bytes.size()+bridge_min_bytes.size()+received.size()+witness_resolved.size(),
             4,10,{clock_source,[](const void* context) noexcept -> std::uint64_t {
                 const auto& source=*static_cast<const BridgeClock*>(context);
