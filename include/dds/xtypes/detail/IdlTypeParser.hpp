@@ -105,6 +105,8 @@ private:
             std::optional<AnnotationValue> positional;
             std::vector<AnnotationArgument> named;
             AnnotationOrder order;
+            AnnotationLexicalValues lexical;
+            bool lexical_complete=true;
         };
 
         void declaration(std::size_t module_depth) {
@@ -387,6 +389,12 @@ private:
                     throw Failure{Status::LimitExceeded};
                 check(budget_.charge(1+count,1+count,sizeof(PendingCustom)+count*sizeof(AnnotationArgument)));
                 CustomApplication copy{application.annotation,{},{},application.order};
+                copy.lexical_complete=application.lexical_complete;
+                for(const auto& arg:application.lexical){
+                    check(budget_.charge(arg.first.size()+arg.second.size(),1,
+                        sizeof(AnnotationLexicalValues::value_type)+arg.first.size()+arg.second.size()));
+                    copy.lexical.emplace(arg.first,arg.second);
+                }
                 if(application.positional){
                     charge_value_copy(*application.positional);
                     copy.positional.emplace(clone_annotation_value(*application.positional));
@@ -445,6 +453,35 @@ private:
             if(AnnotationScalarConstant::signed_kind(kind))return IntegerExpression::narrow<std::int64_t>(value);
             return value.magnitude;
         }
+        // 보존 가능한 단일 token만 descriptor literal 후보로 저장한다.
+        // scope 상수/표현식은 typed 값으로만 유지하며 임의로 원문을 복원하지 않는다.
+        AnnotationValue captured_custom_value(const AnnotationParameter& parameter,CustomApplication& application,
+                                               bool* more=nullptr){
+            const auto first=token_;
+            const auto begin=tokens_;
+            auto value=custom_value(parameter,more);
+            if(!application.lexical_complete)return value;
+            auto literal=first.lexeme;
+            const bool single=tokens_>=begin && tokens_-begin==2;
+            const auto id=resolved_type_id(parameter.type);
+            const auto kind=binding_kind(builder_.defined_at(id));
+            bool supported=single && (first.kind==IdlTokenKind::Number ||
+                (kind==Kind::Boolean && (literal=="TRUE" || literal=="FALSE")) ||
+                (kind==Kind::Enum && first.kind==IdlTokenKind::Identifier));
+            if(single && first.kind==IdlTokenKind::StringLiteral &&
+               (kind==Kind::String8 || kind==Kind::String16)){
+                const auto prefix=kind==Kind::String16?2u:1u;
+                literal=literal.substr(prefix,literal.size()-prefix-1);
+                supported=true;
+            }
+            if(!supported || literal.size()>256 || parameter.name.size()>256 || application.lexical.size()>=1024){
+                application.lexical_complete=false;application.lexical.clear();return value;
+            }
+            check(budget_.charge(literal.size()+parameter.name.size(),1,
+                sizeof(AnnotationLexicalValues::value_type)+literal.size()+parameter.name.size()));
+            application.lexical.emplace(parameter.name,std::string(literal));
+            return value;
+        }
         void parse_custom(std::string annotation_name,std::vector<CustomApplication>& out) {
             check(budget_.charge(annotation_name.size()+1,1,sizeof(CustomApplication)));
             // IDL 4.2와 XTypes 1.3의 공통 spelling만 승인한다. 대소문자 완화는 별도 정책 결정 전 보류.
@@ -477,11 +514,11 @@ private:
                             require(prior.index!=index);
                         }
                         check(budget_.charge(1,1,sizeof(AnnotationArgument)));
-                        application.named.push_back({index,custom_value(spec.parameters[index],&more)});
+                        application.named.push_back({index,captured_custom_value(spec.parameters[index],application,&more)});
                     }while(more);
                 }else{
                     require(spec.parameters.size()==1);
-                    application.positional.emplace(custom_value(spec.parameters[0]));
+                    application.positional.emplace(captured_custom_value(spec.parameters[0],application));
                 }
             }
             out.push_back(std::move(application));
@@ -551,17 +588,48 @@ private:
                 auto declaration=std::make_shared<const AnnotationDeclaration>(arena,*schema,
                     AnnotationLimits{count,value_bytes,work});
                 const auto site=item.site;
+                // lexical 후보는 기존 descriptor에서 재평가한 indexed 값이 모두 일치할 때만 발행한다.
+                // 생략 정책은 위에서 공통 영역을 이미 확인했다.
+                if(item.application.lexical_complete){
+                    const auto& entries=item.application.lexical;
+                    std::size_t lexical_bytes=0;
+                    for(const auto& arg:entries){
+                        const auto bytes=arg.first.size()+arg.second.size()+sizeof(AnnotationLexicalValues::value_type);
+                        if(bytes>max-lexical_bytes)throw Failure{Status::LimitExceeded};
+                        lexical_bytes+=bytes;
+                    }
+                    if(work>max/3 || lexical_bytes>max/3)throw Failure{Status::LimitExceeded};
+                    check(budget_.charge(work*3,entries.size(),lexical_bytes*3));
+                    try{
+                        AnnotationStringDescriptor lexical(declaration);
+                        for(const auto& arg:entries)lexical.set_value(arg.first,arg.second);
+                        const auto explicit_values=lexical.resolve_arguments(work);
+                        bool matches=explicit_values.size()==(item.application.positional?1:item.application.named.size());
+                        for(const auto& actual:explicit_values){
+                            const AnnotationValue* expected=nullptr;
+                            if(item.application.positional && actual.index==0)expected=&*item.application.positional;
+                            else for(const auto& arg:item.application.named){
+                                check(budget_.charge(1,0,0));
+                                if(arg.index==actual.index){expected=&arg.value;break;}
+                            }
+                            if(!expected || actual.value!=*expected)matches=false;
+                        }
+                        if(matches){
+                            attachments.add_lexical(site,lexical.resolve_application(work),item.application.order);
+                            continue;
+                        }
+                    }catch(const UnsupportedAnnotationLiteral&){
+                        // descriptor가 표현하지 못하는 source form은 검증된 typed 값만 보존한다.
+                    }catch(const std::invalid_argument&){
+                        // descriptor 문법과 source 문법이 다를 수 있으므로 원문 provenance만 생략한다.
+                    }
+                }
                 if(item.application.positional)
                     attachments.add_custom_positional(site,std::move(declaration),*item.application.positional,
                         AnnotationOmissionPolicy::Idl42,item.application.order);
                 else if(!item.application.named.empty())
                     attachments.add_custom(site,std::move(declaration),item.application.named,AnnotationOmissionPolicy::Idl42,item.application.order);
-                else {
-                    // bare는 명시 인자가 없다는 확정된 원본 정보만 기존 lexical descriptor로 보존한다.
-                    // 계산식의 평가 결과를 원본 문자열로 위장하지 않는다.
-                    AnnotationStringDescriptor lexical(declaration);
-                    attachments.add_lexical(site,lexical.resolve_application(work),item.application.order);
-                }
+                else attachments.add_custom_bare(site,std::move(declaration),AnnotationOmissionPolicy::Idl42,item.application.order);
             }
             DeclarationMetadataParts parts;
             parts.custom=attachments.freeze();

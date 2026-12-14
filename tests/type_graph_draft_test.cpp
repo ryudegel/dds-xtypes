@@ -257,7 +257,8 @@ int main() {
             const auto& occurrences=ordered.custom_annotations({ordered.node(),AnnotationSiteKind::Type,0});
             check(occurrences.size()==2 && occurrences[0].order && occurrences[1].order &&
                 *occurrences[0].order<*occurrences[1].order && occurrences[0].lexical &&
-                occurrences[0].lexical->empty() && !occurrences[1].lexical);
+                occurrences[0].lexical->empty() && occurrences[1].lexical &&
+                occurrences[1].lexical->at("value")=="2");
             // 동일 scope registry로 Boolean 상수를 해소하되 정수 상수와 혼용하지 않는다.
             check(idl.load_document({"local:model.idl",
                 "module M { const boolean Enabled=TRUE; @annotation Flag { boolean value default Enabled; }; }; @M::Flag(::M::Enabled) struct Item { long x; };"},
@@ -300,6 +301,17 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "union Bad switch (@optional long) { case 0: long x; };"},
                 options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(disc));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @Tag(0x10) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto literal=applied.roots[1];
+            const auto& direct=literal.custom_annotations({literal.node(),AnnotationSiteKind::Type,0})[0];
+            check(direct.lexical && direct.lexical->at("value")=="0x10" && std::get<std::int64_t>(direct.values[0])==16);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @Tag(2*8) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto expression=applied.roots[1];
+            check(!expression.custom_annotations({expression.node(),AnnotationSiteKind::Type,0})[0].lexical);
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},

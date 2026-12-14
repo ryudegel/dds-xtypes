@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123w (CURRENT)
+
+## IMPL-123w — retain verified explicit annotation literals · PARTIAL/IN_PROGRESS
+
+부모 `c21bcd562b5039c0deb95574600de2e1db229467`. 단일 숫자·Boolean·enum·quoted literal의 실제 token spelling을 기존 descriptor map에 연결. 동일 typed/index 값 재평가 성공한 경우만 보존; 복합식·scope 참조·descriptor 한도 초과는 typed-only. budget 선차감, 전체 원문/위치 정보 미완. fixture 미실행. DCR-277 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-157h (CURRENT)
 
 ## IMPL-157h — bind reviewed FINAL struct codec to common TypeSupport · PARTIAL/IN_PROGRESS

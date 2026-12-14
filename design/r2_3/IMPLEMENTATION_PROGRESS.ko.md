@@ -1153,3 +1153,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 
 후속 후보 10개(새 HEAD 및 계약 확인 후 번호 확정): IMPL-123w explicit lexical provenance, 123x builtin occurrence 순서/적용 보존, 123y annotation 재정의 검증, 123z collection/alias base annotation, 123aa parameter annotation site, IMPL-157i 정적 collection XCDR1 연결 가능성, 157j 64KiB 초과 정적/동적 공통 TypeSupport fixture, 157k static FINAL optional/cap fixture, 157l static compound descriptor/필드 중복 검증, 157m static diagnostic format. SCC 광고 크기와 Bitset wire는 독립 표준 근거 전 OPEN.
 
+
+## IMPL-123w — retain verified explicit annotation literals · PARTIAL/IN_PROGRESS
+
+부모 `c21bcd562b5039c0deb95574600de2e1db229467`. 단일 숫자·Boolean·enum·quoted literal의 실제 token spelling을 기존 descriptor map에 연결. 동일 typed/index 값 재평가 성공한 경우만 보존; 복합식·scope 참조·descriptor 한도 초과는 typed-only. budget 선차감, 전체 원문/위치 정보 미완. fixture 미실행. DCR-277 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
