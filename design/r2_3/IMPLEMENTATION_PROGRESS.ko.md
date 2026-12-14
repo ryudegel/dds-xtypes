@@ -1273,3 +1273,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123am — use catalog value spelling for IDL enum builtins · PARTIAL/IN_PROGRESS
 
 부모 `e0b1cbe91d4920e9506659b751e3e5a4612e7294`. 기존 catalog 단일 value= 접두를 세 enum builtin과 Boolean에서 재사용한다. 합법 리터럴과 source lexical occurrence를 기존 lowering에서 확인하고 잘못된 값을 거부한다. 합성 메타데이터·전이 import는 미완료. fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-304 독립 검토 대기. 다음 IMPL-123an @id bounded UInt32 IDL expression과 기존 strict ID validator 유지. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123an — lower scoped IDL member ID integer expressions · PARTIAL/IN_PROGRESS
+
+부모 `1e23bb4141940877215c842b5e4cccac1fe6d383`. @id의 named/scoped UInt32 식을 기존 evaluator로 처리하고 기존 단일 literal 오류 구분과 안전한 원문도 보존한다. 기존 strict reserved ID, collision 및 predecessor 계약 fixture 작성·미실행. 일반 expression 원문과 공개 descriptor는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-305 독립 검토 대기. 다음 IMPL-123ao @hashid 단일 quoted string decoder 및 lexical occurrence 공유. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

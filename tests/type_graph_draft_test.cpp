@@ -572,6 +572,20 @@ int main() {
             annotated.members[1].id==2 && annotated.members[2].id==3 && annotated.members[2].key &&
             annotated.members[3].id==4 && annotated.members[3].optional &&
             annotated.members[3].try_construct==TryConstruct::Trim);
+        // @id는 lexical UInt32 식과 기존 SEQUENTIAL predecessor/중복 검사를 함께 사용한다.
+        check(idl.load_document({"local:model.idl",
+            "module Ids { const unsigned long Start=7; }; "
+            "@mutable struct ExplicitIds { @id(value=::Ids::Start+2) long a; @id(0x2) long b; long c; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto explicit_ids=output.roots[0];
+        const auto& id_members=std::get<StructSpec>(explicit_ids.spec()).members;
+        const auto& id_occurrences=explicit_ids.builtin_occurrences({explicit_ids.node(),AnnotationSiteKind::StructMember,1});
+        check(id_members[0].id==9 && id_members[1].id==2 && id_members[2].id==3 &&
+            id_occurrences[0]->lexical && id_occurrences[0]->lexical->at("value")=="0x2");
+        check(idl.load_document({"local:model.idl","@mutable struct Wrong { @id(1+1) long a; @id(2) long b; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(explicit_ids));
+        check(idl.load_document({"local:model.idl","@mutable struct Wrong { @id(value=0x0fffffff) long a; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(explicit_ids));
         check(idl.load_document({"local:model.idl",
             "module M { typedef long Number; }; module M { module Inner { typedef Number Local; }; "
             "struct Packet { ::M :: Inner :: Local value; }; };"},options,budget,output)==Status::Ok &&

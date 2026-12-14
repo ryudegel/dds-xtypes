@@ -880,6 +880,25 @@ private:
             return out;
         }
 
+        // 단일 positional ID는 기존 literal 오류 분류와 spelling을 유지한다.
+        // named/복합 식은 기존 scoped UInt32 evaluator에 전달하고 member ID 범위는 선언 resolver가 검사한다.
+        std::uint32_t member_id_argument(std::string_view& descriptor_value) {
+            expect("(");
+            if(token_.kind==IdlTokenKind::Number){
+                auto probe=lexer_;
+                IdlToken following;
+                check(probe.next(budget_,following));
+                if(following.lexeme==")"){
+                    descriptor_value=token_.lexeme;
+                    const auto value=unsigned_literal();
+                    expect(")");
+                    if(value>(std::numeric_limits<std::uint32_t>::max)())throw Failure{Status::LimitExceeded};
+                    return static_cast<std::uint32_t>(value);
+                }
+            }
+            return static_cast<std::uint32_t>(integer_expression(Kind::UInt32,")",true).magnitude);
+        }
+
         StructMemberDeclaration member_annotations(std::vector<CustomApplication>* custom=nullptr,
                                                    std::vector<SourceBuiltin>* builtin=nullptr) {
             StructMemberDeclaration out{};
@@ -895,10 +914,8 @@ private:
                 const bool bare=token_.lexeme!="(";
                 std::string_view descriptor_value;
                 if(kind=="id"){
-                    require(!out.id);expect("(");
-                    const auto value=unsigned_literal();expect(")");
-                    if(value>(std::numeric_limits<std::uint32_t>::max)())throw Failure{Status::LimitExceeded};
-                    out.id=static_cast<std::uint32_t>(value);
+                    require(!out.id);
+                    out.id=member_id_argument(descriptor_value);
                 }else if(kind=="try_construct"){
                     require(!out.try_construct.present());
                     if(!accept("("))out.try_construct=AnnotationSetting<TryConstruct>::bare();

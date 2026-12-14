@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123am (CURRENT)
+## 2026-12-14 — IMPL-123an (CURRENT)
+
+## IMPL-123an — lower scoped IDL member ID integer expressions · PARTIAL/IN_PROGRESS
+
+부모 `1e23bb4141940877215c842b5e4cccac1fe6d383`. @id의 named/scoped UInt32 식을 기존 evaluator로 처리하고 기존 단일 literal 오류 구분과 안전한 원문도 보존한다. 기존 strict reserved ID, collision 및 predecessor 계약 fixture 작성·미실행. 일반 expression 원문과 공개 descriptor는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-305 독립 검토 대기. 다음 IMPL-123ao @hashid 단일 quoted string decoder 및 lexical occurrence 공유. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123am
 
 ## IMPL-123am — use catalog value spelling for IDL enum builtins · PARTIAL/IN_PROGRESS
 
