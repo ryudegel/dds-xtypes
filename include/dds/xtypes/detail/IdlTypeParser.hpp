@@ -70,9 +70,11 @@ private:
             if(roots_.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
                 throw Failure{Status::LimitExceeded};
             check(budget_.charge(roots_.size(),roots_.size(),roots_.size()*sizeof(TypeRef)));
+            // 같은 freeze 결과에만 custom 적용을 붙인다. 모든 root는 동일 metadata를 공유한다.
+            const auto metadata=custom_metadata(*model);
             ParsedTypeDocument result;
             result.roots.reserve(roots_.size());
-            for(const auto& root:roots_)result.roots.emplace_back(model->arena_ref(),model->local_id(root));
+            for(const auto& root:roots_)result.roots.emplace_back(model->arena_ref(),model->local_id(root),metadata);
             return result;
         }
 
@@ -104,7 +106,10 @@ private:
                 return;
             }
             std::optional<std::uint32_t> bit_bound;
-            const auto annotations=aggregate_annotations(bit_bound,annotated);
+            std::vector<SourceAnnotationRef> custom;
+            const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
+            // 이번 단계는 구조체 정의의 bare application만 지원한다.
+            if(!custom.empty() && token_.lexeme!="struct")throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
                 throw Failure{Status::Unsupported};
@@ -126,7 +131,15 @@ private:
             }
             if(!annotations.extensibility && !annotations.autoid.present() && !annotations.nested.present() &&
                accept("const")){constant();return;}
-            if(accept("struct")){if(const auto root=structure(annotations))publish_root(*root);}
+            if(accept("struct")){
+                if(const auto root=structure(annotations)){
+                    for(const auto& annotation:custom){
+                        check(budget_.charge(1,1,sizeof(PendingCustom)));
+                        custom_.push_back({builder_.local_id(*root),annotation});
+                    }
+                    publish_root(*root);
+                }else if(!custom.empty())throw Failure{Status::Unsupported};
+            }
             else if(accept("union")){if(const auto root=union_type(annotations))publish_root(*root);}
             else{
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
@@ -308,11 +321,53 @@ private:
             expect(")");return AnnotationSetting<bool>::explicit_value(value);
         }
 
-        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,bool first) {
+        // 스코프 해석은 적용 시점에 수행한다. freeze 후 이름을 다시 탐색하지 않는다.
+        struct PendingCustom {NodeId target;SourceAnnotationRef annotation;};
+        void bare_custom(std::string name,std::vector<SourceAnnotationRef>& out) {
+            if(token_.lexeme=="(")throw Failure{Status::Unsupported};
+            check(budget_.charge(name.size()+1,1,sizeof(SourceAnnotationRef)));
+            out.push_back(builder_.resolve_annotation(name));
+        }
+
+        DeclarationMetadata::Ref custom_metadata(const ScopedTypeModel& model) {
+            if(custom_.empty())return {};
+            const auto& arena=model.arena_ref();
+            AnnotationAttachmentBuilder attachments(arena,{limits_.syntax_items,limits_.syntax_items,
+                limits_.max_session_bytes});
+            for(const auto& item:custom_){
+                const auto schema=model.annotation_node(item.annotation);
+                require(schema.has_value());
+                const auto& spec=std::get<AnnotationSpec>(arena->at(*schema));
+                // IDL 4.2와 XTypes 1.3에서 공통으로 허용되는 bare subset만 발행한다.
+                // 생략 정책이 다른 형태, lexical provenance 및 다른 site는 후속 계약이다.
+                if(spec.parameters.size()>1 || (!spec.parameters.empty() && !spec.parameters[0].default_value))
+                    throw Failure{Status::Unsupported};
+                const auto n=arena->size();
+                if(n>((std::numeric_limits<std::size_t>::max)()-32)/4)throw Failure{Status::LimitExceeded};
+                const auto work=4*n+32;
+                check(budget_.charge(work,1+spec.parameters.size(),sizeof(AnnotationDeclaration)+
+                    2*sizeof(AppliedAnnotation)+4*sizeof(AnnotationValue)));
+                auto declaration=std::make_shared<const AnnotationDeclaration>(arena,*schema,
+                    AnnotationLimits{1,16,work});
+                attachments.add_custom_bare({item.target,AnnotationSiteKind::Type,0},
+                    std::move(declaration),AnnotationOmissionPolicy::Idl42);
+            }
+            DeclarationMetadataParts parts;
+            parts.custom=attachments.freeze();
+            return std::make_shared<const DeclarationMetadata>(arena,std::move(parts));
+        }
+
+        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,bool first,
+                std::vector<SourceAnnotationRef>& custom) {
             AggregateAnnotations out;
             while(first || accept("@")){
                 first=false;
+                const bool absolute=accept("::");
                 const auto kind=name();
+                if(absolute || token_.lexeme=="::"){
+                    bare_custom(scoped_identifier(kind,absolute),custom);
+                    continue;
+                }
                 if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
                     require(!out.extensibility);
                     if(kind=="extensibility"){expect("(");out.extensibility=extensibility(name());expect(")");}
@@ -333,7 +388,7 @@ private:
                     require(value.magnitude!=0);
                     bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
-                else throw Failure{Status::Unsupported};
+                else bare_custom(scoped_identifier(kind),custom);
             }
             return out;
         }
@@ -765,6 +820,7 @@ private:
         std::size_t options_depth_=0;
         std::array<std::optional<SourceTypeRef>,0x12> primitives_{};
         std::vector<SourceTypeRef> roots_;
+        std::vector<PendingCustom> custom_;
         std::map<ScopeSymbolId,IntegerValue> constants_;
     };
 };

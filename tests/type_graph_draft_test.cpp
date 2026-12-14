@@ -140,6 +140,23 @@ int main() {
             std::get<std::int64_t>(*rule.parameters[0].default_value)==-7 &&
             std::get<bool>(*rule.parameters[1].default_value) && !rule.parameters[2].default_value);
         const auto saved_rule=output.roots[0];
+        // 다른 모듈에서 해석한 선언과 적용은 동일 arena 및 metadata를 공유한다.
+        {
+            OperationBudget annotation_budget({100000,100000,64,1024*1024});
+            ParsedTypeDocument applied;
+            check(idl.load_document({"local:model.idl",
+                "module Meta { @annotation Tag { long rank default 7; }; }; @::Meta::Tag struct Sample { long x; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto target=applied.roots[1];
+            const auto& records=target.custom_annotations({target.node(),AnnotationSiteKind::Type,0});
+            check(applied.roots[0].metadata()==target.metadata() && records.size()==1 &&
+                records[0].declaration->arena()==target.arena() &&
+                records[0].declaration->annotation_node()==applied.roots[0].node() &&
+                std::get<std::int64_t>(records[0].values[0])==7);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Required { long rank; }; @Required struct Sample { long x; };"},
+                options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(target));
+        }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));
         check(idl.load_document({"local:model.idl","enum Steps { @value(3) Low, High };"},

@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123i (CURRENT)
+
+## IMPL-123i — 동일 arena의 구조체 type site에 bare custom annotation 적용 · PARTIAL/IN_PROGRESS
+
+부모 `7ae4e60960152fc07162ae4f81f5c7b7fe1d10f4`. 기존 lexical resolve_annotation과 freeze된 annotation_node를 이용해 AnnotationAttachmentBuilder/DeclarationMetadata에 연결. 두 표준 공통 bare subset(0개 또는 명시 default 1개)만 지원하며 다른 site·named/positional·생략 정책 및 lexical provenance는 보류. 전체 문서 발행 전 적용 검증, 동일 arena/schema 및 실패 출력 보존 fixture 작성·미실행. 논리 예산 선차감(실제 heap peak 미검증). DCR-257 독립 검토 대기. 다음 WP08 explicit argument 또는 WP11 static collection. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-170c 새 창 인계 · PARTIAL/IN_PROGRESS (CURRENT)
 
 활성 브랜치 `xtypes-redesign-r2-1-impl-wire`. 마지막 소스 IMPL-123h `ebee6ce8222d8b2fa20fade7a882b03ad616a50b`, tree `49a40f967945803ca17bf4e0b2e0d7de2566dfcf`. 이번 창에 소스 배치 42건을 개별 [skip ci]로 비강제 push했으며 미커밋·미푸시 변경은 없다. 부모가 마지막으로 확인한 5시간 잔여 19%, 주간 18%에서 15% 기준 전 보존 여유를 두고 신규 작업을 중지했다. 이 작업 환경에서 사용량을 직접 조회할 수 없다.
