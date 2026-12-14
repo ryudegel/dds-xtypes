@@ -115,6 +115,11 @@ private:
             AnnotationOrder order;
             bool bare;
             std::optional<std::string> explicit_value;
+            AnnotationSetting<bool> enum_names;
+        };
+        struct EnumSourceAnnotations {
+            std::optional<std::uint32_t> bit_bound;
+            AnnotationSetting<bool> ignore_literal_names;
         };
         struct PendingBuiltin {AnnotationSite site;SourceBuiltin occurrence;};
 
@@ -128,14 +133,14 @@ private:
         // source name은 parsing 동안 살아 있지만 include 종료 후 사라질 수 있다.
         // occurrence name은 catalog의 정적 storage만 참조한다.
         void record_builtin(std::vector<SourceBuiltin>& out,std::string_view name,
-                            AnnotationOrder order,bool bare,std::string_view value={}){
+                            AnnotationOrder order,bool bare,std::string_view value={},AnnotationSetting<bool> enum_names={}){
             const auto* entry=find_builtin_annotation(name);
             require(entry!=nullptr);
             check(budget_.charge(1,1,sizeof(SourceBuiltin)+value.size()));
             // 검증한 source token을 복제해 include 문서가 닫힌 뒤에도 보존한다.
             std::optional<std::string> literal;
             if(!value.empty())literal.emplace(value);
-            out.push_back({entry->name,order,bare,std::move(literal)});
+            out.push_back({entry->name,order,bare,std::move(literal),enum_names});
         }
 
         void declaration(std::size_t module_depth) {
@@ -145,17 +150,19 @@ private:
                 if(const auto root=annotation_type())publish_root(*root);
                 return;
             }
-            std::optional<std::uint32_t> bit_bound;
+            EnumSourceAnnotations enumerated;
             std::vector<CustomApplication> custom;
             std::vector<SourceBuiltin> builtin;
             AnnotationSetting<bool> default_nested;
-            const auto annotations=aggregate_annotations(bit_bound,default_nested,annotated,custom,builtin);
+            const auto annotations=aggregate_annotations(enumerated,default_nested,annotated,custom,builtin);
             // 지원된 실제 정의 site에만 custom application을 발행한다.
             if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" &&
                token_.lexeme!="enum" && token_.lexeme!="bitmask" && token_.lexeme!="typedef")
                 throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
-            if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
+            if(enumerated.bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
+                throw Failure{Status::Unsupported};
+            if(enumerated.ignore_literal_names.present() && token_.lexeme!="enum")
                 throw Failure{Status::Unsupported};
             if(default_nested.present() && token_.lexeme!="module")throw Failure{Status::Unsupported};
             if(accept("module")){
@@ -202,13 +209,13 @@ private:
                     throw Failure{Status::Unsupported};
                 if(accept("typedef"))aliases(custom);
                 else if(accept("enum")){
-                    const auto root=enumeration(bit_bound.value_or(32),enumerated_extensibility(annotations.extensibility));
+                    const auto root=enumeration(enumerated.bit_bound.value_or(32),enumerated_extensibility(annotations.extensibility));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
                     queue_builtin({builder_.local_id(root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(root);
                 }
                 else if(accept("bitmask")){
-                    const auto root=bitmask(bit_bound.value_or(32),enumerated_extensibility(annotations.extensibility));
+                    const auto root=bitmask(enumerated.bit_bound.value_or(32),enumerated_extensibility(annotations.extensibility));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
                     queue_builtin({builder_.local_id(root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(root);
@@ -767,6 +774,12 @@ private:
                 BuiltinSiteBuilder builtin(arena,{limits_.syntax_items,limits_.syntax_items,limits_.max_session_bytes});
                 for(const auto& item:builtins_){
                     check(budget_.charge(2,1,sizeof(BuiltinOccurrence)+item.occurrence.name.size()));
+                    // DDS-XTypes 1.3 §7.3.1.2.1.11 정책은 enum의 semantic sidecar에 보존한다.
+                    // 적용의 source order와 explicit spelling은 기존 occurrence 경로가 소유한다.
+                    if(item.occurrence.enum_names.present()){
+                        check(budget_.charge(1,1,sizeof(NodeId)+sizeof(AnnotationSetting<bool>)));
+                        builtin.add_enum_setting(item.site.node,item.occurrence.enum_names);
+                    }
                     std::optional<AnnotationLexicalValues> lexical;
                     if(item.occurrence.bare)lexical.emplace();
                     else if(item.occurrence.explicit_value){
@@ -787,7 +800,7 @@ private:
             return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),consistency);
         }
 
-        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,
+        AggregateAnnotations aggregate_annotations(EnumSourceAnnotations& enumerated,
                 AnnotationSetting<bool>& default_nested,bool first,
                 std::vector<CustomApplication>& custom,std::vector<SourceBuiltin>& builtin) {
             AggregateAnnotations out;
@@ -829,11 +842,16 @@ private:
                     require(!default_nested.present());
                     default_nested=boolean_annotation();
                     continue;
+                }else if(kind=="ignore_literal_names"){
+                    require(!enumerated.ignore_literal_names.present());
+                    enumerated.ignore_literal_names=boolean_annotation(&descriptor_value);
+                    record_builtin(builtin,kind,order,bare,descriptor_value,enumerated.ignore_literal_names);
+                    continue;
                 }else if(kind=="bit_bound"){
-                    require(!bit_bound);expect("(");
+                    require(!enumerated.bit_bound);expect("(");
                     const auto value=integer_expression(Kind::UInt32,")",true);
                     require(value.magnitude!=0);
-                    bit_bound=static_cast<std::uint32_t>(value.magnitude);
+                    enumerated.bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
                 else {parse_custom(scoped_identifier(kind),custom);continue;}
                 record_builtin(builtin,kind,order,bare,descriptor_value);

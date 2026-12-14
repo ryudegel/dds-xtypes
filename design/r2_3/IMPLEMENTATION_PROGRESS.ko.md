@@ -1253,3 +1253,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123ai — read named value for checked Boolean builtins · PARTIAL/IN_PROGRESS
 
 부모 `0d33bf363653bc94f976db3287fef3292c6e46f6`. Boolean builtin의 기존 TRUE/FALSE parser에 단일 catalog 이름 value=를 연결한다. bare/default 및 기존 site 계약 보존. module 상속, named Type/member, 잘못된 이름과 실패 보존 fixture 작성·미실행. 일반 Boolean expression과 module occurrence 공개는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-300 독립 검토 대기. 다음 IMPL-123aj @ignore_literal_names의 기존 EnumNameComparison metadata 매핑. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123aj — lower enum literal-name policy into existing declaration metadata · PARTIAL/IN_PROGRESS
+
+부모 `8ad520cdf33d786c5087d9036f9e30fa87704b6a`. @ignore_literal_names의 bare/explicit Bool을 기존 enum semantic sidecar 및 source occurrence에 함께 연결한다. 단일 enum site, 중복/잘못된 site 거부 및 이전 출력 보존 fixture 작성·미실행. Remote WireSchema policy와 type evolution은 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-301 독립 검토 대기. 다음 IMPL-123ak의 @ignore_literal_names native pair 소비 증거를 기존 COMP 테스트와 대조하거나 독립 WP04/WP07 잔여. 이번 구간 소스 5개 개별 저장 확인(IMPL-123ag bffe38e, IMPL-123ah 2ca82a3, IMPL-157s 0d33bf3, IMPL-123ai 8ad520c, 이 커밋 123aj). 부모 시작 실측 5시간 85%, 주간 15%; 직접 확인 불가로 새 관측 전 신규 착수 보류. SCC advertised extent와 Bitset wire는 독립 근거 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

@@ -489,6 +489,21 @@ int main() {
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_ext));
         check(idl.load_document({"local:model.idl","@mutable bitmask Bad { A };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_ext));
+        // enum name 정책의 bare/explicit false/omission을 별도 semantic setting으로 읽는다.
+        check(idl.load_document({"local:model.idl",
+            "@ignore_literal_names enum Checked { A }; @ignore_literal_names(value=FALSE) enum Strict { B }; "
+            "enum Omitted { C };"},
+            options,budget,output)==Status::Ok && output.roots.size()==3);
+        const auto saved_name_policy=output.roots[0];
+        const auto& policies=saved_name_policy.metadata()->parts().builtin;
+        const auto bare=policies->enum_setting(saved_name_policy.node());
+        const auto strict=policies->enum_setting(output.roots[1].node());
+        check(bare.present() && !bare.argument() && bare.resolve(false,true) &&
+            strict.present() && strict.argument()==false && !policies->enum_setting(output.roots[2].node()).present());
+        check(idl.load_document({"local:model.idl","@ignore_literal_names bitmask Wrong { A };"},
+            options,budget,output)==Status::Unsupported && output.roots[0].same_snapshot(saved_name_policy));
+        check(idl.load_document({"local:model.idl","@ignore_literal_names @ignore_literal_names(FALSE) enum Wrong { A };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_name_policy));
         const auto bounded_enum=output.roots[0];
         check(idl.load_document({"local:model.idl","@bit_bound(33) enum Oversize { A };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(bounded_enum));
