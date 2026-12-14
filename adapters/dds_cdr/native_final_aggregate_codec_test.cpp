@@ -487,6 +487,33 @@ int main(){
         decoded.child.reset();
         check(Codec::print_data(decoded,128,gb,rendered)==Status::Ok && rendered.find("null")!=std::string::npos);
     }
+    // 선택된 nested key에 explicit child key가 없을 때 전체 child field를 선택한다.
+    {
+        struct Inner {std::int32_t number;bool flag;};
+        struct Outer {Inner child;std::uint16_t first;std::int32_t ignored;};
+        using Fallback=StaticFinalStructCodec<Outer,
+            StaticKeyStructField<8,&Outer::child,StaticField<7,&Inner::number>,StaticField<2,&Inner::flag>>,
+            StaticKeyField<1,&Outer::first>,StaticField<9,&Outer::ignored>>;
+        using Explicit=StaticFinalStructCodec<Outer,
+            StaticKeyStructField<8,&Outer::child,StaticField<7,&Inner::number>,StaticKeyField<2,&Inner::flag>>,
+            StaticKeyField<1,&Outer::first>,StaticField<9,&Outer::ignored>>;
+        using Keyless=StaticFinalStructCodec<Outer,
+            StaticStructField<8,&Outer::child,StaticKeyField<7,&Inner::number>,StaticField<2,&Inner::flag>>,
+            StaticField<1,&Outer::first>,StaticField<9,&Outer::ignored>>;
+        struct OptionalInner {std::optional<std::int32_t> value;};
+        struct OptionalOuter {OptionalInner child;};
+        using Unsupported=StaticFinalStructCodec<OptionalOuter,
+            StaticKeyStructField<1,&OptionalOuter::child,StaticField<1,&OptionalInner::value>>>;
+        static_assert(Fallback::reviewed && Explicit::reviewed && Keyless::reviewed && Unsupported::reviewed);
+        OperationBudget gb({2000,2000,16,65536});
+        std::size_t maximum=99;
+        check(Fallback::key_maximum_size(gb,maximum)==Status::Ok && maximum==8);
+        check(Explicit::key_maximum_size(gb,maximum)==Status::Ok && maximum==3);
+        check(Keyless::key_maximum_size(gb,maximum)==Status::Precondition && maximum==3);
+        check(Unsupported::key_maximum_size(gb,maximum)==Status::Unsupported && maximum==3);
+        OperationBudget shallow({1000,1000,1,65536});
+        check(Fallback::key_maximum_size(shallow,maximum)==Status::BudgetExceeded && maximum==3);
+    }
     // 정적 field descriptor의 canonical 최대는 non-key와 선언 순서에 무관하다.
     {
         struct KeySample {std::int64_t b,a;bool flag;std::int32_t ignored;};

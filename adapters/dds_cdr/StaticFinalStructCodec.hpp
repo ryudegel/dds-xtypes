@@ -24,7 +24,8 @@ struct StaticField {
     static constexpr auto pointer=Pointer;
 };
 
-// 검토된 정적 키 선언을 값 변환에 전달한다. 이 표시는 KeyHash/등록 근거를 만들지 않는다.
+// 검토된 정적 키 선언을 값 변환과 canonical projection에 전달한다.
+// 이 표시 자체만으로 DDS 등록/타입 동일성 근거가 생성되지는 않는다.
 template<std::uint32_t MemberId, auto Pointer>
 struct StaticKeyField : StaticField<MemberId,Pointer> {};
 
@@ -45,6 +46,13 @@ template<class T> struct StaticFinalFieldTraits<std::optional<T>> {
 template<std::uint32_t MemberId, auto Pointer,class... ChildFields>
 struct StaticStructField : StaticField<MemberId,Pointer> {};
 
+// required FINAL child를 key projection에 명시적으로 포함한다.
+template<std::uint32_t MemberId, auto Pointer,class... ChildFields>
+struct StaticKeyStructField : StaticStructField<MemberId,Pointer,ChildFields...> {};
+
+template<std::uint32_t Id,auto Pointer,class... Children>
+struct StaticFieldIsKey<StaticKeyStructField<Id,Pointer,Children...>> : std::true_type {};
+
 template<class T,class... Fields> class StaticFinalStructCodec;
 
 template<class... Fields> struct StaticFieldPack {};
@@ -58,6 +66,9 @@ struct StaticNestedCodec<V,StaticStructField<Id,Pointer,ChildFields...>> {
     using Codec=StaticFinalStructCodec<V,ChildFields...>;
     using Fields=StaticFieldPack<ChildFields...>;
 };
+template<class V,std::uint32_t Id,auto Pointer,class... Children>
+struct StaticNestedCodec<V,StaticKeyStructField<Id,Pointer,Children...>>
+    : StaticNestedCodec<V,StaticStructField<Id,Pointer,Children...>> {};
 
 template<class T,class... Fields>
 class StaticFinalStructCodec final {
@@ -95,17 +106,28 @@ class StaticFinalStructCodec final {
     static constexpr bool fixed_key_supported=((!StaticFieldIsKey<Fields>::value ||
         (Traits<Field<Fields>>::supported && std::is_integral_v<typename StaticFinalFieldTraits<Field<Fields>>::Value> &&
          !StaticFinalFieldTraits<Field<Fields>>::optional)) && ...);
-    struct KeyEntry {std::uint32_t id;std::size_t width;};
+    // 선택된 child에 명시 key가 없는 경우 전체 field가 effective key다.
+    // 이 좁은 projection에서는 optional 및 고정 정수/Boolean 이외 leaf는 거부한다.
+    template<class F> static constexpr bool key_field_supported() noexcept {
+        if constexpr(StaticFinalFieldTraits<Field<F>>::optional)return false;
+        else if constexpr(Nested<F>::nested)return Nested<F>::Codec::canonical_nested_key_supported;
+        else return Traits<Field<F>>::supported && std::is_integral_v<Value<F>>;
+    }
+    template<bool All> static constexpr bool key_projection_supported() noexcept {
+        return (((!All && !StaticFieldIsKey<Fields>::value) || key_field_supported<Fields>()) && ...);
+    }
+    struct KeyEntry {std::uint32_t id;};
 
-    // IDL 선언 순서와 무관하게 canonical MemberId 오름차순으로 정렬한다.
-    // descriptor의 ID 중복 검사는 기존 reviewed 조건에서 담당한다.
-    static constexpr std::array<KeyEntry,key_count> key_entries() noexcept {
-        std::array<KeyEntry,key_count> entries{};
+    // IDL 선언 순서와 무관하게 각 구조체 scope에서 MemberId 오름차순으로 정렬한다.
+    // All=true는 이미 key로 선택된 child에 explicit key가 없는 경우에만 사용한다.
+    template<bool All=false>
+    static constexpr std::array<KeyEntry,All?sizeof...(Fields):key_count> key_entries() noexcept {
+        std::array<KeyEntry,All?sizeof...(Fields):key_count> entries{};
         std::size_t index=0;
-        const auto add=[&](auto id,auto width,bool key) constexpr {
-            if(key)entries[index++]={id,width};
+        const auto add=[&](auto id,bool key) constexpr {
+            if(key)entries[index++]={id};
         };
-        (add(Fields::id,Traits<Field<Fields>>::width,StaticFieldIsKey<Fields>::value),...);
+        (add(Fields::id,All || StaticFieldIsKey<Fields>::value),...);
         for(std::size_t i=1;i<entries.size();++i){
             const auto next=entries[i];
             auto j=i;
@@ -149,6 +171,7 @@ public:
     static constexpr bool reviewed=supported;
     static constexpr bool has_optional_fields=optional;
     static constexpr bool has_key_fields=(field_has_key<Fields>() || ...);
+    static constexpr bool canonical_nested_key_supported=supported && key_projection_supported<key_count==0>();
     static constexpr bool diagnostic_supported=supported && (field_printable<Fields>() && ...);
     // 이 순서는 wire의 선언 순서이며 ID 정렬 결과가 아니다.
     static constexpr std::array<std::uint32_t,sizeof...(Fields)> member_ids{{Fields::id...}};
@@ -193,16 +216,12 @@ public:
     // DDS-XTypes 1.3 §7.6.8의 정적 고정 key 최대는 canonical PLAIN_CDR2 기준이다.
     // sample profile, 현재 값 및 실행 scratch cap과 독립적으로 산정한다.
     static Status key_maximum_size(OperationBudget& budget,std::size_t& out) noexcept {
-        if constexpr(!supported || !fixed_key_supported)return Status::Unsupported;
+        if constexpr(!supported || !key_projection_supported<false>())return Status::Unsupported;
         else if constexpr(!key_count)return Status::Precondition;
         else{
-            const auto st=budget.charge(key_count,key_count,0);
-            if(st!=Status::Ok)return st;
             try{
-                constexpr auto entries=key_entries();
                 cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,(std::numeric_limits<std::size_t>::max)());
-                for(const auto& entry:entries)
-                    if(!size.scalar(entry.width))return Status::LimitExceeded;
+                const auto st=key_layout_body<false>(size,budget);if(st!=Status::Ok)return st;
                 out=size.size();return Status::Ok;
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(...){return Status::Error;}
@@ -430,6 +449,30 @@ private:
 
     static bool header_extent(std::size_t size,bool delimited) noexcept {
         return !delimited || (size>=4 && size-4<=(std::numeric_limits<std::uint32_t>::max)());
+    }
+
+    // canonical key는 이미 열린 동일 Core calculator에서 하위 projection을 이어간다.
+    // nested FINAL 자체의 sample wire framing이나 별도 정렬 원점을 도입하지 않는다.
+    template<bool All>
+    static Status key_layout_body(cdr::CdrSizeCalculator& size,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        constexpr auto entries=key_entries<All>();
+        for(const auto& entry:entries){
+            auto st=budget.charge(sizeof...(Fields),1,0);if(st!=Status::Ok)return st;
+            if(!((entry.id==Fields::id && (st=key_layout_member<Fields>(size,budget),true)) || ...))
+                return Status::Error;
+            if(st!=Status::Ok)return st;
+        }
+        return Status::Ok;
+    }
+    static Status nested_key_layout(cdr::CdrSizeCalculator& size,OperationBudget& budget) {
+        return key_layout_body<key_count==0>(size,budget);
+    }
+    template<class F>
+    static Status key_layout_member(cdr::CdrSizeCalculator& size,OperationBudget& budget) {
+        if constexpr(!key_field_supported<F>())return Status::Unsupported;
+        else if constexpr(Nested<F>::nested)return Nested<F>::Codec::nested_key_layout(size,budget);
+        else return size.scalar(Traits<Field<F>>::width)?Status::Ok:Status::LimitExceeded;
     }
 
     // key marker가 없는 field는 값을 읽지 않는다. optional/지원하지 않는 key는
