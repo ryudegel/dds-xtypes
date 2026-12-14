@@ -315,6 +315,25 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Number { double value default 1e; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(float_item));
+            // Char8/16의 quote 종류, escape와 descriptor provenance를 검사한다.
+            check(idl.load_document({"local:model.idl",
+                "@annotation Letter { char narrow default 'A'; wchar wide default L'\\u03bb'; }; "
+                "@Letter(narrow='\\n',wide=L'\\u03a9') struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto char_item=applied.roots[1];
+            const auto& char_params=std::get<AnnotationSpec>(applied.roots[0].spec()).parameters;
+            const auto& chars=char_item.custom_annotations({char_item.node(),AnnotationSiteKind::Type,0})[0];
+            check(std::get<std::uint64_t>(*char_params[0].default_value)==65 &&
+                std::get<std::uint64_t>(*char_params[1].default_value)==0x03bb &&
+                std::get<std::uint64_t>(chars.values[0])==10 &&
+                std::get<std::uint64_t>(chars.values[1])==0x03a9 && chars.lexical &&
+                chars.lexical->at("wide")=="\\u03a9");
+            check(idl.load_document({"local:model.idl",
+                "@annotation Letter { wchar value default '\\n'; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(char_item));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Letter { wchar value; }; @Letter(L'\\ud800') struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(char_item));
             // enum parameter는 실제 lexical declaration identity를 검증한다.
             check(idl.load_document({"local:model.idl",
                 "module M { enum Color { Red, Blue }; @annotation Tag { Color value default Red; }; }; @M::Tag(::M::Blue) struct Item { long x; };"},

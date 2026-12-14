@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ae (CURRENT)
+## 2026-12-14 — IMPL-123af (CURRENT)
+
+## IMPL-123af — lower Char8 and Char16 annotation literals · PARTIAL/IN_PROGRESS
+
+부모 `248a8ed0d125d96c312e863f351237ea4cf39b56`. Char8/16 선언 기본값과 적용 인자에서 quote 종류를 확인하고 기존 descriptor 문자 decoder·model validation을 공유한다. escape·wide provenance 및 잘못된 prefix·surrogate 실패 보존 fixture 작성·미실행. 상수 표현식·일반 union case 문자 도메인 확대는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/AnnotationLiteral.hpp`, `tests/type_graph_draft_test.cpp`. DCR-293 독립 검토 대기. 다음 IMPL-157p 검토된 FINAL aggregate typed get/set. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ae
 
 ## IMPL-123ae — lower Float32 and Float64 annotation literals · PARTIAL/IN_PROGRESS
 

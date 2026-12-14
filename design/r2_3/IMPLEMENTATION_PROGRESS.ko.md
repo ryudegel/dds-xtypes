@@ -1221,3 +1221,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123ae — lower Float32 and Float64 annotation literals · PARTIAL/IN_PROGRESS
 
 부모 `d3a1fcedd104c9b49f7c2cde971380b6b14d60a6`. Float32/64 선언 기본값과 적용 인자를 기존 checked decimal converter에 연결한다. IDL unary sign 및 signed zero, exponent, 범위·잘못된 문법 시 이전 출력 유지 fixture 작성·미실행. Float128, 일반 산술·상수 및 signed provenance는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/AnnotationLiteral.hpp`, `tests/type_graph_draft_test.cpp`. DCR-292 독립 검토 대기. 다음 IMPL-123af Char8/Char16 annotation literal 및 descriptor 재사용. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123af — lower Char8 and Char16 annotation literals · PARTIAL/IN_PROGRESS
+
+부모 `248a8ed0d125d96c312e863f351237ea4cf39b56`. Char8/16 선언 기본값과 적용 인자에서 quote 종류를 확인하고 기존 descriptor 문자 decoder·model validation을 공유한다. escape·wide provenance 및 잘못된 prefix·surrogate 실패 보존 fixture 작성·미실행. 상수 표현식·일반 union case 문자 도메인 확대는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/AnnotationLiteral.hpp`, `tests/type_graph_draft_test.cpp`. DCR-293 독립 검토 대기. 다음 IMPL-157p 검토된 FINAL aggregate typed get/set. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

@@ -62,6 +62,14 @@ public:
         if (wide) return utf16;
         return narrow;
     }
+    // IDL quote와 wide prefix를 제거한 뒤 descriptor와 같은 escape/Unicode decoder를 사용한다.
+    static AnnotationValue parse_character_content(Kind kind,std::string_view text,std::size_t& steps) {
+        if(kind!=Kind::Char8 && kind!=Kind::Char16)throw std::invalid_argument("annotation character kind");
+        if(text.size()>steps)throw std::length_error("annotation character literal byte-work budget");
+        steps-=text.size();
+        if(!valid_utf8_no_nul(text))throw std::invalid_argument("annotation literal UTF-8");
+        return character(text,kind==Kind::Char16,steps);
+    }
     static AnnotationValue parse(const TypeArena& arena,NodeId id,std::string_view text,std::size_t& steps) {
         if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
         steps-=text.size();
@@ -80,12 +88,7 @@ public:
                 case Kind::Float32:return floating<float>(text);
                 case Kind::Float64:return floating<double>(text);
                 case Kind::Float128:return Binary128Literal::parse(text,steps);
-                case Kind::Char8:case Kind::Char16: {
-                    const bool wide=primitive->kind==Kind::Char16;
-                    std::size_t pos=0;const auto cp=scalar(text,pos,wide,'\'',steps);
-                    if (pos!=text.size() || cp>(wide?0xffffu:0xffu)) throw std::invalid_argument("annotation character range/count");
-                    return std::uint64_t(cp);
-                }
+                case Kind::Char8:case Kind::Char16:return character(text,primitive->kind==Kind::Char16,steps);
                 default:throw UnsupportedAnnotationLiteral();
                 }
             }
@@ -213,6 +216,12 @@ private:
         if (r.ec!=std::errc{} || r.ptr!=text.data()+text.size() || !std::isfinite(value))
             throw std::invalid_argument("annotation floating range");
         return value;
+    }
+    static std::uint64_t character(std::string_view text,bool wide,std::size_t& steps) {
+        std::size_t pos=0;
+        const auto cp=scalar(text,pos,wide,'\'',steps);
+        if(pos!=text.size() || cp>(wide?0xffffu:0xffu))throw std::invalid_argument("annotation character range/count");
+        return cp;
     }
     static unsigned hex(char c) noexcept {
         if (digit(c)) return static_cast<unsigned>(c-'0');

@@ -506,6 +506,22 @@ private:
             return value;
         }
 
+        // IDL 4.2 §7.2.6.2의 narrow/wide quote를 확인하고 단일 native 문자 값만 허용한다.
+        AnnotationValue character_constant(Kind kind) {
+            require(token_.kind==IdlTokenKind::CharacterLiteral);
+            const auto spelling=token_.lexeme;
+            const bool wide=kind==Kind::Char16;
+            const auto prefix=wide?2u:1u;
+            require(spelling.size()>prefix && (wide?spelling.substr(0,2)=="L'":spelling.front()=='\''));
+            auto value=[&]{
+                ParserSemanticWork work(budget_);
+                return AnnotationLiteral::parse_character_content(kind,
+                    spelling.substr(prefix,spelling.size()-prefix-1),work.remaining());
+            }();
+            advance();
+            return value;
+        }
+
         // 실제 선언 parameter의 kind로 값을 읽는다. 기존 bounded expression을 공유한다.
         AnnotationValue custom_value(const AnnotationParameter& parameter,bool* more=nullptr) {
             const auto id=resolved_type_id(parameter.type);
@@ -535,6 +551,12 @@ private:
                 if(!more || !*more)expect(")");
                 return value;
             }
+            if(kind==Kind::Char8 || kind==Kind::Char16){
+                auto value=character_constant(kind);
+                if(more)*more=accept(",");
+                if(!more || !*more)expect(")");
+                return value;
+            }
             const auto value=integer_expression(kind,")",false,more);
             if(AnnotationScalarConstant::signed_kind(kind))return IntegerExpression::narrow<std::int64_t>(value);
             return value.magnitude;
@@ -554,9 +576,12 @@ private:
             bool supported=single && (first.kind==IdlTokenKind::Number ||
                 (kind==Kind::Boolean && (literal=="TRUE" || literal=="FALSE")) ||
                 (kind==Kind::Enum && first.kind==IdlTokenKind::Identifier));
-            if(single && first.kind==IdlTokenKind::StringLiteral &&
-               (kind==Kind::String8 || kind==Kind::String16)){
-                const auto prefix=kind==Kind::String16?2u:1u;
+            const bool text=first.kind==IdlTokenKind::StringLiteral &&
+                (kind==Kind::String8 || kind==Kind::String16);
+            const bool character=first.kind==IdlTokenKind::CharacterLiteral &&
+                (kind==Kind::Char8 || kind==Kind::Char16);
+            if(single && (text || character)){
+                const auto prefix=kind==Kind::String16 || kind==Kind::Char16?2u:1u;
                 literal=literal.substr(prefix,literal.size()-prefix-1);
                 supported=true;
             }
@@ -1036,7 +1061,8 @@ private:
                                             kind==Kind::UInt32 || kind==Kind::UInt64;
                 if(!signed_integer && !unsigned_integer && kind!=Kind::Boolean &&
                    kind!=Kind::String8 && kind!=Kind::String16 && kind!=Kind::Enum &&
-                   kind!=Kind::Float32 && kind!=Kind::Float64)throw Failure{Status::Unsupported};
+                   kind!=Kind::Float32 && kind!=Kind::Float64 &&
+                   kind!=Kind::Char8 && kind!=Kind::Char16)throw Failure{Status::Unsupported};
                 const auto parameter=name();
                 std::optional<AnnotationValue> value;
                 if(accept("default")){
@@ -1050,6 +1076,8 @@ private:
                         expect(";");
                     }else if(kind==Kind::Float32 || kind==Kind::Float64){
                         value.emplace(floating_constant(kind));expect(";");
+                    }else if(kind==Kind::Char8 || kind==Kind::Char16){
+                        value.emplace(character_constant(kind));expect(";");
                     }else{
                         const auto literal=integer_expression(kind,";");
                         if(signed_integer)value.emplace(IntegerExpression::narrow<std::int64_t>(literal));
