@@ -717,16 +717,26 @@ int main() {
             {{bridge_hash},bridge_bytes},{{bridge_min_hash},bridge_min_bytes},
             {{w::CompleteComponentMemberId{digest,2,0}},snapshot_body(as_range(received))},
             {{w::MinimalComponentMemberId{witness_hash,2,0}},snapshot_body(witness_resolved)}}};
+        struct BridgeClock {mutable unsigned reads=0;unsigned expire_on_read=0;};
+        const auto clock_source=std::make_shared<BridgeClock>();
         TypeLookupStore bridge_store(4,bridge_bytes.size()+bridge_min_bytes.size()+received.size()+witness_resolved.size(),
-            4,10,{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+            4,10,{clock_source,[](const void* context) noexcept -> std::uint64_t {
+                const auto& source=*static_cast<const BridgeClock*>(context);
+                ++source.reads;
+                return source.expire_on_read && source.reads>=source.expire_on_read?11:1;
+            }});
         LookupDeadline bridge_deadline;
         check(bridge_store.deadline_after(10,bridge_deadline)==Status::Ok);
         check(w::MixedSccLookupAdmission::insert_ordinary(bridge_store,std::move(bridge_snapshot),bridge_hash,
             bridge_min_hash,bridge_ids,witness_limits,4096,10000,bridge_budget)==Status::Ok);
-        check(bridge_store.get_mixed_before({{{bridge_hash},{bridge_min_hash},ca.id,ma.id}},
-            bridge_deadline,bridge_budget,bridge_snapshot)==Status::Ok);
-        check(w::verify_mixed_ordinary_snapshot(bridge_snapshot,bridge_hash,bridge_min_hash,bridge_ids,
-            witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok && bridge_proof->all_received());
+        const dds::xtypes::detail::TypeObjectQuery bridge_query{{{bridge_hash},{bridge_min_hash},ca.id,ma.id}};
+        check(w::resolve_mixed_ordinary_pair(bridge_store,bridge_deadline,bridge_query,bridge_hash,bridge_min_hash,
+            bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Ok && bridge_proof->all_received());
+        // 조회 전후에는 유효하지만 검증물을 발행하기 직전에 만료된다.
+        clock_source->expire_on_read=clock_source->reads+3;
+        check(w::resolve_mixed_ordinary_pair(bridge_store,bridge_deadline,bridge_query,bridge_hash,bridge_min_hash,
+            bridge_ids,witness_limits,4096,10000,bridge_budget,bridge_proof)==Status::Precondition &&
+            bridge_proof->all_received() && bridge_proof->complete().bytes==bridge_hash.bytes);
         auto bad_raw=received;bad_raw.back()^=1;
         const Bodies corrupt_raw{{digest.bytes,as_range(bad_raw)}};
         check(w::OrdinarySccPairEvidence::verify_received(bridge_hash,as_range(bridge_bytes),bridge_min_hash,

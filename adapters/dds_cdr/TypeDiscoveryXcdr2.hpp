@@ -207,24 +207,42 @@ private:
     }
 };
 
-// 호출자가 확보한 전체 후보 ID를 한 lookup snapshot으로 읽고 도달성을 재검증한다.
-// 검증 도중 만료된 후보나 부분 조회 결과로 기존 출력을 교체하지 않는다.
-inline detail::Status resolve_mixed_scc_pair(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
-        const detail::TypeObjectQuery& query,const detail::TypeIdentifierWithSize& complete,
-        const detail::TypeIdentifierWithSize& minimal,const CompleteToMinimalIds& mapping,
-        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
-        std::optional<ClosedSccPairEvidence>& out) noexcept {
+// 호출자가 확보한 전체 후보 ID를 한 조회로 읽는다. 두 root 형식 모두
+// 완성된 proof 발행 직전에 같은 저장소 시한을 다시 확인한다.
+template<class Evidence,class Verify>
+detail::Status resolve_mixed_lookup_evidence(const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const detail::TypeObjectQuery& query,detail::OperationBudget& budget,
+        std::optional<Evidence>& out,Verify&& verify) noexcept {
     using detail::Status;
     detail::MixedLookupReply snapshot;
     auto st=store.get_mixed_before(query,deadline,budget,snapshot);
     if(st!=Status::Ok)return st;
-    std::optional<ClosedSccPairEvidence> candidate;
-    st=verify_mixed_scc_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,candidate);
+    std::optional<Evidence> candidate;
+    st=verify(snapshot,candidate);
     if(st!=Status::Ok)return st;
     st=store.check_deadline(deadline);
     if(st!=Status::Ok)return st;
     out=std::move(candidate);
     return Status::Ok;
+}
+
+inline detail::Status resolve_mixed_scc_pair(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+        const detail::TypeObjectQuery& query,const detail::TypeIdentifierWithSize& complete,
+        const detail::TypeIdentifierWithSize& minimal,const CompleteToMinimalIds& mapping,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+        std::optional<ClosedSccPairEvidence>& out) noexcept {
+    return resolve_mixed_lookup_evidence(store,deadline,query,budget,out,[&](const auto& snapshot,auto& candidate) {
+        return verify_mixed_scc_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,candidate);
+    });
+}
+
+inline detail::Status resolve_mixed_ordinary_pair(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+        const detail::TypeObjectQuery& query,CompleteHash complete,MinimalHash minimal,const CompleteToMinimalIds& mapping,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+        std::optional<OrdinarySccPairEvidence>& out) noexcept {
+    return resolve_mixed_lookup_evidence(store,deadline,query,budget,out,[&](const auto& snapshot,auto& candidate) {
+        return verify_mixed_ordinary_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,candidate);
+    });
 }
 
 // 등록 authority는 내부 discovery composition에 두고 wire/설치 preview header에 노출하지 않는다.

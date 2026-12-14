@@ -932,3 +932,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108aa admit ordinary roots anchored in verified SCC lookup closures · PARTIAL/IN_PROGRESS
 
 부모 `4878204e1b20fca3f6f7187bb269a3b18607deea`. SCC와 ordinary root가 공용 bounded raw catalogue parser를 쓰고 ordinary root의 양쪽 실제 body·SCC 도달 폐쇄를 기존 paired verifier에 연결한다. 검증 완성 후 같은 atomic batch에 넣는다. SCC-referencing alias를 저장·조회·재검증하는 fixture 작성·미실행 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-224 독립 검토 대기. 다음 IMPL-108ab ordinary-with-SCC의 명시 deadline 조회 및 후속 광고 extent는 별도 검토. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-108ab bind ordinary mixed lookup proofs to the publication deadline · PARTIAL/IN_PROGRESS
+
+부모 `17cec7ab5c216d4527efc6d51aa0077eaccb7738`. ordinary root with SCC와 SCC root의 한 snapshot·최종 deadline 발행 경로를 공유한다. 검증 도중 만료 시 기존 완성 proof를 보존하는 clock fixture 작성·미실행. 광고 extent, 외부 RPC와 SCC 원격 schema는 별도 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-225 독립 검토 대기. 다음 IMPL-108ac 또는 WP08 확정 독립 항목. annotation-only enum은 원본 witness를 확인하고 없는 semantics를 만들어내지 않는다.. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
