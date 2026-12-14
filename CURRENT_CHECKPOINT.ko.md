@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163l (CURRENT)
+## 2026-12-14 — IMPL-163m (CURRENT)
+
+## IMPL-163m — transfer exact reviewed integer and IEEE structure fields · PARTIAL/IN_PROGRESS
+
+부모 `555d5e0ad98c9fd1d34d066ea86cedab50aa25ec`. 기존 reviewed field pack의 고정 폭 signed/unsigned와 Float32/64의 exact Kind를 확대한다. DAT canonical holder에서 읽을 때 좁은 정수 범위를 확인하고 Boolean/IEEE typed 대안을 유지한다. UInt64 최대·Int8·optional signed zero fixture 작성·미실행. 일반 수치 coercion·Enum/Bitset 등은 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-325 독립 검토 대기. 다음 IMPL-163n same-schema APPENDABLE의 실제 static/dynamic profile 증거를 매핑에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163l
 
 ## IMPL-163l — preserve matching optional presence in structure conversion · PARTIAL/IN_PROGRESS
 

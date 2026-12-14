@@ -1353,3 +1353,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163l — preserve matching optional presence in structure conversion · PARTIAL/IN_PROGRESS
 
 부모 `667db03a52e42a7bdfa706a3d4875453d14dca39`. 동일 optional 선언만 매핑하고 DAT stage write/clear 및 static 후보 reset으로 checked present/absent 전이를 전달한다. 값과 부재를 구분하고 양방향 단계에서 실패 시 기존 대상 유지 fixture 작성·미실행. optional의 다른 wire profile 제한 및 generic default는 유지. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-324 독립 검토 대기. 다음 IMPL-163m 검토된 나머지 정수/IEEE fixed scalar의 exact kind 전달. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163m — transfer exact reviewed integer and IEEE structure fields · PARTIAL/IN_PROGRESS
+
+부모 `555d5e0ad98c9fd1d34d066ea86cedab50aa25ec`. 기존 reviewed field pack의 고정 폭 signed/unsigned와 Float32/64의 exact Kind를 확대한다. DAT canonical holder에서 읽을 때 좁은 정수 범위를 확인하고 Boolean/IEEE typed 대안을 유지한다. UInt64 최대·Int8·optional signed zero fixture 작성·미실행. 일반 수치 coercion·Enum/Bitset 등은 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-325 독립 검토 대기. 다음 IMPL-163n same-schema APPENDABLE의 실제 static/dynamic profile 증거를 매핑에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

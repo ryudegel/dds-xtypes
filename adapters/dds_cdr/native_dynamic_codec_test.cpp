@@ -6,6 +6,7 @@
 #include "StructureTypeSupportConversion.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
+#include <cmath>
 #include <cstdlib>
 #include <array>
 
@@ -914,6 +915,40 @@ int main(){
         check(stat->get_final(sr,budget,actual)==Status::Ok && !actual.flag && actual.count==77 && actual.local==99);
         check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.flag && actual.count==-42 && actual.local==99);
+    }
+    {
+        // 검토 scalar width/부호의 바깥 값을 host narrowing으로 바꾸지 않고 exact Kind만 왕복한다.
+        TypeArenaBuilder builder({{5,12},1000});
+        for(NodeId i=0;i<5;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int8});
+        builder.define_node(1,PrimitiveSpec{Kind::UInt16});
+        builder.define_node(2,PrimitiveSpec{Kind::Float32});
+        builder.define_node(3,PrimitiveSpec{Kind::UInt64});
+        builder.define_node(4,StructSpec{"Widths",AggregateExt::Final,{},
+            {{1,"small",0},{2,"medium",1},{3,"precise",2,false,true},{4,"large",3}}});
+        auto budget=enough();
+        struct Record {std::int8_t small;std::uint16_t medium;std::optional<float> precise;std::uint64_t large;};
+        using Support=StaticTypeSupport<Record,StaticField<1,&Record::small>,StaticField<2,&Record::medium>,
+            StaticField<3,&Record::precise>,StaticField<4,&Record::large>>;
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,32,8};
+        std::shared_ptr<const Support> stat;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(Support::create("Widths",{profile.version,profile.endian,profile.max_bytes},budget,stat)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Widths",TypeRef(builder.freeze(),4),
+            {profile,profile,{8,8,0,8192},true},budget,dyn)==Status::Ok);
+        OwnedSample s,d;
+        SampleRef sw,dw;ConstSampleRef sr,dr;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+            dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok);
+        const auto largest=(std::numeric_limits<std::uint64_t>::max)();
+        check(stat->set_final(sw,{-128,65535,-0.0f,largest},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        check(stat->set_final(sw,{},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+        Record actual{};
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.small==-128 && actual.medium==65535 &&
+            actual.precise && std::signbit(*actual.precise) && actual.large==largest);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

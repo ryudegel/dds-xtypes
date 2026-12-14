@@ -85,9 +85,23 @@ private:
     template<class V>
     static constexpr Kind value_kind() noexcept {
         if constexpr(std::is_same_v<V,bool>)return Kind::Boolean;
+        else if constexpr(std::is_same_v<V,std::int8_t>)return Kind::Int8;
+        else if constexpr(std::is_same_v<V,std::int16_t>)return Kind::Int16;
         else if constexpr(std::is_same_v<V,std::int32_t>)return Kind::Int32;
+        else if constexpr(std::is_same_v<V,std::int64_t>)return Kind::Int64;
+        else if constexpr(std::is_same_v<V,std::uint8_t>)return Kind::UInt8;
+        else if constexpr(std::is_same_v<V,std::uint16_t>)return Kind::UInt16;
+        else if constexpr(std::is_same_v<V,std::uint32_t>)return Kind::UInt32;
+        else if constexpr(std::is_same_v<V,std::uint64_t>)return Kind::UInt64;
+        else if constexpr(std::is_same_v<V,float>)return Kind::Float32;
+        else if constexpr(std::is_same_v<V,double>)return Kind::Float64;
         else return Kind::None;
     }
+
+    // DAT는 좁은 정수도 canonical signed/unsigned 64비트 값으로 읽고 쓴다.
+    template<class V>
+    using ScalarHolder=std::conditional_t<std::is_integral_v<V> && !std::is_same_v<V,bool>,
+        std::conditional_t<std::is_signed_v<V>,std::int64_t,std::uint64_t>,V>;
 
     template<class T,class... Fields>
     static Status map_fields(const ValueLayout& layout,StaticAggregateFraming framing,
@@ -158,18 +172,18 @@ private:
         const auto st=access.read_slot(root,address,value,budget);
         if(st!=Status::Ok)return st;
         if(value.kind!=kind)return Status::Error;
-        if constexpr(kind==Kind::Boolean){
-            const auto* boolean=std::get_if<bool>(&value.scalar);
-            if(!boolean)return Status::Error;
-            field=*boolean;
-        }else if constexpr(kind==Kind::Int32){
-            // 기존 typed DAT는 Int32의 checked 값을 int64 대안으로 읽는다.
-            const auto* number=std::get_if<std::int64_t>(&value.scalar);
-            if(!number || *number<(std::numeric_limits<std::int32_t>::min)() ||
-               *number>(std::numeric_limits<std::int32_t>::max)())return Status::Error;
-            field=static_cast<V>(*number);
-        }else return Status::Unsupported;
-        return Status::Ok;
+        if constexpr(kind==Kind::None)return Status::Unsupported;
+        else{
+            using Holder=ScalarHolder<V>;
+            const auto* stored=std::get_if<Holder>(&value.scalar);
+            if(!stored)return Status::Error;
+            if constexpr(!std::is_same_v<Holder,V>){
+                if(*stored<static_cast<Holder>((std::numeric_limits<V>::min)()) ||
+                   *stored>static_cast<Holder>((std::numeric_limits<V>::max)()))return Status::Error;
+            }
+            field=static_cast<V>(*stored);
+            return Status::Ok;
+        }
     }
 
     template<class T,class F>
@@ -187,11 +201,8 @@ private:
             else return field;
         }();
         // stage.write_slot은 원소 검증 성공 후에만 optional presence를 만든다.
-        if constexpr(kind==Kind::Boolean)
-            return candidate.write_slot(root,address,ValueInput{kind,value},budget);
-        else if constexpr(kind==Kind::Int32)
-            return candidate.write_slot(root,address,ValueInput{kind,std::int64_t{value}},budget);
-        else return Status::Unsupported;
+        if constexpr(kind==Kind::None)return Status::Unsupported;
+        else return candidate.write_slot(root,address,ValueInput{kind,ScalarHolder<V>{value}},budget);
     }
 };
 
