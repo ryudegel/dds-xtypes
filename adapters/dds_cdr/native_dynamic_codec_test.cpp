@@ -1333,6 +1333,12 @@ int main(){
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,budget)==Status::Ok);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==72);
         check(stat->set_final(sw,{96},budget)==Status::Ok);
+        OperationBudget no_write({0,0,0,0});
+        check(StructureTypeSupportConversion::to_dynamic_path(*stat,sr,*dyn,dw,{7,7},no_write)==Status::BudgetExceeded);
+        ValueInput preserved{};
+        check(dyn->get(dr,{{MemberSelector{7},MemberSelector{7},MemberSelector{7}}},budget,preserved)==Status::Ok &&
+            std::get<std::int64_t>(preserved.scalar)==72);
+        check(StructureTypeSupportConversion::to_dynamic_path(*stat,dr,*dyn,dw,{7,7},budget)==Status::Precondition);
         check(StructureTypeSupportConversion::to_dynamic_path(*stat,sr,*dyn,dw,{7,7},budget)==Status::Ok);
         check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,budget)==Status::Ok);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==96);

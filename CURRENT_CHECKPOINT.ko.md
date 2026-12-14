@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163ak (CURRENT)
+
+## IMPL-163ak — share atomic structure value write execution · PARTIAL/IN_PROGRESS
+
+부모 `e8e952e7f9b25a85de90c5d01cb52bafd5fccc0a`. root/direct/path 변환의 실제 field write 및 candidate commit을 하나의 write_and_commit helper로 공유한다. direct/path의 child traversal도 공통 walk_edit_path로 통합하며 생성은 terminal만 허용한다. 공통 실행의 mapping 수 확인과 실패 시 미발행을 유지한다. foreign sample/zero budget 및 sibling 유지 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-351 독립 검토 대기. 다음: direct/path clear의 공통 실행 및 실패 안전성. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163aj (CURRENT)
 
 ## IMPL-163aj — share candidate structure child provenance checks · PARTIAL/IN_PROGRESS

@@ -39,10 +39,7 @@ public:
         st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
         std::uint64_t root=0;
         st=candidate.root_instance(root);if(st!=Status::Ok)return st;
-        std::size_t index=0;
-        if(!((st=write_field<T,Fields>(*input,candidate,root,mapping[index++],budget),st==Status::Ok) && ...))
-            return st;
-        return candidate.commit_checked(budget);
+        return write_and_commit<T,Fields...>(*input,candidate,root,mapping,budget);
     }
 
     // 읽는 동안 하나의 bound DAT revision을 사용한다. 기존 static 값을 seed로 한 후보만 채운다.
@@ -215,14 +212,9 @@ public:
         if(st!=Status::Ok)return st;
         StagedWrite candidate;
         st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
-        std::uint64_t root=0,child=0;
-        st=candidate.root_instance(root);if(st!=Status::Ok)return st;
-        st=candidate.prepare_structure_child(root,selected.address,selected.node,child,budget);
-        if(st!=Status::Ok)return st;
-        std::size_t index=0;
-        if(!((st=write_field<T,Fields>(*input,candidate,child,mapping[index++],budget),st==Status::Ok) && ...))
-            return st;
-        return candidate.commit_checked(budget);
+        std::uint64_t child=0;
+        st=walk_edit_path(candidate,&selected,1,true,budget,child);if(st!=Status::Ok)return st;
+        return write_and_commit<T,Fields...>(*input,candidate,child,mapping,budget);
     }
 
     // 여러 단계의 경로에서 마지막 child의 값만 변경한다.
@@ -252,19 +244,9 @@ public:
         StagedWrite candidate;
         st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
         std::uint64_t instance=0;
-        st=candidate.root_instance(instance);if(st!=Status::Ok)return st;
-        for(std::size_t i=0;i<selected.size();++i){
-            const auto& step=selected[i];
-            std::uint64_t child=0;
-            const bool terminal=i+1==selected.size();
-            st=candidate.prepare_structure_child(instance,step.address,step.node,child,budget,terminal);
-            if(st!=Status::Ok)return st;
-            instance=child;
-        }
-        std::size_t index=0;
-        if(!((st=write_field<T,Fields>(*input,candidate,instance,mapping[index++],budget),st==Status::Ok) && ...))
-            return st;
-        return candidate.commit_checked(budget);
+        st=walk_edit_path(candidate,selected.data(),selected.size(),true,budget,instance);
+        if(st!=Status::Ok)return st;
+        return write_and_commit<T,Fields...>(*input,candidate,instance,mapping,budget);
     }
 
     // 명시적 정적 child schema와 동일한 optional native child만 제거한다.
@@ -360,6 +342,36 @@ private:
            (*layout.nodes())[node].kind!=Kind::Structure)return Status::Unsupported;
         out={address,std::move(type),node,parent.optional};
         return Status::Ok;
+    }
+
+    // 동일 Edit stage의 실제 자식 경로를 따라간다. count=0이면 root를 반환한다.
+    // 마지막 자식 생성은 명시적으로 허용한 쓰기 호출에만 적용한다.
+    static Status walk_edit_path(StagedWrite& candidate,const SelectedChild* selected,std::size_t count,
+                                 bool create_terminal,OperationBudget& budget,std::uint64_t& out) noexcept {
+        if(count && !selected)return Status::InvalidArgument;
+        std::uint64_t instance=0;
+        auto st=candidate.root_instance(instance);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i<count;++i){
+            const auto& step=selected[i];
+            std::uint64_t child=0;
+            st=candidate.prepare_structure_child(instance,step.address,step.node,child,budget,
+                                                 create_terminal && i+1==count);
+            if(st!=Status::Ok)return st;
+            instance=child;
+        }
+        out=instance;return Status::Ok;
+    }
+
+    // 모든 field를 동일 미발행 후보에 적용하고 검증이 끝난 경우에만 발행한다.
+    template<class T,class... Fields>
+    static Status write_and_commit(const T& input,StagedWrite& candidate,std::uint64_t instance,
+                                   const std::vector<LayoutAddress>& mapping,OperationBudget& budget) noexcept {
+        if(mapping.size()!=sizeof...(Fields))return Status::Error;
+        std::size_t index=0;
+        Status st=Status::Ok;
+        if(!((st=write_field<T,Fields>(input,candidate,instance,mapping[index++],budget),st==Status::Ok) && ...))
+            return st;
+        return candidate.commit_checked(budget);
     }
 
     // 하나의 bound revision에서만 실제 child instance를 찾는다.
