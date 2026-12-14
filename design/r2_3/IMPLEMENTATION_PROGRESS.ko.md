@@ -1181,3 +1181,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157j — add over 64KiB cross TypeSupport fixture · PARTIAL/IN_PROGRESS
 
 부모 `e704d281c998fdb2c144cce05b173d8f86e66736`. 기존 20000 Int32(80004-byte) 양 endian 동적 codec fixture에 공통 StaticTypeSupport/DynamicExecutionTypeSupport 양방향 from/to CDR, size, typed 값/실패 보존 교차 fixture 추가. static sequence copy도 동일 bounded replace 경로 공유. fixture는 미실행이며 vendor/perf/allocator peak 근거 아님. DCR-283 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157k — harden static FINAL optional frame boundaries · PARTIAL/IN_PROGRESS
+
+부모 `ffc85102834741b6f5fa9adfc160d22ec118f321`. FINAL XCDR2 optional decode의 minimum frame 검사 및 input/target/budget 세 범위 overlap guard 추가. absent/present 양 endian golden body, invalid presence, truncation, cap, budget 실패 보존, XCDR1 optional 명시 거부 fixture 작성. 실제 시험·XCDR1 optional 지원·full compound 검증 미완. DCR-284 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

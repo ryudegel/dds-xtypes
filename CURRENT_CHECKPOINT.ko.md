@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-157k (CURRENT)
+
+## IMPL-157k — harden static FINAL optional frame boundaries · PARTIAL/IN_PROGRESS
+
+부모 `ffc85102834741b6f5fa9adfc160d22ec118f321`. FINAL XCDR2 optional decode의 minimum frame 검사 및 input/target/budget 세 범위 overlap guard 추가. absent/present 양 endian golden body, invalid presence, truncation, cap, budget 실패 보존, XCDR1 optional 명시 거부 fixture 작성. 실제 시험·XCDR1 optional 지원·full compound 검증 미완. DCR-284 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-157j (CURRENT)
 
 ## IMPL-157j — add over 64KiB cross TypeSupport fixture · PARTIAL/IN_PROGRESS

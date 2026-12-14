@@ -278,6 +278,43 @@ int main(){
             }
         }
     }
+    {
+        // FINAL XCDR2 optional: presence, 정렬, 실제 extent, cap 및 실패 시 이전 값 보존.
+        struct Record {bool flag;std::optional<std::int32_t> value;};
+        using Support=StaticTypeSupport<Record,StaticField<0,&Record::flag>,StaticField<1,&Record::value>>;
+        for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+            auto budget=enough();
+            std::shared_ptr<const Support> support,narrow;
+            check(Support::create("Optional",{dds::cdr::CdrVersion::XCDR2,endian,8},budget,support)==Status::Ok);
+            const auto saved=support;
+            check(Support::create("Unsupported",{dds::cdr::CdrVersion::XCDR1,endian,8},budget,support)
+                ==Status::Unsupported && support==saved);
+            check(Support::create("Narrow",{dds::cdr::CdrVersion::XCDR2,endian,2},budget,narrow)==Status::Ok);
+            const std::vector<std::uint8_t> absent{1,0};
+            const std::vector<std::uint8_t> present=endian==dds::cdr::Endianness::LITTLE?
+                std::vector<std::uint8_t>{1,1,0,0,7,0,0,0}:
+                std::vector<std::uint8_t>{1,1,0,0,0,0,0,7};
+            OwnedSample sample,limited;std::vector<std::uint8_t> actual;
+            check(from_cdr_buffer(*support,{absent.data(),absent.size()},budget,sample)==Status::Ok);
+            check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==absent);
+            check(from_cdr_buffer(*support,{present.data(),present.size()},budget,sample)==Status::Ok);
+            check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==present);
+            SampleRef write;
+            check(support->borrow_data(sample,write)==Status::Ok);
+            auto invalid=present;invalid[1]=2;
+            check(support->deserialize({invalid.data(),invalid.size()},write,budget)==Status::Malformed);
+            check(support->deserialize({present.data(),1},write,budget)==Status::Malformed);
+            check(support->deserialize({present.data(),present.size()-1},write,budget)==Status::Malformed);
+            auto denied=OperationBudget({0,0,0,0});
+            check(support->deserialize({absent.data(),absent.size()},write,denied)==Status::BudgetExceeded);
+            check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==present);
+            check(support->deserialize({absent.data(),absent.size()},write,budget)==Status::Ok);
+            check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==absent);
+            check(from_cdr_buffer(*narrow,{absent.data(),absent.size()},budget,limited)==Status::Ok);
+            check(from_cdr_buffer(*narrow,{present.data(),present.size()},budget,limited)==Status::LimitExceeded);
+            check(to_cdr_buffer(*narrow,limited,budget,actual)==Status::Ok && actual==absent);
+        }
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

@@ -78,12 +78,19 @@ public:
             if(optional && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             if(input.size>p.max_bytes)return Status::LimitExceeded;
             if(!input.data)return Status::Malformed;
+            // budget 차감 자체도 입력을 손상시킬 수 있으므로 세 범위의 비중첩을 확인한다.
             if(overlaps(&target,sizeof(T),input.data,input.size) ||
-               overlaps(&target,sizeof(T),&budget,sizeof(budget)))return Status::InvalidArgument;
+               overlaps(&target,sizeof(T),&budget,sizeof(budget)) ||
+               overlaps(input.data,input.size,&budget,sizeof(budget)))return Status::InvalidArgument;
             Status st=Status::Ok;
             if constexpr(optional){
                 st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
                 if(st!=Status::Ok)return st;
+                // 모든 optional이 absent인 경우가 최소 크기다. 그보다 짧은 frame은
+                // Core 후보 할당 이전에 거부하고 현재 target의 presence에 의존하지 않는다.
+                cdr::CdrSizeCalculator minimum(p.version,p.max_bytes);
+                if(!(size_minimum_field<Field<Fields>>(minimum) && ...))return Status::LimitExceeded;
+                if(input.size<minimum.size())return Status::Malformed;
             }else{
                 std::size_t measured=0;st=size(target,p,budget,measured);if(st!=Status::Ok)return st;
                 if(input.size!=measured)return Status::Malformed;
@@ -107,6 +114,12 @@ public:
     }
 
 private:
+    template<class V>
+    static bool size_minimum_field(cdr::CdrSizeCalculator& size) {
+        if constexpr(StaticFinalFieldTraits<V>::optional)return size.optional_xcdr2();
+        else return size.scalar(Traits<V>::width);
+    }
+
     template<class V>
     static bool size_field(cdr::CdrSizeCalculator& size,const V& field) {
         if constexpr(StaticFinalFieldTraits<V>::optional)
