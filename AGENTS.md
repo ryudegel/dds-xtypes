@@ -1,3 +1,9 @@
+## 2026-12-14 — RFA 구조 정리 우선 (CURRENT)
+
+부모 `ef0bd0355153b769ebdcf4f867c6296c3876516f`. 사용자 재사용 의미 정정: 필요한 구현/알고리즘을 참조하며 기존 파일/클래스를 유지할 의무 없음. 승인 canonical `1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4` 유지; 42 계약 및 실제 163 파일 전수 후보 매핑, 17 legacy 통합/삭제 후보 표시, 원래 117→163 비교. [구조 정리](design/r2_3/RFA_REFACTOR_ALIGNMENT.ko.md), [원장](design/r2_3/RFA_SOURCE_INVENTORY.tsv). native_data_test.cpp 064b/c 잘못된 함수명 2개 실제 공개 union_active_member로 수정. 전체 클래스/함수·caller 감사 및 실제 파일 통합은 다음 RFA-002부터. 064d~064l/164q 기능 추가 보류. [skip ci], configure/build/compile/test 미실행. WP13/WP14/G1~G7 OPEN. DCR-372 독립 검토 대기. 사용량 직접 조회 불가, 1배치 저장 후 중단.
+
+기존 구현은 참고 자료이며 설계 클래스/책임이 우선한다. 임의 파일수 목표·중복 엔진·불필요한 adapter 금지. 기존 dds-cdr 실제 공통 엔진 재사용은 유지. 현재 승인된 구조 정리 범위 밖 canonical 변경은 별도 사용자 승인/DCR. 기존 기능 개발은 정합성 감사 후 재개.
+
 ## 2026-12-13 — 설계 변경 사유 및 독립 리뷰 추적 필수 (CURRENT)
 
 사용자 추가 지시: 각 구현 배치의 승인 설계 정합성을 확인한다. 설계 변경 필요 시 [지침](design/r2_3/DESIGN_CHANGE_REVIEW.ko.md) 및 [DCR 원장](design/r2_3/DESIGN_CHANGE_REGISTER_R23.tsv)에 변경 전후 계약, 사유, 대안, 영향, 소스/기준 SHA, 검증·리뷰 조건을 기록한다. 실제 canonical 변경은 관련 헤더/명세/파생 문서 동기화, 상세 보완/legacy 차이는 구분한다. 코드 독립 리뷰에서 변경된 설계도 개별 DCR로 별도 판정받고 결과를 추적한다. 일반 승인 범위 구현은 계속하되 구조 변경은 사용자 재승인. Codex/ChatGPT 모두 한글 주석, 실제 소스 작업, 전체 구현 전 컴파일/시험/CI 금지 유지.

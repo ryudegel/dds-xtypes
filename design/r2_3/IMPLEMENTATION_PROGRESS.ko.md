@@ -1541,3 +1541,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-064c — journal new compound union branch before publication · PARTIAL/IN_PROGRESS
 
 부모 `1265a95904b7d746112e1d0630f58b6d82b9b949`. scalar/no-active→compound 전환을 append journal 및 동일 owner의 신규 subtree 생성/초기화로 연결. 실패 tail 복구 및 성공 후 link 발행. compound→compound는 기존 live-instance 한도 의미 보존을 위해 전체 후보 유지. 80KB sibling/실패 및 작은 예산 fixture 작성·미실행. DCR-371 독립 검토 대기. 다음: 064d complex copy. WP04 우선 개발. WP13/WP14/G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 잔여량 직접 조회 불가, 사용자 12개 계획 범위 지정.
+
+## RFA-001 — 승인 설계 기준 구조 정리 우선 전환 · PARTIAL/IN_PROGRESS
+
+부모 `ef0bd0355153b769ebdcf4f867c6296c3876516f`. 사용자 재사용 의미 정정: 필요한 구현/알고리즘을 참조하며 기존 파일/클래스를 유지할 의무 없음. 승인 canonical `1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4` 유지; 42 계약 및 실제 163 파일 전수 후보 매핑, 17 legacy 통합/삭제 후보 표시, 원래 117→163 비교. [구조 정리](design/r2_3/RFA_REFACTOR_ALIGNMENT.ko.md), [원장](design/r2_3/RFA_SOURCE_INVENTORY.tsv). native_data_test.cpp 064b/c 잘못된 함수명 2개 실제 공개 union_active_member로 수정. 전체 클래스/함수·caller 감사 및 실제 파일 통합은 다음 RFA-002부터. 064d~064l/164q 기능 추가 보류. [skip ci], configure/build/compile/test 미실행. WP13/WP14/G1~G7 OPEN. DCR-372 독립 검토 대기. 사용량 직접 조회 불가, 1배치 저장 후 중단.

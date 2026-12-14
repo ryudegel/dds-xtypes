@@ -68,11 +68,11 @@ int main() {
         auto inactive_budget=OperationBudget({100000,100000,64,512});
         check(sample.select_union(choice,integer(99),inactive_budget)==Status::Ok);
         std::optional<MemberId> active;
-        check(sample.active_union_member(choice,active,budget)==Status::Ok && !active);
+        check(sample.union_active_member(choice,active,budget)==Status::Ok && !active);
         // 기존 compound branch 회수도 사전 예산 검증 실패 시 원본을 보존한다.
         auto failed_grow=OperationBudget({100000,100000,64,1});
         check(sample.select_union(choice,integer(3),failed_grow)==Status::BudgetExceeded);
-        check(sample.active_union_member(choice,active,budget)==Status::Ok && !active);
+        check(sample.union_active_member(choice,active,budget)==Status::Ok && !active);
         auto local_grow=OperationBudget({100000,100000,64,16384});
         check(sample.select_union(choice,integer(3),local_grow)==Status::Ok);
         auto switch_budget=enough();
