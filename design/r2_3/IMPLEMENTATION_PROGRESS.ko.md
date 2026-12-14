@@ -1008,3 +1008,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110w project verified ordinary dependencies reached by SCC members · PARTIAL/IN_PROGRESS
 
 부모 `025647cd20e279568a47b77bc53b88a80503fe22`. SCC member가 도달하는 검증 ordinary 객체를 기존 hash cache로 연결하고 전체 Complete catalogue 도달성 확인을 추가한다. signed Int32 alias가 SCC 구조체에 붙는 실제 raw paired fixture 작성·미실행. group 상속/유니온과 미검증 annotation 의미는 보류 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-243 독립 검토 대기. 다음 WP13 인계 또는 ordinary root에서 복수 SCC group/ordinary 의존을 같은 graph로 투영. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-110x project ordinary aliases across multiple verified SCC groups · PARTIAL/IN_PROGRESS
+
+부모 `ea5ee2d897d348203c6667426197abdda224a8e1`. ordinary root도 SCC root와 동일한 group 예약/해결 경로를 사용하여 복수 SCC 및 ordinary 폐쇄를 한 graph에 투영한다. parent alias와 두 SCC의 실제 raw pair fixture 작성·미실행. SCC 형상 제한과 annotation/KeyHolder의 불확정 범위는 유지 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-244 독립 검토 대기. 다음 WP13 독립 검토 및 residual, 또는 explicit SCC member QoS 접점의 작은 후속. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

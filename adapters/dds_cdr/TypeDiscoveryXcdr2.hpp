@@ -602,16 +602,15 @@ public:
          catch(...){return Status::Error;}
     }
 
-    // 한 검증된 SCC만 참조하는 ordinary root의 초도 wire shape. 동일 raw
-    // snapshot에서 해석한 외부 DTO를 재사용하며 native schema는 만들지 않는다.
+    // 검증된 ordinary root의 외부 SCC/ordinary 폐쇄를 같은 wire graph에 넣는다.
+    // SCC는 구조체(무상속)·시퀀스 shape만 지원하며 원본 DTO를 재사용한다.
     static Status project_mixed_ordinary(const detail::MixedLookupReply& snapshot,CompleteHash complete,
             MinimalHash minimal,const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,
             std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
         MixedLookupCatalog catalog;
         auto st=decode_mixed_lookup_catalog(snapshot,{complete},{minimal},bytes,steps,budget,catalog);
         if(st!=Status::Ok)return st;
-        if(!catalog.complete.empty() || !catalog.minimal.empty() ||
-           catalog.complete_groups.size()!=1 || catalog.minimal_groups.size()!=1)return Status::Unsupported;
+        if(catalog.complete_groups.empty() || catalog.minimal_groups.empty())return Status::Unsupported;
         std::optional<OrdinarySccPairEvidence> proof;
         st=verify_mixed_ordinary_catalog(catalog,complete,minimal,mapping,limits,bytes,steps,budget,proof);
         if(st!=Status::Ok)return st;
@@ -619,13 +618,13 @@ public:
         try {
             auto remaining=steps;
             const auto root=CompleteXcdr2Wire::decode_object_candidate(catalog.complete_body,bytes,remaining);
-            const auto& group=*catalog.complete_groups.begin();
-            const CompleteComponentMemberId id{{group.first},static_cast<std::int32_t>(group.second.size()),0};
             const std::vector<CompleteHash> annotations;
             Projection projection(catalog.complete,budget,annotations,false);
-            st=projection.closed_component(id,group.second);if(st!=Status::Ok)return st;
+            st=projection.reserve_components(catalog.complete_groups);if(st!=Status::Ok)return st;
+            st=projection.fill_components(catalog.complete_groups);if(st!=Status::Ok)return st;
             Index index=0;
             st=projection.object(root,index);if(st!=Status::Ok)return st;
+            if(projection.resolved_count()!=catalog.complete.size())return Status::InsufficientInformation;
             return projection.finish(index,out);
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
@@ -660,14 +659,9 @@ public:
             const std::vector<CompleteHash> annotations;
             Projection projection(catalog.complete,budget,annotations,false);
             st=projection.reserve_component(*group,root);if(st!=Status::Ok)return st;
-            for(const auto& dependency:catalog.complete_groups) {
-                const CompleteComponentMemberId id{{dependency.first},static_cast<std::int32_t>(dependency.second.size()),0};
-                st=projection.reserve_component(id,dependency.second);if(st!=Status::Ok)return st;
-            }
+            st=projection.reserve_components(catalog.complete_groups);if(st!=Status::Ok)return st;
             st=projection.fill_component(group->component.bytes,root);if(st!=Status::Ok)return st;
-            for(const auto& dependency:catalog.complete_groups) {
-                st=projection.fill_component(dependency.first,dependency.second);if(st!=Status::Ok)return st;
-            }
+            st=projection.fill_components(catalog.complete_groups);if(st!=Status::Ok)return st;
             // ordinary는 도달할 때만 기존 hash cache에 만들며 검증 폐쇄를 모두 소비해야 한다.
             if(projection.resolved_count()!=catalog.complete.size())return Status::InsufficientInformation;
             return projection.finish(static_cast<Index>(member_index-1),out);
@@ -891,6 +885,21 @@ private:
                                 const std::vector<CompleteTypeObject>& declarations) {
             const auto st=reserve_component(group,declarations);
             return st==Status::Ok?fill_component(group.component.bytes,declarations):st;
+        }
+        Status reserve_components(const CompleteComponents& groups) {
+            for(const auto& group:groups){
+                if(group.second.size()>static_cast<std::size_t>((std::numeric_limits<std::int32_t>::max)()))
+                    return Status::LimitExceeded;
+                const CompleteComponentMemberId id{{group.first},static_cast<std::int32_t>(group.second.size()),0};
+                const auto st=reserve_component(id,group.second);if(st!=Status::Ok)return st;
+            }
+            return Status::Ok;
+        }
+        Status fill_components(const CompleteComponents& groups) {
+            for(const auto& group:groups){
+                const auto st=fill_component(group.first,group.second);if(st!=Status::Ok)return st;
+            }
+            return Status::Ok;
         }
         Status reserve_component(const CompleteComponentMemberId& group,
                                  const std::vector<CompleteTypeObject>& declarations) {

@@ -664,6 +664,27 @@ int main() {
         check(mixed_root.kind==Kind::Structure && mixed_root.members.size()==3);
         const auto external_node=mixed_root.members[1].child;
         check(external_node!=mixed_wire.root() && mixed_wire.nodes()->at(external_node).kind==Kind::Structure);
+        // ordinary alias는 verified parent와 그 하위 group을 같은 graph로 투영한다.
+        auto linked_groups=external_groups;
+        linked_groups.emplace(parent_hash.bytes,parent_objects);
+        const w::CompleteAliasType parent_alias{{"M::ParentAlias"},{w::CompleteComponentMemberId{parent_hash,2,1}}};
+        const auto parent_alias_c=w::CompleteXcdr2Wire::encode_object_with_components(parent_alias,{},linked_groups);
+        const auto parent_alias_m=w::MinimalXcdr2Wire::encode_object_with_components(
+            w::MinimalProjection::project(parent_alias,parent_ids),{},parent_mc);
+        const w::CompleteHash parent_alias_cid{w::equivalence_hash_bytes(as_range(parent_alias_c))};
+        const w::MinimalHash parent_alias_mid{w::equivalence_hash_bytes(as_range(parent_alias_m))};
+        auto link_snapshot=snapshot;
+        link_snapshot.records.push_back({{parent_alias_cid},parent_alias_c});
+        link_snapshot.records.push_back({{parent_alias_mid},parent_alias_m});
+        WireSchema linked_wire;
+        check(w::OrdinaryRemoteSchema::project_mixed_ordinary(link_snapshot,parent_alias_cid,parent_alias_mid,
+            parent_ids,witness_limits,4096,10000,parent_budget,linked_wire)==Status::Ok);
+        const auto& linked_root=linked_wire.nodes()->at(linked_wire.root());
+        check(linked_root.kind==Kind::Alias && linked_root.related);
+        const auto& linked_parent=linked_wire.nodes()->at(*linked_root.related);
+        check(linked_parent.members.size()==3 &&
+            linked_parent.members[1].child!=*linked_root.related &&
+            linked_wire.nodes()->at(linked_parent.members[1].child).kind==Kind::Structure);
         TypeLookupStore roundtrip(4,parent_body.size()+parent_min_body.size()+received.size()+witness_resolved.size(),
             4,8,{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
         LookupDeadline roundtrip_deadline;
