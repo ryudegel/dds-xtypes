@@ -157,6 +157,33 @@ int main(){
         check(to_cdr_buffer(*seq,seq_sample,budget,actual)==Status::Ok && actual==seq_bytes);
         check(to_cdr_buffer(*arr,arr_sample,budget,actual)==Status::Ok && actual==arr_bytes);
     }
+    {
+        // typed sequence get/set는 cap, Boolean domain, owner 및 실패 시 원본을 검증한다.
+        auto budget=enough();
+        using Seq=std::vector<std::int32_t>;
+        using BoolSeq=std::vector<std::uint8_t>;
+        std::shared_ptr<const StaticTypeSupport<Seq>> support;
+        check(StaticTypeSupport<Seq>::create("Typed",{dds::cdr::Endianness::LITTLE,2,12},budget,support)==Status::Ok);
+        OwnedSample sample;SampleRef write;ConstSampleRef read;
+        check(support->create_data(budget,sample)==Status::Ok);
+        check(support->borrow_data(sample,write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
+        check(support->set_sequence(write,Seq{7,8},budget)==Status::Ok);
+        Seq out{1};
+        check(support->get_sequence(read,budget,out)==Status::Ok && out==Seq({7,8}));
+        check(support->set_sequence(write,Seq{1,2,3},budget)==Status::LimitExceeded);
+        auto denied=OperationBudget({0,0,0,0});
+        check(support->get_sequence(read,denied,out)==Status::BudgetExceeded && out==Seq({7,8}));
+        check(support->get_sequence(read,budget,out)==Status::Ok && out==Seq({7,8}));
+        std::shared_ptr<const StaticTypeSupport<BoolSeq>> flags;
+        check(StaticTypeSupport<BoolSeq>::create("Flags",{dds::cdr::Endianness::LITTLE,2,8},budget,flags)==Status::Ok);
+        OwnedSample bool_sample;SampleRef bw;ConstSampleRef br;
+        check(flags->create_data(budget,bool_sample)==Status::Ok);
+        check(flags->borrow_data(bool_sample,bw)==Status::Ok && flags->borrow_data(bool_sample,br)==Status::Ok);
+        check(flags->set_sequence(bw,BoolSeq{1,0},budget)==Status::Ok);
+        check(flags->set_sequence(bw,BoolSeq{1,2},budget)==Status::InvalidArgument);
+        BoolSeq actual;
+        check(flags->get_sequence(br,budget,actual)==Status::Ok && actual==BoolSeq({1,0}));
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

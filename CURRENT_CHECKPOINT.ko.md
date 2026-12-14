@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-157f (CURRENT)
+
+## IMPL-157f — add bounded typed sequence access · PARTIAL/IN_PROGRESS
+
+부모 `16f07d557fb0f1a9f2a6d9f5a7f9008a13df248c`. 검토된 Int32/Boolean sequence에 get_sequence/set_sequence 전체 typed 값 접근 연결. 같은 binding pin, cap size 검증, Boolean domain 및 논리 복제량 차감 후 후보 swap. 직접 borrow/allocator 교체 없음. 정적 검토: bound/owner/실패 출력 보존. fixture 미실행. DCR-274 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-157e (CURRENT)
 
 ## IMPL-157e — bind canonical Boolean static collections · PARTIAL/IN_PROGRESS

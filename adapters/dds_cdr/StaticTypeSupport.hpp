@@ -88,6 +88,23 @@ public:
         if(status==Status::Ok) *value=input;
         return status;
     }
+    // sequence 전체 값 접근: 내부 소유 저장소를 노출하지 않고 독립 후보만 발행한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && sequence,int> =0>
+    Status get_sequence(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
+        const auto pin=lock_sample(sample);
+        const auto* value=static_cast<const T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&out)return Status::InvalidArgument;
+        return replace_sequence(*value,out,budget);
+    }
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && sequence,int> =0>
+    Status set_sequence(const SampleRef& sample,const T& input,OperationBudget& budget) const noexcept {
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&input)return Status::InvalidArgument;
+        return replace_sequence(input,*value,budget);
+    }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
@@ -158,6 +175,32 @@ public:
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
+    Status replace_sequence(const T& source,T& target,OperationBudget& budget) const noexcept {
+        if constexpr(!sequence)return Status::Unsupported;
+        else{
+            // wire bound 및 cap을 후보 생성 전 확인하고 Boolean domain도 검증한다.
+            std::size_t size=0;
+            const auto st=size_value(source,state_->profile,budget,size);
+            if(st!=Status::Ok)return st;
+            constexpr auto unit=sizeof(SequenceElement);
+            if(source.size()>(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
+            const auto work=budget.charge(source.size(),source.size(),source.size()*unit);
+            if(work!=Status::Ok)return work;
+            try{
+                if constexpr(boolean_sequence){
+                    const auto validate=budget.charge(source.size(),0,0);
+                    if(validate!=Status::Ok)return validate;
+                    require_boolean_octets(source.data(),source.size());
+                }
+                T candidate(source);
+                static_assert(noexcept(target.swap(candidate)));
+                target.swap(candidate);return Status::Ok;
+            }catch(const std::invalid_argument&){return Status::InvalidArgument;}
+             catch(const std::bad_alloc&){return Status::NoMemory;}
+             catch(const std::length_error&){return Status::LimitExceeded;}
+             catch(...){return Status::Error;}
+        }
+    }
     static Status size_value(const T& value,Profile profile,OperationBudget& budget,std::size_t& out) noexcept {
         if constexpr(text)return StaticTextCodec<typename T::value_type>::size(value,profile.max_units,profile.wire,budget,out);
         else if constexpr(sequence){
