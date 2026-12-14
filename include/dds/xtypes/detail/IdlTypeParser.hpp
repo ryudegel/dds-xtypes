@@ -306,10 +306,29 @@ private:
             return value;
         }
 
+        // Boolean 상수는 정수 evaluator와 다른 값 도메인을 사용한다.
+        bool boolean_constant_value() {
+            if(accept("TRUE"))return true;
+            if(accept("FALSE"))return false;
+            const bool absolute=accept("::");
+            const auto spelling=scoped_identifier(name(),absolute);
+            check(budget_.charge(spelling.size()+1,0,0));
+            const auto id=builder_.resolve_constant(spelling);
+            const auto found=boolean_constants_.find(id);
+            require(found!=boolean_constants_.end());
+            return found->second;
+        }
+
         void constant() {
             const auto kind=binding_kind(builder_.defined_at(resolved_type(parse_type())));
             const auto token=name();
             expect("=");
+            if(kind==Kind::Boolean){
+                const auto value=boolean_constant_value();expect(";");
+                check(budget_.charge(token.size()+1,1,token.size()+sizeof(bool)));
+                boolean_constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
+                return;
+            }
             const auto value=integer_expression(kind,";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(IntegerValue)));
             constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
@@ -371,8 +390,7 @@ private:
         AnnotationValue custom_value(const AnnotationParameter& parameter,bool* more=nullptr) {
             const auto kind=binding_kind(builder_.defined_at(resolved_type_id(parameter.type)));
             if(kind==Kind::Boolean){
-                const bool value=accept("TRUE");
-                if(!value)expect("FALSE");
+                const bool value=boolean_constant_value();
                 if(more)*more=accept(",");
                 if(!more || !*more)expect(")");
                 return value;
@@ -728,8 +746,7 @@ private:
                 std::optional<AnnotationValue> value;
                 if(accept("default")){
                     if(kind==Kind::Boolean){
-                        const bool enabled=accept("TRUE");
-                        if(!enabled)expect("FALSE");
+                        const bool enabled=boolean_constant_value();
                         value.emplace(enabled);
                         expect(";");
                     }else{
@@ -980,6 +997,7 @@ private:
         std::vector<SourceTypeRef> roots_;
         std::vector<PendingCustom> custom_;
         std::map<ScopeSymbolId,IntegerValue> constants_;
+        std::map<ScopeSymbolId,bool> boolean_constants_;
     };
 };
 

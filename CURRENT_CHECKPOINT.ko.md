@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123s (CURRENT)
+
+## IMPL-123s — resolve Boolean scoped annotation constants · PARTIAL/IN_PROGRESS
+
+부모 `9f3c9b83cda19b4094a72967f8aae0f479a4e463`. Boolean const 선언 및 scope-qualified 참조를 같은 ScopeArena 상수 symbol에서 해소. 정수 저장소와 도메인을 분리하여 혼용 거부; default/application 공통. Boolean 연산식은 보류. 정적 검토: 선언 시점 해소와 실패 원자성, 누적 budget. fixture 미실행. DCR-269 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123r (CURRENT)
 
 ## IMPL-123r — retain bare annotation provenance and custom occurrence order · PARTIAL/IN_PROGRESS

@@ -258,6 +258,15 @@ int main() {
             check(occurrences.size()==2 && occurrences[0].order && occurrences[1].order &&
                 *occurrences[0].order<*occurrences[1].order && occurrences[0].lexical &&
                 occurrences[0].lexical->empty() && !occurrences[1].lexical);
+            // 동일 scope registry로 Boolean 상수를 해소하되 정수 상수와 혼용하지 않는다.
+            check(idl.load_document({"local:model.idl",
+                "module M { const boolean Enabled=TRUE; @annotation Flag { boolean value default Enabled; }; }; @M::Flag(::M::Enabled) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto scoped_flag=applied.roots[1];
+            check(std::get<bool>(scoped_flag.custom_annotations({scoped_flag.node(),AnnotationSiteKind::Type,0})[0].values[0]));
+            check(idl.load_document({"local:model.idl",
+                "const long N=1; @annotation Flag { boolean value; }; @Flag(N) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(scoped_flag));
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},
