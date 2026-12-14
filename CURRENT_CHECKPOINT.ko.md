@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123o (CURRENT)
+
+## IMPL-123o — bitmask type 및 flag annotation · PARTIAL/IN_PROGRESS
+
+부모 `64a44102d3d8b9df276977bafd4608b6bf34f067`. bitmask type 및 선언 순서 flag index에 custom metadata 연결. @position과 @bit_bound resolver 유지, 한 flag 내 복수 annotation 처리 및 중복 position 거부. 정적 검토: position은 site index가 아님, 같은 arena 및 실패 원자성 유지. 혼합 fixture 작성·미실행. Bitset wire 변경 없음. DCR-263 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123n (CURRENT)
 
 ## IMPL-123n — enum type 및 literal annotation · PARTIAL/IN_PROGRESS

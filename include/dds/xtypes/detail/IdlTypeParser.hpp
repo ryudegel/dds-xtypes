@@ -109,7 +109,8 @@ private:
             std::vector<CustomApplication> custom;
             const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
             // 지원된 실제 정의 site에만 custom application을 발행한다.
-            if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" && token_.lexeme!="enum")
+            if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" &&
+               token_.lexeme!="enum" && token_.lexeme!="bitmask")
                 throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
@@ -154,7 +155,11 @@ private:
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
                     publish_root(root);
                 }
-                else if(accept("bitmask"))roots_.push_back(bitmask(bit_bound.value_or(32)));
+                else if(accept("bitmask")){
+                    const auto root=bitmask(bit_bound.value_or(32));
+                    queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
+                    publish_root(root);
+                }
                 else if(accept("bitset"))roots_.push_back(bitset());
                 else throw Failure{Status::Unsupported};
             }
@@ -768,23 +773,30 @@ private:
 
         SourceTypeRef bitmask(std::uint32_t bound) {
             const auto token=name();expect("{");
+            const auto owner=builder_.reserve_node();
             std::vector<BitFlagDeclaration> flags;
             do{
                 std::optional<std::uint64_t> position;
-                if(accept("@")){
-                    if(name()!="position")throw Failure{Status::Unsupported};
-                    expect("(");
-                    // @position도 같은 lexical 상수와 unsigned 범위 규칙을 사용한다.
-                    position=integer_expression(Kind::UInt32,")",true).magnitude;
+                std::vector<CustomApplication> custom;
+                while(accept("@")){
+                    const bool absolute=accept("::");
+                    const auto annotation=name();
+                    if(!absolute && token_.lexeme!="::" && annotation=="position"){
+                        require(!position);
+                        expect("(");
+                        // @position도 같은 lexical 상수와 unsigned 범위 규칙을 사용한다.
+                        position=integer_expression(Kind::UInt32,")",true).magnitude;
+                    }else parse_custom(scoped_identifier(annotation,absolute),custom);
                 }
                 const auto flag=name();
                 check(budget_.charge(flag.size()+1,1,flag.size()+sizeof(BitFlagDeclaration)));
                 // @position 이후 암시 진행과 중복·범위는 기존 bitmask resolver가 검사한다.
+                // 실제 flag 선언 위치를 보존한다. explicit bit position은 site index가 아니다.
+                queue_custom({builder_.local_id(owner),AnnotationSiteKind::BitFlag,flags.size()},custom);
                 flags.push_back({idl_identifier(flag),position});
             }while(accept(","));
             expect("}");expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
-            const auto owner=builder_.reserve_node();
             builder_.declare_type(token,ScopeSymbolKind::Bitmask,owner);
             builder_.define_node(owner,resolve_bitmask(builder_.type_name_in_current_scope(token),flags,bound));
             return owner;

@@ -220,6 +220,18 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; enum Bad { @Tag(1) @value(2) A, @Tag(3) @value(2) B };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(code));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @Tag(3) @bit_bound(8) bitmask Mask { @Tag(4) @position(5) A, @Tag(6) B };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto mask=applied.roots[1];
+            const auto& mask_spec=std::get<BitmaskSpec>(mask.spec());
+            check(mask_spec.bit_bound==8 && mask_spec.flags[0].position==5 && mask_spec.flags[1].position==6);
+            check(std::get<std::int64_t>(mask.custom_annotations({mask.node(),AnnotationSiteKind::Type,0})[0].values[0])==3);
+            check(std::get<std::int64_t>(mask.custom_annotations({mask.node(),AnnotationSiteKind::BitFlag,0})[0].values[0])==4);
+            check(std::get<std::int64_t>(mask.custom_annotations({mask.node(),AnnotationSiteKind::BitFlag,1})[0].values[0])==6);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; bitmask Bad { @Tag(1) @position(2) @position(3) A };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(mask));
         }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));
