@@ -1205,3 +1205,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157n — add bounded static String8 and String16 value access · PARTIAL/IN_PROGRESS
 
 부모 `875c66f1cbd7af30d64894ea55937305dd4605f6`. String8/16 typed get/set와 copy_data가 동일 owner pin, 기존 wire sizing 및 native UTF 검사, 논리 사본 예산, noexcept swap을 공유한다. UTF-8/16·bound·실패 보존 fixture 작성·미실행. allocator peak 및 공개 PSM는 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-288 독립 검토 대기. 다음 IMPL-123ac scope metadata 또는 IMPL-157o bounded text diagnostics. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123ac — lower module default_nested through existing scope defaults · PARTIAL/IN_PROGRESS
+
+부모 `a285913baf16f5774228e51063e59e6af12456e1`. OMG DDS-XTypes 1.3 §7.3.1.2.1.7의 @default_nested를 ModuleDefaultSettings에 연결한다. bare/explicit·lexical 상속·재개방 검사는 기존 owner에서 처리하며 다른 site는 거부한다. module occurrence 공개와 representation metadata는 미완료. 실패 보존 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-289 독립 검토 대기. 다음 IMPL-123ad enum/bitmask extensibility lowering과 기존 validator 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

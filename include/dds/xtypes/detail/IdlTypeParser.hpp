@@ -148,7 +148,8 @@ private:
             std::optional<std::uint32_t> bit_bound;
             std::vector<CustomApplication> custom;
             std::vector<SourceBuiltin> builtin;
-            const auto annotations=aggregate_annotations(bit_bound,annotated,custom,builtin);
+            AnnotationSetting<bool> default_nested;
+            const auto annotations=aggregate_annotations(bit_bound,default_nested,annotated,custom,builtin);
             // 지원된 실제 정의 site에만 custom application을 발행한다.
             if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" &&
                token_.lexeme!="enum" && token_.lexeme!="bitmask" && token_.lexeme!="typedef")
@@ -156,14 +157,18 @@ private:
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
                 throw Failure{Status::Unsupported};
+            if(default_nested.present() && token_.lexeme!="module")throw Failure{Status::Unsupported};
             if(accept("module")){
                 if(annotations.extensibility || annotations.nested.present())throw Failure{Status::Unsupported};
                 if(module_depth>=64 || module_depth>=limits_.syntax_depth)throw Failure{Status::BudgetExceeded};
                 DepthGuard depth(budget_);check(depth.status());
                 const auto token=name();expect("{");
                 check(budget_.charge(token.size()+1,1,token.size()));
-                ModuleDefaultSettings defaults;defaults.autoid=annotations.autoid;
-                // 기존 모듈 심볼·재개방 기본값 계약을 그대로 사용한다.
+                ModuleDefaultSettings defaults;
+                defaults.autoid=annotations.autoid;
+                defaults.default_nested=default_nested;
+                // DDS-XTypes 1.3 §7.3.1.2.1.7의 lexical 상속과 선언 형태를 기존 scope owner에 전달한다.
+                // 재개방 충돌은 기존 ScopeRegistry가 처리하며 type occurrence로 바꾸지 않는다.
                 const auto scope=builder_.enter_module(token,defaults);
                 while(!accept("}")){
                     require(token_.kind!=IdlTokenKind::End);
@@ -711,7 +716,8 @@ private:
             return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),consistency);
         }
 
-        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,bool first,
+        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,
+                AnnotationSetting<bool>& default_nested,bool first,
                 std::vector<CustomApplication>& custom,std::vector<SourceBuiltin>& builtin) {
             AggregateAnnotations out;
             while(first || accept("@")){
@@ -748,8 +754,11 @@ private:
                 }else if(kind=="nested"){
                     require(!out.nested.present());
                     out.nested=boolean_annotation(&descriptor_value);
-                }
-                else if(kind=="bit_bound"){
+                }else if(kind=="default_nested"){
+                    require(!default_nested.present());
+                    default_nested=boolean_annotation();
+                    continue;
+                }else if(kind=="bit_bound"){
                     require(!bit_bound);expect("(");
                     const auto value=integer_expression(Kind::UInt32,")",true);
                     require(value.magnitude!=0);

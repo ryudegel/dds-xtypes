@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-157n (CURRENT)
+## 2026-12-14 — IMPL-123ac (CURRENT)
+
+## IMPL-123ac — lower module default_nested through existing scope defaults · PARTIAL/IN_PROGRESS
+
+부모 `a285913baf16f5774228e51063e59e6af12456e1`. OMG DDS-XTypes 1.3 §7.3.1.2.1.7의 @default_nested를 ModuleDefaultSettings에 연결한다. bare/explicit·lexical 상속·재개방 검사는 기존 owner에서 처리하며 다른 site는 거부한다. module occurrence 공개와 representation metadata는 미완료. 실패 보존 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-289 독립 검토 대기. 다음 IMPL-123ad enum/bitmask extensibility lowering과 기존 validator 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-157n
 
 ## IMPL-157n — add bounded static String8 and String16 value access · PARTIAL/IN_PROGRESS
 

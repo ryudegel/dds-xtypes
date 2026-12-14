@@ -432,6 +432,23 @@ int main() {
         check(scoped_alias.name=="M::Inner::Local" && scoped_alias.base==output.roots[0].node() &&
             scoped_struct.name=="M::Packet" && scoped_struct.members[0].type==output.roots[1].node() &&
             output.roots[0].arena()==output.roots[2].arena());
+        // module 기본값 상속, bare/explicit false, 재개방과 잘못된 적용 site를 분리한다.
+        check(idl.load_document({"local:model.idl",
+            "@default_nested module M { module Inner { struct A { long value; }; }; "
+            "@default_nested(FALSE) module Other { struct B { long value; }; }; }; "
+            "module M { @nested(FALSE) struct C { long value; }; struct D { long value; }; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==4);
+        check(std::get<StructSpec>(output.roots[0].spec()).nested &&
+            !std::get<StructSpec>(output.roots[1].spec()).nested &&
+            !std::get<StructSpec>(output.roots[2].spec()).nested &&
+            std::get<StructSpec>(output.roots[3].spec()).nested);
+        const auto saved_module_defaults=output.roots[0];
+        check(idl.load_document({"local:model.idl",
+            "@default_nested module M { struct A { long x; }; }; "
+            "@default_nested(FALSE) module M { struct B { long x; }; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_module_defaults));
+        check(idl.load_document({"local:model.idl","@default_nested struct Wrong { long x; };"},
+            options,budget,output)==Status::Unsupported && output.roots[0].same_snapshot(saved_module_defaults));
         check(idl.load_document({"local:model.idl",
             "module M { const long A = 1 << 2; const long B = A + 2; typedef string<B> Label; }; "
             "typedef sequence<long, ::M :: A> Items;"},options,budget,output)==Status::Ok && output.roots.size()==2);
