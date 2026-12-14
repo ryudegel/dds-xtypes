@@ -83,6 +83,15 @@ int main(){
     check(root.return_loan(loan)==Status::Ok);
     check(root.read_typed_values(7,typed_out,budget)==Status::Ok && typed_out==std::vector<std::int32_t>{7});
     BindingDataReference copy;check(root.clone(budget,copy)==Status::Ok);
+    check(copy.write_typed_values(7,std::vector<std::int32_t>{88},budget)==Status::Ok);
+    check(root.loan(7,LoanMode::ReadOnly,loan,budget)==Status::Ok);
+    check(copy.write_complex_copy(7,loan,budget)==Status::Ok);
+    check(copy.read_typed_values(7,typed_out,budget)==Status::Ok && typed_out==std::vector<std::int32_t>{7});
+    check(loan.write_typed_values(BindingDataReference::self_id,typed,budget)==Status::Precondition);
+    const auto expired_source=loan;
+    check(root.return_loan(loan)==Status::Ok);
+    check(copy.write_complex_copy(7,expired_source,budget)==Status::Precondition);
+    check(copy.read_typed_values(7,typed_out,budget)==Status::Ok && typed_out==std::vector<std::int32_t>{7});
     check(binding_write(copy,9,std::int32_t{99},budget)==Status::Ok);
     check(binding_read(root,9,out,budget)==Status::Ok && out==17);
     // 문자열 vector projection은 중간 ValueInput 목록 없이 동일 owner를 사용한다.

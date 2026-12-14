@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-123e reuse bounded IDL constant expressions for enum values · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-138c copy from active complex loans without transferring loan rights · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `1e584f12753e395e1d54f55d08145dc9c44d79f3`. 양쪽 PSM 공통 복합 값 입력에서 활성 source loan은 기존 독립 clone을 거쳐 같은 호출 예산과 대상 owner 규칙으로 발행한다. 읽기 전용은 소비 후 그대로 유지되고 만료된 source 실패는 대상 값 보존 fixture에 포함(미실행). 추가 사본의 계측 및 allocator peak 검증은 미완료 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `tests/native_binding_data_reference_test.cpp`. DCR-250 독립 검토 대기. 다음 WP04 storage peak/optional 및 WP13 독립 검토. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-123e reuse bounded IDL constant expressions for enum values · PARTIAL/IN_PROGRESS
 
 부모 `e1dbc53f4dd8e385e106edbbf684928b5e01fa57`. 기존 IDL 정수 evaluator 및 lexical 상수를 @value에 공유하고 닫는 delimiter와 내부 괄호를 구분한다. signed Int32 limit을 같은 검사로 처리하며 scoped 상수·괄호·shift fixture 작성·미실행. named annotation과 다른 표현 형식은 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-249 독립 검토 대기. 다음 WP13과 독립 리뷰에서 annotation provenance·expression 적용 범위 대조, 또는 남은 static collection. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 
