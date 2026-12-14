@@ -656,16 +656,21 @@ public:
             const detail::TypeObjectQuery& query,CompleteHash complete,MinimalHash minimal,
             const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
             detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
-        std::optional<detail::WireSchema> verified;
-        const auto st=resolve_mixed_lookup_evidence(store,deadline,query,budget,verified,
-            [&](const auto& snapshot,auto& candidate) noexcept {
-                detail::WireSchema shape;
-                const auto status=project_mixed_ordinary(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,shape);
-                if(status==Status::Ok)candidate=std::move(shape);
-                return status;
+        return resolve_mixed_schema_using(store,deadline,query,budget,out,
+            [&](const auto& snapshot,auto& shape) noexcept {
+                return project_mixed_ordinary(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,shape);
             });
-        if(st==Status::Ok)out=std::move(*verified);
-        return st;
+    }
+
+    static Status resolve_mixed_components(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+            const detail::TypeObjectQuery& query,const detail::TypeIdentifierWithSize& complete,
+            const detail::TypeIdentifierWithSize& minimal,std::int32_t member_index,const CompleteToMinimalIds& mapping,
+            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+            detail::WireSchema& out) noexcept {
+        return resolve_mixed_schema_using(store,deadline,query,budget,out,
+            [&](const auto& snapshot,auto& shape) noexcept {
+                return project_mixed_components(snapshot,complete,minimal,member_index,mapping,limits,bytes,steps,budget,shape);
+            });
     }
 
     // 같은 시한에서 조회한 명시 closed 두 그룹의 실제 body만 구조로 투영한다.
@@ -785,6 +790,23 @@ public:
     }
 
 private:
+    template<class Project>
+    static Status resolve_mixed_schema_using(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+            const detail::TypeObjectQuery& query,detail::OperationBudget& budget,detail::WireSchema& out,
+            Project&& project) noexcept {
+        std::optional<detail::WireSchema> verified;
+        const auto st=resolve_mixed_lookup_evidence(store,deadline,query,budget,verified,
+            [&](const auto& snapshot,auto& candidate) noexcept {
+                detail::WireSchema shape;
+                const auto status=project(snapshot,shape);
+                if(status==Status::Ok)candidate=std::move(shape);
+                return status;
+            });
+        // verifier와 최종 시한 검사 이후에만 호출자 shape를 교체한다.
+        if(st==Status::Ok)out=std::move(*verified);
+        return st;
+    }
+
     static Status project_verified(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
             const OrdinaryTypeInformation& info,const CompleteOrdinaryWireEvidence& verified,
             const CompleteDependencies& catalog,detail::OperationBudget& budget,

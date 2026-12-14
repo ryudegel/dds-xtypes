@@ -996,3 +996,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110u project verified inter-component SCC edges in a single remote wire graph · PARTIAL/IN_PROGRESS
 
 부모 `f30cbede860c0faea446322af75ca7799fbeecdc`. 검증된 SCC root 및 외부 SCC의 형상 slot을 그룹별로 선예약하고 기존 빌더로 채워 같은 graph 안의 cross-group edge를 보존한다. 기존 단일 SCC와 같은 projection 사용. 실제 parent→외부 group fixture 작성·미실행. ordinary 의존이 섞인 group, 상속/기타 형상은 미완료 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-240 독립 검토 대기. 다음 IMPL-110v mixed SCC WireSchema 단일 조회 deadline 또는 원격 member identity의 좁은 후속. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-110v resolve mixed SCC member wire shapes under the common lookup deadline · PARTIAL/IN_PROGRESS
+
+부모 `9ba65e6d153c6cb711a44ab86fb4cfee4dfcf383`. mixed SCC root/외부 SCC의 실제 단일 조회 및 기존 최종 deadline을 형상 발행에 연결한다. SCC와 ordinary root의 wire shape 발행 경계를 공유한다. 조회 member index·foreign deadline 실패의 출력 보존 fixture 작성·미실행. SCC+ordinary 전체 혼합 형상과 endpoint identity는 접점 미완료 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-241 독립 검토 대기. 다음 WP13 잔여 또는 IMPL-113x SCC member 형상/검증된 MINIMAL identity의 명시 경계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

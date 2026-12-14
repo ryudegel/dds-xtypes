@@ -681,8 +681,17 @@ int main() {
         auto for_store=snapshot;
         check(w::MixedSccLookupAdmission::insert(roundtrip,std::move(for_store),parent_ca,parent_ma,parent_ids,
             witness_limits,4096,10000,parent_budget)==Status::Ok);
-        check(w::resolve_mixed_scc_pair(roundtrip,roundtrip_deadline,{{parent_ca.id,ca.id,parent_ma.id,ma.id}},
+        const dds::xtypes::detail::TypeObjectQuery full_query{{parent_ca.id,ca.id,parent_ma.id,ma.id}};
+        check(w::resolve_mixed_scc_pair(roundtrip,roundtrip_deadline,full_query,
             parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Ok && proof->all_received());
+        WireSchema from_mixed_store;
+        check(w::OrdinaryRemoteSchema::resolve_mixed_components(roundtrip,roundtrip_deadline,full_query,
+            parent_ca,parent_ma,2,parent_ids,witness_limits,4096,10000,parent_budget,from_mixed_store)==Status::Ok);
+        check(from_mixed_store.nodes()->at(from_mixed_store.root()).kind==Kind::Sequence);
+        const auto keep_mixed=from_mixed_store;
+        check(w::OrdinaryRemoteSchema::resolve_mixed_components(roundtrip,deadline,full_query,
+            parent_ca,parent_ma,2,parent_ids,witness_limits,4096,10000,parent_budget,from_mixed_store)==Status::Precondition &&
+            from_mixed_store.same_snapshot(keep_mixed));
         snapshot.records.pop_back();
         check(w::verify_mixed_scc_snapshot(snapshot,parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,
             parent_budget,proof)==Status::Malformed && proof->all_received());
