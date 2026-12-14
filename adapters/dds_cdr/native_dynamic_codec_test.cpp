@@ -315,6 +315,29 @@ int main(){
             check(to_cdr_buffer(*narrow,limited,budget,actual)==Status::Ok && actual==absent);
         }
     }
+    {
+        // C++17 descriptor의 중복 member ID/pointer와 잘못된 ID, inherited pointer를 거부한다.
+        struct Record {std::int32_t a,b;};
+        using Good=StaticFinalStructCodec<Record,StaticField<7,&Record::a>,StaticField<2,&Record::b>>;
+        using DuplicateId=StaticFinalStructCodec<Record,StaticField<7,&Record::a>,StaticField<7,&Record::b>>;
+        using DuplicatePointer=StaticFinalStructCodec<Record,StaticField<1,&Record::a>,StaticField<2,&Record::a>>;
+        using InvalidId=StaticFinalStructCodec<Record,StaticField<0xffffffffu,&Record::a>>;
+        using NullPointer=StaticFinalStructCodec<Record,StaticField<1,static_cast<std::int32_t Record::*>(nullptr)>>;
+        struct Base {std::int32_t value;};
+        struct Derived:Base {std::int32_t extra;};
+        using Inherited=StaticFinalStructCodec<Derived,StaticField<1,&Base::value>>;
+        static_assert(Good::reviewed && Good::member_ids[0]==7 && Good::member_ids[1]==2);
+        static_assert(!DuplicateId::reviewed && !DuplicatePointer::reviewed && !InvalidId::reviewed &&
+            !NullPointer::reviewed && !Inherited::reviewed);
+        auto budget=enough();
+        Record data{7,2};
+        std::size_t measured=99;
+        check(DuplicateId::size(data,{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,8},
+            budget,measured)==Status::Unsupported && measured==99);
+        std::vector<std::uint8_t> actual;
+        check(Good::encode_atomic(data,{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,8},
+            budget,actual)==Status::Ok && actual==std::vector<std::uint8_t>({7,0,0,0,2,0,0,0}));
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

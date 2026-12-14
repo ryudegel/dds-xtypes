@@ -1,6 +1,8 @@
 #pragma once
 
 #include "StaticScalarCodec.hpp"
+#include <dds/xtypes/detail/MemberId.hpp>
+#include <array>
 
 #include <optional>
 #include <memory>
@@ -31,13 +33,40 @@ class StaticFinalStructCodec final {
     using Field=std::remove_reference_t<decltype(std::declval<T&>().*F::pointer)>;
     template<class V> using Traits=ReviewedStaticScalar<typename StaticFinalFieldTraits<V>::Value>;
     static constexpr bool optional=(StaticFinalFieldTraits<Field<Fields>>::optional || ...);
-    static constexpr bool supported=sizeof...(Fields)>0 && std::is_aggregate_v<T> &&
+
+    // 현재 내부 descriptor는 직접 member pointer와 strict XTypes 1.3 ID만 허용한다.
+    // 필드 목록이 IDL 전체와 일치하는지까지 자동 reflection으로 증명하지는 않는다.
+    template<class V,class Owner>
+    static constexpr bool direct_member(V Owner::* pointer) noexcept {
+        return std::is_same_v<T,Owner> && pointer!=nullptr;
+    }
+    template<class A,class B>
+    static constexpr bool distinct_fields() noexcept {
+        if(A::id==B::id)return false;
+        if constexpr(std::is_same_v<decltype(A::pointer),decltype(B::pointer)>)
+            return A::pointer!=B::pointer;
+        else return true;
+    }
+    template<class First,class... Rest>
+    static constexpr bool unique_fields() noexcept {
+        if constexpr(sizeof...(Rest)==0)return true;
+        else return (distinct_fields<First,Rest>() && ...) && unique_fields<Rest...>();
+    }
+    static constexpr bool valid_fields() noexcept {
+        if constexpr(sizeof...(Fields)==0)return false;
+        else return (direct_member(Fields::pointer) && ...) &&
+            (valid_member_id(Fields::id,MemberIdRange::StrictV13) && ...) &&
+            unique_fields<Fields...>();
+    }
+    static constexpr bool supported=valid_fields() && std::is_aggregate_v<T> && !std::is_union_v<T> &&
         std::is_nothrow_copy_constructible_v<T> && std::is_trivially_destructible_v<T> &&
         std::is_nothrow_copy_assignable_v<T> && (Traits<Field<Fields>>::supported && ...);
 
 public:
     // 내부 TypeSupport는 이미 검토된 field pack의 codec 조건만 재사용한다.
     static constexpr bool reviewed=supported;
+    // 이 순서는 wire의 선언 순서이며 ID 정렬 결과가 아니다.
+    static constexpr std::array<std::uint32_t,sizeof...(Fields)> member_ids{{Fields::id...}};
     static Status size(const T& sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{

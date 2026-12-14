@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-157l (CURRENT)
+
+## IMPL-157l — validate reviewed static FINAL field descriptors · PARTIAL/IN_PROGRESS
+
+부모 `7ffe3c249d73d5154a6e1f1bad049b242288053a`. StaticFinalStructCodec field pack의 strict member ID, 중복 ID/pointer, null 및 직접 owner pointer를 constexpr 검증. union/상속 pointer 제한, member_ids 선언 순서 노출. 기존 reviewed gate에서 사용, 자동 IDL 필드 완전성/생성기/ABI 보증 아님. compile-time 및 golden order fixture 작성·미실행. DCR-285 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-157k (CURRENT)
 
 ## IMPL-157k — harden static FINAL optional frame boundaries · PARTIAL/IN_PROGRESS
