@@ -8,6 +8,7 @@
 
 namespace dds::xtypes::detail {
 
+class DynamicExecutionTypeSupport;
 struct StaticTextSupportProfile {StaticScalarProfile wire;std::size_t max_units;};
 // bare primitive collection의 representation을 명시한다. 기존 3/2 인자 초기화는 XCDR2 유지.
 struct StaticPrimitiveSequenceSupportProfile {
@@ -327,6 +328,12 @@ public:
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
+    // SUP_CONVERT만 동기 source text view를 얻는다. 임의 callback이나 caller view 반환은 없다.
+    template<class Char>
+    friend Status copy_text_to_dynamic(const StaticTypeSupport<std::basic_string<Char>>&,
+                                       const ConstSampleRef&,const DynamicExecutionTypeSupport&,
+                                       const SampleRef&,OperationBudget&) noexcept;
+
     // Int32/Boolean collection의 진단은 wire 포맷과 분리된다.
     // 문자열 한도 초과 시 잘린 결과를 발행하지 않는다.
     static Status print_collection(const T& value,std::size_t max_chars,OperationBudget& budget,

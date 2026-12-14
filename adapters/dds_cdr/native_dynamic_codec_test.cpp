@@ -166,6 +166,41 @@ int main(){
         check(support->get_text(read,budget,actual)==Status::Ok && actual==pair);
     }
     {
+        // 64KiB를 넘는 String8에서 중간 source 사본 없이 양방향 checked transfer와 Core byte를 대조한다.
+        constexpr std::size_t units=70000;
+        auto budget=enough();
+        TypeArenaBuilder builder({{1,1},1000});
+        builder.reserve_node();builder.define_node(0,StringSpec{Kind::String8,static_cast<std::uint32_t>(units)});
+        const auto arena=builder.freeze();
+        for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+            const StaticTextSupportProfile static_profile{{dds::cdr::CdrVersion::XCDR2,endian,units+5},units};
+            const BarePrimitiveProfile dynamic_profile{endian,units+5,units,dds::cdr::CdrVersion::XCDR2};
+            std::shared_ptr<const StaticTypeSupport<std::string>> stat;
+            std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+            check(StaticTypeSupport<std::string>::create("String",static_profile,budget,stat)==Status::Ok);
+            check(DynamicExecutionTypeSupport::create("String",TypeRef(arena,0),
+                {dynamic_profile,dynamic_profile,{1,0,0,1024*1024}},budget,dyn)==Status::Ok);
+            OwnedSample static_sample,dynamic_sample;
+            SampleRef static_write,dynamic_write;
+            ConstSampleRef static_read,dynamic_read;
+            check(stat->create_data(budget,static_sample)==Status::Ok && dyn->create_data(budget,dynamic_sample)==Status::Ok);
+            check(stat->borrow_data(static_sample,static_write)==Status::Ok &&
+                stat->borrow_data(static_sample,static_read)==Status::Ok &&
+                dyn->borrow_data(dynamic_sample,dynamic_write)==Status::Ok &&
+                dyn->borrow_data(dynamic_sample,dynamic_read)==Status::Ok);
+            check(stat->set_text(static_write,std::string(units,'x'),budget)==Status::Ok);
+            OperationBudget transfer({3*units+2,units,32,2*units});
+            check(copy_text_to_dynamic(*stat,static_read,*dyn,dynamic_write,transfer)==Status::Ok &&
+                transfer.remaining().bytes==0);
+            std::vector<std::uint8_t> static_wire,dynamic_wire;
+            check(to_cdr_buffer(*stat,static_sample,budget,static_wire)==Status::Ok && static_wire.size()==units+5);
+            check(to_cdr_buffer(*dyn,dynamic_sample,budget,dynamic_wire)==Status::Ok && dynamic_wire==static_wire);
+            check(stat->set_text(static_write,"saved",budget)==Status::Ok);
+            check(copy_text_from_dynamic(*dyn,dynamic_read,*stat,static_write,budget)==Status::Ok);
+            check(to_cdr_buffer(*stat,static_sample,budget,static_wire)==Status::Ok && static_wire==dynamic_wire);
+        }
+    }
+    {
         // 실제 dynamic execution TX profile의 최대값을 기존 Core encapsulation과 대조한다.
         TypeArenaBuilder builder({{3,3},1000});
         builder.reserve_node();builder.reserve_node();builder.reserve_node();

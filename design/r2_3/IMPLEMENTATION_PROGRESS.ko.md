@@ -1313,3 +1313,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163f — reuse dynamic text candidate for checked static publication · PARTIAL/IN_PROGRESS
 
 부모 `20fe5dade85a574ebd39037696a341cf39afadd0`. Dynamic text read가 만든 std::allocator owning 후보를 static target의 기존 UTF/code-unit/wire cap으로 재검증한 뒤 noexcept swap한다. 같은 checked 경로를 copy에도 사용한다. 실패 시 source candidate·target 보존, 성공 후 후보 소비 fixture 작성·미실행. allocator peak는 미검증. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/TextTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-314 독립 검토 대기. 다음 WP11 >64KiB String8 양방향 exact transfer/실제 Core parity fixture와 제한 실증. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163g — transfer pinned static text without an intermediate copy · PARTIAL/IN_PROGRESS
+
+부모 `da6504e49447a5a2802a7db783f43bd10925b89f`. SUP_CONVERT만 정적 owner를 pin한 동기 view로 기존 checked native copy를 호출한다. 별도 중간 source allocation 없이 bound/UTF와 대상 allocator 후보 검사 유지. 70,005-byte String8 양 endian의 정적↔동적 Core byte, typed transfer 및 논리 bytes fixture 작성·미실행. allocator peak와 vendor 검증은 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/TextTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-315 독립 검토 대기. 다음 WP07 fixed scalar structure의 동적 진단을 같은 정적 ID label 후보에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

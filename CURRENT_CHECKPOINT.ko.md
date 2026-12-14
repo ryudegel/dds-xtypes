@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163f (CURRENT)
+## 2026-12-14 — IMPL-163g (CURRENT)
+
+## IMPL-163g — transfer pinned static text without an intermediate copy · PARTIAL/IN_PROGRESS
+
+부모 `da6504e49447a5a2802a7db783f43bd10925b89f`. SUP_CONVERT만 정적 owner를 pin한 동기 view로 기존 checked native copy를 호출한다. 별도 중간 source allocation 없이 bound/UTF와 대상 allocator 후보 검사 유지. 70,005-byte String8 양 endian의 정적↔동적 Core byte, typed transfer 및 논리 bytes fixture 작성·미실행. allocator peak와 vendor 검증은 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/TextTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-315 독립 검토 대기. 다음 WP07 fixed scalar structure의 동적 진단을 같은 정적 ID label 후보에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163f
 
 ## IMPL-163f — reuse dynamic text candidate for checked static publication · PARTIAL/IN_PROGRESS
 
