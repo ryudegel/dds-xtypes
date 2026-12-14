@@ -127,6 +127,13 @@ int main() {
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));
         check(idl.load_document({"local:model.idl","enum Bad { @value(2147483648) A };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));
+        check(idl.load_document({"local:model.idl","bitmask Access { @position(3) Read, Write, @position(1) Admin };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto& access=std::get<BitmaskSpec>(output.roots[0].spec());
+        check(access.flags[0].position==3 && access.flags[1].position==4 && access.flags[2].position==1);
+        const auto saved_mask=output.roots[0];
+        check(idl.load_document({"local:model.idl","bitmask Bad { @position(32) Outside };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_mask));
         check(idl.load_document({"local:model.idl",
             "enum Level { Low, High }; bitmask Perm { Read, Write }; "
             "bitset Bits { bitfield<1> good; bitfield<2>; bitfield<4, short> count; }; "

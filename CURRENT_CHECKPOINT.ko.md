@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-123b parse source enum value and default literal annotations · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-123c parse explicit bitmask position in IDL declarations · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `7c7dd8e3b39ce42cf968fb0d5fb8a56e35efa445`. DDS-XTypes positional bitflag annotation을 기존 resolve_bitmask 진행·중복·bound 계약에 연결한다. implicit successor 및 선언 기본 bound 초과에서 기존 출력 보존 fixture 작성·미실행. @bit_bound·일반 annotation semantics는 다음 단계 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-233 독립 검토 대기. 다음 WP08 `IdlTypeParser.hpp` enum/bitmask에만 적용하는 @bit_bound. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-123b parse source enum value and default literal annotations · PARTIAL/IN_PROGRESS
 
 부모 `be3ca7bc636af2fcccc8cd925bda6a35dbf4659a`. OMG DDS-XTypes 1.3 enum literal @value의 signed Int32 positional 입력 및 @default_literal을 기존 EnumeratedResolver와 scope에 연결한다. 음수 predecessor 진행, 명시 default 및 중복·범위 실패의 원래 결과 보존 fixture 작성·미실행. 일반 annotation/named expression 및 remote enum source witness는 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-232 독립 검토 대기. 다음 WP08 bitmask position/bit_bound 또는 WP05·WP06의 독립 후속. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

@@ -523,9 +523,17 @@ private:
             const auto token=name();expect("{");
             std::vector<BitFlagDeclaration> flags;
             do{
+                std::optional<std::uint64_t> position;
+                if(accept("@")){
+                    if(name()!="position")throw Failure{Status::Unsupported};
+                    expect("(");
+                    position=unsigned_literal();
+                    expect(")");
+                }
                 const auto flag=name();
                 check(budget_.charge(flag.size()+1,1,flag.size()+sizeof(BitFlagDeclaration)));
-                flags.push_back({idl_identifier(flag),{}});
+                // @position 이후 암시 진행과 중복·범위는 기존 bitmask resolver가 검사한다.
+                flags.push_back({idl_identifier(flag),position});
             }while(accept(","));
             expect("}");expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
