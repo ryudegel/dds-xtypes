@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-113v check enum discriminator domains for related union key holders · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-108y admit verified mixed SCC roots into the lookup store together · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `d811f535ee6854d85ae3e5cb6c37e06829efe292`. 소유 혼합 snapshot의 모든 본문과 쌍을 검증한 뒤 동일 Complete/Minimal root 버퍼만 기존 atomic insert에 전달한다. 외부 SCC를 가진 parent의 정상 저장→동일 snapshot 재조회와 변조 실패 무변경 fixture 작성·미실행. 외부 catalogue 수집과 advertised extent는 아직 별도 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `include/dds/xtypes/detail/TypeLookupDto.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-221 독립 검토 대기. 다음 IMPL-108z mixed ordinary/SCC record 모집 및 ordinary 쪽 저장 권한 또는 annotation enum 외의 확정 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-113v check enum discriminator domains for related union key holders · PARTIAL/IN_PROGRESS
 
 부모 `f15f60298db24599d1ebf2959d6bdff34dc814e8`. 기존 enum KeyHolder 관계가 확정되는 경우 writer literal의 signed 값마다 기존 label/default 및 branch bounds를 재사용해 관련 union key를 확인한다. 음수 literal의 default 영역과 reader←writer bound 방향 fixture 작성·미실행. 원격 Unknown enum 및 data union 확장 domain은 보류 변경 경로 `include/dds/xtypes/detail/WireAssignability.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-220 독립 검토 대기. 다음 IMPL-108y annotation-only enum의 원본 선언 증거를 요구하는 기존 importer 경계 또는 독립 parser/WP04 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

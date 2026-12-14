@@ -631,6 +631,22 @@ int main() {
             {{w::MinimalComponentMemberId{witness_hash,2,0}},snapshot_body(witness_resolved)}}};
         check(w::verify_mixed_scc_snapshot(snapshot,parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,
             parent_budget,proof)==Status::Ok && proof->all_received());
+        TypeLookupStore roundtrip(4,parent_body.size()+parent_min_body.size()+received.size()+witness_resolved.size(),
+            4,8,{{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+        LookupDeadline roundtrip_deadline;
+        check(roundtrip.deadline_after(10,roundtrip_deadline)==Status::Ok);
+        check(roundtrip.insert_component_pair(lookup->first,lookup->second,parent_budget)==Status::Ok);
+        auto invalid_snapshot=snapshot;
+        invalid_snapshot.records.back().body.pop_back();
+        check(w::MixedSccLookupAdmission::insert(roundtrip,std::move(invalid_snapshot),parent_ca,parent_ma,parent_ids,
+            witness_limits,4096,10000,parent_budget)==Status::Malformed);
+        SccGroupReply absent;
+        check(roundtrip.get_components_before({{parent_ca.id}},roundtrip_deadline,parent_budget,absent)==Status::NotFound);
+        auto for_store=snapshot;
+        check(w::MixedSccLookupAdmission::insert(roundtrip,std::move(for_store),parent_ca,parent_ma,parent_ids,
+            witness_limits,4096,10000,parent_budget)==Status::Ok);
+        check(w::resolve_mixed_scc_pair(roundtrip,roundtrip_deadline,{{parent_ca.id,ca.id,parent_ma.id,ma.id}},
+            parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Ok && proof->all_received());
         snapshot.records.pop_back();
         check(w::verify_mixed_scc_snapshot(snapshot,parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,
             parent_budget,proof)==Status::Malformed && proof->all_received());

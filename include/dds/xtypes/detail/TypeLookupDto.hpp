@@ -9,6 +9,7 @@
 namespace dds::xtypes::type_object_preview {
 template<class Hash,class Object> class OrdinaryWireEvidence;
 class ClosedSccPairEvidence;
+class MixedSccLookupAdmission;
 }
 
 namespace dds::xtypes::detail {
@@ -21,6 +22,7 @@ private:
     template<class Hash,class Object> friend class type_object_preview::OrdinaryWireEvidence;
     friend class TypeLookupStore;
     friend class type_object_preview::ClosedSccPairEvidence;
+    friend class type_object_preview::MixedSccLookupAdmission;
     VerifiedLookupObject(TypeIdentifier id,std::vector<std::uint8_t> body)
         :id_(std::move(id)),body_(std::move(body)) {}
     TypeIdentifier id_;

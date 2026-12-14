@@ -105,6 +105,39 @@ inline detail::Status verify_mixed_scc_snapshot(const detail::MixedLookupReply& 
      catch(...){return Status::Error;}
 }
 
+class MixedSccLookupAdmission final {
+public:
+    // 후보 snapshot을 소유한 뒤 원본과 전체 폐쇄를 검증한다. 같은 root
+    // 벡터만 기존 atomic pair insert에 넘기며, 실패해도 저장소는 유지한다.
+    static detail::Status insert(detail::TypeLookupStore& store,detail::MixedLookupReply&& received,
+            const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
+            const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
+            detail::OperationBudget& budget) noexcept {
+        using detail::Status;
+        auto snapshot=std::move(received);
+        std::optional<ClosedSccPairEvidence> proof;
+        const auto st=verify_mixed_scc_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,proof);
+        if(st!=Status::Ok)return st;
+        if(!proof || !proof->all_received())return Status::InsufficientInformation;
+        detail::ObjectRecord* c=nullptr;
+        detail::ObjectRecord* m=nullptr;
+        const auto complete_group=proof->complete_group();
+        const auto minimal_group=proof->minimal_group();
+        for(auto& record:snapshot.records) {
+            const auto work=budget.charge(1,0,0);if(work!=Status::Ok)return work;
+            if(const auto* id=std::get_if<CompleteComponentMemberId>(&record.id.value)){
+                if(id->component.bytes==complete_group.component.bytes)c=&record;
+            } else if(const auto* minimal_id=std::get_if<MinimalComponentMemberId>(&record.id.value)){
+                if(minimal_id->component.bytes==minimal_group.component.bytes)m=&record;
+            }
+        }
+        if(!c || !m)return Status::InsufficientInformation;
+        detail::VerifiedLookupObject first(TypeIdentifier{complete_group},std::move(c->body));
+        detail::VerifiedLookupObject second(TypeIdentifier{minimal_group},std::move(m->body));
+        return store.insert_component_pair(first,second,budget);
+    }
+};
+
 // 호출자가 확보한 전체 후보 ID를 한 lookup snapshot으로 읽고 도달성을 재검증한다.
 // 검증 도중 만료된 후보나 부분 조회 결과로 기존 출력을 교체하지 않는다.
 inline detail::Status resolve_mixed_scc_pair(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
