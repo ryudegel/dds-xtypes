@@ -12,6 +12,7 @@ struct IdlToken {
     IdlTokenKind kind=IdlTokenKind::End;
     std::string_view lexeme;
     std::size_t offset=0,line=1,column=1;
+    bool first_on_line=false;
 };
 
 class IdlLexer final {
@@ -57,7 +58,10 @@ public:
         }
         st=budget.charge(0,1,0);if(st!=Status::Ok)return st;
         --remaining_;cursor_=next;
-        out={kind,source_.substr(start.offset,next.offset-start.offset),start.offset,start.line,start.column};
+        // 공백과 주석을 제외한 첫 토큰을 기록한다. 실패 시 이전 위치를 유지한다.
+        out={kind,source_.substr(start.offset,next.offset-start.offset),start.offset,start.line,start.column,
+             start.line!=last_token_line_};
+        last_token_line_=start.line;
         return Status::Ok;
     }
 
@@ -126,6 +130,7 @@ private:
 
     std::string_view source_;
     std::size_t remaining_;
+    std::size_t last_token_line_=0;
     Cursor cursor_;
 };
 

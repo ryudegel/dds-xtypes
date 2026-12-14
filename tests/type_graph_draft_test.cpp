@@ -143,7 +143,9 @@ int main() {
         check(std::get<StringSpec>(output.roots[0].arena()->at(label.base)).bound==6 &&
             std::get<SequenceSpec>(output.roots[1].arena()->at(items.base)).bound==4);
         struct Includes final : TypeSourceResolver {
+            unsigned calls=0;
             Status resolve(const ParserSourceRequest& request,OperationBudget&,ParserSourceText& out) noexcept override {
+                ++calls;
                 try{
                     if(request.kind==SourceRequestKind::IdlQuotedInclude && request.reference=="base.idl" &&
                        request.referring_uri=="local:model.idl" && request.max_bytes>=19){
@@ -156,13 +158,18 @@ int main() {
                 }catch(...){return Status::NoMemory;}
             }
         };
-        TypeParser included(std::make_shared<Includes>(),std::make_shared<IdlTypeParser>(),{});
+        auto resolver=std::make_shared<Includes>();
+        TypeParser included(resolver,std::make_shared<IdlTypeParser>(),{});
         options.idl_input=IdlInputForm::RestrictedIncludes;
         options.limits.include_count=2;options.limits.include_depth=1;
-        check(included.load_document({"local:model.idl","#include \"base.idl\"\n typedef Base Name;"},
+        check(included.load_document({"local:model.idl","  /* before */ #include \"base.idl\"\r\n typedef Base Name;"},
             options,budget,output)==Status::Ok && output.roots.size()==2 &&
             std::get<AliasSpec>(output.roots[1].spec()).base==output.roots[0].node());
         const auto included_base=output.roots[0];
+        const auto calls=resolver->calls;
+        check(included.load_document({"local:model.idl","typedef long Before; #include \"base.idl\"\n"},
+            options,budget,output)==Status::Malformed && resolver->calls==calls &&
+            output.roots[0].same_snapshot(included_base));
         check(included.load_document({"local:model.idl","#include <cycle.idl>\n"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(included_base));
         options.idl_input=IdlInputForm::Preprocessed;

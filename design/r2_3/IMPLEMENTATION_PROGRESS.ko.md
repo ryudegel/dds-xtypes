@@ -940,3 +940,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-110p project verified type level verbatim without altering wire shape · PARTIAL/IN_PROGRESS
 
 부모 `5167a0e0587d119b913f8e54d19861c5b9b98281`. annotation semantic import를 통과한 원본 paired 증거에 한해 구조체의 type-level verbatim을 레이아웃과 분리한다. 평범한 wire-only TypeInformation에서 여전히 거부되는 경로와 명시 semantic 경로의 미실행 fixture를 작성했다. member builtin, enum 원본 의미 및 SCC schema는 보류 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-226 독립 검토 대기. 다음 WP08 독립 IDL include/전처리의 닫힌 계약 또는 미지원 enum 원본 witness 인계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-126b limit IDL include directives to the first token on a line · PARTIAL/IN_PROGRESS
+
+부모 `d3fdbee83e96f7d7a4251a71b0542eb17ab09f29`. 기존 lexer token에서 공백·주석을 제외한 행 첫 토큰을 추적하여 같은 행 선언 뒤 #include를 provider 호출 전 거부. 앞쪽 주석과 CRLF의 정상 처리 및 실패 시 원래 출력 보존 fixture 작성·미실행. macro, line splice, conditional은 계속 부분 변경 경로 `include/dds/xtypes/detail/IdlLexer.hpp`, `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-227 독립 검토 대기. 다음 WP08 independent annotation/parser 또는 IMPL-108/110의 공개되지 않은 증거 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

@@ -133,6 +133,8 @@ private:
 
         void include_document(std::size_t module_depth) {
             if(options_.idl_input!=IdlInputForm::RestrictedIncludes)throw Failure{Status::Unsupported};
+            // 제한된 include도 행의 첫 preprocessing token에서만 허용한다.
+            require(token_.first_on_line);
             const auto directive=token_.line;
             advance();
             if(token_.line!=directive || !accept("include"))throw Failure{Status::Unsupported};
