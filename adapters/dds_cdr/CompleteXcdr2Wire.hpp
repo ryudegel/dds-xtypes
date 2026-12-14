@@ -111,6 +111,24 @@ public:
         return encode_closed_group(group,objects,false,max_bytes,steps);
     }
 
+    // 혼합 조회에서 받은 본문을 아직 검증되지 않은 DTO 카탈로그 후보로 해석한다.
+    // group hash와 도달 폐쇄 검증은 별도로 수행하며 이 결과는 증거가 아니다.
+    static std::vector<CompleteTypeObject> decode_component_candidate(
+            const CompleteComponentMemberId& group,std::string_view received,
+            std::size_t max_bytes,std::size_t& steps) {
+        require_group(group);
+        Wire reader(max_bytes);borrow(reader,received,max_bytes);
+        std::vector<CompleteTypeObject> objects;
+        reader.read_frame([&] {
+            const auto count=reader.read_sequence_count(steps);
+            require(count==static_cast<std::uint32_t>(group.length));
+            objects.reserve(count);
+            for(std::uint32_t i=0;i<count;++i)objects.push_back(read_body(reader,steps));
+        });
+        require(reader.buffer_.remaining()==0);
+        return objects;
+    }
+
     // 수신 전체 group의 canonical bytes와 zero-local-hash digest를 검증한다.
     // 닫힌 단일 SCC만 수용하며, 실제 강연결성/FQN 순서/타입 의미는
     // 상위 closed pair verifier가 기존 importer에서 검사한다.
@@ -255,16 +273,7 @@ private:
             const CompleteComponentMemberId& group,std::string_view received,
             std::size_t max_bytes,std::size_t steps,const CompleteDependencies* dependencies,
             const CompleteComponents* external=nullptr) {
-        require_group(group);
-        Wire reader(max_bytes);borrow(reader,received,max_bytes);
-        std::vector<CompleteTypeObject> objects;
-        reader.read_frame([&] {
-            const auto count=reader.read_sequence_count(steps);
-            require(count==static_cast<std::uint32_t>(group.length));
-            objects.reserve(count);
-            for(std::uint32_t i=0;i<count;++i)objects.push_back(read_body(reader,steps));
-        });
-        require(reader.buffer_.remaining()==0);
+        auto objects=decode_component_candidate(group,received,max_bytes,steps);
         std::vector<EquivalenceHash> references;
         std::vector<CompleteComponentMemberId> component_references;
         {

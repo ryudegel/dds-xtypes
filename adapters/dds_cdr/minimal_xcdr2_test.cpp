@@ -596,6 +596,17 @@ int main() {
         // 양쪽 원본 group sequence를 모두 대조할 때만 raw 증거 표시.
         const auto parent_min_body=w::MinimalXcdr2::encode_ordered_component_resolved(
             {parent_min_hash,2,1},{},parent_mc,4096,10000);
+        // 혼합 카탈로그의 프레임 해석은 group hash/투영 증거와 별도다.
+        auto decode_steps=std::size_t{10000};
+        check(w::CompleteXcdr2Wire::decode_component_candidate(
+            parent_group,as_range(parent_body),4096,decode_steps).size()==2);
+        const w::MinimalComponentMemberId min_group{parent_min_hash,2,0};
+        const auto min_raw=as_range(parent_min_body);
+        check(w::MinimalXcdr2Wire::decode_component_candidate(min_group,min_raw,4096,decode_steps).size()==2);
+        rejects<std::invalid_argument>([&]{(void)w::MinimalXcdr2Wire::decode_component_candidate(
+            {parent_min_hash,3,0},min_raw,4096,decode_steps);});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_component_candidate(
+            parent_group,as_range(parent_body).substr(0,parent_body.size()-1),4096,decode_steps);});
         using RawGroups=w::OrdinarySccPairEvidence::ReceivedBodies;
         const RawGroups cr{{digest.bytes,as_range(received)}};
         const RawGroups mr{{witness_hash.bytes,witness_resolved},{parent_min_hash.bytes,as_range(parent_min_body)}};

@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-113t enum key domain and effective union key · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-108v reuse raw SCC frame readers for mixed lookup candidates · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `9b192137f01eca5370200c3949a4f76a90cb4d37`. Complete/Minimal 양쪽에서 group index 0과 기존 bounded frame parser를 재사용해 raw DTO 후보를 해석하며 기존 검증 진입점도 같은 parser를 사용한다. 길이·잘린 body의 미실행 fixture를 추가했다. 단순 프레임 해석에서 증거는 발행하지 않는다 변경 경로 `adapters/dds_cdr/CompleteXcdr2Wire.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-215 독립 검토 대기. 다음 IMPL-108w TypeDiscoveryXcdr2.hpp에서 혼합 조회 snapshot의 ordinary/SCC 후보 카탈로그 구성 및 기존 전체 검증과 연결. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-113t enum key domain and effective union key · PARTIAL/IN_PROGRESS
 
 부모 `5204889cc356ae1f557320de40476f4b60a0cfdb`. IMPL-113t: 기존 Minimal key_bounds의 모든 writer enum literal 요구를 native WireSchema KeyHolder에 적용(동일 holder bound/확정 ext, 일반 관계 및 이름 확인, reader superset 허용, writer literal 누락 거부). Native union projection의 discriminator_key를 local 선언에서 상속 해소된 Arena 값으로 수정. APPENDABLE enum key 방향 fixture 작성·미실행. DCR-214 독립 리뷰 대기. 이번 10개 배치(108r/s/t/u,110m/n,113q/r/s/t) 소스 반영 종료. 다음: 원격 혼합 SCC 전체 raw decode/lookup 연계, remote WireSchema 및 native/remote pair QoS, annotation-only enum/builtin 및 독립 정적 리뷰. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
 

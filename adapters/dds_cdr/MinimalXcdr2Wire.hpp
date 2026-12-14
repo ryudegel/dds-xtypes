@@ -221,16 +221,12 @@ public:
         verify_ordered_component_checked(member,dependencies,components,steps,max_bytes,require_aggregate_recursion);
     }
 
-    // 순서가 주어진 resolved SCC 본문을 기존 카탈로그에 수신한다.
-    // zero-hash는 해시 계산용 표현이며 이 수신 계약에서는 허용하지 않는다.
-    // 호출자는 카탈로그의 배타적 접근을 보장한다. 실패 시 기존 상태를 복원한다.
-    // FQN이 없는 Minimal 본문만으로는 이름 기반 정규 순서를 증명하지 않는다.
-    static void receive_ordered_component(const MinimalComponentMemberId& member,
-            std::string_view received,const MinimalDependencies& dependencies,MinimalComponents& components,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+    // 조회 group(index 0)의 길이·XCDR2 프레임만 검사한다. 검증된 증거는 발급하지 않는다.
+    static std::vector<MinimalTypeObject> decode_component_candidate(
+            const MinimalComponentMemberId& member,std::string_view received,
+            std::size_t max_bytes,std::size_t& steps) {
         if (received.size()>max_bytes) throw std::length_error("Minimal SCC received byte limit");
-        require_valid_wire(member.length>=2 && member.index>=1 && member.index<=member.length &&
-            member.component.bytes!=EquivalenceHash{} && components.find(member.component.bytes)==components.end());
+        require_valid_wire(member.length>=2 && member.index==0 && member.component.bytes!=EquivalenceHash{});
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
@@ -242,6 +238,19 @@ public:
             for (std::uint32_t i=0;i<count;++i) decoded.push_back(reader.read_type_object(steps));
         });
         require_valid_wire(reader.buffer_.remaining()==0);
+        return decoded;
+    }
+
+    // 순서가 주어진 resolved SCC 본문을 기존 카탈로그에 수신한다.
+    // zero-hash는 해시 계산용 표현이며 이 수신 계약에서는 허용하지 않는다.
+    // 호출자는 카탈로그의 배타적 접근을 보장한다. 실패 시 기존 상태를 복원한다.
+    // FQN이 없는 Minimal 본문만으로는 이름 기반 정규 순서를 증명하지 않는다.
+    static void receive_ordered_component(const MinimalComponentMemberId& member,
+            std::string_view received,const MinimalDependencies& dependencies,MinimalComponents& components,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require_valid_wire(member.index>=1 && member.index<=member.length &&
+            components.find(member.component.bytes)==components.end());
+        auto decoded=decode_component_candidate({member.component,member.length,0},received,max_bytes,steps);
         const auto inserted=components.emplace(member.component.bytes,std::move(decoded));
         require_valid_wire(inserted.second);
         try {
