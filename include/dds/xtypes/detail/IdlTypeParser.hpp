@@ -106,9 +106,9 @@ private:
                 return;
             }
             std::optional<std::uint32_t> bit_bound;
-            std::vector<SourceAnnotationRef> custom;
+            std::vector<CustomApplication> custom;
             const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
-            // 이번 단계는 구조체 정의의 bare application만 지원한다.
+            // 이번 단계는 구조체 정의의 bare/단일 positional application만 지원한다.
             if(!custom.empty() && token_.lexeme!="struct")throw Failure{Status::Unsupported};
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
@@ -322,11 +322,33 @@ private:
         }
 
         // 스코프 해석은 적용 시점에 수행한다. freeze 후 이름을 다시 탐색하지 않는다.
-        struct PendingCustom {NodeId target;SourceAnnotationRef annotation;};
-        void bare_custom(std::string name,std::vector<SourceAnnotationRef>& out) {
-            if(token_.lexeme=="(")throw Failure{Status::Unsupported};
-            check(budget_.charge(name.size()+1,1,sizeof(SourceAnnotationRef)));
-            out.push_back(builder_.resolve_annotation(name));
+        struct CustomApplication {
+            SourceAnnotationRef annotation;
+            std::optional<AnnotationValue> positional;
+        };
+        struct PendingCustom {NodeId target;CustomApplication application;};
+
+        // 단일 positional 인자는 선언의 실제 kind와 기존 상수 평가기를 사용한다.
+        void parse_custom(std::string name,std::vector<CustomApplication>& out) {
+            check(budget_.charge(name.size()+1,1,sizeof(CustomApplication)));
+            CustomApplication application{builder_.resolve_annotation(name),{}};
+            if(accept("(")){
+                const auto& spec=builder_.annotation_spec(application.annotation);
+                require(spec.parameters.size()==1);
+                const auto kind=binding_kind(builder_.defined_at(resolved_type_id(spec.parameters[0].type)));
+                if(kind==Kind::Boolean){
+                    const bool value=accept("TRUE");
+                    if(!value)expect("FALSE");
+                    expect(")");
+                    application.positional.emplace(value);
+                }else{
+                    const auto value=integer_expression(kind,")");
+                    if(kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64)
+                        application.positional.emplace(IntegerExpression::narrow<std::int64_t>(value));
+                    else application.positional.emplace(value.magnitude);
+                }
+            }
+            out.push_back(std::move(application));
         }
 
         DeclarationMetadata::Ref custom_metadata(const ScopedTypeModel& model) {
@@ -335,12 +357,13 @@ private:
             AnnotationAttachmentBuilder attachments(arena,{limits_.syntax_items,limits_.syntax_items,
                 limits_.max_session_bytes});
             for(const auto& item:custom_){
-                const auto schema=model.annotation_node(item.annotation);
+                const auto schema=model.annotation_node(item.application.annotation);
                 require(schema.has_value());
                 const auto& spec=std::get<AnnotationSpec>(arena->at(*schema));
                 // IDL 4.2와 XTypes 1.3에서 공통으로 허용되는 bare subset만 발행한다.
                 // 생략 정책이 다른 형태, lexical provenance 및 다른 site는 후속 계약이다.
-                if(spec.parameters.size()>1 || (!spec.parameters.empty() && !spec.parameters[0].default_value))
+                if(!item.application.positional &&
+                   (spec.parameters.size()>1 || (!spec.parameters.empty() && !spec.parameters[0].default_value)))
                     throw Failure{Status::Unsupported};
                 const auto n=arena->size();
                 if(n>((std::numeric_limits<std::size_t>::max)()-32)/4)throw Failure{Status::LimitExceeded};
@@ -349,8 +372,11 @@ private:
                     2*sizeof(AppliedAnnotation)+4*sizeof(AnnotationValue)));
                 auto declaration=std::make_shared<const AnnotationDeclaration>(arena,*schema,
                     AnnotationLimits{1,16,work});
-                attachments.add_custom_bare({item.target,AnnotationSiteKind::Type,0},
-                    std::move(declaration),AnnotationOmissionPolicy::Idl42);
+                const AnnotationSite site{item.target,AnnotationSiteKind::Type,0};
+                if(item.application.positional)
+                    attachments.add_custom_positional(site,std::move(declaration),*item.application.positional,
+                        AnnotationOmissionPolicy::Idl42);
+                else attachments.add_custom_bare(site,std::move(declaration),AnnotationOmissionPolicy::Idl42);
             }
             DeclarationMetadataParts parts;
             parts.custom=attachments.freeze();
@@ -358,14 +384,14 @@ private:
         }
 
         AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,bool first,
-                std::vector<SourceAnnotationRef>& custom) {
+                std::vector<CustomApplication>& custom) {
             AggregateAnnotations out;
             while(first || accept("@")){
                 first=false;
                 const bool absolute=accept("::");
                 const auto kind=name();
                 if(absolute || token_.lexeme=="::"){
-                    bare_custom(scoped_identifier(kind,absolute),custom);
+                    parse_custom(scoped_identifier(kind,absolute),custom);
                     continue;
                 }
                 if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
@@ -388,7 +414,7 @@ private:
                     require(value.magnitude!=0);
                     bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
-                else bare_custom(scoped_identifier(kind),custom);
+                else parse_custom(scoped_identifier(kind),custom);
             }
             return out;
         }
@@ -480,7 +506,10 @@ private:
         }
 
         NodeId resolved_type(const SourceTypeRef& type) {
-            auto id=builder_.local_id(type);
+            return resolved_type_id(builder_.local_id(type));
+        }
+        // annotation parameter는 이미 builder 내부 NodeId를 갖는다.
+        NodeId resolved_type_id(NodeId id) {
             for(;;){
                 check(budget_.charge(1,0,0));
                 const auto& spec=builder_.defined_at(id);

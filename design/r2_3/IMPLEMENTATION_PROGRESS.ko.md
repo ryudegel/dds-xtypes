@@ -1072,3 +1072,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123i — 동일 arena의 구조체 type site에 bare custom annotation 적용 · PARTIAL/IN_PROGRESS
 
 부모 `7ae4e60960152fc07162ae4f81f5c7b7fe1d10f4`. 기존 lexical resolve_annotation과 freeze된 annotation_node를 이용해 AnnotationAttachmentBuilder/DeclarationMetadata에 연결. 두 표준 공통 bare subset(0개 또는 명시 default 1개)만 지원하며 다른 site·named/positional·생략 정책 및 lexical provenance는 보류. 전체 문서 발행 전 적용 검증, 동일 arena/schema 및 실패 출력 보존 fixture 작성·미실행. 논리 예산 선차감(실제 heap peak 미검증). DCR-257 독립 검토 대기. 다음 WP08 explicit argument 또는 WP11 static collection. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123j — 단일 positional custom annotation의 기존 상수 평가 연결 · PARTIAL/IN_PROGRESS
+
+부모 `bde0175d10e7aae1737aafd6948eece49b544680`. ScopeArenaBuilder의 소유 검증 annotation_spec 읽기 및 alias 해소를 재사용하여 Boolean·정수 단일 인자 평가. freeze된 동일 schema로 add_custom_positional 호출. scope 상수·Boolean·범위 실패 출력 보존 fixture 작성·미실행. 다중 named, lexical provenance, 다른 site 보류; 정적 검토로 참조는 arena 변경 전 소비, 실패는 문서 발행 전 처리. DCR-258 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

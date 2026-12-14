@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123j (CURRENT)
+
+## IMPL-123j — 단일 positional custom annotation의 기존 상수 평가 연결 · PARTIAL/IN_PROGRESS
+
+부모 `bde0175d10e7aae1737aafd6948eece49b544680`. ScopeArenaBuilder의 소유 검증 annotation_spec 읽기 및 alias 해소를 재사용하여 Boolean·정수 단일 인자 평가. freeze된 동일 schema로 add_custom_positional 호출. scope 상수·Boolean·범위 실패 출력 보존 fixture 작성·미실행. 다중 named, lexical provenance, 다른 site 보류; 정적 검토로 참조는 arena 변경 전 소비, 실패는 문서 발행 전 처리. DCR-258 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123i (CURRENT)
 
 ## IMPL-123i — 동일 arena의 구조체 type site에 bare custom annotation 적용 · PARTIAL/IN_PROGRESS

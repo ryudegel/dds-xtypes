@@ -156,6 +156,21 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Required { long rank; }; @Required struct Sample { long x; };"},
                 options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(target));
+            // 명시 인자는 실제 signed/Boolean 선언과 source scope에서 평가한다.
+            check(idl.load_document({"local:model.idl",
+                "const long Base=3; @annotation Rank { long value; }; @Rank(Base*2) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto positional=applied.roots[1];
+            check(std::get<std::int64_t>(positional.custom_annotations(
+                {positional.node(),AnnotationSiteKind::Type,0})[0].values[0])==6);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Flag { boolean value; }; @Flag(FALSE) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto flag=applied.roots[1];
+            check(!std::get<bool>(flag.custom_annotations({flag.node(),AnnotationSiteKind::Type,0})[0].values[0]));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rank { short value; }; @Rank(32768) struct Item { long x; };"},
+                options,annotation_budget,applied)!=Status::Ok && applied.roots[1].same_snapshot(flag));
         }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));
