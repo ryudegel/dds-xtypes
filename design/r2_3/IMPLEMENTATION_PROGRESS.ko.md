@@ -1429,3 +1429,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163ac — clear exact selected optional native structure child · PARTIAL/IN_PROGRESS
 
 부모 `c24f713bc0ffd5df160a8e0906db29fb54b9a553`. 명시적 static schema로 선택된 optional child의 전체 exact field mapping/profile을 검증한 후 DAT Edit stage의 clear_structure_child를 호출한다. 필수 child는 거부하며 부재 clear는 생성 없이 처리한다. 반복 clear 및 sibling/기존 static 값 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-343 독립 검토 대기. 다음: optional child 읽기의 명시적인 presence 결과와 출력 보존 계약. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-163ad — report exact optional child presence without replacing absent static value · PARTIAL/IN_PROGRESS
+
+부모 `f613b94bae6046b03d06f6936c3ad9d59ab302a1`. optional child 전용 읽기에서 부재와 정상 값을 명시 bool로 분리한다. 부재에서도 정확한 static field/profile mapping을 검증하며 기존 표본을 수정하지 않는다. present 읽기 성공 후에만 presence=true를 발행하고 실패 시 두 출력 보존. required/unknown/foreign owner 및 present/absent fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-344 독립 검토 대기. 다음: 여러 단계 direct structure 경로의 명시적 선언 및 instance 해소 검토. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

@@ -1258,10 +1258,15 @@ int main(){
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==63);
         check(dyn->get(dr,{{MemberSelector{7},MemberSelector{7}}},budget,transferred)==Status::Ok &&
             std::get<std::int64_t>(transferred.scalar)==51);
+        bool present=false;
+        check(StructureTypeSupportConversion::from_dynamic_optional_child(*dyn,dr,9,*stat,sw,present,budget)==Status::Ok && present);
+        check(StructureTypeSupportConversion::from_dynamic_optional_child(*dyn,dr,7,*stat,sw,present,budget)==Status::Precondition && present);
+        check(StructureTypeSupportConversion::from_dynamic_optional_child(*dyn,dr,99,*stat,sw,present,budget)==Status::NotFound && present);
         check(StructureTypeSupportConversion::clear_dynamic_child(*stat,*dyn,dw,7,budget)==Status::Precondition);
         check(StructureTypeSupportConversion::clear_dynamic_child(*stat,*dyn,dw,9,budget)==Status::Ok);
         check(StructureTypeSupportConversion::clear_dynamic_child(*stat,*dyn,dw,9,budget)==Status::Ok);
         check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,9,*stat,sw,budget)==Status::NotFound);
+        check(StructureTypeSupportConversion::from_dynamic_optional_child(*dyn,dr,9,*stat,sw,present,budget)==Status::Ok && !present);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==63);
         check(dyn->get(dr,{{MemberSelector{7},MemberSelector{7}}},budget,transferred)==Status::Ok &&
             std::get<std::int64_t>(transferred.scalar)==51);

@@ -98,6 +98,41 @@ public:
         return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
     }
 
+    // Optional child의 부재를 성공적인 presence=false 결과로 전달한다.
+    // 정확한 정적 schema를 먼저 검증하며 부재 시 기존 static 표본은 보존한다.
+    template<class T,class... Fields>
+    static Status from_dynamic_optional_child(const DynamicExecutionTypeSupport& source_support,
+                                              const ConstSampleRef& source,MemberId member,
+                                              const StaticTypeSupport<T,Fields...>& target_support,
+                                              const SampleRef& target,bool& present,OperationBudget& budget) noexcept {
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=target_support.lock_sample(target);
+        const auto* input=static_cast<const NativeData*>(source_pin.get());
+        auto* output=static_cast<T*>(target_pin.get());
+        if(!input || !output)return Status::Precondition;
+        const auto layout=source_support.state_->execution.layout();
+        SelectedChild selected;
+        auto st=select_child(layout,layout.root(),member,budget,selected);
+        if(st!=Status::Ok)return st;
+        if(!selected.optional)return Status::Precondition;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
+                                        source_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        ConstBoundAccess access;
+        st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
+        std::uint64_t root=0;
+        st=access.root_instance(root);if(st!=Status::Ok)return st;
+        std::optional<ConstBoundAccess::ChildLocation> child;
+        st=access.resolve_child_location(root,selected.address,child,budget);if(st!=Status::Ok)return st;
+        if(!child){present=false;return Status::Ok;}
+        if(selected.node!=child->node)return Status::Error;
+        st=read_and_publish(target_support,*output,access,child->instance,mapping,budget);
+        if(st==Status::Ok)present=true;
+        return st;
+    }
+
     // 검토된 정적 구조체를 선택된 native child에 원자적으로 전달한다.
     // 부재 optional은 기존 DAT 초기화 정책으로 후보 안에서만 생성한다.
     // 부모나 다른 child의 값은 변경하지 않으며 하나의 DAT Edit stage만 사용한다.

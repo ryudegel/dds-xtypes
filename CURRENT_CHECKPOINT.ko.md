@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163ad (CURRENT)
+
+## IMPL-163ad — report exact optional child presence without replacing absent static value · PARTIAL/IN_PROGRESS
+
+부모 `f613b94bae6046b03d06f6936c3ad9d59ab302a1`. optional child 전용 읽기에서 부재와 정상 값을 명시 bool로 분리한다. 부재에서도 정확한 static field/profile mapping을 검증하며 기존 표본을 수정하지 않는다. present 읽기 성공 후에만 presence=true를 발행하고 실패 시 두 출력 보존. required/unknown/foreign owner 및 present/absent fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-344 독립 검토 대기. 다음: 여러 단계 direct structure 경로의 명시적 선언 및 instance 해소 검토. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163ac (CURRENT)
 
 ## IMPL-163ac — clear exact selected optional native structure child · PARTIAL/IN_PROGRESS
