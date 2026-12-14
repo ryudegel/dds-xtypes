@@ -267,6 +267,20 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "const long N=1; @annotation Flag { boolean value; }; @Flag(N) struct Item { long x; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(scoped_flag));
+            // String/WString은 기존 escape decoder와 code-unit bound를 공유한다.
+            check(idl.load_document({"local:model.idl",
+                "@annotation Label { string<4> value default \"dds\"; }; @Label struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto label=applied.roots[1];
+            check(std::get<std::string>(label.custom_annotations({label.node(),AnnotationSiteKind::Type,0})[0].values[0])=="dds");
+            check(idl.load_document({"local:model.idl",
+                "@annotation Label { wstring<4> value; }; @Label(L\"DDS\") struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto wide_label=applied.roots[1];
+            check(std::get<std::u16string>(wide_label.custom_annotations({wide_label.node(),AnnotationSiteKind::Type,0})[0].values[0])==u"DDS");
+            check(idl.load_document({"local:model.idl",
+                "@annotation Label { string<2> value; }; @Label(\"too long\") struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(wide_label));
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},

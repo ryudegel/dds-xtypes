@@ -1120,3 +1120,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123s — resolve Boolean scoped annotation constants · PARTIAL/IN_PROGRESS
 
 부모 `9f3c9b83cda19b4094a72967f8aae0f479a4e463`. Boolean const 선언 및 scope-qualified 참조를 같은 ScopeArena 상수 symbol에서 해소. 정수 저장소와 도메인을 분리하여 혼용 거부; default/application 공통. Boolean 연산식은 보류. 정적 검토: 선언 시점 해소와 실패 원자성, 누적 budget. fixture 미실행. DCR-269 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123t — reuse string literal validation for IDL annotation parameters · PARTIAL/IN_PROGRESS
+
+부모 `08f24af297eb50dcfb975b869ac96a1fa98ffa0e`. String8/String16 선언 default 및 단일 quoted application을 기존 AnnotationLiteral escape/Unicode decoder와 AnnotationConstant bound에 연결. 가변 값 복제·retained 논리 비용 선차감; 원문 문자열 합치기·상수 참조 및 실제 heap peak는 보류. 정적 검토: prefix/width 및 이전 출력 보존, budget overflow. fixture 미실행. DCR-270 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

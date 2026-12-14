@@ -36,6 +36,24 @@ public:
         if (declaration.is_representation_mask(index)) return parse_representation_mask(text,steps);
         return parse(*declaration.arena(),declaration.parameters().at(index).type,text,steps);
     }
+    // IDL lexer에서 따옴표를 제거한 단일 literal과 descriptor가 같은 escape/Unicode 처리를 사용한다.
+    static AnnotationValue parse_string_content(Kind kind,std::string_view text,std::size_t& steps) {
+        if(kind!=Kind::String8 && kind!=Kind::String16)throw std::invalid_argument("annotation string kind");
+        if(!valid_utf8_no_nul(text))throw std::invalid_argument("annotation literal UTF-8");
+        const bool wide=kind==Kind::String16;std::size_t pos=0;
+        std::string narrow;std::u16string utf16;
+        while (pos<text.size()) {
+            const auto cp=scalar(text,pos,wide,'"',steps);
+            if (!cp) throw std::invalid_argument("annotation string NUL");
+            if (wide) {
+                if (cp<=0xffff) utf16.push_back(static_cast<char16_t>(cp));
+                else {const auto n=cp-0x10000;utf16.push_back(static_cast<char16_t>(0xd800+(n>>10)));
+                    utf16.push_back(static_cast<char16_t>(0xdc00+(n&0x3ff)));}
+            } else append_utf8(narrow,cp);
+        }
+        if (wide) return utf16;
+        return narrow;
+    }
     static AnnotationValue parse(const TypeArena& arena,NodeId id,std::string_view text,std::size_t& steps) {
         if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
         steps-=text.size();
@@ -63,21 +81,8 @@ public:
                 default:throw UnsupportedAnnotationLiteral();
                 }
             }
-            if (const auto* s=std::get_if<StringSpec>(&spec)) {
-                const bool wide=s->kind==Kind::String16;std::size_t pos=0;
-                std::string narrow;std::u16string utf16;
-                while (pos<text.size()) {
-                    const auto cp=scalar(text,pos,wide,'"',steps);
-                    if (!cp) throw std::invalid_argument("annotation string NUL");
-                    if (wide) {
-                        if (cp<=0xffff) utf16.push_back(static_cast<char16_t>(cp));
-                        else {const auto n=cp-0x10000;utf16.push_back(static_cast<char16_t>(0xd800+(n>>10)));
-                            utf16.push_back(static_cast<char16_t>(0xdc00+(n&0x3ff)));}
-                    } else append_utf8(narrow,cp);
-                }
-                if (wide) return utf16;
-                return narrow;
-            }
+            if (const auto* s=std::get_if<StringSpec>(&spec))
+                return parse_string_content(s->kind,text,steps);
             if (const auto* e=std::get_if<EnumSpec>(&spec)) {
                 // IDL enumerators belong to the enclosing scope, not the enum name.
                 const auto sep=e->name.rfind("::");

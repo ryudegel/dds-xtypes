@@ -370,7 +370,16 @@ private:
         struct PendingCustom {AnnotationSite site;CustomApplication application;};
 
         // 한 IDL 멤버 선언의 여러 declarator에도 각각의 local site를 결속한다.
-        // scalar 인자만 지원하며 복제 전 누적 논리 비용을 확인한다.
+        // 가변 길이 인자도 복제 전에 실제 논리 바이트를 확인한다.
+        std::size_t value_cost(const AnnotationValue& value) const {
+            auto remaining=limits_.max_session_bytes;
+            AnnotationConstant::charge_value(value,remaining);
+            return limits_.max_session_bytes-remaining;
+        }
+        void charge_value_copy(const AnnotationValue& value) {
+            const auto bytes=value_cost(value);
+            check(budget_.charge(bytes,0,bytes));
+        }
         void queue_custom(AnnotationSite site,const std::vector<CustomApplication>& applications) {
             for(const auto& application:applications){
                 const auto count=application.named.size();
@@ -378,17 +387,47 @@ private:
                     throw Failure{Status::LimitExceeded};
                 check(budget_.charge(1+count,1+count,sizeof(PendingCustom)+count*sizeof(AnnotationArgument)));
                 CustomApplication copy{application.annotation,{},{},application.order};
-                if(application.positional)copy.positional.emplace(clone_annotation_value(*application.positional));
+                if(application.positional){
+                    charge_value_copy(*application.positional);
+                    copy.positional.emplace(clone_annotation_value(*application.positional));
+                }
                 copy.named.reserve(count);
-                for(const auto& arg:application.named)
+                for(const auto& arg:application.named){
+                    charge_value_copy(arg.value);
                     copy.named.push_back({arg.index,clone_annotation_value(arg.value)});
+                }
                 custom_.push_back({site,std::move(copy)});
             }
         }
 
+        // 단일 quoted literal만 지원한다. 기존 descriptor escape/Unicode decoder와 bound 검증을 공유한다.
+        AnnotationValue string_constant(const StringSpec& spec) {
+            require(token_.kind==IdlTokenKind::StringLiteral);
+            const auto token=token_.lexeme;
+            const bool wide=spec.kind==Kind::String16;
+            require(token.size()>=(wide?3u:2u) && (wide?token.substr(0,2)=="L\"":token.front()=='"'));
+            const auto text=token.substr(wide?2:1,token.size()-(wide?3:2));
+            if(text.size()>(std::numeric_limits<std::size_t>::max)()/8)throw Failure{Status::LimitExceeded};
+            check(budget_.charge(text.size(),0,text.size()*8));
+            AnnotationValue value;
+            {
+                ParserSemanticWork work(budget_);
+                value=AnnotationLiteral::parse_string_content(spec.kind,text,work.remaining());
+                AnnotationConstant::validate(spec,value,work.remaining());
+            }
+            advance();return value;
+        }
+
         // 실제 선언 parameter의 kind로 값을 읽는다. 기존 bounded expression을 공유한다.
         AnnotationValue custom_value(const AnnotationParameter& parameter,bool* more=nullptr) {
-            const auto kind=binding_kind(builder_.defined_at(resolved_type_id(parameter.type)));
+            const auto& type=builder_.defined_at(resolved_type_id(parameter.type));
+            const auto kind=binding_kind(type);
+            if(const auto* str=std::get_if<StringSpec>(&type)){
+                auto value=string_constant(*str);
+                if(more)*more=accept(",");
+                if(!more || !*more)expect(")");
+                return value;
+            }
             if(kind==Kind::Boolean){
                 const bool value=boolean_constant_value();
                 if(more)*more=accept(",");
@@ -477,10 +516,22 @@ private:
                 constexpr auto base_bytes=sizeof(AnnotationDeclaration)+2*sizeof(AppliedAnnotation);
                 if(count>limits_.syntax_items || count>(max-base_bytes)/unit_bytes ||
                    count>max/16 || count>max/unit_work)throw Failure{Status::LimitExceeded};
+                // 선언 default와 explicit 가변 값의 논리 저장량을 모두 사전 예약한다.
+                std::size_t value_bytes=16*count;
+                const auto add_value=[&](const AnnotationValue& value){
+                    const auto n=value_cost(value);
+                    if(n>max-value_bytes)throw Failure{Status::LimitExceeded};
+                    value_bytes+=n;
+                };
+                for(const auto& parameter:spec.parameters)if(parameter.default_value)add_value(*parameter.default_value);
+                if(item.application.positional)add_value(*item.application.positional);
+                for(const auto& arg:item.application.named)add_value(arg.value);
                 const auto work=unit_work*(std::max)(count,std::size_t{1});
                 check(budget_.charge(work,1+count,base_bytes+count*unit_bytes));
+                if(value_bytes>max/8)throw Failure{Status::LimitExceeded};
+                check(budget_.charge(value_bytes*8,0,value_bytes*8));
                 auto declaration=std::make_shared<const AnnotationDeclaration>(arena,*schema,
-                    AnnotationLimits{count,16*count,work});
+                    AnnotationLimits{count,value_bytes,work});
                 const auto site=item.site;
                 if(item.application.positional)
                     attachments.add_custom_positional(site,std::move(declaration),*item.application.positional,
@@ -737,15 +788,19 @@ private:
             std::vector<SourceTypeRef> dependencies;
             while(!accept("}")){
                 const auto type=parse_type();
-                const auto kind=binding_kind(builder_.defined_at(resolved_type(type)));
+                const auto& parameter_type=builder_.defined_at(resolved_type(type));
+                const auto kind=binding_kind(parameter_type);
                 const bool signed_integer=kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64;
                 const bool unsigned_integer=kind==Kind::Byte || kind==Kind::UInt8 || kind==Kind::UInt16 ||
                                             kind==Kind::UInt32 || kind==Kind::UInt64;
-                if(!signed_integer && !unsigned_integer && kind!=Kind::Boolean)throw Failure{Status::Unsupported};
+                if(!signed_integer && !unsigned_integer && kind!=Kind::Boolean &&
+                   kind!=Kind::String8 && kind!=Kind::String16)throw Failure{Status::Unsupported};
                 const auto parameter=name();
                 std::optional<AnnotationValue> value;
                 if(accept("default")){
-                    if(kind==Kind::Boolean){
+                    if(const auto* str=std::get_if<StringSpec>(&parameter_type)){
+                        value.emplace(string_constant(*str));expect(";");
+                    }else if(kind==Kind::Boolean){
                         const bool enabled=boolean_constant_value();
                         value.emplace(enabled);
                         expect(";");
