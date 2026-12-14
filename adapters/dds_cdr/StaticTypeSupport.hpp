@@ -437,11 +437,8 @@ private:
     }
     static Status size_value(const T& value,Profile profile,OperationBudget& budget,std::size_t& out) noexcept {
         if constexpr(text)return StaticTextCodec<typename T::value_type>::size(value,profile.max_units,profile.wire,budget,out);
-        else if constexpr(sequence){
-            try{return sequence_codec(profile).size_checked(value.size(),budget,out);}
-            catch(const std::invalid_argument&){return Status::InvalidArgument;}
-            catch(...){return Status::Error;}
-        }else if constexpr(array)return array_size(profile,budget,out);
+        else if constexpr(sequence)return sequence_size(value.size(),profile,budget,out);
+        else if constexpr(array)return array_size(profile,budget,out);
         else if constexpr(final_struct)return FinalCodec::size(value,profile,budget,out);
         else return StaticScalarCodec<T>::size(value,profile,budget,out);
     }
@@ -454,6 +451,12 @@ private:
         catch(const std::invalid_argument&){return Status::InvalidArgument;}
         catch(const std::length_error&){return Status::LimitExceeded;}
         catch(const std::bad_alloc&){return Status::NoMemory;}
+        catch(...){return Status::Error;}
+    }
+    // 원소를 할당하기 전에 같은 wire size/실행 cap을 검증한다.
+    static Status sequence_size(std::size_t count,Profile profile,OperationBudget& budget,std::size_t& out) noexcept {
+        try{return sequence_codec(profile).size_checked(count,budget,out);}
+        catch(const std::invalid_argument&){return Status::InvalidArgument;}
         catch(...){return Status::Error;}
     }
     template<class P> static PrimitiveSequenceCodec<SequenceElement> sequence_codec(P p) {

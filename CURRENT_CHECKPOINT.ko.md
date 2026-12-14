@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163h (CURRENT)
+## 2026-12-14 — IMPL-163i (CURRENT)
+
+## IMPL-163i — transfer exact root sequences through owned replacement · PARTIAL/IN_PROGRESS
+
+부모 `d52618dc82dfc4ea45c8a6a67042e77eb5502f20`. 검토 root sequence에서 static→dynamic은 같은 계정의 기존 DAT edit stage를 사용하고 dynamic→static은 동일 bound revision에서 count/bytes를 읽어 static wire cap 검증 후 후보만 발행한다. 양방향 Boolean·bound/cap·빈 resize fixture 작성·미실행. 일반 compound/ABI/allocator peak는 미완료. 변경 `adapters/dds_cdr/CollectionTypeSupportConversion.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-321 독립 검토 대기. 다음 WP11 exact compound structure 변환의 field mapping/atomic 후보 조건, 또는 WP07 지원 타입 진단 잔여를 원장과 대조. 이번 구간 다섯 배치(IMPL-100f e6d0cdd, IMPL-100g f31d2ac, IMPL-100h e643bf1, IMPL-163h d52618d, 이 커밋 IMPL-163i) 별도 저장. 부모 시작 실측 5시간 55%, 주간 10%, 직접 조회 불가로 최신 수치 전 신규 착수 보류. SCC advertised extent·Bitset wire 독립 근거 대기. 미커밋·미푸시 없음. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163h
 
 ## IMPL-163h — transfer reviewed root arrays using existing native block publication · PARTIAL/IN_PROGRESS
 

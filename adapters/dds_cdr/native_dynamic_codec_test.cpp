@@ -813,6 +813,50 @@ int main(){
         check(CollectionTypeSupportConversion::from_dynamic(*dyn,dynamic_read,*stat,static_write,budget)==Status::Ok);
         check(stat->get_array(static_read,budget,actual)==Status::Ok && actual==original);
     }
+    {
+        // Boolean sequence의 checked full replacement, 원소 수 불일치 및 static cap 실패를 비교한다.
+        TypeArenaBuilder builder({{3,8},1000});
+        for(NodeId i=0;i<3;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        builder.define_node(1,SequenceSpec{0,3});
+        builder.define_node(2,SequenceSpec{0,1});
+        const auto arena=builder.freeze();
+        auto budget=enough();
+        using Sequence=std::vector<std::uint8_t>;
+        std::shared_ptr<const StaticTypeSupport<Sequence>> stat,limited;
+        check(StaticTypeSupport<Sequence>::create("Flags",{dds::cdr::Endianness::BIG,3,8},budget,stat)==Status::Ok);
+        check(StaticTypeSupport<Sequence>::create("Short",{dds::cdr::Endianness::BIG,1,8},budget,limited)==Status::Ok);
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,8,3};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn,bounded;
+        check(DynamicExecutionTypeSupport::create("Flags",TypeRef(arena,1),{profile,profile,{4,4,0,4096}},
+            budget,dyn)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Short",TypeRef(arena,2),{profile,profile,{4,4,0,4096}},
+            budget,bounded)==Status::Ok);
+        OwnedSample s,d,l,b;
+        SampleRef sw,dw,lw,bw;
+        ConstSampleRef sr,dr,lr;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+            dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
+            limited->create_data(budget,l)==Status::Ok && limited->borrow_data(l,lw)==Status::Ok &&
+            limited->borrow_data(l,lr)==Status::Ok && bounded->create_data(budget,b)==Status::Ok &&
+            bounded->borrow_data(b,bw)==Status::Ok);
+        const Sequence original{1,0};
+        check(stat->set_sequence(sw,original,budget)==Status::Ok &&
+            limited->set_sequence(lw,Sequence{1},budget)==Status::Ok);
+        check(CollectionTypeSupportConversion::to_dynamic(*stat,sr,*bounded,bw,budget)==Status::LimitExceeded);
+        check(CollectionTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        check(CollectionTypeSupportConversion::from_dynamic(*dyn,dr,*limited,lw,budget)==Status::LimitExceeded);
+        Sequence actual;
+        check(limited->get_sequence(lr,budget,actual)==Status::Ok && actual==Sequence{1});
+        check(stat->set_sequence(sw,{},budget)==Status::Ok);
+        check(CollectionTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+        check(stat->get_sequence(sr,budget,actual)==Status::Ok && actual==original);
+        check(stat->set_sequence(sw,{},budget)==Status::Ok);
+        check(CollectionTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        std::vector<std::uint8_t> empty;
+        check(to_cdr_buffer(*dyn,d,budget,empty)==Status::Ok && empty==std::vector<std::uint8_t>(4,0));
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
