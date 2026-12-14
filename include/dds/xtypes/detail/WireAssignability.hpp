@@ -221,58 +221,128 @@ private:
         return Status::Ok;
     }
 
-    // KeyErased/KeyHolder: 첫 단계는 동일 멤버 배열의 flat 구조체만 증명한다.
-    // 원래 graph를 복제하지 않으며 key 제거가 MU 제거를 의미하지 않는다.
-    Status flat_key_relation(const WireSchemaNode& r,const WireSchemaNode& w,
-                             bool holder,WireAssignment& out) noexcept {
-        if(r.extensibility!=w.extensibility || !delimited_aggregate(w) ||
-           r.members.empty() || r.members.size()!=w.members.size())return Status::Ok;
-        bool rk=false,wk=false;
-        for(std::size_t i=0;i<r.members.size();++i){
-            auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
-            rk=rk || r.members[i].key;wk=wk || w.members[i].key;
+    // Related key view는 원본 WireSchema를 복제하지 않는다.
+    // 구조체의 data 관계(KeyErased)와 writer key 관계(KeyHolder)를
+    // 분리하여 검사한다. 모든 문자열/collection key의 bound를 보존한다.
+    Status key_holder(std::uint32_t to,std::uint32_t from,std::size_t depth,WireAssignment& out) noexcept {
+        if(depth>=path_.size() || depth>=budget_.remaining().depth)return Status::BudgetExceeded;
+        auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
+        st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
+        const auto& r=target_[to];const auto& w=source_[from];
+        if(r.kind!=w.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        if(is_primitive(w.kind)){out.verdict=Verdict::Assignable;return Status::Ok;}
+        if(w.kind==Kind::String8 || w.kind==Kind::String16){
+            const auto fit=all_lengths_fit(r,w);
+            out.verdict=!fit?Verdict::Indeterminate:*fit?Verdict::Assignable:Verdict::NotAssignable;
+            return Status::Ok;
         }
-        for(std::size_t i=0;i<r.members.size();++i){
-            const auto& rm=r.members[i];const auto& wm=w.members[i];
-            auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
-            st=budget_.charge((std::min)(rm.name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
-            if(rm.id!=wm.id || (!options_.ignore_member_names && rm.name!=wm.name) || rm.optional || wm.optional ||
-               rm.external || wm.external || rm.must_understand!=wm.must_understand)return Status::Ok;
-            auto to=rm.child,from=wm.child;
-            st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
-            st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
-            const auto& rn=target_[to];const auto& wn=source_[from];
-            const auto leaf=wire_leaf_assignment(rn.kind,wn.kind);
-            if(!leaf)return Status::Ok;
-            if(!*leaf){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            const auto policy=string_policy(rn,wn);
-            if(policy!=Verdict::Assignable){out.verdict=policy;return Status::Ok;}
-            if(holder){
-                const bool rh=!rk || rm.key,wh=!wk || wm.key;
-                if(rh!=wh)return Status::Ok;
-                if(wh && (wn.kind==Kind::String8 || wn.kind==Kind::String16)){
-                    const auto fit=all_lengths_fit(rn,wn);
-                    if(fit==false){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-                    if(!fit)return Status::Ok;
-                }
+        if(w.kind==Kind::Bitmask)return bitmask(r,w,out);
+        if(w.kind==Kind::Enum){
+            // key의 값 도메인 손실은 일반 enum coercion으로 대체하지 않는다.
+            if(r.bit_bound!=w.bit_bound || r.enumerated.size()!=w.enumerated.size())return Status::Ok;
+            for(std::size_t i=0;i<r.enumerated.size();++i){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(r.enumerated[i].value!=w.enumerated[i].value)return Status::Ok;
             }
+            return enumeration(r,w,out);
+        }
+        if(w.kind==Kind::Structure)return related_structure(to,from,true,depth,out);
+        if(w.kind==Kind::Union){
+            if(r.extensibility!=w.extensibility || r.discriminator_key!=w.discriminator_key)
+                {out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            if(!w.discriminator_key)return Status::Ok; // 일반 branch key coverage 별도
+            return key_holder(*r.discriminator,*w.discriminator,depth+1,out);
+        }
+        if(!collection(w.kind))return Status::Ok;
+        if(r.element_flags.external!=false || w.element_flags.external!=false)return Status::Ok;
+        if(w.kind==Kind::Array){
+            st=budget_.charge(r.dimensions.size(),0,0);if(st!=Status::Ok)return st;
+            if(r.dimensions!=w.dimensions){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        }else{
+            const auto fit=all_lengths_fit(r,w);
+            if(!fit)return Status::Ok;
+            if(!*fit){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        }
+        WireAssignment element;
+        st=key_holder(*r.element,*w.element,depth+1,element);if(st!=Status::Ok)return st;
+        if(element.verdict!=Verdict::Assignable){out.verdict=element.verdict;return Status::Ok;}
+        if(w.kind==Kind::Map){
+            if(r.key_flags.external!=false || w.key_flags.external!=false)return Status::Ok;
+            WireAssignment key;st=key_holder(*r.key,*w.key,depth+1,key);if(st!=Status::Ok)return st;
+            if(key.verdict!=Verdict::Assignable){out.verdict=key.verdict;return Status::Ok;}
         }
         out.verdict=Verdict::Assignable;return Status::Ok;
     }
 
-    Status structure_member(const WireAggregateMember& r,const WireAggregateMember& w,
-                            std::size_t depth,WireAssignment& out) noexcept {
+    Status related_structure(std::uint32_t to,std::uint32_t from,bool holder,
+                             std::size_t depth,WireAssignment& out) noexcept {
         if(depth>=path_.size() || depth>=budget_.remaining().depth)return Status::BudgetExceeded;
-        auto to=r.child,from=w.child;
+        const Pair current{to,from};
+        auto st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;
+        if(std::find(path_.begin(),path_.begin()+depth,current)!=path_.begin()+depth)return Status::Ok;
+        path_[depth]=current;
+        const auto& r=target_[to];const auto& w=source_[from];
+        if(r.extensibility!=w.extensibility || !delimited_aggregate(w) ||
+           r.members.empty() || w.members.empty())return Status::Ok;
+        bool rk=false,wk=false;
+        for(const auto& member:r.members){st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;rk=rk||member.key;}
+        for(const auto& member:w.members){st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;wk=wk||member.key;}
+        const auto selected=[holder](const WireAggregateMember& m,bool explicit_key){
+            return !holder || !explicit_key || m.key;
+        };
+        std::size_t rcount=0,wcount=0;
+        for(const auto& m:r.members){st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;if(selected(m,rk))++rcount;}
+        for(const auto& m:w.members){st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;if(selected(m,wk))++wcount;}
+        // 동일 관련 멤버 집합의 재배치(MUTABLE)까지 지원. 다른 크기의
+        // APPENDABLE/MUTABLE key view는 아직 전체 MU/ordering 규칙을 증명하지 않는다.
+        if(!rcount || rcount!=wcount)return Status::Ok;
+        std::size_t cursor=0;
+        for(const auto& wm:w.members){
+            if(!selected(wm,wk))continue;
+            const WireAggregateMember* rm=nullptr;
+            if(w.extensibility==WireAggregateExt::Mutable){
+                for(const auto& item:r.members){
+                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                    if(selected(item,rk) && item.id==wm.id){rm=&item;break;}
+                }
+            }else{
+                while(cursor<r.members.size() && !selected(r.members[cursor],rk)){
+                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;++cursor;
+                }
+                if(cursor<r.members.size())rm=&r.members[cursor++];
+            }
+            if(!rm || rm->id!=wm.id || rm->optional || wm.optional || rm->external || wm.external ||
+               (!holder && rm->must_understand!=wm.must_understand))return Status::Ok;
+            st=budget_.charge((std::min)(rm->name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
+            if(!options_.ignore_member_names && rm->name!=wm.name)return Status::Ok;
+            WireAssignment child;
+            if(holder)st=key_holder(rm->child,wm.child,depth+1,child);
+            else st=member_data(rm->child,wm.child,depth+1,child);
+            if(st!=Status::Ok)return st;
+            if(child.verdict!=Verdict::Assignable){out.verdict=child.verdict;return Status::Ok;}
+        }
+        out.verdict=Verdict::Assignable;return Status::Ok;
+    }
+
+    Status member_data(std::uint32_t to,std::uint32_t from,std::size_t depth,WireAssignment& out) noexcept {
+        if(depth>=path_.size() || depth>=budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
         st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
         if(target_[to].kind==Kind::Structure && source_[from].kind==Kind::Structure &&
            delimited_aggregate(source_[from])){
-            if(depth+1>=path_.size() || depth+1>=budget_.remaining().depth)return Status::BudgetExceeded;
-            st=flat_key_relation(target_[to],source_[from],w.key,out);
+            st=related_structure(to,from,false,depth,out);
             if(st!=Status::Ok || out.verdict!=Verdict::Indeterminate)return st;
         }
-        return node(to,from,depth,out,!(r.key || w.key));
+        return node(to,from,depth,out);
+    }
+
+    Status structure_member(const WireAggregateMember& r,const WireAggregateMember& w,
+                            std::size_t depth,WireAssignment& out) noexcept {
+        auto st=member_data(r.child,w.child,depth,out);
+        if(st!=Status::Ok || out.verdict!=Verdict::Assignable || !w.key)return st;
+        WireAssignment holder;
+        st=key_holder(r.child,w.child,depth,holder);if(st!=Status::Ok)return st;
+        out.verdict=holder.verdict;return Status::Ok;
     }
 
     Status final_structure(const WireSchemaNode& reader,const WireSchemaNode& writer,
@@ -300,19 +370,7 @@ private:
             st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
             if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
             if(child.verdict!=Verdict::Assignable)all_proven=false;
-            // Table 19의 writer key는 type assignability 외에 bound 보존을 요구한다.
-            if(w.key){
-                if(child.all_source_string_lengths_fit==false || child.all_source_collection_lengths_fit==false){
-                    out.verdict=Verdict::NotAssignable;return Status::Ok;
-                }
-                auto index=w.child;
-                st=resolve(source_,index,budget_);if(st!=Status::Ok)return st;
-                const auto kind=source_[index].kind;
-                if((kind==Kind::String8 || kind==Kind::String16) && !child.all_source_string_lengths_fit)
-                    all_proven=false;
-                if(collection(kind) && (kind==Kind::Array || !child.all_source_collection_lengths_fit))
-                    all_proven=false;
-            }
+            // writer key bound/related holder는 structure_member에서 검사했다.
         }
         if(all_proven)out.verdict=Verdict::Assignable;
         return Status::Ok;
@@ -369,7 +427,6 @@ private:
             if(!leaf){
                 WireAssignment child;
                 st=structure_member(r,w,depth+1,child);if(st!=Status::Ok)return st;
-                if((r.key || w.key) && rn.kind!=Kind::Structure){all_proven=false;continue;}
                 if(child.verdict==Verdict::NotAssignable)return reject();
                 if(child.verdict!=Verdict::Assignable)all_proven=false;
                 continue;

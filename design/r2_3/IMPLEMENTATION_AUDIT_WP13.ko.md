@@ -195,3 +195,7 @@ WireAssignability와 TypeConsistency 정책, native endpoint 선택 Representati
 ## 2026-12-14 IMPL-113m
 
 부모 `a78fbbd8c5d37cb16175db75dbdfd5fbaa7407de`. IMPL-113m: 기존 MinimalAssignability union_type과 대조하여 FINAL/APPENDABLE/MUTABLE label partition 비교를 공통 경로로 정리. FINAL은 양쪽 명시 label 집합 및 default 존재, extensible은 공통 label, ID/name·대응 branch 검사. native enum discriminator는 ext/bitbound 판정 및 동일 domain에서만 양의 결과 허용. FINAL label 누락 reject/분할 fixture 수정·추가, 미실행. 서로 다른 enum domain/복합 key/재귀 및 conversion OPEN. DCR-200 독립 리뷰 대기. 다음 113n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-113n
+
+부모 `a7d73c11970ebf2f9e98058d63bfb5b73e725c33`. IMPL-113n: flat key shortcut을 원본 WireSchema의 별도 data(KeyErased)/KeyHolder 순회로 확장. 동일 관련 member 집합의 MUTABLE ID 재배치, 중첩 구조체, primitive/string 및 지원 Collection/Bitmask/Enum의 key bound/값 도메인 검사. 복합 구조체의 원래 data 관계도 별도 확인. 기존 flat fixture와 MUTABLE reorder fixture 작성·미실행. 다른 크기 holder/일반 union branch key coverage/재귀 key 및 remote complex key admission은 OPEN. DCR-201 독립 리뷰 대기. 다음 113o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.

@@ -689,6 +689,16 @@ int main() {
               result.verdict==WireAssignmentVerdict::NotAssignable);
         check(WireAssignability::compare(ws,rs,budget,result)==Status::Ok &&
               result.verdict==WireAssignmentVerdict::Assignable);
+        // MUTABLE nested holder는 ID 대응으로 key 순서를 분리한다.
+        auto reordered_inner=w::CompleteStructType{4,{"M::Inner"},{Kind::None},
+            {{2,1,integer,"data"},{1,0x31,w::TypeIdentifier{w::StringIdentifier{0x70,8}},"key"}}};
+        const auto ih=X::canonical_hash(reordered_inner);
+        w::CompleteStructType outer{1,{"M::Outer"},{Kind::None},{{1,0x31,{ih},"holder"}}};
+        const auto rb=X::encode_wire_object(outer);
+        const auto reordered=X::decode_type_ref(X::canonical_hash(outer),range(rb),limits,{{ih.bytes,reordered_inner}});
+        WireSchema reordered_schema;check(NativeSchema::from_type(reordered,budget,reordered_schema)==Status::Ok);
+        check(WireAssignability::compare(rs,reordered_schema,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
     }
     {
         using namespace dds::xtypes::detail;
