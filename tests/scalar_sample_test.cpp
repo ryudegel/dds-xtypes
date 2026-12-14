@@ -1,4 +1,5 @@
-#include <dds/xtypes/detail/StructureScalarSample.hpp>
+#include <dds/xtypes/detail/NativeData.hpp>
+#include <dds/xtypes/detail/TypeView.hpp>
 #include <dds/xtypes/detail/SampleStorageAllocator.hpp>
 #include <cstddef>
 #include <cstdlib>
@@ -11,10 +12,31 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 using namespace dds::xtypes::detail;
 namespace {
 void check(bool ok) { if (!ok) std::abort(); }
+OperationBudget enough(){return OperationBudget({200000,200000,64,4*1024*1024});}
+constexpr DataAccessLimits limits{4,0,2,65536};
+ValueSelector member(MemberId id){return ValueSelector{{MemberSelector{id}}};}
+ValueInput integer(std::int64_t value){return {Kind::Int32,value};}
+void expect_int(const NativeData& data,const ValueSelector& selector,std::int64_t expected,OperationBudget& budget){
+    ValueInput value{};
+    check(data.read(selector,value,budget)==Status::Ok && value.kind==Kind::Int32 &&
+        std::get<std::int64_t>(value.scalar)==expected);
+}
+void expect_bool(const NativeData& data,const ValueSelector& selector,bool expected,OperationBudget& budget){
+    ValueInput value{};
+    check(data.read(selector,value,budget)==Status::Ok && value.kind==Kind::Boolean &&
+        std::get<bool>(value.scalar)==expected);
+}
+void expect_member(NativeData& data,std::uint64_t index,MemberId expected,OperationBudget& budget){
+    DataMemberHandle handle{};
+    check(data.member_by_index(index,MemberLookupMode::ExistingOnly,budget,handle)==Status::Ok);
+    RuntimeMemberInfo info{};
+    check(data.describe_member(handle,budget,info)==Status::Ok && info.present && info.declaration_id==expected);
+}
 template<class Exception,class Call>
 void rejects(Call call) {
     try { call(); }
@@ -87,50 +109,64 @@ int main() {
     builder.define_node(empty_structure,StructSpec{"M::Empty",AggregateExt::Appendable,{},{}});
     const auto arena=builder.freeze();
 
-    // 빈 구조체에서 zero 바이트 payload-only 한도는 허용되며, 제어 상태를
-    // 청구하는 모드는 동일 한도를 넘는다. 명시 회계에는 유한 한도가 필요하다.
+    auto budget=enough();
     const TypeRef empty_type(arena,empty_structure);
-    StructureScalarSample empty_payload(empty_type,{},{3,1000,1000,0});
-    check(empty_payload.sample_indices().size()==0);
-    rejects<std::out_of_range>([&] {(void)empty_payload.member_at({0});});
-    rejects<std::length_error>([&] {
-        StructureScalarSample empty_accounted(empty_type,{},{3,1000,1000,0,true});
-    });
-    rejects<std::invalid_argument>([&] {
-        StructureScalarSample no_cap(empty_type,{},{3,1000,1000,{},true});
-    });
+    ValueLayout empty_layout;
+    check(ValueLayout::compile(empty_type,budget,empty_layout)==Status::Ok);
+    NativeData empty;
+    auto zero=limits;zero.max_storage_bytes=0;
+    // Common DAT always charges actual owner control/payload, even for an empty struct.
+    check(NativeData::create(empty_layout,{},zero,budget,empty)==Status::LimitExceeded && !empty);
+    check(NativeData::create(empty_layout,{},limits,budget,empty)==Status::Ok);
+    std::size_t count=99;
+    check(empty.item_count({},count,budget)==Status::Ok && count==0);
+    DataMemberHandle handle{};
+    check(empty.member_by_index(0,MemberLookupMode::ExistingOnly,budget,handle)==Status::NotFound);
 
-    ScalarSample flag(TypeRef(arena,flag_node));
-    check(flag.read()==ScalarSampleValue{false});
-    flag.write(true);
-    rejects<std::invalid_argument>([&] { flag.write(std::int32_t{1}); });
-    check(flag.read()==ScalarSampleValue{true});
-    flag.clear();
-    check(flag.read()==ScalarSampleValue{false});
+    ValueLayout flag_layout,number_layout,other_layout;
+    check(ValueLayout::compile(TypeRef(arena,flag_node),budget,flag_layout)==Status::Ok);
+    NativeData flag;
+    check(NativeData::create(flag_layout,{},limits,budget,flag)==Status::Ok);
+    expect_bool(flag,{},false,budget);
+    check(flag.write({}, {Kind::Boolean,true},budget)==Status::Ok);
+    check(flag.write({},integer(1),budget)==Status::InvalidArgument);
+    expect_bool(flag,{},true,budget);
+    check(flag.clear(ClearMode::Value,{},budget)==Status::Ok);
+    expect_bool(flag,{},false,budget);
 
     const TypeRef number_type(arena,number_node);
-    ScalarSample number(number_type);
-    check(number.model_type().same_snapshot(number_type));
-    check(number.read()==ScalarSampleValue{std::int32_t{0}});
-    number.write((std::numeric_limits<std::int32_t>::min)());
-    check(number.read()==ScalarSampleValue{(std::numeric_limits<std::int32_t>::min)()});
-    number.clear();
-    check(number.read()==ScalarSampleValue{std::int32_t{0}});
-    rejects<std::invalid_argument>([&] { ScalarSample wrong(number_type,true); });
-    rejects<std::domain_error>([&] { ScalarSample unsupported(TypeRef(arena,other_node)); });
+    check(ValueLayout::compile(number_type,budget,number_layout)==Status::Ok);
+    NativeData number;
+    check(NativeData::create(number_layout,{},limits,budget,number)==Status::Ok);
+    check(number.layout().model_type().same_snapshot(number_type));
+    expect_int(number,{},0,budget);
+    const auto min=(std::numeric_limits<std::int32_t>::min)();
+    check(number.write({},integer(min),budget)==Status::Ok);
+    expect_int(number,{},min,budget);
+    check(number.clear(ClearMode::Value,{},budget)==Status::Ok);
+    expect_int(number,{},0,budget);
+    check(NativeData::create(number_layout,{{{}, {Kind::Boolean,true}}},limits,budget,number)==Status::InvalidArgument);
+    expect_int(number,{},0,budget);
+    // Int64 is supported by common DAT, unlike the old Boolean/Int32 prototype.
+    check(ValueLayout::compile(TypeRef(arena,other_node),budget,other_layout)==Status::Ok);
+    NativeData other;
+    check(NativeData::create(other_layout,{},limits,budget,other)==Status::Ok);
+    ValueInput wide{};
+    check(other.read({},wide,budget)==Status::Ok && wide.kind==Kind::Int64 && std::get<std::int64_t>(wide.scalar)==0);
 
     MemberDefaultBuilder defaults(arena);
     defaults.add_alias(alias_node,std::int64_t{23});
     defaults.add({base_node,0},std::int64_t{34});
-    DeclarationMetadataParts parts;
-    parts.defaults=defaults.freeze();
+    DeclarationMetadataParts parts;parts.defaults=defaults.freeze();
     const TypeRef alias_type(arena,alias_node,std::make_shared<const DeclarationMetadata>(arena,parts));
-    ScalarSample alias(alias_type,std::int32_t{-1});
-    check(alias.read()==ScalarSampleValue{std::int32_t{-1}});
-    alias.clear();
-    check(alias.read()==ScalarSampleValue{std::int32_t{23}});
-    check(alias.model_type().same_snapshot(alias_type));
-
+    ValueLayout alias_layout;
+    check(ValueLayout::compile(alias_type,budget,alias_layout)==Status::Ok);
+    NativeData alias;
+    check(NativeData::create(alias_layout,{{{},integer(-1)}},limits,budget,alias)==Status::Ok);
+    expect_int(alias,{},-1,budget);
+    check(alias.clear(ClearMode::Value,{},budget)==Status::Ok);
+    expect_int(alias,{},23,budget);
+    check(alias.layout().model_type().same_snapshot(alias_type));
     const auto record_type=alias_type.related(record_node);
 
     // Layout용 PMR 요청은 기존 allocator 계정과 정렬 계약을 공유한다.
@@ -177,137 +213,98 @@ int main() {
     weak_resource.reset();
     check(layout_account.requested_bytes()==0u);
 
-    // 기존 payload-only와 별개인 Layout 한도, clone/원본 수명을 확인한다.
-    rejects<std::length_error>([&] {
-        StructureScalarSample no_layout(record_type,{},{3,1000,1000,8192,true,0});
-    });
-    std::optional<StructureScalarSample> layout_clone;
-    {
-        StructureScalarSample with_layout(record_type,{},{3,1000,1000,8192,true,65536});
-        layout_clone.emplace(with_layout.clone());
-        with_layout.write({8},std::int32_t{41});
-        check(layout_clone->read({8})==ScalarSampleValue{std::int32_t{34}});
-    }
-    check(layout_clone->model_type().same_snapshot(record_type));
-    check(layout_clone->read({8})==ScalarSampleValue{std::int32_t{34}});
-    layout_clone->write({8},std::int32_t{52});
-    check(layout_clone->read({8})==ScalarSampleValue{std::int32_t{52}});
-
-    // 선택형 회계를 사용하는 clone도 자체 owner와 동일 schema로 교체할 수 있다.
-    StructureScalarSample accounted(record_type,{},{3,1000,1000,8192,true});
-    auto accounted_clone=accounted.clone();
-    accounted_clone.write({8},std::int32_t{51});
-    check(accounted.read({8})==ScalarSampleValue{std::int32_t{34}});
-    accounted.replace_values_from(accounted_clone);
-    check(accounted.read({8})==ScalarSampleValue{std::int32_t{51}});
-    StructureScalarSample record(record_type);
-    check(record.model_type().same_snapshot(record_type));
-    check(record.read({8})==ScalarSampleValue{std::int32_t{34}});
-    check(!record.read({3}));
-    check(record.read({9})==ScalarSampleValue{std::int32_t{0}});
-    const auto old_indices=record.sample_indices();
-    check(old_indices.size()==2 && record.member_at({0}).value==8 && record.member_at({1}).value==9);
-    record.write({3},true);
-    check(record.sample_indices().size()==3 && record.member_at({1}).value==3);
+    // ValueLayout has its own compile budget, separate from per-sample owner cap.
+    ValueLayout layout;
+    OperationBudget no_layout_work({0,0,0,0});
+    check(ValueLayout::compile(record_type,no_layout_work,layout)==Status::BudgetExceeded && !layout);
+    check(ValueLayout::compile(record_type,budget,layout)==Status::Ok);
+    NativeData record;
+    check(NativeData::create(layout,{},limits,budget,record)==Status::Ok);
+    check(record.layout().model_type().same_snapshot(record_type));
+    expect_int(record,member(8),34,budget);
+    expect_int(record,member(9),0,budget);
+    ValueInput value{};
+    check(record.read(member(3),value,budget)==Status::NotFound);
+    check(record.item_count({},count,budget)==Status::Ok && count==2);
+    expect_member(record,0,8,budget);expect_member(record,1,9,budget);
+    // Owning slot snapshots remain a TypeView facility, independent of DAT.
+    const StructureSlotLayout schema(record_type);
+    using Slot=StructureSlotLayout::SlotIndex;
+    const auto old_indices=StructureSampleIndexView::from_ordered_slots(schema,std::vector<Slot>{{0},{2}});
+    DataMemberHandle previous{};
+    check(record.member_by_index(1,MemberLookupMode::ExistingOnly,budget,previous)==Status::Ok);
+    check(record.write(member(3),{Kind::Boolean,true},budget)==Status::Ok);
+    check(record.item_count({},count,budget)==Status::Ok && count==3);
+    expect_member(record,1,3,budget);
+    RuntimeMemberInfo stale{};
+    check(record.describe_member(previous,budget,stale)==Status::Precondition);
     check(old_indices.size()==2 && old_indices.slot_at({1}).value==2);
     check(!old_indices.find_index({1}) && old_indices.find_index({2})->value==1);
-    // 새 스냅샷과 이전 스냅샷은 optional 존재 상태를 각각 보존한다.
-    const auto present_indices=record.sample_indices();
+    const auto present_indices=StructureSampleIndexView::from_ordered_slots(schema,std::vector<Slot>{{0},{1},{2}});
     check(present_indices.find_index({1})->value==1);
-    record.clear({3});
-    check(!record.read({3}) && record.member_at({1}).value==9);
-    rejects<std::out_of_range>([&] { (void)record.member_at({2}); });
-    rejects<std::out_of_range>([&] {
-        (void)record.member_at({(std::numeric_limits<std::uint64_t>::max)()});
-    });
-    rejects<std::out_of_range>([&] { record.clear({6}); });
-    rejects<std::invalid_argument>([&] { record.write({8},true); });
-    check(record.read({8})==ScalarSampleValue{std::int32_t{34}});
-    record.write({8},std::int32_t{44});
-    record.clear({8});
-    check(record.read({8})==ScalarSampleValue{std::int32_t{34}});
-    rejects<std::invalid_argument>([&] {
-        StructureScalarSample duplicate(record_type,{{{8},std::int32_t{1}},{{8},std::int32_t{2}}});
-    });
-    rejects<std::length_error>([&] { StructureScalarSample excessive(record_type,{},{2,1000,1000}); });
-    rejects<std::length_error>([&] { StructureScalarSample excessive(record_type,{},{3,1000,1}); });
-    using Loan=StructureScalarSample::Loan;
-    static_assert(!std::is_copy_constructible_v<Loan>);
-    static_assert(!std::is_copy_constructible_v<StructureScalarSample>);
-    check(!record.loan({3}) && !record.loan({999}));
-    auto borrowed=record.loan({8});
-    check(borrowed && borrowed.model_type().same_snapshot(alias_type));
-    check(!record.loan({9}));
-    rejects<std::logic_error>([&] { record.write({8},std::int32_t{1}); });
-    rejects<std::logic_error>([&] { record.clear({8}); });
-    rejects<std::invalid_argument>([&] { borrowed.write(true); });
-    borrowed.write(std::int32_t{71});
-    check(record.read({8})==ScalarSampleValue{std::int32_t{71}});
-    record.write({3},true);
-    record.write({9},std::int32_t{99});
-    auto cloned=record.clone();
-    rejects<std::logic_error>([&] { cloned.return_loan(borrowed); });
-    check(cloned.read({8})==borrowed.read());
-    auto clone_loan=cloned.loan({8});
-    clone_loan.write(std::int32_t{72});
-    check(borrowed.read()==ScalarSampleValue{std::int32_t{71}});
-    cloned.return_loan(clone_loan);
-    auto moved=std::move(record);
-    rejects<std::logic_error>([&] { record.return_loan(borrowed); });
-    rejects<std::logic_error>([&] { (void)record.read({8}); });
-    auto moved_loan=std::move(borrowed);
-    check(!borrowed && moved_loan);
-    moved.return_loan(moved_loan);
-    check(!moved_loan);
-    rejects<std::logic_error>([&] { (void)moved_loan.read(); });
-    auto second=moved.loan({8});
-    rejects<std::logic_error>([&] { moved.return_loan(moved_loan); });
-    check(second && !moved.loan({9}));
-    moved.return_loan(second);
-    { auto scoped=moved.loan({3}); check(bool(scoped)); }
-    moved.clear({3});
-    check(!moved.loan({3}));
-    Loan retained;
-    {
-        StructureScalarSample temporary(record_type);
-        retained=temporary.loan({8});
-        check(bool(retained));
-    }
-    retained.write(std::int32_t{88});
-    check(retained.read()==ScalarSampleValue{std::int32_t{88}});
-    retained=moved.loan({9});
-    check(retained.read()==ScalarSampleValue{std::int32_t{99}});
-    moved.return_loan(retained);
-    // Overwriting a loan releases the previous owner, never the new owner.
-    auto first_owner=moved.loan({8});
-    auto second_owner=cloned.loan({9});
-    first_owner=std::move(second_owner);
-    check(!second_owner && first_owner);
-    moved.clear({8});
-    check(moved.read({8})==ScalarSampleValue{std::int32_t{34}});
-    cloned.return_loan(first_owner);
+    check(record.clear(ClearMode::Value,member(3),budget)==Status::Ok);
+    check(record.read(member(3),value,budget)==Status::NotFound);
+    expect_member(record,1,9,budget);
+    check(record.member_by_index(2,MemberLookupMode::ExistingOnly,budget,handle)==Status::NotFound);
+    check(record.member_by_index((std::numeric_limits<std::uint64_t>::max)(),MemberLookupMode::ExistingOnly,budget,handle)==Status::NotFound);
+    check(record.clear(ClearMode::Value,member(6),budget)==Status::NotFound);
+    check(record.write(member(8),{Kind::Boolean,true},budget)==Status::InvalidArgument);
+    expect_int(record,member(8),34,budget);
+    check(record.write(member(8),integer(44),budget)==Status::Ok);
+    check(record.clear(ClearMode::Value,member(8),budget)==Status::Ok);
+    expect_int(record,member(8),34,budget);
+    check(NativeData::create(layout,{{member(8),integer(1)},{member(8),integer(2)}},limits,budget,record)==Status::InvalidArgument);
+    expect_int(record,member(8),34,budget);
 
-    // 전체값 교체는 원본의 optional 부재와 대상의 선언 기본값을 보존한다.
-    StructureScalarSample source(record_type,{{{8},std::int32_t{52}}});
-    StructureScalarSample target(record_type,{{{3},true},{{9},std::int32_t{7}}});
-    auto target_loan=target.loan({9});
-    auto source_loan=source.loan({8});
-    rejects<std::logic_error>([&] { target.replace_values_from(source); });
-    check(target_loan.read()==ScalarSampleValue{std::int32_t{7}} && target.read({3})==ScalarSampleValue{true});
-    target.return_loan(target_loan);
-    rejects<std::invalid_argument>([&] { target.replace_values_from(target); });
-    StructureScalarSample different_snapshot(TypeRef(arena,record_node),{{{8},std::int32_t{52}}});
-    rejects<std::invalid_argument>([&] { target.replace_values_from(different_snapshot); });
-    check(target.read({9})==ScalarSampleValue{std::int32_t{7}} && target.read({3})==ScalarSampleValue{true});
-    target.replace_values_from(source);
-    check(source_loan.read()==ScalarSampleValue{std::int32_t{52}} && target.read({8})==source_loan.read());
-    check(!target.read({3}) && target.read({9})==ScalarSampleValue{std::int32_t{0}});
-    source.write({3},false);
-    target.replace_values_from(source);
-    check(target.read({3})==ScalarSampleValue{false});
-    target.clear({3});
-    target.clear({8});
-    check(!target.read({3}) && target.read({8})==ScalarSampleValue{std::int32_t{34}});
-    check(source_loan.read()==ScalarSampleValue{std::int32_t{52}} && source.read({3})==ScalarSampleValue{false});
-    source.return_loan(source_loan);
+    DataStorageUsage before{};
+    check(record.storage_usage(before)==Status::Ok && before.charged_bytes>0);
+    auto too_small=limits;too_small.max_storage_bytes=before.charged_bytes-1;
+    check(NativeData::create(layout,{},too_small,budget,record)==Status::LimitExceeded);
+    expect_int(record,member(8),34,budget);
+    NativeData clone;
+    {
+        NativeData original;
+        check(NativeData::create(layout,{},limits,budget,original)==Status::Ok);
+        check(original.clone(budget,clone)==Status::Ok);
+        check(original.write(member(8),integer(41),budget)==Status::Ok);
+        expect_int(clone,member(8),34,budget);
+    }
+    check(clone.layout().model_type().same_snapshot(record_type));
+    check(clone.write(member(8),integer(52),budget)==Status::Ok);
+    expect_int(clone,member(8),52,budget);
+
+    // NativeData handles require the same layout/revision; old scalar loan and
+    // payload-pinning after root destruction are not approved DAT semantics.
+    static_assert(!std::is_copy_constructible_v<LoanLease>);
+    static_assert(!std::is_copy_constructible_v<NativeData>);
+    LoanLease rejected;
+    check(record.loan(member(8),rejected,budget)!=Status::Ok);
+    NativeData source,target;
+    check(NativeData::create(layout,{{member(8),integer(52)}},limits,budget,source)==Status::Ok);
+    check(NativeData::create(layout,{{member(3),{Kind::Boolean,true}},{member(9),integer(7)}},limits,budget,target)==Status::Ok);
+    StagedWrite stage;
+    check(target.begin_write(layout,stage,budget)==Status::Ok);
+    check(target.copy_same_layout(source,budget)==Status::Precondition);
+    stage.abort();
+    expect_int(target,member(9),7,budget);
+    expect_bool(target,member(3),true,budget);
+    check(target.copy_same_layout(target,budget)==Status::InvalidArgument);
+    ValueLayout different_layout;
+    check(ValueLayout::compile(TypeRef(arena,record_node),budget,different_layout)==Status::Ok);
+    NativeData different;
+    check(NativeData::create(different_layout,{},limits,budget,different)==Status::Ok);
+    check(target.copy_same_layout(different,budget)==Status::InvalidArgument);
+    check(target.copy_same_layout(source,budget)==Status::Ok);
+    expect_int(target,member(8),52,budget);
+    expect_int(target,member(9),0,budget);
+    check(target.read(member(3),value,budget)==Status::NotFound);
+    check(source.write(member(3),{Kind::Boolean,false},budget)==Status::Ok);
+    check(target.copy_same_layout(source,budget)==Status::Ok);
+    expect_bool(target,member(3),false,budget);
+    check(target.clear(ClearMode::Value,member(3),budget)==Status::Ok);
+    check(target.clear(ClearMode::Value,member(8),budget)==Status::Ok);
+    check(target.read(member(3),value,budget)==Status::NotFound);
+    expect_int(target,member(8),34,budget);
+    expect_int(source,member(8),52,budget);
+    expect_bool(source,member(3),false,budget);
 }

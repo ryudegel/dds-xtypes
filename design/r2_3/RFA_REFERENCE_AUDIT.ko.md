@@ -128,3 +128,20 @@
 
 직접 caller 감사: 기존 adapter 및 관련 테스트, DynamicCodec/DynamicTypeSupport/DynamicExecutionTypeSupport/BuiltinExecutionTypeSupport/StaticTypeSupport/StaticFinalStructCodec/StructureTypeSupportConversion/ScalarTypeSupportConversion/PsmDynamicCodec, NativeData, canonical projection, CMake root/adapter/module/verification/check dependency, generator/verification scripts 및 complete consumer 등 관련 생존 경로 직접 검색. 후보 tree의 5경로만 변경, old FixedScalarKeyHash 제품 헤더 1개 제거. 전체 active branch 전수 lexical/AST/외부 caller 감사 미완료. 이번 성능 측정 없음(동일 key engine 재사용 및 의존성 개선). 003e2에서 남은 scalar/structure fixture와 PMR owner/clone의 차이를 다시 점검할 것. 실제 시험 미실행.
 
+## RFA-003e2 — Scalar/Structure prototype 및 남은 fixture 이관
+
+| 기존 책임 | 현행 승인 공통 경로 및 변경 |
+|---|---|
+| ScalarSample: bool/int32 값, alias default, type snapshot | NativeData root + FixedScalarStorage; common Kind/range/default 검증, Int64 포함 wider domain, 동일 ValueLayout |
+| StructureScalarSample::State/Field, member default/optional, read_slot | NativeData::PayloadState/InstanceRecord/AggregateValueSlots, ValueLayout의 원본 declaring site, ConstBoundAccess/MemberLookup. 별도 owner/field default 캐시 불필요 |
+| member_at / sample_indices | NativeData::member_by_index ExistingOnly 및 revision handle; 독립 owning index snapshot은 TypeView의 StructureSampleIndexView에 남겨 직접 시험. 구형 sample wrapper 재도입 없음 |
+| clone / replace_values_from | NativeData::clone, copy_same_layout, write_complex_copy, same-owner candidate/commit; source active authority 우회 금지 |
+| legacy Loan | scalar 직접 loan, root 소멸 후 payload pin, 대여 중 다른 field 접근 허용은 approved DAT와 다름. 실제 strict-descendant compound LoanLease/read/write/clone, root block 및 revoke 시험으로 이관 |
+| legacy payload-only / optional accounting / separate layout cap | DAT 실제 owner cap(control+payload), ValueLayout compile WorkResource/OperationBudget 분리. empty root zero owner cap 거부; 기존 prototype의 비계측 선택 모드는 공통 제품 API 아님. PMR allocator/TypeView의 별도 회계 직접 시험 보존 |
+| FixedScalarKeyLayout/Writer, StructureSlotLayout, StructureSampleIndexView | static/design 독립 경계 및 기존 사용처/시험 유지. SampleStorageAllocator 및 범용 helper 유지(향후 RFA-004/003k 별도 검토). |
+
+소스 근거: 기존 ScalarSample.hpp/StructureScalarSample.hpp 전체, scalar_sample_test.cpp/loan_clone_allocation_test.cpp 전체, NativeData의 create_scalar/init_structure/clear_instance/member_index/mint_member/handle_selector/clone/copy_new_root/copy_record_tree/write_complex/LoanLease::clone 등 실제 본문, TypeView::StructureSlotLayout/StructureSampleIndexView, ValueLayout::compile. 기존 main/DynamicType 역추적 원장과 기존 DAT 계약의 원칙 사용. 구형 prototype의 표준 부적합/차이 여부를 전체 판정하지 않고 승인 현행 authority 계약을 유지한다.
+
+시험 이관: 기존 allocator control block/rebind, candidate callback 실패/요청량, PMR 정렬 및 layout/weak ownership 수명 fixture 유지. scalar 기본값, invalid type, full-width 값, inherited declared default, optional 순서, stale handle, no-layout-work, 실제 owner cap, duplicate, clone/clear/replace/self/foreign/active stage 실패 보존. 실제 compound loan의 독립 clone/construction/complex replacement 할당 실패 sweep, 이전 charge/값/권한, existing index zero allocation 및 owning selector 실패 출력 보존, standalone index view 실패, root revoke 및 clone 독립성. 기존 scalar loan과 이전 payload-only/optional accounting은 approved DAT의 계약이 아니므로 정확히 같은 API를 되살리지 않는다. 구현된 시험의 기대 결과 및 전수 표준 적합성은 아직 미검증.
+
+감사: 003e1에서 제거한 FixedScalarKeyHash 및 TypeObject caller 이관에 이어 이번 후보 tree에서 scalar_sample_test/loan_clone_allocation_test/XTypesModules.cmake 3 수정, ScalarSample/StructureScalarSample 헤더 2 삭제 확인. 이전 303경로 lexical 감사 기준 61bf65d 이후 compare에 있는 나머지 생존 변경 제품/test/build 12 경로를 직접 읽어 제거 식별자(ScalarSample, ScalarSampleValue, StructureScalarSample, StructureSampleLimits, FixedScalarKeyHash) 잔여 없음 확인. 변경된 세 경로의 동일 식별자 검색도 수행. 새로운 전체 AST/외부 caller 검증은 아님. 기존 003e1 상속 Key admission 차이 및 S07 OPEN. 제품 143개, 숫자는 목표 아님. RFA-003e 계획 범위의 실제 소스 이관 완료; 시험/CI/성능/독립 리뷰 전부 OPEN. 다음 003f는 bare scalar/text decode의 복제 및 문자열 복사 비용 감사부터 시작한다.

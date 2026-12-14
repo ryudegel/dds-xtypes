@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003e2 최신 재개/개발 상태
+
+[CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `5b3a5851c6e6455a2fe48b4df5e6e700f1634d5b`; ScalarSample/StructureScalarSample 제품 prototype 삭제, 남은 scalar_sample_test 및 loan_clone_allocation_test 공통 NativeData/LoanLease/ValueLayout/TypeView로 이관. 003e1+003e2 계획 소스 반영 완료, DCR-381/382 PENDING 검증. 정적 KeyWriter/Layout 및 allocator/PMR/TypeView 유지, 상속 일반 Key 표준 판정 OPEN. 다음 RFA-003f scalar/string exact decode 복제/중간 버퍼/검증 비용 감사 및 최적화. 컴파일/시험/CI/benchmark/독립 리뷰 미실행. 최신 원격 HEAD 확인 후 재개. main/고정 CDR 변경 금지, 파일 수 목표 없음.
+
 ## 2026-12-15 — RFA-003e1 최신 재개/개발 상태
 
 [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `3487f4a05f345a7d1ee47c55c7d171f04fda13e3`; dynamic FixedScalarKeyHash 제거, 기존 CanonicalKeyProjection/BoundKeyHash로 상속 root Boolean/Int32 범위 이관, TypeObject import NativeData fixture 이관. Static writer/layout 및 남은 ScalarSample/StructureScalarSample 유지. DCR-381 PENDING. 다음 RFA-003e2 legacy scalar/structure와 owner/loan/clone/failure fixture의 실제 기능·caller 감사 및 공통화. 전체 inherited key/플래그 표준 판정 및 전체 caller 감사 OPEN. 컴파일/시험/CI/benchmark/독립 리뷰 미실행. 최신 원격 HEAD를 확인해 재개. main/고정 CDR 변경 금지. 파일 수 목표 없음.

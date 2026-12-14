@@ -1,70 +1,145 @@
-#include <dds/xtypes/detail/StructureScalarSample.hpp>
+#include <dds/xtypes/detail/NativeData.hpp>
+#include <dds/xtypes/detail/TypeView.hpp>
 #include "allocation_failure_fixture.hpp"
 #include <optional>
+#include <vector>
+
 using namespace dds::xtypes::detail;
-int main() {
+namespace {
+OperationBudget enough(){return OperationBudget({200000,200000,64,4*1024*1024});}
+constexpr DataAccessLimits limits{2,0,2,1024*1024};
+ValueSelector member(MemberId id){return ValueSelector{{MemberSelector{id}}};}
+ValueSelector field(MemberId a,MemberId b){return ValueSelector{{MemberSelector{a},MemberSelector{b}}};}
+ValueInput integer(std::int64_t v){return {Kind::Int32,v};}
+}
+int main(){
     TypeArenaBuilder b({{4,8},128});
-    const auto p=b.reserve_node(); const auto f=b.reserve_node(); const auto r=b.reserve_node();
+    const auto p=b.reserve_node(),f=b.reserve_node(),r=b.reserve_node(),outer=b.reserve_node();
     b.define_node(p,PrimitiveSpec{Kind::Int32});
     b.define_node(f,PrimitiveSpec{Kind::Boolean});
     b.define_node(r,StructSpec{"Record",AggregateExt::Final,{},{{7,"number",p},{9,"flag",f,false,true}}});
-    const TypeRef type(b.freeze(),r);
-    StructureScalarSample original(type);
-    original.write({7},std::int32_t{5});
-    auto loan=original.loan({7});
-    check(bool(loan));
+    b.define_node(outer,StructSpec{"Outer",AggregateExt::Final,{},{{2,"record",r}}});
+    const auto arena=b.freeze();const TypeRef type(arena,r);
+    auto budget=enough();
+    ValueLayout layout,outer_layout;
+    check(ValueLayout::compile(type,budget,layout)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(arena,outer),budget,outer_layout)==Status::Ok);
+    NativeData original;
+    check(NativeData::create(outer_layout,{},limits,budget,original)==Status::Ok);
+    check(original.write(field(2,7),integer(5),budget)==Status::Ok);
+    const auto child=member(2),number=member(7),flag=member(9);
+    LoanLease loan;
+    check(original.loan(child,LoanMode::ReadWrite,loan,budget)==Status::Ok);
+    NativeData denied;
+    check(original.clone(budget,denied)==Status::Precondition && !denied);
+    DataStorageUsage pinned{};
+    check(original.storage_usage(pinned)==Status::Ok && pinned.live_loans==1);
+    auto verify_original=[&]{
+        auto verify=enough();ValueInput value{};
+        check(loan.phase()==LoanPhase::Active);
+        check(loan.read(number,value,verify)==Status::Ok && std::get<std::int64_t>(value.scalar)==5);
+        check(loan.read(flag,value,verify)==Status::NotFound);
+        DataStorageUsage after{};
+        check(original.storage_usage(after)==Status::Ok && after.charged_bytes==pinned.charged_bytes && after.live_loans==1);
+    };
     const auto clone_failures=sweep([&](std::size_t i){
-        std::optional<StructureScalarSample> copy;
-        const bool failed=fail_at(i,[&]{copy.emplace(original.clone());});
-        if(failed) {check(!copy); copy.emplace(original.clone());}
-        check(copy->model_type().same_snapshot(type));
-        check(copy->read({7})==ScalarSampleValue{std::int32_t{5}} && !copy->read({9}));
-        auto cloned=copy->loan({7}); check(bool(cloned)); cloned.write(std::int32_t{6});
-        check(loan && loan.read()==ScalarSampleValue{std::int32_t{5}} && !original.loan({7}));
-        return failed;
+        auto attempt=enough();NativeData copy;Status status;
+        {FailAllocation fail(i);status=loan.clone(attempt,copy);}
+        if(status==Status::Ok){
+            check(copy.layout().model_type().same_snapshot(type));
+            auto verify=enough();ValueInput value{};
+            check(copy.read(number,value,verify)==Status::Ok && std::get<std::int64_t>(value.scalar)==5);
+            check(copy.read(flag,value,verify)==Status::NotFound);
+            check(copy.write(number,integer(6),verify)==Status::Ok);
+        }else{
+            check(status==Status::NoMemory && !copy);
+        }
+        verify_original();
+        return status==Status::NoMemory;
     });
     const auto construction_failures=sweep([&](std::size_t i){
-        std::optional<StructureScalarSample> sample;
-        const bool failed=fail_at(i,[&]{sample.emplace(type);});
-        if(failed) {check(!sample); sample.emplace(type);}
-        check(sample->read({7})==ScalarSampleValue{std::int32_t{0}} && !sample->read({9}));
-        check(loan && original.read({7})==ScalarSampleValue{std::int32_t{5}});
-        return failed;
+        auto attempt=enough();NativeData sample;Status status;
+        {FailAllocation fail(i);status=NativeData::create(layout,{},limits,attempt,sample);}
+        if(status==Status::Ok){
+            auto verify=enough();ValueInput value{};
+            check(sample.read(number,value,verify)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+            check(sample.read(flag,value,verify)==Status::NotFound);
+        }else check(status==Status::NoMemory && !sample);
+        verify_original();
+        return status==Status::NoMemory;
     });
-    // 후보 할당 실패는 이전 대상 값과 원본의 활성 대여를 바꾸지 않는다.
-    const auto replacement_failures=sweep([&](std::size_t i) {
-        StructureScalarSample target(type,{{{7},std::int32_t{19}},{{9},true}});
-        const bool failed=fail_at(i,[&] {target.replace_values_from(original);});
-        if (failed) {
-            check(target.read({7})==ScalarSampleValue{std::int32_t{19}} &&
-                target.read({9})==ScalarSampleValue{true});
-            target.replace_values_from(original);
-        }
-        check(target.read({7})==ScalarSampleValue{std::int32_t{5}} && !target.read({9}));
-        check(loan && loan.read()==ScalarSampleValue{std::int32_t{5}});
-        return failed;
-    });
-    // 기존 할당 실패 fixture가 감시하는 일반 new는 단일 성공 조회에서 호출하지 않는다.
-    check(!fail_at(0,[&]{check(original.member_at({0}).value==7);}));
-    original.write({9},false);
-    check(!fail_at(0,[&]{check(original.member_at({1}).value==9);}));
-    original.clear({9});
-    check(!fail_at(0,[&]{check(original.member_at({0}).value==7);}));
 
-    // 외부 스냅샷 할당 실패는 root의 값/활성 loan/이전 스냅샷을 변경하지 않는다.
-    const auto previous=original.sample_indices();
-    const auto index_failures=sweep([&](std::size_t i) {
+    // Approved DAT source must be independently accessible; clone the active
+    // compound view before the replacement, instead of bypassing its authority.
+    NativeData source;
+    check(loan.clone(budget,source)==Status::Ok);
+    const auto replacement_failures=sweep([&](std::size_t i){
+        auto attempt=enough();NativeData target;
+        check(NativeData::create(layout,{{number,integer(19)},{flag,{Kind::Boolean,true}}},limits,attempt,target)==Status::Ok);
+        DataStorageUsage before{};check(target.storage_usage(before)==Status::Ok);
+        ConstBoundAccess stable;check(target.bind_read(layout,stable)==Status::Ok);
+        LayoutAddress slot{};check(layout.resolve_declared(7,slot)==Status::Ok);
+        Status status;
+        // Source clone may have a separately compiled layout; write_complex_copy
+        // checks the same immutable declaration snapshot instead of layout ID.
+        {FailAllocation fail(i);status=target.write_complex_copy({},source,attempt);}
+        auto verify=enough();ValueInput value{};
+        if(status==Status::NoMemory){
+            DataStorageUsage after{};
+            check(target.storage_usage(after)==Status::Ok && after.charged_bytes==before.charged_bytes);
+            check(stable.read_slot(1,slot,value,verify)==Status::Ok && std::get<std::int64_t>(value.scalar)==19);
+            check(target.read(flag,value,verify)==Status::Ok && std::get<bool>(value.scalar));
+        }else{
+            check(status==Status::Ok);
+            check(stable.read_slot(1,slot,value,verify)==Status::Precondition);
+            check(target.read(number,value,verify)==Status::Ok && std::get<std::int64_t>(value.scalar)==5);
+            check(target.read(flag,value,verify)==Status::NotFound);
+        }
+        verify_original();
+        return status==Status::NoMemory;
+    });
+    // Existing-member lookup should not allocate. Owning selector resolution
+    // may allocate; fault sweep must preserve caller output and revision.
+    DataMemberHandle first{};
+    check(!fail_at(0,[&]{check(source.member_by_index(0,MemberLookupMode::ExistingOnly,budget,first)==Status::Ok && first.public_id==7);}));
+    check(source.write(flag,{Kind::Boolean,false},budget)==Status::Ok);
+    DataMemberHandle second{};
+    check(!fail_at(0,[&]{check(source.member_by_index(1,MemberLookupMode::ExistingOnly,budget,second)==Status::Ok && second.public_id==9);}));
+    check(source.clear(ClearMode::Value,flag,budget)==Status::Ok);
+    check(source.member_by_index(0,MemberLookupMode::ExistingOnly,budget,first)==Status::Ok);
+    const auto previous=flag;
+    const auto selector_failures=sweep([&](std::size_t i){
+        auto attempt=enough();auto out=previous;Status status;
+        {FailAllocation fail(i);status=source.resolve_member(first,attempt,out);}
+        check(out.path.size()==1);
+        if(status==Status::NoMemory)check(std::get<MemberSelector>(out.path.front()).id==9);
+        else check(status==Status::Ok && std::get<MemberSelector>(out.path.front()).id==7);
+        verify_original();
+        return status==Status::NoMemory;
+    });
+    // The independent owning index view remains supported by TypeView.
+    const StructureSlotLayout schema(type);
+    using Slot=StructureSlotLayout::SlotIndex;
+    const auto old=StructureSampleIndexView::from_ordered_slots(schema,std::vector<Slot>{{0}});
+    const auto index_failures=sweep([&](std::size_t i){
         std::optional<StructureSampleIndexView> result;
-        const bool failed=fail_at(i,[&]{result.emplace(original.sample_indices());});
-        if (failed) check(!result);
+        const bool failed=fail_at(i,[&]{
+            result.emplace(StructureSampleIndexView::from_ordered_slots(schema,std::vector<Slot>{{0}}));
+        });
+        if(failed)check(!result);
         else check(result->size()==1 && result->slot_at({0}).value==0);
-        check(previous.size()==1 && loan && loan.read()==ScalarSampleValue{std::int32_t{5}});
-        check(!original.read({9}));
+        check(old.size()==1 && old.slot_at({0}).value==0);
+        verify_original();
         return failed;
     });
-    check(index_failures>0);
-    original.return_loan(loan);
-    check(!loan);
-    std::cout<<"clone allocation failures="<<clone_failures<<", construction allocation failures="<<construction_failures
-        <<", replacement allocation failures="<<replacement_failures<<'\n';
+    check(original.return_loan(loan)==Status::Ok && loan.phase()==LoanPhase::Returned);
+    check(original.loan(child,loan,budget)==Status::Ok);
+    original=NativeData{};
+    check(loan.phase()==LoanPhase::Revoked);
+    ValueInput value{};
+    check(loan.read(number,value,budget)==Status::Precondition);
+    // Cloned payload remains independent after root destruction.
+    check(source.read(number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==5);
+    std::cout<<"clone allocation failures="<<clone_failures<<", construction="<<construction_failures
+        <<", replacement="<<replacement_failures<<", selector="<<selector_failures<<", index="<<index_failures<<'\n';
 }
