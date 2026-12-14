@@ -1052,3 +1052,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123f apply bounded IDL expressions to bit bound and bit position · PARTIAL/IN_PROGRESS
 
 부모 `e1a1eeead396f1eb5f15d112f28779470ca00ed1`. 기존 unsigned 정수 expression과 lexical scope를 @bit_bound, @position에 재사용하고 resolver의 최종 범위 검사는 유지한다. shift/괄호/음수 거부 및 출력 보존 fixture 작성·미실행. named annotation과 원본 provenance는 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-254 독립 검토 대기. 다음 WP13 audit의 SCC·IDL/DAT 결과 및 남은 표준 범위 정리. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-170b 후속 WP13 소스 인계 · PARTIAL/IN_PROGRESS
+
+마지막 소스 `c8594037ff97e625b6aae0d1ad142a7c7781e1b5` 및 이번 창 40개 소스 배치의 검토 범위를 [WP13 후속 감사](IMPLEMENTATION_AUDIT_WP13.ko.md)에 기록했다. 미반영 소스 없음. 표준 미확정 영역, 독립 리뷰, 통합 완료 gate와 실제 시험은 열려 있다.

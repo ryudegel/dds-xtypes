@@ -1,4 +1,12 @@
-## 2026-12-14 — IMPL-123f apply bounded IDL expressions to bit bound and bit position · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-170b 후속 WP13 소스 인계 · PARTIAL/IN_PROGRESS (CURRENT)
+
+마지막 소스 IMPL-123f `c8594037ff97e625b6aae0d1ad142a7c7781e1b5`, tree `ad7f0a2d5d5fe5cc7b17bfbb1a2a34078c7e88e0`. 이번 세션은 IMPL-108v부터 각 소스 배치 40건을 `[skip ci]` 비강제 push하고 원격 SHA·Actions 0건을 확인했다. 별도 로컬·미커밋·미푸시 변경 없음. 이 인계 커밋의 SHA는 활성 브랜치 HEAD에서 확인한다.
+
+87/87은 번호 기록이다. WP13 완성 gate 및 공식 검증은 열려 있다. 계정 직접 조회 불가. 시작 부모 실측 5시간 100%, 주간 30%, 잔여 15% 전 정리 정책 유지. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+다음은 `OrdinaryTypeInformation.hpp`에서 unresolved SCC 광고 extent의 별도 표준 근거 확인, 또는 독립 static collection 및 IDL annotation 계약이다. 혼합 raw snapshot·원자 store·원격 wire projection·QoS, IDL/loan/TypeSupport 소스는 반복하지 않는다. 분기별 미완료와 DCR은 [WP13 후속 감사](design/r2_3/IMPLEMENTATION_AUDIT_WP13.ko.md)에서 추적한다.
+
+## 2026-12-14 — IMPL-123f apply bounded IDL expressions to bit bound and bit position · PARTIAL/IN_PROGRESS
 
 부모 `e1a1eeead396f1eb5f15d112f28779470ca00ed1`. 기존 unsigned 정수 expression과 lexical scope를 @bit_bound, @position에 재사용하고 resolver의 최종 범위 검사는 유지한다. shift/괄호/음수 거부 및 출력 보존 fixture 작성·미실행. named annotation과 원본 provenance는 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-254 독립 검토 대기. 다음 WP13 audit의 SCC·IDL/DAT 결과 및 남은 표준 범위 정리. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

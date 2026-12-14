@@ -1,3 +1,64 @@
+# 2026-12-14 WP13 후속 소스 감사
+
+- 시작 원격 `9b192137f01eca5370200c3949a4f76a90cb4d37`, 현 소스 `c8594037ff97e625b6aae0d1ad142a7c7781e1b5` 및 tree `ad7f0a2d5d5fe5cc7b17bfbb1a2a34078c7e88e0`. 브랜치 `xtypes-redesign-r2-1-impl-wire`만 사용했다.
+- 이번 세션 개별 소스 commit 40건. 모두 `[skip ci]` 비강제 push와 SHA 확인, 해당 push Actions 조회 0건. 실제 소스 외 별도 로컬·미커밋·미푸시 변경 없음.
+- 계정 시작 부모 실측 5시간 100%, 주간 30%. 하위 작업은 사용량 직접 조회 불가. 적용되는 창 잔여 15% 기준 전에 정리하는 사용자 정책 유지.
+- 원장 기록 40건은 87/87 번호 이후의 후속 배치다. WP13 완성 gate와 WP14, G1–G7은 열려 있다. 컴파일·빌드·시험·CI·vendor/perf/fuzz·렌더 미실행.
+
+| 영역 | 저장된 실행 경로의 범위 | 먼저 이어갈 부분 |
+|---|---|---|
+| WP05·WP10 SCC/조회 | raw Complete/Minimal·ordinary/SCC 후보 해석과 기존 strict/hash/projection/원본 대조, exact mixed closure의 atomic 저장·조회, request deadline, ordinary root 크기 대조 | SCC advertised extent 해석과 전체 TypeInformation 광고/paired registry pin, peer-bound continuation·RPC correlation·수신 assembly는 미완료. `OrdinaryTypeInformation.hpp`, `TypeDiscoveryXcdr2.hpp`, `TypeLookupStore.hpp` |
+| WP06 원격 schema/QoS | one snapshot ordinary projection과 지원 SCC 재귀·외부 edge·ordinary alias, primitive discriminator union, 검증된 verbatim 일부, native/remote 및 같은 SCC identity의 advisory와 enum-domain union KeyHolder | 상속 SCC, 확정할 수 없는 enum source/builtin, 다른 SCC identity coercion 및 실제 endpoint revision/선택 표현 commit. `TypeDiscoveryXcdr2.hpp::Projection`, `WireAssignability.hpp` |
+| WP08 IDL | 행 첫 restricted include, 독립 typedef 목록, enum @value/@default_literal 및 bitmask @position/@bit_bound에 bounded lexical 정수식 | 범용 annotation declaration, source occurrence 자체 및 named parameter, 전처리/라인 splice, XML custom/DOM·UMAA. `IdlTypeParser.hpp::aggregate_annotations`와 `frontend/xml/XmlTypeSource.cpp` |
+| WP04·WP09 양쪽 PSM | 같은 선언의 complex 값 복사/발행, 활성 source loan의 독립 clone, 반환 실패와 scope 보존 | volatile/readonly·suspended loan, 경로/optional의 독립 검증, 표본 allocator peak 및 최종 공개 ABI. `BindingDataReference.hpp`, `NativeData.hpp` |
+| WP07·WP11 · WP12 | 기존 static text codec의 공통 TypeSupport 연결, shared scalar diagnostics, exact-layout native copy, 80,004-byte 입력의 미실행 copy fixture | 일반 static collection/compound, Bitset wire, 최대치/KeyHash 증거, 최종 shared DLL/SO·install 및 Windows/Linux, fixed dds-cdr link-map |
+
+DCR-215–254는 batch별 독립 검토 대기. 새로 확인되지 않은 표준 해석을 채우지 않는다. 다음은 `OrdinaryTypeInformation.hpp`의 SCC dependency advertised extent 기준을 독립 근거에 대조한다. 결과가 미확정이면 `StaticTypeSupport.hpp`의 이미 증명된 primitive collection을 공통 소유 실행에 연결하거나 `IdlTypeParser.hpp`의 확정된 annotation 경계를 진행한다. 현재 승인 범위에서는 configure/build/compile/test/CI를 수행하지 않는다.
+
+### 이번 창 소스 추적
+
+- IMPL-108v `49c09ebf1286dc1bc0bbb8a223fbc8c3ba900f04` · push Actions 0
+- IMPL-108w `438c7a9de8af63169cdb09b2b3567f1f727055ab` · push Actions 0
+- IMPL-108x `484dd9ab6164fb823c33952dee9b7cc3f369f5c9` · push Actions 0
+- IMPL-110o `610152bdc4c998d8ed2ffd33f4910dd15120027a` · push Actions 0
+- IMPL-113u `f15f60298db24599d1ebf2959d6bdff34dc814e8` · push Actions 0
+- IMPL-113v `d811f535ee6854d85ae3e5cb6c37e06829efe292` · push Actions 0
+- IMPL-108y `a1502da0530470b94af963cc665404ceffb0bb52` · push Actions 0
+- IMPL-113w `f30421175fd6ba99081ead05bc186583a2e8a60f` · push Actions 0
+- IMPL-108z `4878204e1b20fca3f6f7187bb269a3b18607deea` · push Actions 0
+- IMPL-108aa `17cec7ab5c216d4527efc6d51aa0077eaccb7738` · push Actions 0
+- IMPL-108ab `5167a0e0587d119b913f8e54d19861c5b9b98281` · push Actions 0
+- IMPL-110p `d3fdbee83e96f7d7a4251a71b0542eb17ab09f29` · push Actions 0
+- IMPL-126b `c0f5db788a8468ea72dd947314e0edb86ed013fd` · push Actions 0
+- IMPL-138b `9525ea11e55959bd4dbf9b2f8973a30c34b5c4ca` · push Actions 0
+- IMPL-143b `5b9c96d2c98e7085a3d77344540c984e13ca6072` · push Actions 0
+- IMPL-145b `11d60adaa0e75cb4596ae5f252931a6d775330c6` · push Actions 0
+- IMPL-118b `be3ca7bc636af2fcccc8cd925bda6a35dbf4659a` · push Actions 0
+- IMPL-123b `7c7dd8e3b39ce42cf968fb0d5fb8a56e35efa445` · push Actions 0
+- IMPL-123c `4a0abe862805da1065e7901783e7751edb688aae` · push Actions 0
+- IMPL-123d `85b31d41fdc2b6db477f2080decea9de898e39a0` · push Actions 0
+- IMPL-108ac `e7504c575364ac2d7875495a8efe7ddde2d910e2` · push Actions 0
+- IMPL-110q `0208265c156f62e0cb88df773921b8a93ad32231` · push Actions 0
+- IMPL-110r `26fe82abccb7090c1237f8bcdd56274e3be0c74f` · push Actions 0
+- IMPL-110s `048f9b61eb617d0adea881a57e6c0ba6638971b2` · push Actions 0
+- IMPL-110t `f30cbede860c0faea446322af75ca7799fbeecdc` · push Actions 0
+- IMPL-110u `9ba65e6d153c6cb711a44ab86fb4cfee4dfcf383` · push Actions 0
+- IMPL-110v `8cbdf761417c14edf78c387886c9c4d7e1afb3d4` · push Actions 0
+- IMPL-113x `025647cd20e279568a47b77bc53b88a80503fe22` · push Actions 0
+- IMPL-110w `ea5ee2d897d348203c6667426197abdda224a8e1` · push Actions 0
+- IMPL-110x `c7d53a9b868979e7a85a177fa1305d14302f6e73` · push Actions 0
+- IMPL-113y `be2c209affac86fe3c5f3a0b66798e8b83b7180f` · push Actions 0
+- IMPL-110y `8a23bcb7996ccb265c5b14c39139b1835749de66` · push Actions 0
+- IMPL-110z `53966018fdadb69e415b0fa22727a3f2bbb190b2` · push Actions 0
+- IMPL-157b `e1dbc53f4dd8e385e106edbbf684928b5e01fa57` · push Actions 0
+- IMPL-123e `1e584f12753e395e1d54f55d08145dc9c44d79f3` · push Actions 0
+- IMPL-138c `02d91373dbeff4ab3cdb8cfa476ec5fa92d5e3f2` · push Actions 0
+- IMPL-100b `601e154c6d9632bf5b4794d36a457083ac67e2f7` · push Actions 0
+- IMPL-163b `4155ed974b5cfcb4b3e7632a392fb0400eb9abeb` · push Actions 0
+- IMPL-163c `e1a1eeead396f1eb5f15d112f28779470ca00ed1` · push Actions 0
+- IMPL-123f `c8594037ff97e625b6aae0d1ad142a7c7781e1b5` · push Actions 0
+
+
 # R2.3 WP13 소스 감사와 재개 인계
 
 - 저장소 `ryudegel/dds-xtypes`, 유일한 쓰기 브랜치 `xtypes-redesign-r2-1-impl-wire`.
