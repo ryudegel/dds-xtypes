@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-108ac verify advertised ordinary root extents without guessing SCC extents · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-110q project verified closed SCC wire schema for structures and sequences · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `e7504c575364ac2d7875495a8efe7ddde2d910e2`. 같은 closed paired 원본과 strict SCC proof를 검증한 뒤 기존 원격 구조체/시퀀스 투영을 사용한다. 확인된 group member slot을 먼저 예약해 재귀 edge를 보존한다. 실제 구조체→시퀀스→원 루트 및 index 0 실패 출력 보존 fixture 작성·미실행. 상속/혼합 SCC/원격 identity matching은 미완료 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-236 독립 검토 대기. 다음 IMPL-110r 동일 조회 snapshot에서 verified closed SCC WireSchema를 deadline에 묶고 지원 범위를 재확인. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-108ac verify advertised ordinary root extents without guessing SCC extents · PARTIAL/IN_PROGRESS
 
 부모 `85b31d41fdc2b6db477f2080decea9de898e39a0`. 혼합 SCC 폐쇄의 ordinary Complete/Minimal root에 한해 실제 받은 개별 body 크기를 광고와 비교한다. 고정 조회 deadline에서 확인한 뒤 발행하며 잘못된 extent의 기존 출력 보존 fixture 작성·미실행. 의존 SCC의 광고 extent 및 전체 TypeInformation 연결은 여전히 미확정 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-235 독립 검토 대기. 다음 WP05/WP06 SCC remote projection의 지원 형상·identity 계약 정리 또는 독립 타입 파서 마감. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

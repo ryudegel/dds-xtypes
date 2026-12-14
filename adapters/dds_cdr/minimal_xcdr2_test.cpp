@@ -466,6 +466,18 @@ int main() {
         std::optional<w::ClosedSccPairEvidence::LookupPair> lookup;
         check(w::ClosedSccPairEvidence::verify_lookup_objects(ca,as_range(received),ma,witness_resolved,
             witness_limits,4096,4096,lookup_budget,lookup)==Status::Ok && lookup);
+        WireSchema recursive_schema;
+        check(w::OrdinaryRemoteSchema::project_closed_component(ca,as_range(received),ma,witness_resolved,1,
+            witness_limits,4096,4096,lookup_budget,recursive_schema)==Status::Ok);
+        const auto& projected_nodes=*recursive_schema.nodes();
+        const auto& projected_root=projected_nodes[recursive_schema.root()];
+        check(projected_root.kind==Kind::Structure && projected_root.members.size()==1);
+        const auto& projected_sequence=projected_nodes[projected_root.members.front().child];
+        check(projected_sequence.kind==Kind::Sequence && projected_sequence.element==recursive_schema.root());
+        const auto keep_schema=recursive_schema;
+        check(w::OrdinaryRemoteSchema::project_closed_component(ca,as_range(received),ma,witness_resolved,0,
+            witness_limits,4096,4096,lookup_budget,recursive_schema)==Status::InvalidArgument &&
+            recursive_schema.same_snapshot(keep_schema));
         auto damaged=received;damaged.back()^=1;
         check(w::ClosedSccPairEvidence::verify_lookup_objects(ca,as_range(damaged),ma,witness_resolved,
             witness_limits,4096,4096,lookup_budget,lookup)==Status::Malformed && lookup);

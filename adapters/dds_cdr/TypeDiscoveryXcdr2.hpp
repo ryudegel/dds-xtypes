@@ -542,6 +542,34 @@ public:
         return st==Status::Ok?detail::WireAssignability::compare(schema_,source,budget,out,encoding):st;
     }
 
+    // 검증된 단일 SCC에서 base 없는 구조체와 시퀀스만 wire graph로 옮긴다.
+    // 출력은 해당 Complete member의 shape이며 native TypeRef 또는 등록 권한을 주지 않는다.
+    static Status project_closed_component(const detail::TypeIdentifierWithSize& complete,
+            std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
+            std::string_view minimal_received,std::int32_t member_index,detail::ArenaLimits limits,
+            std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,detail::WireSchema& out) noexcept {
+        const auto* group=std::get_if<CompleteComponentMemberId>(&complete.id.value);
+        if(!group || member_index<1 || member_index>group->length)return Status::InvalidArgument;
+        std::optional<ClosedSccPairEvidence> proof;
+        auto st=ClosedSccPairEvidence::verify_received(complete,complete_received,minimal,minimal_received,
+            limits,bytes,steps,budget,proof);
+        if(st!=Status::Ok)return st;
+        st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+        try {
+            // 검증에 사용한 같은 입력 뷰(호출 동안 안정)를 기존 frame reader로 해석한다.
+            auto remaining=steps;
+            const auto declarations=CompleteXcdr2Wire::decode_component_candidate(*group,complete_received,bytes,remaining);
+            const CompleteDependencies catalog;
+            const std::vector<CompleteHash> annotations;
+            Projection projection(catalog,budget,annotations,false);
+            st=projection.closed_component(*group,declarations);if(st!=Status::Ok)return st;
+            return projection.finish(static_cast<Index>(member_index-1),out);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
      * @note alias/primitive/text/collection, ordinary structure, 제한된 FINAL union 및 enum/bitmask wire 필드를 지원한다. SCC, 기타 aggregate,
      *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
@@ -679,7 +707,27 @@ private:
                 detail::WireSchema::State{root,std::move(nodes_)});
             return Status::Ok;
         }
-        Status object(const CompleteTypeObject& input,Index& out) {
+        Status closed_component(const CompleteComponentMemberId& group,
+                                const std::vector<CompleteTypeObject>& declarations) {
+            if(!nodes_.empty() || group.length<2 || declarations.size()!=static_cast<std::size_t>(group.length))
+                return Status::InvalidArgument;
+            for(const auto& declaration:declarations){
+                if(const auto* structure=std::get_if<CompleteStructType>(&declaration)){
+                    const auto* base=std::get_if<Kind>(&structure->base.value);
+                    if(!base || *base!=Kind::None)return Status::Unsupported;
+                }else if(!std::holds_alternative<CompleteSequenceType>(declaration))return Status::Unsupported;
+                Index index=0;
+                const auto st=append(Node{},index);if(st!=Status::Ok)return st;
+            }
+            closed_group_=group;
+            // 내부 순환 edge는 검증한 group의 실제 순서대로 먼저 할당한 slot을 가리킨다.
+            for(Index index=0;index<declarations.size();++index){
+                auto result=index;
+                const auto st=object(declarations[index],result,index);if(st!=Status::Ok)return st;
+            }
+            return Status::Ok;
+        }
+        Status object(const CompleteTypeObject& input,Index& out,std::optional<Index> slot={}) {
             detail::DepthGuard depth(budget_);if(depth.status()!=Status::Ok)return depth.status();
             auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
             Node node;
@@ -740,6 +788,7 @@ private:
                     node.bitfields.push_back({field.name,field.position,field.bitcount,field.holder_type});
                 }
             }else return Status::Unsupported;
+            if(slot){nodes_[*slot]=std::move(node);out=*slot;return Status::Ok;}
             return append(std::move(node),out);
         }
 
@@ -999,6 +1048,12 @@ private:
                 else node.bound=c->bounds.front();
                 st=element(node,c->children.front(),c->element_flags);if(st!=Status::Ok)return st;
                 if(map){st=key(node,c->children[1],c->key_flags);if(st!=Status::Ok)return st;}
+            }else if(const auto* member=std::get_if<CompleteComponentMemberId>(&id.value)){
+                if(!closed_group_ || member->component.bytes!=closed_group_->component.bytes)return Status::Unsupported;
+                if(member->length!=closed_group_->length || member->index<1 || member->index>member->length)
+                    return Status::Malformed;
+                out=static_cast<Index>(member->index-1);
+                return Status::Ok;
             }else if(const auto* hash=std::get_if<CompleteHash>(&id.value)){
                 const auto existing=resolved_.find(hash->bytes);
                 if(existing!=resolved_.end()){out=existing->second;return Status::Ok;}
@@ -1014,6 +1069,7 @@ private:
         const CompleteDependencies& catalog_;
         detail::OperationBudget& budget_;
         std::vector<Node> nodes_;
+        std::optional<CompleteComponentMemberId> closed_group_;
         std::map<EquivalenceHash,Index> resolved_;
         const std::vector<CompleteHash>& annotations_;
         bool verified_annotation_context_;
