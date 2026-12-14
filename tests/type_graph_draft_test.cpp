@@ -152,7 +152,8 @@ int main() {
             check(applied.roots[0].metadata()==target.metadata() && records.size()==1 &&
                 records[0].declaration->arena()==target.arena() &&
                 records[0].declaration->annotation_node()==applied.roots[0].node() &&
-                std::get<std::int64_t>(records[0].values[0])==7);
+                std::get<std::int64_t>(records[0].values[0])==7 &&
+                records[0].lexical && records[0].lexical->empty() && records[0].order);
             check(idl.load_document({"local:model.idl",
                 "@annotation Required { long rank; }; @Required struct Sample { long x; };"},
                 options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(target));
@@ -249,6 +250,14 @@ int main() {
                 const auto base=alias.related(std::get<AliasSpec>(alias.spec()).base);
                 check(base.custom_annotations({base.node(),AnnotationSiteKind::Type,0}).empty());
             }
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value default 1; }; @Tag @final @Tag(2) struct Sample { long x; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto ordered=applied.roots[1];
+            const auto& occurrences=ordered.custom_annotations({ordered.node(),AnnotationSiteKind::Type,0});
+            check(occurrences.size()==2 && occurrences[0].order && occurrences[1].order &&
+                *occurrences[0].order<*occurrences[1].order && occurrences[0].lexical &&
+                occurrences[0].lexical->empty() && !occurrences[1].lexical);
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},

@@ -1112,3 +1112,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123q — restrict IDL custom spelling and omission to common subset · PARTIAL/IN_PROGRESS
 
 부모 `9bc20403447c5ff3332b9775c05a7139ffdd318f`. 기존 AnnotationOmissionPolicy의 IDL42/XTypes13 차이 및 ScopeRegistry Exact/Insensitive 계약 대조. parser는 exact terminal spelling과 명시 default가 있는 생략만 허용; missing required named는 Unsupported. case relaxation/implicit default 전체 edition 선택은 DCR 미결. 직전 fixture의 EnumSpec/BitmaskSpec bound 필드 오기 정정. 정적 검토: 실패 전 전체 문서 유지, 반복 탐색 debit. fixture 미실행. DCR-267 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123r — retain bare annotation provenance and custom occurrence order · PARTIAL/IN_PROGRESS
+
+부모 `4e02047bdb7fec8fcf9cddcdaf85755a90772416`. 기존 AnnotationOrder와 AnnotationStringDescriptor 재사용. custom 적용의 단조 source token ordinal 및 bare의 명시 인자 없음(비null 빈 lexical map) 보존. explicit expression 원문과 evaluated descriptor의 의미가 달라 null 유지, builtin occurrence/절대 원문/정확한 site-local 연속 번호는 미결. 정적 검토: include token 누적, 동일 site 오름차순, bare 공통 omission 선검증. fixture 미실행. DCR-268 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

@@ -6,6 +6,7 @@
 #include <map>
 #include "ScopedAggregateResolver.hpp"
 #include "TypeParser.hpp"
+#include "AnnotationStringDescriptor.hpp"
 
 #include <array>
 #include <charconv>
@@ -103,6 +104,7 @@ private:
             SourceAnnotationRef annotation;
             std::optional<AnnotationValue> positional;
             std::vector<AnnotationArgument> named;
+            AnnotationOrder order;
         };
 
         void declaration(std::size_t module_depth) {
@@ -356,7 +358,7 @@ private:
                 if(count>((std::numeric_limits<std::size_t>::max)()-sizeof(PendingCustom))/sizeof(AnnotationArgument))
                     throw Failure{Status::LimitExceeded};
                 check(budget_.charge(1+count,1+count,sizeof(PendingCustom)+count*sizeof(AnnotationArgument)));
-                CustomApplication copy{application.annotation,{},{}};
+                CustomApplication copy{application.annotation,{},{},application.order};
                 if(application.positional)copy.positional.emplace(clone_annotation_value(*application.positional));
                 copy.named.reserve(count);
                 for(const auto& arg:application.named)
@@ -382,7 +384,8 @@ private:
         void parse_custom(std::string annotation_name,std::vector<CustomApplication>& out) {
             check(budget_.charge(annotation_name.size()+1,1,sizeof(CustomApplication)));
             // IDL 4.2와 XTypes 1.3의 공통 spelling만 승인한다. 대소문자 완화는 별도 정책 결정 전 보류.
-            CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact),{},{}};
+            // 단조 token ordinal은 include 복귀 후에도 적용 순서를 보존한다. builtin 원본은 아직 미보존.
+            CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact),{},{},tokens_};
             if(accept("(")){
                 const auto& spec=builder_.annotation_spec(application.annotation);
                 // 이름 뒤 '='가 있을 때만 named로 분류한다. 상수 이름은 positional일 수 있다.
@@ -463,10 +466,15 @@ private:
                 const auto site=item.site;
                 if(item.application.positional)
                     attachments.add_custom_positional(site,std::move(declaration),*item.application.positional,
-                        AnnotationOmissionPolicy::Idl42);
+                        AnnotationOmissionPolicy::Idl42,item.application.order);
                 else if(!item.application.named.empty())
-                    attachments.add_custom(site,std::move(declaration),item.application.named,AnnotationOmissionPolicy::Idl42);
-                else attachments.add_custom_bare(site,std::move(declaration),AnnotationOmissionPolicy::Idl42);
+                    attachments.add_custom(site,std::move(declaration),item.application.named,AnnotationOmissionPolicy::Idl42,item.application.order);
+                else {
+                    // bare는 명시 인자가 없다는 확정된 원본 정보만 기존 lexical descriptor로 보존한다.
+                    // 계산식의 평가 결과를 원본 문자열로 위장하지 않는다.
+                    AnnotationStringDescriptor lexical(declaration);
+                    attachments.add_lexical(site,lexical.resolve_application(work),item.application.order);
+                }
             }
             DeclarationMetadataParts parts;
             parts.custom=attachments.freeze();
