@@ -491,6 +491,15 @@ int main() {
         check(advertised_remote && advertised_remote->root_id().bytes==paired_id.bytes);
         // 한 조회의 전후 tick, pair 검증 후 tick, 최종 schema 발행 전 tick.
         check(clock->reads-reads==4);
+        std::optional<OrdinaryRegistrationEvidence> paired_native;
+        check(w::OrdinaryCompleteRegistration::resolve_with_minimal_identity(store,deadline,announcement,mapping,
+            limits,4096,4096,lookup_budget,paired_native)==Status::Ok);
+        check(paired_native && paired_native->paired_minimal() &&
+              paired_native->paired_minimal()->bytes==min_id.bytes);
+        check(advertised_remote->assess_paired_native(*paired_native,true,wire_policy,lookup_budget,wire_verdict,
+            RepresentationId::Xcdr2)==Status::Ok && wire_verdict==TypeConsistencyVerdict::Equivalent);
+        check(advertised_remote->assess_paired_native(*paired_native,false,wire_policy,lookup_budget,wire_verdict,
+            RepresentationId::Xml)==Status::Unsupported && wire_verdict==TypeConsistencyVerdict::Equivalent);
         check(w::resolve_ordinary_information(store,deadline,announcement,{},4096,4096,
               lookup_budget,lookup_info)==Status::InsufficientInformation &&
               lookup_info->complete().id.bytes==paired_id.bytes);

@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-108y admit verified mixed SCC roots into the lookup store together · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-113w bind strict native remote QoS to verified paired identity · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `a1502da0530470b94af963cc665404ceffb0bb52`. 동일한 paired Complete/Minimal 원본 snapshot에서 기존 native importer를 통과한 입력에만 MINIMAL identity를 보존한다. strict 양방향 비교에서 검증 identity를 활용하고 일반 native 경로의 보수적 판정을 유지한다. 동일 identity 및 불허 representation 출력 보존 fixture 작성·미실행 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `include/dds/xtypes/detail/TypeRegistry.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-222 독립 검토 대기. 다음 IMPL-108z 또는 annotation-only 타입 중 wire에서 확정 가능한 범위, 원본 enum witness가 없는 경우 별도 미완료. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-108y admit verified mixed SCC roots into the lookup store together · PARTIAL/IN_PROGRESS
 
 부모 `d811f535ee6854d85ae3e5cb6c37e06829efe292`. 소유 혼합 snapshot의 모든 본문과 쌍을 검증한 뒤 동일 Complete/Minimal root 버퍼만 기존 atomic insert에 전달한다. 외부 SCC를 가진 parent의 정상 저장→동일 snapshot 재조회와 변조 실패 무변경 fixture 작성·미실행. 외부 catalogue 수집과 advertised extent는 아직 별도 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `include/dds/xtypes/detail/TypeLookupDto.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-221 독립 검토 대기. 다음 IMPL-108z mixed ordinary/SCC record 모집 및 ordinary 쪽 저장 권한 또는 annotation enum 외의 확정 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

@@ -17,12 +17,15 @@ class OrdinaryRegistrationEvidence final {
 public:
     const TypeRef& native() const noexcept {return native_;}
     type_object_preview::CompleteHash root() const noexcept {return root_;}
+    std::optional<type_object_preview::MinimalHash> paired_minimal() const noexcept {return paired_minimal_;}
 private:
     friend class type_object_preview::OrdinaryCompleteRegistration;
-    OrdinaryRegistrationEvidence(TypeRef native,type_object_preview::CompleteHash root) noexcept
-        :native_(std::move(native)),root_(root) {}
+    OrdinaryRegistrationEvidence(TypeRef native,type_object_preview::CompleteHash root,
+            std::optional<type_object_preview::MinimalHash> paired_minimal={}) noexcept
+        :native_(std::move(native)),root_(root),paired_minimal_(paired_minimal) {}
     TypeRef native_;
     type_object_preview::CompleteHash root_;
+    std::optional<type_object_preview::MinimalHash> paired_minimal_;
 };
 
 struct RegistrationToken {

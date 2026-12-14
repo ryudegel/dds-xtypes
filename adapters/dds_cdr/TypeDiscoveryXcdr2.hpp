@@ -167,6 +167,11 @@ public:
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return detail::OrdinaryRegistrationEvidence(CompleteXcdr2::decode_type_ref(id,received,limits,dependencies,max_bytes,steps),id);
     }
+
+    static detail::Status resolve_with_minimal_identity(const detail::TypeLookupStore&,detail::LookupDeadline,
+        const TypeInformationAdvertisement&,const CompleteToMinimalIds&,detail::ArenaLimits,
+        std::size_t bytes,std::size_t steps,detail::OperationBudget&,
+        std::optional<detail::OrdinaryRegistrationEvidence>&) noexcept;
 };
 
 // 광고 목록은 부분적일 수 있다. 후보 매핑은 조회 힌트일 뿐이며
@@ -299,6 +304,32 @@ inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore
     return st;
 }
 
+// native 선언을 같은 paired snapshot의 확인된 Complete bytes에서만 만든다.
+inline detail::Status OrdinaryCompleteRegistration::resolve_with_minimal_identity(
+        const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+        const TypeInformationAdvertisement& advertisement,const CompleteToMinimalIds& mapping,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+        std::optional<detail::OrdinaryRegistrationEvidence>& out) noexcept {
+    using detail::Status;
+    std::optional<VerifiedOrdinaryLookupSnapshot> snapshot;
+    auto st=verify_ordinary_lookup_snapshot(store,deadline,advertisement,mapping,bytes,steps,budget,snapshot);
+    if(st!=Status::Ok)return st;
+    st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+    try {
+        const auto& body=snapshot->complete.root_bytes();
+        const auto root=snapshot->information.complete().id;
+        limits.validation_steps=(std::min)(limits.validation_steps,steps);
+        auto native=CompleteXcdr2::decode_type_ref(root,
+            {reinterpret_cast<const char*>(body.data()),body.size()},limits,snapshot->catalog,bytes,steps);
+        st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+        out=detail::OrdinaryRegistrationEvidence(std::move(native),root,snapshot->information.minimal().id);
+        return Status::Ok;
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::InsufficientInformation;}
+     catch(...){return Status::Error;}
+}
+
 // 검증된 Complete TypeInformation과 저장소의 실제 정규 본문을 결합한
 // 원격 wire-only 증거. Native TypeRef, 등록 권한, endpoint commit 권한은 없다.
 class OrdinaryRemoteSchema final {
@@ -368,6 +399,29 @@ public:
         if(st==Status::Unsupported){out=detail::TypeConsistencyVerdict::Indeterminate;return Status::Ok;}
         if(st!=Status::Ok)return st;
         return detail::assess_wire_consistency(schema_,source,policy,budget,out,encoding);
+    }
+
+    // 검증된 paired native 입력에만 strict MINIMAL identity 판정을 적용한다.
+    Status assess_paired_native(const detail::OrdinaryRegistrationEvidence& native,bool native_is_reader,
+            const detail::TypeConsistencyPolicy& policy,detail::OperationBudget& budget,
+            detail::TypeConsistencyVerdict& out,std::optional<detail::RepresentationId> encoding={}) const noexcept {
+        if(policy.kind!=detail::TypeConsistencyKind::AllowCoercion &&
+           policy.kind!=detail::TypeConsistencyKind::DisallowCoercion)return Status::InvalidArgument;
+        if(encoding && *encoding!=detail::RepresentationId::Xcdr1 &&
+           *encoding!=detail::RepresentationId::Xcdr2)return Status::Unsupported;
+        const auto work=budget.charge(1,0,0);if(work!=Status::Ok)return work;
+        if(const auto id=native.paired_minimal();schema_ && native.native() && id) {
+            if(id->bytes==minimal_id_.bytes){
+                out=detail::TypeConsistencyVerdict::Equivalent;
+                return Status::Ok;
+            }
+            if(policy.kind==detail::TypeConsistencyKind::DisallowCoercion){
+                out=detail::TypeConsistencyVerdict::Incompatible;
+                return Status::Ok;
+            }
+        }
+        return native_is_reader?assess_native_reader(native.native(),policy,budget,out,encoding)
+                               :assess_native_writer(native.native(),policy,budget,out,encoding);
     }
 
     Status compare_native_writer(const detail::TypeRef& writer,detail::OperationBudget& budget,
