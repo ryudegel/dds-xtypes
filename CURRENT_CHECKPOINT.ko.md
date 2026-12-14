@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-100e (CURRENT)
+## 2026-12-14 — IMPL-100f (CURRENT)
+
+## IMPL-100f — share UTF diagnostic tokens for dynamic structure fields · PARTIAL/IN_PROGRESS
+
+부모 `a82edd9765136450bd0e9bbf4ac0ee6605fe5b61`. 동적 구조체의 String8/16 필드와 optional 부재를 기존 bound read 및 root text와 같은 UTF/escape로 진단한다. 공통 append는 상위 후보의 남은 cap을 적용하며 완성 후에만 발행한다. wide/narrow·optional·cap 실패 fixture 작성·미실행. 중첩 복합은 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-317 독립 검토 대기. 다음 IMPL-100g bounded nested structure의 실제 child instance 및 동일 revision 읽기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-100e
 
 ## IMPL-100e — share static and dynamic fixed structure diagnostics · PARTIAL/IN_PROGRESS
 

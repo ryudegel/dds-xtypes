@@ -93,15 +93,15 @@ Status validate_text_units(const std::basic_string<Char>& value,OperationBudget&
 }
 
 // 진단 바이트 한도를 적용한다. 좁은 UTF-8은 보존하고 wide 비ASCII unit은
-// 균일한 \uXXXX token으로 표시한다. 후보가 완성되기 전에는 기존 출력에 손대지 않는다.
+// 균일한 \uXXXX token으로 표시한다. caller의 바깥 후보 안에서만 결과를 조립한다.
 template<class Char>
-Status print_text_token(const std::basic_string<Char>& value,std::size_t max_chars,OperationBudget& budget,
-                        std::string& out) noexcept {
+Status append_text_token(const std::basic_string<Char>& value,std::string& candidate,std::size_t max_chars,
+                         OperationBudget& budget) noexcept {
     constexpr bool wide=std::is_same_v<Char,char16_t>;
-    if(max_chars<2 || value.size()>max_chars-2)return Status::LimitExceeded;
+    if(candidate.size()>max_chars || max_chars-candidate.size()<2 ||
+       value.size()>max_chars-candidate.size()-2)return Status::LimitExceeded;
     auto status=validate_text_units(value,budget);
     if(status!=Status::Ok)return status;
-    std::string candidate;
     status=append_diagnostic_text(candidate,"\"",max_chars,budget);
     if(status!=Status::Ok)return status;
     constexpr char hex[]="0123456789abcdef";
@@ -122,7 +122,15 @@ Status print_text_token(const std::basic_string<Char>& value,std::size_t max_cha
         }
         if(status!=Status::Ok)return status;
     }
-    status=append_diagnostic_text(candidate,"\"",max_chars,budget);
+    return append_diagnostic_text(candidate,"\"",max_chars,budget);
+}
+
+// root 값 진단은 완성된 문자열만 외부 caller에 발행한다.
+template<class Char>
+Status print_text_token(const std::basic_string<Char>& value,std::size_t max_chars,OperationBudget& budget,
+                        std::string& out) noexcept {
+    std::string candidate;
+    const auto status=append_text_token(value,candidate,max_chars,budget);
     if(status==Status::Ok)out.swap(candidate);
     return status;
 }

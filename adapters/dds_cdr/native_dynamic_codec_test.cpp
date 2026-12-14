@@ -700,6 +700,32 @@ int main(){
         check(structure_common.data_to_string(structure_read,32,budget,dyn_struct)==Status::Ok &&
             dyn_struct=="{7: true, 2: null}");
     }
+    {
+        // 구조체의 String8/16 필드는 root와 같은 escape, cap 및 optional 의미를 사용한다.
+        TypeArenaBuilder builder({{3,8},1000});
+        builder.reserve_node();builder.reserve_node();builder.reserve_node();
+        builder.define_node(0,StringSpec{Kind::String8,8});
+        builder.define_node(1,StringSpec{Kind::String16,4});
+        builder.define_node(2,StructSpec{"TextRecord",AggregateExt::Final,{},
+            {{7,"narrow",0},{3,"wide",1,false,true}}});
+        auto budget=enough();
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,64,8};
+        std::shared_ptr<const DynamicExecutionTypeSupport> support;
+        check(DynamicExecutionTypeSupport::create("TextRecord",TypeRef(builder.freeze(),2),
+            {profile,profile,{4,8,0,4096},true},budget,support)==Status::Ok);
+        OwnedSample sample;
+        SampleRef write;ConstSampleRef read;
+        check(support->create_data(budget,sample)==Status::Ok && support->borrow_data(sample,write)==Status::Ok &&
+            support->borrow_data(sample,read)==Status::Ok);
+        check(support->set(write,{{MemberSelector{7}}},ValueInput{Kind::String8,std::string("a\n")},budget)==Status::Ok);
+        std::string out="saved";
+        check(support->data_to_string(read,40,budget,out)==Status::Ok && out=="{7: \"a\\u000a\", 3: null}");
+        check(support->set(write,{{MemberSelector{3}}},ValueInput{Kind::String16,std::u16string{char16_t{0x03bb}}},
+            budget)==Status::Ok);
+        check(support->data_to_string(read,40,budget,out)==Status::Ok && out=="{7: \"a\\u000a\", 3: \"\\u03bb\"}");
+        check(support->data_to_string(read,out.size()-1,budget,out)==Status::LimitExceeded &&
+            out=="{7: \"a\\u000a\", 3: \"\\u03bb\"}");
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

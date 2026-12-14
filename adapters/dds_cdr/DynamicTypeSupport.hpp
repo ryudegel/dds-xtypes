@@ -155,7 +155,7 @@ private:
         return Status::Ok;
     }
 
-    // 실제 layout slot의 선언 순서·MemberId를 사용한다. checked Boolean/Int32 및 optional만 지원한다.
+    // layout slot의 선언 순서·MemberId를 사용한다. checked Boolean/Int32와 String8/16을 진단한다.
     Status print_structure(const ConstBoundAccess& access,std::uint32_t node,std::size_t max_chars,
                            OperationBudget& budget,std::string& out) const noexcept {
         std::uint64_t instance=0;
@@ -169,7 +169,8 @@ private:
             auto child=field.child;
             st=resolve_print_node(nodes,child,budget);if(st!=Status::Ok)return st;
             const auto kind=nodes[child].kind;
-            if(kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
+            if(kind!=Kind::Boolean && kind!=Kind::Int32 &&
+               kind!=Kind::String8 && kind!=Kind::String16)return Status::Unsupported;
             const LayoutAddress address{layout_.identity(),node,field.slot};
             bool present=true;
             if(field.optional){
@@ -184,13 +185,28 @@ private:
                 ValueInput value{};
                 st=access.read_slot(instance,address,value,budget);
                 if(st!=Status::Ok)return st;
-                st=append_checked_element(value,kind,candidate,max_chars,budget);
+                st=append_checked_field(value,kind,candidate,max_chars,budget);
             }
             if(st!=Status::Ok)return st;
         }
         st=append_diagnostic_text(candidate,"}",max_chars,budget);
         if(st==Status::Ok)out.swap(candidate);
         return st;
+    }
+
+    // root text와 같은 UTF·escape를 구조체의 단일 후보에 붙인다.
+    static Status append_checked_field(const ValueInput& value,Kind kind,std::string& candidate,
+                                       std::size_t max_chars,OperationBudget& budget) noexcept {
+        if(value.kind!=kind)return Status::Error;
+        if(kind==Kind::String8){
+            const auto* text=std::get_if<std::string>(&value.scalar);
+            return text?append_text_token(*text,candidate,max_chars,budget):Status::Error;
+        }
+        if(kind==Kind::String16){
+            const auto* text=std::get_if<std::u16string>(&value.scalar);
+            return text?append_text_token(*text,candidate,max_chars,budget):Status::Error;
+        }
+        return append_checked_element(value,kind,candidate,max_chars,budget);
     }
 
     static Status append_checked_element(const ValueInput& value,Kind kind,std::string& candidate,
