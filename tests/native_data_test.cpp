@@ -55,6 +55,11 @@ int main() {
         std::uint64_t selected=0;
         check(stage.prepare_structure_child(root,child,saved.node,selected,budget)==Status::Ok &&
             selected==saved.instance);
+        auto no_work=OperationBudget({0,0,0,0});
+        check(stage.prepare_structure_child(root,child,saved.node,selected,no_work)==Status::BudgetExceeded &&
+            selected==saved.instance);
+        check(stage.prepare_structure_child(root,absent,saved.node,selected,budget,false)==Status::NotFound &&
+            selected==saved.instance);
         check(stage.prepare_structure_child(root,foreign,saved.node,selected,budget)==Status::InvalidArgument &&
             selected==saved.instance);
         check(stage.prepare_structure_child(root,absent,layout.root(),selected,budget)==Status::InvalidArgument &&

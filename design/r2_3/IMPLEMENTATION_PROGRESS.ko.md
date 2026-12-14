@@ -1453,3 +1453,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163ai — share bound structure traversal and optional terminal read · PARTIAL/IN_PROGRESS
 
 부모 `94967e6fd73d96dadb29294ab66c92c691f433d6`. direct/path/optional 읽기에서 실제 구조체 instance를 따라가는 helper를 공유하고 다단계 terminal optional presence API를 추가했다. 중간 부재는 NotFound, 마지막 부재만 성공 false, 실패 시 presence/표본 유지. fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-349 독립 검토 대기. 다음: DAT candidate 구조체 출처 검사 공용화. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-163aj — share candidate structure child provenance checks · PARTIAL/IN_PROGRESS
+
+부모 `1d2ffb34b0210685e2f9a2c0f130c335df193e61`. DAT Edit의 구조체 prepare/clear 공통 검증을 내부 inspect_structure_child로 통합한다. parent·layout 주소·resolved node 및 실제 child 소유권 검사, 필수 자식 부재는 Error/poison. 존재 child는 clone 후보에서 확인된 ID를 바로 재사용하고 부재에서만 기존 prepare_child를 호출한다. foreign/부재 탐색 예산 및 출력 보존 fixture 작성·미실행. 변경 `include/dds/xtypes/detail/NativeData.hpp`, `tests/native_data_test.cpp`. DCR-350 독립 검토 대기. 다음: TypeSupport direct 및 다단계 쓰기의 공통 stage 실행. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

@@ -5288,25 +5288,16 @@ public:
     // 생성 뒤 검증에 실패하면 해당 stage는 발행할 수 없으며 out은 유지한다.
     Status prepare_structure_child(std::uint64_t parent,LayoutAddress address,std::uint32_t expected_node,
                                    std::uint64_t& out,OperationBudget& budget,bool create_if_absent=true) noexcept {
-        if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
-        auto& payload=*control_->staged_payload;
-        const auto* record=NativeData::record_at(payload,parent);
-        if(!record) return Status::NotFound;
-        if(!NativeData::matches_slot(payload,*record,address) ||
-           address.slot>=record->aggregate.fields.size()) return Status::InvalidArgument;
-        if(record->choice || record->bits) return Status::Unsupported;
-        const auto& field=record->aggregate.fields[address.slot];
-        if(field.resolved_node!=expected_node ||
-           binding_kind(NativeData::field_spec(payload,field))!=Kind::Structure) return Status::InvalidArgument;
-        if(!field.value && !create_if_absent) {
-            const auto debit=budget.charge(1,1,0);
-            return debit==Status::Ok?Status::NotFound:debit;
-        }
+        std::optional<std::uint64_t> existing;
+        auto status=inspect_structure_child(parent,address,expected_node,false,budget,existing);
+        if(status!=Status::Ok)return status;
+        if(existing){out=*existing;return Status::Ok;}
+        if(!create_if_absent)return Status::NotFound;
         std::uint64_t id=0;
-        const auto status=prepare_child(parent,address,id,budget);
-        if(status!=Status::Ok) return status;
-        // optional 생성 시 record 주소가 이동할 수 있으므로 실제 자식은 다시 조회한다.
-        const auto* child=NativeData::record_at(payload,id);
+        status=prepare_child(parent,address,id,budget);
+        if(status!=Status::Ok)return status;
+        // optional 생성 시 record 주소가 이동할 수 있으므로 실제 자식을 다시 확인한다.
+        const auto* child=NativeData::record_at(*control_->staged_payload,id);
         if(!child || id<=parent || child->parent_id!=parent || child->node!=expected_node) {
             control_->stage_poisoned=true;
             return Status::Error;
@@ -5345,26 +5336,10 @@ public:
     // stage 내 실제 child 출처 검증 후 기존 subtree reclaim 경로를 사용한다.
     Status clear_structure_child(std::uint64_t parent,LayoutAddress address,std::uint32_t expected_node,
                                  OperationBudget& budget) noexcept {
-        if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
-        auto& payload=*control_->staged_payload;
-        const auto* record=NativeData::record_at(payload,parent);
-        if(!record) return Status::NotFound;
-        if(!NativeData::matches_slot(payload,*record,address) ||
-           address.slot>=record->aggregate.fields.size()) return Status::InvalidArgument;
-        if(record->choice || record->bits) return Status::Unsupported;
-        const auto& field=record->aggregate.fields[address.slot];
-        if(field.resolved_node!=expected_node ||
-           binding_kind(NativeData::field_spec(payload,field))!=Kind::Structure) return Status::InvalidArgument;
-        if(!NativeData::record_slots(payload,*record)[address.slot].optional) return Status::Precondition;
-        const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok)return debit;
-        if(field.value) {
-            const auto* location=std::get_if<NativeData::ChildInstance>(&*field.value);
-            const auto* child=location?NativeData::record_at(payload,location->id):nullptr;
-            if(!child || location->id<=parent || child->parent_id!=parent || child->node!=expected_node) {
-                control_->stage_poisoned=true;
-                return Status::Error;
-            }
-        }
+        std::optional<std::uint64_t> existing;
+        const auto status=inspect_structure_child(parent,address,expected_node,true,budget,existing);
+        if(status!=Status::Ok)return status;
+        if(!existing)return Status::Ok;
         return clear_optional(parent,address,budget);
     }
 
@@ -5526,6 +5501,36 @@ private:
         if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
         return NativeData::active_union_member(p,instance,out,budget);
     }
+    // 읽기/제거를 포함한 Edit candidate의 실제 구조체 자식 출처를 공통 검사한다.
+    // 부재 optional은 값 생성 없이 표현하며 필수 자식 부재/잘못된 소유권은 후보 결함이다.
+    Status inspect_structure_child(std::uint64_t parent,LayoutAddress address,std::uint32_t expected_node,
+                                   bool require_optional,OperationBudget& budget,
+                                   std::optional<std::uint64_t>& out) noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        const auto& payload=*control_->staged_payload;
+        const auto* record=NativeData::record_at(payload,parent);
+        if(!record)return Status::NotFound;
+        if(!NativeData::matches_slot(payload,*record,address) ||
+           address.slot>=record->aggregate.fields.size())return Status::InvalidArgument;
+        if(record->choice || record->bits)return Status::Unsupported;
+        const auto& field=record->aggregate.fields[address.slot];
+        if(field.resolved_node!=expected_node ||
+           binding_kind(NativeData::field_spec(payload,field))!=Kind::Structure)return Status::InvalidArgument;
+        const bool optional=NativeData::record_slots(payload,*record)[address.slot].optional;
+        if(require_optional && !optional)return Status::Precondition;
+        const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok)return debit;
+        if(!field.value){
+            if(!optional){control_->stage_poisoned=true;return Status::Error;}
+            out.reset();return Status::Ok;
+        }
+        const auto* location=std::get_if<NativeData::ChildInstance>(&*field.value);
+        const auto* child=location?NativeData::record_at(payload,location->id):nullptr;
+        if(!child || location->id<=parent || child->parent_id!=parent || child->node!=expected_node){
+            control_->stage_poisoned=true;return Status::Error;
+        }
+        out=location->id;return Status::Ok;
+    }
+
     enum class Purpose {Edit,Decode};
     enum class Phase {Open,Verified,Poisoned,Committed,Aborted};
     bool authority() const noexcept {
