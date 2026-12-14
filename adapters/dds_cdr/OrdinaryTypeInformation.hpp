@@ -491,6 +491,52 @@ public:
          catch(const std::invalid_argument&){return Status::Malformed;}
          catch(...){return Status::Error;}
     }
+    // 다중 SCC/ordinary 폐쇄의 scoped pair. 기존 strict importer와 두 codec을
+    // 사용한다. 광고 extent는 여전히 미검증 주장이고 transport/등록 권한은 없다.
+    // 외부 Complete DTO 및 Minimal DTO는 재구성 hash/투영 증거만 확인한다.
+    static detail::Status verify_with_dependencies(const detail::TypeIdentifierWithSize& complete,
+            std::string_view complete_received,const detail::TypeIdentifierWithSize& minimal,
+            const CompleteDependencies& cd,const CompleteComponents& external,
+            const MinimalDependencies& md,const MinimalComponents& mc,const CompleteToMinimalIds& ids,
+            detail::ArenaLimits limits,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<ClosedSccPairEvidence>& out) noexcept {
+        using detail::Status;
+        const auto* c=std::get_if<CompleteComponentMemberId>(&complete.id.value);
+        const auto* m=std::get_if<MinimalComponentMemberId>(&minimal.id.value);
+        if(!c || !m || c->index || m->index || c->length!=m->length || c->length<2 ||
+           !complete.serialized_body_size || !minimal.serialized_body_size ||
+           !suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+        try {
+            // 별도 allowance를 갖는 decode/import/projection 작업의 상한을
+            // 누적 장부에 먼저 예약한다. 실제 heap peak 검증과는 별개다.
+            for(unsigned i=0;i<8;++i){
+                const auto st=budget.charge(suboperation_steps,0,suboperation_bytes);if(st!=Status::Ok)return st;
+            }
+            for(const auto& dependency:cd){
+                (void)dependency;
+                for(unsigned i=0;i<4;++i){
+                    const auto st=budget.charge(suboperation_steps,1,suboperation_bytes);if(st!=Status::Ok)return st;
+                }
+            }
+            for(const auto& group:external){
+                (void)group;
+                for(unsigned i=0;i<4;++i){
+                    const auto st=budget.charge(suboperation_steps,1,suboperation_bytes);if(st!=Status::Ok)return st;
+                }
+            }
+            auto objects=CompleteXcdr2Wire::decode_component_with_dependencies(*c,complete_received,cd,external,
+                suboperation_bytes,suboperation_steps);
+            CompleteComponents catalog=external;
+            if(!catalog.emplace(c->component.bytes,std::move(objects)).second)return Status::Malformed;
+            MinimalXcdr2::verify_dependency_projection({c->component,c->length,1},catalog,cd,
+                {m->component,m->length,1},mc,md,ids,limits,suboperation_bytes,suboperation_steps);
+            out=ClosedSccPairEvidence(*c,*m,complete.serialized_body_size,minimal.serialized_body_size);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
     CompleteComponentMemberId complete_group() const noexcept{return complete_;}
     MinimalComponentMemberId minimal_group() const noexcept{return minimal_;}
     // 광고값 그대로. SCC sequence의 표준 serialized size라고 단정하지 않는다.

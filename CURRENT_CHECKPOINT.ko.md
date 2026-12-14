@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-108k multi-component paired projection · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `78381780264bb0d5b58c857216db9d38998747ca`. IMPL-108k: 기존 strict Complete importer를 전체 mixed catalog에 적용하여 실제 SCC/FQN 순서를 검사하고, Minimal exact 다중 SCC/ordinary 폐쇄의 canonical hash 및 전체 Complete→Minimal mapping/각 resolved projection bytes를 대조한다. scoped ClosedSccPairEvidence 신규 진입에서 누적 allowance 선예약 및 성공 후만 출력 발행. 2-SCC pair/누락 mapping/기존 proof 보존 fixture 작성·미실행. 외부 및 Minimal 원본 수신 bytes, annotation 비대칭, ordinary root receive, 광고 extent/transport/실제 할당 peak는 OPEN. DCR-187 독립 리뷰 대기. WP13/WP14 OPEN; compile/test/CI 미실행. 다음 사용자 지정 108i 재감사, 이후 110i/110j/113i/113j/113k/113l/108m.
+
 ## 2026-12-14 — IMPL-108j mixed Complete dependency closure · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `6b903528ea221227e20b39023b1c5d6479a1cd35`. IMPL-108j: 기존 Complete SCC/ordinary 방문을 상호 연결하여 SCC→ordinary→외부 SCC 및 외부 SCC→ordinary 혼합 폐쇄를 지원한다. 타입별 active/done 장부와 공용 잔여 bytes/steps, root extent 단일 차감, 누락/과잉 검사를 유지한다. 명시적 ordinary SCC-reference 인코딩 후보 추가; 기존 단독 API의 보수적 경계 보존. 정상 혼합·정확 한도·누락 fixture 작성·미실행. Complete root 수신과 재구성 dependency hash 범위이며 raw dependency bytes, strict FQN/SCC semantic, Minimal pair, ordinary root 수신, annotation/extent/transport는 OPEN. DCR-186 독립 리뷰 대기. WP13/WP14 OPEN; compile/test/CI 미실행. 사용자 지정 후속 순서 108k → 108i 재감사 → 110i → 110j → 113i → 113j → 113k → 113l → 108m.

@@ -469,6 +469,7 @@ int main() {
         // 하위 group은 기존 닫힌 SCC fixture의 실제 digest를 재사용한다.
         const w::CompleteComponents external_groups{{digest.bytes,objects}};
         auto parent_owner=owner;
+        parent_owner.detail.type_name="M::Parent";
         parent_owner.members.push_back({2,1,{w::CompleteComponentMemberId{digest,2,1}},"child"});
         const std::vector<w::CompleteTypeObject> parent_provisional{parent_owner,complete_sequence};
         const auto parent_zero=w::CompleteXcdr2Wire::encode_component_with_components(
@@ -495,6 +496,29 @@ int main() {
             parent_group,as_range(parent_body),extra_groups);});
         rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::decode_component_with_components(
             parent_group,as_range(parent_body),external_groups,parent_body.size());});
+        // 다중 SCC의 Complete/Minimal pair를 strict importer와 각 group의
+        // resolved projection으로 검증한다. root 후보 hash는 먼저 정규 계산한다.
+        w::MinimalHash parent_placeholder{};parent_placeholder.bytes[0]=0x7b;
+        w::CompleteToMinimalIds parent_ids;
+        parent_ids.components.emplace(digest.bytes,witness_hash);
+        parent_ids.components.emplace(parent_hash.bytes,parent_placeholder);
+        auto parent_mc=witness_minimal;
+        parent_mc.emplace(parent_placeholder.bytes,w::MinimalProjection::project_ordered_component(parent_objects,parent_ids));
+        const auto parent_min_zero=w::MinimalXcdr2::encode_ordered_component_for_hash(
+            {parent_placeholder,2,1},{},parent_mc,4096,10000);
+        const w::MinimalHash parent_min_hash{w::equivalence_hash_bytes(as_range(parent_min_zero))};
+        parent_ids.components.at(parent_hash.bytes)=parent_min_hash;
+        parent_mc.erase(parent_placeholder.bytes);
+        parent_mc.emplace(parent_min_hash.bytes,w::MinimalProjection::project_ordered_component(parent_objects,parent_ids));
+        const TypeIdentifierWithSize parent_ca{{parent_group},123},parent_ma{{w::MinimalComponentMemberId{parent_min_hash,2,0}},456};
+        OperationBudget parent_budget({1000000,10000,64,10000000});
+        check(w::ClosedSccPairEvidence::verify_with_dependencies(parent_ca,as_range(parent_body),parent_ma,
+            {},external_groups,{},parent_mc,parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Ok);
+        check(proof && proof->complete_group().component.bytes==parent_hash.bytes);
+        auto missing_parent_ids=parent_ids;missing_parent_ids.components.erase(digest.bytes);
+        check(w::ClosedSccPairEvidence::verify_with_dependencies(parent_ca,as_range(parent_body),parent_ma,
+            {},external_groups,{},parent_mc,missing_parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Malformed);
+        check(proof && proof->complete_group().component.bytes==parent_hash.bytes);
         // root SCC -> ordinary alias -> 하위 SCC 경로의 공동 폐쇄/한도.
         const w::CompleteAliasType bridge{{"M::Bridge"},{w::CompleteComponentMemberId{digest,2,1}}};
         const auto bridge_bytes=w::CompleteXcdr2Wire::encode_object_with_components(bridge,{},external_groups);
