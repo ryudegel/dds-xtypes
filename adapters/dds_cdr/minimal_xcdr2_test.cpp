@@ -481,7 +481,16 @@ int main() {
         std::optional<w::ClosedSccPairEvidence> resolved;
         check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
             lookup_budget,resolved)==Status::NotFound && !resolved);
-        check(store.insert_component(lookup->second,lookup_budget)==Status::Ok);
+        // 용량 실패 시 첫 group도 남지 않는다. 기존 single insert와 혼용 가능.
+        TypeLookupStore tiny(1,received.size()+witness_resolved.size(),2,2,
+            {{},[](const void*) noexcept -> std::uint64_t{return 1;}});
+        LookupDeadline tiny_deadline;check(tiny.deadline_after(10,tiny_deadline)==Status::Ok);
+        check(tiny.insert_component_pair(lookup->first,lookup->second,lookup_budget)==Status::LimitExceeded);
+        SccGroupReply untouched;
+        check(tiny.get_components_before({{ca.id}},tiny_deadline,lookup_budget,untouched)==Status::NotFound);
+        check(store.insert_component_pair(lookup->second,lookup->first,lookup_budget)==Status::InvalidArgument);
+        check(store.insert_component_pair(lookup->first,lookup->second,lookup_budget)==Status::Ok);
+        check(store.insert_component_pair(lookup->first,lookup->second,lookup_budget)==Status::Ok);
         check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
             lookup_budget,resolved)==Status::Ok && resolved && resolved->all_received() &&
             resolved->minimal_group().component.bytes==witness_hash.bytes);

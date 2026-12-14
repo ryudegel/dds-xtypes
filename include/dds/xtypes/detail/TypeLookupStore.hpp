@@ -52,6 +52,51 @@ public:
         return insert_record(verified,component_key(verified.id_),budget);
     }
 
+    /** @brief sealed Complete/Minimal group 두 개를 한 잠금 구간에서 등록한다.
+     * @note 개별 seal을 보관할 뿐 pair 투영의 재검증을 대체하지 않는다.
+     *       동일 본문은 멱등, 용량/충돌/할당 실패는 두 항목 모두 기존 상태 유지.
+     */
+    Status insert_component_pair(const VerifiedLookupObject& complete,const VerifiedLookupObject& minimal,
+                                 OperationBudget& budget) noexcept {
+        const auto c=component_key(complete.id_),m=component_key(minimal.id_);
+        if(!c || !m || std::get<0>(*c)!=Domain::CompleteScc || std::get<0>(*m)!=Domain::MinimalScc ||
+           std::get<2>(*c)!=std::get<2>(*m) || complete.body_.empty() || minimal.body_.empty())
+            return Status::InvalidArgument;
+        auto st=budget.charge(complete.body_.size(),1,complete.body_.size());if(st!=Status::Ok)return st;
+        st=budget.charge(minimal.body_.size(),1,minimal.body_.size());if(st!=Status::Ok)return st;
+        try {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            const auto ci=records_.find(*c),mi=records_.find(*m);
+            if((ci!=records_.end() && ci->second!=complete.body_) ||
+               (mi!=records_.end() && mi->second!=minimal.body_))return Status::InvalidArgument;
+            const bool new_c=ci==records_.end(),new_m=mi==records_.end();
+            auto capacity=max_records_-records_.size();
+            auto bytes=max_bytes_-body_bytes_;
+            if(new_c){
+                if(!capacity || complete.body_.size()>bytes)return Status::LimitExceeded;
+                --capacity;bytes-=complete.body_.size();
+            }
+            if(new_m){
+                if(!capacity || minimal.body_.size()>bytes)return Status::LimitExceeded;
+                --capacity;bytes-=minimal.body_.size();
+            }
+            // 삽입 완료 전까지 byte 장부는 갱신하지 않는다. 두 번째 할당
+            // 실패 시 이번에 추가된 첫 번째 node만 제거한다.
+            auto inserted=records_.end();
+            try{
+                if(new_c)inserted=records_.emplace(*c,complete.body_).first;
+                if(new_m)records_.emplace(*m,minimal.body_);
+            }catch(...){
+                if(inserted!=records_.end())records_.erase(inserted);
+                throw;
+            }
+            body_bytes_=max_bytes_-bytes;
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
     Status get_components_before(const TypeObjectQuery& query,LookupDeadline deadline,
                                  OperationBudget& budget,SccGroupReply& out) const noexcept {
         auto status=check_deadline(deadline);if(status!=Status::Ok)return status;

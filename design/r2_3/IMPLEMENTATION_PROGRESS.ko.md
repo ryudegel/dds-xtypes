@@ -860,3 +860,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108s owned closed SCC seal · PARTIAL/IN_PROGRESS
 
 부모 `5e2f2d57ee9a139a4bc62eebaeda7296250ef301`. IMPL-108s: closed pair seal을 검증 후 외부 원본 재복사 대신 소유 bytes 선복사→동일 bytes 검증→성공 발행으로 변경. 최초 borrow 안정성은 caller 계약. closed raw proof도 all_received 일관 표시. 변조/byte cap 실패 출력 보존 fixture 작성·미실행. DCR-206 독립 리뷰 대기. 다음 108t. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-108t atomic SCC group insertion · PARTIAL/IN_PROGRESS
+
+부모 `e09506d8c89f9246d3cf2e56b615d8c997896610`. IMPL-108t: sealed Complete/Minimal SCC 두 항목을 동일 lock, shared capacity/bytes로 사전 검사하고 두 번째 할당 실패 시 첫 신규 node rollback. 기존 항목과 동일 body는 멱등. 쌍의 의미 권한은 부여하지 않고 조회 시 기존 pair 검증 유지. capacity 부족 무변경/역순 거부/한 항목 선등록/멱등 fixture 작성·미실행. DCR-207 독립 리뷰 대기. 다음 108u. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
