@@ -43,4 +43,14 @@ int main(){
     check(wrong_owner && loan.value<std::int32_t>(0)==1);
     record.return_loaned_value(loan);
     check(loan.is_nil());
+    record.value<DynamicData>(0,by_id);
+    check(record.value<std::vector<std::int32_t>>(0)==std::vector<std::int32_t>({7,2,3}));
+    by_id.value<std::int32_t>(0,19);
+    check(record.value<DynamicData>(0).value<std::int32_t>(0)==7);
+    const auto accepted=record.value<DynamicData>("numbers",by_name);
+    check(accepted.value<std::int32_t>(0)==1 && record.value<std::vector<std::int32_t>>(0)==input);
+    bool inactive_source=false;
+    try {record.value<DynamicData>(0,loan);}
+    catch(const dds::xtypes::detail::binding_candidate::modern::PreconditionNotMetError&){inactive_source=true;}
+    check(inactive_source && record.value<std::vector<std::int32_t>>(0)==input);
 }

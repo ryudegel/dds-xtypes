@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-138b publish Traditional complex writes through existing native copy · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-143b share complex copy writes with Modern DynamicData values · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `9525ea11e55959bd4dbf9b2f8973a30c34b5c4ca`. Modern의 이름/ID `value<DynamicData>` 경로를 Traditional과 같은 exact-snapshot NativeData target 후보 발행에 연결한다. 소유 복사 독립성·반환된 loan 입력 시 실패 보존 fixture 작성·미실행. cross-schema conversion과 최종 API는 보류 변경 경로 `include/dds/core/xtypes/DynamicData.hpp`, `public_api_tests/psm2012_data_consumer.cpp`. DCR-229 독립 검토 대기. 다음 WP04 optional 복합 발행 또는 WP05/WP06 원격 SCC schema의 보수적 계약. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-138b publish Traditional complex writes through existing native copy · PARTIAL/IN_PROGRESS
 
 부모 `c0f5db788a8468ea72dd947314e0edb86ed013fd`. 기존 exact snapshot native 복합 복사를 Traditional preview `set_complex_value`와 공통 BindingDataReference에 연결한다. source root만 허용하고 대상 활성 loan은 기존 권한으로 판단한다. 기존 값 보존·복사 독립성·nil fixture 작성·미실행. 최종 ABI와 변환 정책은 별도 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `include/dds/xtypes/traditional/DynamicData.hpp`, `traditional_api_tests/data_consumer.cpp`. DCR-228 독립 검토 대기. 다음 IMPL-143b 동일 native 경로를 Modern `value<DynamicData>` 쓰기에 제한적으로 연결. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 
