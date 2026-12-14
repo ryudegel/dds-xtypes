@@ -381,7 +381,8 @@ private:
         }
         void parse_custom(std::string annotation_name,std::vector<CustomApplication>& out) {
             check(budget_.charge(annotation_name.size()+1,1,sizeof(CustomApplication)));
-            CustomApplication application{builder_.resolve_annotation(annotation_name),{},{}};
+            // IDL 4.2와 XTypes 1.3의 공통 spelling만 승인한다. 대소문자 완화는 별도 정책 결정 전 보류.
+            CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact),{},{}};
             if(accept("(")){
                 const auto& spec=builder_.annotation_spec(application.annotation);
                 // 이름 뒤 '='가 있을 때만 named로 분류한다. 상수 이름은 positional일 수 있다.
@@ -433,6 +434,19 @@ private:
                 if(!item.application.positional && item.application.named.empty() &&
                    (spec.parameters.size()>1 || (!spec.parameters.empty() && !spec.parameters[0].default_value)))
                     throw Failure{Status::Unsupported};
+                // named 생략도 두 표준의 공통 영역으로 제한한다. 암시 기본값을 임의로 합성하지 않는다.
+                if(!item.application.named.empty()){
+                    for(std::size_t i=0;i<spec.parameters.size();++i){
+                        check(budget_.charge(1,0,0));
+                        if(spec.parameters[i].default_value)continue;
+                        bool supplied=false;
+                        for(const auto& arg:item.application.named){
+                            check(budget_.charge(1,0,0));
+                            if(arg.index==i){supplied=true;break;}
+                        }
+                        if(!supplied)throw Failure{Status::Unsupported};
+                    }
+                }
                 const auto n=arena->size();
                 if(n>((std::numeric_limits<std::size_t>::max)()-32)/4)throw Failure{Status::LimitExceeded};
                 const auto unit_work=4*n+32;

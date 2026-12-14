@@ -156,6 +156,13 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Required { long rank; }; @Required struct Sample { long x; };"},
                 options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(target));
+            // 두 edition의 공통 spelling/생략 영역만 승인한다.
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long rank default 7; }; @tag struct Sample { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(target));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rule { long rank; boolean flag; }; @Rule(rank=2) struct Sample { long x; };"},
+                options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(target));
             // 명시 인자는 실제 signed/Boolean 선언과 source scope에서 평가한다.
             check(idl.load_document({"local:model.idl",
                 "const long Base=3; @annotation Rank { long value; }; @Rank(Base*2) struct Item { long x; };"},
@@ -213,7 +220,7 @@ int main() {
                 options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
             const auto code=applied.roots[1];
             const auto& enum_spec=std::get<EnumSpec>(code.spec());
-            check(enum_spec.bit_bound==8 && enum_spec.literals[0].value==5 && enum_spec.literals[1].is_default);
+            check(enum_spec.bound==8 && enum_spec.literals[0].value==5 && enum_spec.literals[1].is_default);
             check(std::get<std::int64_t>(code.custom_annotations({code.node(),AnnotationSiteKind::Type,0})[0].values[0])==3);
             check(std::get<std::int64_t>(code.custom_annotations({code.node(),AnnotationSiteKind::EnumLiteral,0})[0].values[0])==4);
             check(std::get<std::int64_t>(code.custom_annotations({code.node(),AnnotationSiteKind::EnumLiteral,1})[0].values[0])==6);
@@ -225,7 +232,7 @@ int main() {
                 options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
             const auto mask=applied.roots[1];
             const auto& mask_spec=std::get<BitmaskSpec>(mask.spec());
-            check(mask_spec.bit_bound==8 && mask_spec.flags[0].position==5 && mask_spec.flags[1].position==6);
+            check(mask_spec.bound==8 && mask_spec.flags[0].position==5 && mask_spec.flags[1].position==6);
             check(std::get<std::int64_t>(mask.custom_annotations({mask.node(),AnnotationSiteKind::Type,0})[0].values[0])==3);
             check(std::get<std::int64_t>(mask.custom_annotations({mask.node(),AnnotationSiteKind::BitFlag,0})[0].values[0])==4);
             check(std::get<std::int64_t>(mask.custom_annotations({mask.node(),AnnotationSiteKind::BitFlag,1})[0].values[0])==6);

@@ -1108,3 +1108,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157d — 정적 Int32 고정 배열 TypeSupport 연결 · PARTIAL/IN_PROGRESS
 
 부모 `a2d443a48d5234e7a60b2a735173f07eb82138d9`. 기존 PrimitiveArrayXcdr2의 고정 Int32 extent를 StaticTypeSupport<std::array<int32_t,N>>에 연결. bare XCDR2 한정, size/encode/decode/copy/owner 경계 재사용. exact frame/overlap 검사, Core split 예약, heap 후보와 최종 복사 예산, 성공 후 trivial publish. 큰 stack 후보 미생성. 양 endian/한도/실패 보존 fixture 추가(미실행). 정적 검토: legacy decode_to 유지, zero extent 제외, CDR/제품 CMake/TypeArena 변경 없음; 실제 allocator peak/빌드/독립 검토 미확인. DCR-266 독립 검토 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123q — restrict IDL custom spelling and omission to common subset · PARTIAL/IN_PROGRESS
+
+부모 `9bc20403447c5ff3332b9775c05a7139ffdd318f`. 기존 AnnotationOmissionPolicy의 IDL42/XTypes13 차이 및 ScopeRegistry Exact/Insensitive 계약 대조. parser는 exact terminal spelling과 명시 default가 있는 생략만 허용; missing required named는 Unsupported. case relaxation/implicit default 전체 edition 선택은 DCR 미결. 직전 fixture의 EnumSpec/BitmaskSpec bound 필드 오기 정정. 정적 검토: 실패 전 전체 문서 유지, 반복 탐색 debit. fixture 미실행. DCR-267 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

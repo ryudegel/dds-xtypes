@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123q (CURRENT)
+
+## IMPL-123q — restrict IDL custom spelling and omission to common subset · PARTIAL/IN_PROGRESS
+
+부모 `9bc20403447c5ff3332b9775c05a7139ffdd318f`. 기존 AnnotationOmissionPolicy의 IDL42/XTypes13 차이 및 ScopeRegistry Exact/Insensitive 계약 대조. parser는 exact terminal spelling과 명시 default가 있는 생략만 허용; missing required named는 Unsupported. case relaxation/implicit default 전체 edition 선택은 DCR 미결. 직전 fixture의 EnumSpec/BitmaskSpec bound 필드 오기 정정. 정적 검토: 실패 전 전체 문서 유지, 반복 탐색 debit. fixture 미실행. DCR-267 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-157d (CURRENT)
 
 ## IMPL-157d — 정적 Int32 고정 배열 TypeSupport 연결 · PARTIAL/IN_PROGRESS
