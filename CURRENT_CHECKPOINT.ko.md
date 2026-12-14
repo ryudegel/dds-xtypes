@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-064c (CURRENT)
+
+## IMPL-064c — journal new compound union branch before publication · PARTIAL/IN_PROGRESS
+
+부모 `1265a95904b7d746112e1d0630f58b6d82b9b949`. scalar/no-active→compound 전환을 append journal 및 동일 owner의 신규 subtree 생성/초기화로 연결. 실패 tail 복구 및 성공 후 link 발행. compound→compound는 기존 live-instance 한도 의미 보존을 위해 전체 후보 유지. 80KB sibling/실패 및 작은 예산 fixture 작성·미실행. DCR-371 독립 검토 대기. 다음: 064d complex copy. WP04 우선 개발. WP13/WP14/G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 잔여량 직접 조회 불가, 사용자 12개 계획 범위 지정.
+
 ## 2026-12-14 — IMPL-064b (CURRENT)
 
 ## IMPL-064b — prepare discriminator-only scalar branch defaults locally · PARTIAL/IN_PROGRESS

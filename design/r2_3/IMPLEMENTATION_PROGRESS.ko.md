@@ -1537,3 +1537,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-064b — prepare discriminator-only scalar branch defaults locally · PARTIAL/IN_PROGRESS
 
 부모 `3b1090bd1fb10b7cd96d0462a86cb470e15e9b6c`. 명시 branch 발행 경계 공용화, 선언 default 준비와 발행을 분리. scalar/text 및 no-active discriminator 전환에 전체 복제 제거. 기존 optional/default 계약 유지. 80KB sibling/작은 예산/no-active fixture 작성·미실행. DCR-370 독립 검토 대기. 다음: 064c compound 전환. WP04 우선 개발. WP13/WP14/G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 잔여량 직접 조회 불가, 사용자 12개 계획 범위 지정.
+
+## IMPL-064c — journal new compound union branch before publication · PARTIAL/IN_PROGRESS
+
+부모 `1265a95904b7d746112e1d0630f58b6d82b9b949`. scalar/no-active→compound 전환을 append journal 및 동일 owner의 신규 subtree 생성/초기화로 연결. 실패 tail 복구 및 성공 후 link 발행. compound→compound는 기존 live-instance 한도 의미 보존을 위해 전체 후보 유지. 80KB sibling/실패 및 작은 예산 fixture 작성·미실행. DCR-371 독립 검토 대기. 다음: 064d complex copy. WP04 우선 개발. WP13/WP14/G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 잔여량 직접 조회 불가, 사용자 12개 계획 범위 지정.

@@ -3024,6 +3024,45 @@ private:
               catch(const std::bad_alloc&) {return Status::NoMemory;}
               catch(...) {return Status::Error;}
         }
+        // 이전 branch에 child가 없으면 새 subtree만 append하고 성공 시 link를 발행한다.
+        // compound→compound는 기존 live-instance 한도 의미가 바뀌지 않도록 보류한다.
+        if(record->choice->selected && selected) {
+            const auto previous=record->choice->active;
+            if(previous && *previous>=record->aggregate.fields.size()) return Status::Error;
+            const bool old_compound=previous && record->aggregate.fields[*previous].value &&
+                std::holds_alternative<ChildInstance>(*record->aggregate.fields[*previous].value);
+            if(!old_compound) {
+                auto& payload=*control.payload;
+                const auto node=record->aggregate.fields[*selected].resolved_node;
+                const auto kind=payload.layout.state_->nodes[node].kind;
+                if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence &&
+                   kind!=Kind::Map && kind!=Kind::Union && kind!=Kind::Bitset) return Status::Unsupported;
+                const auto depth=record->depth;
+                if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
+                AppendJournal journal(payload);
+                try {
+                    std::uint64_t first=0;
+                    status=append_record(payload,node,depth+1,control.limits.max_live_instances,
+                                         control.account,budget,first,id);
+                    if(status!=Status::Ok) return status;
+                    for(auto child=first;child-1<=payload.children.size();++child) {
+                        status=build_record(payload,child,control.limits.max_live_instances,control.account,budget);
+                        if(status!=Status::Ok) return status;
+                    }
+                    for(auto child=first;child-1<=payload.children.size();++child) {
+                        status=initialize_record_defaults(payload,*record_at(payload,child),budget);
+                        if(status!=Status::Ok) return status;
+                    }
+                    std::optional<FieldValue> prepared;
+                    prepared.emplace(std::in_place_type<ChildInstance>,ChildInstance{first});
+                    status=publish_union_local(control,id,selected,discriminator,prepared,budget);
+                    if(status!=Status::Ok) return status;
+                    journal.commit();return Status::Ok;
+                } catch(const std::length_error&) {return Status::LimitExceeded;}
+                  catch(const std::bad_alloc&) {return Status::NoMemory;}
+                  catch(...) {return Status::Error;}
+            }
+        }
         std::shared_ptr<PayloadState> candidate;
         status=clone_payload(control,budget,candidate);
         if(status!=Status::Ok) return status;
