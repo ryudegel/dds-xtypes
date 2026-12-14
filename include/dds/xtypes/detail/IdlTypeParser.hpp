@@ -123,7 +123,7 @@ private:
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
                 if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
                     throw Failure{Status::Unsupported};
-                if(accept("typedef"))roots_.push_back(alias());
+                if(accept("typedef"))aliases();
                 else if(accept("enum"))roots_.push_back(enumeration());
                 else if(accept("bitmask"))roots_.push_back(bitmask());
                 else if(accept("bitset"))roots_.push_back(bitset());
@@ -251,16 +251,20 @@ private:
             constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
         }
 
-        SourceTypeRef alias() {
-            auto type=parse_type();
-            const auto token=name();
-            type=declarator_array(type);
+        void aliases() {
+            const auto base=parse_type();
+            do {
+                if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
+                const auto token=name();
+                // 각 선언자의 배열 차원은 공유 base에 독립적으로 적용한다.
+                const auto type=declarator_array(base);
+                check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
+                const auto id=builder_.reserve_node();
+                builder_.declare_type(token,ScopeSymbolKind::Alias,id);
+                builder_.define_node(id,AliasSpec{builder_.type_name_in_current_scope(token),builder_.local_id(type)},{type});
+                publish_root(id);
+            }while(accept(","));
             expect(";");
-            check(budget_.charge(token.size()+1,1,token.size()+sizeof(SourceTypeRef)));
-            const auto id=builder_.reserve_node();
-            builder_.declare_type(token,ScopeSymbolKind::Alias,id);
-            builder_.define_node(id,AliasSpec{builder_.type_name_in_current_scope(token),builder_.local_id(type)},{type});
-            return id;
         }
 
         static AggregateExt extensibility(std::string_view v) {

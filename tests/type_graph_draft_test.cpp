@@ -77,6 +77,17 @@ int main() {
         check(output.roots[0].arena()==output.roots[1].arena() &&
             std::get<AliasSpec>(output.roots[0].spec()).name=="Number" &&
             std::get<AliasSpec>(output.roots[1].spec()).base==output.roots[0].node());
+        check(idl.load_document({"local:model.idl","typedef long Plain, Matrix[2][3];"},
+            options,budget,output)==Status::Ok && output.roots.size()==2);
+        const auto& plain_alias=std::get<AliasSpec>(output.roots[0].spec());
+        const auto& matrix_alias=std::get<AliasSpec>(output.roots[1].spec());
+        const auto& matrix=std::get<ArraySpec>(output.roots[1].arena()->at(matrix_alias.base));
+        check(matrix.element==plain_alias.base && matrix.dimensions==std::vector<std::uint32_t>({2,3}));
+        const auto saved_alias=output.roots[0];
+        check(idl.load_document({"local:model.idl","typedef long A, B, C;"},
+            options,budget,output)==Status::LimitExceeded && output.roots[0].same_snapshot(saved_alias));
+        check(idl.load_document({"local:model.idl","typedef long A, A;"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_alias));
         options.limits.source_bytes=128;options.limits.max_session_bytes=256;
         check(idl.load_document({"local:model.idl",
             "typedef sequence<string<8>,4> Names; typedef map<long,Names,2> Table[2][3];"},

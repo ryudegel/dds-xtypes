@@ -956,3 +956,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-145b clone active complex loans into independently owned samples · PARTIAL/IN_PROGRESS
 
 부모 `5b9c96d2c98e7085a3d77344540c984e13ca6072`. 두 PSM 공통 clone에 기존 active LoanLease 복제 경로를 연결한다. 읽기 전용 대여 자체는 그대로 두고 독립 후보만 발행하며 반환 alias의 실패 출력 보존 fixture 작성·미실행. suspended/revoked 표시는 기존 정책 유지 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `tests/native_binding_data_reference_test.cpp`. DCR-230 독립 검토 대기. 다음 WP04/TypeSupport 소유 한도의 좁은 잔여 또는 미결 SCC wire schema. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-118b parse independent declarators in one IDL typedef · PARTIAL/IN_PROGRESS
+
+부모 `11d60adaa0e75cb4596ae5f252931a6d775330c6`. OMG IDL 4.2 declarators 문법의 comma-separated typedef에서 각 alias가 원래 base와 자체 배열 차원을 사용하도록 기존 ScopeArena/anonymous array 발행을 재사용한다. duplicate·root limit 실패 시 기존 문서 결과를 보존하는 fixture 작성·미실행. struct의 다중 선언자는 별도 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-231 독립 검토 대기. 다음 IMPL-120b struct member declarator 목록과 ID·복사되는 주석의 계약 또는 WP06 원격 증거 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
