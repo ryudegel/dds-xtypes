@@ -343,9 +343,14 @@ public:
         return std::get<Lease>(owner_)->write_complex_copy(path,**owning_source,budget);
     }
     Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept {
-        const auto* root=std::get_if<Root>(&owner_);
-        if(!root) return Status::Unsupported;
-        NativeData copy;const auto status=(*root)->clone(budget,copy);
+        NativeData copy;
+        Status status=Status::Unsupported;
+        if(const auto* root=std::get_if<Root>(&owner_))status=(*root)->clone(budget,copy);
+        else if(const auto* lease=std::get_if<Lease>(&owner_)){
+            // 활성 복합 loan을 같은 권한으로 읽고 새 독립 root에만 발행한다.
+            // 읽기 전용 loan 자체는 계속 읽기 전용이며 만료 loan에서 복사하지 않는다.
+            status=(*lease)->clone(budget,copy);
+        }
         return status==Status::Ok?make_root(std::move(copy),budget,out):status;
     }
     // 표준 required clear/append 정책과 구분한 명시적 preview extension.

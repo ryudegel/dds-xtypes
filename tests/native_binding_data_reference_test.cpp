@@ -69,7 +69,15 @@ int main(){
     check(root.loan(7,LoanMode::ReadOnly,loan,budget)==Status::Ok);
     check(loan.read_typed_values(BindingDataReference::self_id,typed_out,budget)==Status::Ok);
     check(loan.write_typed_values(BindingDataReference::self_id,typed,budget)==Status::Precondition);
+    BindingDataReference loan_snapshot;
+    check(loan.clone(budget,loan_snapshot)==Status::Ok);
+    const std::vector<std::int32_t> changed_copy{12};
+    check(loan_snapshot.write_typed_values(BindingDataReference::self_id,changed_copy,budget)==Status::Ok);
+    check(loan.read_typed_values(BindingDataReference::self_id,typed_out,budget)==Status::Ok && typed_out==typed);
+    const auto returned_alias=loan;
     check(root.return_loan(loan)==Status::Ok);
+    check(returned_alias.clone(budget,loan_snapshot)==Status::Precondition);
+    check(loan_snapshot.read_typed_values(BindingDataReference::self_id,typed_out,budget)==Status::Ok && typed_out==changed_copy);
     check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);
     check(loan.write_typed_values(BindingDataReference::self_id,std::vector<std::int32_t>{7},budget)==Status::Ok);
     check(root.return_loan(loan)==Status::Ok);

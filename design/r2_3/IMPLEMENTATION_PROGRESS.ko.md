@@ -952,3 +952,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-143b share complex copy writes with Modern DynamicData values · PARTIAL/IN_PROGRESS
 
 부모 `9525ea11e55959bd4dbf9b2f8973a30c34b5c4ca`. Modern의 이름/ID `value<DynamicData>` 경로를 Traditional과 같은 exact-snapshot NativeData target 후보 발행에 연결한다. 소유 복사 독립성·반환된 loan 입력 시 실패 보존 fixture 작성·미실행. cross-schema conversion과 최종 API는 보류 변경 경로 `include/dds/core/xtypes/DynamicData.hpp`, `public_api_tests/psm2012_data_consumer.cpp`. DCR-229 독립 검토 대기. 다음 WP04 optional 복합 발행 또는 WP05/WP06 원격 SCC schema의 보수적 계약. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-145b clone active complex loans into independently owned samples · PARTIAL/IN_PROGRESS
+
+부모 `5b9c96d2c98e7085a3d77344540c984e13ca6072`. 두 PSM 공통 clone에 기존 active LoanLease 복제 경로를 연결한다. 읽기 전용 대여 자체는 그대로 두고 독립 후보만 발행하며 반환 alias의 실패 출력 보존 fixture 작성·미실행. suspended/revoked 표시는 기존 정책 유지 변경 경로 `include/dds/xtypes/detail/BindingDataReference.hpp`, `tests/native_binding_data_reference_test.cpp`. DCR-230 독립 검토 대기. 다음 WP04/TypeSupport 소유 한도의 좁은 잔여 또는 미결 SCC wire schema. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
