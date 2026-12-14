@@ -1048,3 +1048,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163c copy same-layout dynamic compound values through the native owner · PARTIAL/IN_PROGRESS
 
 부모 `4155ed974b5cfcb4b3e7632a392fb0400eb9abeb`. 같은 binding의 exact-layout copy가 대상 root와 allocator를 유지한 채 scalar checked read/write 또는 기존 native compound candidate를 사용한다. 별도 ConversionPlan 없이 80,004-byte 시퀀스 실제 CDR 경로와 같은 값임을 확인하는 미실행 fixture 추가. 일반 상이 타입과 계측은 보류 변경 경로 `include/dds/xtypes/detail/NativeData.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-253 독립 검토 대기. 다음 WP13 잔여, 동적 allocator·실제 platform fixture 또는 계정 중단 정리. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-123f apply bounded IDL expressions to bit bound and bit position · PARTIAL/IN_PROGRESS
+
+부모 `e1a1eeead396f1eb5f15d112f28779470ca00ed1`. 기존 unsigned 정수 expression과 lexical scope를 @bit_bound, @position에 재사용하고 resolver의 최종 범위 검사는 유지한다. shift/괄호/음수 거부 및 출력 보존 fixture 작성·미실행. named annotation과 원본 provenance는 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-254 독립 검토 대기. 다음 WP13 audit의 SCC·IDL/DAT 결과 및 남은 표준 범위 정리. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

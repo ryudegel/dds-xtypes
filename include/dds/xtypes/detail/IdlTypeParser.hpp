@@ -314,8 +314,9 @@ private:
                 }else if(kind=="nested"){require(!out.nested.present());out.nested=boolean_annotation();}
                 else if(kind=="bit_bound"){
                     require(!bit_bound);expect("(");
-                    bit_bound=positive_bound();
-                    expect(")");
+                    const auto value=integer_expression(Kind::UInt32,")");
+                    require(value.magnitude!=0);
+                    bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
                 else throw Failure{Status::Unsupported};
             }
@@ -541,8 +542,8 @@ private:
                 if(accept("@")){
                     if(name()!="position")throw Failure{Status::Unsupported};
                     expect("(");
-                    position=unsigned_literal();
-                    expect(")");
+                    // @position도 같은 lexical 상수와 unsigned 범위 규칙을 사용한다.
+                    position=integer_expression(Kind::UInt32,")").magnitude;
                 }
                 const auto flag=name();
                 check(budget_.charge(flag.size()+1,1,flag.size()+sizeof(BitFlagDeclaration)));

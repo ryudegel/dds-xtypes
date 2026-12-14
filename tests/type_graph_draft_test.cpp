@@ -142,6 +142,14 @@ int main() {
         check(idl.load_document({"local:model.idl","@bit_bound(64) bitmask Wide { @position(63) Flag };"},
             options,budget,output)==Status::Ok && output.roots.size()==1);
         check(std::get<BitmaskSpec>(output.roots[0].spec()).bound==64);
+        check(idl.load_document({"local:model.idl",
+            "const unsigned short Bits=4; @bit_bound(Bits<<4) bitmask Sized { @position((Bits<<4)-1) Last };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto& sized=std::get<BitmaskSpec>(output.roots[0].spec());
+        check(sized.bound==64 && sized.flags.front().position==63);
+        const auto saved_sized=output.roots[0];
+        check(idl.load_document({"local:model.idl","bitmask Bad { @position(-1) Outside };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_sized));
         check(idl.load_document({"local:model.idl","@bit_bound(8) enum ShortEnum { @value(-3) Low, High };"},
             options,budget,output)==Status::Ok && std::get<EnumSpec>(output.roots[0].spec()).bound==8);
         const auto bounded_enum=output.roots[0];
