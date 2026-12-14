@@ -109,6 +109,25 @@ private:
             bool lexical_complete=true;
         };
 
+        struct SourceBuiltin {std::string_view name;AnnotationOrder order;bool bare;};
+        struct PendingBuiltin {AnnotationSite site;SourceBuiltin occurrence;};
+
+        void queue_builtin(AnnotationSite site,const std::vector<SourceBuiltin>& occurrences){
+            for(const auto& occurrence:occurrences){
+                check(budget_.charge(1,1,sizeof(PendingBuiltin)+occurrence.name.size()));
+                builtins_.push_back({site,occurrence});
+            }
+        }
+        // source name은 parsing 동안 살아 있지만 include 종료 후 사라질 수 있다.
+        // occurrence name은 catalog의 정적 storage만 참조한다.
+        void record_builtin(std::vector<SourceBuiltin>& out,std::string_view name,
+                            AnnotationOrder order,bool bare){
+            const auto* entry=find_builtin_annotation(name);
+            require(entry!=nullptr);
+            check(budget_.charge(1,1,sizeof(SourceBuiltin)));
+            out.push_back({entry->name,order,bare});
+        }
+
         void declaration(std::size_t module_depth) {
             if(token_.lexeme=="#"){include_document(module_depth);return;}
             const bool annotated=accept("@");
@@ -118,7 +137,8 @@ private:
             }
             std::optional<std::uint32_t> bit_bound;
             std::vector<CustomApplication> custom;
-            const auto annotations=aggregate_annotations(bit_bound,annotated,custom);
+            std::vector<SourceBuiltin> builtin;
+            const auto annotations=aggregate_annotations(bit_bound,annotated,custom,builtin);
             // 지원된 실제 정의 site에만 custom application을 발행한다.
             if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" &&
                token_.lexeme!="enum" && token_.lexeme!="bitmask" && token_.lexeme!="typedef")
@@ -147,12 +167,14 @@ private:
             if(accept("struct")){
                 if(const auto root=structure(annotations)){
                     queue_custom({builder_.local_id(*root),AnnotationSiteKind::Type,0},custom);
+                    queue_builtin({builder_.local_id(*root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(*root);
                 }else if(!custom.empty())throw Failure{Status::Unsupported};
             }
             else if(accept("union")){
                 if(const auto root=union_type(annotations)){
                     queue_custom({builder_.local_id(*root),AnnotationSiteKind::Type,0},custom);
+                    queue_builtin({builder_.local_id(*root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(*root);
                 }else if(!custom.empty())throw Failure{Status::Unsupported};
             }
@@ -164,11 +186,13 @@ private:
                 else if(accept("enum")){
                     const auto root=enumeration(bit_bound.value_or(32));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
+                    queue_builtin({builder_.local_id(root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(root);
                 }
                 else if(accept("bitmask")){
                     const auto root=bitmask(bit_bound.value_or(32));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
+                    queue_builtin({builder_.local_id(root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(root);
                 }
                 else if(accept("bitset"))roots_.push_back(bitset());
@@ -525,7 +549,7 @@ private:
         }
 
         DeclarationMetadata::Ref custom_metadata(const ScopedTypeModel& model) {
-            if(custom_.empty())return {};
+            if(custom_.empty() && builtins_.empty())return {};
             const auto& arena=model.arena_ref();
             AnnotationAttachmentBuilder attachments(arena,{limits_.syntax_items,limits_.syntax_items,
                 limits_.max_session_bytes});
@@ -632,12 +656,28 @@ private:
                 else attachments.add_custom_bare(site,std::move(declaration),AnnotationOmissionPolicy::Idl42,item.application.order);
             }
             DeclarationMetadataParts parts;
-            parts.custom=attachments.freeze();
-            return std::make_shared<const DeclarationMetadata>(arena,std::move(parts));
+            if(!custom_.empty())parts.custom=attachments.freeze();
+            if(!builtins_.empty()){
+                BuiltinSiteBuilder builtin(arena,{limits_.syntax_items,limits_.syntax_items,limits_.max_session_bytes});
+                for(const auto& item:builtins_){
+                    check(budget_.charge(2,1,sizeof(BuiltinOccurrence)+item.occurrence.name.size()));
+                    std::optional<AnnotationLexicalValues> lexical;
+                    if(item.occurrence.bare)lexical.emplace();
+                    builtin.add_occurrence(item.site,std::make_shared<const BuiltinOccurrence>(
+                        std::string(item.occurrence.name),std::move(lexical),item.occurrence.order));
+                }
+                parts.builtin=builtin.freeze();
+            }
+            // custom/builtin ordinal 충돌을 동일 immutable metadata에서 검증한다.
+            if(custom_.size()>(std::numeric_limits<std::size_t>::max)()-builtins_.size())
+                throw Failure{Status::LimitExceeded};
+            const auto consistency=custom_.size()+builtins_.size();
+            check(budget_.charge(consistency,0,0));
+            return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),consistency);
         }
 
         AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,bool first,
-                std::vector<CustomApplication>& custom) {
+                std::vector<CustomApplication>& custom,std::vector<SourceBuiltin>& builtin) {
             AggregateAnnotations out;
             while(first || accept("@")){
                 first=false;
@@ -647,6 +687,8 @@ private:
                     parse_custom(scoped_identifier(kind,absolute),custom);
                     continue;
                 }
+                const auto order=tokens_;
+                const bool bare=token_.lexeme!="(";
                 if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
                     require(!out.extensibility);
                     if(kind=="extensibility"){expect("(");out.extensibility=extensibility(name());expect(")");}
@@ -667,12 +709,14 @@ private:
                     require(value.magnitude!=0);
                     bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
-                else parse_custom(scoped_identifier(kind),custom);
+                else {parse_custom(scoped_identifier(kind),custom);continue;}
+                record_builtin(builtin,kind,order,bare);
             }
             return out;
         }
 
-        StructMemberDeclaration member_annotations(std::vector<CustomApplication>* custom=nullptr) {
+        StructMemberDeclaration member_annotations(std::vector<CustomApplication>* custom=nullptr,
+                                                   std::vector<SourceBuiltin>* builtin=nullptr) {
             StructMemberDeclaration out{};
             while(accept("@")){
                 const bool absolute=accept("::");
@@ -682,6 +726,8 @@ private:
                     parse_custom(scoped_identifier(kind,absolute),*custom);
                     continue;
                 }
+                const auto order=tokens_;
+                const bool bare=token_.lexeme!="(";
                 if(kind=="id"){
                     require(!out.id);expect("(");
                     const auto value=unsigned_literal();expect(")");
@@ -715,10 +761,12 @@ private:
                     if(!flag){
                         if(!custom)throw Failure{Status::Unsupported};
                         parse_custom(scoped_identifier(kind),*custom);
+                        continue;
                     }else{
                         require(!flag->present());*flag=boolean_annotation();
                     }
                 }
+                if(builtin)record_builtin(*builtin,kind,order,bare);
             }
             return out;
         }
@@ -748,7 +796,8 @@ private:
             std::vector<SourceTypeRef> member_types;
             while(!accept("}")){
                 std::vector<CustomApplication> custom;
-                const auto settings=member_annotations(&custom);
+                std::vector<SourceBuiltin> builtin;
+                const auto settings=member_annotations(&custom,&builtin);
                 const auto declared=parse_type();
                 do{
                     const auto member_token=name();
@@ -759,6 +808,7 @@ private:
                     auto member=settings;
                     member.name=idl_identifier(member_token);member.type=builder_.local_id(type);
                     queue_custom({builder_.local_id(owner),AnnotationSiteKind::StructMember,members.size()},custom);
+                    queue_builtin({builder_.local_id(owner),AnnotationSiteKind::StructMember,members.size()},builtin);
                     members.push_back(std::move(member));member_types.push_back(type);
                 }while(accept(","));
                 expect(";");
@@ -827,7 +877,8 @@ private:
             expect("switch");expect("(");
             // discriminator는 branch와 별도의 site다. 기존 builtin lowering 계약도 그대로 사용한다.
             std::vector<CustomApplication> discriminator_custom;
-            const auto settings=member_annotations(&discriminator_custom);
+            std::vector<SourceBuiltin> discriminator_builtin;
+            const auto settings=member_annotations(&discriminator_custom,&discriminator_builtin);
             if(settings.id || settings.hashid.present() || settings.optional.present() ||
                settings.must_understand.present() || settings.external.present() || settings.non_serialized.present())
                 throw Failure{Status::Unsupported};
@@ -839,6 +890,7 @@ private:
             expect(")");expect("{");
             const auto scope=builder_.begin_aggregate(token,ScopeSymbolKind::Union,owner);
             queue_custom({builder_.local_id(owner),AnnotationSiteKind::Discriminator,0},discriminator_custom);
+            queue_builtin({builder_.local_id(owner),AnnotationSiteKind::Discriminator,0},discriminator_builtin);
             std::vector<UnionBranchDeclaration> branches;
             std::vector<SourceTypeRef> branch_types;
             while(!accept("}")){
@@ -854,7 +906,8 @@ private:
                 }
                 require(cases.is_default || !cases.labels.empty());
                 std::vector<CustomApplication> custom;
-                const auto settings=member_annotations(&custom);
+                std::vector<SourceBuiltin> builtin;
+                const auto settings=member_annotations(&custom,&builtin);
                 if(settings.key.present() || settings.optional.present() || settings.must_understand.present() ||
                    settings.non_serialized.present())throw Failure{Status::Unsupported};
                 auto type=parse_type();
@@ -865,6 +918,7 @@ private:
                 builder_.declare_member(owner,member_token);
                 // label 개수가 아니라 실제 선언 branch 순서로 site를 결속한다.
                 queue_custom({builder_.local_id(owner),AnnotationSiteKind::UnionBranch,branches.size()},custom);
+                queue_builtin({builder_.local_id(owner),AnnotationSiteKind::UnionBranch,branches.size()},builtin);
                 branches.push_back({idl_identifier(member_token),builder_.local_id(type),std::move(cases),
                     settings.id,settings.hashid,settings.external,settings.try_construct});
                 branch_types.push_back(type);
@@ -933,6 +987,7 @@ private:
             do{
                 EnumLiteralDeclaration declaration;
                 std::vector<CustomApplication> custom;
+                std::vector<SourceBuiltin> builtin;
                 while(accept("@")){
                     const bool absolute=accept("::");
                     const auto annotation=name();
@@ -940,6 +995,8 @@ private:
                         parse_custom(scoped_identifier(annotation,absolute),custom);
                         continue;
                     }
+                    const auto order=tokens_;
+                    const bool bare=token_.lexeme!="(";
                     if(annotation=="default_literal"){
                         require(!declaration.default_literal);
                         if(accept("("))expect(")");
@@ -950,7 +1007,8 @@ private:
                         const auto value=integer_expression(Kind::Int32,")",true);
                         const auto magnitude=static_cast<std::int64_t>(value.magnitude);
                         declaration.value=value.negative?-magnitude:magnitude;
-                    }else parse_custom(scoped_identifier(annotation),custom);
+                    }else {parse_custom(scoped_identifier(annotation),custom);continue;}
+                    record_builtin(builtin,annotation,order,bare || annotation=="default_literal");
                 }
                 const auto literal=name();
                 check(budget_.charge(literal.size()+1,1,literal.size()+sizeof(EnumLiteralDeclaration)+sizeof(std::string_view)));
@@ -958,6 +1016,7 @@ private:
                 declaration.name=idl_identifier(literal);
                 // 원본 선언 순서를 site index로 사용하며 값/이름의 wire 정렬을 사용하지 않는다.
                 queue_custom({builder_.local_id(owner),AnnotationSiteKind::EnumLiteral,declarations.size()},custom);
+                queue_builtin({builder_.local_id(owner),AnnotationSiteKind::EnumLiteral,declarations.size()},builtin);
                 declarations.push_back(std::move(declaration));
                 source_names.push_back(literal);
             }while(accept(","));
@@ -975,14 +1034,17 @@ private:
             do{
                 std::optional<std::uint64_t> position;
                 std::vector<CustomApplication> custom;
+                std::vector<SourceBuiltin> builtin;
                 while(accept("@")){
                     const bool absolute=accept("::");
                     const auto annotation=name();
                     if(!absolute && token_.lexeme!="::" && annotation=="position"){
+                        const auto order=tokens_;
                         require(!position);
                         expect("(");
                         // @position도 같은 lexical 상수와 unsigned 범위 규칙을 사용한다.
                         position=integer_expression(Kind::UInt32,")",true).magnitude;
+                        record_builtin(builtin,annotation,order,false);
                     }else parse_custom(scoped_identifier(annotation,absolute),custom);
                 }
                 const auto flag=name();
@@ -990,6 +1052,7 @@ private:
                 // @position 이후 암시 진행과 중복·범위는 기존 bitmask resolver가 검사한다.
                 // 실제 flag 선언 위치를 보존한다. explicit bit position은 site index가 아니다.
                 queue_custom({builder_.local_id(owner),AnnotationSiteKind::BitFlag,flags.size()},custom);
+                queue_builtin({builder_.local_id(owner),AnnotationSiteKind::BitFlag,flags.size()},builtin);
                 flags.push_back({idl_identifier(flag),position});
             }while(accept(","));
             expect("}");expect(";");
@@ -1150,6 +1213,7 @@ private:
         std::array<std::optional<SourceTypeRef>,0x12> primitives_{};
         std::vector<SourceTypeRef> roots_;
         std::vector<PendingCustom> custom_;
+        std::vector<PendingBuiltin> builtins_;
         std::map<ScopeSymbolId,IntegerValue> constants_;
         std::map<ScopeSymbolId,bool> boolean_constants_;
     };

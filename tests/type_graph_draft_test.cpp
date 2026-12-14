@@ -259,6 +259,10 @@ int main() {
                 *occurrences[0].order<*occurrences[1].order && occurrences[0].lexical &&
                 occurrences[0].lexical->empty() && occurrences[1].lexical &&
                 occurrences[1].lexical->at("value")=="2");
+            const auto& builtin=ordered.builtin_occurrences({ordered.node(),AnnotationSiteKind::Type,0});
+            check(builtin.size()==1 && builtin[0]->name=="final" && builtin[0]->lexical &&
+                builtin[0]->lexical->empty() && *occurrences[0].order<*builtin[0]->order &&
+                *builtin[0]->order<*occurrences[1].order);
             // 동일 scope registry로 Boolean 상수를 해소하되 정수 상수와 혼용하지 않는다.
             check(idl.load_document({"local:model.idl",
                 "module M { const boolean Enabled=TRUE; @annotation Flag { boolean value default Enabled; }; }; @M::Flag(::M::Enabled) struct Item { long x; };"},

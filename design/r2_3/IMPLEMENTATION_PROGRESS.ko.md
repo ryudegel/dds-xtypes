@@ -1157,3 +1157,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123w — retain verified explicit annotation literals · PARTIAL/IN_PROGRESS
 
 부모 `c21bcd562b5039c0deb95574600de2e1db229467`. 단일 숫자·Boolean·enum·quoted literal의 실제 token spelling을 기존 descriptor map에 연결. 동일 typed/index 값 재평가 성공한 경우만 보존; 복합식·scope 참조·descriptor 한도 초과는 typed-only. budget 선차감, 전체 원문/위치 정보 미완. fixture 미실행. DCR-277 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123x — retain builtin annotation occurrence chronology · PARTIAL/IN_PROGRESS
+
+부모 `68ef392d5f733425567e5ece0c1555c5f6aa1d68`. 기존 aggregate/member/discriminator/enum literal/bit flag builtin lowering의 source occurrence를 BuiltinSiteBuilder로 연결. bare는 빈 lexical, explicit는 unknown 유지. catalog 정적 name storage, 같은 token ordinal, custom/builtin 충돌 확인. module scope occurrence, explicit builtin literal 및 미지원 builtin semantics는 보류. fixture 미실행. DCR-278 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

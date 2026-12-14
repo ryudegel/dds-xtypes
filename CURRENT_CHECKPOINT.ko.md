@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123x (CURRENT)
+
+## IMPL-123x — retain builtin annotation occurrence chronology · PARTIAL/IN_PROGRESS
+
+부모 `68ef392d5f733425567e5ece0c1555c5f6aa1d68`. 기존 aggregate/member/discriminator/enum literal/bit flag builtin lowering의 source occurrence를 BuiltinSiteBuilder로 연결. bare는 빈 lexical, explicit는 unknown 유지. catalog 정적 name storage, 같은 token ordinal, custom/builtin 충돌 확인. module scope occurrence, explicit builtin literal 및 미지원 builtin semantics는 보류. fixture 미실행. DCR-278 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123w (CURRENT)
 
 ## IMPL-123w — retain verified explicit annotation literals · PARTIAL/IN_PROGRESS
