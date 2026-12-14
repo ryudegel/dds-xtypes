@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ac (CURRENT)
+## 2026-12-14 — IMPL-123ad (CURRENT)
+
+## IMPL-123ad — lower IDL enum and bitmask extensibility · PARTIAL/IN_PROGRESS
+
+부모 `a695e48d05ed9a811ec791efacc1a132507b130f`. native enum/bitmask resolver에 명시 FINAL/APPENDABLE와 bit_bound를 함께 전달한다. 기존 Appendable 기본과 지원하지 않는 다른 site를 유지한다. MUTABLE 거부의 output 원자성 fixture 작성·미실행. wire flags, TypeObject, Bitset wire는 이번 범위 밖이다. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-290 독립 검토 대기. 다음 IMPL-123ae Float32/64 parameter literal grammar와 checked converter 또는 IMPL-157o static text 진단. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ac
 
 ## IMPL-123ac — lower module default_nested through existing scope defaults · PARTIAL/IN_PROGRESS
 

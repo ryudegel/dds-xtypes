@@ -195,17 +195,20 @@ private:
             }
             else{
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
-                if(annotations.extensibility || annotations.autoid.present() || annotations.nested.present())
+                if(annotations.autoid.present() || annotations.nested.present())
+                    throw Failure{Status::Unsupported};
+                // Extensibility는 enum/bitmask에만 전달한다. 기존 비열거 site 정책은 유지한다.
+                if(annotations.extensibility && token_.lexeme!="enum" && token_.lexeme!="bitmask")
                     throw Failure{Status::Unsupported};
                 if(accept("typedef"))aliases(custom);
                 else if(accept("enum")){
-                    const auto root=enumeration(bit_bound.value_or(32));
+                    const auto root=enumeration(bit_bound.value_or(32),enumerated_extensibility(annotations.extensibility));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
                     queue_builtin({builder_.local_id(root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(root);
                 }
                 else if(accept("bitmask")){
-                    const auto root=bitmask(bit_bound.value_or(32));
+                    const auto root=bitmask(bit_bound.value_or(32),enumerated_extensibility(annotations.extensibility));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
                     queue_builtin({builder_.local_id(root),AnnotationSiteKind::Type,0},builtin);
                     publish_root(root);
@@ -1063,7 +1066,14 @@ private:
             return node;
         }
 
-        SourceTypeRef enumeration(std::uint32_t bound) {
+        // DDS-XTypes 1.3 §7.2.2.4.1 및 기존 native enumerated 정책의 두 값만 허용한다.
+        static Extensibility enumerated_extensibility(std::optional<AggregateExt> ext) {
+            if(!ext || *ext==AggregateExt::Appendable)return Extensibility::Appendable;
+            if(*ext==AggregateExt::Final)return Extensibility::Final;
+            throw Failure{Status::Malformed};
+        }
+
+        SourceTypeRef enumeration(std::uint32_t bound,Extensibility ext) {
             const auto token=name();expect("{");
             // literal site가 가리킬 실제 enum NodeId를 선예약한다.
             const auto owner=builder_.reserve_node();
@@ -1107,12 +1117,12 @@ private:
             }while(accept(","));
             expect("}");expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
-            auto spec=resolve_enum(builder_.type_name_in_current_scope(token),declarations,bound);
+            auto spec=resolve_enum(builder_.type_name_in_current_scope(token),declarations,bound,ext);
             builder_.define_enumeration(token,owner,std::move(spec),source_names);
             return owner;
         }
 
-        SourceTypeRef bitmask(std::uint32_t bound) {
+        SourceTypeRef bitmask(std::uint32_t bound,Extensibility ext) {
             const auto token=name();expect("{");
             const auto owner=builder_.reserve_node();
             std::vector<BitFlagDeclaration> flags;
@@ -1143,7 +1153,7 @@ private:
             expect("}");expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(TypeSpec)));
             builder_.declare_type(token,ScopeSymbolKind::Bitmask,owner);
-            builder_.define_node(owner,resolve_bitmask(builder_.type_name_in_current_scope(token),flags,bound));
+            builder_.define_node(owner,resolve_bitmask(builder_.type_name_in_current_scope(token),flags,bound,ext));
             return owner;
         }
 
