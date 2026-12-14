@@ -36,6 +36,8 @@ struct MatchDecision {
 // type 증거를 받기 전에는 같은 이름으로 광고된 증거를 대신하지 않는다.
 inline Status match_endpoints(const ReaderEndpoint& reader,const WriterEndpoint& writer,
                               OperationBudget& budget,MatchDecision& out) noexcept {
+    if(reader.policy.kind!=TypeConsistencyKind::AllowCoercion &&
+       reader.policy.kind!=TypeConsistencyKind::DisallowCoercion)return Status::InvalidArgument;
     RepresentationSelection selected;
     const auto selection=select_representation(writer.offered,reader.accepted,reader.type.representations,
         writer.type.representations,writer.codec_admitted,budget,selected);

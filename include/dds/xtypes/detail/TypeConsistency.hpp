@@ -25,13 +25,13 @@ inline Status assess_wire_consistency(const WireSchema& reader,const WireSchema&
         return Status::InvalidArgument;
     const auto work=budget.charge(1,0,0);if(work!=Status::Ok)return work;
     if(!reader || !writer){out=TypeConsistencyVerdict::MissingEvidence;return Status::Ok;}
-    // strict equivalence와 widening의 일반 판정은 identity/전체 규칙 증거가 필요하다.
-    if(policy.kind==TypeConsistencyKind::DisallowCoercion || policy.prevent_type_widening){
+    // strict equivalence에는 별도의 identity 증거가 필요하다.
+    if(policy.kind==TypeConsistencyKind::DisallowCoercion){
         out=TypeConsistencyVerdict::Indeterminate;return Status::Ok;
     }
     WireAssignment result;
     const WireAssignmentOptions options{policy.ignore_sequence_bounds,policy.ignore_string_bounds,
-                                        policy.ignore_member_names};
+                                        policy.ignore_member_names,policy.prevent_type_widening};
     const auto st=WireAssignability::compare(reader,writer,budget,result,encoding,options);
     if(st!=Status::Ok)return st;
     auto verdict=TypeConsistencyVerdict::Indeterminate;

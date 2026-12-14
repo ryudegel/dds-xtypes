@@ -21,6 +21,7 @@ struct WireAssignmentOptions {
     bool ignore_sequence_bounds=true;
     bool ignore_string_bounds=true;
     bool ignore_member_names=false;
+    bool prevent_type_widening=false;
 };
 
 class WireAssignability final {
@@ -476,7 +477,9 @@ private:
                 if(same_id){found=true;break;}
             }
             if(!found){
-                if(r.key || (r.must_understand && !r.optional))return reject();
+                // §7.6.3.4: reader에만 있는 필수 필드의 widening을 금지한다.
+                if((options_.prevent_type_widening && !r.optional) ||
+                   r.key || (r.must_understand && !r.optional))return reject();
                 if(r.must_understand || r.external)all_proven=false;
             }
         }
@@ -596,7 +599,10 @@ private:
                 st=lookup(reader,label,r);if(st!=Status::Ok)return st;
                 if(r)common=true;
                 else if(final)return reject();
-                else if(rd)r=rd;
+                else {
+                    if(options_.prevent_type_widening)all_proven=false;
+                    if(rd)r=rd;
+                }
                 if(r){st=match(*r,w);if(st!=Status::Ok)return st;if(invalid)return reject();}
             }
         }
@@ -607,10 +613,12 @@ private:
                 const WireAggregateMember* w=nullptr;
                 st=lookup(writer,label,w);if(st!=Status::Ok)return st;
                 if(!w && final)return reject();
+                if(!w && options_.prevent_type_widening)all_proven=false;
                 if(!w && wd){st=match(r,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
             }
         }
         if(final && bool(rd)!=bool(wd))return reject();
+        if(options_.prevent_type_widening && bool(rd)!=bool(wd))all_proven=false;
         // 표준 관련 타입의 default designation 자체도 비교한다.
         if(rd && wd){st=match(*rd,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}
         if(all_proven)out.verdict=Verdict::Assignable;

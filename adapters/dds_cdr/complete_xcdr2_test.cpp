@@ -669,6 +669,29 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
+        // reader widening 방향성: reader-only 필수 member만 거부한다.
+        const auto make=[&](bool extra,bool optional){
+            w::CompleteStructType obj{4,{"M::Widen"},{Kind::None},{{1,1,integer,"a"}}};
+            if(extra)obj.members.push_back({2,static_cast<std::uint16_t>(optional?9:1),integer,"b"});
+            const auto bytes=X::encode_wire_object(obj);
+            return X::decode_type_ref(X::canonical_hash(obj),range(bytes),limits);
+        };
+        const auto small=make(false,false),large=make(true,false),opt=make(true,true);
+        OperationBudget widening_budget({50000,5000,32,65536});
+        TypeConsistencyPolicy widening_policy;
+        TypeConsistencyVerdict widening_result=TypeConsistencyVerdict::Indeterminate;
+        check(assess_type_consistency(large,small,widening_policy,widening_budget,widening_result)==Status::Ok &&
+              widening_result==TypeConsistencyVerdict::Assignable);
+        widening_policy.prevent_type_widening=true;
+        check(assess_type_consistency(large,small,widening_policy,widening_budget,widening_result)==Status::Ok &&
+              widening_result==TypeConsistencyVerdict::Incompatible);
+        check(assess_type_consistency(small,large,widening_policy,widening_budget,widening_result)==Status::Ok &&
+              widening_result==TypeConsistencyVerdict::Assignable);
+        check(assess_type_consistency(opt,small,widening_policy,widening_budget,widening_result)==Status::Ok &&
+              widening_result==TypeConsistencyVerdict::Assignable);
+    }
+    {
+        using namespace dds::xtypes::detail;
         // 서로 다른 native TypeArena의 재귀 pair 전체를 닫힌 obligation으로 비교.
         const auto recursive=[&](const char* name,Kind leaf,AggregateExt ext){
             TypeArenaBuilder builder({{4,12},10000});

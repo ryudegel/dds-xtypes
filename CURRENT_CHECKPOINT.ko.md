@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-113p scoped coercion policy · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `54c720ea3cccc8c1894ee1d2286600636e2e103e`. IMPL-113p: prevent_type_widening을 graph member 검사에 전달하고 reader-only nonoptional member를 거부한다. DDS-XTypes 1.3 §7.6.3.4.1의 방향 표현은 RTI reader-wider 사례와 대조하여 reader←writer 방향으로 제한 구현, 독립 리뷰에서 규범 해석 확인 필요. Union partition 차이는 widening 미확정 유지. 검증된 ordinary MINIMAL hash의 strict 비동등, endpoint invalid policy 사전 거부 추가. 방향/optional fixture 작성·미실행. 범용 widening/강한 재귀/key/remote endpoint 연계 OPEN. DCR-203 독립 리뷰 대기. 다음 108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-113o native recursive obligations · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `85058ecbf5120f106421dc7e20260b6212afe969`. IMPL-113o: native TypeArena 기반 WireSchema에 shape-only와 구분된 graph evidence를 보존. 기존 비교가 Indeterminate일 때만 제한된 pair obligation worklist를 완전 조사한다. 키/외부/union/map/비-delimited nested aggregate 제외, 동일 member 관계 및 sequence/array bound·flags, 모든 leaf 비교 후에만 양의 결과. 서로 다른 native recursive struct 정상/leaf mismatch fixture 추가·미실행. 일반 recursive evolution/remote SCC/key view 및 representation equivalence OPEN. DCR-202 독립 리뷰 대기. 다음 113p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.

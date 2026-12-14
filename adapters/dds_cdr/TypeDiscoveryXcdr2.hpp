@@ -160,8 +160,14 @@ public:
         if(policy.kind!=detail::TypeConsistencyKind::AllowCoercion &&
            policy.kind!=detail::TypeConsistencyKind::DisallowCoercion)return Status::InvalidArgument;
         const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        if(encoding && *encoding!=detail::RepresentationId::Xcdr1 &&
+           *encoding!=detail::RepresentationId::Xcdr2)return Status::Unsupported;
         if(same_minimal_wire_identity(writer)){
             out=detail::TypeConsistencyVerdict::Equivalent;return Status::Ok;
+        }
+        // 검증된 ordinary MINIMAL hash가 다를 때에만 strict 비동등을 확정한다.
+        if(schema_ && writer.schema_ && policy.kind==detail::TypeConsistencyKind::DisallowCoercion){
+            out=detail::TypeConsistencyVerdict::Incompatible;return Status::Ok;
         }
         return detail::assess_wire_consistency(schema_,writer.schema_,policy,budget,out,encoding);
     }
