@@ -65,11 +65,17 @@ class StaticFinalStructCodec final {
     template<class F> using Nested=StaticNestedCodec<Value<F>,F>;
     template<class F> static constexpr bool field_supported() noexcept {
         if constexpr(Nested<F>::nested)
-            return !StaticFinalFieldTraits<Field<F>>::optional && Nested<F>::Codec::reviewed &&
-                   !Nested<F>::Codec::has_optional_fields;
+            return Nested<F>::Codec::reviewed &&
+                (!StaticFinalFieldTraits<Field<F>>::optional || std::is_nothrow_default_constructible_v<Value<F>>);
         else return Traits<Field<F>>::supported;
     }
-    static constexpr bool optional=(StaticFinalFieldTraits<Field<Fields>>::optional || ...);
+    template<class F> static constexpr bool field_has_optional() noexcept {
+        if constexpr(StaticFinalFieldTraits<Field<F>>::optional)return true;
+        else if constexpr(Nested<F>::nested)return Nested<F>::Codec::has_optional_fields;
+        else return false;
+    }
+    // required child 안의 optional도 상위 representation admission에 반영한다.
+    static constexpr bool optional=(field_has_optional<Fields>() || ...);
     static constexpr std::size_t key_count=(std::size_t{0}+...+
         (StaticFieldIsKey<Fields>::value?std::size_t{1}:std::size_t{0}));
     // 첫 실행 범위는 검토된 정수/Boolean key만이다. non-key의 종류는 key 최대에 영향이 없다.
@@ -352,26 +358,49 @@ private:
     // 하위 FINAL은 부모 calculator/buffer를 사용한다. 별도 encapsulation/DHEADER는 없다.
     template<class F>
     static Status size_member(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested)
-            return Nested<F>::Codec::size_body(size,sample.*F::pointer,budget);
-        else return size_field(size,sample.*F::pointer)?Status::Ok:Status::LimitExceeded;
+        if constexpr(Nested<F>::nested){
+            const auto& field=sample.*F::pointer;
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!field)return Status::Ok;
+                return Nested<F>::Codec::size_body(size,*field,budget);
+            }else return Nested<F>::Codec::size_body(size,field,budget);
+        }else return size_field(size,sample.*F::pointer)?Status::Ok:Status::LimitExceeded;
     }
     template<class F>
     static Status layout_member(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested)return Nested<F>::Codec::layout_body(size,present,budget);
-        else return size_field_layout<Field<F>>(size,present)?Status::Ok:Status::LimitExceeded;
+        if constexpr(Nested<F>::nested){
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                if(!size.optional_xcdr2())return Status::LimitExceeded;
+                if(!present)return Status::Ok;
+            }
+            return Nested<F>::Codec::layout_body(size,present,budget);
+        }else return size_field_layout<Field<F>>(size,present)?Status::Ok:Status::LimitExceeded;
     }
     template<class F>
     static Status write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested)
-            return Nested<F>::Codec::write_body(buffer,sample.*F::pointer,budget);
-        else return write_field(buffer,sample.*F::pointer)?Status::Ok:Status::Error;
+        if constexpr(Nested<F>::nested){
+            const auto& field=sample.*F::pointer;
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                if(!cdr::ValueCodec::write_bool(buffer,field.has_value()))return Status::Error;
+                if(!field)return Status::Ok;
+                return Nested<F>::Codec::write_body(buffer,*field,budget);
+            }else return Nested<F>::Codec::write_body(buffer,field,budget);
+        }else return write_field(buffer,sample.*F::pointer)?Status::Ok:Status::Error;
     }
     template<class F>
     static Status read_member(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget) {
-        if constexpr(Nested<F>::nested)
-            return Nested<F>::Codec::read_body(buffer,sample.*F::pointer,budget);
-        else return read_field(buffer,sample.*F::pointer)?Status::Ok:Status::Malformed;
+        if constexpr(Nested<F>::nested){
+            auto& field=sample.*F::pointer;
+            if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+                bool present=false;
+                if(!cdr::ValueCodec::read_bool(buffer,present))return Status::Malformed;
+                // target이 아닌 상위 typed candidate 내부에서만 생성/제거한다.
+                if(!present){field.reset();return Status::Ok;}
+                if(!field)field.emplace();
+                return Nested<F>::Codec::read_body(buffer,*field,budget);
+            }else return Nested<F>::Codec::read_body(buffer,field,budget);
+        }else return read_field(buffer,sample.*F::pointer)?Status::Ok:Status::Malformed;
     }
 
     // DDS-XTypes 1.3 §7.4.3.1 Table 35. APPENDABLE XCDR1은 PLAIN_CDR이다.

@@ -1493,3 +1493,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164g — admit reviewed required static nested FINAL structure fields · PARTIAL/IN_PROGRESS
 
 부모 `7bee73f29d3b43ad8c444eca1e049621fa64790f`. StaticStructField에 명시된 하위 field pack을 StaticFinalStructCodec에 연결했다. required FINAL 하위 구조체만 우선 허용하고 하위 optional은 별도 배치 전 거부한다. 기존 buffer/size calculator와 semantic depth guard를 그대로 전달하며 독립 child framing/정렬 원점을 만들지 않는다. XCDR1/2 공유 정렬 기대 바이트·max/encode/decode·depth 및 malformed 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-359 독립 검토 대기. 다음: 하위 optional 재귀 framing 및 min/max 지원. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164h — support optional static nested FINAL fields with recursive extent · PARTIAL/IN_PROGRESS
+
+부모 `86ba4e31741ca4156f2adcc09530084c01f6201b`. XCDR2 PLAIN optional 구조체의 presence와 동일 CDR body를 연결했다. 하위 optional 존재 여부를 상위 framing 검증에 재귀 반영하며 XCDR1 optional은 기존 보류 범위 유지. 최소/최대 크기, absent/present, 역직렬화 후보 내 emplace/reset 및 malformed rollback fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-360 독립 검토 대기. 다음: 정적 중첩 진단 출력의 공통 formatter 연계. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

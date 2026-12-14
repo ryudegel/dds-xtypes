@@ -440,6 +440,44 @@ int main(){
             check(shallow.remaining().depth==1);
         }
     }
+    // Optional nested FINAL의 presence와 inner optional의 크기를 함께 처리한다.
+    {
+        struct Inner {std::uint16_t value;std::optional<std::int32_t> extra;};
+        struct Outer {std::uint8_t prefix;std::optional<Inner> child;std::uint8_t suffix;};
+        using Codec=StaticFinalStructCodec<Outer,StaticField<1,&Outer::prefix>,
+            StaticStructField<2,&Outer::child,StaticField<1,&Inner::value>,StaticField<2,&Inner::extra>>,
+            StaticField<3,&Outer::suffix>>;
+        struct Required {Inner child;};
+        using RequiredCodec=StaticFinalStructCodec<Required,
+            StaticStructField<1,&Required::child,StaticField<1,&Inner::value>,StaticField<2,&Inner::extra>>>;
+        static_assert(Codec::reviewed && Codec::has_optional_fields && RequiredCodec::has_optional_fields);
+        const StaticScalarProfile profile{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,64};
+        const StaticScalarProfile old{dds::cdr::CdrVersion::XCDR1,dds::cdr::Endianness::BIG,64};
+        OperationBudget gb({4000,4000,16,65536});
+        std::size_t maximum=0;
+        check(Codec::max_bare_size(profile,gb,maximum)==Status::Ok && maximum==13);
+        check(RequiredCodec::max_bare_size(old,gb,maximum)==Status::Unsupported && maximum==13);
+        Outer sample{7,std::nullopt,9};
+        std::vector<std::uint8_t> wire;
+        check(Codec::encode_atomic(sample,profile,gb,wire)==Status::Ok &&
+            wire==std::vector<std::uint8_t>({7,0,9}));
+        Outer decoded{8,Inner{1,2},3};
+        check(Codec::decode_bare_exact({wire.data(),wire.size()},profile,decoded,gb)==Status::Ok &&
+            !decoded.child && decoded.prefix==7 && decoded.suffix==9);
+        sample.child=Inner{0x1234,std::nullopt};
+        check(Codec::encode_atomic(sample,profile,gb,wire)==Status::Ok &&
+            wire==std::vector<std::uint8_t>({7,1,0x12,0x34,0,9}));
+        check(Codec::decode_bare_exact({wire.data(),wire.size()},profile,decoded,gb)==Status::Ok &&
+            decoded.child && decoded.child->value==0x1234 && !decoded.child->extra);
+        sample.child->extra=0x01020304;
+        check(Codec::encode_atomic(sample,profile,gb,wire)==Status::Ok &&
+            wire==std::vector<std::uint8_t>({7,1,0x12,0x34,1,0,0,0,1,2,3,4,9}));
+        check(Codec::decode_bare_exact({wire.data(),wire.size()},profile,decoded,gb)==Status::Ok &&
+            decoded.child && decoded.child->extra==0x01020304);
+        wire[4]=2;
+        check(Codec::decode_bare_exact({wire.data(),wire.size()},profile,decoded,gb)==Status::Malformed &&
+            decoded.child && decoded.child->extra==0x01020304);
+    }
     // 정적 field descriptor의 canonical 최대는 non-key와 선언 순서에 무관하다.
     {
         struct KeySample {std::int64_t b,a;bool flag;std::int32_t ignored;};
