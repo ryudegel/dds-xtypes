@@ -34,7 +34,12 @@ public:
             return Status::Unsupported;
         WireAssignability comparison(*target.nodes(),*source.nodes(),budget,encoding,options);
         WireAssignment next;
-        const auto st=comparison.node(target.root(),source.root(),0,next);
+        auto st=comparison.node(target.root(),source.root(),0,next);
+        // 일반 재방문은 여전히 unknown이다. 양쪽 검증된 native graph에
+        // 대해서만 제한된 pair-obligation 폐쇄를 별도로 증명한다.
+        if(st==Status::Ok && next.verdict==WireAssignmentVerdict::Indeterminate &&
+           target.has_native_graph_evidence() && source.has_native_graph_evidence())
+            st=comparison.prove_recursive_subset(target.root(),source.root(),next);
         if(st==Status::Ok)out=next;
         return st;
     }
@@ -47,6 +52,75 @@ private:
                       OperationBudget& budget,std::optional<RepresentationId> encoding,
                       WireAssignmentOptions options) noexcept
         : target_(target),source_(source),budget_(budget),encoding_(encoding),options_(options) {}
+
+    // 독립 TypeArena의 제한적 coinductive graph 검증: 각 pair는 한 번만
+    // 조사하고, 다시 나타난 pair는 미해결 obligation으로 취급한다.
+    // 전체 worklist가 성공할 때만 양의 결과를 발행한다. key, external,
+    // union, 비-delimited nested aggregate 등의 미지원 규칙은 우회하지 않는다.
+    Status prove_recursive_subset(std::uint32_t root_r,std::uint32_t root_w,WireAssignment& out) noexcept {
+        struct Item {Pair pair;std::size_t depth;};
+        std::array<Item,128> queue{};
+        std::size_t count=0;
+        bool repeated=false;
+        const auto enqueue=[&](std::uint32_t r,std::uint32_t w,std::size_t depth){
+            auto st=resolve(target_,r,budget_);if(st!=Status::Ok)return st;
+            st=resolve(source_,w,budget_);if(st!=Status::Ok)return st;
+            st=budget_.charge(count,0,0);if(st!=Status::Ok)return st;
+            const Pair pair{r,w};
+            // nested로 재방문한 root에도 strong writer 조건을 적용한다.
+            const auto& source=source_[w];
+            if(depth && source.kind==Kind::Structure && !delimited_aggregate(source))
+                return Status::Unsupported;
+            for(std::size_t i=0;i<count;++i)if(queue[i].pair==pair){repeated=true;return Status::Ok;}
+            if(depth>=budget_.remaining().depth)return Status::BudgetExceeded;
+            if(count==queue.size())return Status::LimitExceeded;
+            st=budget_.charge(1,1,sizeof(Item));if(st!=Status::Ok)return st;
+            queue[count++]={pair,depth};return Status::Ok;
+        };
+        auto st=enqueue(root_r,root_w,0);if(st!=Status::Ok)return st;
+        for(std::size_t i=0;i<count;++i){
+            const auto item=queue[i];
+            const auto& r=target_[item.pair.first];const auto& w=source_[item.pair.second];
+            st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            if(r.kind!=w.kind)return Status::Ok;
+            if(is_primitive(w.kind))continue;
+            if(w.kind==Kind::String8 || w.kind==Kind::String16){
+                if(!r.bound || r.bound!=w.bound)return Status::Ok;
+                continue;
+            }
+            if(w.kind==Kind::Structure){
+                if(!r.extensibility || r.extensibility!=w.extensibility ||
+                   r.members.empty() || r.members.size()!=w.members.size())return Status::Ok;
+                if(item.depth && !delimited_aggregate(w))return Status::Ok;
+                for(std::size_t j=0;j<w.members.size();++j){
+                    const auto& rm=r.members[j];const auto& wm=w.members[j];
+                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                    st=budget_.charge((std::min)(rm.name.size(),wm.name.size()),0,0);if(st!=Status::Ok)return st;
+                    if(rm.key || wm.key || rm.external || wm.external || rm.id!=wm.id ||
+                       rm.optional!=wm.optional || rm.must_understand!=wm.must_understand ||
+                       rm.try_construct!=wm.try_construct ||
+                       (!options_.ignore_member_names && rm.name!=wm.name))return Status::Ok;
+                    st=enqueue(rm.child,wm.child,item.depth+1);
+                    if(st==Status::Unsupported)return Status::Ok;
+                    if(st!=Status::Ok)return st;
+                }
+            }else if(w.kind==Kind::Sequence || w.kind==Kind::Array){
+                if(r.element_flags.external!=false || w.element_flags.external!=false ||
+                   !r.element_flags.try_construct || r.element_flags.try_construct!=w.element_flags.try_construct)
+                    return Status::Ok;
+                if(w.kind==Kind::Sequence && (!r.bound || r.bound!=w.bound))return Status::Ok;
+                if(w.kind==Kind::Array){
+                    st=budget_.charge(r.dimensions.size(),0,0);if(st!=Status::Ok)return st;
+                    if(r.dimensions!=w.dimensions)return Status::Ok;
+                }
+                st=enqueue(*r.element,*w.element,item.depth+1);
+                if(st==Status::Unsupported)return Status::Ok;
+                if(st!=Status::Ok)return st;
+            }else return Status::Ok;
+        }
+        if(repeated)out.verdict=Verdict::Assignable;
+        return Status::Ok;
+    }
 
     static bool collection(Kind kind) noexcept {
         return kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;

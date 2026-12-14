@@ -669,6 +669,31 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
+        // 서로 다른 native TypeArena의 재귀 pair 전체를 닫힌 obligation으로 비교.
+        const auto recursive=[&](const char* name,Kind leaf,AggregateExt ext){
+            TypeArenaBuilder builder({{4,12},10000});
+            const auto value=builder.reserve_node(),root=builder.reserve_node(),seq=builder.reserve_node();
+            builder.define_node(value,PrimitiveSpec{leaf});
+            builder.define_node(root,StructSpec{name,ext,{},{{1,"children",seq},{2,"value",value}}});
+            builder.define_node(seq,SequenceSpec{root,8});
+            return TypeRef(builder.freeze(),root);
+        };
+        const auto r=recursive("R",Kind::Int32,AggregateExt::Mutable),
+                   wr=recursive("W",Kind::Int32,AggregateExt::Mutable),
+                   wrong=recursive("W2",Kind::Boolean,AggregateExt::Mutable);
+        OperationBudget budget({50000,5000,32,65536});
+        WireSchema rs,ws,bs;
+        check(NativeSchema::from_type(r,budget,rs)==Status::Ok);
+        check(NativeSchema::from_type(wr,budget,ws)==Status::Ok);
+        check(NativeSchema::from_type(wrong,budget,bs)==Status::Ok);
+        WireAssignment result;
+        check(WireAssignability::compare(rs,ws,budget,result,RepresentationId::Xcdr2)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(rs,bs,budget,result,RepresentationId::Xcdr2)==Status::Ok &&
+              result.verdict!=WireAssignmentVerdict::Assignable);
+    }
+    {
+        using namespace dds::xtypes::detail;
         // Flat KeyHolder: outer key의 내부 string bound 손실을 구분한다.
         const auto make_holder=[&](std::uint32_t bound){
             w::CompleteStructType inner{4,{"M::Inner"},{Kind::None},

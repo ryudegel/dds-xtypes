@@ -106,7 +106,7 @@ public:
                 nodes.push_back(std::move(node));
             }
             st=WireSchema::validate(nodes,layout.root(),budget,true,true);if(st!=Status::Ok)return st;
-            out.state_=std::make_shared<WireSchema::State>(WireSchema::State{layout.root(),std::move(nodes)});
+            out.state_=std::make_shared<WireSchema::State>(WireSchema::State{layout.root(),std::move(nodes),true});
             return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}

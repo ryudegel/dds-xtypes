@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-113o native recursive obligations · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `85058ecbf5120f106421dc7e20260b6212afe969`. IMPL-113o: native TypeArena 기반 WireSchema에 shape-only와 구분된 graph evidence를 보존. 기존 비교가 Indeterminate일 때만 제한된 pair obligation worklist를 완전 조사한다. 키/외부/union/map/비-delimited nested aggregate 제외, 동일 member 관계 및 sequence/array bound·flags, 모든 leaf 비교 후에만 양의 결과. 서로 다른 native recursive struct 정상/leaf mismatch fixture 추가·미실행. 일반 recursive evolution/remote SCC/key view 및 representation equivalence OPEN. DCR-202 독립 리뷰 대기. 다음 113p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-113n recursive related key views · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `a7d73c11970ebf2f9e98058d63bfb5b73e725c33`. IMPL-113n: flat key shortcut을 원본 WireSchema의 별도 data(KeyErased)/KeyHolder 순회로 확장. 동일 관련 member 집합의 MUTABLE ID 재배치, 중첩 구조체, primitive/string 및 지원 Collection/Bitmask/Enum의 key bound/값 도메인 검사. 복합 구조체의 원래 data 관계도 별도 확인. 기존 flat fixture와 MUTABLE reorder fixture 작성·미실행. 다른 크기 holder/일반 union branch key coverage/재귀 key 및 remote complex key admission은 OPEN. DCR-201 독립 리뷰 대기. 다음 113o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.
