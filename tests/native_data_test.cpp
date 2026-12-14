@@ -15,6 +15,67 @@ std::int64_t read_int(const NativeData& data,OperationBudget& budget) {
 }
 }
 int main() {
+    // 명시 Union scalar/text branch의 국소 후보는 큰 sibling을 복제하지 않는다.
+    {
+        auto budget=enough();
+        TypeArenaBuilder b({{6,12},10000});
+        for(NodeId i=0;i<6;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StringSpec{Kind::String8,8});
+        b.define_node(2,StructSpec{"Branch",AggregateExt::Final,{},{{1,"value",0}}});
+        b.define_node(3,UnionSpec{"Choice",AggregateExt::Final,0,{
+            {7,"number",0,{{std::int64_t{0},std::int64_t{1}}}},
+            {8,"text",1,{{std::int64_t{2}}}},
+            {9,"child",2,{{std::int64_t{3}}}}}});
+        b.define_node(4,SequenceSpec{0,20000});
+        b.define_node(5,StructSpec{"Root",AggregateExt::Final,{},{{1,"choice",3},{2,"large",4}}});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(b.freeze(),5),budget,layout)==Status::Ok);
+        NativeData sample;
+        check(NativeData::create(layout,{},{8,8,4,1024*1024},budget,sample)==Status::Ok);
+        const ValueSelector choice{{MemberSelector{1}}},large{{MemberSelector{2}}};
+        const ValueSelector number{{MemberSelector{1},MemberSelector{7}}};
+        const ValueSelector text{{MemberSelector{1},MemberSelector{8}}};
+        const ValueSelector child{{MemberSelector{1},MemberSelector{9},MemberSelector{1}}};
+        const ValueSelector disc{{MemberSelector{1},DiscriminatorSelector{}}};
+        const ValueSelector last{{MemberSelector{2},IndexSelector{19999}}};
+        const auto integer=[](std::int64_t n){return ValueInput{Kind::Int32,n};};
+        check(sample.resize(large,20000,budget)==Status::Ok);
+        check(sample.write(last,integer(123),budget)==Status::Ok);
+        // 80KB sibling이 존재해도 512바이트 실행 예산 안에서 고정 값 변경 가능.
+        auto small=OperationBudget({100000,100000,64,512});
+        check(sample.write_union_branch(choice,7,integer(0),integer(42),small)==Status::Ok);
+        auto same=OperationBudget({100000,100000,64,512});
+        check(sample.write_union_branch(choice,7,integer(1),integer(43),same)==Status::Ok);
+        ValueInput value{};
+        check(sample.read(number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==43);
+        check(sample.read(disc,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==1);
+        ConstBoundAccess before;
+        check(sample.bind_read(layout,before)==Status::Ok);
+        check(sample.write_union_branch(choice,8,integer(0),{Kind::String8,std::string("x")},budget)==Status::InvalidArgument);
+        check(sample.write_union_branch(choice,8,integer(2),{Kind::String8,std::string("too-long-value")},budget)!=Status::Ok);
+        std::uint64_t root_id=0;
+        check(before.root_instance(root_id)==Status::Ok);
+        check(sample.read(number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==43);
+        auto text_budget=OperationBudget({100000,100000,64,512});
+        check(sample.write_union_branch(choice,8,integer(2),{Kind::String8,std::string("ok")},text_budget)==Status::Ok);
+        check(sample.read(text,value,budget)==Status::Ok && std::get<std::string>(value.scalar)=="ok");
+        check(before.root_instance(root_id)==Status::Precondition);
+        // 기존 compound branch 회수도 사전 예산 검증 실패 시 원본을 보존한다.
+        auto switch_budget=enough();
+        check(sample.select_union(choice,integer(3),switch_budget)==Status::Ok);
+        check(sample.write(child,integer(77),switch_budget)==Status::Ok);
+        DataStorageUsage old_usage{},new_usage{};
+        check(sample.storage_usage(old_usage)==Status::Ok);
+        auto no_reclaim=OperationBudget({1000,1000,64,512});
+        check(sample.write_union_branch(choice,7,integer(0),integer(55),no_reclaim)==Status::BudgetExceeded);
+        check(sample.read(child,value,switch_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==77);
+        auto reclaim=OperationBudget({100000,100000,64,512});
+        check(sample.write_union_branch(choice,7,integer(0),integer(55),reclaim)==Status::Ok);
+        check(sample.storage_usage(new_usage)==Status::Ok && new_usage.live_instances+1==old_usage.live_instances);
+        check(sample.read(number,value,switch_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==55);
+        check(sample.read(last,value,switch_budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==123);
+    }
     // child lookup은 실제 instance/node를 같은 bound revision으로 반환한다.
     {
         auto budget=enough();

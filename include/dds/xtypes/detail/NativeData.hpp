@@ -2918,16 +2918,49 @@ private:
                                        const ValueInput& discriminator,const ValueInput& input,
                                        OperationBudget& budget) noexcept {
         if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        auto& payload=*control.payload;
         std::size_t slot=0;
-        auto status=verify_union_branch(*control.payload,id,member,discriminator,slot,budget);
+        auto status=verify_union_branch(payload,id,member,discriminator,slot,budget);
         if(status!=Status::Ok) return status;
-        std::shared_ptr<PayloadState> candidate;
-        status=clone_payload(control,budget,candidate);
+        auto* record=record_at(payload,id);
+        auto& choice=*record->choice;
+        // 명시 scalar/text branch는 전체 표본 대신 같은 owner의 단일 field 후보를 준비한다.
+        // discriminator/값/회수 비용 검증이 끝나기 전에는 공개 슬롯과 revision을 변경하지 않는다.
+        if(!choice.selected) return Status::Precondition;
+        auto& fields=record->aggregate.fields;
+        const auto previous=choice.active;
+        if(previous && *previous>=fields.size()) return Status::Error;
+        if(previous!=slot && fields[slot].value) return Status::Error;
+        FixedScalarValue next_discriminator;
+        status=FixedScalarStorage::prepare(node_spec(payload,choice.resolved),
+            discriminator.kind,discriminator.scalar,budget,next_discriminator);
         if(status!=Status::Ok) return status;
-        status=write_union_candidate(*candidate,id,member,discriminator,input,
-            control.limits.max_live_instances,control.account,budget);
+        AggregateValueSlots::Field candidate{fields[slot].resolved_node,std::nullopt};
+        status=write_field_value(payload,candidate,fields.get_allocator(),input.kind,input.scalar,budget);
         if(status!=Status::Ok) return status;
-        control.payload.swap(candidate);++control.revision;return Status::Ok;
+        if(!candidate.value) return Status::Error;
+        // 기존 복합 branch는 실제 parent/child 관계와 전체 회수 비용을 먼저 확인한다.
+        // 새 branch는 scalar/text이므로 registry에 새 record를 추가하지 않는다.
+        InstanceRecord* removed=nullptr;
+        if(previous && fields[*previous].value) {
+            if(const auto* child=std::get_if<ChildInstance>(&*fields[*previous].value)) {
+                if(*previous==slot || child->id<=id) return Status::Error;
+                removed=record_at(payload,child->id);
+                if(!removed || removed->parent_id!=id) return Status::Error;
+                status=reserve_reclaim_work(payload,1,budget);
+                if(status!=Status::Ok) return status;
+            }
+        }
+        // 여기부터는 allocation/실패 가능한 검증 없이 발행한다.
+        static_assert(std::is_nothrow_move_constructible_v<FieldValue>);
+        static_assert(std::is_nothrow_copy_assignable_v<FixedScalarValue>);
+        if(removed) {retire_record(payload,*removed);reclaim_descendants(payload);}
+        if(previous && *previous!=slot) fields[*previous].value.reset();
+        fields[slot].value.emplace(std::move(*candidate.value));
+        choice.discriminator=next_discriminator;
+        choice.active=slot;
+        ++control.revision;
+        return Status::Ok;
     }
     static Status active_union_member(const PayloadState& payload,std::uint64_t id,
                                       std::optional<MemberId>& out,OperationBudget& budget) noexcept {

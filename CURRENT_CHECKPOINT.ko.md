@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-064a (CURRENT)
+
+## IMPL-064a — publish explicit scalar/text union branches without cloning the root · PARTIAL/IN_PROGRESS
+
+부모 `be3cbaaf69fc3829763f4c5af5b30f2612ef1f05`. 사용자 WP04 우선 개발 지시에 따라 NativeData root/active writable loan의 명시 scalar/text Union branch write를 전체 payload 복제에서 동일 owner 단일 field 후보로 변경했다. 기존 UnionCases와 write_field_value 재사용, discriminator/입력/이전 compound child provenance/회수 작업량을 선검증하고 no-throw move로 발행 및 revision 1회 증가. 실패 시 기존 branch/값/revision 보존; 기존 Stage의 candidate 경로는 그대로 유지한다. 80KB sibling·동일 branch·문자열 실패·복합 branch 회수 및 예산 실패 fixture 작성·미실행. DCR-369 독립 검토 대기. 다음 WP04 IMPL-064b: discriminator-only scalar branch 전환의 default 후보/회수 경계, 이후 compound 전환 journal 및 잔여 DAT 계약. IMPL-164q는 WP04 우선 작업 후 재개. SCC advertised extent 및 Bitset wire 독립 근거 대기. WP13/WP14/G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가; 소규모 1개 배치 후 중단.
+
 ## 2026-12-14 — IMPL-164p (CURRENT)
 
 ## IMPL-164p — execute reviewed inline primitive array members on the shared Core origin · PARTIAL/IN_PROGRESS
