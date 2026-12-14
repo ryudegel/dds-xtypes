@@ -1,5 +1,16 @@
 # DDS-XTypes R2.3 구조 정리 재개 지침 (2026-12-15 KST)
 
+## 2026-12-15 — 사용자 지시 정정: 파일 수 목표 폐기, 구조·실행 최적화 우선 (CURRENT, 최우선)
+
+사용자 원문: "목표가 꼭 50개는 아니야 최적화가 필요하다는 얘기야". 기존 제품 50개 이하/46개 후보는 강제 목표·완료 조건·진척률 산식이 아니다. 아래 및 과거 문서의 수치 목표, 목표 대비 감축률/잔여 감축 수는 역사 기록으로만 취급한다. 현재 제품 147개(최초 163개 대비 16개 제거)는 관찰 지표일 뿐 성능 개선 증거나 진척률이 아니다.
+
+- 표준 의미/기능, 정확성, 실패 원자성, 소유권, 자원 한도, wire 호환성 및 승인된 모듈 경계를 보존한다. 승인 canonical 42 계약, 단일 공통 TypeArena/NativeData/registry, Traditional/Modern 독립 binding 및 static DAT 비의존, 고정 dds-cdr 직접 재사용은 그대로 유지한다.
+- 실제 중복 책임/상태/변환/검사/호출 경로를 근거로 최적화한다. 파일과 클래스는 응집도, 결합도, 변경 영향, 컴파일 의존성, 테스트 가능성, 공개 API/ABI, 실제 hot path의 시간·메모리 비용을 보고 통합 또는 분리한다. 파일 수 때문에 giant header, 추가 wrapper, 기능 삭제, 성급한 추상화, 불필요한 CPP 분리 등을 하지 않는다. 필요한 경우 파일 증가도 허용한다.
+- 각 변경은 기존 main/DynamicType/현행 공통 구현 및 표준/계약을 대조하여 필요성, 중복 여부, 호출자, 비용 가설, 보존 기능 및 회귀시험 계획을 기록한다. 성능은 이후 동일 환경·동일 데이터·동일 설정의 전후 benchmark로 검증한다(생성/접근/대량 collection/직렬화·역직렬화, CPU 시간·할당/복사·peak 메모리·대형 payload). 측정되지 않은 개선은 기대 효과 또는 가설로 명시한다. 파일 수로 성능을 추정하지 않는다.
+- 완료 판정은 책임과 의존성의 적절성, 실제 불필요한 중복 제거, 기능/표준 보존, 독립 리뷰 및 기존 승인 검증 gate로 결정한다. 숫자 목표로 batch를 강행하지 않는다. 진행 보고는 완료 책임/구조 변경/미검증/실측 증거 중심으로 한다.
+- RFA-003b 실제 제품 커밋 `0ffee45bc2f4c2d0bf87ec22c87a34dd9de06c7d`, 다음 RFA-003c는 TypedCollectionValues/legacy storage/stage의 실제 사용 관계부터 분석하고 이점이 입증 가능한 범위만 변경한다. ScalarSample/StructureScalarSample 등도 실제 책임을 확인 후 유지/통합/분리 판단. 기존 삭제분은 자동 복원하지 않되 기능 보존 및 구조 적정성을 리뷰한다. 이번 DCR-378은 사용자 지시의 정정 문서만 변경한다. 빌드/시험/CI 금지 및 [skip ci], 배치별 nonforce commit, 사용량 규칙, WP13/WP14/G1~G7 OPEN 유지.
+
+
 ## 2026-12-15 — RFA-003b: primitive collection 전용 저장/Binding 제거 (PARTIAL/IN_PROGRESS)
 
 부모 `77382b256734239bc74856c8fbaf1c624fd70b08`. Boolean/Int32 Array/Sequence sample 4개, XCDR2 dynamic Binding 4개, TypedArrayLayout/TypedSequenceLayout/TypedSequenceReadStorage 3개 총 11개 제품 헤더 삭제. 기존 fixture를 NativeData/TypedBlock/PrimitiveWirePlan/DynamicEncoder/DynamicDecoder로 이관; 양 endian 독립 bare wire, 초기값/기본값, bound, malformed/trailing/short/noncanonical bool, layout identity, same-owner 실제 charged bytes와 후보 동시 한도, active stage, 성공/실패 revision, 다차원 flat 순서 시험 작성. 실제 공통 strict-descendant array loan 중 decode 거부 및 loan/revision 보존은 native_final_aggregate_codec_test에 추가. 구형 root primitive range loan은 승인 DAT의 strict descendant loan과 다른 내부 prototype으로서 재현하지 않으며 raw pointer 장기 pin API를 새로 만들지 않는다. 직전 RFA-003a fixture의 max_live_instances=0 오류를 1로 수정. 기존 RFA-002b 303 경로 lexical caller 감사와 이후 변경된 제품/시험/build 경로를 다시 비교/검색, 삭제 식별자 직접 잔여 확인; 매크로/외부 caller/AST 검증 OPEN. 제품 158→147 (detail 103→96), 최초 163 대비 16개 삭제. DCR-377 PENDING. static 독립 PrimitiveArray/SequenceXcdr2와 4 typed alias는 이번 삭제 범위에서 제외, TypedCollectionReadStorage 실제 alias 및 scalar fixture 잔존. 전체 함수/알고리즘 의미 매핑 및 normative 판정 OPEN. 다음 RFA-003c: TypedCollectionValues 실제 allocator alias를 공통 엔진에 이관하고 legacy TypedCollectionReadStorage/DecodeStage 및 scalar_sample_test의 storage/loan/owner fixture를 NativeData/TypedBlock의 승인 계약으로 이관·제거; 이후 ScalarSample/StructureScalarSample의 KeyHash/loan/type-object caller 정리. 승인 canonical/NativeData 엔진/고정 dds-cdr/main/DynamicType 변경 없음. configure/build/compile/test/CI 미실행, [skip ci], 사용량 직접 조회 불가로 1배치 종료. WP13/WP14/G1~G7 OPEN.
@@ -65,7 +76,7 @@
 
 ## 4. 구조 목표 (사용자와 논의한 후보, 확정 ABI/파일 배치 아님)
 
-제품 50개 이하 목표. 46개 후보: WP01 Common 2, WP02 TypeModel 2, WP03 TypeBuilder 2, WP04 DynamicData 4, WP05 TypeObject 4, WP06 TypeCompatibility 2, WP07 Serialization 4, WP08 TypeParser 3, WP09 LanguageBinding 2, WP10 TypeDiscovery 2, WP11 TypeSupport 3, 공개/경계 header 16. 30 내부 + 16 공개 = 46. 파일 수에 맞춰 기능 삭제하거나 giant umbrella header로 의존성을 무너뜨리지 않는다. 기존 42 계약(40 내부 책임+고정 CDR+GEN 보류), 11 관리 WP, 한 제품 라이브러리, 단일 TypeArena/NativeData/participant registry, Traditional/Modern 독립 바인딩 및 공통 engine, Static의 DAT 비의존 유지. 비템플릿 구현은 CPP, 템플릿/표준 공개 경로 유지, PIMPL 또는 최소 private 구조, 단일 DLL/SO 목표. 공개 ABI는 아직 미확정.
+과거 46개 파일 배치 후보(참고용이며 현재 수치 목표 없음): WP01 Common 2, WP02 TypeModel 2, WP03 TypeBuilder 2, WP04 DynamicData 4, WP05 TypeObject 4, WP06 TypeCompatibility 2, WP07 Serialization 4, WP08 TypeParser 3, WP09 LanguageBinding 2, WP10 TypeDiscovery 2, WP11 TypeSupport 3, 공개/경계 header 16. 30 내부 + 16 공개 = 46. 파일 수에 맞춰 기능 삭제하거나 giant umbrella header로 의존성을 무너뜨리지 않는다. 기존 42 계약(40 내부 책임+고정 CDR+GEN 보류), 11 관리 WP, 한 제품 라이브러리, 단일 TypeArena/NativeData/participant registry, Traditional/Modern 독립 바인딩 및 공통 engine, Static의 DAT 비의존 유지. 비템플릿 구현은 CPP, 템플릿/표준 공개 경로 유지, PIMPL 또는 최소 private 구조, 단일 DLL/SO 목표. 공개 ABI는 아직 미확정.
 
 특히 TypeModel/TypeBuilder/TypeParser는 RFA 최초 원장 기준 27/14/11 = 52개 파일 후보로 과도한 분리 여부 우선 검토. Annotation/Builtin/Scope/descriptor 처리의 실제 책임을 확인하여 공통 타입 모델 및 builder 구현 안에서 묶는다. IDL/XML은 parser 공용 인터페이스와 semantic builder 재사용, XML 외부 의존성 격리 유지. 동일한 이름이나 역할이라고 바로 병합하지 않는다.
 
