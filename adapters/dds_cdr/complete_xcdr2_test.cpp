@@ -431,11 +431,11 @@ int main() {
         check(w::TypeInformationWire::check_ordinary_advertisement(bad_count,*info,budget)==Status::Malformed);
         // 같은 paired evidence의 Complete 본문을 저장소에서 읽어
         // 별도 native import 없이 WireSchema로 발행한다.
-        struct Clock {std::uint64_t now=10;};
+        struct Clock {std::uint64_t now=10;mutable unsigned reads=0;};
         const auto clock=std::make_shared<Clock>();
         const auto min_alias_bytes=w::MinimalXcdr2Wire::encode_object(min_alias);
         TypeLookupStore store(4,paired_bytes.size()+wire_alias.size()+min_bytes.size()+min_alias_bytes.size(),4,7,
-            {clock,[](const void* p) noexcept {return static_cast<const Clock*>(p)->now;}});
+            {clock,[](const void* p) noexcept {const auto* source=static_cast<const Clock*>(p);++source->reads;return source->now;}});
         OperationBudget remote_budget({100000,1000,64,1000000});
         LookupDeadline deadline;
         check(store.deadline_after(10,deadline)==Status::Ok);
@@ -485,9 +485,12 @@ int main() {
               lookup_budget,lookup_info)==Status::Ok);
         check(lookup_info && lookup_info->complete().id.bytes==paired_id.bytes);
         std::optional<w::OrdinaryRemoteSchema> advertised_remote;
+        const auto reads=clock->reads;
         check(w::OrdinaryRemoteSchema::resolve_advertised(store,deadline,announcement,mapping,
               4096,4096,lookup_budget,advertised_remote)==Status::Ok);
         check(advertised_remote && advertised_remote->root_id().bytes==paired_id.bytes);
+        // 한 조회의 전후 tick, pair 검증 후 tick, 최종 schema 발행 전 tick.
+        check(clock->reads-reads==4);
         check(w::resolve_ordinary_information(store,deadline,announcement,{},4096,4096,
               lookup_budget,lookup_info)==Status::InsufficientInformation &&
               lookup_info->complete().id.bytes==paired_id.bytes);

@@ -138,11 +138,17 @@ public:
 // 광고 목록은 부분적일 수 있다. 후보 매핑은 조회 힌트일 뿐이며
 // 실제 Complete/Minimal 양쪽 폐쇄와 투영, 광고의 모든 알려진 필드를 검증한다.
 // SCC는 별도 증거 경계로 남긴다. 실패 시 기존 out을 보존한다.
-inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore& store,
+struct VerifiedOrdinaryLookupSnapshot {
+    OrdinaryTypeInformation information;
+    CompleteOrdinaryWireEvidence complete;
+    CompleteDependencies catalog;
+};
+
+inline detail::Status verify_ordinary_lookup_snapshot(const detail::TypeLookupStore& store,
         detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
         const CompleteToMinimalIds& candidates,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,
-        std::optional<OrdinaryTypeInformation>& out,
+        std::optional<VerifiedOrdinaryLookupSnapshot>& out,
         const std::vector<CompleteHash>& annotation_candidates={},
         const std::optional<detail::ArenaLimits>& annotation_limits={}) noexcept {
     using detail::Status;
@@ -212,7 +218,7 @@ inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore
             }
         }
         st=reserve();if(st!=Status::Ok)return st;
-        const auto c=CompleteXcdr2Wire::decode_ordinary_evidence(*complete,body(reply.objects[0].body),
+        auto c=CompleteXcdr2Wire::decode_ordinary_evidence(*complete,body(reply.objects[0].body),
             cd,suboperation_bytes,suboperation_steps);
         st=reserve();if(st!=Status::Ok)return st;
         const auto m=MinimalXcdr2Wire::decode_ordinary_evidence(*minimal,body(reply.objects[1].body),
@@ -236,12 +242,27 @@ inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore
         st=TypeInformationWire::check_ordinary_advertisement(advertisement,*candidate,budget);
         if(st!=Status::Ok)return st;
         st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
-        out=std::move(candidate);
+        // 두 domain을 검증한 조회의 소유 DTO를 재조회 없이 상위 투영에 전달한다.
+        out=VerifiedOrdinaryLookupSnapshot{std::move(*candidate),std::move(c),std::move(cd)};
         return Status::Ok;
     }catch(const std::length_error&){return Status::LimitExceeded;}
     catch(const std::bad_alloc&){return Status::LimitExceeded;}
     catch(const std::invalid_argument&){return Status::InsufficientInformation;}
     catch(...){return Status::Malformed;}
+}
+
+inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore& store,
+        detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
+        const CompleteToMinimalIds& candidates,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,
+        std::optional<OrdinaryTypeInformation>& out,
+        const std::vector<CompleteHash>& annotation_candidates={},
+        const std::optional<detail::ArenaLimits>& annotation_limits={}) noexcept {
+    std::optional<VerifiedOrdinaryLookupSnapshot> snapshot;
+    const auto st=verify_ordinary_lookup_snapshot(store,deadline,advertisement,candidates,
+        suboperation_bytes,suboperation_steps,budget,snapshot,annotation_candidates,annotation_limits);
+    if(st==detail::Status::Ok)out=std::move(snapshot->information);
+    return st;
 }
 
 // 검증된 Complete TypeInformation과 저장소의 실제 정규 본문을 결합한
@@ -333,11 +354,11 @@ public:
             const TypeInformationAdvertisement& advertisement,const CompleteToMinimalIds& candidates,
             std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
             std::optional<OrdinaryRemoteSchema>& out) noexcept {
-        std::optional<OrdinaryTypeInformation> info;
-        const auto st=resolve_ordinary_information(store,deadline,advertisement,candidates,
-            suboperation_bytes,suboperation_steps,budget,info);
+        std::optional<VerifiedOrdinaryLookupSnapshot> snapshot;
+        const auto st=verify_ordinary_lookup_snapshot(store,deadline,advertisement,candidates,
+            suboperation_bytes,suboperation_steps,budget,snapshot);
         if(st!=Status::Ok)return st;
-        return resolve(store,deadline,*info,suboperation_bytes,suboperation_steps,budget,out);
+        return project_verified(store,deadline,snapshot->information,snapshot->complete,snapshot->catalog,budget,out);
     }
 
     // annotation-only 검증을 선택한 광고도 동일한 저장소 시한 및 실패 보존 경로를 사용한다.
@@ -346,11 +367,11 @@ public:
             const CompleteToMinimalIds& candidates,const std::vector<CompleteHash>& annotations,
             detail::ArenaLimits limits,std::size_t suboperation_bytes,std::size_t suboperation_steps,
             detail::OperationBudget& budget,std::optional<OrdinaryRemoteSchema>& out) noexcept {
-        std::optional<OrdinaryTypeInformation> info;
-        const auto st=resolve_ordinary_information(store,deadline,advertisement,candidates,
-            suboperation_bytes,suboperation_steps,budget,info,annotations,limits);
+        std::optional<VerifiedOrdinaryLookupSnapshot> snapshot;
+        const auto st=verify_ordinary_lookup_snapshot(store,deadline,advertisement,candidates,
+            suboperation_bytes,suboperation_steps,budget,snapshot,annotations,limits);
         if(st!=Status::Ok)return st;
-        return resolve(store,deadline,*info,suboperation_bytes,suboperation_steps,budget,out);
+        return project_verified(store,deadline,snapshot->information,snapshot->complete,snapshot->catalog,budget,out);
     }
 
     static Status resolve(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
@@ -399,6 +420,25 @@ public:
             st=budget.charge(suboperation_steps,0,suboperation_bytes);if(st!=Status::Ok)return st;
             const auto verified=CompleteXcdr2Wire::decode_ordinary_evidence(root.id,body(reply.objects.front().body),
                 catalog,suboperation_bytes,suboperation_steps);
+            return project_verified(store,deadline,info,verified,catalog,budget,out);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(const std::invalid_argument&){return Status::Malformed;}
+         catch(...){return Status::Error;}
+    }
+
+private:
+    static Status project_verified(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+            const OrdinaryTypeInformation& info,const CompleteOrdinaryWireEvidence& verified,
+            const CompleteDependencies& catalog,detail::OperationBudget& budget,
+            std::optional<OrdinaryRemoteSchema>& out) noexcept {
+        const auto root=info.complete();
+        const auto minimal_root=info.minimal();
+        const auto& expected=info.complete_dependencies();
+        if(verified.root_id().bytes!=root.id.bytes ||
+           verified.root_serialized_body_size()!=root.serialized_body_size)return Status::Malformed;
+        try {
+            Status st;
             if(verified.dependencies().size()!=expected.size())return Status::InsufficientInformation;
             for(std::size_t i=0;i<expected.size();++i){
                 st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
@@ -423,7 +463,6 @@ public:
          catch(...){return Status::Error;}
     }
 
-private:
     // 이미 정규 검증을 끝낸 DTO에서 wire 필드만 읽는다. 임시 graph는
     // 한 번 성공한 hash 노드를 공유하고 native arena를 만들지 않는다.
     class Projection final {

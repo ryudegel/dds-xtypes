@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-108x resolve mixed SCC evidence from one deadline-bound lookup · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-110o project advertised remote schema from the verified lookup snapshot · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `484dd9ab6164fb823c33952dee9b7cc3f369f5c9`. 광고에서 두 도메인을 확인한 같은 조회의 Complete root와 catalogue 소유 DTO를 wire-only projection에 넘겨 재조회·중복 decode를 제거한다. 별도 verified TypeInformation 진입점과 annotation 경로가 투영·deadline을 공유한다. 한 번 조회 경계의 clock fixture 작성·미실행. SCC schema와 미지원 annotation은 보류 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. DCR-218 독립 검토 대기. 다음 IMPL-113u native/remote pair QoS의 검증 encoding과 방향성 경계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-108x resolve mixed SCC evidence from one deadline-bound lookup · PARTIAL/IN_PROGRESS
 
 부모 `438c7a9de8af63169cdb09b2b3567f1f727055ab`. TypeLookupStore의 한 snapshot을 실제 mixed proof로 연결하고 검증 완료 후 동일 deadline을 다시 확인한 경우에만 발행한다. 정상 known pair, 미보유 dependency 및 외부 store deadline의 출력 보존 fixture 작성·미실행. 혼합 원본 저장 권한과 전송 세션은 별도 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-217 독립 검토 대기. 다음 IMPL-110o 검증된 ordinary snapshot과 WireSchema로 투영하는 기존 경계를 점검하고 dependency 소유 증거를 재사용. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 
