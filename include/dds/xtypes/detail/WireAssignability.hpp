@@ -242,11 +242,16 @@ private:
         WireAssignment child;
         st=node(*reader.element,*writer.element,depth+1,child,allow_nested_aggregate);if(st!=Status::Ok)return st;
         if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
+        bool supported_storage=reader.element_flags.external!=true && writer.element_flags.external!=true;
         if(reader.kind==Kind::Map){
             WireAssignment key;
             st=node(*reader.key,*writer.key,depth+1,key,false);if(st!=Status::Ok)return st;
-            if(key.verdict!=Verdict::Assignable){out.verdict=key.verdict;return Status::Ok;}
+            if(key.verdict==Verdict::NotAssignable){out.verdict=key.verdict;return Status::Ok;}
+            supported_storage=supported_storage && reader.key_flags.external!=true && writer.key_flags.external!=true;
+            if(key.verdict!=Verdict::Assignable)child.verdict=Verdict::Indeterminate;
         }
+        // 기존 구조체/union 경계와 같이 명시 external collection storage는
+        // 지원 범위 밖이다. 단, 이미 증명된 타입 불일치는 숨기지 않는다.
         out.verdict=child.verdict;
         if(out.verdict==Verdict::Assignable && reader.kind!=Kind::Array){
             out.all_source_collection_lengths_fit=all_lengths_fit(reader,writer);
@@ -255,6 +260,7 @@ private:
                 out.verdict=!fit?Verdict::Indeterminate:*fit?Verdict::Assignable:Verdict::NotAssignable;
             }
         }
+        if(out.verdict==Verdict::Assignable && !supported_storage)out.verdict=Verdict::Indeterminate;
         return Status::Ok;
     }
 
@@ -348,7 +354,9 @@ private:
             if(!w.discriminator_key)return union_key_coverage(r,w,depth,out);
             return key_holder(*r.discriminator,*w.discriminator,depth+1,out);
         }
-        if(!collection(w.kind))return Status::Ok;
+        // 동일 TypeArena의 key-shape gate는 map을 key projection으로 허용하지 않는다.
+        // 별도 원격 key admission도 없는 현재 경계에서는 map holder를 승격하지 않는다.
+        if(!collection(w.kind) || w.kind==Kind::Map)return Status::Ok;
         if(r.element_flags.external!=false || w.element_flags.external!=false)return Status::Ok;
         if(w.kind==Kind::Array){
             st=budget_.charge(r.dimensions.size(),0,0);if(st!=Status::Ok)return st;
@@ -361,11 +369,6 @@ private:
         WireAssignment element;
         st=key_holder(*r.element,*w.element,depth+1,element);if(st!=Status::Ok)return st;
         if(element.verdict!=Verdict::Assignable){out.verdict=element.verdict;return Status::Ok;}
-        if(w.kind==Kind::Map){
-            if(r.key_flags.external!=false || w.key_flags.external!=false)return Status::Ok;
-            WireAssignment key;st=key_holder(*r.key,*w.key,depth+1,key);if(st!=Status::Ok)return st;
-            if(key.verdict!=Verdict::Assignable){out.verdict=key.verdict;return Status::Ok;}
-        }
         out.verdict=Verdict::Assignable;return Status::Ok;
     }
 

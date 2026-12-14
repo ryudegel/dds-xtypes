@@ -884,3 +884,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-113r union key coverage · PARTIAL/IN_PROGRESS
 
 부모 `9b14411b81228180823637af858e08bc8cc8b0d1`. IMPL-113r: 기존 Minimal union_key_coverage의 primitive discriminator 영역 분할을 공용 WireAssignability KeyHolder로 연결. 명시 label 합집합 및 남은 default 영역마다 실제 writer branch의 reader 존재/related key bound 검사, 같은 label lookup을 data 비교에 재사용. enum domain/비-delimited nested union은 보수적으로 미확정. 양방향 string bound 및 reader default 누락 fixture 작성·미실행. DCR-212 독립 리뷰 대기. 다음 113s. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-113s collection evidence boundaries · PARTIAL/IN_PROGRESS
+
+부모 `0a27a883347bfeb612e023a1b75774c7a6199329`. IMPL-113s: 공용 collection 비교에서 명시 external element/map key storage를 기존 aggregate 제한과 일치시켜 양의 판정을 보류하되 증명된 child/bound 불일치는 유지한다. map key/element의 불확정 결과 결합 및 TypeArena key-shape의 map 제외를 KeyHolder에 맞춤. 외부 storage/leaf 불일치 fixture 작성·미실행. 표준상 external 자체를 비호환으로 단정하지 않는다. DCR-213 독립 리뷰 대기. 다음 113t. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

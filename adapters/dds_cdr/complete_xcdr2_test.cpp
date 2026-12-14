@@ -1031,6 +1031,18 @@ int main() {
         check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
         seq.element_flags.try_construct.reset();seq.key_flags.external=false;
         check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
+        // 명시 external storage는 제한된 wire comparison에서 양의 근거가 아니다.
+        seq.key_flags.external.reset();seq.element_flags.external=true;
+        WireSchema external;
+        check(WireSchema::validate_graph({leaf,seq},1,budget,external)==Status::Ok);
+        WireAssignment external_result;
+        check(WireAssignability::compare(external,old,budget,external_result)==Status::Ok &&
+              external_result.verdict==WireAssignmentVerdict::Indeterminate);
+        auto different_leaf=leaf;different_leaf.kind=Kind::Boolean;
+        WireSchema incompatible;
+        check(WireSchema::validate_graph({different_leaf,seq},1,budget,incompatible)==Status::Ok);
+        check(WireAssignability::compare(external,incompatible,budget,external_result)==Status::Ok &&
+              external_result.verdict==WireAssignmentVerdict::NotAssignable);
         // 순환 shape-only collection은 재방문을 동등성으로 승격하지 않는다.
         WireSchemaNode cycle;cycle.kind=Kind::Sequence;cycle.element=0;cycle.bound=8;
         WireSchema recursive;
