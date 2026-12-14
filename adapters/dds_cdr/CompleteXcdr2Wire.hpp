@@ -71,6 +71,16 @@ public:
         return {hash_body(range(bytes),steps)};
     }
 
+    // 외부 참조를 아직 해소하지 않은 ordinary 본문을 읽는다. 해시 증거는 발행하지 않는다.
+    static CompleteTypeObject decode_object_candidate(std::string_view received,
+            std::size_t max_bytes,std::size_t& steps) {
+        Wire reader(max_bytes);
+        borrow(reader,received,max_bytes);
+        auto object=read_body(reader,steps);
+        require(reader.buffer_.remaining()==0);
+        return object;
+    }
+
     static CompleteTypeObject decode_wire_object(const CompleteHash& id,std::string_view received,
             std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
         return decode_canonical(id,received,max_bytes,steps);
@@ -416,13 +426,10 @@ private:
             std::size_t& max_bytes,std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr,
             const CompleteDependencies* annotation_dependencies=nullptr,
             std::vector<std::uint8_t>* retained_bytes=nullptr) {
-        Wire reader(max_bytes);
-        borrow(reader,received,max_bytes);
+        if(received.size()>max_bytes)throw std::length_error("Complete TypeObject received byte limit");
         verify_hash(id.bytes,received,steps);
-        // Core 프레임이 롤백되어도 외부 steps는 복원하지 않는다. 기존 Minimal
-        // reader와 Complete writer에 동일한 잔여값을 참조로 전달한다.
-        auto object=read_body(reader,steps);
-        require(reader.buffer_.remaining()==0);
+        // 읽기와 정규 판정에 동일 잔여 작업량을 사용한다.
+        auto object=decode_object_candidate(received,max_bytes,steps);
         auto canonical=encode_body(object,max_bytes,steps,references,annotation_dependencies);
         verify_canonical(canonical,received,steps);
         max_bytes-=canonical.size();

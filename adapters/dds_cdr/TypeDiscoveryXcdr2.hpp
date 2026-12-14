@@ -45,6 +45,65 @@ inline detail::Status resolve_closed_scc_pair(const detail::TypeLookupStore& sto
      catch(...){return Status::Error;}
 }
 
+// 동일 조회 snapshot에 있는 두 도메인의 raw 본문에서만 혼합 SCC 증거를 발행한다.
+// TypeIdentifierWithSize의 advertised extent는 실제 그룹 본문 길이로 단정하지 않는다.
+inline detail::Status verify_mixed_scc_snapshot(const detail::MixedLookupReply& snapshot,
+        const detail::TypeIdentifierWithSize& complete,const detail::TypeIdentifierWithSize& minimal,
+        const CompleteToMinimalIds& mapping,detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,
+        detail::OperationBudget& budget,std::optional<ClosedSccPairEvidence>& out) noexcept {
+    using detail::Status;
+    const auto* root=std::get_if<CompleteComponentMemberId>(&complete.id.value);
+    const auto* peer=std::get_if<MinimalComponentMemberId>(&minimal.id.value);
+    if(!root || !peer || root->index || peer->index || root->length<2 || root->length!=peer->length ||
+       !complete.serialized_body_size || !minimal.serialized_body_size || !bytes || !steps)
+        return Status::InvalidArgument;
+    try {
+        auto st=budget.charge(steps,0,bytes);if(st!=Status::Ok)return st;
+        std::size_t raw_remaining=bytes,decode_steps=steps;
+        using Bodies=OrdinarySccPairEvidence::ReceivedBodies;
+        Bodies cdo,cco,mdo,mco;
+        CompleteDependencies cd;
+        CompleteComponents cc;
+        MinimalDependencies md;
+        MinimalComponents mc;
+        std::string_view complete_body;
+        for(const auto& record:snapshot.records) {
+            st=budget.charge(1,2,sizeof(Bodies::value_type));if(st!=Status::Ok)return st;
+            if(record.body.empty())return Status::Malformed;
+            if(record.body.size()>raw_remaining)return Status::LimitExceeded;
+            raw_remaining-=record.body.size();
+            const std::string_view body(reinterpret_cast<const char*>(record.body.data()),record.body.size());
+            if(const auto* c=std::get_if<CompleteHash>(&record.id.value)) {
+                if(!cdo.emplace(c->bytes,body).second)return Status::Malformed;
+                cd.emplace(c->bytes,CompleteXcdr2Wire::decode_object_candidate(body,body.size(),decode_steps));
+            } else if(const auto* m=std::get_if<MinimalHash>(&record.id.value)) {
+                if(!mdo.emplace(m->bytes,body).second)return Status::Malformed;
+                md.emplace(m->bytes,MinimalXcdr2Wire::decode_object_candidate(body,body.size(),decode_steps));
+            } else if(const auto* group=std::get_if<CompleteComponentMemberId>(&record.id.value)) {
+                if(group->index)return Status::Malformed;
+                if(group->component.bytes==root->component.bytes) {
+                    if(!complete_body.empty() || group->length!=root->length)return Status::Malformed;
+                    complete_body=body;
+                } else {
+                    if(!cco.emplace(group->component.bytes,body).second)return Status::Malformed;
+                    cc.emplace(group->component.bytes,CompleteXcdr2Wire::decode_component_candidate(
+                        *group,body,body.size(),decode_steps));
+                }
+            } else if(const auto* minimal_group=std::get_if<MinimalComponentMemberId>(&record.id.value)) {
+                if(!mco.emplace(minimal_group->component.bytes,body).second)return Status::Malformed;
+                mc.emplace(minimal_group->component.bytes,MinimalXcdr2Wire::decode_component_candidate(
+                    *minimal_group,body,body.size(),decode_steps));
+            } else return Status::Malformed;
+        }
+        if(complete_body.empty() || mc.find(peer->component.bytes)==mc.end())return Status::InsufficientInformation;
+        return ClosedSccPairEvidence::verify_received_with_dependencies(complete,complete_body,minimal,
+            cd,cc,md,mc,mapping,cdo,cco,mdo,mco,limits,bytes,steps,budget,out);
+    }catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Malformed;}
+     catch(...){return Status::Error;}
+}
+
 // 등록 authority는 내부 discovery composition에 두고 wire/설치 preview header에 노출하지 않는다.
 class OrdinaryCompleteRegistration final {
 public:

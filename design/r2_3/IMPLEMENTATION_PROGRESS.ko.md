@@ -896,3 +896,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108v reuse raw SCC frame readers for mixed lookup candidates · PARTIAL/IN_PROGRESS
 
 부모 `9b192137f01eca5370200c3949a4f76a90cb4d37`. Complete/Minimal 양쪽에서 group index 0과 기존 bounded frame parser를 재사용해 raw DTO 후보를 해석하며 기존 검증 진입점도 같은 parser를 사용한다. 길이·잘린 body의 미실행 fixture를 추가했다. 단순 프레임 해석에서 증거는 발행하지 않는다 변경 경로 `adapters/dds_cdr/CompleteXcdr2Wire.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-215 독립 검토 대기. 다음 IMPL-108w TypeDiscoveryXcdr2.hpp에서 혼합 조회 snapshot의 ordinary/SCC 후보 카탈로그 구성 및 기존 전체 검증과 연결. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-108w verify raw mixed SCC snapshot through existing closure proof · PARTIAL/IN_PROGRESS
+
+부모 `49c09ebf1286dc1bc0bbb8a223fbc8c3ba900f04`. 동일 raw snapshot에서 domain별 ordinary/SCC DTO와 원본을 함께 구성하고 중복·누락 및 동일 누적 해석량을 확인한 뒤 기존 full closure/hash/strict projection/원본 대조로 위임한다. 외부 group 정상 및 누락 실패의 기존 증거 보존 fixture 작성·미실행. advertised extent 해석은 보류 변경 경로 `adapters/dds_cdr/CompleteXcdr2Wire.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-216 독립 검토 대기. 다음 IMPL-108x TypeLookupStore의 get_mixed_before와 이 검증기를 같은 deadline 경계로 연결. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

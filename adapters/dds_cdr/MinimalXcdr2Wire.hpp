@@ -87,16 +87,23 @@ public:
         return decode_and_verify_ordinary(id,received,dependencies,max_bytes,steps,nullptr);
     }
 
-    // 의존 객체의 본문을 읽기 위한 wire-only 경계. 정규 바이트와 해시만
-    // 확인하며 이 결과 자체로 ordinary closure 또는 등록 증거를 발행하지 않는다.
-    static MinimalTypeObject decode_wire_object(const MinimalHash& id,std::string_view received,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+    // 혼합 조회의 ordinary 후보만 읽는다. 검증에는 원본과 전체 카탈로그가 필요하다.
+    static MinimalTypeObject decode_object_candidate(std::string_view received,
+            std::size_t max_bytes,std::size_t& steps) {
         if(received.size()>max_bytes)throw std::length_error("Minimal object wire size limit");
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
             reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
         auto object=reader.read_type_object(steps);
         require_valid_wire(reader.buffer_.remaining()==0);
+        return object;
+    }
+
+    // 의존 객체의 본문을 읽기 위한 wire-only 경계. 정규 바이트와 해시만
+    // 확인하며 이 결과 자체로 ordinary closure 또는 등록 증거를 발행하지 않는다.
+    static MinimalTypeObject decode_wire_object(const MinimalHash& id,std::string_view received,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        auto object=decode_object_candidate(received,max_bytes,steps);
         const auto canonical=encode_ordinary_checked(object,max_bytes,steps);
         debit_read(steps,received.size());
         require_valid_wire(matches_received(canonical,received));

@@ -613,6 +613,19 @@ int main() {
         check(w::ClosedSccPairEvidence::verify_received_with_dependencies(parent_ca,as_range(parent_body),
             parent_ma,{},external_groups,{},parent_mc,parent_ids,{},cr,{},mr,
             witness_limits,4096,10000,parent_budget,proof)==Status::Ok && proof->all_received());
+        const auto snapshot_body=[](std::string_view body) {
+            return std::vector<std::uint8_t>(body.begin(),body.end());
+        };
+        dds::xtypes::detail::MixedLookupReply snapshot{{
+            {parent_ca.id,parent_body},
+            {{w::CompleteComponentMemberId{digest,2,0}},snapshot_body(as_range(received))},
+            {parent_ma.id,parent_min_body},
+            {{w::MinimalComponentMemberId{witness_hash,2,0}},snapshot_body(witness_resolved)}}};
+        check(w::verify_mixed_scc_snapshot(snapshot,parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,
+            parent_budget,proof)==Status::Ok && proof->all_received());
+        snapshot.records.pop_back();
+        check(w::verify_mixed_scc_snapshot(snapshot,parent_ca,parent_ma,parent_ids,witness_limits,4096,10000,
+            parent_budget,proof)==Status::Malformed && proof->all_received());
         auto missing_raw=mr;missing_raw.erase(witness_hash.bytes);
         check(w::ClosedSccPairEvidence::verify_received_with_dependencies(parent_ca,as_range(parent_body),
             parent_ma,{},external_groups,{},parent_mc,parent_ids,{},cr,{},missing_raw,
