@@ -409,6 +409,20 @@ int main(){
         check(Unsupported::key_maximum_size(gb,maximum)==Status::Unsupported && maximum==17);
         OperationBudget none({0,0,0,0});
         check(Key16::key_maximum_size(none,maximum)==Status::BudgetExceeded && maximum==17);
+        KeySample sample{2,1,true,99};
+        std::string canonical(16,'\0');canonical[7]=1;canonical[15]=2;
+        const auto inline_hash=finish_key_hash(canonical,16);
+        KeyHash hash{};
+        check(Key16::calculate_key_hash(sample,16,gb,hash)==Status::Ok && hash==inline_hash);
+        canonical.push_back('\1');
+        const auto digest=finish_key_hash(canonical,17);
+        check(Key17::calculate_key_hash(sample,17,gb,hash)==Status::Ok && hash==digest);
+        sample.ignored=-123;
+        check(Key17::calculate_key_hash(sample,17,gb,hash)==Status::Ok && hash==digest);
+        check(Key17::calculate_key_hash(sample,16,gb,hash)==Status::LimitExceeded && hash==digest);
+        check(Key17::calculate_key_hash(sample,17,none,hash)==Status::BudgetExceeded && hash==digest);
+        check(Keyless::calculate_key_hash(sample,16,gb,hash)==Status::Precondition && hash==digest);
+        check(Unsupported::calculate_key_hash(FloatKey{1.0f},16,gb,hash)==Status::Unsupported && hash==digest);
     }
     // Declaration order differs from canonical MemberId order. 16/17 boundary
     // must select hash mode from schema maximum, not runtime input length.

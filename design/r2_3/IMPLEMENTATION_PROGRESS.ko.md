@@ -1477,3 +1477,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164c — lower reviewed static fixed integral key maximum independently · PARTIAL/IN_PROGRESS
 
 부모 `3ad8f3f5710d71e848384d6b9f19c1301b7482de`. StaticFinalStructCodec에서 명시 StaticKeyField 중 검토된 고정 정수/Boolean의 canonical MemberId 순서와 선언 최대를 독립 constexpr projection 및 Core CdrSizeCalculator로 산정한다. keyless/지원하지 않는 key type/예산 오류는 출력 유지. 16/17 경계 및 non-key 필드 제외 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-355 독립 검토 대기. 다음: 같은 정적 key projection을 기존 Core writer와 finish_key_hash 실행에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164d — calculate reviewed static canonical fixed integral KeyHash · PARTIAL/IN_PROGRESS
+
+부모 `ae3b060d822bbe6ed83ad8469dfc7ebaba9789d9`. 검토된 정적 고정 정수/Boolean key projection 순서대로 기존 Core XCDR2 BE scalar writer에 값을 기록하고 기존 finish_key_hash를 호출한다. schema 최대와 scratch cap 분리, non-key 제외, 정확한 canonical extent 확인 및 실패 출력 보존. 16/17 경계·순서·non-key·cap·budget fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-356 독립 검토 대기. 다음: StaticTypeSupport owner 검증 및 정적/동적 동일 키 비교 연계. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

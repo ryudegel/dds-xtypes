@@ -3,6 +3,7 @@
 #include "StaticScalarCodec.hpp"
 #include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MemberId.hpp>
+#include <dds/xtypes/detail/KeyHash.hpp>
 #include <array>
 #include <limits>
 
@@ -165,6 +166,40 @@ public:
         }
     }
 
+    // 고정 정수/Boolean key의 canonical bytes를 기존 Core에 직접 기록한다.
+    // 현재 표본의 wire profile이나 길이로 hash 모드를 결정하지 않는다.
+    static Status calculate_key_hash(const T& sample,std::size_t byte_limit,OperationBudget& budget,
+                                     KeyHash& out) noexcept {
+        if constexpr(!supported || !fixed_key_supported)return Status::Unsupported;
+        else if constexpr(!key_count)return Status::Precondition;
+        else{
+            if(!byte_limit)return Status::InvalidArgument;
+            std::size_t maximum=0;
+            auto st=key_maximum_size(budget,maximum);if(st!=Status::Ok)return st;
+            if(maximum>byte_limit)return Status::LimitExceeded;
+            st=budget.charge(1,0,maximum);if(st!=Status::Ok)return st;
+            try{
+                cdr::CdrBuffer buffer(cdr::CdrVersion::XCDR2,cdr::Endianness::BIG,maximum);
+                if(!buffer.reserve_output(maximum))return Status::LimitExceeded;
+                constexpr auto entries=key_entries();
+                for(const auto& entry:entries){
+                    // ID dispatch는 각 descriptor를 방문할 수 있으므로 실제 상한을 차감한다.
+                    st=budget.charge(sizeof...(Fields),1,0);if(st!=Status::Ok)return st;
+                    if(!((entry.id==Fields::id && write_key_field<Fields>(buffer,sample)) || ...))
+                        return Status::Error;
+                }
+                const auto actual=buffer.input_size();
+                if(actual!=maximum)return Status::Error;
+                st=budget.charge(1,0,actual);if(st!=Status::Ok)return st;
+                const auto bytes=std::string_view(reinterpret_cast<const char*>(buffer.input_data()),actual);
+                const auto candidate=finish_key_hash(bytes,maximum,byte_limit);
+                out=candidate;return Status::Ok;
+            }catch(const std::bad_alloc&){return Status::NoMemory;}
+             catch(const std::length_error&){return Status::LimitExceeded;}
+             catch(...){return Status::Error;}
+        }
+    }
+
     static Status encode_atomic(const T& sample,StaticScalarProfile p,OperationBudget& budget,
                                 std::vector<std::uint8_t>& out,
                                 StaticAggregateFraming framing=StaticAggregateFraming::Bare) noexcept {
@@ -278,6 +313,17 @@ private:
 
     static bool header_extent(std::size_t size,bool delimited) noexcept {
         return !delimited || (size>=4 && size-4<=(std::numeric_limits<std::uint32_t>::max)());
+    }
+
+    // key marker가 없는 field는 값을 읽지 않는다. optional/지원하지 않는 key는
+    // 상위 fixed_key_supported가 이미 거부하며 Core scalar writer를 그대로 사용한다.
+    template<class F>
+    static bool write_key_field(cdr::CdrBuffer& buffer,const T& sample) {
+        if constexpr(StaticFieldIsKey<F>::value && !StaticFinalFieldTraits<Field<F>>::optional &&
+                     Traits<Field<F>>::supported &&
+                     std::is_integral_v<typename StaticFinalFieldTraits<Field<F>>::Value>)
+            return Traits<Field<F>>::write(buffer,sample.*F::pointer);
+        else return false;
     }
 
     template<class F>
