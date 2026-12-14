@@ -230,15 +230,9 @@ private:
     template<class F>
     static bool append_field(const T& sample,std::string& candidate,std::size_t max_chars,
                              OperationBudget& budget,bool& first,Status& status) noexcept {
-        if(!first){
-            status=append_diagnostic_text(candidate,", ",max_chars,budget);
-            if(status!=Status::Ok)return false;
-        }
+        status=append_member_label(candidate,F::id,first,max_chars,budget);
+        if(status!=Status::Ok)return false;
         first=false;
-        status=append_diagnostic_scalar(F::id,candidate,max_chars,budget);
-        if(status!=Status::Ok)return false;
-        status=append_diagnostic_text(candidate,": ",max_chars,budget);
-        if(status!=Status::Ok)return false;
         const auto& value=sample.*F::pointer;
         if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
             if(value)status=append_diagnostic_scalar(*value,candidate,max_chars,budget);

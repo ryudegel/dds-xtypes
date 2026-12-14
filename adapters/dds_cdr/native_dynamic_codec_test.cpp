@@ -674,6 +674,31 @@ int main(){
         check(support->deserialize({present.data(),present.size()},write,budget)==Status::Ok);
         check(support->data_to_string(read,32,budget,output)==Status::Ok && output=="{7: true, 2: 9}");
         check(support->data_to_string(read,4,budget,output)==Status::LimitExceeded && output=="{7: true, 2: 9}");
+        // 동적 root structure에서도 선언 순서와 optional presence가 같은 진단을 만든다.
+        TypeArenaBuilder record_builder({{3,8},1000});
+        record_builder.reserve_node();record_builder.reserve_node();record_builder.reserve_node();
+        record_builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+        record_builder.define_node(1,PrimitiveSpec{Kind::Int32});
+        record_builder.define_node(2,StructSpec{"Final",AggregateExt::Final,std::nullopt,
+            {{7,"flag",0,false,false},{2,"value",1,false,true}}});
+        const BarePrimitiveProfile record_wire{dds::cdr::Endianness::LITTLE,8,2};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dynamic_record;
+        check(DynamicExecutionTypeSupport::create("Final",TypeRef(record_builder.freeze(),2),
+            {record_wire,record_wire,{4,2,0,1024},true},budget,dynamic_record)==Status::Ok);
+        OwnedSample dynamic_struct;
+        ConstSampleRef structure_read;
+        check(from_cdr_buffer(*dynamic_record,{present.data(),present.size()},budget,dynamic_struct)==Status::Ok &&
+            dynamic_record->borrow_data(dynamic_struct,structure_read)==Status::Ok);
+        const TypeSupport& structure_common=*dynamic_record;
+        std::string dyn_struct="saved";
+        check(structure_common.data_to_string(structure_read,32,budget,dyn_struct)==Status::Ok &&
+            dyn_struct==output);
+        check(structure_common.data_to_string(structure_read,4,budget,dyn_struct)==Status::LimitExceeded &&
+            dyn_struct==output);
+        check(from_cdr_buffer(*dynamic_record,{absent.data(),absent.size()},budget,dynamic_struct)==Status::Ok &&
+            dynamic_record->borrow_data(dynamic_struct,structure_read)==Status::Ok);
+        check(structure_common.data_to_string(structure_read,32,budget,dyn_struct)==Status::Ok &&
+            dyn_struct=="{7: true, 2: null}");
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

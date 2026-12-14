@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163g (CURRENT)
+## 2026-12-14 — IMPL-100e (CURRENT)
+
+## IMPL-100e — share static and dynamic fixed structure diagnostics · PARTIAL/IN_PROGRESS
+
+부모 `9e88378b93a81aef52b8e46d4fe70a582a8cc16a`. 동적 root structure의 checked Boolean/Int32 및 optional slot을 선언 순서로 읽고 static과 MemberId 진단 label을 공유한다. 같은 DAT pin 유지 및 후보 완성 시만 발행. 실제 Core optional frame과 형식/cap 교차 fixture 작성·미실행. 일반 nested/string/map/union 진단과 공개 ABI는 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-316 독립 검토 대기. 다음 WP07/WP11 root String/nested aggregate 진단 및 SUP_CONVERT의 non-text compound 정책을 기존 원장과 대조. 이번 구간 소스 다섯 배치(IMPL-163d 5a95f1f, IMPL-163e 20fe5da, IMPL-163f da6504e, IMPL-163g 9e88378, 이 커밋 IMPL-100e) 개별 저장. 부모 시작 실측 5시간 62%, 주간 11%. 직접 확인 불가로 다음 실측 전 신규 착수 보류. SCC advertised extent·Bitset wire 독립 근거 및 WP13 gate 대기. 미커밋·미푸시 없음. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163g
 
 ## IMPL-163g — transfer pinned static text without an intermediate copy · PARTIAL/IN_PROGRESS
 

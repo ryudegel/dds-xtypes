@@ -112,23 +112,16 @@ public:
         ConstBoundAccess access;
         auto st=data.bind_read(layout_,access);if(st!=Status::Ok)return st;
         const auto& nodes=*layout_.nodes();
-        const auto resolve=[&](std::uint32_t& index){
-            while(nodes[index].related){
-                const auto charged=budget.charge(1,0,0);
-                if(charged!=Status::Ok)return charged;
-                index=*nodes[index].related;
-            }
-            return Status::Ok;
-        };
         auto root=layout_.root();
-        st=resolve(root);if(st!=Status::Ok)return st;
+        st=resolve_print_node(nodes,root,budget);if(st!=Status::Ok)return st;
         const auto& shape=nodes[root];
         if(shape.kind==Kind::Array || shape.kind==Kind::Sequence){
             if(!shape.element)return Status::Error;
             auto element=*shape.element;
-            st=resolve(element);if(st!=Status::Ok)return st;
+            st=resolve_print_node(nodes,element,budget);if(st!=Status::Ok)return st;
             return print_collection(access,nodes[element].kind,max_chars,budget,out);
         }
+        if(shape.kind==Kind::Structure)return print_structure(access,root,max_chars,budget,out);
         ValueInput value{};
         st=access.read_root_value(value,budget);if(st!=Status::Ok)return st;
         switch(value.kind){
@@ -152,6 +145,65 @@ public:
         return Status::Error;
     }
 private:
+    static Status resolve_print_node(const std::vector<LayoutNode>& nodes,std::uint32_t& index,
+                                     OperationBudget& budget) noexcept {
+        while(nodes[index].related){
+            const auto charged=budget.charge(1,0,0);
+            if(charged!=Status::Ok)return charged;
+            index=*nodes[index].related;
+        }
+        return Status::Ok;
+    }
+
+    // 실제 layout slot의 선언 순서·MemberId를 사용한다. checked Boolean/Int32 및 optional만 지원한다.
+    Status print_structure(const ConstBoundAccess& access,std::uint32_t node,std::size_t max_chars,
+                           OperationBudget& budget,std::string& out) const noexcept {
+        std::uint64_t instance=0;
+        auto st=access.root_instance(instance);if(st!=Status::Ok)return st;
+        std::string candidate;
+        st=append_diagnostic_text(candidate,"{",max_chars,budget);
+        if(st!=Status::Ok)return st;
+        const auto& nodes=*layout_.nodes();
+        bool first=true;
+        for(const auto& field:nodes[node].slots){
+            auto child=field.child;
+            st=resolve_print_node(nodes,child,budget);if(st!=Status::Ok)return st;
+            const auto kind=nodes[child].kind;
+            if(kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
+            const LayoutAddress address{layout_.identity(),node,field.slot};
+            bool present=true;
+            if(field.optional){
+                st=access.slot_present(instance,address,present,budget);
+                if(st!=Status::Ok)return st;
+            }
+            st=append_member_label(candidate,field.member,first,max_chars,budget);
+            if(st!=Status::Ok)return st;
+            first=false;
+            if(!present)st=append_diagnostic_text(candidate,"null",max_chars,budget,1);
+            else{
+                ValueInput value{};
+                st=access.read_slot(instance,address,value,budget);
+                if(st!=Status::Ok)return st;
+                st=append_checked_element(value,kind,candidate,max_chars,budget);
+            }
+            if(st!=Status::Ok)return st;
+        }
+        st=append_diagnostic_text(candidate,"}",max_chars,budget);
+        if(st==Status::Ok)out.swap(candidate);
+        return st;
+    }
+
+    static Status append_checked_element(const ValueInput& value,Kind kind,std::string& candidate,
+                                         std::size_t max_chars,OperationBudget& budget) noexcept {
+        if(value.kind!=kind)return Status::Error;
+        if(kind==Kind::Boolean){
+            const auto* boolean=std::get_if<bool>(&value.scalar);
+            return boolean?append_diagnostic_scalar(*boolean,candidate,max_chars,budget):Status::Error;
+        }
+        const auto* number=std::get_if<std::int64_t>(&value.scalar);
+        return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
+    }
+
     static Status print_collection(const ConstBoundAccess& access,Kind kind,std::size_t max_chars,
                                    OperationBudget& budget,std::string& out) noexcept {
         if(kind!=Kind::Boolean && kind!=Kind::Int32)return Status::Unsupported;
@@ -165,13 +217,7 @@ private:
                 ValueInput value{};
                 const auto read=access.collection_value(root,i,value,budget);
                 if(read!=Status::Ok)return read;
-                if(value.kind!=kind)return Status::Error;
-                if(kind==Kind::Boolean){
-                    const auto* boolean=std::get_if<bool>(&value.scalar);
-                    return boolean?append_diagnostic_scalar(*boolean,candidate,max_chars,budget):Status::Error;
-                }
-                const auto* number=std::get_if<std::int64_t>(&value.scalar);
-                return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
+                return append_checked_element(value,kind,candidate,max_chars,budget);
             });
     }
 public:

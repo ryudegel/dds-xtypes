@@ -44,6 +44,16 @@ Status append_diagnostic_scalar(T value,std::string& candidate,std::size_t max_c
     const auto st=scalar_token_view(value,chars,token);
     return st==Status::Ok?append_diagnostic_text(candidate,token,max_chars,budget,1):st;
 }
+// field 이름 reflection 없이 선언 MemberId를 공통 진단 label로 사용한다.
+inline Status append_member_label(std::string& candidate,std::uint32_t id,bool first,std::size_t max_chars,
+                                  OperationBudget& budget) noexcept {
+    if(!first){
+        const auto st=append_diagnostic_text(candidate,", ",max_chars,budget);
+        if(st!=Status::Ok)return st;
+    }
+    const auto st=append_diagnostic_scalar(id,candidate,max_chars,budget);
+    return st==Status::Ok?append_diagnostic_text(candidate,": ",max_chars,budget):st;
+}
 // 정적 값 또는 bound DAT 읽기에서 얻은 원소를 후보에 한 개씩 붙여 전체 목록만 발행한다.
 template<class Append>
 Status print_list_tokens(std::size_t count,std::size_t max_chars,OperationBudget& budget,
