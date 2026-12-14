@@ -76,6 +76,13 @@ public:
         return create_profile(name,profile,StaticAggregateFraming::DelimitedExact,budget,out);
     }
 
+    // XCDR1 APPENDABLE의 동일 schema exact PLAIN_CDR 경로. optional/evolution은 지원하지 않는다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    static Status create_plain_appendable_exact(std::string_view name,Profile profile,OperationBudget& budget,
+                                               std::shared_ptr<const StaticTypeSupport>& out) noexcept {
+        return create_profile(name,profile,StaticAggregateFraming::PlainAppendableExact,budget,out);
+    }
+
 private:
     static Status create_profile(std::string_view name,Profile profile,StaticAggregateFraming framing,
                                  OperationBudget& budget,std::shared_ptr<const StaticTypeSupport>& out) noexcept {
@@ -213,6 +220,12 @@ public:
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
     Status max_delimited_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
         if(state_->framing!=StaticAggregateFraming::DelimitedExact)return Status::Unsupported;
+        return FinalCodec::max_size(state_->profile,budget,out,state_->framing);
+    }
+    // PLAIN_CDR body 또는 DELIMITED_CDR frame을 선택 profile의 규칙으로 계산한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    Status max_appendable_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
+        if(state_->framing==StaticAggregateFraming::Bare)return Status::Unsupported;
         return FinalCodec::max_size(state_->profile,budget,out,state_->framing);
     }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {

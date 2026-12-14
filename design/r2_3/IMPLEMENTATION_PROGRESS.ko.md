@@ -1245,3 +1245,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123ah — retain contiguous signed IDL annotation literal spelling · PARTIAL/IN_PROGRESS
 
 부모 `bffe38ec3b95edd4ecf361b517bfa0aefc514921`. 붙어 있는 sign+numeric 두 토큰의 원본 slice만 기존 descriptor 재평가에 연결한다. 공백·주석·일반 식은 typed 값으로 유지한다. signed zero와 separated spelling fixture 작성·미실행. 일반 expression provenance는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-298 독립 검토 대기. 다음 기존 StaticTypeSupport/XCDR1 reviewed APPENDABLE exact 계약과 Core 비교(IMPL-157s). WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157s — bind same-schema APPENDABLE XCDR1 PLAIN_CDR · PARTIAL/IN_PROGRESS
+
+부모 `2ca82a3e9baccdccdcacaa3a56f5f4906f6f3053`. XCDR1 APPENDABLE의 동일 스키마 non-optional 검토 field pack을 고정 Core PLAIN_CDR 정렬에 연결한다. XCDR1/2 frame 선택 검사 공유. 양 endian 8바이트 정렬·tail·version/optional 거부 fixture 작성·미실행. evolution·optional XCDR1은 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-299 독립 검토 대기. 다음 IMPL-123ai builtin Boolean named argument subset 또는 확정된 bounds. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

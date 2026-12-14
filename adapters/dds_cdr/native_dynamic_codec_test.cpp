@@ -435,6 +435,37 @@ int main(){
         }
     }
     {
+        // XCDR1 APPENDABLE PLAIN_CDR에는 DHEADER가 없고 uint64 field는 8바이트 정렬한다.
+        struct Plain {bool flag;std::uint64_t value;};
+        using Support=StaticTypeSupport<Plain,StaticField<0,&Plain::flag>,StaticField<1,&Plain::value>>;
+        for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+            auto budget=enough();
+            const StaticScalarProfile profile{dds::cdr::CdrVersion::XCDR1,endian,20};
+            std::shared_ptr<const Support> support;
+            check(Support::create_plain_appendable_exact("Plain",profile,budget,support)==Status::Ok);
+            const bool little=endian==dds::cdr::Endianness::LITTLE;
+            std::vector<std::uint8_t> frame(16,0);
+            frame[0]=1;frame[little?8:15]=7;
+            OwnedSample sample;
+            check(from_cdr_buffer(*support,{frame.data(),frame.size()},budget,sample)==Status::Ok);
+            std::size_t maximum=0;
+            check(support->max_appendable_serialized_size(budget,maximum)==Status::Ok && maximum==16);
+            check(support->max_final_serialized_size(budget,maximum)==Status::Unsupported && maximum==16);
+            auto extra=frame;extra.push_back(0);
+            check(from_cdr_buffer(*support,{extra.data(),extra.size()},budget,sample)==Status::Malformed);
+            std::vector<std::uint8_t> actual;
+            check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==frame);
+            const auto saved=support;
+            check(Support::create_plain_appendable_exact("Wrong",{dds::cdr::CdrVersion::XCDR2,endian,20},budget,support)
+                ==Status::Unsupported && support==saved);
+            struct HasOptional {std::optional<std::uint64_t> value;};
+            using OptionalSupport=StaticTypeSupport<HasOptional,StaticField<0,&HasOptional::value>>;
+            std::shared_ptr<const OptionalSupport> optional;
+            check(OptionalSupport::create_plain_appendable_exact("Optional",profile,budget,optional)
+                ==Status::Unsupported && !optional);
+        }
+    }
+    {
         // C++17 descriptor의 중복 member ID/pointer와 잘못된 ID, inherited pointer를 거부한다.
         struct Record {std::int32_t a,b;};
         using Good=StaticFinalStructCodec<Record,StaticField<7,&Record::a>,StaticField<2,&Record::b>>;

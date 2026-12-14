@@ -13,7 +13,7 @@
 namespace dds::xtypes::detail {
 
 // 현재 두 profile은 동일한 검토 field pack의 정확한 frame만 사용한다.
-enum class StaticAggregateFraming {Bare, DelimitedExact};
+enum class StaticAggregateFraming {Bare, DelimitedExact, PlainAppendableExact};
 
 // 선언 순서와 member ID는 사용자가 검토한 구체 타입의 descriptor에서 공급한다.
 template<std::uint32_t MemberId, auto Pointer>
@@ -76,10 +76,9 @@ public:
                        StaticAggregateFraming framing=StaticAggregateFraming::Bare) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
-            if(!valid(p))return Status::InvalidArgument;
+            const auto profile=validate_framing(p,framing);
+            if(profile!=Status::Ok)return profile;
             const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
-            if(!delimited && framing!=StaticAggregateFraming::Bare)return Status::InvalidArgument;
-            if((optional || delimited) && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
             if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator s(p.version,p.max_bytes);
@@ -100,10 +99,9 @@ public:
                            StaticAggregateFraming framing) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
-            if(!valid(p))return Status::InvalidArgument;
+            const auto profile=validate_framing(p,framing);
+            if(profile!=Status::Ok)return profile;
             const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
-            if(!delimited && framing!=StaticAggregateFraming::Bare)return Status::InvalidArgument;
-            if((optional || delimited) && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
             if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator maximum(p.version,(std::numeric_limits<std::size_t>::max)());
@@ -163,10 +161,9 @@ public:
                                StaticAggregateFraming framing) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
-            if(!valid(p))return Status::InvalidArgument;
+            const auto profile=validate_framing(p,framing);
+            if(profile!=Status::Ok)return profile;
             const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
-            if(!delimited && framing!=StaticAggregateFraming::Bare)return Status::InvalidArgument;
-            if((optional || delimited) && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             if(input.size>p.max_bytes)return Status::LimitExceeded;
             if(!input.data)return Status::Malformed;
             // budget 차감 자체도 입력을 손상시킬 수 있으므로 세 범위의 비중첩을 확인한다.
@@ -211,6 +208,21 @@ public:
     }
 
 private:
+    // DDS-XTypes 1.3 §7.4.3.1 Table 35. APPENDABLE XCDR1은 PLAIN_CDR이다.
+    // 현재 검토된 XCDR1 profile에 optional member가 있으면 기존과 같이 거부한다.
+    static Status validate_framing(StaticScalarProfile p,StaticAggregateFraming framing) noexcept {
+        if(!valid(p))return Status::InvalidArgument;
+        switch(framing){
+        case StaticAggregateFraming::Bare:
+            return optional && p.version!=cdr::CdrVersion::XCDR2?Status::Unsupported:Status::Ok;
+        case StaticAggregateFraming::DelimitedExact:
+            return p.version==cdr::CdrVersion::XCDR2?Status::Ok:Status::Unsupported;
+        case StaticAggregateFraming::PlainAppendableExact:
+            return !optional && p.version==cdr::CdrVersion::XCDR1?Status::Ok:Status::Unsupported;
+        }
+        return Status::InvalidArgument;
+    }
+
     static bool header_extent(std::size_t size,bool delimited) noexcept {
         return !delimited || (size>=4 && size-4<=(std::numeric_limits<std::uint32_t>::max)());
     }

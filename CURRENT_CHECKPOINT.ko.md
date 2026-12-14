@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ah (CURRENT)
+## 2026-12-14 — IMPL-157s (CURRENT)
+
+## IMPL-157s — bind same-schema APPENDABLE XCDR1 PLAIN_CDR · PARTIAL/IN_PROGRESS
+
+부모 `2ca82a3e9baccdccdcacaa3a56f5f4906f6f3053`. XCDR1 APPENDABLE의 동일 스키마 non-optional 검토 field pack을 고정 Core PLAIN_CDR 정렬에 연결한다. XCDR1/2 frame 선택 검사 공유. 양 endian 8바이트 정렬·tail·version/optional 거부 fixture 작성·미실행. evolution·optional XCDR1은 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-299 독립 검토 대기. 다음 IMPL-123ai builtin Boolean named argument subset 또는 확정된 bounds. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ah
 
 ## IMPL-123ah — retain contiguous signed IDL annotation literal spelling · PARTIAL/IN_PROGRESS
 
