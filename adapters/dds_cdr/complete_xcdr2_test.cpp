@@ -1018,6 +1018,21 @@ int main() {
         check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,announcement,{}, {note_id,note_id},
             limits,4096,10000,annotation_budget,remote)==d::Status::InsufficientInformation &&
               remote->schema().same_snapshot(remote_schema));
+        // Annotation parameter의 별도 alias가 data graph에 없으면 양쪽 count가 다르다.
+        auto aliased_note=annotation;aliased_note.parameters[0].type={aid};
+        const auto aliased_note_bytes=X::encode_wire_object(aliased_note);
+        const w::CompleteHash aliased_note_id{w::equivalence_hash_bytes(range(aliased_note_bytes))};
+        const w::CompleteDependencies alias_annotation_deps{{aid.bytes,alias},{aliased_note_id.bytes,aliased_note}};
+        auto alias_applied=applied;
+        alias_applied.ann_custom.front().annotation_typeid=aliased_note_id;
+        alias_applied.members.front().ann_custom.front().annotation_typeid=aliased_note_id;
+        const auto alias_applied_bytes=X::encode_wire_object(alias_applied);
+        const w::CompleteHash alias_applied_id{w::equivalence_hash_bytes(range(alias_applied_bytes))};
+        const auto alias_applied_evidence=X::decode_ordinary_evidence(alias_applied_id,range(alias_applied_bytes),alias_annotation_deps);
+        std::optional<w::OrdinaryTypeInformation> alias_info;
+        check(w::OrdinaryTypeInformation::describe_closure_with_annotations(alias_applied_evidence,minimal_evidence,
+            alias_annotation_deps,{}, {},limits,4096,10000,annotation_budget,alias_info)==d::Status::Ok);
+        check(alias_info && alias_info->annotation_only_dependencies().size()==2);
         auto invalid=applied;invalid.ann_custom[0].param_seq->front().paramname_hash={};
         const auto bytes=X::encode_wire_object(invalid);
         const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};

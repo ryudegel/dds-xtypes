@@ -55,7 +55,7 @@ public:
     }
 
     // Complete에만 존재하는 ordinary annotation declaration을 명시적으로 허용한다.
-    // 현재 매핑 생략은 직접 primitive/string parameter만 갖는 annotation에 한정한다.
+    // 매핑 생략은 primitive/string 및 plain alias parameter의 metadata-only 폐쇄에 한정한다.
     // 기존 native importer로 적용 사이트/이름/값/기본값을 검증하되 native arena를
     // wire identity나 endpoint 등록 권한으로 사용하지 않는다.
     static detail::Status describe_closure_with_annotations(
@@ -96,6 +96,7 @@ private:
             // 축약되는 것은 허용하되 Minimal 폐쇄의 누락/외부 ID는 거부한다.
             if((!annotation_limits && ids.objects.size()!=cd.size()) || ids.objects.size()>cd.size())
                 return Status::InsufficientInformation;
+            std::set<EquivalenceHash> annotation_closure;
             if(annotation_limits){
                 // caller DTO에만 존재하는 declaration order 등의 witness를 신뢰하지 않는다.
                 // 실제 도달 객체의 정규 bytes를 다시 decode한 카탈로그에서 의미 검사를 수행한다.
@@ -110,7 +111,51 @@ private:
                     auto object=CompleteXcdr2Wire::decode_wire_object(dep.id,body(bytes),
                         suboperation_bytes,suboperation_steps);
                     st=budget.charge(1,1,sizeof(CompleteTypeObject));if(st!=Status::Ok)return st;
+                    // wire에는 원본 annotation 선언 순서와 명시 default 여부가 없다.
+                    // importer의 기존 값 검사를 위한 임시 순서/유효 default 표현만 구성한다.
+                    // 아래 native 결과는 폐기하며 원본 IDL witness나 등록 정보로 발행하지 않는다.
+                    if(auto* annotation=std::get_if<CompleteAnnotationType>(&object)){
+                        st=budget.charge(annotation->parameters.size(),annotation->parameters.size(),
+                            annotation->parameters.size()*sizeof(std::size_t));if(st!=Status::Ok)return st;
+                        annotation->declaration_order.emplace();
+                        for(std::size_t i=0;i<annotation->parameters.size();++i){
+                            annotation->declaration_order->push_back(i);
+                            annotation->parameters[i].explicit_default=true;
+                        }
+                    }
                     decoded.emplace(dep.id.bytes,std::move(object));
+                }
+                // 선언의 parameter type에서 alias chain을 따라 실제 metadata-only
+                // 의존성을 수집한다. data 경로가 같은 ID를 요구하면 아래 Minimal
+                // projection에서 mapping 누락이 검출된다. enum 원본 witness는 추정하지 않는다.
+                for(const auto& entry:decoded){
+                    if(ids.objects.count(entry.first))continue;
+                    const auto* annotation=std::get_if<CompleteAnnotationType>(&entry.second);
+                    if(!annotation)continue;
+                    st=budget.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
+                    annotation_closure.insert(entry.first);
+                    for(const auto& parameter:annotation->parameters){
+                        const auto* type=&parameter.type;
+                        for(std::size_t depth=0;;++depth){
+                            if(depth>=64)return Status::LimitExceeded;
+                            st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                            if(std::holds_alternative<detail::Kind>(type->value) ||
+                               std::holds_alternative<StringIdentifier>(type->value))break;
+                            const auto* hash=std::get_if<CompleteHash>(&type->value);
+                            if(!hash)return Status::InsufficientInformation;
+                            const auto found=decoded.find(hash->bytes);
+                            if(found==decoded.end())return Status::InsufficientInformation;
+                            const auto* alias=std::get_if<CompleteAliasType>(&found->second);
+                            if(!alias || alias->detail.ann_builtin || alias->related_ann_builtin ||
+                               !alias->ann_custom.empty() || !alias->related_ann_custom.empty())
+                                return Status::InsufficientInformation;
+                            if(!ids.objects.count(hash->bytes)){
+                                st=budget.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
+                                annotation_closure.insert(hash->bytes);
+                            }
+                            type=&alias->related_type;
+                        }
+                    }
                 }
                 auto limits=*annotation_limits;
                 limits.validation_steps=(std::min)(limits.validation_steps,suboperation_steps);
@@ -138,16 +183,7 @@ private:
                 if(source==complete_dependencies.end())return Status::InsufficientInformation;
                 if(mapped==ids.objects.end()){
                     if(!annotation_limits)return Status::InsufficientInformation;
-                    const auto* declaration=std::get_if<CompleteAnnotationType>(&source->second);
-                    if(!declaration)return Status::InsufficientInformation;
-                    // 별도 타입 의존성이 있는 annotation은 아직 제외할 수 없다.
-                    // 실제 적용의 NameHash/값/기본값은 위 strict import에서 검사했다.
-                    for(const auto& parameter:declaration->parameters){
-                        st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-                        if(!std::holds_alternative<detail::Kind>(parameter.type.value) &&
-                           !std::holds_alternative<StringIdentifier>(parameter.type.value))
-                            return Status::InsufficientInformation;
-                    }
+                    if(!annotation_closure.count(dep.id.bytes))return Status::InsufficientInformation;
                     st=budget.charge(1,1,sizeof(CompleteHash));if(st!=Status::Ok)return st;
                     annotation_only.push_back(dep.id);
                     continue;

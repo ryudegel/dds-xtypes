@@ -824,3 +824,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108p raw mixed dependency bodies · PARTIAL/IN_PROGRESS
 
 부모 `19adc47707ac0ebf5ac27ba596fb524b0ab1b883`. IMPL-108p: OrdinarySccPairEvidence의 원본 의존 bytes opt-in을 추가했다. 양쪽 root 및 exact closure 검증 이후 동일 codec의 resolved canonical bytes를 도메인별 원본 ordinary/SCC 목록과 정확 비교하고 원본 전체 일치만 표시한다. 루트 실제 extent 기록, SCC sequence extent를 광고 individual extent로 승격하지 않는다. 변조/출력보존 fixture 작성·미실행. SCC root raw pair/광고 SCC extent 표준 해석 및 actual allocation peak OPEN. DCR-197 독립 리뷰 대기. 다음 110k,110l,113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.
+
+## IMPL-110k annotation-only alias closure · PARTIAL/IN_PROGRESS
+
+부모 `4248424f2051a7e3bb2c59ea3bda649c9e8b5ac6`. IMPL-110k: 110i의 정적 결함 수정(재decode annotation은 declaration_order/explicit_default가 없어서 strict importer가 무조건 거부). wire 값 검사에만 임시 canonical 순서/유효 default 표현을 사용하고 native 결과를 폐기해 원본 provenance를 발행하지 않는다. annotation-only plain alias parameter 폐쇄를 추적하고 data 경로의 누락은 projection에서 거부. Remote schema의 custom alias/collection/union 사이트 및 alias 도달 카탈로그를 확장. enum/bitset source witness, builtin의 wire 적용, SCC 비대칭은 OPEN. alias annotation fixture 및 기존 110i fixture 재검토·미실행. DCR-198 독립 리뷰 대기. 다음 110l,113m/n/o/p,108q. WP13/WP14 OPEN; compile/test/CI 미실행.

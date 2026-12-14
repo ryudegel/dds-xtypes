@@ -329,25 +329,29 @@ private:
             auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
             Node node;
             if(const auto* a=std::get_if<CompleteAliasType>(&input)){
-                if(a->detail.ann_builtin || !a->ann_custom.empty() ||
-                   a->related_ann_builtin || !a->related_ann_custom.empty())return Status::Unsupported;
+                if(a->detail.ann_builtin || a->related_ann_builtin)return Status::Unsupported;
+                st=annotation_sites(a->ann_custom);if(st!=Status::Ok)return st;
+                st=annotation_sites(a->related_ann_custom);if(st!=Status::Ok)return st;
                 Index child=0;st=identifier(a->related_type,child);if(st!=Status::Ok)return st;
                 node.kind=Kind::Alias;node.related=child;
             }else if(const auto* s=std::get_if<CompleteSequenceType>(&input)){
                 if((s->detail && s->detail->ann_builtin) || !s->ann_custom.empty() ||
-                   s->element_ann_builtin || !s->element_ann_custom.empty())return Status::Unsupported;
+                   s->element_ann_builtin)return Status::Unsupported;
+                st=annotation_sites(s->element_ann_custom);if(st!=Status::Ok)return st;
                 node.kind=Kind::Sequence;node.bound=s->bound;
                 st=element(node,s->element,s->element_flags);if(st!=Status::Ok)return st;
             }else if(const auto* a=std::get_if<CompleteArrayType>(&input)){
-                if(a->detail.ann_builtin || !a->ann_custom.empty() ||
-                   a->element_ann_builtin || !a->element_ann_custom.empty())return Status::Unsupported;
+                if(a->detail.ann_builtin || a->element_ann_builtin)return Status::Unsupported;
+                st=annotation_sites(a->ann_custom);if(st!=Status::Ok)return st;
+                st=annotation_sites(a->element_ann_custom);if(st!=Status::Ok)return st;
                 node.kind=Kind::Array;
                 st=dimensions(node,a->dimensions);if(st!=Status::Ok)return st;
                 st=element(node,a->element,a->element_flags);if(st!=Status::Ok)return st;
             }else if(const auto* m=std::get_if<CompleteMapType>(&input)){
                 if((m->detail && m->detail->ann_builtin) || !m->ann_custom.empty() ||
-                   m->element_ann_builtin || m->key_ann_builtin ||
-                   !m->element_ann_custom.empty() || !m->key_ann_custom.empty())return Status::Unsupported;
+                   m->element_ann_builtin || m->key_ann_builtin)return Status::Unsupported;
+                st=annotation_sites(m->element_ann_custom);if(st!=Status::Ok)return st;
+                st=annotation_sites(m->key_ann_custom);if(st!=Status::Ok)return st;
                 node.kind=Kind::Map;node.bound=m->bound;
                 st=element(node,m->element,m->element_flags);if(st!=Status::Ok)return st;
                 st=key(node,m->key,m->key_flags);if(st!=Status::Ok)return st;
@@ -389,7 +393,7 @@ private:
         // 같은 extensibility의 멤버를 먼저 복사한다. ID/name 충돌과
         // 파생 타입의 새 key 선언을 거부하며 native TypeArena는 만들지 않는다.
         // custom annotation의 값/선언은 paired semantic 검증에서 이미 확인했다.
-        // 현재 구조체/멤버 custom 사이트만 wire 필드와 별도로 추적한다.
+        // 검증된 구조체/union/alias/collection custom 사이트를 별도 추적한다.
         // builtin 및 다른 사이트의 의미는 임의로 지우지 않는다.
         template<class Applications>
         Status annotation_sites(const Applications& applications) {
@@ -405,6 +409,29 @@ private:
                 if(!annotation_seen_.count(id)){
                     st=budget_.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
                     annotation_seen_.insert(id);
+                }
+                // annotation parameter의 metadata-only alias 경로도 도달성에 포함.
+                const auto& declaration=std::get<CompleteAnnotationType>(found->second);
+                for(const auto& parameter:declaration.parameters){
+                    const auto* type=&parameter.type;
+                    for(std::size_t depth=0;;++depth){
+                        if(depth>=64)return Status::LimitExceeded;
+                        st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                        const auto* hash=std::get_if<CompleteHash>(&type->value);
+                        if(!hash)break;
+                        const auto alias=catalog_.find(hash->bytes);
+                        if(alias==catalog_.end())return Status::InsufficientInformation;
+                        const auto* value=std::get_if<CompleteAliasType>(&alias->second);
+                        if(!value)return Status::Unsupported;
+                        st=budget_.charge(annotations_.size(),0,0);if(st!=Status::Ok)return st;
+                        if(std::any_of(annotations_.begin(),annotations_.end(),[&](const auto& known){
+                            return known.bytes==hash->bytes;
+                        }) && !annotation_seen_.count(hash->bytes)){
+                            st=budget_.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
+                            annotation_seen_.insert(hash->bytes);
+                        }
+                        type=&value->related_type;
+                    }
                 }
             }
             return Status::Ok;
@@ -477,9 +504,9 @@ private:
         // enum literal membership에서 검사한다. implicit enum default는
         // 추정하지 않고 명시 case의 합만으로 default branch 도달성을 계산한다.
         Status union_node(const CompleteUnionType& input,Node& node) {
-            if(input.detail.ann_builtin || !input.ann_custom.empty() ||
-               input.discriminator_ann_builtin || !input.discriminator_ann_custom.empty())
-                return Status::Unsupported;
+            if(input.detail.ann_builtin || input.discriminator_ann_builtin)return Status::Unsupported;
+            auto annotations=annotation_sites(input.ann_custom);if(annotations!=Status::Ok)return annotations;
+            annotations=annotation_sites(input.discriminator_ann_custom);if(annotations!=Status::Ok)return annotations;
             Index discriminator=0;
             auto st=identifier(input.discriminator,discriminator);if(st!=Status::Ok)return st;
             auto resolved=discriminator;
@@ -501,7 +528,8 @@ private:
             node.discriminator=discriminator;node.discriminator_key=bool(input.discriminator_flags&0x20u);
             std::size_t total=0;
             for(const auto& member:input.members){
-                if(member.ann_builtin || !member.ann_custom.empty() ||
+                annotations=annotation_sites(member.ann_custom);if(annotations!=Status::Ok)return annotations;
+                if(member.ann_builtin ||
                    detail::ascii_iequals(member.name,"discriminator"))return Status::Unsupported;
                 if(member.labels.size()>(std::numeric_limits<std::size_t>::max)()-total)
                     return Status::LimitExceeded;
