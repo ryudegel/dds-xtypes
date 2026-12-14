@@ -1309,3 +1309,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163e — connect reviewed static and dynamic text conversion · PARTIAL/IN_PROGRESS
 
 부모 `5a95f1f17fd66293a8f994603c8ebe58c36ce020`. source와 target이 각각 자기 sample을 pin하고 동일 문자 종류 값만 기존 checked get/set으로 전달한다. CDR 변환 없이 owning 후보와 동기 view를 사용하고 대상 cap·권한 실패를 원자 처리한다. 양방향 String16·foreign binding·대상 cap 보존 fixture 작성·미실행. 공개 ABI 및 범용 복합 변환은 미완료. 변경 `adapters/dds_cdr/TextTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-313 독립 검토 대기. 다음 WP11 변환의 static target 후보 복제 비용 또는 64KB 초과 string transfer 경계 보강. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163f — reuse dynamic text candidate for checked static publication · PARTIAL/IN_PROGRESS
+
+부모 `20fe5dade85a574ebd39037696a341cf39afadd0`. Dynamic text read가 만든 std::allocator owning 후보를 static target의 기존 UTF/code-unit/wire cap으로 재검증한 뒤 noexcept swap한다. 같은 checked 경로를 copy에도 사용한다. 실패 시 source candidate·target 보존, 성공 후 후보 소비 fixture 작성·미실행. allocator peak는 미검증. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/TextTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-314 독립 검토 대기. 다음 WP11 >64KiB String8 양방향 exact transfer/실제 Core parity fixture와 제한 실증. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

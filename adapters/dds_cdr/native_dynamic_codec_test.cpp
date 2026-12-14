@@ -157,6 +157,13 @@ int main(){
         check(narrow->set_text(narrow_write,u"A",budget)==Status::Ok);
         check(copy_text_from_dynamic(*dynamic,dyn_read,*narrow,narrow_write,budget)==Status::LimitExceeded);
         check(narrow->get_text(narrow_read,budget,actual)==Status::Ok && actual==u"A");
+        // owned candidate는 cap 실패 시 caller 값도 유지하고 성공 후에만 소비한다.
+        Text candidate=pair;
+        check(narrow->set_text_candidate(narrow_write,std::move(candidate),budget)==Status::LimitExceeded &&
+            candidate==pair);
+        check(support->set_text_candidate(write,std::move(candidate),budget)==Status::Ok &&
+            candidate.empty());
+        check(support->get_text(read,budget,actual)==Status::Ok && actual==pair);
     }
     {
         // 실제 dynamic execution TX profile의 최대값을 기존 Core encapsulation과 대조한다.

@@ -159,6 +159,21 @@ public:
         if(value==&input)return Status::InvalidArgument;
         return replace_text(input,*value,budget);
     }
+    // std::allocator의 독립 문자열 후보를 검증한 뒤 이동 발행한다.
+    // 실패 시 후보와 대상은 그대로다. 성공 시 후보는 이전 대상 데이터를 비우고 반환한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && text,int> =0>
+    Status set_text_candidate(const SampleRef& sample,T&& input,OperationBudget& budget) const noexcept {
+        const auto pin=lock_sample(sample);
+        auto* value=static_cast<T*>(pin.get());
+        if(!value)return Status::Precondition;
+        if(value==&input)return Status::InvalidArgument;
+        const auto st=validate_text_profile(input,budget);
+        if(st!=Status::Ok)return st;
+        static_assert(noexcept(value->swap(input)) && noexcept(input.clear()));
+        value->swap(input);
+        input.clear();
+        return Status::Ok;
+    }
     // sequence 전체 값 접근: 내부 소유 저장소를 노출하지 않고 독립 후보만 발행한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && sequence,int> =0>
     Status get_sequence(const ConstSampleRef& sample,OperationBudget& budget,T& out) const noexcept {
@@ -358,17 +373,21 @@ private:
             return Status::Ok;
         }
     }
+    Status validate_text_profile(const T& value,OperationBudget& budget) const noexcept {
+        // wire cap과 code-unit 한도를 기존 size 경로로 확인한다. 검증에 CDR 후보는 필요 없다.
+        std::size_t measured=0;
+        const auto st=size_value(value,state_->profile,budget,measured);
+        if(st!=Status::Ok)return st;
+        return StaticTextCodec<typename T::value_type>::validate_text(value,budget);
+    }
+
     Status replace_text(const T& source,T& target,OperationBudget& budget) const noexcept {
         if constexpr(!text)return Status::Unsupported;
         else{
-            // wire cap과 code-unit 한도를 기존 size 경로로 확인한다. 검증에 CDR 후보는 필요 없다.
-            std::size_t measured=0;
-            const auto st=size_value(source,state_->profile,budget,measured);
+            const auto st=validate_text_profile(source,budget);
             if(st!=Status::Ok)return st;
             constexpr auto unit=sizeof(typename T::value_type);
             if(source.size()>=(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
-            const auto validate=StaticTextCodec<typename T::value_type>::validate_text(source,budget);
-            if(validate!=Status::Ok)return validate;
             // 종결 unit을 포함한 논리 사본을 예약하고 swap까지 기존 값을 유지한다.
             const auto copy=budget.charge(source.size(),source.size(),(source.size()+1)*unit);
             if(copy!=Status::Ok)return copy;

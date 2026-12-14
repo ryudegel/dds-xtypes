@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace dds::xtypes::detail {
 
@@ -22,7 +23,7 @@ Status copy_text_to_dynamic(const StaticTypeSupport<std::basic_string<Char>>& so
 }
 
 // 동적 root가 만든 독립 owning 값을 정적 target에 전달한다.
-// 정적 profile의 code-unit/wire cap 및 UTF는 기존 set_text가 다시 검증한다.
+// 정적 profile을 재검증하고 이미 독립 소유한 표준 allocator 후보를 재사용한다.
 template<class Char>
 Status copy_text_from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
                               const StaticTypeSupport<std::basic_string<Char>>& target_support,
@@ -30,7 +31,7 @@ Status copy_text_from_dynamic(const DynamicExecutionTypeSupport& source_support,
     std::basic_string<Char> value;
     const auto status=source_support.get_text(source,budget,value);
     if(status!=Status::Ok)return status;
-    return target_support.set_text(target,value,budget);
+    return target_support.set_text_candidate(target,std::move(value),budget);
 }
 
 } // namespace dds::xtypes::detail
