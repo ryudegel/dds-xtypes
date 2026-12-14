@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003f1 최신 재개/개발 상태
+
+[CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `c7f31ca94e021b813dadb1f36d9dc745990f8e51`; bare scalar/string exact decode의 old clone 제거, 동일 owner와 기존 검증/commit 재사용. Core scratch 및 native Unicode 검증 유지. DCR-383 PENDING. 다음 RFA-003f2 text encode owning export/borrowed view 및 Core API/검증 경계 감사, scalar regression과 f1 fixture 검토; 안전한 실익 있는 최적화만 수행. 컴파일/시험/CI/benchmark/독립 리뷰 미실행. 최신 원격 HEAD 확인 후 재개. main/고정 CDR 변경 금지, 파일 수 목표 없음.
+
 ## 2026-12-15 — RFA-003e2 최신 재개/개발 상태
 
 [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `5b3a5851c6e6455a2fe48b4df5e6e700f1634d5b`; ScalarSample/StructureScalarSample 제품 prototype 삭제, 남은 scalar_sample_test 및 loan_clone_allocation_test 공통 NativeData/LoanLease/ValueLayout/TypeView로 이관. 003e1+003e2 계획 소스 반영 완료, DCR-381/382 PENDING 검증. 정적 KeyWriter/Layout 및 allocator/PMR/TypeView 유지, 상속 일반 Key 표준 판정 OPEN. 다음 RFA-003f scalar/string exact decode 복제/중간 버퍼/검증 비용 감사 및 최적화. 컴파일/시험/CI/benchmark/독립 리뷰 미실행. 최신 원격 HEAD 확인 후 재개. main/고정 CDR 변경 금지, 파일 수 목표 없음.

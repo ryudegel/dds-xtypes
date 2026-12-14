@@ -708,8 +708,11 @@ private:
     Status begin_decode(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
     // 완전 교체 primitive root decode만 count를 전달한다. 일반 Edit/Graph는 복제 경로 유지.
     Status begin_decode_collection(const ValueLayout&,std::size_t count,StagedWrite&,OperationBudget&) noexcept;
+    // exact leaf decode의 완전히 검증된 wire extent를 가진 새 값만 전달한다.
+    Status begin_decode_leaf(const ValueLayout&,const ValueInput&,StagedWrite&,OperationBudget&) noexcept;
     Status begin_stage(const ValueLayout&,StagedWrite&,OperationBudget&,bool decode,
-                       std::optional<std::size_t> replacement_count={}) noexcept;
+                       std::optional<std::size_t> replacement_count={},
+                       const ValueInput* replacement_leaf=nullptr) noexcept;
 
     // String8/16, 문자열 collection 및 map key의 공통 native 저장 연산.
     // 같은 owner의 지역 후보를 검증한 후 교체하며 CDR 바이트 처리는 하지 않는다.
@@ -4604,9 +4607,14 @@ private:
 
     static Status prepare_payload_candidate(const StorageState& control,OperationBudget& budget,
                                 std::shared_ptr<PayloadState>& out,
-                                std::optional<std::size_t> replacement_count={}) noexcept {
+                                std::optional<std::size_t> replacement_count={},
+                                const ValueInput* replacement_leaf=nullptr) noexcept {
         const auto& source=*control.payload;
         const auto* old_block=std::get_if<TypedBlock>(&source.value);
+        if(replacement_leaf && (replacement_count || old_block ||
+            std::holds_alternative<InstanceRecord>(source.value) ||
+            !source.children.empty() || source.live_children ||
+            replacement_leaf->kind!=source.kind)) return Status::InvalidArgument;
         if(replacement_count && (!old_block || !source.children.empty() || source.live_children))
             return Status::InvalidArgument;
         const auto charged=budget.charge(1,0,sizeof(PayloadState));
@@ -4621,6 +4629,11 @@ private:
                 auto& block=next->value.emplace<TypedBlock>(old_block->declared_,old_block->resolved_,
                     old_block->fixed_,old_block->limit_,account);
                 status=block.prepare_decode_extent(*replacement_count,budget);
+            } else if(replacement_leaf) {
+                // 신규 leaf는 기존 값/default를 읽지 않고 공통 kind/domain/Unicode 검증으로 초기화한다.
+                if(source.kind==Kind::String8) status=init_text<char>(*next,replacement_leaf,nullptr,account,budget);
+                else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,replacement_leaf,nullptr,account,budget);
+                else status=write_value(*next,*replacement_leaf,budget);
             } else if(source.kind==Kind::String8) status=init_text<char>(*next,nullptr,&source,account,budget);
             else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,nullptr,&source,account,budget);
             else if(std::holds_alternative<InstanceRecord>(source.value))
@@ -5735,15 +5748,16 @@ private:
 
 inline Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
                                       OperationBudget& budget,bool decode,
-                                      std::optional<std::size_t> replacement_count) noexcept {
+                                      std::optional<std::size_t> replacement_count,
+                                      const ValueInput* replacement_leaf) noexcept {
     if(!available(state_) || out.control_) return Status::Precondition;
-    if(replacement_count && !decode) return Status::InvalidArgument;
+    if((replacement_count || replacement_leaf) && !decode) return Status::InvalidArgument;
     if(!expected || expected.state_!=state_->payload->layout.state_) return Status::InvalidArgument;
     if(state_->next_serial==(std::numeric_limits<std::uint64_t>::max)() ||
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
     std::shared_ptr<PayloadState> candidate;
-    const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count);
-    if(status!=Status::Ok) return status;
+    const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf);
+    if(status!=Status::Ok) return replacement_leaf && status==Status::InvalidArgument?Status::Malformed:status;
     const auto serial=state_->next_serial++;
     state_->staged_payload=std::move(candidate);
     state_->active_stage_serial=serial;
@@ -5762,6 +5776,10 @@ inline Status NativeData::begin_decode(const ValueLayout& expected,StagedWrite& 
 inline Status NativeData::begin_decode_collection(const ValueLayout& expected,std::size_t count,
                                                    StagedWrite& out,OperationBudget& budget) noexcept {
     return begin_stage(expected,out,budget,true,count);
+}
+inline Status NativeData::begin_decode_leaf(const ValueLayout& expected,const ValueInput& value,
+                                            StagedWrite& out,OperationBudget& budget) noexcept {
+    return begin_stage(expected,out,budget,true,{},&value);
 }
 
 inline Status NativeData::bind_read(const ValueLayout& expected,ConstBoundAccess& out) const noexcept {

@@ -1636,10 +1636,8 @@ public:
                 if(!PrimitiveScalarCodec::read(buffer,plan_,value) || buffer.remaining()!=0)
                     return Status::Malformed;
                 StagedWrite stage;
-                status=target.begin_decode(plan_.layout(),stage,budget);
-                if(status!=Status::Ok) return status;
-                status=stage.write_root_value(value,budget);
-                if(status==Status::InvalidArgument) return Status::Malformed;
+                // Core scratch는 아직 필요하지만 이전 native 문자열은 복제하지 않는다.
+                status=target.begin_decode_leaf(plan_.layout(),value,stage,budget);
                 if(status!=Status::Ok) return status;
                 status=stage.seal_verified_decode(budget);
                 return status==Status::Ok?stage.commit():status;
@@ -1658,19 +1656,17 @@ public:
             StagedWrite stage;
             // exact extent/count는 위에서 검증했다. primitive root 전체 교체는
             // 이전 원소를 복제하지 않고 같은 owner의 최종 extent 후보를 직접 만든다.
-            status=plan_.collection()?target.begin_decode_collection(plan_.layout(),count,stage,budget):
-                target.begin_decode(plan_.layout(),stage,budget);
-            if(status!=Status::Ok) return status;
             if(plan_.collection()) {
+                status=target.begin_decode_collection(plan_.layout(),count,stage,budget);
+                if(status!=Status::Ok) return status;
                 DecodeContext context{&buffer,plan_.element(),plan_.width()};
                 status=stage.fill_collection_block(1,{0,count,plan_.element()},&context,decode_block,budget);
                 if(status==Status::InvalidArgument) return Status::Malformed;
                 if(status!=Status::Ok) return status;
             } else {
                 ValueInput value{};
-                if(!PrimitiveScalarCodec::read(buffer,plan_,value)) return Status::Malformed;
-                status=stage.write_root_value(value,budget);
-                if(status==Status::InvalidArgument) return Status::Malformed;
+                if(!PrimitiveScalarCodec::read(buffer,plan_,value) || buffer.remaining()!=0) return Status::Malformed;
+                status=target.begin_decode_leaf(plan_.layout(),value,stage,budget);
                 if(status!=Status::Ok) return status;
             }
             if(buffer.remaining()!=0) return Status::Malformed;

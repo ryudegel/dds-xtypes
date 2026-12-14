@@ -1,7 +1,90 @@
 #include "DynamicTypeSupport.hpp"
-#include <cstdlib>
+#include "../../tests/allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
-static void check(bool ok){if(!ok) std::abort();}
+namespace {
+OperationBudget enough(){return OperationBudget({20000000,20000000,64,128*1024*1024});}
+void replacement_cost(dds::cdr::CdrVersion version,dds::cdr::Endianness endian,Kind kind){
+    TypeArenaBuilder builder({{2,2},1000});
+    const auto base=builder.reserve_node(),alias=builder.reserve_node();
+    builder.define_node(base,StringSpec{kind,0});
+    builder.define_node(alias,AliasSpec{"UnknownText",base});
+    const auto arena=builder.freeze();
+    MemberDefaultBuilder defaults(arena);defaults.mark_unknown_alias(alias);
+    DeclarationMetadataParts parts;parts.defaults=defaults.freeze();
+    const TypeRef type(arena,alias,std::make_shared<const DeclarationMetadata>(arena,parts));
+    auto budget=enough();
+    const BarePrimitiveProfile p{endian,1024*1024,100000,version};
+    DynamicTypeSupport support;
+    check(DynamicTypeSupport::create(type,{p,p,{1,0,0,1024*1024}},budget,support)==Status::Ok);
+    const auto layout=support.layout();
+    const auto make_text=[&](std::size_t units,char c)->ValueInput{
+        if(kind==Kind::String8)return {kind,std::string(units,c)};
+        return {kind,std::u16string(units,static_cast<char16_t>(c))};
+    };
+    const auto large=make_text(70000,'x'),small=make_text(1,'a'),next=make_text(1,'b'),empty=make_text(0,'a');
+    constexpr DataAccessLimits ample{1,0,0,1024*1024};
+    NativeData probe;
+    check(NativeData::create(layout,{},ample,budget,probe)==Status::InsufficientInformation);
+    check(NativeData::create(layout,{{{},empty}},ample,budget,probe)==Status::Ok);
+    DataStorageUsage baseline{},during{},large_usage{};
+    check(probe.storage_usage(baseline)==Status::Ok);
+    StagedWrite stage;
+    check(probe.begin_write(layout,stage,budget)==Status::Ok);
+    check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>baseline.charged_bytes);
+    stage.abort();
+    const auto headroom=during.charged_bytes-baseline.charged_bytes+4096;
+    check(headroom<70000);
+    check(probe.write({},large,budget)==Status::Ok);
+    check(probe.storage_usage(large_usage)==Status::Ok);
+    NativeData target,source;
+    const DataAccessLimits cap{1,0,0,large_usage.charged_bytes+headroom};
+    check(NativeData::create(layout,{{{},large}},cap,budget,target)==Status::Ok);
+    check(NativeData::create(layout,{{{},small}},ample,budget,source)==Status::Ok);
+    ConstBoundAccess old;check(target.bind_read(layout,old)==Status::Ok);
+    check(target.begin_write(layout,stage,budget)==Status::LimitExceeded);
+    std::vector<std::uint8_t> wire;
+    check(support.serialize(source,budget,wire)==Status::Ok);
+    OperationBudget tight({4096,4096,64,65536});
+    check(support.deserialize_bare_exact({wire.data(),wire.size()},p,target,tight)==Status::Ok);
+    ValueInput out{};
+    check(old.read_root_value(out,budget)==Status::Precondition);
+    check(target.read({},out,budget)==Status::Ok && out.kind==kind);
+    const auto equal=[&](const ValueInput& value,const ValueInput& expected){
+        return value.kind==kind && (kind==Kind::String8?
+            std::get<std::string>(value.scalar)==std::get<std::string>(expected.scalar):
+            std::get<std::u16string>(value.scalar)==std::get<std::u16string>(expected.scalar));
+    };
+    check(equal(out,small));
+    DataStorageUsage shrunk{};check(target.storage_usage(shrunk)==Status::Ok && shrunk.charged_bytes<large_usage.charged_bytes);
+    ConstBoundAccess stable;check(target.bind_read(layout,stable)==Status::Ok);
+    check(source.write({},next,budget)==Status::Ok);
+    check(support.serialize(source,budget,wire)==Status::Ok);
+    auto trailing=wire;trailing.push_back(0);
+    check(support.deserialize_bare_exact({trailing.data(),trailing.size()},p,target,budget)==Status::Malformed);
+    check(stable.read_root_value(out,budget)==Status::Ok && equal(out,small));
+    const auto failures=sweep([&](std::size_t i){
+        auto attempt=enough();Status status;
+        {FailAllocation fail(i);status=support.deserialize_bare_exact({wire.data(),wire.size()},p,target,attempt);}
+        if(status==Status::Ok)return false;
+        check(status==Status::NoMemory || status==Status::Malformed || status==Status::LimitExceeded || status==Status::Error);
+        DataStorageUsage after{};
+        check(target.storage_usage(after)==Status::Ok && after.charged_bytes==shrunk.charged_bytes);
+        check(stable.read_root_value(out,budget)==Status::Ok && equal(out,small));
+        return true;
+    });
+    check(failures>0);
+    check(target.read({},out,budget)==Status::Ok && equal(out,next));
+    check(target.clear(ClearMode::Value,{},budget)==Status::InsufficientInformation);
+    check(source.write({},empty,budget)==Status::Ok);
+    check(support.serialize(source,budget,wire)==Status::Ok);
+    check(support.deserialize_bare_exact({wire.data(),wire.size()},p,target,budget)==Status::Ok);
+    check(target.read({},out,budget)==Status::Ok && equal(out,empty));
+    check(source.write({},large,budget)==Status::Ok);
+    check(support.serialize(source,budget,wire)==Status::Ok);
+    check(support.deserialize_bare_exact({wire.data(),wire.size()},p,target,budget)==Status::Ok);
+    check(target.read({},out,budget)==Status::Ok && equal(out,large));
+}
+}
 int main(){
     TypeArenaBuilder builder({{2,2},1000});
     builder.reserve_node();builder.reserve_node();
@@ -11,6 +94,8 @@ int main(){
     OperationBudget budget({20000000,20000000,64,128*1024*1024});
     for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
     for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+        replacement_cost(version,endian,Kind::String8);
+        replacement_cost(version,endian,Kind::String16);
         const BarePrimitiveProfile p{endian,1024*1024,100000,version};
         for(NodeId i=0;i<2;++i){
             DynamicTypeSupport support;
