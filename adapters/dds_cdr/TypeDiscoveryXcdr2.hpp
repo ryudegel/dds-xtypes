@@ -31,9 +31,12 @@ inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore
         detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
         const CompleteToMinimalIds& candidates,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,
-        std::optional<OrdinaryTypeInformation>& out) noexcept {
+        std::optional<OrdinaryTypeInformation>& out,
+        const std::vector<CompleteHash>& annotation_candidates={},
+        const std::optional<detail::ArenaLimits>& annotation_limits={}) noexcept {
     using detail::Status;
-    if(!suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+    if(!suboperation_bytes || !suboperation_steps ||
+       (!annotation_candidates.empty() && !annotation_limits))return Status::InvalidArgument;
     if(!candidates.components.empty())return Status::Unsupported;
     const auto* complete=std::get_if<CompleteHash>(&advertisement.complete.root.id.value);
     const auto* minimal=std::get_if<MinimalHash>(&advertisement.minimal.root.id.value);
@@ -41,11 +44,14 @@ inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore
     try {
         const auto n=candidates.objects.size();
         const auto max=(std::numeric_limits<std::size_t>::max)();
-        if(n>(max-2)/2 || 2+2*n>max/sizeof(TypeIdentifier))return Status::LimitExceeded;
-        auto st=budget.charge(2+2*n,2+2*n,(2+2*n)*sizeof(TypeIdentifier));
+        if(n>(max-2)/2 || annotation_candidates.size()>max-(2+2*n))
+            return Status::LimitExceeded;
+        const auto count=2+2*n+annotation_candidates.size();
+        if(count>max/sizeof(TypeIdentifier))return Status::LimitExceeded;
+        auto st=budget.charge(count,count,count*sizeof(TypeIdentifier));
         if(st!=Status::Ok)return st;
         detail::TypeObjectQuery query;
-        query.roots.reserve(2+2*n);
+        query.roots.reserve(count);
         query.roots.push_back(TypeIdentifier{*complete});
         query.roots.push_back(TypeIdentifier{*minimal});
         std::set<EquivalenceHash> minimal_ids;
@@ -54,6 +60,13 @@ inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore
                 return Status::InsufficientInformation;
             query.roots.push_back(TypeIdentifier{CompleteHash{entry.first}});
             minimal_ids.insert(entry.second.bytes);
+        }
+        // Complete-only 후보는 별도의 명시적 조회 힌트다. 중복/매핑 충돌은 거부.
+        std::set<EquivalenceHash> annotation_ids;
+        for(const auto& id:annotation_candidates){
+            if(id.bytes==complete->bytes || candidates.objects.count(id.bytes) ||
+               !annotation_ids.insert(id.bytes).second)return Status::InsufficientInformation;
+            query.roots.push_back(TypeIdentifier{id});
         }
         for(const auto& id:minimal_ids)query.roots.push_back(TypeIdentifier{MinimalHash{id}});
         detail::TypeObjectReply reply;
@@ -94,9 +107,21 @@ inline detail::Status resolve_ordinary_information(const detail::TypeLookupStore
         const auto m=MinimalXcdr2Wire::decode_ordinary_evidence(*minimal,body(reply.objects[1].body),
             md,suboperation_bytes,suboperation_steps);
         std::optional<OrdinaryTypeInformation> candidate;
-        st=OrdinaryTypeInformation::describe_closure(c,m,cd,md,candidates,suboperation_bytes,
-            suboperation_steps,budget,candidate);
-        if(st!=Status::Ok)return st;
+        if(annotation_limits){
+            if(c.dependencies().size()!=cd.size())return Status::InsufficientInformation;
+            st=OrdinaryTypeInformation::describe_closure_with_annotations(c,m,cd,md,candidates,
+                *annotation_limits,suboperation_bytes,suboperation_steps,budget,candidate);
+            if(st!=Status::Ok)return st;
+            if(candidate->annotation_only_dependencies().size()!=annotation_ids.size())return Status::InsufficientInformation;
+            for(const auto& id:candidate->annotation_only_dependencies()){
+                st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(!annotation_ids.count(id.bytes))return Status::InsufficientInformation;
+            }
+        }else{
+            st=OrdinaryTypeInformation::describe_closure(c,m,cd,md,candidates,suboperation_bytes,
+                suboperation_steps,budget,candidate);
+            if(st!=Status::Ok)return st;
+        }
         st=TypeInformationWire::check_ordinary_advertisement(advertisement,*candidate,budget);
         if(st!=Status::Ok)return st;
         st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
@@ -198,6 +223,19 @@ public:
         return resolve(store,deadline,*info,suboperation_bytes,suboperation_steps,budget,out);
     }
 
+    // annotation-only 검증을 선택한 광고도 동일한 저장소 시한 및 실패 보존 경로를 사용한다.
+    static Status resolve_advertised_with_annotations(const detail::TypeLookupStore& store,
+            detail::LookupDeadline deadline,const TypeInformationAdvertisement& advertisement,
+            const CompleteToMinimalIds& candidates,const std::vector<CompleteHash>& annotations,
+            detail::ArenaLimits limits,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<OrdinaryRemoteSchema>& out) noexcept {
+        std::optional<OrdinaryTypeInformation> info;
+        const auto st=resolve_ordinary_information(store,deadline,advertisement,candidates,
+            suboperation_bytes,suboperation_steps,budget,info,annotations,limits);
+        if(st!=Status::Ok)return st;
+        return resolve(store,deadline,*info,suboperation_bytes,suboperation_steps,budget,out);
+    }
+
     static Status resolve(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
             const OrdinaryTypeInformation& info,std::size_t suboperation_bytes,
             std::size_t suboperation_steps,detail::OperationBudget& budget,
@@ -251,10 +289,13 @@ public:
                 if(dep.id.bytes!=expected[i].id.bytes || dep.serialized_body_size!=expected[i].serialized_body_size)
                     return Status::InsufficientInformation;
             }
-            Projection projection(catalog,budget);
+            Projection projection(catalog,budget,info.annotation_only_dependencies());
             Index index=0;
             st=projection.object(verified.root(),index);if(st!=Status::Ok)return st;
-            if(projection.resolved_count()!=catalog.size())return Status::InsufficientInformation;
+            if(projection.resolved_count()>catalog.size() ||
+               projection.annotation_count()!=info.annotation_only_dependencies().size() ||
+               projection.annotation_count()!=catalog.size()-projection.resolved_count())
+                return Status::InsufficientInformation;
             detail::WireSchema schema;
             st=projection.finish(index,schema);if(st!=Status::Ok)return st;
             st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
@@ -270,9 +311,11 @@ private:
     // 한 번 성공한 hash 노드를 공유하고 native arena를 만들지 않는다.
     class Projection final {
     public:
-        Projection(const CompleteDependencies& catalog,detail::OperationBudget& budget)
-            :catalog_(catalog),budget_(budget){}
+        Projection(const CompleteDependencies& catalog,detail::OperationBudget& budget,
+                   const std::vector<CompleteHash>& annotations)
+            :catalog_(catalog),budget_(budget),annotations_(annotations){}
         std::size_t resolved_count() const noexcept {return resolved_.size();}
+        std::size_t annotation_count() const noexcept {return annotation_seen_.size();}
         Status finish(Index root,detail::WireSchema& out) {
             // 검증된 원격 projection만 aggregate 허용 경계를 사용한다.
             auto st=detail::WireSchema::validate(nodes_,root,budget_,true,true);if(st!=Status::Ok)return st;
@@ -345,8 +388,30 @@ private:
         // Table 19의 base-first expansion: 검증된 base 노드를 해소하고
         // 같은 extensibility의 멤버를 먼저 복사한다. ID/name 충돌과
         // 파생 타입의 새 key 선언을 거부하며 native TypeArena는 만들지 않는다.
+        // custom annotation의 값/선언은 paired semantic 검증에서 이미 확인했다.
+        // 현재 구조체/멤버 custom 사이트만 wire 필드와 별도로 추적한다.
+        // builtin 및 다른 사이트의 의미는 임의로 지우지 않는다.
+        template<class Applications>
+        Status annotation_sites(const Applications& applications) {
+            for(const auto& application:applications){
+                auto st=budget_.charge(annotations_.size(),1,0);if(st!=Status::Ok)return st;
+                const auto& id=application.annotation_typeid.bytes;
+                if(std::none_of(annotations_.begin(),annotations_.end(),[&](const auto& known){
+                    return known.bytes==id;
+                }))return Status::Unsupported;
+                const auto found=catalog_.find(id);
+                if(found==catalog_.end() || !std::holds_alternative<CompleteAnnotationType>(found->second))
+                    return Status::InsufficientInformation;
+                if(!annotation_seen_.count(id)){
+                    st=budget_.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
+                    annotation_seen_.insert(id);
+                }
+            }
+            return Status::Ok;
+        }
         Status structure_node(const CompleteStructType& input,Node& node) {
-            if(input.detail.ann_builtin || !input.ann_custom.empty())return Status::Unsupported;
+            if(input.detail.ann_builtin)return Status::Unsupported;
+            auto annotations=annotation_sites(input.ann_custom);if(annotations!=Status::Ok)return annotations;
             node.kind=Kind::Structure;
             // Annex B type flags를 공통 wire extensibility로 보존한다.
             // 형식 투영 성공과 assignability 성공은 독립된 결과다.
@@ -373,7 +438,8 @@ private:
                 }
             }
             for(const auto& member:input.members){
-                if(member.ann_builtin || !member.ann_custom.empty())return Status::Unsupported;
+                if(member.ann_builtin)return Status::Unsupported;
+                annotations=annotation_sites(member.ann_custom);if(annotations!=Status::Ok)return annotations;
                 const bool key_member=(member.flags&0x20u)!=0,optional=(member.flags&8u)!=0;
                 const bool must_understand=(member.flags&0x10u)!=0;
                 if(key_member && (optional || !must_understand || derived))return Status::Malformed;
@@ -563,6 +629,8 @@ private:
         detail::OperationBudget& budget_;
         std::vector<Node> nodes_;
         std::map<EquivalenceHash,Index> resolved_;
+        const std::vector<CompleteHash>& annotations_;
+        std::set<EquivalenceHash> annotation_seen_;
     };
 
     OrdinaryRemoteSchema(CompleteHash id,MinimalHash minimal_id,detail::WireSchema schema) noexcept

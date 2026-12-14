@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-108m annotation lookup and remote schema integration · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `2a83c62f4761aa8ca925e1fc689d980d91523450`. IMPL-108m: 110i에서 검증한 Complete-only annotation dependency를 OrdinaryTypeInformation에 보존하고 명시 후보+arena limits로 TypeLookupStore의 실제 양쪽 본문 조회/광고/폐쇄를 연결. 검증된 구조체/멤버 custom annotation만 wire-only projection의 별도 도달 집합으로 계산하며 builtin/기타 사이트 및 SCC lookup은 보수적으로 제외. 누락·중복·기존 결과 보존/strict identity fixture 추가·미실행. 교차 정적 검토에서 113j flat key shortcut의 depth 검사 위치를 scalar와 분리. DCR-194 독립 리뷰 대기. 사용자 지정 10개 순서의 소스 배치/재감사 반영 종료(요구사항 전체 완료 아님). WP13/WP14 OPEN; compile/test/CI 미실행. 다음: ordinary SCC root/annotation 전체 그래프 및 general key/enum/recursion/QoS 잔여 정합성 검토.
+
 ## 2026-12-14 — IMPL-113l graph coercion options · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `889719183588cfecb0f0472fdf473711bf7bdab3`. IMPL-113l: TypeConsistency의 ALLOW 정책에서 member name 무시, string/sequence bound를 지원 graph의 실제 대응 member/element에 전달. unknown bound는 양의 근거 아님. key loss 검사는 정책과 별개. 원격 paired MINIMAL identity에 한해 strict equivalence를 직접 인정하는 advisory API 추가. 일반 prevent_type_widening, strict 비동일 identity, endpoint force_validation/name fallback 통합은 OPEN. 이름 변경+내부 string bound fixture 추가·미실행. DCR-193 독립 리뷰 대기. 다음 108m. WP13/WP14 OPEN; compile/test/CI 미실행.

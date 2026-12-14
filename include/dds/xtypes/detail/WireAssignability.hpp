@@ -231,12 +231,13 @@ private:
 
     Status structure_member(const WireAggregateMember& r,const WireAggregateMember& w,
                             std::size_t depth,WireAssignment& out) noexcept {
-        if(depth+1>=path_.size() || depth+1>=budget_.remaining().depth)return Status::BudgetExceeded;
+        if(depth>=path_.size() || depth>=budget_.remaining().depth)return Status::BudgetExceeded;
         auto to=r.child,from=w.child;
         auto st=resolve(target_,to,budget_);if(st!=Status::Ok)return st;
         st=resolve(source_,from,budget_);if(st!=Status::Ok)return st;
         if(target_[to].kind==Kind::Structure && source_[from].kind==Kind::Structure &&
            delimited_aggregate(source_[from])){
+            if(depth+1>=path_.size() || depth+1>=budget_.remaining().depth)return Status::BudgetExceeded;
             st=flat_key_relation(target_[to],source_[from],w.key,out);
             if(st!=Status::Ok || out.verdict!=Verdict::Indeterminate)return st;
         }

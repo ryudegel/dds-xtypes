@@ -991,6 +991,33 @@ int main() {
         check(w::OrdinaryTypeInformation::describe_closure_with_annotations(complete_evidence,minimal_evidence,
             note_deps,{}, {},limits,4096,10000,annotation_budget,info)==d::Status::Ok);
         check(info && info->complete().dependent_typeid_count==1 && info->minimal().dependent_typeid_count==0);
+        check(info->annotation_only_dependencies().size()==1 &&
+              info->annotation_only_dependencies().front().bytes==note_id.bytes);
+        const auto announcement_bytes=w::TypeInformationWire::encode(*info);
+        const auto announcement=w::TypeInformationWire::decode(range(announcement_bytes));
+        d::TypeLookupStore store(3,applied_bytes.size()+note_bytes.size()+minimal_bytes.size(),3,44,
+            {{},[](const void*) noexcept{return std::uint64_t{1};}});
+        d::LookupDeadline deadline;check(store.deadline_after(10,deadline)==d::Status::Ok);
+        check(store.insert(X::decode_ordinary_evidence(applied_id,range(applied_bytes),note_deps)
+            .take_lookup_object(),annotation_budget)==d::Status::Ok);
+        check(store.insert(w::MinimalXcdr2Wire::decode_ordinary_evidence(minimal_id,range(minimal_bytes))
+            .take_lookup_object(),annotation_budget)==d::Status::Ok);
+        std::optional<w::OrdinaryRemoteSchema> remote;
+        check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,announcement,{}, {note_id},
+            limits,4096,10000,annotation_budget,remote)==d::Status::NotFound && !remote);
+        check(store.insert(X::decode_ordinary_evidence(note_id,range(note_bytes))
+            .take_lookup_object(),annotation_budget)==d::Status::Ok);
+        check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,announcement,{}, {note_id},
+            limits,4096,10000,annotation_budget,remote)==d::Status::Ok && remote);
+        const auto remote_schema=remote->schema();
+        check(remote_schema.nodes()->at(remote_schema.root()).members.size()==1);
+        d::TypeConsistencyPolicy policy;policy.kind=d::TypeConsistencyKind::DisallowCoercion;
+        d::TypeConsistencyVerdict verdict=d::TypeConsistencyVerdict::Indeterminate;
+        check(remote->assess_remote_writer(*remote,policy,annotation_budget,verdict)==d::Status::Ok &&
+              verdict==d::TypeConsistencyVerdict::Equivalent);
+        check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,announcement,{}, {note_id,note_id},
+            limits,4096,10000,annotation_budget,remote)==d::Status::InsufficientInformation &&
+              remote->schema().same_snapshot(remote_schema));
         auto invalid=applied;invalid.ann_custom[0].param_seq->front().paramname_hash={};
         const auto bytes=X::encode_wire_object(invalid);
         const w::CompleteHash id{w::equivalence_hash_bytes(range(bytes))};

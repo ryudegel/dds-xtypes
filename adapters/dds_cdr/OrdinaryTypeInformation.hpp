@@ -129,6 +129,7 @@ private:
             };
             st=verify_pair(c.root(),m.root_bytes());if(st!=Status::Ok)return st;
             std::set<EquivalenceHash> covered;
+            std::vector<CompleteHash> annotation_only;
             std::size_t mapped_count=0;
             for(const auto& dep:cd) {
                 st=budget.charge(1,1,sizeof(EquivalenceHash));if(st!=Status::Ok)return st;
@@ -147,6 +148,8 @@ private:
                            !std::holds_alternative<StringIdentifier>(parameter.type.value))
                             return Status::InsufficientInformation;
                     }
+                    st=budget.charge(1,1,sizeof(CompleteHash));if(st!=Status::Ok)return st;
+                    annotation_only.push_back(dep.id);
                     continue;
                 }
                 ++mapped_count;
@@ -184,6 +187,7 @@ private:
                 st=m.dependency_page(0,md.size(),budget,page);if(st!=Status::Ok)return st;
                 candidate.minimal_dependencies_=std::move(page.ids);
             }
+            candidate.annotation_only_=std::move(annotation_only);
             // 양쪽 root/폐쇄/extent의 모든 검증 후에만 결과를 교체한다.
             out=std::move(candidate);return Status::Ok;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -198,6 +202,10 @@ public:
     const std::vector<CompleteDependency>& complete_dependencies() const && =delete;
     const std::vector<MinimalDependency>& minimal_dependencies() const && =delete;
 
+    // 실제 paired semantic 검증을 통과한 Complete-only annotation만 기록한다.
+    const std::vector<CompleteHash>& annotation_only_dependencies() const & noexcept {return annotation_only_;}
+    const std::vector<CompleteHash>& annotation_only_dependencies() const && =delete;
+
     Root<CompleteHash> complete() const noexcept {return complete_;}
     Root<MinimalHash> minimal() const noexcept {return minimal_;}
 
@@ -208,6 +216,7 @@ private:
     Root<MinimalHash> minimal_;
     std::vector<CompleteDependency> complete_dependencies_;
     std::vector<MinimalDependency> minimal_dependencies_;
+    std::vector<CompleteHash> annotation_only_;
 };
 
 // 수신 광고는 canonical identity/폐쇄 증거와 구분한다. decode 결과를
