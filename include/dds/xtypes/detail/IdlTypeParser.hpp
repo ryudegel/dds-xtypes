@@ -954,7 +954,14 @@ private:
             expect("{");
             std::vector<AnnotationParameter> params;
             std::vector<SourceTypeRef> dependencies;
+            // parameter의 local index와 custom occurrence를 실제 annotation node에 결속한다.
+            std::vector<std::pair<std::size_t,std::vector<CustomApplication>>> parameter_custom;
             while(!accept("}")){
+                auto custom=edge_annotations();
+                if(!custom.empty()){
+                    check(budget_.charge(1,1,sizeof(decltype(parameter_custom)::value_type)));
+                    parameter_custom.emplace_back(params.size(),std::move(custom));
+                }
                 const auto type=parse_type();
                 const auto parameter_id=resolved_type(type);
                 const auto& parameter_type=builder_.defined_at(parameter_id);
@@ -983,6 +990,7 @@ private:
                 }else expect(";");
                 check(budget_.charge(parameter.size()+1,1,parameter.size()+
                     sizeof(AnnotationParameter)+sizeof(SourceTypeRef)));
+                if(value)charge_value_copy(*value);
                 params.emplace_back(idl_identifier(parameter),builder_.local_id(type),value);
                 dependencies.push_back(type);
             }
@@ -991,6 +999,15 @@ private:
             const auto definition=builder_.declare_annotation_definition(token);
             const auto& ref=definition.annotation();
             if(definition.ordinal()!=0){
+                // annotation 자체가 붙은 parameter의 재정의 동등성 계약은 아직 확정되지 않았다.
+                // 양쪽 어느 한쪽에 occurrence가 있으면 무시하거나 합치지 않고 거부한다.
+                if(!parameter_custom.empty())throw Failure{Status::Unsupported};
+                const auto node=builder_.annotation_node_id(ref);
+                for(const auto& item:custom_){
+                    check(budget_.charge(1,0,0));
+                    if(item.site.node==node && item.site.kind==AnnotationSiteKind::AnnotationParameter)
+                        throw Failure{Status::Unsupported};
+                }
                 // 동일 lexical symbol의 재정의는 canonical schema와 비교만 하고 root/node를 중복 생성하지 않는다.
                 ParserSemanticWork work(budget_);
                 require(ScopedAnnotationDeclarationBuilder::consistent_parameters(
@@ -1003,6 +1020,8 @@ private:
             // 기존 annotation symbol과 검증된 선언 노드를 하나의 source arena에 결속한다.
             builder_.define_annotation_node(ref,node,AnnotationSpec{
                 source_model_name(builder_.qualified_annotation_name(ref)),std::move(params)},dependencies);
+            for(const auto& entry:parameter_custom)
+                queue_custom({builder_.local_id(node),AnnotationSiteKind::AnnotationParameter,entry.first},entry.second);
             return node;
         }
 

@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123aa (CURRENT)
+
+## IMPL-123aa — attach custom annotations to annotation parameters · PARTIAL/IN_PROGRESS
+
+부모 `bae82a4540ae3dcc5a99d33a35313aa4d049f2dc`. annotation parameter 선언에 기존 AnnotationParameter site/local index와 custom attachment 연결. parameter annotation이 있는 재정의는 양쪽 어느 쪽에 있어도 Unsupported; 동등성 계약 미결. same builder node accessor와 default clone 논리 비용 추가. builtin parameter lowering/self-reference 미완. fixture 미실행. DCR-281 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123z (CURRENT)
 
 ## IMPL-123z — attach custom annotations to collection and alias edges · PARTIAL/IN_PROGRESS

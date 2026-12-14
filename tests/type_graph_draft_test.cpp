@@ -341,6 +341,18 @@ int main() {
             const auto map=map_alias.related(std::get<AliasSpec>(map_alias.spec()).base);
             check(std::get<std::int64_t>(map.custom_annotations({map.node(),AnnotationSiteKind::MapKey,0})[0].values[0])==3);
             check(std::get<std::int64_t>(map.custom_annotations({map.node(),AnnotationSiteKind::CollectionElement,0})[0].values[0])==4);
+            // annotation parameter 자체의 occurrence는 declaration type과 분리된 site다.
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @annotation Rule { @Tag(5) long n default 3; boolean enabled default TRUE; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto annotated_parameter=applied.roots[1];
+            check(annotated_parameter.custom_annotations({annotated_parameter.node(),AnnotationSiteKind::Type,0}).empty());
+            check(std::get<std::int64_t>(annotated_parameter.custom_annotations(
+                {annotated_parameter.node(),AnnotationSiteKind::AnnotationParameter,0})[0].values[0])==5);
+            check(annotated_parameter.custom_annotations({annotated_parameter.node(),AnnotationSiteKind::AnnotationParameter,1}).empty());
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; @annotation Rule { @Tag(5) long n; }; @annotation Rule { long n; };"},
+                options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(annotated_parameter));
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},

@@ -1169,3 +1169,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123z — attach custom annotations to collection and alias edges · PARTIAL/IN_PROGRESS
 
 부모 `af2c711ce1f959ab0f01cd289e06eb5faca9e3c8`. 기존 AnnotationSite의 AliasBase, CollectionElement, MapKey에 typedef/sequence/map custom application 연결. 배열 typedef의 annotation은 anonymous array element에 연결하는 제한적 source mapping(DCR 검토 필요). 공유 primitive 오염 없음, builtin edge lowering 미지원은 명시 거부. fixture 미실행. DCR-280 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123aa — attach custom annotations to annotation parameters · PARTIAL/IN_PROGRESS
+
+부모 `bae82a4540ae3dcc5a99d33a35313aa4d049f2dc`. annotation parameter 선언에 기존 AnnotationParameter site/local index와 custom attachment 연결. parameter annotation이 있는 재정의는 양쪽 어느 쪽에 있어도 Unsupported; 동등성 계약 미결. same builder node accessor와 default clone 논리 비용 추가. builtin parameter lowering/self-reference 미완. fixture 미실행. DCR-281 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

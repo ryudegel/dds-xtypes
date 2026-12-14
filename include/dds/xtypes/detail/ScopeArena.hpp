@@ -355,10 +355,14 @@ public:
     }
     // 해석된 annotation symbol의 같은 builder 선언을 읽는다. 참조는 다음 arena 변경 전까지만 유효하다.
     const AnnotationSpec& annotation_spec(const SourceAnnotationRef& ref) const {
+        return std::get<AnnotationSpec>(arena_.defined_at(annotation_node_id(ref)));
+    }
+    // 같은 builder의 canonical annotation node만 반환한다. 외부/미정의 symbol은 거부한다.
+    NodeId annotation_node_id(const SourceAnnotationRef& ref) const {
         (void)qualified_annotation_name(ref);
         const auto it=annotation_nodes_.find(ref.id_);
         if(it==annotation_nodes_.end())throw std::invalid_argument("undefined annotation schema");
-        return std::get<AnnotationSpec>(arena_.defined_at(it->second));
+        return it->second;
     }
     ScopeSymbolId declare_other(std::string_view name, ScopeSymbolKind kind) {
         return scope_.declare(name, kind);
