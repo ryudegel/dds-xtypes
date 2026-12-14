@@ -488,6 +488,24 @@ private:
             advance();return value;
         }
 
+        // IDL 4.2 §7.2.6.4의 십진 literal 부분을 기존 descriptor converter로 읽는다.
+        // lexer의 별도 unary sign은 유한 변환 후 적용해 signed zero도 유지한다.
+        AnnotationValue floating_constant(Kind kind) {
+            const bool negative=accept("-");
+            if(!negative)(void)accept("+");
+            require(token_.kind==IdlTokenKind::Number);
+            auto value=[&]{
+                ParserSemanticWork work(budget_);
+                return AnnotationLiteral::parse_floating(kind,token_.lexeme,work.remaining());
+            }();
+            if(negative){
+                if(kind==Kind::Float32)std::get<float>(value)=-std::get<float>(value);
+                else std::get<double>(value)=-std::get<double>(value);
+            }
+            advance();
+            return value;
+        }
+
         // 실제 선언 parameter의 kind로 값을 읽는다. 기존 bounded expression을 공유한다.
         AnnotationValue custom_value(const AnnotationParameter& parameter,bool* more=nullptr) {
             const auto id=resolved_type_id(parameter.type);
@@ -507,6 +525,12 @@ private:
             }
             if(kind==Kind::Boolean){
                 const bool value=boolean_constant_value();
+                if(more)*more=accept(",");
+                if(!more || !*more)expect(")");
+                return value;
+            }
+            if(kind==Kind::Float32 || kind==Kind::Float64){
+                auto value=floating_constant(kind);
                 if(more)*more=accept(",");
                 if(!more || !*more)expect(")");
                 return value;
@@ -1011,7 +1035,8 @@ private:
                 const bool unsigned_integer=kind==Kind::Byte || kind==Kind::UInt8 || kind==Kind::UInt16 ||
                                             kind==Kind::UInt32 || kind==Kind::UInt64;
                 if(!signed_integer && !unsigned_integer && kind!=Kind::Boolean &&
-                   kind!=Kind::String8 && kind!=Kind::String16 && kind!=Kind::Enum)throw Failure{Status::Unsupported};
+                   kind!=Kind::String8 && kind!=Kind::String16 && kind!=Kind::Enum &&
+                   kind!=Kind::Float32 && kind!=Kind::Float64)throw Failure{Status::Unsupported};
                 const auto parameter=name();
                 std::optional<AnnotationValue> value;
                 if(accept("default")){
@@ -1023,6 +1048,8 @@ private:
                         const bool enabled=boolean_constant_value();
                         value.emplace(enabled);
                         expect(";");
+                    }else if(kind==Kind::Float32 || kind==Kind::Float64){
+                        value.emplace(floating_constant(kind));expect(";");
                     }else{
                         const auto literal=integer_expression(kind,";");
                         if(signed_integer)value.emplace(IntegerExpression::narrow<std::int64_t>(literal));

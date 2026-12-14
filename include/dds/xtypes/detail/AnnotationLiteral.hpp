@@ -19,6 +19,14 @@ public:
         if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
         steps-=text.size();return integer(text,signed_value);
     }
+    // descriptor와 같은 십진 문법 및 범위 검사를 native Float32/64 source token에도 적용한다.
+    static AnnotationValue parse_floating(Kind kind,std::string_view text,std::size_t& steps) {
+        if(text.size()>steps)throw std::length_error("annotation floating literal byte-work budget");
+        steps-=text.size();
+        if(kind==Kind::Float32)return floating<float>(text);
+        if(kind==Kind::Float64)return floating<double>(text);
+        throw UnsupportedAnnotationLiteral();
+    }
     // Evaluated mask literal for the exact data_representation signature.
     // Unknown future bits are preserved; source bitwise expressions are not parsed.
     static AnnotationValue parse_representation_mask(std::string_view text,std::size_t& steps) {

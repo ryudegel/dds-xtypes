@@ -2,6 +2,7 @@
 #include <dds/xtypes/detail/TypeParser.hpp>
 #include <dds/xtypes/detail/IdlLexer.hpp>
 #include <dds/xtypes/detail/IdlTypeParser.hpp>
+#include <cmath>
 #include <cstdlib>
 using namespace dds::xtypes::detail;
 namespace {
@@ -297,6 +298,23 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Label { string<2> value; }; @Label(\"too long\") struct Item { long x; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(wide_label));
+            // decimal/exponent Float32/64와 unary sign을 동일 annotation converter로 읽는다.
+            check(idl.load_document({"local:model.idl",
+                "@annotation Number { float small default -0.0; double large default 1e2; }; "
+                "@Number(small=-.5,large=+2.5e1) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto float_item=applied.roots[1];
+            const auto& params=std::get<AnnotationSpec>(applied.roots[0].spec()).parameters;
+            const auto& float_values=float_item.custom_annotations({float_item.node(),AnnotationSiteKind::Type,0})[0].values;
+            check(std::signbit(std::get<float>(*params[0].default_value)) &&
+                std::get<double>(*params[1].default_value)==100.0 &&
+                std::get<float>(float_values[0])==-0.5f && std::get<double>(float_values[1])==25.0);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Number { float value; }; @Number(1e999) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(float_item));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Number { double value default 1e; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(float_item));
             // enum parameter는 실제 lexical declaration identity를 검증한다.
             check(idl.load_document({"local:model.idl",
                 "module M { enum Color { Red, Blue }; @annotation Tag { Color value default Red; }; }; @M::Tag(::M::Blue) struct Item { long x; };"},
