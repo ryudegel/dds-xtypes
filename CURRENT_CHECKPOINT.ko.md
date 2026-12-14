@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164a (CURRENT)
+
+## IMPL-164a — bind canonical nested key execution to actual child provenance · PARTIAL/IN_PROGRESS
+
+부모 `a02fe6ef821332b2706b2d634c7287a3030d89c9`. 기존 CanonicalKeyProjection Entry에 해소된 child node를 보존하고 BoundKeyHash 방문에서 실제 bound root/child instance 및 node를 확인한다. depth 및 ancestor stack guard를 추가하고 non-key 변경·foreign layout·예산 실패에서 hash 출력 보존 fixture 작성·미실행. canonical 순서와 digest 알고리즘은 유지. 변경 `adapters/dds_cdr/CanonicalKeyProjection.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-353 독립 검토 대기. 다음: 기존 immutable key projection을 DynamicExecutionTypeSupport에서 명시적으로 bind. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163al (CURRENT)
 
 ## IMPL-163al — share optional structure clear and enforce read mapping extent · PARTIAL/IN_PROGRESS

@@ -437,6 +437,16 @@ int main(){
         KeyHash observed{};check(hash.calculate(sample,gb,observed)==Status::Ok);
         const std::string expected("\x12\x34\x01\x00\x01\x02\x03\x04",8);
         check(observed==finish_key_hash(expected,8));
+        // non-key 변화와 잘못된 layout/예산은 기존 hash 결과를 훼손하지 않는다.
+        check(sample.write(member(9),{Kind::Int32,std::int64_t{99}},gb)==Status::Ok);
+        check(hash.calculate(sample,gb,observed)==Status::Ok && observed==finish_key_hash(expected,8));
+        ValueLayout foreign_layout;
+        check(ValueLayout::compile(TypeRef(a,4),gb,foreign_layout)==Status::Ok);
+        NativeData foreign;
+        check(NativeData::create(foreign_layout,{}, {4,0,0,65536},gb,foreign)==Status::Ok);
+        check(hash.calculate(foreign,gb,observed)!=Status::Ok && observed==finish_key_hash(expected,8));
+        OperationBudget no_work({0,0,0,0});
+        check(hash.calculate(sample,no_work,observed)==Status::BudgetExceeded && observed==finish_key_hash(expected,8));
     }
     // §7.6.8 bounded UTF-8 key는 현재 작은 값이어도 선언 최대가 16보다 크면 MD5.
     {

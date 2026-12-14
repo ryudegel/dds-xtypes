@@ -7,7 +7,8 @@ namespace dds::xtypes::detail {
 // §7.6.8의 canonical KeyHash projection. 원본 immutable layout의 slot만 참조한다.
 class CanonicalKeyProjection final {
 public:
-    struct Entry {MemberId id;LayoutAddress address;PrimitiveWirePlan leaf;std::size_t depth,max_units;};
+    // 선택된 원본 slot과 실제 해소 child node를 함께 보존한다.
+    struct Entry {MemberId id;LayoutAddress address;PrimitiveWirePlan leaf;std::size_t depth,max_units;std::uint32_t child_node;};
     // canonical PLAIN_CDR2 BE + MemberId 오름차순. root keyless는 별도 상태.
     static Status lower(const ValueLayout& layout,std::size_t byte_limit,OperationBudget& budget,
                         CanonicalKeyProjection& out) noexcept {
@@ -101,7 +102,7 @@ private:
                 st=PrimitiveWirePlan::compile_node(state.layout,child,profile,budget,leaf);if(st!=Status::Ok)return st;
             }
             st=budget.charge(1,0,sizeof(Entry));if(st!=Status::Ok)return st;
-            state.entries.push_back({m.id,{state.layout.identity(),node,slot.slot},std::move(leaf),depth,max_units});
+            state.entries.push_back({m.id,{state.layout.identity(),node,slot.slot},std::move(leaf),depth,max_units,child});
             if(kind==Kind::Structure){
                 st=append_structure(ir,child,depth+1,budget,state);if(st!=Status::Ok)return st;
             }
@@ -168,15 +169,23 @@ private:
     static Status visit(const CanonicalKeyProjection::State& projection,const ConstBoundAccess& access,
                         OperationBudget& budget,Visitor&& visitor) {
         std::array<std::uint64_t,CanonicalKeyProjection::max_depth> parent{};
-        parent.front()=1;
-        // 정렬된 nested projection은 같은 revision의 child instance만 사용한다.
+        auto root_status=access.root_instance(parent.front());
+        if(root_status!=Status::Ok)return root_status;
+        std::size_t available_depth=0;
+        // 정렬된 nested projection은 같은 revision의 실제 child instance/node만 사용한다.
+        // 이전 sibling의 stack entry를 잘못 재사용하지 않도록 활성 깊이도 확인한다.
         for(const auto& e:projection.entries){
+            if(e.depth>=parent.size() || e.depth>available_depth)return Status::Error;
+            available_depth=e.depth;
             if(!e.leaf){
-                std::optional<std::uint64_t> child;
-                const auto st=access.resolve_child(parent[e.depth],e.address,child,budget);
+                if(e.depth+1>=parent.size())return Status::Error;
+                std::optional<ConstBoundAccess::ChildLocation> child;
+                const auto st=access.resolve_child_location(parent[e.depth],e.address,child,budget);
                 if(st!=Status::Ok)return st;
                 if(!child)return Status::NotFound;
-                parent[e.depth+1]=*child;
+                if(child->node!=e.child_node)return Status::Error;
+                parent[e.depth+1]=child->instance;
+                available_depth=e.depth+1;
             }else{
                 ValueInput value{};
                 auto st=access.read_slot(parent[e.depth],e.address,value,budget);if(st!=Status::Ok)return st;
