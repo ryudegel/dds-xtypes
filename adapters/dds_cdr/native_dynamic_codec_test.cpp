@@ -1214,7 +1214,7 @@ int main(){
         builder.define_node(0,PrimitiveSpec{Kind::Int32});
         builder.define_node(1,StructSpec{"Child",AggregateExt::Final,{},{{7,"amount",0}}});
         builder.define_node(2,AliasSpec{"ChildAlias",1});
-        builder.define_node(3,StructSpec{"Parent",AggregateExt::Final,{},{{7,"child",2},{9,"missing",2,false,true}}});
+        builder.define_node(3,StructSpec{"Parent",AggregateExt::Final,{},{{7,"child",2},{9,"missing",2,false,true},{10,"scalar",0}}});
         auto budget=enough();
         struct Child {std::int32_t amount;};
         using Support=StaticTypeSupport<Child,StaticField<7,&Child::amount>>;
@@ -1235,6 +1235,10 @@ int main(){
         Child actual{};
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==19);
         check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,7,*stat,sw,budget)==Status::Ok);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==42);
+        // 선택 대상이 scalar이거나 존재하지 않는 ID이면 static 표본을 보존한다.
+        check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,10,*stat,sw,budget)==Status::Unsupported);
+        check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,99,*stat,sw,budget)==Status::NotFound);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==42);
     }
     TypeArenaBuilder builder({{7,8},10000});

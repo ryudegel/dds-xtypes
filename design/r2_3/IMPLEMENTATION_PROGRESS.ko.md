@@ -1409,3 +1409,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163x — validate staged structure child origin and edit authority · PARTIAL/IN_PROGRESS
 
 부모 `e6d0240e2bc53d641d7a6187a3235926420ea810`. StagedWrite에 Edit 전용 prepare_structure_child를 추가했다. 같은 candidate의 layout 주소·resolved Structure node를 먼저 검사하고 기존 prepare_child를 재사용한다. 실제 child parent_id/node를 재조회하여 불일치 시 stage poison, 출력 보존. alias/foreign/wrong node/optional 생성 뒤 abort fixture 작성·미실행. 변경 `include/dds/xtypes/detail/NativeData.hpp`, `tests/native_data_test.cpp`. DCR-338 독립 검토 대기. 다음: StructureTypeSupportConversion에서 direct child의 공통 선언/alias/profile mapping을 read/write 경로가 공유하도록 정리하고 선택된 구조체 쓰기를 연결한다. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-163y — share checked nested structure declaration selection · PARTIAL/IN_PROGRESS
+
+부모 `733ef39addbbe8c4e3d886e9adef35b48b5842b4`. 선택 child의 실제 선언·alias node 및 key/external/non_serialized 제한을 공통 SelectedChild resolver로 분리했다. 기존 읽기는 같은 실제 bound instance를 확인하고 scalar member에는 Unsupported, 잘못된 MemberId에는 NotFound를 유지한다. fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-339 독립 검토 대기. 다음: 같은 resolver로 exact required child 쓰기 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

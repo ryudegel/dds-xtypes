@@ -79,8 +79,39 @@ public:
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
         const auto layout=source_support.state_->execution.layout();
+        SelectedChild selected;
+        auto st=select_child(layout,layout.root(),member,budget,selected);
+        if(st!=Status::Ok)return st;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        ConstBoundAccess access;
+        st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
+        std::uint64_t root=0;
+        st=access.root_instance(root);if(st!=Status::Ok)return st;
+        std::optional<ConstBoundAccess::ChildLocation> child;
+        st=access.resolve_child_location(root,selected.address,child,budget);if(st!=Status::Ok)return st;
+        if(!child)return Status::NotFound;
+        if(selected.node!=child->node)return Status::Error;
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
+                                       source_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
+    }
+
+private:
+    struct SelectedChild {
         LayoutAddress address{};
-        auto st=layout.resolve_structure_member(layout.root(),member,budget,address);
+        TypeRef type;
+        std::uint32_t node=0;
+        bool optional=false;
+    };
+
+    // 선언의 원본 owner와 layout child 좌표를 동시에 해소한다. 실제 instance는 DAT에서 별도로 확인한다.
+    // 아직 nested key와 external/non_serialized 변환은 허용하지 않는다.
+    static Status select_child(const ValueLayout& layout,std::uint32_t parent_node,MemberId member,
+                               OperationBudget& budget,SelectedChild& out) noexcept {
+        LayoutAddress address{};
+        auto st=layout.resolve_structure_member(parent_node,member,budget,address);
         if(st!=Status::Ok)return st;
         LayoutMemberDeclaration declaration;
         st=layout.structure_member_declaration(address,budget,declaration);
@@ -88,29 +119,17 @@ public:
         const auto* owner=std::get_if<StructSpec>(&declaration.owner.spec());
         if(!owner || declaration.index>=owner->members.size())return Status::Error;
         const auto& parent=owner->members[declaration.index];
-        if(parent.key || parent.external || parent.non_serialized || (StaticFieldIsKey<Fields>::value || ...))
-            return Status::Unsupported;
-        ConstBoundAccess access;
-        st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
-        std::uint64_t root=0;
-        st=access.root_instance(root);if(st!=Status::Ok)return st;
-        std::optional<ConstBoundAccess::ChildLocation> child;
-        st=access.resolve_child_location(root,address,child,budget);if(st!=Status::Ok)return st;
-        if(!child)return Status::NotFound;
-        const auto& nodes=*layout.nodes();
-        if(nodes[child->node].kind!=Kind::Structure)return Status::Unsupported;
-        auto child_type=declaration.owner.related(parent.type);
-        auto child_node=nodes[address.node].slots[address.slot].child;
-        st=resolve_declared_node(layout,child_type,child_node,budget);if(st!=Status::Ok)return st;
-        if(child_node!=child->node)return Status::Error;
-        std::vector<LayoutAddress> mapping;
-        st=map_node_fields<T,Fields...>(layout,child_type,child_node,target_support.state_->framing,
-                                       source_support.state_->options.graph,budget,mapping);
-        if(st!=Status::Ok)return st;
-        return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
+        if(parent.id!=member)return Status::Error;
+        if(parent.key || parent.external || parent.non_serialized)return Status::Unsupported;
+        auto type=declaration.owner.related(parent.type);
+        auto node=(*layout.nodes())[address.node].slots[address.slot].child;
+        st=resolve_declared_node(layout,type,node,budget);if(st!=Status::Ok)return st;
+        if(!std::holds_alternative<StructSpec>(type.spec()) ||
+           (*layout.nodes())[node].kind!=Kind::Structure)return Status::Unsupported;
+        out={address,std::move(type),node,parent.optional};
+        return Status::Ok;
     }
 
-private:
     template<class T,class... Fields>
     static Status read_and_publish(const StaticTypeSupport<T,Fields...>& target_support,T& output,
                                    const ConstBoundAccess& access,std::uint64_t root,

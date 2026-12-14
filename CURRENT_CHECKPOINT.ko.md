@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163y (CURRENT)
+
+## IMPL-163y — share checked nested structure declaration selection · PARTIAL/IN_PROGRESS
+
+부모 `733ef39addbbe8c4e3d886e9adef35b48b5842b4`. 선택 child의 실제 선언·alias node 및 key/external/non_serialized 제한을 공통 SelectedChild resolver로 분리했다. 기존 읽기는 같은 실제 bound instance를 확인하고 scalar member에는 Unsupported, 잘못된 MemberId에는 NotFound를 유지한다. fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-339 독립 검토 대기. 다음: 같은 resolver로 exact required child 쓰기 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163x (CURRENT)
 
 ## IMPL-163x — validate staged structure child origin and edit authority · PARTIAL/IN_PROGRESS
