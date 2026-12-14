@@ -220,10 +220,19 @@ private:
             require(value!=constants_.end());return value->second;
         }
 
-        IntegerValue integer_expression(Kind kind,std::string_view delimiter) {
+        IntegerValue integer_expression(Kind kind,std::string_view delimiter,bool allow_named_value=false) {
             const auto width=integer_expression_width(kind);
             std::string expression;
             IdlToken previous;
+            if(allow_named_value && token_.lexeme=="value"){
+                previous=token_;
+                advance();
+                // '='가 없으면 value는 named parameter가 아니라 원래 상수 참조이다.
+                if(!accept("=")){
+                    check(budget_.charge(previous.lexeme.size(),0,previous.lexeme.size()));
+                    expression=previous.lexeme;
+                }
+            }
             std::size_t parentheses=0;
             while(token_.lexeme!=delimiter || parentheses){
                 require(token_.kind!=IdlTokenKind::End);
@@ -314,7 +323,7 @@ private:
                 }else if(kind=="nested"){require(!out.nested.present());out.nested=boolean_annotation();}
                 else if(kind=="bit_bound"){
                     require(!bit_bound);expect("(");
-                    const auto value=integer_expression(Kind::UInt32,")");
+                    const auto value=integer_expression(Kind::UInt32,")",true);
                     require(value.magnitude!=0);
                     bit_bound=static_cast<std::uint32_t>(value.magnitude);
                 }
@@ -514,7 +523,7 @@ private:
                     }else if(annotation=="value"){
                         require(!declaration.value);
                         expect("(");
-                        const auto value=integer_expression(Kind::Int32,")");
+                        const auto value=integer_expression(Kind::Int32,")",true);
                         const auto magnitude=static_cast<std::int64_t>(value.magnitude);
                         declaration.value=value.negative?-magnitude:magnitude;
                     }else throw Failure{Status::Unsupported};
@@ -543,7 +552,7 @@ private:
                     if(name()!="position")throw Failure{Status::Unsupported};
                     expect("(");
                     // @position도 같은 lexical 상수와 unsigned 범위 규칙을 사용한다.
-                    position=integer_expression(Kind::UInt32,")").magnitude;
+                    position=integer_expression(Kind::UInt32,")",true).magnitude;
                 }
                 const auto flag=name();
                 check(budget_.charge(flag.size()+1,1,flag.size()+sizeof(BitFlagDeclaration)));

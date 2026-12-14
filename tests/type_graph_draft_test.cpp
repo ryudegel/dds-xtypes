@@ -127,6 +127,11 @@ int main() {
             options,budget,output)==Status::Ok && output.roots.size()==1);
         const auto& calculated=std::get<EnumSpec>(output.roots[0].spec());
         check(calculated.literals[0].value==-3 && calculated.literals[1].value==-2 && calculated.literals[2].value==8);
+        check(idl.load_document({"local:model.idl",
+            "const long value=2; enum Named { @value(value=value+1) A, @value(value+4) B };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto& named=std::get<EnumSpec>(output.roots[0].spec());
+        check(named.literals[0].value==3 && named.literals[1].value==6);
         const auto saved_enum=output.roots[0];
         check(idl.load_document({"local:model.idl","enum Bad { @default_literal A, @default_literal B };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));
@@ -143,7 +148,7 @@ int main() {
             options,budget,output)==Status::Ok && output.roots.size()==1);
         check(std::get<BitmaskSpec>(output.roots[0].spec()).bound==64);
         check(idl.load_document({"local:model.idl",
-            "const unsigned short Bits=4; @bit_bound(Bits<<4) bitmask Sized { @position((Bits<<4)-1) Last };"},
+            "const unsigned short Bits=4; @bit_bound(value=Bits<<4) bitmask Sized { @position(value=(Bits<<4)-1) Last };"},
             options,budget,output)==Status::Ok && output.roots.size()==1);
         const auto& sized=std::get<BitmaskSpec>(output.roots[0].spec());
         check(sized.bound==64 && sized.flags.front().position==63);

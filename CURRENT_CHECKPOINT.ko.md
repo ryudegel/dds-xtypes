@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-170b 후속 WP13 소스 인계 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-123g distinguish named builtin values from IDL constant references · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `cbe2f48cb7edfc6ffaee3d0ecd730036d7d0cdc5`. 기존 builtin catalog의 단일 value 파라미터에 맞춰 @value/@bit_bound/@position의 value= 문법을 같은 bounded parser에서 읽는다. '=' 없는 value는 기존 lexical 상수로 유지. 두 형식과 계산 fixture 작성·미실행. 다중 named/custom annotation 및 원본 provenance는 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-255 독립 검토 대기. 다음 WP08 일반 annotation 선언 계약 또는 WP13 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-170b 후속 WP13 소스 인계 · PARTIAL/IN_PROGRESS
 
 마지막 소스 IMPL-123f `c8594037ff97e625b6aae0d1ad142a7c7781e1b5`, tree `ad7f0a2d5d5fe5cc7b17bfbb1a2a34078c7e88e0`. 이번 세션은 IMPL-108v부터 각 소스 배치 40건을 `[skip ci]` 비강제 push하고 원격 SHA·Actions 0건을 확인했다. 별도 로컬·미커밋·미푸시 변경 없음. 이 인계 커밋의 SHA는 활성 브랜치 HEAD에서 확인한다.
 
