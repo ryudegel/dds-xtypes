@@ -325,6 +325,22 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value default 2; }; @annotation Tag { long value default 3; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(redefined));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; typedef @Tag(1) long A,B[2]; typedef sequence<@Tag(2) long,4> S;"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==4);
+            const auto alias=applied.roots[1],array_alias=applied.roots[2],seq_alias=applied.roots[3];
+            check(alias.custom_annotations({alias.node(),AnnotationSiteKind::AliasBase,0}).size()==1);
+            const auto array=array_alias.related(std::get<AliasSpec>(array_alias.spec()).base);
+            const auto seq=seq_alias.related(std::get<AliasSpec>(seq_alias.spec()).base);
+            check(array.custom_annotations({array.node(),AnnotationSiteKind::CollectionElement,0}).size()==1);
+            check(std::get<std::int64_t>(seq.custom_annotations({seq.node(),AnnotationSiteKind::CollectionElement,0})[0].values[0])==2);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; typedef map<@Tag(3) long,@Tag(4) long,2> M;"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto map_alias=applied.roots[1];
+            const auto map=map_alias.related(std::get<AliasSpec>(map_alias.spec()).base);
+            check(std::get<std::int64_t>(map.custom_annotations({map.node(),AnnotationSiteKind::MapKey,0})[0].values[0])==3);
+            check(std::get<std::int64_t>(map.custom_annotations({map.node(),AnnotationSiteKind::CollectionElement,0})[0].values[0])==4);
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},

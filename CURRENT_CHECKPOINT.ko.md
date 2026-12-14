@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123z (CURRENT)
+
+## IMPL-123z — attach custom annotations to collection and alias edges · PARTIAL/IN_PROGRESS
+
+부모 `af2c711ce1f959ab0f01cd289e06eb5faca9e3c8`. 기존 AnnotationSite의 AliasBase, CollectionElement, MapKey에 typedef/sequence/map custom application 연결. 배열 typedef의 annotation은 anonymous array element에 연결하는 제한적 source mapping(DCR 검토 필요). 공유 primitive 오염 없음, builtin edge lowering 미지원은 명시 거부. fixture 미실행. DCR-280 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123y (CURRENT)
 
 ## IMPL-123y — validate annotation redefinitions against canonical schema · PARTIAL/IN_PROGRESS

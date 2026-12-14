@@ -361,7 +361,21 @@ private:
             constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
         }
 
+        // 실제 collection/alias declaration edge의 custom annotation만 받는다.
+        // 아직 lowering을 연결하지 않은 builtin은 custom으로 잘못 분류하지 않는다.
+        std::vector<CustomApplication> edge_annotations(){
+            std::vector<CustomApplication> custom;
+            while(accept("@")){
+                const bool absolute=accept("::");
+                const auto spelling=name();
+                if(!absolute && token_.lexeme!="::" && find_builtin_annotation(spelling))
+                    throw Failure{Status::Unsupported};
+                parse_custom(scoped_identifier(spelling,absolute),custom);
+            }
+            return custom;
+        }
         void aliases(const std::vector<CustomApplication>& custom) {
+            const auto base_custom=edge_annotations();
             const auto base=parse_type();
             do {
                 if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
@@ -374,6 +388,10 @@ private:
                 builder_.define_node(id,AliasSpec{builder_.type_name_in_current_scope(token),builder_.local_id(type)},{type});
                 // typedef 자체의 annotation은 공유 base가 아닌 각 alias 선언에 붙인다.
                 queue_custom({builder_.local_id(id),AnnotationSiteKind::Type,0},custom);
+                // 배열 declarator는 alias의 직접 base가 anonymous array가 되므로 그 element site에 부착한다.
+                if(builder_.local_id(type)==builder_.local_id(base))
+                    queue_custom({builder_.local_id(id),AnnotationSiteKind::AliasBase,0},base_custom);
+                else queue_custom({builder_.local_id(type),AnnotationSiteKind::CollectionElement,0},base_custom);
                 publish_root(id);
             }while(accept(","));
             expect(";");
@@ -1178,14 +1196,20 @@ private:
                 return anonymous(StringSpec{keyword=="string"?Kind::String8:Kind::String16,bound});
             }
             if(keyword=="sequence"){
-                expect("<");const auto element=parse_type();
+                expect("<");const auto custom=edge_annotations();const auto element=parse_type();
                 const auto bound=accept(",")?positive_bound():0u;expect(">");
-                return anonymous(SequenceSpec{builder_.local_id(element),bound},{element});
+                const auto owner=anonymous(SequenceSpec{builder_.local_id(element),bound},{element});
+                queue_custom({builder_.local_id(owner),AnnotationSiteKind::CollectionElement,0},custom);
+                return owner;
             }
             if(keyword=="map"){
-                expect("<");const auto key=parse_type();expect(",");const auto value=parse_type();
+                expect("<");const auto key_custom=edge_annotations();const auto key=parse_type();expect(",");
+                const auto value_custom=edge_annotations();const auto value=parse_type();
                 const auto bound=accept(",")?positive_bound():0u;expect(">");
-                return anonymous(MapSpec{builder_.local_id(key),builder_.local_id(value),bound},{key,value});
+                const auto owner=anonymous(MapSpec{builder_.local_id(key),builder_.local_id(value),bound},{key,value});
+                queue_custom({builder_.local_id(owner),AnnotationSiteKind::MapKey,0},key_custom);
+                queue_custom({builder_.local_id(owner),AnnotationSiteKind::CollectionElement,0},value_custom);
+                return owner;
             }
             if(keyword=="short")return primitive(Kind::Int16);
             if(keyword=="long"){
