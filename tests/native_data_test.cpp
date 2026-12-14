@@ -49,6 +49,21 @@ int main() {
         check(bound.read_slot(actual->instance,value_address,value,budget)==Status::Ok &&
             value.kind==Kind::Int32 && std::get<std::int64_t>(value.scalar)==0);
         check(bound.resolve_child_location(root,absent,actual,budget)==Status::Ok && !actual);
+        // 같은 layout의 선언과 candidate 자식의 소유권을 확인하며 abort는 원본을 보존한다.
+        StagedWrite stage;
+        check(data.begin_write(layout,stage,budget)==Status::Ok);
+        std::uint64_t selected=0;
+        check(stage.prepare_structure_child(root,child,saved.node,selected,budget)==Status::Ok &&
+            selected==saved.instance);
+        check(stage.prepare_structure_child(root,foreign,saved.node,selected,budget)==Status::InvalidArgument &&
+            selected==saved.instance);
+        check(stage.prepare_structure_child(root,absent,layout.root(),selected,budget)==Status::InvalidArgument &&
+            selected==saved.instance);
+        check(stage.prepare_structure_child(root,absent,saved.node,selected,budget)==Status::Ok &&
+            selected!=saved.instance && selected!=root);
+        stage.abort();
+        check(data.bind_read(layout,bound)==Status::Ok);
+        check(bound.resolve_child_location(root,absent,actual,budget)==Status::Ok && !actual);
     }
     // 앞 필드를 후보에서 변경한 뒤 문자열 위반이 나도 기존 대상은 유지된다.
     {
