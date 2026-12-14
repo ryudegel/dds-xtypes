@@ -83,3 +83,20 @@
 - String8Sample/String16Sample의 시험 사용을 native_text_test로 이관: 2 octet UTF-8 및 UTF-16 bound, 실패 값 보존, 기본값 및 Unknown alias, owner byte limit와 revision 보존. 기존 scalar_sample_test에서는 문자열 블록 제거. UTF-16 caller unit limit는 선언 bound2 fixture로 검증하며 legacy 독립 limit API는 유지 목표 아님. 공통 root clear가 전체 clone 대신 기존 scalar 후보/같은 allocator 문자열 후보만 사용하도록 변경. 단순 root 외는 기존 경로 유지.
 - Code search String8Sample/String16Sample/BasicStringSample가 incomplete=true/0을 반환; 활성 브랜치 전체 300개 관련 source/build 경로에서 직접 grep 수행한 결과는 아님. 17 후보 전수 caller 검사는 OPEN. 파일 삭제 없음; 163개 유지. 기존 legacy header 보존은 안전한 이관 전 임시 상태.
 - 리뷰 시점: 구조 정리와 caller/계약 감사 후 독립 리뷰 자료(고정 SHA, 파일/클래스/의존성 매핑, 삭제 이유, DCR, 기능 보존 fixture, 성능/메모리 및 미검증 범위) 준비. 실제 독립 리뷰/compile/test 실행은 아직 없음.
+
+## RFA-002b — 303 경로 참조 감사 및 4개 제품 파일 제거
+
+기준 `61bf65d28653adc17da73579189c7d480eafa50c`. tree recursive truncated=false. 제품/시험/build/tool의 C/C++ 및 CMake/script 303개 직접 fetch_file; 첫 14 경로는 문자 길이 확인, 이후 289개 UTF-8 bytes와 tree size 일치. 식별자 17 후보 및 StringSampleStorage/BasicStringSample/TypedCollectionReadStorage/TypedCollectionValues/ScalarSampleValue/limit를 텍스트 검색. design 원형 계약/역사 및 docs 제외. 매크로 생성 및 외부 고객 호출자, 전체 AST는 검증하지 않음.
+
+| 후보 | 확인된 실제 참조 (본인 선언/원장 제외) | 판정 |
+|---|---|---|
+| String8Sample, String16Sample | native_text_test 주석만; 별도 legacy 시험 없음 | alias 2개 삭제 |
+| BasicStringSample | alias 2개, NativeData include; 실제 공용 StringSampleStorage만 사용 | legacy 클래스/limits 제거, helper NativeData private로 이동 후 파일 삭제 |
+| Int32MapSample | 해당 선언과 CMake 목록 이외 없음 | 삭제, 공통 Int32 map fixture 추가. 구형 EntryHandle API는 내부 prototype이며 DAT handle/Map reservation은 별도 OPEN |
+| Int32DiscriminatedUnionSample | tests/scalar_sample_test.cpp, ScalarSample friend | 시험 및 friend 이관 후 제거 |
+| ScalarSample, StructureScalarSample | Boolean/Int32 array/seq, union, scalar_sample_test, loan_clone_allocation_test, binding_internal_tests/type_object_scalar_sample_test, FixedScalarKeyHash 및 시험 | 호출 경계 이관 필요 |
+| Int32/Boolean Array/Sequence 및 4 Binding | 상호 include/friend, adapters/dds_cdr/primitive_collection_decode_test.cpp | 기존 wire/limit/실패/loan fixture를 공통 경로로 이관 후 제거 |
+| TypedArrayLayout, TypedSequenceLayout, TypedSequenceReadStorage | 전용 array/seq, sequence alias | 전용 caller 이관 후 제거 |
+| TypedCollectionReadStorage | TypedBlock/NativeData의 TypedCollectionValues, 전용 array/seq, scalar_sample_test | 실제 필요한 allocator vector alias와 시험을 공통 엔진으로 이관 후 legacy lease 제거 검토 |
+
+실제 제품 파일 4개 삭제. 이전 163→159; 내부 detail 108→104. CMake owner 원장 동기화. 기존 RFA_SOURCE_INVENTORY는 163 기준 역사 원장이므로 유지하고 이번 삭제는 이 기록으로 추적. 기능 검증 미실행. 기준 설계, dds-cdr, main 변경 없음. 다음 RFA-003a union 전용 경로 이관/삭제.

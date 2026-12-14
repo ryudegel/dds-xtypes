@@ -2,7 +2,7 @@
 #include "ValueLayout.hpp"
 #include "ScalarValue.hpp"
 #include "FixedScalarStorage.hpp"
-#include "BasicStringSample.hpp"
+#include "TypeView.hpp"
 #include "TypedBlock.hpp"
 #include <string>
 #include <string_view>
@@ -707,6 +707,43 @@ private:
     friend class DynamicDecoder;
     Status begin_decode(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
     Status begin_stage(const ValueLayout&,StagedWrite&,OperationBudget&,bool decode) noexcept;
+
+    // String8/16, 문자열 collection 및 map key의 공통 native 저장 연산.
+    // 같은 owner의 지역 후보를 검증한 후 교체하며 CDR 바이트 처리는 하지 않는다.
+    template<class Char>
+    struct StringSampleStorage {
+        static_assert(std::is_same_v<Char,char> || std::is_same_v<Char,char16_t>);
+        using View=std::basic_string_view<Char>;
+        using Value=std::basic_string<Char>;
+        using Storage=std::basic_string<Char,std::char_traits<Char>,SampleStorageAllocator<Char>>;
+
+        // 길이와 UTF 인코딩 검사 후 같은 allocator 후보를 준비하고 성공 시 교체한다.
+        static void assign(Storage& storage,View input,std::size_t limit) {
+            if (input.size()>limit || input.size()>storage.max_size())
+                throw std::length_error("string sample unit limit");
+            if constexpr (std::is_same_v<Char,char>) {
+                if (!valid_utf8_no_nul(input)) throw std::invalid_argument("invalid string sample text");
+            } else {
+                if (!valid_utf16_no_nul(input)) throw std::invalid_argument("invalid string sample text");
+            }
+            Storage candidate(storage.get_allocator());
+            if (!input.empty()) candidate.assign(input.data(),input.size());
+            storage.swap(candidate);
+        }
+
+        // 기본값 view는 원본 불변 TypeRef가 보유한 metadata에 귀속된다.
+        // ref steps를 사용해 상위 누적 작업량에도 소비를 반영할 수 있게 한다.
+        static std::optional<View> default_for(const TypeRef& type,std::size_t& steps) {
+            const auto metadata=type.metadata();
+            if (std::holds_alternative<AliasSpec>(type.spec()) && metadata && metadata->parts().defaults) {
+                const auto selected=metadata->parts().defaults->lookup_alias_with_budget(type.node(),steps);
+                if (selected.kind==MemberDefaultKind::Unknown) return std::nullopt;
+                if (selected.kind==MemberDefaultKind::AliasDefault)
+                    return View(std::get<Value>(*selected.value));
+            }
+            return View{};
+        }
+    };
 
     using Text8=StringSampleStorage<char>::Storage;
     using Text16=StringSampleStorage<char16_t>::Storage;

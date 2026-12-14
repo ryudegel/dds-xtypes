@@ -59,7 +59,7 @@ int main() {
     check(data.write({}, {Kind::String8,std::string("a")},budget)==Status::Ok);
     check(bound.read_root_value(result,budget)==Status::Precondition);
 
-    // 전용 String8Sample 시험 이관: 2옥텟 bound, 잘린 UTF-8, 기본값 clear.
+    // 기존 전용 문자열 시험 이관: 2옥텟 bound, 잘린 UTF-8, 기본값 clear.
     check(NativeData::create(layouts[7],{{{}, {Kind::String8,std::string("\xc3\xa9",2)}}},cap,budget,data)==Status::Ok);
     check(data.write({}, {Kind::String8,std::string("\xe2\x82\xac",3)},budget)==Status::LimitExceeded);
     check(data.write({}, {Kind::String8,std::string("\xc3",1)},budget)==Status::InvalidArgument);
@@ -90,7 +90,7 @@ int main() {
     check(data.clear(ClearMode::All,{},budget)==Status::InsufficientInformation);
     check(bound.read_root_value(result,budget)==Status::Ok && std::get<std::u16string>(result.scalar)==pair);
 
-    // 기존 전용 String16Sample의 owner 한도 fixture를 공통 저장소로 이관한다.
+    // 기존 전용 UTF-16 문자열의 owner 한도 fixture를 공통 저장소로 이관한다.
     // 실제 control/표본의 초기 요청량에 64바이트만 여유를 주고 큰 기본값 복원을 거절한다.
     const InitialValues small_text{{{}, {Kind::String16,std::u16string(u"old")}}};
     NativeData measured_text;

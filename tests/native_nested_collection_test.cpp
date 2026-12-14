@@ -295,8 +295,8 @@ int main(){
     check(root.resize({},1,tb)==Status::Unsupported);
     check(root.replace_collection({},{{Kind::String16,std::u16string(u"x")}},tb)==Status::LimitExceeded);
     // scalar map: 키 조회는 삽입하지 않으며, 명시 삽입 및 stage 후보만 새 entry 생성.
-    TypeArenaBuilder map_builder({{7,12},10000});
-    for(unsigned i=0;i<7;++i) map_builder.reserve_node();
+    TypeArenaBuilder map_builder({{8,12},10000});
+    for(unsigned i=0;i<8;++i) map_builder.reserve_node();
     map_builder.define_node(0,PrimitiveSpec{Kind::Int32});
     map_builder.define_node(1,StringSpec{Kind::String8,32});
     map_builder.define_node(2,MapSpec{0,1,2});
@@ -304,6 +304,7 @@ int main(){
     map_builder.define_node(4,StructSpec{"Maps",AggregateExt::Final,{},{{1,"numbers",2},{2,"names",3}}});
     map_builder.define_node(5,StructSpec{"MapTrack",AggregateExt::Final,{},{{7,"id",0},{8,"texts",2,false,true,false}}});
     map_builder.define_node(6,MapSpec{1,5,4});
+    map_builder.define_node(7,MapSpec{0,0,2});
     const auto ma=map_builder.freeze();
     auto mb=enough();
     ValueLayout map_layout,maps_layout;
@@ -311,6 +312,25 @@ int main(){
     check(ValueLayout::compile(TypeRef(ma,4),mb,maps_layout)==Status::Ok);
     const MapKey key1{Kind::Int32,std::int64_t{1}},key2{Kind::Int32,std::int64_t{2}};
     const ValueSelector keypath{{key1}},keypath2{{key2}};
+    // 전용 Int32 map 없이 공통 key/value 경로로 삽입·조회·변경·삭제·한도를 검증한다.
+    // 삭제된 값은 NotFound이며 다른 표본에 대한 key 자체는 authority handle이 아니다.
+    ValueLayout int_map;
+    check(ValueLayout::compile(TypeRef(ma,7),mb,int_map)==Status::Ok);
+    NativeData numbers;
+    check(NativeData::create(int_map,{},composite_limits,mb,numbers)==Status::Ok);
+    check(numbers.read(keypath,value,mb)==Status::NotFound);
+    check(numbers.insert_map({},key1,{Kind::Int32,std::int64_t{42}},mb)==Status::Ok);
+    check(numbers.insert_map({},key1,{Kind::Int32,std::int64_t{99}},mb)==Status::InvalidArgument);
+    check(numbers.write(keypath,{Kind::Int32,std::int64_t{-7}},mb)==Status::Ok);
+    check(numbers.insert_map({},key2,{Kind::Int32,std::int64_t{8}},mb)==Status::Ok);
+    check(numbers.insert_map({},MapKey{Kind::Int32,std::int64_t{3}},{Kind::Int32,std::int64_t{9}},mb)==Status::LimitExceeded);
+    check(numbers.read(keypath,value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==-7);
+    check(numbers.erase(keypath,mb)==Status::Ok);
+    check(numbers.read(keypath,value,mb)==Status::NotFound);
+    check(numbers.read(keypath2,value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==8);
+    check(numbers.insert_map({},key1,{Kind::Int32,std::int64_t{11}},mb)==Status::Ok);
+    check(numbers.read(keypath,value,mb)==Status::Ok && std::get<std::int64_t>(value.scalar)==11);
+    check(numbers.item_count({},count,mb)==Status::Ok && count==2);
     check(NativeData::create(map_layout,{},composite_limits,mb,root)==Status::Ok);
     check(root.read(keypath,value,mb)==Status::NotFound);
     check(root.write(keypath,{Kind::String8,std::string("a")},mb)==Status::NotFound);
