@@ -1248,7 +1248,16 @@ int main(){
             std::get<std::int64_t>(transferred.scalar)==51);
         check(dyn->get(dr,{{MemberSelector{10}}},budget,transferred)==Status::Ok &&
             std::get<std::int64_t>(transferred.scalar)==0);
-        check(StructureTypeSupportConversion::to_dynamic_child(*stat,sr,*dyn,dw,9,budget)==Status::Unsupported);
+        // 부재 optional child를 만들고 다시 쓰더라도 다른 child는 유지된다.
+        check(StructureTypeSupportConversion::to_dynamic_child(*stat,sr,*dyn,dw,9,budget)==Status::Ok);
+        check(dyn->get(dr,{{MemberSelector{9},MemberSelector{7}}},budget,transferred)==Status::Ok &&
+            std::get<std::int64_t>(transferred.scalar)==51);
+        check(stat->set_final(sw,{63},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic_child(*stat,sr,*dyn,dw,9,budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,9,*stat,sw,budget)==Status::Ok);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==63);
+        check(dyn->get(dr,{{MemberSelector{7},MemberSelector{7}}},budget,transferred)==Status::Ok &&
+            std::get<std::int64_t>(transferred.scalar)==51);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

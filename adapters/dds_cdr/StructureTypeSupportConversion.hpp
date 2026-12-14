@@ -98,7 +98,8 @@ public:
         return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
     }
 
-    // 검토된 정적 구조체를 선택된 required native child에 원자적으로 전달한다.
+    // 검토된 정적 구조체를 선택된 native child에 원자적으로 전달한다.
+    // 부재 optional은 기존 DAT 초기화 정책으로 후보 안에서만 생성한다.
     // 부모나 다른 child의 값은 변경하지 않으며 하나의 DAT Edit stage만 사용한다.
     template<class T,class... Fields>
     static Status to_dynamic_child(const StaticTypeSupport<T,Fields...>& source_support,const ConstSampleRef& source,
@@ -113,7 +114,7 @@ public:
         SelectedChild selected;
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
-        if(selected.optional || (StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
         std::vector<LayoutAddress> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,source_support.state_->framing,
                                         target_support.state_->options.graph,budget,mapping);

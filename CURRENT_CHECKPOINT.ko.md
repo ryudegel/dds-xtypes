@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163aa (CURRENT)
+
+## IMPL-163aa — materialize selected optional structure child in edit stage · PARTIAL/IN_PROGRESS
+
+부모 `1e1d6a8abfc8a8b1f32badbacff445a4120efee9`. exact static 필드 집합·source profile 검증 뒤 optional 자식의 부재 생성 및 존재 갱신을 같은 Edit stage에 허용한다. 기존 prepare_structure_child 및 원자 commit 재사용. 부재→존재→값 갱신, required sibling 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-341 독립 검토 대기. 다음: 생성 없는 optional compound clear의 실제 candidate 출처 확인. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163z (CURRENT)
 
 ## IMPL-163z — write an exact required native structure child · PARTIAL/IN_PROGRESS
