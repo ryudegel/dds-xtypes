@@ -407,6 +407,39 @@ int main(){
         check(Codec::decode_bare_exact({wire,4},profile,record,shallow)==Status::BudgetExceeded && record.value==7);
         check(shallow.remaining().depth==0);
     }
+    // required nested FINAL의 정렬 원점은 상위 body의 시작이다.
+    {
+        struct Inner {std::uint16_t value;std::uint64_t wide;};
+        struct Outer {std::uint8_t prefix;Inner child;std::uint16_t suffix;};
+        using Codec=StaticFinalStructCodec<Outer,StaticField<1,&Outer::prefix>,
+            StaticStructField<2,&Outer::child,StaticField<1,&Inner::value>,StaticField<2,&Inner::wide>>,
+            StaticField<3,&Outer::suffix>>;
+        static_assert(Codec::reviewed);
+        using Undescribed=StaticFinalStructCodec<Outer,StaticField<2,&Outer::child>>;
+        static_assert(!Undescribed::reviewed);
+        const Outer sample{0x7a,{0x1234,0x0102030405060708ULL},0x5678};
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            OperationBudget gb({1000,1000,16,65536});
+            const StaticScalarProfile profile{version,dds::cdr::Endianness::BIG,64};
+            std::vector<std::uint8_t> expected{0x7a,0,0x12,0x34};
+            if(version==dds::cdr::CdrVersion::XCDR1)expected.insert(expected.end(),4,0);
+            expected.insert(expected.end(),{1,2,3,4,5,6,7,8,0x56,0x78});
+            std::size_t maximum=0,actual=0;
+            check(Codec::max_bare_size(profile,gb,maximum)==Status::Ok && maximum==expected.size());
+            check(Codec::size(sample,profile,gb,actual)==Status::Ok && actual==maximum);
+            std::vector<std::uint8_t> wire;
+            check(Codec::encode_atomic(sample,profile,gb,wire)==Status::Ok && wire==expected);
+            Outer decoded{};
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},profile,decoded,gb)==Status::Ok &&
+                decoded.child.wide==sample.child.wide && decoded.child.value==0x1234 && decoded.suffix==0x5678);
+            wire.pop_back();
+            check(Codec::decode_bare_exact({wire.data(),wire.size()},profile,decoded,gb)==Status::Malformed &&
+                decoded.child.wide==sample.child.wide);
+            OperationBudget shallow({1000,1000,1,65536});
+            check(Codec::size(sample,profile,shallow,actual)==Status::BudgetExceeded && actual==maximum);
+            check(shallow.remaining().depth==1);
+        }
+    }
     // 정적 field descriptor의 canonical 최대는 non-key와 선언 순서에 무관하다.
     {
         struct KeySample {std::int64_t b,a;bool flag;std::int32_t ignored;};

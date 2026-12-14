@@ -1489,3 +1489,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164f — share static aggregate body execution and semantic depth guards · PARTIAL/IN_PROGRESS
 
 부모 `7d74f6a1e24e66d22a41a83480f63cd6b7cb86e5`. 정적 aggregate의 size/layout/write/read body 실행을 기존 Core calculator/buffer에 직접 적용하는 내부 helper로 통합했다. 각 body에 동일 누적 예산과 semantic depth guard 적용, framing은 최상위에서만 처리한다. 기존 scalar field wire 규칙 유지, depth=0 실패 출력 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-358 독립 검토 대기. 다음: 명시 required nested FINAL descriptor 및 동일 정렬 원점의 재귀 실행. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164g — admit reviewed required static nested FINAL structure fields · PARTIAL/IN_PROGRESS
+
+부모 `7bee73f29d3b43ad8c444eca1e049621fa64790f`. StaticStructField에 명시된 하위 field pack을 StaticFinalStructCodec에 연결했다. required FINAL 하위 구조체만 우선 허용하고 하위 optional은 별도 배치 전 거부한다. 기존 buffer/size calculator와 semantic depth guard를 그대로 전달하며 독립 child framing/정렬 원점을 만들지 않는다. XCDR1/2 공유 정렬 기대 바이트·max/encode/decode·depth 및 malformed 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-359 독립 검토 대기. 다음: 하위 optional 재귀 framing 및 min/max 지원. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

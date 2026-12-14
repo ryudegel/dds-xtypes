@@ -41,11 +41,34 @@ template<class T> struct StaticFinalFieldTraits<std::optional<T>> {
     static constexpr bool optional=true;
 };
 
+// 명시적인 FINAL 하위 구조체 field pack. 추론된 reflection이나 별도 wire frame은 아니다.
+template<std::uint32_t MemberId, auto Pointer,class... ChildFields>
+struct StaticStructField : StaticField<MemberId,Pointer> {};
+
+template<class T,class... Fields> class StaticFinalStructCodec;
+
+template<class V,class F> struct StaticNestedCodec {
+    static constexpr bool nested=false;
+};
+template<class V,std::uint32_t Id,auto Pointer,class... ChildFields>
+struct StaticNestedCodec<V,StaticStructField<Id,Pointer,ChildFields...>> {
+    static constexpr bool nested=true;
+    using Codec=StaticFinalStructCodec<V,ChildFields...>;
+};
+
 template<class T,class... Fields>
 class StaticFinalStructCodec final {
     template<class F>
     using Field=std::remove_reference_t<decltype(std::declval<T&>().*F::pointer)>;
     template<class V> using Traits=ReviewedStaticScalar<typename StaticFinalFieldTraits<V>::Value>;
+    template<class F> using Value=typename StaticFinalFieldTraits<Field<F>>::Value;
+    template<class F> using Nested=StaticNestedCodec<Value<F>,F>;
+    template<class F> static constexpr bool field_supported() noexcept {
+        if constexpr(Nested<F>::nested)
+            return !StaticFinalFieldTraits<Field<F>>::optional && Nested<F>::Codec::reviewed &&
+                   !Nested<F>::Codec::has_optional_fields;
+        else return Traits<Field<F>>::supported;
+    }
     static constexpr bool optional=(StaticFinalFieldTraits<Field<Fields>>::optional || ...);
     static constexpr std::size_t key_count=(std::size_t{0}+...+
         (StaticFieldIsKey<Fields>::value?std::size_t{1}:std::size_t{0}));
@@ -100,11 +123,12 @@ class StaticFinalStructCodec final {
     }
     static constexpr bool supported=valid_fields() && std::is_aggregate_v<T> && !std::is_union_v<T> &&
         std::is_nothrow_copy_constructible_v<T> && std::is_trivially_destructible_v<T> &&
-        std::is_nothrow_copy_assignable_v<T> && (Traits<Field<Fields>>::supported && ...);
+        std::is_nothrow_copy_assignable_v<T> && (field_supported<Fields>() && ...);
 
 public:
     // 내부 TypeSupport는 이미 검토된 field pack의 codec 조건만 재사용한다.
     static constexpr bool reviewed=supported;
+    static constexpr bool has_optional_fields=optional;
     // 이 순서는 wire의 선언 순서이며 ID 정렬 결과가 아니다.
     static constexpr std::array<std::uint32_t,sizeof...(Fields)> member_ids{{Fields::id...}};
     static Status size(const T& sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out,
@@ -299,22 +323,55 @@ private:
     static Status size_body(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
-        return (size_field(size,sample.*Fields::pointer) && ...)?Status::Ok:Status::LimitExceeded;
+        Status next=Status::Ok;
+        if(!((next=size_member<Fields>(size,sample,budget),next==Status::Ok) && ...))return next;
+        return Status::Ok;
     }
     static Status layout_body(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
-        return (size_field_layout<Field<Fields>>(size,present) && ...)?Status::Ok:Status::LimitExceeded;
+        Status next=Status::Ok;
+        if(!((next=layout_member<Fields>(size,present,budget),next==Status::Ok) && ...))return next;
+        return Status::Ok;
     }
     static Status write_body(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
-        return (write_field(buffer,sample.*Fields::pointer) && ...)?Status::Ok:Status::Error;
+        Status next=Status::Ok;
+        if(!((next=write_member<Fields>(buffer,sample,budget),next==Status::Ok) && ...))return next;
+        return Status::Ok;
     }
     static Status read_body(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget) {
         DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
         const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
-        return (read_field(buffer,sample.*Fields::pointer) && ...)?Status::Ok:Status::Malformed;
+        Status next=Status::Ok;
+        if(!((next=read_member<Fields>(buffer,sample,budget),next==Status::Ok) && ...))return next;
+        return Status::Ok;
+    }
+
+    // 하위 FINAL은 부모 calculator/buffer를 사용한다. 별도 encapsulation/DHEADER는 없다.
+    template<class F>
+    static Status size_member(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
+        if constexpr(Nested<F>::nested)
+            return Nested<F>::Codec::size_body(size,sample.*F::pointer,budget);
+        else return size_field(size,sample.*F::pointer)?Status::Ok:Status::LimitExceeded;
+    }
+    template<class F>
+    static Status layout_member(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget) {
+        if constexpr(Nested<F>::nested)return Nested<F>::Codec::layout_body(size,present,budget);
+        else return size_field_layout<Field<F>>(size,present)?Status::Ok:Status::LimitExceeded;
+    }
+    template<class F>
+    static Status write_member(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
+        if constexpr(Nested<F>::nested)
+            return Nested<F>::Codec::write_body(buffer,sample.*F::pointer,budget);
+        else return write_field(buffer,sample.*F::pointer)?Status::Ok:Status::Error;
+    }
+    template<class F>
+    static Status read_member(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget) {
+        if constexpr(Nested<F>::nested)
+            return Nested<F>::Codec::read_body(buffer,sample.*F::pointer,budget);
+        else return read_field(buffer,sample.*F::pointer)?Status::Ok:Status::Malformed;
     }
 
     // DDS-XTypes 1.3 §7.4.3.1 Table 35. APPENDABLE XCDR1은 PLAIN_CDR이다.
