@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163ac (CURRENT)
+
+## IMPL-163ac — clear exact selected optional native structure child · PARTIAL/IN_PROGRESS
+
+부모 `c24f713bc0ffd5df160a8e0906db29fb54b9a553`. 명시적 static schema로 선택된 optional child의 전체 exact field mapping/profile을 검증한 후 DAT Edit stage의 clear_structure_child를 호출한다. 필수 child는 거부하며 부재 clear는 생성 없이 처리한다. 반복 clear 및 sibling/기존 static 값 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-343 독립 검토 대기. 다음: optional child 읽기의 명시적인 presence 결과와 출력 보존 계약. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163ab (CURRENT)
 
 ## IMPL-163ab — validate selected optional child clear without creating data · PARTIAL/IN_PROGRESS

@@ -135,6 +135,34 @@ public:
         return candidate.commit_checked(budget);
     }
 
+    // 명시적 정적 child schema와 동일한 optional native child만 제거한다.
+    // 표본 값의 default/0과 부재를 혼동하지 않으며 실제 제거는 DAT 후보에서 수행한다.
+    template<class T,class... Fields>
+    static Status clear_dynamic_child(const StaticTypeSupport<T,Fields...>& schema,
+                                      const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                      MemberId member,OperationBudget& budget) noexcept {
+        const auto target_pin=target_support.lock_sample(target);
+        auto* output=static_cast<NativeData*>(target_pin.get());
+        if(!output)return Status::Precondition;
+        const auto layout=target_support.state_->execution.layout();
+        SelectedChild selected;
+        auto st=select_child(layout,layout.root(),member,budget,selected);
+        if(st!=Status::Ok)return st;
+        if(!selected.optional)return Status::Precondition;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,schema.state_->framing,
+                                        target_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        StagedWrite candidate;
+        st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
+        std::uint64_t root=0;
+        st=candidate.root_instance(root);if(st!=Status::Ok)return st;
+        st=candidate.clear_structure_child(root,selected.address,selected.node,budget);
+        if(st!=Status::Ok)return st;
+        return candidate.commit_checked(budget);
+    }
+
 private:
     struct SelectedChild {
         LayoutAddress address{};

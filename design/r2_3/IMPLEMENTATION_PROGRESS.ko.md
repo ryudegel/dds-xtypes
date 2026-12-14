@@ -1425,3 +1425,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163ab — validate selected optional child clear without creating data · PARTIAL/IN_PROGRESS
 
 부모 `5210bb5cd86dfa19b6252087e3a30068a70e6d9d`. Edit stage의 clear_structure_child에서 실제 layout 주소·resolved Structure node·optional 선언 및 존재하는 child의 parent/node를 확인한다. 부재에서는 생성하지 않으며 기존 clear_optional의 reclaim 경로를 재사용한다. required/foreign/wrong node, abort 및 idempotent clear fixture 작성·미실행. 변경 `include/dds/xtypes/detail/NativeData.hpp`, `tests/native_data_test.cpp`. DCR-342 독립 검토 대기. 다음: StructureTypeSupportConversion의 정확한 child clear 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-163ac — clear exact selected optional native structure child · PARTIAL/IN_PROGRESS
+
+부모 `c24f713bc0ffd5df160a8e0906db29fb54b9a553`. 명시적 static schema로 선택된 optional child의 전체 exact field mapping/profile을 검증한 후 DAT Edit stage의 clear_structure_child를 호출한다. 필수 child는 거부하며 부재 clear는 생성 없이 처리한다. 반복 clear 및 sibling/기존 static 값 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-343 독립 검토 대기. 다음: optional child 읽기의 명시적인 presence 결과와 출력 보존 계약. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
