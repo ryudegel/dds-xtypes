@@ -132,11 +132,23 @@ int main() {
             options,budget,output)==Status::Ok && output.roots.size()==1);
         const auto& named=std::get<EnumSpec>(output.roots[0].spec());
         check(named.literals[0].value==3 && named.literals[1].value==6);
-        const auto saved_enum=output.roots[0];
+        check(idl.load_document({"local:model.idl",
+            "module Metadata { @annotation Rule { long priority default -7; boolean enabled default TRUE; unsigned short mask; }; };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto& rule=std::get<AnnotationSpec>(output.roots[0].spec());
+        check(rule.name=="Metadata::Rule" && rule.parameters.size()==3 &&
+            std::get<std::int64_t>(*rule.parameters[0].default_value)==-7 &&
+            std::get<bool>(*rule.parameters[1].default_value) && !rule.parameters[2].default_value);
+        const auto saved_rule=output.roots[0];
+        check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));
+        check(idl.load_document({"local:model.idl","enum Steps { @value(3) Low, High };"},
+            options,budget,output)==Status::Ok);
+        const auto saved_valid_enum=output.roots[0];
         check(idl.load_document({"local:model.idl","enum Bad { @default_literal A, @default_literal B };"},
-            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_valid_enum));
         check(idl.load_document({"local:model.idl","enum Bad { @value(2147483648) A };"},
-            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));
+            options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_valid_enum));
         check(idl.load_document({"local:model.idl","bitmask Access { @position(3) Read, Write, @position(1) Admin };"},
             options,budget,output)==Status::Ok && output.roots.size()==1);
         const auto& access=std::get<BitmaskSpec>(output.roots[0].spec());

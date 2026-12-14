@@ -98,8 +98,13 @@ private:
 
         void declaration(std::size_t module_depth) {
             if(token_.lexeme=="#"){include_document(module_depth);return;}
+            const bool annotated=accept("@");
+            if(annotated && accept("annotation")){
+                publish_root(annotation_type());
+                return;
+            }
             std::optional<std::uint32_t> bit_bound;
-            const auto annotations=aggregate_annotations(bit_bound);
+            const auto annotations=aggregate_annotations(bit_bound,annotated);
             // enum/bitmask의 선언 bound를 다른 종류의 metadata로 오인하지 않는다.
             if(bit_bound && token_.lexeme!="enum" && token_.lexeme!="bitmask")
                 throw Failure{Status::Unsupported};
@@ -303,9 +308,10 @@ private:
             expect(")");return AnnotationSetting<bool>::explicit_value(value);
         }
 
-        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound) {
+        AggregateAnnotations aggregate_annotations(std::optional<std::uint32_t>& bit_bound,bool first) {
             AggregateAnnotations out;
-            while(accept("@")){
+            while(first || accept("@")){
+                first=false;
                 const auto kind=name();
                 if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
                     require(!out.extensibility);
@@ -506,6 +512,48 @@ private:
                 branches,branch_types,annotations,{},default_ext_,budget_.remaining().steps);
             builder_.leave(scope);
             return owner;
+        }
+
+        SourceTypeRef annotation_type() {
+            if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
+            const auto token=name();
+            expect("{");
+            std::vector<AnnotationParameter> params;
+            std::vector<SourceTypeRef> dependencies;
+            while(!accept("}")){
+                const auto type=parse_type();
+                const auto kind=binding_kind(builder_.defined_at(resolved_type(type)));
+                const bool signed_integer=kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64;
+                const bool unsigned_integer=kind==Kind::Byte || kind==Kind::UInt8 || kind==Kind::UInt16 ||
+                                            kind==Kind::UInt32 || kind==Kind::UInt64;
+                if(!signed_integer && !unsigned_integer && kind!=Kind::Boolean)throw Failure{Status::Unsupported};
+                const auto parameter=name();
+                std::optional<AnnotationValue> value;
+                if(accept("default")){
+                    if(kind==Kind::Boolean){
+                        const bool enabled=accept("TRUE");
+                        if(!enabled)expect("FALSE");
+                        value.emplace(enabled);
+                        expect(";");
+                    }else{
+                        const auto literal=integer_expression(kind,";");
+                        if(signed_integer)value.emplace(IntegerExpression::narrow<std::int64_t>(literal));
+                        else value.emplace(literal.magnitude);
+                    }
+                }else expect(";");
+                check(budget_.charge(parameter.size()+1,1,parameter.size()+
+                    sizeof(AnnotationParameter)+sizeof(SourceTypeRef)));
+                params.emplace_back(idl_identifier(parameter),builder_.local_id(type),value);
+                dependencies.push_back(type);
+            }
+            expect(";");
+            check(budget_.charge(token.size()+1,1,token.size()+sizeof(AnnotationSpec)));
+            const auto ref=builder_.declare_annotation(token);
+            const auto node=builder_.reserve_node();
+            // 기존 annotation symbol과 검증된 선언 노드를 하나의 source arena에 결속한다.
+            builder_.define_annotation_node(ref,node,AnnotationSpec{
+                source_model_name(builder_.qualified_annotation_name(ref)),std::move(params)},dependencies);
+            return node;
         }
 
         SourceTypeRef enumeration(std::uint32_t bound) {

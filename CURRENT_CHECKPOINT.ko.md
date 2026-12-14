@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-123g distinguish named builtin values from IDL constant references · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-123h bind IDL annotation declarations in the existing source arena · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `8903987b9ccba6f4ffb1dbc2dcf009e87edf4021`. IDL @annotation 선언의 Boolean·정수 parameter와 명시 default를 기존 ScopeArena annotation symbol 및 checked node에 결속. module FQN·중복 parameter에서 이전 출력 보존 fixture 작성·미실행. annotation 적용·재정의·다른 매개변수 kind는 보류 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-256 독립 검토 대기. 다음 WP08 custom application의 기존 lexical dependency 및 임시 declaration 적합성 검토 또는 보존 인계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-123g distinguish named builtin values from IDL constant references · PARTIAL/IN_PROGRESS
 
 부모 `cbe2f48cb7edfc6ffaee3d0ecd730036d7d0cdc5`. 기존 builtin catalog의 단일 value 파라미터에 맞춰 @value/@bit_bound/@position의 value= 문법을 같은 bounded parser에서 읽는다. '=' 없는 value는 기존 lexical 상수로 유지. 두 형식과 계산 fixture 작성·미실행. 다중 named/custom annotation 및 원본 provenance는 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-255 독립 검토 대기. 다음 WP08 일반 annotation 선언 계약 또는 WP13 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 
