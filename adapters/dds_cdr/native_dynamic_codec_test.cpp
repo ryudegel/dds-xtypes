@@ -2,6 +2,7 @@
 #include "StaticTypeSupport.hpp"
 #include "DynamicExecutionTypeSupport.hpp"
 #include "TextTypeSupportConversion.hpp"
+#include "CollectionTypeSupportConversion.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include <cstdlib>
@@ -774,6 +775,43 @@ int main(){
         check(support->data_to_string(read,48,budget,out)==Status::Ok && out=="{9: [true, false], 3: [], 5: null}");
         check(support->data_to_string(read,12,budget,out)==Status::LimitExceeded &&
             out=="{9: [true, false], 3: [], 5: null}");
+    }
+    {
+        // native Int32 배열은 endian이 달라도 같은 값이며 declared rank와 extent가 다르면 거부한다.
+        TypeArenaBuilder builder({{3,8},1000});
+        builder.reserve_node();builder.reserve_node();builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,ArraySpec{0,{2}});
+        builder.define_node(2,ArraySpec{0,{1,2}});
+        const auto arena=builder.freeze();
+        auto budget=enough();
+        using Array=std::array<std::int32_t,2>;
+        std::shared_ptr<const StaticTypeSupport<Array>> stat;
+        check(StaticTypeSupport<Array>::create("Array",{dds::cdr::Endianness::BIG,8},budget,stat)==Status::Ok);
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,8,2};
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn,rank_two;
+        check(DynamicExecutionTypeSupport::create("Array",TypeRef(arena,1),{profile,profile,{4,4,0,4096}},
+            budget,dyn)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Matrix",TypeRef(arena,2),{profile,profile,{4,4,0,4096}},
+            budget,rank_two)==Status::Ok);
+        OwnedSample static_sample,dynamic_sample,matrix;
+        SampleRef static_write,dynamic_write,matrix_write;
+        ConstSampleRef static_read,dynamic_read;
+        check(stat->create_data(budget,static_sample)==Status::Ok && dyn->create_data(budget,dynamic_sample)==Status::Ok &&
+            rank_two->create_data(budget,matrix)==Status::Ok && stat->borrow_data(static_sample,static_write)==Status::Ok &&
+            stat->borrow_data(static_sample,static_read)==Status::Ok && dyn->borrow_data(dynamic_sample,dynamic_write)==Status::Ok &&
+            dyn->borrow_data(dynamic_sample,dynamic_read)==Status::Ok && rank_two->borrow_data(matrix,matrix_write)==Status::Ok);
+        const Array original{{-2,9}},empty{{0,0}};
+        check(stat->set_array(static_write,original,budget)==Status::Ok);
+        check(CollectionTypeSupportConversion::to_dynamic(*stat,static_read,*rank_two,matrix_write,budget)==Status::InvalidArgument);
+        check(CollectionTypeSupportConversion::to_dynamic(*stat,static_read,*dyn,dynamic_write,budget)==Status::Ok);
+        check(stat->set_array(static_write,empty,budget)==Status::Ok);
+        auto denied=OperationBudget({0,0,0,0});
+        check(CollectionTypeSupportConversion::from_dynamic(*dyn,dynamic_read,*stat,static_write,denied)==Status::BudgetExceeded);
+        Array actual;
+        check(stat->get_array(static_read,budget,actual)==Status::Ok && actual==empty);
+        check(CollectionTypeSupportConversion::from_dynamic(*dyn,dynamic_read,*stat,static_write,budget)==Status::Ok);
+        check(stat->get_array(static_read,budget,actual)==Status::Ok && actual==original);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

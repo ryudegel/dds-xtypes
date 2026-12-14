@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-100h (CURRENT)
+## 2026-12-14 — IMPL-163h (CURRENT)
+
+## IMPL-163h — transfer reviewed root arrays using existing native block publication · PARTIAL/IN_PROGRESS
+
+부모 `e643bf1dbd45c39577847504348e120db247da53`. 정적↔동적 지원 배열의 native holder bytes만 전달한다. 양쪽 support owner를 pin하고 실제 rank/extent/Kind 검증 뒤 기존 DAT atomic block API를 사용한다. 반대 endian profile·rank 불일치·budget 실패와 기존 값 fixture 작성·미실행. 다차원 및 일반 변환은 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/CollectionTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-320 독립 검토 대기. 다음 WP11 exact Int32/Boolean sequence 전체 교체에서 선언 bound·runtime cap과 원자 resize/replace를 공유. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-100h
 
 ## IMPL-100h — append nested typed collection diagnostics to the same record candidate · PARTIAL/IN_PROGRESS
 

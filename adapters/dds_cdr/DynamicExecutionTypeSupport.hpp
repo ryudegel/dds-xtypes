@@ -156,6 +156,8 @@ public:
         return NativeConversion::execute(plan,*native_target,*native_source,budget);
     }
 private:
+    friend class CollectionTypeSupportConversion;
+
     static Status make_bound(std::string_view name,const DynamicSupportOptions& options,DynamicTypeSupport execution,
                              OperationBudget& budget,std::shared_ptr<const DynamicExecutionTypeSupport>& out) noexcept {
         const auto status=budget.charge(1,1,name.size());

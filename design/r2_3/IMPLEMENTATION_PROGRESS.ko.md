@@ -1333,3 +1333,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-100h — append nested typed collection diagnostics to the same record candidate · PARTIAL/IN_PROGRESS
 
 부모 `f31d2ac42560f9a2930dcb4b50593ba4826f8a3c`. 구조체의 checked Int32/Boolean array·sequence에서 같은 layout의 실제 child instance와 원소를 읽고 공통 목록 토큰을 단일 후보에 붙인다. depth/cap, optional null, 빈 sequence와 다중 child fixture 작성·미실행. map/union/general compound collection은 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-319 독립 검토 대기. 다음 WP11 exact Int32/Boolean root array 정적↔동적 전달을 기존 native block/owner 검증으로 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163h — transfer reviewed root arrays using existing native block publication · PARTIAL/IN_PROGRESS
+
+부모 `e643bf1dbd45c39577847504348e120db247da53`. 정적↔동적 지원 배열의 native holder bytes만 전달한다. 양쪽 support owner를 pin하고 실제 rank/extent/Kind 검증 뒤 기존 DAT atomic block API를 사용한다. 반대 endian profile·rank 불일치·budget 실패와 기존 값 fixture 작성·미실행. 다차원 및 일반 변환은 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/CollectionTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-320 독립 검토 대기. 다음 WP11 exact Int32/Boolean sequence 전체 교체에서 선언 bound·runtime cap과 원자 resize/replace를 공유. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
