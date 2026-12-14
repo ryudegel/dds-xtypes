@@ -1344,7 +1344,7 @@ private:
         if(block.element_kind()!=kind) return Status::InvalidArgument;
         using Holder=std::conditional_t<std::is_same_v<T,bool> || std::is_same_v<T,char>,std::uint8_t,
                      std::conditional_t<std::is_same_v<T,char16_t>,std::uint16_t,T>>;
-        const auto* values=std::get_if<TypedCollectionValues<Holder>>(&block.values_);
+        const auto* values=std::get_if<TypedBlock::Values<Holder>>(&block.values_);
         if(!values) return Status::Error;
         const auto count=values->size();
         constexpr auto unit=sizeof(Holder)+sizeof(T);

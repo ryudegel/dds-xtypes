@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003c 최신 재개/개발 상태
+
+[CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 사용자 DCR-378 지침에 따라 파일 수 목표 없음. 부모 `7d86b0dbe14f0ecc084c21eaba2bfa9522ab0490`; legacy TypedCollectionReadStorage/DecodeStage 제거, TypedBlock private alias, 공통 stage/allocator 시험 이관. 제품 146개는 관찰치. DCR-379 PENDING. 다음 RFA-003d primitive root exact decode의 기존 전체 payload 복제 제거 가능성 감사 및 안전한 최적화, 이후 scalar/structure/key caller 정리. 컴파일/시험/CI, 벤치마크, 독립 리뷰 미실행. 원격 HEAD를 확인하여 재개. main/고정 CDR 변경 금지.
+
 ## 2026-12-15 — 사용자 지시 정정: 파일 수 목표 폐기, 구조·실행 최적화 우선 (CURRENT, 최우선)
 
 사용자 원문: "목표가 꼭 50개는 아니야 최적화가 필요하다는 얘기야". 기존 제품 50개 이하/46개 후보는 강제 목표·완료 조건·진척률 산식이 아니다. 아래 및 과거 문서의 수치 목표, 목표 대비 감축률/잔여 감축 수는 역사 기록으로만 취급한다. 현재 제품 147개(최초 163개 대비 16개 제거)는 관찰 지표일 뿐 성능 개선 증거나 진척률이 아니다.

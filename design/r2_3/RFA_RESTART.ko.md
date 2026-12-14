@@ -1,5 +1,10 @@
 # DDS-XTypes R2.3 구조 정리 재개 지침 (2026-12-15 KST)
 
+## 2026-12-15 — RFA-003c: legacy collection storage/stage 의존 제거 (PARTIAL/IN_PROGRESS)
+
+부모 `7d86b0dbe14f0ecc084c21eaba2bfa9522ab0490`. DCR-378 사용자 최적화 방향 유지(파일 수 목표 없음). 기존 TypedCollectionReadStorage/TypedCollectionDecodeStage의 제품 caller가 사라지고 TypedCollectionValues alias만 TypedBlock/NativeData에 사용됨을 직접 확인. alias를 TypedBlock private Values에 응집, NativeData friend가 동일 타입을 참조하도록 수정, allocator 직접 include 및 vector 명시 include. 구형 헤더 삭제와 CMake 소유 갱신. SampleStorageAllocator/MemoryResource/prepare_sample_storage는 실제 사용처(StructureScalarSample 등)가 있으므로 유지. 기존 scalar fixture의 allocator/후보 실패/공유 소유 수명 시험을 실제 allocate_shared/vector/공통 allocator로 이관. 승인 DAT의 실제 StagedWrite allocation 실패 sweep, 부분 fill 실패 poison/commit 차단/abort 시 owner bytes·값·revision 보존 및 성공 발행 시험 추가. root range lease API는 재도입하지 않음. 기존 303경로 lexical 감사 이후 수정된 관련 소스/시험 경로 비교·검색 및 후보 tree delta 확인, AST/외부 caller 미검증. 제품 147→146은 관찰치일 뿐 진척률 또는 성능 증거 아님. DCR-379 PENDING. 전체 함수 의미 감사/표준 적합성 OPEN. 제품 실행 의미는 동일한 allocator vector 타입이므로 이번 변경은 구조/컴파일 의존성 정리이며 런타임 개선 수치 없음. 다음 RFA-003d: bare primitive root exact decode의 실제 전체 old payload 복제(PrimitiveWirePlan/DynamicDecoder→begin_decode→begin_stage→clone_payload→TypedBlock::clone_from)와 후보 재할당/기본값 처리 비용을 감사하여 전체 대체의 경우 기존 데이터 복사 제거 가능성 검토. 안전한 범위에서 구현, 이후 ScalarSample/StructureScalarSample/KeyHash 잔여 caller 정리. 그래프/복합/edit stage, Unknown default 및 budget 의미는 임의 변경 금지. 기존 canonical/고정 dds-cdr/main/DynamicType 유지. 빌드/컴파일/시험/CI 미실행 [skip ci]; 독립 리뷰 및 벤치마크 미실행. 사용량 직접 조회 불가로 1배치 종료. WP13/WP14/G1~G7 OPEN.
+
+
 ## 2026-12-15 — 사용자 지시 정정: 파일 수 목표 폐기, 구조·실행 최적화 우선 (CURRENT, 최우선)
 
 사용자 원문: "목표가 꼭 50개는 아니야 최적화가 필요하다는 얘기야". 기존 제품 50개 이하/46개 후보는 강제 목표·완료 조건·진척률 산식이 아니다. 아래 및 과거 문서의 수치 목표, 목표 대비 감축률/잔여 감축 수는 역사 기록으로만 취급한다. 현재 제품 147개(최초 163개 대비 16개 제거)는 관찰 지표일 뿐 성능 개선 증거나 진척률이 아니다.

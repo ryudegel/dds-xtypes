@@ -4,7 +4,7 @@
 #include "CanonicalBoolean.hpp"
 #include <cstring>
 #include <algorithm>
-#include "TypedCollectionReadStorage.hpp"
+#include "SampleStorageAllocator.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -13,6 +13,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace dds::xtypes::detail {
 
@@ -24,7 +25,7 @@ namespace dds::xtypes::detail {
  *       기존 allocator를 재사용하며 별도 legacy ReadLease 권한은 만들지 않는다.
  */
 class TypedBlock final {
-    template<class T> using Values=TypedCollectionValues<T>;
+    template<class T> using Values=std::vector<T,SampleStorageAllocator<T>>;
 public:
     using BooleanValues=Values<std::uint8_t>;
     using Int32Values=Values<std::int32_t>;

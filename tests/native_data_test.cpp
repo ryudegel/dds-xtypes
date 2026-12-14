@@ -402,6 +402,59 @@ int main() {
     check(data.item_count({},count,budget)==Status::Ok && count==0);
     check(data.apply_write(intent,{Kind::Int32,std::int64_t{33}},budget)==Status::Ok);
     check(data.read(index0,result,budget)==Status::Ok && std::get<std::int64_t>(result.scalar)==33);
+    // RFA-003c: 실제 공통 DAT stage의 부분 fill 실패, owner 회계 및 원자적 발행.
+    {
+        auto sb=enough();
+        NativeData sample;
+        check(NativeData::create(sequence_layout,{},seq_limits,sb,sample)==Status::Ok);
+        check(sample.resize({},4,sb)==Status::Ok);
+        check(sample.write(index0,{Kind::Int32,std::int64_t{17}},sb)==Status::Ok);
+        DataStorageUsage stable_usage{};
+        check(sample.storage_usage(stable_usage)==Status::Ok && stable_usage.charged_bytes>0);
+        ConstBoundAccess stable;
+        check(sample.bind_read(sequence_layout,stable)==Status::Ok);
+        const auto unchanged=[&]{
+            DataStorageUsage current{};
+            check(sample.storage_usage(current)==Status::Ok &&
+                current.charged_bytes==stable_usage.charged_bytes);
+            ValueInput old{};
+            check(stable.collection_value(1,0,old,sb)==Status::Ok &&
+                std::get<std::int64_t>(old.scalar)==17);
+        };
+        // 실제 allocator 실패 지점을 순회한다. 실패 후보는 남지 않아야 한다.
+        const auto stage_failures=sweep([&](std::size_t index){
+            auto attempt=enough();
+            StagedWrite candidate;
+            Status status;
+            { FailAllocation fail(index); status=sample.begin_write(sequence_layout,candidate,attempt); }
+            if(status==Status::Ok) candidate.abort();
+            else check(status==Status::NoMemory);
+            unchanged();
+            return status==Status::NoMemory;
+        });
+        check(stage_failures>0);
+        StagedWrite candidate;
+        check(sample.begin_write(sequence_layout,candidate,sb)==Status::Ok);
+        DataStorageUsage during{};
+        check(sample.storage_usage(during)==Status::Ok &&
+            during.charged_bytes>stable_usage.charged_bytes);
+        const auto failing_fill=[](void*,void* values,std::size_t count,OperationBudget&) noexcept {
+            check(count==4 && values);
+            static_cast<std::int32_t*>(values)[0]=23;
+            return Status::Malformed;
+        };
+        check(candidate.fill_collection_block(1,{0,4,Kind::Int32},nullptr,failing_fill,sb)==Status::Malformed);
+        check(candidate.commit()==Status::Precondition);
+        candidate.abort();
+        unchanged();
+        // 성공한 후보만 발행하며 기존 revision은 무효화된다.
+        check(sample.begin_write(sequence_layout,candidate,sb)==Status::Ok);
+        check(candidate.write_collection_value(1,0,{Kind::Int32,std::int64_t{23}},sb)==Status::Ok);
+        check(candidate.commit_checked(sb)==Status::Ok);
+        ValueInput current{};
+        check(stable.collection_value(1,0,current,sb)==Status::Precondition);
+        check(sample.read(index0,current,sb)==Status::Ok && std::get<std::int64_t>(current.scalar)==23);
+    }
     // handle은 기존 값/부재 예약을 구별하고 revision 변경 시 만료한다.
     DataMemberHandle handle{};
     RuntimeMemberInfo info{};

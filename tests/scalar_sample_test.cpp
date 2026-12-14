@@ -1,10 +1,13 @@
 #include <dds/xtypes/detail/StructureScalarSample.hpp>
-#include <dds/xtypes/detail/TypedCollectionReadStorage.hpp>
+#include <dds/xtypes/detail/SampleStorageAllocator.hpp>
 #include <cstddef>
 #include <cstdlib>
 #include <optional>
 #include <cstdint>
+#include <memory>
 #include <memory_resource>
+#include <stdexcept>
+#include <vector>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -24,50 +27,45 @@ int main() {
     // Union 선택 및 실패 보존 시험은 공통 NativeData의 native_data_test.cpp에서 수행한다.
     // 문자열 검증과 기본값/한도 시험은 공통 NativeData의 native_text_test.cpp에서 수행한다.
 
-    // 명시적 동일 owner 장부는 State, 기존 값, 후보 요청을 함께 계산한다.
-    struct StorageIndex { std::size_t value; };
-    using AccountedStorage=TypedCollectionReadStorage<std::int32_t,std::int32_t,StorageIndex>;
+    // 실제 공통 allocator 자체의 재바인딩, 제어 블록, 후보 및 실패 회계를 검증한다.
+    // 제품 NativeData의 loan/revision은 native_data_test와 native_nested_collection_test에서 검증한다.
+    using Values=std::vector<std::int32_t,SampleStorageAllocator<std::int32_t>>;
     const SampleStorageAllocator<std::int32_t> account(4096);
     const SampleStorageAllocator<std::int32_t> untracked;
-    check(!untracked.requested_bytes());
-    rejects<std::invalid_argument>([&] {
-        AccountedStorage failed(AccountedStorage::AccountedState{},untracked);
-        (void)failed;
-    });
+    check(!untracked.requested_bytes() && !untracked.limit());
     const SampleStorageAllocator<std::int32_t> exhausted(0);
     rejects<std::length_error>([&] {
-        AccountedStorage failed(AccountedStorage::AccountedState{},exhausted);
-        (void)failed;
+        (void)std::allocate_shared<Values>(SampleStorageAllocator<Values>(exhausted),exhausted);
     });
     check(exhausted.requested_bytes()==0u);
-    AccountedStorage::ReadLease pinned;
+    std::shared_ptr<Values> retained_storage;
     std::size_t retained=0;
     {
-        AccountedStorage storage(AccountedStorage::AccountedState{},account);
+        auto storage=std::allocate_shared<Values>(SampleStorageAllocator<Values>(account),account);
         check(account.requested_bytes().value()>0);
-        storage.mutable_values().assign(4,17);
+        storage->assign(4,17);
         retained=account.requested_bytes().value();
         {
-            auto candidate=prepare_sample_storage(storage.values(),4,[](auto* output) {output[0]=23;});
-            check(candidate[0]==23 && storage.values()[0]==17);
+            auto candidate=prepare_sample_storage(*storage,4,[](auto* output){output[0]=23;});
+            check(candidate[0]==23 && (*storage)[0]==17);
             check(account.requested_bytes().value()>retained);
         }
         check(account.requested_bytes()==retained);
         rejects<std::runtime_error>([&] {
-            (void)prepare_sample_storage(storage.values(),4,[](auto*) {throw std::runtime_error("candidate");});
+            (void)prepare_sample_storage(*storage,4,[](auto*){throw std::runtime_error("candidate");});
         });
-        check(account.requested_bytes()==retained && storage.values()[0]==17);
+        check(account.requested_bytes()==retained && (*storage)[0]==17);
         bool reader_called=false;
         rejects<std::length_error>([&] {
-            (void)prepare_sample_storage(storage.values(),4096u/sizeof(std::int32_t)+1,
-                [&](auto*) {reader_called=true;});
+            (void)prepare_sample_storage(*storage,4096u/sizeof(std::int32_t)+1,
+                [&](auto*){reader_called=true;});
         });
-        check(!reader_called && account.requested_bytes()==retained && storage.values()[0]==17);
-        pinned=storage.loan_read({0},1);
-        check(bool(pinned));
+        check(!reader_called && account.requested_bytes()==retained && (*storage)[0]==17);
+        // 단순 shared ownership 회계 시험이며 DAT loan API가 아니다.
+        retained_storage=storage;
     }
-    check(!pinned && account.requested_bytes()==retained);
-    pinned=AccountedStorage::ReadLease{};
+    check(retained_storage && account.requested_bytes()==retained);
+    retained_storage.reset();
     check(account.requested_bytes()==0u);
 
     TypeArenaBuilder builder({{16,32},10000});
