@@ -3,6 +3,7 @@
 #include "StaticScalarCodec.hpp"
 #include <dds/xtypes/detail/MemberId.hpp>
 #include <array>
+#include <limits>
 
 #include <optional>
 #include <memory>
@@ -81,6 +82,23 @@ public:
         }
     }
 
+    // bare FINAL body의 타입 최대 크기. 호출별 wire cap이나 외부 framing은 포함하지 않는다.
+    // fixed-width 정렬 후의 끝 위치는 시작 위치에 대해 단조이며 optional present는
+    // 같은 presence byte 이후 payload만 추가한다. 따라서 모두 present인 배치가 최대다.
+    static Status max_bare_size(StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
+        if constexpr(!supported)return Status::Unsupported;
+        else{
+            if(!valid(p))return Status::InvalidArgument;
+            if(optional && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
+            const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
+            if(st!=Status::Ok)return st;
+            cdr::CdrSizeCalculator maximum(p.version,(std::numeric_limits<std::size_t>::max)());
+            if(!(size_field_layout<Field<Fields>>(maximum,true) && ...))return Status::LimitExceeded;
+            out=maximum.size();
+            return Status::Ok;
+        }
+    }
+
     static Status encode_atomic(const T& sample,StaticScalarProfile p,OperationBudget& budget,
                                 std::vector<std::uint8_t>& out) noexcept {
         if constexpr(!supported)return Status::Unsupported;
@@ -136,7 +154,7 @@ public:
                 // 모든 optional이 absent인 경우가 최소 크기다. 그보다 짧은 frame은
                 // Core 후보 할당 이전에 거부하고 현재 target의 presence에 의존하지 않는다.
                 cdr::CdrSizeCalculator minimum(p.version,p.max_bytes);
-                if(!(size_minimum_field<Field<Fields>>(minimum) && ...))return Status::LimitExceeded;
+                if(!(size_field_layout<Field<Fields>>(minimum,false) && ...))return Status::LimitExceeded;
                 if(input.size<minimum.size())return Status::Malformed;
             }else{
                 std::size_t measured=0;st=size(target,p,budget,measured);if(st!=Status::Ok)return st;
@@ -181,16 +199,16 @@ private:
         return status==Status::Ok;
     }
     template<class V>
-    static bool size_minimum_field(cdr::CdrSizeCalculator& size) {
-        if constexpr(StaticFinalFieldTraits<V>::optional)return size.optional_xcdr2();
+    static bool size_field_layout(cdr::CdrSizeCalculator& size,bool present) {
+        if constexpr(StaticFinalFieldTraits<V>::optional)
+            return size.optional_xcdr2() && (!present || size.scalar(Traits<V>::width));
         else return size.scalar(Traits<V>::width);
     }
 
     template<class V>
     static bool size_field(cdr::CdrSizeCalculator& size,const V& field) {
-        if constexpr(StaticFinalFieldTraits<V>::optional)
-            return size.optional_xcdr2() && (!field || size.scalar(Traits<V>::width));
-        else return size.scalar(Traits<V>::width);
+        if constexpr(StaticFinalFieldTraits<V>::optional)return size_field_layout<V>(size,field.has_value());
+        else return size_field_layout<V>(size,true);
     }
 
     template<class V>

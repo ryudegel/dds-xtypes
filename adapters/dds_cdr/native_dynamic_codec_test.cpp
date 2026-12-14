@@ -367,6 +367,39 @@ int main(){
         }
     }
     {
+        // 서로 다른 정렬의 optional 조합을 모두 비교해 선언 최대와 runtime cap을 분리한다.
+        struct MaxRecord {
+            std::optional<std::int32_t> first;std::uint16_t middle;
+            std::optional<std::uint64_t> second;bool last;
+        };
+        using A=StaticField<0,&MaxRecord::first>;
+        using B=StaticField<1,&MaxRecord::middle>;
+        using C=StaticField<2,&MaxRecord::second>;
+        using D=StaticField<3,&MaxRecord::last>;
+        using Codec=StaticFinalStructCodec<MaxRecord,A,B,C,D>;
+        using Support=StaticTypeSupport<MaxRecord,A,B,C,D>;
+        auto budget=enough();
+        const StaticScalarProfile wire{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::BIG,21};
+        std::shared_ptr<const Support> narrow;
+        check(Support::create("NarrowMax",{wire.version,wire.endian,6},budget,narrow)==Status::Ok);
+        std::size_t maximum=99;
+        auto denied=OperationBudget({0,0,0,0});
+        check(narrow->max_final_serialized_size(denied,maximum)==Status::BudgetExceeded && maximum==99);
+        check(narrow->max_final_serialized_size(budget,maximum)==Status::Ok && maximum==21);
+        for(unsigned mask=0;mask<4;++mask){
+            MaxRecord value{};
+            if(mask&1u)value.first=1;
+            if(mask&2u)value.second=2;
+            std::size_t measured=0;
+            std::vector<std::uint8_t> frame;
+            check(Codec::size(value,wire,budget,measured)==Status::Ok && measured<=maximum);
+            check(Codec::encode_atomic(value,wire,budget,frame)==Status::Ok && frame.size()==measured);
+            if(mask==3)check(measured==maximum);
+        }
+        check(Codec::max_bare_size({dds::cdr::CdrVersion::XCDR1,wire.endian,21},budget,maximum)
+            ==Status::Unsupported && maximum==21);
+    }
+    {
         // C++17 descriptor의 중복 member ID/pointer와 잘못된 ID, inherited pointer를 거부한다.
         struct Record {std::int32_t a,b;};
         using Good=StaticFinalStructCodec<Record,StaticField<7,&Record::a>,StaticField<2,&Record::b>>;

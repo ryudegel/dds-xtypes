@@ -1229,3 +1229,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157p — add checked whole-value access for reviewed static FINAL samples · PARTIAL/IN_PROGRESS
 
 부모 `2a3b727228c79d965bb43935226a48c4f4d9ea04`. 검토 field pack의 typed get/set 및 copy_data가 동일 sample owner·실제 wire cap·논리 복사 예산·noexcept 발행 경로를 공유한다. optional presence, 좁은 cap, 다른 owner 및 실패 보존의 양 endian fixture 작성·미실행. 일반 struct나 공개 ABI는 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-294 독립 검토 대기. 다음 IMPL-157q FINAL 선언 wire 상한의 정렬과 optional presence 증명. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157q — compute exact bare FINAL maximum independently of runtime cap · PARTIAL/IN_PROGRESS
+
+부모 `ca095d47ff959badf9ae8237326e30583344549b`. 고정 Core CdrSizeCalculator의 단조 정렬 원점을 사용해 reviewed FINAL body의 모든 optional-present 선언 최대를 계산한다. 실제 표본 size와 minimum 검사도 동일 field 레이아웃을 사용한다. 좁은 runtime cap, 4가지 presence, encode extent, XCDR1 optional 거부 fixture 작성·미실행. 외부 framing과 범용 compound 최대는 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-295 독립 검토 대기. 다음 IMPL-157r 제한된 APPENDABLE profile 경계 검토 또는 독립 123ag Float128 literal 후보. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

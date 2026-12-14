@@ -189,6 +189,11 @@ public:
         if(value==&input)return Status::InvalidArgument;
         return replace_final(input,*value,budget);
     }
+    // 검토 FINAL body의 타입 상한만 질의한다. 개별 표본의 runtime cap은 serialize 경로에서 확인한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    Status max_final_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
+        return FinalCodec::max_bare_size(state_->profile,budget,out);
+    }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());

@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-157p (CURRENT)
+## 2026-12-14 — IMPL-157q (CURRENT)
+
+## IMPL-157q — compute exact bare FINAL maximum independently of runtime cap · PARTIAL/IN_PROGRESS
+
+부모 `ca095d47ff959badf9ae8237326e30583344549b`. 고정 Core CdrSizeCalculator의 단조 정렬 원점을 사용해 reviewed FINAL body의 모든 optional-present 선언 최대를 계산한다. 실제 표본 size와 minimum 검사도 동일 field 레이아웃을 사용한다. 좁은 runtime cap, 4가지 presence, encode extent, XCDR1 optional 거부 fixture 작성·미실행. 외부 framing과 범용 compound 최대는 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-295 독립 검토 대기. 다음 IMPL-157r 제한된 APPENDABLE profile 경계 검토 또는 독립 123ag Float128 literal 후보. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-157p
 
 ## IMPL-157p — add checked whole-value access for reviewed static FINAL samples · PARTIAL/IN_PROGRESS
 
