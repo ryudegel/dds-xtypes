@@ -98,6 +98,40 @@ public:
         return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
     }
 
+    // 명시한 구조체 MemberId 경로의 마지막 child를 독립 static 표본으로 복제한다.
+    // 각 ID는 직전 child의 실제 layout/instance를 기준으로 해석한다. 부재는 NotFound다.
+    template<class T,class... Fields>
+    static Status from_dynamic_path(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+                                    const std::vector<MemberId>& path,const StaticTypeSupport<T,Fields...>& target_support,
+                                    const SampleRef& target,OperationBudget& budget) noexcept {
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=target_support.lock_sample(target);
+        const auto* input=static_cast<const NativeData*>(source_pin.get());
+        auto* output=static_cast<T*>(target_pin.get());
+        if(!input || !output)return Status::Precondition;
+        if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        const auto layout=source_support.state_->execution.layout();
+        std::vector<SelectedChild> selected;
+        auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
+        std::vector<LayoutAddress> mapping;
+        const auto& leaf=selected.back();
+        st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,target_support.state_->framing,
+                                        source_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        ConstBoundAccess access;
+        st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
+        std::uint64_t instance=0;
+        st=access.root_instance(instance);if(st!=Status::Ok)return st;
+        for(const auto& step:selected){
+            std::optional<ConstBoundAccess::ChildLocation> child;
+            st=access.resolve_child_location(instance,step.address,child,budget);if(st!=Status::Ok)return st;
+            if(!child)return Status::NotFound;
+            if(step.node!=child->node)return Status::Error;
+            instance=child->instance;
+        }
+        return read_and_publish(target_support,*output,access,instance,mapping,budget);
+    }
+
     // Optional child의 부재를 성공적인 presence=false 결과로 전달한다.
     // 정확한 정적 schema를 먼저 검증하며 부재 시 기존 static 표본은 보존한다.
     template<class T,class... Fields>
@@ -228,6 +262,33 @@ private:
            (*layout.nodes())[node].kind!=Kind::Structure)return Status::Unsupported;
         out={address,std::move(type),node,parent.optional};
         return Status::Ok;
+    }
+
+    // 값 접근 전에 전체 경로를 같은 불변 layout에서 검증한다.
+    // 반복 해소이므로 stack recursion은 없지만 의미적 경로 깊이와 후보 vector는 제한한다.
+    static Status select_path(const ValueLayout& layout,const std::vector<MemberId>& path,
+                              OperationBudget& budget,std::vector<SelectedChild>& out) noexcept {
+        if(path.empty())return Status::InvalidArgument;
+        if(path.size()>budget.remaining().depth)return Status::BudgetExceeded;
+        if(path.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(SelectedChild))return Status::LimitExceeded;
+        auto st=budget.charge(path.size(),path.size(),path.size()*sizeof(SelectedChild));
+        if(st!=Status::Ok)return st;
+        try{
+            std::vector<SelectedChild> candidate;
+            candidate.reserve(path.size());
+            auto node=layout.root();
+            for(auto member:path){
+                SelectedChild step;
+                st=select_child(layout,node,member,budget,step);
+                if(st!=Status::Ok)return st;
+                node=step.node;
+                candidate.push_back(std::move(step));
+            }
+            out.swap(candidate);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
     }
 
     template<class T,class... Fields>

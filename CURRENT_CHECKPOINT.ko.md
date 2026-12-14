@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163ae (CURRENT)
+
+## IMPL-163ae — read checked multi-level structure member paths · PARTIAL/IN_PROGRESS
+
+부모 `2e0d6ef97811175164fa0904deebc53f4b3b5781`. 명시적인 MemberId 경로 전체의 원본 선언/alias/node와 leaf field pack을 먼저 확인하고 하나의 DAT bound revision에서 단계별 실제 구조체 instance를 해소한다. 경로 깊이·임시 mapping 요청량 한도를 검사한다. 읽기 child의 parent provenance도 보강했다. 중간/끝 optional 부재, ID 충돌, scalar·empty·depth 실패 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `include/dds/xtypes/detail/NativeData.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-345 독립 검토 대기. 다음: 같은 path proof를 Edit stage의 기존 중간 child/선택 마지막 optional 쓰기에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163ad (CURRENT)
 
 ## IMPL-163ad — report exact optional child presence without replacing absent static value · PARTIAL/IN_PROGRESS

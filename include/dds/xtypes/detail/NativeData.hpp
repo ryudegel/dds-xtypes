@@ -4604,7 +4604,8 @@ public:
         const auto* child=std::get_if<NativeData::ChildInstance>(&*field.value);
         if(!child)return Status::Error;
         const auto* child_record=NativeData::record_at(payload,child->id);
-        if(!child_record || (kind==Kind::Structure && child_record->node!=field.resolved_node))
+        if(!child_record || (kind==Kind::Structure &&
+           (child->id<=parent || child_record->parent_id!=parent || child_record->node!=field.resolved_node)))
             return Status::Error;
         out=ChildLocation{child->id,child_record->node};
         return Status::Ok;

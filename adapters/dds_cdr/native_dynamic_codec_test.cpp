@@ -1271,6 +1271,42 @@ int main(){
         check(dyn->get(dr,{{MemberSelector{7},MemberSelector{7}}},budget,transferred)==Status::Ok &&
             std::get<std::int64_t>(transferred.scalar)==51);
     }
+    {
+        // 두 단계에서 동일 MemberId가 반복되어도 직전 instance를 기준으로 해소한다.
+        TypeArenaBuilder builder({{5,10},1000});
+        for(NodeId i=0;i<5;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,StructSpec{"Leaf",AggregateExt::Final,{},{{7,"number",0}}});
+        builder.define_node(2,AliasSpec{"LeafAlias",1});
+        builder.define_node(3,StructSpec{"Middle",AggregateExt::Final,{},{{7,"leaf",2},{8,"optional_leaf",2,false,true}}});
+        builder.define_node(4,StructSpec{"Root",AggregateExt::Final,{},{{7,"middle",3},{9,"optional_middle",3,false,true}}});
+        auto budget=enough();
+        struct Leaf {std::int32_t number;};
+        using Support=StaticTypeSupport<Leaf,StaticField<7,&Leaf::number>>;
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,128,16};
+        std::shared_ptr<const Support> stat;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn;
+        check(Support::create("Leaf",{profile.version,profile.endian,profile.max_bytes},budget,stat)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Root",TypeRef(builder.freeze(),4),
+            {profile,profile,{8,16,0,65536},true},budget,dyn)==Status::Ok);
+        OwnedSample d,s;
+        SampleRef dw,sw;ConstSampleRef dr,sr;
+        check(dyn->create_data(budget,d)==Status::Ok && dyn->borrow_data(d,dw)==Status::Ok &&
+            dyn->borrow_data(d,dr)==Status::Ok && stat->create_data(budget,s)==Status::Ok &&
+            stat->borrow_data(s,sw)==Status::Ok && stat->borrow_data(s,sr)==Status::Ok);
+        check(dyn->set(dw,{{MemberSelector{7},MemberSelector{7},MemberSelector{7}}},
+            ValueInput{Kind::Int32,std::int64_t{72}},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,budget)==Status::Ok);
+        Leaf actual{};
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==72);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{9,7},*stat,sw,budget)==Status::NotFound);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,8},*stat,sw,budget)==Status::NotFound);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7,7},*stat,sw,budget)==Status::Unsupported);
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{},*stat,sw,budget)==Status::InvalidArgument);
+        OperationBudget shallow({1000,1000,1,65536});
+        check(StructureTypeSupportConversion::from_dynamic_path(*dyn,dr,{7,7},*stat,sw,shallow)==Status::BudgetExceeded);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.number==72);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});
