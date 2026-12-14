@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003d 최신 재개/개발 상태
+
+[CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `15e5b374bb3e5585c7173703caa444f0155fe895`; bare primitive root exact Array/Sequence decode의 old 원소 전체 복제 제거, 동일 owner final-extent candidate와 기존 검증/commit 사용. 일반 edit/graph/aggregate 경로 불변. DCR-380 PENDING. 다음 RFA-003e scalar/structure/key 실제 caller 정리 및 기능 보존 이관; 이후 graph/aggregate 복제/중복 domain scan 비용 감사. 컴파일/시험/CI/benchmark/독립 리뷰 미실행. 최신 원격 HEAD를 확인해 재개. main/고정 CDR 변경 금지. 파일 수 목표 없음.
+
 ## 2026-12-15 — RFA-003c 최신 재개/개발 상태
 
 [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 사용자 DCR-378 지침에 따라 파일 수 목표 없음. 부모 `7d86b0dbe14f0ecc084c21eaba2bfa9522ab0490`; legacy TypedCollectionReadStorage/DecodeStage 제거, TypedBlock private alias, 공통 stage/allocator 시험 이관. 제품 146개는 관찰치. DCR-379 PENDING. 다음 RFA-003d primitive root exact decode의 기존 전체 payload 복제 제거 가능성 감사 및 안전한 최적화, 이후 scalar/structure/key caller 정리. 컴파일/시험/CI, 벤치마크, 독립 리뷰 미실행. 원격 HEAD를 확인하여 재개. main/고정 CDR 변경 금지.

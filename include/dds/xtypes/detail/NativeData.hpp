@@ -706,7 +706,10 @@ private:
     friend class StagedWrite;
     friend class DynamicDecoder;
     Status begin_decode(const ValueLayout&,StagedWrite&,OperationBudget&) noexcept;
-    Status begin_stage(const ValueLayout&,StagedWrite&,OperationBudget&,bool decode) noexcept;
+    // 완전 교체 primitive root decode만 count를 전달한다. 일반 Edit/Graph는 복제 경로 유지.
+    Status begin_decode_collection(const ValueLayout&,std::size_t count,StagedWrite&,OperationBudget&) noexcept;
+    Status begin_stage(const ValueLayout&,StagedWrite&,OperationBudget&,bool decode,
+                       std::optional<std::size_t> replacement_count={}) noexcept;
 
     // String8/16, 문자열 collection 및 map key의 공통 native 저장 연산.
     // 같은 owner의 지역 후보를 검증한 후 교체하며 CDR 바이트 처리는 하지 않는다.
@@ -3105,7 +3108,7 @@ private:
             }
         }
         std::shared_ptr<PayloadState> candidate;
-        status=clone_payload(control,budget,candidate);
+        status=prepare_payload_candidate(control,budget,candidate);
         if(status!=Status::Ok) return status;
         status=select_union_candidate(*candidate,id,&input,control.limits.max_live_instances,control.account,budget,false,true);
         if(status!=Status::Ok) return status;
@@ -3625,7 +3628,7 @@ private:
               catch(...) {return Status::Error;}
         }
         std::shared_ptr<PayloadState> candidate;
-        auto status=clone_payload(control,budget,candidate);if(status!=Status::Ok) return status;
+        auto status=prepare_payload_candidate(control,budget,candidate);if(status!=Status::Ok) return status;
         status=clear_candidate(*candidate,base,mode,selector,control.limits.max_live_instances,control.account,budget);
         if(status!=Status::Ok) return status;
         control.payload.swap(candidate);++control.revision;return Status::Ok;
@@ -3925,7 +3928,7 @@ private:
             }
             if(!target_type.same_snapshot(source.layout.model_type())) return Status::InvalidArgument;
             std::shared_ptr<PayloadState> candidate;
-            auto status=clone_payload(control,budget,candidate);if(status!=Status::Ok) return status;
+            auto status=prepare_payload_candidate(control,budget,candidate);if(status!=Status::Ok) return status;
             if(absent) {
                 auto* record=record_at(*candidate,parent);
                 const auto resolved=record->aggregate.fields[slot].resolved_node;
@@ -4599,9 +4602,13 @@ private:
           catch(...) {return Status::Error;}
     }
 
-    static Status clone_payload(const StorageState& control,OperationBudget& budget,
-                                std::shared_ptr<PayloadState>& out) noexcept {
+    static Status prepare_payload_candidate(const StorageState& control,OperationBudget& budget,
+                                std::shared_ptr<PayloadState>& out,
+                                std::optional<std::size_t> replacement_count={}) noexcept {
         const auto& source=*control.payload;
+        const auto* old_block=std::get_if<TypedBlock>(&source.value);
+        if(replacement_count && (!old_block || !source.children.empty() || source.live_children))
+            return Status::InvalidArgument;
         const auto charged=budget.charge(1,0,sizeof(PayloadState));
         if(charged!=Status::Ok) return charged;
         try {
@@ -4609,7 +4616,12 @@ private:
             auto next=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
                 source.layout,source.resolved_type,source.kind,account);
             Status status=Status::Ok;
-            if(source.kind==Kind::String8) status=init_text<char>(*next,nullptr,&source,account,budget);
+            if(replacement_count) {
+                // 기존 immutable element metadata만 재사용한다. old vector/기본값 복사 금지.
+                auto& block=next->value.emplace<TypedBlock>(old_block->declared_,old_block->resolved_,
+                    old_block->fixed_,old_block->limit_,account);
+                status=block.prepare_decode_extent(*replacement_count,budget);
+            } else if(source.kind==Kind::String8) status=init_text<char>(*next,nullptr,&source,account,budget);
             else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,nullptr,&source,account,budget);
             else if(std::holds_alternative<InstanceRecord>(source.value))
                 status=init_structure(*next,nullptr,&source,account,control.limits.max_live_instances,budget);
@@ -5722,13 +5734,15 @@ private:
 };
 
 inline Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
-                                      OperationBudget& budget,bool decode) noexcept {
+                                      OperationBudget& budget,bool decode,
+                                      std::optional<std::size_t> replacement_count) noexcept {
     if(!available(state_) || out.control_) return Status::Precondition;
+    if(replacement_count && !decode) return Status::InvalidArgument;
     if(!expected || expected.state_!=state_->payload->layout.state_) return Status::InvalidArgument;
     if(state_->next_serial==(std::numeric_limits<std::uint64_t>::max)() ||
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
     std::shared_ptr<PayloadState> candidate;
-    const auto status=clone_payload(*state_,budget,candidate);
+    const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count);
     if(status!=Status::Ok) return status;
     const auto serial=state_->next_serial++;
     state_->staged_payload=std::move(candidate);
@@ -5744,6 +5758,10 @@ inline Status NativeData::begin_write(const ValueLayout& expected,StagedWrite& o
 }
 inline Status NativeData::begin_decode(const ValueLayout& expected,StagedWrite& out,OperationBudget& budget) noexcept {
     return begin_stage(expected,out,budget,true);
+}
+inline Status NativeData::begin_decode_collection(const ValueLayout& expected,std::size_t count,
+                                                   StagedWrite& out,OperationBudget& budget) noexcept {
+    return begin_stage(expected,out,budget,true,count);
 }
 
 inline Status NativeData::bind_read(const ValueLayout& expected,ConstBoundAccess& out) const noexcept {

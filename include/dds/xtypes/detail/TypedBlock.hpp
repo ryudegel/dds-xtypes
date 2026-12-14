@@ -452,6 +452,25 @@ private:
           catch(...) {return Status::Error;}
     }
 
+    // 신뢰된 exact root decoder의 미발행 신규 후보만 사용한다.
+    // 모든 원소가 wire에서 채워질 예정이므로 선언 기본값이나 기존 값을 읽지 않는다.
+    // C++17 vector는 객체 수명 및 정렬을 위해 value-initialize한다(무초기화 저장 아님).
+    Status prepare_decode_extent(std::size_t count,OperationBudget& budget) noexcept {
+        if(size()!=0) return Status::Precondition;
+        if(count>limit_ || (fixed_ && count!=limit_)) return Status::LimitExceeded;
+        return visit_values<Status>([&](auto& values) {
+            if(count>values.max_size()) return Status::LimitExceeded;
+            const auto charged=charge_elements(count,0,budget);
+            if(charged!=Status::Ok) return charged;
+            try {
+                values.resize(count);
+                return Status::Ok;
+            } catch(const std::length_error&) {return Status::LimitExceeded;}
+              catch(const std::bad_alloc&) {return Status::NoMemory;}
+              catch(...) {return Status::Error;}
+        });
+    }
+
     Status resize_impl(std::uint64_t count,OperationBudget& budget) noexcept {
         if (count>limit_ || count>(std::numeric_limits<std::size_t>::max)())
             return Status::LimitExceeded;

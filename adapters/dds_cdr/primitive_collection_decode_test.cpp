@@ -1,4 +1,5 @@
 #include "DynamicCodec.hpp"
+#include "../../tests/allocation_failure_fixture.hpp"
 #include <cstdint>
 #include <cstdlib>
 #include <vector>
@@ -7,7 +8,6 @@ using namespace dds::xtypes::detail;
 using dds::cdr::Endianness;
 
 namespace {
-void check(bool ok){if(!ok) std::abort();}
 OperationBudget enough(){return OperationBudget({200000,200000,64,1024*1024});}
 constexpr DataAccessLimits cap{1,0,0,65536};
 ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
@@ -162,10 +162,117 @@ void publication(Kind kind,bool sequence,Endianness endian){
         else check(std::get<std::int64_t>(result.scalar)==7);
     }
 }
+// 기존 80KiB 값에 비례하는 clone 비용 없이 작은 wire를 발행할 수 있어야 한다.
+void replacement_cost(){
+    constexpr std::size_t n=20000;
+    TypeArenaBuilder builder({{4,8},100});
+    const auto element=builder.reserve_node(),seq=builder.reserve_node();
+    builder.define_node(element,PrimitiveSpec{Kind::Int32});
+    builder.define_node(seq,SequenceSpec{element,static_cast<std::uint32_t>(n)});
+    const TypeRef type(builder.freeze(),seq);
+    auto setup=[] {return OperationBudget({2000000,2000000,64,16*1024*1024});};
+    auto budget=setup();
+    ValueLayout layout;check(ValueLayout::compile(type,budget,layout)==Status::Ok);
+    const BarePrimitiveProfile profile{Endianness::LITTLE,1024*1024,n,dds::cdr::CdrVersion::XCDR2};
+    PrimitiveWirePlan plan;DynamicEncoder encoder;DynamicDecoder decoder;
+    check(PrimitiveWirePlan::compile(layout,profile,budget,plan)==Status::Ok);
+    check(DynamicEncoder::bind(plan,layout,budget,encoder)==Status::Ok);
+    check(PrimitiveDynamicSupport::bind_decoder(plan,layout,profile,budget,decoder)==Status::Ok);
+    constexpr DataAccessLimits ample{1,0,0,1024*1024};
+    NativeData probe;check(NativeData::create(layout,{},ample,budget,probe)==Status::Ok);
+    DataStorageUsage empty{},during{},large{};
+    check(probe.storage_usage(empty)==Status::Ok);
+    StagedWrite stage;check(probe.begin_write(layout,stage,budget)==Status::Ok);
+    check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>empty.charged_bytes);
+    stage.abort();
+    const auto headroom=during.charged_bytes-empty.charged_bytes+4096;
+    check(headroom<n*sizeof(std::int32_t));
+    check(probe.resize({},n,budget)==Status::Ok);
+    check(probe.storage_usage(large)==Status::Ok);
+    NativeData target;
+    check(NativeData::create(layout,{}, {1,0,0,large.charged_bytes+headroom},budget,target)==Status::Ok);
+    check(target.resize({},n,budget)==Status::Ok);
+    check(target.write(at(n-1),{Kind::Int32,std::int64_t{91}},budget)==Status::Ok);
+    ConstBoundAccess old;check(target.bind_read(layout,old)==Status::Ok);
+    // 동일 owner에서 구형 전체 clone은 한도 부족으로 실패한다.
+    check(target.begin_write(layout,stage,budget)==Status::LimitExceeded);
+    ValueInput v{};check(old.collection_value(1,n-1,v,budget)==Status::Ok &&
+        std::get<std::int64_t>(v.scalar)==91);
+    const std::vector<std::uint8_t> small{1,0,0,0,42,0,0,0};
+    // old n에 비례하지 않는 작은 operation budget으로도 성공.
+    OperationBudget tight({4096,4096,64,65536});
+    check(decoder.decode_exact({small.data(),small.size()},target,tight)==Status::Ok);
+    check(old.collection_value(1,n-1,v,budget)==Status::Precondition);
+    std::vector<std::uint8_t> actual;
+    check(encoder.encode_atomic(target,budget,actual)==Status::Ok && actual==small);
+    DataStorageUsage shrunk{};check(target.storage_usage(shrunk)==Status::Ok && shrunk.charged_bytes<large.charged_bytes);
+    // allocation fault sweep: 실패마다 old bytes, revision, charge 유지.
+    ConstBoundAccess stable;check(target.bind_read(layout,stable)==Status::Ok);
+    const std::vector<std::uint8_t> next{1,0,0,0,43,0,0,0};
+    const auto failures=sweep([&](std::size_t i){
+        auto attempt=setup();Status status;
+        {FailAllocation fail(i);status=decoder.decode_exact({next.data(),next.size()},target,attempt);}
+        if(status==Status::Ok) return false;
+        // Core의 bool 반환 경로는 heap 실패를 Malformed로 매핑할 수 있다.
+        check(status==Status::NoMemory || status==Status::Malformed || status==Status::Error ||
+              status==Status::LimitExceeded);
+        DataStorageUsage after{};check(target.storage_usage(after)==Status::Ok && after.charged_bytes==shrunk.charged_bytes);
+        check(stable.collection_value(1,0,v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
+        return true;
+    });
+    check(failures>0);
+    check(encoder.encode_atomic(target,budget,actual)==Status::Ok && actual==next);
+    // 0 count와 large grow를 같은 새 후보 경로로 통과시킨다.
+    const std::vector<std::uint8_t> zero{0,0,0,0};
+    check(decoder.decode_exact({zero.data(),zero.size()},target,budget)==Status::Ok);
+    check(encoder.encode_atomic(target,budget,actual)==Status::Ok && actual==zero);
+    std::vector<std::uint8_t> big(4+n*sizeof(std::int32_t),0);
+    big[0]=static_cast<std::uint8_t>(n);big[1]=static_cast<std::uint8_t>(n>>8);
+    big[big.size()-4]=77;
+    check(decoder.decode_exact({big.data(),big.size()},target,budget)==Status::Ok);
+    check(target.read(at(n-1),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==77);
+}
+
+// 명시적인 wire의 완전 대체는 Unknown default를 요구하지 않는다.
+// 일반 resize의 기본값 의미는 변경하지 않는다.
+void unknown_default_replacement(){
+    TypeArenaBuilder builder({{4,8},100});
+    const auto elem=builder.reserve_node(),alias=builder.reserve_node(),seq=builder.reserve_node(),arr=builder.reserve_node();
+    builder.define_node(elem,PrimitiveSpec{Kind::Int32});
+    builder.define_node(alias,AliasSpec{"Number",elem});
+    builder.define_node(seq,SequenceSpec{alias,2});
+    builder.define_node(arr,ArraySpec{alias,{2}});
+    const auto arena=builder.freeze();
+    MemberDefaultBuilder defaults(arena);defaults.mark_unknown_alias(alias);
+    DeclarationMetadataParts parts;parts.defaults=defaults.freeze();
+    const auto metadata=std::make_shared<const DeclarationMetadata>(arena,parts);
+    auto budget=enough();
+    const BarePrimitiveProfile profile{Endianness::LITTLE,32,2,dds::cdr::CdrVersion::XCDR2};
+    for(const bool sequence:{false,true}){
+        ValueLayout layout;check(ValueLayout::compile(TypeRef(arena,sequence?seq:arr,metadata),budget,layout)==Status::Ok);
+        NativeData target;
+        if(sequence){
+            check(NativeData::create(layout,{},cap,budget,target)==Status::Ok);
+            check(target.resize({},2,budget)==Status::InsufficientInformation);
+        }else{
+            const InitialValues initial{{at(0),{Kind::Int32,std::int64_t{1}}},{at(1),{Kind::Int32,std::int64_t{2}}}};
+            check(NativeData::create(layout,initial,cap,budget,target)==Status::Ok);
+        }
+        PrimitiveWirePlan plan;DynamicDecoder decoder;
+        check(PrimitiveWirePlan::compile(layout,profile,budget,plan)==Status::Ok);
+        check(PrimitiveDynamicSupport::bind_decoder(plan,layout,profile,budget,decoder)==Status::Ok);
+        const std::vector<std::uint8_t> wire=sequence?std::vector<std::uint8_t>{2,0,0,0,8,0,0,0,9,0,0,0}:
+            std::vector<std::uint8_t>{8,0,0,0,9,0,0,0};
+        check(decoder.decode_exact({wire.data(),wire.size()},target,budget)==Status::Ok);
+        ValueInput v{};check(target.read(at(1),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==9);
+    }
+}
 }
 int main(){
     for(const auto kind:{Kind::Boolean,Kind::Int32})
         for(const bool sequence:{false,true})
             for(const auto endian:{Endianness::BIG,Endianness::LITTLE})
                 publication(kind,sequence,endian);
+    replacement_cost();
+    unknown_default_replacement();
 }

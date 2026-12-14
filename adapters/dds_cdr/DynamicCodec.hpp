@@ -1656,11 +1656,12 @@ public:
             // count/bound/전체 extent를 후보 할당 전에 검증한다.
             if(exact!=input.size) return Status::Malformed;
             StagedWrite stage;
-            status=target.begin_decode(plan_.layout(),stage,budget);
+            // exact extent/count는 위에서 검증했다. primitive root 전체 교체는
+            // 이전 원소를 복제하지 않고 같은 owner의 최종 extent 후보를 직접 만든다.
+            status=plan_.collection()?target.begin_decode_collection(plan_.layout(),count,stage,budget):
+                target.begin_decode(plan_.layout(),stage,budget);
             if(status!=Status::Ok) return status;
             if(plan_.collection()) {
-                status=stage.prepare_collection(1,count,budget);
-                if(status!=Status::Ok) return status;
                 DecodeContext context{&buffer,plan_.element(),plan_.width()};
                 status=stage.fill_collection_block(1,{0,count,plan_.element()},&context,decode_block,budget);
                 if(status==Status::InvalidArgument) return Status::Malformed;
