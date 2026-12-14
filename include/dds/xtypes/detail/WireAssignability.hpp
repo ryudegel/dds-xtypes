@@ -106,8 +106,11 @@ private:
         }
         if(reader.kind==Kind::Union || writer.kind==Kind::Union){
             if(reader.kind!=writer.kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            if(depth==0)return final_union(reader,writer,out);
-            return Status::Ok;
+            // nested union은 writer delimited 및 discriminator non-key 조건의
+            // 강한 호환성만 허용한다. active-pair 경계는 그대로 유지한다.
+            if(depth!=0 && (!allow_nested_aggregate || !delimited_aggregate(writer) ||
+                            reader.discriminator_key || writer.discriminator_key))return Status::Ok;
+            return final_union(reader,writer,depth,out);
         }
         const auto tc=collection(reader.kind),sc=collection(writer.kind);
         if(!tc || !sc){
@@ -325,16 +328,16 @@ private:
         return Status::Ok;
     }
 
-    Status final_union(const WireSchemaNode& reader,const WireSchemaNode& writer,WireAssignment& out) noexcept {
+    Status final_union(const WireSchemaNode& reader,const WireSchemaNode& writer,std::size_t depth,WireAssignment& out) noexcept {
         if(reader.extensibility!=writer.extensibility || reader.discriminator_key!=writer.discriminator_key){
             out.verdict=Verdict::NotAssignable;return Status::Ok;
         }
         if(reader.extensibility==WireAggregateExt::Appendable ||
            reader.extensibility==WireAggregateExt::Mutable)
-            return extensible_union(reader,writer,out);
+            return extensible_union(reader,writer,depth,out);
         if(reader.extensibility!=WireAggregateExt::Final)return Status::Ok;
         WireAssignment discriminator;
-        auto st=node(*reader.discriminator,*writer.discriminator,1,discriminator);if(st!=Status::Ok)return st;
+        auto st=node(*reader.discriminator,*writer.discriminator,depth+1,discriminator);if(st!=Status::Ok)return st;
         if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
         if(reader.members.size()!=writer.members.size() || reader.members.empty())return Status::Ok;
         bool all_proven=true;
@@ -358,7 +361,7 @@ private:
             if(!w.reachable)continue;
             if(r.external || w.external){all_proven=false;continue;}
             WireAssignment child;
-            st=node(r.child,w.child,1,child);if(st!=Status::Ok)return st;
+            st=node(r.child,w.child,depth+1,child);if(st!=Status::Ok)return st;
             if(child.verdict==Verdict::NotAssignable){out.verdict=child.verdict;return Status::Ok;}
             if(child.verdict!=Verdict::Assignable)all_proven=false;
         }
@@ -369,9 +372,9 @@ private:
     // Table 19: extensible union의 공통 label, default 대응 및 ID/name 관계.
     // 모든 명시 label과 양쪽 default를 검사하며 미지원 child는 양의 증거가 아니다.
     Status extensible_union(const WireSchemaNode& reader,const WireSchemaNode& writer,
-                            WireAssignment& out) noexcept {
+                            std::size_t depth,WireAssignment& out) noexcept {
         WireAssignment discriminator;
-        auto st=node(*reader.discriminator,*writer.discriminator,1,discriminator);
+        auto st=node(*reader.discriminator,*writer.discriminator,depth+1,discriminator);
         if(st!=Status::Ok)return st;
         if(discriminator.verdict!=Verdict::Assignable){out.verdict=discriminator.verdict;return Status::Ok;}
         const auto reject=[&](){out.verdict=Verdict::NotAssignable;return Status::Ok;};
@@ -406,7 +409,7 @@ private:
         const auto match=[&](const WireAggregateMember& r,const WireAggregateMember& w){
             if(r.external || w.external){all_proven=false;return Status::Ok;}
             WireAssignment child;
-            const auto result=node(r.child,w.child,1,child);
+            const auto result=node(r.child,w.child,depth+1,child);
             if(result!=Status::Ok)return result;
             if(child.verdict==Verdict::NotAssignable)invalid=true;
             if(child.verdict!=Verdict::Assignable)all_proven=false;

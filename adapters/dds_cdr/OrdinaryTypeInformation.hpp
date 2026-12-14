@@ -601,6 +601,25 @@ public:
          catch(const std::invalid_argument&){return Status::Malformed;}
          catch(...){return Status::Error;}
     }
+    // §7.2.4.3/4.4.1: 검증된 MINIMAL identity에 한해서 재귀 SCC member의
+    // strong assignability를 확인한다. 광고 index 0은 실제 member가 아니다.
+    // 서로 다른 identity는 비호환 증거가 아니므로 Indeterminate를 유지한다.
+    detail::Status strongly_assignable_member(const CompleteComponentMemberId& reader,
+            const ClosedSccPairEvidence& writer_evidence,const CompleteComponentMemberId& writer,
+            detail::OperationBudget& budget,MinimalEquivalenceResult& out) const noexcept {
+        using detail::Status;
+        const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+        const auto within=[](const CompleteComponentMemberId& member,const CompleteComponentMemberId& group){
+            return member.component.bytes==group.component.bytes && member.length==group.length &&
+                   member.index>0 && member.index<=group.length;
+        };
+        if(!within(reader,complete_) || !within(writer,writer_evidence.complete_))
+            return Status::InvalidArgument;
+        const auto& wm=writer_evidence.minimal_;
+        out=minimal_.component.bytes==wm.component.bytes && minimal_.length==wm.length &&
+            reader.index==writer.index?MinimalEquivalenceResult::Equivalent:MinimalEquivalenceResult::Indeterminate;
+        return Status::Ok;
+    }
     CompleteComponentMemberId complete_group() const noexcept{return complete_;}
     MinimalComponentMemberId minimal_group() const noexcept{return minimal_;}
     // 광고값 그대로. SCC sequence의 표준 serialized size라고 단정하지 않는다.

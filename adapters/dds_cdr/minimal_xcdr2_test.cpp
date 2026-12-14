@@ -536,6 +536,15 @@ int main() {
         check(w::ClosedSccPairEvidence::verify_with_dependencies(parent_ca,as_range(parent_body),parent_ma,
             {},external_groups,{},parent_mc,parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Ok);
         check(proof && proof->complete_group().component.bytes==parent_hash.bytes);
+        // group identity로 실제 index를 구속하고, index 0 및 외부 group은 거부.
+        Result strong=Result::Indeterminate;
+        const w::CompleteComponentMemberId member1{parent_hash,2,1},member2{parent_hash,2,2};
+        check(proof->strongly_assignable_member(member1,*proof,member1,parent_budget,strong)==Status::Ok &&
+              strong==Result::Equivalent);
+        check(proof->strongly_assignable_member(member1,*proof,member2,parent_budget,strong)==Status::Ok &&
+              strong==Result::Indeterminate);
+        check(proof->strongly_assignable_member(parent_group,*proof,member1,parent_budget,strong)==Status::InvalidArgument &&
+              strong==Result::Indeterminate);
         auto missing_parent_ids=parent_ids;missing_parent_ids.components.erase(digest.bytes);
         check(w::ClosedSccPairEvidence::verify_with_dependencies(parent_ca,as_range(parent_body),parent_ma,
             {},external_groups,{},parent_mc,missing_parent_ids,witness_limits,4096,10000,parent_budget,proof)==Status::Malformed);

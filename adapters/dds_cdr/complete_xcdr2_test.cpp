@@ -622,6 +622,23 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
+        // nested APPENDABLE union은 XCDR2에서만 strong assignment를 증명한다.
+        auto nested=u;nested.flags=2;
+        const auto nh=X::canonical_hash(nested);
+        w::CompleteStructType outer{1,{"M::NestedUnion"},{Kind::None},{{1,1,{nh},"value"}}};
+        const w::CompleteDependencies dep{{nh.bytes,nested}};
+        const auto bytes=X::encode_wire_object(outer);
+        const auto native=X::decode_type_ref(X::canonical_hash(outer),range(bytes),limits,dep);
+        OperationBudget budget({50000,5000,32,65536});
+        WireSchema schema;check(NativeSchema::from_type(native,budget,schema)==Status::Ok);
+        WireAssignment result;
+        check(WireAssignability::compare(schema,schema,budget,result,RepresentationId::Xcdr1)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Indeterminate);
+        check(WireAssignability::compare(schema,schema,budget,result,RepresentationId::Xcdr2)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+    }
+    {
+        using namespace dds::xtypes::detail;
         // Flat KeyHolder: outer key의 내부 string bound 손실을 구분한다.
         const auto make_holder=[&](std::uint32_t bound){
             w::CompleteStructType inner{4,{"M::Inner"},{Kind::None},
