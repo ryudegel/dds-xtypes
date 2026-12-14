@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-163ah (CURRENT)
+
+## IMPL-163ah — validate direct read schema before optional absence · PARTIAL/IN_PROGRESS
+
+부모 `2bee5eb0978b027a6cdfee8cea7a2ae8fa953653`. direct child 읽기도 다단계 및 explicit presence 경로와 같이 정확한 대상 필드 mapping을 먼저 검증한다. 부재가 잘못된 schema를 숨기지 않도록 한다. 부재와 wrong MemberId fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-348 독립 검토 대기. 다음: 공통 실제 child 경로 조회와 optional 다단계 읽기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-163ag (CURRENT)
 
 ## IMPL-163ag — clear only the optional leaf of a checked structure path · PARTIAL/IN_PROGRESS

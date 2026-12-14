@@ -83,6 +83,11 @@ public:
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
         if((StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        // 부재 여부보다 선언의 일치 여부를 먼저 검증한다.
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
+                                       source_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
         std::uint64_t root=0;
@@ -91,10 +96,6 @@ public:
         st=access.resolve_child_location(root,selected.address,child,budget);if(st!=Status::Ok)return st;
         if(!child)return Status::NotFound;
         if(selected.node!=child->node)return Status::Error;
-        std::vector<LayoutAddress> mapping;
-        st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
-                                       source_support.state_->options.graph,budget,mapping);
-        if(st!=Status::Ok)return st;
         return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
     }
 

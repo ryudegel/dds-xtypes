@@ -1232,7 +1232,18 @@ int main(){
         check(dyn->set(dw,{{MemberSelector{7},MemberSelector{7}}},ValueInput{Kind::Int32,std::int64_t{42}},budget)==Status::Ok);
         check(stat->set_final(sw,{19},budget)==Status::Ok);
         check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,9,*stat,sw,budget)==Status::NotFound);
+        using WrongSupport=StaticTypeSupport<Child,StaticField<6,&Child::amount>>;
+        std::shared_ptr<const WrongSupport> wrong;
+        check(WrongSupport::create("WrongChild",{profile.version,profile.endian,profile.max_bytes},budget,wrong)==Status::Ok);
+        OwnedSample wrong_sample;
+        SampleRef wrong_write;ConstSampleRef wrong_read;
+        check(wrong->create_data(budget,wrong_sample)==Status::Ok &&
+            wrong->borrow_data(wrong_sample,wrong_write)==Status::Ok &&
+            wrong->borrow_data(wrong_sample,wrong_read)==Status::Ok);
+        check(wrong->set_final(wrong_write,{77},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,9,*wrong,wrong_write,budget)==Status::InvalidArgument);
         Child actual{};
+        check(wrong->get_final(wrong_read,budget,actual)==Status::Ok && actual.amount==77);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==19);
         check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,7,*stat,sw,budget)==Status::Ok);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==42);
