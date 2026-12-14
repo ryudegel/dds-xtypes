@@ -71,6 +71,24 @@ public:
         return target_support.set(target,{},ScalarValueTransfer::pack(value),budget);
     }
 
+    // bound native root의 canonical 값을 읽어 기존 static setter로만 완성 값을 발행한다.
+    template<class T>
+    static Status from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+                               const StaticTypeSupport<T>& target_support,const SampleRef& target,
+                               OperationBudget& budget) noexcept {
+        static_assert(ReviewedStaticScalar<T>::supported);
+        constexpr auto kind=ScalarValueTransfer::kind<T>();
+        auto st=check_root(source_support.state_->execution.layout(),kind,budget);
+        if(st!=Status::Ok)return st;
+        ValueInput input{};
+        st=source_support.get(source,{},budget,input);
+        if(st!=Status::Ok)return st;
+        T candidate{};
+        st=ScalarValueTransfer::unpack(input,candidate);
+        if(st!=Status::Ok)return st;
+        return target_support.set(target,candidate,budget);
+    }
+
 private:
     static Status check_root(const ValueLayout& layout,Kind kind,OperationBudget& budget) noexcept {
         auto root=layout.root();

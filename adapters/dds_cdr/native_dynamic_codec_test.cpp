@@ -1100,6 +1100,18 @@ int main(){
         ValueInput actual{};
         check(dyn->get(dr,{},budget,actual)==Status::Ok && actual.kind==Kind::UInt8 &&
             std::get<std::uint64_t>(actual.scalar)==255);
+        // source Kind, owner, 예산 실패는 기존 static root 값을 보존한다.
+        ConstSampleRef wrong_read;
+        check(wrong->borrow_data(w,wrong_read)==Status::Ok);
+        check(stat->set(sw,19,budget)==Status::Ok);
+        check(ScalarTypeSupportConversion::from_dynamic(*wrong,wrong_read,*stat,sw,budget)==Status::InvalidArgument);
+        check(ScalarTypeSupportConversion::from_dynamic(*dyn,wrong_read,*stat,sw,budget)==Status::Precondition);
+        auto denied=OperationBudget({0,0,0,0});
+        check(ScalarTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,denied)==Status::BudgetExceeded);
+        std::uint8_t output=0;
+        check(stat->get(sr,budget,output)==Status::Ok && output==19);
+        check(ScalarTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+        check(stat->get(sr,budget,output)==Status::Ok && output==255);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
