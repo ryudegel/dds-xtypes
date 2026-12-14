@@ -506,6 +506,15 @@ int main() {
         check(w::resolve_closed_scc_pair(store,deadline,advertisement,witness_limits,4096,4096,
             lookup_budget,resolved)==Status::Ok && resolved && resolved->all_received() &&
             resolved->minimal_group().component.bytes==witness_hash.bytes);
+        WireSchema from_lookup;
+        const w::CompleteComponentMemberId selected{digest,2,2};
+        check(w::OrdinaryRemoteSchema::resolve_closed_component(store,deadline,advertisement,selected,
+            witness_limits,4096,4096,lookup_budget,from_lookup)==Status::Ok);
+        check(from_lookup.nodes()->at(from_lookup.root()).kind==Kind::Sequence);
+        const auto before_lookup_failure=from_lookup;
+        check(w::OrdinaryRemoteSchema::resolve_closed_component(store,tiny_deadline,advertisement,selected,
+            witness_limits,4096,4096,lookup_budget,from_lookup)==Status::Precondition &&
+            from_lookup.same_snapshot(before_lookup_failure));
         TypeLookupStore mixed_store(3,received.size()+witness_resolved.size()+alias_wire.size(),3,3,
             {{},[](const void*) noexcept -> std::uint64_t{return 1;}});
         LookupDeadline mixed_deadline;check(mixed_store.deadline_after(10,mixed_deadline)==Status::Ok);

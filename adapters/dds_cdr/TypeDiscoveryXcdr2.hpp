@@ -570,6 +570,39 @@ public:
          catch(...){return Status::Error;}
     }
 
+    // 같은 시한에서 조회한 명시 closed 두 그룹의 실제 body만 구조로 투영한다.
+    // 알려지지 않은 advertised extent나 외부 의존을 이 경로에서 해석하지 않는다.
+    static Status resolve_closed_component(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+            const TypeInformationAdvertisement& advertisement,const CompleteComponentMemberId& member,
+            detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+            detail::WireSchema& out) noexcept {
+        const auto& c=advertisement.complete;const auto& m=advertisement.minimal;
+        if(c.dependent_typeid_count!=0 || m.dependent_typeid_count!=0 ||
+           !c.dependent_typeids.empty() || !m.dependent_typeids.empty())return Status::InsufficientInformation;
+        const auto* complete_group=std::get_if<CompleteComponentMemberId>(&c.root.id.value);
+        const auto* minimal_group=std::get_if<MinimalComponentMemberId>(&m.root.id.value);
+        if(!complete_group || !minimal_group || complete_group->index || minimal_group->index ||
+           member.index<1 || member.index>member.length || member.length!=complete_group->length ||
+           member.component.bytes!=complete_group->component.bytes)return Status::InvalidArgument;
+        try {
+            auto st=budget.charge(2,2,2*sizeof(TypeIdentifier));if(st!=Status::Ok)return st;
+            detail::SccGroupReply reply;
+            st=store.get_components_before({{c.root.id,m.root.id}},deadline,budget,reply);if(st!=Status::Ok)return st;
+            if(reply.groups.size()!=2)return Status::Malformed;
+            const auto body=[](const detail::ObjectRecord& record){return std::string_view(
+                reinterpret_cast<const char*>(record.body.data()),record.body.size());};
+            detail::WireSchema candidate;
+            st=project_closed_component(c.root,body(reply.groups[0]),m.root,body(reply.groups[1]),member.index,
+                limits,bytes,steps,budget,candidate);
+            if(st!=Status::Ok)return st;
+            st=store.check_deadline(deadline);if(st!=Status::Ok)return st;
+            out=std::move(candidate);
+            return Status::Ok;
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(const std::length_error&){return Status::LimitExceeded;}
+         catch(...){return Status::Error;}
+    }
+
     /** @brief paired TypeInformation의 Complete 폐쇄를 조회하고 직접 투영한다.
      * @note alias/primitive/text/collection, ordinary structure, 제한된 FINAL union 및 enum/bitmask wire 필드를 지원한다. SCC, 기타 aggregate,
      *       annotation과 미확인 의존성은 양의 증거로 발행하지 않는다.
