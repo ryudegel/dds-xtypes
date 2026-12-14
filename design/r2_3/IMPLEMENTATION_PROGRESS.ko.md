@@ -1413,3 +1413,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163y — share checked nested structure declaration selection · PARTIAL/IN_PROGRESS
 
 부모 `733ef39addbbe8c4e3d886e9adef35b48b5842b4`. 선택 child의 실제 선언·alias node 및 key/external/non_serialized 제한을 공통 SelectedChild resolver로 분리했다. 기존 읽기는 같은 실제 bound instance를 확인하고 scalar member에는 Unsupported, 잘못된 MemberId에는 NotFound를 유지한다. fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-339 독립 검토 대기. 다음: 같은 resolver로 exact required child 쓰기 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-163z — write an exact required native structure child · PARTIAL/IN_PROGRESS
+
+부모 `6866ce5852106a7ad9e24f7fd57cc65c86073dd3`. 검토된 static scalar field pack을 기존 direct required child로 전달한다. 양쪽 sample owner, child declaration과 profile, source wire size 검증 후 target Edit 후보의 실제 child를 확인하고 기존 field writer/commit을 재사용한다. required alias child 왕복 및 optional 거부 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-340 독립 검토 대기. 다음: 같은 경로에서 optional child 생성과 기존 optional 값 갱신을 허용할 조건 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

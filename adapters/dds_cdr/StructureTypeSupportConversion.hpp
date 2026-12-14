@@ -98,6 +98,42 @@ public:
         return read_and_publish(target_support,*output,access,child->instance,mapping,budget);
     }
 
+    // 검토된 정적 구조체를 선택된 required native child에 원자적으로 전달한다.
+    // 부모나 다른 child의 값은 변경하지 않으며 하나의 DAT Edit stage만 사용한다.
+    template<class T,class... Fields>
+    static Status to_dynamic_child(const StaticTypeSupport<T,Fields...>& source_support,const ConstSampleRef& source,
+                                   const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                   MemberId member,OperationBudget& budget) noexcept {
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=target_support.lock_sample(target);
+        const auto* input=static_cast<const T*>(source_pin.get());
+        auto* output=static_cast<NativeData*>(target_pin.get());
+        if(!input || !output)return Status::Precondition;
+        const auto layout=target_support.state_->execution.layout();
+        SelectedChild selected;
+        auto st=select_child(layout,layout.root(),member,budget,selected);
+        if(st!=Status::Ok)return st;
+        if(selected.optional || (StaticFieldIsKey<Fields>::value || ...))return Status::Unsupported;
+        std::vector<LayoutAddress> mapping;
+        st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,source_support.state_->framing,
+                                        target_support.state_->options.graph,budget,mapping);
+        if(st!=Status::Ok)return st;
+        std::size_t measured=0;
+        using Codec=StaticFinalStructCodec<T,Fields...>;
+        st=Codec::size(*input,source_support.state_->profile,budget,measured,source_support.state_->framing);
+        if(st!=Status::Ok)return st;
+        StagedWrite candidate;
+        st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
+        std::uint64_t root=0,child=0;
+        st=candidate.root_instance(root);if(st!=Status::Ok)return st;
+        st=candidate.prepare_structure_child(root,selected.address,selected.node,child,budget);
+        if(st!=Status::Ok)return st;
+        std::size_t index=0;
+        if(!((st=write_field<T,Fields>(*input,candidate,child,mapping[index++],budget),st==Status::Ok) && ...))
+            return st;
+        return candidate.commit_checked(budget);
+    }
+
 private:
     struct SelectedChild {
         LayoutAddress address{};

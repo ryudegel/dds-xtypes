@@ -1240,6 +1240,15 @@ int main(){
         check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,10,*stat,sw,budget)==Status::Unsupported);
         check(StructureTypeSupportConversion::from_dynamic_child(*dyn,dr,99,*stat,sw,budget)==Status::NotFound);
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.amount==42);
+        // static의 값은 실제 child instance에만 적용한다.
+        check(stat->set_final(sw,{51},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic_child(*stat,sr,*dyn,dw,7,budget)==Status::Ok);
+        ValueInput transferred{};
+        check(dyn->get(dr,{{MemberSelector{7},MemberSelector{7}}},budget,transferred)==Status::Ok &&
+            std::get<std::int64_t>(transferred.scalar)==51);
+        check(dyn->get(dr,{{MemberSelector{10}}},budget,transferred)==Status::Ok &&
+            std::get<std::int64_t>(transferred.scalar)==0);
+        check(StructureTypeSupportConversion::to_dynamic_child(*stat,sr,*dyn,dw,9,budget)==Status::Unsupported);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
