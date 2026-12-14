@@ -1261,3 +1261,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ### IMPL-170d record binary128 lexical replay gap at handoff · PARTIAL/IN_PROGRESS
 
 정적 확인: `IdlTypeParser.hpp::custom_metadata`는 optional lexical 재평가에 generic `work`를 넘긴다. `Binary128Literal::parse`의 113비트 significand 계산은 작은 schema의 `work`를 초과할 수 있고 descriptor `std::length_error`가 그대로 전파된다. IMPL-123ag의 `@Quad(1.5)` fixture는 이 경로가 남아 있으며 미실행이다. 다음 첫 배치 IMPL-123ak에서 Float128의 bounded descriptor replay와 typed-only fallback을 분리하고, 양쪽의 진짜 파서/attachment 예산 오류는 보존한다. 소스는 `e729e414360c793ab6b4938dd03d1faee31ab51e`까지 반영됐으며 시험은 실행하지 않았다.
+
+## IMPL-123ak — bound binary128 lexical replay without weakening required errors · PARTIAL/IN_PROGRESS
+
+부모 `4fc59e50e4fbf59b059c0426792bc72b9f69b705`. source Float128 실제 변환 steps를 optional descriptor replay에 별도 예약한다. descriptor 제한의 typed-only fallback을 실제 parser 및 attachment 발행 오류 처리와 분리한다. 1.5 raw provenance와 주석 사이 unary sign의 typed-only fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-302 독립 검토 대기. 다음 IMPL-123al native enum name 정책의 방향/양쪽 opt-in fixture 및 기존 COMP source 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

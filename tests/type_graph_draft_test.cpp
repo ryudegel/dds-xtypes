@@ -333,8 +333,9 @@ int main() {
             // binary128은 host 부동소수 표현과 무관하게 canonical byte로 고정한다.
             check(idl.load_document({"local:model.idl",
                 "@annotation Quad { long double value default -0.0; }; "
-                "@Quad(1.5) struct One { long x; }; @Quad struct Zero { long x; };"},
-                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==3);
+                "@Quad(1.5) struct One { long x; }; @Quad struct Zero { long x; }; "
+                "@Quad(- /* typed only */ 1.5) struct SeparatedQuad { long x; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==4);
             const auto quad_one=applied.roots[1];
             const auto quad_zero=applied.roots[2];
             const auto& one_quad=quad_one.custom_annotations({quad_one.node(),AnnotationSiteKind::Type,0})[0];
@@ -342,6 +343,10 @@ int main() {
             check(std::get<Binary128Literal::Bits>(one_quad.values[0])==Binary128Literal::Bits{0x3f,0xff,0x80} &&
                 one_quad.lexical && one_quad.lexical->at("value")=="1.5" &&
                 std::get<Binary128Literal::Bits>(zero_quad.values[0])==Binary128Literal::Bits{0x80});
+            const auto separated_quad=applied.roots[3];
+            const auto& typed_quad=separated_quad.custom_annotations({separated_quad.node(),AnnotationSiteKind::Type,0})[0];
+            check(!typed_quad.lexical &&
+                std::get<Binary128Literal::Bits>(typed_quad.values[0])==Binary128Literal::Bits{0xbf,0xff,0x80});
             check(idl.load_document({"local:model.idl",
                 "@annotation Quad { long double value default 1e5000; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(quad_one));

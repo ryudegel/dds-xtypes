@@ -108,6 +108,7 @@ private:
             AnnotationOrder order;
             AnnotationLexicalValues lexical;
             bool lexical_complete=true;
+            std::size_t binary128_replay_work=0;
         };
 
         struct SourceBuiltin {
@@ -461,6 +462,7 @@ private:
                 check(budget_.charge(1+count,1+count,sizeof(PendingCustom)+count*sizeof(AnnotationArgument)));
                 CustomApplication copy{application.annotation,{},{},application.order};
                 copy.lexical_complete=application.lexical_complete;
+                copy.binary128_replay_work=application.binary128_replay_work;
                 for(const auto& arg:application.lexical){
                     check(budget_.charge(arg.first.size()+arg.second.size(),1,
                         sizeof(AnnotationLexicalValues::value_type)+arg.first.size()+arg.second.size()));
@@ -583,7 +585,9 @@ private:
             const auto first=token_;
             const auto begin=tokens_;
             auto probe=lexer_;
+            const auto before=budget_.remaining().steps;
             auto value=custom_value(parameter,more);
+            const auto source_work=before-budget_.remaining().steps;
             if(!application.lexical_complete)return value;
             auto literal=first.lexeme;
             const bool single=tokens_>=begin && tokens_-begin==2;
@@ -617,12 +621,15 @@ private:
             check(budget_.charge(literal.size()+parameter.name.size(),1,
                 sizeof(AnnotationLexicalValues::value_type)+literal.size()+parameter.name.size()));
             application.lexical.emplace(parameter.name,std::string(literal));
+            // 원본 변환에서 실제로 사용한 Binary128 work를 이후 descriptor 재평가에 예약한다.
+            // 합은 같은 OperationBudget에서 이미 차감된 단조 누적 작업량 이하다.
+            if(kind==Kind::Float128)application.binary128_replay_work+=source_work;
             return value;
         }
         void parse_custom(std::string annotation_name,std::vector<CustomApplication>& out) {
             check(budget_.charge(annotation_name.size()+1,1,sizeof(CustomApplication)));
             // IDL 4.2와 XTypes 1.3의 공통 spelling만 승인한다. 대소문자 완화는 별도 정책 결정 전 보류.
-            // 단조 token ordinal은 include 복귀 후에도 적용 순서를 보존한다. builtin 원본은 아직 미보존.
+            // 단조 token ordinal은 include 복귀 후에도 custom 적용 순서를 보존한다.
             CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact),{},{},tokens_};
             if(accept("(")){
                 const auto& spec=builder_.annotation_spec(application.annotation);
@@ -735,12 +742,16 @@ private:
                         if(bytes>max-lexical_bytes)throw Failure{Status::LimitExceeded};
                         lexical_bytes+=bytes;
                     }
-                    if(work>max/3 || lexical_bytes>max/3)throw Failure{Status::LimitExceeded};
-                    check(budget_.charge(work*3,entries.size(),lexical_bytes*3));
+                    if(item.application.binary128_replay_work>max-work)
+                        throw Failure{Status::LimitExceeded};
+                    const auto replay_work=work+item.application.binary128_replay_work;
+                    if(replay_work>max/3 || lexical_bytes>max/3)throw Failure{Status::LimitExceeded};
+                    check(budget_.charge(replay_work*3,entries.size(),lexical_bytes*3));
+                    std::optional<ResolvedLexicalAnnotation> verified;
                     try{
                         AnnotationStringDescriptor lexical(declaration);
                         for(const auto& arg:entries)lexical.set_value(arg.first,arg.second);
-                        const auto explicit_values=lexical.resolve_arguments(work);
+                        const auto explicit_values=lexical.resolve_arguments(replay_work);
                         bool matches=explicit_values.size()==(item.application.positional?1:item.application.named.size());
                         for(const auto& actual:explicit_values){
                             const AnnotationValue* expected=nullptr;
@@ -751,14 +762,18 @@ private:
                             }
                             if(!expected || actual.value!=*expected)matches=false;
                         }
-                        if(matches){
-                            attachments.add_lexical(site,lexical.resolve_application(work),item.application.order);
-                            continue;
-                        }
+                        if(matches)verified.emplace(lexical.resolve_application(replay_work));
+                    }catch(const std::length_error&){
+                        // 재평가만 실패하면 이미 검증한 typed 값으로 진행한다.
+                        // 실제 parser budget과 attachment 발행 오류는 이 fallback 바깥에서 전파한다.
                     }catch(const UnsupportedAnnotationLiteral&){
                         // descriptor가 표현하지 못하는 source form은 검증된 typed 값만 보존한다.
                     }catch(const std::invalid_argument&){
                         // descriptor 문법과 source 문법이 다를 수 있으므로 원문 provenance만 생략한다.
+                    }
+                    if(verified){
+                        attachments.add_lexical(site,*verified,item.application.order);
+                        continue;
                     }
                 }
                 if(item.application.positional)

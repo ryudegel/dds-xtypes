@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-170d 새 창 인계 · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-123ak (CURRENT)
+
+## IMPL-123ak — bound binary128 lexical replay without weakening required errors · PARTIAL/IN_PROGRESS
+
+부모 `4fc59e50e4fbf59b059c0426792bc72b9f69b705`. source Float128 실제 변환 steps를 optional descriptor replay에 별도 예약한다. descriptor 제한의 typed-only fallback을 실제 parser 및 attachment 발행 오류 처리와 분리한다. 1.5 raw provenance와 주석 사이 unary sign의 typed-only fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-302 독립 검토 대기. 다음 IMPL-123al native enum name 정책의 방향/양쪽 opt-in fixture 및 기존 COMP source 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-170d 새 창 인계 · PARTIAL/IN_PROGRESS
 
 마지막 소스 IMPL-123aj `e729e414360c793ab6b4938dd03d1faee31ab51e`, tree `f8b903f379515e24f28c3d69a25ac9560cb9c56c`. 이번 구간 개별 소스 배치 IMPL-123ag/123ah/157s/123ai/123aj. 부모 시작 실측 5시간 85%, 주간 15%. 자체 조회 불가로 다섯 배치 후 신규 소스 편집을 멈췄다. 미커밋·미푸시 소스 없음. configure/build/compile/test/CI 미실행.
 
