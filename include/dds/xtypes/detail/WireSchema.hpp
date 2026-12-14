@@ -102,6 +102,17 @@ private:
         return budget.charge(count,count,sizeof(State)+count*sizeof(WireSchemaNode));
     }
 
+    // Unknown은 허용하되, 알려진 flag의 enum 범위와 적용 위치는 검증한다.
+    static bool valid_action(TryConstruct action) noexcept {
+        return action==TryConstruct::Discard || action==TryConstruct::UseDefault || action==TryConstruct::Trim;
+    }
+    static bool valid_flags(const WireCollectionFlags& flags,bool admitted) noexcept {
+        if(!admitted)return !flags.external && !flags.try_construct;
+        return !flags.try_construct || valid_action(*flags.try_construct);
+    }
+    static bool valid_aggregate_ext(WireAggregateExt ext) noexcept {
+        return ext==WireAggregateExt::Final || ext==WireAggregateExt::Appendable || ext==WireAggregateExt::Mutable;
+    }
     static Status validate(const std::vector<WireSchemaNode>& nodes,std::uint32_t root,
                            OperationBudget& budget,bool native_members=false,bool remote_enumerated=false) {
         const auto count=nodes.size();
@@ -156,11 +167,26 @@ private:
             }else if(node.bit_bound || !node.enumerated.empty() || node.enumerated_ext || node.enum_default_value)
                 return Status::Malformed;
             if(aggregate!=node.extensibility.has_value() || (!aggregate && !node.members.empty()) ||
-               node.discriminator.has_value()!=(kind==Kind::Union) || !edge(node.discriminator))
+               (node.extensibility && !valid_aggregate_ext(*node.extensibility)) ||
+               node.discriminator.has_value()!=(kind==Kind::Union) || !edge(node.discriminator) ||
+               (kind!=Kind::Union && node.discriminator_key) ||
+               !valid_flags(node.element_flags,collection) || !valid_flags(node.key_flags,kind==Kind::Map))
                 return Status::Malformed;
             if(aggregate){
                 st=budget.charge(node.members.size(),0,0);if(st!=Status::Ok)return st;
-                for(const auto& m:node.members)if(m.child>=count)return Status::Malformed;
+                bool default_seen=false;
+                for(const auto& m:node.members){
+                    if(m.child>=count || !valid_action(m.try_construct))return Status::Malformed;
+                    if(kind==Kind::Structure){
+                        if(!m.labels.empty() || m.default_branch || !m.reachable ||
+                           (m.key && (m.optional || !m.must_understand)))return Status::Malformed;
+                    }else{
+                        if(m.key || m.optional || (!m.default_branch && m.labels.empty()) ||
+                           (m.default_branch && default_seen) || (!m.labels.empty() && !m.reachable))
+                            return Status::Malformed;
+                        default_seen=default_seen || m.default_branch;
+                    }
+                }
             }
             if(!edge(node.related) || !edge(node.element) || !edge(node.key) ||
                node.related.has_value()!=(kind==Kind::Alias) ||

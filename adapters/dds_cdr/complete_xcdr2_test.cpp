@@ -987,6 +987,22 @@ int main() {
     witnessed_fixture(enumeration,"5c000000f24000001000000008000000080000004d3a3a456e756d0040000000020000001b00000006000000fdffffff00000000090000004e656761746976650000000018000000060000000800000040000000060000004669727374000000","5b6b6c31ae2a25bdbad709e9f1a1");
     const w::CompleteBitmaskType mask{0,64,{"M::Mask"},{{1,0,"Low"},{63,0,"High"}},order};
     witnessed_fixture(mask,"4f000000f241000047000000000000001000000040000000080000004d3a3a4d61736b002b000000020000000e00000001000000040000004c6f7700000000000f0000003f0000000500000048696768000000","835a17e34cc7826fcac1f422524b");
+    // Shape-only graph에서도 잘못된 flag 위치나 enum은 발행하지 않는다.
+    {
+        using namespace dds::xtypes::detail;
+        OperationBudget budget({5000,5000,32,65536});
+        WireSchemaNode leaf;leaf.kind=Kind::Int32;
+        WireSchemaNode seq;seq.kind=Kind::Sequence;seq.element=0;seq.bound=8;
+        WireSchema schema;
+        check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Ok);
+        const auto old=schema;
+        seq.element_flags.try_construct=static_cast<TryConstruct>(99);
+        check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
+        seq.element_flags.try_construct.reset();seq.key_flags.external=false;
+        check(WireSchema::validate_graph({leaf,seq},1,budget,schema)==Status::Malformed && schema.same_snapshot(old));
+        leaf.discriminator_key=true;
+        check(WireSchema::validate_graph({leaf},0,budget,schema)==Status::Malformed && schema.same_snapshot(old));
+    }
     // Native enum/bitmask projection은 선언 기본값과 wire 정규 순서를 분리한다.
     {
         using namespace dds::xtypes::detail;

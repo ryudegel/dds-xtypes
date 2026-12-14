@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-110n validate wire projection flags · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `b15d2967d31c1c0b336691122566da3c425a8be0`. IMPL-110n: 공용 WireSchema publication 시 TryConstruct enum, collection flag 적용 위치, aggregate ext, discriminator key, structure/union member flag 및 default 구조를 검증. Unknown flag는 기존 계약처럼 허용하되 잘못된 알려진 값은 거부. shape graph의 잘못된 enum/위치/출력 보존 fixture 작성·미실행. DCR-210 독립 리뷰 대기. 다음 113q. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-110m native bitset metadata · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `fe3c854fc361b0cfdabd43767294e09ecb726106`. IMPL-110m: 이전 NativeSchema가 Bitset의 field/extent를 누락하고 빈 DTO로 통과시키던 경계 보완. 기존 TypeArena base chain/absolute position을 재사용해 선언 extent 및 field를 투영; 원격 extent Unknown 유지. Boolean/uint16 position 밖은 Unsupported, sample wire assignability는 아직 Indeterminate. enum default 탐색 work 계상. 상속 bitset fixture 작성·미실행. DCR-209 독립 리뷰 대기. 다음 110n. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
