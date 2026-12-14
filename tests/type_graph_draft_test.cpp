@@ -290,6 +290,16 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "enum E { A }; enum F { B }; @annotation Tag { E value; }; @Tag(B) struct Item { long x; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[2].same_snapshot(enum_tag));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value; }; union U switch (@Tag(5) @key long) { case 0: long x; default: long y; };"},
+                options,annotation_budget,applied)==Status::Ok);
+            const auto disc=applied.roots[1];
+            check(std::get<UnionSpec>(disc.spec()).discriminator_key &&
+                std::get<std::int64_t>(disc.custom_annotations({disc.node(),AnnotationSiteKind::Discriminator,0})[0].values[0])==5);
+            check(disc.custom_annotations({disc.node(),AnnotationSiteKind::UnionBranch,0}).empty());
+            check(idl.load_document({"local:model.idl",
+                "union Bad switch (@optional long) { case 0: long x; };"},
+                options,annotation_budget,applied)==Status::Unsupported && applied.roots[1].same_snapshot(disc));
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},

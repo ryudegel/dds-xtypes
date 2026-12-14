@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123v (CURRENT)
+
+## IMPL-123v — attach IDL annotations to union discriminator · PARTIAL/IN_PROGRESS
+
+부모 `d7e80b6414a6a31789d2c781f061bdbb9e6a627b`. switch discriminator의 custom annotation을 독립 Discriminator site에 결속하고 @key/@try_construct는 기존 DiscriminatorAnnotations resolver에 전달. branch 전용 설정 거부. 정적 검토: owner, lexical scope, local site 및 실패 보존. builtin 원본 occurrence 및 다른 site는 미완. fixture 미실행. DCR-272 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123u (CURRENT)
 
 ## IMPL-123u — resolve enum annotation parameters through lexical identity · PARTIAL/IN_PROGRESS

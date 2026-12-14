@@ -1128,3 +1128,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123u — resolve enum annotation parameters through lexical identity · PARTIAL/IN_PROGRESS
 
 부모 `c048e2f01886d408807816a6ab4f80e2a05e0d7f`. 기존 union enum literal resolver를 annotation default/application에 공유. 실제 enum NodeId 일치 필수, scoped name·alias 허용, 타 enum 같은 정수 값 거부. freeze 후 검증 literal 탐색 budget 예약. 정적 검토: enum identity와 실패 원자성. 숫자/enum 상수식 일반화는 보류. fixture 미실행. DCR-271 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123v — attach IDL annotations to union discriminator · PARTIAL/IN_PROGRESS
+
+부모 `d7e80b6414a6a31789d2c781f061bdbb9e6a627b`. switch discriminator의 custom annotation을 독립 Discriminator site에 결속하고 @key/@try_construct는 기존 DiscriminatorAnnotations resolver에 전달. branch 전용 설정 거부. 정적 검토: owner, lexical scope, local site 및 실패 보존. builtin 원본 occurrence 및 다른 site는 미완. fixture 미실행. DCR-272 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

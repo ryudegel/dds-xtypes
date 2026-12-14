@@ -757,12 +757,20 @@ private:
             const auto owner=builder_.reserve_aggregate(token,ScopeSymbolKind::Union);
             if(forward_declaration(token,ScopeSymbolKind::Union,owner,annotations))return std::nullopt;
             expect("switch");expect("(");
+            // discriminator는 branch와 별도의 site다. 기존 builtin lowering 계약도 그대로 사용한다.
+            std::vector<CustomApplication> discriminator_custom;
+            const auto settings=member_annotations(&discriminator_custom);
+            if(settings.id || settings.hashid.present() || settings.optional.present() ||
+               settings.must_understand.present() || settings.external.present() || settings.non_serialized.present())
+                throw Failure{Status::Unsupported};
+            const DiscriminatorAnnotations disc{settings.key,settings.try_construct};
             const auto discriminator=parse_type();
             const auto disc_node=resolved_type(discriminator);
             const auto kind=binding_kind(builder_.defined_at(disc_node));
             if(kind!=Kind::Enum)(void)DiscriminatorDomain::primitive(kind);
             expect(")");expect("{");
             const auto scope=builder_.begin_aggregate(token,ScopeSymbolKind::Union,owner);
+            queue_custom({builder_.local_id(owner),AnnotationSiteKind::Discriminator,0},discriminator_custom);
             std::vector<UnionBranchDeclaration> branches;
             std::vector<SourceTypeRef> branch_types;
             while(!accept("}")){
@@ -795,7 +803,7 @@ private:
             }
             expect(";");
             define_scoped_union(builder_,owner,UnionIdPolicy::SeparateDiscriminator,discriminator,std::nullopt,
-                branches,branch_types,annotations,{},default_ext_,budget_.remaining().steps);
+                branches,branch_types,annotations,disc,default_ext_,budget_.remaining().steps);
             builder_.leave(scope);
             return owner;
         }
