@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123u (CURRENT)
+
+## IMPL-123u — resolve enum annotation parameters through lexical identity · PARTIAL/IN_PROGRESS
+
+부모 `c048e2f01886d408807816a6ab4f80e2a05e0d7f`. 기존 union enum literal resolver를 annotation default/application에 공유. 실제 enum NodeId 일치 필수, scoped name·alias 허용, 타 enum 같은 정수 값 거부. freeze 후 검증 literal 탐색 budget 예약. 정적 검토: enum identity와 실패 원자성. 숫자/enum 상수식 일반화는 보류. fixture 미실행. DCR-271 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123t (CURRENT)
 
 ## IMPL-123t — reuse string literal validation for IDL annotation parameters · PARTIAL/IN_PROGRESS

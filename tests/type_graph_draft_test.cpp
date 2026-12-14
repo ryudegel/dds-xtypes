@@ -281,6 +281,15 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Label { string<2> value; }; @Label(\"too long\") struct Item { long x; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(wide_label));
+            // enum parameter는 실제 lexical declaration identity를 검증한다.
+            check(idl.load_document({"local:model.idl",
+                "module M { enum Color { Red, Blue }; @annotation Tag { Color value default Red; }; }; @M::Tag(::M::Blue) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==3);
+            const auto enum_tag=applied.roots[2];
+            check(std::get<std::int64_t>(enum_tag.custom_annotations({enum_tag.node(),AnnotationSiteKind::Type,0})[0].values[0])==1);
+            check(idl.load_document({"local:model.idl",
+                "enum E { A }; enum F { B }; @annotation Tag { E value; }; @Tag(B) struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[2].same_snapshot(enum_tag));
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},

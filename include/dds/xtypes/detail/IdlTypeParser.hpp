@@ -420,8 +420,15 @@ private:
 
         // 실제 선언 parameter의 kind로 값을 읽는다. 기존 bounded expression을 공유한다.
         AnnotationValue custom_value(const AnnotationParameter& parameter,bool* more=nullptr) {
-            const auto& type=builder_.defined_at(resolved_type_id(parameter.type));
+            const auto id=resolved_type_id(parameter.type);
+            const auto& type=builder_.defined_at(id);
             const auto kind=binding_kind(type);
+            if(kind==Kind::Enum){
+                const auto value=enum_constant(id);
+                if(more)*more=accept(",");
+                if(!more || !*more)expect(")");
+                return value;
+            }
             if(const auto* str=std::get_if<StringSpec>(&type)){
                 auto value=string_constant(*str);
                 if(more)*more=accept(",");
@@ -526,7 +533,18 @@ private:
                 for(const auto& parameter:spec.parameters)if(parameter.default_value)add_value(*parameter.default_value);
                 if(item.application.positional)add_value(*item.application.positional);
                 for(const auto& arg:item.application.named)add_value(arg.value);
-                const auto work=unit_work*(std::max)(count,std::size_t{1});
+                auto work=unit_work*(std::max)(count,std::size_t{1});
+                // enum implicit/explicit 기본값 검증 및 application의 literal 탐색 비용을 별도 계상한다.
+                for(const auto& parameter:spec.parameters){
+                    ParserSemanticWork alias_work(budget_);
+                    const auto id=resolve_alias_node(parameter.type,[&](NodeId id)->const TypeSpec&{
+                        return arena->at(id);
+                    },alias_work.remaining());
+                    if(const auto* e=std::get_if<EnumSpec>(&arena->at(id))){
+                        if(e->literals.size()>(max-work)/4)throw Failure{Status::LimitExceeded};
+                        work+=4*e->literals.size();
+                    }
+                }
                 check(budget_.charge(work,1+count,base_bytes+count*unit_bytes));
                 if(value_bytes>max/8)throw Failure{Status::LimitExceeded};
                 check(budget_.charge(value_bytes*8,0,value_bytes*8));
@@ -697,13 +715,15 @@ private:
             }
         }
 
+        // enum의 값이 같아도 선언 identity가 다른 literal은 사용할 수 없다.
+        std::int64_t enum_constant(NodeId enumeration) {
+            const bool absolute=accept("::");
+            const auto literal=builder_.resolve_enumerator(scoped_identifier(name(),absolute));
+            require(builder_.local_id(literal.enumeration)==enumeration);
+            return builder_.enumerator_at(literal).value;
+        }
         DiscriminatorValue case_value(Kind kind,NodeId discriminator) {
-            if(kind==Kind::Enum){
-                const bool absolute=accept("::");
-                const auto literal=builder_.resolve_enumerator(scoped_identifier(name(),absolute));
-                require(builder_.local_id(literal.enumeration)==discriminator);
-                return std::int64_t{builder_.enumerator_at(literal).value};
-            }
+            if(kind==Kind::Enum)return enum_constant(discriminator);
             if(kind==Kind::Boolean){
                 if(accept("TRUE"))return std::uint64_t{1};
                 expect("FALSE");return std::uint64_t{0};
@@ -788,17 +808,20 @@ private:
             std::vector<SourceTypeRef> dependencies;
             while(!accept("}")){
                 const auto type=parse_type();
-                const auto& parameter_type=builder_.defined_at(resolved_type(type));
+                const auto parameter_id=resolved_type(type);
+                const auto& parameter_type=builder_.defined_at(parameter_id);
                 const auto kind=binding_kind(parameter_type);
                 const bool signed_integer=kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64;
                 const bool unsigned_integer=kind==Kind::Byte || kind==Kind::UInt8 || kind==Kind::UInt16 ||
                                             kind==Kind::UInt32 || kind==Kind::UInt64;
                 if(!signed_integer && !unsigned_integer && kind!=Kind::Boolean &&
-                   kind!=Kind::String8 && kind!=Kind::String16)throw Failure{Status::Unsupported};
+                   kind!=Kind::String8 && kind!=Kind::String16 && kind!=Kind::Enum)throw Failure{Status::Unsupported};
                 const auto parameter=name();
                 std::optional<AnnotationValue> value;
                 if(accept("default")){
-                    if(const auto* str=std::get_if<StringSpec>(&parameter_type)){
+                    if(kind==Kind::Enum){
+                        value.emplace(enum_constant(parameter_id));expect(";");
+                    }else if(const auto* str=std::get_if<StringSpec>(&parameter_type)){
                         value.emplace(string_constant(*str));expect(";");
                     }else if(kind==Kind::Boolean){
                         const bool enabled=boolean_constant_value();
