@@ -1,5 +1,10 @@
 # DDS-XTypes R2.3 구조 정리 재개 지침 (2026-12-15 KST)
 
+## 2026-12-15 — RFA-003-pre: 기존 구현 역추적 원장 확보 (최신, PARTIAL)
+
+부모 `8ebdd939943c7f140e3bee07e9d761b7d133f09f`. main 고정 23/23 및 DynamicType 핵심 4/4 파일 본문 전체 fetch, 각 Git tree byte count 일치, blob SHA 및 source line 기록. [역추적 감사](RFA_REFERENCE_AUDIT.ko.md), 3개 TSV(27 FILE + 1540 lexical 후보). lexical 후보는 중복/호출문/누락 가능, 전수 의미 매핑·표준 판정 아님. DAT union의 main/legacy/NativeData 소스 및 승인 DAT 계약 직접 대조, 동일 branch 보존 및 실패 원자성 fixture 이관 계획 기록. DCR-375 PENDING. 제품 소스 변경/삭제 없음(159개 유지), 테스트/CI 미실행, canonical/Core/main/DynamicType 변경 없음. 다음: TSV의 수동 함수/알고리즘·승인 계약·실제 현행 구현·표준 근거·보존/대체/삭제 판정 보완(OPEN), 특히 WP04 union/collection 선행, 이후 RFA-003a 실제 이관·삭제. 사용자 사용량 직접 조회 불가, 소규모 1배치 종료. WP13/WP14/G1~G7 OPEN. [skip ci].
+
+
 ## 1. 시작점 및 우선순위
 
 - 저장소: `ryudegel/dds-xtypes`; 활성 브랜치: `xtypes-redesign-r2-1-impl-wire`.

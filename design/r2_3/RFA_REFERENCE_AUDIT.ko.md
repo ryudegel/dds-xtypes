@@ -1,0 +1,53 @@
+# RFA-003-pre — 기존 main 및 DynamicType 역추적 감사 (PARTIAL)
+ 
+- 기준 active `8ebdd939943c7f140e3bee07e9d761b7d133f09f`; 승인 설계 `1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4`; main `465a1db1800869249ad7a7a0b8fae80d394e8c0a`; DynamicType `8cb26cde218ff5fbc67a12ca5886a5c6e9c62d91`; dds-cdr `f9363e7a68124da5746da2ca1a2cc6383116c353` (고정, 수정 금지).
+- 본 배치는 RFA_RESTART §6.1 선행 감사의 실제 산출물이며 제품 변경이나 전체 함수 감사 완료가 아니다. 이전 원장 163개의 역사 후보 및 159개 현행 제품 파일 유지. 단순 확장자 필터 160개에서 외부 consumer fixture `adapters/dds_cdr/complete_binding_consumer.cpp` 1개 제외.
+- 고정 Git tree의 main 23개 및 DSS 핵심 4개 본문을 fetch_file로 전체 수신하고 UTF-8 byte count를 tree와 비교하여 27/27 일치했다. 각 원장 FILE 행에 경로/commit/blob/bytes/lines를, 후보 행에 source line과 짧은 lexical 증거를 기록한다. 로컬 Git 해시 재계산, AST, 매크로 전개, overload·scope 정규화, 전체 호출자/실행·표준 적합성 검증은 하지 않았다.
+ 
+| 원장 | 실제 파일 | lexical 후보 | 상태 |
+|---|---:|---:|---|
+| [A](RFA_REFERENCE_SYMBOLS_A.tsv) | 9 | 314 | OPEN_MANUAL_MAPPING |
+| [B](RFA_REFERENCE_SYMBOLS_B.tsv) | 9 | 351 | OPEN_MANUAL_MAPPING |
+| [C](RFA_REFERENCE_SYMBOLS_C.tsv) | 9 | 875 | OPEN_MANUAL_MAPPING |
+| 합계 | 27 | 1540 | PARTIAL |
+ 
+후보 추출은 문자열/주석 마스킹 후 행 시작의 함수 유사 표현, class/struct/enum/using 선언 패턴이다. 호출문(예: std::memcpy), forward declaration, 반복 alias, 템플릿/다중 행/연산자 누락 등이 포함될 수 있다. 이 숫자는 실제 클래스/메서드 수가 아니다. 각 행의 candidate_contracts는 인계 문서 기반 파일 단위 후보로서 함수별 매핑 결과가 아니다. 잘못된 후보는 NOT_DECLARATION으로 구분하고 누락 선언은 추가하며, scope/signature/알고리즘/actual implementation/표준 조항/중복 및 disposition/검증 상태를 수동 확정한다. GEN은 보류이며 DSS 전용 SHM/UDP/@cond 등은 제외한다.
+ 
+## 실제 소스 기반 선행 판정 — WP04 Union
+ 
+| 기존 구현/함수 | 실제 현행 구현 | 승인 책임 | 방향/판정 |
+|---|---|---|---|
+| main DynamicData.hpp L103–135 active_union_member_id / get_union_discriminator_as_int64 / set_union_discriminator | NativeData.hpp L565–589, L3021–3063 | DAT, VIEW, API_COMMON | discriminator 및 active branch를 공통 authority에 보유하는 개념만 참고. main은 다른 branch일 때 기존 values_를 먼저 erase하고 이후 기본값을 채우므로 강한 실패 보존의 근거로 사용할 수 없다. |
+| main DynamicData.hpp L238–259 set_member_variant | NativeData.hpp L2958–3019 write_union_instance/publish_union_local | DAT | main의 직접 values_ 대입을 복제하지 않는다. 현행은 branch/discriminator 검증, local field candidate, 회수 budget 선검증, 최종 publish. 의미 및 회수의 전체 증명은 OPEN. |
+| main DynamicData.hpp L607–644 discriminator 변환 / label 검색 | NativeData.hpp L2839–2859 union_branch_for 및 TypeArena UnionCases | MDL, VIEW, DAT | 하나의 label authority 유지. 별도 Union label 저장소 금지. 실제 kind/range/default 검증은 별도 판정. |
+| Int32DiscriminatedUnionSample.hpp L17–61 constructor, model_type/discriminator/item_count/active_branch/read_branch/select/write_branch | NativeData.hpp L565–589, L2958–3113, DAT NativeData::read/write/item_count/select_union 및 layout | DAT | 전용 Int32 owner 제거 후보. 기존 class의 same-branch 보존, no-active + supplied 거부, 비활성 branch write 거부, Unknown default 실패를 공통 fixture로 이관. 기존 exception API를 공용 Status API로 기계적으로 바꾸지 말고 실패 의미 및 구체 Status를 확인. |
+| ScalarSample.hpp L10–13, L26–31 friend/forward declaration | NativeData가 자체 고정 scalar 검증과 owner 사용; ScalarSample의 다른 caller 잔존 | DAT | union friend와 forward declaration만 해당 이관 시 제거 후보. ScalarSample 자체 삭제는 collection/key/loan 등의 잔여 caller 감사 전 금지. |
+| DSS CDynamicInstance.cpp L74–77 Impl / registry/schema/values; L3216–3227 optional/clear/field 조회 forwarding | NativeData.hpp / ValueLayout / TypedBlock | DAT, VIEW | 하나의 native value authority와 private 구현 책임 배치 참고. string key map, raw schema pointer 및 proxy/SHM 의존을 그대로 복제하지 않음. DSS CdrStream 자체 byte engine은 CDR 경계 중복이므로 재사용 대상 아님. |
+| DSS CTypeRegistry.cpp L79–82 Impl; 헤더/CPP 분리 | TypeArena.hpp, TypeView.hpp, parser 및 builder 경계 | MDL, VIEW, BLD_CORE, BLD_SCOPE | 구현 은닉과 책임 응집 참고. 별도 mutable registry/두 번째 TypeArena/제품 전용 binary cache 도입 금지. 실제 함수 매핑 OPEN. |
+ 
+### RFA-003a 시험 이관 체크리스트 (작성 예정; 미실행)
+ 
+기존 `tests/scalar_sample_test.cpp` L23–52의 fixture: Int32 discriminator 1,2 -> MemberId 5, 3 -> MemberId 7 (Unknown default), no-active 4. NativeData의 실제 `write_union_branch({},5,{Kind::Int32,int64_t{1}},{Kind::Int32,int64_t{42}},budget)` 및 `select_union`을 사용한다. `ValueLayout::compile`, `NativeData::create`의 초기 discriminator와 `InitialValues` 경로를 실제 확인하고 root fixture 구성. 확인 사항:
+ 
+1. 1→2 같은 branch에서 값 42 및 MemberId 5 보존, discriminator만 변경.
+2. discriminator 4와 명시 값 제공/branch id 불일치는 기존 상태 유지. 일반 no-active 선택 성공과 구분.
+3. 3의 Unknown default 선택 실패: 이전 discriminator, branch, 값 및 revision 유지. `prepare_field_default`의 실제 Status를 확인하여 구체 expected 설정.
+4. 잘못된 branch에 대한 일반 write 및 explicit branch write의 계약 차이 확인(기존 write_branch 의미를 분리해서 보존). `ConstBoundAccess`로 실패 후 기존 revision 유효함을 확인.
+5. 기존 80KB sibling/owner cap/loan/stage fixture 보존, native_data_test의 기존 사례와 중복 피하기. RFA-002b 303 경로 caller 원장과 변경 후 직접 lexical 검사, CMake 소유 갱신. 외부 사용자/AST 및 실행 검증은 OPEN.
+ 
+## 이후 WP 매핑의 현행 실제 경로 탐색 기준
+ 
+활성 트리에서 확인한 경로의 basename만 기재한다. 개별 구현 동일성 또는 삭제 가능 판정이 아니다.
+ 
+| 책임 | 현행 경로 후보 | 검증 방향 |
+|---|---|---|
+| MDL/VIEW/BLD | detail/TypeArena.hpp, TypeView.hpp, DescriptorConstruction.hpp, DescriptorComparison.hpp, DescriptorContext.hpp, DescriptorProperties.hpp | 단일 TypeArena, annotation/default/scope 책임 응집, 승인 계약 기준으로 중복 여부 |
+| DAT | detail/NativeData.hpp, TypedBlock.hpp | native 저장/loan/owner/실패/typed bulk, 전용 sample 이관 |
+| TOBJ/TYPEID/TW | detail/TypeObjectDto.hpp, MinimalTypeObject.hpp, TypeObjectImport.hpp | normative DTO와 CDR 실제 wire 분리 |
+| COMP/IR | detail/WireSchema.hpp, SerializationIR.hpp | IR의 WireSchema 의존 유지, ValueLayout 직접 의존 감사 |
+| DYN/STAT/SIZE | adapters/dds_cdr/DynamicCodec.hpp, FixedScalarKeyHash.hpp, detail/KeyHash.hpp | dds-cdr 실제 Core 호출, static DAT 비의존 |
+| FRONT | detail/IdlTypeParser.hpp, TypeParser.hpp, frontend/xml/XmlTypeSource.cpp | 동일 semantic builder, XML 의존 격리 |
+| LOOK/REGISTRY | detail/TypeLookupDto.hpp, TypeLookupStore.hpp, TypeRegistry.hpp | participant registry 단일 authority |
+| SUP | adapters/dds_cdr/DynamicTypeSupport.hpp, DynamicExecutionTypeSupport.hpp, StaticTypeSupport.hpp, detail/TypeSupport.hpp | 중복 support identity 제거 후보, 공개 PSM/ABI OPEN |
+ 
+표준 근거 기준은 기존 DDS-XTypes 1.3 §7.2/7.3/7.4/7.5/7.6 및 승인 42개 계약이다. 이번 배치에서 normative 원문/벤더 byte 검증을 재실행하지 않았으므로 각 함수의 표준 적합성은 OPEN. 첨부 1.4 beta를 1.3 baseline에 혼입하지 않는다. 현재 RFA_RESTART §6.1에 따라 의미 감사 먼저, RFA-003a 제품 변경은 이후. 제품 159개 그대로. configure/build/compile/test/CI 실행하지 않음. 독립 리뷰 요청 패키지는 구조 정리 이후, Gemini/Claude 결과 미수신.
