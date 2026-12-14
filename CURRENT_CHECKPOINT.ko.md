@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-157r (CURRENT)
+## 2026-12-14 — IMPL-123ag (CURRENT)
+
+## IMPL-123ag — reuse canonical binary128 converter for IDL annotations · PARTIAL/IN_PROGRESS
+
+부모 `0b3a9b170366da191d136c692f8f588fe2ea65d4`. IDL long double 선언 기본값과 적용 인자를 기존 bounded Binary128Literal과 canonical MSB-first bits에 연결한다. unary sign, signed zero, descriptor 재평가, overflow 시 기존 출력 보존 fixture 작성·미실행. 일반 산술식·상수 및 allocator peak는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `include/dds/xtypes/detail/AnnotationLiteral.hpp`, `tests/type_graph_draft_test.cpp`. DCR-297 독립 검토 대기. 다음 IMPL-123ah IDL numeric signed-token provenance 또는 독립 static frame 잔여. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-157r
 
 ## IMPL-157r — bind exact XCDR2 APPENDABLE frames to reviewed static fields · PARTIAL/IN_PROGRESS
 

@@ -488,6 +488,10 @@ private:
             advance();return value;
         }
 
+        static bool floating_kind(Kind kind) noexcept {
+            return kind==Kind::Float32 || kind==Kind::Float64 || kind==Kind::Float128;
+        }
+
         // IDL 4.2 §7.2.6.4의 십진 literal 부분을 기존 descriptor converter로 읽는다.
         // lexer의 별도 unary sign은 유한 변환 후 적용해 signed zero도 유지한다.
         AnnotationValue floating_constant(Kind kind) {
@@ -500,7 +504,9 @@ private:
             }();
             if(negative){
                 if(kind==Kind::Float32)std::get<float>(value)=-std::get<float>(value);
-                else std::get<double>(value)=-std::get<double>(value);
+                else if(kind==Kind::Float64)std::get<double>(value)=-std::get<double>(value);
+                // Binary128은 host long double 대신 MSB-first 16바이트의 sign bit를 설정한다.
+                else std::get<Binary128Literal::Bits>(value)[0]|=0x80u;
             }
             advance();
             return value;
@@ -545,7 +551,7 @@ private:
                 if(!more || !*more)expect(")");
                 return value;
             }
-            if(kind==Kind::Float32 || kind==Kind::Float64){
+            if(floating_kind(kind)){
                 auto value=floating_constant(kind);
                 if(more)*more=accept(",");
                 if(!more || !*more)expect(")");
@@ -1061,7 +1067,7 @@ private:
                                             kind==Kind::UInt32 || kind==Kind::UInt64;
                 if(!signed_integer && !unsigned_integer && kind!=Kind::Boolean &&
                    kind!=Kind::String8 && kind!=Kind::String16 && kind!=Kind::Enum &&
-                   kind!=Kind::Float32 && kind!=Kind::Float64 &&
+                   !floating_kind(kind) &&
                    kind!=Kind::Char8 && kind!=Kind::Char16)throw Failure{Status::Unsupported};
                 const auto parameter=name();
                 std::optional<AnnotationValue> value;
@@ -1074,7 +1080,7 @@ private:
                         const bool enabled=boolean_constant_value();
                         value.emplace(enabled);
                         expect(";");
-                    }else if(kind==Kind::Float32 || kind==Kind::Float64){
+                    }else if(floating_kind(kind)){
                         value.emplace(floating_constant(kind));expect(";");
                     }else if(kind==Kind::Char8 || kind==Kind::Char16){
                         value.emplace(character_constant(kind));expect(";");
