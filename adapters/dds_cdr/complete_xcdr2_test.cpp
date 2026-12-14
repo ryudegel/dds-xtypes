@@ -1053,6 +1053,28 @@ int main() {
         leaf.discriminator_key=true;
         check(WireSchema::validate_graph({leaf},0,budget,schema)==Status::Malformed && schema.same_snapshot(old));
     }
+    // APPENDABLE enum key는 writer의 전체 literal domain을 보존해야 한다.
+    {
+        using namespace dds::xtypes::detail;
+        const auto make=[&](bool extra){
+            TypeArenaBuilder builder({{4,8},10000});
+            const auto en=builder.reserve_node(),root=builder.reserve_node();
+            EnumSpec e{"M::KeyEnum",8,Extensibility::Appendable,{{"A",0}}};
+            if(extra)e.literals.push_back({"B",1});
+            builder.define_node(en,std::move(e));
+            builder.define_node(root,StructSpec{"M::EnumKey",AggregateExt::Final,{},{{1,"key",en,true,false,true}}});
+            return TypeRef(builder.freeze(),root);
+        };
+        OperationBudget budget({50000,5000,32,65536});
+        WireSchema narrow,wide;
+        check(NativeSchema::from_type(make(false),budget,narrow)==Status::Ok);
+        check(NativeSchema::from_type(make(true),budget,wide)==Status::Ok);
+        WireAssignment result;
+        check(WireAssignability::compare(wide,narrow,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(narrow,wide,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::NotAssignable);
+    }
     // Native enum/bitmask projection은 선언 기본값과 wire 정규 순서를 분리한다.
     {
         using namespace dds::xtypes::detail;

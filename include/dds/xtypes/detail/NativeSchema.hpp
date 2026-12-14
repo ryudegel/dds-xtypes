@@ -80,7 +80,9 @@ public:
                     const auto ext=choice->ext;
                     node.extensibility=ext==AggregateExt::Final?WireAggregateExt::Final:
                         ext==AggregateExt::Appendable?WireAggregateExt::Appendable:WireAggregateExt::Mutable;
-                    node.discriminator=input.discriminator;node.discriminator_key=choice->discriminator_key;
+                    node.discriminator=input.discriminator;
+                    // 파생 union의 key는 선언 필드가 아닌 Arena의 상속 해소 결과다.
+                    node.discriminator_key=state.model.arena()->union_discriminator_is_key(state.model_nodes[i]);
                     const auto count=input.slots.size();
                     if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(WireAggregateMember))
                         return Status::LimitExceeded;

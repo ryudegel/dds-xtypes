@@ -333,13 +333,28 @@ private:
         }
         if(w.kind==Kind::Bitmask)return bitmask(r,w,out);
         if(w.kind==Kind::Enum){
-            // key의 값 도메인 손실은 일반 enum coercion으로 대체하지 않는다.
-            if(r.bit_bound!=w.bit_bound || r.enumerated.size()!=w.enumerated.size())return Status::Ok;
-            for(std::size_t i=0;i<r.enumerated.size();++i){
+            // 기존 MinimalAssignability::key_bounds와 동일하게 모든 writer
+            // literal이 reader에 존재해야 한다. 일반 enum 관계도 별도로 확인.
+            if(!r.enumerated_ext || !w.enumerated_ext || r.bit_bound!=w.bit_bound)return Status::Ok;
+            WireAssignment ordinary;
+            st=enumeration(r,w,ordinary);if(st!=Status::Ok)return st;
+            if(ordinary.verdict==Verdict::NotAssignable){out.verdict=ordinary.verdict;return Status::Ok;}
+            std::size_t i=0;bool names_match=true;
+            for(const auto& literal:w.enumerated){
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
-                if(r.enumerated[i].value!=w.enumerated[i].value)return Status::Ok;
+                while(i<r.enumerated.size() && r.enumerated[i].value<literal.value){
+                    st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                    ++i;
+                }
+                if(i==r.enumerated.size() || r.enumerated[i].value!=literal.value){
+                    out.verdict=Verdict::NotAssignable;return Status::Ok;
+                }
+                st=budget_.charge((std::min)(r.enumerated[i].name.size(),literal.name.size()),0,0);
+                if(st!=Status::Ok)return st;
+                if(r.enumerated[i].name!=literal.name)names_match=false;
             }
-            return enumeration(r,w,out);
+            if(names_match && ordinary.verdict==Verdict::Assignable)out.verdict=Verdict::Assignable;
+            return Status::Ok;
         }
         if(w.kind==Kind::Structure)return related_structure(to,from,true,depth,out);
         st=budget_.charge(depth,0,0);if(st!=Status::Ok)return st;

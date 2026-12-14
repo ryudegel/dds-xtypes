@@ -888,3 +888,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-113s collection evidence boundaries · PARTIAL/IN_PROGRESS
 
 부모 `0a27a883347bfeb612e023a1b75774c7a6199329`. IMPL-113s: 공용 collection 비교에서 명시 external element/map key storage를 기존 aggregate 제한과 일치시켜 양의 판정을 보류하되 증명된 child/bound 불일치는 유지한다. map key/element의 불확정 결과 결합 및 TypeArena key-shape의 map 제외를 KeyHolder에 맞춤. 외부 storage/leaf 불일치 fixture 작성·미실행. 표준상 external 자체를 비호환으로 단정하지 않는다. DCR-213 독립 리뷰 대기. 다음 113t. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## IMPL-113t enum key domain and effective union key · PARTIAL/IN_PROGRESS
+
+부모 `5204889cc356ae1f557320de40476f4b60a0cfdb`. IMPL-113t: 기존 Minimal key_bounds의 모든 writer enum literal 요구를 native WireSchema KeyHolder에 적용(동일 holder bound/확정 ext, 일반 관계 및 이름 확인, reader superset 허용, writer literal 누락 거부). Native union projection의 discriminator_key를 local 선언에서 상속 해소된 Arena 값으로 수정. APPENDABLE enum key 방향 fixture 작성·미실행. DCR-214 독립 리뷰 대기. 이번 10개 배치(108r/s/t/u,110m/n,113q/r/s/t) 소스 반영 종료. 다음: 원격 혼합 SCC 전체 raw decode/lookup 연계, remote WireSchema 및 native/remote pair QoS, annotation-only enum/builtin 및 독립 정적 리뷰. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
