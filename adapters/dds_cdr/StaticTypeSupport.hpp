@@ -4,7 +4,6 @@
 #include "PrimitiveArrayXcdr2.hpp"
 #include "StaticFinalStructCodec.hpp"
 #include <array>
-#include <dds/xtypes/detail/NameValidation.hpp>
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
 namespace dds::xtypes::detail {
@@ -221,7 +220,8 @@ public:
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
         if(!value)return Status::Precondition;
-        if constexpr(sequence || array)return print_collection(*value,max_chars,budget,out);
+        if constexpr(text)return StaticTextCodec<typename T::value_type>::print_data(*value,max_chars,budget,out);
+        else if constexpr(sequence || array)return print_collection(*value,max_chars,budget,out);
         else if constexpr(final_struct)return FinalCodec::print_data(*value,max_chars,budget,out);
         else return StaticScalarCodec<T>::print_data(*value,max_chars,budget,out);
     }
@@ -293,13 +293,8 @@ private:
             if(st!=Status::Ok)return st;
             constexpr auto unit=sizeof(typename T::value_type);
             if(source.size()>=(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
-            const auto validate=budget.charge(source.size(),0,0);
+            const auto validate=StaticTextCodec<typename T::value_type>::validate_text(source,budget);
             if(validate!=Status::Ok)return validate;
-            if constexpr(std::is_same_v<T,std::string>){
-                if(!valid_utf8_no_nul(source))return Status::InvalidArgument;
-            }else{
-                if(!valid_utf16_no_nul(source))return Status::InvalidArgument;
-            }
             // 종결 unit을 포함한 논리 사본을 예약하고 swap까지 기존 값을 유지한다.
             const auto copy=budget.charge(source.size(),source.size(),(source.size()+1)*unit);
             if(copy!=Status::Ok)return copy;

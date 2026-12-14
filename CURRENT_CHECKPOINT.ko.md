@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123ad (CURRENT)
+## 2026-12-14 — IMPL-157o (CURRENT)
+
+## IMPL-157o — add bounded static UTF text diagnostics · PARTIAL/IN_PROGRESS
+
+부모 `2ee1f51c9a4431378651d722727260bf911ef93a`. String8/16 진단을 기존 bounded candidate append 경로에 연결한다. native typed 접근과 UTF/NUL 검증을 공유한다. narrow UTF-8 보존, control·quote·backslash escape, wide 비ASCII code-unit escape 및 cap 실패 보존 fixture 작성·미실행. 표준 PSM 문자열 서식 및 dynamic compound 진단은 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/StaticTextCodec.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-291 독립 검토 대기. 다음 IMPL-123ae의 Float32/64 literal grammar와 checked converter 또는 IMPL-157p reviewed FINAL typed access. 이번 창의 5번째 독립 소스 배치이다. 부모 시작 실측은 5시간 100%, 주간 17%이며 하위 환경에서 현재 잔여량 직접 조회는 불가하다. 최신 실측 전 신규 착수를 보류한다. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123ad
 
 ## IMPL-123ad — lower IDL enum and bitmask extensibility · PARTIAL/IN_PROGRESS
 

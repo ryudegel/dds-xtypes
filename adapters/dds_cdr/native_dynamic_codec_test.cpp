@@ -76,6 +76,14 @@ int main(){
         auto denied=OperationBudget({0,0,0,0});
         check(support->get_text(read,denied,text)==Status::BudgetExceeded && text=="saved");
         check(support->get_text(read,budget,text)==Status::Ok && text=="dds");
+        check(support->data_to_string(read,4,budget,text)==Status::LimitExceeded && text=="dds");
+        check(support->data_to_string(read,5,budget,text)==Status::Ok && text=="\"dds\"");
+        check(support->set_text(write,"\"\\\n",budget)==Status::Ok);
+        ConstSampleRef readable_other;
+        check(support->borrow_data(other,readable_other)==Status::Ok);
+        check(support->data_to_string(readable_other,12,budget,text)==Status::Ok &&
+            text=="\"\\\"\\\\\\u000a\"");
+        check(support->copy_data(read,write,budget)==Status::Ok);
         check(support->set_text(write,"long",budget)==Status::LimitExceeded);
         check(support->set_text(write,std::string(1,static_cast<char>(0xff)),budget)==Status::InvalidArgument);
         check(to_cdr_buffer(*support,other,budget,actual)==Status::Ok && actual==bytes);
@@ -100,6 +108,9 @@ int main(){
         check(support->set_text(write,u"abc",budget)==Status::LimitExceeded);
         Text actual;
         check(support->get_text(read,budget,actual)==Status::Ok && actual==pair);
+        std::string diagnostic="saved";
+        check(support->data_to_string(read,13,budget,diagnostic)==Status::LimitExceeded && diagnostic=="saved");
+        check(support->data_to_string(read,14,budget,diagnostic)==Status::Ok && diagnostic=="\"\\ud83d\\ude00\"");
     }
     {
         // 정적 Int32 sequence의 기존 XCDR2 codec, 공통 TypeSupport 및 atomic 실패 경계를 확인한다.
