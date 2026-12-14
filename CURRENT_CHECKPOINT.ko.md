@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-108s owned closed SCC seal · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `5e2f2d57ee9a139a4bc62eebaeda7296250ef301`. IMPL-108s: closed pair seal을 검증 후 외부 원본 재복사 대신 소유 bytes 선복사→동일 bytes 검증→성공 발행으로 변경. 최초 borrow 안정성은 caller 계약. closed raw proof도 all_received 일관 표시. 변조/byte cap 실패 출력 보존 fixture 작성·미실행. DCR-206 독립 리뷰 대기. 다음 108t. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-108r verify resolved bytes for mixed SCC root pair · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `8f5cb8dfd519a1564894e4265191f072e7701660`. SCC root mixed pair의 기존 strict/hash 검증 후 Complete root 제외/Minimal root 포함 실제 resolved 전체 본문을 exact key와 공동 도메인 byte 한도로 비교. 양쪽 원본 완료 표시 및 누락 실패시 이전 증거 유지 fixture 작성·미실행. 다음 108s. DCR-205 독립 리뷰 대기. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

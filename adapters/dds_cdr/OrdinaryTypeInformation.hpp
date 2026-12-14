@@ -621,8 +621,12 @@ public:
             MinimalComponents catalog;
             MinimalXcdr2::receive_ordered_component({m->component,m->length,1},minimal_received,{},catalog,
                 suboperation_bytes,suboperation_steps);
-            return verify(complete,complete_received,minimal,catalog,limits,suboperation_bytes,
-                suboperation_steps,budget,out);
+            std::optional<ClosedSccPairEvidence> candidate;
+            const auto st=verify(complete,complete_received,minimal,catalog,limits,suboperation_bytes,
+                suboperation_steps,budget,candidate);
+            if(st!=Status::Ok)return st;
+            candidate->all_received_=true;
+            out=std::move(candidate);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(const std::invalid_argument&){return Status::Malformed;}
@@ -638,15 +642,22 @@ public:
             std::size_t suboperation_bytes,std::size_t suboperation_steps,detail::OperationBudget& budget,
             std::optional<LookupPair>& out) noexcept {
         using detail::Status;
-        std::optional<ClosedSccPairEvidence> proof;
-        auto st=verify_received(complete,complete_received,minimal,minimal_received,limits,
-            suboperation_bytes,suboperation_steps,budget,proof);
-        if(st!=Status::Ok)return st;
-        st=budget.charge(complete_received.size(),1,complete_received.size());if(st!=Status::Ok)return st;
+        if(complete_received.empty() || minimal_received.empty())return Status::Malformed;
+        if(complete_received.size()>suboperation_bytes || minimal_received.size()>suboperation_bytes)
+            return Status::LimitExceeded;
+        auto st=budget.charge(complete_received.size(),1,complete_received.size());if(st!=Status::Ok)return st;
         st=budget.charge(minimal_received.size(),1,minimal_received.size());if(st!=Status::Ok)return st;
         try {
+            // 발행할 소유 버퍼 자체를 검사한다. caller는 최초 복사까지 입력을
+            // 변경하지 않아야 하며, 이후 검증은 외부 borrow에 의존하지 않는다.
             detail::VerifiedLookupObject c(complete.id,{complete_received.begin(),complete_received.end()});
             detail::VerifiedLookupObject m(minimal.id,{minimal_received.begin(),minimal_received.end()});
+            const auto range=[](const auto& body){return std::string_view(
+                reinterpret_cast<const char*>(body.data()),body.size());};
+            std::optional<ClosedSccPairEvidence> proof;
+            st=verify_received(complete,range(c.body_),minimal,range(m.body_),limits,
+                suboperation_bytes,suboperation_steps,budget,proof);
+            if(st!=Status::Ok)return st;
             out=LookupPair(std::move(c),std::move(m));return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
