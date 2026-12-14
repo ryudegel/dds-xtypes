@@ -1044,3 +1044,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163b copy supported TypeSupport values without replacing sample ownership · PARTIAL/IN_PROGRESS
 
 부모 `601e154c6d9632bf5b4794d36a457083ac67e2f7`. 공통 copy_data의 같은 binding 소유 확인과 별개 표본 계약을 static scalar/text 후보 및 기존 dynamic NativeConversion stage에 연결한다. 동적 Boolean과 static UTF 표본의 복사 fixture 작성·미실행. 동적 범용 composite, 교차 representation 및 allocator 계측은 미완료 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-252 독립 검토 대기. 다음 WP11 exact-shape collection copy 또는 WP13 인계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-163c copy same-layout dynamic compound values through the native owner · PARTIAL/IN_PROGRESS
+
+부모 `4155ed974b5cfcb4b3e7632a392fb0400eb9abeb`. 같은 binding의 exact-layout copy가 대상 root와 allocator를 유지한 채 scalar checked read/write 또는 기존 native compound candidate를 사용한다. 별도 ConversionPlan 없이 80,004-byte 시퀀스 실제 CDR 경로와 같은 값임을 확인하는 미실행 fixture 추가. 일반 상이 타입과 계측은 보류 변경 경로 `include/dds/xtypes/detail/NativeData.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-253 독립 검토 대기. 다음 WP13 잔여, 동적 allocator·실제 platform fixture 또는 계정 중단 정리. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

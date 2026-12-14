@@ -185,6 +185,13 @@ int main(){
                 written==0 && buffer.front()==0x5a && buffer.back()==0x5a);
             check(support->serialize_into(read,{buffer.data(),buffer.size()},common_budget,written)==Status::Ok &&
                 written==size && buffer==wire);
+            OwnedSample copied;
+            SampleRef target;
+            check(support->create_data(common_budget,copied)==Status::Ok);
+            check(support->borrow_data(copied,target)==Status::Ok);
+            check(support->copy_data(read,target,common_budget)==Status::Ok);
+            std::vector<std::uint8_t> copied_body;
+            check(to_cdr_buffer(*support,copied,common_budget,copied_body)==Status::Ok && copied_body==wire);
         }
         check(root.resize({},0,budget)==Status::Ok);
         check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);

@@ -401,6 +401,20 @@ public:
         return create_scalar(layout_copy,nullptr,limits,budget,out,state_->payload.get());
     }
 
+    // 동일 layout의 값 복사는 root 및 대상 allocator를 교체하지 않는다.
+    // leaf는 기존 checked read/write, compound는 기존 단일 후보 발행을 사용한다.
+    Status copy_same_layout(const NativeData& source,OperationBudget& budget) noexcept {
+        if(this==&source)return Status::InvalidArgument;
+        if(!available(state_) || !available(source.state_))return Status::Precondition;
+        const auto& payload=*source.state_->payload;
+        if(state_->payload->layout.identity()!=payload.layout.identity())return Status::InvalidArgument;
+        if(std::holds_alternative<InstanceRecord>(payload.value) || std::holds_alternative<TypedBlock>(payload.value))
+            return write_complex_copy({},source,budget);
+        ValueInput value{};
+        const auto status=source.read({},value,budget);
+        return status==Status::Ok?write({},value,budget):status;
+    }
+
     // 복합 copy는 동일 선언 snapshot에서만 허용한다. assignability 변환은 WP06.
     Status read_complex_copy(const ValueSelector& selector,OperationBudget& budget,NativeData& out) const noexcept {
         if(!available(state_)) return Status::Precondition;

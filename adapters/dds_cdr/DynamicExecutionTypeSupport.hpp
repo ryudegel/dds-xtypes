@@ -103,8 +103,11 @@ public:
         return registry.register_verified(name,evidence,std::move(support),budget,out);
     }
     Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
-        // 같은 support의 두 표본도 기존 native plan의 지원 범위와 staged commit을 사용한다.
-        return convert_from(*this,source,target,budget);
+        const auto source_pin=lock_sample(source);
+        const auto target_pin=lock_sample(target);
+        const auto* input=static_cast<const NativeData*>(source_pin.get());
+        auto* output=static_cast<NativeData*>(target_pin.get());
+        return input && output?output->copy_same_layout(*input,budget):Status::Precondition;
     }
 
     Status convert_from(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
