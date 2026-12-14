@@ -122,6 +122,11 @@ int main() {
         const auto& step=std::get<EnumSpec>(output.roots[0].spec());
         check(step.literals[0].value==-3 && step.literals[1].value==-2 &&
             step.literals[2].value==5 && step.literals[2].is_default);
+        check(idl.load_document({"local:model.idl",
+            "const long Start=2; enum Steps { @value(-(Start+1)) Low, Mid, @value(Start<<2) High };"},
+            options,budget,output)==Status::Ok && output.roots.size()==1);
+        const auto& calculated=std::get<EnumSpec>(output.roots[0].spec());
+        check(calculated.literals[0].value==-3 && calculated.literals[1].value==-2 && calculated.literals[2].value==8);
         const auto saved_enum=output.roots[0];
         check(idl.load_document({"local:model.idl","enum Bad { @default_literal A, @default_literal B };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_enum));

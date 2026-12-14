@@ -1028,3 +1028,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157b reuse reviewed static text codecs through common TypeSupport · PARTIAL/IN_PROGRESS
 
 부모 `53966018fdadb69e415b0fa22727a3f2bbb190b2`. 기존 StaticTypeSupport 소유·CDR 경계에 std::allocator String8/String16용 StaticTextCodec 및 명시 unit cap을 연결한다. 기존 scalar typed get/set의 지원 범위를 보존한다. UTF 실패 시 기존 sample 보존 fixture 작성·미실행. 고급 static collection·allocator·출시 ABI는 미완료 변경 경로 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-248 독립 검토 대기. 다음 WP07/WP11 static collection binding 및 WP13 통합 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## IMPL-123e reuse bounded IDL constant expressions for enum values · PARTIAL/IN_PROGRESS
+
+부모 `e1dbc53f4dd8e385e106edbbf684928b5e01fa57`. 기존 IDL 정수 evaluator 및 lexical 상수를 @value에 공유하고 닫는 delimiter와 내부 괄호를 구분한다. signed Int32 limit을 같은 검사로 처리하며 scoped 상수·괄호·shift fixture 작성·미실행. named annotation과 다른 표현 형식은 미완료 변경 경로 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-249 독립 검토 대기. 다음 WP13과 독립 리뷰에서 annotation provenance·expression 적용 범위 대조, 또는 남은 static collection. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.

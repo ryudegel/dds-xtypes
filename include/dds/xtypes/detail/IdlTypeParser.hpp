@@ -220,16 +220,17 @@ private:
             require(value!=constants_.end());return value->second;
         }
 
-        void constant() {
-            const auto kind=binding_kind(builder_.defined_at(resolved_type(parse_type())));
+        IntegerValue integer_expression(Kind kind,std::string_view delimiter) {
             const auto width=integer_expression_width(kind);
-            const auto token=name();
-            expect("=");
             std::string expression;
             IdlToken previous;
-            while(token_.lexeme!=";"){
+            std::size_t parentheses=0;
+            while(token_.lexeme!=delimiter || parentheses){
                 require(token_.kind!=IdlTokenKind::End);
                 const auto text=token_.lexeme;
+                // annotation의 닫는 괄호와 표현식 안쪽 괄호를 구분한다.
+                if(text=="(")++parentheses;
+                else if(text==")"){require(parentheses!=0);--parentheses;}
                 const bool adjacent=previous.offset+previous.lexeme.size()==token_.offset;
                 const bool shift=adjacent && ((text=="<" && previous.lexeme=="<") ||
                     (text==">" && previous.lexeme==">"));
@@ -240,7 +241,7 @@ private:
                 if(separate)expression.push_back(' ');
                 expression.append(text);previous=token_;advance();
             }
-            expect(";");
+            expect(delimiter);
             // 같은 work allowance에 기존 산술 evaluator와 lexical lookup을 모두 차감한다.
             const auto initial=budget_.remaining().steps;
             auto remaining=initial;
@@ -251,6 +252,14 @@ private:
             }catch(...){check(budget_.charge(initial-remaining,0,0));throw;}
             check(budget_.charge(initial-remaining,0,0));
             validate_integer_constant(kind,value);
+            return value;
+        }
+
+        void constant() {
+            const auto kind=binding_kind(builder_.defined_at(resolved_type(parse_type())));
+            const auto token=name();
+            expect("=");
+            const auto value=integer_expression(kind,";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(IntegerValue)));
             constants_.emplace(builder_.declare_other(token,ScopeSymbolKind::Constant),value);
         }
@@ -504,13 +513,9 @@ private:
                     }else if(annotation=="value"){
                         require(!declaration.value);
                         expect("(");
-                        const bool negative=accept("-");
-                        if(!negative)(void)accept("+");
-                        const auto magnitude=unsigned_literal();
-                        const auto max=static_cast<std::uint64_t>((std::numeric_limits<std::int32_t>::max)());
-                        require(magnitude<=max+static_cast<std::uint64_t>(negative));
-                        declaration.value=negative?-static_cast<std::int64_t>(magnitude):static_cast<std::int64_t>(magnitude);
-                        expect(")");
+                        const auto value=integer_expression(Kind::Int32,")");
+                        const auto magnitude=static_cast<std::int64_t>(value.magnitude);
+                        declaration.value=value.negative?-magnitude:magnitude;
                     }else throw Failure{Status::Unsupported};
                 }
                 const auto literal=name();
