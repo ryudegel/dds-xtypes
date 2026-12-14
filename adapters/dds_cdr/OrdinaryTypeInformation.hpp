@@ -224,6 +224,7 @@ private:
                 candidate.minimal_dependencies_=std::move(page.ids);
             }
             candidate.annotation_only_=std::move(annotation_only);
+            candidate.annotation_semantics_verified_=annotation_limits!=nullptr;
             // 양쪽 root/폐쇄/extent의 모든 검증 후에만 결과를 교체한다.
             out=std::move(candidate);return Status::Ok;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}
@@ -242,6 +243,9 @@ public:
     const std::vector<CompleteHash>& annotation_only_dependencies() const & noexcept {return annotation_only_;}
     const std::vector<CompleteHash>& annotation_only_dependencies() const && =delete;
 
+    // 원본 bytes를 받은 semantic import 경로에서만 annotation 확인을 기록한다.
+    bool annotation_semantics_verified() const noexcept {return annotation_semantics_verified_;}
+
     Root<CompleteHash> complete() const noexcept {return complete_;}
     Root<MinimalHash> minimal() const noexcept {return minimal_;}
 
@@ -253,6 +257,7 @@ private:
     std::vector<CompleteDependency> complete_dependencies_;
     std::vector<MinimalDependency> minimal_dependencies_;
     std::vector<CompleteHash> annotation_only_;
+    bool annotation_semantics_verified_=false;
 };
 
 // SCC를 참조하는 ordinary root의 두 도메인 수신 및 의미 투영 증거.

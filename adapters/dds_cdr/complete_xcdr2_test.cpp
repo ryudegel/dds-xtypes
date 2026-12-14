@@ -1204,6 +1204,39 @@ int main() {
         const auto evidence=X::decode_ordinary_evidence(applied_id,range(applied_bytes),note_deps);
         check(evidence.dependencies().size()==1 && evidence.dependencies().front().id.bytes==note_id.bytes);
     }
+    // 실제 의미 확인을 거친 type-level verbatim만 wire schema에서 제외한다.
+    {
+        auto documented=applied;
+        documented.ann_custom.clear();
+        for(auto& field:documented.members)field.ann_custom.clear();
+        documented.detail.ann_builtin=w::AppliedBuiltinTypeAnnotations{
+            w::AppliedVerbatimAnnotation{"BEFORE_DECLARATION","cpp","layout-neutral text"}};
+        const auto documented_bytes=X::encode_wire_object(documented);
+        const auto documented_id=X::canonical_hash(documented);
+        const auto min_object=w::MinimalProjection::project(documented,{});
+        const auto min_bytes=w::MinimalXcdr2Wire::encode_object(min_object);
+        const w::MinimalHash min_id{w::equivalence_hash_bytes(range(min_bytes))};
+        const auto complete=w::CompleteXcdr2Wire::decode_ordinary_evidence(documented_id,range(documented_bytes));
+        const auto minimal=w::MinimalXcdr2Wire::decode_ordinary_evidence(min_id,range(min_bytes));
+        d::OperationBudget work({500000,10000,64,2000000});
+        std::optional<w::OrdinaryTypeInformation> info;
+        check(w::OrdinaryTypeInformation::describe_closure(complete,minimal,{}, {}, {},4096,10000,work,info)==d::Status::Ok);
+        check(info && !info->annotation_semantics_verified());
+        const auto ad_bytes=w::TypeInformationWire::encode(*info);
+        const auto ad=w::TypeInformationWire::decode(range(ad_bytes));
+        d::TypeLookupStore store(2,documented_bytes.size()+min_bytes.size(),2,45,
+            {{},[](const void*) noexcept{return std::uint64_t{1};}});
+        d::LookupDeadline deadline;
+        check(store.deadline_after(10,deadline)==d::Status::Ok);
+        check(store.insert(w::CompleteXcdr2Wire::decode_ordinary_evidence(documented_id,range(documented_bytes))
+            .take_lookup_object(),work)==d::Status::Ok);
+        check(store.insert(w::MinimalXcdr2Wire::decode_ordinary_evidence(min_id,range(min_bytes))
+            .take_lookup_object(),work)==d::Status::Ok);
+        std::optional<w::OrdinaryRemoteSchema> remote;
+        check(w::OrdinaryRemoteSchema::resolve(store,deadline,*info,4096,10000,work,remote)==d::Status::Unsupported && !remote);
+        check(w::OrdinaryRemoteSchema::resolve_advertised_with_annotations(store,deadline,ad,{}, {},limits,4096,10000,
+            work,remote)==d::Status::Ok && remote && remote->schema().nodes()->at(remote->schema().root()).members.size()==1);
+    }
     // Complete-only annotation 의존성과 Minimal data closure는 별도 count를 가진다.
     {
         const auto complete_evidence=X::decode_ordinary_evidence(applied_id,range(applied_bytes),note_deps);

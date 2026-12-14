@@ -621,7 +621,7 @@ private:
                 if(dep.id.bytes!=expected[i].id.bytes || dep.serialized_body_size!=expected[i].serialized_body_size)
                     return Status::InsufficientInformation;
             }
-            Projection projection(catalog,budget,info.annotation_only_dependencies());
+            Projection projection(catalog,budget,info.annotation_only_dependencies(),info.annotation_semantics_verified());
             Index index=0;
             st=projection.object(verified.root(),index);if(st!=Status::Ok)return st;
             if(projection.resolved_count()>catalog.size() ||
@@ -643,8 +643,9 @@ private:
     class Projection final {
     public:
         Projection(const CompleteDependencies& catalog,detail::OperationBudget& budget,
-                   const std::vector<CompleteHash>& annotations)
-            :catalog_(catalog),budget_(budget),annotations_(annotations){}
+                   const std::vector<CompleteHash>& annotations,bool verified_annotation_context)
+            :catalog_(catalog),budget_(budget),annotations_(annotations),
+             verified_annotation_context_(verified_annotation_context){}
         std::size_t resolved_count() const noexcept {return resolved_.size();}
         std::size_t annotation_count() const noexcept {return annotation_seen_.size();}
         Status finish(Index root,detail::WireSchema& out) {
@@ -768,7 +769,10 @@ private:
             return Status::Ok;
         }
         Status structure_node(const CompleteStructType& input,Node& node) {
-            if(input.detail.ann_builtin)return Status::Unsupported;
+            // type-level verbatim은 wire 구조를 바꾸지 않는다. 같은 원본의
+            // annotation 의미 검증을 끝낸 경우에만 projection에서 제외한다.
+            if(input.detail.ann_builtin &&
+                (!verified_annotation_context_ || !input.detail.ann_builtin->verbatim))return Status::Unsupported;
             auto annotations=annotation_sites(input.ann_custom);if(annotations!=Status::Ok)return annotations;
             node.kind=Kind::Structure;
             // Annex B type flags를 공통 wire extensibility로 보존한다.
@@ -989,6 +993,7 @@ private:
         std::vector<Node> nodes_;
         std::map<EquivalenceHash,Index> resolved_;
         const std::vector<CompleteHash>& annotations_;
+        bool verified_annotation_context_;
         std::set<EquivalenceHash> annotation_seen_;
     };
 
