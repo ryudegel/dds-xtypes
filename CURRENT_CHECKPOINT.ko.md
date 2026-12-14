@@ -1,3 +1,13 @@
+## 2026-12-14 — IMPL-157m (CURRENT)
+
+## IMPL-157m — add bounded static collection and FINAL diagnostics · PARTIAL/IN_PROGRESS
+
+부모 `39612af8ec6657a7f0908d1bc7841986c62c573c`. 기존 locale-independent scalar formatter를 append 후보 경로로 공유. Int32/Boolean collection 및 명시 FINAL integral/Boolean/optional field pack의 bounded 진단 출력 연결. member ID label/선언 순서, absent null, Boolean canonical 검사, cap/작업량 실패 원자성. float/text/범용 compound 진단 및 표준 PSM 문자열 형식은 미완. fixture 미실행. DCR-286 독립 검토 대기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+이번 요청 10개 배치 IMPL-123w~123aa, IMPL-157i~157m. 각 배치 별도 비강제 [skip ci] push 및 원격 SHA 확인. DCR-277~286 독립 검토 대기. 87/87은 번호 진행이며 제품 기능 완료가 아님.
+
+후속 후보 10개(새 HEAD 및 계약 확인 후 확정): IMPL-123ab explicit builtin descriptor provenance, 123ac module scope builtin metadata, 123ad enum/bitmask extensibility lowering, 123ae Float32/64 annotation parameter, 123af Char/WChar annotation parameter, IMPL-157n static text typed 접근, 157o static text 진단, 157p reviewed FINAL typed get/set, 157q FINAL 최대 wire 크기/optional cap 계약, 157r 제한된 APPENDABLE static compound codec 연결 검토. SCC advertised extent 및 Bitset wire는 독립 표준 근거 전 OPEN.
+
 ## 2026-12-14 — IMPL-157l (CURRENT)
 
 ## IMPL-157l — validate reviewed static FINAL field descriptors · PARTIAL/IN_PROGRESS

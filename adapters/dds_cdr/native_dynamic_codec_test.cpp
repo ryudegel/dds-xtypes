@@ -338,6 +338,43 @@ int main(){
         check(Good::encode_atomic(data,{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,8},
             budget,actual)==Status::Ok && actual==std::vector<std::uint8_t>({7,0,0,0,2,0,0,0}));
     }
+    {
+        // 진단은 동일 bounded scalar formatter를 재사용한다. 실패 시 이전 문자열 보존.
+        auto budget=enough();
+        using Seq=std::vector<std::int32_t>;
+        using Flags=std::array<std::uint8_t,2>;
+        std::shared_ptr<const StaticTypeSupport<Seq>> seq;
+        std::shared_ptr<const StaticTypeSupport<Flags>> flags;
+        check(StaticTypeSupport<Seq>::create("Seq",{dds::cdr::Endianness::LITTLE,2,12},budget,seq)==Status::Ok);
+        check(StaticTypeSupport<Flags>::create("Flags",{dds::cdr::Endianness::LITTLE,2},budget,flags)==Status::Ok);
+        OwnedSample numbers,booleans;SampleRef nw,fw;ConstSampleRef nr,fr;
+        check(seq->create_data(budget,numbers)==Status::Ok && flags->create_data(budget,booleans)==Status::Ok);
+        check(seq->borrow_data(numbers,nw)==Status::Ok && seq->borrow_data(numbers,nr)==Status::Ok);
+        check(flags->borrow_data(booleans,fw)==Status::Ok && flags->borrow_data(booleans,fr)==Status::Ok);
+        check(seq->set_sequence(nw,Seq{1,-2},budget)==Status::Ok);
+        check(flags->set_array(fw,Flags{{1,0}},budget)==Status::Ok);
+        std::string output="saved";
+        check(seq->data_to_string(nr,7,budget,output)==Status::Ok && output=="[1, -2]");
+        check(seq->data_to_string(nr,6,budget,output)==Status::LimitExceeded && output=="[1, -2]");
+        check(flags->data_to_string(fr,13,budget,output)==Status::Ok && output=="[true, false]");
+        auto denied=OperationBudget({0,0,0,0});
+        check(flags->data_to_string(fr,13,denied,output)==Status::BudgetExceeded && output=="[true, false]");
+        check(seq->set_sequence(nw,Seq{},budget)==Status::Ok);
+        check(seq->data_to_string(nr,2,budget,output)==Status::Ok && output=="[]");
+        struct Record {bool flag;std::optional<std::int32_t> value;};
+        using Support=StaticTypeSupport<Record,StaticField<7,&Record::flag>,StaticField<2,&Record::value>>;
+        std::shared_ptr<const Support> support;
+        check(Support::create("Final",{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,8},budget,support)==Status::Ok);
+        const std::vector<std::uint8_t> absent{1,0},present{1,1,0,0,9,0,0,0};
+        OwnedSample sample;
+        check(from_cdr_buffer(*support,{absent.data(),absent.size()},budget,sample)==Status::Ok);
+        SampleRef write;ConstSampleRef read;
+        check(support->borrow_data(sample,write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
+        check(support->data_to_string(read,32,budget,output)==Status::Ok && output=="{7: true, 2: null}");
+        check(support->deserialize({present.data(),present.size()},write,budget)==Status::Ok);
+        check(support->data_to_string(read,32,budget,output)==Status::Ok && output=="{7: true, 2: 9}");
+        check(support->data_to_string(read,4,budget,output)==Status::LimitExceeded && output=="{7: true, 2: 9}");
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

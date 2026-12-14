@@ -1,3 +1,11 @@
+# 2026-12-14 IMPL-157m — 후속 10개 배치 인계
+
+- 시작 HEAD c21bcd562b5039c0deb95574600de2e1db229467. IMPL-123w 68ef392 / 123x 824221f / 123y af2c711 / 123z bae82a4 / 123aa 528fb1a / 157i e704d28 / 157j ffc8510 / 157k 7ffe3c2 / 157l 39612af / 157m 원격 HEAD 확인. 개별 [skip ci] 비강제 push, DCR-277~286.
+- IDL: 단일 literal의 descriptor 재평가 기반 provenance, 기존 builtin occurrence chronology, canonical annotation 재정의, alias/collection/parameter custom site 연결. 복합식 원문, explicit builtin descriptor 값 및 module scope metadata, annotated redefinition 동등성 등 미완.
+- 정적: Int32/Boolean bare collection XCDR1/2 explicit version 연결, 80004-byte 정적/동적 교차 fixture, FINAL XCDR2 optional 최소 frame/alias guard, field descriptor 중복 검증, 제한된 진단 formatter. 전체 PSM/ABI/IDL field completeness/실제 allocator peak 및 vendor/performance 증거 미완.
+- configure/build/compile/test/CI 미실행. SCC advertised extent 및 Bitset wire 독립 표준 근거 대기. WP13/WP14/G1–G7 OPEN.
+- 후속 후보 10개(새 HEAD 및 계약 확인 후 확정): IMPL-123ab explicit builtin descriptor provenance, 123ac module scope builtin metadata, 123ad enum/bitmask extensibility lowering, 123ae Float32/64 annotation parameter, 123af Char/WChar annotation parameter, IMPL-157n static text typed 접근, 157o static text 진단, 157p reviewed FINAL typed get/set, 157q FINAL 최대 wire 크기/optional cap 계약, 157r 제한된 APPENDABLE static compound codec 연결 검토. SCC advertised extent 및 Bitset wire는 독립 표준 근거 전 OPEN.
+
 # 2026-12-14 IMPL-157h — 후속 10개 배치 인계
 
 - 시작 HEAD 9bc20403447c5ff3332b9775c05a7139ffdd318f. IMPL-123q 4e02047 / 123r 9f3c9b8 / 123s 08f24af / 123t c048e2f / 123u d7e80b6 / 123v 5862ba7 / 157e 16f07d5 / 157f 138c8d9 / 157g 32d8b15 / 157h 원격 HEAD 확인. 개별 [skip ci] 비강제 push, DCR-267~276.

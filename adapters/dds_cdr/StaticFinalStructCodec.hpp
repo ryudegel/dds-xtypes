@@ -99,6 +99,24 @@ public:
         }
     }
 
+    // 이름 reflection이 없는 검토 field pack은 선언 순서의 member ID를 진단 label로 사용한다.
+    // 기존 scalar formatter가 지원하는 integral/Boolean 및 그 optional만 발행한다.
+    static Status print_data(const T& sample,std::size_t max_chars,OperationBudget& budget,
+                             std::string& out) noexcept {
+        if constexpr(!supported || !(std::is_integral_v<typename StaticFinalFieldTraits<Field<Fields>>::Value> && ...))
+            return Status::Unsupported;
+        else{
+            std::string candidate;
+            auto status=append_diagnostic_text(candidate,"{",max_chars,budget);
+            if(status!=Status::Ok)return status;
+            bool first=true;
+            if(!(append_field<Fields>(sample,candidate,max_chars,budget,first,status) && ...))return status;
+            status=append_diagnostic_text(candidate,"}",max_chars,budget);
+            if(status==Status::Ok)out.swap(candidate);
+            return status;
+        }
+    }
+
     static Status decode_bare_exact(ByteView input,StaticScalarProfile p,T& target,
                                     OperationBudget& budget) noexcept {
         if constexpr(!supported)return Status::Unsupported;
@@ -143,6 +161,25 @@ public:
     }
 
 private:
+    template<class F>
+    static bool append_field(const T& sample,std::string& candidate,std::size_t max_chars,
+                             OperationBudget& budget,bool& first,Status& status) noexcept {
+        if(!first){
+            status=append_diagnostic_text(candidate,", ",max_chars,budget);
+            if(status!=Status::Ok)return false;
+        }
+        first=false;
+        status=append_diagnostic_scalar(F::id,candidate,max_chars,budget);
+        if(status!=Status::Ok)return false;
+        status=append_diagnostic_text(candidate,": ",max_chars,budget);
+        if(status!=Status::Ok)return false;
+        const auto& value=sample.*F::pointer;
+        if constexpr(StaticFinalFieldTraits<Field<F>>::optional){
+            if(value)status=append_diagnostic_scalar(*value,candidate,max_chars,budget);
+            else status=append_diagnostic_text(candidate,"null",max_chars,budget,1);
+        }else status=append_diagnostic_scalar(value,candidate,max_chars,budget);
+        return status==Status::Ok;
+    }
     template<class V>
     static bool size_minimum_field(cdr::CdrSizeCalculator& size) {
         if constexpr(StaticFinalFieldTraits<V>::optional)return size.optional_xcdr2();

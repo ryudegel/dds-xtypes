@@ -213,7 +213,8 @@ public:
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
         if(!value)return Status::Precondition;
-        if constexpr(sequence || array || final_struct)return Status::Unsupported;
+        if constexpr(sequence || array)return print_collection(*value,max_chars,budget,out);
+        else if constexpr(final_struct)return FinalCodec::print_data(*value,max_chars,budget,out);
         else return StaticScalarCodec<T>::print_data(*value,max_chars,budget,out);
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
@@ -233,6 +234,31 @@ public:
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
+    // Int32/Boolean collection의 진단은 wire 포맷과 분리된다.
+    // 문자열 한도 초과 시 잘린 결과를 발행하지 않는다.
+    static Status print_collection(const T& value,std::size_t max_chars,OperationBudget& budget,
+                                   std::string& out) noexcept {
+        if constexpr(!(sequence || array))return Status::Unsupported;
+        else{
+            std::string candidate;
+            auto st=append_diagnostic_text(candidate,"[",max_chars,budget);
+            if(st!=Status::Ok)return st;
+            for(std::size_t i=0;i<value.size();++i){
+                if(i){
+                    st=append_diagnostic_text(candidate,", ",max_chars,budget);
+                    if(st!=Status::Ok)return st;
+                }
+                if constexpr(boolean_sequence || boolean_array){
+                    if(value[i]>1)return Status::InvalidArgument;
+                    st=append_diagnostic_scalar(value[i]!=0,candidate,max_chars,budget);
+                }else st=append_diagnostic_scalar(value[i],candidate,max_chars,budget);
+                if(st!=Status::Ok)return st;
+            }
+            st=append_diagnostic_text(candidate,"]",max_chars,budget);
+            if(st==Status::Ok)out.swap(candidate);
+            return st;
+        }
+    }
     Status replace_array(const T& source,T& target,OperationBudget& budget) const noexcept {
         if constexpr(!array)return Status::Unsupported;
         else{
