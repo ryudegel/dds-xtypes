@@ -4,6 +4,7 @@
 #include "TextTypeSupportConversion.hpp"
 #include "CollectionTypeSupportConversion.hpp"
 #include "StructureTypeSupportConversion.hpp"
+#include "ScalarTypeSupportConversion.hpp"
 #include "PrimitiveArrayXcdr2.hpp"
 #include "PrimitiveSequenceXcdr2.hpp"
 #include <cmath>
@@ -1067,6 +1068,38 @@ int main(){
         check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
         Flat actual{};
         check(stat->get_final(sr,budget,actual)==Status::Ok && actual.inherited && actual.own==-24);
+    }
+    {
+        // 같은 wire 폭을 가진 Byte와 UInt8은 서로 다른 Kind다.
+        TypeArenaBuilder builder({{3,4},1000});
+        for(NodeId i=0;i<3;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::UInt8});
+        builder.define_node(1,AliasSpec{"U8",0});
+        builder.define_node(2,PrimitiveSpec{Kind::Byte});
+        const auto arena=builder.freeze();
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,4,1};
+        auto budget=enough();
+        std::shared_ptr<const StaticTypeSupport<std::uint8_t>> stat;
+        std::shared_ptr<const DynamicExecutionTypeSupport> dyn,wrong;
+        check(StaticTypeSupport<std::uint8_t>::create("U8",{profile.version,profile.endian,profile.max_bytes},
+            budget,stat)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("U8",TypeRef(arena,1),{profile,profile,{1,1,0,1024},true},
+            budget,dyn)==Status::Ok);
+        check(DynamicExecutionTypeSupport::create("Byte",TypeRef(arena,2),{profile,profile,{1,1,0,1024}},
+            budget,wrong)==Status::Ok);
+        OwnedSample s,d,w;
+        SampleRef sw,dw,ww;ConstSampleRef sr,dr;
+        check(stat->create_data(budget,s)==Status::Ok && stat->borrow_data(s,sw)==Status::Ok &&
+            stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
+            dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
+            wrong->create_data(budget,w)==Status::Ok && wrong->borrow_data(w,ww)==Status::Ok);
+        check(stat->set(sw,255,budget)==Status::Ok);
+        check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,*wrong,ww,budget)==Status::InvalidArgument);
+        check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,*dyn,ww,budget)==Status::Precondition);
+        check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
+        ValueInput actual{};
+        check(dyn->get(dr,{},budget,actual)==Status::Ok && actual.kind==Kind::UInt8 &&
+            std::get<std::uint64_t>(actual.scalar)==255);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

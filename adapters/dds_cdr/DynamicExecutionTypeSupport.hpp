@@ -157,6 +157,7 @@ public:
     }
 private:
     friend class CollectionTypeSupportConversion;
+    friend class ScalarTypeSupportConversion;
     friend class StructureTypeSupportConversion;
 
     static Status make_bound(std::string_view name,const DynamicSupportOptions& options,DynamicTypeSupport execution,

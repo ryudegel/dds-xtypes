@@ -1373,3 +1373,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163q — convert exact flattened FINAL inherited members by declaration provenance · PARTIAL/IN_PROGRESS
 
 부모 `be621ece1c4614cd95c81a3489caaac0d5df5685`. 기존 resolved layout의 전체 base-first field 집합과 검토된 직접 C++ field pack을 대조한다. 실제 base/local 원본에서 flags 및 kind를 검사하며 기존 후보 발행 재사용. 누락된 base 거부·양방향 값/바이트 fixture 작성·미실행. 다른 상속 profile, key 및 일반 evolution은 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-329 독립 검토 대기. 다음 IMPL-163r 검토된 exact primitive root의 static→native 값을 공통 소유 경로에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163r — share scalar Kind mapping and transfer reviewed static roots · PARTIAL/IN_PROGRESS
+
+부모 `5aea2ce6be17ef9cb07a0d56defc8f1771dcc1ee`. 검토 scalar의 C++→Kind/canonical DAT holder 매핑을 구조체·root에서 공유한다. root alias를 해소하고 정확한 Kind와 양쪽 binding을 확인한 뒤 기존 DAT set으로 발행한다. UInt8 255, 동일 폭 Byte 거부, foreign owner fixture 작성·미실행. coercion 및 미확정 종류 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/ScalarTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-330 독립 검토 대기. 다음 IMPL-163s 같은 exact kind 근거의 dynamic→static root transfer 및 실패 보존. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

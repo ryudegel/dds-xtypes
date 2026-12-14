@@ -1,7 +1,6 @@
 #pragma once
 
-#include "DynamicExecutionTypeSupport.hpp"
-#include "StaticTypeSupport.hpp"
+#include "ScalarTypeSupportConversion.hpp"
 
 #include <limits>
 #include <memory>
@@ -84,27 +83,6 @@ private:
     template<class T,class F>
     using FieldTraits=StaticFinalFieldTraits<FieldType<T,F>>;
 
-    template<class V>
-    static constexpr Kind value_kind() noexcept {
-        if constexpr(std::is_same_v<V,bool>)return Kind::Boolean;
-        else if constexpr(std::is_same_v<V,std::int8_t>)return Kind::Int8;
-        else if constexpr(std::is_same_v<V,std::int16_t>)return Kind::Int16;
-        else if constexpr(std::is_same_v<V,std::int32_t>)return Kind::Int32;
-        else if constexpr(std::is_same_v<V,std::int64_t>)return Kind::Int64;
-        else if constexpr(std::is_same_v<V,std::uint8_t>)return Kind::UInt8;
-        else if constexpr(std::is_same_v<V,std::uint16_t>)return Kind::UInt16;
-        else if constexpr(std::is_same_v<V,std::uint32_t>)return Kind::UInt32;
-        else if constexpr(std::is_same_v<V,std::uint64_t>)return Kind::UInt64;
-        else if constexpr(std::is_same_v<V,float>)return Kind::Float32;
-        else if constexpr(std::is_same_v<V,double>)return Kind::Float64;
-        else return Kind::None;
-    }
-
-    // DAT는 좁은 정수도 canonical signed/unsigned 64비트 값으로 읽고 쓴다.
-    template<class V>
-    using ScalarHolder=std::conditional_t<std::is_integral_v<V> && !std::is_same_v<V,bool>,
-        std::conditional_t<std::is_signed_v<V>,std::int64_t,std::uint64_t>,V>;
-
     template<class T,class... Fields>
     static Status map_fields(const ValueLayout& layout,StaticAggregateFraming framing,bool native_graph,
                              OperationBudget& budget,std::vector<LayoutAddress>& out) noexcept {
@@ -132,7 +110,7 @@ private:
             std::vector<LayoutAddress> candidate;
             candidate.reserve(count);
             if(!((st=map_field<Fields>(layout,definition->ext,member_count,
-                                      value_kind<typename FieldTraits<T,Fields>::Value>(),FieldTraits<T,Fields>::optional,
+                                      ScalarValueTransfer::kind<typename FieldTraits<T,Fields>::Value>(),FieldTraits<T,Fields>::optional,
                                       budget,candidate),
                   st==Status::Ok) && ...))return st;
             out.swap(candidate);
@@ -187,7 +165,7 @@ private:
                              OperationBudget& budget) noexcept {
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
-        constexpr auto kind=value_kind<V>();
+        constexpr auto kind=ScalarValueTransfer::kind<V>();
         auto& field=candidate.*F::pointer;
         // optional 부재는 값 default와 구분하고 typed 후보만 변경한다.
         if constexpr(Traits::optional){
@@ -199,18 +177,12 @@ private:
         ValueInput value{};
         const auto st=access.read_slot(root,address,value,budget);
         if(st!=Status::Ok)return st;
-        if(value.kind!=kind)return Status::Error;
         if constexpr(kind==Kind::None)return Status::Unsupported;
         else{
-            using Holder=ScalarHolder<V>;
-            const auto* stored=std::get_if<Holder>(&value.scalar);
-            if(!stored)return Status::Error;
-            if constexpr(!std::is_same_v<Holder,V>){
-                if(*stored<static_cast<Holder>((std::numeric_limits<V>::min)()) ||
-                   *stored>static_cast<Holder>((std::numeric_limits<V>::max)()))return Status::Error;
-            }
-            field=static_cast<V>(*stored);
-            return Status::Ok;
+            V decoded{};
+            const auto checked=ScalarValueTransfer::unpack(value,decoded);
+            if(checked==Status::Ok)field=decoded;
+            return checked;
         }
     }
 
@@ -219,7 +191,7 @@ private:
                               OperationBudget& budget) noexcept {
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
-        constexpr auto kind=value_kind<V>();
+        constexpr auto kind=ScalarValueTransfer::kind<V>();
         const auto& field=sample.*F::pointer;
         if constexpr(Traits::optional){
             if(!field)return candidate.clear_optional(root,address,budget);
@@ -230,7 +202,7 @@ private:
         }();
         // stage.write_slot은 원소 검증 성공 후에만 optional presence를 만든다.
         if constexpr(kind==Kind::None)return Status::Unsupported;
-        else return candidate.write_slot(root,address,ValueInput{kind,ScalarHolder<V>{value}},budget);
+        else return candidate.write_slot(root,address,ScalarValueTransfer::pack(value),budget);
     }
 };
 
