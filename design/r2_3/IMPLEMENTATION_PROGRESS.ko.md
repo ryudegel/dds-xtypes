@@ -1509,3 +1509,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-164k — read nested native structures into one typed static candidate · PARTIAL/IN_PROGRESS
 
 부모 `7d986e81a55a2396a91a2e0fcdc785d78db872f2`. 재귀 FieldMapping을 동일 ConstBoundAccess revision에서 실제 child instance/node와 대조하고 하나의 상위 typed 후보에 required/optional child 값을 읽는다. 부재 optional은 reset하고 존재 시 후보 내부 emplace, 읽기 오류 및 wire cap 실패는 기존 표본을 보존한다. dynamic→static fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-363 독립 검토 대기. 다음: 동일 Edit stage의 재귀 static→dynamic 쓰기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
+## IMPL-164l — write nested static structures through one native edit candidate · PARTIAL/IN_PROGRESS
+
+부모 `7590a48fea60bd49714273864794e5480db3e8dc`. 재귀 static→dynamic 값 전달에서 기존 prepare_structure_child/clear_structure_child와 scalar write_slot을 사용한다. 하나의 Edit stage에서 required child 및 optional 생성·갱신·제거를 처리하고 root 검증 후 한 번만 commit한다. 정적/동적 동일 XCDR2 바이트, optional 제거/생성 및 실패 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-364 독립 검토 대기. 다음: 정적 nested key marker와 canonical projection 범위 확장. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.

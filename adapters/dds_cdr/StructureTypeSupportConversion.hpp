@@ -359,12 +359,8 @@ private:
     template<class T,class... Fields>
     static Status write_and_commit(const T& input,StagedWrite& candidate,std::uint64_t instance,
                                    const std::vector<FieldMapping>& mapping,OperationBudget& budget) noexcept {
-        if(mapping.size()!=sizeof...(Fields))return Status::Error;
-        std::size_t index=0;
-        Status st=Status::Ok;
-        if(!((st=write_field<T,Fields>(input,candidate,instance,mapping[index++].address,budget),st==Status::Ok) && ...))
-            return st;
-        return candidate.commit_checked(budget);
+        const auto st=write_fields(input,candidate,instance,mapping,budget,StaticFieldPack<Fields...>{});
+        return st==Status::Ok?candidate.commit_checked(budget):st;
     }
 
     // direct/path 공용 제거. 중간 경로는 읽기와 같은 존재 조건을 만족해야 한다.
@@ -616,27 +612,54 @@ private:
         }
     }
 
+    // 모든 재귀 쓰기는 동일 stage에 속한다. 하위 구조체는 직접 commit하지 않는다.
+    template<class T,class... Fields>
+    static Status write_fields(const T& sample,StagedWrite& candidate,std::uint64_t root,
+                               const std::vector<FieldMapping>& mapping,OperationBudget& budget,
+                               StaticFieldPack<Fields...>) noexcept {
+        if(mapping.size()!=sizeof...(Fields))return Status::Error;
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        std::size_t index=0;
+        if(!((st=write_field<T,Fields>(sample,candidate,root,mapping[index++],budget),st==Status::Ok) && ...))
+            return st;
+        return Status::Ok;
+    }
+
     template<class T,class F>
-    static Status write_field(const T& sample,StagedWrite& candidate,std::uint64_t root,LayoutAddress address,
-                              OperationBudget& budget) noexcept {
+    static Status write_field(const T& sample,StagedWrite& candidate,std::uint64_t root,
+                              const FieldMapping& mapping,OperationBudget& budget) noexcept {
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
-        constexpr auto kind=ScalarValueTransfer::kind<V>();
-        if constexpr(StaticNestedCodec<V,F>::nested)return Status::Unsupported;
-        else {
+        using Nested=StaticNestedCodec<V,F>;
         const auto& field=sample.*F::pointer;
-        if constexpr(Traits::optional){
-            if(!field)return candidate.clear_optional(root,address,budget);
-        }
-        const V& value=[&]() -> const V& {
-            if constexpr(Traits::optional)return *field;
-            else return field;
-        }();
-        // stage.write_slot은 원소 검증 성공 후에만 optional presence를 만든다.
-        if constexpr(kind==Kind::None)return Status::Unsupported;
-        else return candidate.write_slot(root,address,ScalarValueTransfer::pack(value),budget);
+        if constexpr(Nested::nested){
+            // 부재는 subtree 제거로 처리한다. 존재는 같은 candidate의 실제 child에만 기록한다.
+            if constexpr(Traits::optional){
+                if(!field)return candidate.clear_structure_child(root,mapping.address,mapping.node,budget);
+            }
+            std::uint64_t child=0;
+            const auto st=candidate.prepare_structure_child(root,mapping.address,mapping.node,child,budget,Traits::optional);
+            if(st!=Status::Ok)return st;
+            if constexpr(Traits::optional)
+                return write_fields(*field,candidate,child,mapping.children,budget,typename Nested::Fields{});
+            else return write_fields(field,candidate,child,mapping.children,budget,typename Nested::Fields{});
+        }else{
+            if(!mapping.children.empty())return Status::Error;
+            constexpr auto kind=ScalarValueTransfer::kind<V>();
+            if constexpr(Traits::optional){
+                if(!field)return candidate.clear_optional(root,mapping.address,budget);
+            }
+            const V& value=[&]() -> const V& {
+                if constexpr(Traits::optional)return *field;
+                else return field;
+            }();
+            // stage.write_slot은 원소 검증 성공 후에만 optional presence를 만든다.
+            if constexpr(kind==Kind::None)return Status::Unsupported;
+            else return candidate.write_slot(root,mapping.address,ScalarValueTransfer::pack(value),budget);
         }
     }
+
 };
 
 } // namespace dds::xtypes::detail

@@ -1455,6 +1455,25 @@ int main(){
         OperationBudget shallow({1000,1000,1,65536});
         check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*good,gw,shallow)==Status::BudgetExceeded);
         check(good->get_final(gr,budget,saved)==Status::Ok && saved.head==5 && saved.child->value==42);
+        // 같은 정적 값의 wire와 변환 후 동적 wire가 일치해야 한다.
+        check(good->set_final(gw,{17,Inner{23}},budget)==Status::Ok);
+        OperationBudget no_work({0,0,0,0});
+        check(StructureTypeSupportConversion::to_dynamic(*good,gr,*dyn,dw,no_work)==Status::BudgetExceeded);
+        check(dyn->get(dr,{{MemberSelector{1}}},budget,value)==Status::Ok && std::get<std::int64_t>(value.scalar)==5);
+        check(StructureTypeSupportConversion::to_dynamic(*good,gr,*dyn,dw,budget)==Status::Ok);
+        std::vector<std::uint8_t> static_wire,dynamic_wire;
+        check(good->serialize(gr,budget,static_wire)==Status::Ok &&
+              dyn->serialize(dr,budget,dynamic_wire)==Status::Ok && static_wire==dynamic_wire);
+        check(good->set_final(gw,{18,std::nullopt},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*good,gr,*dyn,dw,budget)==Status::Ok);
+        check(good->serialize(gr,budget,static_wire)==Status::Ok &&
+              dyn->serialize(dr,budget,dynamic_wire)==Status::Ok && static_wire==dynamic_wire);
+        check(good->set_final(gw,{19,Inner{29}},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::to_dynamic(*good,gr,*dyn,dw,budget)==Status::Ok);
+        check(good->serialize(gr,budget,static_wire)==Status::Ok &&
+              dyn->serialize(dr,budget,dynamic_wire)==Status::Ok && static_wire==dynamic_wire);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*good,gw,budget)==Status::Ok);
+        check(good->get_final(gr,budget,saved)==Status::Ok && saved.head==19 && saved.child && saved.child->value==29);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
