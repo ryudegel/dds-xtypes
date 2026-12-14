@@ -72,6 +72,33 @@ int main(){
         check(support->copy_data(read,write,budget)==Status::Ok);
         check(to_cdr_buffer(*support,other,budget,actual)==Status::Ok && actual==bytes);
     }
+    {
+        // 정적 Int32 sequence의 기존 XCDR2 codec, 공통 TypeSupport 및 atomic 실패 경계를 확인한다.
+        auto budget=enough();
+        using Sequence=std::vector<std::int32_t>;
+        const StaticXcdr2SequenceSupportProfile profile{dds::cdr::Endianness::LITTLE,3,64};
+        std::shared_ptr<const StaticTypeSupport<Sequence>> support;
+        check(StaticTypeSupport<Sequence>::create("Numbers",profile,budget,support)==Status::Ok);
+        const std::vector<std::uint8_t> bytes{2,0,0,0,7,0,0,0,8,0,0,0};
+        OwnedSample sample;
+        check(from_cdr_buffer(*support,{bytes.data(),bytes.size()},budget,sample)==Status::Ok);
+        std::vector<std::uint8_t> actual;
+        check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==bytes);
+        OwnedSample target;
+        check(support->create_data(budget,target)==Status::Ok);
+        SampleRef write;ConstSampleRef read;
+        check(support->borrow_data(target,write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
+        check(support->copy_data(read,write,budget)==Status::Ok);
+        auto truncated=bytes;truncated.pop_back();
+        check(support->deserialize({truncated.data(),truncated.size()},write,budget)==Status::Malformed);
+        check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
+        auto no_work=OperationBudget({0,0,0,0});
+        check(support->deserialize({bytes.data(),bytes.size()},write,no_work)==Status::BudgetExceeded);
+        check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==bytes);
+        const std::vector<std::uint8_t> empty{0,0,0,0};
+        check(support->deserialize({empty.data(),empty.size()},write,budget)==Status::Ok);
+        check(to_cdr_buffer(*support,target,budget,actual)==Status::Ok && actual==empty);
+    }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Boolean});

@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-157c (CURRENT)
+
+## IMPL-157c — static Int32 sequence TypeSupport 연결 · PARTIAL/IN_PROGRESS
+
+부모 `4542fd2953e22388e4d3d0594f68c4230cd8fca0`. 기존 PrimitiveSequenceXcdr2의 size/encode/decode_to를 상위 budget-aware atomic wrapper로 재사용하여 std::vector<Int32> bare XCDR2와 StaticTypeSupport 소유/size/CDR/copy를 연결. explicit extent와 Core split(0,input.size,8), alias 사전 거부, 후보 검증 후 swap; legacy decode 경로 유지. 정적 검토: 입력 exact 확인 후 할당, cap 및 work 부족에 기존 출력 유지, 정수 overflow 검사. empty/normal/truncated/no-work/copy fixture 작성·미실행. XCDR1, Boolean typed storage, typed get/set, 실제 allocator peak 및 ABI는 미완. DCR-265 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123p (CURRENT)
 
 ## IMPL-123p — typedef alias custom annotation · PARTIAL/IN_PROGRESS

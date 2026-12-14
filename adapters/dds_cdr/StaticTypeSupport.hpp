@@ -1,16 +1,21 @@
 #pragma once
 #include "StaticTextCodec.hpp"
+#include "PrimitiveSequenceXcdr2.hpp"
 #include <dds/xtypes/detail/TypeSupport.hpp>
 
 namespace dds::xtypes::detail {
 
 struct StaticTextSupportProfile {StaticScalarProfile wire;std::size_t max_units;};
+// 기존 primitive sequence codec의 bare XCDR2 전용 명시 profile. 0 cap은 빈 sequence만 허용.
+struct StaticXcdr2SequenceSupportProfile {cdr::Endianness endian;std::size_t max_elements,max_bytes;};
 
-// 기존 직접 scalar와 std::allocator 문자열 codec을 동일 표본 바인딩으로 연결한다.
+// 기존 직접 scalar, std::allocator 문자열/Int32 sequence codec을 같은 표본 바인딩으로 연결한다.
 template<class T> class StaticTypeSupport final : public TypeSupport {
     static constexpr bool text=std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>;
-    static_assert(ReviewedStaticScalar<T>::supported || text,"reviewed static scalar or text required");
-    using Profile=std::conditional_t<text,StaticTextSupportProfile,StaticScalarProfile>;
+    static constexpr bool sequence=std::is_same_v<T,std::vector<std::int32_t>>;
+    static_assert(ReviewedStaticScalar<T>::supported || text || sequence,"reviewed static value required");
+    using Profile=std::conditional_t<text,StaticTextSupportProfile,
+        std::conditional_t<sequence,StaticXcdr2SequenceSupportProfile,StaticScalarProfile>>;
     struct State {std::string name;Profile profile;};
 public:
     static Status create(std::string_view name,Profile profile,OperationBudget& budget,
@@ -69,6 +74,7 @@ public:
         if(!value)return Status::Precondition;
         if constexpr(text)return StaticTextCodec<typename T::value_type>::encode_atomic(*value,
             state_->profile.max_units,state_->profile.wire,budget,out);
+        else if constexpr(sequence)return sequence_codec(state_->profile).encode_atomic(*value,budget,out);
         else return StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out);
     }
     Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
@@ -78,13 +84,13 @@ public:
         auto* to=static_cast<T*>(target_pin.get());
         if(!from || !to)return Status::Precondition;
         if(from==to)return Status::InvalidArgument;
-        if constexpr(text) {
+        if constexpr(text || sequence) {
             constexpr auto unit=sizeof(typename T::value_type);
             if(from->size()>(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
             const auto st=budget.charge(from->size(),from->size(),from->size()*unit);
             if(st!=Status::Ok)return st;
             try {
-                // 소유 문자열의 후보를 만든 뒤에만 같은 binding의 대상 값을 바꾼다.
+                // std::allocator 소유 문자열/sequence의 후보를 만든 뒤에만 대상 값을 바꾼다.
                 T candidate(*from);to->swap(candidate);
                 return Status::Ok;
             }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -102,7 +108,8 @@ public:
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
         if(!value)return Status::Precondition;
-        return StaticScalarCodec<T>::print_data(*value,max_chars,budget,out);
+        if constexpr(sequence)return Status::Unsupported;
+        else return StaticScalarCodec<T>::print_data(*value,max_chars,budget,out);
     }
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override {
         const auto pin=lock_sample(sample);
@@ -111,12 +118,21 @@ public:
         // 기존 문자열 codec이 strict UTF 및 exact frame을 검증한 뒤에만 대상에 발행한다.
         if constexpr(text)return StaticTextCodec<typename T::value_type>::decode_bare_exact(bytes,
             state_->profile.max_units,state_->profile.wire,*value,budget);
+        else if constexpr(sequence)return sequence_codec(state_->profile).decode_exact_atomic(bytes,*value,budget);
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
     static Status size_value(const T& value,Profile profile,OperationBudget& budget,std::size_t& out) noexcept {
         if constexpr(text)return StaticTextCodec<typename T::value_type>::size(value,profile.max_units,profile.wire,budget,out);
-        else return StaticScalarCodec<T>::size(value,profile,budget,out);
+        else if constexpr(sequence){
+            try{return sequence_codec(profile).size_checked(value.size(),budget,out);}
+            catch(const std::invalid_argument&){return Status::InvalidArgument;}
+            catch(...){return Status::Error;}
+        }else return StaticScalarCodec<T>::size(value,profile,budget,out);
+    }
+    // create에서 endian 및 빈 frame 크기를 검증한 immutable profile만 실행에서 재사용한다.
+    static PrimitiveSequenceXcdr2<std::int32_t> sequence_codec(StaticXcdr2SequenceSupportProfile p) {
+        return PrimitiveSequenceXcdr2<std::int32_t>(p.endian,p.max_elements,p.max_bytes);
     }
     explicit StaticTypeSupport(std::shared_ptr<const State> state) noexcept:state_(std::move(state)) {}
     std::shared_ptr<const void> binding_identity() const noexcept override {return state_;}
