@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164c (CURRENT)
+
+## IMPL-164c — lower reviewed static fixed integral key maximum independently · PARTIAL/IN_PROGRESS
+
+부모 `3ad8f3f5710d71e848384d6b9f19c1301b7482de`. StaticFinalStructCodec에서 명시 StaticKeyField 중 검토된 고정 정수/Boolean의 canonical MemberId 순서와 선언 최대를 독립 constexpr projection 및 Core CdrSizeCalculator로 산정한다. keyless/지원하지 않는 key type/예산 오류는 출력 유지. 16/17 경계 및 non-key 필드 제외 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-355 독립 검토 대기. 다음: 같은 정적 key projection을 기존 Core writer와 finish_key_hash 실행에 연결. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-164b (CURRENT)
 
 ## IMPL-164b — expose reusable native canonical key binding through execution TypeSupport · PARTIAL/IN_PROGRESS

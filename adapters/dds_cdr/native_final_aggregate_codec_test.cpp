@@ -391,6 +391,25 @@ int main(){
             }
         }
     }
+    // 정적 field descriptor의 canonical 최대는 non-key와 선언 순서에 무관하다.
+    {
+        struct KeySample {std::int64_t b,a;bool flag;std::int32_t ignored;};
+        using Key16=StaticFinalStructCodec<KeySample,StaticKeyField<9,&KeySample::b>,
+            StaticKeyField<1,&KeySample::a>,StaticField<10,&KeySample::flag>,StaticField<11,&KeySample::ignored>>;
+        using Key17=StaticFinalStructCodec<KeySample,StaticKeyField<9,&KeySample::b>,
+            StaticKeyField<1,&KeySample::a>,StaticKeyField<10,&KeySample::flag>,StaticField<11,&KeySample::ignored>>;
+        using Keyless=StaticFinalStructCodec<KeySample,StaticField<9,&KeySample::b>>;
+        struct FloatKey {float value;};
+        using Unsupported=StaticFinalStructCodec<FloatKey,StaticKeyField<1,&FloatKey::value>>;
+        OperationBudget gb({1000,1000,16,65536});
+        std::size_t maximum=99;
+        check(Key16::key_maximum_size(gb,maximum)==Status::Ok && maximum==16);
+        check(Key17::key_maximum_size(gb,maximum)==Status::Ok && maximum==17);
+        check(Keyless::key_maximum_size(gb,maximum)==Status::Precondition && maximum==17);
+        check(Unsupported::key_maximum_size(gb,maximum)==Status::Unsupported && maximum==17);
+        OperationBudget none({0,0,0,0});
+        check(Key16::key_maximum_size(none,maximum)==Status::BudgetExceeded && maximum==17);
+    }
     // Declaration order differs from canonical MemberId order. 16/17 boundary
     // must select hash mode from schema maximum, not runtime input length.
     {

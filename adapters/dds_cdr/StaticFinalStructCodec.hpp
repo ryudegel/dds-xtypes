@@ -46,6 +46,31 @@ class StaticFinalStructCodec final {
     using Field=std::remove_reference_t<decltype(std::declval<T&>().*F::pointer)>;
     template<class V> using Traits=ReviewedStaticScalar<typename StaticFinalFieldTraits<V>::Value>;
     static constexpr bool optional=(StaticFinalFieldTraits<Field<Fields>>::optional || ...);
+    static constexpr std::size_t key_count=(std::size_t{0}+...+
+        (StaticFieldIsKey<Fields>::value?std::size_t{1}:std::size_t{0}));
+    // 첫 실행 범위는 검토된 정수/Boolean key만이다. non-key의 종류는 key 최대에 영향이 없다.
+    static constexpr bool fixed_key_supported=((!StaticFieldIsKey<Fields>::value ||
+        (Traits<Field<Fields>>::supported && std::is_integral_v<typename StaticFinalFieldTraits<Field<Fields>>::Value> &&
+         !StaticFinalFieldTraits<Field<Fields>>::optional)) && ...);
+    struct KeyEntry {std::uint32_t id;std::size_t width;};
+
+    // IDL 선언 순서와 무관하게 canonical MemberId 오름차순으로 정렬한다.
+    // descriptor의 ID 중복 검사는 기존 reviewed 조건에서 담당한다.
+    static constexpr std::array<KeyEntry,key_count> key_entries() noexcept {
+        std::array<KeyEntry,key_count> entries{};
+        std::size_t index=0;
+        const auto add=[&](auto id,auto width,bool key) constexpr {
+            if(key)entries[index++]={id,width};
+        };
+        (add(Fields::id,Traits<Field<Fields>>::width,StaticFieldIsKey<Fields>::value),...);
+        for(std::size_t i=1;i<entries.size();++i){
+            const auto next=entries[i];
+            auto j=i;
+            while(j && entries[j-1].id>next.id){entries[j]=entries[j-1];--j;}
+            entries[j]=next;
+        }
+        return entries;
+    }
 
     // 현재 내부 descriptor는 직접 member pointer와 strict XTypes 1.3 ID만 허용한다.
     // 필드 목록이 IDL 전체와 일치하는지까지 자동 reflection으로 증명하지는 않는다.
@@ -118,6 +143,25 @@ public:
                !header_extent(maximum.size(),delimited))return Status::LimitExceeded;
             out=maximum.size();
             return Status::Ok;
+        }
+    }
+
+    // DDS-XTypes 1.3 §7.6.8의 정적 고정 key 최대는 canonical PLAIN_CDR2 기준이다.
+    // sample profile, 현재 값 및 실행 scratch cap과 독립적으로 산정한다.
+    static Status key_maximum_size(OperationBudget& budget,std::size_t& out) noexcept {
+        if constexpr(!supported || !fixed_key_supported)return Status::Unsupported;
+        else if constexpr(!key_count)return Status::Precondition;
+        else{
+            const auto st=budget.charge(key_count,key_count,0);
+            if(st!=Status::Ok)return st;
+            try{
+                constexpr auto entries=key_entries();
+                cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,(std::numeric_limits<std::size_t>::max)());
+                for(const auto& entry:entries)
+                    if(!size.scalar(entry.width))return Status::LimitExceeded;
+                out=size.size();return Status::Ok;
+            }catch(const std::bad_alloc&){return Status::NoMemory;}
+             catch(...){return Status::Error;}
         }
     }
 
