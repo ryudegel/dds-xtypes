@@ -1,174 +1,171 @@
-#include "BooleanArrayXcdr2Binding.hpp"
-#include "Int32ArrayXcdr2Binding.hpp"
-#include "BooleanSequenceXcdr2Binding.hpp"
-#include "Int32SequenceXcdr2Binding.hpp"
+#include "DynamicCodec.hpp"
+#include <cstdint>
 #include <cstdlib>
-#include <stdexcept>
+#include <vector>
 
 using namespace dds::xtypes::detail;
 using dds::cdr::Endianness;
 
 namespace {
-void check(bool ok) { if (!ok) std::abort(); }
+void check(bool ok){if(!ok) std::abort();}
+OperationBudget enough(){return OperationBudget({200000,200000,64,1024*1024});}
+constexpr DataAccessLimits cap{1,0,0,65536};
+ValueSelector at(std::uint64_t i){return ValueSelector{{IndexSelector{i}}};}
 
-template<class Error,class Op>
-void rejects(Op op) {
-    try { op(); } catch (const Error&) { return; }
-    std::abort();
-}
-
-TypeRef sequence_type(Kind kind) {
+TypeRef collection_type(Kind kind,bool sequence){
     TypeArenaBuilder builder({{4,8},100});
     const auto element=builder.reserve_node();
-    const auto sequence=builder.reserve_node();
+    const auto collection=builder.reserve_node();
     builder.define_node(element,PrimitiveSpec{kind});
-    builder.define_node(sequence,SequenceSpec{element,2});
-    return TypeRef(builder.freeze(),sequence);
+    if(sequence) builder.define_node(collection,SequenceSpec{element,2});
+    else builder.define_node(collection,ArraySpec{element,{2,2}});
+    return TypeRef(builder.freeze(),collection);
 }
 
-void int32_publication() {
-    Int32SequenceSample sample(sequence_type(Kind::Int32));
-    const std::int32_t old=17;
-    const std::int32_t candidate=-5;
-    sample.append_from(&old,1);
-    const Int32SequenceXcdr2Binding binding(sample,Endianness::BIG,32);
-    const Int32SequenceXcdr2 codec(Endianness::BIG,2,32);
-    const auto wire=codec.encode(&candidate,1);
-    const auto stable=binding.encode(sample);
-
-    // 후행 바이트와 활성 대여는 이전 값이나 대여 권한을 변경하지 않는다.
-    auto trailing=wire;
-    trailing.push_back(0);
-    rejects<std::invalid_argument>([&] {binding.decode_exact(trailing.data(),trailing.size(),sample);});
-    auto loan=sample.loan_read({0},1);
-    rejects<std::logic_error>([&] {binding.decode_exact(wire.data(),wire.size(),sample);});
-    check(loan.read_at({0})==old && binding.encode(sample)==stable);
-    sample.return_loan(loan);
-    binding.decode_exact(wire.data(),wire.size(),sample);
-    check(binding.encode(sample)==wire);
-
-    // 같은 타입이라도 다른 snapshot이면 원래 binding으로 발행할 수 없다.
-    Int32SequenceSample other(sequence_type(Kind::Int32));
-    rejects<std::invalid_argument>([&] {binding.decode_exact(wire.data(),wire.size(),other);});
-    check(other.size()==0);
+// 독립 수동 fixture: primitive array에는 count가 없고 sequence에는 uint32 count가 있다.
+// CDR wire engine은 고정 Core의 DynamicCodec만 사용한다.
+std::vector<std::uint8_t> incoming_wire(Kind kind,bool sequence,Endianness endian){
+    if(kind==Kind::Boolean){
+        if(!sequence) return {1,0,1,0};
+        return endian==Endianness::BIG?std::vector<std::uint8_t>{0,0,0,2,1,0}:
+            std::vector<std::uint8_t>{2,0,0,0,1,0};
+    }
+    if(sequence) return endian==Endianness::BIG?
+        std::vector<std::uint8_t>{0,0,0,1,0xff,0xff,0xff,0xfb}:
+        std::vector<std::uint8_t>{1,0,0,0,0xfb,0xff,0xff,0xff};
+    return endian==Endianness::BIG?
+        std::vector<std::uint8_t>{0,0,0,5,0xff,0xff,0xff,0xfa,0,0,0,7,0xff,0xff,0xff,0xf8}:
+        std::vector<std::uint8_t>{5,0,0,0,0xfa,0xff,0xff,0xff,7,0,0,0,0xf8,0xff,0xff,0xff};
 }
 
-void boolean_publication() {
-    const auto type=sequence_type(Kind::Boolean);
-    BooleanSequenceSample sample(type);
-    const bool old=false;
-    sample.append_from(&old,1);
-    BooleanSequenceXcdr2Binding binding(sample,Endianness::LITTLE,16);
-    const BooleanSequenceXcdr2 codec(Endianness::LITTLE,2,16);
-    const std::uint8_t candidate[]={1,0};
-    const auto wire=codec.encode(candidate,2);
+void publication(Kind kind,bool sequence,Endianness endian){
+    auto budget=enough();
+    const auto type=collection_type(kind,sequence);
+    ValueLayout layout;
+    check(ValueLayout::compile(type,budget,layout)==Status::Ok);
+    const BarePrimitiveProfile profile{endian,32,4,dds::cdr::CdrVersion::XCDR2};
+    PrimitiveWirePlan plan;
+    DynamicEncoder encoder;
+    DynamicDecoder decoder;
+    check(PrimitiveWirePlan::compile(layout,profile,budget,plan)==Status::Ok);
+    check(DynamicEncoder::bind(plan,layout,budget,encoder)==Status::Ok);
+    check(PrimitiveDynamicSupport::bind_decoder(plan,layout,profile,budget,decoder)==Status::Ok);
+
+    InitialValues initial;
+    const std::size_t count=sequence?1:4;
+    for(std::size_t i=0;i<count;++i){
+        const ScalarValue value=kind==Kind::Boolean?ScalarValue{false}:ScalarValue{std::int64_t(17+i)};
+        initial.push_back({at(i),{kind,value}});
+    }
+    NativeData root;
+    check(NativeData::create(layout,initial,cap,budget,root)==Status::Ok);
+    std::vector<std::uint8_t> stable,actual;
+    check(encoder.encode_atomic(root,budget,stable)==Status::Ok);
+    // 초기값/기본값 모두 실제 owner 장부에 제어 블록을 포함한다.
+    NativeData defaults;
+    check(NativeData::create(layout,{},cap,budget,defaults)==Status::Ok);
+    std::size_t n=0;
+    check(defaults.item_count({},n,budget)==Status::Ok && n==(sequence?0u:4u));
+    if(!sequence){
+        ValueInput zero{};
+        check(defaults.read(at(3),zero,budget)==Status::Ok);
+        if(kind==Kind::Boolean) check(!std::get<bool>(zero.scalar));
+        else check(std::get<std::int64_t>(zero.scalar)==0);
+    }
+    const DataAccessLimits zero_cap{1,0,0,0};
+    NativeData denied;
+    check(NativeData::create(layout,{},zero_cap,budget,denied)==Status::LimitExceeded && !denied);
+    check(NativeData::create(layout,initial,zero_cap,budget,denied)==Status::LimitExceeded && !denied);
+
+    ConstBoundAccess before;
+    check(root.bind_read(layout,before)==Status::Ok);
+    const auto preserved=[&]{
+        std::uint64_t id=0;
+        check(before.root_instance(id)==Status::Ok);
+        check(encoder.encode_atomic(root,budget,actual)==Status::Ok && actual==stable);
+    };
+    const auto wire=incoming_wire(kind,sequence,endian);
     auto invalid=wire;
-    invalid.back()=2;
-    const auto stable=binding.encode(sample);
+    invalid.push_back(0);
+    check(decoder.decode_exact({invalid.data(),invalid.size()},root,budget)==Status::Malformed);
+    preserved();
+    check(decoder.decode_exact({wire.data(),wire.size()-1},root,budget)==Status::Malformed);
+    preserved();
+    if(kind==Kind::Boolean){
+        invalid=wire;invalid.back()=2;
+        check(decoder.decode_exact({invalid.data(),invalid.size()},root,budget)==Status::Malformed);
+        preserved();
+    }
+    if(sequence){
+        // 선언 bound=2를 초과하는 count는 후보 할당 전 거부한다.
+        const std::vector<std::uint8_t> too_many=endian==Endianness::BIG?
+            std::vector<std::uint8_t>{0,0,0,3}:std::vector<std::uint8_t>{3,0,0,0};
+        check(decoder.decode_exact({too_many.data(),too_many.size()},root,budget)==Status::LimitExceeded);
+        preserved();
+    }
+    // 공통 DAT는 root primitive range loan이 아닌 strict descendant compound loan을 지원한다.
+    // root에서는 활성 stage의 배타적 접근을 직접 검증한다.
+    StagedWrite stage;
+    check(root.begin_write(layout,stage,budget)==Status::Ok);
+    check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Precondition);
+    stage.abort();
+    preserved();
 
-    // 마지막 원소가 잘못되어도 이미 읽은 후보를 발행하지 않는다.
-    rejects<std::invalid_argument>([&] {binding.decode_exact(invalid.data(),invalid.size(),sample);});
-    check(binding.encode(sample)==stable);
-    binding.decode_exact(wire.data(),wire.size(),sample);
-    check(binding.encode(sample)==wire);
+    // 별도 layout/snapshot은 값이 동일해도 기존 바인딩으로 발행하지 않는다.
+    ValueLayout foreign_layout;
+    check(ValueLayout::compile(collection_type(kind,sequence),budget,foreign_layout)==Status::Ok);
+    NativeData foreign;
+    check(NativeData::create(foreign_layout,initial,cap,budget,foreign)==Status::Ok);
+    check(decoder.decode_exact({wire.data(),wire.size()},foreign,budget)==Status::InvalidArgument);
+    ValueInput foreign_value{};
+    check(foreign.read(at(0),foreign_value,budget)==Status::Ok);
+    if(kind==Kind::Boolean) check(!std::get<bool>(foreign_value.scalar));
+    else check(std::get<std::int64_t>(foreign_value.scalar)==17);
 
-    // 이전 1바이트와 후보 2바이트가 겹쳐 살아 있으므로 byte cap=2에서 실패한다.
-    BooleanSequenceSample capped(type,{2,1000,2});
-    capped.append_from(&old,1);
-    rejects<std::length_error>([&] {binding.decode_exact(wire.data(),wire.size(),capped);});
-    check(binding.encode(capped)==stable);
-}
-TypeRef array_type(Kind kind) {
-    TypeArenaBuilder builder({{4,8},100});
-    const auto element=builder.reserve_node();
-    const auto array=builder.reserve_node();
-    builder.define_node(element,PrimitiveSpec{kind});
-    builder.define_node(array,ArraySpec{element,{2,2}});
-    return TypeRef(builder.freeze(),array);
-}
+    // 기존 값+후보의 동시 실제 allocator 요청을 같은 owner 한도로 제한한다.
+    // 실행 환경에 따라 달라지는 제어 블록/벡터 바이트는 실제 장부에서 조회한다.
+    // 초기값 처리 scratch의 일시적인 peak를 최종 요청량과 혼동하지 않는다.
+    // 동일 default 생성 + resize + scalar write 경로로 baseline과 capped를 채운다.
+    const auto populate=[&](NativeData& target){
+        if(sequence) check(target.resize({},count,budget)==Status::Ok);
+        for(const auto& entry:initial) check(target.write(entry.selector,entry.value,budget)==Status::Ok);
+    };
+    populate(defaults);
+    DataStorageUsage usage{};
+    check(defaults.storage_usage(usage)==Status::Ok && usage.charged_bytes>0);
+    const DataAccessLimits tight{1,0,0,usage.charged_bytes};
+    NativeData capped;
+    check(NativeData::create(layout,{},tight,budget,capped)==Status::Ok);
+    populate(capped);
+    check(encoder.encode_atomic(capped,budget,actual)==Status::Ok && actual==stable);
+    check(decoder.decode_exact({wire.data(),wire.size()},capped,budget)==Status::LimitExceeded);
+    check(encoder.encode_atomic(capped,budget,actual)==Status::Ok && actual==stable);
+    DataStorageUsage after{};
+    check(capped.storage_usage(after)==Status::Ok && after.charged_bytes==usage.charged_bytes);
 
-void accounted_collection_construction() {
-    // 제어 블록을 명시적으로 포함하면 빈 시퀀스라도 0 바이트 한도로는 생성되지 않는다.
-    const auto integers=sequence_type(Kind::Int32);
-    const auto booleans=sequence_type(Kind::Boolean);
-    Int32SequenceSample old_int(integers,{2,1000,0});
-    BooleanSequenceSample old_bool(booleans,{2,1000,0});
-    check(old_int.size()==0 && old_bool.size()==0);
-    rejects<std::length_error>([&] { (void)Int32SequenceSample(integers,{2,1000,0,true}); });
-    rejects<std::length_error>([&] { (void)BooleanSequenceSample(booleans,{2,1000,0,true}); });
-    rejects<std::invalid_argument>([&] { (void)Int32SequenceSample(integers,{2,1000,{},true}); });
-    Int32SequenceSample strict_int(integers,{2,1000,4096,true});
-    BooleanSequenceSample strict_bool(booleans,{2,1000,4096,true});
-    const std::int32_t one=1;
-    const bool yes=true;
-    strict_int.append_from(&one,1);
-    strict_bool.append_from(&yes,1);
-    check(strict_int.size()==1 && strict_bool.size()==1);
-
-    // 초기값을 받는 배열과 선언 기본값 배열 모두 동일한 정책을 사용한다.
-    const auto array_int=array_type(Kind::Int32);
-    const auto array_bool=array_type(Kind::Boolean);
-    const std::int32_t initial_int[]={1,2,3,4};
-    const bool initial_bool[]={true,false,false,true};
-    rejects<std::length_error>([&] { (void)Int32ArraySample(array_int,{4,1000,0,true}); });
-    rejects<std::length_error>([&] { (void)BooleanArraySample(array_bool,{4,1000,0,true}); });
-    rejects<std::length_error>([&] { (void)Int32ArraySample(array_int,initial_int,4,{4,1000,0,true}); });
-    rejects<std::length_error>([&] { (void)BooleanArraySample(array_bool,initial_bool,4,{4,1000,0,true}); });
-    Int32ArraySample strict_array_int(array_int,initial_int,4,{4,1000,4096,true});
-    BooleanArraySample strict_array_bool(array_bool,initial_bool,4,{4,1000,4096,true});
-    check(strict_array_int.read_at({3})==4 && strict_array_bool.read_at({3}));
-}
-
-void int32_array_publication() {
-    const auto type=array_type(Kind::Int32);
-    const std::int32_t before[]={17,18,19,20};
-    const std::int32_t incoming[]={5,-6,7,-8};
-    Int32ArraySample sample(type,before,4);
-    const Int32ArrayXcdr2Binding binding(sample,Endianness::BIG,32);
-    const Int32ArrayXcdr2 codec(Endianness::BIG,4,32);
-    const auto wire=codec.encode(incoming,4);
-
-    // 길이 오류와 활성 loan은 값을 바꾸지 않는다. 성공 시 flat 순서를 유지한다.
-    rejects<std::invalid_argument>([&] {binding.decode_exact(wire.data(),wire.size()-1,sample);});
-    auto loan=sample.loan_read({0},4);
-    rejects<std::logic_error>([&] {binding.decode_exact(wire.data(),wire.size(),sample);});
-    check(loan.read_at({3})==before[3]);
-    sample.return_loan(loan);
-    binding.decode_exact(wire.data(),wire.size(),sample);
-    check(sample.read_at(sample.flatten({1,0}))==7 && binding.encode(sample)==wire);
-
-    Int32ArraySample other(array_type(Kind::Int32),before,4);
-    rejects<std::invalid_argument>([&] {binding.decode_exact(wire.data(),wire.size(),other);});
-    check(other.read_at({3})==before[3]);
-}
-
-void boolean_array_publication() {
-    const auto type=array_type(Kind::Boolean);
-    const bool before[]={false,false,false,false};
-    const std::uint8_t incoming[]={1,0,1,0};
-    BooleanArraySample sample(type,before,4);
-    const BooleanArrayXcdr2Binding binding(sample,Endianness::LITTLE,8);
-    const BooleanArrayXcdr2 codec(Endianness::LITTLE,4,8);
-    const auto wire=codec.encode(incoming,4);
-    auto invalid=wire;
-    invalid.back()=2;
-    const auto stable=binding.encode(sample);
-
-    // 마지막 octet이 잘못되거나 기존 값과 후보가 함께 예산을 넘으면 발행하지 않는다.
-    rejects<std::invalid_argument>([&] {binding.decode_exact(invalid.data(),invalid.size(),sample);});
-    check(binding.encode(sample)==stable);
-    BooleanArraySample capped(type,before,4,{4,1000,4});
-    rejects<std::length_error>([&] {binding.decode_exact(wire.data(),wire.size(),capped);});
-    check(binding.encode(capped)==stable);
-    binding.decode_exact(wire.data(),wire.size(),sample);
-    check(sample.read_at(sample.flatten({1,0})) && binding.encode(sample)==wire);
+    check(decoder.decode_exact({wire.data(),wire.size()},root,budget)==Status::Ok);
+    std::uint64_t stale=0;
+    check(before.root_instance(stale)==Status::Precondition);
+    check(encoder.encode_atomic(root,budget,actual)==Status::Ok && actual==wire);
+    check(root.item_count({},n,budget)==Status::Ok &&
+        n==(sequence?(kind==Kind::Boolean?2u:1u):4u));
+    ValueInput result{};
+    if(sequence){
+        check(root.read(at(0),result,budget)==Status::Ok);
+        if(kind==Kind::Boolean) check(std::get<bool>(result.scalar));
+        else check(std::get<std::int64_t>(result.scalar)==-5);
+    }else{
+        const ArrayIndexLayout indices(type);
+        const auto flat=indices.flatten({1,0});
+        check(flat.value==2 && root.read(at(flat.value),result,budget)==Status::Ok);
+        if(kind==Kind::Boolean) check(std::get<bool>(result.scalar));
+        else check(std::get<std::int64_t>(result.scalar)==7);
+    }
 }
 }
-
-int main() {
-    accounted_collection_construction();
-    int32_publication();
-    boolean_publication();
-    int32_array_publication();
-    boolean_array_publication();
+int main(){
+    for(const auto kind:{Kind::Boolean,Kind::Int32})
+        for(const bool sequence:{false,true})
+            for(const auto endian:{Endianness::BIG,Endianness::LITTLE})
+                publication(kind,sequence,endian);
 }

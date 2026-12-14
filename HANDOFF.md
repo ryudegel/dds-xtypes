@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003b 최신 재개/개발 상태
+
+[CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `77382b256734239bc74856c8fbaf1c624fd70b08`; Boolean/Int32 Array/Sequence 전용 sample/binding 및 helper 11개 삭제, 공통 NativeData/DynamicCodec fixture 이관, Union instance cap fixture 수정. 제품 147개. DCR-377 PENDING. 다음 RFA-003c TypedCollectionValues alias 이관과 legacy storage/loan/stage 및 ScalarSample/StructureScalarSample 잔여 caller 정리. 컴파일/시험/CI 및 독립 리뷰 미실행. 실제 원격 HEAD를 확인하여 재개. main/고정 CDR 변경 금지.
+
 ## 2026-12-15 — RFA-003a 최신 재개/개발 상태
 
 [CURRENT_CHECKPOINT.ko.md](CURRENT_CHECKPOINT.ko.md) 및 [RFA_RESTART](design/r2_3/RFA_RESTART.ko.md) 우선. 부모 `17fd5e140e236e9571d917b7382477eaf9143d8d`; Int32DiscriminatedUnionSample 삭제 및 NativeData fixture 이관, 제품 158개, DCR-376 PENDING. 다음 RFA-003b primitive collection sample/binding/layout 공통 이관; 나머지 함수/알고리즘 의미 감사 OPEN. 컴파일/시험/CI 및 독립 리뷰 미실행. 실제 원격 HEAD를 확인하여 재개. main/고정 CDR 변경 금지.

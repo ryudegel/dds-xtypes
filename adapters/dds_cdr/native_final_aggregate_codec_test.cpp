@@ -67,6 +67,19 @@ int main(){
         check(support.deserialize_bare_exact({bad.data(),bad.size()},p,dst,budget)==Status::Malformed);
         check(support.deserialize_bare_exact({wire.data(),wire.size()-1},p,dst,budget)==Status::Malformed);
         std::uint64_t root=0;check(bound.root_instance(root)==Status::Ok);
+        // RFA-003b: 공통 DAT의 실제 strict descendant collection loan 동안
+        // 같은 layout의 exact decode를 거부하고 기존 loan 및 revision을 보존한다.
+        LoanLease loan;
+        check(dst.loan(member(3),LoanMode::ReadOnly,loan,budget)==Status::Ok);
+        ValueInput pinned{};
+        check(loan.read(at({},1),pinned,budget)==Status::Ok &&
+            std::get<std::uint64_t>(pinned.scalar)==0);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Precondition);
+        check(loan.phase()==LoanPhase::Active);
+        check(loan.read(at({},1),pinned,budget)==Status::Ok &&
+            std::get<std::uint64_t>(pinned.scalar)==0);
+        check(dst.return_loan(loan)==Status::Ok);
+        check(bound.root_instance(root)==Status::Ok);
         check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Ok);
         check(bound.root_instance(root)==Status::Precondition);
         ValueInput value{};check(dst.read(at(seq,1),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==-12);

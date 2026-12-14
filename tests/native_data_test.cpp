@@ -42,7 +42,7 @@ int main() {
         const auto integer=[](std::int64_t n){return ValueInput{Kind::Int32,n};};
         // 생성 시 명시 discriminator와 branch 값을 같은 미발행 후보에서 적용한다.
         const InitialValues initial{{disc,integer(1)},{known,integer(42)}};
-        const DataAccessLimits union_limits{0,0,4,65536};
+        const DataAccessLimits union_limits{1,0,0,65536};
         check(NativeData::create(layout,initial,union_limits,budget,sample)==Status::Ok);
         const auto check_state=[&](std::int64_t expected_disc,std::optional<MemberId> expected_branch,
                                    std::int64_t expected_value) {
