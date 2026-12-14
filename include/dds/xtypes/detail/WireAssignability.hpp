@@ -3,6 +3,7 @@
 #include "WireLeafAssignment.hpp"
 #include "WireSchema.hpp"
 #include "Representation.hpp"
+#include "UnionCases.hpp"
 #include <algorithm>
 #include <array>
 
@@ -343,7 +344,8 @@ private:
         if(w.kind==Kind::Union){
             if(r.extensibility!=w.extensibility || r.discriminator_key!=w.discriminator_key)
                 {out.verdict=Verdict::NotAssignable;return Status::Ok;}
-            if(!w.discriminator_key)return Status::Ok; // 일반 branch key coverage 별도
+            if(!delimited_aggregate(w))return Status::Ok;
+            if(!w.discriminator_key)return union_key_coverage(r,w,depth,out);
             return key_holder(*r.discriminator,*w.discriminator,depth+1,out);
         }
         if(!collection(w.kind))return Status::Ok;
@@ -365,6 +367,81 @@ private:
             if(key.verdict!=Verdict::Assignable){out.verdict=key.verdict;return Status::Ok;}
         }
         out.verdict=Verdict::Assignable;return Status::Ok;
+    }
+
+    // 정규 label의 명시 branch 조회를 data/KeyHolder 양쪽에서 재사용한다.
+    Status find_label(const WireSchemaNode& u,std::uint64_t label,
+                      const WireAggregateMember*& found) noexcept {
+        found=nullptr;
+        for(const auto& m:u.members){
+            auto st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+            st=budget_.charge(m.labels.size(),0,0);if(st!=Status::Ok)return st;
+            if(std::find(m.labels.begin(),m.labels.end(),label)!=m.labels.end()){found=&m;break;}
+        }
+        return Status::Ok;
+    }
+
+    // Table 19 related KeyHolder: writer가 선택할 모든 branch 영역에
+    // reader branch가 존재하고 key holder가 lossless인지 검사한다.
+    // 전체 domain 열거 대신 명시 label 합집합과 남은 default 영역을 사용.
+    Status union_key_coverage(const WireSchemaNode& r,const WireSchemaNode& w,
+                              std::size_t depth,WireAssignment& out) noexcept {
+        auto ri=*r.discriminator,wi=*w.discriminator;
+        auto st=resolve(target_,ri,budget_);if(st!=Status::Ok)return st;
+        st=resolve(source_,wi,budget_);if(st!=Status::Ok)return st;
+        if(target_[ri].kind!=source_[wi].kind){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+        if(!is_primitive(source_[wi].kind))return Status::Ok;
+        try{
+            const auto domain=DiscriminatorDomain::primitive(source_[wi].kind);
+            const WireAggregateMember* rd=nullptr;const WireAggregateMember* wd=nullptr;
+            for(const auto& b:r.members){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(b.default_branch)rd=&b;
+            }
+            for(const auto& b:w.members){
+                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
+                if(b.default_branch)wd=&b;
+            }
+            bool unknown=false,rejected=false;
+            const auto compare_branch=[&](const WireAggregateMember* rb,const WireAggregateMember* wb){
+                if(!wb)return Status::Ok;
+                if(!rb){rejected=true;return Status::Ok;}
+                if(rb->external || wb->external){unknown=true;return Status::Ok;}
+                WireAssignment child;
+                const auto result=key_holder(rb->child,wb->child,depth+1,child);
+                if(result!=Status::Ok)return result;
+                if(child.verdict==Verdict::NotAssignable)rejected=true;
+                else if(child.verdict!=Verdict::Assignable)unknown=true;
+                return Status::Ok;
+            };
+            std::size_t distinct=0;
+            const auto add_label=[&](){
+                if(distinct==(std::numeric_limits<std::size_t>::max)())return Status::LimitExceeded;
+                ++distinct;return budget_.charge(1,0,0);
+            };
+            for(const auto& wb:w.members)for(auto label:wb.labels){
+                st=add_label();if(st!=Status::Ok)return st;
+                const WireAggregateMember* rb=nullptr;
+                st=find_label(r,label,rb);if(st!=Status::Ok)return st;
+                st=compare_branch(rb?rb:rd,&wb);if(st!=Status::Ok)return st;
+                if(rejected){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            }
+            for(const auto& rb:r.members)for(auto label:rb.labels){
+                const WireAggregateMember* wb=nullptr;
+                st=find_label(w,label,wb);if(st!=Status::Ok)return st;
+                if(wb)continue;
+                st=add_label();if(st!=Status::Ok)return st;
+                st=compare_branch(&rb,wd);if(st!=Status::Ok)return st;
+                if(rejected){out.verdict=Verdict::NotAssignable;return Status::Ok;}
+            }
+            if(!domain.all_values_covered(distinct)){
+                st=compare_branch(rd,wd);if(st!=Status::Ok)return st;
+            }
+            out.verdict=rejected?Verdict::NotAssignable:unknown?Verdict::Indeterminate:Verdict::Assignable;
+            return Status::Ok;
+        }catch(const std::invalid_argument&){return Status::Ok;}
+         catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
     }
 
     Status related_structure(std::uint32_t to,std::uint32_t from,bool holder,
@@ -590,18 +667,6 @@ private:
             st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
             if(w.default_branch)wd=&w;
         }
-        const auto lookup=[&](const WireSchemaNode& u,std::uint64_t label,
-                              const WireAggregateMember*& found){
-            found=nullptr;
-            for(const auto& m:u.members){
-                auto result=budget_.charge(1,0,0);if(result!=Status::Ok)return result;
-                result=budget_.charge(m.labels.size(),0,0);if(result!=Status::Ok)return result;
-                if(std::find(m.labels.begin(),m.labels.end(),label)!=m.labels.end()){
-                    found=&m;break;
-                }
-            }
-            return Status::Ok;
-        };
         bool all_proven=true,common=false,invalid=false;
         const auto match=[&](const WireAggregateMember& r,const WireAggregateMember& w){
             if(r.external || w.external){all_proven=false;return Status::Ok;}
@@ -616,7 +681,7 @@ private:
             for(const auto label:w.labels){
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 const WireAggregateMember* r=nullptr;
-                st=lookup(reader,label,r);if(st!=Status::Ok)return st;
+                st=find_label(reader,label,r);if(st!=Status::Ok)return st;
                 if(r)common=true;
                 else if(final)return reject();
                 else {
@@ -631,7 +696,7 @@ private:
             for(const auto label:r.labels){
                 st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
                 const WireAggregateMember* w=nullptr;
-                st=lookup(writer,label,w);if(st!=Status::Ok)return st;
+                st=find_label(writer,label,w);if(st!=Status::Ok)return st;
                 if(!w && final)return reject();
                 if(!w && options_.prevent_type_widening)all_proven=false;
                 if(!w && wd){st=match(r,*wd);if(st!=Status::Ok)return st;if(invalid)return reject();}

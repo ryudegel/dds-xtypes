@@ -239,3 +239,7 @@ WireAssignability와 TypeConsistency 정책, native endpoint 선택 Representati
 ## 2026-12-14 IMPL-113q
 
 부모 `66834301ec61bfaec8be4cb2ea225a001b2868a2`. IMPL-113q: WireAssignability의 active path를 Normal/Data/Holder 별로 구분하고 RAII scope가 종료 시 slot을 해제한다. 기존 depth/steps 경계 유지, KeyHolder collection/union 재귀도 실제 active-pair 검사. 재방문은 양의 증거가 아님. shape-only 순환 collection Indeterminate fixture 작성·미실행. DCR-211 독립 리뷰 대기. 다음 113r. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 IMPL-113r
+
+부모 `9b14411b81228180823637af858e08bc8cc8b0d1`. IMPL-113r: 기존 Minimal union_key_coverage의 primitive discriminator 영역 분할을 공용 WireAssignability KeyHolder로 연결. 명시 label 합집합 및 남은 default 영역마다 실제 writer branch의 reader 존재/related key bound 검사, 같은 label lookup을 data 비교에 재사용. enum domain/비-delimited nested union은 보수적으로 미확정. 양방향 string bound 및 reader default 누락 fixture 작성·미실행. DCR-212 독립 리뷰 대기. 다음 113s. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

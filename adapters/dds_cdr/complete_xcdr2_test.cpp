@@ -717,6 +717,37 @@ int main() {
     }
     {
         using namespace dds::xtypes::detail;
+        // KeyHolder union: writer default 영역과 실제 branch bound를 보존한다.
+        const auto make=[&](bool fallback,std::uint32_t bound){
+            TypeArenaBuilder builder({{8,16},10000});
+            const auto disc=builder.reserve_node(),number=builder.reserve_node(),text=builder.reserve_node();
+            const auto choice=builder.reserve_node(),root=builder.reserve_node();
+            builder.define_node(disc,PrimitiveSpec{Kind::Boolean});
+            builder.define_node(number,PrimitiveSpec{Kind::Int32});
+            builder.define_node(text,StringSpec{Kind::String8,bound});
+            UnionSpec u{"M::Choice",AggregateExt::Mutable,disc,
+                {{1,"a",number,{{std::uint64_t{0}},false}}}};
+            if(fallback)u.branches.push_back({2,"b",text,{{},true}});
+            builder.define_node(choice,std::move(u));
+            builder.define_node(root,StructSpec{"M::Key",AggregateExt::Final,{},{{1,"value",choice,true,false,true}}});
+            return TypeRef(builder.freeze(),root);
+        };
+        const auto narrow=make(true,8),wide=make(true,16),missing=make(false,8);
+        OperationBudget budget({100000,10000,32,131072});
+        WireSchema ns,ws,ms;
+        check(NativeSchema::from_type(narrow,budget,ns)==Status::Ok);
+        check(NativeSchema::from_type(wide,budget,ws)==Status::Ok);
+        check(NativeSchema::from_type(missing,budget,ms)==Status::Ok);
+        WireAssignment result;
+        check(WireAssignability::compare(ns,ws,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::NotAssignable);
+        check(WireAssignability::compare(ws,ns,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::Assignable);
+        check(WireAssignability::compare(ms,ns,budget,result)==Status::Ok &&
+              result.verdict==WireAssignmentVerdict::NotAssignable);
+    }
+    {
+        using namespace dds::xtypes::detail;
         // Flat KeyHolder: outer key의 내부 string bound 손실을 구분한다.
         const auto make_holder=[&](std::uint32_t bound){
             w::CompleteStructType inner{4,{"M::Inner"},{Kind::None},
