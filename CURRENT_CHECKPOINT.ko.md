@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-157q (CURRENT)
+## 2026-12-14 — IMPL-157r (CURRENT)
+
+## IMPL-157r — bind exact XCDR2 APPENDABLE frames to reviewed static fields · PARTIAL/IN_PROGRESS
+
+부모 `cba0a205be5e0c3e9262abe1afb6abac8ea458fc`. 명시적 동일 schema APPENDABLE XCDR2 profile을 기존 reviewed field pack에 연결한다. pinned Core DHEADER를 같은 원점에서 sizing/write/read하고 runtime cap과 정확한 frame extent를 확인한 뒤에만 발행한다. 양 endian golden·짧은 DHEADER·tail·XCDR1 거부 fixture 작성·미실행. schema evolution, XCDR1 APPENDABLE, 일반 compound와 공개 ABI는 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-296 독립 검토 대기. 다음 IMPL-123ag Float128 literal과 기존 Binary128Literal 범위 또는 WP04/WP07 잔여. 이번 구간은 다섯 배치를 개별 저장했다. 부모 시작 실측 5시간 92%, 주간 16%. 직접 확인 불가로 최신 실측 전에 신규 착수 보류. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-157q
 
 ## IMPL-157q — compute exact bare FINAL maximum independently of runtime cap · PARTIAL/IN_PROGRESS
 

@@ -62,10 +62,23 @@ template<class T,class... Fields> class StaticTypeSupport final : public TypeSup
     using Profile=std::conditional_t<text,StaticTextSupportProfile,
         std::conditional_t<sequence,std::conditional_t<boolean_sequence,StaticBooleanSequenceSupportProfile,StaticPrimitiveSequenceSupportProfile>,
             std::conditional_t<array,std::conditional_t<boolean_array,StaticBooleanArraySupportProfile,StaticPrimitiveArraySupportProfile>,StaticScalarProfile>>>;
-    struct State {std::string name;Profile profile;};
+    struct State {std::string name;Profile profile;StaticAggregateFraming framing;};
 public:
     static Status create(std::string_view name,Profile profile,OperationBudget& budget,
                          std::shared_ptr<const StaticTypeSupport>& out) noexcept {
+        return create_profile(name,profile,StaticAggregateFraming::Bare,budget,out);
+    }
+
+    // 내부 exact XCDR2 APPENDABLE profile. caller가 동일 검토 schema를 선택해야 한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    static Status create_delimited_exact(std::string_view name,Profile profile,OperationBudget& budget,
+                                        std::shared_ptr<const StaticTypeSupport>& out) noexcept {
+        return create_profile(name,profile,StaticAggregateFraming::DelimitedExact,budget,out);
+    }
+
+private:
+    static Status create_profile(std::string_view name,Profile profile,StaticAggregateFraming framing,
+                                 OperationBudget& budget,std::shared_ptr<const StaticTypeSupport>& out) noexcept {
         if(name.empty()) return Status::InvalidArgument;
         std::size_t size=0;
         // 큰 고정 배열을 크기 검증 목적으로 stack에 생성하지 않는다.
@@ -77,7 +90,7 @@ public:
             if(status!=Status::Ok)return status;
             try{
                 const auto candidate=std::make_unique<T>();
-                status=size_value(*candidate,profile,budget,size);
+                status=FinalCodec::size(*candidate,profile,budget,size,framing);
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(...){return Status::Error;}
         }else status=size_value(T{},profile,budget,size);
@@ -85,7 +98,7 @@ public:
         status=budget.charge(1,1,name.size());
         if(status!=Status::Ok) return status;
         try {
-            auto state=std::make_shared<const State>(State{std::string(name),profile});
+            auto state=std::make_shared<const State>(State{std::string(name),profile,framing});
             auto candidate=std::shared_ptr<const StaticTypeSupport>(new StaticTypeSupport(std::move(state)));
             out=std::move(candidate);
             return Status::Ok;
@@ -93,6 +106,7 @@ public:
           catch(const std::length_error&) {return Status::LimitExceeded;}
           catch(...) {return Status::Error;}
     }
+public:
     std::string_view get_type_name() const noexcept override {return state_->name;}
     Status create_data(OperationBudget& budget,OwnedSample& out) const noexcept override {
         constexpr auto items=array?array_extent:final_struct?sizeof...(Fields):1;
@@ -189,15 +203,24 @@ public:
         if(value==&input)return Status::InvalidArgument;
         return replace_final(input,*value,budget);
     }
-    // 검토 FINAL body의 타입 상한만 질의한다. 개별 표본의 runtime cap은 serialize 경로에서 확인한다.
+    // FINAL에서는 이전과 동일하게 bare body 타입 상한을 반환한다.
     template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
     Status max_final_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
+        if(state_->framing!=StaticAggregateFraming::Bare)return Status::Unsupported;
         return FinalCodec::max_bare_size(state_->profile,budget,out);
+    }
+    // 선택된 XCDR2 APPENDABLE profile의 선언 상한은 DHEADER를 포함한다.
+    template<class U=T,std::enable_if_t<std::is_same_v<T,U> && final_struct,int> =0>
+    Status max_delimited_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
+        if(state_->framing!=StaticAggregateFraming::DelimitedExact)return Status::Unsupported;
+        return FinalCodec::max_size(state_->profile,budget,out,state_->framing);
     }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
-        return value?size_value(*value,state_->profile,budget,out):Status::Precondition;
+        if(!value)return Status::Precondition;
+        if constexpr(final_struct)return FinalCodec::size(*value,state_->profile,budget,out,state_->framing);
+        else return size_value(*value,state_->profile,budget,out);
     }
     Status serialize(const ConstSampleRef& sample,OperationBudget& budget,
                      std::vector<std::uint8_t>& out) const noexcept override {
@@ -212,7 +235,7 @@ public:
             catch(const std::length_error&){return Status::LimitExceeded;}
             catch(...){return Status::Error;}
         }
-        else if constexpr(final_struct)return FinalCodec::encode_atomic(*value,state_->profile,budget,out);
+        else if constexpr(final_struct)return FinalCodec::encode_atomic(*value,state_->profile,budget,out,state_->framing);
         else return StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out);
     }
     Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
@@ -261,7 +284,7 @@ public:
             catch(const std::length_error&){return Status::LimitExceeded;}
             catch(...){return Status::Error;}
         }
-        else if constexpr(final_struct)return FinalCodec::decode_bare_exact(bytes,state_->profile,*value,budget);
+        else if constexpr(final_struct)return FinalCodec::decode_exact(bytes,state_->profile,*value,budget,state_->framing);
         else return StaticScalarCodec<T>::decode_bare_exact(bytes,state_->profile,*value,budget);
     }
 private:
@@ -312,7 +335,7 @@ private:
         else{
             // optional presence를 포함한 실제 wire 크기와 후보 복사 비용을 발행 전에 검사한다.
             std::size_t measured=0;
-            const auto st=FinalCodec::size(source,state_->profile,budget,measured);
+            const auto st=FinalCodec::size(source,state_->profile,budget,measured,state_->framing);
             if(st!=Status::Ok)return st;
             const auto copy=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
             if(copy!=Status::Ok)return copy;

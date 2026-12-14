@@ -1,6 +1,7 @@
 #pragma once
 
 #include "StaticScalarCodec.hpp"
+#include <dds/cdr/Xcdr2Codec.h>
 #include <dds/xtypes/detail/MemberId.hpp>
 #include <array>
 #include <limits>
@@ -10,6 +11,9 @@
 #include <utility>
 
 namespace dds::xtypes::detail {
+
+// 현재 두 profile은 동일한 검토 field pack의 정확한 frame만 사용한다.
+enum class StaticAggregateFraming {Bare, DelimitedExact};
 
 // 선언 순서와 member ID는 사용자가 검토한 구체 타입의 descriptor에서 공급한다.
 template<std::uint32_t MemberId, auto Pointer>
@@ -68,16 +72,20 @@ public:
     static constexpr bool reviewed=supported;
     // 이 순서는 wire의 선언 순서이며 ID 정렬 결과가 아니다.
     static constexpr std::array<std::uint32_t,sizeof...(Fields)> member_ids{{Fields::id...}};
-    static Status size(const T& sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
+    static Status size(const T& sample,StaticScalarProfile p,OperationBudget& budget,std::size_t& out,
+                       StaticAggregateFraming framing=StaticAggregateFraming::Bare) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
             if(!valid(p))return Status::InvalidArgument;
-            if(optional && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            if(!delimited && framing!=StaticAggregateFraming::Bare)return Status::InvalidArgument;
+            if((optional || delimited) && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
             if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator s(p.version,p.max_bytes);
-            // 필드별 독립 크기를 더하지 않고 단일 CDR 정렬 원점을 이어간다.
-            if(!(size_field(s,sample.*Fields::pointer) && ...))return Status::LimitExceeded;
+            // DHEADER와 필드를 동일한 CDR 정렬 원점에서 센다.
+            if((delimited && !s.dheader()) || !(size_field(s,sample.*Fields::pointer) && ...) ||
+               !header_extent(s.size(),delimited))return Status::LimitExceeded;
             out=s.size();return Status::Ok;
         }
     }
@@ -86,29 +94,41 @@ public:
     // fixed-width 정렬 후의 끝 위치는 시작 위치에 대해 단조이며 optional present는
     // 같은 presence byte 이후 payload만 추가한다. 따라서 모두 present인 배치가 최대다.
     static Status max_bare_size(StaticScalarProfile p,OperationBudget& budget,std::size_t& out) noexcept {
+        return max_size(p,budget,out,StaticAggregateFraming::Bare);
+    }
+    static Status max_size(StaticScalarProfile p,OperationBudget& budget,std::size_t& out,
+                           StaticAggregateFraming framing) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
             if(!valid(p))return Status::InvalidArgument;
-            if(optional && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            if(!delimited && framing!=StaticAggregateFraming::Bare)return Status::InvalidArgument;
+            if((optional || delimited) && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
             if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator maximum(p.version,(std::numeric_limits<std::size_t>::max)());
-            if(!(size_field_layout<Field<Fields>>(maximum,true) && ...))return Status::LimitExceeded;
+            if((delimited && !maximum.dheader()) || !(size_field_layout<Field<Fields>>(maximum,true) && ...) ||
+               !header_extent(maximum.size(),delimited))return Status::LimitExceeded;
             out=maximum.size();
             return Status::Ok;
         }
     }
 
     static Status encode_atomic(const T& sample,StaticScalarProfile p,OperationBudget& budget,
-                                std::vector<std::uint8_t>& out) noexcept {
+                                std::vector<std::uint8_t>& out,
+                                StaticAggregateFraming framing=StaticAggregateFraming::Bare) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
-            std::size_t measured=0;auto st=size(sample,p,budget,measured);if(st!=Status::Ok)return st;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            std::size_t measured=0;auto st=size(sample,p,budget,measured,framing);if(st!=Status::Ok)return st;
             st=budget.charge(sizeof...(Fields),0,measured);if(st!=Status::Ok)return st;
             try{
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
+                std::size_t marker=0;
                 if(!b.reserve_output(measured) ||
+                   (delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker)) ||
                    !(write_field(b,sample.*Fields::pointer) && ...) ||
+                   (delimited && !cdr::Xcdr2Codec::end_delimited(b,marker)) ||
                    b.input_size()!=measured)return Status::Error;
                 std::vector<std::uint8_t> next;if(!b.exchange_output(next))return Status::Error;
                 out.swap(next);return Status::Ok;
@@ -137,10 +157,16 @@ public:
 
     static Status decode_bare_exact(ByteView input,StaticScalarProfile p,T& target,
                                     OperationBudget& budget) noexcept {
+        return decode_exact(input,p,target,budget,StaticAggregateFraming::Bare);
+    }
+    static Status decode_exact(ByteView input,StaticScalarProfile p,T& target,OperationBudget& budget,
+                               StaticAggregateFraming framing) noexcept {
         if constexpr(!supported)return Status::Unsupported;
         else{
             if(!valid(p))return Status::InvalidArgument;
-            if(optional && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
+            const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
+            if(!delimited && framing!=StaticAggregateFraming::Bare)return Status::InvalidArgument;
+            if((optional || delimited) && p.version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
             if(input.size>p.max_bytes)return Status::LimitExceeded;
             if(!input.data)return Status::Malformed;
             // budget 차감 자체도 입력을 손상시킬 수 있으므로 세 범위의 비중첩을 확인한다.
@@ -154,10 +180,11 @@ public:
                 // 모든 optional이 absent인 경우가 최소 크기다. 그보다 짧은 frame은
                 // Core 후보 할당 이전에 거부하고 현재 target의 presence에 의존하지 않는다.
                 cdr::CdrSizeCalculator minimum(p.version,p.max_bytes);
-                if(!(size_field_layout<Field<Fields>>(minimum,false) && ...))return Status::LimitExceeded;
+                if((delimited && !minimum.dheader()) || !(size_field_layout<Field<Fields>>(minimum,false) && ...))
+                    return Status::LimitExceeded;
                 if(input.size<minimum.size())return Status::Malformed;
             }else{
-                std::size_t measured=0;st=size(target,p,budget,measured);if(st!=Status::Ok)return st;
+                std::size_t measured=0;st=size(target,p,budget,measured,framing);if(st!=Status::Ok)return st;
                 if(input.size!=measured)return Status::Malformed;
             }
             st=reserve_core_decode(budget,{0,input.size,8},input.size);if(st!=Status::Ok)return st;
@@ -168,6 +195,11 @@ public:
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
                 if(!b.configure_decode_budgets(0,input.size,8) ||
                    !b.borrow_input(input.data,input.size))return Status::Error;
+                // 같은 schema exact 경로는 DHEADER가 입력 전체를 정확히 감쌀 때만 진행한다.
+                // suffix 생략/skip 및 version evolution은 별도 계약이 필요하다.
+                std::size_t end=0;
+                if(delimited && (!cdr::Xcdr2Codec::read_delimited(b,end) || end!=input.size))
+                    return Status::Malformed;
                 // 기존 대상의 비직렬화 상태를 보존하며 독립 typed 후보에만 읽는다.
                 auto candidate=std::make_unique<T>(target);
                 if(!(read_field(b,(*candidate).*Fields::pointer) && ...) ||
@@ -179,6 +211,10 @@ public:
     }
 
 private:
+    static bool header_extent(std::size_t size,bool delimited) noexcept {
+        return !delimited || (size>=4 && size-4<=(std::numeric_limits<std::uint32_t>::max)());
+    }
+
     template<class F>
     static bool append_field(const T& sample,std::string& candidate,std::size_t max_chars,
                              OperationBudget& budget,bool& first,Status& status) noexcept {

@@ -400,6 +400,41 @@ int main(){
             ==Status::Unsupported && maximum==21);
     }
     {
+        // 동일 검토 schema의 APPENDABLE XCDR2: Core DHEADER, 양 endian 및 exact extent.
+        struct Record {bool flag;std::optional<std::int32_t> value;};
+        using Support=StaticTypeSupport<Record,StaticField<0,&Record::flag>,StaticField<1,&Record::value>>;
+        for(auto endian:{dds::cdr::Endianness::LITTLE,dds::cdr::Endianness::BIG}){
+            auto budget=enough();
+            std::shared_ptr<const Support> support;
+            check(Support::create_delimited_exact("Appendable",{dds::cdr::CdrVersion::XCDR2,endian,12},
+                budget,support)==Status::Ok);
+            const bool little=endian==dds::cdr::Endianness::LITTLE;
+            const std::vector<std::uint8_t> frame=little?
+                std::vector<std::uint8_t>{8,0,0,0,1,1,0,0,7,0,0,0}:
+                std::vector<std::uint8_t>{0,0,0,8,1,1,0,0,0,0,0,7};
+            OwnedSample sample;
+            check(from_cdr_buffer(*support,{frame.data(),frame.size()},budget,sample)==Status::Ok);
+            std::size_t maximum=0;
+            check(support->max_final_serialized_size(budget,maximum)==Status::Unsupported && maximum==0);
+            check(support->max_delimited_serialized_size(budget,maximum)==Status::Ok && maximum==12);
+            auto bad=frame;
+            bad[little?0:3]=7;
+            check(from_cdr_buffer(*support,{bad.data(),bad.size()},budget,sample)==Status::Malformed);
+            auto suffix=frame;
+            suffix[little?0:3]=9;
+            suffix.push_back(0);
+            const auto saved=support;
+            check(Support::create_delimited_exact("Wider",{dds::cdr::CdrVersion::XCDR2,endian,16},
+                budget,support)==Status::Ok);
+            OwnedSample other;
+            check(from_cdr_buffer(*support,{suffix.data(),suffix.size()},budget,other)==Status::Malformed && !other);
+            std::vector<std::uint8_t> actual;
+            check(to_cdr_buffer(*saved,sample,budget,actual)==Status::Ok && actual==frame);
+            check(Support::create_delimited_exact("Invalid",{dds::cdr::CdrVersion::XCDR1,endian,12},
+                budget,support)==Status::Unsupported);
+        }
+    }
+    {
         // C++17 descriptor의 중복 member ID/pointer와 잘못된 ID, inherited pointer를 거부한다.
         struct Record {std::int32_t a,b;};
         using Good=StaticFinalStructCodec<Record,StaticField<7,&Record::a>,StaticField<2,&Record::b>>;

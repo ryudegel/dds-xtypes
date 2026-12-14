@@ -1233,3 +1233,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157q — compute exact bare FINAL maximum independently of runtime cap · PARTIAL/IN_PROGRESS
 
 부모 `ca095d47ff959badf9ae8237326e30583344549b`. 고정 Core CdrSizeCalculator의 단조 정렬 원점을 사용해 reviewed FINAL body의 모든 optional-present 선언 최대를 계산한다. 실제 표본 size와 minimum 검사도 동일 field 레이아웃을 사용한다. 좁은 runtime cap, 4가지 presence, encode extent, XCDR1 optional 거부 fixture 작성·미실행. 외부 framing과 범용 compound 최대는 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-295 독립 검토 대기. 다음 IMPL-157r 제한된 APPENDABLE profile 경계 검토 또는 독립 123ag Float128 literal 후보. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157r — bind exact XCDR2 APPENDABLE frames to reviewed static fields · PARTIAL/IN_PROGRESS
+
+부모 `cba0a205be5e0c3e9262abe1afb6abac8ea458fc`. 명시적 동일 schema APPENDABLE XCDR2 profile을 기존 reviewed field pack에 연결한다. pinned Core DHEADER를 같은 원점에서 sizing/write/read하고 runtime cap과 정확한 frame extent를 확인한 뒤에만 발행한다. 양 endian golden·짧은 DHEADER·tail·XCDR1 거부 fixture 작성·미실행. schema evolution, XCDR1 APPENDABLE, 일반 compound와 공개 ABI는 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-296 독립 검토 대기. 다음 IMPL-123ag Float128 literal과 기존 Binary128Literal 범위 또는 WP04/WP07 잔여. 이번 구간은 다섯 배치를 개별 저장했다. 부모 시작 실측 5시간 92%, 주간 16%. 직접 확인 불가로 최신 실측 전에 신규 착수 보류. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
