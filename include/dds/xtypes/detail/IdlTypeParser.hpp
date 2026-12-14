@@ -7,6 +7,7 @@
 #include "ScopedAggregateResolver.hpp"
 #include "TypeParser.hpp"
 #include "AnnotationStringDescriptor.hpp"
+#include "ScopedAnnotationDeclarations.hpp"
 
 #include <array>
 #include <charconv>
@@ -132,7 +133,7 @@ private:
             if(token_.lexeme=="#"){include_document(module_depth);return;}
             const bool annotated=accept("@");
             if(annotated && accept("annotation")){
-                publish_root(annotation_type());
+                if(const auto root=annotation_type())publish_root(*root);
                 return;
             }
             std::optional<std::uint32_t> bit_bound;
@@ -930,8 +931,7 @@ private:
             return owner;
         }
 
-        SourceTypeRef annotation_type() {
-            if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
+        std::optional<SourceTypeRef> annotation_type() {
             const auto token=name();
             expect("{");
             std::vector<AnnotationParameter> params;
@@ -970,7 +970,17 @@ private:
             }
             expect(";");
             check(budget_.charge(token.size()+1,1,token.size()+sizeof(AnnotationSpec)));
-            const auto ref=builder_.declare_annotation(token);
+            const auto definition=builder_.declare_annotation_definition(token);
+            const auto& ref=definition.annotation();
+            if(definition.ordinal()!=0){
+                // 동일 lexical symbol의 재정의는 canonical schema와 비교만 하고 root/node를 중복 생성하지 않는다.
+                ParserSemanticWork work(budget_);
+                require(ScopedAnnotationDeclarationBuilder::consistent_parameters(
+                    builder_.annotation_spec(ref).parameters,params,
+                    [&](NodeId id)->const TypeSpec&{return builder_.defined_at(id);},work.remaining()));
+                return std::nullopt;
+            }
+            if(roots_.size()>=limits_.type_count)throw Failure{Status::LimitExceeded};
             const auto node=builder_.reserve_node();
             // 기존 annotation symbol과 검증된 선언 노드를 하나의 source arena에 결속한다.
             builder_.define_annotation_node(ref,node,AnnotationSpec{

@@ -121,8 +121,8 @@ private:
         return entries_.emplace(id, Binding{std::move(declaration), 1}).first->second.declaration;
     }
     static void debit(std::size_t& steps) { ScopedAnnotationDeclarations::debit(steps); }
-    bool same_constant_type(NodeId lhs, NodeId rhs, std::size_t& steps) const {
-        const auto read = [&](NodeId id) -> const TypeSpec& { return types_->arena().at(id); };
+    template<class Read>
+    static bool same_constant_type(NodeId lhs, NodeId rhs, Read read,std::size_t& steps) {
         lhs = resolve_alias_node(lhs, read, steps);
         rhs = resolve_alias_node(rhs, read, steps);
         if (lhs == rhs) return true;
@@ -164,17 +164,38 @@ private:
     }
     bool consistent(const AnnotationDeclaration& a, const AnnotationDeclaration& b,
         std::size_t& steps) const {
-        const auto& lhs = a.parameters();
-        const auto& rhs = b.parameters();
+        return consistent_parameters(a.parameters(),b.parameters(),[&](NodeId id)->const TypeSpec&{
+            return types_->arena().at(id);
+        },steps);
+    }
+public:
+    // 기존 freeze 후 비교와 IDL의 freeze 전 재정의 비교가 동일한 타입/값 계약을 사용한다.
+    // read는 같은 authoritative arena를 읽으며 두 번째 schema를 만들지 않는다.
+    template<class Read>
+    static bool consistent_parameters(const std::vector<AnnotationParameter>& lhs,
+            const std::vector<AnnotationParameter>& rhs,Read read,std::size_t& steps) {
         if (lhs.size() != rhs.size()) return false;
         for (std::size_t i = 0; i < lhs.size(); ++i) {
             debit(steps);
             if (lhs[i].name != rhs[i].name || lhs[i].member_id != rhs[i].member_id ||
-                !same_constant_type(lhs[i].type, rhs[i].type, steps) ||
-                !same_default(lhs[i].default_value, rhs[i].default_value)) return false;
+                !same_constant_type(lhs[i].type, rhs[i].type,read,steps)) return false;
+            // 가변 길이 default 비교는 실제 바이트 수에 비례한다.
+            if(lhs[i].default_value){
+                const auto& value=*lhs[i].default_value;
+                const auto bytes=std::visit([](const auto& v)->std::size_t{
+                    using V=std::decay_t<decltype(v)>;
+                    if constexpr(std::is_same_v<V,std::string> || std::is_same_v<V,std::u16string>)
+                        return v.size();
+                    else return 1;
+                },value);
+                if(bytes>steps)throw std::length_error("annotation redefinition value comparison budget");
+                steps-=bytes;
+            }
+            if(!same_default(lhs[i].default_value, rhs[i].default_value))return false;
         }
         return true;
     }
+private:
     const ScopedTypeModel::Ref types_;
     const std::size_t max_entries_, steps_;
     std::map<ScopeSymbolId, Binding> entries_;

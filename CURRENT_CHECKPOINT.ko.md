@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123y (CURRENT)
+
+## IMPL-123y — validate annotation redefinitions against canonical schema · PARTIAL/IN_PROGRESS
+
+부모 `824221fdc3700e788c2b1e819a35140344659c39`. ScopeRegistry definition ordinal과 기존 ScopedAnnotationDeclarationBuilder 비교 계약을 공유해 동일 scope 재정의의 parameter 이름/순서/타입/명시 default를 검사. 두 번째 annotation schema/root 미생성, 가변 default 비교 작업량 차감. parser의 parameter annotation 동등성은 다음 배치에서 별도 처리. fixture 미실행. DCR-279 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123x (CURRENT)
 
 ## IMPL-123x — retain builtin annotation occurrence chronology · PARTIAL/IN_PROGRESS

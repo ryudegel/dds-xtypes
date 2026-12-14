@@ -1161,3 +1161,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-123x — retain builtin annotation occurrence chronology · PARTIAL/IN_PROGRESS
 
 부모 `68ef392d5f733425567e5ece0c1555c5f6aa1d68`. 기존 aggregate/member/discriminator/enum literal/bit flag builtin lowering의 source occurrence를 BuiltinSiteBuilder로 연결. bare는 빈 lexical, explicit는 unknown 유지. catalog 정적 name storage, 같은 token ordinal, custom/builtin 충돌 확인. module scope occurrence, explicit builtin literal 및 미지원 builtin semantics는 보류. fixture 미실행. DCR-278 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123y — validate annotation redefinitions against canonical schema · PARTIAL/IN_PROGRESS
+
+부모 `824221fdc3700e788c2b1e819a35140344659c39`. ScopeRegistry definition ordinal과 기존 ScopedAnnotationDeclarationBuilder 비교 계약을 공유해 동일 scope 재정의의 parameter 이름/순서/타입/명시 default를 검사. 두 번째 annotation schema/root 미생성, 가변 default 비교 작업량 차감. parser의 parameter annotation 동등성은 다음 배치에서 별도 처리. fixture 미실행. DCR-279 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.

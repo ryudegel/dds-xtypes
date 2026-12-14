@@ -316,6 +316,15 @@ int main() {
                 options,annotation_budget,applied)==Status::Ok);
             const auto expression=applied.roots[1];
             check(!expression.custom_annotations({expression.node(),AnnotationSiteKind::Type,0})[0].lexical);
+            // 같은 scope의 재정의는 같은 resolved 타입/default를 요구하며 root는 하나다.
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value default 2; }; @annotation Tag { long value default 1+1; }; @Tag struct Item { long x; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto redefined=applied.roots[1];
+            check(std::get<std::int64_t>(redefined.custom_annotations({redefined.node(),AnnotationSiteKind::Type,0})[0].values[0])==2);
+            check(idl.load_document({"local:model.idl",
+                "@annotation Tag { long value default 2; }; @annotation Tag { long value default 3; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(redefined));
             const auto saved=applied.roots[1];
             check(idl.load_document({"local:model.idl",
                 "@annotation Tag { long value; }; @Tag(3) typedef long A,A;"},
