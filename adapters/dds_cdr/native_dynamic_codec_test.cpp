@@ -1438,6 +1438,23 @@ int main(){
         check(wrong->get_final(sr,budget,saved)==Status::Ok && saved.head==42 && !saved.child);
         ValueInput value{};
         check(dyn->get(dr,{{MemberSelector{1}}},budget,value)==Status::Ok && std::get<std::int64_t>(value.scalar)==0);
+        using Good=StaticTypeSupport<Outer,StaticField<1,&Outer::head>,
+            StaticStructField<2,&Outer::child,StaticField<7,&Inner::value>>>;
+        std::shared_ptr<const Good> good;
+        check(Good::create("Outer",{profile.version,profile.endian,profile.max_bytes},budget,good)==Status::Ok);
+        OwnedSample g;SampleRef gw;ConstSampleRef gr;
+        check(good->create_data(budget,g)==Status::Ok && good->borrow_data(g,gw)==Status::Ok &&
+              good->borrow_data(g,gr)==Status::Ok);
+        check(good->set_final(gw,{9,Inner{11}},budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*good,gw,budget)==Status::Ok);
+        check(good->get_final(gr,budget,saved)==Status::Ok && saved.head==0 && !saved.child);
+        const std::vector<std::uint8_t> wire{5,0,0,0,1,0,0,0,42,0,0,0};
+        check(dyn->deserialize({wire.data(),wire.size()},dw,budget)==Status::Ok);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*good,gw,budget)==Status::Ok);
+        check(good->get_final(gr,budget,saved)==Status::Ok && saved.head==5 && saved.child && saved.child->value==42);
+        OperationBudget shallow({1000,1000,1,65536});
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*good,gw,shallow)==Status::BudgetExceeded);
+        check(good->get_final(gr,budget,saved)==Status::Ok && saved.head==5 && saved.child->value==42);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

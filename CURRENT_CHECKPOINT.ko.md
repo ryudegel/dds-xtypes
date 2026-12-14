@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164k (CURRENT)
+
+## IMPL-164k — read nested native structures into one typed static candidate · PARTIAL/IN_PROGRESS
+
+부모 `7d986e81a55a2396a91a2e0fcdc785d78db872f2`. 재귀 FieldMapping을 동일 ConstBoundAccess revision에서 실제 child instance/node와 대조하고 하나의 상위 typed 후보에 required/optional child 값을 읽는다. 부재 optional은 reset하고 존재 시 후보 내부 emplace, 읽기 오류 및 wire cap 실패는 기존 표본을 보존한다. dynamic→static fixture 작성·미실행. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-363 독립 검토 대기. 다음: 동일 Edit stage의 재귀 static→dynamic 쓰기. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-164j (CURRENT)
 
 ## IMPL-164j — map explicit nested static descriptors to immutable native structure slots · PARTIAL/IN_PROGRESS

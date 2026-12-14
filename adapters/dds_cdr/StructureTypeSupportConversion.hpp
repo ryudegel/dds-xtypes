@@ -436,13 +436,12 @@ private:
                                    const ConstBoundAccess& access,std::uint64_t root,
                                    const std::vector<FieldMapping>& mapping,OperationBudget& budget) noexcept {
         if(mapping.size()!=sizeof...(Fields))return Status::Error;
-        auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
+        auto st=budget.charge(1,1,sizeof(T));
         if(st!=Status::Ok)return st;
         try{
             auto candidate=std::make_unique<T>(output);
-            std::size_t index=0;
-            if(!((st=read_field<T,Fields>(*candidate,access,root,mapping[index++].address,budget),st==Status::Ok) && ...))
-                return st;
+            st=read_fields(*candidate,access,root,mapping,budget,StaticFieldPack<Fields...>{});
+            if(st!=Status::Ok)return st;
             // 대상 profile의 wire cap과 no-throw assignment는 기존 FINAL 값 교체가 관리한다.
             return target_support.replace_final(*candidate,output,budget);
         }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -559,32 +558,61 @@ private:
         return Status::Ok;
     }
 
+    // 하나의 상위 typed candidate에서만 재귀적으로 값을 채운다.
+    // 매 단계의 mapping 수 및 semantic depth를 확인하고 전체 발행은 호출자만 수행한다.
+    template<class T,class... Fields>
+    static Status read_fields(T& candidate,const ConstBoundAccess& access,std::uint64_t root,
+                              const std::vector<FieldMapping>& mapping,OperationBudget& budget,
+                              StaticFieldPack<Fields...>) noexcept {
+        if(mapping.size()!=sizeof...(Fields))return Status::Error;
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        std::size_t index=0;
+        if(!((st=read_field<T,Fields>(candidate,access,root,mapping[index++],budget),st==Status::Ok) && ...))
+            return st;
+        return Status::Ok;
+    }
+
     template<class T,class F>
-    static Status read_field(T& candidate,const ConstBoundAccess& access,std::uint64_t root,LayoutAddress address,
-                             OperationBudget& budget) noexcept {
+    static Status read_field(T& candidate,const ConstBoundAccess& access,std::uint64_t root,
+                             const FieldMapping& mapping,OperationBudget& budget) noexcept {
         using Traits=FieldTraits<T,F>;
         using V=typename Traits::Value;
-        constexpr auto kind=ScalarValueTransfer::kind<V>();
-        if constexpr(StaticNestedCodec<V,F>::nested)return Status::Unsupported;
-        else {
+        using Nested=StaticNestedCodec<V,F>;
         auto& field=candidate.*F::pointer;
-        // optional 부재는 값 default와 구분하고 typed 후보만 변경한다.
-        if constexpr(Traits::optional){
-            bool present=false;
-            const auto presence=access.slot_present(root,address,present,budget);
-            if(presence!=Status::Ok)return presence;
-            if(!present){field.reset();return Status::Ok;}
-        }
-        ValueInput value{};
-        const auto st=access.read_slot(root,address,value,budget);
-        if(st!=Status::Ok)return st;
-        if constexpr(kind==Kind::None)return Status::Unsupported;
-        else{
-            V decoded{};
-            const auto checked=ScalarValueTransfer::unpack(value,decoded);
-            if(checked==Status::Ok)field=decoded;
-            return checked;
-        }
+        if constexpr(Nested::nested){
+            std::optional<ConstBoundAccess::ChildLocation> child;
+            const auto st=access.resolve_child_location(root,mapping.address,child,budget);
+            if(st!=Status::Ok)return st;
+            if(!child){
+                if constexpr(Traits::optional){field.reset();return Status::Ok;}
+                else return Status::Error;
+            }
+            if(child->node!=mapping.node)return Status::Error;
+            if constexpr(Traits::optional){
+                // 별도 하위 표본이나 stack 사본을 만들지 않는다.
+                if(!field)field.emplace();
+                return read_fields(*field,access,child->instance,mapping.children,budget,typename Nested::Fields{});
+            }else return read_fields(field,access,child->instance,mapping.children,budget,typename Nested::Fields{});
+        }else{
+            if(!mapping.children.empty())return Status::Error;
+            constexpr auto kind=ScalarValueTransfer::kind<V>();
+            if constexpr(Traits::optional){
+                bool present=false;
+                const auto presence=access.slot_present(root,mapping.address,present,budget);
+                if(presence!=Status::Ok)return presence;
+                if(!present){field.reset();return Status::Ok;}
+            }
+            ValueInput value{};
+            const auto st=access.read_slot(root,mapping.address,value,budget);
+            if(st!=Status::Ok)return st;
+            if constexpr(kind==Kind::None)return Status::Unsupported;
+            else{
+                V decoded{};
+                const auto checked=ScalarValueTransfer::unpack(value,decoded);
+                if(checked==Status::Ok)field=decoded;
+                return checked;
+            }
         }
     }
 
