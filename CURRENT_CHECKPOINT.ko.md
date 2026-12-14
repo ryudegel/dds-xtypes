@@ -1,3 +1,7 @@
+## 2026-12-14 — IMPL-110m native bitset metadata · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `fe3c854fc361b0cfdabd43767294e09ecb726106`. IMPL-110m: 이전 NativeSchema가 Bitset의 field/extent를 누락하고 빈 DTO로 통과시키던 경계 보완. 기존 TypeArena base chain/absolute position을 재사용해 선언 extent 및 field를 투영; 원격 extent Unknown 유지. Boolean/uint16 position 밖은 Unsupported, sample wire assignability는 아직 Indeterminate. enum default 탐색 work 계상. 상속 bitset fixture 작성·미실행. DCR-209 독립 리뷰 대기. 다음 110n. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-108u mixed lookup snapshot · PARTIAL/IN_PROGRESS (CURRENT)
 
 부모 `1b28d25fbd7adb4fa784cc6c0da45ded133d39b0`. IMPL-108u: mixed ordinary/SCC 원본을 동일 lock과 deadline의 내부 snapshot으로 조회. ordinary와 SCC 기존 경로가 같은 read_records를 재사용하며 DTO 종류는 별도 유지, ObjectRecord 메타데이터 예약 바이트도 선차감. 누락/혼합 정상/실패 출력 보존 fixture 작성·미실행. DCR-208 독립 리뷰 대기. 다음 110m. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

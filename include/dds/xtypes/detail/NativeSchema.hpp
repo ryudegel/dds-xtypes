@@ -39,6 +39,8 @@ public:
                 }else if(const auto* enumeration=std::get_if<EnumSpec>(&spec)){
                     node.bit_bound=static_cast<std::uint16_t>(enumeration->bound);
                     node.enumerated_ext=enumeration->ext;
+                    // 기본 literal 탐색도 실제 선언 개수만큼 선차감한다.
+                    st=budget.charge(enumeration->literals.size(),0,0);if(st!=Status::Ok)return st;
                     node.enum_default_value=enumeration->literals[default_literal_index(enumeration->literals)].value;
                     for(const auto& literal:enumeration->literals){
                         st=enumerated_entry(node,literal.value,literal.is_default?std::uint16_t{0x40}:std::uint16_t{0},
@@ -50,6 +52,10 @@ public:
                         st=enumerated_entry(node,static_cast<std::int32_t>(flag.position),0,flag.name,budget);
                         if(st!=Status::Ok)return st;
                     }
+                }else if(std::holds_alternative<BitsetSpec>(spec)){
+                    // Native bitset의 선언 extent와 상속된 절대 위치를 같은 Arena에서 취득.
+                    st=project_bitset(*state.model.arena(),state.model_nodes[i],budget,node);
+                    if(st!=Status::Ok)return st;
                 }else if(const auto* structure=std::get_if<StructSpec>(&spec)){
                     const auto ext=structure->ext;
                     node.extensibility=ext==AggregateExt::Final?WireAggregateExt::Final:
@@ -114,6 +120,30 @@ public:
     }
 
 private:
+    // 검증된 Arena의 base chain을 따라 실제 절대 위치로 투영한다.
+    // Boolean 및 1.3 wire position 범위 밖은 양의 wire 증거로 변환하지 않는다.
+    static Status project_bitset(const TypeArena& arena,NodeId id,OperationBudget& budget,
+                                 WireSchemaNode& node) {
+        node.bitset_extent=arena.bitset_extent(id);
+        for(;;){
+            auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+            const auto& spec=std::get<BitsetSpec>(arena.at(id));
+            for(std::size_t i=0;i<spec.fields.size();++i){
+                const auto& field=spec.fields[i];
+                const auto position=arena.bitfield_position(id,i);
+                if(field.holder==Kind::Boolean || position>(std::numeric_limits<std::uint16_t>::max)())
+                    return Status::Unsupported;
+                st=budget.charge(node.bitfields.size()+1,1,sizeof(BitfieldSpec));if(st!=Status::Ok)return st;
+                st=budget.charge(field.name.size(),0,field.name.size());if(st!=Status::Ok)return st;
+                const auto where=std::lower_bound(node.bitfields.begin(),node.bitfields.end(),position,
+                    [](const auto& item,std::uint32_t pos){return item.position<pos;});
+                node.bitfields.insert(where,{field.name,position,field.width,field.holder});
+            }
+            if(!spec.base)break;
+            id=*spec.base;
+        }
+        return Status::Ok;
+    }
     // 선언 순서는 default 산정에만 사용하고 wire 정규 순서는 값/위치 기준.
     // 삽입 이동 및 검색 비용을 선차감한다.
     static Status enumerated_entry(WireSchemaNode& node,std::int32_t value,std::uint16_t flags,

@@ -1007,6 +1007,22 @@ int main() {
     }
     const w::CompleteBitsetType bitset{0,{"M::Bits"},{{2,0,4,Kind::UInt8,"Small"},{16,0,8,Kind::UInt16,"Large"}},32};
     witnessed_fixture(bitset,"58000000f253000050000000000000001000000000000000080000004d3a3a426974730034000000020000001400000002000000040d000006000000536d616c6c000000140000001000000008060000060000004c61726765000000","826899a7e681c5938d73de712f69");
+    {
+        using namespace dds::xtypes::detail;
+        TypeArenaBuilder builder({{4,8},10000});
+        const auto base=builder.reserve_node(),derived=builder.reserve_node();
+        builder.define_node(base,BitsetSpec{"M::BaseBits",16,{{"low",2,4,Kind::UInt8}}});
+        builder.define_node(derived,BitsetSpec{"M::DerivedBits",16,{{"high",1,4,Kind::UInt8}},base});
+        OperationBudget budget({50000,5000,32,65536});
+        WireSchema schema;
+        check(NativeSchema::from_type(TypeRef(builder.freeze(),derived),budget,schema)==Status::Ok);
+        const auto& node=schema.nodes()->at(schema.root());
+        check(node.bitset_extent==32 && node.bitfields.size()==2 &&
+              node.bitfields[0].position==2 && node.bitfields[1].position==17);
+        WireAssignment assignment;
+        check(WireAssignability::compare(schema,schema,budget,assignment)==Status::Ok &&
+              assignment.verdict==WireAssignmentVerdict::Indeterminate);
+    }
     const w::CompleteAnnotationType annotation{0,{"M::Note"},{{0,integer,"count",Kind::Int32,std::int64_t{3},true},
         {0,integer,"level",Kind::Int32,std::int64_t{-8},true}},std::vector<std::size_t>{1,0}};
     witnessed_fixture(annotation,"4c000000f25000000c000000080000004d3a3a4e6f7465003400000002000000140000000000040006000000636f756e74000400030000001400000000000400060000006c6576656c000400f8ffffff","6c674da01afeda2057407592b359");

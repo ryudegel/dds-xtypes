@@ -59,8 +59,10 @@ struct WireSchemaNode {
     std::optional<Extensibility> enumerated_ext;
     std::optional<std::int32_t> enum_default_value;
     // Annex B에서 관찰 가능한 logical bitfield만 저장한다.
-    // 전체 extent/상속/샘플 CDR layout은 알 수 없으며 별도 계약이다.
+    // 원격 Annex B에서는 전체 extent가 Unknown이다. native만 선언 extent를 보존.
+    // 절대 bit position은 sample CDR offset이나 C++ ABI가 아니다.
     std::vector<BitfieldSpec> bitfields;
+    std::optional<std::uint32_t> bitset_extent;
 };
 
 class WireSchema final {
@@ -125,7 +127,8 @@ private:
                         return Status::Malformed;
                     end=field.position+field.width;
                 }
-            }else if(!node.bitfields.empty())return Status::Malformed;
+                if(node.bitset_extent && end>*node.bitset_extent)return Status::Malformed;
+            }else if(!node.bitfields.empty() || node.bitset_extent)return Status::Malformed;
             if(enumerated){
                 if(!node.bit_bound || !*node.bit_bound || *node.bit_bound>(kind==Kind::Enum?32u:64u) ||
                    (kind==Kind::Enum && node.enumerated.empty()))return Status::Malformed;
