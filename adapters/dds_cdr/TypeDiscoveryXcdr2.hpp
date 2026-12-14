@@ -104,6 +104,26 @@ inline detail::Status verify_mixed_scc_snapshot(const detail::MixedLookupReply& 
      catch(...){return Status::Error;}
 }
 
+// 호출자가 확보한 전체 후보 ID를 한 lookup snapshot으로 읽고 도달성을 재검증한다.
+// 검증 도중 만료된 후보나 부분 조회 결과로 기존 출력을 교체하지 않는다.
+inline detail::Status resolve_mixed_scc_pair(const detail::TypeLookupStore& store,detail::LookupDeadline deadline,
+        const detail::TypeObjectQuery& query,const detail::TypeIdentifierWithSize& complete,
+        const detail::TypeIdentifierWithSize& minimal,const CompleteToMinimalIds& mapping,
+        detail::ArenaLimits limits,std::size_t bytes,std::size_t steps,detail::OperationBudget& budget,
+        std::optional<ClosedSccPairEvidence>& out) noexcept {
+    using detail::Status;
+    detail::MixedLookupReply snapshot;
+    auto st=store.get_mixed_before(query,deadline,budget,snapshot);
+    if(st!=Status::Ok)return st;
+    std::optional<ClosedSccPairEvidence> candidate;
+    st=verify_mixed_scc_snapshot(snapshot,complete,minimal,mapping,limits,bytes,steps,budget,candidate);
+    if(st!=Status::Ok)return st;
+    st=store.check_deadline(deadline);
+    if(st!=Status::Ok)return st;
+    out=std::move(candidate);
+    return Status::Ok;
+}
+
 // 등록 authority는 내부 discovery composition에 두고 wire/설치 preview header에 노출하지 않는다.
 class OrdinaryCompleteRegistration final {
 public:

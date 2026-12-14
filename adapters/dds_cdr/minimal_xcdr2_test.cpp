@@ -506,6 +506,14 @@ int main() {
         check(mixed_store.get_mixed_before({{ca.id,{alias_id},ma.id}},mixed_deadline,lookup_budget,mixed_reply)
             ==Status::Ok && mixed_reply.records.size()==3);
         check(std::holds_alternative<w::MinimalHash>(mixed_reply.records[1].id.value));
+        w::CompleteToMinimalIds looked_up_ids;
+        looked_up_ids.components.emplace(digest.bytes,witness_hash);
+        check(w::resolve_mixed_scc_pair(mixed_store,mixed_deadline,{{ca.id,ma.id}},ca,ma,looked_up_ids,
+            witness_limits,4096,4096,lookup_budget,resolved)==Status::Ok && resolved->all_received());
+        check(w::resolve_mixed_scc_pair(mixed_store,mixed_deadline,{{ca.id,ma.id,{sequence_id}}},ca,ma,looked_up_ids,
+            witness_limits,4096,4096,lookup_budget,resolved)==Status::NotFound && resolved->all_received());
+        check(w::resolve_mixed_scc_pair(mixed_store,deadline,{{ca.id,ma.id}},ca,ma,looked_up_ids,
+            witness_limits,4096,4096,lookup_budget,resolved)==Status::Precondition && resolved->all_received());
         check(mixed_store.get_mixed_before({{ca.id,{sequence_id}}},mixed_deadline,lookup_budget,mixed_reply)
             ==Status::NotFound && mixed_reply.records.size()==3);
         SccGroupReply groups;

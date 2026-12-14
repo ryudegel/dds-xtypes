@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-108w verify raw mixed SCC snapshot through existing closure proof · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-108x resolve mixed SCC evidence from one deadline-bound lookup · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `438c7a9de8af63169cdb09b2b3567f1f727055ab`. TypeLookupStore의 한 snapshot을 실제 mixed proof로 연결하고 검증 완료 후 동일 deadline을 다시 확인한 경우에만 발행한다. 정상 known pair, 미보유 dependency 및 외부 store deadline의 출력 보존 fixture 작성·미실행. 혼합 원본 저장 권한과 전송 세션은 별도 변경 경로 `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-217 독립 검토 대기. 다음 IMPL-110o 검증된 ordinary snapshot과 WireSchema로 투영하는 기존 경계를 점검하고 dependency 소유 증거를 재사용. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-108w verify raw mixed SCC snapshot through existing closure proof · PARTIAL/IN_PROGRESS
 
 부모 `49c09ebf1286dc1bc0bbb8a223fbc8c3ba900f04`. 동일 raw snapshot에서 domain별 ordinary/SCC DTO와 원본을 함께 구성하고 중복·누락 및 동일 누적 해석량을 확인한 뒤 기존 full closure/hash/strict projection/원본 대조로 위임한다. 외부 group 정상 및 누락 실패의 기존 증거 보존 fixture 작성·미실행. advertised extent 해석은 보류 변경 경로 `adapters/dds_cdr/CompleteXcdr2Wire.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/TypeDiscoveryXcdr2.hpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. DCR-216 독립 검토 대기. 다음 IMPL-108x TypeLookupStore의 get_mixed_before와 이 검증기를 같은 deadline 경계로 연결. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 
