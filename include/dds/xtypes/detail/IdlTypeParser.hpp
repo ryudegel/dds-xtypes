@@ -423,6 +423,8 @@ private:
 
         AnnotationSetting<bool> boolean_annotation(std::string_view* descriptor_value=nullptr) {
             if(!accept("("))return AnnotationSetting<bool>::bare();
+            // 단일 Boolean builtin의 catalog argument는 value다. 기존 TRUE/FALSE typed 도메인을 공유한다.
+            if(accept("value"))expect("=");
             const bool value=accept("TRUE");
             if(!value)expect("FALSE");
             expect(")");

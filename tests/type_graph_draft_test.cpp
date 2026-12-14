@@ -275,6 +275,21 @@ int main() {
                 type_builtin[1]->lexical->at("value")=="SEQUENTIAL" && type_builtin[2]->lexical->at("value")=="FALSE");
             const auto& member_builtin=explicit_root.builtin_occurrences({explicit_root.node(),AnnotationSiteKind::StructMember,0});
             check(member_builtin.size()==1 && member_builtin[0]->lexical && member_builtin[0]->lexical->at("value")=="TRUE");
+            // builtin Boolean의 named spelling을 기존 lowering과 lexical descriptor에 연결한다.
+            check(idl.load_document({"local:model.idl",
+                "@default_nested(value=TRUE) module M { "
+                "@nested(value=FALSE) struct Named { @key(value=TRUE) long id; }; "
+                "struct Inherited { long id; }; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==2);
+            const auto named_builtin=applied.roots[0];
+            const auto& named_struct=std::get<StructSpec>(named_builtin.spec());
+            const auto& named_sites=named_builtin.builtin_occurrences({named_builtin.node(),AnnotationSiteKind::Type,0});
+            check(!named_struct.nested && named_struct.members[0].key &&
+                std::get<StructSpec>(applied.roots[1].spec()).nested &&
+                named_sites[0]->lexical && named_sites[0]->lexical->at("value")=="FALSE");
+            check(idl.load_document({"local:model.idl",
+                "@nested(flag=FALSE) struct Wrong { long id; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[0].same_snapshot(named_builtin));
             // 동일 scope registry로 Boolean 상수를 해소하되 정수 상수와 혼용하지 않는다.
             check(idl.load_document({"local:model.idl",
                 "module M { const boolean Enabled=TRUE; @annotation Flag { boolean value default Enabled; }; }; @M::Flag(::M::Enabled) struct Item { long x; };"},

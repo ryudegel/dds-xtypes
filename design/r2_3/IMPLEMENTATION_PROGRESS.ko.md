@@ -1249,3 +1249,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-157s — bind same-schema APPENDABLE XCDR1 PLAIN_CDR · PARTIAL/IN_PROGRESS
 
 부모 `2ca82a3e9baccdccdcacaa3a56f5f4906f6f3053`. XCDR1 APPENDABLE의 동일 스키마 non-optional 검토 field pack을 고정 Core PLAIN_CDR 정렬에 연결한다. XCDR1/2 frame 선택 검사 공유. 양 endian 8바이트 정렬·tail·version/optional 거부 fixture 작성·미실행. evolution·optional XCDR1은 미완료. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-299 독립 검토 대기. 다음 IMPL-123ai builtin Boolean named argument subset 또는 확정된 bounds. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-123ai — read named value for checked Boolean builtins · PARTIAL/IN_PROGRESS
+
+부모 `0d33bf363653bc94f976db3287fef3292c6e46f6`. Boolean builtin의 기존 TRUE/FALSE parser에 단일 catalog 이름 value=를 연결한다. bare/default 및 기존 site 계약 보존. module 상속, named Type/member, 잘못된 이름과 실패 보존 fixture 작성·미실행. 일반 Boolean expression과 module occurrence 공개는 미완료. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-300 독립 검토 대기. 다음 IMPL-123aj @ignore_literal_names의 기존 EnumNameComparison metadata 매핑. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
