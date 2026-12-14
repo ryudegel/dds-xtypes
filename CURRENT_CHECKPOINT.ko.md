@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-123l (CURRENT)
+
+## IMPL-123l — 구조체 local member의 custom annotation 연결 · PARTIAL/IN_PROGRESS
+
+부모 `d5b5d90359de42e3eeee336ca3eb3c96bd95242d`. 구조체 type/멤버에 실제 AnnotationSite를 보관하며 상속 member ID나 wire 정렬로 site를 추정하지 않는다. 다중 declarator별 독립 scalar 인자 복제 및 논리 budget 차감. 정적 검토: source local index, scope, metadata 발행 실패 원자성. 다중 멤버 및 base/derived fixture 작성·미실행. builtin 원본 occurrence 및 전체 provenance는 미완료. DCR-260 독립 검토 대기. WP13/WP14 OPEN. configure/build/compile/test/CI 미실행.
+
 ## 2026-12-14 — IMPL-123k (CURRENT)
 
 ## IMPL-123k — 다중 named custom annotation 인자 해석 · PARTIAL/IN_PROGRESS

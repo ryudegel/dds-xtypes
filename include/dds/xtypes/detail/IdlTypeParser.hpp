@@ -133,10 +133,7 @@ private:
                accept("const")){constant();return;}
             if(accept("struct")){
                 if(const auto root=structure(annotations)){
-                    for(const auto& annotation:custom){
-                        check(budget_.charge(1,1,sizeof(PendingCustom)));
-                        custom_.push_back({builder_.local_id(*root),annotation});
-                    }
+                    queue_custom({builder_.local_id(*root),AnnotationSiteKind::Type,0},custom);
                     publish_root(*root);
                 }else if(!custom.empty())throw Failure{Status::Unsupported};
             }
@@ -330,7 +327,24 @@ private:
             std::optional<AnnotationValue> positional;
             std::vector<AnnotationArgument> named;
         };
-        struct PendingCustom {NodeId target;CustomApplication application;};
+        struct PendingCustom {AnnotationSite site;CustomApplication application;};
+
+        // 한 IDL 멤버 선언의 여러 declarator에도 각각의 local site를 결속한다.
+        // scalar 인자만 지원하며 복제 전 누적 논리 비용을 확인한다.
+        void queue_custom(AnnotationSite site,const std::vector<CustomApplication>& applications) {
+            for(const auto& application:applications){
+                const auto count=application.named.size();
+                if(count>((std::numeric_limits<std::size_t>::max)()-sizeof(PendingCustom))/sizeof(AnnotationArgument))
+                    throw Failure{Status::LimitExceeded};
+                check(budget_.charge(1+count,1+count,sizeof(PendingCustom)+count*sizeof(AnnotationArgument)));
+                CustomApplication copy{application.annotation,{},{}};
+                if(application.positional)copy.positional.emplace(clone_annotation_value(*application.positional));
+                copy.named.reserve(count);
+                for(const auto& arg:application.named)
+                    copy.named.push_back({arg.index,clone_annotation_value(arg.value)});
+                custom_.push_back({site,std::move(copy)});
+            }
+        }
 
         // 실제 선언 parameter의 kind로 값을 읽는다. 기존 bounded expression을 공유한다.
         AnnotationValue custom_value(const AnnotationParameter& parameter,bool* more=nullptr) {
@@ -413,7 +427,7 @@ private:
                 check(budget_.charge(work,1+count,base_bytes+count*unit_bytes));
                 auto declaration=std::make_shared<const AnnotationDeclaration>(arena,*schema,
                     AnnotationLimits{count,16*count,work});
-                const AnnotationSite site{item.target,AnnotationSiteKind::Type,0};
+                const auto site=item.site;
                 if(item.application.positional)
                     attachments.add_custom_positional(site,std::move(declaration),*item.application.positional,
                         AnnotationOmissionPolicy::Idl42);
@@ -462,10 +476,16 @@ private:
             return out;
         }
 
-        StructMemberDeclaration member_annotations() {
+        StructMemberDeclaration member_annotations(std::vector<CustomApplication>* custom=nullptr) {
             StructMemberDeclaration out{};
             while(accept("@")){
+                const bool absolute=accept("::");
                 const auto kind=name();
+                if(absolute || token_.lexeme=="::"){
+                    if(!custom)throw Failure{Status::Unsupported};
+                    parse_custom(scoped_identifier(kind,absolute),*custom);
+                    continue;
+                }
                 if(kind=="id"){
                     require(!out.id);expect("(");
                     const auto value=unsigned_literal();expect(")");
@@ -496,8 +516,12 @@ private:
                     auto* flag=kind=="key"?&out.key:kind=="optional"?&out.optional:
                         kind=="must_understand"?&out.must_understand:kind=="external"?&out.external:
                         kind=="non_serialized"?&out.non_serialized:nullptr;
-                    if(!flag)throw Failure{Status::Unsupported};
-                    require(!flag->present());*flag=boolean_annotation();
+                    if(!flag){
+                        if(!custom)throw Failure{Status::Unsupported};
+                        parse_custom(scoped_identifier(kind),*custom);
+                    }else{
+                        require(!flag->present());*flag=boolean_annotation();
+                    }
                 }
             }
             return out;
@@ -527,7 +551,8 @@ private:
             std::vector<StructMemberDeclaration> members;
             std::vector<SourceTypeRef> member_types;
             while(!accept("}")){
-                const auto settings=member_annotations();
+                std::vector<CustomApplication> custom;
+                const auto settings=member_annotations(&custom);
                 const auto declared=parse_type();
                 do{
                     const auto member_token=name();
@@ -537,6 +562,7 @@ private:
                     builder_.declare_member(owner,member_token);
                     auto member=settings;
                     member.name=idl_identifier(member_token);member.type=builder_.local_id(type);
+                    queue_custom({builder_.local_id(owner),AnnotationSiteKind::StructMember,members.size()},custom);
                     members.push_back(std::move(member));member_types.push_back(type);
                 }while(accept(","));
                 expect(";");

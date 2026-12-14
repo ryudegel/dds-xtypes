@@ -186,6 +186,18 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@annotation Rule { long rank; }; @Rule(rank=1,rank=2) struct Item { long x; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[1].same_snapshot(reordered));
+            check(idl.load_document({"local:model.idl",
+                "@annotation Rank { long value; }; struct Base { @Rank(2) long a,b; }; struct Derived : Base { @Rank(4) long c; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==3);
+            const auto base=applied.roots[1],derived=applied.roots[2];
+            for(std::size_t i=0;i<2;++i){
+                const auto& records=base.custom_annotations({base.node(),AnnotationSiteKind::StructMember,i});
+                check(records.size()==1 && std::get<std::int64_t>(records[0].values[0])==2);
+            }
+            check(std::get<std::int64_t>(derived.custom_annotations(
+                {derived.node(),AnnotationSiteKind::StructMember,0})[0].values[0])==4);
+            check(base.metadata()==derived.metadata() &&
+                derived.custom_annotations({derived.node(),AnnotationSiteKind::Type,0}).empty());
         }
         check(idl.load_document({"local:model.idl","@annotation Bad { long rank; boolean rank; };"},
             options,budget,output)==Status::Malformed && output.roots[0].same_snapshot(saved_rule));
