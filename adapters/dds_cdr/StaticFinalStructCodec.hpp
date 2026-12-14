@@ -114,12 +114,11 @@ public:
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
             const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
-            const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
-            if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator s(p.version,p.max_bytes);
             // DHEADER와 필드를 동일한 CDR 정렬 원점에서 센다.
-            if((delimited && !s.dheader()) || !(size_field(s,sample.*Fields::pointer) && ...) ||
-               !header_extent(s.size(),delimited))return Status::LimitExceeded;
+            if(delimited && !s.dheader())return Status::LimitExceeded;
+            const auto st=size_body(s,sample,budget);if(st!=Status::Ok)return st;
+            if(!header_extent(s.size(),delimited))return Status::LimitExceeded;
             out=s.size();return Status::Ok;
         }
     }
@@ -137,11 +136,10 @@ public:
             const auto profile=validate_framing(p,framing);
             if(profile!=Status::Ok)return profile;
             const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
-            const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
-            if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator maximum(p.version,(std::numeric_limits<std::size_t>::max)());
-            if((delimited && !maximum.dheader()) || !(size_field_layout<Field<Fields>>(maximum,true) && ...) ||
-               !header_extent(maximum.size(),delimited))return Status::LimitExceeded;
+            if(delimited && !maximum.dheader())return Status::LimitExceeded;
+            const auto st=layout_body(maximum,true,budget);if(st!=Status::Ok)return st;
+            if(!header_extent(maximum.size(),delimited))return Status::LimitExceeded;
             out=maximum.size();
             return Status::Ok;
         }
@@ -207,14 +205,14 @@ public:
         else{
             const bool delimited=framing==StaticAggregateFraming::DelimitedExact;
             std::size_t measured=0;auto st=size(sample,p,budget,measured,framing);if(st!=Status::Ok)return st;
-            st=budget.charge(sizeof...(Fields),0,measured);if(st!=Status::Ok)return st;
+            st=budget.charge(0,0,measured);if(st!=Status::Ok)return st;
             try{
                 cdr::CdrBuffer b(p.version,p.endian,p.max_bytes);
                 std::size_t marker=0;
                 if(!b.reserve_output(measured) ||
-                   (delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker)) ||
-                   !(write_field(b,sample.*Fields::pointer) && ...) ||
-                   (delimited && !cdr::Xcdr2Codec::end_delimited(b,marker)) ||
+                   (delimited && !cdr::Xcdr2Codec::begin_delimited(b,marker)))return Status::Error;
+                st=write_body(b,sample,budget);if(st!=Status::Ok)return st;
+                if((delimited && !cdr::Xcdr2Codec::end_delimited(b,marker)) ||
                    b.input_size()!=measured)return Status::Error;
                 std::vector<std::uint8_t> next;if(!b.exchange_output(next))return Status::Error;
                 out.swap(next);return Status::Ok;
@@ -260,13 +258,11 @@ public:
                overlaps(input.data,input.size,&budget,sizeof(budget)))return Status::InvalidArgument;
             Status st=Status::Ok;
             if constexpr(optional){
-                st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);
-                if(st!=Status::Ok)return st;
                 // 모든 optional이 absent인 경우가 최소 크기다. 그보다 짧은 frame은
                 // Core 후보 할당 이전에 거부하고 현재 target의 presence에 의존하지 않는다.
                 cdr::CdrSizeCalculator minimum(p.version,p.max_bytes);
-                if((delimited && !minimum.dheader()) || !(size_field_layout<Field<Fields>>(minimum,false) && ...))
-                    return Status::LimitExceeded;
+                if(delimited && !minimum.dheader())return Status::LimitExceeded;
+                st=layout_body(minimum,false,budget);if(st!=Status::Ok)return st;
                 if(input.size<minimum.size())return Status::Malformed;
             }else{
                 std::size_t measured=0;st=size(target,p,budget,measured,framing);if(st!=Status::Ok)return st;
@@ -287,8 +283,8 @@ public:
                     return Status::Malformed;
                 // 기존 대상의 비직렬화 상태를 보존하며 독립 typed 후보에만 읽는다.
                 auto candidate=std::make_unique<T>(target);
-                if(!(read_field(b,(*candidate).*Fields::pointer) && ...) ||
-                   b.remaining())return Status::Malformed;
+                st=read_body(b,*candidate,budget);if(st!=Status::Ok)return st;
+                if(b.remaining())return Status::Malformed;
                 target=*candidate;return Status::Ok;
             }catch(const std::bad_alloc&){return Status::NoMemory;}
              catch(...){return Status::Error;}
@@ -296,6 +292,31 @@ public:
     }
 
 private:
+    // body helper는 새 CDR origin을 만들지 않으며 framing을 처리하지 않는다.
+    // 모든 하위 처리 단계는 호출자의 누적 예산 및 활성 중첩 깊이를 공유한다.
+    template<class,class...> friend class StaticFinalStructCodec;
+
+    static Status size_body(cdr::CdrSizeCalculator& size,const T& sample,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        return (size_field(size,sample.*Fields::pointer) && ...)?Status::Ok:Status::LimitExceeded;
+    }
+    static Status layout_body(cdr::CdrSizeCalculator& size,bool present,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        return (size_field_layout<Field<Fields>>(size,present) && ...)?Status::Ok:Status::LimitExceeded;
+    }
+    static Status write_body(cdr::CdrBuffer& buffer,const T& sample,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        return (write_field(buffer,sample.*Fields::pointer) && ...)?Status::Ok:Status::Error;
+    }
+    static Status read_body(cdr::CdrBuffer& buffer,T& sample,OperationBudget& budget) {
+        DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+        const auto st=budget.charge(sizeof...(Fields),sizeof...(Fields),0);if(st!=Status::Ok)return st;
+        return (read_field(buffer,sample.*Fields::pointer) && ...)?Status::Ok:Status::Malformed;
+    }
+
     // DDS-XTypes 1.3 §7.4.3.1 Table 35. APPENDABLE XCDR1은 PLAIN_CDR이다.
     // 현재 검토된 XCDR1 profile에 optional member가 있으면 기존과 같이 거부한다.
     static Status validate_framing(StaticScalarProfile p,StaticAggregateFraming framing) noexcept {

@@ -391,6 +391,22 @@ int main(){
             }
         }
     }
+    // aggregate body의 깊이 실패는 모든 외부 출력을 보존한다.
+    {
+        struct Record {std::int32_t value;};
+        using Codec=StaticFinalStructCodec<Record,StaticField<1,&Record::value>>;
+        const StaticScalarProfile profile{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,64};
+        OperationBudget shallow({1000,1000,0,65536});
+        std::size_t size=99;
+        std::vector<std::uint8_t> bytes{9};
+        Record record{7};
+        const std::uint8_t wire[]{1,0,0,0};
+        check(Codec::size(record,profile,shallow,size)==Status::BudgetExceeded && size==99);
+        check(Codec::max_bare_size(profile,shallow,size)==Status::BudgetExceeded && size==99);
+        check(Codec::encode_atomic(record,profile,shallow,bytes)==Status::BudgetExceeded && bytes==std::vector<std::uint8_t>{9});
+        check(Codec::decode_bare_exact({wire,4},profile,record,shallow)==Status::BudgetExceeded && record.value==7);
+        check(shallow.remaining().depth==0);
+    }
     // 정적 field descriptor의 canonical 최대는 non-key와 선언 순서에 무관하다.
     {
         struct KeySample {std::int64_t b,a;bool flag;std::int32_t ignored;};

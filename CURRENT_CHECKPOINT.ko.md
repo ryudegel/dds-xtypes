@@ -1,3 +1,9 @@
+## 2026-12-14 — IMPL-164f (CURRENT)
+
+## IMPL-164f — share static aggregate body execution and semantic depth guards · PARTIAL/IN_PROGRESS
+
+부모 `7d74f6a1e24e66d22a41a83480f63cd6b7cb86e5`. 정적 aggregate의 size/layout/write/read body 실행을 기존 Core calculator/buffer에 직접 적용하는 내부 helper로 통합했다. 각 body에 동일 누적 예산과 semantic depth guard 적용, framing은 최상위에서만 처리한다. 기존 scalar field wire 규칙 유지, depth=0 실패 출력 보존 fixture 작성·미실행. 변경 `adapters/dds_cdr/StaticFinalStructCodec.hpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. DCR-358 독립 검토 대기. 다음: 명시 required nested FINAL descriptor 및 동일 정렬 원점의 재귀 실행. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행. Codex 계정 잔여량 직접 조회 불가.
+
 ## 2026-12-14 — IMPL-164e (CURRENT)
 
 ## IMPL-164e — expose static key execution and cross-check native key parity · PARTIAL/IN_PROGRESS
