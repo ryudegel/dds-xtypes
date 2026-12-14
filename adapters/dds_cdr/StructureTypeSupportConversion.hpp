@@ -4,6 +4,7 @@
 #include "StaticTypeSupport.hpp"
 
 #include <limits>
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include <type_traits>
@@ -42,6 +43,37 @@ public:
         if(!((st=write_field<T,Fields>(*input,candidate,root,mapping[index++],budget),st==Status::Ok) && ...))
             return st;
         return candidate.commit_checked(budget);
+    }
+
+    // 읽는 동안 하나의 bound DAT revision을 사용한다. 기존 static 값을 seed로 한 후보만 채운다.
+    template<class T,class... Fields>
+    static Status from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+                               const StaticTypeSupport<T,Fields...>& target_support,const SampleRef& target,
+                               OperationBudget& budget) noexcept {
+        const auto source_pin=source_support.lock_sample(source);
+        const auto target_pin=target_support.lock_sample(target);
+        const auto* input=static_cast<const NativeData*>(source_pin.get());
+        auto* output=static_cast<T*>(target_pin.get());
+        if(!input || !output)return Status::Precondition;
+        const auto layout=source_support.state_->execution.layout();
+        std::vector<LayoutAddress> mapping;
+        auto st=map_fields<T,Fields...>(layout,target_support.state_->framing,budget,mapping);
+        if(st!=Status::Ok)return st;
+        ConstBoundAccess access;
+        st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
+        std::uint64_t root=0;
+        st=access.root_instance(root);if(st!=Status::Ok)return st;
+        st=budget.charge(sizeof...(Fields),sizeof...(Fields),sizeof(T));
+        if(st!=Status::Ok)return st;
+        try{
+            auto candidate=std::make_unique<T>(*output);
+            std::size_t index=0;
+            if(!((st=read_field<T,Fields>(*candidate,access,root,mapping[index++],budget),st==Status::Ok) && ...))
+                return st;
+            // 대상 profile의 wire cap과 no-throw assignment는 기존 FINAL 값 교체가 관리한다.
+            return target_support.replace_final(*candidate,*output,budget);
+        }catch(const std::bad_alloc&){return Status::NoMemory;}
+         catch(...){return Status::Error;}
     }
 
 private:
@@ -101,6 +133,28 @@ private:
         }
         if(nodes[child].kind!=kind)return Status::InvalidArgument;
         target.push_back(address);
+        return Status::Ok;
+    }
+
+    template<class T,class F>
+    static Status read_field(T& candidate,const ConstBoundAccess& access,std::uint64_t root,LayoutAddress address,
+                             OperationBudget& budget) noexcept {
+        constexpr auto kind=value_kind<FieldType<T,F>>();
+        ValueInput value{};
+        const auto st=access.read_slot(root,address,value,budget);
+        if(st!=Status::Ok)return st;
+        if(value.kind!=kind)return Status::Error;
+        if constexpr(kind==Kind::Boolean){
+            const auto* boolean=std::get_if<bool>(&value.scalar);
+            if(!boolean)return Status::Error;
+            candidate.*F::pointer=*boolean;
+        }else if constexpr(kind==Kind::Int32){
+            // 기존 typed DAT는 Int32의 checked 값을 int64 대안으로 읽는다.
+            const auto* number=std::get_if<std::int64_t>(&value.scalar);
+            if(!number || *number<(std::numeric_limits<std::int32_t>::min)() ||
+               *number>(std::numeric_limits<std::int32_t>::max)())return Status::Error;
+            candidate.*F::pointer=static_cast<std::int32_t>(*number);
+        }else return Status::Unsupported;
         return Status::Ok;
     }
 

@@ -868,7 +868,7 @@ int main(){
         builder.define_node(3,StructSpec{"Wrong",AggregateExt::Final,{},{{2,"amount",0},{7,"is_set",1}}});
         const auto arena=builder.freeze();
         auto budget=enough();
-        struct Record {bool flag;std::int32_t count;};
+        struct Record {bool flag;std::int32_t count;std::uint32_t local;};
         using Support=StaticTypeSupport<Record,StaticField<7,&Record::flag>,StaticField<2,&Record::count>>;
         std::shared_ptr<const Support> stat;
         check(Support::create("Record",{dds::cdr::CdrVersion::XCDR2,dds::cdr::Endianness::LITTLE,16},
@@ -885,13 +885,21 @@ int main(){
             stat->borrow_data(s,sr)==Status::Ok && dyn->create_data(budget,d)==Status::Ok &&
             dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
             wrong->create_data(budget,w)==Status::Ok && wrong->borrow_data(w,ww)==Status::Ok);
-        check(stat->set_final(sw,{true,-42},budget)==Status::Ok);
+        check(stat->set_final(sw,{true,-42,17},budget)==Status::Ok);
         check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*wrong,ww,budget)==Status::InvalidArgument);
         check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,ww,budget)==Status::Precondition);
         check(StructureTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);
         ValueInput value{};
         check(dyn->get(dr,{{MemberSelector{7}}},budget,value)==Status::Ok && std::get<bool>(value.scalar));
         check(dyn->get(dr,{{MemberSelector{2}}},budget,value)==Status::Ok && std::get<std::int64_t>(value.scalar)==-42);
+        // 반대 방향에서는 검토 field pack 밖의 static 상태와 실패 출력이 그대로 남는다.
+        check(stat->set_final(sw,{false,77,99},budget)==Status::Ok);
+        auto denied=OperationBudget({0,0,0,0});
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,denied)==Status::BudgetExceeded);
+        Record actual{};
+        check(stat->get_final(sr,budget,actual)==Status::Ok && !actual.flag && actual.count==77 && actual.local==99);
+        check(StructureTypeSupportConversion::from_dynamic(*dyn,dr,*stat,sw,budget)==Status::Ok);
+        check(stat->get_final(sr,budget,actual)==Status::Ok && actual.flag && actual.count==-42 && actual.local==99);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();

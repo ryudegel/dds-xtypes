@@ -1345,3 +1345,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-163j — map reviewed static structure fields into the checked DAT edit stage · PARTIAL/IN_PROGRESS
 
 부모 `03849e1d37cebed7b03a743ac27eac1e1b0aa759`. 요구 Boolean/Int32 필드 pack을 native direct FINAL 필드의 MemberId·exact kind로 검증한다. 선언 순서와 무관한 실제 layout address에서 기존 DAT edit stage로 값을 넣고 검증 뒤 발행한다. foreign owner·타입 불일치·필드 재순서 fixture 작성·미실행. optional/inheritance/key 및 범용 변환은 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-322 독립 검토 대기. 다음 IMPL-163k 같은 mapping의 dynamic→static typed 후보와 최종 발행. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-163k — publish exact native structure values through the existing static candidate path · PARTIAL/IN_PROGRESS
+
+부모 `f4488275922f4fecdc2b1c9bb8e05ea0d6add563`. 동일 MemberId/Kind mapping과 한 DAT bound revision에서 읽고 목적지 static 값으로 seed한 독립 후보만 수정한다. 기존 FINAL cap/noexcept 발행을 재사용한다. field pack 밖 local 값·예산 실패 보존 및 양방향 fixture 작성·미실행. optional 및 일반 evolution은 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-323 독립 검토 대기. 다음 IMPL-163l matching optional presence를 양방향 stage/candidate에서 원자 처리. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

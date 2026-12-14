@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-163j (CURRENT)
+## 2026-12-14 — IMPL-163k (CURRENT)
+
+## IMPL-163k — publish exact native structure values through the existing static candidate path · PARTIAL/IN_PROGRESS
+
+부모 `f4488275922f4fecdc2b1c9bb8e05ea0d6add563`. 동일 MemberId/Kind mapping과 한 DAT bound revision에서 읽고 목적지 static 값으로 seed한 독립 후보만 수정한다. 기존 FINAL cap/noexcept 발행을 재사용한다. field pack 밖 local 값·예산 실패 보존 및 양방향 fixture 작성·미실행. optional 및 일반 evolution은 미완료. 변경 `adapters/dds_cdr/StructureTypeSupportConversion.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-323 독립 검토 대기. 다음 IMPL-163l matching optional presence를 양방향 stage/candidate에서 원자 처리. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-163j
 
 ## IMPL-163j — map reviewed static structure fields into the checked DAT edit stage · PARTIAL/IN_PROGRESS
 
