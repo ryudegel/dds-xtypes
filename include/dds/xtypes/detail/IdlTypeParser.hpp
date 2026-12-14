@@ -429,10 +429,14 @@ private:
             throw Failure{Status::Malformed};
         }
 
+        // Catalog의 단일 인자 spelling은 positional 또는 value= 형태다.
+        void builtin_value_prefix() {
+            if(accept("value"))expect("=");
+        }
+
         AnnotationSetting<bool> boolean_annotation(std::string_view* descriptor_value=nullptr) {
             if(!accept("("))return AnnotationSetting<bool>::bare();
-            // 단일 Boolean builtin의 catalog argument는 value다. 기존 TRUE/FALSE typed 도메인을 공유한다.
-            if(accept("value"))expect("=");
+            builtin_value_prefix();
             const bool value=accept("TRUE");
             if(!value)expect("FALSE");
             expect(")");
@@ -834,6 +838,7 @@ private:
                     require(!out.extensibility);
                     if(kind=="extensibility"){
                         expect("(");
+                        builtin_value_prefix();
                         const auto value=name();
                         out.extensibility=extensibility(value);
                         expect(")");
@@ -844,6 +849,7 @@ private:
                     require(!out.autoid.present());
                     if(!accept("("))out.autoid=AnnotationSetting<AutoId>::bare();
                     else{
+                        builtin_value_prefix();
                         const auto value=name();
                         require(value=="HASH" || value=="SEQUENTIAL");
                         descriptor_value=value;
@@ -897,6 +903,7 @@ private:
                     require(!out.try_construct.present());
                     if(!accept("("))out.try_construct=AnnotationSetting<TryConstruct>::bare();
                     else{
+                        builtin_value_prefix();
                         const auto value=name();
                         require(value=="DISCARD" || value=="USE_DEFAULT" || value=="TRIM");
                         descriptor_value=value;

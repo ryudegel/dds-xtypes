@@ -292,6 +292,19 @@ int main() {
             check(idl.load_document({"local:model.idl",
                 "@nested(flag=FALSE) struct Wrong { long id; };"},
                 options,annotation_budget,applied)==Status::Malformed && applied.roots[0].same_snapshot(named_builtin));
+            // enum builtin의 named 값은 positional과 동일한 resolved descriptor 값이 된다.
+            check(idl.load_document({"local:model.idl",
+                "@extensibility(value=MUTABLE) @autoid(value=SEQUENTIAL) struct Rules { "
+                "@try_construct(value=TRIM) string<4> label; };"},
+                options,annotation_budget,applied)==Status::Ok && applied.roots.size()==1);
+            const auto named_rules=applied.roots[0];
+            const auto& rules_spec=std::get<StructSpec>(named_rules.spec());
+            const auto& rule_member=named_rules.builtin_occurrences({named_rules.node(),AnnotationSiteKind::StructMember,0});
+            check(rules_spec.ext==AggregateExt::Mutable && rules_spec.members[0].id==0 &&
+                rules_spec.members[0].try_construct==TryConstruct::Trim &&
+                rule_member[0]->lexical && rule_member[0]->lexical->at("value")=="TRIM");
+            check(idl.load_document({"local:model.idl","@autoid(value=INVALID) struct Wrong { long x; };"},
+                options,annotation_budget,applied)==Status::Malformed && applied.roots[0].same_snapshot(named_rules));
             // 동일 scope registry로 Boolean 상수를 해소하되 정수 상수와 혼용하지 않는다.
             check(idl.load_document({"local:model.idl",
                 "module M { const boolean Enabled=TRUE; @annotation Flag { boolean value default Enabled; }; }; @M::Flag(::M::Enabled) struct Item { long x; };"},

@@ -1,4 +1,10 @@
-## 2026-12-14 — IMPL-123al (CURRENT)
+## 2026-12-14 — IMPL-123am (CURRENT)
+
+## IMPL-123am — use catalog value spelling for IDL enum builtins · PARTIAL/IN_PROGRESS
+
+부모 `e0b1cbe91d4920e9506659b751e3e5a4612e7294`. 기존 catalog 단일 value= 접두를 세 enum builtin과 Boolean에서 재사용한다. 합법 리터럴과 source lexical occurrence를 기존 lowering에서 확인하고 잘못된 값을 거부한다. 합성 메타데이터·전이 import는 미완료. fixture 작성·미실행. 변경 `include/dds/xtypes/detail/IdlTypeParser.hpp`, `tests/type_graph_draft_test.cpp`. DCR-304 독립 검토 대기. 다음 IMPL-123an @id bounded UInt32 IDL expression과 기존 strict ID validator 유지. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## 2026-12-14 — IMPL-123al
 
 ## IMPL-123al — consume mutual native opt-in in enum assignability · PARTIAL/IN_PROGRESS
 
