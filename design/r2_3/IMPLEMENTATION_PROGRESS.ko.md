@@ -812,3 +812,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-108m annotation lookup and remote schema integration · PARTIAL/IN_PROGRESS
 
 부모 `2a83c62f4761aa8ca925e1fc689d980d91523450`. IMPL-108m: 110i에서 검증한 Complete-only annotation dependency를 OrdinaryTypeInformation에 보존하고 명시 후보+arena limits로 TypeLookupStore의 실제 양쪽 본문 조회/광고/폐쇄를 연결. 검증된 구조체/멤버 custom annotation만 wire-only projection의 별도 도달 집합으로 계산하며 builtin/기타 사이트 및 SCC lookup은 보수적으로 제외. 누락·중복·기존 결과 보존/strict identity fixture 추가·미실행. 교차 정적 검토에서 113j flat key shortcut의 depth 검사 위치를 scalar와 분리. DCR-194 독립 리뷰 대기. 사용자 지정 10개 순서의 소스 배치/재감사 반영 종료(요구사항 전체 완료 아님). WP13/WP14 OPEN; compile/test/CI 미실행. 다음: ordinary SCC root/annotation 전체 그래프 및 general key/enum/recursion/QoS 잔여 정합성 검토.
+
+## IMPL-108n verify Complete ordinary root with mixed SCC closure · PARTIAL/IN_PROGRESS
+
+부모 `fca65486f816b71b76a4a67c60c8fbc80ed7c510`. 기존 Complete mixed visitor를 ordinary root에 연결하고 root 제외/exact closure, root canonical/hash, shared bytes/steps를 적용했다. 기존 단독 API는 SCC 거부 유지. alias→SCC 정상/누락/root 재등록/한도/legacy 거부 fixture 작성·미실행. 다음 108o,108p,110k,110l,113m/n/o/p,108q. DCR-195 독립 리뷰 대기. WP13/WP14 OPEN; configure/build/compile/test/CI 미실행.

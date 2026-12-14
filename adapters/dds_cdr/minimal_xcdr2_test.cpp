@@ -554,6 +554,18 @@ int main() {
         const auto bridge_bytes=w::CompleteXcdr2Wire::encode_object_with_components(bridge,{},external_groups);
         const w::CompleteHash bridge_hash{w::equivalence_hash_bytes(as_range(bridge_bytes))};
         const w::CompleteDependencies bridge_catalog{{bridge_hash.bytes,bridge}};
+        // ordinary root -> SCC: root와 group의 resolved extent를 각각 한 번만 차감.
+        const auto bridge_extent=bridge_bytes.size()+received.size();
+        check(std::holds_alternative<w::CompleteAliasType>(w::CompleteXcdr2Wire::decode_object_with_components(
+            bridge_hash,as_range(bridge_bytes),{},external_groups,bridge_extent)));
+        rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::decode_object_with_components(
+            bridge_hash,as_range(bridge_bytes),{},external_groups,bridge_extent-1);});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_object_with_components(
+            bridge_hash,as_range(bridge_bytes),{},{});});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_object_with_components(
+            bridge_hash,as_range(bridge_bytes),bridge_catalog,external_groups);});
+        rejects<std::invalid_argument>([&]{(void)w::CompleteXcdr2Wire::decode_wire_object(
+            bridge_hash,as_range(bridge_bytes));});
         auto mixed_owner=owner;
         mixed_owner.detail.type_name="M::MixedOwner";
         mixed_owner.members.push_back({2,1,{bridge_hash},"bridge"});

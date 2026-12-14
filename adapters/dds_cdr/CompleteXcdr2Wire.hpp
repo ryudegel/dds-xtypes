@@ -189,6 +189,38 @@ public:
         return encode_body(object,max_bytes,steps,nullptr,&ordinary,&external);
     }
 
+    /** @brief SCC 참조가 포함된 ordinary root의 원본 본문 및 도달 폐쇄를 검증한다.
+     * @param ordinary root를 제외한 ordinary DTO 카탈로그
+     * @param external 도달 SCC의 resolved DTO 카탈로그
+     * @return 검증된 root DTO; 외부 원본 bytes 및 의미 검증 권한은 포함하지 않는다.
+     * @note 누락/과잉/순환/해시 오류는 invalid_argument, 한도는 length_error.
+     */
+    static CompleteTypeObject decode_object_with_components(const CompleteHash& id,
+            std::string_view received,const CompleteDependencies& ordinary,const CompleteComponents& external,
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
+        require(ordinary.find(id.bytes)==ordinary.end());
+        Wire reader(max_bytes);borrow(reader,received,max_bytes);
+        verify_hash(id.bytes,received,steps);
+        auto object=read_body(reader,steps);
+        require(reader.buffer_.remaining()==0);
+        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
+        std::vector<EquivalenceHash> references;
+        std::vector<CompleteComponentMemberId> component_references;
+        {
+            const auto canonical=encode_body(object,max_bytes,steps,&references,&ordinary,
+                &external,&component_references);
+            verify_canonical(canonical,received,steps);
+        }
+        max_bytes-=received.size();
+        VisitStates ordinary_states{{id.bytes,std::nullopt}},component_states;
+        for(const auto& child:references)
+            verify_ordinary(child,ordinary,ordinary_states,max_bytes,steps,1,&external,&component_states);
+        for(const auto& child:component_references)
+            verify_external_component(child,external,component_states,max_bytes,steps,1,&ordinary,&ordinary_states);
+        require(ordinary_states.size()-1==ordinary.size() && component_states.size()==external.size());
+        return object;
+    }
+
 private:
     static std::vector<CompleteTypeObject> decode_group(
             const CompleteComponentMemberId& group,std::string_view received,
