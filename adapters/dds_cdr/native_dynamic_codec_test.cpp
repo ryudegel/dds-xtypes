@@ -434,6 +434,7 @@ int main(){
             std::size_t maximum=0;
             check(support->max_final_serialized_size(budget,maximum)==Status::Unsupported && maximum==0);
             check(support->max_delimited_serialized_size(budget,maximum)==Status::Ok && maximum==12);
+            check(support->maximum_serialized_size(budget,maximum)==Status::Ok && maximum==12);
             auto bad=frame;
             bad[little?0:3]=7;
             check(from_cdr_buffer(*support,{bad.data(),bad.size()},budget,sample)==Status::Malformed);
@@ -524,6 +525,12 @@ int main(){
         check(seq->data_to_string(nr,7,budget,output)==Status::Ok && output=="[1, -2]");
         check(seq->data_to_string(nr,6,budget,output)==Status::LimitExceeded && output=="[1, -2]");
         check(flags->data_to_string(fr,13,budget,output)==Status::Ok && output=="[true, false]");
+        // 생성된 입력과 별개로 확정된 array extent를 반환하고 sequence 실행 cap은 사용하지 않는다.
+        std::size_t maximum=99;
+        auto no_work=OperationBudget({0,0,0,0});
+        check(flags->maximum_serialized_size(no_work,maximum)==Status::BudgetExceeded && maximum==99);
+        check(flags->maximum_serialized_size(budget,maximum)==Status::Ok && maximum==2);
+        check(seq->maximum_serialized_size(budget,maximum)==Status::Unsupported && maximum==2);
         // 같은 진입점에서 동적 typed array와 정적 array의 결과 및 cap 실패를 대조한다.
         TypeArenaBuilder diagnostic_builder({{2,2},1000});
         diagnostic_builder.reserve_node();diagnostic_builder.reserve_node();

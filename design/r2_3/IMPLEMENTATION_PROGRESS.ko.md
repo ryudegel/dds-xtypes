@@ -1293,3 +1293,7 @@ IMPL-083 기준 후속 [IMPL-084–170 계획](IMPLEMENTATION_EXECUTION_PLAN_R23
 ## IMPL-100d — share bounded Int32 and Boolean collection diagnostics · PARTIAL/IN_PROGRESS
 
 부모 `f27245362ab47ec6d0cce87caabc9a1227179bf2`. 검토 Int32/Boolean sequence·array에서 static/dynamic이 목록 후보 formatter를 공유한다. 동적 access는 한 DAT binding과 기존 원소 읽기만 사용한다. shape/alias 확인, 문장 cap 실패 및 CDR 교차 fixture 작성·미실행. nested/compound 출력은 미완료. 변경 `adapters/dds_cdr/ScalarPrint.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-309 독립 검토 대기. 다음 WP11 static/dynamic text typed 교환을 공통 owner 계약으로 대조. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.
+
+## IMPL-157t — expose exact static type maximum for proven fixed layouts · PARTIAL/IN_PROGRESS
+
+부모 `4844af7ac60aca98f8131e9c762246db88e466e1`. 검토 고정 scalar/array와 bare FINAL·exact APPENDABLE의 기존 size proof를 공통 정적 질의에 연결한다. 문자열·sequence 실행 cap은 선언 최대 근거로 사용하지 않는다. budget·output 원자성과 DHEADER 포함 fixture 작성·미실행. 공개 ABI·범용 collection bound는 미완료. 변경 `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-310 독립 검토 대기. 다음 WP11 DynamicExecutionTypeSupport의 graph/framed 최대 증거를 같은 실행 객체에 노출. WP13/WP14 및 G1–G7 OPEN. configure/build/compile/test/CI 미실행.

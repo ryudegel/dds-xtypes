@@ -228,6 +228,17 @@ public:
         if(state_->framing==StaticAggregateFraming::Bare)return Status::Unsupported;
         return FinalCodec::max_size(state_->profile,budget,out,state_->framing);
     }
+    // 타입의 정확한 선언 최대가 있는 profile만 질의한다. 문자열/sequence의 실행 cap은 증거가 아니다.
+    Status maximum_serialized_size(OperationBudget& budget,std::size_t& out) const noexcept {
+        if constexpr(text || sequence)return Status::Unsupported;
+        else if constexpr(final_struct)return FinalCodec::max_size(state_->profile,budget,out,state_->framing);
+        else{
+            auto profile=state_->profile;
+            profile.max_bytes=(std::numeric_limits<std::size_t>::max)();
+            if constexpr(array)return array_size(profile,budget,out);
+            else return StaticScalarCodec<T>::size(T{},profile,budget,out);
+        }
+    }
     Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override {
         const auto pin=lock_sample(sample);
         const auto* value=static_cast<const T*>(pin.get());
