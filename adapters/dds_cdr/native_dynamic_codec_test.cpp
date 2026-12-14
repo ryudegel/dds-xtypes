@@ -65,6 +65,12 @@ int main(){
         check(from_cdr_buffer(*support,{invalid.data(),invalid.size()},budget,sample)==Status::Malformed);
         std::vector<std::uint8_t> actual;
         check(to_cdr_buffer(*support,sample,budget,actual)==Status::Ok && actual==bytes);
+        OwnedSample other;
+        check(support->create_data(budget,other)==Status::Ok);
+        SampleRef write;ConstSampleRef read;
+        check(support->borrow_data(other,write)==Status::Ok && support->borrow_data(sample,read)==Status::Ok);
+        check(support->copy_data(read,write,budget)==Status::Ok);
+        check(to_cdr_buffer(*support,other,budget,actual)==Status::Ok && actual==bytes);
     }
     TypeArenaBuilder builder({{7,8},10000});
     for(unsigned i=0;i<7;++i) builder.reserve_node();
@@ -94,6 +100,13 @@ int main(){
         check(execution.serialize(readable,budget,actual)==Status::Ok && actual==bytes);
         std::string text;
         check(execution.data_to_string(readable,4,budget,text)==Status::Ok && text=="true");
+        OwnedSample copied;
+        SampleRef copy_target;ConstSampleRef copy_source;
+        check(execution.create_data(budget,copied)==Status::Ok);
+        check(execution.borrow_data(copied,copy_target)==Status::Ok && execution.borrow_data(copied,copy_source)==Status::Ok);
+        check(execution.copy_data(readable,copy_target,budget)==Status::Ok);
+        check(execution.serialize(copy_source,budget,actual)==Status::Ok && actual==bytes);
+        check(execution.copy_data(readable,writable,budget)==Status::InvalidArgument);
         ValueInput scalar{};
         check(support->get(readable,{},budget,scalar)==Status::Ok && std::get<bool>(scalar.scalar));
         check(support->set(writable,{},ValueInput{Kind::Int32,std::int64_t{5}},budget)!=Status::Ok);

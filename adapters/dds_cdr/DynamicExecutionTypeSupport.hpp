@@ -102,6 +102,11 @@ public:
             return Status::Precondition;
         return registry.register_verified(name,evidence,std::move(support),budget,out);
     }
+    Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
+        // 같은 support의 두 표본도 기존 native plan의 지원 범위와 staged commit을 사용한다.
+        return convert_from(*this,source,target,budget);
+    }
+
     Status convert_from(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
                         const SampleRef& target,OperationBudget& budget) const noexcept {
         const auto source_pin=source_support.lock_sample(source);

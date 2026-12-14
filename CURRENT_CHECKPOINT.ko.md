@@ -1,4 +1,8 @@
-## 2026-12-14 — IMPL-100b share bounded scalar diagnostic formatting through TypeSupport · PARTIAL/IN_PROGRESS (CURRENT)
+## 2026-12-14 — IMPL-163b copy supported TypeSupport values without replacing sample ownership · PARTIAL/IN_PROGRESS (CURRENT)
+
+부모 `601e154c6d9632bf5b4794d36a457083ac67e2f7`. 공통 copy_data의 같은 binding 소유 확인과 별개 표본 계약을 static scalar/text 후보 및 기존 dynamic NativeConversion stage에 연결한다. 동적 Boolean과 static UTF 표본의 복사 fixture 작성·미실행. 동적 범용 composite, 교차 representation 및 allocator 계측은 미완료 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-252 독립 검토 대기. 다음 WP11 exact-shape collection copy 또는 WP13 인계. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
+
+## 2026-12-14 — IMPL-100b share bounded scalar diagnostic formatting through TypeSupport · PARTIAL/IN_PROGRESS
 
 부모 `02d91373dbeff4ab3cdb8cfa476ec5fa92d5e3f2`. 공통 TypeSupport의 소유 확인을 기존 static/dynamic scalar 진단 formatter에 연결한다. 양쪽 Boolean/정수 token 및 잘못된 binding·문자 한도의 출력 보존 fixture 작성·미실행. 문자열/부동/복합 출력과 공유 최대치 증명은 보류 변경 경로 `include/dds/xtypes/detail/TypeSupport.hpp`, `adapters/dds_cdr/StaticTypeSupport.hpp`, `adapters/dds_cdr/DynamicExecutionTypeSupport.hpp`, `adapters/dds_cdr/native_dynamic_codec_test.cpp`. DCR-251 독립 검토 대기. 다음 WP13과 static collection/compound print 잔여. WP13/WP14 OPEN. configure/build/compile/test/vendor/perf/fuzz/CI 미실행.
 

@@ -71,6 +71,32 @@ public:
             state_->profile.max_units,state_->profile.wire,budget,out);
         else return StaticScalarCodec<T>::encode_atomic(*value,state_->profile,budget,out);
     }
+    Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override {
+        const auto source_pin=lock_sample(source);
+        const auto target_pin=lock_sample(target);
+        const auto* from=static_cast<const T*>(source_pin.get());
+        auto* to=static_cast<T*>(target_pin.get());
+        if(!from || !to)return Status::Precondition;
+        if(from==to)return Status::InvalidArgument;
+        if constexpr(text) {
+            constexpr auto unit=sizeof(typename T::value_type);
+            if(from->size()>(std::numeric_limits<std::size_t>::max)()/unit)return Status::LimitExceeded;
+            const auto st=budget.charge(from->size(),from->size(),from->size()*unit);
+            if(st!=Status::Ok)return st;
+            try {
+                // 소유 문자열의 후보를 만든 뒤에만 같은 binding의 대상 값을 바꾼다.
+                T candidate(*from);to->swap(candidate);
+                return Status::Ok;
+            }catch(const std::bad_alloc&){return Status::NoMemory;}
+             catch(const std::length_error&){return Status::LimitExceeded;}
+             catch(...){return Status::Error;}
+        } else {
+            const auto st=budget.charge(1,1,sizeof(T));
+            if(st==Status::Ok)*to=*from;
+            return st;
+        }
+    }
+
     Status data_to_string(const ConstSampleRef& sample,std::size_t max_chars,OperationBudget& budget,
                           std::string& out) const noexcept override {
         const auto pin=lock_sample(sample);

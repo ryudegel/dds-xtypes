@@ -57,6 +57,7 @@ public:
     virtual ~TypeSupport() noexcept=default;
     virtual std::string_view get_type_name() const noexcept=0;
     virtual Status create_data(OperationBudget&,OwnedSample&) const noexcept=0;
+    virtual Status copy_data(const ConstSampleRef&,const SampleRef&,OperationBudget&) const noexcept=0;
     virtual Status serialized_size(const ConstSampleRef&,OperationBudget&,std::size_t&) const noexcept=0;
     virtual Status serialize(const ConstSampleRef&,OperationBudget&,std::vector<std::uint8_t>&) const noexcept=0;
     virtual Status deserialize(ByteView,const SampleRef&,OperationBudget&) const noexcept=0;
