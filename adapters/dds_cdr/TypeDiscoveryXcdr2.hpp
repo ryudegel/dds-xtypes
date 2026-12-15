@@ -1160,6 +1160,13 @@ private:
             default:return Status::Malformed;
             }
             node.discriminator=discriminator;node.discriminator_key=bool(input.discriminator_flags&0x20u);
+            // Complete discriminator flags에서 확인 가능한 action만 보존한다.
+            // canonical member 순서나 branch ID에서 native source allocation policy를 추정하지 않는다.
+            if(input.discriminator_flags&~0x23u)return Status::Malformed;
+            detail::WireCollectionFlags discriminator_flags;
+            st=flags(input.discriminator_flags&3u,discriminator_flags);if(st!=Status::Ok)return st;
+            if(discriminator_flags.try_construct==detail::TryConstruct::Trim)return Status::Malformed;
+            node.discriminator_try_construct=discriminator_flags.try_construct;
             std::size_t total=0;
             for(const auto& member:input.members){
                 annotations=annotation_sites(member.ann_custom);if(annotations!=Status::Ok)return annotations;

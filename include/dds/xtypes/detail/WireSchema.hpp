@@ -4,6 +4,7 @@
 #include "MemberId.hpp"
 #include "TypeMetadata.hpp"
 #include "BitsetLayout.hpp"
+#include "UnionMemberIds.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -34,6 +35,9 @@ struct WireAggregateMember {
     std::vector<std::uint64_t> labels{};
     bool default_branch=false,reachable=true;
     bool must_understand=false;
+    // 원래 aggregate의 base-first 선언 순번. non_serialized 제외 전의 순번이며
+    // wire member 배열 위치/MemberId/LayoutAddress가 아니다. 원격 정규 목록에서 추정 금지.
+    std::optional<std::uint32_t> source_declaration_index;
 };
 // Enum의 signed literal value 또는 Bitmask의 bit position과 wire flags.
 // canonical 순서는 선언 순서나 기본값 선택의 증거가 아니다.
@@ -65,6 +69,10 @@ struct WireSchemaNode {
     std::optional<std::uint32_t> bitset_extent;
     // 검증된 NativeSchema의 enum 선언만 이름 무시 opt-in을 증명할 수 있다.
     bool enum_ignore_literal_names=false;
+    // Union discriminator의 선언 action과 source ID 정책은 독립 evidence다.
+    // 원격 TypeObject에 없는 ID 정책은 Unknown으로 남긴다.
+    std::optional<TryConstruct> discriminator_try_construct;
+    std::optional<UnionIdPolicy> union_id_policy;
 };
 
 class WireSchema final {
@@ -174,14 +182,27 @@ private:
             if(aggregate!=node.extensibility.has_value() || (!aggregate && !node.members.empty()) ||
                (node.extensibility && !valid_aggregate_ext(*node.extensibility)) ||
                node.discriminator.has_value()!=(kind==Kind::Union) || !edge(node.discriminator) ||
-               (kind!=Kind::Union && node.discriminator_key) ||
+               (kind!=Kind::Union && (node.discriminator_key || node.discriminator_try_construct || node.union_id_policy)) ||
+               (node.discriminator_try_construct &&
+                *node.discriminator_try_construct!=TryConstruct::Discard &&
+                *node.discriminator_try_construct!=TryConstruct::UseDefault) ||
+               (node.union_id_policy && *node.union_id_policy!=UnionIdPolicy::SeparateDiscriminator &&
+                *node.union_id_policy!=UnionIdPolicy::ReserveZero) ||
                !valid_flags(node.element_flags,collection) || !valid_flags(node.key_flags,kind==Kind::Map))
                 return Status::Malformed;
             if(aggregate){
                 st=budget.charge(node.members.size(),0,0);if(st!=Status::Ok)return st;
                 bool default_seen=false;
+                std::optional<std::uint32_t> previous_declaration;
                 for(const auto& m:node.members){
                     if(m.child>=count || !valid_action(m.try_construct))return Status::Malformed;
+                    if(m.source_declaration_index){
+                        if(previous_declaration && *m.source_declaration_index<=*previous_declaration)
+                            return Status::Malformed;
+                        previous_declaration=m.source_declaration_index;
+                    }
+                    if(node.union_id_policy==UnionIdPolicy::ReserveZero && m.id==0)
+                        return Status::Malformed;
                     if(kind==Kind::Structure){
                         if(!m.labels.empty() || m.default_branch || !m.reachable ||
                            (m.key && (m.optional || !m.must_understand)))return Status::Malformed;

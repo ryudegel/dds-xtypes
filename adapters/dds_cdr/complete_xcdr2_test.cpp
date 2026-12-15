@@ -537,7 +537,8 @@ int main() {
         const auto schema=remote->schema();
         const auto& n=(*schema.nodes())[schema.root()];
         check(n.kind==Kind::Structure && n.extensibility==WireAggregateExt::Final && n.members.size()==1 &&
-              n.members.front().name=="value" && n.members.front().id==1);
+              n.members.front().name=="value" && n.members.front().id==1 &&
+              !n.members.front().source_declaration_index);
         const auto native=X::decode_type_ref(id,range(bytes),limits);
         OperationBudget compare_budget({20000,2000,32,65536});
         WireAssignment assignment;
@@ -600,6 +601,9 @@ int main() {
         const auto& n=(*schema.nodes())[schema.root()];
         check(n.kind==Kind::Union && n.extensibility==WireAggregateExt::Final && n.members.size()==2 &&
               (*schema.nodes())[*n.discriminator].kind==Kind::Int32);
+        check(n.discriminator_try_construct==((remote_union.discriminator_flags&3u)==1?
+                  TryConstruct::Discard:TryConstruct::UseDefault) && !n.union_id_policy &&
+              !n.members[0].source_declaration_index && !n.members[1].source_declaration_index);
         check(n.members.front().labels==std::vector<std::uint64_t>({static_cast<std::uint64_t>(-2),3}) &&
               n.members.front().reachable && !n.members.front().default_branch);
         auto reordered=remote_union;

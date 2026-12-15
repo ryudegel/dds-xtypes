@@ -92,6 +92,50 @@ int main() {
         check(WireSchema::validate_graph(incorrect,schema.root(),budget,schema)==Status::Malformed &&
             schema.same_snapshot(saved));
     }
+    // 직렬화 대상 순번은 native 선언 순번과 다르다. 상속/local-only gap을 보존하고
+    // schema IR 자체는 native LayoutAddress를 발행하지 않는다.
+    {
+        auto work=enough();
+        TypeArenaBuilder b({{3,8},1000});
+        for(NodeId i=0;i<3;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        StructMember local_only{2,"local_only",0};local_only.non_serialized=true;
+        b.define_node(1,StructSpec{"Base",AggregateExt::Final,{},{{7,"base",0},local_only}});
+        b.define_node(2,StructSpec{"Derived",AggregateExt::Final,1,{{4,"local",0}}});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(b.freeze(),2),work,layout)==Status::Ok);
+        WireSchema schema;
+        check(NativeSchema::from_layout(layout,work,schema)==Status::Ok);
+        const auto& members=(*schema.nodes())[schema.root()].members;
+        check(members.size()==2 && members[0].id==7 && members[0].source_declaration_index==0 &&
+            members[1].id==4 && members[1].source_declaration_index==2);
+        LayoutAddress address{};
+        check(layout.resolve_declared(4,address)==Status::Ok && address.slot==2);
+        const auto& slot=(*layout.nodes())[address.node].slots[address.slot];
+        check(slot.declaration_index==*members[1].source_declaration_index && slot.child==members[1].child);
+        SerializationIR ir;
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok && !ir.layout());
+        const auto retained=ir.schema();
+        check((*retained.nodes())[retained.root()].members[1].source_declaration_index==2);
+    }
+    // Native union의 action/ID policy와 signed label은 독립 선언 정보다.
+    {
+        auto work=enough();
+        TypeArenaBuilder b({{2,2},1000});
+        for(NodeId i=0;i<2;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        UnionSpec choice{"Choice",AggregateExt::Mutable,0,{{8,"pick",0,{{std::int64_t{-2}}}}}};
+        choice.id_policy=UnionIdPolicy::ReserveZero;
+        choice.discriminator_try_construct=TryConstruct::UseDefault;
+        b.define_node(1,choice);
+        WireSchema schema;
+        check(NativeSchema::from_type(TypeRef(b.freeze(),1),work,schema)==Status::Ok);
+        const auto& node=(*schema.nodes())[schema.root()];
+        check(node.union_id_policy==UnionIdPolicy::ReserveZero &&
+            node.discriminator_try_construct==TryConstruct::UseDefault && node.members.size()==1 &&
+            node.members[0].source_declaration_index==0 &&
+            node.members[0].labels==std::vector<std::uint64_t>{static_cast<std::uint64_t>(-2)});
+    }
     // base의 상속 slot과 derived local slot은 서로 다른 실제 선언 owner/index를 유지한다.
     {
         TypeArenaBuilder b({{3,8},1000});

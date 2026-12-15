@@ -75,12 +75,15 @@ Status NativeSchema::from_layout(const ValueLayout& layout,OperationBudget& budg
                             member.external,member.try_construct});
                         // MU의 차이를 원격 비교에서 양의 증거로 누락하지 않는다.
                         node.members.back().must_understand=member.must_understand;
+                        node.members.back().source_declaration_index=slot.declaration_index;
                     }
                 }else if(const auto* choice=std::get_if<UnionSpec>(&spec)){
                     const auto ext=choice->ext;
                     node.extensibility=ext==AggregateExt::Final?WireAggregateExt::Final:
                         ext==AggregateExt::Appendable?WireAggregateExt::Appendable:WireAggregateExt::Mutable;
                     node.discriminator=input.discriminator;
+                    node.discriminator_try_construct=choice->discriminator_try_construct;
+                    node.union_id_policy=choice->id_policy;
                     // 파생 union의 key는 선언 필드가 아닌 Arena의 상속 해소 결과다.
                     node.discriminator_key=state.model.arena()->union_discriminator_is_key(state.model_nodes[i]);
                     const auto count=input.slots.size();
@@ -100,6 +103,9 @@ Status NativeSchema::from_layout(const ValueLayout& layout,OperationBudget& budg
                         st=budget.charge(1,0,branch.name.size());if(st!=Status::Ok)return st;
                         WireAggregateMember member{slot.member,slot.child,branch.name,false,false,branch.external,
                             branch.try_construct};
+                        member.source_declaration_index=slot.declaration_index;
+                        // 현재 Arena는 union branch의 MU=true를 거부한다. 선언 값을 그대로 전달한다.
+                        member.must_understand=branch.must_understand;
                         member.default_branch=branch.cases.is_default;
                         member.reachable=labels!=0 || (member.default_branch &&
                             state.model.arena()->union_default_reachable(state.model_nodes[i]));
