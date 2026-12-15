@@ -1,6 +1,7 @@
 #include <dds/xtypes/detail/NativeData.hpp>
 #include "allocation_failure_fixture.hpp"
 #include <array>
+#include <cstring>
 #include <limits>
 #include <type_traits>
 
@@ -74,6 +75,62 @@ int main() {
         check(data.read_collection_as({},kinds[i],no_budget,output)==Status::BudgetExceeded && output.size()==3);
         check(data.resize({},1,budget)==Status::Ok);
         check(bound.collection_value(1,0,result,budget)==Status::Precondition);
+    }
+
+    // RFA-003i1: trusted fill은 이미 기록된 native block을 self-copy하지 않는다.
+    // 4개 Int32의 fill 자체 예산만으로 성공해야 하며 raw write는 별도 복사 예산 필요.
+    {
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(arena,23),budget,layout)==Status::Ok);
+        check(NativeData::create(layout,{},limits,budget,data)==Status::Ok);
+        check(data.resize({},4,budget)==Status::Ok);
+        const std::int32_t incoming[]{1,2,3,4};
+        StagedWrite stage;
+        check(data.begin_write(layout,stage,budget)==Status::Ok);
+        const auto fill=[](void* context,void* output,std::size_t count,OperationBudget&) noexcept {
+            if(count!=4 || !context || !output)return Status::Error;
+            std::memcpy(output,context,count*sizeof(std::int32_t));
+            return Status::Ok;
+        };
+        // 기존 fill→write_block의 중복 range/copy debit은 이 예산으로 실패했다.
+        std::int32_t payload[]{1,2,3,4};
+        OperationBudget only_fill({2,4,64,sizeof(payload)});
+        check(stage.fill_collection_block(1,{0,4,Kind::Int32},payload,fill,only_fill)==Status::Ok);
+        check(only_fill.remaining().bytes==0);
+        check(stage.commit_checked(budget)==Status::Ok);
+        ValueInput v{};check(data.read(at(3),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==4);
+        check(data.begin_write(layout,stage,budget)==Status::Ok);
+        OperationBudget no_copy({2,4,64,0});
+        check(stage.write_collection_block(1,{0,4,Kind::Int32},
+            {reinterpret_cast<const std::uint8_t*>(incoming),sizeof(incoming)},no_copy)==Status::BudgetExceeded);
+        stage.abort();
+    }
+    // Core raw array와 일반 fill callback은 schema domain을 보장하지 않는다.
+    // 잘못된 Boolean/Char16/Enum/Bitmask를 채운 후보는 poison, 원본은 불변.
+    for(NodeId i:{0u,14u,15u,16u}) {
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(arena,i+17),budget,layout)==Status::Ok);
+        check(NativeData::create(layout,{},limits,budget,data)==Status::Ok);
+        check(data.resize({},2,budget)==Status::Ok);
+        check(data.write(at(0),{kinds[i],values[i]},budget)==Status::Ok);
+        ConstBoundAccess stable;check(data.bind_read(layout,stable)==Status::Ok);
+        DataStorageUsage before{},after{};check(data.storage_usage(before)==Status::Ok);
+        StagedWrite stage;check(data.begin_write(layout,stage,budget)==Status::Ok);
+        const auto invalid=[](void* context,void* output,std::size_t count,OperationBudget&) noexcept {
+            if(count!=2 || !context || !output)return Status::Error;
+            const auto kind=*static_cast<const Kind*>(context);
+            if(kind==Kind::Boolean)static_cast<std::uint8_t*>(output)[1]=2;
+            else if(kind==Kind::Char16)static_cast<std::uint16_t*>(output)[1]=0xd800;
+            else if(kind==Kind::Enum)static_cast<std::int8_t*>(output)[1]=99;
+            else if(kind==Kind::Bitmask)static_cast<std::uint32_t*>(output)[1]=1u<<17;
+            else return Status::Error;
+            return Status::Ok;
+        };
+        auto kind=kinds[i];
+        check(stage.fill_collection_block(1,{0,2,kind},&kind,invalid,budget)==Status::InvalidArgument);
+        check(stage.commit()==Status::Precondition);stage.abort();
+        check(data.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+        ValueInput v{};check(stable.collection_value(1,0,v,budget)==Status::Ok && equal_scalar(v.scalar,values[i]));
     }
 
     // 고정 배열은 전체 extent 교체만 허용한다.

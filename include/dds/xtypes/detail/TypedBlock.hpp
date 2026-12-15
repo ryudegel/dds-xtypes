@@ -273,8 +273,10 @@ private:
             if(data && reinterpret_cast<std::uintptr_t>(data)%alignof(T)!=0) return Status::Error;
             const auto status=fill(context,data,request.count,budget);
             if(status!=Status::Ok) return status;
-            // callback이 채운 native bits를 기존 raw write 도메인 검사로 재검증한다.
-            return write_block(request,{reinterpret_cast<const std::uint8_t*>(data),request.count*sizeof(T)},budget);
+            // callback은 미발행 typed vector에 직접 기록했다. 같은 범위를
+            // raw write로 다시 검사/복사하지 않고 공통 native domain 검사만 수행.
+            return validate_block_domain<T>(reinterpret_cast<const std::uint8_t*>(data),
+                request.count,budget,false);
         });
     }
 
@@ -314,54 +316,66 @@ private:
         if (input.size!=bytes || (bytes && !input.data) ||
             byte_ranges_overlap(input.data,bytes,&budget,sizeof(budget)))
             return Status::InvalidArgument;
+        return visit_values<Status>([&](auto& values) {
+            using T=typename std::decay_t<decltype(values)>::value_type;
+            if (sizeof(T)!=width()) return Status::Unsupported;
+            const auto status=validate_block_domain<T>(input.data,request.count,budget,true);
+            if(status!=Status::Ok) return status;
+            // raw write는 외부 입력의 전체 검증 후에만 변경하며 overlap도 허용한다.
+            if(bytes) std::memmove(values.data()+static_cast<std::size_t>(request.start),input.data,bytes);
+            return Status::Ok;
+        });
+    }
+
+    // raw write와 trusted fill의 공통 native domain 검사.
+    // range/holder/overflow 검사는 각 진입점에서 완료한다. fill에는 복사 비용이 없다.
+    // Core의 wire 검증만으로 enum literal, Char16, Boolean bulk, Bitmask의
+    // native domain을 증명할 수 없으므로 이 검사를 생략하지 않는다.
+    template<class T>
+    Status validate_block_domain(const std::uint8_t* input,std::size_t count,
+                                 OperationBudget& budget,bool copying) const noexcept {
         const auto* enumeration=std::get_if<EnumSpec>(&resolved_.spec());
         const bool scan=kind_==Kind::Boolean || kind_==Kind::Char16 ||
             kind_==Kind::Enum || kind_==Kind::Bitmask;
+        if(!scan && !copying) return Status::Ok;
+        const auto bytes=count*sizeof(T);
         const auto max=(std::numeric_limits<std::size_t>::max)();
         const auto per_element=enumeration?enumeration->literals.size():std::size_t{1};
-        // 검사와 복사 비용을 사전에 누적 차감. Enum은 최악의 literal 비교 횟수.
-        if (scan && (bytes>max/2 || per_element==max ||
-            request.count>(max-1)/(1+per_element))) return Status::BudgetExceeded;
-        const auto charged=budget.charge(scan?1+request.count*(1+per_element):1,
-            request.count,scan?bytes*2:bytes);
-        if (charged!=Status::Ok) return charged;
+        if(scan && ((copying && bytes>max/2) || per_element==max ||
+            count>(max-1)/(1+per_element))) return Status::BudgetExceeded;
+        const auto charged=budget.charge(scan?1+count*(1+per_element):1,
+            count,scan && copying?bytes*2:bytes);
+        if(charged!=Status::Ok) return charged;
+        if(!count) return Status::Ok;
         try {
-            return visit_values<Status>([&](auto& values) {
-                using T=typename std::decay_t<decltype(values)>::value_type;
-                if (sizeof(T)!=width()) return Status::Unsupported;
-                if (!request.count) return Status::Ok;
-                if (kind_==Kind::Boolean) require_boolean_octets(input.data,request.count);
-                else if (scan) {
-                    for (std::size_t i=0;i<request.count;++i) {
-                        T value{};
-                        std::memcpy(&value,input.data+i*sizeof(T),sizeof(T));
-                        if constexpr (std::is_integral_v<T>) {
-                            if (kind_==Kind::Char16) {
-                                const auto unit=static_cast<std::uint64_t>(value);
-                                if (unit>=0xd800u && unit<=0xdfffu) return Status::InvalidArgument;
-                            } else if (enumeration) {
-                                const auto v=static_cast<std::int64_t>(value);
-                                bool found=false;
-                                for (const auto& literal:enumeration->literals)
-                                    if (literal.value==v) {found=true;break;}
-                                if (!found) return Status::InvalidArgument;
-                            } else if (kind_==Kind::Bitmask) {
-                                const auto bound=std::get<BitmaskSpec>(resolved_.spec()).bound;
-                                if (bound==0 || bound>64 ||
-                                    (bound<64 && (static_cast<std::uint64_t>(value)>>bound)!=0))
-                                    return Status::InvalidArgument;
-                            }
-                        } else return Status::Error; // 검증된 Kind/holder 불변조건
-                    }
+            if(kind_==Kind::Boolean) require_boolean_octets(input,count);
+            else if(scan) {
+                for(std::size_t i=0;i<count;++i) {
+                    T value{};
+                    std::memcpy(&value,input+i*sizeof(T),sizeof(T));
+                    if constexpr(std::is_integral_v<T>) {
+                        if(kind_==Kind::Char16) {
+                            const auto unit=static_cast<std::uint64_t>(value);
+                            if(unit>=0xd800u && unit<=0xdfffu) return Status::InvalidArgument;
+                        } else if(enumeration) {
+                            const auto v=static_cast<std::int64_t>(value);
+                            bool found=false;
+                            for(const auto& literal:enumeration->literals)
+                                if(literal.value==v) {found=true;break;}
+                            if(!found) return Status::InvalidArgument;
+                        } else if(kind_==Kind::Bitmask) {
+                            const auto bound=std::get<BitmaskSpec>(resolved_.spec()).bound;
+                            if(bound==0 || bound>64 ||
+                               (bound<64 && (static_cast<std::uint64_t>(value)>>bound)!=0))
+                                return Status::InvalidArgument;
+                        }
+                    } else return Status::Error;
                 }
-                // memmove는 같은 valid byte range가 겹치는 경우에도 안전하다.
-                // 사용자는 root/control에 대한 외부 동기화와 입력 수명을 보장해야 한다.
-                std::memmove(values.data()+static_cast<std::size_t>(request.start),input.data,bytes);
-                return Status::Ok;
-            });
-        } catch (const std::invalid_argument&) { return Status::InvalidArgument; }
-          catch (const std::bad_alloc&) { return Status::NoMemory; }
-          catch (...) { return Status::Error; }
+            }
+            return Status::Ok;
+        } catch(const std::invalid_argument&) {return Status::InvalidArgument;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
     }
 
     // 전체 교체 후보를 동일 owner의 typed vector로 준비한다.
