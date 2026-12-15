@@ -7,6 +7,9 @@ void check(bool ok) { if (!ok) std::abort(); }
 template<class E,class F> void rejects(F f) { try { f(); } catch (const E&) { return; } std::abort(); }
 }
 int main() {
+    static_assert(!key_hash_uses_md5(16));
+    static_assert(key_hash_uses_md5(17));
+    static_assert(key_hash_uses_md5(std::nullopt));
     const std::string four("\x12\x34\x56\x78",4);
     const KeyHash padded{0x12,0x34,0x56,0x78};
     check(finish_key_hash(four,4)==padded);

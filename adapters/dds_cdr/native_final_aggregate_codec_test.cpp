@@ -999,7 +999,15 @@ int main(){
         check(sample.write(member(1),{Kind::UInt16,std::uint64_t{0x1234}},gb)==Status::Ok);
         CanonicalKeyProjection projection;
         check(CanonicalKeyProjection::lower(l,1024,gb,projection)==Status::Ok);
-        BoundKeyHash hash;check(BoundKeyHash::bind(projection,l,gb,hash)==Status::Ok);
+        SerializationIR shared_ir;
+        check(SerializationIR::lower_native(l,gb,shared_ir)==Status::Ok);
+        CanonicalKeyProjection shared_projection;
+        check(CanonicalKeyProjection::lower(shared_ir,1024,gb,shared_projection)==Status::Ok &&
+              shared_projection.maximum_size()==projection.maximum_size());
+        OperationBudget denied({0,0,0,0});
+        check(CanonicalKeyProjection::lower(shared_ir,1024,denied,shared_projection)==Status::BudgetExceeded &&
+              shared_projection.layout().identity()==l.identity());
+        BoundKeyHash hash;check(BoundKeyHash::bind(shared_projection,l,gb,hash)==Status::Ok);
         check(hash.maximum_size()==8 && !hash.uses_md5());
         KeyHash observed{};check(hash.calculate(sample,gb,observed)==Status::Ok);
         const std::string expected("\x12\x34\x01\x00\x01\x02\x03\x04",8);

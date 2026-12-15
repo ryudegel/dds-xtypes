@@ -13,10 +13,19 @@ public:
     static Status lower(const ValueLayout& layout,std::size_t byte_limit,OperationBudget& budget,
                         CanonicalKeyProjection& out) noexcept {
         if(!layout || !byte_limit)return Status::InvalidArgument;
+        SerializationIR ir;
+        const auto st=SerializationIR::lower_native(layout,budget,ir);
+        return st==Status::Ok?lower(ir,byte_limit,budget,out):st;
+    }
+    // 이미 TX/RX에서 lowering한 동일 native IR을 재사용한다. schema-only
+    // 의미 projection은 별도 bind 계약 확정 전 주소를 발행하지 않는다.
+    static Status lower(const SerializationIR& ir,std::size_t byte_limit,OperationBudget& budget,
+                        CanonicalKeyProjection& out) noexcept {
+        const auto layout=ir.layout();
+        if(!ir || !byte_limit)return Status::InvalidArgument;
+        if(!layout)return Status::Unsupported;
         try {
-            SerializationIR ir;
-            auto st=SerializationIR::lower_native(layout,budget,ir);if(st!=Status::Ok)return st;
-            st=budget.charge(1,0,sizeof(State));if(st!=Status::Ok)return st;
+            auto st=budget.charge(1,0,sizeof(State));if(st!=Status::Ok)return st;
             auto next=std::make_shared<State>();next->layout=layout;next->byte_limit=byte_limit;
             st=append_structure(ir,ir.root(),0,budget,*next);if(st!=Status::Ok)return st;
             cdr::CdrSizeCalculator size(cdr::CdrVersion::XCDR2,(std::numeric_limits<std::size_t>::max)());
@@ -129,7 +138,7 @@ public:
     }
     explicit operator bool()const noexcept{return bool(projection_);}
     std::size_t maximum_size()const noexcept{return projection_.maximum_size();}
-    bool uses_md5()const noexcept{return projection_ && maximum_size()>16;}
+    bool uses_md5()const noexcept{return projection_ && key_hash_uses_md5(maximum_size());}
     // 원래 불변 layout과 같은 실행 binding인지 확인한다. 타입 이름/hash만으로 대체하지 않는다.
     bool matches_layout(const ValueLayout& layout)const noexcept {
         return projection_ && layout && projection_.layout().identity()==layout.identity();

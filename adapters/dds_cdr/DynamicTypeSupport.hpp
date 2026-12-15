@@ -82,6 +82,7 @@ public:
     }
     explicit operator bool() const noexcept {return bool(layout_);}
     ValueLayout layout() const noexcept {return layout_;}
+    SerializationIR semantic_ir() const noexcept {return encoder_.semantic_ir();}
     Status create_sample(OperationBudget& budget,NativeData& out) const noexcept {
         return layout_?NativeData::create(layout_,{},options_.limits,budget,out):Status::Precondition;
     }

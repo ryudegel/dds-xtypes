@@ -109,7 +109,9 @@ public:
     Status bind_key_hash(std::size_t byte_limit,OperationBudget& budget,BoundKeyHash& out) const noexcept {
         const auto layout=state_->execution.layout();
         CanonicalKeyProjection projection;
-        auto st=CanonicalKeyProjection::lower(layout,byte_limit,budget,projection);
+        const auto ir=state_->execution.semantic_ir();
+        auto st=ir?CanonicalKeyProjection::lower(ir,byte_limit,budget,projection):
+            CanonicalKeyProjection::lower(layout,byte_limit,budget,projection);
         if(st!=Status::Ok)return st;
         return BoundKeyHash::bind(projection,layout,budget,out);
     }

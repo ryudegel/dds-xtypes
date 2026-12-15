@@ -10,6 +10,11 @@
 namespace dds::xtypes::detail {
 using KeyHash = std::array<std::uint8_t,16>;
 
+// nullopt는 증명된 unbounded만 뜻한다. Unknown proof는 호출자가 거부한다.
+inline constexpr bool key_hash_uses_md5(std::optional<std::size_t> schema_max) noexcept {
+    return !schema_max || *schema_max>KeyHash{}.size();
+}
+
 // DDS-XTypes 1.3 §7.6.8, pp.237–238, steps 5.1/5.2.
 // canonical: 호출자가 검증/생성한 encapsulation 없는 PLAIN_CDR2 BE KeyHolder.
 // schema_max: 정확한 최대 직렬화 크기. nullopt는 unbounded임이 확인된 경우만.
@@ -23,7 +28,7 @@ inline KeyHash finish_key_hash(std::string_view canonical,
     if (schema_max && canonical.size()>*schema_max)
         throw std::invalid_argument("KeyHolder exceeds schema maximum");
     // 분기는 현재 표본 길이가 아니라 선언 스키마의 최대 크기로 결정한다.
-    if (!schema_max || *schema_max>16) return md5_digest(canonical);
+    if (key_hash_uses_md5(schema_max)) return md5_digest(canonical);
     KeyHash out{};
     for (std::size_t i=0;i<canonical.size();++i)
         out[i]=static_cast<std::uint8_t>(canonical[i]);

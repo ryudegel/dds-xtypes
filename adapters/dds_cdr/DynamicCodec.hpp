@@ -1267,6 +1267,8 @@ public:
         const auto admitted=plan.admit_execution(budget);if(admitted!=Status::Ok) return admitted;
         out.plan_={};out.aggregate_={};out.graph_=plan;return Status::Ok;
     }
+    // 이미 발행된 graph IR을 다른 semantic projection이 재사용할 수 있다.
+    SerializationIR semantic_ir() const noexcept {return graph_.ir();}
     Status maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
         if(!graph_)return Status::Unsupported;
         return GraphMaximum::prove(graph_,budget,out);
