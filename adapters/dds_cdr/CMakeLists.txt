@@ -8,7 +8,10 @@ set(xtypes_product_wire_headers
   BooleanArrayXcdr2.hpp BooleanSequenceXcdr2.hpp BuiltinExecutionTypeSupport.hpp CanonicalKeyProjection.hpp CollectionTypeSupportConversion.hpp CompleteXcdr2.hpp CompleteXcdr2Wire.hpp DynamicCodec.hpp DynamicExecutionTypeSupport.hpp DynamicTypeSupport.hpp FixedScalarKeyWriter.hpp Int32ArrayXcdr2.hpp Int32SequenceXcdr2.hpp MinimalXcdr2.hpp MinimalXcdr2Wire.hpp OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp OrdinaryWireEvidence.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp PsmDynamicCodec.hpp ScalarPrint.hpp ScalarTypeSupportConversion.hpp StaticFinalStructCodec.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticTypeSupport.hpp StructureTypeSupportConversion.hpp TextTypeSupportConversion.hpp TypeDiscoveryXcdr2.hpp TypeIdentifierWireExtent.hpp
   PARENT_SCOPE)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
-add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr>)
+add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp)
+# DYN/SIZE 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
+# static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
+target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
   target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects>)
   add_library(dds::xtypes ALIAS xtypes_wire_core)

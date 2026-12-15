@@ -31,6 +31,24 @@ set_target_properties(installed_product_dat PROPERTIES UNITY_BUILD OFF)
 target_link_libraries(installed_product_dat PRIVATE dds::xtypes)
 strict(installed_product_dat)
 add_test(NAME installed_product_dat COMMAND installed_product_dat)
+# Installed archive의 out-of-line semantic DYN/SIZE symbol을 실제 소비자가 호출한다.
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dynamic_plan.cpp" CONTENT [=[
+#include <dds/xtypes/wire/DynamicCodec.hpp>
+int main(){
+    using namespace dds::xtypes::detail;
+    OperationBudget budget({10000,10000,32,65536});
+    std::vector<WireSchemaNode> nodes(1);nodes[0].kind=Kind::Int32;
+    WireSchema schema;SerializationIR ir;WirePlan plan;GraphSizeBound proof;
+    if(WireSchema::validate_graph(nodes,0,budget,schema)!=Status::Ok ||
+       SerializationIR::lower_full_sample(schema,budget,ir)!=Status::Ok ||
+       WirePlan::compile(ir,{dds::cdr::Endianness::BIG,64,4,dds::cdr::CdrVersion::XCDR2},
+           dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,budget,plan)!=Status::Ok ||
+       GraphMaximum::prove(plan,budget,proof)!=Status::Ok || plan.layout() ||
+       proof.knowledge!=GraphSizeBound::Knowledge::Exact || proof.bytes!=4)return 1;
+    return 0;
+}
+]=])
+consumer(installed_product_dynamic_plan "${CMAKE_CURRENT_BINARY_DIR}/dynamic_plan.cpp" dds::xtypes)
 # Exact static allowlist, copied only from installed package; not producer include root.
 get_filename_component(prefix "${dds_xtypes_DIR}/../../.." ABSOLUTE)
 set(staged "${CMAKE_CURRENT_BINARY_DIR}/static_product/include")
