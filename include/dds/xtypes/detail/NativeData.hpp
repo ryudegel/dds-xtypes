@@ -4619,6 +4619,47 @@ private:
     static Status exact_aggregate_shape(const PayloadState& source,OperationBudget& budget,
                                         bool& eligible) noexcept {
         eligible=false;
+        // Map exact RX는 기존 GraphReader가 모든 entry를 제거한 뒤 unique insert한다.
+        // 이전 map value의 local/default 보존 계약이 없으므로 empty map으로 시작한다.
+        if(source.kind==Kind::Map) {
+            const auto* root=record_at(source,1);
+            if(!root || !root->map || !root->map_index) return Status::Error;
+            eligible=true;return budget.charge(1,0,0);
+        }
+        if(source.kind==Kind::Array || source.kind==Kind::Sequence) {
+            // primitive root TypedBlock은 별도 count 경로를 사용한다.
+            if(!std::holds_alternative<InstanceRecord>(source.value)) return Status::Ok;
+            const auto* root=record_at(source,1);
+            if(!root || (!root->text && !root->elements)) return Status::Error;
+            // 도달 가능한 immutable layout만 검사한다. old element/tombstone 수와 무관.
+            // optional compound/Union/Map 및 nonserialized 필드는 초기화 의미를
+            // 완전히 보존할 수 있는 별도 증거가 없으므로 clone으로 fallback.
+            try {
+                const auto& layout=*source.layout.state_;
+                for(std::size_t i=0;i<layout.nodes.size();++i) {
+                    const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
+                    const auto& node=layout.nodes[i];
+                    if(node.related || node.kind==Kind::Array || node.kind==Kind::Sequence ||
+                       scalar_spec(layout.model.arena()->at(layout.model_nodes[i]))) continue;
+                    if(node.kind!=Kind::Structure) return Status::Ok;
+                    for(std::size_t j=0;j<node.slots.size();++j) {
+                        const auto work=budget.charge(1,0,0);if(work!=Status::Ok) return work;
+                        const auto& site=layout.member_sites[i][j];
+                        const auto& owner=std::get<StructSpec>(layout.model.arena()->at(site.owner));
+                        if(owner.members.at(site.index).non_serialized) return Status::Ok;
+                        if(node.slots[j].optional) {
+                            auto child=node.slots[j].child;
+                            while(layout.nodes[child].related) {
+                                const auto step=budget.charge(1,0,0);if(step!=Status::Ok) return step;
+                                child=*layout.nodes[child].related;
+                            }
+                            if(!scalar_spec(layout.model.arena()->at(layout.model_nodes[child]))) return Status::Ok;
+                        }
+                    }
+                }
+                eligible=true;return Status::Ok;
+            } catch(...) {return Status::Error;}
+        }
         if(source.kind!=Kind::Structure && source.kind!=Kind::Union) return Status::Ok;
         if(source.live_children!=source.children.size()) return Status::Ok;
         if(source.kind==Kind::Union && !source.children.empty()) return Status::Ok;
@@ -4666,7 +4707,8 @@ private:
                                 std::shared_ptr<PayloadState>& out,
                                 std::optional<std::size_t> replacement_count={},
                                 const ValueInput* replacement_leaf=nullptr,
-                                bool exact_aggregate=false) noexcept {
+                                bool exact_aggregate=false,
+                                bool* fresh_collection=nullptr) noexcept {
         const auto& source=*control.payload;
         const auto* old_block=std::get_if<TypedBlock>(&source.value);
         if(replacement_leaf && (replacement_count || old_block ||
@@ -4709,6 +4751,8 @@ private:
                 if(status==Status::Ok) std::get<FixedScalarValue>(next->value)=std::get<FixedScalarValue>(source.value);
             }
             if(status!=Status::Ok) return status;
+            if(fresh_collection) *fresh_collection=fresh_shape &&
+                (source.kind==Kind::Array || source.kind==Kind::Sequence);
             out=std::move(next);
             return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
@@ -4723,7 +4767,7 @@ private:
      */
     static Status resize_elements(PayloadState& payload,std::uint64_t id,std::uint64_t count,
                                   std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                                  OperationBudget& budget) noexcept {
+                                  OperationBudget& budget,bool defer_initial=false) noexcept {
         try {
             auto* record=record_at(payload,id);
             if(!record || !record->elements) return Status::Unsupported;
@@ -4733,7 +4777,7 @@ private:
             if(count>cap || count>record->elements->max_size()) return Status::LimitExceeded;
             const auto old=record->elements->size();
             if(count==old) return budget.charge(1,0,0);
-            if(count>old) return grow_compound(payload,id,count,limit,account,budget,false);
+            if(count>old) return grow_compound(payload,id,count,limit,account,budget,defer_initial);
             // 직접 제거 대상의 provenance와 전체 회수 비용을 먼저 검증한다.
             const auto removed_count=old-static_cast<std::size_t>(count);
             const auto scan=budget.charge(removed_count,0,0);
@@ -5480,11 +5524,11 @@ public:
     StagedWrite& operator=(const StagedWrite&)=delete;
     StagedWrite(StagedWrite&& other) noexcept
         : control_(std::move(other.control_)),serial_(other.serial_),revision_(other.revision_),
-          purpose_(other.purpose_),phase_(other.phase_) {other.phase_=Phase::Aborted;}
+          purpose_(other.purpose_),phase_(other.phase_),fresh_collection_(other.fresh_collection_) {other.phase_=Phase::Aborted;}
     StagedWrite& operator=(StagedWrite&& other) noexcept {
         if(this!=&other) {
             abort();control_=std::move(other.control_);serial_=other.serial_;revision_=other.revision_;
-            purpose_=other.purpose_;phase_=other.phase_;other.phase_=Phase::Aborted;
+            purpose_=other.purpose_;phase_=other.phase_;fresh_collection_=other.fresh_collection_;other.phase_=Phase::Aborted;
         }
         return *this;
     }
@@ -5644,18 +5688,25 @@ public:
         if(!open()) return Status::Precondition;
         auto& payload=*control_->staged_payload;
         if(auto* block=NativeData::block_at(payload,instance)) {
+            if(fresh_collection_) return block->prepare_decode_extent(count,budget);
             if(block->size()==count) return budget.charge(1,0,0);
             return block->resize(count,budget);
         }
         auto* record=NativeData::record_at(payload,instance);
         if(record && record->text) {
+            if(fresh_collection_) {
+                // 빈 owner 문자열 slot만 준비한다. wire가 전부 채우므로 alias default 불필요.
+                return NativeData::rebuild_text(payload,*record,count,[](std::size_t,auto& view){
+                    view={};return Status::Ok;
+                },budget);
+            }
             if(record->text->size()==count) return budget.charge(1,0,0);
             return NativeData::resize_text(payload,*record,count,budget);
         }
         if(!record || !record->elements) return Status::NotFound;
         if(record->elements->size()==count) return budget.charge(1,0,0);
         const auto status=NativeData::resize_elements(payload,instance,count,
-            control_->limits.max_live_instances,control_->account,budget);
+            control_->limits.max_live_instances,control_->account,budget,fresh_collection_);
         if(status!=Status::Ok) control_->stage_poisoned=true;
         return status;
     }
@@ -5841,6 +5892,8 @@ private:
     std::uint64_t serial_=0,revision_=0;
     Purpose purpose_=Purpose::Edit;
     Phase phase_=Phase::Aborted;
+    // decode 전용 신규 collection shape에서만 default 없는 extent 준비를 허용.
+    bool fresh_collection_=false;
 };
 
 inline Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
@@ -5853,7 +5906,9 @@ inline Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& o
     if(state_->next_serial==(std::numeric_limits<std::uint64_t>::max)() ||
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
     std::shared_ptr<PayloadState> candidate;
-    const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf,exact_aggregate);
+    bool fresh_collection=false;
+    const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf,
+        exact_aggregate,&fresh_collection);
     if(status!=Status::Ok) return replacement_leaf && status==Status::InvalidArgument?Status::Malformed:status;
     const auto serial=state_->next_serial++;
     state_->staged_payload=std::move(candidate);
@@ -5861,7 +5916,7 @@ inline Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& o
     state_->stage_poisoned=false;
     out.control_=state_;out.serial_=serial;out.revision_=state_->revision;
     out.purpose_=decode?StagedWrite::Purpose::Decode:StagedWrite::Purpose::Edit;
-    out.phase_=StagedWrite::Phase::Open;
+    out.phase_=StagedWrite::Phase::Open;out.fresh_collection_=fresh_collection;
     return Status::Ok;
 }
 inline Status NativeData::begin_write(const ValueLayout& expected,StagedWrite& out,OperationBudget& budget) noexcept {

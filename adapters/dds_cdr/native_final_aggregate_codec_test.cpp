@@ -175,7 +175,82 @@ static void exact_aggregate_nonserialized(){
         check(dst.read(member(2),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==91);
     }
 }
+// RFA-003h1: root text/compound collection 전체 교체와 실제 owner cap.
+static void exact_collection_replacement_cost(){
+    TypeArenaBuilder b({{9,12},1000});
+    for(unsigned i=0;i<9;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StringSpec{Kind::String8,0});
+    b.define_node(2,StructSpec{"CollectionLeaf",AggregateExt::Final,{},{{1,"text",1}}});
+    b.define_node(3,ArraySpec{1,{1}});
+    b.define_node(4,SequenceSpec{1,4});
+    b.define_node(5,ArraySpec{2,{1}});
+    b.define_node(6,SequenceSpec{2,4});
+    b.define_node(7,MapSpec{0,1,4});
+    b.define_node(8,MapSpec{0,2,4});
+    const auto arena=b.freeze();
+    for(NodeId id:{3u,4u,5u,6u,7u,8u})
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE})
+    for(auto map_profile:{dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,dds::cdr::Xcdr2MapProfile::COUNTED}){
+        if(id<7 && map_profile==dds::cdr::Xcdr2MapProfile::COUNTED) continue;
+        OperationBudget budget({20000000,20000000,64,128*1024*1024});
+        const BarePrimitiveProfile p{endian,1024*1024,100000,version};
+        const DataAccessLimits ample{16,0,0,1024*1024};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(arena,id),
+            {p,p,ample,true,map_profile,map_profile},budget,support)==Status::Ok);
+        const auto layout=support.layout();
+        const MapKey old_key{Kind::Int32,std::int64_t{2}},new_key{Kind::Int32,std::int64_t{1}};
+        const ValueInput large{Kind::String8,std::string(70000,'x')},small{Kind::String8,std::string("a")};
+        const auto selector=[&](const MapKey& key){
+            ValueSelector value=id>=7?ValueSelector{{key}}:at({},0);
+            if(id==5 || id==6 || id==8)value.path.emplace_back(MemberSelector{1});
+            return value;
+        };
+        const auto populate=[&](NativeData& data,const MapKey& key,const ValueInput& value){
+            if(id==7) return data.insert_map({},key,value,budget);
+            if(id==8){const auto st=data.insert_map_child({},key,budget);if(st!=Status::Ok)return st;}
+            if(id==4 || id==6){const auto st=data.resize({},1,budget);if(st!=Status::Ok)return st;}
+            return data.write(selector(key),value,budget);
+        };
+        NativeData probe;check(support.create_sample(budget,probe)==Status::Ok);
+        check(populate(probe,old_key,large)==Status::Ok);
+        DataStorageUsage old_usage{};check(probe.storage_usage(old_usage)==Status::Ok);
+        NativeData src,dst;
+        const DataAccessLimits cap{16,0,0,old_usage.charged_bytes+16384};
+        check(NativeData::create(layout,{},cap,budget,dst)==Status::Ok);
+        check(populate(dst,old_key,large)==Status::Ok);
+        check(support.create_sample(budget,src)==Status::Ok);
+        check(populate(src,new_key,small)==Status::Ok);
+        StagedWrite edit;check(dst.begin_write(layout,edit,budget)==Status::LimitExceeded);
+        ConstBoundAccess stable;check(dst.bind_read(layout,stable)==Status::Ok);
+        DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
+        std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
+        auto trailing=wire;trailing.push_back(0);
+        check(support.deserialize_bare_exact({trailing.data(),trailing.size()},p,dst,budget)==Status::Malformed);
+        std::uint64_t root=0;check(stable.root_instance(root)==Status::Ok);
+        check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+        const auto faults=sweep([&](std::size_t n){
+            OperationBudget attempt({200000,200000,64,1024*1024});Status status;
+            {FailAllocation fail(n);status=support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,attempt);}
+            if(status==Status::Ok)return false;
+            check(status==Status::NoMemory || status==Status::Error || status==Status::Malformed ||
+                status==Status::LimitExceeded);
+            check(stable.root_instance(root)==Status::Ok);
+            check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+            ValueInput v{};check(dst.read(selector(old_key),v,budget)==Status::Ok &&
+                std::get<std::string>(v.scalar)==std::get<std::string>(large.scalar));
+            return true;
+        });
+        check(faults>0 && stable.root_instance(root)==Status::Precondition);
+        check(dst.storage_usage(after)==Status::Ok && after.charged_bytes<before.charged_bytes);
+        ValueInput v{};check(dst.read(selector(new_key),v,budget)==Status::Ok && std::get<std::string>(v.scalar)=="a");
+        if(id>=7)check(dst.read(selector(old_key),v,budget)==Status::NotFound);
+    }
+}
 int main(){
+    exact_collection_replacement_cost();
     exact_aggregate_replacement_cost();
     exact_union_replacement_cost();
     exact_aggregate_nonserialized();
