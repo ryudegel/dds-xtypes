@@ -2867,7 +2867,8 @@ private:
     // build_descendants=false는 기존 BFS에서 후속 레코드를 전개할 때만 사용한다.
     static Status select_union_candidate(PayloadState& payload,std::uint64_t id,const ValueInput* input,
                                          std::size_t limit,const SampleStorageAllocator<std::byte>& account,
-                                         OperationBudget& budget,bool defer_initial,bool build_descendants) noexcept {
+                                         OperationBudget& budget,bool defer_initial,bool build_descendants,
+                                         bool decode_scalar=false) noexcept {
         try {
             auto* record=record_at(payload,id);
             if(!record || !record->choice) return Status::Unsupported;
@@ -2907,7 +2908,8 @@ private:
             if(!compound && !FixedScalarStorage::width(node_spec(payload,node)) &&
                !std::holds_alternative<StringSpec>(node_spec(payload,node))) return Status::Unsupported;
             if(!compound)
-                return !defer_initial && build_descendants?initialize_record_defaults(payload,*record,budget):Status::Ok;
+                return !defer_initial && !decode_scalar && build_descendants?
+                    initialize_record_defaults(payload,*record,budget):Status::Ok;
             const auto depth=record->depth;
             if(depth==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
             std::uint64_t first=0;
@@ -4628,6 +4630,14 @@ private:
                 if(record.aggregate.fields.size()!=node.slots.size()) return Status::Error;
                 for(std::size_t i=0;i<node.slots.size();++i) {
                     const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
+                    // Graph wire plan은 @non_serialized를 건너뛴다. 이전 native 값이
+                    // 보존되어야 하므로 상속된 원본 선언까지 검사하고 clone으로 fallback.
+                    if(node.kind==Kind::Structure) {
+                        const auto& layout=*source.layout.state_;
+                        const auto& site=layout.member_sites[record.node][i];
+                        const auto& owner=std::get<StructSpec>(layout.model.arena()->at(site.owner));
+                        if(owner.members.at(site.index).non_serialized) return Status::Ok;
+                    }
                     const auto& field=record.aggregate.fields[i];
                     if(scalar_spec(field_spec(source,field))) continue;
                     if(node.kind!=Kind::Structure || node.slots[i].optional ||
@@ -4941,17 +4951,16 @@ public:
 private:
     // TX 크기 계산 전용: owner 문자열을 복제하거나 raw view를 노출하지 않는다.
     // 외부 동기화 및 현재 revision은 기존 bound access 계약을 그대로 적용한다.
-    Status root_text_units(Kind kind,std::size_t& out,OperationBudget& budget) const noexcept {
-        if(!valid()) return Status::Precondition;
-        const auto& payload=*control_->payload;
-        if(payload.kind!=kind) return Status::Error;
+    template<class Variant>
+    static Status text_units(const Variant& value,Kind kind,std::size_t& out,
+                             OperationBudget& budget) noexcept {
         std::size_t count=0;
         if(kind==Kind::String8) {
-            const auto* text=std::get_if<NativeData::Text8>(&payload.value);
+            const auto* text=std::get_if<NativeData::Text8>(&value);
             if(!text) return Status::Error;
             count=text->size();
         } else if(kind==Kind::String16) {
-            const auto* text=std::get_if<NativeData::Text16>(&payload.value);
+            const auto* text=std::get_if<NativeData::Text16>(&value);
             if(!text) return Status::Error;
             count=text->size();
         } else return Status::Unsupported;
@@ -4959,12 +4968,32 @@ private:
         if(status==Status::Ok) out=count;
         return status;
     }
+    Status root_text_units(Kind kind,std::size_t& out,OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        if(payload.kind!=kind) return Status::Error;
+        return text_units(payload.value,kind,out,budget);
+    }
+    Status slot_text_units(std::uint64_t instance,LayoutAddress address,Kind kind,
+                           std::size_t& out,OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        const auto* record=NativeData::record_at(payload,instance);
+        if(!record) return Status::NotFound;
+        if(!NativeData::matches_slot(payload,*record,address)) return Status::InvalidArgument;
+        if(record->choice && record->choice->active!=address.slot) return Status::NotFound;
+        const auto& field=record->aggregate.fields[address.slot];
+        if(!field.value) return Status::NotFound;
+        if(binding_kind(NativeData::field_spec(payload,field))!=kind) return Status::Error;
+        return text_units(*field.value,kind,out,budget);
+    }
     bool valid() const noexcept {
         return NativeData::available(control_) && control_->revision==revision_ &&
             control_->payload->layout.identity()==layout_id_;
     }
     friend class NativeData;
     friend class DynamicEncoder;
+    friend class GraphSizer;
     std::shared_ptr<NativeData::StorageState> control_;
     std::uint64_t layout_id_=0,revision_=0;
 };
@@ -5755,17 +5784,10 @@ private:
                                   std::optional<MemberId>& out,OperationBudget& budget) noexcept {
         if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
         auto& p=*control_->staged_payload;
-        const auto* record=NativeData::record_at(p,instance);
-        if(!record || !record->choice) return Status::Unsupported;
-        FixedScalarValue fixed;
-        auto status=FixedScalarStorage::prepare(NativeData::node_spec(p,record->choice->resolved),
-            input.kind,input.scalar,budget,fixed);
-        if(status!=Status::Ok) return status;
-        std::optional<std::size_t> slot;
-        status=NativeData::union_branch_for(p,*record,fixed,slot,budget);if(status!=Status::Ok) return status;
-        const bool defer=slot && NativeData::scalar_spec(NativeData::field_spec(p,record->aggregate.fields[*slot]));
-        status=NativeData::select_union_candidate(p,instance,&input,control_->limits.max_live_instances,
-            control_->account,budget,defer,true);
+        // 공통 선택 함수가 discriminator 검증과 branch 탐색을 한 번 수행한다.
+        // scalar branch만 default를 생략하고 compound 초기화 정책은 그대로 유지.
+        const auto status=NativeData::select_union_candidate(p,instance,&input,control_->limits.max_live_instances,
+            control_->account,budget,false,true,true);
         if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
         return NativeData::active_union_member(p,instance,out,budget);
     }

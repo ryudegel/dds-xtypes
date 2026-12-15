@@ -42,6 +42,11 @@ static void exact_aggregate_replacement_cost(){
         check(headroom<70000);
         check(probe.write(text,large,budget)==Status::Ok);
         check(probe.storage_usage(large_usage)==Status::Ok);
+        // Flat/graph 구조체 문자열 size는 owning export 없이 길이만 읽는다.
+        std::size_t measured=17;
+        OperationBudget sizing({128,128,64,16});
+        {FailAllocation fail(0);check(support.size(probe,sizing,measured)==Status::Ok);}
+        check(measured==70012);
         NativeData dst,src;
         const DataAccessLimits cap{4,0,0,large_usage.charged_bytes+headroom};
         check(NativeData::create(layout,{{text,large}},cap,budget,dst)==Status::Ok);
@@ -74,8 +79,106 @@ static void exact_aggregate_replacement_cost(){
         check(dst.read(num,out,budget)==Status::Ok && std::get<std::int64_t>(out.scalar)==7);
     }
 }
+// RFA-003g2: scalar/text-only Union의 같은 branch 교체 및 다른 branch/no-match.
+static void exact_union_replacement_cost(){
+    for(auto ext:{AggregateExt::Final,AggregateExt::Appendable,AggregateExt::Mutable}){
+        TypeArenaBuilder b({{3,4},1000});
+        for(unsigned i=0;i<3;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StringSpec{Kind::String8,0});
+        UnionSpec u{"ReplacementUnion",ext,0,{{1,"number",0,{{std::int64_t{0}}}},
+            {2,"text",1,{{std::int64_t{1}}}}}};
+        u.id_policy=UnionIdPolicy::ReserveZero;b.define_node(2,std::move(u));
+        const auto arena=b.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+        for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+            OperationBudget budget({20000000,20000000,64,128*1024*1024});
+            const BarePrimitiveProfile p{endian,1024*1024,100000,version};
+            const DataAccessLimits ample{4,0,0,1024*1024};
+            DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(arena,2),
+                {p,p,ample,true},budget,support)==Status::Ok);
+            const auto layout=support.layout();
+            const ValueInput disc{Kind::Int32,std::int64_t{1}};
+            const ValueInput large{Kind::String8,std::string(70000,'x')},small{Kind::String8,std::string("a")};
+            NativeData probe;check(support.create_sample(budget,probe)==Status::Ok);
+            DataStorageUsage baseline{},during{},large_usage{};
+            check(probe.storage_usage(baseline)==Status::Ok);
+            StagedWrite stage;check(probe.begin_write(layout,stage,budget)==Status::Ok);
+            check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>baseline.charged_bytes);
+            stage.abort();const auto headroom=during.charged_bytes-baseline.charged_bytes+4096;
+            check(headroom<70000);
+            check(probe.write_union_branch({},2,disc,large,budget)==Status::Ok);
+            check(probe.storage_usage(large_usage)==Status::Ok);
+            std::size_t measured=0;
+            OperationBudget sizing({128,128,64,16});
+            {FailAllocation fail(0);check(support.size(probe,sizing,measured)==Status::Ok);}
+            check(measured>=70005);
+            NativeData dst,src;
+            const DataAccessLimits cap{4,0,0,large_usage.charged_bytes+headroom};
+            check(NativeData::create(layout,{},cap,budget,dst)==Status::Ok);
+            check(dst.write_union_branch({},2,disc,large,budget)==Status::Ok);
+            check(support.create_sample(budget,src)==Status::Ok);
+            check(src.write_union_branch({},2,disc,small,budget)==Status::Ok);
+            check(dst.begin_write(layout,stage,budget)==Status::LimitExceeded);
+            ConstBoundAccess stable;check(dst.bind_read(layout,stable)==Status::Ok);
+            DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
+            std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
+            check(support.deserialize_bare_exact({wire.data(),wire.size()-1},p,dst,budget)==Status::Malformed);
+            check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+            std::optional<MemberId> active;check(stable.union_active_member(1,active,budget)==Status::Ok && active==2);
+            const auto faults=sweep([&](std::size_t n){
+                OperationBudget attempt({200000,200000,64,1024*1024});Status status;
+                {FailAllocation fail(n);status=support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,attempt);}
+                if(status==Status::Ok)return false;
+                check(status==Status::NoMemory || status==Status::Error || status==Status::Malformed ||
+                    status==Status::LimitExceeded);
+                check(stable.union_active_member(1,active,budget)==Status::Ok && active==2);
+                check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+                ValueInput v{};check(dst.read(member(2),v,budget)==Status::Ok &&
+                    std::get<std::string>(v.scalar)==std::get<std::string>(large.scalar));
+                return true;
+            });
+            check(faults>0 && stable.union_active_member(1,active,budget)==Status::Precondition);
+            check(dst.storage_usage(after)==Status::Ok && after.charged_bytes<before.charged_bytes);
+            ValueInput out{};check(dst.read(member(2),out,budget)==Status::Ok && std::get<std::string>(out.scalar)=="a");
+            check(src.write_union_branch({},1,{Kind::Int32,std::int64_t{0}},
+                {Kind::Int32,std::int64_t{17}},budget)==Status::Ok);
+            check(support.serialize(src,budget,wire)==Status::Ok);
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Ok);
+            check(dst.read(member(1),out,budget)==Status::Ok && std::get<std::int64_t>(out.scalar)==17);
+            check(src.select_union({},{Kind::Int32,std::int64_t{9}},budget)==Status::Ok);
+            check(support.serialize(src,budget,wire)==Status::Ok);
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Ok);
+            check(dst.union_active_member({},active,budget)==Status::Ok && !active);
+        }
+    }
+}
+// @non_serialized는 wire에 없는 기존 native 값이다. fresh shape 금지.
+static void exact_aggregate_nonserialized(){
+    TypeArenaBuilder b({{2,3},1000});b.reserve_node();b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    StructMember hidden{2,"local",0};hidden.non_serialized=true;
+    b.define_node(1,StructSpec{"LocalField",AggregateExt::Final,{},{{1,"wire",0},hidden}});
+    const auto arena=b.freeze();
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+        OperationBudget budget({100000,100000,64,1024*1024});
+        const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,version};
+        DynamicTypeSupport support;check(DynamicTypeSupport::create(TypeRef(arena,1),
+            {p,p,{4,0,0,65536},true},budget,support)==Status::Ok);
+        NativeData src,dst;
+        check(support.create_sample(budget,src)==Status::Ok && support.create_sample(budget,dst)==Status::Ok);
+        check(src.write(member(1),{Kind::Int32,std::int64_t{7}},budget)==Status::Ok);
+        check(dst.write(member(2),{Kind::Int32,std::int64_t{91}},budget)==Status::Ok);
+        std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok && wire.size()==4);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Ok);
+        ValueInput v{};check(dst.read(member(1),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==7);
+        check(dst.read(member(2),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==91);
+    }
+}
 int main(){
     exact_aggregate_replacement_cost();
+    exact_union_replacement_cost();
+    exact_aggregate_nonserialized();
     TypeArenaBuilder b({{10,18},10000});
     for(unsigned i=0;i<10;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Boolean});

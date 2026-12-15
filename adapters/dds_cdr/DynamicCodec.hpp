@@ -210,6 +210,21 @@ struct PrimitiveScalarCodec final {
         default:return false;
         }
     }
+    // Flat/graph aggregate는 같은 Core prefix probe와 scratch debit을 재사용한다.
+    static Status read_budgeted(cdr::CdrBuffer& b,const PrimitiveWirePlan& plan,
+                                ValueInput& out,OperationBudget& budget) {
+        if(!plan) return Status::Error;
+        if(plan.text()) {
+            std::uint32_t bytes=0;
+            {
+                cdr::CdrBuffer::ReadTransaction probe(b);
+                if(!b.read_scalar(&bytes,4) || bytes>b.remaining()) return Status::Malformed;
+            }
+            const auto debit=budget.charge(bytes,bytes,bytes);
+            if(debit!=Status::Ok) return debit;
+        }
+        return read(b,plan,out)?Status::Ok:Status::Malformed;
+    }
 };
 
 /**
@@ -825,6 +840,11 @@ public:
     Status member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
         const auto& child=plan_.entry(m.child);
         if(child.leaf) {
+            if(child.leaf.text()) {
+                std::size_t units=0;
+                const auto st=access_.slot_text_units(parent,m.address,child.leaf.element(),units,budget_);
+                return st==Status::Ok?child.leaf.advance_size(size,units):st;
+            }
             ValueInput v{};auto st=access_.read_slot(parent,m.address,v,budget_);
             return st==Status::Ok?scalar(size,child,v):st;
         }
@@ -897,7 +917,14 @@ private:
         if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
         auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
         const auto& e=plan_.entry(index);
-        if(e.leaf){ValueInput v{};st=access_.read_root_value(v,budget_);return st==Status::Ok?scalar(size,e,v):st;}
+        if(e.leaf){
+            if(e.leaf.text()) {
+                std::size_t units=0;st=access_.root_text_units(e.leaf.element(),units,budget_);
+                return st==Status::Ok?e.leaf.advance_size(size,units):st;
+            }
+            ValueInput v{};st=access_.read_root_value(v,budget_);
+            return st==Status::Ok?scalar(size,e,v):st;
+        }
         if(e.kind==Kind::Structure || e.kind==Kind::Union)return aggregate(size,e,id,depth);
         if(e.kind!=Kind::Array && e.kind!=Kind::Sequence && e.kind!=Kind::Map)return Status::Unsupported;
         std::size_t count=0;st=access_.collection_count(id,count,budget_);if(st!=Status::Ok)return st;
@@ -1292,11 +1319,8 @@ private:
                     status=access.collection_count(*id,count,budget);
                     if(status!=Status::Ok) return status;
                 } else if(p.text()) {
-                    ValueInput value{};
-                    status=access.read_slot(parent,leaf.path.back(),value,budget);
+                    status=access.slot_text_units(parent,leaf.path.back(),p.element(),count,budget);
                     if(status!=Status::Ok) return status;
-                    count=p.element()==Kind::String8?std::get<std::string>(value.scalar).size():
-                        std::get<std::u16string>(value.scalar).size();
                 } else {
                     bool present=false;status=access.slot_present(parent,leaf.path.back(),present,budget);
                     if(status!=Status::Ok) return status;
@@ -1377,16 +1401,7 @@ private:
     static constexpr std::size_t stack_limit=32;
     // Unicode 입력은 Core가 검사하되 길이에 대한 scratch 작업량을 먼저 제한한다.
     Status scalar(cdr::CdrBuffer& b,const WirePlan::Entry& e,ValueInput& out) {
-        if(!e.leaf) return Status::Error;
-        if(e.leaf.text()) {
-            std::uint32_t bytes=0;
-            {
-                cdr::CdrBuffer::ReadTransaction probe(b);
-                if(!b.read_scalar(&bytes,4) || bytes>b.remaining()) return Status::Malformed;
-            }
-            const auto debit=budget_.charge(bytes,bytes,bytes);if(debit!=Status::Ok) return debit;
-        }
-        return PrimitiveScalarCodec::read(b,e.leaf,out)?Status::Ok:Status::Malformed;
+        return PrimitiveScalarCodec::read_budgeted(b,e.leaf,out,budget_);
     }
     static Status rx_status(Status s) noexcept {return s==Status::InvalidArgument?Status::Malformed:s;}
     Status member(cdr::CdrBuffer& b,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
@@ -1764,20 +1779,9 @@ private:
                     DecodeContext context{&buffer,p.element(),p.width()};
                     status=stage.fill_collection_block(id,{0,count,p.element()},&context,decode_block,budget);
                 } else {
-                    if(p.text()) {
-                        // 길이 probe는 Core read transaction으로 복원한다. 실제 read는
-                        // 문자열 Core API에 위임하고 scratch/검사 작업을 별도 차감.
-                        std::uint32_t n=0;
-                        {
-                            cdr::CdrBuffer::ReadTransaction probe(buffer);
-                            if(!buffer.read_scalar(&n,sizeof(n)) || n>buffer.remaining())
-                                return Status::Malformed;
-                        }
-                        status=budget.charge(n,n,n);
-                        if(status!=Status::Ok) return status;
-                    }
                     ValueInput value{};
-                    if(!PrimitiveScalarCodec::read(buffer,p,value)) return Status::Malformed;
+                    status=PrimitiveScalarCodec::read_budgeted(buffer,p,value,budget);
+                    if(status!=Status::Ok) return status;
                     status=stage.write_slot(parent,leaf.path.back(),value,budget);
                 }
                 if(status==Status::InvalidArgument) return Status::Malformed;
