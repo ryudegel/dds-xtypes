@@ -66,6 +66,12 @@ int main() {
         check(copy.read({},read,budget)==Status::Ok && equal_scalar(read.scalar,values[i]));
         check(data.write({}, {kinds[i],std::string{"wrong"}},budget)==Status::InvalidArgument);
         check(bound.read_root_value(read,budget)==Status::Ok && equal_scalar(read.scalar,values[i]));
+        // 동일 layout fixed copy는 정확히 한 native 값의 논리 작업량만 요구한다.
+        OperationBudget single({1,1,64,width});
+        check(copy.copy_same_layout(data,single)==Status::Ok);
+        OperationBudget denied({0,0,64,0});
+        check(copy.copy_same_layout(data,denied)==Status::BudgetExceeded);
+        check(copy.read({},read,budget)==Status::Ok && equal_scalar(read.scalar,values[i]));
     }
 
     // 좁은 범위 초과 및 surrogate는 기존 도메인 검증을 사용한다.

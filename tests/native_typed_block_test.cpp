@@ -136,6 +136,25 @@ int main() {
     check(read_int(data,19999,budget)==42);
     check(data.resize({},300000,budget)==Status::LimitExceeded);
     check(access.collection_count(1,count,budget)==Status::Ok && count==20000);
+    // 큰 old block 대신 새 2개 원소만 준비: 작은 budget으로도 exact copy 가능.
+    NativeData replacement;
+    check(NativeData::create(layouts[4],{{at(0),{Kind::Int32,std::int64_t{8}}},
+        {at(1),{Kind::Int32,std::int64_t{9}}}},cap,budget,replacement)==Status::Ok);
+    DataStorageUsage old_usage{};
+    check(data.storage_usage(old_usage)==Status::Ok);
+    {
+        FailAllocation fail(0);
+        check(data.copy_same_layout(replacement,budget)==Status::NoMemory);
+    }
+    check(access.collection_count(1,count,budget)==Status::Ok && count==20000);
+    check(data.storage_usage(usage)==Status::Ok && usage.charged_bytes==old_usage.charged_bytes);
+    OperationBudget small_copy({32,32,64,256});
+    check(data.copy_same_layout(replacement,small_copy)==Status::Ok);
+    check(access.collection_count(1,count,budget)==Status::Precondition);
+    check(data.item_count({},count,budget)==Status::Ok && count==2 && read_int(data,1,budget)==9);
+    check(data.resize({},20000,budget)==Status::Ok);
+    check(data.write(at(19999),{Kind::Int32,std::int64_t{42}},budget)==Status::Ok);
+    check(data.bind_read(layouts[4],access)==Status::Ok);
     check(data.clone(budget,data)==Status::Ok);
     check(access.collection_count(1,count,budget)==Status::Precondition);
     check(read_int(data,19999,budget)==42);

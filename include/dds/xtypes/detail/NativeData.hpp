@@ -438,9 +438,14 @@ public:
             if(status==Status::Ok) ++state_->revision;
             return status;
         }
-        ValueInput value{};
-        const auto status=source.read({},value,budget);
-        return status==Status::Ok?write({},value,budget):status;
+        // 동일 immutable layout의 발행된 fixed scalar는 이미 도메인 검증을 통과했다.
+        // 외부 ValueInput 변환 및 재검증 없이 대상 owner/revision을 유지한다.
+        if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        const auto debit=budget.charge(1,1,FixedScalarStorage::width(payload.resolved_type.spec()));
+        if(debit!=Status::Ok) return debit;
+        static_assert(std::is_nothrow_copy_assignable_v<FixedScalarValue>);
+        std::get<FixedScalarValue>(state_->payload->value)=std::get<FixedScalarValue>(payload.value);
+        ++state_->revision;return Status::Ok;
     }
 
     // 복합 copy는 동일 선언 snapshot에서만 허용한다. assignability 변환은 WP06.
@@ -3987,6 +3992,21 @@ private:
                 target_type=declared_type(*control.payload,node);
             }
             if(!target_type.same_snapshot(source.layout.model_type())) return Status::InvalidArgument;
+            // root primitive block 전체 교체는 기존 payload를 복제할 이유가 없다.
+            // 동일 owner에 새 block만 완성하고 noexcept move로 한 번 발행한다.
+            if(id==1) {
+                auto* old=std::get_if<TypedBlock>(&control.payload->value);
+                if(old) {
+                    const auto* input=std::get_if<TypedBlock>(&source.value);
+                    if(!input) return Status::InvalidArgument;
+                    TypedBlock replacement(old->declared_,old->resolved_,old->fixed_,old->limit_,control.account);
+                    const auto copied=replacement.clone_from(*input,budget);
+                    if(copied!=Status::Ok) return copied;
+                    static_assert(std::is_nothrow_move_constructible_v<TypedBlock>);
+                    control.payload->value.emplace<TypedBlock>(std::move(replacement));
+                    ++control.revision;return Status::Ok;
+                }
+            }
             std::shared_ptr<PayloadState> candidate;
             auto status=prepare_payload_candidate(control,budget,candidate);if(status!=Status::Ok) return status;
             if(absent) {
@@ -3998,17 +4018,8 @@ private:
                 if(status!=Status::Ok) return status;
                 record_at(*candidate,parent)->aggregate.fields[slot].value.emplace(std::in_place_type<ChildInstance>,ChildInstance{id});
             }
-            if(id==1 && std::holds_alternative<TypedBlock>(candidate->value)) {
-                const auto* block=block_at(source,1);if(!block) return Status::InvalidArgument;
-                status=init_block_value(*candidate,candidate->layout.state_->resolved_root,block,control.account,budget,
-                    [&](const TypeRef& element,const TypeRef& resolved_element,bool fixed,std::uint64_t bound,
-                        const SampleStorageAllocator<std::byte>& owner)->TypedBlock& {
-                        return candidate->value.emplace<TypedBlock>(element,resolved_element,fixed,bound,owner);
-                    });
-            } else {
-                if(!absent) {status=reset_copy_target(*candidate,id,budget);if(status!=Status::Ok) return status;}
-                status=copy_record_tree(*candidate,id,source,1,control.limits.max_live_instances,control.account,budget);
-            }
+            if(!absent) {status=reset_copy_target(*candidate,id,budget);if(status!=Status::Ok) return status;}
+            status=copy_record_tree(*candidate,id,source,1,control.limits.max_live_instances,control.account,budget);
             if(status!=Status::Ok) return status;
             control.payload.swap(candidate);++control.revision;return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
@@ -4449,6 +4460,15 @@ private:
         payload.value.emplace<InstanceRecord>(account,root,1);
         if(source) {
             if(source->live_children>=limit) return Status::LimitExceeded;
+            // clone/stage는 전체 registry 길이를 이미 알고 있다. ID/tombstone 순서는
+            // 유지하면서 geometric reserve 및 기존 record relocation만 제거한다.
+            const auto count=source->children.size();
+            if(count>payload.children.max_size() ||
+               count>(std::numeric_limits<std::size_t>::max)()/sizeof(InstanceRecord))
+                return Status::LimitExceeded;
+            const auto reserved=budget.charge(0,0,count*sizeof(InstanceRecord));
+            if(reserved!=Status::Ok) return reserved;
+            if(count) payload.children.reserve(count);
             const auto status=clone_record(payload,*record_at(payload,1),*record_at(*source,1),budget);
             if(status!=Status::Ok) return status;
             for(const auto& old:source->children) {
