@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-003j1: root/child MemberId 역색인 공통화 (PARTIAL, 검증 OPEN)
+
+부모 `bd445df3f6fd4a6f6f2b35533e82678d87949c9a`. DCR-393 PENDING. ValueLayout의 기존 root 전용 정렬 역색인을 private node별 공통 역색인으로 변경하고 NativeData::find_slot 및 resolve_structure_member에 재사용. 선언 slots/MemberId/alias/상속 순서 및 LayoutAddress 의미 유지. 표본별 인덱스 생성 없음. compile 시 index 할당·정렬·검사 작업 차감, 조회 시 비교 상한 일괄 차감 및 실패 출력 보존. nested 64개 sparse 역순 ID/alias, 9 steps 성공·missing, 8 steps 실패 fixture 추가(미실행). 소형 node의 추가 index 메모리/compile 비용과 실제 전후 성능 및 기존 tight-budget fixture 영향 OPEN. 제품 2/시험 1 수정, 신규 파일/class 없음. canonical/main/DynamicType/pinned dds-cdr 불변. configure/build/compile/test/CI/benchmark 미실행 [skip ci], WP13/WP14/G1~G7 OPEN. 다음 003j2 selector/instance 중복 탐색 감사 및 제거. 사용량 직접 조회 불가.
+
 ## 2026-12-15 — 사용자 지시 정정: 파일 수 목표 폐기, 구조·실행 최적화 우선 (CURRENT, 최우선)
 
 사용자 원문: "목표가 꼭 50개는 아니야 최적화가 필요하다는 얘기야". 기존 제품 50개 이하/46개 후보는 강제 목표·완료 조건·진척률 산식이 아니다. 아래 및 과거 문서의 수치 목표, 목표 대비 감축률/잔여 감축 수는 역사 기록으로만 취급한다. 현재 제품 147개(최초 163개 대비 16개 제거)는 관찰 지표일 뿐 성능 개선 증거나 진척률이 아니다.

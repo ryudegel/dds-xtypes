@@ -1195,26 +1195,10 @@ private:
                                                         const InstanceRecord& record) noexcept {
         return payload.layout.state_->nodes[record.node].slots;
     }
-    // root는 기존 정렬 역색인, 자식은 최초 구현에서 declaration slots 선형 조회.
-    // 매 비교를 상한으로 일괄 차감하며 별도 schema를 복제하지 않는다.
+    // root/child의 동일 immutable layout 역색인을 사용한다.
     static Status find_slot(const PayloadState& payload,const InstanceRecord& record,
                             MemberId id,std::size_t& out,OperationBudget& budget) noexcept {
-        const auto& slots=record_slots(payload,record);
-        if (record.node==payload.layout.state_->resolved_root) {
-            std::size_t steps=1;
-            for(auto n=slots.size();n;n/=2) ++steps;
-            const auto debit=budget.charge(steps,1,0);
-            if(debit!=Status::Ok) return debit;
-            LayoutAddress address{};
-            const auto status=payload.layout.resolve_declared(id,address);
-            if(status==Status::Ok) out=address.slot;
-            return status;
-        }
-        const auto debit=budget.charge(slots.size(),1,0);
-        if(debit!=Status::Ok) return debit;
-        for(std::size_t i=0;i<slots.size();++i)
-            if(slots[i].member==id) {out=i;return Status::Ok;}
-        return Status::NotFound;
+        return payload.layout.find_member_slot(record.node,id,out,&budget);
     }
     // MemberSelector/IndexSelector가 섞인 경로를 실제 child ID로 반복 해소.
     // 선언 alias는 마지막 이동 시 원래 layout node를 유지한다.

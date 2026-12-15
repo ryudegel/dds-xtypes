@@ -87,6 +87,34 @@ int main() {
             child.layout_id==old.layout_id && child.node==old.node && child.slot==old.slot);
         check(layout.resolve_structure_member(child_alias,8,budget,child)==Status::NotFound && child.node==old.node);
     }
+    // 중첩 대형 구조체: sparse 역순 ID, alias, 선언 순서 보존 및 로그 비교 예산.
+    {
+        TypeArenaBuilder b({{4,65},10000});
+        for(NodeId i=0;i<4;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        std::vector<StructMember> members;
+        for(unsigned i=0;i<64;++i)
+            members.push_back({static_cast<MemberId>(1000-3*i),"field"+std::to_string(i),0});
+        b.define_node(1,StructSpec{"LargeChild",AggregateExt::Final,{},std::move(members)});
+        b.define_node(2,AliasSpec{"LargeAlias",1});
+        b.define_node(3,StructSpec{"Outer",AggregateExt::Final,{},{{7,"child",2}}});
+        auto budget=enough();
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(b.freeze(),3),budget,layout)==Status::Ok);
+        LayoutAddress root{},child{};
+        check(layout.resolve_declared(7,root)==Status::Ok);
+        const auto alias=layout.nodes()->at(root.node).slots[root.slot].child;
+        OperationBudget small({9,0,64,0});
+        check(layout.resolve_structure_member(alias,811,small,child)==Status::Ok && child.slot==63);
+        const auto saved=child;
+        OperationBudget missing({9,0,64,0});
+        check(layout.resolve_structure_member(alias,812,missing,child)==Status::NotFound &&
+            child.node==saved.node && child.slot==saved.slot);
+        OperationBudget denied({8,0,64,0});
+        check(layout.resolve_structure_member(alias,1000,denied,child)==Status::BudgetExceeded &&
+            child.node==saved.node && child.slot==saved.slot);
+        check(layout.nodes()->at(saved.node).slots.front().member==1000);
+    }
     // 문자열 타입 호환성과 실제 값 bound 보장은 방향별로 별도 판단한다.
     {
         auto budget=enough();

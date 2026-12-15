@@ -185,22 +185,27 @@ public:
             const auto found=index.find(resolved_source);
             if (found==index.end()) throw Failure{Status::Error};
             candidate.resolved_root=found->second;
-            const auto& root_node=candidate.nodes.at(candidate.resolved_root);
-            // 단일 멤버 조회에서 전체 순회/동적 할당을 하지 않도록 root 전용 역색인.
-            reserve(candidate.root_members,root_node.slots.size(),budget);
-            for (const auto& slot:root_node.slots) {
-                require(budget.charge(1,1,0));
-                candidate.root_members.emplace_back(slot.member,slot.slot);
-            }
-            std::sort(candidate.root_members.begin(),candidate.root_members.end(),
-                [&](const auto& left,const auto& right) {
-                    require(budget.charge(1,0,0));
-                    return left.first<right.first;
-                });
-            for (std::size_t i=1;i<candidate.root_members.size();++i) {
+            // 불변 layout에 node별 역색인을 한 번만 구성한다. 값 instance마다 복제하지 않는다.
+            // 선언/저장 순서 slots는 그대로 유지한다.
+            reserve(candidate.member_indices,candidate.nodes.size(),budget);
+            for (const auto& node:candidate.nodes) {
                 require(budget.charge(1,0,0));
-                if (candidate.root_members[i-1].first==candidate.root_members[i].first)
-                    throw Failure{Status::Error};
+                candidate.member_indices.emplace_back();
+                auto& entries=candidate.member_indices.back();
+                reserve(entries,node.slots.size(),budget);
+                for (const auto& slot:node.slots) {
+                    require(budget.charge(1,1,0));
+                    entries.emplace_back(slot.member,slot.slot);
+                }
+                std::sort(entries.begin(),entries.end(),
+                    [&](const auto& left,const auto& right) {
+                        require(budget.charge(1,0,0));
+                        return left.first<right.first;
+                    });
+                for (std::size_t i=1;i<entries.size();++i) {
+                    require(budget.charge(1,0,0));
+                    if (entries[i-1].first==entries[i].first) throw Failure{Status::Error};
+                }
             }
 
             // ID는 성공 후보에만 부여하며 재사용/overflow를 허용하지 않는다.
@@ -232,12 +237,10 @@ public:
      */
     Status resolve_declared(MemberId member,LayoutAddress& out) const noexcept {
         if (!state_) return Status::Precondition;
-        const auto& entries=state_->root_members;
-        const auto found=std::lower_bound(entries.begin(),entries.end(),member,
-            [](const auto& entry,MemberId id) {return entry.first<id;});
-        if (found==entries.end() || found->first!=member) return Status::NotFound;
-        out={state_->layout_id,state_->resolved_root,found->second};
-        return Status::Ok;
+        std::size_t slot=0;
+        const auto status=find_member_slot(state_->resolved_root,member,slot);
+        if(status==Status::Ok) out={state_->layout_id,state_->resolved_root,static_cast<std::uint32_t>(slot)};
+        return status;
     }
 
     // 어느 구조체 node에서 보는 MemberId인지 명시한다. alias가 있으면 동일 layout 안에서만 해소한다.
@@ -252,14 +255,10 @@ public:
         }
         const auto& structure=state_->nodes[node];
         if(structure.kind!=Kind::Structure)return Status::Unsupported;
-        for(const auto& slot:structure.slots){
-            const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-            if(slot.member==id){
-                out={state_->layout_id,node,slot.slot};
-                return Status::Ok;
-            }
-        }
-        return Status::NotFound;
+        std::size_t slot=0;
+        const auto status=find_member_slot(node,id,slot,&budget,0);
+        if(status==Status::Ok) out={state_->layout_id,node,static_cast<std::uint32_t>(slot)};
+        return status;
     }
 
     // 현재 layout의 구조체 slot에서 실제 선언 type과 local index를 조회한다.
@@ -312,8 +311,23 @@ private:
         std::vector<NodeId> model_nodes;
         // 동일 layout node/slot 순서의 원본 선언 위치. 기본값/범위 정보는 복제하지 않는다.
         std::vector<std::vector<MemberDefaultSite>> member_sites;
-        std::vector<std::pair<MemberId,std::uint32_t>> root_members;
+        std::vector<std::vector<std::pair<MemberId,std::uint32_t>>> member_indices;
     };
+    // resolved node의 MemberId 역색인 공통 경로. budget이 있는 호출은 비교 상한을 먼저 차감한다.
+    Status find_member_slot(std::uint32_t node,MemberId id,std::size_t& out,
+                            OperationBudget* budget=nullptr,std::size_t items=1) const noexcept {
+        const auto& entries=state_->member_indices[node];
+        if(budget) {
+            std::size_t steps=1;
+            for(auto n=entries.size();n;n/=2) ++steps;
+            const auto status=budget->charge(steps,items,0);
+            if(status!=Status::Ok) return status;
+        }
+        const auto found=std::lower_bound(entries.begin(),entries.end(),id,
+            [](const auto& entry,MemberId member){return entry.first<member;});
+        if(found==entries.end() || found->first!=id) return Status::NotFound;
+        out=found->second;return Status::Ok;
+    }
     struct Failure { Status status; };
     static void require(Status status) {
         if (status!=Status::Ok) throw Failure{status};
