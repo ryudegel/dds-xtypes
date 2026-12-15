@@ -49,6 +49,40 @@ int main(){
 }
 ]=])
 consumer(installed_product_dynamic_plan "${CMAKE_CURRENT_BINARY_DIR}/dynamic_plan.cpp" dds::xtypes)
+# SUP_DYNAMIC의 out-of-line vtable/create/codec/owner symbol을 설치 제품에서 검증한다.
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dynamic_support.cpp" CONTENT [=[
+#include <dds/xtypes/wire/DynamicTypeSupport.hpp>
+#include <dds/xtypes/wire/DynamicExecutionTypeSupport.hpp>
+#include <type_traits>
+int main(){
+    using namespace dds::xtypes::detail;
+    static_assert(std::is_same_v<DynamicTypeSupport,DynamicExecutionTypeSupport>);
+    static_assert(std::is_base_of_v<TypeSupport,DynamicTypeSupport>);
+    OperationBudget budget({1000000,1000000,64,16*1024*1024});
+    TypeArenaBuilder builder({{1,1},1000});
+    builder.reserve_node();builder.define_node(0,PrimitiveSpec{Kind::Boolean});
+    const TypeRef type(builder.freeze(),0);
+    const BarePrimitiveProfile profile{dds::cdr::Endianness::BIG,64,4,dds::cdr::CdrVersion::XCDR2};
+    const DynamicSupportOptions options{profile,profile,{1,0,0,128},true};
+    std::shared_ptr<const DynamicTypeSupport> support;
+    if(DynamicTypeSupport::create("InstalledBoolean",type,options,budget,support)!=Status::Ok || !support)return 1;
+    const TypeSupport& common=*support;
+    const std::uint8_t input=1;
+    OwnedSample sample;
+    if(from_cdr_buffer(common,{&input,1},budget,sample)!=Status::Ok)return 2;
+    std::vector<std::uint8_t> wire;
+    if(to_cdr_buffer(common,sample,budget,wire)!=Status::Ok || wire!=std::vector<std::uint8_t>{1})return 3;
+    GraphSizeBound bound;
+    if(support->maximum_serialized_size(budget,bound)!=Status::Ok ||
+       bound.knowledge!=GraphSizeBound::Knowledge::Exact || bound.bytes!=1)return 4;
+    DynamicTypeSupport bare;
+    if(DynamicTypeSupport::create(support->layout(),options,budget,bare)!=Status::Ok)return 5;
+    OwnedSample denied;
+    if(bare.create_data(budget,denied)!=Status::Precondition || denied)return 6;
+    return 0;
+}
+]=])
+consumer(installed_product_dynamic_support "${CMAKE_CURRENT_BINARY_DIR}/dynamic_support.cpp" dds::xtypes)
 # Exact static allowlist, copied only from installed package; not producer include root.
 get_filename_component(prefix "${dds_xtypes_DIR}/../../.." ABSOLUTE)
 set(staged "${CMAKE_CURRENT_BINARY_DIR}/static_product/include")

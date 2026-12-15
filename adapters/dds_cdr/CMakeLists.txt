@@ -8,8 +8,8 @@ set(xtypes_product_wire_headers
   BooleanArrayXcdr2.hpp BooleanSequenceXcdr2.hpp BuiltinExecutionTypeSupport.hpp CanonicalKeyProjection.hpp CollectionTypeSupportConversion.hpp CompleteXcdr2.hpp CompleteXcdr2Wire.hpp DynamicCodec.hpp DynamicExecutionTypeSupport.hpp DynamicTypeSupport.hpp FixedScalarKeyWriter.hpp Int32ArrayXcdr2.hpp Int32SequenceXcdr2.hpp MinimalXcdr2.hpp MinimalXcdr2Wire.hpp OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp OrdinaryWireEvidence.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp PsmDynamicCodec.hpp ScalarPrint.hpp ScalarTypeSupportConversion.hpp StaticFinalStructCodec.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticTypeSupport.hpp StructureTypeSupportConversion.hpp TextTypeSupportConversion.hpp TypeDiscoveryXcdr2.hpp TypeIdentifierWireExtent.hpp
   PARENT_SCOPE)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
-add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp)
-# DYN/SIZE 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
+add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp DynamicTypeSupport.cpp)
+# DYN/SIZE/SUP_DYNAMIC 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
 target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
@@ -106,7 +106,8 @@ endif()
 add_library(xtypes_dynamic_primitive_xcdr2 INTERFACE)
 add_library(dds::xtypes_dynamic_primitive_xcdr2 ALIAS xtypes_dynamic_primitive_xcdr2)
 target_include_directories(xtypes_dynamic_primitive_xcdr2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE dds::xtypes_dynamic_data xtypes_wire_core)
+# 분리형 archive에서 wire/support의 DAT 미해결 symbol을 뒤의 DAT runtime이 해소한다.
+target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE xtypes_wire_core dds::xtypes_dynamic_data)
 if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
   # Build-only DYN fixture. 기존 pinned wire_core를 그대로 링크한다.
   add_executable(native_final_aggregate_codec_test native_final_aggregate_codec_test.cpp)
@@ -155,7 +156,8 @@ if(XTYPES_BUILD_TESTS AND "type_object" IN_LIST selected_modules)
   add_test(NAME minimal_xcdr2_test COMMAND minimal_xcdr2_test)
   set_tests_properties(minimal_xcdr2_test PROPERTIES LABELS "type_object;wire")
   add_executable(complete_xcdr2_test complete_xcdr2_test.cpp)
-  target_link_libraries(complete_xcdr2_test PRIVATE dds::xtypes_type_object_xcdr2)
+  # 이 fixture는 Complete wire 외에 실제 등록용 DynamicTypeSupport도 실행한다.
+  target_link_libraries(complete_xcdr2_test PRIVATE dds::xtypes_type_object_xcdr2 dds::xtypes_dynamic_primitive_xcdr2)
   xtypes_strict(complete_xcdr2_test)
   add_test(NAME complete_xcdr2_test COMMAND complete_xcdr2_test)
   set_tests_properties(complete_xcdr2_test PROPERTIES LABELS "type_object;wire")

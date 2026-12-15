@@ -1,0 +1,57 @@
+ordinal	method	old_header_line	signature	definition_body_bytes	body_check
+1	create	44	static Status create(const TypeRef& type,const DynamicSupportOptions& options, OperationBudget& budget,DynamicTypeSupport& out) noexcept	164	EXACT_EXTRACTED_BODY
+2	create	49	static Status create(const ValueLayout& layout,const DynamicSupportOptions& options, OperationBudget& budget,DynamicTypeSupport& out) noexcept	204	EXACT_EXTRACTED_BODY
+3	create	56	static Status create(std::string_view name,const TypeRef& type,const DynamicSupportOptions& options, OperationBudget& budget,std::shared_ptr<const DynamicTypeSupport>& out) noexcept	232	EXACT_EXTRACTED_BODY
+4	bind	63	static Status bind(std::string_view name,const BindingDataReference& data,const DynamicSupportOptions& options, OperationBudget& budget,std::shared_ptr<const DynamicTypeSupport>& out, OwnedSample& sample) noexcept	767	EXACT_EXTRACTED_BODY
+5	layout	82	ValueLayout layout() const noexcept	46	EXACT_EXTRACTED_BODY
+6	semantic_ir	83	SerializationIR semantic_ir() const noexcept	65	EXACT_EXTRACTED_BODY
+7	create_sample	84	Status create_sample(OperationBudget& budget,NativeData& out) const noexcept	125	EXACT_EXTRACTED_BODY
+8	create_sample	87	Status create_sample(OperationBudget& budget,BindingDataReference& out) const noexcept	173	EXACT_EXTRACTED_BODY
+9	bind	92	static Status bind(const BindingDataReference& ref,const DynamicSupportOptions& options, OperationBudget& budget,DynamicTypeSupport& out) noexcept	320	EXACT_EXTRACTED_BODY
+10	maximum_size	101	Status maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept	92	EXACT_EXTRACTED_BODY
+11	size	104	Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept	90	EXACT_EXTRACTED_BODY
+12	print_data	108	Status print_data(const NativeData& data,std::size_t max_chars,OperationBudget& budget, std::string& out) const noexcept	1047	EXACT_EXTRACTED_BODY
+13	resolve_print_node	131	static Status resolve_print_node(const std::vector<LayoutNode>& nodes,std::uint32_t& index, OperationBudget& budget) noexcept	226	EXACT_EXTRACTED_BODY
+14	print_structure	142	Status print_structure(const ConstBoundAccess& access,std::uint32_t node,std::size_t max_chars, OperationBudget& budget,std::string& out) const noexcept	294	EXACT_EXTRACTED_BODY
+15	append_structure	153	Status append_structure(const ConstBoundAccess& access,std::uint64_t instance,std::uint32_t node, std::size_t depth,std::size_t max_chars,OperationBudget& budget, std::string& candidate) const noexcept	2867	EXACT_EXTRACTED_BODY
+16	append_checked_field	211	static Status append_checked_field(const ValueInput& value,Kind kind,std::string& candidate, std::size_t max_chars,OperationBudget& budget) noexcept	547	EXACT_EXTRACTED_BODY
+17	diagnostic_signed	225	static bool diagnostic_signed(Kind kind) noexcept	103	EXACT_EXTRACTED_BODY
+18	diagnostic_integral	229	static bool diagnostic_integral(Kind kind) noexcept	169	EXACT_EXTRACTED_BODY
+19	append_checked_element	235	static Status append_checked_element(const ValueInput& value,Kind kind,std::string& candidate, std::size_t max_chars,OperationBudget& budget) noexcept	726	EXACT_EXTRACTED_BODY
+20	diagnostic_collection_kind	251	static Status diagnostic_collection_kind(const std::vector<LayoutNode>& nodes,const LayoutNode& collection, OperationBudget& budget,Kind& out) noexcept	472	EXACT_EXTRACTED_BODY
+21	print_collection	264	static Status print_collection(const ConstBoundAccess& access,Kind kind,std::size_t max_chars, OperationBudget& budget,std::string& out) noexcept	281	EXACT_EXTRACTED_BODY
+22	append_collection	274	static Status append_collection(const ConstBoundAccess& access,std::uint64_t instance,Kind kind, std::size_t max_chars,OperationBudget& budget,std::string& candidate) noexcept	642	EXACT_EXTRACTED_BODY
+23	serialize	289	Status serialize(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept	99	EXACT_EXTRACTED_BODY
+24	serialize	292	Status serialize(const BindingDataReference& ref,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept	157	EXACT_EXTRACTED_BODY
+25	serialize_into	298	Status serialize_into(const NativeData& data,MutableByteView output,OperationBudget& budget, std::size_t& written) const noexcept	692	EXACT_EXTRACTED_BODY
+26	deserialize_bare_exact	314	Status deserialize_bare_exact(ByteView input,const BarePrimitiveProfile& rx,NativeData& target, OperationBudget& budget) const noexcept	389	EXACT_EXTRACTED_BODY
+27	deserialize_bare_exact	323	Status deserialize_bare_exact(ByteView input,const BarePrimitiveProfile& rx,BindingDataReference& ref, OperationBudget& budget) const noexcept	169	EXACT_EXTRACTED_BODY
+28	deserialize_bare_prefix	329	Status deserialize_bare_prefix(ByteView input,const BarePrimitiveProfile& rx,NativeData& target, OperationBudget& budget,std::size_t& consumed) const noexcept	401	EXACT_EXTRACTED_BODY
+29	framed_size	339	Status framed_size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept	438	EXACT_EXTRACTED_BODY
+30	framed_maximum_size	348	Status framed_maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept	748	EXACT_EXTRACTED_BODY
+31	serialize_framed	365	Status serialize_framed(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept	1320	EXACT_EXTRACTED_BODY
+32	deserialize_framed_prefix	387	Status deserialize_framed_prefix(ByteView input,std::size_t frame_bytes,NativeData& target, OperationBudget& budget,std::size_t& consumed) const noexcept	1780	EXACT_EXTRACTED_BODY
+33	deserialize_framed_exact	414	Status deserialize_framed_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept	113	EXACT_EXTRACTED_BODY
+34	framed_extent	418	static Status framed_extent(cdr::CdrVersion version,cdr::WireContext context, std::size_t body,std::size_t limit,std::size_t& out) noexcept	284	EXACT_EXTRACTED_BODY
+35	frame_context	426	static std::optional<cdr::WireContext> frame_context(SampleFraming f) noexcept	191	EXACT_EXTRACTED_BODY
+36	encoding	431	static cdr::Encoding encoding(cdr::Extensibility ext,cdr::CdrVersion version) noexcept	241	EXACT_EXTRACTED_BODY
+37	get_type_name	438	std::string_view get_type_name() const noexcept override	66	EXACT_EXTRACTED_BODY
+38	create_data	439	Status create_data(OperationBudget& budget,OwnedSample& out) const noexcept override	504	EXACT_EXTRACTED_BODY
+39	get	451	Status get(const ConstSampleRef& sample,const ValueSelector& selector,OperationBudget& budget, ValueInput& out) const noexcept	199	EXACT_EXTRACTED_BODY
+40	set	457	Status set(const SampleRef& sample,const ValueSelector& selector,const ValueInput& input, OperationBudget& budget) const noexcept	288	EXACT_EXTRACTED_BODY
+41	serialized_size	488	Status serialized_size(const ConstSampleRef& sample,OperationBudget& budget,std::size_t& out) const noexcept override	309	EXACT_EXTRACTED_BODY
+42	maximum_serialized_size	497	Status maximum_serialized_size(OperationBudget& budget,GraphSizeBound& out) const noexcept	194	EXACT_EXTRACTED_BODY
+43	bind_key_hash	505	Status bind_key_hash(std::size_t byte_limit,OperationBudget& budget,BoundKeyHash& out) const noexcept	469	EXACT_EXTRACTED_BODY
+44	calculate_key_hash	518	Status calculate_key_hash(const BoundKeyHash& binding,const ConstSampleRef& sample, OperationBudget& budget,KeyHash& out) const noexcept	312	EXACT_EXTRACTED_BODY
+45	serialize	527	Status serialize(const ConstSampleRef& sample,OperationBudget& budget, std::vector<std::uint8_t>& out) const noexcept override	319	EXACT_EXTRACTED_BODY
+46	data_to_string	535	Status data_to_string(const ConstSampleRef& sample,std::size_t max_chars,OperationBudget& budget, std::string& out) const noexcept override	206	EXACT_EXTRACTED_BODY
+47	deserialize	541	Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override	394	EXACT_EXTRACTED_BODY
+48	register_execution	549	static Status register_execution(TypeRegistry& registry,std::string_view name, const OrdinaryRegistrationEvidence& evidence,std::shared_ptr<const DynamicTypeSupport> support, OperationBudget& budget,RegistrationToken& out) noexcept	397	EXACT_EXTRACTED_BODY
+49	copy_data	557	Status copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept override	343	EXACT_EXTRACTED_BODY
+50	convert_from	565	Status convert_from(const DynamicTypeSupport& source_support,const ConstSampleRef& source, const SampleRef& target,OperationBudget& budget) const noexcept	822	EXACT_EXTRACTED_BODY
+51	graph_enabled	584	bool graph_enabled() const noexcept	42	EXACT_EXTRACTED_BODY
+52	prepare	585	static Status prepare(const ValueLayout& layout,const DynamicSupportOptions& options, OperationBudget& budget,State& next) noexcept	2792	EXACT_EXTRACTED_BODY
+53	make_state	634	static Status make_state(std::string_view name,const ValueLayout& layout,const DynamicSupportOptions& options, OperationBudget& budget,std::shared_ptr<const State>& out) noexcept	723	EXACT_EXTRACTED_BODY
+54	make_bound	649	static Status make_bound(std::string_view name,const ValueLayout& layout,const DynamicSupportOptions& options, OperationBudget& budget,std::shared_ptr<const DynamicTypeSupport>& out) noexcept	453	EXACT_EXTRACTED_BODY
+55	DynamicTypeSupport	660	explicit DynamicTypeSupport(std::shared_ptr<const State> state) noexcept:state_(std::move(state))	2	EXACT_EXTRACTED_BODY
+56	binding_identity	662	std::shared_ptr<const void> binding_identity() const noexcept override	93	EXACT_EXTRACTED_BODY
