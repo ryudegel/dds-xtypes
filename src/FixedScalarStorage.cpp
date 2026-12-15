@@ -105,9 +105,8 @@ Status FixedScalarStorage::validate(const TypeSpec& spec,const FixedScalarValue&
         try {
             if (const auto* mask=std::get_if<BitmaskSpec>(&spec)) {
                 const auto* bits=std::get_if<std::uint64_t>(&value);
-                if (!bits || mask->bound==0 || mask->bound>64) return Status::InvalidArgument;
                 // bit_bound 내부의 미명명 비트는 보존한다. 공개 PSM/wire 정책은 DCR 검토 대상.
-                if (mask->bound<64 && (*bits>>mask->bound)!=0) return Status::InvalidArgument;
+                if (!bits || !bitmask_value_fits(mask->bound,*bits)) return Status::InvalidArgument;
                 return Status::Ok;
             }
             // 기존 scalar/enum 검증의 표현으로 변환한다. binary128은 비트 그대로 전달한다.

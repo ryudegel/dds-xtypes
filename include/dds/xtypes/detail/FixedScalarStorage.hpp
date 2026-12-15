@@ -76,6 +76,12 @@ public:
     static ScalarValue export_value(const FixedScalarValue& value) noexcept;
 
 private:
+    friend class TypedBlock;
+    // Native single value와 typed block의 동일 bit_bound 도메인.
+    // 미명명 bit 허용 및 64-bit shift 회피 정책은 기존 의미 그대로 유지한다.
+    static constexpr bool bitmask_value_fits(std::uint32_t bound,std::uint64_t bits) noexcept {
+        return bound!=0 && bound<=64 && (bound==64 || (bits>>bound)==0);
+    }
     static bool from_annotation(const AnnotationValue& value,FixedScalarValue& out) noexcept;
 
     static Status validate(const TypeSpec& spec,const FixedScalarValue& value,OperationBudget& budget) noexcept;

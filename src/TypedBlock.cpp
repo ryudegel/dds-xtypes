@@ -41,8 +41,7 @@ Status TypedBlock::validate_block_domain(const std::uint8_t* input,std::size_t c
                             if(!found) return Status::InvalidArgument;
                         } else if(kind_==Kind::Bitmask) {
                             const auto bound=std::get<BitmaskSpec>(resolved_.spec()).bound;
-                            if(bound==0 || bound>64 ||
-                               (bound<64 && (static_cast<std::uint64_t>(value)>>bound)!=0))
+                            if(!FixedScalarStorage::bitmask_value_fits(bound,static_cast<std::uint64_t>(value)))
                                 return Status::InvalidArgument;
                         }
                     } else return Status::Error;

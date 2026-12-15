@@ -17,19 +17,20 @@ template<class T,std::size_t N> MutableByteView writable(std::array<T,N>& v) {
 }
 }
 int main() {
-    TypeArenaBuilder builder({{12,12},10000});
-    for (unsigned i=0;i<12;++i) builder.reserve_node();
+    TypeArenaBuilder builder({{14,14},10000});
+    for (unsigned i=0;i<14;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Int32});
     builder.define_node(1,PrimitiveSpec{Kind::Boolean});
     builder.define_node(2,PrimitiveSpec{Kind::Char16});
     builder.define_node(3,EnumSpec{"E",8,Extensibility::Final,{{"A",-3},{"B",7}}});
     builder.define_node(4,BitmaskSpec{"Mask",9,Extensibility::Final,{{"X",8}}});
     builder.define_node(5,PrimitiveSpec{Kind::Float128});
-    for (NodeId i=0;i<6;++i) builder.define_node(i+6,SequenceSpec{i,0});
+    builder.define_node(6,BitmaskSpec{"WideMask",64,Extensibility::Final,{{"High",63}}});
+    for (NodeId i=0;i<7;++i) builder.define_node(i+7,SequenceSpec{i,0});
     const auto arena=builder.freeze();
     auto budget=enough();
-    ValueLayout layouts[6];
-    for (NodeId i=0;i<6;++i) check(ValueLayout::compile(TypeRef(arena,i+6),budget,layouts[i])==Status::Ok);
+    ValueLayout layouts[7];
+    for (NodeId i=0;i<7;++i) check(ValueLayout::compile(TypeRef(arena,i+7),budget,layouts[i])==Status::Ok);
     NativeData data;
     check(NativeData::create(layouts[0],{},limits,budget,data)==Status::Ok);
     check(data.resize({},4,budget)==Status::Ok);
@@ -88,6 +89,15 @@ int main() {
     atomic_check(2,Kind::Char16,std::array<std::uint16_t,2>{0xac00,0x61},std::array<std::uint16_t,2>{0x62,0xd800});
     atomic_check(3,Kind::Enum,std::array<std::int8_t,2>{-3,7},std::array<std::int8_t,2>{7,5});
     atomic_check(4,Kind::Bitmask,std::array<std::uint16_t,2>{0x100,0},std::array<std::uint16_t,2>{1,0x200});
+
+    // bit_bound=64에서는 최상위 및 미명명 bit를 포함한 모든 native 값이 허용된다.
+    check(NativeData::create(layouts[6],{},limits,budget,data)==Status::Ok);
+    check(data.resize({},2,budget)==Status::Ok);
+    const std::array<std::uint64_t,2> full_mask{std::uint64_t{1}<<63,(std::numeric_limits<std::uint64_t>::max)()};
+    check(data.write_collection_block({}, {0,2,Kind::Bitmask},bytes(full_mask),budget)==Status::Ok);
+    std::array<std::uint64_t,2> full_mask_out{};
+    check(data.read_collection_block({}, {0,2,Kind::Bitmask},writable(full_mask_out),result,budget)==Status::Ok);
+    check(full_mask==full_mask_out);
 
     // Float128은 host long double로 해석하지 않고 canonical bytes를 그대로 전달한다.
     check(NativeData::create(layouts[5],{},limits,budget,data)==Status::Ok);
