@@ -16,7 +16,12 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             st=resolve(from,w,budget);if(st!=Status::Ok)return st;
             const auto& reader=(*to.nodes())[r];const auto& writer=(*from.nodes())[w];
             const bool structure=reader.kind==Kind::Structure;
-            if(!structure && !wire_leaf_kind(reader.kind))return Status::Unsupported;
+            // 양의 wire assignability는 모든 native execution action의 지원을 보증하지 않는다.
+            // 이 flat plan에는 MissingTarget/SkipSource/Promote action이 아직 없다.
+            if(structure){
+                if(writer.kind!=Kind::Structure || reader.members.size()!=writer.members.size())
+                    return Status::Unsupported;
+            }else if(wire_leaf_assignment(reader.kind,writer.kind)!=true)return Status::Unsupported;
             const auto count=structure?reader.members.size():1;
             const auto max=(std::numeric_limits<std::size_t>::max)();
             if(count>(max-sizeof(State))/sizeof(Step))return Status::LimitExceeded;
@@ -26,15 +31,26 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             if(!structure){
                 next->steps.push_back(step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false));
             }else for(std::size_t i=0;i<count;++i){
-                const auto& rm=reader.members[i];const auto& wm=writer.members[i];
-                if(rm.optional || wm.optional || rm.external || wm.external)return Status::Unsupported;
-                auto child=rm.child;
-                st=resolve(to,child,budget);if(st!=Status::Ok)return st;
-                const auto& leaf=(*to.nodes())[child];
-                if(!wire_leaf_kind(leaf.kind))return Status::Unsupported;
+                const auto& rm=reader.members[i];
+                if(rm.optional || rm.external)return Status::Unsupported;
                 LayoutAddress ra{},wa{};
-                st=target.resolve_declared(rm.id,ra);if(st!=Status::Ok)return st;
-                st=source.resolve_declared(wm.id,wa);if(st!=Status::Ok)return st;
+                // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
+                // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.
+                st=target.resolve_structure_member(r,rm.id,budget,ra);if(st!=Status::Ok)return st;
+                st=source.resolve_structure_member(w,rm.id,budget,wa);
+                if(st==Status::NotFound)return Status::Unsupported;
+                if(st!=Status::Ok)return st;
+                LayoutMemberDeclaration declared;
+                st=source.structure_member_declaration(wa,budget,declared);if(st!=Status::Ok)return st;
+                const auto& wm=std::get<StructSpec>(declared.owner.spec()).members.at(declared.index);
+                if(wm.non_serialized || wm.optional || wm.external)return Status::Unsupported;
+                auto child=rm.child;
+                auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
+                st=resolve(to,child,budget);if(st!=Status::Ok)return st;
+                st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
+                const auto& leaf=(*to.nodes())[child];
+                if(wire_leaf_assignment(leaf.kind,(*from.nodes())[source_child].kind)!=true)
+                    return Status::Unsupported;
                 next->steps.push_back(step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key));
             }
             out.state_=std::move(next);return Status::Ok;

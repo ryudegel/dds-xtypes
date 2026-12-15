@@ -281,6 +281,68 @@ int main() {
                 std::get<std::string>(actual.scalar)==(discarded?"ok":policy==TryConstruct::Trim?"a":""));
         }
     }
+    // Wire relation이 양성이어도 flat native plan의 지원 범위는 별도로 검증한다.
+    {
+        auto work=enough();
+        const auto make_layout=[&](AggregateExt ext,std::vector<StructMember> members){
+            TypeArenaBuilder types({{2,4},1000});
+            const auto scalar=types.reserve_node(),record=types.reserve_node();
+            types.define_node(scalar,PrimitiveSpec{Kind::Int32});
+            types.define_node(record,StructSpec{"ConversionRecord",ext,{},std::move(members)});
+            ValueLayout result;
+            check(ValueLayout::compile(TypeRef(types.freeze(),record),work,result)==Status::Ok);
+            return result;
+        };
+        const StructMember first{11,"first",0},second{22,"second",0},third{33,"third",0};
+        StructMember local_only{44,"local_only",0};local_only.non_serialized=true;
+        const auto prove=[&](const ValueLayout& to,const ValueLayout& from){
+            WireSchema reader,writer;
+            check(NativeSchema::from_layout(to,work,reader)==Status::Ok);
+            check(NativeSchema::from_layout(from,work,writer)==Status::Ok);
+            WireAssignment relation;
+            check(WireAssignability::compare(reader,writer,work,relation)==Status::Ok &&
+                relation.verdict==WireAssignmentVerdict::Assignable);
+        };
+        const auto mutable_target=make_layout(AggregateExt::Mutable,{first,local_only,second});
+        const auto mutable_source=make_layout(AggregateExt::Mutable,{second,first});
+        prove(mutable_target,mutable_source);
+        NativeConversionPlan plan;
+        check(NativeConversionPlan::make(mutable_target,mutable_source,work,plan)==Status::Ok);
+        NativeData from,to;
+        check(NativeData::create(mutable_source,{},limits,work,from)==Status::Ok);
+        check(NativeData::create(mutable_target,{},limits,work,to)==Status::Ok);
+        const ValueSelector a{{MemberSelector{11}}},b{{MemberSelector{22}}},local{{MemberSelector{44}}};
+        check(from.write(a,{Kind::Int32,std::int64_t{111}},work)==Status::Ok);
+        check(from.write(b,{Kind::Int32,std::int64_t{222}},work)==Status::Ok);
+        check(to.write(local,{Kind::Int32,std::int64_t{444}},work)==Status::Ok);
+        check(NativeConversion::execute(plan,to,from,work)==Status::Ok);
+        ValueInput result{};
+        check(to.read(a,result,work)==Status::Ok && std::get<std::int64_t>(result.scalar)==111);
+        check(to.read(b,result,work)==Status::Ok && std::get<std::int64_t>(result.scalar)==222);
+        check(to.read(local,result,work)==Status::Ok && std::get<std::int64_t>(result.scalar)==444);
+
+        // MissingTarget/SkipSource는 아직 지원하지 않는다. 기존 plan은 그대로 유지한다.
+        const auto* saved=plan.steps();
+        const auto short_layout=make_layout(AggregateExt::Appendable,{first});
+        const auto long_layout=make_layout(AggregateExt::Appendable,{first,second});
+        prove(long_layout,short_layout);prove(short_layout,long_layout);
+        check(NativeConversionPlan::make(long_layout,short_layout,work,plan)==Status::Unsupported);
+        check(NativeConversionPlan::make(short_layout,long_layout,work,plan)==Status::Unsupported);
+        const auto other_set=make_layout(AggregateExt::Mutable,{first,third});
+        prove(mutable_target,other_set);
+        check(NativeConversionPlan::make(mutable_target,other_set,work,plan)==Status::Unsupported);
+        check(plan.steps()==saved && plan.target().identity()==mutable_target.identity());
+        // 잘못된 snapshot은 기존 값이나 bound revision을 변경하지 않는다.
+        ConstBoundAccess before;
+        check(to.bind_read(mutable_target,before)==Status::Ok);
+        NativeData foreign;
+        check(NativeData::create(other_set,{},limits,work,foreign)==Status::Ok);
+        check(NativeConversion::execute(plan,to,foreign,work)==Status::InvalidArgument);
+        LayoutAddress address{};
+        check(mutable_target.resolve_declared(11,address)==Status::Ok);
+        check(before.read_slot(1,address,result,work)==Status::Ok &&
+            std::get<std::int64_t>(result.scalar)==111);
+    }
     static_assert(!std::is_copy_constructible_v<NativeData>);
     static_assert(std::is_nothrow_move_constructible_v<NativeData>);
     TypeArenaBuilder builder({{4,8},1000});
