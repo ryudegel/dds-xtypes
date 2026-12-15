@@ -22,6 +22,8 @@ private:
     friend class SampleStorageMemoryResource;
 
     void reserve(std::size_t bytes) {
+        // 0-byte 요청도 upstream에 전달하되 장부 변경이 없으면 RMW 불필요.
+        if (bytes==0) return;
         auto used=used_.load(std::memory_order_relaxed);
         do {
             if (bytes>limit_-used) throw std::length_error("sample storage byte limit");
@@ -29,7 +31,7 @@ private:
     }
 
     void release(std::size_t bytes) noexcept {
-        used_.fetch_sub(bytes,std::memory_order_relaxed);
+        if (bytes!=0) used_.fetch_sub(bytes,std::memory_order_relaxed);
     }
 
     const std::size_t limit_;
@@ -107,24 +109,10 @@ public:
         if (!budget_) throw std::invalid_argument("memory resource owner budget required");
     }
 private:
-    void* do_allocate(std::size_t bytes,std::size_t alignment) override {
-        budget_->reserve(bytes);
-        try {
-            return std::pmr::new_delete_resource()->allocate(bytes,alignment);
-        } catch (...) {
-            // 실제 할당이 실패하면 이번 요청만 원복한다.
-            budget_->release(bytes);
-            throw;
-        }
-    }
-    void do_deallocate(void* address,std::size_t bytes,std::size_t alignment) override {
-        std::pmr::new_delete_resource()->deallocate(address,bytes,alignment);
-        budget_->release(bytes);
-    }
+    void* do_allocate(std::size_t bytes,std::size_t alignment) override;
+    void do_deallocate(void* address,std::size_t bytes,std::size_t alignment) override;
     // 동일 객체의 컨테이너만 상호 deallocate 가능한 것으로 인정한다.
-    bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
-        return this==&other;
-    }
+    bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override;
     std::shared_ptr<SampleStorageByteBudget> budget_;
 };
 

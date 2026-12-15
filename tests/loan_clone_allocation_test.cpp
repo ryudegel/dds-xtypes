@@ -3,6 +3,7 @@
 #include "allocation_failure_fixture.hpp"
 #include <optional>
 #include <vector>
+#include <limits>
 
 using namespace dds::xtypes::detail;
 namespace {
@@ -13,6 +14,34 @@ ValueSelector field(MemberId a,MemberId b){return ValueSelector{{MemberSelector{
 ValueInput integer(std::int64_t v){return {Kind::Int32,v};}
 }
 int main(){
+    // 기존 owner 장부의 exact cap, zero-byte, rebind 및 실제 allocation 실패 회계.
+    {
+        SampleStorageAllocator<std::uint32_t> account(2*sizeof(std::uint32_t));
+        SampleStorageAllocator<std::byte> rebound(account);
+        check(account.requested_bytes()==0u && rebound.limit()==account.limit());
+        auto* zero=rebound.allocate(0);
+        check(account.requested_bytes()==0u);
+        rebound.deallocate(zero,0);
+        auto* first=account.allocate(1);
+        check(rebound.requested_bytes()==sizeof(std::uint32_t));
+        check(fail_at(0,[&]{(void)account.allocate(1);}));
+        check(account.requested_bytes()==sizeof(std::uint32_t));
+        auto* second=rebound.allocate(sizeof(std::uint32_t));
+        check(account.requested_bytes()==2*sizeof(std::uint32_t));
+        bool limit_rejected=false;
+        try {(void)rebound.allocate(1);}
+        catch(const std::length_error&) {limit_rejected=true;}
+        check(limit_rejected && account.requested_bytes()==2*sizeof(std::uint32_t));
+        auto* at_cap=rebound.allocate(0);
+        rebound.deallocate(at_cap,0);
+        check(account.requested_bytes()==2*sizeof(std::uint32_t));
+        rebound.deallocate(second,sizeof(std::uint32_t));
+        account.deallocate(first,1);
+        bool overflow_rejected=false;
+        try {(void)account.allocate((std::numeric_limits<std::size_t>::max)()/sizeof(std::uint32_t)+1);}
+        catch(const std::bad_array_new_length&) {overflow_rejected=true;}
+        check(overflow_rejected && rebound.requested_bytes()==0u);
+    }
     TypeArenaBuilder b({{4,8},128});
     const auto p=b.reserve_node(),f=b.reserve_node(),r=b.reserve_node(),outer=b.reserve_node();
     b.define_node(p,PrimitiveSpec{Kind::Int32});
