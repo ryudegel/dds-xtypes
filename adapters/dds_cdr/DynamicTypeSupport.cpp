@@ -33,12 +33,18 @@ Status DynamicTypeSupport::create(std::string_view name,const TypeRef& type,cons
         return st==Status::Ok?make_bound(name,layout,options,budget,out):st;
     }
 
+const std::shared_ptr<NativeData>* DynamicTypeSupport::owning_root(const BindingDataReference& ref) noexcept {
+        const auto* root=std::get_if<BindingDataReference::Root>(&ref.owner_);
+        // nil, loan 및 무효 root는 공통 실행 경계에서 거부한다.
+        return root && *root && **root?root:nullptr;
+    }
+
 Status DynamicTypeSupport::bind(std::string_view name,const BindingDataReference& data,const DynamicSupportOptions& options,
                        OperationBudget& budget,std::shared_ptr<const DynamicTypeSupport>& out,
                        OwnedSample& sample) noexcept {
         if(name.empty())return Status::InvalidArgument;
-        const auto* root=std::get_if<BindingDataReference::Root>(&data.owner_);
-        if(!root || !*root || !**root)return Status::Precondition;
+        const auto* root=owning_root(data);
+        if(!root)return Status::Precondition;
         TypeRef type;
         auto st=data.view_type(type);if(st!=Status::Ok)return st;
         std::shared_ptr<const DynamicTypeSupport> support;
@@ -67,8 +73,8 @@ Status DynamicTypeSupport::create_sample(OperationBudget& budget,BindingDataRefe
 
 Status DynamicTypeSupport::bind(const BindingDataReference& ref,const DynamicSupportOptions& options,
                        OperationBudget& budget,DynamicTypeSupport& out) noexcept {
-        const auto* root=std::get_if<BindingDataReference::Root>(&ref.owner_);
-        if(!root || !**root) return Status::Precondition;
+        const auto* root=owning_root(ref);
+        if(!root)return Status::Precondition;
         TypeRef type;
         const auto status=ref.view_type(type);
         if(status!=Status::Ok) return status;
@@ -264,7 +270,7 @@ Status DynamicTypeSupport::serialize(const NativeData& data,OperationBudget& bud
     }
 
 Status DynamicTypeSupport::serialize(const BindingDataReference& ref,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
-        const auto* root=std::get_if<BindingDataReference::Root>(&ref.owner_);
+        const auto* root=owning_root(ref);
         return root?serialize(**root,budget,out):Status::Precondition;
     }
 
@@ -297,7 +303,7 @@ Status DynamicTypeSupport::deserialize_bare_exact(ByteView input,const BarePrimi
 
 Status DynamicTypeSupport::deserialize_bare_exact(ByteView input,const BarePrimitiveProfile& rx,BindingDataReference& ref,
                                   OperationBudget& budget) const noexcept {
-        auto* root=std::get_if<BindingDataReference::Root>(&ref.owner_);
+        const auto* root=owning_root(ref);
         return root?deserialize_bare_exact(input,rx,**root,budget):Status::Precondition;
     }
 
@@ -358,6 +364,12 @@ Status DynamicTypeSupport::serialize_framed(const NativeData& data,OperationBudg
         }catch(const std::bad_alloc&){return Status::NoMemory;}catch(...){return Status::Error;}
     }
 
+Status DynamicTypeSupport::serialize_framed(const BindingDataReference& ref,OperationBudget& budget,
+                            std::vector<std::uint8_t>& out) const noexcept {
+        const auto* root=owning_root(ref);
+        return root?serialize_framed(**root,budget,out):Status::Precondition;
+    }
+
 Status DynamicTypeSupport::deserialize_framed_prefix(ByteView input,std::size_t frame_bytes,NativeData& target,
                                      OperationBudget& budget,std::size_t& consumed) const noexcept {
         if(!state_)return Status::Precondition;
@@ -388,6 +400,12 @@ Status DynamicTypeSupport::deserialize_framed_prefix(ByteView input,std::size_t 
 
 Status DynamicTypeSupport::deserialize_framed_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept {
         std::size_t consumed=0;return deserialize_framed_prefix(input,input.size,target,budget,consumed);
+    }
+
+Status DynamicTypeSupport::deserialize_framed_exact(ByteView input,BindingDataReference& ref,
+                                         OperationBudget& budget) const noexcept {
+        const auto* root=owning_root(ref);
+        return root?deserialize_framed_exact(input,**root,budget):Status::Precondition;
     }
 
 Status DynamicTypeSupport::framed_extent(cdr::CdrVersion version,cdr::WireContext context,

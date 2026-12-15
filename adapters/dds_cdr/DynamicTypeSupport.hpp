@@ -110,11 +110,14 @@ public:
     // 프레이밍 profile은 create에서 별도 승인한다. raw body 재사용으로
     // 정렬 원점은 body 시작 그대로 유지되고 출력 실패 시 caller 값 불변.
     Status serialize_framed(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept;
+    Status serialize_framed(const BindingDataReference& ref,OperationBudget& budget,
+                            std::vector<std::uint8_t>& out) const noexcept;
     // 외부 transport가 확정한 frame extent만 사용한다. header 값으로
     // 임의의 다음 sample 경계를 추정하지 않는다.
     Status deserialize_framed_prefix(ByteView input,std::size_t frame_bytes,NativeData& target,
                                      OperationBudget& budget,std::size_t& consumed) const noexcept;
     Status deserialize_framed_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept;
+    Status deserialize_framed_exact(ByteView input,BindingDataReference& ref,OperationBudget& budget) const noexcept;
 private:
     static Status framed_extent(cdr::CdrVersion version,cdr::WireContext context,
                                 std::size_t body,std::size_t limit,std::size_t& out) noexcept;
@@ -184,6 +187,8 @@ private:
     friend class ScalarTypeSupportConversion;
     friend class StructureTypeSupportConversion;
     bool graph_enabled() const noexcept;
+    // PSM owner는 호출 내내 안정되어야 한다. root만 빌리고 loan 승격/추가 refcount는 없다.
+    static const std::shared_ptr<NativeData>* owning_root(const BindingDataReference& ref) noexcept;
     static Status prepare(const ValueLayout& layout,const DynamicSupportOptions& options,
                           OperationBudget& budget,State& next) noexcept;
     static Status make_state(std::string_view name,const ValueLayout& layout,const DynamicSupportOptions& options,

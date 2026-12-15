@@ -1,6 +1,7 @@
 #include "PsmDynamicCodec.hpp"
 #include <dds/core/xtypes/PrimitiveTypes.hpp>
 #include <dds/core/xtypes/CollectionTypes.hpp>
+#include <dds/core/xtypes/StructType.hpp>
 #include <cstdlib>
 #include <type_traits>
 
@@ -61,4 +62,90 @@ int main(){
     check(common->borrow_data(retained,writable)==n::Status::Ok);
     check(common->set(writable,n::ValueSelector{{n::IndexSelector{0}}},{n::Kind::Int32,std::int64_t{23}},budget)==n::Status::Ok);
     check(shared.value<std::int32_t>(0)==23 && copy.value<std::int32_t>(0)==99);
+
+    // 기존 bare API는 frame을 암묵적으로 선택하지 않는다. TX/RX는 별도 admission이다.
+    using ClassicAccess=tr::preview_detail::DataCodecAccess;
+    using ModernAccess=mo::preview_detail::DataCodecAccess;
+    check(tr::DynamicData::create(factory->get_primitive_type(tr::TK_INT32),traditional)==tr::RETCODE_OK);
+    check(traditional->set_int32_value(tr::MEMBER_ID_INVALID,0x01020304)==tr::RETCODE_OK);
+    auto tx_options=options;
+    tx_options.tx_frame=n::SampleFraming::CoreTable60;
+    auto rx_options=options;
+    rx_options.rx=tx;
+    rx_options.rx_frame=n::SampleFraming::CoreTable60;
+    n::DynamicTypeSupport tx_support,rx_support;
+    check(ClassicAccess::bind(traditional,tx_options,budget,tx_support)==n::Status::Ok);
+    check(ClassicAccess::bind(traditional,rx_options,budget,rx_support)==n::Status::Ok);
+    std::vector<std::uint8_t> frame;
+    check(ClassicAccess::serialize_framed(tx_support,traditional,budget,frame)==n::Status::Ok && frame.size()==8);
+    check(ClassicAccess::serialize(tx_support,traditional,budget,wire)==n::Status::Ok &&
+        wire==std::vector<std::uint8_t>({1,2,3,4}));
+    const auto saved_frame=frame;
+    check(ClassicAccess::serialize_framed(rx_support,traditional,budget,frame)==n::Status::Unsupported && frame==saved_frame);
+    check(ClassicAccess::deserialize_framed_exact(tx_support,{frame.data(),frame.size()},traditional,budget)==n::Status::Unsupported);
+    check(traditional->set_int32_value(tr::MEMBER_ID_INVALID,7)==tr::RETCODE_OK);
+    check(ClassicAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()-1},traditional,budget)==n::Status::Malformed);
+    check(traditional->get_int32_value(value,tr::MEMBER_ID_INVALID)==tr::RETCODE_OK && value==7);
+    check(ClassicAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()},traditional,budget)==n::Status::Ok);
+    check(traditional->get_int32_value(value,tr::MEMBER_ID_INVALID)==tr::RETCODE_OK && value==0x01020304);
+    std::shared_ptr<const n::DynamicTypeSupport> framed_common;
+    n::OwnedSample framed_owned;
+    check(ClassicAccess::bind_execution("ClassicFrame",traditional,tx_options,budget,framed_common,framed_owned)==n::Status::Ok);
+    check(n::to_cdr_buffer(*framed_common,framed_owned,budget,wire)==n::Status::Ok && wire==saved_frame);
+
+    // Modern도 같은 frame codec을 사용하며 기존 copy/clone 의미를 변경하지 않는다.
+    check(ModernAccess::bind(modern,tx_options,budget,tx_support)==n::Status::Ok);
+    check(ModernAccess::bind(modern,rx_options,budget,rx_support)==n::Status::Ok);
+    check(ModernAccess::serialize_framed(tx_support,modern,budget,frame)==n::Status::Ok && frame.size()==16);
+    check(ModernAccess::bind_execution("ModernFrame",modern,tx_options,budget,framed_common,framed_owned)==n::Status::Ok);
+    check(n::to_cdr_buffer(*framed_common,framed_owned,budget,wire)==n::Status::Ok && wire==frame);
+    modern.value<std::int32_t>(0,77);
+    check(ModernAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()-1},modern,budget)==n::Status::Malformed);
+    check(shared.value<std::int32_t>(0)==77);
+    check(ModernAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()},modern,budget)==n::Status::Ok);
+    check(shared.value<std::int32_t>(0)==23 && copy.value<std::int32_t>(0)==99);
+
+    // 실패한 bind는 이전 support 및 OwnedSample을 교체하지 않는다.
+    const auto saved_support=framed_common;
+    const auto saved_wire=wire;
+    tr::DynamicDataRef nil_classic;
+    mo::DynamicData nil_modern;
+    check(ClassicAccess::bind_execution("Nil",nil_classic,tx_options,budget,framed_common,framed_owned)==n::Status::InvalidArgument);
+    check(ModernAccess::bind_execution("Nil",nil_modern,tx_options,budget,framed_common,framed_owned)==n::Status::Precondition);
+    check(framed_common==saved_support && n::to_cdr_buffer(*framed_common,framed_owned,budget,wire)==n::Status::Ok && wire==saved_wire);
+    check(ClassicAccess::serialize_framed(tx_support,nil_classic,budget,wire)==n::Status::InvalidArgument && wire==saved_wire);
+    check(ModernAccess::serialize_framed(tx_support,nil_modern,budget,wire)==n::Status::Precondition && wire==saved_wire);
+
+    // loan을 owning root로 승격하거나 부모의 기존 권한 검사를 우회하지 않는다.
+    const mo::StructType record_type("Record",mo::StructType{}, {mo::MemberType("numbers",sequence)});
+    mo::DynamicData record(record_type);
+    record.value(0,std::vector<std::int32_t>{8,9});
+    auto loan=record.loan_value(0);
+    const auto layout_before=tx_support.layout().identity();
+    check(ModernAccess::bind(loan,tx_options,budget,tx_support)==n::Status::Precondition &&
+        tx_support.layout().identity()==layout_before);
+    check(ModernAccess::bind_execution("Loan",loan,tx_options,budget,framed_common,framed_owned)==n::Status::Precondition);
+    check(ModernAccess::serialize_framed(tx_support,loan,budget,wire)==n::Status::Precondition && wire==saved_wire);
+    check(ModernAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()},loan,budget)==n::Status::Precondition);
+    check(loan.value<std::int32_t>(0)==8);
+    record.return_loaned_value(loan);
+    check(loan.is_nil() && framed_common==saved_support);
+    const auto classic_sequence=factory->create_sequence_type(factory->get_primitive_type(tr::TK_INT32),16)->build();
+    tr::TypeDescriptor descriptor;descriptor.kind=tr::TK_STRUCTURE;descriptor.name="ClassicRecord";
+    auto builder=factory->create_type(&descriptor);
+    tr::MemberDescriptor member;member.type=classic_sequence;member.name="numbers";member.id=6;
+    check(builder->add_member(&member)==tr::RETCODE_OK);
+    tr::DynamicDataRef classic_record;
+    check(tr::DynamicData::create(builder->build(),classic_record)==tr::RETCODE_OK);
+    check(classic_record->set_int32_values(6,{8,9})==tr::RETCODE_OK);
+    auto classic_loan=classic_record->loan_value(6);
+    check(ClassicAccess::bind(classic_loan,tx_options,budget,tx_support)==n::Status::Precondition &&
+        tx_support.layout().identity()==layout_before);
+    check(ClassicAccess::bind_execution("Loan",classic_loan,tx_options,budget,framed_common,framed_owned)==n::Status::Precondition);
+    check(ClassicAccess::serialize_framed(tx_support,classic_loan,budget,wire)==n::Status::Precondition && wire==saved_wire);
+    check(ClassicAccess::deserialize_framed_exact(rx_support,{frame.data(),frame.size()},classic_loan,budget)==n::Status::Precondition);
+    check(classic_loan->get_int32_value(value,0)==tr::RETCODE_OK && value==8);
+    check(classic_record->return_loaned_value(classic_loan)==tr::RETCODE_OK);
+    check(framed_common==saved_support &&
+        n::to_cdr_buffer(*framed_common,framed_owned,budget,wire)==n::Status::Ok && wire==saved_wire);
 }
