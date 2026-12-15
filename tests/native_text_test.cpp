@@ -160,6 +160,42 @@ int main() {
     check(data.clone(large_budget,data)==Status::Ok);
     check(bound.read_root_value(result,large_budget)==Status::Precondition);
     check(read_text<std::string>(data,Kind::String8,large_budget)==large);
+    // RFA-003i3: 동일 immutable layout의 native text copy는 owning export와
+    // 재검증 없이 실제 owner 복사 한 pass만 청구한다. 공개 view 입력은 검증 유지.
+    for(NodeId id:{0u,1u}) {
+        const auto kind=id==0?Kind::String8:Kind::String16;
+        const std::size_t units=70000,bytes=units*(id==0?1:sizeof(char16_t));
+        const ValueInput input=id==0?ValueInput{kind,std::string(units,'k')}:
+            ValueInput{kind,std::u16string(units,u'한')};
+        auto work=enough();NativeData src,dst,next;
+        check(NativeData::create(layouts[id],{{{},input}},cap,work,src)==Status::Ok);
+        check(NativeData::create(layouts[id],{},cap,work,dst)==Status::Ok);
+        ConstBoundAccess stable;check(dst.bind_read(layouts[id],stable)==Status::Ok);
+        OperationBudget copy_budget({1+units,units,64,bytes});
+        check(dst.copy_same_layout(src,copy_budget)==Status::Ok);
+        check(copy_budget.remaining().bytes==0 && copy_budget.remaining().steps==0);
+        ValueInput v{};check(stable.read_root_value(v,work)==Status::Precondition);
+        const auto same=[&](const ValueInput& value){
+            return value.kind==kind && (id==0?
+                std::get<std::string>(value.scalar)==std::get<std::string>(input.scalar):
+                std::get<std::u16string>(value.scalar)==std::get<std::u16string>(input.scalar));
+        };
+        check(dst.read({},v,work)==Status::Ok && same(v));
+        OperationBudget clone_budget({units+8192,units+8192,64,bytes+8192});
+        check(src.clone(clone_budget,next)==Status::Ok);
+        check(next.read({},v,work)==Status::Ok && same(v));
+        check(dst.bind_read(layouts[id],stable)==Status::Ok);
+        DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
+        OperationBudget insufficient({1+units,units,64,bytes-1});
+        check(dst.copy_same_layout(src,insufficient)==Status::BudgetExceeded);
+        {FailAllocation fail(0);check(dst.copy_same_layout(src,work)==Status::NoMemory);}
+        check(dst.storage_usage(after)==Status::Ok && after.charged_bytes==before.charged_bytes);
+        check(stable.read_root_value(v,work)==Status::Ok && same(v));
+        const auto invalid=id==0?ValueInput{kind,std::string(1,'\0')}:
+            ValueInput{kind,std::u16string(1,0xd800)};
+        check(dst.write({},invalid,work)==Status::InvalidArgument);
+        check(stable.read_root_value(v,work)==Status::Ok && same(v));
+    }
     // 기존 fixed scalar 경로 회귀 및 원본 파기 시 접근 회수.
     check(NativeData::create(layouts[6],{{{}, {Kind::Int32,std::int64_t{9}}}},cap,large_budget,data)==Status::Ok);
     check(data.read({},result,large_budget)==Status::Ok && std::get<std::int64_t>(result.scalar)==9);

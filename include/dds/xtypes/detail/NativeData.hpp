@@ -422,6 +422,21 @@ public:
         if(state_->payload->layout.identity()!=payload.layout.identity())return Status::InvalidArgument;
         if(std::holds_alternative<InstanceRecord>(payload.value) || std::holds_alternative<TypedBlock>(payload.value))
             return write_complex_copy({},source,budget);
+        if(payload.kind==Kind::String8 || payload.kind==Kind::String16) {
+            if(state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+            auto& target=*state_->payload;
+            const auto& spec=std::get<StringSpec>(target.resolved_type.spec());
+            Status status;
+            if(payload.kind==Kind::String8) {
+                const auto& old=std::get<Text8>(payload.value);
+                status=assign_text<char>(std::get<Text8>(target.value),{old.data(),old.size()},spec,budget,true);
+            } else {
+                const auto& old=std::get<Text16>(payload.value);
+                status=assign_text<char16_t>(std::get<Text16>(target.value),{old.data(),old.size()},spec,budget,true);
+            }
+            if(status==Status::Ok) ++state_->revision;
+            return status;
+        }
         ValueInput value{};
         const auto status=source.read({},value,budget);
         return status==Status::Ok?write({},value,budget):status;
@@ -723,20 +738,6 @@ private:
         using View=std::basic_string_view<Char>;
         using Value=std::basic_string<Char>;
         using Storage=std::basic_string<Char,std::char_traits<Char>,SampleStorageAllocator<Char>>;
-
-        // 길이와 UTF 인코딩 검사 후 같은 allocator 후보를 준비하고 성공 시 교체한다.
-        static void assign(Storage& storage,View input,std::size_t limit) {
-            if (input.size()>limit || input.size()>storage.max_size())
-                throw std::length_error("string sample unit limit");
-            if constexpr (std::is_same_v<Char,char>) {
-                if (!valid_utf8_no_nul(input)) throw std::invalid_argument("invalid string sample text");
-            } else {
-                if (!valid_utf16_no_nul(input)) throw std::invalid_argument("invalid string sample text");
-            }
-            Storage candidate(storage.get_allocator());
-            if (!input.empty()) candidate.assign(input.data(),input.size());
-            storage.swap(candidate);
-        }
 
         // 기본값 view는 원본 불변 TypeRef가 보유한 metadata에 귀속된다.
         // ref steps를 사용해 상위 누적 작업량에도 소비를 반영할 수 있게 한다.
@@ -1469,13 +1470,13 @@ private:
     static Status write_field_text(AggregateValueSlots::Field& field,std::basic_string_view<Char> input,
                                    const StringSpec& spec,
                                    const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
-                                   OperationBudget& budget) noexcept {
+                                   OperationBudget& budget,bool validated=false) noexcept {
         using Storage=typename StringSampleStorage<Char>::Storage;
         try {
             if (field.value)
-                return assign_text<Char>(std::get<Storage>(*field.value),input,spec,budget);
+                return assign_text<Char>(std::get<Storage>(*field.value),input,spec,budget,validated);
             Storage candidate{SampleStorageAllocator<Char>(owner)};
-            const auto status=assign_text<Char>(candidate,input,spec,budget);
+            const auto status=assign_text<Char>(candidate,input,spec,budget,validated);
             if (status!=Status::Ok) return status;
             // allocator를 포함한 move construction만 사용한다. 다른 allocator로의
             // move assignment를 하지 않으며 성공 이후 추가 allocation은 없다.
@@ -1669,32 +1670,16 @@ private:
     }
     // find_map_entry가 동일 호출에서 검증한 key만 새 local slot에 보관한다.
     // lookup 이후 key/spec 변경이나 사용자 callback은 없으며 owner copy는 별도 차감.
-    template<class Char>
-    static Status store_validated_key_text(AggregateValueSlots::Field& field,
-            const std::basic_string<Char>& input,
-            const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
-            OperationBudget& budget) {
-        using Storage=typename StringSampleStorage<Char>::Storage;
-        Storage candidate{SampleStorageAllocator<Char>(owner)};
-        const auto n=input.size(),max=(std::numeric_limits<std::size_t>::max)();
-        if(n>candidate.max_size()) return Status::LimitExceeded;
-        if(n==max || n>max/sizeof(Char)) return Status::BudgetExceeded;
-        const auto debit=budget.charge(1+n,n,n*sizeof(Char));
-        if(debit!=Status::Ok) return debit;
-        candidate.assign(input.data(),n);
-        static_assert(std::is_nothrow_move_constructible_v<Storage>);
-        field.value.emplace(std::in_place_type<Storage>,std::move(candidate));
-        return Status::Ok;
-    }
-    static Status store_validated_map_key(AggregateValueSlots::Field& field,const MapKey& key,
+    static Status store_validated_map_key(PayloadState& payload,AggregateValueSlots::Field& field,const MapKey& key,
             const FixedScalarValue& prepared,
             const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
             OperationBudget& budget) {
-        if(key.kind==Kind::String8)
-            return store_validated_key_text<char>(field,std::get<std::string>(key.value),owner,budget);
-        if(key.kind==Kind::String16)
-            return store_validated_key_text<char16_t>(field,std::get<std::u16string>(key.value),owner,budget);
-        // FixedScalarStorage::prepare가 검증한 값 자체를 사용한다.
+        if(key.kind==Kind::String8 || key.kind==Kind::String16) {
+            const auto& spec=std::get<StringSpec>(field_spec(payload,field));
+            return key.kind==Kind::String8?
+                write_field_text<char>(field,std::get<std::string>(key.value),spec,owner,budget,true):
+                write_field_text<char16_t>(field,std::get<std::u16string>(key.value),spec,owner,budget,true);
+        }
         field.value.emplace(std::in_place_type<FixedScalarValue>,prepared);
         return Status::Ok;
     }
@@ -1755,7 +1740,7 @@ private:
         try {
             using Field=AggregateValueSlots::Field;
             Field k{record->map->key,std::nullopt},v{record->map->value,std::nullopt};
-            auto status=store_validated_map_key(k,key,prepared,owner,budget);
+            auto status=store_validated_map_key(payload,k,key,prepared,owner,budget);
             if(status!=Status::Ok) return status;
             status=write_field_value(payload,v,owner,input.kind,input.scalar,budget);
             if(status!=Status::Ok) return status;
@@ -1805,7 +1790,7 @@ private:
             using Field=AggregateValueSlots::Field;
             Field k{record->map->key,std::nullopt},v{value_node,std::nullopt};
             const auto owner=record->aggregate.fields.get_allocator();
-            auto status=store_validated_map_key(k,key,prepared,owner,budget);
+            auto status=store_validated_map_key(payload,k,key,prepared,owner,budget);
             if(status!=Status::Ok) return status;
             status=reserve_map_pair(payload,*record,budget,position);
             if(status!=Status::Ok) return status;
@@ -1992,21 +1977,30 @@ private:
         state_->payload.reset();
         state_.reset();
     }
-    // 단위 수와 바이트 수를 별도로 검사한다. UTF 검사와 복사 두 pass는
-    // 일괄 차감하며 실제 allocator 요청량은 별도의 owner 장부에서 관리한다.
+    // 단위 수와 바이트 수를 별도로 검사한다. 공개 입력/default는 UTF 검사와
+    // 복사를 차감하고, 동일 layout의 유효한 native 값 또는 직전 검증 key만
+    // validated=true로 전달한다. 실제 할당량은 동일 owner 장부가 관리한다.
     template<class Char>
     static Status assign_text(typename StringSampleStorage<Char>::Storage& target,
                               std::basic_string_view<Char> input,const StringSpec& spec,
-                              OperationBudget& budget) noexcept {
+                              OperationBudget& budget,bool validated=false) noexcept {
         const auto n=input.size();
         if ((spec.bound && n>spec.bound) || n>target.max_size()) return Status::LimitExceeded;
         const auto max=(std::numeric_limits<std::size_t>::max)();
-        if (n>(max-1)/2 || n>max/(2*sizeof(Char))) return Status::BudgetExceeded;
-        const auto debit=budget.charge(1+2*n,n,2*n*sizeof(Char));
+        const std::size_t passes=validated?1:2;
+        if (n>(max-1)/passes || n>max/(passes*sizeof(Char))) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+passes*n,n,passes*n*sizeof(Char));
         if (debit!=Status::Ok) return debit;
         try {
-            const auto limit=spec.bound?static_cast<std::size_t>(spec.bound):target.max_size();
-            StringSampleStorage<Char>::assign(target,input,limit);
+            if(!validated) {
+                if constexpr(std::is_same_v<Char,char>) {
+                    if(!valid_utf8_no_nul(input)) return Status::InvalidArgument;
+                } else if(!valid_utf16_no_nul(input)) return Status::InvalidArgument;
+            }
+            // 별도 allocator 또는 중간 std::string 없이 same-owner 후보로 교체.
+            typename StringSampleStorage<Char>::Storage candidate(target.get_allocator());
+            if(!input.empty()) candidate.assign(input.data(),n);
+            target.swap(candidate);
             return Status::Ok;
         } catch (const std::length_error&) { return Status::LimitExceeded; }
           catch (const std::bad_alloc&) { return Status::NoMemory; }
@@ -2052,11 +2046,12 @@ private:
         }
         // 기존 root 문자열은 동일 owner의 assign_text 후보로만 교체한다.
         // 기본값 조회/검증/할당 실패 시 이전 값과 variant 대안은 유지된다.
+        const bool validated=source && source->layout.identity()==payload.layout.identity();
         if(auto* existing=std::get_if<Storage>(&payload.value))
-            return assign_text<Char>(*existing,input,std::get<StringSpec>(payload.resolved_type.spec()),budget);
+            return assign_text<Char>(*existing,input,std::get<StringSpec>(payload.resolved_type.spec()),budget,validated);
         // 새 variant 대안은 아직 공개되지 않은 초기화 후보에서만 생성한다.
         auto& storage=payload.value.template emplace<Storage>(SampleStorageAllocator<Char>(account));
-        return assign_text<Char>(storage,input,std::get<StringSpec>(payload.resolved_type.spec()),budget);
+        return assign_text<Char>(storage,input,std::get<StringSpec>(payload.resolved_type.spec()),budget,validated);
     }
 
     // 기존 ValueInput과 borrowed root view에 동일한 kind/arena 검사 및 allocator를 적용한다.
@@ -2149,7 +2144,7 @@ private:
     // 성공 후 동일 allocator vector swap; 실패 시 기존 전체 값과 extent 유지.
     template<class Get>
     static Status rebuild_text(PayloadState& payload,InstanceRecord& record,std::uint64_t extent,
-                               Get&& get,OperationBudget& budget) noexcept {
+                               Get&& get,OperationBudget& budget,bool validated=false) noexcept {
         const auto valid=check_text_extent(payload,record,extent);
         if(valid!=Status::Ok) return valid;
         if(extent>(std::numeric_limits<std::size_t>::max)()) return Status::LimitExceeded;
@@ -2171,7 +2166,7 @@ private:
                     const auto found=get(i,input);
                     if(found!=Status::Ok) return found;
                     candidate.emplace_back(SampleStorageAllocator<Char>(old.get_allocator()));
-                    const auto status=assign_text<Char>(candidate.back(),input,spec,budget);
+                    const auto status=assign_text<Char>(candidate.back(),input,spec,budget,validated);
                     if(status!=Status::Ok) return status;
                 }
                 old.swap(candidate);return Status::Ok;
@@ -3765,7 +3760,7 @@ private:
                 using Char=typename std::decay_t<decltype(view)>::value_type;
                 const auto& v=std::get<TextValues<Char>>(old.values);
                 view={v[i].data(),v[i].size()};return Status::Ok;
-            },budget);
+            },budget,!origin || origin->layout.identity()==payload.layout.identity());
         }
         if(source.elements) {
             const auto count=source.elements->size();
@@ -3794,10 +3789,12 @@ private:
             Status status=Status::Ok;
             if(const auto* narrow=std::get_if<Text8>(&*item.value))
                 status=write_field_text<char>(field,{narrow->data(),narrow->size()},
-                    std::get<StringSpec>(spec),fields.get_allocator(),budget);
+                    std::get<StringSpec>(spec),fields.get_allocator(),budget,
+                    !origin || origin->layout.identity()==payload.layout.identity());
             else if(const auto* wide=std::get_if<Text16>(&*item.value))
                 status=write_field_text<char16_t>(field,{wide->data(),wide->size()},
-                    std::get<StringSpec>(spec),fields.get_allocator(),budget);
+                    std::get<StringSpec>(spec),fields.get_allocator(),budget,
+                    !origin || origin->layout.identity()==payload.layout.identity());
             else if(const auto* child=std::get_if<ChildInstance>(&*item.value))
                 field.value.emplace(std::in_place_type<ChildInstance>,*child);
             else field.value.emplace(std::in_place_type<FixedScalarValue>,std::get<FixedScalarValue>(*item.value));
