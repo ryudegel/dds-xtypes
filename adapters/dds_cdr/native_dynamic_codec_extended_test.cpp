@@ -1,4 +1,5 @@
 #include "DynamicCodec.hpp"
+#include <dds/xtypes/detail/NativeSchema.hpp>
 #include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
 #include "../../tests/allocation_failure_fixture.hpp"
 #include <array>
@@ -43,6 +44,7 @@ int main(){
         WirePlan semantic;
         check(WirePlan::compile(wire,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,work,semantic)==Status::Ok);
         check(!semantic.layout() && semantic.entry(semantic.root()).leaf.width()==4);
+        check(semantic.admit_execution(work)==Status::Unsupported);
         check(semantic.entry(semantic.root()).leaf && !semantic.entry(semantic.root()).leaf.layout());
         DynamicEncoder encoder;
         check(DynamicEncoder::bind(semantic,layout,work,encoder)==Status::InvalidArgument);
@@ -98,6 +100,64 @@ int main(){
         check(WirePlan::compile(ir,x1,map,work,plan)==Status::Ok);
         check(GraphMaximum::prove(plan,work,proof)==Status::Ok &&
               proof.knowledge==GraphSizeBound::Knowledge::Unknown);
+    }
+    // 동일 FINAL 구조체의 native/schema 계획은 wire 의미와 선언 최대를 공유한다.
+    // non_serialized gap을 보존하되 schema-only plan에는 실제 slot 주소를 넣지 않는다.
+    {
+        auto work=enough();
+        TypeArenaBuilder b({{3,8},1000});
+        for(NodeId i=0;i<3;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        StructMember local_only{2,"local_only",0};local_only.non_serialized=true;
+        b.define_node(1,StructSpec{"Base",AggregateExt::Final,{},{{7,"base",0},local_only}});
+        b.define_node(2,StructSpec{"Derived",AggregateExt::Final,1,{{4,"local",0}}});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(b.freeze(),2),work,layout)==Status::Ok);
+        WireSchema schema;SerializationIR ir;
+        check(NativeSchema::from_layout(layout,work,schema)==Status::Ok);
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            const BarePrimitiveProfile profile{dds::cdr::Endianness::BIG,64,4,version};
+            const auto map=dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+            WirePlan native,semantic;
+            check(WirePlan::compile(layout,profile,map,work,native)==Status::Ok);
+            check(WirePlan::compile(ir,profile,map,work,semantic)==Status::Ok);
+            const auto& n=native.entry(native.root()).members;
+            const auto& w=semantic.entry(semantic.root()).members;
+            check(n.size()==2 && w.size()==2 && n[1].address.slot==2);
+            for(std::size_t j=0;j<n.size();++j)
+                check(n[j].id==w[j].id && n[j].child==w[j].child &&
+                      n[j].address.layout_id==layout.identity() && w[j].address.layout_id==0);
+            GraphSizeBound native_size,semantic_size;
+            check(GraphMaximum::prove(native,work,native_size)==Status::Ok &&
+                  GraphMaximum::prove(semantic,work,semantic_size)==Status::Ok);
+            check(native_size.knowledge==GraphSizeBound::Knowledge::Exact &&
+                  semantic_size.knowledge==GraphSizeBound::Knowledge::Exact &&
+                  native_size.bytes==8 && semantic_size.bytes==native_size.bytes);
+            DynamicEncoder encoder;DynamicDecoder decoder;
+            check(semantic.admit_execution(work)==Status::Unsupported);
+            check(DynamicEncoder::bind(semantic,layout,work,encoder)==Status::InvalidArgument);
+            check(PrimitiveDynamicSupport::bind_decoder(semantic,layout,profile,map,work,decoder)==Status::InvalidArgument);
+            check(DynamicEncoder::bind(native,layout,work,encoder)==Status::Ok);
+            const auto saved=semantic.ir();
+            OperationBudget denied({0,0,0,0});
+            check(WirePlan::compile(ir,profile,map,denied,semantic)==Status::BudgetExceeded &&
+                  semantic.ir().same_snapshot(saved));
+        }
+    }
+    // Array extent는 native/schema에서 동일한 선언 count로 조회한다.
+    {
+        auto work=enough();
+        std::vector<WireSchemaNode> nodes(2);
+        nodes[0].kind=Kind::Array;nodes[0].element=1;nodes[0].dimensions={2,3};
+        nodes[0].element_flags={false,TryConstruct::Discard};nodes[1].kind=Kind::Int32;
+        WireSchema schema;SerializationIR ir;WirePlan semantic;
+        check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
+        const BarePrimitiveProfile profile{dds::cdr::Endianness::BIG,64,6,dds::cdr::CdrVersion::XCDR2};
+        check(WirePlan::compile(ir,profile,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,work,semantic)==Status::Ok);
+        check(semantic.declared_bound(semantic.root())==6 &&
+              !semantic.declared_bound(*semantic.entry(semantic.root()).element));
     }
     const std::array<Kind,15> kinds{Kind::Boolean,Kind::Byte,Kind::Int8,Kind::UInt8,Kind::Int16,
         Kind::UInt16,Kind::Int32,Kind::UInt32,Kind::Int64,Kind::UInt64,Kind::Float32,

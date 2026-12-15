@@ -424,6 +424,10 @@ public:
     std::optional<std::uint64_t> declared_bound(std::uint32_t index) const noexcept {
         if(!state_ || index>=entry_count())return std::nullopt;
         const auto native=layout();
+        const auto kind=entry(index).kind;
+        if(kind==Kind::Array)return entry(index).extent;
+        if(kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::String8 && kind!=Kind::String16)
+            return std::nullopt;
         if(native)return (*native.nodes())[index].bound;
         const auto schema=state_->ir.schema();
         if(!schema)return std::nullopt;
@@ -434,6 +438,8 @@ public:
     // 실행 미지원 shape는 sample 처리 이전 binding에서 거부한다.
     Status admit_execution(OperationBudget& budget) const noexcept {
         if(!state_) return Status::Precondition;
+        // 의미 계획의 크기 증명은 허용하되 native 주소가 없는 실행 계획은 거부한다.
+        if(!layout())return Status::Unsupported;
         for(const auto& e:state_->entries) {
             const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
             if(e.kind==Kind::Alias || e.leaf || e.kind==Kind::Array || e.kind==Kind::Sequence) continue;
@@ -482,8 +488,11 @@ private:
         }
         return Status::Ok;
     }
-    // Schema-only alias/leaf/collection compile. Aggregate는 선언 의미와
-    // native binding 분리 이행 전까지 미지원으로 유지한다.
+    // Schema-only alias/leaf/collection 및 검증된 native FINAL struct의 의미 compile.
+    // 원격 aggregate와 실제 native binding은 후속 계약 이행 범위다.
+    static Status reserve_members(Entry&,std::size_t,bool,OperationBudget&);
+    static Status append_member(const SerializationIR&,Entry&,LayoutAddress,MemberId,std::uint32_t,
+                                bool,bool,bool);
     static Status compile_native(const SerializationIR&,const ValueLayout&,BarePrimitiveProfile,
                                  OperationBudget&,std::vector<Entry>&);
     static Status compile_schema(const SerializationIR&,BarePrimitiveProfile,
@@ -578,9 +587,12 @@ class GraphSizer final {
 public:
     GraphSizer(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
         :plan_(plan),access_(access),budget_(budget){}
-    Status measure(std::size_t& out) {cdr::CdrSizeCalculator size(plan_.profile().version,plan_.profile().max_bytes);
+    Status measure(std::size_t& out) {
+        if(!plan_.layout())return Status::Precondition;
+        cdr::CdrSizeCalculator size(plan_.profile().version,plan_.profile().max_bytes);
         auto st=node(size,plan_.root(),1,1);if(st==Status::Ok)out=size.size();return st;}
     Status member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
+        if(!m.address.layout_id)return Status::Precondition;
         const auto& child=plan_.entry(m.child);
         if(child.leaf) {
             if(child.leaf.text()) {
@@ -716,7 +728,9 @@ class GraphWriter final {
 public:
     GraphWriter(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
         : plan_(plan),access_(access),budget_(budget) {}
-    Status write(cdr::CdrBuffer& b) {return node(b,plan_.root(),1,1);}
+    Status write(cdr::CdrBuffer& b) {
+        return plan_.layout()?node(b,plan_.root(),1,1):Status::Precondition;
+    }
 private:
     struct Context {
         GraphWriter& self;std::uint32_t node;std::uint64_t instance;std::size_t depth;
@@ -1155,7 +1169,9 @@ class GraphReader final {
 public:
     GraphReader(const WirePlan& plan,StagedWrite& stage,OperationBudget& budget) noexcept
         :plan_(plan),stage_(stage),budget_(budget) {}
-    Status read(cdr::CdrBuffer& b) {return node(b,plan_.root(),1,1);}
+    Status read(cdr::CdrBuffer& b) {
+        return plan_.layout()?node(b,plan_.root(),1,1):Status::Precondition;
+    }
 private:
     struct Context {GraphReader& self;std::uint32_t node;std::uint64_t instance;std::size_t depth;Status status=Status::Ok;};
     static constexpr std::size_t stack_limit=32;

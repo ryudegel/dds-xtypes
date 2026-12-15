@@ -24,11 +24,36 @@ Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
       catch(...) {return Status::Error;}
 }
 
+// Native와 schema-only aggregate가 동일한 member vector와 budget 규칙을 사용한다.
+Status WirePlan::reserve_members(Entry& entry,std::size_t count,bool required,OperationBudget& budget) {
+    const auto max=(std::numeric_limits<std::size_t>::max)();
+    if(count>max/sizeof(Member))return Status::BudgetExceeded;
+    auto st=budget.charge(count,count,count*sizeof(Member));
+    if(st!=Status::Ok)return st;
+    entry.members.reserve(count);
+    if(required){
+        st=budget.charge(count,0,count*sizeof(MemberId));
+        if(st!=Status::Ok)return st;
+        entry.required.reserve(count);
+    }
+    return Status::Ok;
+}
+
+Status WirePlan::append_member(const SerializationIR& ir,Entry& entry,LayoutAddress address,
+                               MemberId id,std::uint32_t source_child,bool optional,bool mu,bool reachable) {
+    const auto child=ir.entry(source_child);
+    if(!child)return Status::Error;
+    entry.members.push_back({address,id,child->resolved,optional,mu,reachable});
+    if(entry.kind==Kind::Structure && entry.extensibility==cdr::Extensibility::MUTABLE && !optional)
+        entry.required.push_back(id);
+    return Status::Ok;
+}
+
 Status WirePlan::compile_native(const SerializationIR& ir,const ValueLayout& layout,
                                 BarePrimitiveProfile profile,OperationBudget& budget,
                                 std::vector<Entry>& entries) {
     const auto& l=*layout.state_;
-    const auto count=entries.size(),max=(std::numeric_limits<std::size_t>::max)();
+    const auto count=entries.size();
     if(l.nodes.size()!=count)return Status::Error;
     auto status=Status::Ok;
     const auto resolve=[&](std::uint32_t id,std::uint32_t& result)->Status {
@@ -54,15 +79,9 @@ Status WirePlan::compile_native(const SerializationIR& ir,const ValueLayout& lay
             const auto* un=std::get_if<UnionSpec>(&spec);
             if(!st && !un) return Status::Error;
             entry.extensibility=ext(st?st->ext:un->ext);
-            if(node.slots.size()>max/sizeof(Member)) return Status::BudgetExceeded;
-            status=budget.charge(node.slots.size(),node.slots.size(),node.slots.size()*sizeof(Member));
-            if(status!=Status::Ok) return status;
-            entry.members.reserve(node.slots.size());
-            if(st && entry.extensibility==cdr::Extensibility::MUTABLE) {
-                status=budget.charge(node.slots.size(),0,node.slots.size()*sizeof(MemberId));
-                if(status!=Status::Ok) return status;
-                entry.required.reserve(node.slots.size());
-            }
+            status=reserve_members(entry,node.slots.size(),
+                st && entry.extensibility==cdr::Extensibility::MUTABLE,budget);
+            if(status!=Status::Ok)return status;
             for(std::size_t j=0;j<node.slots.size();++j) {
                 const auto& slot=node.slots[j];const auto& site=l.member_sites[i][j];
                 const auto& owner=l.model.arena()->at(site.owner);
@@ -80,12 +99,9 @@ Status WirePlan::compile_native(const SerializationIR& ir,const ValueLayout& lay
                     reachable=!m.cases.labels.empty() ||
                         (m.cases.is_default && l.model.arena()->union_default_reachable(l.model_nodes[i]));
                 }
-                std::uint32_t child=0;
-                status=resolve(slot.child,child);if(status!=Status::Ok) return status;
-                entry.members.push_back({{layout.identity(),static_cast<std::uint32_t>(i),
-                    static_cast<std::uint32_t>(j)},slot.member,child,slot.optional,mu,reachable});
-                if(st && entry.extensibility==cdr::Extensibility::MUTABLE && !slot.optional)
-                    entry.required.push_back(slot.member);
+                status=append_member(ir,entry,{layout.identity(),static_cast<std::uint32_t>(i),
+                    static_cast<std::uint32_t>(j)},slot.member,slot.child,slot.optional,mu,reachable);
+                if(status!=Status::Ok)return status;
             }
             if(un) {
                 entry.mutable_union_zero=un->id_policy==UnionIdPolicy::ReserveZero;
@@ -123,7 +139,24 @@ Status WirePlan::compile_schema(const SerializationIR& ir,BarePrimitiveProfile p
         const auto op=ir.entry(static_cast<std::uint32_t>(i));if(!op)return Status::Error;
         if(op->op==SerializationIR::Op::Alias)continue;
         st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
-        if(node.kind==Kind::Array || node.kind==Kind::Sequence || node.kind==Kind::Map){
+        if(node.kind==Kind::Structure){
+            // 검증된 native projection의 base-first 순서와 직렬화 대상만 사용한다.
+            // 원격 TypeObject의 정규 순서/상속 및 선택적 필드의 정확한 최대는
+            // 별도의 의미 증거가 확정되기 전까지 확대하지 않는다.
+            if(!schema.has_native_graph_evidence())return Status::InsufficientInformation;
+            if(node.extensibility!=WireAggregateExt::Final)return Status::Unsupported;
+            entry.extensibility=cdr::Extensibility::FINAL;
+            st=reserve_members(entry,node.members.size(),false,budget);
+            if(st!=Status::Ok)return st;
+            for(const auto& m:node.members){
+                if(!m.source_declaration_index)return Status::InsufficientInformation;
+                if(m.optional || m.external || m.try_construct!=TryConstruct::Discard)
+                    return Status::Unsupported;
+                // 의미 순번은 실제 주소가 아니다. LayoutAddress는 항상 비어 있다.
+                st=append_member(ir,entry,{},m.id,m.child,m.optional,m.must_understand || m.key,m.reachable);
+                if(st!=Status::Ok)return st;
+            }
+        }else if(node.kind==Kind::Array || node.kind==Kind::Sequence || node.kind==Kind::Map){
             const auto known=[](const WireCollectionFlags& f){return f.external.has_value() && f.try_construct.has_value();};
             const auto valid=[](const WireCollectionFlags& f){return f.external==false && f.try_construct==TryConstruct::Discard;};
             if(!known(node.element_flags) || (node.kind==Kind::Map && !known(node.key_flags)))
