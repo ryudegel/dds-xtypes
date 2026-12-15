@@ -66,28 +66,13 @@ public:
 
     Status serialize_into(const ConstSampleRef& sample,MutableByteView output,OperationBudget& budget,
                           std::size_t& written) const noexcept {
-        const auto begin=reinterpret_cast<std::uintptr_t>(output.data);
-        const auto overlaps=[&](const void* address,std::size_t size) noexcept {
-            const auto value=reinterpret_cast<std::uintptr_t>(address);
-            return output.size && (value>=begin?value-begin<output.size:begin-value<size);
-        };
-        if(overlaps(&written,sizeof(written)) || overlaps(&budget,sizeof(budget))) return Status::InvalidArgument;
-        written=0;
-        if(output.size && !output.data) return Status::InvalidArgument;
-        std::size_t size=0;
-        auto status=serialized_size(sample,budget,size);
-        if(status!=Status::Ok) return status;
-        if(size>output.size) return Status::LimitExceeded;
-        std::vector<std::uint8_t> candidate;
-        status=serialize(sample,budget,candidate);
-        if(status!=Status::Ok) return status;
-        if(candidate.size()!=size) return Status::Error;
-        status=budget.charge(1,0,size);
-        if(status!=Status::Ok) return status;
-        // 같은 호출 예산에서 sizing/직렬화/최종 복사를 차감하고 완성 후보만 복사한다.
-        if(size) std::memcpy(output.data,candidate.data(),size);
-        written=size;
-        return Status::Ok;
+        return serialize_into_checked(sample,output,budget,written,
+            [this](const ConstSampleRef& ref,OperationBudget& work,std::size_t& size) noexcept {
+                return serialized_size(ref,work,size);
+            },
+            [this](const ConstSampleRef& ref,OperationBudget& work,std::vector<std::uint8_t>& bytes) noexcept {
+                return serialize(ref,work,bytes);
+            });
     }
 
     Status borrow_data(const OwnedSample& sample,ConstSampleRef& out) const noexcept {
@@ -115,6 +100,45 @@ public:
 
 protected:
     friend class TypeRegistry;
+    // 공통 실행 및 NativeData 직접 경로의 bounded span 계약. DAT/TypeRef 의존 없음.
+    // 호출자는 유효하고 독립적인 출력 메모리 및 안정된 sample을 제공한다.
+    // 출력과 관리 객체가 중첩되면 아무것도 쓰지 않고 InvalidArgument.
+    template<class Sample,class Measure,class Encode>
+    static Status serialize_into_checked(const Sample& sample,MutableByteView output,
+                                         OperationBudget& budget,std::size_t& written,
+                                         Measure measure,Encode encode) noexcept {
+        const auto begin=reinterpret_cast<std::uintptr_t>(output.data);
+        const auto overlaps=[&](const void* address,std::size_t size) noexcept {
+            const auto value=reinterpret_cast<std::uintptr_t>(address);
+            return output.size && (value>=begin?value-begin<output.size:begin-value<size);
+        };
+        // 출력과 관리 객체가 겹치면 written=0 자체도 출력을 손상시킬 수 있다.
+        if(overlaps(&written,sizeof(written)) || overlaps(&budget,sizeof(budget)) ||
+           overlaps(&sample,sizeof(sample))) return Status::InvalidArgument;
+        written=0;
+        if(output.size && !output.data) return Status::InvalidArgument;
+        std::size_t size=0;
+        auto status=measure(sample,budget,size);
+        if(status!=Status::Ok) return status;
+        if(size>output.size) return Status::LimitExceeded;
+        std::vector<std::uint8_t> candidate;
+        status=encode(sample,budget,candidate);
+        if(status!=Status::Ok) return status;
+        if(candidate.size()!=size) return Status::Error;
+        status=budget.charge(1,0,size);
+        if(status!=Status::Ok) return status;
+        // 같은 호출 예산에서 sizing/직렬화/최종 복사를 차감하고 완성 후보만 복사한다.
+        if(size) std::memcpy(output.data,candidate.data(),size);
+        written=size;
+        return Status::Ok;
+    }
+
+    // 공통 base는 독립적으로 재대입하지 않는다. concrete handle은 복사 가능.
+    TypeSupport() noexcept=default;
+    TypeSupport(const TypeSupport&) noexcept=default;
+    TypeSupport& operator=(const TypeSupport&) noexcept=default;
+    TypeSupport(TypeSupport&&) noexcept=default;
+    TypeSupport& operator=(TypeSupport&&) noexcept=default;
     // 호출 동안 표본을 move/reset하지 않는다. borrow가 binding을 pin해도 표본 수명은 caller가 책임진다.
     static bool owner_matches(const std::shared_ptr<const void>& a,const std::shared_ptr<const void>& b) noexcept {
         return a && a.get()==b.get() && !a.owner_before(b) && !b.owner_before(a);

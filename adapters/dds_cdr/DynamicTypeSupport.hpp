@@ -94,7 +94,7 @@ public:
     Status serialize(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept;
     Status serialize(const BindingDataReference& ref,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept;
     // 전체 결과를 검증하고 caller span에 복사하므로 실패 시 span은 불변.
-    // written은 span 및 budget과 별도 객체여야 한다.
+    // span은 written, budget 및 sample 객체와 겹치면 안 된다. 중첩 시 아무것도 쓰지 않는다.
     Status serialize_into(const NativeData& data,MutableByteView output,OperationBudget& budget,
                           std::size_t& written) const noexcept;
     Status deserialize_bare_exact(ByteView input,const BarePrimitiveProfile& rx,NativeData& target,

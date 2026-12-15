@@ -276,19 +276,13 @@ Status DynamicTypeSupport::serialize(const BindingDataReference& ref,OperationBu
 
 Status DynamicTypeSupport::serialize_into(const NativeData& data,MutableByteView output,OperationBudget& budget,
                           std::size_t& written) const noexcept {
-        written=0;
-        if(output.size && !output.data) return Status::InvalidArgument;
-        std::size_t expected=0;
-        auto preflight=size(data,budget,expected);if(preflight!=Status::Ok)return preflight;
-        if(expected>output.size)return Status::LimitExceeded;
-        std::vector<std::uint8_t> next;
-        auto status=serialize(data,budget,next);
-        if(status!=Status::Ok) return status;
-        if(next.size()!=expected) return Status::Error;
-        status=budget.charge(1,0,next.size());
-        if(status!=Status::Ok) return status;
-        if(!next.empty()) std::memcpy(output.data,next.data(),next.size());
-        written=next.size();return Status::Ok;
+        return serialize_into_checked(data,output,budget,written,
+            [this](const NativeData& sample,OperationBudget& work,std::size_t& result) noexcept {
+                return size(sample,work,result);
+            },
+            [this](const NativeData& sample,OperationBudget& work,std::vector<std::uint8_t>& bytes) noexcept {
+                return serialize(sample,work,bytes);
+            });
     }
 
 Status DynamicTypeSupport::deserialize_bare_exact(ByteView input,const BarePrimitiveProfile& rx,NativeData& target,

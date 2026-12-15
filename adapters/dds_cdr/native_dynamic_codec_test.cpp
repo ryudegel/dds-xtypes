@@ -1687,6 +1687,32 @@ int main(){
                 written==0 && buffer.front()==0x5a && buffer.back()==0x5a);
             check(support->serialize_into(read,{buffer.data(),buffer.size()},common_budget,written)==Status::Ok &&
                 written==size && buffer==wire);
+            // common/direct span publication은 같은 helper에서 검증한다. 기존 root의
+            // layout을 재사용하여 별도 schema 동등성이나 실행 권한을 추정하지 않는다.
+            DynamicTypeSupport direct;
+            check(DynamicTypeSupport::create(root.layout(),options,common_budget,direct)==Status::Ok);
+            std::vector<std::uint8_t> direct_buffer(size,0x5a);
+            const auto sentinel=direct_buffer;
+            written=17;
+            check(direct.serialize_into(root,{direct_buffer.data(),direct_buffer.size()-1},common_budget,written)==Status::LimitExceeded &&
+                written==0 && direct_buffer==sentinel);
+            auto denied=OperationBudget({0,0,0,0});
+            written=17;
+            check(direct.serialize_into(root,{direct_buffer.data(),direct_buffer.size()},denied,written)==Status::BudgetExceeded &&
+                written==0 && direct_buffer==sentinel);
+            written=17;
+            check(direct.serialize_into(root,{reinterpret_cast<std::uint8_t*>(&written),sizeof(written)},common_budget,written)==Status::InvalidArgument &&
+                written==17);
+            check(support->serialize_into(read,{reinterpret_cast<std::uint8_t*>(&written),sizeof(written)},common_budget,written)==Status::InvalidArgument &&
+                written==17);
+            check(direct.serialize_into(root,{reinterpret_cast<std::uint8_t*>(&common_budget),sizeof(common_budget)},common_budget,written)==Status::InvalidArgument &&
+                written==17);
+            check(direct.serialize_into(root,{reinterpret_cast<std::uint8_t*>(&root),sizeof(root)},common_budget,written)==Status::InvalidArgument &&
+                written==17);
+            check(support->serialize_into(read,{reinterpret_cast<std::uint8_t*>(&read),sizeof(read)},common_budget,written)==Status::InvalidArgument &&
+                written==17);
+            check(direct.serialize_into(root,{direct_buffer.data(),direct_buffer.size()},common_budget,written)==Status::Ok &&
+                written==size && direct_buffer==wire);
             OwnedSample copied;
             SampleRef target;
             check(support->create_data(common_budget,copied)==Status::Ok);
