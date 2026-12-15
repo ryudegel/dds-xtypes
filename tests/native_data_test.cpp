@@ -126,7 +126,8 @@ int main() {
         // 80KB sibling이 존재해도 512바이트 실행 예산 안에서 고정 값 변경 가능.
         auto small=OperationBudget({100000,100000,64,512});
         check(sample.write_union_branch(choice,7,integer(0),integer(42),small)==Status::Ok);
-        auto same=OperationBudget({100000,100000,64,512});
+        // Int32 discriminator + branch 각각 4 bytes: 검증을 두 번 하지 않는다.
+        auto same=OperationBudget({100000,100000,64,8});
         check(sample.write_union_branch(choice,7,integer(1),integer(43),same)==Status::Ok);
         ValueInput value{};
         check(sample.read(number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==43);

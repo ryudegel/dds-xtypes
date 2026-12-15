@@ -127,6 +127,17 @@ int main(){
     RuntimeMemberInfo info{};
     check(lease.describe_member(handle,hb,info)==Status::Precondition);
     check(lease.read(path({7}),value,hb)==Status::Ok && std::get<std::int64_t>(value.scalar)==82);
+    // nested WriteIntent는 재해소한 현재 parent/slot만 사용한다. 조작된 parent는 거부.
+    WriteIntent intent{};
+    const auto direct=path({1,3,7});
+    check(optional_root.resolve_for_write(direct,intent,hb)==Status::Ok);
+    auto forged=intent;forged.parent_instance_id=1;
+    check(optional_root.apply_write(forged,{Kind::Int32,std::int64_t{90}},hb)==Status::Precondition);
+    // root 3 slots=3 steps, middle 1=2, leaf 2=3, fixed value=1.
+    OperationBudget once({9,4,64,4});
+    check(optional_root.apply_write(intent,{Kind::Int32,std::int64_t{90}},once)==Status::Ok);
+    check(optional_root.read(direct,value,hb)==Status::Ok && std::get<std::int64_t>(value.scalar)==90);
+    check(optional_root.apply_write(intent,{Kind::Int32,std::int64_t{91}},hb)==Status::Precondition);
     root=NativeData{};
     check(bound.read_slot(4,number,value,budget)==Status::Precondition);
 }
