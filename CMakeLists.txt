@@ -155,6 +155,17 @@ if(XTYPES_BUILD_TESTS)
     set_tests_properties(type_view_isolated_consumer PROPERTIES LABELS "type_view;module_contract")
   endif()
 
+  # Distinct translation units must see one DAT runtime/identity sequence.
+  if("dynamic_data" IN_LIST selected_modules)
+    add_executable(native_data_link_test binding_internal_tests/native_data_link_test.cpp
+      binding_internal_tests/native_data_link_peer.cpp)
+    set_target_properties(native_data_link_test PROPERTIES UNITY_BUILD OFF)
+    target_link_libraries(native_data_link_test PRIVATE dds::xtypes_dynamic_data)
+    xtypes_strict(native_data_link_test)
+    add_test(NAME native_data_link_test COMMAND native_data_link_test)
+    set_tests_properties(native_data_link_test PROPERTIES LABELS "dynamic_data;module_contract;link")
+  endif()
+
   # Cross-layer regression is explicitly separate from either module contract.
   if("type_object" IN_LIST selected_modules AND "dynamic_type" IN_LIST selected_modules)
     add_executable(type_object_metadata_copy_test binding_internal_tests/type_object_metadata_copy_test.cpp)
