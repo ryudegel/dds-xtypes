@@ -1257,13 +1257,14 @@ private:
         if(status!=Status::Ok) return status;
         if(plan_.collection()) return access.collection_count(1,count,budget);
         if(plan_.text()) {
-            ValueInput text_value{};
-            status=access.read_root_value(text_value,budget);
+            // size/serialize_into preflight에는 길이만 필요하다. 실제 encode에서는
+            // 고정 Core의 std::basic_string API 때문에 owning export를 유지한다.
+            if(!captured_text) return access.root_text_units(plan_.element(),count,budget);
+            status=access.read_root_value(*captured_text,budget);
             if(status!=Status::Ok) return status;
-            if(text_value.kind!=plan_.element()) return Status::Error;
-            count=plan_.element()==Kind::String8?std::get<std::string>(text_value.scalar).size():
-                std::get<std::u16string>(text_value.scalar).size();
-            if(captured_text) *captured_text=std::move(text_value);
+            if(captured_text->kind!=plan_.element()) return Status::Error;
+            count=plan_.element()==Kind::String8?std::get<std::string>(captured_text->scalar).size():
+                std::get<std::u16string>(captured_text->scalar).size();
             return Status::Ok;
         }
         count=1;return Status::Ok;

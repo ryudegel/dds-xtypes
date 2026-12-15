@@ -4885,11 +4885,32 @@ public:
         return status;
     }
 private:
+    // TX 크기 계산 전용: owner 문자열을 복제하거나 raw view를 노출하지 않는다.
+    // 외부 동기화 및 현재 revision은 기존 bound access 계약을 그대로 적용한다.
+    Status root_text_units(Kind kind,std::size_t& out,OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        if(payload.kind!=kind) return Status::Error;
+        std::size_t count=0;
+        if(kind==Kind::String8) {
+            const auto* text=std::get_if<NativeData::Text8>(&payload.value);
+            if(!text) return Status::Error;
+            count=text->size();
+        } else if(kind==Kind::String16) {
+            const auto* text=std::get_if<NativeData::Text16>(&payload.value);
+            if(!text) return Status::Error;
+            count=text->size();
+        } else return Status::Unsupported;
+        const auto status=budget.charge(1,0,0);
+        if(status==Status::Ok) out=count;
+        return status;
+    }
     bool valid() const noexcept {
         return NativeData::available(control_) && control_->revision==revision_ &&
             control_->payload->layout.identity()==layout_id_;
     }
     friend class NativeData;
+    friend class DynamicEncoder;
     std::shared_ptr<NativeData::StorageState> control_;
     std::uint64_t layout_id_=0,revision_=0;
 };

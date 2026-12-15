@@ -1,12 +1,12 @@
 #include "DynamicCodec.hpp"
+#include "../../tests/allocation_failure_fixture.hpp"
 #include <array>
 #include <cstdlib>
 #include <limits>
 
 using namespace dds::xtypes::detail;
 namespace {
-void check(bool ok){if(!ok) std::abort();}
-OperationBudget enough(){return OperationBudget({200000,200000,64,16*1024*1024});}
+ OperationBudget enough(){return OperationBudget({200000,200000,64,16*1024*1024});}
 constexpr DataAccessLimits cap{1,0,0,1024*1024};
 bool equal(const ScalarValue& a,const ScalarValue& b){
     if(a.index()!=b.index()) return false;
@@ -82,8 +82,30 @@ int main(){
             std::vector<std::uint8_t> wire;check(enc.encode_atomic(src,budget,wire)==Status::Ok);
             check(dec.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Ok);
             ValueInput out{};check(dst.read({},out,budget)==Status::Ok && equal(out.scalar,v.scalar));
-            if(i==30){wire[0]=99;check(dec.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Malformed);}
-            else {
+            if(i==30){
+                // native enum domain(99는 선언되지 않음) 실패 시 이전 값/장부/revision 보존.
+                ConstBoundAccess stable;check(dst.bind_read(layout,stable)==Status::Ok);
+                DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
+                wire[0]=99;
+                check(dec.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Malformed);
+                check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+                check(stable.read_root_value(out,budget)==Status::Ok && equal(out.scalar,v.scalar));
+                // 유효한 새 enum에 대해 전체 allocation 실패 지점을 반복한다.
+                wire[0]=7;
+                auto failures=sweep([&](std::size_t n){
+                    auto attempt=enough();Status status;
+                    {FailAllocation fail(n);status=dec.decode_exact({wire.data(),wire.size()},dst,attempt);}
+                    if(status==Status::Ok)return false;
+                    check(status==Status::NoMemory || status==Status::Error || status==Status::Malformed ||
+                          status==Status::LimitExceeded);
+                    check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+                    check(stable.read_root_value(out,budget)==Status::Ok && equal(out.scalar,v.scalar));
+                    return true;
+                });
+                check(failures>0);
+                check(stable.read_root_value(out,budget)==Status::Precondition);
+                check(dst.read({},out,budget)==Status::Ok && std::get<std::int64_t>(out.scalar)==7);
+            } else {
                 wire=endian==dds::cdr::Endianness::BIG?std::vector<std::uint8_t>{0xff,0}:std::vector<std::uint8_t>{0,0xff};
                 check(dec.decode_exact({wire.data(),wire.size()},dst,budget)==Status::Ok);
                 check(dst.read({},out,budget)==Status::Ok && std::get<std::uint64_t>(out.scalar)==256);

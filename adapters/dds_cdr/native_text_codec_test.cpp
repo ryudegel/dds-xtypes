@@ -80,9 +80,34 @@ void replacement_cost(dds::cdr::CdrVersion version,dds::cdr::Endianness endian,K
     check(support.deserialize_bare_exact({wire.data(),wire.size()},p,target,budget)==Status::Ok);
     check(target.read({},out,budget)==Status::Ok && equal(out,empty));
     check(source.write({},large,budget)==Status::Ok);
-    check(support.serialize(source,budget,wire)==Status::Ok);
+    // 길이만 읽는 size와 작은 caller span 사전 검사는 O(1) native 작업.
+    // 일반 allocation 실패 주입과 작은 budget으로 이전 owning export를 구분한다.
+    const std::size_t expected=kind==Kind::String8?70005u:140004u;
+    std::size_t measured=17;
+    OperationBudget size_budget({8,0,64,0});
+    {FailAllocation fail(0);check(support.size(source,size_budget,measured)==Status::Ok);}
+    check(measured==expected);
+    OperationBudget denied({0,0,64,0});
+    check(support.size(source,denied,measured)==Status::BudgetExceeded && measured==expected);
+    std::uint8_t tiny[2]={0x55,0x55};std::size_t written=17;
+    OperationBudget preflight({8,0,64,0});
+    {FailAllocation fail(0);check(support.serialize_into(source,{tiny,2},preflight,written)==Status::LimitExceeded);}
+    check(written==0 && tiny[0]==0x55 && tiny[1]==0x55);
+    check(support.serialize(source,budget,wire)==Status::Ok && wire.size()==expected);
     check(support.deserialize_bare_exact({wire.data(),wire.size()},p,target,budget)==Status::Ok);
     check(target.read({},out,budget)==Status::Ok && equal(out,large));
+    // Core는 wide interior NUL을 허용하지만 NativeData는 no-NUL 정책이다.
+    // 독립 fixture의 'a', NUL, 'b'는 marker/surrogate 오류 없이 native 단계에서 거부된다.
+    if(kind==Kind::String16){
+        const std::vector<std::uint8_t> invalid=endian==dds::cdr::Endianness::BIG?
+            std::vector<std::uint8_t>{0,0,0,6,0,0x61,0,0,0,0x62}:
+            std::vector<std::uint8_t>{6,0,0,0,0x61,0,0,0,0x62,0};
+        ConstBoundAccess preserved;check(target.bind_read(layout,preserved)==Status::Ok);
+        DataStorageUsage before{},after{};check(target.storage_usage(before)==Status::Ok);
+        check(support.deserialize_bare_exact({invalid.data(),invalid.size()},p,target,budget)==Status::Malformed);
+        check(target.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+        check(preserved.read_root_value(out,budget)==Status::Ok && equal(out,large));
+    }
 }
 }
 int main(){
