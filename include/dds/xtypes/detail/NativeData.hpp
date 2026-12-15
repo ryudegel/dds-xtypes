@@ -4612,92 +4612,52 @@ private:
           catch(...) {return Status::Error;}
     }
 
-    // 전체 교체가 입증되는 root aggregate만 fresh shape를 허용한다.
-    // 기존 field의 resolved schema만 읽으며 값/default/문자열에는 접근하지 않는다.
-    // 필수 nested Structure는 build_record가 동일한 shape를 다시 만들 수 있다.
-    // optional compound, compound Union branch, collection, tombstone은 기존 clone 유지.
-    static Status exact_aggregate_shape(const PayloadState& source,OperationBudget& budget,
-                                        bool& eligible) noexcept {
+    // exact RX의 전체 교체가 입증되는 경우만 동일 owner의 빈 shape를 허용한다.
+    // 이전 값/원소 수가 아니라 도달 가능한 immutable schema를 한 번 순회한다.
+    static Status exact_replacement_shape(const PayloadState& source,OperationBudget& budget,
+                                          bool& eligible) noexcept {
         eligible=false;
-        // Map exact RX는 기존 GraphReader가 모든 entry를 제거한 뒤 unique insert한다.
-        // 이전 map value의 local/default 보존 계약이 없으므로 empty map으로 시작한다.
+        if(!std::holds_alternative<InstanceRecord>(source.value)) return Status::Ok;
+        const auto* root=record_at(source,1);
+        if(!root) return Status::Error;
+        // Map RX는 기존 모든 entry를 제거한 뒤 unique insert한다. compound
+        // value는 기존 신규 entry 초기화 정책으로 처리한다.
         if(source.kind==Kind::Map) {
-            const auto* root=record_at(source,1);
-            if(!root || !root->map || !root->map_index) return Status::Error;
+            if(!root->map || !root->map_index) return Status::Error;
             eligible=true;return budget.charge(1,0,0);
         }
-        if(source.kind==Kind::Array || source.kind==Kind::Sequence) {
-            // primitive root TypedBlock은 별도 count 경로를 사용한다.
-            if(!std::holds_alternative<InstanceRecord>(source.value)) return Status::Ok;
-            const auto* root=record_at(source,1);
-            if(!root || (!root->text && !root->elements)) return Status::Error;
-            // 도달 가능한 immutable layout만 검사한다. old element/tombstone 수와 무관.
-            // optional compound/Union/Map 및 nonserialized 필드는 초기화 의미를
-            // 완전히 보존할 수 있는 별도 증거가 없으므로 clone으로 fallback.
-            try {
-                const auto& layout=*source.layout.state_;
-                for(std::size_t i=0;i<layout.nodes.size();++i) {
-                    const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
-                    const auto& node=layout.nodes[i];
-                    if(node.related || node.kind==Kind::Array || node.kind==Kind::Sequence ||
-                       scalar_spec(layout.model.arena()->at(layout.model_nodes[i]))) continue;
-                    if(node.kind!=Kind::Structure) return Status::Ok;
-                    for(std::size_t j=0;j<node.slots.size();++j) {
-                        const auto work=budget.charge(1,0,0);if(work!=Status::Ok) return work;
+        if(source.kind!=Kind::Structure && source.kind!=Kind::Union &&
+           source.kind!=Kind::Array && source.kind!=Kind::Sequence) return Status::Ok;
+        if((source.kind==Kind::Array || source.kind==Kind::Sequence) &&
+           !root->text && !root->elements) return Status::Error;
+        try {
+            const auto& layout=*source.layout.state_;
+            for(std::size_t i=0;i<layout.nodes.size();++i) {
+                const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
+                const auto& node=layout.nodes[i];
+                if(node.related || node.kind==Kind::Array || node.kind==Kind::Sequence ||
+                   scalar_spec(layout.model.arena()->at(layout.model_nodes[i]))) continue;
+                const bool root_union=node.kind==Kind::Union && i==layout.resolved_root;
+                if(!root_union && node.kind!=Kind::Structure) return Status::Ok;
+                for(std::size_t j=0;j<node.slots.size();++j) {
+                    const auto work=budget.charge(1,0,0);if(work!=Status::Ok) return work;
+                    if(!root_union) {
                         const auto& site=layout.member_sites[i][j];
                         const auto& owner=std::get<StructSpec>(layout.model.arena()->at(site.owner));
+                        // 원본 선언(상속 포함)의 nonserialized는 wire가 덮어쓰지 않는다.
                         if(owner.members.at(site.index).non_serialized) return Status::Ok;
-                        if(node.slots[j].optional) {
-                            auto child=node.slots[j].child;
-                            while(layout.nodes[child].related) {
-                                const auto step=budget.charge(1,0,0);if(step!=Status::Ok) return step;
-                                child=*layout.nodes[child].related;
-                            }
-                            if(!scalar_spec(layout.model.arena()->at(layout.model_nodes[child]))) return Status::Ok;
+                    }
+                    // optional compound/compound Union branch는 기존 default/presence
+                    // 정책을 보존하기 위해 이 범위에서는 clone으로 fallback한다.
+                    if(root_union || node.slots[j].optional) {
+                        auto child=node.slots[j].child;
+                        while(layout.nodes[child].related) {
+                            const auto step=budget.charge(1,0,0);if(step!=Status::Ok) return step;
+                            child=*layout.nodes[child].related;
                         }
+                        if(!scalar_spec(layout.model.arena()->at(layout.model_nodes[child]))) return Status::Ok;
                     }
                 }
-                eligible=true;return Status::Ok;
-            } catch(...) {return Status::Error;}
-        }
-        if(source.kind!=Kind::Structure && source.kind!=Kind::Union) return Status::Ok;
-        if(source.live_children!=source.children.size()) return Status::Ok;
-        if(source.kind==Kind::Union && !source.children.empty()) return Status::Ok;
-        try {
-            const auto inspect=[&](const InstanceRecord& record,bool& supported)->Status {
-                supported=false;
-                const auto& node=source.layout.state_->nodes[record.node];
-                if(node.kind!=Kind::Structure && node.kind!=Kind::Union) return Status::Ok;
-                if(record.aggregate.fields.size()!=node.slots.size()) return Status::Error;
-                for(std::size_t i=0;i<node.slots.size();++i) {
-                    const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
-                    // Graph wire plan은 @non_serialized를 건너뛴다. 이전 native 값이
-                    // 보존되어야 하므로 상속된 원본 선언까지 검사하고 clone으로 fallback.
-                    if(node.kind==Kind::Structure) {
-                        const auto& layout=*source.layout.state_;
-                        const auto& site=layout.member_sites[record.node][i];
-                        const auto& owner=std::get<StructSpec>(layout.model.arena()->at(site.owner));
-                        if(owner.members.at(site.index).non_serialized) return Status::Ok;
-                    }
-                    const auto& field=record.aggregate.fields[i];
-                    if(scalar_spec(field_spec(source,field))) continue;
-                    if(node.kind!=Kind::Structure || node.slots[i].optional ||
-                       source.layout.state_->nodes[field.resolved_node].kind!=Kind::Structure)
-                        return Status::Ok;
-                }
-                supported=true;return Status::Ok;
-            };
-            const auto* root=record_at(source,1);
-            if(!root) return Status::Error;
-            bool supported=false;
-            auto status=inspect(*root,supported);
-            if(status!=Status::Ok || !supported) return status;
-            for(const auto& child:source.children) {
-                status=budget.charge(1,0,0);if(status!=Status::Ok) return status;
-                if(!child.alive || source.layout.state_->nodes[child.node].kind!=Kind::Structure)
-                    return Status::Ok;
-                status=inspect(child,supported);
-                if(status!=Status::Ok || !supported) return status;
             }
             eligible=true;return Status::Ok;
         } catch(...) {return Status::Error;}
@@ -4719,7 +4679,7 @@ private:
             return Status::InvalidArgument;
         bool fresh_shape=false;
         if(exact_aggregate) {
-            const auto status=exact_aggregate_shape(source,budget,fresh_shape);
+            const auto status=exact_replacement_shape(source,budget,fresh_shape);
             if(status!=Status::Ok) return status;
         }
         const auto charged=budget.charge(1,0,sizeof(PayloadState));
@@ -4752,7 +4712,7 @@ private:
             }
             if(status!=Status::Ok) return status;
             if(fresh_collection) *fresh_collection=fresh_shape &&
-                (source.kind==Kind::Array || source.kind==Kind::Sequence);
+                (source.kind==Kind::Array || source.kind==Kind::Sequence || source.kind==Kind::Structure);
             out=std::move(next);
             return Status::Ok;
         } catch(const std::length_error&) {return Status::LimitExceeded;}
@@ -5030,6 +4990,73 @@ private:
         if(!field.value) return Status::NotFound;
         if(binding_kind(NativeData::field_spec(payload,field))!=kind) return Status::Error;
         return text_units(*field.value,kind,out,budget);
+    }
+    Status collection_text_units(std::uint64_t instance,std::size_t index,Kind kind,
+                                 std::size_t& out,OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        const auto* record=NativeData::record_at(payload,instance);
+        if(!record) return Status::NotFound;
+        if(!record->text) return Status::Unsupported;
+        const auto& text=*record->text;
+        if(NativeData::text_kind(payload,text)!=kind) return Status::Error;
+        if(index>=text.size()) return Status::NotFound;
+        std::size_t count=0;
+        if(kind==Kind::String8) {
+            const auto* values=std::get_if<NativeData::TextValues<char>>(&text.values);
+            if(!values) return Status::Error;
+            count=(*values)[index].size();
+        } else if(kind==Kind::String16) {
+            const auto* values=std::get_if<NativeData::TextValues<char16_t>>(&text.values);
+            if(!values) return Status::Error;
+            count=(*values)[index].size();
+        } else return Status::Unsupported;
+        const auto status=budget.charge(1,0,0);
+        if(status==Status::Ok) out=count;
+        return status;
+    }
+    // Map sizing은 key/value의 owning export 없이 실제 native slot과 child
+    // provenance를 확인한다. Core의 alignment/extent 계산은 호출자가 담당.
+    static Status field_measure_units(const NativeData::PayloadState& payload,
+                                      const NativeData::AggregateValueSlots::Field& field,
+                                      Kind kind,std::size_t& out,OperationBudget& budget) noexcept {
+        if(!field.value) return Status::NotFound;
+        const auto& spec=NativeData::field_spec(payload,field);
+        if(binding_kind(spec)!=kind) return Status::Error;
+        if(kind==Kind::String8 || kind==Kind::String16)
+            return text_units(*field.value,kind,out,budget);
+        if(!FixedScalarStorage::width(spec) || !std::holds_alternative<FixedScalarValue>(*field.value))
+            return Status::Unsupported;
+        const auto status=budget.charge(1,1,0);
+        if(status==Status::Ok) out=1;
+        return status;
+    }
+    Status map_measure_entry(std::uint64_t instance,std::size_t index,Kind key_kind,
+                             std::optional<Kind> value_kind,std::size_t& key_units,
+                             std::size_t& value_units,std::uint64_t& child,
+                             OperationBudget& budget) const noexcept {
+        if(!valid()) return Status::Precondition;
+        const auto& payload=*control_->payload;
+        const auto* record=NativeData::record_at(payload,instance);
+        if(!record || !record->map) return Status::Unsupported;
+        const auto& fields=record->aggregate.fields;
+        if(index>=fields.size()/2) return Status::NotFound;
+        const auto& k=fields[2*index];const auto& v=fields[2*index+1];
+        if(k.resolved_node!=record->map->key || v.resolved_node!=record->map->value) return Status::Error;
+        std::size_t nk=0,nv=0;std::uint64_t id=0;
+        auto status=field_measure_units(payload,k,key_kind,nk,budget);
+        if(status!=Status::Ok) return status;
+        if(value_kind) status=field_measure_units(payload,v,*value_kind,nv,budget);
+        else {
+            if(!v.value) return Status::NotFound;
+            const auto* location=std::get_if<NativeData::ChildInstance>(&*v.value);
+            if(!location) return Status::Unsupported;
+            const auto* next=NativeData::record_at(payload,location->id);
+            if(!next || next->parent_id!=instance || next->node!=v.resolved_node) return Status::Error;
+            status=budget.charge(1,1,0);id=location->id;
+        }
+        if(status==Status::Ok) {key_units=nk;value_units=nv;child=id;}
+        return status;
     }
     bool valid() const noexcept {
         return NativeData::available(control_) && control_->revision==revision_ &&

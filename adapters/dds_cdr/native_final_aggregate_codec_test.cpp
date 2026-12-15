@@ -177,8 +177,8 @@ static void exact_aggregate_nonserialized(){
 }
 // RFA-003h1: root text/compound collection 전체 교체와 실제 owner cap.
 static void exact_collection_replacement_cost(){
-    TypeArenaBuilder b({{9,12},1000});
-    for(unsigned i=0;i<9;++i)b.reserve_node();
+    TypeArenaBuilder b({{11,16},1000});
+    for(unsigned i=0;i<11;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Int32});
     b.define_node(1,StringSpec{Kind::String8,0});
     b.define_node(2,StructSpec{"CollectionLeaf",AggregateExt::Final,{},{{1,"text",1}}});
@@ -188,12 +188,15 @@ static void exact_collection_replacement_cost(){
     b.define_node(6,SequenceSpec{2,4});
     b.define_node(7,MapSpec{0,1,4});
     b.define_node(8,MapSpec{0,2,4});
+    b.define_node(9,StructSpec{"CollectionOwner",AggregateExt::Final,{},{{1,"items",6},{2,"words",10}}});
+    b.define_node(10,ArraySpec{0,{2}});
     const auto arena=b.freeze();
-    for(NodeId id:{3u,4u,5u,6u,7u,8u})
+    for(NodeId id:{3u,4u,5u,6u,7u,8u,9u})
     for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
     for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE})
     for(auto map_profile:{dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,dds::cdr::Xcdr2MapProfile::COUNTED}){
-        if(id<7 && map_profile==dds::cdr::Xcdr2MapProfile::COUNTED) continue;
+        const bool map=id==7 || id==8;
+        if(!map && map_profile==dds::cdr::Xcdr2MapProfile::COUNTED) continue;
         OperationBudget budget({20000000,20000000,64,128*1024*1024});
         const BarePrimitiveProfile p{endian,1024*1024,100000,version};
         const DataAccessLimits ample{16,0,0,1024*1024};
@@ -204,19 +207,28 @@ static void exact_collection_replacement_cost(){
         const MapKey old_key{Kind::Int32,std::int64_t{2}},new_key{Kind::Int32,std::int64_t{1}};
         const ValueInput large{Kind::String8,std::string(70000,'x')},small{Kind::String8,std::string("a")};
         const auto selector=[&](const MapKey& key){
-            ValueSelector value=id>=7?ValueSelector{{key}}:at({},0);
-            if(id==5 || id==6 || id==8)value.path.emplace_back(MemberSelector{1});
+            ValueSelector value=map?ValueSelector{{key}}:at(id==9?member(1):ValueSelector{},0);
+            if(id==5 || id==6 || id==8 || id==9)value.path.emplace_back(MemberSelector{1});
             return value;
         };
         const auto populate=[&](NativeData& data,const MapKey& key,const ValueInput& value){
             if(id==7) return data.insert_map({},key,value,budget);
             if(id==8){const auto st=data.insert_map_child({},key,budget);if(st!=Status::Ok)return st;}
             if(id==4 || id==6){const auto st=data.resize({},1,budget);if(st!=Status::Ok)return st;}
+            if(id==9){
+                auto st=data.resize(member(1),1,budget);if(st!=Status::Ok)return st;
+                st=data.write(at(member(2),1),{Kind::Int32,std::int64_t{42}},budget);
+                if(st!=Status::Ok)return st;
+            }
             return data.write(selector(key),value,budget);
         };
         NativeData probe;check(support.create_sample(budget,probe)==Status::Ok);
         check(populate(probe,old_key,large)==Status::Ok);
         DataStorageUsage old_usage{};check(probe.storage_usage(old_usage)==Status::Ok);
+        std::vector<std::uint8_t> old_wire;check(support.serialize(probe,budget,old_wire)==Status::Ok);
+        std::size_t measured=0;OperationBudget sizing({1024,1024,64,16});
+        {FailAllocation fail(0);check(support.size(probe,sizing,measured)==Status::Ok);}
+        check(measured==old_wire.size());
         NativeData src,dst;
         const DataAccessLimits cap{16,0,0,old_usage.charged_bytes+16384};
         check(NativeData::create(layout,{},cap,budget,dst)==Status::Ok);
@@ -246,11 +258,97 @@ static void exact_collection_replacement_cost(){
         check(faults>0 && stable.root_instance(root)==Status::Precondition);
         check(dst.storage_usage(after)==Status::Ok && after.charged_bytes<before.charged_bytes);
         ValueInput v{};check(dst.read(selector(new_key),v,budget)==Status::Ok && std::get<std::string>(v.scalar)=="a");
-        if(id>=7)check(dst.read(selector(old_key),v,budget)==Status::NotFound);
+        if(map)check(dst.read(selector(old_key),v,budget)==Status::NotFound);
+        if(id==9)check(dst.read(at(member(2),1),v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
     }
+}
+// Unknown alias default가 있어도 wire가 모든 text 원소를 제공하는 exact RX는 성공한다.
+// String8/16 및 fixed array/sequence에서 기본값을 합성하지 않는다.
+static void exact_collection_unknown_text(){
+    for(auto kind:{Kind::String8,Kind::String16}){
+        TypeArenaBuilder b({{4,4},1000});
+        for(unsigned i=0;i<4;++i)b.reserve_node();
+        b.define_node(0,StringSpec{kind,0});
+        b.define_node(1,AliasSpec{"UnknownCollectionText",0});
+        b.define_node(2,ArraySpec{1,{1}});
+        b.define_node(3,SequenceSpec{1,4});
+        const auto arena=b.freeze();
+        MemberDefaultBuilder defaults(arena);defaults.mark_unknown_alias(1);
+        DeclarationMetadataParts parts;parts.defaults=defaults.freeze();
+        const auto meta=std::make_shared<const DeclarationMetadata>(arena,parts);
+        for(NodeId id:{2u,3u})
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+        for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+            OperationBudget budget({20000000,20000000,64,128*1024*1024});
+            const BarePrimitiveProfile p{endian,1024*1024,100000,version};
+            const DataAccessLimits cap{4,0,0,1024*1024};
+            DynamicTypeSupport support;
+            check(DynamicTypeSupport::create(TypeRef(arena,id,meta),{p,p,cap,true},budget,support)==Status::Ok);
+            const auto layout=support.layout();
+            const auto make=[&](std::size_t n,char c)->ValueInput{
+                if(kind==Kind::String8)return {kind,std::string(n,c)};
+                return {kind,std::u16string(n,static_cast<char16_t>(c))};
+            };
+            const auto large=make(70000,'x'),small=make(1,'a');
+            NativeData dst,src;
+            check(NativeData::create(layout,{{at({},0),large}},cap,budget,dst)==Status::Ok);
+            check(NativeData::create(layout,{{at({},0),small}},cap,budget,src)==Status::Ok);
+            std::vector<std::uint8_t> wire;
+            check(support.serialize(src,budget,wire)==Status::Ok);
+            check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Ok);
+            ValueInput v{};check(dst.read(at({},0),v,budget)==Status::Ok && v.kind==kind);
+            check(kind==Kind::String8?
+                std::get<std::string>(v.scalar)==std::get<std::string>(small.scalar):
+                std::get<std::u16string>(v.scalar)==std::get<std::u16string>(small.scalar));
+        }
+    }
+}
+// Map sizing: string key/value 모두 owning copy 없이 기존 Core size와 일치한다.
+static void map_string_sizing(){
+    TypeArenaBuilder b({{2,2},1000});b.reserve_node();b.reserve_node();
+    b.define_node(0,StringSpec{Kind::String8,0});b.define_node(1,MapSpec{0,0,4});
+    const auto arena=b.freeze();
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto profile:{dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,dds::cdr::Xcdr2MapProfile::COUNTED}){
+        OperationBudget budget({20000000,20000000,64,128*1024*1024});
+        const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024*1024,100000,version};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(arena,1),{p,p,{4,0,0,1024*1024},true,profile,profile},budget,support)==Status::Ok);
+        NativeData sample;check(support.create_sample(budget,sample)==Status::Ok);
+        check(sample.insert_map({},MapKey{Kind::String8,std::string(70000,'k')},
+            {Kind::String8,std::string(70000,'v')},budget)==Status::Ok);
+        std::vector<std::uint8_t> wire;check(support.serialize(sample,budget,wire)==Status::Ok);
+        std::size_t measured=0;OperationBudget sizing({1024,1024,64,0});
+        {FailAllocation fail(0);check(support.size(sample,sizing,measured)==Status::Ok);}
+        check(measured==wire.size());
+    }
+}
+// Collection element의 nonserialized field는 이전 값 유지: schema admission fallback.
+static void exact_collection_local_field(){
+    TypeArenaBuilder b({{3,4},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    StructMember hidden{2,"local",0};hidden.non_serialized=true;
+    b.define_node(1,StructSpec{"LocalElement",AggregateExt::Final,{},{{1,"wire",0},hidden}});
+    b.define_node(2,SequenceSpec{1,4});const auto arena=b.freeze();
+    OperationBudget budget({100000,100000,64,1024*1024});
+    const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,32,dds::cdr::CdrVersion::XCDR2};
+    DynamicTypeSupport support;
+    check(DynamicTypeSupport::create(TypeRef(arena,2),{p,p,{8,0,0,65536},true},budget,support)==Status::Ok);
+    NativeData src,dst;check(support.create_sample(budget,src)==Status::Ok && support.create_sample(budget,dst)==Status::Ok);
+    check(src.resize({},1,budget)==Status::Ok && dst.resize({},1,budget)==Status::Ok);
+    ValueSelector wire_field{{IndexSelector{0},MemberSelector{1}}},local_field{{IndexSelector{0},MemberSelector{2}}};
+    check(src.write(wire_field,{Kind::Int32,std::int64_t{7}},budget)==Status::Ok);
+    check(dst.write(local_field,{Kind::Int32,std::int64_t{91}},budget)==Status::Ok);
+    std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
+    check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,budget)==Status::Ok);
+    ValueInput v{};check(dst.read(wire_field,v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==7);
+    check(dst.read(local_field,v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==91);
 }
 int main(){
     exact_collection_replacement_cost();
+    exact_collection_unknown_text();
+    map_string_sizing();
+    exact_collection_local_field();
     exact_aggregate_replacement_cost();
     exact_union_replacement_cost();
     exact_aggregate_nonserialized();

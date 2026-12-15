@@ -939,14 +939,29 @@ private:
         if(e.kind!=Kind::Array && !printed && !size.scalar(4))return Status::LimitExceeded;
         for(std::size_t i=0;i<count;++i){
             st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
-            ValueInput value{};std::uint64_t instance=0;
-            if(e.kind==Kind::Map){MapKey key{};
-                st=child.leaf?access_.map_scalar_entry(id,i,key,value,budget_):access_.map_entry(id,i,key,instance,budget_);
+            std::uint64_t instance=0;
+            if(e.kind==Kind::Map) {
+                const auto& key=plan_.entry(*e.key).leaf;
+                if(!key) return Status::Error;
+                std::size_t nk=0,nv=0;
+                st=access_.map_measure_entry(id,i,key.element(),
+                    child.leaf?std::optional<Kind>{child.leaf.element()}:std::nullopt,
+                    nk,nv,instance,budget_);
                 if(st!=Status::Ok)return st;
-                st=scalar(size,plan_.entry(*e.key),{key.kind,std::move(key.value)});if(st!=Status::Ok)return st;
-            }else st=child.leaf?access_.collection_value(id,i,value,budget_):access_.collection_child(id,i,instance,budget_);
-            if(st!=Status::Ok)return st;
-            st=child.leaf?scalar(size,child,value):node(size,*e.element,instance,depth+1);
+                st=key.advance_size(size,nk);if(st!=Status::Ok)return st;
+                st=child.leaf?child.leaf.advance_size(size,nv):node(size,*e.element,instance,depth+1);
+            } else if(child.leaf && child.leaf.text()) {
+                std::size_t units=0;
+                st=access_.collection_text_units(id,i,child.leaf.element(),units,budget_);
+                if(st==Status::Ok)st=child.leaf.advance_size(size,units);
+            } else if(child.leaf) {
+                ValueInput value{};
+                st=access_.collection_value(id,i,value,budget_);
+                if(st==Status::Ok)st=scalar(size,child,value);
+            } else {
+                st=access_.collection_child(id,i,instance,budget_);
+                if(st==Status::Ok)st=node(size,*e.element,instance,depth+1);
+            }
             if(st!=Status::Ok)return st;
         }
         return result(!delimited || length_ok(size.size()-start));
