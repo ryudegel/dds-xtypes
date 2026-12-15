@@ -6,12 +6,76 @@
 #include "StaticFinalStructCodec.hpp"
 #include <dds/xtypes/detail/SerializationIR.hpp>
 #include <cstdlib>
+#include "../../tests/allocation_failure_fixture.hpp"
 using namespace dds::xtypes::detail;
-static void check(bool v){if(!v) std::abort();}
+
 static ValueSelector member(MemberId id){return ValueSelector{{MemberSelector{id}}};}
 static ValueSelector nested(MemberId a,MemberId b){return ValueSelector{{MemberSelector{a},MemberSelector{b}}};}
 static ValueSelector at(ValueSelector s,std::uint64_t n){s.path.emplace_back(IndexSelector{n});return s;}
+// RFA-003g1: 실제 same-owner headroom에서 이전 문자열 clone 없이 exact RX.
+static void exact_aggregate_replacement_cost(){
+    TypeArenaBuilder b({{4,5},1000});
+    for(unsigned i=0;i<4;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StringSpec{Kind::String8,0});
+    b.define_node(2,StructSpec{"Leaf",AggregateExt::Final,{},{{1,"text",1},{2,"num",0}}});
+    b.define_node(3,StructSpec{"Outer",AggregateExt::Final,{},{{1,"child",2}}});
+    const auto arena=b.freeze();
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE})
+    for(bool graph:{false,true}){
+        OperationBudget budget({20000000,20000000,64,128*1024*1024});
+        const BarePrimitiveProfile p{endian,1024*1024,100000,version};
+        const DataAccessLimits ample{4,0,0,1024*1024};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(arena,3),{p,p,ample,graph},budget,support)==Status::Ok);
+        const auto layout=support.layout();
+        const auto text=nested(1,1),num=nested(1,2);
+        const ValueInput large{Kind::String8,std::string(70000,'x')},small{Kind::String8,std::string("a")};
+        NativeData probe;check(support.create_sample(budget,probe)==Status::Ok);
+        DataStorageUsage baseline{},during{},large_usage{};
+        check(probe.storage_usage(baseline)==Status::Ok);
+        StagedWrite stage;check(probe.begin_write(layout,stage,budget)==Status::Ok);
+        check(probe.storage_usage(during)==Status::Ok && during.charged_bytes>baseline.charged_bytes);
+        stage.abort();
+        const auto headroom=during.charged_bytes-baseline.charged_bytes+4096;
+        check(headroom<70000);
+        check(probe.write(text,large,budget)==Status::Ok);
+        check(probe.storage_usage(large_usage)==Status::Ok);
+        NativeData dst,src;
+        const DataAccessLimits cap{4,0,0,large_usage.charged_bytes+headroom};
+        check(NativeData::create(layout,{{text,large}},cap,budget,dst)==Status::Ok);
+        check(support.create_sample(budget,src)==Status::Ok);
+        check(src.write(text,small,budget)==Status::Ok);
+        check(src.write(num,{Kind::Int32,std::int64_t{7}},budget)==Status::Ok);
+        check(dst.begin_write(layout,stage,budget)==Status::LimitExceeded);
+        ConstBoundAccess stable;check(dst.bind_read(layout,stable)==Status::Ok);
+        DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
+        std::vector<std::uint8_t> wire;check(support.serialize(src,budget,wire)==Status::Ok);
+        auto trailing=wire;trailing.push_back(0);
+        check(support.deserialize_bare_exact({trailing.data(),trailing.size()},p,dst,budget)==Status::Malformed);
+        std::uint64_t root=0;check(stable.root_instance(root)==Status::Ok);
+        check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+        const auto faults=sweep([&](std::size_t n){
+            OperationBudget attempt({200000,200000,64,1024*1024});
+            Status status;
+            {FailAllocation fail(n);status=support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,attempt);}
+            if(status==Status::Ok)return false;
+            check(status==Status::NoMemory || status==Status::Error || status==Status::Malformed ||
+                status==Status::LimitExceeded);
+            check(stable.root_instance(root)==Status::Ok);
+            check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+            ValueInput v{};check(dst.read(text,v,budget)==Status::Ok && std::get<std::string>(v.scalar)==std::get<std::string>(large.scalar));
+            return true;
+        });
+        check(faults>0 && stable.root_instance(root)==Status::Precondition);
+        check(dst.storage_usage(after)==Status::Ok && after.charged_bytes<before.charged_bytes);
+        ValueInput out{};check(dst.read(text,out,budget)==Status::Ok && std::get<std::string>(out.scalar)=="a");
+        check(dst.read(num,out,budget)==Status::Ok && std::get<std::int64_t>(out.scalar)==7);
+    }
+}
 int main(){
+    exact_aggregate_replacement_cost();
     TypeArenaBuilder b({{10,18},10000});
     for(unsigned i=0;i<10;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Boolean});

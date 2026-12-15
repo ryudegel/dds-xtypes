@@ -712,7 +712,8 @@ private:
     Status begin_decode_leaf(const ValueLayout&,const ValueInput&,StagedWrite&,OperationBudget&) noexcept;
     Status begin_stage(const ValueLayout&,StagedWrite&,OperationBudget&,bool decode,
                        std::optional<std::size_t> replacement_count={},
-                       const ValueInput* replacement_leaf=nullptr) noexcept;
+                       const ValueInput* replacement_leaf=nullptr,
+                       bool exact_aggregate=false) noexcept;
 
     // String8/16, 문자열 collection 및 map key의 공통 native 저장 연산.
     // 같은 owner의 지역 후보를 검증한 후 교체하며 CDR 바이트 처리는 하지 않는다.
@@ -4376,7 +4377,8 @@ private:
     // 전체 후보에 초기값을 먼저 적용한 후 누락된 scalar 기본값을 채운다.
     static Status init_structure(PayloadState& payload,const InitialValues* initial,
                                  const PayloadState* source,const SampleStorageAllocator<std::byte>& account,
-                                 std::size_t limit,OperationBudget& budget) {
+                                 std::size_t limit,OperationBudget& budget,
+                                 bool decode_shape_only=false) {
         if(!limit) return Status::LimitExceeded;
         if(!budget.remaining().depth) return Status::BudgetExceeded;
         const auto root=payload.layout.state_->resolved_root;
@@ -4395,11 +4397,14 @@ private:
             }
             return Status::Ok;
         }
-        const bool defer_initial=initial && !initial->empty();
+        const bool defer_initial=decode_shape_only || (initial && !initial->empty());
         for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
             const auto status=build_record(payload,id,limit,account,budget,defer_initial);
             if(status!=Status::Ok) return status;
         }
+        // exact decoder가 모든 필수 값과 union discriminator를 채우며
+        // 기존 seal 검증 전에는 이 후보를 외부로 발행하지 않는다.
+        if(decode_shape_only) return Status::Ok;
         if(defer_initial) {
             const auto expanded=expand_initial_prefixes(payload,*initial,limit,account,budget);
             if(expanded!=Status::Ok) return expanded;
@@ -4605,10 +4610,53 @@ private:
           catch(...) {return Status::Error;}
     }
 
+    // 전체 교체가 입증되는 root aggregate만 fresh shape를 허용한다.
+    // 기존 field의 resolved schema만 읽으며 값/default/문자열에는 접근하지 않는다.
+    // 필수 nested Structure는 build_record가 동일한 shape를 다시 만들 수 있다.
+    // optional compound, compound Union branch, collection, tombstone은 기존 clone 유지.
+    static Status exact_aggregate_shape(const PayloadState& source,OperationBudget& budget,
+                                        bool& eligible) noexcept {
+        eligible=false;
+        if(source.kind!=Kind::Structure && source.kind!=Kind::Union) return Status::Ok;
+        if(source.live_children!=source.children.size()) return Status::Ok;
+        if(source.kind==Kind::Union && !source.children.empty()) return Status::Ok;
+        try {
+            const auto inspect=[&](const InstanceRecord& record,bool& supported)->Status {
+                supported=false;
+                const auto& node=source.layout.state_->nodes[record.node];
+                if(node.kind!=Kind::Structure && node.kind!=Kind::Union) return Status::Ok;
+                if(record.aggregate.fields.size()!=node.slots.size()) return Status::Error;
+                for(std::size_t i=0;i<node.slots.size();++i) {
+                    const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
+                    const auto& field=record.aggregate.fields[i];
+                    if(scalar_spec(field_spec(source,field))) continue;
+                    if(node.kind!=Kind::Structure || node.slots[i].optional ||
+                       source.layout.state_->nodes[field.resolved_node].kind!=Kind::Structure)
+                        return Status::Ok;
+                }
+                supported=true;return Status::Ok;
+            };
+            const auto* root=record_at(source,1);
+            if(!root) return Status::Error;
+            bool supported=false;
+            auto status=inspect(*root,supported);
+            if(status!=Status::Ok || !supported) return status;
+            for(const auto& child:source.children) {
+                status=budget.charge(1,0,0);if(status!=Status::Ok) return status;
+                if(!child.alive || source.layout.state_->nodes[child.node].kind!=Kind::Structure)
+                    return Status::Ok;
+                status=inspect(child,supported);
+                if(status!=Status::Ok || !supported) return status;
+            }
+            eligible=true;return Status::Ok;
+        } catch(...) {return Status::Error;}
+    }
+
     static Status prepare_payload_candidate(const StorageState& control,OperationBudget& budget,
                                 std::shared_ptr<PayloadState>& out,
                                 std::optional<std::size_t> replacement_count={},
-                                const ValueInput* replacement_leaf=nullptr) noexcept {
+                                const ValueInput* replacement_leaf=nullptr,
+                                bool exact_aggregate=false) noexcept {
         const auto& source=*control.payload;
         const auto* old_block=std::get_if<TypedBlock>(&source.value);
         if(replacement_leaf && (replacement_count || old_block ||
@@ -4617,6 +4665,11 @@ private:
             replacement_leaf->kind!=source.kind)) return Status::InvalidArgument;
         if(replacement_count && (!old_block || !source.children.empty() || source.live_children))
             return Status::InvalidArgument;
+        bool fresh_shape=false;
+        if(exact_aggregate) {
+            const auto status=exact_aggregate_shape(source,budget,fresh_shape);
+            if(status!=Status::Ok) return status;
+        }
         const auto charged=budget.charge(1,0,sizeof(PayloadState));
         if(charged!=Status::Ok) return charged;
         try {
@@ -4637,7 +4690,8 @@ private:
             } else if(source.kind==Kind::String8) status=init_text<char>(*next,nullptr,&source,account,budget);
             else if(source.kind==Kind::String16) status=init_text<char16_t>(*next,nullptr,&source,account,budget);
             else if(std::holds_alternative<InstanceRecord>(source.value))
-                status=init_structure(*next,nullptr,&source,account,control.limits.max_live_instances,budget);
+                status=init_structure(*next,nullptr,fresh_shape?nullptr:&source,account,
+                    control.limits.max_live_instances,budget,fresh_shape);
             else if(source.kind==Kind::Array || source.kind==Kind::Sequence)
                 status=init_block(*next,&source,account,budget);
             else {
@@ -5770,14 +5824,14 @@ private:
 inline Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
                                       OperationBudget& budget,bool decode,
                                       std::optional<std::size_t> replacement_count,
-                                      const ValueInput* replacement_leaf) noexcept {
+                                      const ValueInput* replacement_leaf,bool exact_aggregate) noexcept {
     if(!available(state_) || out.control_) return Status::Precondition;
-    if((replacement_count || replacement_leaf) && !decode) return Status::InvalidArgument;
+    if((replacement_count || replacement_leaf || exact_aggregate) && !decode) return Status::InvalidArgument;
     if(!expected || expected.state_!=state_->payload->layout.state_) return Status::InvalidArgument;
     if(state_->next_serial==(std::numeric_limits<std::uint64_t>::max)() ||
        state_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
     std::shared_ptr<PayloadState> candidate;
-    const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf);
+    const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf,exact_aggregate);
     if(status!=Status::Ok) return replacement_leaf && status==Status::InvalidArgument?Status::Malformed:status;
     const auto serial=state_->next_serial++;
     state_->staged_payload=std::move(candidate);
@@ -5792,7 +5846,7 @@ inline Status NativeData::begin_write(const ValueLayout& expected,StagedWrite& o
     return begin_stage(expected,out,budget,false);
 }
 inline Status NativeData::begin_decode(const ValueLayout& expected,StagedWrite& out,OperationBudget& budget) noexcept {
-    return begin_stage(expected,out,budget,true);
+    return begin_stage(expected,out,budget,true,{},nullptr,true);
 }
 inline Status NativeData::begin_decode_collection(const ValueLayout& expected,std::size_t count,
                                                    StagedWrite& out,OperationBudget& budget) noexcept {
