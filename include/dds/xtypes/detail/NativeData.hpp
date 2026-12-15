@@ -1533,14 +1533,17 @@ private:
             return valid_utf8_no_nul(*str)?Status::Ok:Status::InvalidArgument;
         else return valid_utf16_no_nul(*str)?Status::Ok:Status::InvalidArgument;
     }
-    static Status validate_key(const TypeSpec& spec,const MapKey& key,OperationBudget& budget) noexcept {
+    static Status validate_key(const TypeSpec& spec,const MapKey& key,OperationBudget& budget,
+                               FixedScalarValue* prepared=nullptr) noexcept {
         const auto kind=binding_kind(spec);
         if(!map_key_kind(kind)) return Status::Unsupported;
         if(key.kind!=kind) return Status::InvalidArgument;
         if(kind==Kind::String8) return validate_key_text<char>(std::get<StringSpec>(spec),key.value,budget);
         if(kind==Kind::String16) return validate_key_text<char16_t>(std::get<StringSpec>(spec),key.value,budget);
         FixedScalarValue checked;
-        return FixedScalarStorage::prepare(spec,key.kind,key.value,budget,checked);
+        const auto status=FixedScalarStorage::prepare(spec,key.kind,key.value,budget,checked);
+        if(status==Status::Ok && prepared) *prepared=checked;
+        return status;
     }
     static Status resolve_key_type(const TypeRef& input,TypeRef& out,OperationBudget& budget) noexcept {
         if(!input) return Status::InvalidArgument;
@@ -1601,16 +1604,6 @@ private:
           catch(const std::bad_alloc&) {return Status::NoMemory;}
           catch(...) {return Status::Error;}
     }
-    template<class Char>
-    static Status equal_key_text(const typename StringSampleStorage<Char>::Storage& saved,
-                                const std::basic_string<Char>& input,bool& equal,OperationBudget& budget) noexcept {
-        const auto count=(std::min)(saved.size(),input.size());
-        if(count==(std::numeric_limits<std::size_t>::max)()) return Status::BudgetExceeded;
-        const auto debit=budget.charge(1+count,0,0);
-        if(debit!=Status::Ok) return debit;
-        equal=std::basic_string_view<Char>(saved.data(),saved.size())==std::basic_string_view<Char>(input);
-        return Status::Ok;
-    }
     // 저장된 key와 입력 key의 정확한 순서 비교. UTF normalization/locale 변환 없음.
     template<class Char>
     static Status compare_key_text(const typename StringSampleStorage<Char>::Storage& saved,
@@ -1644,9 +1637,10 @@ private:
     }
     // 삽입 순서 저장을 보존하며 별도 ordinal index에서 O(log n) 비교한다.
     static Status find_map_entry(const PayloadState& payload,const InstanceRecord& record,const MapKey& key,
-                                 std::size_t& out,OperationBudget& budget,std::size_t* insertion=nullptr) noexcept {
+                                 std::size_t& out,OperationBudget& budget,std::size_t* insertion=nullptr,
+                                 FixedScalarValue* prepared=nullptr) noexcept {
         if(!record.map || !record.map_index) return Status::Unsupported;
-        const auto valid=validate_key(node_spec(payload,record.map->key),key,budget);
+        const auto valid=validate_key(node_spec(payload,record.map->key),key,budget,prepared);
         if(valid!=Status::Ok) return valid;
         const auto& fields=record.aggregate.fields;
         const auto& sorted=*record.map_index;
@@ -1672,6 +1666,37 @@ private:
         const auto found=find_map_entry(payload,*record,key,index,budget);
         if(found!=Status::Ok) return found;
         return read_field_value(payload,record->aggregate.fields[2*index+1],out,budget);
+    }
+    // find_map_entry가 동일 호출에서 검증한 key만 새 local slot에 보관한다.
+    // lookup 이후 key/spec 변경이나 사용자 callback은 없으며 owner copy는 별도 차감.
+    template<class Char>
+    static Status store_validated_key_text(AggregateValueSlots::Field& field,
+            const std::basic_string<Char>& input,
+            const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
+            OperationBudget& budget) {
+        using Storage=typename StringSampleStorage<Char>::Storage;
+        Storage candidate{SampleStorageAllocator<Char>(owner)};
+        const auto n=input.size(),max=(std::numeric_limits<std::size_t>::max)();
+        if(n>candidate.max_size()) return Status::LimitExceeded;
+        if(n==max || n>max/sizeof(Char)) return Status::BudgetExceeded;
+        const auto debit=budget.charge(1+n,n,n*sizeof(Char));
+        if(debit!=Status::Ok) return debit;
+        candidate.assign(input.data(),n);
+        static_assert(std::is_nothrow_move_constructible_v<Storage>);
+        field.value.emplace(std::in_place_type<Storage>,std::move(candidate));
+        return Status::Ok;
+    }
+    static Status store_validated_map_key(AggregateValueSlots::Field& field,const MapKey& key,
+            const FixedScalarValue& prepared,
+            const SampleStorageAllocator<AggregateValueSlots::Field>& owner,
+            OperationBudget& budget) {
+        if(key.kind==Kind::String8)
+            return store_validated_key_text<char>(field,std::get<std::string>(key.value),owner,budget);
+        if(key.kind==Kind::String16)
+            return store_validated_key_text<char16_t>(field,std::get<std::u16string>(key.value),owner,budget);
+        // FixedScalarStorage::prepare가 검증한 값 자체를 사용한다.
+        field.value.emplace(std::in_place_type<FixedScalarValue>,prepared);
+        return Status::Ok;
     }
     // 삽입 전 pair vector의 실제 할당 상한 및 bound를 확인한다.
     // 실패 이후 공개 entry 수는 변경되지 않는다. registry 이동 전 호출한다.
@@ -1717,7 +1742,8 @@ private:
         auto& fields=record->aggregate.fields;
         const auto owner=fields.get_allocator();
         std::size_t index=0,position=0;
-        const auto found=find_map_entry(payload,*record,key,index,budget,&position);
+        FixedScalarValue prepared;
+        const auto found=find_map_entry(payload,*record,key,index,budget,&position,&prepared);
         if(found==Status::Ok) {
             if(unique) return Status::InvalidArgument;
             return write_field_value(payload,fields[2*index+1],owner,input.kind,input.scalar,budget);
@@ -1729,7 +1755,7 @@ private:
         try {
             using Field=AggregateValueSlots::Field;
             Field k{record->map->key,std::nullopt},v{record->map->value,std::nullopt};
-            auto status=write_field_value(payload,k,owner,key.kind,key.value,budget);
+            auto status=store_validated_map_key(k,key,prepared,owner,budget);
             if(status!=Status::Ok) return status;
             status=write_field_value(payload,v,owner,input.kind,input.scalar,budget);
             if(status!=Status::Ok) return status;
@@ -1764,7 +1790,8 @@ private:
             if(kind!=Kind::Structure && kind!=Kind::Array && kind!=Kind::Sequence && kind!=Kind::Map && kind!=Kind::Union && kind!=Kind::Bitset)
                 return Status::Unsupported;
             std::size_t entry=0,position=0;
-            const auto found=find_map_entry(payload,*record,key,entry,budget,&position);
+            FixedScalarValue prepared;
+            const auto found=find_map_entry(payload,*record,key,entry,budget,&position,&prepared);
             if(found==Status::Ok) {
                 if(unique) return Status::InvalidArgument;
                 const auto& field=record->aggregate.fields[2*entry+1];
@@ -1778,7 +1805,7 @@ private:
             using Field=AggregateValueSlots::Field;
             Field k{record->map->key,std::nullopt},v{value_node,std::nullopt};
             const auto owner=record->aggregate.fields.get_allocator();
-            auto status=write_field_value(payload,k,owner,key.kind,key.value,budget);
+            auto status=store_validated_map_key(k,key,prepared,owner,budget);
             if(status!=Status::Ok) return status;
             status=reserve_map_pair(payload,*record,budget,position);
             if(status!=Status::Ok) return status;
@@ -1814,11 +1841,8 @@ private:
                                             OperationBudget& budget) noexcept {
         const auto* record=record_at(*control.payload,id);
         if(!record || !record->map) return Status::Unsupported;
-        std::size_t index=0;
-        const auto found=find_map_entry(*control.payload,*record,key,index,budget);
-        if(found==Status::Ok) return Status::InvalidArgument;
-        if(found!=Status::NotFound) return found;
         if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        // prepare_map_child의 unique lookup이 key 검증과 중복 검사를 모두 수행.
         // key/value/index는 reserve 및 신규 subtree 준비가 끝난 후 한 번에 발행된다.
         AppendJournal journal(*control.payload);
         std::uint64_t child=0;

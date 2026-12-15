@@ -405,6 +405,49 @@ int main(){
     check(NativeData::create(compound_map,{{nested_map_value,{Kind::String8,std::string("nested")}}},
         map_limit,mb,root)==Status::LimitExceeded);
     check(bound.collection_count(1,count,mb)==Status::Ok && count==2);
+    // RFA-003i2: 긴 문자열 key는 lookup에서 domain을 한 번 검사하고
+    // 신규 owner slot에 한 번만 복사. scalar/compound value 모두 같은 key 경로.
+    for(auto key_kind:{Kind::String8,Kind::String16}) {
+        TypeArenaBuilder kb({{5,6},1000});for(unsigned i=0;i<5;++i)kb.reserve_node();
+        kb.define_node(0,StringSpec{key_kind,70000});
+        kb.define_node(1,PrimitiveSpec{Kind::Int32});
+        kb.define_node(2,StructSpec{"KeyValue",AggregateExt::Final,{},{{1,"number",1}}});
+        kb.define_node(3,MapSpec{0,1,2});kb.define_node(4,MapSpec{0,2,2});
+        const auto ka=kb.freeze();
+        const auto make_key=[&](std::size_t n,char c)->MapKey {
+            if(key_kind==Kind::String8)return {key_kind,std::string(n,c)};
+            return {key_kind,std::u16string(n,static_cast<char16_t>(c))};
+        };
+        const auto key=make_key(70000,'k');
+        const ValueSelector path{{key}};
+        const ValueInput integer{Kind::Int32,std::int64_t{17}};
+        for(NodeId node:{3u,4u}) {
+            auto work=enough();ValueLayout kl;
+            check(ValueLayout::compile(TypeRef(ka,node),work,kl)==Status::Ok);
+            NativeData data;
+            check(NativeData::create(kl,{},composite_limits,work,data)==Status::Ok);
+            OperationBudget tight({150000,150000,64,150000});
+            const auto inserted=node==3?data.insert_map({},key,integer,tight):
+                data.insert_map_child({},key,tight);
+            check(inserted==Status::Ok);
+            if(node==4) {
+                auto field=path;field.path.emplace_back(MemberSelector{1});
+                check(data.write(field,integer,work)==Status::Ok);
+            }
+            ConstBoundAccess unchanged;check(data.bind_read(kl,unchanged)==Status::Ok);
+            auto invalid=make_key(1,'x');
+            if(key_kind==Kind::String8)std::get<std::string>(invalid.value)[0]='\0';
+            else std::get<std::u16string>(invalid.value)[0]=0xd800;
+            for(const auto& bad:{invalid,make_key(70001,'z'),key}){
+                const auto status=node==3?data.insert_map({},bad,integer,work):
+                    data.insert_map_child({},bad,work);
+                check(status==Status::InvalidArgument || status==Status::LimitExceeded);
+                check(unchanged.collection_count(1,count,work)==Status::Ok && count==1);
+            }
+            auto field=path;if(node==4)field.path.emplace_back(MemberSelector{1});
+            check(data.read(field,value,work)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+        }
+    }
     // Union의 discriminator/active branch는 같은 후보로 변경한다.
     TypeArenaBuilder union_builder({{5,12},10000});
     for(unsigned i=0;i<5;++i) union_builder.reserve_node();
