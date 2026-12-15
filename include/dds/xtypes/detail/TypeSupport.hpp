@@ -114,6 +114,7 @@ public:
     }
 
 protected:
+    friend class TypeRegistry;
     // 호출 동안 표본을 move/reset하지 않는다. borrow가 binding을 pin해도 표본 수명은 caller가 책임진다.
     static bool owner_matches(const std::shared_ptr<const void>& a,const std::shared_ptr<const void>& b) noexcept {
         return a && a.get()==b.get() && !a.owner_before(b) && !b.owner_before(a);

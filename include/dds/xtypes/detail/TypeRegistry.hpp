@@ -6,6 +6,7 @@
 #include "TypeSupport.hpp"
 #include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace dds::xtypes::type_object_preview {class OrdinaryCompleteRegistration;}
@@ -32,6 +33,13 @@ struct RegistrationToken {
     std::uint64_t participant;
     std::uint64_t generation;
     std::uint64_t serial;
+};
+
+// 메타데이터 snapshot에는 실행 권한을 포함하지 않는다. 등록 해제 후에도 TypeRef를 pin한다.
+struct RegistrationRecord {
+    RegistrationToken token;
+    std::string name;
+    OrdinaryRegistrationEvidence evidence;
 };
 
 // 참가자 내부 이름 등록의 ordinary Complete 부분. 증거 저장소와 endpoint pin은 후속 단계다.
@@ -65,6 +73,16 @@ public:
 
 private:
     friend class DynamicTypeSupport;
+    static bool same_paired_evidence(const OrdinaryRegistrationEvidence& a,
+                                     const OrdinaryRegistrationEvidence& b) noexcept {
+        const auto left=a.paired_minimal(),right=b.paired_minimal();
+        return bool(left)==bool(right) && (!left || left->bytes==right->bytes);
+    }
+    static bool same_execution(const std::shared_ptr<const TypeSupport>& a,
+                               const std::shared_ptr<const TypeSupport>& b) noexcept {
+        if(!a || !b)return !a && !b;
+        return TypeSupport::owner_matches(a->binding_identity(),b->binding_identity());
+    }
     Status register_verified(std::string_view name,const OrdinaryRegistrationEvidence& evidence,
             std::shared_ptr<const TypeSupport> execution,OperationBudget& budget,RegistrationToken& out) noexcept {
         if(name.empty() || !evidence.native()) return Status::InvalidArgument;
@@ -77,7 +95,8 @@ private:
             if(existing!=names_.end()) {
                 const auto& entry=existing->second;
                 if(!entry.evidence.native().same_snapshot(evidence.native()) ||
-                    entry.evidence.root().bytes!=evidence.root().bytes || entry.execution!=execution)
+                    entry.evidence.root().bytes!=evidence.root().bytes ||
+                    !same_paired_evidence(entry.evidence,evidence) || !same_execution(entry.execution,execution))
                     return Status::InvalidArgument;
                 out=entry.token;
                 return Status::Ok;
@@ -110,18 +129,37 @@ public:
         } catch(...) {return Status::Error;}
     }
 
+    // 조회는 등록소의 실행 객체와 분리된 metadata snapshot만 발행한다.
+    Status find_record(std::string_view name,OperationBudget& budget,
+                       std::optional<RegistrationRecord>& out) const noexcept {
+        const auto work=budget.charge(1,1,name.size());
+        if(work!=Status::Ok)return work;
+        try {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            const auto entry=names_.find(name);
+            if(entry==names_.end())return Status::NotFound;
+            RegistrationRecord candidate{entry->second.token,entry->first,entry->second.evidence};
+            out=std::move(candidate);
+            return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
+
     Status unregister_type(RegistrationToken token,OperationBudget& budget) noexcept {
         if(token.participant!=participant_ || token.generation!=generation_) return Status::Precondition;
         const auto work=budget.charge(1,1,0);
         if(work!=Status::Ok) return work;
         try {
+            // lock보다 먼저 선언하여 registry mutex 해제 후 실행/증거의 마지막 owner를 파괴한다.
+            Names::node_type retired;
             const std::lock_guard<std::mutex> lock(mutex_);
             const auto entry=tokens_.find(token.serial);
             if(entry==tokens_.end()) return Status::NotFound;
             const auto name=entry->second;
             name_bytes_-=name->first.size();
             tokens_.erase(entry);
-            names_.erase(name);
+            retired=names_.extract(name);
             return Status::Ok;
         } catch(...) {return Status::Error;}
     }

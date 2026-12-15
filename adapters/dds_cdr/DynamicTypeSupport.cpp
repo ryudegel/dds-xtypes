@@ -505,7 +505,15 @@ Status DynamicTypeSupport::register_execution(TypeRegistry& registry,std::string
         // 타입 이름·root hash만으로 실행을 부여하지 않는다. 실행 계획이 같은 native snapshot에 묶여야 한다.
         if(!support || !support->binding_identity() || !support->layout().model_type().same_snapshot(evidence.native()))
             return Status::Precondition;
-        return registry.register_verified(name,evidence,std::move(support),budget,out);
+        // bare value handle도 같은 클래스다. caller가 가진 mutable alias의 재대입으로
+        // 등록된 실행이 바뀌지 않도록 동일 immutable State를 pin하는 const 복사본을 발행한다.
+        const auto debit=budget.charge(1,1,sizeof(DynamicTypeSupport));
+        if(debit!=Status::Ok)return debit;
+        try {
+            auto frozen=std::make_shared<const DynamicTypeSupport>(*support);
+            return registry.register_verified(name,evidence,std::move(frozen),budget,out);
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
     }
 
 Status DynamicTypeSupport::copy_data(const ConstSampleRef& source,const SampleRef& target,OperationBudget& budget) const noexcept {

@@ -246,8 +246,44 @@ int main() {
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Registered",evidence.native(),options,execution_budget,support)==Status::Ok);
         check(DynamicExecutionTypeSupport::register_execution(executable,"alias",evidence,support,execution_budget,token)==Status::Ok);
-        check(executable.pin_execution(token,execution_budget,pin)==Status::Ok && pin==support);
+        check(executable.pin_execution(token,execution_budget,pin)==Status::Ok && pin && pin!=support);
+        const auto first_pin=pin;
+        const auto mutable_copy=std::make_shared<DynamicTypeSupport>(*support);
+        check(DynamicTypeSupport::register_execution(executable,"alias",evidence,mutable_copy,execution_budget,again)==Status::Ok &&
+            again.serial==token.serial);
+        check(executable.pin_execution(again,execution_budget,pin)==Status::Ok && pin==first_pin);
+        std::optional<RegistrationRecord> record;
+        check(executable.find_record("alias",execution_budget,record)==Status::Ok && record &&
+            record->token.serial==token.serial && record->name=="alias" &&
+            record->evidence.native().same_snapshot(evidence.native()) &&
+            record->evidence.root().bytes==evidence.root().bytes && !record->evidence.paired_minimal());
+        // 같은 이름/타입이어도 다른 binding identity와 metadata-only 등록은 충돌한다.
+        std::shared_ptr<const DynamicTypeSupport> other_support;
+        check(DynamicTypeSupport::create("Registered",evidence.native(),options,execution_budget,other_support)==Status::Ok);
+        check(DynamicTypeSupport::register_execution(executable,"alias",evidence,other_support,execution_budget,again)==Status::InvalidArgument &&
+            again.serial==token.serial);
+        check(executable.register_ordinary("alias",evidence,execution_budget,again)==Status::InvalidArgument && again.serial==token.serial);
+        check(DynamicTypeSupport::register_execution(registry,"alias",evidence,support,execution_budget,again)==Status::InvalidArgument &&
+            again.serial==token.serial);
+        // 실제 mutable caller로 처음 등록한 경우에도 registry는 동일 State의 불변 실행 복사본만 보관한다.
+        TypeRegistry mutable_registry(3,4,1,64);
+        RegistrationToken mutable_token{};
+        check(DynamicTypeSupport::register_execution(mutable_registry,"mutable",evidence,mutable_copy,execution_budget,mutable_token)==Status::Ok);
+        OwnedSample owned;
+        check(support->create_data(execution_budget,owned)==Status::Ok);
+        *mutable_copy=DynamicTypeSupport{};
+        check(!*mutable_copy);
+        std::shared_ptr<const TypeSupport> frozen_pin;
+        check(mutable_registry.pin_execution(mutable_token,execution_budget,frozen_pin)==Status::Ok &&
+            frozen_pin->get_type_name()=="Registered");
+        ConstSampleRef owned_read;
+        check(frozen_pin->borrow_data(static_cast<const OwnedSample&>(owned),owned_read)==Status::Ok);
+        check(mutable_registry.unregister_type(mutable_token,execution_budget)==Status::Ok);
+        check(frozen_pin->borrow_data(static_cast<const OwnedSample&>(owned),owned_read)==Status::Ok);
         check(executable.unregister_type(token,execution_budget)==Status::Ok);
+        check(executable.find_record("alias",execution_budget,record)==Status::NotFound && record &&
+            record->evidence.native().same_snapshot(evidence.native()));
+        check(executable.pin_execution(token,execution_budget,pin)==Status::NotFound && pin==first_pin);
         support.reset();
         check(pin && pin->get_type_name()=="Registered");
         const w::CompleteAliasType text_alias{{"BuiltinText"},w::TypeIdentifier{w::StringIdentifier{0x70,16}}};
@@ -496,6 +532,18 @@ int main() {
             limits,4096,4096,lookup_budget,paired_native)==Status::Ok);
         check(paired_native && paired_native->paired_minimal() &&
               paired_native->paired_minimal()->bytes==min_id.bytes);
+        TypeRegistry paired_registry(11,12,2,64);
+        RegistrationToken paired_token{},paired_again{};
+        std::optional<RegistrationRecord> paired_record;
+        check(paired_registry.register_ordinary("paired",*paired_native,lookup_budget,paired_token)==Status::Ok);
+        check(paired_registry.register_ordinary("paired",*paired_native,lookup_budget,paired_again)==Status::Ok &&
+              paired_again.serial==paired_token.serial);
+        check(paired_registry.find_record("paired",lookup_budget,paired_record)==Status::Ok && paired_record &&
+              paired_record->evidence.paired_minimal() &&
+              paired_record->evidence.paired_minimal()->bytes==min_id.bytes);
+        check(paired_registry.unregister_type(paired_token,lookup_budget)==Status::Ok);
+        check(paired_registry.find_record("paired",lookup_budget,paired_record)==Status::NotFound && paired_record &&
+              paired_record->evidence.native().same_snapshot(paired_native->native()));
         check(advertised_remote->assess_paired_native(*paired_native,true,wire_policy,lookup_budget,wire_verdict,
             RepresentationId::Xcdr2)==Status::Ok && wire_verdict==TypeConsistencyVerdict::Equivalent);
         check(advertised_remote->assess_paired_native(*paired_native,false,wire_policy,lookup_budget,wire_verdict,
