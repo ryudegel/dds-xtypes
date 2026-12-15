@@ -28,7 +28,7 @@ public:
         const auto layout=target_support.state_->execution.layout();
         std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,source_support.state_->framing,
-                                        target_support.state_->options.graph,budget,mapping);
+                                        target_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         std::size_t measured=0;
         using Codec=StaticFinalStructCodec<T,Fields...>;
@@ -55,7 +55,7 @@ public:
         const auto layout=source_support.state_->execution.layout();
         std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,target_support.state_->framing,
-                                        source_support.state_->options.graph,budget,mapping);
+                                        source_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
@@ -83,7 +83,7 @@ public:
         // 부재 여부보다 선언의 일치 여부를 먼저 검증한다.
         std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
-                                       source_support.state_->options.graph,budget,mapping);
+                                       source_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
@@ -110,7 +110,7 @@ public:
         std::vector<FieldMapping> mapping;
         const auto& leaf=selected.back();
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,target_support.state_->framing,
-                                        source_support.state_->options.graph,budget,mapping);
+                                        source_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
@@ -140,7 +140,7 @@ public:
         if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,target_support.state_->framing,
-                                        source_support.state_->options.graph,budget,mapping);
+                                        source_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
@@ -172,7 +172,7 @@ public:
         if(!leaf.optional)return Status::Precondition;
         std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,target_support.state_->framing,
-                                        source_support.state_->options.graph,budget,mapping);
+                                        source_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
         st=input->bind_read(layout,access);if(st!=Status::Ok)return st;
@@ -204,7 +204,7 @@ public:
         if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,source_support.state_->framing,
-                                        target_support.state_->options.graph,budget,mapping);
+                                        target_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         std::size_t measured=0;
         using Codec=StaticFinalStructCodec<T,Fields...>;
@@ -235,7 +235,7 @@ public:
         const auto& leaf=selected.back();
         std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,source_support.state_->framing,
-                                        target_support.state_->options.graph,budget,mapping);
+                                        target_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         std::size_t measured=0;
         using Codec=StaticFinalStructCodec<T,Fields...>;
@@ -266,7 +266,7 @@ public:
         if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
         std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,selected.type,selected.node,schema.state_->framing,
-                                        target_support.state_->options.graph,budget,mapping);
+                                        target_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         StagedWrite candidate;
         st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;
@@ -290,7 +290,7 @@ public:
         if(!leaf.optional)return Status::Precondition;
         std::vector<FieldMapping> mapping;
         st=map_node_fields<T,Fields...>(layout,leaf.type,leaf.node,schema.state_->framing,
-                                        target_support.state_->options.graph,budget,mapping);
+                                        target_support.graph_enabled(),budget,mapping);
         if(st!=Status::Ok)return st;
         StagedWrite candidate;
         st=output->begin_write(layout,candidate,budget);if(st!=Status::Ok)return st;

@@ -240,6 +240,35 @@ int main(){
         check(legacy->maximum_serialized_size(budget,bound)==Status::Unsupported && bound.bytes==37);
         check(unbounded->maximum_serialized_size(budget,bound)==Status::Ok &&
             bound.knowledge==GraphSizeBound::Knowledge::Unknown && bound.bytes==0);
+
+        // 같은 실행 옵션 소유자에서 TX framing과 RX framing을 독립적으로 선택한다.
+        // 호출자가 options를 재사용/변경해도 기존 immutable support의 admission은 바뀌지 않는다.
+        std::shared_ptr<const DynamicExecutionTypeSupport> receive_framed,receive_disabled;
+        options.graph=true;
+        options.rx_frame=SampleFraming::CoreTable60;
+        check(DynamicExecutionTypeSupport::create("ReceiveFramed",TypeRef(arena,0),options,budget,receive_framed)==Status::Ok);
+        options.rx_frame.reset();options.rx.reset();
+        check(DynamicExecutionTypeSupport::create("ReceiveDisabled",TypeRef(arena,0),options,budget,receive_disabled)==Status::Ok);
+        OwnedSample received;
+        check(from_cdr_buffer(*receive_framed,{frame.data(),frame.size()},budget,received)==Status::Ok);
+        std::vector<std::uint8_t> actual;
+        check(to_cdr_buffer(*receive_framed,received,budget,actual)==Status::Ok && actual==std::vector<std::uint8_t>{0});
+        ConstSampleRef read;
+        check(receive_framed->borrow_data(received,read)==Status::Ok);
+        std::size_t measured=0;
+        check(receive_framed->serialized_size(read,budget,measured)==Status::Ok && measured==1);
+        const std::uint8_t one=1;
+        SampleRef write;
+        check(receive_framed->borrow_data(received,write)==Status::Ok);
+        check(receive_framed->deserialize({&one,1},write,budget)==Status::Malformed);
+        check(to_cdr_buffer(*receive_framed,received,budget,actual)==Status::Ok && actual==std::vector<std::uint8_t>{0});
+        // TX framed + RX bare support는 caller의 rx reset 뒤에도 원래 bare RX를 사용한다.
+        check(from_cdr_buffer(*framed,{&one,1},budget,sample)==Status::Ok);
+        check(to_cdr_buffer(*framed,sample,budget,actual)==Status::Ok && actual.size()==8 && actual!=frame);
+        check(receive_disabled->create_data(budget,received)==Status::Ok);
+        check(receive_disabled->borrow_data(received,write)==Status::Ok);
+        check(receive_disabled->deserialize({&one,1},write,budget)==Status::Unsupported);
+        check(to_cdr_buffer(*receive_disabled,received,budget,actual)==Status::Ok && actual==std::vector<std::uint8_t>{0});
     }
     {
         // 정적 Int32 sequence의 기존 XCDR2 codec, 공통 TypeSupport 및 atomic 실패 경계를 확인한다.

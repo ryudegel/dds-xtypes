@@ -9,7 +9,8 @@ namespace dds::xtypes::detail {
 
 // 공통 실행 인터페이스를 기존 DynamicTypeSupport의 동일 layout/codec 계획에 연결한다.
 class DynamicExecutionTypeSupport final : public TypeSupport {
-    struct State {std::string name;DynamicSupportOptions options;DynamicTypeSupport execution;};
+    // 이름과 local binding identity를 유지하되 실행 설정의 소유자는 execution 하나다.
+    struct State {std::string name;DynamicTypeSupport execution;};
 public:
     static Status create(std::string_view name,const TypeRef& type,const DynamicSupportOptions& options,
                          OperationBudget& budget,std::shared_ptr<const DynamicExecutionTypeSupport>& out) noexcept {
@@ -17,7 +18,7 @@ public:
         DynamicTypeSupport execution;
         auto status=DynamicTypeSupport::create(type,options,budget,execution);
         if(status!=Status::Ok) return status;
-        return make_bound(name,options,std::move(execution),budget,out);
+        return make_bound(name,std::move(execution),budget,out);
     }
 
     static Status bind(std::string_view name,const BindingDataReference& data,const DynamicSupportOptions& options,
@@ -30,7 +31,7 @@ public:
         auto status=DynamicTypeSupport::bind(data,options,budget,execution);
         if(status!=Status::Ok) return status;
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
-        status=make_bound(name,options,std::move(execution),budget,support);
+        status=make_bound(name,std::move(execution),budget,support);
         if(status!=Status::Ok) return status;
         OwnedSample candidate;
         // 동일 DAT root의 소유 공유다. 별도 표본을 복제하거나 loan을 root로 승격하지 않는다.
@@ -94,13 +95,13 @@ public:
         const auto pin=lock_sample(sample);
         const auto* native=static_cast<const NativeData*>(pin.get());
         if(!native) return Status::Precondition;
-        return state_->options.tx_frame?state_->execution.framed_size(*native,budget,out)
+        return state_->execution.options_.tx_frame?state_->execution.framed_size(*native,budget,out)
                                        :state_->execution.size(*native,budget,out);
     }
     // 실제 송신 profile과 같은 framing을 선택하고 기존 graph proof의 Exact/Unknown/Unbounded를 보존한다.
     // 불완전한 profile이나 실패 예산은 caller result에 발행하지 않는다.
     Status maximum_serialized_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
-        return state_->options.tx_frame?state_->execution.framed_maximum_size(budget,out)
+        return state_->execution.options_.tx_frame?state_->execution.framed_maximum_size(budget,out)
                                        :state_->execution.maximum_size(budget,out);
     }
     // KeyHolder의 immutable projection은 한 번 준비하고 여러 표본에서 재사용한다.
@@ -132,7 +133,7 @@ public:
         const auto pin=lock_sample(sample);
         const auto* native=static_cast<const NativeData*>(pin.get());
         if(!native) return Status::Precondition;
-        return state_->options.tx_frame?state_->execution.serialize_framed(*native,budget,out)
+        return state_->execution.options_.tx_frame?state_->execution.serialize_framed(*native,budget,out)
                                        :state_->execution.serialize(*native,budget,out);
     }
     Status data_to_string(const ConstSampleRef& sample,std::size_t max_chars,OperationBudget& budget,
@@ -145,9 +146,9 @@ public:
         const auto pin=lock_sample(sample);
         auto* native=static_cast<NativeData*>(pin.get());
         if(!native) return Status::Precondition;
-        if(state_->options.rx_frame) return state_->execution.deserialize_framed_exact(bytes,*native,budget);
-        if(!state_->options.rx) return Status::Unsupported;
-        return state_->execution.deserialize_bare_exact(bytes,*state_->options.rx,*native,budget);
+        if(state_->execution.options_.rx_frame) return state_->execution.deserialize_framed_exact(bytes,*native,budget);
+        if(!state_->execution.options_.rx) return Status::Unsupported;
+        return state_->execution.deserialize_bare_exact(bytes,*state_->execution.options_.rx,*native,budget);
     }
     static Status register_execution(TypeRegistry& registry,std::string_view name,
             const OrdinaryRegistrationEvidence& evidence,std::shared_ptr<const DynamicExecutionTypeSupport> support,
@@ -185,12 +186,15 @@ private:
     friend class ScalarTypeSupportConversion;
     friend class StructureTypeSupportConversion;
 
-    static Status make_bound(std::string_view name,const DynamicSupportOptions& options,DynamicTypeSupport execution,
+    // Static 변환의 graph admission은 같은 immutable execution 설정을 사용한다.
+    bool graph_enabled() const noexcept {return state_->execution.options_.graph;}
+
+    static Status make_bound(std::string_view name,DynamicTypeSupport execution,
                              OperationBudget& budget,std::shared_ptr<const DynamicExecutionTypeSupport>& out) noexcept {
         const auto status=budget.charge(1,1,name.size());
         if(status!=Status::Ok) return status;
         try {
-            auto state=std::make_shared<const State>(State{std::string(name),options,std::move(execution)});
+            auto state=std::make_shared<const State>(State{std::string(name),std::move(execution)});
             auto candidate=std::shared_ptr<const DynamicExecutionTypeSupport>(new DynamicExecutionTypeSupport(std::move(state)));
             out=std::move(candidate);
             return Status::Ok;

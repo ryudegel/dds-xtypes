@@ -435,6 +435,8 @@ private:
         if(ext==cdr::Extensibility::APPENDABLE && version==cdr::CdrVersion::XCDR2)return cdr::Encoding::DELIMITED;
         return cdr::Encoding::PLAIN;
     }
+    // SUP_COMMON facade는 이미 검증된 실행 옵션만 참조한다. 별도 설정 사본은 두지 않는다.
+    friend class DynamicExecutionTypeSupport;
     cdr::Encoding tx_encoding_=cdr::Encoding::PLAIN,rx_encoding_=cdr::Encoding::PLAIN;
     ValueLayout layout_;
     DynamicSupportOptions options_{{cdr::Endianness::LITTLE,0,0},{},{0,0,0,0}};
