@@ -8,7 +8,8 @@
 
 namespace dds::xtypes::detail {
 
-class DynamicExecutionTypeSupport;
+class DynamicTypeSupport;
+using DynamicExecutionTypeSupport=DynamicTypeSupport;
 struct StaticTextSupportProfile {StaticScalarProfile wire;std::size_t max_units;};
 // bare primitive collection의 representation을 명시한다. 기존 3/2 인자 초기화는 XCDR2 유지.
 struct StaticPrimitiveSequenceSupportProfile {

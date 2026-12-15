@@ -36,7 +36,7 @@ struct RegistrationToken {
 
 // 참가자 내부 이름 등록의 ordinary Complete 부분. 증거 저장소와 endpoint pin은 후속 단계다.
 // 이름 바이트는 등록소가 직접 소유한 분량만 세며 immutable arena의 메모리와 별도다.
-class DynamicExecutionTypeSupport;
+class DynamicTypeSupport;
 class TypeRegistry final {
 public:
     TypeRegistry(std::uint64_t participant,std::uint64_t generation,std::size_t name_limit,
@@ -64,7 +64,7 @@ public:
     }
 
 private:
-    friend class DynamicExecutionTypeSupport;
+    friend class DynamicTypeSupport;
     Status register_verified(std::string_view name,const OrdinaryRegistrationEvidence& evidence,
             std::shared_ptr<const TypeSupport> execution,OperationBudget& budget,RegistrationToken& out) noexcept {
         if(name.empty() || !evidence.native()) return Status::InvalidArgument;

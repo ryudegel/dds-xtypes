@@ -25,7 +25,7 @@ public:
         const auto* input=static_cast<const T*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto layout=target_support.state_->execution.layout();
+        const auto layout=target_support.layout();
         std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,source_support.state_->framing,
                                         target_support.graph_enabled(),budget,mapping);
@@ -52,7 +52,7 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto layout=source_support.state_->execution.layout();
+        const auto layout=source_support.layout();
         std::vector<FieldMapping> mapping;
         auto st=map_fields<T,Fields...>(layout,target_support.state_->framing,
                                         source_support.graph_enabled(),budget,mapping);
@@ -75,7 +75,7 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto layout=source_support.state_->execution.layout();
+        const auto layout=source_support.layout();
         SelectedChild selected;
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
@@ -104,7 +104,7 @@ public:
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
         if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
-        const auto layout=source_support.state_->execution.layout();
+        const auto layout=source_support.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
         std::vector<FieldMapping> mapping;
@@ -132,7 +132,7 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto layout=source_support.state_->execution.layout();
+        const auto layout=source_support.layout();
         SelectedChild selected;
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
@@ -165,7 +165,7 @@ public:
         auto* output=static_cast<T*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
         if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
-        const auto layout=source_support.state_->execution.layout();
+        const auto layout=source_support.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
         const auto& leaf=selected.back();
@@ -197,7 +197,7 @@ public:
         const auto* input=static_cast<const T*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto layout=target_support.state_->execution.layout();
+        const auto layout=target_support.layout();
         SelectedChild selected;
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
@@ -229,7 +229,7 @@ public:
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
         if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
-        const auto layout=target_support.state_->execution.layout();
+        const auto layout=target_support.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
         const auto& leaf=selected.back();
@@ -258,7 +258,7 @@ public:
         const auto target_pin=target_support.lock_sample(target);
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!output)return Status::Precondition;
-        const auto layout=target_support.state_->execution.layout();
+        const auto layout=target_support.layout();
         SelectedChild selected;
         auto st=select_child(layout,layout.root(),member,budget,selected);
         if(st!=Status::Ok)return st;
@@ -283,7 +283,7 @@ public:
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!output)return Status::Precondition;
         if(StaticFinalStructCodec<T,Fields...>::has_key_fields)return Status::Unsupported;
-        const auto layout=target_support.state_->execution.layout();
+        const auto layout=target_support.layout();
         std::vector<SelectedChild> selected;
         auto st=select_path(layout,path,budget,selected);if(st!=Status::Ok)return st;
         const auto& leaf=selected.back();

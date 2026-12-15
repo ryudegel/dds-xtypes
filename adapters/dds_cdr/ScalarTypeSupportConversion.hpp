@@ -63,7 +63,7 @@ public:
                              OperationBudget& budget) noexcept {
         static_assert(ReviewedStaticScalar<T>::supported);
         constexpr auto kind=ScalarValueTransfer::kind<T>();
-        const auto st=check_root(target_support.state_->execution.layout(),kind,budget);
+        const auto st=check_root(target_support.layout(),kind,budget);
         if(st!=Status::Ok)return st;
         T value{};
         const auto read=source_support.get(source,budget,value);
@@ -78,7 +78,7 @@ public:
                                OperationBudget& budget) noexcept {
         static_assert(ReviewedStaticScalar<T>::supported);
         constexpr auto kind=ScalarValueTransfer::kind<T>();
-        auto st=check_root(source_support.state_->execution.layout(),kind,budget);
+        auto st=check_root(source_support.layout(),kind,budget);
         if(st!=Status::Ok)return st;
         ValueInput input{};
         st=source_support.get(source,{},budget,input);

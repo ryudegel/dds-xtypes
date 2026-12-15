@@ -29,7 +29,7 @@ public:
         const auto* input=static_cast<const Array*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto st=check_collection(target_support.state_->execution.layout(),Kind::Array,kind,N,budget);
+        const auto st=check_collection(target_support.layout(),Kind::Array,kind,N,budget);
         if(st!=Status::Ok)return st;
         // Boolean canonical scan과 전체 원소/byte 검사는 기존 DAT block publication이 소유한다.
         return output->write_collection_block({},BulkRequest{0,N,kind},
@@ -48,7 +48,7 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<Array*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto st=check_collection(source_support.state_->execution.layout(),Kind::Array,kind,N,budget);
+        const auto st=check_collection(source_support.layout(),Kind::Array,kind,N,budget);
         if(st!=Status::Ok)return st;
         BulkResult result{};
         return input->read_collection_block({},BulkRequest{0,N,kind},
@@ -67,7 +67,7 @@ public:
         const auto* input=static_cast<const Sequence*>(source_pin.get());
         auto* output=static_cast<NativeData*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto layout=target_support.state_->execution.layout();
+        const auto layout=target_support.layout();
         auto st=check_collection(layout,Kind::Sequence,kind,0,budget);
         if(st!=Status::Ok)return st;
         std::size_t measured=0;
@@ -95,7 +95,7 @@ public:
         const auto* input=static_cast<const NativeData*>(source_pin.get());
         auto* output=static_cast<Sequence*>(target_pin.get());
         if(!input || !output)return Status::Precondition;
-        const auto layout=source_support.state_->execution.layout();
+        const auto layout=source_support.layout();
         auto st=check_collection(layout,Kind::Sequence,kind,0,budget);
         if(st!=Status::Ok)return st;
         ConstBoundAccess access;
