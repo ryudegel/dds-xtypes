@@ -17,6 +17,14 @@ enum class [[nodiscard]] Status {
 
 using MemberId = std::uint32_t;
 
+// 정렬 범위 lower_bound 비교와 최종 일치 확인의 보수적 논리 작업량.
+// empty 범위도 1 step으로 계상한다. 카운터 자체를 변경하지 않는다.
+inline constexpr std::size_t binary_lookup_steps(std::size_t count) noexcept {
+    std::size_t steps=1;
+    for(;count;count/=2) ++steps;
+    return steps;
+}
+
 // steps/items/bytes는 한 호출에서 누적 소비하는 작업량이다.
 // depth는 동시에 활성 상태인 의미적 중첩의 한도이며 실제 메모리 점유량과 별개다.
 struct Limits {

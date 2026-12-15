@@ -170,23 +170,23 @@ int main(){
         // 새 작업량 계정으로 owner cap 실패와 누적 budget 소진을 구분한다.
         auto edit_work=enough();
         check(target.begin_write(shape,edit,edit_work)==Status::LimitExceeded);
-        work=enough();
+        auto copy_work=enough();
         {
             FailAllocation fail(0);
-            check(target.copy_same_layout(replacement,work)==Status::NoMemory);
+            check(target.copy_same_layout(replacement,copy_work)==Status::NoMemory);
         }
         check(target.storage_usage(after)==Status::Ok && after.charged_bytes==before.charged_bytes);
-        check(stable.collection_child(1,0,old_id,work)==Status::Ok);
-        check(target.copy_same_layout(replacement,work)==Status::Ok);
-        check(stable.collection_child(1,0,old_id,work)==Status::Precondition);
+        check(stable.collection_child(1,0,old_id,copy_work)==Status::Ok);
+        check(target.copy_same_layout(replacement,copy_work)==Status::Ok);
+        check(stable.collection_child(1,0,old_id,copy_work)==Status::Precondition);
         check(target.bind_read(shape,stable)==Status::Ok);
         std::uint64_t new_id=0;
-        check(stable.collection_child(1,0,new_id,work)==Status::Ok && new_id>old_second);
+        check(stable.collection_child(1,0,new_id,copy_work)==Status::Ok && new_id>old_second);
         check(target.storage_usage(after)==Status::Ok && after.live_instances==2);
         ValueInput read{};
-        check(target.read(first,read,work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
-        check(target.read(second_text,read,work)==Status::NotFound);
-        check(replacement.read(first,read,work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
+        check(target.read(first,read,copy_work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
+        check(target.read(second_text,read,copy_work)==Status::NotFound);
+        check(replacement.read(first,read,copy_work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
     }
     std::cout<<"clone allocation failures="<<clone_failures<<", construction="<<construction_failures
         <<", replacement="<<replacement_failures<<", selector="<<selector_failures<<", index="<<index_failures<<'\n';

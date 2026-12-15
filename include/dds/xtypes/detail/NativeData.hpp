@@ -2380,11 +2380,6 @@ private:
             [](const LoanRecord& r,std::uint64_t id){return r.token.view_id<id;});
         return it!=loans.end() && it->token.view_id==view?&*it:nullptr;
     }
-    static std::size_t lookup_work(std::size_t count) noexcept {
-        std::size_t work=1;
-        for(;count;count/=2) ++work;
-        return work;
-    }
     static bool reservation_live(const StorageState& control,const DataMemberHandle& handle) noexcept {
         if(handle.epoch!=control.revision) return false;
         if(handle.view_id==0) return true;
@@ -2459,7 +2454,7 @@ private:
         // revision 변화/대여 회수에 따른 무효 항목 제거; 살아 있는 예약은 동일 ID로 재사용.
         const auto max=(std::numeric_limits<std::size_t>::max)();
         // prune의 view lookup 및 stable compaction, 이어지는 동일 예약 탐색 상한.
-        const auto per=lookup_work(control.loans.size())+3;
+        const auto per=binary_lookup_steps(control.loans.size())+3;
         if(reservations.size()>max/per) return Status::BudgetExceeded;
         const auto work=budget.charge(reservations.size()*per,0,0);
         if(work!=Status::Ok) return work;
@@ -2569,7 +2564,7 @@ private:
         } else {
             // 예약 serial도 증가 순서로 append되며 erase는 상대 순서를 보존한다.
             const auto& reservations=control.reservations;
-            const auto debit=budget.charge(lookup_work(reservations.size()),0,0);
+            const auto debit=budget.charge(binary_lookup_steps(reservations.size()),0,0);
             if(debit!=Status::Ok) return debit;
             const auto it=std::lower_bound(reservations.begin(),reservations.end(),handle.serial,
                 [](const MemberReservation& r,std::uint64_t serial){return r.handle.serial<serial;});

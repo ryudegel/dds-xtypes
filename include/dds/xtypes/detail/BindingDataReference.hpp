@@ -416,11 +416,13 @@ private:
     static bool scalar_member_view(Kind kind) noexcept {
         return kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence;
     }
-    static Status validate_scalar_id(const View& view,MemberId id,OperationBudget& budget) noexcept {
+    // owning selector는 실제 SelectorStep 저장 바이트도 한 번에 차감한다.
+    static Status validate_scalar_id(const View& view,MemberId id,OperationBudget& budget,
+                                     std::size_t selector_bytes=0) noexcept {
         if(!scalar_member_view(view.kind))
             return id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
         if(id==self_id) return Status::InvalidArgument;
-        const auto status=budget.charge(1,1,0);
+        const auto status=budget.charge(1,1,selector_bytes);
         if(status!=Status::Ok) return status;
         if(view.kind!=Kind::Structure) {
             const auto count=NativeData::collection_size(*view.payload,view.id);
@@ -450,27 +452,24 @@ private:
         if(view.kind==Kind::Array || view.kind==Kind::Sequence)
             return id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
         if(view.kind!=Kind::Structure) return Status::Unsupported;
-        return selector(id,out,budget);
+        return make_selector(view,id,out,budget);
     }
     Status selector(MemberId id,ValueSelector& out,OperationBudget& budget) const noexcept {
-        View view{};auto status=inspect(view);if(status!=Status::Ok) return status;
-        if(view.kind==Kind::Structure || view.kind==Kind::Array || view.kind==Kind::Sequence) {
-            if(id==self_id) return Status::InvalidArgument;
-            status=budget.charge(1,1,sizeof(SelectorStep));
-            if(status!=Status::Ok) return status;
-            try {
-                if(view.kind==Kind::Structure) out.path.emplace_back(MemberSelector{id});
-                else {
-                    const auto count=NativeData::collection_size(*view.payload,view.id);
-                    if(!count || id>=*count) return Status::NotFound;
-                    out.path.emplace_back(IndexSelector{id});
-                }
-                return Status::Ok;
-            } catch(const std::bad_alloc&) {return Status::NoMemory;}
-              catch(...) {return Status::Error;}
-        }
-        if(id!=self_id) return Status::InvalidArgument;
-        return budget.charge(1,0,0);
+        View view{};const auto status=inspect(view);
+        return status==Status::Ok?make_selector(view,id,out,budget):status;
+    }
+    // 실제 경로를 소유해야 하는 loan/bulk/complex API만 allocation을 수행한다.
+    // 이미 확인한 view와 단일 ID admission을 재사용한다.
+    static Status make_selector(const View& view,MemberId id,ValueSelector& out,
+                                OperationBudget& budget) noexcept {
+        const auto status=validate_scalar_id(view,id,budget,sizeof(SelectorStep));
+        if(status!=Status::Ok || !scalar_member_view(view.kind)) return status;
+        try {
+            if(view.kind==Kind::Structure) out.path.emplace_back(MemberSelector{id});
+            else out.path.emplace_back(IndexSelector{id});
+            return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
     }
     std::variant<std::monostate,Root,Lease> owner_;
 };

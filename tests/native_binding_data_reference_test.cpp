@@ -41,7 +41,18 @@ int main(){
     check(root.member_by_name("missing",id,budget)==Status::NotFound && id==8);
     OperationBudget no_name_work({0,0,64,0});
     check(root.member_by_name("id",id,no_name_work)==Status::BudgetExceeded && id==8);
-    BindingDataReference loan;check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);
+    static_assert(binary_lookup_steps(0)==1 && binary_lookup_steps(1)==2 &&
+        binary_lookup_steps(64)==8,"shared lookup work upper bound");
+    // 소유 경로는 byte budget 및 allocation 실패 시 기존 root를 변경하지 않는다.
+    BindingDataReference loan;
+    OperationBudget no_selector_bytes({100,100,64,0});
+    check(root.loan(7,LoanMode::ReadWrite,loan,no_selector_bytes)==Status::BudgetExceeded && !loan);
+    check(root.loan(BindingDataReference::self_id,LoanMode::ReadWrite,loan,budget)==Status::InvalidArgument && !loan);
+    {
+        FailAllocation fail(0);
+        check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::NoMemory && !loan);
+    }
+    check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);
     check(loan.resize(2,budget)==Status::Ok);
     {
         FailAllocation fail(0);

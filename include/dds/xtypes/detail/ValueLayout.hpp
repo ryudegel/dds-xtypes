@@ -337,7 +337,7 @@ private:
                             OperationBudget* budget=nullptr,std::size_t items=1) const noexcept {
         const auto first=state_->member_offsets[node],last=state_->member_offsets[node+1];
         if(budget) {
-            const auto status=budget->charge(lookup_steps(last-first),items,0);
+            const auto status=budget->charge(binary_lookup_steps(last-first),items,0);
             if(status!=Status::Ok) return status;
         }
         if(first==last) return Status::NotFound;
@@ -347,14 +347,9 @@ private:
         if(found==end || found->first!=id) return Status::NotFound;
         out=found->second;return Status::Ok;
     }
-    static std::size_t lookup_steps(std::size_t count) noexcept {
-        std::size_t steps=1;
-        for(;count;count/=2) ++steps;
-        return steps;
-    }
     Status find_model_node(NodeId node,std::uint32_t& out,OperationBudget& budget) const noexcept {
         const auto& entries=state_->model_index;
-        const auto status=budget.charge(lookup_steps(entries.size()),1,0);
+        const auto status=budget.charge(binary_lookup_steps(entries.size()),1,0);
         if(status!=Status::Ok) return status;
         const auto found=std::lower_bound(entries.begin(),entries.end(),node,
             [](const auto& entry,NodeId id){return entry.first<id;});
