@@ -11,3 +11,7 @@
 ## 파일 삭제 판정
 
 BooleanArrayXcdr2.hpp / BooleanSequenceXcdr2.hpp / Int32ArrayXcdr2.hpp / Int32SequenceXcdr2.hpp는 단순 alias이고 신규 GEN에서 직접 사용하지 않는다. 그러나 adapters/dds_cdr/CMakeLists.txt의 product 및 static staging 목록과 installed_product_consumer의 allowlist에 포함되며, 이전 생성물의 include 계약이다. 외부 caller 및 호환 정책이 확정되기 전 물리 삭제 금지. RFA-005c~g는 각 source 부분 이행 배치이며 전체 완료가 아니다.
+
+## 005g2 — 소스 재감사 보정
+
+부모 `c2e91fe5af2b4238c4e6f79b9fcb27cf4e17e29a`, DCR-424 PENDING. RFA-005g2 (PARTIAL, source 재감사 보정): 005b의 trailing optional 필드 명시 default initializer로 aggregate initializer의 strict warning 위험 감소, PrimitiveWirePlan의 schema-only validity를 명시해 기존 native moved-from empty 의미 복원, schema-only graph shape validation만으로 recursive Unbounded를 발행하지 않도록 native evidence gate 유지. moved-from 및 arbitrary recursive schema Unknown fixture 보강(미실행). 005g의 실제 wire archive owner 및 HPP/CPP 배치 불변, 제품 152. 005c~g source 부분 반영 종료, 전체 schema-only aggregate/native binding/KEY/GEN 계약 미완, 다음 005h 교차 감사 및 잔여 source 이행. configure/build/compile/link/test/install/CI/benchmark 미실행 [skip ci], WP13/WP14/G1~G7 OPEN. canonical/main/DynamicType/pinned Core 불변. 사용자 005g까지 명시 지시, 사용량 직접 조회 불가.

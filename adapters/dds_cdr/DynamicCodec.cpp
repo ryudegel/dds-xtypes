@@ -169,6 +169,9 @@ Status GraphMaximum::recursive_growth(bool& result) {
     // 구성된 루트 순환만 인정한다. count=0으로 유한하게 끝낼 수 있고,
     // count=1인 반복마다 양의 바이트가 증가한다. 누적 길이 필드가 없다.
     if(!v1())return Status::Ok;
+    // 공개 graph shape validation만으로는 재귀 선언의 constructibility를
+    // 증명하지 못한다. 기존 native evidence가 있는 경로만 Unbounded 증명.
+    if(!plan_.layout() && !plan_.ir().schema().has_native_graph_evidence())return Status::Ok;
     const auto root=plan_.root();
     auto index=root;
     bool saw_sequence=false;

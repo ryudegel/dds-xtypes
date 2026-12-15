@@ -31,6 +31,10 @@ int main(){
         WirePlan plan;
         check(WirePlan::compile(layout,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,work,plan)==Status::Ok);
         const auto before=plan.ir();
+        PrimitiveWirePlan narrow;
+        check(PrimitiveWirePlan::compile(layout,p,work,narrow)==Status::Ok);
+        auto moved=std::move(narrow);
+        check(moved && !narrow);
         std::vector<WireSchemaNode> nodes(1);nodes[0].kind=Kind::Int32;
         WireSchema schema;
         check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
@@ -86,6 +90,14 @@ int main(){
         check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
         check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
         check(WirePlan::compile(ir,p,map,work,plan)==Status::InsufficientInformation && plan.ir().same_snapshot(saved));
+        // Graph shape만 통과한 재귀 schema는 native constructibility 증거가 아니다.
+        nodes.resize(1);nodes[0].element=0;nodes[0].bound=1;
+        check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
+        auto x1=p;x1.version=dds::cdr::CdrVersion::XCDR1;
+        check(WirePlan::compile(ir,x1,map,work,plan)==Status::Ok);
+        check(GraphMaximum::prove(plan,work,proof)==Status::Ok &&
+              proof.knowledge==GraphSizeBound::Knowledge::Unknown);
     }
     const std::array<Kind,15> kinds{Kind::Boolean,Kind::Byte,Kind::Int8,Kind::UInt8,Kind::Int16,
         Kind::UInt16,Kind::Int32,Kind::UInt32,Kind::Int64,Kind::UInt64,Kind::Float32,

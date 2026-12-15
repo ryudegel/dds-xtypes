@@ -37,7 +37,7 @@ struct WireAggregateMember {
     bool must_understand=false;
     // 원래 aggregate의 base-first 선언 순번. non_serialized 제외 전의 순번이며
     // wire member 배열 위치/MemberId/LayoutAddress가 아니다. 원격 정규 목록에서 추정 금지.
-    std::optional<std::uint32_t> source_declaration_index;
+    std::optional<std::uint32_t> source_declaration_index{};
 };
 // Enum의 signed literal value 또는 Bitmask의 bit position과 wire flags.
 // canonical 순서는 선언 순서나 기본값 선택의 증거가 아니다.
@@ -71,8 +71,8 @@ struct WireSchemaNode {
     bool enum_ignore_literal_names=false;
     // Union discriminator의 선언 action과 source ID 정책은 독립 evidence다.
     // 원격 TypeObject에 없는 ID 정책은 Unknown으로 남긴다.
-    std::optional<TryConstruct> discriminator_try_construct;
-    std::optional<UnionIdPolicy> union_id_policy;
+    std::optional<TryConstruct> discriminator_try_construct{};
+    std::optional<UnionIdPolicy> union_id_policy{};
 };
 
 class WireSchema final {

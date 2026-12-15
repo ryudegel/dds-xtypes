@@ -83,7 +83,7 @@ private:
     static Status compile_schema_leaf(const WireSchemaNode& node,BarePrimitiveProfile profile,
                                       PrimitiveWirePlan& out) noexcept {
         PrimitiveWirePlan next;
-        next.profile_=profile;next.root_=node.kind;next.element_=node.kind;
+        next.profile_=profile;next.root_=node.kind;next.element_=node.kind;next.schema_leaf_=true;
         if(next.collection() || node.kind==Kind::Map || node.kind==Kind::Structure ||
            node.kind==Kind::Union || node.kind==Kind::Alias || node.kind==Kind::Bitset)
             return Status::Unsupported;
@@ -120,7 +120,9 @@ private:
         out=std::move(next);return Status::Ok;
     }
 public:
-    explicit operator bool() const noexcept {return width_!=0;}
+    // Native plan의 moved-from handle은 기존과 같이 비어 있다. Schema leaf만
+    // layout 없이 유효한 값 타입의 wire trait을 보유한다.
+    explicit operator bool() const noexcept {return bool(layout_) || schema_leaf_;}
     bool collection() const noexcept {return root_==Kind::Array || root_==Kind::Sequence;}
     bool sequence() const noexcept {return root_==Kind::Sequence;}
     bool text() const noexcept {return root_==Kind::String8 || root_==Kind::String16;}
@@ -164,6 +166,7 @@ private:
     Kind root_=Kind::None,element_=Kind::None;
     std::size_t extent_=0,limit_=0,width_=0;
     unsigned bit_bound_=0;
+    bool schema_leaf_=false;
 };
 
 // 동일 Core scalar API에 전달하는 exact-width 변환. NativeData는 이미 값 범위를
