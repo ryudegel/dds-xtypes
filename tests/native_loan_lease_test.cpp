@@ -14,7 +14,8 @@ int main(){
     for(unsigned i=0;i<4;++i) builder.reserve_node();
     builder.define_node(0,PrimitiveSpec{Kind::Int32});
     builder.define_node(1,SequenceSpec{0,0});
-    builder.define_node(2,StructSpec{"Child",AggregateExt::Mutable,{},{{7,"seq",1},{8,"value",0}}});
+    builder.define_node(2,StructSpec{"Child",AggregateExt::Mutable,{},{{7,"seq",1},{8,"value",0},
+        {9,"optional",0,false,true,false}}});
     builder.define_node(3,StructSpec{"Root",AggregateExt::Mutable,{},{{2,"child",2}}});
     const auto arena=builder.freeze();
     auto budget=enough();ValueLayout layout;
@@ -61,4 +62,31 @@ int main(){
     check(root.loan(child,parent,budget)==Status::Ok);
     root=NativeData{};
     check(parent.read(value,result,budget)==Status::Precondition);
+    // 서로 다른 loan view의 예약은 serial 순서를 유지하며 반환 시 해당 suffix만 회수.
+    auto with_reservations=cap;with_reservations.max_lookup_tokens=4;
+    check(NativeData::create(layout,{},with_reservations,budget,root)==Status::Ok);
+    parent=LoanLease{};leaf=LoanLease{};
+    check(root.loan(child,parent,budget)==Status::Ok);
+    DataMemberHandle parent_handle{},leaf_handle{};
+    check(parent.member_by_name("optional",MemberLookupMode::AllowInsertReservation,budget,parent_handle)==Status::Ok);
+    check(parent.loan(seq,leaf,budget)==Status::Ok);
+    check(parent.phase()==LoanPhase::Suspended && leaf.phase()==LoanPhase::Active);
+    check(leaf.member_by_index(0,MemberLookupMode::AllowInsertReservation,budget,leaf_handle)==Status::Ok);
+    check(root.storage_usage(usage)==Status::Ok && usage.lookup_tokens==2);
+    auto forged=leaf_handle;forged.serial=parent_handle.serial;
+    RuntimeMemberInfo info{};
+    check(leaf.describe_member(forged,budget,info)==Status::Precondition);
+    {
+        FailAllocation fail(0);
+        check(parent.return_loan(leaf)==Status::Ok);
+    }
+    check(leaf.phase()==LoanPhase::Returned && parent.phase()==LoanPhase::Active);
+    check(root.storage_usage(usage)==Status::Ok && usage.lookup_tokens==1);
+    check(parent.describe_member(parent_handle,budget,info)==Status::Ok && !info.present);
+    check(parent.loan(seq,leaf,budget)==Status::Ok);
+    check(leaf.describe_member(leaf_handle,budget,info)==Status::Precondition);
+    parent=LoanLease{};
+    check(leaf.phase()==LoanPhase::Revoked);
+    check(root.storage_usage(usage)==Status::Ok && usage.lookup_tokens==0 && usage.live_loans==0);
+    leaf=LoanLease{};
 }

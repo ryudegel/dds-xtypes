@@ -2370,11 +2370,25 @@ private:
         return a.storage_id==b.storage_id && a.view_id==b.view_id && a.serial==b.serial &&
             a.epoch==b.epoch && a.public_id==b.public_id;
     }
+    // Loan은 증가하는 view_id/serial 순서로 append하고 suffix만 제거한다.
+    // 별도 mutable index 없이 기존 owner vector에서 검색한다.
+    static const LoanRecord* find_loan(const StorageState& control,std::uint64_t view) noexcept {
+        const auto& loans=control.loans;
+        if(loans.empty()) return nullptr;
+        if(loans.back().token.view_id==view) return &loans.back();
+        const auto it=std::lower_bound(loans.begin(),loans.end(),view,
+            [](const LoanRecord& r,std::uint64_t id){return r.token.view_id<id;});
+        return it!=loans.end() && it->token.view_id==view?&*it:nullptr;
+    }
+    static std::size_t lookup_work(std::size_t count) noexcept {
+        std::size_t work=1;
+        for(;count;count/=2) ++work;
+        return work;
+    }
     static bool reservation_live(const StorageState& control,const DataMemberHandle& handle) noexcept {
         if(handle.epoch!=control.revision) return false;
         if(handle.view_id==0) return true;
-        for(const auto& loan:control.loans) if(loan.token.view_id==handle.view_id) return true;
-        return false;
+        return find_loan(control,handle.view_id)!=nullptr;
     }
     static std::size_t live_reservation_count(const StorageState& control) noexcept {
         std::size_t count=0;
@@ -2444,8 +2458,10 @@ private:
         auto& reservations=control.reservations;
         // revision 변화/대여 회수에 따른 무효 항목 제거; 살아 있는 예약은 동일 ID로 재사용.
         const auto max=(std::numeric_limits<std::size_t>::max)();
-        if(control.loans.size()==max || reservations.size()>max/(1+control.loans.size())) return Status::BudgetExceeded;
-        const auto work=budget.charge(reservations.size()*(1+control.loans.size()),0,0);
+        // prune의 view lookup 및 stable compaction, 이어지는 동일 예약 탐색 상한.
+        const auto per=lookup_work(control.loans.size())+3;
+        if(reservations.size()>max/per) return Status::BudgetExceeded;
+        const auto work=budget.charge(reservations.size()*per,0,0);
         if(work!=Status::Ok) return work;
         reservations.erase(std::remove_if(reservations.begin(),reservations.end(),
             [&](const auto& r){return !reservation_live(control,r.handle);}),reservations.end());
@@ -2551,11 +2567,14 @@ private:
         if(!handle.serial) {
             if(!info.present) return Status::NotFound;
         } else {
-            const auto debit=budget.charge(control.reservations.size(),0,0);
+            // 예약 serial도 증가 순서로 append되며 erase는 상대 순서를 보존한다.
+            const auto& reservations=control.reservations;
+            const auto debit=budget.charge(lookup_work(reservations.size()),0,0);
             if(debit!=Status::Ok) return debit;
-            bool matched=false;
-            for(const auto& r:control.reservations) if(same_handle(r.handle,handle)) {matched=true;break;}
-            if(!matched || info.present) return Status::Precondition;
+            const auto it=std::lower_bound(reservations.begin(),reservations.end(),handle.serial,
+                [](const MemberReservation& r,std::uint64_t serial){return r.handle.serial<serial;});
+            if(it==reservations.end() || !same_handle(it->handle,handle) || info.present)
+                return Status::Precondition;
         }
         if(resolved_slot && info.declaration_id) *resolved_slot=slot;
         info.handle=handle;out=std::move(info);return Status::Ok;
@@ -5211,12 +5230,10 @@ public:
     LoanPhase phase() const noexcept {
         if(!control_) return LoanPhase::Returned;
         if(!NativeData::live(control_) || token_.storage_id!=control_->storage_id) return LoanPhase::Revoked;
-        for(const auto& record:control_->loans) {
-            if(!same_token(record.token,token_)) continue;
-            if(!NativeData::record_at(*control_->payload,record.instance)) return LoanPhase::Revoked;
-            return control_->active_leaf_serial==token_.serial?LoanPhase::Active:LoanPhase::Suspended;
-        }
-        return LoanPhase::Revoked;
+        const auto* record=NativeData::find_loan(*control_,token_.view_id);
+        if(!record || !same_token(record->token,token_) ||
+           !NativeData::record_at(*control_->payload,record->instance)) return LoanPhase::Revoked;
+        return control_->active_leaf_serial==token_.serial?LoanPhase::Active:LoanPhase::Suspended;
     }
 
     // 대여 범위의 상대 경로에 대해 위치 기반 bitfield 접근을 제공한다.
@@ -5566,10 +5583,12 @@ private:
     void release() noexcept {
         if(NativeData::live(control_) && token_.storage_id==control_->storage_id) {
             auto& loans=control_->loans;
-            for(std::size_t i=0;i<loans.size();++i) {
-                if(!same_token(loans[i].token,token_)) continue;
+            const auto* record=NativeData::find_loan(*control_,token_.view_id);
+            if(record && same_token(record->token,token_)) {
+                const auto index=static_cast<std::size_t>(record-loans.data());
                 // 폐기된 view와 epoch 예약을 함께 회수한다. serial은 재사용하지 않는다.
-                while(loans.size()>i) loans.pop_back();
+                // pop 이후에는 이전 record 포인터를 사용하지 않는다.
+                while(loans.size()>index) loans.pop_back();
                 auto& reservations=control_->reservations;
                 reservations.erase(std::remove_if(reservations.begin(),reservations.end(),
                     [&](const NativeData::MemberReservation& r){
@@ -5577,7 +5596,6 @@ private:
                     }),reservations.end());
                 if(loans.empty()) control_->active_leaf_serial.reset();
                 else control_->active_leaf_serial=loans.back().token.serial;
-                break;
             }
         }
         control_.reset();token_={};
