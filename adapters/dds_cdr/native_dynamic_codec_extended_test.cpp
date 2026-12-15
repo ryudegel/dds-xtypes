@@ -46,6 +46,35 @@ int main(){
         check(WirePlan::compile(wire,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,denied,plan)==Status::BudgetExceeded);
         check(plan.ir().same_snapshot(before) && plan.layout().identity()==layout.identity());
     }
+    // SIZE는 native layout 없이도 선언 최대를 증명한다. 실행 cap=2와 bound=5는 다르다.
+    {
+        auto work=enough();
+        std::vector<WireSchemaNode> nodes(2);
+        nodes[0].kind=Kind::Sequence;nodes[0].element=1;nodes[0].bound=5;
+        nodes[0].element_flags={false,TryConstruct::Discard};
+        nodes[1].kind=Kind::Int32;
+        WireSchema schema;SerializationIR ir;WirePlan plan;
+        check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
+        const BarePrimitiveProfile p{dds::cdr::Endianness::BIG,64,2,dds::cdr::CdrVersion::XCDR2};
+        const auto map=dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+        check(WirePlan::compile(ir,p,map,work,plan)==Status::Ok && !plan.layout());
+        check(plan.entry(plan.root()).limit==2 && plan.declared_bound(plan.root())==5);
+        GraphSizeBound proof;
+        check(GraphMaximum::prove(plan,work,proof)==Status::Ok &&
+              proof.knowledge==GraphSizeBound::Knowledge::Exact && proof.bytes==24);
+        nodes[0].bound=0;
+        check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
+        check(WirePlan::compile(ir,p,map,work,plan)==Status::Ok);
+        check(GraphMaximum::prove(plan,work,proof)==Status::Ok &&
+              proof.knowledge==GraphSizeBound::Knowledge::Unknown);
+        const auto saved=plan.ir();
+        nodes[0].bound.reset();
+        check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
+        check(WirePlan::compile(ir,p,map,work,plan)==Status::InsufficientInformation && plan.ir().same_snapshot(saved));
+    }
     const std::array<Kind,15> kinds{Kind::Boolean,Kind::Byte,Kind::Int8,Kind::UInt8,Kind::Int16,
         Kind::UInt16,Kind::Int32,Kind::UInt32,Kind::Int64,Kind::UInt64,Kind::Float32,
         Kind::Float64,Kind::Float128,Kind::Char8,Kind::Char16};

@@ -487,22 +487,8 @@ public:
                     }
                 } else if(op->op==SerializationIR::Op::Array || op->op==SerializationIR::Op::Sequence ||
                           op->op==SerializationIR::Op::Map) {
-                    if(!node.element || node.bound>max) return Status::LimitExceeded;
-                    std::uint32_t child=0;status=resolve(*node.element,child);if(status!=Status::Ok) return status;
-                    entry.element=child;
-                    entry.primitive_collection=is_primitive(l.nodes[child].kind);
-                    if(node.kind==Kind::Array) {
-                        entry.extent=static_cast<std::size_t>(node.bound);entry.limit=entry.extent;
-                        if(entry.extent>profile.max_elements) return Status::LimitExceeded;
-                    } else {
-                        entry.limit=(std::min)(profile.max_elements,static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()));
-                        if(node.bound) entry.limit=(std::min)(entry.limit,static_cast<std::size_t>(node.bound));
-                    }
-                    if(node.kind==Kind::Map) {
-                        if(!node.key) return Status::Error;
-                        std::uint32_t key=0;status=resolve(*node.key,key);if(status!=Status::Ok) return status;
-                        entry.key=key;entry.primitive_collection=entry.primitive_collection && is_primitive(l.nodes[key].kind);
-                    }
+                    status=compile_collection(ir,l.nodes,node.kind,node.element,node.key,node.bound,profile,entry);
+                    if(status!=Status::Ok)return status;
                     const auto valid=[](const CollectionFlags& f){return !f.external && f.try_construct==TryConstruct::Discard;};
                     if(const auto* a=std::get_if<ArraySpec>(&spec)) {if(!valid(a->element_flags)) return Status::Unsupported;}
                     if(const auto* a=std::get_if<SequenceSpec>(&spec)) {if(!valid(a->element_flags)) return Status::Unsupported;}
@@ -526,6 +512,17 @@ public:
     std::uint32_t root() const noexcept {return state_->ir.root();}
     const Entry& entry(std::uint32_t node) const {return state_->entries.at(node);}
     std::size_t entry_count() const noexcept {return state_?state_->entries.size():0;}
+    // 선언 bound만 조회한다. 실행 cap 및 unknown을 0으로 바꾸지 않는다.
+    std::optional<std::uint64_t> declared_bound(std::uint32_t index) const noexcept {
+        if(!state_ || index>=entry_count())return std::nullopt;
+        const auto native=layout();
+        if(native)return (*native.nodes())[index].bound;
+        const auto schema=state_->ir.schema();
+        if(!schema)return std::nullopt;
+        const auto& node=(*schema.nodes())[index];
+        if(node.bound)return *node.bound;
+        return std::nullopt;
+    }
     // 실행 미지원 shape는 sample 처리 이전 binding에서 거부한다.
     Status admit_execution(OperationBudget& budget) const noexcept {
         if(!state_) return Status::Precondition;
@@ -554,8 +551,31 @@ public:
         return Status::Ok;
     }
 private:
-    // 첫 schema-only compile 범위: alias 및 leaf. 집합/aggregate는 후속 공통
-    // 의미 lowering 전까지 기존 지원 경계로 거부한다.
+    // Native/schema의 collection wire trait 계산은 같은 경로를 사용한다.
+    template<class Nodes>
+    static Status compile_collection(const SerializationIR& ir,const Nodes& nodes,Kind kind,
+                      std::optional<std::uint32_t> element,std::optional<std::uint32_t> key,
+                      std::uint64_t bound,BarePrimitiveProfile profile,Entry& entry) noexcept {
+        if(!element || bound>(std::numeric_limits<std::size_t>::max)())return Status::LimitExceeded;
+        const auto child=ir.entry(*element);if(!child)return Status::Error;
+        entry.element=child->resolved;
+        entry.primitive_collection=is_primitive(nodes[*entry.element].kind);
+        if(kind==Kind::Array){
+            entry.extent=static_cast<std::size_t>(bound);entry.limit=entry.extent;
+            if(entry.extent>profile.max_elements)return Status::LimitExceeded;
+        }else{
+            entry.limit=(std::min)(profile.max_elements,static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()));
+            if(bound)entry.limit=(std::min)(entry.limit,static_cast<std::size_t>(bound));
+        }
+        if(kind==Kind::Map){
+            if(!key)return Status::Error;
+            const auto k=ir.entry(*key);if(!k)return Status::Error;
+            entry.key=k->resolved;entry.primitive_collection=entry.primitive_collection && is_primitive(nodes[*entry.key].kind);
+        }
+        return Status::Ok;
+    }
+    // Schema-only alias/leaf/collection compile. Aggregate는 선언 의미와
+    // native binding 분리 이행 전까지 미지원으로 유지한다.
     static Status compile_schema(const SerializationIR& ir,BarePrimitiveProfile profile,
                                  cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) {
         const auto schema=ir.schema();
@@ -571,7 +591,27 @@ private:
             const auto op=ir.entry(static_cast<std::uint32_t>(i));if(!op)return Status::Error;
             if(op->op==SerializationIR::Op::Alias)continue;
             st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
-            st=PrimitiveWirePlan::compile_schema_leaf(node,profile,entry.leaf);if(st!=Status::Ok)return st;
+            if(node.kind==Kind::Array || node.kind==Kind::Sequence || node.kind==Kind::Map){
+                const auto known=[](const WireCollectionFlags& f){return f.external.has_value() && f.try_construct.has_value();};
+                const auto valid=[](const WireCollectionFlags& f){return f.external==false && f.try_construct==TryConstruct::Discard;};
+                if(!known(node.element_flags) || (node.kind==Kind::Map && !known(node.key_flags)))
+                    return Status::InsufficientInformation;
+                if(!valid(node.element_flags) || (node.kind==Kind::Map && !valid(node.key_flags)))
+                    return Status::Unsupported;
+                std::uint64_t bound=1;
+                if(node.kind==Kind::Array){
+                    st=budget.charge(node.dimensions.size(),0,0);if(st!=Status::Ok)return st;
+                    for(auto extent:node.dimensions){
+                        if(!extent || bound>(std::numeric_limits<std::uint64_t>::max)()/extent)return Status::LimitExceeded;
+                        bound*=extent;
+                    }
+                }else{
+                    if(!node.bound)return Status::InsufficientInformation;
+                    bound=*node.bound;
+                }
+                st=compile_collection(ir,*nodes,node.kind,node.element,node.key,bound,profile,entry);
+            }else st=PrimitiveWirePlan::compile_schema_leaf(node,profile,entry.leaf);
+            if(st!=Status::Ok)return st;
         }
         WirePlan next;next.state_=std::move(state);out=std::move(next);return Status::Ok;
     }
@@ -727,11 +767,9 @@ private:
     }
     Status map(cdr::CdrSizeCalculator& size,std::uint32_t index,const WirePlan::Entry& e,std::size_t depth) {
         if(!e.key || !e.element)return Status::Error;
-        const auto layout=plan_.layout();
-        const auto* nodes=layout.nodes();
-        if(!nodes || index>=nodes->size() || *e.key>=nodes->size())return Status::Error;
-        auto count=(*nodes)[index].bound;
-        if(!count)return Status::Unsupported;
+        const auto declared=plan_.declared_bound(index);
+        if(!declared || !*declared)return Status::Unsupported;
+        auto count=*declared;
         const auto& key=plan_.entry(*e.key);
         if(!key.leaf)return Status::Unsupported;
         switch(key.kind){
@@ -741,10 +779,10 @@ private:
         case Kind::String8:case Kind::String16:{
             // 각 위치의 62개 알파벳·숫자 선택으로 동일한 최대 길이의
             // 서로 다른 유효 UTF 키를 만들 수 있을 때만 증명한다.
-            const auto key_bound=(*nodes)[*e.key].bound;
-            if(count>(std::numeric_limits<std::uint32_t>::max)() || !key_bound)return Status::Unsupported;
+            const auto key_bound=plan_.declared_bound(*e.key);
+            if(count>(std::numeric_limits<std::uint32_t>::max)() || !key_bound || !*key_bound)return Status::Unsupported;
             std::uint64_t distinct=1;
-            for(std::uint64_t i=0;i<key_bound && distinct<count;++i)distinct*=62;
+            for(std::uint64_t i=0;i<*key_bound && distinct<count;++i)distinct*=62;
             if(distinct<count)return Status::Unsupported;
             break;
         }
@@ -775,13 +813,10 @@ private:
         if(e.leaf && !e.leaf.text())
             return size.scalar(e.leaf.width())?Status::Ok:Status::LimitExceeded;
         if(e.leaf.text() || e.kind==Kind::Sequence){
-            // immutable ValueLayout의 선언 bound만 사용한다. leaf.limit()/entry.limit는
-            // 실행 profile cap과 min된 값이므로 schema 최대 크기의 증거가 아니다.
-            const auto layout=plan_.layout();
-            const auto* nodes=layout.nodes();
-            if(!nodes || index>=nodes->size())return Status::Error;
-            const auto bound=(*nodes)[index].bound;
-            if(!bound)return Status::Unsupported; // 선언상 무한: Exact로 발행하지 않는다.
+            // 동일 semantic plan의 선언 bound만 사용한다. 실행 cap과 Unknown은 구분한다.
+            const auto declared=plan_.declared_bound(index);
+            if(!declared || !*declared)return Status::Unsupported;
+            const auto bound=*declared;
             const auto wire_limit=(std::numeric_limits<std::uint32_t>::max)();
             if(bound>(std::numeric_limits<std::size_t>::max)())return Status::LimitExceeded;
             const auto count=static_cast<std::size_t>(bound);

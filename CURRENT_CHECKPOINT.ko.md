@@ -1,3 +1,7 @@
+## 2026-12-15 — RFA-005d (PARTIAL, 검증 OPEN)
+
+부모 `cc2e38ad62fe42e91a3d5f36876726e8fea7b823`, DCR-420 PENDING. RFA-005d (PARTIAL): WirePlan collection trait(primitive/array extent/sequence-map cap/alias edge)를 native/schema 공통 helper로 통합, schema-only collection의 알려진 flags/bounds 검증 후 compile. GraphMaximum은 plan.declared_bound를 조회하여 ValueLayout 직접 접근 제거, 동일 Core size proof로 schema/native 최대 계산. known zero/Unknown 구분, 실행 cap을 선언 최대에 사용하지 않음. 신규 시험 fixture bound=5 cap=2의 XCDR2 Int32 sequence exact 24, unbounded Unknown, unknown admission과 이전 plan 보존(미실행). Aggregate schema compile, 전체 SIZE proof 및 static 연계는 OPEN. 제품 151 유지. configure/build/compile/link/test/install/CI/benchmark 미실행 [skip ci], WP13/WP14/G1~G7 OPEN. canonical/main/DynamicType/pinned Core 불변. 사용자 005g까지 명시 지시, 사용량 직접 조회 불가. 다음 005e KEY.
+
 ## 2026-12-15 — RFA-005c (PARTIAL, 검증 OPEN)
 
 부모 `cb525d574fcd1de1bd1da347890631a41e71f872`, DCR-419 PENDING. RFA-005c (PARTIAL): PrimitiveWirePlan의 기존 native leaf trait/폭/size admission을 finish_traits로 공유하고 schema-only alias/leaf WirePlan compile을 허용. schema-only leaf는 layout 권한 없음, 기존 encoder/decoder 동일 layout gate 유지. 기존 native graph compile/binding과 collection/aggregate schema compile은 아직 OPEN. 신규 엔진/제품 파일 없음. 기존 fixture에서 schema-only compile 성공/실행 bind 거부 및 실패 prior plan 보존으로 갱신(미실행). 제품 151 유지. configure/build/compile/link/test/install/CI/benchmark 미실행 [skip ci], WP13/WP14/G1~G7 OPEN. canonical/main/DynamicType/pinned Core 불변. 사용자 005g까지 명시 지시, 사용량 직접 조회 불가. 다음 005d 공통 최대 크기.
