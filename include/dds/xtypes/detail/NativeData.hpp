@@ -4024,6 +4024,55 @@ private:
             return copy_new_root(*control.payload,id,type,control.limits,budget,out);
         } catch(...) {return Status::Error;}
     }
+    // 전체 root 복합 교체는 이전 동적 값을 복제하지 않는다.
+    // 기존 ID의 재사용 금지를 위해 old registry 위치는 모두 tombstone으로 남기며,
+    // 새 root/후손은 기존 copy_record_tree로 동일 owner의 미발행 후보에 구축한다.
+    static Status replace_root_record(StorageState& control,const PayloadState& source,
+                                      OperationBudget& budget) {
+        const auto& old=*control.payload;
+        const auto* root=record_at(old,1);
+        if(!root || !record_at(source,1)) return Status::InvalidArgument;
+        if(!budget.remaining().depth) return Status::BudgetExceeded;
+        const auto limit=control.limits.max_live_instances;
+        if(!limit || source.live_children>=limit) return Status::LimitExceeded;
+        // 기존 공개 payload 소멸 작업을 사전 차감한다. 동적 값 복사는 하지 않는다.
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        std::size_t direct=root->aggregate.fields.size();
+        const auto add=[&](std::size_t count) noexcept {
+            if(count>max-direct) return false;
+            direct+=count;return true;
+        };
+        if((root->elements && !add(root->elements->size())) ||
+           (root->text && !add(root->text->size())) ||
+           (root->bits && !add(root->bits->size())) ||
+           (root->map_index && !add(root->map_index->size()))) return Status::BudgetExceeded;
+        auto status=reserve_reclaim_work(old,direct,budget);
+        if(status!=Status::Ok) return status;
+        status=budget.charge(1,0,sizeof(PayloadState));
+        if(status!=Status::Ok) return status;
+        const auto& account=control.account;
+        auto next=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
+            old.layout,old.resolved_type,old.kind,account);
+        next->value.emplace<InstanceRecord>(account,root->node,1);
+        // old ID 공간 + 실제 살아 있는 source 후손의 최종 registry 크기를 한 번 확보.
+        if(source.live_children>max-old.children.size()) return Status::LimitExceeded;
+        const auto count=old.children.size()+source.live_children;
+        if(count>next->children.max_size() || count>max/sizeof(InstanceRecord))
+            return Status::LimitExceeded;
+        status=budget.charge(0,0,count*sizeof(InstanceRecord));
+        if(status!=Status::Ok) return status;
+        if(count) next->children.reserve(count);
+        for(const auto& record:old.children) {
+            std::uint64_t dead=0;
+            status=append_record(*next,record.node,record.depth,limit,account,budget,dead,record.parent_id,false);
+            if(status!=Status::Ok) return status;
+        }
+        status=copy_record_tree(*next,1,source,1,limit,account,budget);
+        if(status!=Status::Ok) return status;
+        control.payload.swap(next);
+        ++control.revision;
+        return Status::Ok;
+    }
     // exact snapshot 대상의 복합 copy. 부재 Optional은 기본값 없이 새 record만 마련한다.
     static Status write_complex(StorageState& control,std::uint64_t base,const TypeRef& base_type,
                                 const ValueSelector& selector,const StorageState& from,OperationBudget& budget) noexcept {
@@ -4062,6 +4111,10 @@ private:
                     ++control.revision;return Status::Ok;
                 }
             }
+            // 부재 optional 해소는 id가 아직 root일 수 있으므로 반드시 빈 root selector로 제한.
+            // loan/subtree 교체는 기존 후보에서 다른 형제와 ID를 유지해야 한다.
+            if(base==1 && selector.path.empty() && !absent && record_at(*control.payload,1))
+                return replace_root_record(control,source,budget);
             std::shared_ptr<PayloadState> candidate;
             auto status=prepare_payload_candidate(control,budget,candidate);if(status!=Status::Ok) return status;
             if(absent) {

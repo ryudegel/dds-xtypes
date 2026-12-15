@@ -142,6 +142,49 @@ int main(){
     check(loan.read(number,value,budget)==Status::Precondition);
     // Cloned payload remains independent after root destruction.
     check(source.read(number,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==5);
+    // 전체 compound root 교체: old 70KB text를 복제하지 않으며 old child ID는 재사용하지 않는다.
+    {
+        TypeArenaBuilder large({{3,4},1000});
+        for(NodeId i=0;i<3;++i) large.reserve_node();
+        large.define_node(0,StringSpec{Kind::String8,0});
+        large.define_node(1,StructSpec{"TextItem",AggregateExt::Final,{},{{7,"text",0}}});
+        large.define_node(2,SequenceSpec{1,4});
+        auto work=enough();ValueLayout shape;
+        check(ValueLayout::compile(TypeRef(large.freeze(),2),work,shape)==Status::Ok);
+        const ValueSelector first{{IndexSelector{0},MemberSelector{7}}};
+        const ValueSelector second_text{{IndexSelector{1},MemberSelector{7}}};
+        DataAccessLimits small_owner{3,0,0,120*1024};
+        NativeData target,replacement;
+        check(NativeData::create(shape,{{first,{Kind::String8,std::string(70000,'a')}},
+            {second_text,{Kind::String8,std::string("old")}}},small_owner,work,target)==Status::Ok);
+        check(NativeData::create(shape,{{first,{Kind::String8,std::string("new")}}},
+            small_owner,work,replacement)==Status::Ok);
+        ConstBoundAccess stable;
+        check(target.bind_read(shape,stable)==Status::Ok);
+        std::uint64_t old_id=0,old_second=0;
+        check(stable.collection_child(1,0,old_id,work)==Status::Ok);
+        check(stable.collection_child(1,1,old_second,work)==Status::Ok);
+        DataStorageUsage before{},after{};
+        check(target.storage_usage(before)==Status::Ok && before.live_instances==3);
+        StagedWrite edit;
+        check(target.begin_write(shape,edit,work)==Status::LimitExceeded);
+        {
+            FailAllocation fail(0);
+            check(target.copy_same_layout(replacement,work)==Status::NoMemory);
+        }
+        check(target.storage_usage(after)==Status::Ok && after.charged_bytes==before.charged_bytes);
+        check(stable.collection_child(1,0,old_id,work)==Status::Ok);
+        check(target.copy_same_layout(replacement,work)==Status::Ok);
+        check(stable.collection_child(1,0,old_id,work)==Status::Precondition);
+        check(target.bind_read(shape,stable)==Status::Ok);
+        std::uint64_t new_id=0;
+        check(stable.collection_child(1,0,new_id,work)==Status::Ok && new_id>old_second);
+        check(target.storage_usage(after)==Status::Ok && after.live_instances==2);
+        ValueInput read{};
+        check(target.read(first,read,work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
+        check(target.read(second_text,read,work)==Status::NotFound);
+        check(replacement.read(first,read,work)==Status::Ok && std::get<std::string>(read.scalar)=="new");
+    }
     std::cout<<"clone allocation failures="<<clone_failures<<", construction="<<construction_failures
         <<", replacement="<<replacement_failures<<", selector="<<selector_failures<<", index="<<index_failures<<'\n';
 }
