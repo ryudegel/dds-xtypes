@@ -167,7 +167,10 @@ int main(){
         DataStorageUsage before{},after{};
         check(target.storage_usage(before)==Status::Ok && before.live_instances==3);
         StagedWrite edit;
-        check(target.begin_write(shape,edit,work)==Status::LimitExceeded);
+        // 새 작업량 계정으로 owner cap 실패와 누적 budget 소진을 구분한다.
+        auto edit_work=enough();
+        check(target.begin_write(shape,edit,edit_work)==Status::LimitExceeded);
+        work=enough();
         {
             FailAllocation fail(0);
             check(target.copy_same_layout(replacement,work)==Status::NoMemory);
