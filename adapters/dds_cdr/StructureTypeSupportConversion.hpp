@@ -313,20 +313,36 @@ private:
         bool optional=false;
     };
 
+    // child 선택과 typed field mapping에서 같은 선언/MemberId 증거를 확인한다.
+    // owner 포인터의 수명은 호출자가 보유한 declaration.owner가 pin한다.
+    static Status resolve_member(const ValueLayout& layout,std::uint32_t node,MemberId member,
+                                 OperationBudget& budget,LayoutAddress& address,
+                                 LayoutMemberDeclaration& declaration,const StructSpec*& owner) noexcept {
+        LayoutAddress candidate{};
+        auto st=layout.resolve_structure_member(node,member,budget,candidate);
+        if(st!=Status::Ok)return st;
+        LayoutMemberDeclaration site;
+        st=layout.structure_member_declaration(candidate,budget,site);
+        if(st!=Status::Ok)return st;
+        const auto* definition=std::get_if<StructSpec>(&site.owner.spec());
+        if(!definition || site.index>=definition->members.size() ||
+           definition->members[site.index].id!=member)return Status::Error;
+        address=candidate;
+        declaration=std::move(site);
+        owner=definition;
+        return Status::Ok;
+    }
+
     // 선언의 원본 owner와 layout child 좌표를 동시에 해소한다. 실제 instance는 DAT에서 별도로 확인한다.
     // 아직 nested key와 external/non_serialized 변환은 허용하지 않는다.
     static Status select_child(const ValueLayout& layout,std::uint32_t parent_node,MemberId member,
                                OperationBudget& budget,SelectedChild& out) noexcept {
         LayoutAddress address{};
-        auto st=layout.resolve_structure_member(parent_node,member,budget,address);
-        if(st!=Status::Ok)return st;
         LayoutMemberDeclaration declaration;
-        st=layout.structure_member_declaration(address,budget,declaration);
+        const StructSpec* owner=nullptr;
+        auto st=resolve_member(layout,parent_node,member,budget,address,declaration,owner);
         if(st!=Status::Ok)return st;
-        const auto* owner=std::get_if<StructSpec>(&declaration.owner.spec());
-        if(!owner || declaration.index>=owner->members.size())return Status::Error;
         const auto& parent=owner->members[declaration.index];
-        if(parent.id!=member)return Status::Error;
         if(parent.key || parent.external || parent.non_serialized)return Status::Unsupported;
         auto type=declaration.owner.related(parent.type);
         auto node=(*layout.nodes())[address.node].slots[address.slot].child;
@@ -543,16 +559,13 @@ private:
         constexpr auto kind=Nested::nested?Kind::Structure:ScalarValueTransfer::kind<V>();
         if(kind==Kind::None)return Status::Unsupported;
         LayoutAddress address{};
-        auto st=layout.resolve_structure_member(node,F::id,budget,address);
+        LayoutMemberDeclaration declaration;
+        const StructSpec* owner=nullptr;
+        auto st=resolve_member(layout,node,F::id,budget,address,declaration,owner);
         if(st==Status::NotFound)return Status::InvalidArgument;
         if(st!=Status::Ok)return st;
-        LayoutMemberDeclaration declaration;
-        st=layout.structure_member_declaration(address,budget,declaration);
-        if(st!=Status::Ok)return st;
-        const auto* owner=std::get_if<StructSpec>(&declaration.owner.spec());
-        if(!owner || owner->ext!=ext || declaration.index>=owner->members.size())return Status::Error;
+        if(owner->ext!=ext)return Status::Error;
         const auto& member=owner->members[declaration.index];
-        if(member.id!=F::id)return Status::Error;
         // 키 표시가 양쪽 선언에서 같을 때만 exact 값을 전달한다.
         if(member.optional!=Traits::optional || member.key!=StaticFieldIsKey<F>::value)return Status::InvalidArgument;
         if(member.external || member.non_serialized)return Status::Unsupported;

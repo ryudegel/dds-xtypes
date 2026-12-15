@@ -60,6 +60,18 @@ int main() {
         b.define_node(2,AliasSpec{"SeqAlias",1});
         ValueLayout layout;
         check(ValueLayout::compile(TypeRef(b.freeze(),2),work,layout)==Status::Ok);
+        const auto original=layout.root();
+        auto index=original;
+        OperationBudget denied({0,0,0,0});
+        check(layout.resolve_alias(index,denied)==Status::BudgetExceeded && index==original);
+        check(ValueLayout{}.resolve_alias(index,work)==Status::Precondition && index==original);
+        auto invalid=(std::numeric_limits<std::uint32_t>::max)();
+        check(layout.resolve_alias(invalid,work)==Status::InvalidArgument &&
+            invalid==(std::numeric_limits<std::uint32_t>::max)());
+        check(layout.resolve_alias(index,work)==Status::Ok && index!=original &&
+            (*layout.nodes())[index].kind==Kind::Sequence);
+        const auto resolved=index;
+        check(layout.resolve_alias(index,denied)==Status::Ok && index==resolved);
         WireSchema schema;
         check(NativeSchema::from_layout(layout,work,schema)==Status::Ok);
         SerializationIR native,wire;

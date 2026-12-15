@@ -66,6 +66,10 @@ public:
      */
     Status resolve_declared(MemberId member,LayoutAddress& out) const noexcept;
 
+    // 동일 불변 layout의 alias chain만 해소한다. 실패 시 index는 보존한다.
+    // 선언 provenance가 필요한 호출은 원본 TypeRef도 별도로 대조한다.
+    Status resolve_alias(std::uint32_t& index,OperationBudget& budget) const noexcept;
+
     // 어느 구조체 node에서 보는 MemberId인지 명시한다. alias가 있으면 동일 layout 안에서만 해소한다.
     // 결과는 layout slot이며, 해당 값 instance에 실제로 접근할 수 있는지는 DAT가 따로 검사한다.
     Status resolve_structure_member(std::uint32_t node,MemberId id,OperationBudget& budget,

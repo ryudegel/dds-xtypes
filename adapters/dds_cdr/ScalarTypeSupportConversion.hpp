@@ -92,12 +92,8 @@ public:
 private:
     static Status check_root(const ValueLayout& layout,Kind kind,OperationBudget& budget) noexcept {
         auto root=layout.root();
-        const auto& nodes=*layout.nodes();
-        while(nodes[root].related){
-            const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-            root=*nodes[root].related;
-        }
-        return nodes[root].kind==kind?Status::Ok:Status::InvalidArgument;
+        const auto st=layout.resolve_alias(root,budget);if(st!=Status::Ok)return st;
+        return (*layout.nodes())[root].kind==kind?Status::Ok:Status::InvalidArgument;
     }
 };
 

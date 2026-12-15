@@ -1123,6 +1123,9 @@ int main(){
             dyn->borrow_data(d,dw)==Status::Ok && dyn->borrow_data(d,dr)==Status::Ok &&
             wrong->create_data(budget,w)==Status::Ok && wrong->borrow_data(w,ww)==Status::Ok);
         check(stat->set(sw,255,budget)==Status::Ok);
+        const DynamicTypeSupport empty_support;
+        check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,empty_support,dw,budget)==Status::Precondition);
+        check(ScalarTypeSupportConversion::from_dynamic(empty_support,dr,*stat,sw,budget)==Status::Precondition);
         check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,*wrong,ww,budget)==Status::InvalidArgument);
         check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,*dyn,ww,budget)==Status::Precondition);
         check(ScalarTypeSupportConversion::to_dynamic(*stat,sr,*dyn,dw,budget)==Status::Ok);

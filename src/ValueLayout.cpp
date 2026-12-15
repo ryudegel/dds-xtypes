@@ -241,14 +241,29 @@ Status ValueLayout::resolve_declared(MemberId member,LayoutAddress& out) const n
         return status;
     }
 
+Status ValueLayout::resolve_alias(std::uint32_t& index,OperationBudget& budget) const noexcept {
+        if(!state_)return Status::Precondition;
+        const auto& nodes=state_->nodes;
+        if(index>=nodes.size())return Status::InvalidArgument;
+        auto candidate=index;
+        std::size_t edges=0;
+        while(nodes[candidate].related){
+            const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
+            const auto next=*nodes[candidate].related;
+            // 발행된 layout은 검증된 alias DAG다. 손상된 edge는 추정하지 않는다.
+            if(nodes[candidate].kind!=Kind::Alias || next>=nodes.size() || ++edges>=nodes.size())
+                return Status::Error;
+            candidate=next;
+        }
+        if(nodes[candidate].kind==Kind::Alias)return Status::Error;
+        index=candidate;
+        return Status::Ok;
+    }
+
 Status ValueLayout::resolve_structure_member(std::uint32_t node,MemberId id,OperationBudget& budget,
                                     LayoutAddress& out) const noexcept {
-        if(!state_)return Status::Precondition;
-        if(node>=state_->nodes.size())return Status::InvalidArgument;
-        while(state_->nodes[node].related){
-            const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-            node=*state_->nodes[node].related;
-        }
+        const auto resolved=resolve_alias(node,budget);
+        if(resolved!=Status::Ok)return resolved;
         const auto& structure=state_->nodes[node];
         if(structure.kind!=Kind::Structure)return Status::Unsupported;
         std::size_t slot=0;

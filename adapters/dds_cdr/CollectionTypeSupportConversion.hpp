@@ -129,26 +129,17 @@ private:
         return std::is_same_v<Element,std::int32_t>?Kind::Int32:Kind::Boolean;
     }
 
-    static Status resolve(const ValueLayout& layout,std::uint32_t& index,OperationBudget& budget) noexcept {
-        const auto& nodes=*layout.nodes();
-        while(nodes[index].related){
-            const auto st=budget.charge(1,0,0);if(st!=Status::Ok)return st;
-            index=*nodes[index].related;
-        }
-        return Status::Ok;
-    }
-
     static Status check_collection(const ValueLayout& layout,Kind shape,Kind kind,std::size_t extent,
                                    OperationBudget& budget) noexcept {
         auto root=layout.root();
-        auto st=resolve(layout,root,budget);if(st!=Status::Ok)return st;
+        auto st=layout.resolve_alias(root,budget);if(st!=Status::Ok)return st;
         const auto& nodes=*layout.nodes();
         const auto& collection=nodes[root];
         if(collection.kind!=shape || !collection.element)return Status::InvalidArgument;
         if(shape==Kind::Array && (collection.dimensions.size()!=1 || collection.dimensions.front()!=extent))
             return Status::InvalidArgument;
         auto element=*collection.element;
-        st=resolve(layout,element,budget);if(st!=Status::Ok)return st;
+        st=layout.resolve_alias(element,budget);if(st!=Status::Ok)return st;
         return nodes[element].kind==kind?Status::Ok:Status::InvalidArgument;
     }
 };
