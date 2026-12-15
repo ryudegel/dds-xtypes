@@ -1,7 +1,7 @@
 #include <dds/xtypes/detail/BindingDataReference.hpp>
+#include "allocation_failure_fixture.hpp"
 #include <cstdlib>
 using namespace dds::xtypes::detail;
-static void check(bool ok){if(!ok) std::abort();}
 int main(){
     TypeArenaBuilder b({{4,8},1000});
     for(unsigned i=0;i<4;++i)b.reserve_node();
@@ -14,9 +14,19 @@ int main(){
     BindingDataReference root;
     check(BindingDataReference::create(TypeRef(arena,3),{2,0,2,1024*1024},budget,root)==Status::Ok);
     MemberId id=0;check(root.member_by_name("id",id,budget)==Status::Ok && id==9);
-    check(binding_write(root,id,std::int32_t{17},budget)==Status::Ok);
+    {
+        FailAllocation fail(0);
+        check(binding_write(root,id,std::int32_t{17},budget)==Status::Ok);
+    }
     auto shared=root;std::int32_t out=0;
-    check(binding_read(shared,id,out,budget)==Status::Ok && out==17);
+    {
+        FailAllocation fail(0);
+        check(binding_read(shared,id,out,budget)==Status::Ok && out==17);
+    }
+    OperationBudget no_depth({100,100,0,1024});
+    check(binding_write(root,id,std::int32_t{18},no_depth)==Status::BudgetExceeded);
+    check(binding_read(root,id,out,budget)==Status::Ok && out==17);
+    check(binding_read(root,8,out,budget)==Status::NotFound && out==17);
     auto moved=std::move(shared);check(!shared);
     check(binding_read(shared,9,out,budget)==Status::Precondition && out==17);
     check(binding_read(moved,9,out,budget)==Status::Ok && out==17);
@@ -29,7 +39,11 @@ int main(){
     check(root.member_by_index(2,id,budget)==Status::NotFound);
     BindingDataReference loan;check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);
     check(loan.resize(2,budget)==Status::Ok);
-    check(binding_write(loan,1,std::int32_t{42},budget)==Status::Ok);
+    {
+        FailAllocation fail(0);
+        check(binding_write(loan,1,std::int32_t{42},budget)==Status::Ok);
+        check(binding_read(loan,1,out,budget)==Status::Ok && out==42);
+    }
     check(binding_read(root,9,out,budget)==Status::Precondition);
     auto loan_copy=loan;check(root.return_loan(loan)==Status::Ok);
     check(binding_read(loan_copy,1,out,budget)==Status::Precondition);
@@ -47,6 +61,8 @@ int main(){
     check(loan.read_values(BindingDataReference::self_id,Kind::Int32,budget,values)==Status::Ok);
     check(loan.read_values(0,Kind::Int32,budget,values)==Status::InvalidArgument);
     check(loan.write_values(BindingDataReference::self_id,input,budget)==Status::Precondition);
+    check(binding_write(loan,0,std::int32_t{99},budget)==Status::Precondition);
+    check(binding_read(loan,0,out,budget)==Status::Ok && out==11);
     check(root.read_values(7,Kind::Int32,budget,values)==Status::Precondition);
     std::size_t needed=99;
     check(loan.measure_bulk(BindingDataReference::self_id,{0,2,Kind::Int32},needed,budget)==Status::Ok && needed==2);

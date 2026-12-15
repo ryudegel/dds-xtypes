@@ -178,16 +178,47 @@ public:
         return std::get<Lease>(owner_)->item_count({},out,budget);
     }
     Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
-        ValueSelector path;auto status=selector(id,path,budget);
+        View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
-        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read(path,out,budget);
-        return std::get<Lease>(owner_)->read(path,out,budget);
+        status=validate_scalar_id(view,id,budget);
+        if(status!=Status::Ok) return status;
+        if(!scalar_member_view(view.kind)) {
+            if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read({},out,budget);
+            return std::get<Lease>(owner_)->read({},out,budget);
+        }
+        if(budget.remaining().depth<1) return Status::BudgetExceeded;
+        if(view.kind!=Kind::Structure)
+            return NativeData::read_collection_element(*view.payload,view.id,id,out,budget);
+        const auto* record=NativeData::record_at(*view.payload,view.id);
+        if(!record) return Status::Error;
+        std::size_t slot=0;
+        status=NativeData::find_slot(*view.payload,*record,id,slot,budget);
+        return status==Status::Ok?NativeData::read_field(*view.payload,*record,slot,out,budget):status;
     }
     Status write(MemberId id,const ValueInput& value,OperationBudget& budget) noexcept {
-        ValueSelector path;auto status=selector(id,path,budget);
+        View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
-        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write(path,value,budget);
-        return std::get<Lease>(owner_)->write(path,value,budget);
+        status=validate_scalar_id(view,id,budget);
+        if(status!=Status::Ok) return status;
+        if(!scalar_member_view(view.kind)) {
+            if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write({},value,budget);
+            return std::get<Lease>(owner_)->write({},value,budget);
+        }
+        // 기존 typed values 경로와 동일한 writable root/active loan 권한.
+        auto* state=writable_state();
+        if(!state) return Status::Precondition;
+        if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        if(budget.remaining().depth<1) return Status::BudgetExceeded;
+        auto& payload=*state->payload;
+        if(view.kind==Kind::Structure) {
+            auto* record=NativeData::record_at(payload,view.id);
+            if(!record) return Status::Error;
+            std::size_t slot=0;
+            status=NativeData::find_slot(payload,*record,id,slot,budget);
+            if(status==Status::Ok) status=NativeData::write_field(payload,*record,slot,value,budget);
+        } else status=NativeData::write_collection_element(payload,view.id,id,value,budget);
+        if(status==Status::Ok) ++state->revision;
+        return status;
     }
     /**
      * @brief 선언 멤버 또는 현재 컬렉션 자체의 owning 원소 목록을 반환한다.
@@ -248,16 +279,9 @@ public:
         static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
         ValueSelector path;const auto status=collection_selector(id,path,budget);
         if(status!=Status::Ok) return status;
-        NativeData::StorageState* state=nullptr;
         std::uint64_t base=1;
-        if(auto* root=std::get_if<Root>(&owner_)) {
-            state=(*root)->state_.get();
-            if(!NativeData::available((*root)->state_)) return Status::Precondition;
-        } else if(auto* loan=std::get_if<Lease>(&owner_)) {
-            const auto* active=(*loan)->writable();
-            if(!active) return Status::Precondition;
-            state=(*loan)->control_.get();base=active->instance;
-        } else return Status::Precondition;
+        auto* state=writable_state(&base);
+        if(!state) return Status::Precondition;
         if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         std::uint64_t instance=0;
         Status changed;
@@ -396,6 +420,36 @@ private:
             return Status::Ok;
         }
         return Status::Precondition;
+    }
+    // 단일 scalar API의 기존 ID admission을 owning selector 없이 수행한다.
+    static bool scalar_member_view(Kind kind) noexcept {
+        return kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence;
+    }
+    static Status validate_scalar_id(const View& view,MemberId id,OperationBudget& budget) noexcept {
+        if(!scalar_member_view(view.kind))
+            return id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
+        if(id==self_id) return Status::InvalidArgument;
+        const auto status=budget.charge(1,1,0);
+        if(status!=Status::Ok) return status;
+        if(view.kind!=Kind::Structure) {
+            const auto count=NativeData::collection_size(*view.payload,view.id);
+            if(!count || id>=*count) return Status::NotFound;
+        }
+        return Status::Ok;
+    }
+    NativeData::StorageState* writable_state(std::uint64_t* base=nullptr) noexcept {
+        if(auto* root=std::get_if<Root>(&owner_)) {
+            if(!NativeData::available((*root)->state_)) return nullptr;
+            if(base) *base=1;
+            return (*root)->state_.get();
+        }
+        if(auto* loan=std::get_if<Lease>(&owner_)) {
+            const auto* active=(*loan)->writable();
+            if(!active) return nullptr;
+            if(base) *base=active->instance;
+            return (*loan)->control_.get();
+        }
+        return nullptr;
     }
     // 컬렉션 단위 API는 원소 index API와 다르다. 현재 배열/시퀀스에서는 self만
     // 허용하고 구조체에서는 실제 선언 멤버를 사용한다. optional 생성은 하지 않는다.
