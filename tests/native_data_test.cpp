@@ -343,6 +343,35 @@ int main() {
         check(before.read_slot(1,address,result,work)==Status::Ok &&
             std::get<std::int64_t>(result.scalar)==111);
     }
+    // 동일 immutable layout projection만 재사용; 독립 layout은 양쪽 projection 유지.
+    {
+        auto setup=enough();
+        TypeArenaBuilder types({{1,1},100});
+        const auto node=types.reserve_node();
+        types.define_node(node,PrimitiveSpec{Kind::Int32});
+        const TypeRef type(types.freeze(),node);
+        ValueLayout one,two;
+        check(ValueLayout::compile(type,setup,one)==Status::Ok);
+        check(ValueLayout::compile(type,setup,two)==Status::Ok);
+        check(one.nodes()!=two.nodes());
+        const ValueLayout shared=one;
+        auto same_work=enough(),distinct_work=enough();
+        NativeConversionPlan same,distinct;
+        check(NativeConversionPlan::make(one,shared,same_work,same)==Status::Ok);
+        check(NativeConversionPlan::make(one,two,distinct_work,distinct)==Status::Ok);
+        check(same_work.remaining().steps>distinct_work.remaining().steps);
+        check(same_work.remaining().bytes>distinct_work.remaining().bytes);
+        const auto* saved=same.steps();
+        OperationBudget denied({0,0,0,0});
+        check(NativeConversionPlan::make(one,shared,denied,same)==Status::BudgetExceeded);
+        check(same.steps()==saved);
+        NativeData source,target;
+        check(NativeData::create(one,{},limits,setup,source)==Status::Ok);
+        check(NativeData::create(shared,{},limits,setup,target)==Status::Ok);
+        check(source.write({}, {Kind::Int32,std::int64_t{321}},setup)==Status::Ok);
+        check(NativeConversion::execute(same,target,source,setup)==Status::Ok);
+        check(read_int(target,setup)==321 && read_int(source,setup)==321);
+    }
     static_assert(!std::is_copy_constructible_v<NativeData>);
     static_assert(std::is_nothrow_move_constructible_v<NativeData>);
     TypeArenaBuilder builder({{4,8},1000});

@@ -1,0 +1,19 @@
+path	baseline_blob_sha	baseline_lines	baseline_utf8_bytes	direct_project_includes	owner_check	decision	responsibility
+include/dds/xtypes/detail/BulkAccess.hpp	eccbfacf183145cbe27f0216ed60b803e235feda	37	1996	ByteView.hpp;OperationBudget.hpp;TypeMetadata.hpp	PASS_LEXICAL	RETAIN	range/overlap/callback contracts
+include/dds/xtypes/detail/TypedBlock.hpp	36b869cea0adbbb7291a89cf4316ae191030fa2c	238	12601	FixedScalarStorage.hpp;BulkAccess.hpp;CanonicalBoolean.hpp;SampleStorageAllocator.hpp	PASS_LEXICAL	RETAIN	exact holder vector and bulk
+include/dds/xtypes/detail/FixedScalarStorage.hpp	2e4081911d2619728b2c66077829d584a54d11cc	90	4437	OperationBudget.hpp;ScalarValue.hpp;TypeRef.hpp	PASS_LEXICAL	RETAIN	scalar domain/default and width
+include/dds/xtypes/detail/NativeData.hpp	bd16bf878431bcd37ccf48c706928d2a446b86cb	1462	103980	ValueLayout.hpp;ScalarValue.hpp;FixedScalarStorage.hpp;TypeView.hpp;TypedBlock.hpp;SampleStorageAllocator.hpp	PASS_LEXICAL	RETAIN	single root authority and external template closure
+include/dds/xtypes/detail/ValueLayout.hpp	5c3c3f443e09e444da69e6d51bea7edf46a20658	142	7287	OperationBudget.hpp;TypeView.hpp	PASS_LEXICAL	RETAIN	immutable layout/provenance/index
+include/dds/xtypes/detail/NativeSchema.hpp	cec3c8e1fa227c76d63ab1585a948dc8de43ce47	27	1137	ValueLayout.hpp;WireSchema.hpp	PASS_LEXICAL	RETAIN	native schema projection WP06
+include/dds/xtypes/detail/SerializationIR.hpp	2c42aab40df241fb881458a61748476bcf425edb	134	5178	ValueLayout.hpp	PASS_LEXICAL	RETAIN	native lowering WP07
+include/dds/xtypes/detail/NativeConversionPlan.hpp	e318964ff9831ec253630e349da680596b7cc2f4	44	1706	NativeSchema.hpp;WireAssignability.hpp	PASS_LEXICAL	RETAIN	immutable conversion plan WP06
+include/dds/xtypes/detail/NativeConversion.hpp	7a2e4ccc85f99cbdefd9801617059b086805c008	17	422	NativeConversionPlan.hpp;NativeData.hpp	PASS_LEXICAL	RETAIN	staged conversion WP06
+include/dds/xtypes/detail/SampleStorageAllocator.hpp	8df9027a18e7e3bf19effdc06eb84316736a2c72	129	4946		PASS_LEXICAL	RETAIN	same owner live ledger and PMR
+src/NativeData.cpp	d95b65a8daff340aba0bfc041b4f74ce1cbe8b46	5676	330184	NativeData.hpp	PASS_LEXICAL	RETAIN	root/loan/stage implementation
+src/ValueLayout.cpp	46b570cb145bebcdd7d3bf58a642cd31dcedfb00	320	16881	ValueLayout.hpp	PASS_LEXICAL	RETAIN	layout compiler and identity
+src/TypedBlock.cpp	cbd271d5bd342036a340dce4ddfaeff6d8e6380e	335	18003	TypedBlock.hpp	PASS_LEXICAL	RETAIN	typed bulk and vector implementation
+src/FixedScalarStorage.cpp	5d3e12b0358bc602a247a9ffd95d1ab834a9cdb3	130	7238	FixedScalarStorage.hpp	PASS_LEXICAL	RETAIN	scalar validation/default
+src/SampleStorageAllocator.cpp	7b5c55503bbf207ad3c70ddfffb437b384fb78b8	24	966	SampleStorageAllocator.hpp	PASS_LEXICAL	RETAIN	PMR virtual methods
+src/NativeSchema.cpp	98215d87c81da6d3a8ab2edeb62edefb9ebb5c52	160	10848	NativeSchema.hpp	PASS_LEXICAL	RETAIN	projection implementation
+src/NativeConversionPlan.cpp	f2fd8c9e29320033d219faafdae834916f1bc599	78	4853	NativeConversionPlan.hpp	PASS_LEXICAL	OPTIMIZED_SHARED_PROJECTION	plan admission and projection reuse
+src/NativeConversion.cpp	17ecebf9d75727ab07e6b3502d7dcef1ffd1b965	62	3544	NativeConversion.hpp	PASS_LEXICAL	RETAIN	staged execution/UTF trim

@@ -7,7 +7,12 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
         try{
             WireSchema to,from;
             auto st=NativeSchema::from_layout(target,budget,to);if(st!=Status::Ok)return st;
-            st=NativeSchema::from_layout(source,budget,from);if(st!=Status::Ok)return st;
+            // 동일 immutable layout State를 참조할 때만 WireSchema snapshot 공유.
+            // 별도 layout의 동등 타입 추정이나 ID-only shortcut은 사용하지 않는다.
+            if(target.nodes()==source.nodes())from=to;
+            else{
+                st=NativeSchema::from_layout(source,budget,from);if(st!=Status::Ok)return st;
+            }
             WireAssignment verdict;
             st=WireAssignability::compare(to,from,budget,verdict);if(st!=Status::Ok)return st;
             if(verdict.verdict!=WireAssignmentVerdict::Assignable)return Status::Unsupported;
