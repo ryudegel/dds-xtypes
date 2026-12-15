@@ -88,6 +88,26 @@ int main(){
         return status==Status::NoMemory;
     });
     check(failures>0);
+    // 같은 optional compound prefix를 두 초기값이 공유해도 새 child는 한 번만 생성된다.
+    auto optional_limits=limits;optional_limits.max_live_instances=5;
+    auto optional_initial=initial;
+    optional_initial.push_back({path({9,7}),{Kind::Int32,std::int64_t{81}}});
+    optional_initial.push_back({path({9,8}),{Kind::String8,std::string("optional")}});
+    NativeData optional_root;auto attempt=enough();
+    check(NativeData::create(layout,optional_initial,optional_limits,attempt,optional_root)==Status::Ok);
+    check(optional_root.storage_usage(usage)==Status::Ok && usage.live_instances==5);
+    const auto optional_path=path({9,7});
+    {
+        FailAllocation fail(0);
+        check(optional_root.read(optional_path,value,attempt)==Status::Ok &&
+            std::get<std::int64_t>(value.scalar)==81);
+    }
+    check(optional_root.read(path({9,8}),value,attempt)==Status::Ok &&
+        std::get<std::string>(value.scalar)=="optional");
+    auto duplicates=optional_initial;duplicates.push_back(optional_initial.back());
+    check(NativeData::create(layout,duplicates,optional_limits,attempt,optional_root)==Status::InvalidArgument);
+    check(optional_root.read(optional_path,value,attempt)==Status::Ok &&
+        std::get<std::int64_t>(value.scalar)==81);
     root=NativeData{};
     check(bound.read_slot(4,number,value,budget)==Status::Precondition);
 }

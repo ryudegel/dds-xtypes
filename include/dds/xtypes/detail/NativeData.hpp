@@ -273,8 +273,9 @@ public:
                 std::size_t slot=0;
                 const auto found=locate_member(*state_->payload,selector,instance,slot,budget);
                 if (found!=Status::Ok) return found;
-                if (!record_at(*state_->payload,instance)->aggregate.fields[slot].value) return Status::NotFound;
-                kind=record_at(*state_->payload,instance)->choice?AddressKind::UnionBranch:AddressKind::MemberSlot;
+                const auto* target=record_at(*state_->payload,instance);
+                if (!target || !target->aggregate.fields[slot].value) return Status::NotFound;
+                kind=target->choice?AddressKind::UnionBranch:AddressKind::MemberSlot;
                 position=slot;
             } else {
                 const auto index=element_index(selector);
@@ -931,8 +932,11 @@ private:
     }
     // 기본 typed block과 복합 ID 배열은 동일 count 조회를 사용한다.
     static std::optional<std::size_t> collection_size(const PayloadState& payload,std::uint64_t id) noexcept {
-        if(const auto* block=block_at(payload,id)) return block->size();
+        if(id==1) {
+            if(const auto* block=std::get_if<TypedBlock>(&payload.value)) return block->size();
+        }
         const auto* record=record_at(payload,id);
+        if(id!=1 && record && record->block) return record->block->size();
         if(record && record->elements) return record->elements->size();
         if(record && record->text) return record->text->size();
         if(record && record->map) return record->aggregate.fields.size()/2;
@@ -1200,6 +1204,16 @@ private:
                             MemberId id,std::size_t& out,OperationBudget& budget) noexcept {
         return payload.layout.find_member_slot(record.node,id,out,&budget);
     }
+    // 이미 찾은 slot은 재검색하지 않는다. 초기 후보 및 일반 selector가 공유한다.
+    static Status member_child(const PayloadState& payload,const InstanceRecord& record,
+                               std::size_t slot,std::uint64_t& child) noexcept {
+        const auto& field=record.aggregate.fields[slot];
+        if(!field.value) return Status::NotFound;
+        const auto* value=std::get_if<ChildInstance>(&*field.value);
+        if(!value) return Status::Unsupported;
+        if(!record_at(payload,value->id)) return Status::Error;
+        child=value->id;return Status::Ok;
+    }
     // MemberSelector/IndexSelector가 섞인 경로를 실제 child ID로 반복 해소.
     // 선언 alias는 마지막 이동 시 원래 layout node를 유지한다.
     static Status follow_child(const PayloadState& payload,std::uint64_t current,
@@ -1214,6 +1228,7 @@ private:
             const auto found=lookup_collection_child(payload,current,index->index,child,budget);
             if(found!=Status::Ok) return found;
             declared=*node.element;
+            return Status::Ok; // collection child helper에서 alive/parent 검사 완료
         } else if(const auto* key=std::get_if<MapKey>(&step)) {
             if(!record->map) return Status::Unsupported;
             std::size_t entry=0;
@@ -1228,18 +1243,17 @@ private:
             child=value->id;declared=*node.element;
             const auto* next=record_at(payload,child);
             if(!next || next->parent_id!=current) return Status::Error;
+            return Status::Ok;
         } else if(const auto* member=std::get_if<MemberSelector>(&step)) {
             if(record->block || record->elements || record->text || record->map) return Status::Unsupported;
             std::size_t slot=0;
             const auto status=find_slot(payload,*record,member->id,slot,budget);
             if(status!=Status::Ok) return status;
-            const auto& field=record->aggregate.fields[slot];
-            if(!field.value) return Status::NotFound;
-            const auto* value=std::get_if<ChildInstance>(&*field.value);
-            if(!value) return Status::Unsupported;
-            child=value->id;declared=record_slots(payload,*record)[slot].child;
+            const auto found=member_child(payload,*record,slot,child);
+            if(found!=Status::Ok) return found;
+            declared=record_slots(payload,*record)[slot].child;
+            return Status::Ok;
         } else return Status::Unsupported;
-        return record_at(payload,child)?Status::Ok:Status::Error;
     }
     static Status locate_instance(const PayloadState& payload,const ValueSelector& selector,
                                   std::uint64_t& out,std::uint32_t& declared,OperationBudget& budget,
@@ -1766,8 +1780,8 @@ private:
                 const auto& field=record->aggregate.fields[2*entry+1];
                 if(!field.value) return Status::Error;
                 const auto* child=std::get_if<ChildInstance>(&*field.value);
-                if(!child || !record_at(payload,child->id) || record_at(payload,child->id)->parent_id!=id)
-                    return Status::Error;
+                const auto* next=child?record_at(payload,child->id):nullptr;
+                if(!next || next->parent_id!=id) return Status::Error;
                 out=child->id;return Status::Ok;
             }
             if(found!=Status::NotFound) return found;
@@ -4235,15 +4249,23 @@ private:
                     const auto found=find_slot(payload,*record,member->id,slot,budget);
                     if(found!=Status::Ok) return found;
                     if(record->choice && record->choice->active!=slot) return Status::NotFound;
+                    std::uint64_t child=0;
                     if(!record->aggregate.fields[slot].value) {
-                        std::uint64_t created=0;
-                        const auto status=create_optional_child(payload,current,slot,limit,account,budget,created,true);
+                        const auto status=create_optional_child(payload,current,slot,limit,account,budget,child,true);
+                        if(status!=Status::Ok) return status;
+                        // append로 record pointer가 무효화될 수 있어 생성된 ID만 사용한다.
+                        if(!record_at(payload,child)) return Status::Error;
+                    } else {
+                        const auto status=member_child(payload,*record,slot,child);
                         if(status!=Status::Ok) return status;
                     }
+                    current=child;continue;
                 } else if(const auto* key=std::get_if<MapKey>(&path[i])) {
-                    std::uint64_t created=0;
-                    const auto status=prepare_map_child(payload,current,*key,limit,account,budget,created,true);
+                    std::uint64_t child=0;
+                    const auto status=prepare_map_child(payload,current,*key,limit,account,budget,child,true);
                     if(status!=Status::Ok) return status;
+                    // existing/new key는 prepare_map_child가 검증하고 child ID를 반환한다.
+                    current=child;continue;
                 }
                 std::uint64_t child=0;std::uint32_t declared=0;
                 const auto found=follow_child(payload,current,path[i],child,declared,budget);
