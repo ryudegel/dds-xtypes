@@ -1,5 +1,6 @@
 #include <dds/xtypes/detail/ValueLayout.hpp>
 #include <dds/xtypes/detail/NativeSchema.hpp>
+#include <dds/xtypes/detail/SerializationIR.hpp>
 #include <dds/xtypes/detail/WireAssignability.hpp>
 #include <dds/xtypes/detail/NativeConversionPlan.hpp>
 #include <cstdlib>
@@ -20,6 +21,58 @@ template<class T> struct can_borrow_temporary<T,std::void_t<decltype(std::declva
 int main() {
     static_assert(!can_borrow_temporary<ValueLayout>::value);
     static_assert(!can_borrow_temporary<WireSchema>::value);
+    // IR의 full-sample schema 경로는 DAT layout 없이도 동작하며 unknown
+    // bound와 재귀 edge를 원본 snapshot에 그대로 보존한다.
+    {
+        auto work=enough();
+        std::vector<WireSchemaNode> nodes(3);
+        nodes[0].kind=Kind::Alias;nodes[0].related=1;
+        nodes[1].kind=Kind::Sequence;nodes[1].element=2;
+        nodes[2].kind=Kind::Sequence;nodes[2].element=1;nodes[2].bound=0;
+        WireSchema schema;
+        check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
+        SerializationIR ir;
+        check(SerializationIR::lower_full_sample(schema,work,ir)==Status::Ok);
+        check(!ir.layout() && ir.schema().same_snapshot(schema));
+        check(ir.root()==1 && ir.entry_count()==3 && !ir.entry(3));
+        check(ir.entry(0)->op==SerializationIR::Op::Alias && ir.entry(0)->resolved==1);
+        check(ir.entry(1)->op==SerializationIR::Op::Sequence && ir.entry(1)->resolved==1);
+        const auto saved=ir;
+        schema=WireSchema{};
+        nodes.clear();
+        const auto retained=ir.schema();
+        check(!(*retained.nodes())[1].bound && (*retained.nodes())[2].bound==0 &&
+            (*retained.nodes())[2].element==1);
+        OperationBudget denied({0,0,0,0});
+        check(SerializationIR::lower_full_sample(retained,denied,ir)==Status::BudgetExceeded &&
+            ir.same_snapshot(saved));
+        check(SerializationIR::lower_full_sample({},work,ir)==Status::InvalidArgument &&
+            ir.same_snapshot(saved));
+    }
+    // 같은 native graph를 투영한 schema와 기존 layout 경로는 node index,
+    // opcode 및 alias 해소 결과가 일치하되 source 권한은 서로 섞지 않는다.
+    {
+        auto work=enough();
+        TypeArenaBuilder b({{3,2},1000});
+        for(unsigned i=0;i<3;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,SequenceSpec{0,8});
+        b.define_node(2,AliasSpec{"SeqAlias",1});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(b.freeze(),2),work,layout)==Status::Ok);
+        WireSchema schema;
+        check(NativeSchema::from_layout(layout,work,schema)==Status::Ok);
+        SerializationIR native,wire;
+        check(SerializationIR::lower_native(layout,work,native)==Status::Ok);
+        check(SerializationIR::lower_full_sample(schema,work,wire)==Status::Ok);
+        check(native.layout().identity()==layout.identity() && !native.schema() &&
+            !wire.layout() && wire.schema().same_snapshot(schema));
+        check(native.root()==wire.root() && native.entry_count()==wire.entry_count());
+        for(std::uint32_t i=0;i<native.entry_count();++i){
+            const auto n=native.entry(i),w=wire.entry(i);
+            check(n && w && n->op==w->op && n->resolved==w->resolved);
+        }
+    }
     {
         TypeArenaBuilder b({{3,2},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
         b.define_node(0,StringSpec{Kind::String8,8});

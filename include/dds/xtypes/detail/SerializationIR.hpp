@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ValueLayout.hpp"
+#include "WireSchema.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
+#include <variant>
 
 namespace dds::xtypes::detail {
 
@@ -25,12 +27,57 @@ public:
         std::uint32_t resolved;
     };
 
-    // Native sample projection의 arena/layout을 한 번 보유한다. 멤버, bound,
-    // discriminator 및 재귀 edge는 동일 immutable layout의 index로 참조한다.
+    // 기존 DYN/KEY preview 이행 경로. 실제 layout 주소의 권한은 변경하지 않는다.
     static Status lower_native(const ValueLayout& layout, OperationBudget& budget,
                                SerializationIR& out) noexcept {
-        const auto* nodes = layout.nodes();
-        if (!nodes || layout.root() >= nodes->size()) return Status::InvalidArgument;
+        return lower_snapshot(layout, budget, out);
+    }
+
+    // WP07 첫 이행 범위: layout/NativeData 없이 full-sample wire graph의
+    // node kind/alias 해소와 원본 semantic snapshot을 보존한다.
+    // KeyHolder/KeyErased/CanonicalKeyHash 및 실행 plan admission은 별도 후속 범위.
+    static Status lower_full_sample(const WireSchema& schema, OperationBudget& budget,
+                                    SerializationIR& out) noexcept {
+        return lower_snapshot(schema, budget, out);
+    }
+
+    explicit operator bool() const noexcept { return bool(state_); }
+    bool same_snapshot(const SerializationIR& other) const noexcept {
+        return state_ && state_ == other.state_;
+    }
+    ValueLayout layout() const noexcept {
+        if (state_) {
+            if (const auto* value = std::get_if<ValueLayout>(&state_->source)) return *value;
+        }
+        return {};
+    }
+    WireSchema schema() const noexcept {
+        if (state_) {
+            if (const auto* value = std::get_if<WireSchema>(&state_->source)) return *value;
+        }
+        return {};
+    }
+    std::uint32_t root() const noexcept { return state_ ? state_->root : 0; }
+    std::size_t entry_count() const noexcept { return state_ ? state_->entries.size() : 0; }
+    std::optional<Entry> entry(std::uint32_t index) const noexcept {
+        if (!state_ || index >= state_->entries.size()) return std::nullopt;
+        return state_->entries[index];
+    }
+
+private:
+    static constexpr auto unresolved = (std::numeric_limits<std::uint32_t>::max)();
+    struct State {
+        // 한 번에 정확히 한 immutable source만 보유한다.
+        std::variant<ValueLayout, WireSchema> source;
+        std::vector<Entry> entries;
+        std::uint32_t root = 0;
+    };
+
+    template<class Snapshot>
+    static Status lower_snapshot(const Snapshot& snapshot, OperationBudget& budget,
+                                 SerializationIR& out) noexcept {
+        const auto* nodes = snapshot.nodes();
+        if (!nodes || snapshot.root() >= nodes->size()) return Status::InvalidArgument;
         const auto count = nodes->size();
         const auto max = (std::numeric_limits<std::size_t>::max)();
         if (count > unresolved || count > (max - sizeof(State)) / sizeof(Entry))
@@ -40,7 +87,7 @@ public:
             auto status = budget.charge(count, count, sizeof(State) + count * sizeof(Entry));
             if (status != Status::Ok) return status;
             auto state = std::make_shared<State>();
-            state->layout = layout;
+            state->source = snapshot;
             auto& entries = state->entries;
             entries.reserve(count);
 
@@ -82,7 +129,7 @@ public:
                 }
             }
 
-            state->root = entries[layout.root()].resolved;
+            state->root = entries[snapshot.root()].resolved;
             out.state_ = std::move(state);
             return Status::Ok;
         } catch (const std::bad_alloc&) {
@@ -93,23 +140,6 @@ public:
             return Status::Error;
         }
     }
-
-    explicit operator bool() const noexcept { return bool(state_); }
-    ValueLayout layout() const noexcept { return state_ ? state_->layout : ValueLayout{}; }
-    std::uint32_t root() const noexcept { return state_ ? state_->root : 0; }
-    std::size_t entry_count() const noexcept { return state_ ? state_->entries.size() : 0; }
-    std::optional<Entry> entry(std::uint32_t index) const noexcept {
-        if (!state_ || index >= state_->entries.size()) return std::nullopt;
-        return state_->entries[index];
-    }
-
-private:
-    static constexpr auto unresolved = (std::numeric_limits<std::uint32_t>::max)();
-    struct State {
-        ValueLayout layout;
-        std::vector<Entry> entries;
-        std::uint32_t root = 0;
-    };
 
     static std::optional<Op> opcode(Kind kind) noexcept {
         if (is_primitive(kind)) return Op::Primitive;

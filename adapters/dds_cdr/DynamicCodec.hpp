@@ -398,6 +398,9 @@ public:
         if(!ir || !valid_profile(profile,map_profile))return Status::InvalidArgument;
         try {
             const auto layout=ir.layout();
+            // Schema-only IR에는 native slot 주소의 근거가 없다. 기존 preview
+            // plan은 명시적으로 거부하며 WP07의 compile/bind 분리 전까지 유지한다.
+            if(!layout)return Status::Unsupported;
             const auto& l=*layout.state_;
             const auto count=ir.entry_count(),max=(std::numeric_limits<std::size_t>::max)();
             if(count>(max-sizeof(State))/sizeof(Entry)) return Status::BudgetExceeded;

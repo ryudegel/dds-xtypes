@@ -18,6 +18,26 @@ bool equal(const ScalarValue& a,const ScalarValue& b){
 }
 }
 int main(){
+    // Schema-only IR는 native 주소를 요구하는 기존 실행 plan에 입장할 수 없다.
+    {
+        auto work=enough();
+        TypeArenaBuilder b({{1,1},1000});
+        const auto node=b.reserve_node();
+        b.define_node(node,PrimitiveSpec{Kind::Int32});
+        ValueLayout layout;
+        check(ValueLayout::compile(TypeRef(b.freeze(),node),work,layout)==Status::Ok);
+        const BarePrimitiveProfile p{dds::cdr::Endianness::BIG,64,16,dds::cdr::CdrVersion::XCDR2};
+        WirePlan plan;
+        check(WirePlan::compile(layout,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,work,plan)==Status::Ok);
+        const auto before=plan.ir();
+        std::vector<WireSchemaNode> nodes(1);nodes[0].kind=Kind::Int32;
+        WireSchema schema;
+        check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
+        SerializationIR wire;
+        check(SerializationIR::lower_full_sample(schema,work,wire)==Status::Ok);
+        check(WirePlan::compile(wire,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,work,plan)==Status::Unsupported);
+        check(plan.ir().same_snapshot(before) && plan.layout().identity()==layout.identity());
+    }
     const std::array<Kind,15> kinds{Kind::Boolean,Kind::Byte,Kind::Int8,Kind::UInt8,Kind::Int16,
         Kind::UInt16,Kind::Int32,Kind::UInt32,Kind::Int64,Kind::UInt64,Kind::Float32,
         Kind::Float64,Kind::Float128,Kind::Char8,Kind::Char16};
