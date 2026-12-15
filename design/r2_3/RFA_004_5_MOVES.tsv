@@ -1,0 +1,11 @@
+source_header	original_line	method	placement	original_body_preserved
+include/dds/xtypes/detail/NativeSchema.hpp	11	from_type	CPP	YES
+include/dds/xtypes/detail/NativeSchema.hpp	17	from_layout	CPP	YES
+include/dds/xtypes/detail/NativeSchema.hpp	133	project_bitset	CPP	YES
+include/dds/xtypes/detail/NativeSchema.hpp	157	enumerated_entry	CPP	YES
+include/dds/xtypes/detail/NativeSchema.hpp	165	flags	CPP	YES
+include/dds/xtypes/detail/NativeConversionPlan.hpp	29	make	CPP	YES
+include/dds/xtypes/detail/NativeConversionPlan.hpp	73	step	CPP	YES
+include/dds/xtypes/detail/NativeConversionPlan.hpp	80	resolve	CPP	YES
+include/dds/xtypes/detail/NativeConversion.hpp	10	execute	CPP	YES
+include/dds/xtypes/detail/NativeConversion.hpp	55	trim	CPP	YES
