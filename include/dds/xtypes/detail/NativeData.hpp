@@ -3436,11 +3436,16 @@ private:
         if(work==max) return Status::BudgetExceeded;
         return budget.charge(1+work,work,0);
     }
-    // 부모가 먼저 발급된 flat registry 순서에서 직접 제거 및 모든 후손을 회수한다.
-    static void retire_record(PayloadState& payload,InstanceRecord& item) noexcept {
+    // 동적 저장만 회수하고 node/depth/parent/ID 메타데이터를 유지한다.
+    // subtree replacement와 tombstone retirement가 동일 정리 경로를 사용한다.
+    static void clear_record_storage(InstanceRecord& item) noexcept {
         item.block.reset();item.elements.reset();item.text.reset();item.map.reset();item.map_index.reset();item.choice.reset();item.bits.reset();
         typename AggregateValueSlots::Fields empty(item.aggregate.fields.get_allocator());
         item.aggregate.fields.swap(empty);
+    }
+    // 부모가 먼저 발급된 flat registry 순서에서 직접 제거 및 모든 후손을 회수한다.
+    static void retire_record(PayloadState& payload,InstanceRecord& item) noexcept {
+        clear_record_storage(item);
         item.alive=false;--payload.live_children;
     }
     static void reclaim_descendants(PayloadState& payload) noexcept {
@@ -3906,10 +3911,7 @@ private:
             if(item.alive && item.parent_id==id) retire_record(target,item);
         reclaim_descendants(target);
         record=record_at(target,id);
-        record->block.reset();record->elements.reset();record->text.reset();record->map.reset();
-        record->map_index.reset();record->choice.reset();record->bits.reset();
-        typename AggregateValueSlots::Fields empty(record->aggregate.fields.get_allocator());
-        record->aggregate.fields.swap(empty);return Status::Ok;
+        clear_record_storage(*record);return Status::Ok;
     }
     // 실제 source/target record ID pair를 순회하며 모든 child link를 재발급한다.
     static Status copy_record_tree(PayloadState& target,std::uint64_t target_id,
@@ -4702,10 +4704,22 @@ private:
             const auto& p=*control.staged_payload;const auto& layout=*p.layout.state_;
             const auto total=p.children.size();
             if(total==(std::numeric_limits<std::size_t>::max)()) return Status::LimitExceeded;
-            const auto charged=budget.charge(total+1,total+1,total);
+            // 단일 incoming edge와 Map ordinal 중복 검사는 boolean 상태만 필요하다.
+            // 8개 상태/byte로 압축하되 각 검사/원소 작업량은 기존과 동일하게 차감한다.
+            const auto bitmap_bytes=[](std::size_t count) noexcept {return count/8+(count%8!=0);};
+            const auto mark_once=[](auto& bits,std::size_t index) noexcept {
+                auto& byte=bits[index/8];
+                const auto mask=static_cast<std::uint8_t>(1u<<(index%8));
+                if(byte&mask) return false;
+                byte=static_cast<std::uint8_t>(byte|mask);return true;
+            };
+            const auto marked=[](const auto& bits,std::size_t index) noexcept {
+                return (bits[index/8]&(1u<<(index%8)))!=0;
+            };
+            const auto charged=budget.charge(total+1,total+1,bitmap_bytes(total));
             if(charged!=Status::Ok) return charged;
             std::vector<std::uint8_t,SampleStorageAllocator<std::uint8_t>> incoming(
-                total,0,SampleStorageAllocator<std::uint8_t>(control.account));
+                bitmap_bytes(total),0,SampleStorageAllocator<std::uint8_t>(control.account));
             const auto edge=[&](std::uint64_t parent,std::uint64_t child,std::uint32_t declared)->Status {
                 const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
                 while(declared<layout.nodes.size() && layout.nodes[declared].related) {
@@ -4716,9 +4730,10 @@ private:
                 if(!record || !owner || child<=parent || child<2 || child-2>=total ||
                    record->parent_id!=parent || record->node!=declared ||
                    owner->depth==(std::numeric_limits<std::size_t>::max)() ||
-                   record->depth!=owner->depth+1 || incoming[static_cast<std::size_t>(child-2)]!=0)
+                   record->depth!=owner->depth+1 ||
+                   !mark_once(incoming,static_cast<std::size_t>(child-2)))
                     return Status::Error;
-                incoming[static_cast<std::size_t>(child-2)]=1;return Status::Ok;
+                return Status::Ok;
             };
             const auto extent=[&](const LayoutNode& node,std::size_t count)->bool {
                 if(node.kind==Kind::Array) return count==node.bound;
@@ -4735,7 +4750,7 @@ private:
                 const auto* r=record_at(p,id);if(!r) continue;
                 if(id!=1) {
                     ++live_count;
-                    if(incoming[static_cast<std::size_t>(id-2)]!=1) return Status::Error;
+                    if(!marked(incoming,static_cast<std::size_t>(id-2))) return Status::Error;
                 } else if(r->parent_id || r->depth!=1 || r->node!=layout.resolved_root) return Status::Error;
                 if(r->depth>budget.remaining().depth) return Status::BudgetExceeded;
                 if(r->node>=layout.nodes.size()) return Status::Error;
@@ -4762,11 +4777,11 @@ private:
                         return Status::Error;
                     // 정렬 인덱스의 permutation 및 ordinal 중복 불변조건.
                     const auto pairs=fields.size()/2;
-                    const auto debit=budget.charge(pairs,pairs,pairs);if(debit!=Status::Ok) return debit;
+                    const auto debit=budget.charge(pairs,pairs,bitmap_bytes(pairs));if(debit!=Status::Ok) return debit;
                     std::vector<std::uint8_t,SampleStorageAllocator<std::uint8_t>> seen(
-                        pairs,0,SampleStorageAllocator<std::uint8_t>(control.account));
+                        bitmap_bytes(pairs),0,SampleStorageAllocator<std::uint8_t>(control.account));
                     for(auto ordinal:*r->map_index) {
-                        if(ordinal>=pairs || seen[ordinal]++) return Status::Error;
+                        if(ordinal>=pairs || !mark_once(seen,ordinal)) return Status::Error;
                         if(!fields[ordinal*2].value || !fields[ordinal*2+1].value ||
                            fields[ordinal*2].resolved_node!=r->map->key ||
                            fields[ordinal*2+1].resolved_node!=r->map->value ||
@@ -5985,10 +6000,7 @@ public:
     }
     // 명시 검증은 누적 budget을 사용한다. 성공 이후 mutation을 금지하고 commit만 허용.
     Status verify(OperationBudget& budget) noexcept {
-        if(!open() || purpose_!=Purpose::Edit) return Status::Precondition;
-        const auto status=NativeData::validate_candidate(*control_,budget);
-        if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
-        phase_=Phase::Verified;return Status::Ok;
+        return verify_stage(Purpose::Edit,budget);
     }
     Status commit_checked(OperationBudget& budget) noexcept {
         const auto status=verify(budget);return status==Status::Ok?commit():status;
@@ -6090,7 +6102,8 @@ private:
     }
 
     enum class Purpose {Edit,Decode};
-    enum class Phase {Open,Verified,Poisoned,Committed,Aborted};
+    // poison은 StorageState::stage_poisoned의 단일 권한 상태로 관리한다.
+    enum class Phase {Open,Verified,Committed,Aborted};
     bool authority() const noexcept {
         return NativeData::live(control_) && control_->active_stage_serial==serial_ &&
             control_->revision==revision_ && control_->staged_payload && !control_->active_leaf_serial;
@@ -6099,11 +6112,15 @@ private:
         return authority() && phase_==Phase::Open && !control_->stage_poisoned &&
             !NativeData::callback_busy(control_);
     }
-    Status seal_verified_decode(OperationBudget& budget) noexcept {
-        if(!open() || purpose_!=Purpose::Decode) return Status::Precondition;
+    // Edit verify와 Decode seal은 동일 구조 검증/poison 경계를 공유한다.
+    Status verify_stage(Purpose expected,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=expected) return Status::Precondition;
         const auto status=NativeData::validate_candidate(*control_,budget);
         if(status!=Status::Ok) {control_->stage_poisoned=true;return status;}
         phase_=Phase::Verified;return Status::Ok;
+    }
+    Status seal_verified_decode(OperationBudget& budget) noexcept {
+        return verify_stage(Purpose::Decode,budget);
     }
     std::shared_ptr<NativeData::StorageState> control_;
     std::uint64_t serial_=0,revision_=0;

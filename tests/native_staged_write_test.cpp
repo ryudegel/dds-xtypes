@@ -75,4 +75,35 @@ int main(){
     check(stage.commit()==Status::Precondition);
     stage.abort();
     check(root.read({},value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==21);
+    // 65개 compound incoming edge / map ordinal은 각각 9 bytes로 검증한다.
+    TypeArenaBuilder large({{4,8},10000});
+    for(NodeId i=0;i<4;++i) large.reserve_node();
+    large.define_node(0,PrimitiveSpec{Kind::Int32});
+    large.define_node(1,StructSpec{"Item",AggregateExt::Final,{},{{7,"value",0}}});
+    large.define_node(2,SequenceSpec{1,65});
+    large.define_node(3,MapSpec{0,0,65});
+    const auto large_arena=large.freeze();
+    auto work=enough();
+    ValueLayout sequence,map;
+    check(ValueLayout::compile(TypeRef(large_arena,2),work,sequence)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(large_arena,3),work,map)==Status::Ok);
+    const DataAccessLimits large_limits{66,0,0,1024*1024};
+    check(NativeData::create(sequence,{},large_limits,work,root)==Status::Ok);
+    check(root.resize({},65,work)==Status::Ok);
+    check(root.begin_write(sequence,stage,work)==Status::Ok);
+    OperationBudget short_bitmap({10000,10000,64,8});
+    check(stage.verify(short_bitmap)==Status::BudgetExceeded);
+    check(stage.commit()==Status::Precondition);
+    stage.abort();
+    check(root.begin_write(sequence,stage,work)==Status::Ok);
+    OperationBudget exact_bitmap({10000,10000,64,9});
+    check(stage.commit_checked(exact_bitmap)==Status::Ok);
+    check(root.item_count({},count,work)==Status::Ok && count==65);
+    check(NativeData::create(map,{},large_limits,work,root)==Status::Ok);
+    for(std::int64_t i=65;i>0;--i)
+        check(root.insert_map({},MapKey{Kind::Int32,i},{Kind::Int32,i},work)==Status::Ok);
+    check(root.begin_write(map,stage,work)==Status::Ok);
+    OperationBudget map_bitmap({10000,10000,64,9});
+    check(stage.commit_checked(map_bitmap)==Status::Ok);
+    check(root.item_count({},count,work)==Status::Ok && count==65);
 }
