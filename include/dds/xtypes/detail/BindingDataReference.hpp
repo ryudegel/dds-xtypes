@@ -106,17 +106,11 @@ public:
         if(view.kind!=Kind::Structure) return Status::Unsupported;
         const auto& payload=*view.payload;
         const auto* record=NativeData::record_at(payload,view.id);
-        const auto& slots=NativeData::record_slots(payload,*record);
-        const auto& layout=*payload.layout.state_;
-        const auto& sites=layout.member_sites[record->node];
-        for(std::size_t i=0;i<slots.size();++i) {
-            const auto& site=sites[i];
-            const auto& member=std::get<StructSpec>(layout.model.arena()->at(site.owner)).members[site.index];
-            status=budget.charge(1,1,(std::min)(name.size(),member.name.size()));
-            if(status!=Status::Ok) return status;
-            if(std::string_view(member.name)==name){out=slots[i].member;return Status::Ok;}
-        }
-        return Status::NotFound;
+        if(!record) return Status::Error;
+        std::size_t slot=0;
+        status=NativeData::find_named_slot(payload,*record,name,slot,budget);
+        if(status==Status::Ok) out=NativeData::record_slots(payload,*record)[slot].member;
+        return status;
     }
     // 현재 값 유무와 별개로 선언 metadata의 원본 MemberView를 돌려준다.
     // 상속 멤버는 실제 declaring node 및 local index를 유지한다.
@@ -144,14 +138,11 @@ public:
         if(status!=Status::Ok) return status;
         if(view.kind==Kind::Structure) {
             const auto* record=NativeData::record_at(*view.payload,view.id);
-            const auto& slots=NativeData::record_slots(*view.payload,*record);
-            for(std::size_t i=0;i<slots.size();++i){
-                status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-                if(!record->aggregate.fields[i].value) continue;
-                if(!index){out=slots[i].member;return Status::Ok;}
-                --index;
-            }
-            return Status::NotFound;
+            if(!record) return Status::Error;
+            std::size_t slot=0;
+            status=NativeData::find_present_slot(*view.payload,*record,index,slot,budget);
+            if(status==Status::Ok) out=NativeData::record_slots(*view.payload,*record)[slot].member;
+            return status;
         }
         if(view.kind==Kind::Sequence || view.kind==Kind::Array) {
             status=budget.charge(1,1,0);if(status!=Status::Ok) return status;

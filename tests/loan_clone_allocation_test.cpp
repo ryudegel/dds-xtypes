@@ -73,6 +73,8 @@ int main(){
     // compound view before the replacement, instead of bypassing its authority.
     NativeData source;
     check(loan.clone(budget,source)==Status::Ok);
+    // cross-layout remap은 source와 독립 layout identity에서 원본 Arena NodeId로 해소한다.
+    check(source.layout().identity()!=layout.identity() && source.layout().model_type().same_snapshot(type));
     const auto replacement_failures=sweep([&](std::size_t i){
         auto attempt=enough();NativeData target;
         check(NativeData::create(layout,{{number,integer(19)},{flag,{Kind::Boolean,true}}},limits,attempt,target)==Status::Ok);

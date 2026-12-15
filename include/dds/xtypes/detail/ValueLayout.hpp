@@ -185,27 +185,44 @@ public:
             const auto found=index.find(resolved_source);
             if (found==index.end()) throw Failure{Status::Error};
             candidate.resolved_root=found->second;
-            // 불변 layout에 node별 역색인을 한 번만 구성한다. 값 instance마다 복제하지 않는다.
-            // 선언/저장 순서 slots는 그대로 유지한다.
-            reserve(candidate.member_indices,candidate.nodes.size(),budget);
-            for (const auto& node:candidate.nodes) {
+            // node마다 vector를 할당하지 않고 한 flat 역색인과 offset으로 관리한다.
+            // 원래 선언/저장 순서는 그대로이며 empty node는 같은 offset을 공유한다.
+            const auto max=(std::numeric_limits<std::size_t>::max)();
+            if(candidate.nodes.size()==max) throw Failure{Status::LimitExceeded};
+            reserve(candidate.member_offsets,candidate.nodes.size()+1,budget);
+            candidate.member_offsets.push_back(0);
+            std::size_t total=0;
+            for(const auto& node:candidate.nodes) {
                 require(budget.charge(1,0,0));
-                candidate.member_indices.emplace_back();
-                auto& entries=candidate.member_indices.back();
-                reserve(entries,node.slots.size(),budget);
-                for (const auto& slot:node.slots) {
+                if(node.slots.size()>max-total) throw Failure{Status::LimitExceeded};
+                total+=node.slots.size();
+                candidate.member_offsets.push_back(total);
+            }
+            reserve(candidate.member_indices,total,budget);
+            for(const auto& node:candidate.nodes) {
+                const auto first=candidate.member_indices.size();
+                for(const auto& slot:node.slots) {
                     require(budget.charge(1,1,0));
-                    entries.emplace_back(slot.member,slot.slot);
+                    candidate.member_indices.emplace_back(slot.member,slot.slot);
                 }
-                std::sort(entries.begin(),entries.end(),
-                    [&](const auto& left,const auto& right) {
-                        require(budget.charge(1,0,0));
-                        return left.first<right.first;
-                    });
-                for (std::size_t i=1;i<entries.size();++i) {
+                if(node.slots.empty()) continue;
+                auto begin=candidate.member_indices.begin()+first;
+                const auto end=candidate.member_indices.end();
+                std::sort(begin,end,[&](const auto& left,const auto& right) {
                     require(budget.charge(1,0,0));
-                    if (entries[i-1].first==entries[i].first) throw Failure{Status::Error};
+                    return left.first<right.first;
+                });
+                for(auto it=begin+1;it!=end;++it) {
+                    require(budget.charge(1,0,0));
+                    if((it-1)->first==it->first) throw Failure{Status::Error};
                 }
+            }
+            // compile의 기존 ordered NodeId map을 compact 역색인으로 보존한다.
+            // 별도 layout 간 동일 Arena node 재매핑에 전체 model_nodes 선형 조회가 필요 없다.
+            reserve(candidate.model_index,index.size(),budget);
+            for(const auto& entry:index) {
+                require(budget.charge(1,1,0));
+                candidate.model_index.emplace_back(entry.first,entry.second);
             }
 
             // ID는 성공 후보에만 부여하며 재사용/overflow를 허용하지 않는다.
@@ -311,21 +328,37 @@ private:
         std::vector<NodeId> model_nodes;
         // 동일 layout node/slot 순서의 원본 선언 위치. 기본값/범위 정보는 복제하지 않는다.
         std::vector<std::vector<MemberDefaultSite>> member_sites;
-        std::vector<std::vector<std::pair<MemberId,std::uint32_t>>> member_indices;
+        std::vector<std::size_t> member_offsets;
+        std::vector<std::pair<MemberId,std::uint32_t>> member_indices;
+        std::vector<std::pair<NodeId,std::uint32_t>> model_index;
     };
     // resolved node의 MemberId 역색인 공통 경로. budget이 있는 호출은 비교 상한을 먼저 차감한다.
     Status find_member_slot(std::uint32_t node,MemberId id,std::size_t& out,
                             OperationBudget* budget=nullptr,std::size_t items=1) const noexcept {
-        const auto& entries=state_->member_indices[node];
+        const auto first=state_->member_offsets[node],last=state_->member_offsets[node+1];
         if(budget) {
-            std::size_t steps=1;
-            for(auto n=entries.size();n;n/=2) ++steps;
-            const auto status=budget->charge(steps,items,0);
+            const auto status=budget->charge(lookup_steps(last-first),items,0);
             if(status!=Status::Ok) return status;
         }
-        const auto found=std::lower_bound(entries.begin(),entries.end(),id,
+        if(first==last) return Status::NotFound;
+        const auto begin=state_->member_indices.begin()+first,end=state_->member_indices.begin()+last;
+        const auto found=std::lower_bound(begin,end,id,
             [](const auto& entry,MemberId member){return entry.first<member;});
-        if(found==entries.end() || found->first!=id) return Status::NotFound;
+        if(found==end || found->first!=id) return Status::NotFound;
+        out=found->second;return Status::Ok;
+    }
+    static std::size_t lookup_steps(std::size_t count) noexcept {
+        std::size_t steps=1;
+        for(;count;count/=2) ++steps;
+        return steps;
+    }
+    Status find_model_node(NodeId node,std::uint32_t& out,OperationBudget& budget) const noexcept {
+        const auto& entries=state_->model_index;
+        const auto status=budget.charge(lookup_steps(entries.size()),1,0);
+        if(status!=Status::Ok) return status;
+        const auto found=std::lower_bound(entries.begin(),entries.end(),node,
+            [](const auto& entry,NodeId id){return entry.first<id;});
+        if(found==entries.end() || found->first!=node) return Status::InvalidArgument;
         out=found->second;return Status::Ok;
     }
     struct Failure { Status status; };

@@ -2479,14 +2479,11 @@ private:
             return mint_member(control,base,view,static_cast<MemberId>(index),mode,writable_view,out,budget);
         }
         if(kind==Kind::Structure || kind==Kind::Union) {
-            const auto& slots=record_slots(payload,*record);
-            for(std::size_t i=0;i<slots.size();++i) {
-                const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
-                if(!record->aggregate.fields[i].value) continue;
-                if(index==0) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget,i);
-                --index;
-            }
-            return Status::NotFound;
+            if(!record) return Status::Error;
+            std::size_t slot=0;
+            const auto status=find_present_slot(payload,*record,index,slot,budget);
+            if(status!=Status::Ok) return status;
+            return mint_member(control,base,view,record_slots(payload,*record)[slot].member,mode,writable_view,out,budget,slot);
         }
         if(index) return Status::NotFound;
         return mint_member(control,base,view,native_self_id,mode,writable_view,out,budget);
@@ -2500,9 +2497,29 @@ private:
         const auto& layout=*payload.layout.state_;
         const auto kind=layout.nodes[record->node].kind;
         if(kind!=Kind::Structure && kind!=Kind::Union) return Status::Unsupported;
+        std::size_t slot=0;
+        const auto status=find_named_slot(payload,*record,name,slot,budget);
+        if(status!=Status::Ok) return status;
+        return mint_member(control,base,view,record_slots(payload,*record)[slot].member,mode,writable_view,out,budget,slot);
+    }
+    // 선언 이름 및 현재 present 순번은 native/PSM 공통 탐색을 사용한다.
+    static Status find_present_slot(const PayloadState& payload,const InstanceRecord& record,
+                                    std::uint64_t index,std::size_t& out,OperationBudget& budget) noexcept {
+        const auto& slots=record_slots(payload,record);
+        for(std::size_t i=0;i<slots.size();++i) {
+            const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+            if(!record.aggregate.fields[i].value) continue;
+            if(!index) {out=i;return Status::Ok;}
+            --index;
+        }
+        return Status::NotFound;
+    }
+    static Status find_named_slot(const PayloadState& payload,const InstanceRecord& record,
+                                  std::string_view name,std::size_t& out,OperationBudget& budget) noexcept {
         try {
-            const auto& slots=record_slots(payload,*record);
-            const auto& sites=layout.member_sites[record->node];
+            const auto& layout=*payload.layout.state_;
+            const auto& slots=record_slots(payload,record);
+            const auto& sites=layout.member_sites[record.node];
             for(std::size_t i=0;i<slots.size();++i) {
                 const auto& site=sites[i];
                 const auto& spec=layout.model.arena()->at(site.owner);
@@ -2511,7 +2528,7 @@ private:
                     std::get<UnionSpec>(spec).branches.at(site.index).name;
                 const auto debit=budget.charge(1,1,(std::min)(name.size(),declared.size()));
                 if(debit!=Status::Ok) return debit;
-                if(name==declared) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget,i);
+                if(name==declared) {out=i;return Status::Ok;}
             }
             return Status::NotFound;
         } catch(...) {return Status::Error;}
@@ -3725,11 +3742,7 @@ private:
         const auto& old=*source->layout.state_;const auto& next=*target.layout.state_;
         if(input>=old.model_nodes.size() || old.model.arena()!=next.model.arena() ||
            old.model.metadata()!=next.model.metadata()) return Status::InvalidArgument;
-        const auto node=old.model_nodes[input];
-        const auto debit=budget.charge(next.model_nodes.size(),1,0);if(debit!=Status::Ok) return debit;
-        for(std::size_t i=0;i<next.model_nodes.size();++i)
-            if(next.model_nodes[i]==node) {out=static_cast<std::uint32_t>(i);return Status::Ok;}
-        return Status::InvalidArgument;
+        return target.layout.find_model_node(old.model_nodes[input],out,budget);
     }
     // 기존 clone helper를 독립 subtree copy도 재사용한다. child ID는 후속 BFS에서 재매핑.
     static Status clone_record(PayloadState& payload,InstanceRecord& record,

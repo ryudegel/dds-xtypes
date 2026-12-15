@@ -36,7 +36,11 @@ int main(){
     check(root.describe(8,member,budget)==Status::Ok && member && member->get_id()==8);
     check(root.describe(999,member,budget)==Status::NotFound && member->get_id()==8);
     check(root.member_by_index(1,id,budget)==Status::Ok && id==7);
-    check(root.member_by_index(2,id,budget)==Status::NotFound);
+    check(root.member_by_index(2,id,budget)==Status::NotFound && id==7);
+    check(root.member_by_name("optional",id,budget)==Status::Ok && id==8);
+    check(root.member_by_name("missing",id,budget)==Status::NotFound && id==8);
+    OperationBudget no_name_work({0,0,64,0});
+    check(root.member_by_name("id",id,no_name_work)==Status::BudgetExceeded && id==8);
     BindingDataReference loan;check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);
     check(loan.resize(2,budget)==Status::Ok);
     {
