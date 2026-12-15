@@ -344,7 +344,50 @@ static void exact_collection_local_field(){
     ValueInput v{};check(dst.read(wire_field,v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==7);
     check(dst.read(local_field,v,budget)==Status::Ok && std::get<std::int64_t>(v.scalar)==91);
 }
+// RFA-003i4: primitive graph sequence의 count는 한 번 읽고 다음 member로 진행.
+static void graph_primitive_extent(){
+    TypeArenaBuilder b({{3,4},1000});for(unsigned i=0;i<3;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,SequenceSpec{0,4});
+    b.define_node(2,StructSpec{"ExtentOwner",AggregateExt::Final,{},{{1,"seq",1},{2,"tail",0}}});
+    const auto arena=b.freeze();
+    for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2})
+    for(auto endian:{dds::cdr::Endianness::BIG,dds::cdr::Endianness::LITTLE}){
+        OperationBudget work({1000000,1000000,64,1024*1024});
+        const BarePrimitiveProfile p{endian,1024,32,version};
+        DynamicTypeSupport support;
+        check(DynamicTypeSupport::create(TypeRef(arena,2),{p,p,{4,0,0,65536},true},work,support)==Status::Ok);
+        NativeData src,dst;
+        check(support.create_sample(work,src)==Status::Ok && support.create_sample(work,dst)==Status::Ok);
+        check(src.resize(member(1),2,work)==Status::Ok);
+        check(src.write(at(member(1),0),{Kind::Int32,std::int64_t{-7}},work)==Status::Ok);
+        check(src.write(at(member(1),1),{Kind::Int32,std::int64_t{42}},work)==Status::Ok);
+        check(src.write(member(2),{Kind::Int32,std::int64_t{91}},work)==Status::Ok);
+        std::vector<std::uint8_t> wire;check(support.serialize(src,work,wire)==Status::Ok && wire.size()==16);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,work)==Status::Ok);
+        ValueInput v{};
+        check(dst.read(at(member(1),0),v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==-7);
+        check(dst.read(at(member(1),1),v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==42);
+        check(dst.read(member(2),v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==91);
+        ConstBoundAccess stable;check(dst.bind_read(support.layout(),stable)==Status::Ok);
+        DataStorageUsage before{},after{};check(dst.storage_usage(before)==Status::Ok);
+        auto invalid=wire;invalid[endian==dds::cdr::Endianness::LITTLE?0:3]=5;
+        check(support.deserialize_bare_exact({invalid.data(),invalid.size()},p,dst,work)==Status::LimitExceeded);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()-1},p,dst,work)==Status::Malformed);
+        std::uint64_t root=0;check(stable.root_instance(root)==Status::Ok);
+        check(dst.storage_usage(after)==Status::Ok && before.charged_bytes==after.charged_bytes);
+        check(dst.read(member(2),v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==91);
+        check(src.resize(member(1),0,work)==Status::Ok);
+        check(src.write(member(2),{Kind::Int32,std::int64_t{123}},work)==Status::Ok);
+        check(support.serialize(src,work,wire)==Status::Ok && wire.size()==8);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()},p,dst,work)==Status::Ok);
+        std::size_t count=99;check(dst.item_count(member(1),count,work)==Status::Ok && count==0);
+        check(dst.read(member(2),v,work)==Status::Ok && std::get<std::int64_t>(v.scalar)==123);
+        check(stable.root_instance(root)==Status::Precondition);
+    }
+}
 int main(){
+    graph_primitive_extent();
     exact_collection_replacement_cost();
     exact_collection_unknown_text();
     map_string_sizing();

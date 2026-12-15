@@ -1569,7 +1569,9 @@ private:
     static std::size_t minimum_leaf(const WirePlan::Entry& e) noexcept {
         return !e.leaf?0:e.leaf.text()?4:e.leaf.width();
     }
-    Status probe_count(cdr::CdrBuffer& b,const WirePlan::Entry& e,std::size_t min,std::size_t& out) {
+    // primitive block은 count를 여기서 소비하고 Core raw array로 이어진다.
+    // nonprimitive은 CollectionCodec이 framing/count를 소유하므로 probe rollback 유지.
+    Status collection_extent(cdr::CdrBuffer& b,const WirePlan::Entry& e,std::size_t min,std::size_t& out) {
         cdr::CdrBuffer::ReadTransaction probe(b);
         std::optional<cdr::CdrBuffer::ScopedReadLimit> limit;
         if(b.version()==cdr::CdrVersion::XCDR2 && !e.primitive_collection) {
@@ -1584,6 +1586,7 @@ private:
         if(count>e.limit) return Status::LimitExceeded;
         if(min && count>b.remaining()/min) return Status::Malformed;
         const auto debit=budget_.charge(1,0,0);if(debit!=Status::Ok) return debit;
+        if(e.primitive_collection && !probe.commit(true)) return Status::Malformed;
         out=count;return Status::Ok;
     }
     Status node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t instance,std::size_t depth) {
@@ -1613,14 +1616,11 @@ private:
         } else if(e.kind==Kind::Array || e.kind==Kind::Sequence) {
             const auto min=minimum_leaf(plan_.entry(*e.element));
             std::size_t count=0;
-            auto status=probe_count(b,e,min,count);if(status!=Status::Ok) return status;
+            auto status=collection_extent(b,e,min,count);if(status!=Status::Ok) return status;
             status=stage_.prepare_collection(instance,count,budget_);if(status!=Status::Ok) return rx_status(status);
             if(e.primitive_collection) {
-                // count probe는 rollback되었으므로 실제 prefix를 정확히 한 번 소비한다.
-                if(e.kind==Kind::Sequence) {
-                    std::uint32_t n=0;
-                    if(!b.read_scalar(&n,4) || n!=count) return Status::Malformed;
-                }
+                // collection_extent가 primitive count를 이미 소비했다.
+                // 이후 실패는 미발행 stage 폐기 및 상위 Core transaction이 처리한다.
                 const auto& leaf=plan_.entry(*e.element).leaf;
                 PrimitiveBlockCodec::ReadContext block{&b,leaf.element(),leaf.width()};
                 return rx_status(stage_.fill_collection_block(instance,{0,count,leaf.element()},
