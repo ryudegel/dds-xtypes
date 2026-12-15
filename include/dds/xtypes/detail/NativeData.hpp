@@ -2377,7 +2377,8 @@ private:
     }
     // 실제 선언 타입 및 현재 존재 여부. collection index와 선언 MemberId는 분리한다.
     static Status describe_id(const PayloadState& payload,std::uint64_t base,MemberId id,
-                              RuntimeMemberInfo& info,OperationBudget& budget) noexcept {
+                              RuntimeMemberInfo& info,OperationBudget& budget,
+                              std::optional<std::size_t> known_slot={},std::size_t* resolved_slot=nullptr) noexcept {
         try {
             const auto* record=record_at(payload,base);
             const auto node=record?record->node:payload.layout.state_->resolved_root;
@@ -2397,13 +2398,20 @@ private:
             if(plan.kind==Kind::Structure || plan.kind==Kind::Union) {
                 if(!record) return Status::Error;
                 std::size_t slot=0;
-                const auto status=find_slot(payload,*record,id,slot,budget);
-                if(status!=Status::Ok) return status;
+                if(known_slot) {
+                    slot=*known_slot;
+                    const auto& slots=record_slots(payload,*record);
+                    if(slot>=slots.size() || slots[slot].member!=id) return Status::Error;
+                } else {
+                    const auto status=find_slot(payload,*record,id,slot,budget);
+                    if(status!=Status::Ok) return status;
+                }
                 const auto& declared=record_slots(payload,*record)[slot];
                 if(record->choice && record->choice->active!=slot) return Status::NotFound;
                 info.declared_type=declared_type(payload,declared.child);
                 info.declaration_id=declared.member;info.present=bool(record->aggregate.fields[slot].value);
                 info.key=declared.key;info.optional=declared.optional;
+                if(resolved_slot) *resolved_slot=slot;
                 return Status::Ok;
             }
             if(base==1 && id==native_self_id && scalar_spec(payload.resolved_type.spec())) {
@@ -2419,9 +2427,10 @@ private:
     // ExistingOnly은 존재하는 값만 반환한다. 예약은 owner 장부의 bounded vector.
     static Status mint_member(StorageState& control,std::uint64_t base,std::uint64_t view,
                               MemberId id,MemberLookupMode mode,bool writable_view,
-                              DataMemberHandle& out,OperationBudget& budget) noexcept {
+                              DataMemberHandle& out,OperationBudget& budget,
+                              std::optional<std::size_t> known_slot={}) noexcept {
         RuntimeMemberInfo info{};
-        const auto found=describe_id(*control.payload,base,id,info,budget);
+        const auto found=describe_id(*control.payload,base,id,info,budget,known_slot);
         if(found!=Status::Ok) return found;
         DataMemberHandle next{control.storage_id,view,0,control.revision,id};
         if(info.present) {out=next;return Status::Ok;}
@@ -2474,7 +2483,7 @@ private:
             for(std::size_t i=0;i<slots.size();++i) {
                 const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
                 if(!record->aggregate.fields[i].value) continue;
-                if(index==0) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget);
+                if(index==0) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget,i);
                 --index;
             }
             return Status::NotFound;
@@ -2502,18 +2511,19 @@ private:
                     std::get<UnionSpec>(spec).branches.at(site.index).name;
                 const auto debit=budget.charge(1,1,(std::min)(name.size(),declared.size()));
                 if(debit!=Status::Ok) return debit;
-                if(name==declared) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget);
+                if(name==declared) return mint_member(control,base,view,slots[i].member,mode,writable_view,out,budget,i);
             }
             return Status::NotFound;
         } catch(...) {return Status::Error;}
     }
     static Status describe_handle(const StorageState& control,std::uint64_t base,std::uint64_t view,
                                   const DataMemberHandle& handle,RuntimeMemberInfo& out,
-                                  OperationBudget& budget) noexcept {
+                                  OperationBudget& budget,std::size_t* resolved_slot=nullptr) noexcept {
         if(handle.storage_id!=control.storage_id || handle.view_id!=view || handle.epoch!=control.revision)
             return Status::Precondition;
         RuntimeMemberInfo info{};
-        const auto status=describe_id(*control.payload,base,handle.public_id,info,budget);
+        std::size_t slot=0;
+        const auto status=describe_id(*control.payload,base,handle.public_id,info,budget,{},&slot);
         if(status!=Status::Ok) return status;
         if(!handle.serial) {
             if(!info.present) return Status::NotFound;
@@ -2524,16 +2534,16 @@ private:
             for(const auto& r:control.reservations) if(same_handle(r.handle,handle)) {matched=true;break;}
             if(!matched || info.present) return Status::Precondition;
         }
+        if(resolved_slot && info.declaration_id) *resolved_slot=slot;
         info.handle=handle;out=std::move(info);return Status::Ok;
     }
     // 예약 handle은 read/loan의 실제 selector로 해소되지 않는다.
     static Status handle_selector(const StorageState& control,std::uint64_t base,std::uint64_t view,
-                                   const DataMemberHandle& handle,ValueSelector& out,OperationBudget& budget,
-                                   bool allow_reserved=false) noexcept {
+                                   const DataMemberHandle& handle,ValueSelector& out,OperationBudget& budget) noexcept {
         RuntimeMemberInfo info{};
         const auto status=describe_handle(control,base,view,handle,info,budget);
         if(status!=Status::Ok) return status;
-        if(!info.present && !allow_reserved) return Status::NotFound;
+        if(!info.present) return Status::NotFound;
         if(handle.public_id==native_self_id) {out.path.clear();return Status::Ok;}
         const auto debit=budget.charge(1,1,sizeof(SelectorStep));
         if(debit!=Status::Ok) return debit;
@@ -2550,15 +2560,24 @@ private:
                                const DataMemberHandle& handle,const ValueInput& input,
                                OperationBudget& budget) noexcept {
         if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
-        ValueSelector path;
-        const auto status=handle_selector(control,base,view,handle,path,budget,true);
+        RuntimeMemberInfo info{};
+        std::size_t slot=0;
+        const auto status=describe_handle(control,base,view,handle,info,budget,&slot);
         if(status!=Status::Ok) return status;
+        auto& payload=*control.payload;
         Status changed;
-        if(handle.serial && !path.path.empty() && std::holds_alternative<IndexSelector>(path.path.back())) {
-            WriteIntent intent{WriteIntentKind::Append,control.storage_id,base,control.revision,std::move(path)};
-            changed=apply_scalar_intent(*control.payload,intent,input,budget);
-        } else if(path.path.empty()) changed=write_value(*control.payload,input,budget);
-        else changed=write_relative(*control.payload,base,path,input,budget);
+        if(handle.public_id==native_self_id) changed=write_value(payload,input,budget);
+        else if(handle.serial && !info.declaration_id) {
+            // 예약된 sequence append는 기존 scalar append 구현을 직접 재사용한다.
+            changed=append_scalar(payload,base,input,budget);
+        } else {
+            if(budget.remaining().depth<1) return Status::BudgetExceeded;
+            if(info.declaration_id) {
+                auto* record=record_at(payload,base);
+                if(!record) return Status::Error;
+                changed=write_field(payload,*record,slot,input,budget);
+            } else changed=write_collection_element(payload,base,handle.public_id,input,budget);
+        }
         if(changed==Status::Ok) ++control.revision;
         return changed;
     }
@@ -2651,6 +2670,21 @@ private:
         if(status!=Status::Ok) return status;
         return kind==intent.kind && parent==intent.parent_instance_id?Status::Ok:Status::Precondition;
     }
+    // 명시 입력 append의 공통 구현. handle/intent/stage의 기존 mutation 책임을 공유한다.
+    static Status append_scalar(PayloadState& payload,std::uint64_t id,
+                                const ValueInput& input,OperationBudget& budget) noexcept {
+        if(auto* block=block_at(payload,id)) return block->append(input.kind,input.scalar,budget);
+        auto* record=record_at(payload,id);
+        if(!record || !record->text) return Status::Unsupported;
+        const auto count=record->text->size();
+        if(count==(std::numeric_limits<std::size_t>::max)()) return Status::LimitExceeded;
+        return rebuild_text(payload,*record,count+1,[&](std::size_t i,auto& view)->Status {
+            using Char=typename std::decay_t<decltype(view)>::value_type;
+            if(i==count) return input_text(input,view);
+            const auto& old=std::get<TextValues<Char>>(record->text->values);
+            view={old[i].data(),old[i].size()};return Status::Ok;
+        },budget);
+    }
     // scalar append는 명시 입력을 기본값 대신 사용한다. stage도 같은 경로를 사용한다.
     static Status apply_scalar_intent(PayloadState& payload,const WriteIntent& intent,
                                       const ValueInput& input,OperationBudget& budget) noexcept {
@@ -2662,19 +2696,7 @@ private:
                 write_relative(payload,1,intent.selector,input,budget);
         case WriteIntentKind::MapInsert:
             return write_map_value(payload,id,std::get<MapKey>(intent.selector.path.back()),input,budget,true,true);
-        case WriteIntentKind::Append: {
-            if(auto* block=block_at(payload,id)) return block->append(input.kind,input.scalar,budget);
-            auto* record=record_at(payload,id);
-            if(!record || !record->text) return Status::Unsupported;
-            const auto count=record->text->size();
-            if(count==(std::numeric_limits<std::size_t>::max)()) return Status::LimitExceeded;
-            return rebuild_text(payload,*record,count+1,[&](std::size_t i,auto& view)->Status {
-                using Char=typename std::decay_t<decltype(view)>::value_type;
-                if(i==count) return input_text(input,view);
-                const auto& old=std::get<TextValues<Char>>(record->text->values);
-                view={old[i].data(),old[i].size()};return Status::Ok;
-            },budget);
-        }
+        case WriteIntentKind::Append:return append_scalar(payload,id,input,budget);
         case WriteIntentKind::UnionSelect:return Status::Unsupported;
         }
         return Status::InvalidArgument;

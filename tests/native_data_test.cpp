@@ -462,7 +462,11 @@ int main() {
     check(data.member_by_index(0,MemberLookupMode::ExistingOnly,budget,handle)==Status::Ok);
     check(data.describe_member(handle,budget,info)==Status::Ok && info.present);
     check(data.resolve_member(handle,budget,resolved)==Status::Ok && resolved.path.size()==1);
-    check(data.write_member(handle,{Kind::Int32,std::int64_t{34}},budget)==Status::Ok);
+    // 기존 고정 원소 handle write에는 owning selector allocation이 필요하지 않다.
+    {
+        FailAllocation fail(0);
+        check(data.write_member(handle,{Kind::Int32,std::int64_t{34}},budget)==Status::Ok);
+    }
     check(data.describe_member(handle,budget,info)==Status::Precondition);
     check(data.member_by_index(1,MemberLookupMode::AllowInsertReservation,budget,handle)==Status::LimitExceeded);
     seq_limits.max_lookup_tokens=1;

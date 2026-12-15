@@ -108,6 +108,25 @@ int main(){
     check(NativeData::create(layout,duplicates,optional_limits,attempt,optional_root)==Status::InvalidArgument);
     check(optional_root.read(optional_path,value,attempt)==Status::Ok &&
         std::get<std::int64_t>(value.scalar)==81);
+    // 이름/순번으로 찾은 slot을 다시 MemberId 탐색하지 않으며 fixed handle 쓰기는 allocation 없이 수행.
+    LoanLease lease;
+    // 원래 root는 lookup/loan cap이 0이므로 독립 후보에서 검증한다.
+    auto lease_limits=optional_limits;lease_limits.max_live_loans=1;
+    NativeData handle_root;
+    auto hb=enough();
+    check(NativeData::create(layout,optional_initial,lease_limits,hb,handle_root)==Status::Ok);
+    check(handle_root.loan(path({9}),lease,hb)==Status::Ok);
+    DataMemberHandle handle{},by_index{};
+    check(lease.member_by_name("number",MemberLookupMode::ExistingOnly,hb,handle)==Status::Ok);
+    check(lease.member_by_index(0,MemberLookupMode::ExistingOnly,hb,by_index)==Status::Ok &&
+        by_index.public_id==handle.public_id && by_index.view_id==handle.view_id);
+    {
+        FailAllocation fail(0);
+        check(lease.write_member(handle,{Kind::Int32,std::int64_t{82}},hb)==Status::Ok);
+    }
+    RuntimeMemberInfo info{};
+    check(lease.describe_member(handle,hb,info)==Status::Precondition);
+    check(lease.read(path({7}),value,hb)==Status::Ok && std::get<std::int64_t>(value.scalar)==82);
     root=NativeData{};
     check(bound.read_slot(4,number,value,budget)==Status::Precondition);
 }
