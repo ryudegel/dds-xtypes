@@ -68,6 +68,7 @@ endfunction()
 # Same-prefix components must come from the same build/configuration.
 function(xtypes_install_dat_preview_config config component)
   set(XTYPES_DAT_PREVIEW_CONFIG "${config}")
+  set(XTYPES_DAT_RUNTIME_IMPORT "${xtypes_dat_runtime_import}")
   if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
     set(XTYPES_DAT_RUNTIME_CONFIG "../dds_xtypes/dds_xtypesConfig.cmake")
   else()
@@ -315,6 +316,10 @@ if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypesConfig.cmake" DESTINATION ${product_config_dir} COMPONENT ${component})
     xtypes_install_detail_closure(${component} ${xtypes_modules})
     foreach(header IN LISTS xtypes_product_wire_headers)
+      # The explicit cross-PSM adapter needs both optional public header sets.
+      if(header STREQUAL "PsmDynamicCodec.hpp" AND NOT (XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW))
+        continue()
+      endif()
       install(FILES "adapters/dds_cdr/${header}" DESTINATION include/dds/xtypes/wire COMPONENT ${component})
     endforeach()
     install(DIRECTORY "${XTYPES_DDS_CDR_SOURCE_DIR}/include/dds/cdr" DESTINATION include/dds
