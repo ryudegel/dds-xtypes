@@ -6,6 +6,7 @@ add_library(dds::xtypes_type_object_xcdr2 ALIAS xtypes_type_object_xcdr2)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
 add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr>)
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+  target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects>)
   add_library(dds::xtypes ALIAS xtypes_wire_core)
   set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes)
 endif()
@@ -158,7 +159,8 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
   target_include_directories(xtypes_complete_binding_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
   target_link_libraries(xtypes_complete_binding_preview INTERFACE xtypes_type_object_xcdr2
-    "$<BUILD_INTERFACE:dds::xtypes_traditional_preview>" "$<BUILD_INTERFACE:dds::xtypes_psm2012_preview>")
+    "$<BUILD_INTERFACE:dds::xtypes_traditional_preview>" "$<BUILD_INTERFACE:dds::xtypes_psm2012_preview>"
+    "$<INSTALL_INTERFACE:dds::${xtypes_dat_runtime_target}>")
   # 제품 아카이브의 설치·공개 ABI는 별도로 검증한다. 기존 preview 구성은 유지한다.
   if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
     # Standalone component: both binding header closures plus the optional wire archive.
@@ -182,8 +184,9 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
     install(TARGETS xtypes_complete_binding_preview xtypes_type_object_xcdr2 xtypes_wire_core
       EXPORT xtypes_complete_binding_preview_export ARCHIVE DESTINATION lib COMPONENT ${component})
     install(EXPORT xtypes_complete_binding_preview_export NAMESPACE dds::
-      FILE dds_xtypes_complete_binding_previewConfig.cmake
+      FILE dds_xtypes_complete_binding_previewTargets.cmake
       DESTINATION lib/cmake/dds_xtypes_complete_binding_preview COMPONENT ${component})
+    xtypes_install_dat_preview_config(dds_xtypes_complete_binding_preview ${component})
   endif()
   if(XTYPES_BUILD_TESTS AND "type_object" IN_LIST selected_modules)
     add_executable(complete_binding_consumer complete_binding_consumer.cpp)

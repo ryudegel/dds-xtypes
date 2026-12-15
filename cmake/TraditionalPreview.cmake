@@ -1,5 +1,4 @@
 # Opt-in independent Annex C preview; no claim of the integrated DDS ABI.
-option(XTYPES_ENABLE_TRADITIONAL_PREVIEW "Enable incomplete Annex C Traditional C++ public preview" OFF)
 if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
   add_library(xtypes_traditional_preview INTERFACE)
   add_library(dds::xtypes_traditional_preview ALIAS xtypes_traditional_preview)
@@ -7,7 +6,8 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
   target_include_directories(xtypes_traditional_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
   target_link_libraries(xtypes_traditional_preview INTERFACE
-    "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_type_object>")
+    "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_type_object>"
+    "$<INSTALL_INTERFACE:dds::${xtypes_dat_runtime_target}>")
   install(FILES include/dds/xtypes/traditional/DynamicType.hpp include/dds/xtypes/traditional/DynamicData.hpp DESTINATION include/dds/xtypes/traditional COMPONENT traditional_preview)
   foreach(module foundation graph arena annotations model_ref type_view dynamic_data dynamic_type type_object)
     foreach(header IN LISTS xtypes_headers_${module})
@@ -15,8 +15,9 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
     endforeach()
   endforeach()
   install(TARGETS xtypes_traditional_preview EXPORT xtypes_traditional_preview_export COMPONENT traditional_preview)
-  install(EXPORT xtypes_traditional_preview_export NAMESPACE dds:: FILE dds_xtypes_traditional_previewConfig.cmake
+  install(EXPORT xtypes_traditional_preview_export NAMESPACE dds:: FILE dds_xtypes_traditional_previewTargets.cmake
     DESTINATION lib/cmake/dds_xtypes_traditional_preview COMPONENT traditional_preview)
+  xtypes_install_dat_preview_config(dds_xtypes_traditional_preview traditional_preview)
   if(XTYPES_BUILD_TESTS)
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/header_checks/traditional_DynamicType.cpp" CONTENT "#include <dds/xtypes/traditional/DynamicType.hpp>\n")
     add_library(xtypes_header_check_traditional_preview OBJECT "${CMAKE_CURRENT_BINARY_DIR}/header_checks/traditional_DynamicType.cpp")

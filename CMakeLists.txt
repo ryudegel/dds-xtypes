@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.15)
 project(dds_xtypes LANGUAGES CXX)
+set(XTYPES_DDS_CDR_SOURCE_DIR "" CACHE PATH "Path to the pinned local dds-cdr source")
+option(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE "Build one standalone XTypes archive for source consumers" OFF)
+option(XTYPES_ENABLE_XML_FRONTEND "Enable bounded XTypes XML frontend preview (requires LibXml2)" OFF)
+if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE AND NOT XTYPES_DDS_CDR_SOURCE_DIR)
+  message(FATAL_ERROR "XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE requires the pinned XTYPES_DDS_CDR_SOURCE_DIR")
+endif()
+option(XTYPES_ENABLE_PSM2012_PREVIEW "Enable incomplete ISO C++ PSM public preview" OFF)
+option(XTYPES_ENABLE_TRADITIONAL_PREVIEW "Enable incomplete Annex C Traditional C++ public preview" OFF)
 include(cmake/XTypesModules.cmake)
 include(cmake/XTypesVerificationGroups.cmake)
 add_library(xtypes_headers INTERFACE)
@@ -13,6 +21,37 @@ foreach(module IN LISTS xtypes_modules)
     target_link_libraries(xtypes_${module} INTERFACE dds::xtypes_${dep})
   endforeach()
 endforeach()
+# Compile the single DAT implementation once. The standalone verification/preview
+# archive is not a second installed product in single-product mode.
+add_library(xtypes_dat_objects OBJECT EXCLUDE_FROM_ALL ${xtypes_sources_dynamic_data})
+target_link_libraries(xtypes_dat_objects PRIVATE dds::xtypes_type_view)
+set_target_properties(xtypes_dat_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+  set(xtypes_dat_runtime_target xtypes_wire_core)
+else()
+  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW OR XTYPES_ENABLE_PSM2012_PREVIEW)
+    add_library(xtypes_dat_runtime STATIC $<TARGET_OBJECTS:xtypes_dat_objects>)
+  else()
+    add_library(xtypes_dat_runtime STATIC EXCLUDE_FROM_ALL $<TARGET_OBJECTS:xtypes_dat_objects>)
+  endif()
+  set(xtypes_dat_runtime_target xtypes_dat_runtime)
+endif()
+target_link_libraries(xtypes_dynamic_data INTERFACE ${xtypes_dat_runtime_target})
+
+# Each installed preview imports the same runtime target before its own export.
+# The complete product install/ABI remains a separate WP12 gate.
+function(xtypes_install_dat_preview_config config component)
+  set(XTYPES_DAT_PREVIEW_CONFIG "${config}")
+  set(XTYPES_DAT_PREVIEW_DEPENDENCIES "")
+  if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE AND XTYPES_ENABLE_XML_FRONTEND)
+    set(XTYPES_DAT_PREVIEW_DEPENDENCIES "include(CMakeFindDependencyMacro)\nfind_dependency(LibXml2)\nfind_dependency(Threads)")
+  endif()
+  configure_file("${PROJECT_SOURCE_DIR}/cmake/DatPreviewConfig.cmake.in"
+    "${CMAKE_CURRENT_BINARY_DIR}/${config}Config.cmake" @ONLY)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${config}Config.cmake"
+    DESTINATION lib/cmake/${config} COMPONENT ${component})
+endfunction()
+
 add_library(xtypes_model INTERFACE)
 add_library(dds::xtypes_model ALIAS xtypes_model)
 foreach(module IN LISTS xtypes_modules)
@@ -33,6 +72,7 @@ if(XTYPES_BUILD_TESTS)
       target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Werror)
     endif()
   endfunction()
+  xtypes_strict(xtypes_dat_objects)
   set(xtypes_test_modules ${xtypes_modules})
   if(XTYPES_TEST_GROUPS)
     set(selected_modules)
@@ -144,12 +184,6 @@ include(cmake/TraditionalPreview.cmake)
 
 # Optional XML frontend; core and public previews remain parser-independent.
 # 선택적 TypeObject 코덱은 고정된 로컬 dds-cdr Core만 사용한다.
-set(XTYPES_DDS_CDR_SOURCE_DIR "" CACHE PATH "Path to the pinned local dds-cdr source")
-option(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE "Build one standalone XTypes archive for source consumers" OFF)
-option(XTYPES_ENABLE_XML_FRONTEND "Enable bounded XTypes XML frontend preview (requires LibXml2)" OFF)
-if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE AND NOT XTYPES_DDS_CDR_SOURCE_DIR)
-  message(FATAL_ERROR "XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE requires the pinned XTYPES_DDS_CDR_SOURCE_DIR")
-endif()
 if(XTYPES_DDS_CDR_SOURCE_DIR)
   add_subdirectory(adapters/dds_cdr)
 endif()
@@ -162,7 +196,7 @@ if(XTYPES_ENABLE_XML_FRONTEND)
     add_library(xtypes_xml_frontend INTERFACE)
     target_sources(xtypes_wire_core PRIVATE frontend/xml/XmlTypeSource.cpp)
     target_link_libraries(xtypes_wire_core PRIVATE
-      "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>" "$<BUILD_INTERFACE:dds::xtypes_scope>"
+      "$<BUILD_INTERFACE:xtypes_headers>" "$<BUILD_INTERFACE:dds::xtypes_scope>"
       LibXml2::LibXml2 Threads::Threads)
     target_link_libraries(xtypes_xml_frontend INTERFACE xtypes_wire_core dds::xtypes_dynamic_type)
     set(xml_compile_target xtypes_wire_core)
@@ -212,4 +246,29 @@ if(XTYPES_ENABLE_XML_FRONTEND)
       set_tests_properties(xml_type_source_test PROPERTIES LABELS xml_frontend)
     endif()
   endif()
+endif()
+
+# Keep component-only preview installations self-contained. Export the actual
+# archive once; each preview component receives that same export and archive.
+# In single-product mode this is dds_xtypes, never an additional DAT archive.
+if(XTYPES_ENABLE_TRADITIONAL_PREVIEW OR XTYPES_ENABLE_PSM2012_PREVIEW)
+  install(TARGETS ${xtypes_dat_runtime_target} EXPORT xtypes_dat_runtime_export
+    ARCHIVE DESTINATION lib COMPONENT dat_runtime)
+  set(dat_preview_components)
+  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
+    list(APPEND dat_preview_components traditional_preview)
+  endif()
+  if(XTYPES_ENABLE_PSM2012_PREVIEW)
+    list(APPEND dat_preview_components psm2012_preview)
+  endif()
+  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW
+      AND XTYPES_DDS_CDR_SOURCE_DIR AND NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+    list(APPEND dat_preview_components complete_binding_preview)
+  endif()
+  foreach(component IN LISTS dat_preview_components)
+    install(FILES "$<TARGET_FILE:${xtypes_dat_runtime_target}>" DESTINATION lib COMPONENT ${component})
+    install(EXPORT xtypes_dat_runtime_export NAMESPACE dds::
+      FILE dds_xtypes_dat_runtimeTargets.cmake
+      DESTINATION lib/cmake/dds_xtypes_dat_runtime COMPONENT ${component})
+  endforeach()
 endif()

@@ -1,17 +1,17 @@
 # Opt-in installed consumer preview, not a complete ISO C++ PSM distribution.
-option(XTYPES_ENABLE_PSM2012_PREVIEW "Enable incomplete ISO C++ PSM public preview" OFF)
 if(XTYPES_ENABLE_PSM2012_PREVIEW)
   add_library(xtypes_psm2012_preview INTERFACE)
   add_library(dds::xtypes_psm2012_preview ALIAS xtypes_psm2012_preview)
   target_compile_features(xtypes_psm2012_preview INTERFACE cxx_std_17)
   target_include_directories(xtypes_psm2012_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
-  target_link_libraries(xtypes_psm2012_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_psm2012_bridge>")
+  target_link_libraries(xtypes_psm2012_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_psm2012_bridge>"
+    "$<INSTALL_INTERFACE:dds::${xtypes_dat_runtime_target}>")
   set(psm_headers TypeKind.hpp DynamicType.hpp DynamicData.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp TypeProvider.hpp)
   foreach(header IN LISTS psm_headers)
     install(FILES "include/dds/core/xtypes/${header}" DESTINATION include/dds/core/xtypes COMPONENT psm2012_preview)
   endforeach()
-  # Header-only implementation requires the transitive internal closure.
+  # Internal declarations and template bodies require the transitive header closure.
   # These files are installed dependencies, not supported public API.
   set(psm_modules foundation graph arena annotations model_ref type_view dynamic_data dynamic_type psm2012_bridge)
   foreach(module IN LISTS psm_modules)
@@ -21,7 +21,8 @@ if(XTYPES_ENABLE_PSM2012_PREVIEW)
   endforeach()
   install(TARGETS xtypes_psm2012_preview EXPORT xtypes_psm2012_preview_export COMPONENT psm2012_preview)
   install(EXPORT xtypes_psm2012_preview_export NAMESPACE dds::
-    FILE dds_xtypes_psm2012_previewConfig.cmake DESTINATION lib/cmake/dds_xtypes_psm2012_preview COMPONENT psm2012_preview)
+    FILE dds_xtypes_psm2012_previewTargets.cmake DESTINATION lib/cmake/dds_xtypes_psm2012_preview COMPONENT psm2012_preview)
+  xtypes_install_dat_preview_config(dds_xtypes_psm2012_preview psm2012_preview)
   if(XTYPES_BUILD_TESTS)
     set(psm_header_sources)
     foreach(header IN LISTS psm_headers)
