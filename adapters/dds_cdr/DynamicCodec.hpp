@@ -77,6 +77,21 @@ private:
             if(status!=Status::Ok) return status;
             next.element_=nodes[node].kind;
         }
+        return finish_traits(next,nodes[node].bound,out);
+    }
+    // Schema-only leaf에는 native 저장 권한이 없다. 기존 leaf trait/size 규칙만 공유한다.
+    static Status compile_schema_leaf(const WireSchemaNode& node,BarePrimitiveProfile profile,
+                                      PrimitiveWirePlan& out) noexcept {
+        PrimitiveWirePlan next;
+        next.profile_=profile;next.root_=node.kind;next.element_=node.kind;
+        if(next.collection() || node.kind==Kind::Map || node.kind==Kind::Structure ||
+           node.kind==Kind::Union || node.kind==Kind::Alias || node.kind==Kind::Bitset)
+            return Status::Unsupported;
+        if(next.text() && !node.bound)return Status::InsufficientInformation;
+        return finish_traits(next,next.text()?*node.bound:node.bit_bound.value_or(0),out);
+    }
+    static Status finish_traits(PrimitiveWirePlan& next,std::uint64_t bound,PrimitiveWirePlan& out) noexcept {
+        const auto profile=next.profile_;
         // 원소 kind의 native 폭을 실제 선언/플랫폼 검증과 일치시킨다.
         // enum/bitmask collection은 nonprimitive framing 검증 전에는 허용하지 않는다.
         if(next.text()) {
@@ -86,13 +101,12 @@ private:
                 static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()-1):
                 static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()/2);
             next.limit_=(std::min)(profile.max_elements,wire_limit);
-            if(nodes[node].bound) next.limit_=(std::min)(next.limit_,static_cast<std::size_t>(nodes[node].bound));
+            if(bound) next.limit_=(std::min)(next.limit_,static_cast<std::size_t>(bound));
             next.width_=next.element_==Kind::String8?1:2;
         } else if(next.element_==Kind::Enum || next.element_==Kind::Bitmask) {
             // XTypes 1.3 §7.4.1.1.3 Tables 32–33 apply to XCDR1 as well.
             // Narrow collection path must not bypass enum validation or bitmask normalization.
             if(next.collection()) return Status::Unsupported;
-            const auto bound=nodes[node].bound;
             if(!bound || bound>(next.element_==Kind::Enum?32u:64u)) return Status::InvalidArgument;
             next.bit_bound_=static_cast<unsigned>(bound);
             next.width_=bound<=8?1:bound<=16?2:bound<=32?4:8;
@@ -101,12 +115,12 @@ private:
             if(!next.width_) return Status::Unsupported;
         }
         std::size_t minimum=0;
-        status=next.measure(next.sequence() || next.text()?0:next.collection()?next.extent_:1,minimum);
+        const auto status=next.measure(next.sequence() || next.text()?0:next.collection()?next.extent_:1,minimum);
         if(status!=Status::Ok) return status;
         out=std::move(next);return Status::Ok;
     }
 public:
-    explicit operator bool() const noexcept {return bool(layout_);}
+    explicit operator bool() const noexcept {return width_!=0;}
     bool collection() const noexcept {return root_==Kind::Array || root_==Kind::Sequence;}
     bool sequence() const noexcept {return root_==Kind::Sequence;}
     bool text() const noexcept {return root_==Kind::String8 || root_==Kind::String16;}
@@ -120,7 +134,7 @@ public:
 
     // Core의 alignment/size 연산을 재사용. 실패 시 out 보존.
     Status measure(std::size_t count,std::size_t& out) const noexcept {
-        if(!layout_) return Status::Precondition;
+        if(!*this) return Status::Precondition;
         try {
             cdr::CdrSizeCalculator size(profile_.version,profile_.max_bytes);
             const auto status=advance_size(size,count);
@@ -131,7 +145,7 @@ public:
     }
     // aggregate 내부에서 앞 멤버까지 누적된 CDR offset을 유지한다.
     Status advance_size(cdr::CdrSizeCalculator& size,std::size_t count) const noexcept {
-        if(!layout_) return Status::Precondition;
+        if(!*this) return Status::Precondition;
         if(((collection() || text()) && count>limit_) ||
            (root_==Kind::Array && count!=extent_) || (!collection() && !text() && count!=1))
             return Status::LimitExceeded;
@@ -398,9 +412,8 @@ public:
         if(!ir || !valid_profile(profile,map_profile))return Status::InvalidArgument;
         try {
             const auto layout=ir.layout();
-            // Schema-only IR에는 native slot 주소의 근거가 없다. 기존 preview
-            // plan은 명시적으로 거부하며 WP07의 compile/bind 분리 전까지 유지한다.
-            if(!layout)return Status::Unsupported;
+            // Schema-only plan은 wire trait만 보유하고 native 주소를 만들지 않는다.
+            if(!layout)return compile_schema(ir,profile,map_profile,budget,out);
             const auto& l=*layout.state_;
             const auto count=ir.entry_count(),max=(std::numeric_limits<std::size_t>::max)();
             if(count>(max-sizeof(State))/sizeof(Entry)) return Status::BudgetExceeded;
@@ -541,6 +554,27 @@ public:
         return Status::Ok;
     }
 private:
+    // 첫 schema-only compile 범위: alias 및 leaf. 집합/aggregate는 후속 공통
+    // 의미 lowering 전까지 기존 지원 경계로 거부한다.
+    static Status compile_schema(const SerializationIR& ir,BarePrimitiveProfile profile,
+                                 cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) {
+        const auto schema=ir.schema();
+        const auto* nodes=schema.nodes();
+        if(!nodes || nodes->size()!=ir.entry_count())return Status::InvalidArgument;
+        const auto count=nodes->size(),max=(std::numeric_limits<std::size_t>::max)();
+        if(count>(max-sizeof(State))/sizeof(Entry))return Status::BudgetExceeded;
+        auto st=budget.charge(count,count,sizeof(State)+count*sizeof(Entry));if(st!=Status::Ok)return st;
+        auto state=std::make_shared<State>();
+        state->ir=ir;state->profile=profile;state->map_profile=map_profile;state->entries.resize(count);
+        for(std::size_t i=0;i<count;++i){
+            auto& entry=state->entries[i];const auto& node=(*nodes)[i];entry.kind=node.kind;
+            const auto op=ir.entry(static_cast<std::uint32_t>(i));if(!op)return Status::Error;
+            if(op->op==SerializationIR::Op::Alias)continue;
+            st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+            st=PrimitiveWirePlan::compile_schema_leaf(node,profile,entry.leaf);if(st!=Status::Ok)return st;
+        }
+        WirePlan next;next.state_=std::move(state);out=std::move(next);return Status::Ok;
+    }
     static bool valid_profile(BarePrimitiveProfile profile,cdr::Xcdr2MapProfile map_profile) noexcept {
         return profile.max_bytes &&
             (profile.version==cdr::CdrVersion::XCDR1 || profile.version==cdr::CdrVersion::XCDR2) &&

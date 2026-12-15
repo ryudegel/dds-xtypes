@@ -1,0 +1,5 @@
+# RFA-005c — schema-only leaf plan
+
+부모 `cb525d574fcd1de1bd1da347890631a41e71f872`, DCR-419 PENDING. RFA-005c (PARTIAL): PrimitiveWirePlan의 기존 native leaf trait/폭/size admission을 finish_traits로 공유하고 schema-only alias/leaf WirePlan compile을 허용. schema-only leaf는 layout 권한 없음, 기존 encoder/decoder 동일 layout gate 유지. 기존 native graph compile/binding과 collection/aggregate schema compile은 아직 OPEN. 신규 엔진/제품 파일 없음. 기존 fixture에서 schema-only compile 성공/실행 bind 거부 및 실패 prior plan 보존으로 갱신(미실행). 제품 151 유지. configure/build/compile/link/test/install/CI/benchmark 미실행 [skip ci], WP13/WP14/G1~G7 OPEN. canonical/main/DynamicType/pinned Core 불변. 사용자 005g까지 명시 지시, 사용량 직접 조회 불가. 다음 005d 공통 최대 크기.
+
+근거: DYN.hpp/WirePlan, 기존 PrimitiveWirePlan::compile_node와 DynamicEncoder::bind의 layout identity gate. leaf validity는 width!=0이며 out 발행 전 최소 size 검사. schema text unknown bound는 InsufficientInformation, 알려진 0은 unbounded로 처리한다. Native compile은 기존 layout을 보존한다. 최대 크기와 실제 실행 cap 구분은 다음 배치. 전체 schema compile/native binding 완료 아님.

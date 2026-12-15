@@ -18,7 +18,7 @@ bool equal(const ScalarValue& a,const ScalarValue& b){
 }
 }
 int main(){
-    // Schema-only IR는 native 주소를 요구하는 기존 실행 plan에 입장할 수 없다.
+    // Schema-only leaf compile은 가능하지만 native 주소 권한을 부여하지 않는다.
     {
         auto work=enough();
         TypeArenaBuilder b({{1,1},1000});
@@ -35,7 +35,15 @@ int main(){
         check(WireSchema::validate_graph(nodes,0,work,schema)==Status::Ok);
         SerializationIR wire;
         check(SerializationIR::lower_full_sample(schema,work,wire)==Status::Ok);
-        check(WirePlan::compile(wire,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,work,plan)==Status::Unsupported);
+        WirePlan semantic;
+        check(WirePlan::compile(wire,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,work,semantic)==Status::Ok);
+        check(!semantic.layout() && semantic.entry(semantic.root()).leaf.width()==4);
+        check(semantic.entry(semantic.root()).leaf && !semantic.entry(semantic.root()).leaf.layout());
+        DynamicEncoder encoder;
+        check(DynamicEncoder::bind(semantic,layout,work,encoder)==Status::InvalidArgument);
+        check(DynamicEncoder::bind(plan,layout,work,encoder)==Status::Ok);
+        OperationBudget denied({0,0,0,0});
+        check(WirePlan::compile(wire,p,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,denied,plan)==Status::BudgetExceeded);
         check(plan.ir().same_snapshot(before) && plan.layout().identity()==layout.identity());
     }
     const std::array<Kind,15> kinds{Kind::Boolean,Kind::Byte,Kind::Int8,Kind::UInt8,Kind::Int16,
