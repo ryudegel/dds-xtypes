@@ -1,4 +1,5 @@
 #include "DynamicCodec.hpp"
+#include "../../tools/codegen/PrimitiveCodecGenerator.hpp"
 #include "../../tests/allocation_failure_fixture.hpp"
 #include <array>
 #include <cstdlib>
@@ -60,6 +61,17 @@ int main(){
         const auto map=dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
         check(WirePlan::compile(ir,p,map,work,plan)==Status::Ok && !plan.layout());
         check(plan.entry(plan.root()).limit==2 && plan.declared_bound(plan.root())==5);
+        const auto generated=dds::xtypes::codegen::PrimitiveCodecGenerator::generate(ir,"Seq",2);
+        TypeArenaBuilder gen_builder({{2,2},1000});
+        for(NodeId i=0;i<2;++i)gen_builder.reserve_node();
+        gen_builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        gen_builder.define_node(1,SequenceSpec{0,5});
+        const auto legacy=dds::xtypes::codegen::PrimitiveCodecGenerator::generate(
+            TypeRef(gen_builder.freeze(),1),"Seq",2);
+        check(generated.relative_path==legacy.relative_path && generated.text==legacy.text);
+        check(generated.text.find("PrimitiveSequenceXcdr2<std::int32_t>")!=std::string::npos &&
+              generated.text.find("SerializationIR")==std::string::npos &&
+              generated.text.find("NativeData")==std::string::npos);
         GraphSizeBound proof;
         check(GraphMaximum::prove(plan,work,proof)==Status::Ok &&
               proof.knowledge==GraphSizeBound::Knowledge::Exact && proof.bytes==24);

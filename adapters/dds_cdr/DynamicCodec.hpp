@@ -70,7 +70,7 @@ private:
             } else {
                 next.limit_=(std::min)(profile.max_elements,
                     static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()));
-                if(root.bound) next.limit_=(std::min)(next.limit_,static_cast<std::size_t>(root.bound));
+                next.limit_=static_cast<std::size_t>(bounded_collection_limit(root.bound,next.limit_));
             }
             if(!root.element) return Status::Error;
             node=*root.element;status=resolve(node);
@@ -565,7 +565,7 @@ private:
             if(entry.extent>profile.max_elements)return Status::LimitExceeded;
         }else{
             entry.limit=(std::min)(profile.max_elements,static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()));
-            if(bound)entry.limit=(std::min)(entry.limit,static_cast<std::size_t>(bound));
+            entry.limit=static_cast<std::size_t>(bounded_collection_limit(bound,entry.limit));
         }
         if(kind==Kind::Map){
             if(!key)return Status::Error;
@@ -601,10 +601,9 @@ private:
                 std::uint64_t bound=1;
                 if(node.kind==Kind::Array){
                     st=budget.charge(node.dimensions.size(),0,0);if(st!=Status::Ok)return st;
-                    for(auto extent:node.dimensions){
-                        if(!extent || bound>(std::numeric_limits<std::uint64_t>::max)()/extent)return Status::LimitExceeded;
-                        bound*=extent;
-                    }
+                    try{bound=checked_array_extent(node.dimensions);}
+                    catch(const std::overflow_error&){return Status::LimitExceeded;}
+                    catch(const std::invalid_argument&){return Status::Malformed;}
                 }else{
                     if(!node.bound)return Status::InsufficientInformation;
                     bound=*node.bound;

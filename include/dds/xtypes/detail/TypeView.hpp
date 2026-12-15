@@ -647,7 +647,7 @@ public:
                           std::is_same_v<T,MapSpec>) return def.bound;
             else throw std::invalid_argument("variable collection index layout requires string, sequence or map");
         },resolved_.spec());
-        if (declared_bound!=0) limit_=(std::min)(limit_,std::uint64_t{declared_bound});
+        limit_=bounded_collection_limit(declared_bound,limit_);
         if (size_>limit_) throw std::length_error("variable collection item limit");
     }
 

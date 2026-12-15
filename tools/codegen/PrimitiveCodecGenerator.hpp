@@ -1,6 +1,7 @@
 #pragma once
 
 #include <dds/xtypes/detail/TypeView.hpp>
+#include <dds/xtypes/detail/SerializationIR.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -27,8 +28,36 @@ public:
         if (shape!=detail::Kind::Array && shape!=detail::Kind::Sequence)
             throw std::invalid_argument("primitive codec requires array or sequence");
         const detail::TypeDescriptorView element(view.element_type().resolve_alias(type_steps));
-        const auto codec=codec_name(shape,element.kind());
-        return emit(name,codec,element_limit(type,shape,max_elements,type_steps));
+        const auto flags=shape==detail::Kind::Array?std::get<detail::ArraySpec>(view.spec()).element_flags:
+            std::get<detail::SequenceSpec>(view.spec()).element_flags;
+        if(flags.external || flags.try_construct!=detail::TryConstruct::Discard)
+            throw std::invalid_argument("unsupported primitive collection flags");
+        return emit(name,shape,element.kind(),element_limit(type,shape,max_elements,type_steps));
+    }
+
+    // Host-only semantic input. Generated code never includes IR, DAT or TypeRef.
+    static GeneratedPrimitiveHeader generate(const detail::SerializationIR& ir,std::string_view stem,
+            std::uint64_t max_elements=1000000) {
+        const auto name=identifier(stem);
+        const auto schema=ir.schema();
+        if(!schema)throw std::invalid_argument("schema IR required");
+        const auto& nodes=*schema.nodes();
+        const auto& node=nodes.at(ir.root());
+        if((node.kind!=detail::Kind::Array && node.kind!=detail::Kind::Sequence) || !node.element ||
+           node.element_flags.external!=false || node.element_flags.try_construct!=detail::TryConstruct::Discard)
+            throw std::invalid_argument("unsupported or unknown primitive collection shape/flags");
+        const auto element=ir.entry(*node.element);
+        if(!element)throw std::invalid_argument("invalid primitive element");
+        std::uint64_t limit=0;
+        if(node.kind==detail::Kind::Array){
+            limit=detail::checked_array_extent(node.dimensions);
+            if(limit>max_elements)throw std::length_error("array element limit");
+        }else{
+            if(!node.bound)throw std::invalid_argument("unknown sequence bound");
+            const auto count_max=std::uint64_t{(std::numeric_limits<std::uint32_t>::max)()};
+            limit=detail::bounded_collection_limit(*node.bound,max_elements<count_max?max_elements:count_max);
+        }
+        return emit(name,node.kind,nodes.at(element->resolved).kind,limit);
     }
 
 private:
@@ -47,12 +76,9 @@ private:
         return "Type_"+std::string(stem);
     }
 
-    static const char* codec_name(detail::Kind shape,detail::Kind element) {
-        const bool array=shape==detail::Kind::Array;
-        if (element==detail::Kind::Boolean)
-            return array?"BooleanArrayXcdr2":"BooleanSequenceXcdr2";
-        if (element==detail::Kind::Int32)
-            return array?"Int32ArrayXcdr2":"Int32SequenceXcdr2";
+    static const char* element_name(detail::Kind element) {
+        if(element==detail::Kind::Boolean)return "std::uint8_t";
+        if(element==detail::Kind::Int32)return "std::int32_t";
         throw std::invalid_argument("unsupported primitive codec element");
     }
 
@@ -65,13 +91,15 @@ private:
             max_elements<count_max?max_elements:count_max,type_steps).element_limit();
     }
 
-    static GeneratedPrimitiveHeader emit(const std::string& name,const char* codec,
+    static GeneratedPrimitiveHeader emit(const std::string& name,detail::Kind shape,detail::Kind element,
             std::uint64_t element_limit) {
+        const auto* codec=shape==detail::Kind::Array?"PrimitiveArrayXcdr2":"PrimitiveSequenceXcdr2";
+        const auto* element_type=element_name(element);
         std::string text="#pragma once\n\n#include <dds/xtypes/wire/";
         text+=codec;
-        text+=".hpp>\n#include <cstddef>\n#include <limits>\n\nnamespace dds::xtypes::generated {\n\n";
+        text+=".hpp>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n\nnamespace dds::xtypes::generated {\n\n";
         text+="struct "+name+" final {\n    using Codec=dds::xtypes::detail::";
-        text+=codec;
+        text+=codec;text+="<";text+=element_type;text+=">";
         text+=";\n    static_assert("+std::to_string(element_limit)+
             "ull<=(std::numeric_limits<std::size_t>::max)(), \"primitive codec size_t limit\");\n";
         text+="    static constexpr std::size_t element_limit="+std::to_string(element_limit)+

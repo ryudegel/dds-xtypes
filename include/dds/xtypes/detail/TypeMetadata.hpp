@@ -22,6 +22,24 @@ constexpr bool is_primitive(Kind kind) noexcept {
     return (k >= 1 && k <= 0x0D) || k == 0x10 || k == 0x11;
 }
 
+// 공통 선언 extent/실행 cap 계산. native layout/host generator/wire plan이
+// 같은 수치 규칙을 사용하되 unknown bound는 호출자가 먼저 구분한다.
+inline std::uint64_t checked_array_extent(const std::vector<std::uint32_t>& dimensions) {
+    if(dimensions.empty())throw std::invalid_argument("empty dimensions");
+    std::uint64_t count=1;
+    for(auto d:dimensions){
+        if(!d)throw std::invalid_argument("zero dimension");
+        if(count>(std::numeric_limits<std::uint64_t>::max)()/d)
+            throw std::overflow_error("array extent overflow");
+        count*=d;
+    }
+    return count;
+}
+inline constexpr std::uint64_t bounded_collection_limit(std::uint64_t declared,
+                                                       std::uint64_t cap) noexcept {
+    return declared && declared<cap?declared:cap;
+}
+
 // Explicit metadata only; parser-level identifier and annotation rules are separate.
 enum class Extensibility { Final, Appendable };
 struct EnumLiteral { std::string name; std::int32_t value; bool is_default = false; };

@@ -33,15 +33,7 @@ struct ArraySpec {
     CollectionFlags element_flags = {};
     // Storage planning only, not a restriction on representable type metadata.
     std::uint64_t array_extent() const {
-        if (dimensions.empty()) throw std::invalid_argument("empty dimensions");
-        std::uint64_t count = 1;
-        for (auto d : dimensions) {
-            if (!d) throw std::invalid_argument("zero dimension");
-            if (count > (std::numeric_limits<std::uint64_t>::max)() / d)
-                throw std::overflow_error("array extent overflow");
-            count *= d;
-        }
-        return count;
+        return checked_array_extent(dimensions);
     }
 };
 struct MapSpec {
