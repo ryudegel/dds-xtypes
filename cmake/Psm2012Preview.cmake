@@ -6,19 +6,14 @@ if(XTYPES_ENABLE_PSM2012_PREVIEW)
   target_include_directories(xtypes_psm2012_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
   target_link_libraries(xtypes_psm2012_preview INTERFACE "$<BUILD_INTERFACE:dds::xtypes_psm2012_bridge>"
-    "$<INSTALL_INTERFACE:dds::${xtypes_dat_runtime_target}>")
+    "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>")
   set(psm_headers TypeKind.hpp DynamicType.hpp DynamicData.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp TypeProvider.hpp)
   foreach(header IN LISTS psm_headers)
     install(FILES "include/dds/core/xtypes/${header}" DESTINATION include/dds/core/xtypes COMPONENT psm2012_preview)
   endforeach()
   # Internal declarations and template bodies require the transitive header closure.
   # These files are installed dependencies, not supported public API.
-  set(psm_modules foundation graph arena annotations model_ref type_view dynamic_data dynamic_type psm2012_bridge)
-  foreach(module IN LISTS psm_modules)
-    foreach(header IN LISTS xtypes_headers_${module})
-      install(FILES "include/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT psm2012_preview)
-    endforeach()
-  endforeach()
+  xtypes_install_detail_closure(psm2012_preview psm2012_bridge)
   install(TARGETS xtypes_psm2012_preview EXPORT xtypes_psm2012_preview_export COMPONENT psm2012_preview)
   install(EXPORT xtypes_psm2012_preview_export NAMESPACE dds::
     FILE dds_xtypes_psm2012_previewTargets.cmake DESTINATION lib/cmake/dds_xtypes_psm2012_preview COMPONENT psm2012_preview)

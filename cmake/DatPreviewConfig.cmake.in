@@ -1,4 +1,4 @@
-# The same DAT runtime target is used by both installed preview packages.
+# Preview package: resolve the exact shared archive target before importing this interface.
 @XTYPES_DAT_PREVIEW_DEPENDENCIES@
-include("${CMAKE_CURRENT_LIST_DIR}/../dds_xtypes_dat_runtime/dds_xtypes_dat_runtimeTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/@XTYPES_DAT_RUNTIME_CONFIG@")
 include("${CMAKE_CURRENT_LIST_DIR}/@XTYPES_DAT_PREVIEW_CONFIG@Targets.cmake")

@@ -3,12 +3,23 @@ if(NOT TARGET dds_cdr)
 endif()
 add_library(xtypes_type_object_xcdr2 INTERFACE)
 add_library(dds::xtypes_type_object_xcdr2 ALIAS xtypes_type_object_xcdr2)
+# Explicit installed product wire inventory, independent of isolated leaf allowlists.
+set(xtypes_product_wire_headers
+  BooleanArrayXcdr2.hpp BooleanSequenceXcdr2.hpp BuiltinExecutionTypeSupport.hpp CanonicalKeyProjection.hpp CollectionTypeSupportConversion.hpp CompleteXcdr2.hpp CompleteXcdr2Wire.hpp DynamicCodec.hpp DynamicExecutionTypeSupport.hpp DynamicTypeSupport.hpp FixedScalarKeyWriter.hpp Int32ArrayXcdr2.hpp Int32SequenceXcdr2.hpp MinimalXcdr2.hpp MinimalXcdr2Wire.hpp OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp OrdinaryWireEvidence.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp PsmDynamicCodec.hpp ScalarPrint.hpp ScalarTypeSupportConversion.hpp StaticFinalStructCodec.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticTypeSupport.hpp StructureTypeSupportConversion.hpp TextTypeSupportConversion.hpp TypeDiscoveryXcdr2.hpp TypeIdentifierWireExtent.hpp
+  PARENT_SCOPE)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
 add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr>)
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
   target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects>)
   add_library(dds::xtypes ALIAS xtypes_wire_core)
-  set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes)
+  set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes EXPORT_NAME xtypes)
+  target_include_directories(xtypes_wire_core PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+    "$<INSTALL_INTERFACE:include/dds/xtypes/wire>")
+  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
+    target_include_directories(xtypes_wire_core PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+  endif()
 endif()
 target_compile_features(xtypes_wire_core PUBLIC cxx_std_17)
 target_include_directories(xtypes_wire_core PUBLIC
@@ -60,8 +71,10 @@ set(wire_leaf_detail_headers AnnotationValue.hpp BitsetLayout.hpp CompleteAggreg
 xtypes_stage_cdr_headers("${wire_leaf_root}" "${wire_leaf_headers}" "${wire_leaf_detail_headers}")
 add_library(xtypes_type_object_wire INTERFACE)
 add_library(dds::xtypes_type_object_wire ALIAS xtypes_type_object_wire)
-target_include_directories(xtypes_type_object_wire INTERFACE "${wire_leaf_root}")
-target_link_libraries(xtypes_type_object_wire INTERFACE xtypes_wire_core)
+target_compile_features(xtypes_type_object_wire INTERFACE cxx_std_17)
+target_include_directories(xtypes_type_object_wire INTERFACE "${wire_leaf_root}" "${XTYPES_DDS_CDR_SOURCE_DIR}/include")
+# LINK_ONLY suppresses the full product include root; staged allowlist remains authoritative.
+target_link_libraries(xtypes_type_object_wire INTERFACE "$<LINK_ONLY:xtypes_wire_core>")
 
 # Initial typed primitive codec boundaries. These targets are build-only.
 set(static_leaf_root "${CMAKE_CURRENT_BINARY_DIR}/primitive_xcdr2_static/include")
@@ -72,8 +85,10 @@ set(static_leaf_detail_headers OperationBudget.hpp ByteView.hpp TypeSupport.hpp 
 xtypes_stage_cdr_headers("${static_leaf_root}" "${static_leaf_headers}" "${static_leaf_detail_headers}")
 add_library(xtypes_static_primitive_xcdr2 INTERFACE)
 add_library(dds::xtypes_static_primitive_xcdr2 ALIAS xtypes_static_primitive_xcdr2)
-target_include_directories(xtypes_static_primitive_xcdr2 INTERFACE "${static_leaf_root}")
-target_link_libraries(xtypes_static_primitive_xcdr2 INTERFACE xtypes_wire_core)
+target_compile_features(xtypes_static_primitive_xcdr2 INTERFACE cxx_std_17)
+target_include_directories(xtypes_static_primitive_xcdr2 INTERFACE "${static_leaf_root}" "${XTYPES_DDS_CDR_SOURCE_DIR}/include")
+# LINK_ONLY suppresses the full product include root; staged allowlist remains authoritative.
+target_link_libraries(xtypes_static_primitive_xcdr2 INTERFACE "$<LINK_ONLY:xtypes_wire_core>")
 if(XTYPES_BUILD_TESTS AND "type_support_contract" IN_LIST selected_modules)
   # 정적 실행은 DAT/model을 제공하지 않는 기존 생성 allowlist에서만 컴파일한다.
   set(static_support_source "${CMAKE_CURRENT_BINARY_DIR}/static_support_isolated.cpp")
@@ -158,9 +173,14 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
   add_library(dds::xtypes_complete_binding_preview ALIAS xtypes_complete_binding_preview)
   target_include_directories(xtypes_complete_binding_preview INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
-  target_link_libraries(xtypes_complete_binding_preview INTERFACE xtypes_type_object_xcdr2
+  target_link_libraries(xtypes_complete_binding_preview INTERFACE
+    "$<BUILD_INTERFACE:xtypes_type_object_xcdr2>"
     "$<BUILD_INTERFACE:dds::xtypes_traditional_preview>" "$<BUILD_INTERFACE:dds::xtypes_psm2012_preview>"
-    "$<INSTALL_INTERFACE:dds::${xtypes_dat_runtime_target}>")
+    "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>")
+  target_include_directories(xtypes_complete_binding_preview INTERFACE "$<INSTALL_INTERFACE:include/dds/xtypes/wire>")
+  if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+    target_link_libraries(xtypes_complete_binding_preview INTERFACE "$<INSTALL_INTERFACE:dds::xtypes_type_object_xcdr2>")
+  endif()
   # 제품 아카이브의 설치·공개 ABI는 별도로 검증한다. 기존 preview 구성은 유지한다.
   if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
     # Standalone component: both binding header closures plus the optional wire archive.
@@ -174,15 +194,18 @@ if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
     foreach(header TypeKind.hpp DynamicType.hpp PrimitiveTypes.hpp CollectionTypes.hpp Annotations.hpp MemberType.hpp StructType.hpp UnionCase.hpp UnionType.hpp TypeProvider.hpp)
       install(FILES "${root}/dds/core/xtypes/${header}" DESTINATION include/dds/core/xtypes COMPONENT ${component})
     endforeach()
-    foreach(module foundation graph arena annotations model_ref type_view dynamic_data dynamic_type type_object psm2012_bridge)
-      foreach(header IN LISTS xtypes_headers_${module})
-        install(FILES "${root}/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT ${component})
-      endforeach()
-    endforeach()
+    xtypes_install_detail_closure(${component} type_object psm2012_bridge)
     install(DIRECTORY "${XTYPES_DDS_CDR_SOURCE_DIR}/include/dds/cdr" DESTINATION include/dds
       COMPONENT ${component} FILES_MATCHING PATTERN "*.h")
     install(TARGETS xtypes_complete_binding_preview xtypes_type_object_xcdr2 xtypes_wire_core
       EXPORT xtypes_complete_binding_preview_export ARCHIVE DESTINATION lib COMPONENT ${component})
+    install(EXPORT xtypes_complete_binding_preview_export NAMESPACE dds::
+      FILE dds_xtypes_complete_binding_previewTargets.cmake
+      DESTINATION lib/cmake/dds_xtypes_complete_binding_preview COMPONENT ${component})
+    xtypes_install_dat_preview_config(dds_xtypes_complete_binding_preview ${component})
+  else()
+    set(component complete_binding_preview)
+    install(TARGETS xtypes_complete_binding_preview EXPORT xtypes_complete_binding_preview_export COMPONENT ${component})
     install(EXPORT xtypes_complete_binding_preview_export NAMESPACE dds::
       FILE dds_xtypes_complete_binding_previewTargets.cmake
       DESTINATION lib/cmake/dds_xtypes_complete_binding_preview COMPONENT ${component})

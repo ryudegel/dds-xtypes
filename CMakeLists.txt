@@ -24,12 +24,16 @@ endforeach()
 # Compile the single DAT implementation once. The standalone verification/preview
 # archive is not a second installed product in single-product mode.
 add_library(xtypes_dat_objects OBJECT EXCLUDE_FROM_ALL ${xtypes_sources_dynamic_data})
-target_link_libraries(xtypes_dat_objects PRIVATE dds::xtypes_type_view)
+foreach(dep IN LISTS xtypes_deps_dynamic_data)
+  target_link_libraries(xtypes_dat_objects PRIVATE dds::xtypes_${dep})
+endforeach()
 set_target_properties(xtypes_dat_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
   set(xtypes_dat_runtime_target xtypes_wire_core)
+  set(xtypes_dat_runtime_import dds::xtypes)
 else()
-  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW OR XTYPES_ENABLE_PSM2012_PREVIEW)
+  set(xtypes_dat_runtime_import dds::xtypes_dat_runtime)
+  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW OR XTYPES_ENABLE_PSM2012_PREVIEW OR XTYPES_ENABLE_XML_FRONTEND)
     add_library(xtypes_dat_runtime STATIC $<TARGET_OBJECTS:xtypes_dat_objects>)
   else()
     add_library(xtypes_dat_runtime STATIC EXCLUDE_FROM_ALL $<TARGET_OBJECTS:xtypes_dat_objects>)
@@ -38,12 +42,39 @@ else()
 endif()
 target_link_libraries(xtypes_dynamic_data INTERFACE ${xtypes_dat_runtime_target})
 
-# Each installed preview imports the same runtime target before its own export.
-# The complete product install/ABI remains a separate WP12 gate.
+# A single manifest-derived transitive header closure for independent installs.
+function(xtypes_install_detail_closure component)
+  set(pending ${ARGN})
+  set(closure)
+  while(pending)
+    list(POP_FRONT pending module)
+    if(NOT module IN_LIST xtypes_modules)
+      message(FATAL_ERROR "Unknown installed XTypes module: ${module}")
+    endif()
+    if(NOT module IN_LIST closure)
+      list(APPEND closure ${module})
+      list(APPEND pending ${xtypes_deps_${module}})
+    endif()
+  endwhile()
+  foreach(module IN LISTS closure)
+    foreach(header IN LISTS xtypes_headers_${module})
+      install(FILES "${PROJECT_SOURCE_DIR}/include/dds/xtypes/detail/${header}"
+        DESTINATION include/dds/xtypes/detail COMPONENT ${component})
+    endforeach()
+  endforeach()
+endfunction()
+
+# Installed clients import exactly one archive target before their own export.
+# Same-prefix components must come from the same build/configuration.
 function(xtypes_install_dat_preview_config config component)
   set(XTYPES_DAT_PREVIEW_CONFIG "${config}")
+  if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+    set(XTYPES_DAT_RUNTIME_CONFIG "../dds_xtypes/dds_xtypesConfig.cmake")
+  else()
+    set(XTYPES_DAT_RUNTIME_CONFIG "../dds_xtypes_dat_runtime/dds_xtypes_dat_runtimeTargets.cmake")
+  endif()
   set(XTYPES_DAT_PREVIEW_DEPENDENCIES "")
-  if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE AND XTYPES_ENABLE_XML_FRONTEND)
+  if(config STREQUAL "dds_xtypes_xml_frontend" AND NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
     set(XTYPES_DAT_PREVIEW_DEPENDENCIES "include(CMakeFindDependencyMacro)\nfind_dependency(LibXml2)\nfind_dependency(Threads)")
   endif()
   configure_file("${PROJECT_SOURCE_DIR}/cmake/DatPreviewConfig.cmake.in"
@@ -209,7 +240,9 @@ if(XTYPES_ENABLE_XML_FRONTEND)
     target_link_libraries(xtypes_wire_core PRIVATE
       "$<BUILD_INTERFACE:xtypes_headers>" "$<BUILD_INTERFACE:dds::xtypes_scope>"
       LibXml2::LibXml2 Threads::Threads)
-    target_link_libraries(xtypes_xml_frontend INTERFACE xtypes_wire_core dds::xtypes_dynamic_type)
+    target_link_libraries(xtypes_xml_frontend INTERFACE
+      "$<BUILD_INTERFACE:xtypes_wire_core>" "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>"
+      "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>")
     set(xml_compile_target xtypes_wire_core)
   else()
     add_library(xtypes_xml_frontend STATIC frontend/xml/XmlTypeSource.cpp)
@@ -218,28 +251,19 @@ if(XTYPES_ENABLE_XML_FRONTEND)
       "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>" "$<INSTALL_INTERFACE:include>")
     target_link_libraries(xtypes_xml_frontend
       PUBLIC "$<BUILD_INTERFACE:dds::xtypes_dynamic_type>"
+        "$<INSTALL_INTERFACE:${xtypes_dat_runtime_import}>"
       PRIVATE "$<BUILD_INTERFACE:dds::xtypes_scope>" LibXml2::LibXml2 Threads::Threads)
     set(xml_compile_target xtypes_xml_frontend)
   endif()
   add_library(dds::xtypes_xml_frontend ALIAS xtypes_xml_frontend)
   if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
     install(FILES include/dds/xtypes/frontend/XmlTypeSource.hpp DESTINATION include/dds/xtypes/frontend COMPONENT xml_frontend)
-    foreach(module foundation graph arena annotations model_ref type_view dynamic_type)
-      foreach(header IN LISTS xtypes_headers_${module})
-        install(FILES "include/dds/xtypes/detail/${header}" DESTINATION include/dds/xtypes/detail COMPONENT xml_frontend)
-      endforeach()
-    endforeach()
-    include(CMakePackageConfigHelpers)
-    set(xml_frontend_config_dir lib/cmake/dds_xtypes_xml_frontend)
-    configure_package_config_file(cmake/XmlFrontendConfig.cmake.in
-      "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypes_xml_frontendConfig.cmake"
-      INSTALL_DESTINATION "${xml_frontend_config_dir}")
-    install(TARGETS xtypes_xml_frontend EXPORT xtypes_xml_frontend_export ARCHIVE DESTINATION lib COMPONENT xml_frontend)
-    install(EXPORT xtypes_xml_frontend_export NAMESPACE dds:: FILE dds_xtypes_xml_frontendTargets.cmake
-      DESTINATION "${xml_frontend_config_dir}" COMPONENT xml_frontend)
-    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypes_xml_frontendConfig.cmake"
-      DESTINATION "${xml_frontend_config_dir}" COMPONENT xml_frontend)
+    xtypes_install_detail_closure(xml_frontend dynamic_type)
   endif()
+  install(TARGETS xtypes_xml_frontend EXPORT xtypes_xml_frontend_export ARCHIVE DESTINATION lib COMPONENT xml_frontend)
+  install(EXPORT xtypes_xml_frontend_export NAMESPACE dds:: FILE dds_xtypes_xml_frontendTargets.cmake
+    DESTINATION lib/cmake/dds_xtypes_xml_frontend COMPONENT xml_frontend)
+  xtypes_install_dat_preview_config(dds_xtypes_xml_frontend xml_frontend)
   if(XTYPES_BUILD_TESTS)
     xtypes_strict(${xml_compile_target})
     foreach(test_name IN ITEMS integer_expression_test scoped_integer_constants_test)
@@ -259,25 +283,65 @@ if(XTYPES_ENABLE_XML_FRONTEND)
   endif()
 endif()
 
-# Keep component-only preview installations self-contained. Export the actual
-# archive once; each preview component receives that same export and archive.
-# In single-product mode this is dds_xtypes, never an additional DAT archive.
-if(XTYPES_ENABLE_TRADITIONAL_PREVIEW OR XTYPES_ENABLE_PSM2012_PREVIEW)
-  install(TARGETS ${xtypes_dat_runtime_target} EXPORT xtypes_dat_runtime_export
+# Install one actual archive/export. A single-product component is self-contained;
+# preview components in that mode contain the same artifact and full header payload.
+set(dat_preview_components)
+if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
+  list(APPEND dat_preview_components traditional_preview)
+endif()
+if(XTYPES_ENABLE_PSM2012_PREVIEW)
+  list(APPEND dat_preview_components psm2012_preview)
+endif()
+if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW AND XTYPES_DDS_CDR_SOURCE_DIR)
+  list(APPEND dat_preview_components complete_binding_preview)
+endif()
+if(XTYPES_ENABLE_XML_FRONTEND)
+  list(APPEND dat_preview_components xml_frontend)
+endif()
+if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+  set(product_config_dir lib/cmake/dds_xtypes)
+  set(XTYPES_PRODUCT_DEPENDENCIES "")
+  if(XTYPES_ENABLE_XML_FRONTEND)
+    set(XTYPES_PRODUCT_DEPENDENCIES "include(CMakeFindDependencyMacro)\nfind_dependency(LibXml2)\nfind_dependency(Threads)")
+  endif()
+  configure_file(cmake/XTypesProductConfig.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypesConfig.cmake" @ONLY)
+  install(TARGETS xtypes_wire_core EXPORT xtypes_product_export ARCHIVE DESTINATION lib COMPONENT xtypes_product)
+  foreach(component IN ITEMS xtypes_product ${dat_preview_components})
+    if(NOT component STREQUAL "xtypes_product")
+      install(FILES "$<TARGET_FILE:xtypes_wire_core>" DESTINATION lib COMPONENT ${component})
+    endif()
+    install(EXPORT xtypes_product_export NAMESPACE dds:: FILE dds_xtypesTargets.cmake
+      DESTINATION ${product_config_dir} COMPONENT ${component})
+    install(FILES "${CMAKE_CURRENT_BINARY_DIR}/dds_xtypesConfig.cmake" DESTINATION ${product_config_dir} COMPONENT ${component})
+    xtypes_install_detail_closure(${component} ${xtypes_modules})
+    foreach(header IN LISTS xtypes_product_wire_headers)
+      install(FILES "adapters/dds_cdr/${header}" DESTINATION include/dds/xtypes/wire COMPONENT ${component})
+    endforeach()
+    install(DIRECTORY "${XTYPES_DDS_CDR_SOURCE_DIR}/include/dds/cdr" DESTINATION include/dds
+      COMPONENT ${component} FILES_MATCHING PATTERN "*.h")
+    if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
+      install(FILES include/dds/xtypes/traditional/DynamicType.hpp include/dds/xtypes/traditional/DynamicData.hpp
+        DESTINATION include/dds/xtypes/traditional COMPONENT ${component})
+    endif()
+    if(XTYPES_ENABLE_PSM2012_PREVIEW)
+      foreach(header IN LISTS psm_headers)
+        install(FILES "include/dds/core/xtypes/${header}" DESTINATION include/dds/core/xtypes COMPONENT ${component})
+      endforeach()
+    endif()
+    if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW)
+      install(FILES include/dds/xtypes/extensions/BindingInterop.hpp
+        adapters/dds_cdr/include/dds/xtypes/extensions/CompleteTypeObjectBinding.hpp
+        DESTINATION include/dds/xtypes/extensions COMPONENT ${component})
+    endif()
+    if(XTYPES_ENABLE_XML_FRONTEND)
+      install(FILES include/dds/xtypes/frontend/XmlTypeSource.hpp DESTINATION include/dds/xtypes/frontend COMPONENT ${component})
+    endif()
+  endforeach()
+elseif(dat_preview_components)
+  install(TARGETS xtypes_dat_runtime EXPORT xtypes_dat_runtime_export
     ARCHIVE DESTINATION lib COMPONENT dat_runtime)
-  set(dat_preview_components)
-  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW)
-    list(APPEND dat_preview_components traditional_preview)
-  endif()
-  if(XTYPES_ENABLE_PSM2012_PREVIEW)
-    list(APPEND dat_preview_components psm2012_preview)
-  endif()
-  if(XTYPES_ENABLE_TRADITIONAL_PREVIEW AND XTYPES_ENABLE_PSM2012_PREVIEW
-      AND XTYPES_DDS_CDR_SOURCE_DIR AND NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
-    list(APPEND dat_preview_components complete_binding_preview)
-  endif()
   foreach(component IN LISTS dat_preview_components)
-    install(FILES "$<TARGET_FILE:${xtypes_dat_runtime_target}>" DESTINATION lib COMPONENT ${component})
+    install(FILES "$<TARGET_FILE:xtypes_dat_runtime>" DESTINATION lib COMPONENT ${component})
     install(EXPORT xtypes_dat_runtime_export NAMESPACE dds::
       FILE dds_xtypes_dat_runtimeTargets.cmake
       DESTINATION lib/cmake/dds_xtypes_dat_runtime COMPONENT ${component})

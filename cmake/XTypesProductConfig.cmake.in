@@ -1,0 +1,3 @@
+# Source-consumer archive only; not a certified shared-library ABI.
+@XTYPES_PRODUCT_DEPENDENCIES@
+include("${CMAKE_CURRENT_LIST_DIR}/dds_xtypesTargets.cmake")
