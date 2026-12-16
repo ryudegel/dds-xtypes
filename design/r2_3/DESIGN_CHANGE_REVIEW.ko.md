@@ -17,3 +17,65 @@
 리뷰 요청 시 대상 정확한 원격 SHA, 승인 기준 SHA, 변경된 제품 소스/시험 소스, 전체 변경 diff, 계약 변경 전후 원문, DCR 원장 및 관련 근거, 구현 진행표, 기존 리뷰 추적표, 미해결 사항 및 시험 미실행 상태를 포함한다. 리뷰어가 private repo에 접근하지 못하는 경우 별도 평문 전달본을 준비한다. 원본 기준과 비교 자료를 누락하지 않는다.
 리뷰어에게 각 DCR별로 설계 변경 필요성, 대안 대비 타당성, OMG 표준/벤더 wire 영향, 책임과 의존 관계, API/ABI/소유권·수명·동시성, 누적 작업량 및 peak allocation, 오류/rollback, 기존 테스트 회귀 및 성능에 대한 검토를 요청한다. **코드 적합성과 설계 변경 적합성을 각각 판정**한다.
 각 독립 리뷰 결과는 리뷰어/대상 SHA/근거/지적 ID/심각도/GO·조건부·NO-GO/수정 요청/재검토 결과로 기록한다. 현재 구현 작성자의 자체 확인은 독립 리뷰가 아니다. 원장 항목은 독립 리뷰를 받기 전에는 PENDING_INDEPENDENT_REVIEW 등 열린 상태를 유지한다. 리뷰에서 부적합하다고 판정되면 해당 변경을 보정하거나 되돌리고 재검토한다. 기존 83/49 및 R23 18개 지적사항도 별도 유지한다. 리뷰 때문에 WP13 이전 컴파일/시험/CI를 실행하지 않는다.
+
+## 4. AR-008 — 중간 독립 아키텍처·기능·파일 구조 리뷰 (사용자 2026-12-16 요청, REQUIRED)
+
+### 4.1 시점 및 기준 고정
+
+- **지금, 008 종료 전** AR-008 독립 리뷰를 요청한다. 대상 제품 소스 SHA `0f0ae35a5fec8cbcb7d9550f28433a94e6d5a995`, branch `xtypes-redesign-r2-1-impl-wire`. 이후 리뷰 요청문/감사 원장만 바뀐 commit과 제품 소스 SHA를 구분한다. 기준 canonical 42 및 R2.3 승인 설계, 008 시작 전 `6a3d38476646e941c8e573906add04300d262f3e` 비교.
+- 008 중 신규 구조/확장 범위 확대를 중단한다. 기존 계약에 필요한 결함 수정과 근거 있는 통합·최적화만 진행. 독립 리뷰의 P0/P1 및 구조적 결정 보정 후 종료 리뷰(AR-008-EXIT)를 009b 진입 전에 수행한다. 008 PARTIAL / 009b HOLD 유지. WP13 전체 정적 감사 및 WP14/G1~G7 실행 검증은 별개. 기존 configure/build/compile/link/install/test/CI/benchmark 금지 유지; 독립 리뷰도 실행하지 않는 조건에서 정적 근거와 후속 검증 계획을 구분한다.
+- 11개 승인 관리 그룹(Common, TypeModel, TypeBuilder, DynamicData, TypeObject, TypeCompatibility, Serialization, TypeParser, LanguageBinding, TypeDiscovery, TypeSupport)과 현재 22개 CMake 선택 모듈은 같은 계층인지 먼저 판정. CMake 내부 분할이 관리 모듈 또는 product archive 증가를 뜻하지 않는다. 현재 구조의 11→22 대응/필요성 및 실제 단일 제품 archive/pinned Core 구성 검토. 승인 범위 변경은 별도 사용자 승인.
+- 리뷰 패키지: AGENTS.md, CURRENT_CHECKPOINT.ko.md, RFA_RESTART.ko.md, RFA_008O21_O32_EXECUTION_PLAN.ko.md, canonical design/r2/contracts 및 CONTRACTS.md, final_review/modules, DEPENDENCY_R23_FINAL.json, CLASS_RELATIONSHIPS.ko.md, CMakeLists.txt/ cmake/XTypesModules.cmake/ adapters/dds_cdr/CMakeLists.txt, 실제 전체 제품 소스·테스트·008 전후 diff, DCR 및 REVIEW_DISPOSITION_R23.tsv, RFA_008O_SOURCE_AUDIT.tsv, RFA_008O13_SOURCE_CLOSURE.tsv, RFA_008O5_SMALL_HEADER_DISPOSITION.tsv, RFA_008O6_LARGE_FILE_DISPOSITION.tsv, RFA_008_METHOD_WITNESSES.tsv, RFA_008O14_CONTRACT_AUDIT.tsv. 기존 보고서를 재사용하며 신규 리뷰 문서 분산 금지.
+
+### 4.2 비교 기준 — 표준 요구 / 구현 선택 / 과잉 기능 구분
+
+- normative baseline: [OMG DDS-XTypes 1.3](https://www.omg.org/spec/DDS-XTypes/1.3/) (formal/2020-02-04, PDF Annex B와 machine-readable IDL의 차이 별도 기록), [OMG DDS 표준 카탈로그](https://www.omg.org/spec/category/omg-data-distribution-service), [DDSI-RTPS 2.5](https://www.omg.org/spec/DDSI-RTPS/2.5/), [IDL 4.2](https://www.omg.org/spec/IDL/4.2/), 승인 C++03/2012 PSM 및 적용 IDL language mapping. 1.4 beta는 비교/향후 계획만, 1.3 요구로 승격 금지.
+- vendor comparison sources: [RTI Connext Modern C++ XTypes API](https://community.rti.com/static/documentation/connext-dds/current/doc/api/connext_dds/api_cpp2/group__DDSXTypesModule.html) (표준/extension 표시 구별, Traditional 공식 API 및 manual도 대조), [Fast DDS](https://github.com/eProsima/Fast-DDS) (3.x의 1.3 API, 공개 소스/문서 release tag를 동일 판본으로 고정), [OpenDDS 3.34.0 XTypes](https://opendds.readthedocs.io/en/latest-release/devguide/xtypes.html) 및 [소스](https://github.com/OpenDDS/OpenDDS), [Cyclone DDS](https://github.com/eclipse-cyclonedds/cyclonedds) (C 중심 대안; 동일 기능/언어 차이 명시). 리뷰어는 각 실제 tag/commit/문서 버전, 파일/클래스/함수 및 표준 clause를 명시한다. RTI 비공개 구현은 추정 금지. 상용/오픈소스 지원 범위 차이, generator/generated/transport/vendor extensions/시험을 분리. 타 벤더에 없다는 것만으로 삭제, 있다는 것만으로 추가하지 않는다. 참고는 독립적 설계 비교이며 타사 소스 복제/라이선스 혼용 금지.
+- 기능 단위 필수 전수 판정: A 표준 필수(선택한 conformance/profile 및 정확한 clause), B 표준 선택(사용자 승인 지원 범위), C 구현상 필수(보안/한도/원자성/성능/격리의 증거), D 차별화 확장(구체 사용자 시나리오·측정 가능 이득·표준과 독립된 opt-in/API), E 중복/과잉/미사용(통합·삭제·후순위 후보), F 근거 미확정(OPEN). D/E 판정은 대안, 유지·제거 비용, wire/API/ABI 영향, 기존 caller/테스트, 예상/실측 구분 필요.
+- 핵심 비교 기능: Type system/annotation/IDL/XML; DynamicType/Builder/Descriptor/Factory/TypeRef; DynamicData native storage, loans, ownership; TypeIdentifier/Minimal/Complete TypeObject/SCC, hash/closure/TypeInformation/TypeLookup; assignability/key/QoS/registry/endpoint matching; XCDR1/2 FINAL/APPENDABLE/MUTABLE, size/key, static/dynamic TypeSupport; Traditional/Modern PSM 및 확장 API; parser diagnostics, limits/allocator peak, failure atomicity, concurrency. 특히 legacy/injected parser 병존, source witness/sidecar, exact proof/identity profile, bridge/context layers, policy/budget 계층이 실제 필요하거나 우월한지 반증 가능한 기준으로 평가.
+
+### 4.3 실제 22 모듈 전수 검토 시작표 (제품 SHA 고정, 정적 원장)
+
+168개 제품 파일(143 HPP, 25 CPP), 물리 45,223줄. HPP 100줄 미만 64개, 전체 800줄 초과 16개, 1500줄 초과 3개. 22개 선택 모듈 선언의 직접 의존 69개, cycle 0(lexical CMake 해석). 기존 product include 원장 363 edge, static/wire leaf 각 21개. 아래 숫자는 원장 및 선언에서 계산하며 CMake 실행/AST/ABI/성능 증거가 아니다. 11개 관리 그룹과의 매핑 및 외부/별도 target은 리뷰어가 검증한다.
+
+| 소유 모듈/범위 | HPP/CPP | 물리 줄 | 직접 선언 dependency | 전이 모듈 수 | 중점 질문 |
+|---|---:|---:|---|---:|---|
+| foundation | 18/0 | 2,177 | — | 0 | 공통 scalar/metadata/budget/wire leaf; 범용 잡동사니화, key/compatibility 책임 및 static leaf 격리 |
+| graph | 1/0 | 195 | — | 0 | 순수 graph/SCC 기반; arena와 중복 그래프 보유 여부 |
+| scope | 2/0 | 638 | foundation, graph | 2 | scope registry/session; 이름 resolution과 type registry의 역할 차이 |
+| arena | 3/0 | 975 | foundation, graph | 2 | 단일 immutable TypeArena, graph/metadata validation; draft와 이중 저장 여부 |
+| scope_binding | 3/0 | 772 | foundation, scope, arena | 4 | scope↔arena 연결, source completeness/names; scope/declaration_model 분리 근거 |
+| annotations | 15/0 | 2,068 | foundation, arena | 3 | annotation declaration/attachment/builtin/metadata; source/wire semantic 차이와 중복 검증 |
+| model_ref | 2/0 | 376 | foundation, arena, annotations | 4 | TypeRef/equality, snapshot 소유; TypeView/descriptor/identity equality 의미 중복 여부 |
+| declaration_model | 5/0 | 505 | scope_binding, annotations, model_ref | 7 | scoped declarations, annotation/usage; scope_binding 및 parser와 분리 가치 |
+| type_view | 1/0 | 572 | model_ref | 5 | immutable type/member view; model_ref/descriptor projection 중복 여부 |
+| type_builder | 3/1 | 2,493 | model_ref, annotations, type_view | 6 | draft/core/build/publication; 단일 arena 및 transactional rollback, copy 비용 |
+| annotation_literals | 4/1 | 846 | foundation, annotations, model_ref | 5 | literal/expression/text descriptor; IDL/XML/PSM 재사용, 독립 모듈 실익 |
+| type_parser | 4/2 | 2,235 | foundation, model_ref, annotations, declaration_model, annotation_literals | 9 | source/resolver/IDL parser; XML 공통 계약, runtime/DAT 불필요 의존 방지 |
+| binding_model | 7/2 | 3,226 | foundation, model_ref, annotations, type_view, type_builder, annotation_literals | 8 | descriptor construction/comparison, builtin, common facade; 두 PSM 재사용 및 과잉 wrapper |
+| key_layout | 1/0 | 54 | foundation, arena, model_ref, type_view | 6 | fixed scalar key layout; static/dynamic key 공통성, 1 HPP 모듈 독립 이유 |
+| dynamic_data | 10/9 | 9,278 | foundation, model_ref, type_view | 6 | native schema/layout/storage/loan/conversion; 단일 DAT, typed vs raw, allocation/copy |
+| dynamic_type | 2/2 | 784 | foundation, model_ref, annotations, type_view, type_builder, dynamic_data, scope_binding, declaration_model, annotation_literals, type_parser, binding_model | 14 | DAT reference + factory/full context; 10 direct/14 transitive deps, type-only consumer의 parser/DAT 유입 |
+| psm2012_bridge | 3/0 | 442 | model_ref, type_builder, binding_model, dynamic_type | 15 | Modern Reference/typekind/union mapping; Traditional과 독립 API, common model 재사용, 15 transitive deps |
+| type_object_dto | 3/0 | 463 | foundation | 1 | TypeIdentifier/Object/Lookup/evidence 계약; DTO leaf vs 검증/소유 책임 |
+| type_object | 3/0 | 2,218 | model_ref, foundation, type_object_dto | 6 | Complete import/Minimal projection/validation; wire vs native boundary, 증거와 의미 검증 |
+| type_lookup | 1/0 | 243 | foundation, type_object_dto | 2 | lookup store; cache/closure/replay/registry와 역할 중복, transport 독립 |
+| type_support_contract | 1/0 | 189 | foundation | 1 | static/dynamic TypeSupport 공통 contract; DAT 없는 static consumer, CDR reuse |
+| type_discovery | 3/0 | 394 | foundation, model_ref, dynamic_data, type_object, type_object_dto, type_lookup, type_support_contract | 11 | registry/consistency/endpoint match; lookup/evidence/assignability/RTPS 책임, DAT 의존 이유 |
+| wire_product_scope | 32/7 | 11,577 | 별도 target/실제 include 확인 | — | pinned dds-cdr, wire/static/dynamic/type discovery adapter, object archive extraction, primitive wrapper와 공통 codec |
+| xml_frontend_scope | 1/1 | 659 | 별도 target/실제 include 확인 | — | optional libxml2 frontend, IDL과 semantic backend 공유, DOM peak/외부 parser |
+| public_or_extension_scope | 15/0 | 1,844 | 별도 target/실제 include 확인 | — | Traditional/Modern/public interop; 표준/확장 경계, ABI와 install/public include |
+
+리뷰어는 **모든 22개 모듈 및 3개 별도 범위**마다 (1) 책임·외부/내부 기능 및 클래스/파일/함수 목록 (2) A–F 기능 분류 (3) 입력/출력/owner 및 수명/오류·한도 (4) 실제 direct/transitive include, target/link/install/public API와 선언된 deps 비교, 역방향 의존 및 cycle (5) 중복 권위/상태/연산 (6) 모듈·파일 통합/분리/이동/유지 및 대안 (7) 테스트/성능/호환성 근거를 기록. 모듈 관계도는 11 관리 그룹, 22 빌드 선택 모듈, 실제 archive/leaf 대상, 양 PSM/API, 외부 parser/CDR/미들웨어를 구별하여 before/after dependency graph와 경계 violation을 제출한다. 예: foundation fan-in 16, model_ref fan-in 12, dynamic_type 전이 14, psm2012_bridge 전이 15, type_discovery 전이 11. 작은 graph/key_layout 모듈 및 legacy compatibility dependency는 격리의 실익을 검증.
+
+### 4.4 파일 수 및 구조 적정성 전수 검토
+
+- 008 시작 전 전체 Git blob 1,194, 제품 152(142 HPP/10 CPP); 대상 소스 시점 전체 1,251, 제품 168(143/25), design +38, test +3, 전체 순증 +57. 전체 repository와 제품을 구별. source audit/closure 원장 168개 각각에 판단을 남긴다. 11/22/168을 목표치나 합격 기준으로 고정하지 않는다.
+- FSR-001~010 적용: 100줄 미만 HPP 64개 및 800줄 초과 16개 우선, 1500줄 초과 IdlTypeParser.cpp, NativeData.cpp, NativeDataAccess.cpp 최우선. 17개 신규 product path와 제거 alias 1개 검토. 파일별 KEEP/MERGE/SPLIT/MOVE/REMOVE/DEFER, 병합 대상/이동 경로, 실제 caller/include, 책임과 authority, public/install ABI, link/extraction, failure/ownership/budget/성능 근거 및 regression 계획. 단순 line count, wrapper 별도 파일, 강제 PImpl, 임의 inline, 이름 기준 중복 판정 금지.
+- 즉시 검토 후보: VerifiedBindingImport.cpp(20줄, FullBindingContext runtime을 wire/native-only 호출자에게 강제로 링크하지 않도록 별도 archive object; 우선 유지, link-map 입증 전 병합 금지), VerifiedTypeImport.cpp(별도 native import 경계), FullBindingContext.hpp/.cpp(FactoryContext도 같은 파일 소유; 추가 context가 실제 admission/epoch/DI 분리를 주는지), BindingModel.cpp/DescriptorModel.cpp(각 약 959/1089줄, 단순 병합 시 대형 TU; 의미 중복만 통합), annotation_literals/type_parser/graph/key_layout, primitive array/sequence alias headers(공개 호환/leaf 소비자 확인). multi-root import는 현재 edge 결과까지 materialize하는 비용, depth 정책 및 root별 subset witness를 검토. wire/static leaf 격리와 009a 기능 보존.
+- 결과에는 권장 모듈 수 및 제품 HPP/CPP 수(근거가 있는 범위/구체 after 목록), 전체 파일/LOC/직접 및 전이 include 변화, 예상 compile/link size·binary·allocation/peak·latency tradeoff를 포함. 타 벤더 비교는 XTypes 관련 수동 제품 소스만 동일 경계·동일 기능 범위로 집계하고 분모/제외 규칙/버전 명시. 실제 수치 미측정 시 hypothesis/NOT MEASURED; 비교 불가 자료는 N/A 및 이유.
+
+### 4.5 독립 리뷰 결과 형식과 종료 조건
+
+- reviewer, target SHA, evidence path:line/function, OMG clause/IDL, vendor tag/path/link, scope/classification A–F, severity P0–P3, current/alternative, keep/merge/split/move/remove/defer, API/ABI/wire/resource/caller 영향, verification plan, GO/CONDITIONAL/NO-GO를 기록. 기능별/모듈별/파일별 표와 총괄 권고안을 반환. 리뷰어가 볼 수 없는 소스/실측/벤더 비공개 영역은 UNKNOWN. 작성자의 자체 정적 검토는 독립 리뷰가 아니다.
+- AR-008 EXIT: 전수 inventory 및 기능/모듈/파일 판정에 누락 없음, P0/P1 해결 또는 명시적 사용자 승인 보류(표준 필수·wire 오류를 완료로 승인하지 않음), 보존 계약/FSR/단일 권위 재대조, P2/P3 owner와 계획, 코드/설계 판정 각각 수락. 008 소스 완료 기준의 실제 미구현은 계속 PARTIAL; 009b HOLD 해제는 기존 종료 기준을 충족할 때만. WP13/14/G1~G7 및 independent review의 실제 완료를 가장하지 않는다.

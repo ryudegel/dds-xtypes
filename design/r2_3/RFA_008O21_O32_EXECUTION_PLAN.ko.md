@@ -18,3 +18,7 @@
 | 008o32 | 008 소스 종료 및 009b 전환 판정 | HOLD: 008 closure criteria not satisfied |
 
 소스 종료와 WP13/WP14 실행·독립 리뷰 구분. 필요한 구현/감사 미완료이면 PARTIAL 유지. 추가 범위 확장은 승인 필요.
+
+## AR-008 독립 리뷰 진입 (2026-12-16)
+
+대상 제품 SHA `0f0ae35a5fec8cbcb7d9550f28433a94e6d5a995`. 기존 DESIGN_CHANGE_REVIEW.ko.md §4와 DCR-521 기준으로 지금 중간 독립 구조 리뷰 요청. 22 모듈/3 범위, 168 제품 파일과 표준/벤더 기능 적정성 전수 판정, 권장 수 및 관계도. 신규 범위 확대 중단; 기존 계약 결함 수정·근거 있는 통합 우선. AR-008 지적 반영 후 AR-008-EXIT를 009b 진입 전에 실시. 현재 008 PARTIAL/009b HOLD, WP13/WP14 G1~G7 OPEN. 소스/fixture/실행 정책 유지. 독립 리뷰 실제 결과는 PENDING.

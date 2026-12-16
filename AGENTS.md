@@ -15,6 +15,10 @@
 
 기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
 
+## 2026-12-16 — AR-008 중간 독립 아키텍처 리뷰 (REQUEST READY / PENDING)
+
+사용자 요청: 008 종료 전에 전체 기능 적정성(OMG/RTI/Fast DDS/OpenDDS/Cyclone DDS 비교), 11 승인 관리 그룹↔22 CMake 모듈 및 실제 target/모듈 간 관계, 168 제품 파일 전수의 적정 수/구성·통합 가능성 및 차별화 기능을 독립 검토한다. 대상 제품 SHA `0f0ae35a5fec8cbcb7d9550f28433a94e6d5a995`. 필수 기준/모듈별 현황/리뷰 결과 형식은 기존 design/r2_3/DESIGN_CHANGE_REVIEW.ko.md §4, DCR-521. 새 보고서/제품 파일 없음. 현재 리뷰 요청 준비 완료, 독립 리뷰 자체는 미실시. 신규 확장/구조 범위 확대 중단; 근거 있는 기존 계약 결함 수정·통합만 수행. AR-008 결과 보정 후 009b 직전 종료 리뷰; 008 PARTIAL/009b HOLD, WP13/14 G1~G7 OPEN, 기존 실행 금지 및 [skip ci] 유지. 11 관리 그룹/22 내부 CMake 모듈을 혼동하지 않고 승인 범위 변경은 별도 승인.
+
 ## 2026-12-16 — RFA-008o21~o22 MULTIROOT 보완 (PARTIAL)
 
 부모 `1fdda8907897c01a295f19f3ec896f636101c356`, DCR-520 PENDING. ordinary Complete 복수 distinct root의 exact reachable union을 기존 wire DFS로 검증하고, 선택 root의 record/edge closure 및 기존 native import를 분리. 단일 root 경로 보존, 새 제품 파일/모듈/include 없음. 중복 root 및 실패 output 보존 fixture 추가. Minimal/SCC/mixed/다른 profile, strict allocator peak, 전체 PSM·메서드·외부 caller 감사 OPEN. 008 PARTIAL, 009b HOLD, WP13/14 G1~G7 OPEN. configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci], 독립 리뷰 PENDING. 상세 design/r2_3/RFA_008O21_O22_MULTIROOT.ko.md.
