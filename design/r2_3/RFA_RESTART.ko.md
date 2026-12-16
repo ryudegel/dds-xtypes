@@ -1,3 +1,7 @@
+## 2026-12-17 — 008 구현 2차 / DCR-546
+
+기준 88501a3d82170e4a898da472f2a30b12761cf3d4. AR-P0-04 일부 반영. IDL typedef·구조체 멤버·union branch에 @unit 문자열과 @default/@min/@max/@range 숫자 리터럴을 연결했다. 기존 arena·metadata·공유 검증 예산을 사용한다. type_parser_boundary_test.cpp에 상속 범위 교집합·실패 원자성·단위 원문 보존 사례 추가. 상수식·비숫자 default·@topic/@verbatim/@data_representation·추가 site 및 실행 검증 OPEN. 008 코드 반영 계속, 009b HOLD, 제품 NO-GO. main·DynamicType·pinned Core·승인 계약 보호. configure/build/compile/link/install/test/CI/benchmark 실행 보류 유지 [skip ci]. NOT RUN / NOT MEASURED.
+
 ## 2026-12-17 — 008 구현 1차 / DCR-545
 
 사용자 008 설계 보완 코드 반영 지시로 008의 제품 수정 보류를 해제한다. 기준 7c6f070799e2b5fad087e8f5a9fc23ac26d3a1c1. P0-04 IDL 명시 정수형 6종 및 P2-02 Modern Union 신규 선언의 sequential ID를 수정하고 기존 두 fixture를 확장했다. 이전 preview에서 @id(7) 다음 암시 ID 1은 새 선언에서 8이 된다. 이전 ID가 필요하면 명시 지정한다. 기존 import·런타임 삽입 정책 불변. 008 PARTIAL, 내장 annotation과 나머지 이슈 및 독립 검토 OPEN. 009b HOLD, main·DynamicType·pinned Core·계약 보호. configure/build/compile/link/install/test/CI/benchmark 실행 보류 유지 [skip ci]. NOT RUN / NOT MEASURED.

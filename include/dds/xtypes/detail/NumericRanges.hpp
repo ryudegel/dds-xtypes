@@ -215,6 +215,13 @@ public:
     NumericRangeBuilder& operator=(const NumericRangeBuilder&) = delete;
     void add_alias(NodeId id,const NumericRange& r) {add_alias_impl(id,r,nullptr);}
     void add_member(MemberDefaultSite site,const NumericRange& r) {add_member_impl(site,r,nullptr);}
+    void add_alias_with_budget(NodeId id,const NumericRange& r,std::size_t& steps) {
+        add_alias_impl(id,r,&steps);
+    }
+    void add_member_with_budget(MemberDefaultSite site,const NumericRange& r,std::size_t& steps) {
+        add_member_impl(site,r,&steps);
+    }
+    NumericRanges::Ref freeze_with_budget(std::size_t& steps) const {return freeze_impl(steps);}
     void add_collection(AnnotationSite site,const NumericRange& r) {add_collection_impl(site,r,nullptr);}
 private:
     friend class TypeGraphDraft;

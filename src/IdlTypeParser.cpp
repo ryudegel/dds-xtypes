@@ -56,8 +56,8 @@ class IdlTypeParser::Session {
                 catch(const ValidationStepsExceeded&) {throw IdlParseFailure{Status::BudgetExceeded};}
             }();
             idl_check(charge_parser_root_storage(roots_.size(),budget_));
-            // 같은 freeze 결과에만 custom 적용을 붙인다. 모든 root는 동일 metadata를 공유한다.
-            const auto metadata=custom_metadata(*model);
+            // 모든 root는 같은 arena와 검증된 선언 metadata를 공유한다.
+            const auto metadata=declaration_metadata(*model);
             ParsedTypeDocument result;
             result.roots.reserve(roots_.size());
             for(const auto& root:roots_)result.roots.emplace_back(model->arena_ref(),model->local_id(root),metadata);
@@ -130,6 +130,7 @@ class IdlTypeParser::Session {
             bool bare;
             std::optional<std::string> explicit_value;
             AnnotationSetting<bool> enum_names;
+            std::optional<std::string> range_max={};
         };
         struct EnumSourceAnnotations {
             std::optional<std::uint32_t> bit_bound;
@@ -141,6 +142,7 @@ class IdlTypeParser::Session {
             for(const auto& occurrence:occurrences){
                 idl_check(budget_.charge(1,1,sizeof(PendingBuiltin)+occurrence.name.size()));
                 if(occurrence.explicit_value)idl_check(budget_.charge(0,0,occurrence.explicit_value->size()));
+                if(occurrence.range_max)idl_check(budget_.charge(0,0,occurrence.range_max->size()));
                 builtins_.push_back({site,occurrence});
             }
         }
@@ -171,6 +173,8 @@ class IdlTypeParser::Session {
             std::vector<SourceBuiltin> builtin;
             AnnotationSetting<bool> default_nested;
             const auto annotations=aggregate_annotations(enumerated,default_nested,annotated,custom,builtin);
+            for(const auto& item:builtin)
+                if((item.name=="unit" || numeric_annotation(item.name)) && token_.lexeme!="typedef")throw IdlParseFailure{Status::Unsupported};
             // 지원된 실제 정의 site에만 custom application을 발행한다.
             if(!custom.empty() && token_.lexeme!="struct" && token_.lexeme!="union" &&
                token_.lexeme!="enum" && token_.lexeme!="bitmask" && token_.lexeme!="typedef")
@@ -223,7 +227,7 @@ class IdlTypeParser::Session {
                 // Extensibility는 enum/bitmask에만 전달한다. 기존 비열거 site 정책은 유지한다.
                 if(annotations.extensibility && token_.lexeme!="enum" && token_.lexeme!="bitmask")
                     throw IdlParseFailure{Status::Unsupported};
-                if(accept("typedef"))aliases(custom);
+                if(accept("typedef"))aliases(custom,builtin);
                 else if(accept("enum")){
                     const auto root=enumeration(enumerated.bit_bound.value_or(32),enumerated_extensibility(annotations.extensibility));
                     queue_custom({builder_.local_id(root),AnnotationSiteKind::Type,0},custom);
@@ -433,7 +437,7 @@ class IdlTypeParser::Session {
             }
             return custom;
         }
-        void aliases(const std::vector<CustomApplication>& custom) {
+        void aliases(const std::vector<CustomApplication>& custom,const std::vector<SourceBuiltin>& builtin) {
             const auto base_custom=edge_annotations();
             const auto base=parse_type();
             do {
@@ -447,6 +451,7 @@ class IdlTypeParser::Session {
                 builder_.define_node(id,AliasSpec{builder_.type_name_in_current_scope(token),builder_.local_id(type)},{type});
                 // typedef 자체의 annotation은 공유 base가 아닌 각 alias 선언에 붙인다.
                 queue_custom({builder_.local_id(id),AnnotationSiteKind::Type,0},custom);
+                queue_builtin({builder_.local_id(id),AnnotationSiteKind::Type,0},builtin);
                 // 배열 declarator는 alias의 직접 base가 anonymous array가 되므로 그 element site에 부착한다.
                 if(builder_.local_id(type)==builder_.local_id(base))
                     queue_custom({builder_.local_id(id),AnnotationSiteKind::AliasBase,0},base_custom);
@@ -707,7 +712,87 @@ class IdlTypeParser::Session {
             out.push_back(std::move(application));
         }
 
-        DeclarationMetadata::Ref custom_metadata(const ScopedTypeModel& model) {
+        // IDL 4.2 §8.3.3.5. Keep the escaped spelling until the frozen
+        // arena is available. record_builtin owns it across include exits.
+        std::string_view unit_argument() {
+            expect("(");builtin_value_prefix();
+            const auto token=token_.lexeme;
+            idl_require(token_.kind==IdlTokenKind::StringLiteral && token.size()>=2 && token.front()=='"');
+            advance();expect(")");
+            return token.substr(1,token.size()-2);
+        }
+
+        static bool numeric_annotation(std::string_view name) {
+            return name=="min" || name=="max" || name=="range" || name=="default";
+        }
+
+        // Only literal operands are admitted here. Never treat an unresolved
+        // constant expression as a string, or silently discard its suffix.
+        std::string number_argument() {
+            const bool negative=accept("-");
+            const bool positive=!negative && accept("+");
+            if(token_.kind!=IdlTokenKind::Number)throw IdlParseFailure{Status::Unsupported};
+            const auto token=token_.lexeme;
+            idl_check(budget_.charge(token.size(),1,token.size()+1));
+            std::string value;
+            if(negative || positive)value.push_back(negative?'-':'+');
+            value.append(token.data(),token.size());
+            advance();
+            return value;
+        }
+
+        void record_numeric(std::vector<SourceBuiltin>& out,std::string_view kind,AnnotationOrder order) {
+            expect("(");
+            if(kind=="range"){
+                const bool reversed=token_.lexeme=="max";
+                expect(reversed?"max":"min");expect("=");auto first=number_argument();
+                expect(",");expect(reversed?"min":"max");expect("=");auto second=number_argument();
+                expect(")");
+                if(reversed)first.swap(second);
+                record_builtin(out,kind,order,false,std::string_view(first));
+                out.back().range_max=std::move(second);
+            }else{
+                builtin_value_prefix();
+                const auto value=number_argument();expect(")");
+                record_builtin(out,kind,order,false,std::string_view(value));
+            }
+        }
+
+        NodeId annotation_target(const TypeArena& arena,const PendingBuiltin& item) {
+            const auto site=item.site;
+            NodeId target;
+            if(site.kind==AnnotationSiteKind::Type){
+                const auto* alias=std::get_if<AliasSpec>(&arena.at(site.node));
+                if(!alias)throw IdlParseFailure{Status::Unsupported};
+                target=alias->base;
+            }else if(site.kind==AnnotationSiteKind::StructMember || site.kind==AnnotationSiteKind::UnionBranch){
+                target=member_default_target(arena,{site.node,site.index}).type;
+            }else throw IdlParseFailure{Status::Unsupported};
+            ParserSemanticWork work(budget_);
+            return resolve_alias_node(target,[&](NodeId id)->const TypeSpec&{
+                return arena.at(id);
+            },work.remaining());
+        }
+
+        void attach_unit(const TypeArena& arena,BuiltinSiteBuilder& builtin,const PendingBuiltin& item) {
+            const auto site=item.site;
+            const auto kind=binding_kind(arena.at(annotation_target(arena,item)));
+            ParserSemanticWork work(budget_);
+            if(!is_primitive(kind) && kind!=Kind::String8 && kind!=Kind::String16 && kind!=Kind::Enum)
+                throw IdlParseFailure{Status::Unsupported};
+            idl_require(item.occurrence.explicit_value.has_value());
+            const auto& literal=*item.occurrence.explicit_value;
+            if(literal.size()>(std::numeric_limits<std::size_t>::max)()/8)
+                throw IdlParseFailure{Status::LimitExceeded};
+            idl_check(budget_.charge(literal.size(),1,literal.size()*8));
+            auto decoded=AnnotationLiteral::parse_string_content(Kind::String8,literal,work.remaining());
+            idl_check(budget_.charge(1,1,sizeof(BuiltinTextDetails)));
+            BuiltinTextBuilder text({1,limits_.max_session_bytes});
+            text.set_unit(std::get<std::string>(decoded));
+            builtin.add_text(site,text.freeze());
+        }
+
+        DeclarationMetadata::Ref declaration_metadata(const ScopedTypeModel& model) {
             if(custom_.empty() && builtins_.empty())return {};
             const auto& arena=model.arena_ref();
             AnnotationAttachmentBuilder attachments(arena,{limits_.syntax_items,limits_.syntax_items,
@@ -826,6 +911,10 @@ class IdlTypeParser::Session {
             if(!custom_.empty())parts.custom=attachments.freeze();
             if(!builtins_.empty()){
                 BuiltinSiteBuilder builtin(arena,{limits_.syntax_items,limits_.syntax_items,limits_.max_session_bytes});
+                ParserSemanticWork work(budget_);
+                MemberDefaultBuilder defaults(arena,{limits_.syntax_items,limits_.max_session_bytes,work.remaining()});
+                std::map<AnnotationSite,NumericRange> constraints;
+                bool have_defaults=false;
                 for(const auto& item:builtins_){
                     idl_check(budget_.charge(2,1,sizeof(BuiltinOccurrence)+item.occurrence.name.size()));
                     // DDS-XTypes 1.3 §7.3.1.2.1.11 정책은 enum의 semantic sidecar에 보존한다.
@@ -834,8 +923,44 @@ class IdlTypeParser::Session {
                         idl_check(budget_.charge(1,1,sizeof(NodeId)+sizeof(AnnotationSetting<bool>)));
                         builtin.add_enum_setting(item.site.node,item.occurrence.enum_names);
                     }
+                    if(item.occurrence.name=="unit")attach_unit(*arena,builtin,item);
                     std::optional<AnnotationLexicalValues> lexical;
-                    if(item.occurrence.bare)lexical.emplace();
+                    if(numeric_annotation(item.occurrence.name)){
+                        const auto site=item.site;
+                        const auto name=item.occurrence.name;
+                        const auto target=annotation_target(*arena,item);
+                        const auto kind=binding_kind(arena->at(target));
+                        if(!is_primitive(kind) || kind==Kind::Char8 || kind==Kind::Char16 || kind==Kind::Boolean)
+                            throw IdlParseFailure{Status::Unsupported};
+                        idl_check(budget_.charge(1,1,sizeof(AnnotationLexicalValues)+sizeof(AnnotationValue)));
+                        lexical.emplace();
+                        const auto read=[&](const char* key,const std::string& value){
+                            idl_check(budget_.charge(1,1,sizeof(AnnotationLexicalValues::value_type)+5+value.size()));
+                            lexical->emplace(key,value);
+                            return AnnotationLiteral::parse(*arena,target,value,work.remaining());
+                        };
+                        idl_require(item.occurrence.explicit_value.has_value());
+                        const auto& value=*item.occurrence.explicit_value;
+                        if(name=="default"){
+                            const auto parsed=read("value",value);
+                            if(site.kind==AnnotationSiteKind::Type)
+                                defaults.add_alias_with_budget(site.node,parsed,work.remaining());
+                            else defaults.add_with_budget({site.node,site.index},parsed,work.remaining());
+                            have_defaults=true;
+                        }else{
+                            idl_check(budget_.charge(1,1,sizeof(NumericRange)+sizeof(AnnotationSite)));
+                            auto& range=constraints[site];
+                            if(name=="range"){
+                                idl_require(!range.min && !range.max && item.occurrence.range_max.has_value());
+                                range.min=read("min",value);
+                                range.max=read("max",*item.occurrence.range_max);
+                            }else{
+                                auto& bound=name=="min"?range.min:range.max;
+                                idl_require(!bound);
+                                bound=read("value",value);
+                            }
+                        }
+                    }else if(item.occurrence.bare)lexical.emplace();
                     else if(item.occurrence.explicit_value){
                         const auto& value=*item.occurrence.explicit_value;
                         idl_check(budget_.charge(1,0,sizeof(AnnotationLexicalValues::value_type)+5+value.size()));
@@ -844,14 +969,23 @@ class IdlTypeParser::Session {
                     builtin.add_occurrence(item.site,std::make_shared<const BuiltinOccurrence>(
                         std::string(item.occurrence.name),std::move(lexical),item.occurrence.order));
                 }
+                if(have_defaults)parts.defaults=defaults.freeze();
+                if(!constraints.empty()){
+                    NumericRangeBuilder ranges(arena,limits_.syntax_items,work.remaining());
+                    for(const auto& entry:constraints){
+                        const auto site=entry.first;
+                        if(site.kind==AnnotationSiteKind::Type)
+                            ranges.add_alias_with_budget(site.node,entry.second,work.remaining());
+                        else ranges.add_member_with_budget({site.node,site.index},entry.second,work.remaining());
+                    }
+                    parts.ranges=ranges.freeze_with_budget(work.remaining());
+                }
                 parts.builtin=builtin.freeze();
             }
-            // custom/builtin ordinal 충돌을 동일 immutable metadata에서 검증한다.
-            if(custom_.size()>(std::numeric_limits<std::size_t>::max)()-builtins_.size())
-                throw IdlParseFailure{Status::LimitExceeded};
-            const auto consistency=custom_.size()+builtins_.size();
-            idl_check(budget_.charge(consistency,0,0));
-            return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),consistency);
+            // Default/range intersections and annotation order share the parser counter.
+            ParserSemanticWork consistency(budget_);
+            return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),consistency.remaining(),
+                DeclarationMetadata::CumulativeBudgetTag{});
         }
 
         AggregateAnnotations aggregate_annotations(EnumSourceAnnotations& enumerated,
@@ -869,7 +1003,9 @@ class IdlTypeParser::Session {
                 const auto order=tokens_;
                 const bool bare=token_.lexeme!="(";
                 std::optional<std::string_view> descriptor_value;
-                if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
+                if(numeric_annotation(kind)){record_numeric(builtin,kind,order);continue;}
+                if(kind=="unit")descriptor_value=unit_argument();
+                else if(kind=="final" || kind=="appendable" || kind=="mutable" || kind=="extensibility"){
                     idl_require(!out.extensibility);
                     if(kind=="extensibility"){
                         expect("(");
@@ -948,7 +1084,12 @@ class IdlTypeParser::Session {
                 const auto order=tokens_;
                 const bool bare=token_.lexeme!="(";
                 std::optional<std::string_view> descriptor_value;
-                if(kind=="id"){
+                if(numeric_annotation(kind)){
+                    if(!builtin)throw IdlParseFailure{Status::Unsupported};
+                    record_numeric(*builtin,kind,order);continue;
+                }
+                if(kind=="unit")descriptor_value=unit_argument();
+                else if(kind=="id"){
                     idl_require(!out.id);
                     out.id=member_id_argument(descriptor_value);
                 }else if(kind=="try_construct"){

@@ -156,6 +156,89 @@ int main() {
         check(idl.load_document({"local:integer.idl","typedef int128 Bad;"},options,work,doc)!=Status::Ok);
         check(doc.roots.size()==1 && doc.roots.front().same_snapshot(root));
     }
+    {
+        const auto unit_at=[](const TypeRef& owner,AnnotationSiteKind kind,std::size_t index,
+                              const char* spelling,const char* decoded){
+            const AnnotationSite site{owner.node(),kind,index};
+            const auto& applications=owner.builtin_occurrences(site);
+            check(applications.size()==1 && applications.front()->name=="unit");
+            const auto& args=applications.front()->lexical;
+            check(args && args->at("value")==spelling);
+            const auto* text=owner.metadata()->parts().builtin->text_at(site);
+            check(text && text->unit() && *text->unit()==decoded);
+        };
+        ParsedTypeDocument doc;
+        const auto parse=[&](const char* source){
+            OperationBudget work({100000,100000,64,1024*1024});
+            return idl.load_document({"local:units.idl",source},options,work,doc);
+        };
+        check(parse("@unit(value=\"m/s\") typedef double Speed,Rate;")==Status::Ok);
+        check(doc.roots.size()==2);
+        for(const auto& root:doc.roots)unit_at(root,AnnotationSiteKind::Type,0,"m/s","m/s");
+        const auto saved=doc.roots.front();
+        check(parse("struct Measure { @unit(\"m\\tsec\") long x,y; };")==Status::Ok);
+        for(std::size_t i=0;i<2;++i)unit_at(doc.roots.at(0),AnnotationSiteKind::StructMember,i,"m\\tsec","m\tsec");
+        check(parse("union Reading switch(long) { case 0: @unit(\"kg\") double mass; };")==Status::Ok);
+        const auto last=doc.roots.at(0);
+        unit_at(last,AnnotationSiteKind::UnionBranch,0,"kg","kg");
+        for(const auto* invalid:{"struct S { @unit(\"a\") @unit(\"b\") long x; };",
+                                 "@unit(\"m\") struct S { long x; };",
+                                 "@unit(\"m\") typedef long ArrayType[2];",
+                                 "struct S { @unit(42) long x; };",
+                                 "struct S { @unit sequence<long> xs; };",
+                                 "struct S { @unit(\"m\") sequence<long> xs; };",
+                                 "union U switch(@unit(\"m\") long) { case 0: long x; };"}){
+            check(parse(invalid)!=Status::Ok);
+            check(doc.roots.size()==1 && doc.roots.front().same_snapshot(last));
+        }
+        unit_at(saved,AnnotationSiteKind::Type,0,"m/s","m/s");
+    }
+    {
+        ParsedTypeDocument doc;
+        const auto parse=[&](const char* source){
+            OperationBudget work({100000,100000,64,1024*1024});
+            return idl.load_document({"local:limits.idl",source},options,work,doc);
+        };
+        check(parse("@range(max=20,min=-10) typedef int16 Level; "
+                    "struct Meter { @unit(\"dB\") @min(value=0) @max(30) @default(12) Level reading; };")==Status::Ok);
+        check(doc.roots.size()==2);
+        const auto alias=doc.roots[0],meter=doc.roots[1];
+        const auto& occurrences=alias.builtin_occurrences({alias.node(),AnnotationSiteKind::Type,0});
+        check(occurrences.size()==1 && occurrences[0]->lexical &&
+              occurrences[0]->lexical->at("min")=="-10" && occurrences[0]->lexical->at("max")=="20");
+        const auto& metadata=meter.metadata()->parts();
+        check(metadata.ranges && metadata.defaults && metadata.builtin);
+        const MemberDefaultSite site{meter.node(),0};
+        const auto* unit=metadata.builtin->text_at({meter.node(),AnnotationSiteKind::StructMember,0});
+        check(unit && unit->unit() && *unit->unit()=="dB");
+        const auto bounds=metadata.ranges->effective(site);
+        check(bounds.min && bounds.max && std::get<std::int64_t>(*bounds.min)==0 &&
+              std::get<std::int64_t>(*bounds.max)==20);
+        const auto* value=metadata.defaults->explicit_at(site);
+        check(value && std::get<std::int64_t>(*value)==12);
+        for(const auto* invalid:{"@range(min=8,max=1) typedef long Bad;",
+                                 "@max(8) typedef long Limit; struct S { @default(9) Limit x; };",
+                                 "struct S { @default(256) uint8 x; };",
+                                 "struct S { @optional @default(1) long x; };",
+                                 "struct S { @min(1) @range(min=1,max=2) long x; };",
+                                 "struct S { @max(1) @max(2) long x; };",
+                                 "struct S { @range(min=1,min=2) long x; };",
+                                 "struct S { @default(1) @default(2) long x; };",
+                                 "struct S { @min(1) string x; };",
+                                 "struct S { @default(2+3) long x; };"}){
+            check(parse(invalid)!=Status::Ok);
+            check(doc.roots.size()==2 && doc.roots[0].same_snapshot(alias) && doc.roots[1].same_snapshot(meter));
+        }
+        check(parse("@default(value=2) typedef uint16 Count;")==Status::Ok);
+        const auto& root=doc.roots.at(0);
+        const auto* initial=root.metadata()->parts().defaults->explicit_alias(root.node());
+        check(initial && std::get<std::uint64_t>(*initial)==2);
+        check(parse("union U switch(long) { case 1: @range(min=-1,max=4) @default(0) long n; };")==Status::Ok);
+        const auto& branch=doc.roots.at(0);
+        const auto& parts=branch.metadata()->parts();
+        check(parts.ranges && parts.defaults &&
+              parts.ranges->assess_default({branch.node(),0},parts.defaults.get()).status==DefaultRangeStatus::WithinRange);
+    }
     ParsedTypeDocument output;
     check(idl.load_uri("model.idl",options,budget,output)==Status::Ok);
     check(output.roots.size()==1 && std::get<AliasSpec>(output.roots[0].spec()).name=="Number");

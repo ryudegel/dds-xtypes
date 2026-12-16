@@ -132,6 +132,12 @@ public:
     // No bare @default or runtime initialization.
     void add(MemberDefaultSite site, const AnnotationValue& value) {add_impl(site,value,nullptr);}
     void add_alias(NodeId id,const AnnotationValue& value) {add_alias_impl(id,value,nullptr);}
+    void add_with_budget(MemberDefaultSite site,const AnnotationValue& value,std::size_t& steps) {
+        add_impl(site,value,&steps);
+    }
+    void add_alias_with_budget(NodeId id,const AnnotationValue& value,std::size_t& steps) {
+        add_alias_impl(id,value,&steps);
+    }
 private:
     friend class TypeGraphDraft;
     void add_impl(MemberDefaultSite site,const AnnotationValue& value,std::size_t* shared) {

@@ -430,3 +430,11 @@ Mutation:266,370의 journal 실패와 :291 후보 경로, Access:960–971 callb
 사용자 008 설계 보완 코드 반영 지시로 008의 제품 수정 보류를 해제한다. 기준 7c6f070799e2b5fad087e8f5a9fc23ac26d3a1c1. P0-04 IDL 명시 정수형 6종 및 P2-02 Modern Union 신규 선언의 sequential ID를 수정하고 기존 두 fixture를 확장했다. 이전 preview에서 @id(7) 다음 암시 ID 1은 새 선언에서 8이 된다. 이전 ID가 필요하면 명시 지정한다. 기존 import·런타임 삽입 정책 불변. 008 PARTIAL, 내장 annotation과 나머지 이슈 및 독립 검토 OPEN. 009b HOLD, main·DynamicType·pinned Core·계약 보호. configure/build/compile/link/install/test/CI/benchmark 실행 보류 유지 [skip ci]. NOT RUN / NOT MEASURED.
 
 IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사용. tests/type_parser_boundary_test.cpp에 8개 정수 Kind와 전통 표기 노드 공유, 구조체, 실패 시 이전 문서 보존 추가. UnionType::make는 StructType과 같은 선언 목록 의미로 assign_union_branch_ids 사용. 별도 discriminator 유지, 명시 ID 뒤에 ordinal을 쓰던 choose_id 제거. public_api_tests/psm2012_aggregate_consumer.cpp에 7→8, 9→2→3, 충돌, 신규 삽입 10 및 삭제 후 보존 반영. 기존 schema를 재생성할 때 ID·TypeIdentifier·wire 호환성 검토 필요. 선언 수에 비례한 임시 저장 추가. 실제 비용 미측정.
+
+### 5.24 DCR-546 — AR-P0-04 선언 어노테이션 1차
+
+기준 88501a3d82170e4a898da472f2a30b12761cf3d4. AR-P0-04 일부 반영. IDL typedef·구조체 멤버·union branch에 @unit 문자열과 @default/@min/@max/@range 숫자 리터럴을 연결했다. 기존 arena·metadata·공유 검증 예산을 사용한다. type_parser_boundary_test.cpp에 상속 범위 교집합·실패 원자성·단위 원문 보존 사례 추가. 상수식·비숫자 default·@topic/@verbatim/@data_representation·추가 site 및 실행 검증 OPEN. 008 코드 반영 계속, 009b HOLD, 제품 NO-GO. main·DynamicType·pinned Core·승인 계약 보호. configure/build/compile/link/install/test/CI/benchmark 실행 보류 유지 [skip ci]. NOT RUN / NOT MEASURED.
+
+[IDL 4.2 §8.3.3.1–5](https://www.omg.org/spec/IDL/4.2/PDF) 적용 범위 중 annotation이 선언 앞에 붙는 경우만 처리한다. 별칭과 멤버 선언을 먼저 확정하고 동일 arena에서 형식을 확인한다. @unit의 인용부호 내부 escape 표기와 디코딩한 UTF-8 단위를 각각 보존한다. 단위 환산은 하지 않는다. @range의 min/max는 이름 순서를 바꿔도 되고 같은 경계의 중복은 거부한다. alias와 로컬 범위는 기존 NumericRanges에서 교차 검증한다. 숫자 기본값과 유효 범위가 맞지 않으면 이전 문서를 유지한다. 기존 @default_literal 경로는 독립적이다.
+
+신규 예산 전달 메서드는 기존 builder 검증을 호출한다. 임시 범위 map, 원문 복제와 immutable metadata 비용은 실측 전이다. 숫자의 부호와 피연산자 사이 공백은 정규화한다. 임의 상수식·기호 참조, 런타임 초기화·형변환, XML 및 PSM/wire roundtrip을 보장하지 않는다. 독립 검토 시 include 수명, 교차 선언, 범위 충돌, steps/bytes 경계 및 실패 후 재사용 확인 필요.
