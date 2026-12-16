@@ -5,6 +5,7 @@
 #include "TypeRef.hpp"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
 #include <new>
@@ -41,6 +42,24 @@ struct TypeParseOptions {
     ParserMemoryPolicy memory=ParserMemoryPolicy::AccountedPeakRequired;
 };
 struct ParsedTypeDocument {std::vector<TypeRef> roots;};
+
+// FRONT_SPI bounded failure witness; zero line/column means unavailable.
+// URI is copied while the source is still alive, never a borrowed token.
+struct ParseFailure {
+    Status status=Status::Ok;
+    std::size_t line=0,column=0;
+    std::array<char,256> uri{};
+    bool uri_truncated=false;
+};
+// The first failure in the call-local candidate wins. No allocation.
+inline void record_parse_failure(ParseFailure& out,Status status,std::string_view uri={},
+                                 std::size_t line=0,std::size_t column=0) noexcept {
+    if(status==Status::Ok || out.status!=Status::Ok)return;
+    out.status=status;out.line=line;out.column=column;
+    const auto count=(std::min)(uri.size(),out.uri.size()-1);
+    for(std::size_t i=0;i<count;++i)out.uri[i]=uri[i];
+    out.uri[count]='\0';out.uri_truncated=uri.size()>count;
+}
 
 // The same overflow-safe source admission is used for root and include
 // documents. It does not allocate or charge; callers retain their grammar's
@@ -89,6 +108,18 @@ public:
     virtual ~TypeParserBackend() noexcept=default;
     virtual Status parse(const ParserSourceText&,const TypeParseOptions&,TypeSourceResolver&,
                          OperationBudget&,ParsedTypeDocument&) const noexcept=0;
+    // Additive internal preview capability. Existing backend source remains
+    // valid; binary compatibility of the backend vtable requires verification.
+    // Failure replaces the call-local witness; success leaves it unchanged.
+    virtual Status parse_with_failure(const ParserSourceText& source,const TypeParseOptions& options,
+                         TypeSourceResolver& resolver,OperationBudget& budget,
+                         ParsedTypeDocument& out,ParseFailure* failure) const noexcept {
+        const auto st=parse(source,options,resolver,budget,out);
+        if(failure && st!=Status::Ok){
+            ParseFailure next{};record_parse_failure(next,st);*failure=next;
+        }
+        return st;
+    }
 };
 
 // 기존 builder가 size_t 참조로 돌려준 순수 semantic work를 같은
@@ -118,6 +149,11 @@ public:
     Status load_uri(std::string_view uri,const TypeParseOptions& options,
                     OperationBudget& budget,ParsedTypeDocument& out) const noexcept;
 
+    Status load_document(const ParserSourceText& source,const TypeParseOptions& options,
+                         OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept;
+    Status load_uri(std::string_view uri,const TypeParseOptions& options,
+                    OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept;
+
 private:
     const TypeParserBackend* backend(TypeSyntax syntax) const noexcept {
         if(syntax==TypeSyntax::Idl)return idl_.get();
@@ -130,7 +166,7 @@ private:
     static Status check_options(const TypeParseOptions& options,OperationBudget& budget) noexcept;
 
     Status parse(const TypeParserBackend& parser,const ParserSourceText& source,const TypeParseOptions& options,
-                 OperationBudget& budget,ParsedTypeDocument& out) const noexcept;
+                 OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept;
 
     std::shared_ptr<TypeSourceResolver> resolver_;
     std::shared_ptr<const TypeParserBackend> idl_,xml_;

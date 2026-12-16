@@ -515,11 +515,12 @@ private:
         if (policy_) object_checks(value);
     }
     void visit_object(const EquivalenceHash& key,std::size_t depth) {
-        const auto previous=object_states_.find(key);
-        if (previous!=object_states_.end()) {require(previous->second==State::Done);return;}
+        const auto previous=object_states_.lower_bound(key);
+        if (previous!=object_states_.end() && previous->first==key) {require(previous->second==State::Done);return;}
         const auto found=objects_.find(key);require(found!=objects_.end());
-        debit(1);object_states_.emplace(key,State::Active);
-        object(found->second,depth,nullptr);object_states_.at(key)=State::Done;
+        debit(1);const auto active=object_states_.emplace_hint(previous,key,State::Active);
+        // Recursive inserts into std::map do not invalidate this state iterator.
+        object(found->second,depth,nullptr);active->second=State::Done;
     }
     void connected(const std::vector<std::vector<std::size_t>>& edges) {
         debit(edges.size());std::vector<bool> seen(edges.size());
@@ -558,15 +559,15 @@ private:
         require(ready.size()==count);
     }
     void visit_component(const EquivalenceHash& key,const std::vector<MinimalTypeObject>& members,std::size_t depth) {
-        const auto previous=component_states_.find(key);
-        if (previous!=component_states_.end()) {require(previous->second==State::Done);return;}
+        const auto previous=component_states_.lower_bound(key);
+        if (previous!=component_states_.end() && previous->first==key) {require(previous->second==State::Done);return;}
         // Charge before allocating per-member graph storage; SCC traversal is iterative.
         debit(members.size());debit(members.size());
-        component_states_.emplace(key,State::Active);Edges local(key,members.size());
+        const auto active=component_states_.emplace_hint(previous,key,State::Active);Edges local(key,members.size());
         for (std::size_t i=0;i<members.size();++i) {local.from=i;object(members[i],depth,&local);}
         connected(local.forward);connected(local.reverse);
         if (require_aggregate_recursion_) validate_aggregate_cycles(local,members);
-        component_states_.at(key)=State::Done;
+        active->second=State::Done;
     }
     const MinimalDependencies& objects_;
     const MinimalComponents& components_;

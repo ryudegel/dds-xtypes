@@ -22,6 +22,10 @@ public:
     DeclarationMetadata::Ref metadata() const { require(); return metadata_; }
     const TypeSpec& spec() const & { require(); return arena_->at(id_); }
     const TypeSpec& spec() const && = delete;
+    // Borrow another declaration in this immutable arena while this handle lives.
+    // Avoid a temporary owning shared_ptr on hot layout traversal paths.
+    const TypeSpec& spec_at(NodeId id) const & { require(); return arena_->at(id); }
+    const TypeSpec& spec_at(NodeId) const && = delete;
     std::optional<std::string_view> collection_identity_record() const & {
         require();
         return metadata_ && metadata_->parts().collections?metadata_->parts().collections->record(id_):std::nullopt;
@@ -34,6 +38,10 @@ public:
     TypeRef related(NodeId id) const { require(); return TypeRef(arena_,id,metadata_); }
     TypeRef resolve_alias(std::size_t steps=1000000) const {
         require(); return related(arena_->resolve_alias(id_,steps));
+    }
+    // Snapshot provenance without requiring the same declaration/node.
+    bool same_model(const TypeRef& other) const noexcept {
+        return arena_ && arena_==other.arena_ && metadata_==other.metadata_;
     }
     bool same_node(const TypeRef& other) const noexcept {
         return arena_ && arena_ == other.arena_ && id_ == other.id_;

@@ -112,6 +112,9 @@ public:
     static TypeRef named(const std::vector<TypeRef>& types,std::string_view name) {
         return types[find_named(types,name)];
     }
+    static TypeRef take_named(std::vector<TypeRef>&& types,std::string_view name) {
+        return std::move(types[find_named(types,name)]);
+    }
     static TypeRef load_named_uri(std::string_view uri,std::string_view name,const std::vector<std::string>& paths={}) {
         (void)canonical_name(name);
         auto types=load_uri(uri,paths);return std::move(types[find_named(types,name)]);

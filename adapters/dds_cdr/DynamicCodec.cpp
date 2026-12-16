@@ -906,7 +906,10 @@ Status DynamicEncoder::size(const NativeData& data,OperationBudget& budget,std::
             } catch(const std::bad_alloc&) {return Status::NoMemory;}
               catch(...) {return Status::Error;}
         }
-        if(aggregate_) return aggregate_size(data,budget,out);
+        if(aggregate_) {
+            ConstBoundAccess access;
+            return aggregate_size(data,access,budget,out);
+        }
         ConstBoundAccess access;std::size_t count=0;
         const auto status=bind_sample(data,access,count,budget);
         return status==Status::Ok?plan_.measure(count,out):status;
@@ -1002,9 +1005,10 @@ Status DynamicEncoder::bind_sample(const NativeData& data,ConstBoundAccess& acce
         count=1;return Status::Ok;
     }
 
-Status DynamicEncoder::aggregate_size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept {
+Status DynamicEncoder::aggregate_size(const NativeData& data,ConstBoundAccess& access,
+                          OperationBudget& budget,std::size_t& out) const noexcept {
         if(aggregate_.depth()>budget.remaining().depth) return Status::BudgetExceeded;
-        ConstBoundAccess access;auto status=data.bind_read(aggregate_.layout(),access);
+        auto status=data.bind_read(aggregate_.layout(),access);
         if(status!=Status::Ok) return status;
         try {
             const auto profile=aggregate_.profile();
@@ -1038,12 +1042,12 @@ Status DynamicEncoder::aggregate_size(const NativeData& data,OperationBudget& bu
     }
 
 Status DynamicEncoder::encode_aggregate(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept {
-        std::size_t bytes=0;auto status=aggregate_size(data,budget,bytes);
+        // Reuse the exact bound revision established by size preflight.
+        ConstBoundAccess access;
+        std::size_t bytes=0;auto status=aggregate_size(data,access,budget,bytes);
         if(status!=Status::Ok) return status;
         if(bytes>(std::numeric_limits<std::size_t>::max)()/2) return Status::BudgetExceeded;
         status=budget.charge(1,0,2*bytes);if(status!=Status::Ok) return status;
-        ConstBoundAccess access;status=data.bind_read(aggregate_.layout(),access);
-        if(status!=Status::Ok) return status;
         try {
             const auto profile=aggregate_.profile();
             cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);

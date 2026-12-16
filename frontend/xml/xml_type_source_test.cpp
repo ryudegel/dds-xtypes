@@ -49,9 +49,17 @@ int main(){
         struct Resolver final : model::TypeSourceResolver {
             model::Status resolve(const model::ParserSourceRequest& request,model::OperationBudget&,
                                   model::ParserSourceText& result) noexcept override {
-                if(request.kind!=model::SourceRequestKind::XmlInclude || request.referring_uri!="app:root" ||
-                   request.reference!="model.xml" || request.max_bytes<80)return model::Status::NotFound;
-                try{result={"app:model",R"(<types><typedef name="Number" type="int32"/></types>)"};
+                try{
+                    if(request.kind==model::SourceRequestKind::RootUri && request.reference=="root.xml" &&
+                       request.max_bytes>=80) {
+                        result={"app:root",R"(<types><include file="model.xml"/></types>)"};
+                    }else if(request.kind==model::SourceRequestKind::XmlInclude && request.referring_uri=="app:root" &&
+                            request.max_bytes>=80 && request.reference=="model.xml"){
+                        result={"app:model",R"(<types><typedef name="Number" type="int32"/></types>)"};
+                    }else if(request.kind==model::SourceRequestKind::XmlInclude && request.referring_uri=="app:root" &&
+                            request.max_bytes>=80 && request.reference=="bad.xml"){
+                        result={"app:child","<types>\n<bogus/>\n</types>"};
+                    }else return model::Status::NotFound;
                     return model::Status::Ok;}
                 catch(...){return model::Status::NoMemory;}
             }
@@ -64,6 +72,32 @@ int main(){
         const model::ParserSourceText input{"app:root",R"(<types><include file="model.xml"/></types>)"};
         check(parser.load_document(input,options,work,document)==model::Status::Ok && document.roots.size()==1);
         const auto saved=document.roots.front();
+        model::ParseFailure failure{};
+        model::OperationBudget diagnostics({10000,10000,64,65536});
+        check(parser.load_document({"app:root",R"(<types><include file="bad.xml"/></types>)"},options,
+            diagnostics,document,&failure)==model::Status::Malformed);
+        check(failure.status==model::Status::Malformed && std::string_view(failure.uri.data())=="app:child" &&
+            failure.line==2 && failure.column==0);
+        check(document.roots.front().same_snapshot(saved));
+        // Explicit composition uses the passed parser in both independent PSMs,
+        // even with the legacy provider unset.
+        {
+            Guard no_global(std::shared_ptr<const model::ExternalTypeSource>{});
+            model::OperationBudget modern_work({100000,100000,64,1024*1024});
+            const auto loaded=modern::TypeProvider::load_types_from(parser,"root.xml",options,modern_work);
+            check(loaded.size()==1 && loaded[0].name()=="Number");
+            const auto from_doc=modern::TypeProvider::load_types_from_document(parser,input,options,modern_work);
+            check(from_doc.size()==1 && from_doc[0].name()=="Number");
+            model::OperationBudget classic_work({100000,100000,64,1024*1024});
+            const auto built=classic::DynamicTypeBuilderFactory::create_type_w_uri_from(
+                parser,"root.xml","Number",options,classic_work);
+            check(built && built->build()->get_name()=="Number");
+            const auto built_doc=classic::DynamicTypeBuilderFactory::create_type_w_document_from(
+                parser,input,"Number",options,classic_work);
+            check(built_doc && built_doc->build()->get_name()=="Number");
+            check(!classic::DynamicTypeBuilderFactory::create_type_w_uri_from(
+                parser,"missing.xml","Number",options,classic_work));
+        }
         options.limits.include_depth=0;
         check(parser.load_document(input,options,work,document)==model::Status::LimitExceeded &&
             document.roots.front().same_snapshot(saved));

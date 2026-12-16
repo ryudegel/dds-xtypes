@@ -74,6 +74,7 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
         if (existing!=candidate.imports.end()) return existing->second;
         std::map<NodeId,std::vector<const AppliedAnnotation*>> annotation_deps;
         const auto metadata=source.metadata();
+        const auto source_arena=source.arena();
         if (metadata && metadata->parts().custom)
             metadata->parts().custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a){
                 debit_validation_steps(steps,1);
@@ -95,7 +96,7 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
             const auto current=work[i]; // owns its snapshot even if ensure reallocates work
             const auto old=current.node(), slot=candidate.imports.at(key(current,old));
             auto spec=copy_spec(current.spec());
-            if (removed && current.same_node(source) && current.metadata()==source.metadata()) {
+            if (removed && current.same_snapshot(source)) {
                 const auto erase=[&](auto& members) {
                     members.erase(members.begin()+static_cast<typename std::decay_t<decltype(members)>::difference_type>(removed->index));
                 };
@@ -104,20 +105,24 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
             }
             refs(spec,[&](NodeId& dep){dep=ensure(current.related(dep));});
             std::vector<NodeId> extra;
-            if (current.arena()==source.arena() && current.metadata()==metadata) {
+            if (current.same_model(source)) {
                 const auto it=annotation_deps.find(old);
                 if (it!=annotation_deps.end()) for (const auto* app:it->second) {
                     const auto& declaration=app->declaration;
                     const auto& decl_arena=declaration->arena();
-                    const auto decl_metadata=decl_arena==source.arena()?metadata:DeclarationMetadata::Ref{};
+                    const auto decl_metadata=decl_arena==source_arena?metadata:DeclarationMetadata::Ref{};
+                    const auto annotation_node=declaration->annotation_node();
+                    // Canonical declarations only need dependency witnesses.
+                    // The temporary parameter mapping is needed by legacy schema construction.
                     std::vector<NodeId> parameters;
-                    parameters.reserve(declaration->parameters().size());
+                    if (!annotation_node) parameters.reserve(declaration->parameters().size());
                     for (const auto& p:declaration->parameters()) {
                         const auto dep=ensure(TypeRef(decl_arena,p.type,decl_metadata));
-                        parameters.push_back(dep);extra.push_back(dep);
+                        if (!annotation_node) parameters.push_back(dep);
+                        extra.push_back(dep);
                     }
-                    if (const auto node=declaration->annotation_node())
-                        extra.push_back(ensure(TypeRef(decl_arena,*node,decl_metadata)));
+                    if (annotation_node)
+                        extra.push_back(ensure(TypeRef(decl_arena,*annotation_node,decl_metadata)));
                     else extra.push_back(canonical_legacy(candidate,metadata,declaration,parameters,steps));
                 }
             }
@@ -167,7 +172,7 @@ TypeRef TypeGraphDraft::without_aggregate_annotation(const TypeRef& source,std::
             } else {
                 if (aggregate.ext!=(name=="final"?AggregateExt::Final:AggregateExt::Mutable))
                     throw std::invalid_argument("stale extensibility provenance");
-                aggregate.ext=aggregate.base?std::get<A>(source.arena()->at(*aggregate.base)).ext:AggregateExt::Appendable;
+                aggregate.ext=aggregate.base?std::get<A>(source.spec_at(*aggregate.base)).ext:AggregateExt::Appendable;
             }
         };
         if (auto* st=std::get_if<StructSpec>(&spec)) reset(*st);
@@ -272,11 +277,11 @@ std::pair<TypeArena::Ref,DeclarationMetadata::Ref> TypeGraphDraft::build_snapsho
         const auto ensure=[&](NodeId old) {
             if (work) work->charge(1,1,0);
             else debit_validation_steps(steps,1);
-            const auto it=mapping.find(old);
-            if (it!=mapping.end()) return it->second;
+            const auto it=mapping.lower_bound(old);
+            if (it!=mapping.end() && it->first==old) return it->second;
             (void)defined(state_,old);
             if (work) work->charge(1,1,sizeof(NodeId)*3);
-            const auto id=arena.reserve_node();mapping.emplace(old,id);order.push_back(old);
+            const auto id=arena.reserve_node();mapping.emplace_hint(it,old,id);order.push_back(old);
             return id;
         };
         for (std::size_t i=0;i<root_count;++i) roots[i]=ensure(roots[i]);
@@ -411,7 +416,10 @@ DeclarationMetadata::Ref TypeGraphDraft::copy_metadata(const TypeArena::Ref& are
         for (const auto& e:mapping) {
             visit_record();
             const auto& source=state_.slots[e.first].source;
-            if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
+            if (source) {
+                auto metadata=source.metadata();
+                if (metadata) groups[std::move(metadata)].emplace(source.node(),e.second);
+            }
         }
         if (groups.empty() && state_.applications.empty() && state_.builtin_occurrences.empty() && state_.defaults.empty() && state_.text.empty() && state_.enums.empty() &&
             state_.alias_defaults.empty() && state_.alias_ranges.empty() && state_.member_ranges.empty() && state_.usage.empty() &&

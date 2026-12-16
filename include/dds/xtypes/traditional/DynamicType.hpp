@@ -1,6 +1,7 @@
 #pragma once
 #include <dds/xtypes/detail/BindingMapping.hpp>
 #include <dds/xtypes/detail/ExternalTypeSource.hpp>
+#include <dds/xtypes/detail/TypeParser.hpp>
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
 
 // Annex C 독립 프리뷰. DDS Core의 IDL C++ ABI와 _ptr/_var 매핑은
@@ -464,6 +465,32 @@ public:
     static DynamicTypeBuilderRef create_type_w_document(const std::string& document,const std::string& name,const IncludePathSeq& paths) noexcept {
         return make([&](auto& h){const auto ref=native::ExternalTypeLoading::load_named_document(document,name,paths);
             return bc::FactoryCore::create_type_copy(ref,h,preview_detail::limits());});
+    }
+    // Explicit SMART DDS preview extension. Existing Annex C signatures and
+    // nil-on-failure policy remain; this path never touches the global provider.
+    // The parser uses the supplied budget; builder import retains existing
+    // preview limits (complete end-to-end accounting remains a separate task).
+    static DynamicTypeBuilderRef create_type_w_uri_from(const native::TypeParser& parser,
+            std::string_view uri,std::string_view name,const native::TypeParseOptions& options,
+            native::OperationBudget& budget,native::ParseFailure* failure=nullptr) noexcept {
+        return make([&](auto& out){
+            native::ParsedTypeDocument result;
+            const auto st=parser.load_uri(uri,options,budget,result,failure);
+            if(st!=native::Status::Ok)return bc::common_status(st);
+            const auto ref=native::ExternalTypeLoading::take_named(std::move(result.roots),name);
+            return bc::FactoryCore::create_type_copy(ref,out,preview_detail::limits());
+        });
+    }
+    static DynamicTypeBuilderRef create_type_w_document_from(const native::TypeParser& parser,
+            const native::ParserSourceText& source,std::string_view name,const native::TypeParseOptions& options,
+            native::OperationBudget& budget,native::ParseFailure* failure=nullptr) noexcept {
+        return make([&](auto& out){
+            native::ParsedTypeDocument result;
+            const auto st=parser.load_document(source,options,budget,result,failure);
+            if(st!=native::Status::Ok)return bc::common_status(st);
+            const auto ref=native::ExternalTypeLoading::take_named(std::move(result.roots),name);
+            return bc::FactoryCore::create_type_copy(ref,out,preview_detail::limits());
+        });
     }
     static DynamicTypeBuilderRef create_bitmask_type(std::uint32_t bound) noexcept {return make([&](auto& h){return bc::FactoryCore::create_bitmask_type(bound,h,preview_detail::limits());});}
 private:

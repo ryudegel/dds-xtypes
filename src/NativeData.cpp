@@ -949,7 +949,7 @@ Status NativeData::collection_shape(const PayloadState& payload,std::uint32_t no
         const auto kind=layout.nodes[resolved].kind;
         compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset ||
             kind==Kind::String8 || kind==Kind::String16; // record-backed, text는 scalar element
-        return compound || FixedScalarStorage::width(layout.model.arena()->at(layout.model_nodes[resolved]))?
+        return compound || FixedScalarStorage::width(layout.model.spec_at(layout.model_nodes[resolved]))?
             Status::Ok:Status::Unsupported;
     }
 
@@ -1401,7 +1401,7 @@ bool NativeData::map_key_kind(Kind kind) noexcept {
 
 const TypeSpec& NativeData::node_spec(const PayloadState& payload,std::uint32_t node) noexcept {
         const auto& l=*payload.layout.state_;
-        return l.model.arena()->at(l.model_nodes[node]);
+        return l.model.spec_at(l.model_nodes[node]);
     }
 
 Status NativeData::validate_key(const TypeSpec& spec,const MapKey& key,OperationBudget& budget,
@@ -1695,7 +1695,7 @@ Status NativeData::insert_map_child_instance(StorageState& control,std::uint64_t
 
 Status NativeData::erase_map_candidate(PayloadState& payload,std::uint64_t id,const MapKey& key,
                                   OperationBudget& budget) noexcept {
-        const auto* record=record_at(payload,id);
+        auto* record=record_at(payload,id);
         if(!record) return Status::NotFound;
         std::size_t index=0,position=0;
         const auto found=find_map_entry(payload,*record,key,index,budget,&position);
@@ -1703,10 +1703,10 @@ Status NativeData::erase_map_candidate(PayloadState& payload,std::uint64_t id,co
         const auto debit=budget.charge(record->aggregate.fields.size()-2*index,1,0);
         if(debit!=Status::Ok) return debit;
         try {
-            auto& fields=record_at(payload,id)->aggregate.fields;
+            auto& fields=record->aggregate.fields;
             const auto& value=fields[2*index+1].value;
             if(!value) return Status::Error;
-            auto& sorted=*record_at(payload,id)->map_index;
+            auto& sorted=*record->map_index;
             const auto work=budget.charge(sorted.size(),0,0);if(work!=Status::Ok) return work;
             InstanceRecord* removed=nullptr;
             if(const auto* child=std::get_if<ChildInstance>(&*value)) {
@@ -1835,7 +1835,7 @@ Kind NativeData::text_kind(const PayloadState& payload,const TextCollection& tex
 
 const StringSpec& NativeData::text_spec(const PayloadState& payload,const TextCollection& text) noexcept {
         const auto& l=*payload.layout.state_;
-        return std::get<StringSpec>(l.model.arena()->at(l.model_nodes[text.resolved]));
+        return std::get<StringSpec>(l.model.spec_at(l.model_nodes[text.resolved]));
     }
 
 Status NativeData::check_text_extent(const PayloadState& payload,const InstanceRecord& record,
@@ -2324,7 +2324,7 @@ Status NativeData::build_record(PayloadState& payload,std::uint64_t id,std::size
                 if(debit!=Status::Ok) return debit;
                 child=*layout.nodes[child].related;
             }
-            const auto& spec=layout.model.arena()->at(layout.model_nodes[child]);
+            const auto& spec=layout.model.spec_at(layout.model_nodes[child]);
             const auto kind=layout.nodes[child].kind;
             const bool compound=kind==Kind::Structure || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map || kind==Kind::Union || kind==Kind::Bitset;
             if(layout.nodes[node].kind!=Kind::Union && !compound && !FixedScalarStorage::width(spec) &&
@@ -3640,14 +3640,14 @@ Status NativeData::exact_replacement_shape(const PayloadState& source,OperationB
                 const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok) return debit;
                 const auto& node=layout.nodes[i];
                 if(node.related || node.kind==Kind::Array || node.kind==Kind::Sequence ||
-                   scalar_spec(layout.model.arena()->at(layout.model_nodes[i]))) continue;
+                   scalar_spec(layout.model.spec_at(layout.model_nodes[i]))) continue;
                 const bool root_union=node.kind==Kind::Union && i==layout.resolved_root;
                 if(!root_union && node.kind!=Kind::Structure) return Status::Ok;
                 for(std::size_t j=0;j<node.slots.size();++j) {
                     const auto work=budget.charge(1,0,0);if(work!=Status::Ok) return work;
                     if(!root_union) {
                         const auto& site=layout.member_sites[i][j];
-                        const auto& owner=std::get<StructSpec>(layout.model.arena()->at(site.owner));
+                        const auto& owner=std::get<StructSpec>(layout.model.spec_at(site.owner));
                         // 원본 선언(상속 포함)의 nonserialized는 wire가 덮어쓰지 않는다.
                         if(owner.members.at(site.index).non_serialized) return Status::Ok;
                     }
@@ -3659,7 +3659,7 @@ Status NativeData::exact_replacement_shape(const PayloadState& source,OperationB
                             const auto step=budget.charge(1,0,0);if(step!=Status::Ok) return step;
                             child=*layout.nodes[child].related;
                         }
-                        if(!scalar_spec(layout.model.arena()->at(layout.model_nodes[child]))) return Status::Ok;
+                        if(!scalar_spec(layout.model.spec_at(layout.model_nodes[child]))) return Status::Ok;
                     }
                 }
             }

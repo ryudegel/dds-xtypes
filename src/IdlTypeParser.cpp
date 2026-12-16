@@ -30,25 +30,24 @@ void idl_require(bool condition){if(!condition)throw IdlParseFailure{Status::Mal
 class IdlTypeParser::Session {
     public:
         Session(const ParserSourceText& source,const TypeParseOptions& options,
-                TypeSourceResolver& resolver,OperationBudget& budget)
-            : Session(source,options,options.limits,resolver,budget) {}
+                TypeSourceResolver& resolver,OperationBudget& budget,ParseFailure* failure)
+            : Session(source,options,options.limits,resolver,budget,failure) {}
 
     private:
         Session(const ParserSourceText& source,const TypeParseOptions& options,const TypeParseLimits& limits,
-                TypeSourceResolver& resolver,OperationBudget& budget)
+                TypeSourceResolver& resolver,OperationBudget& budget,ParseFailure* failure)
             :lexer_(source.text,limits.syntax_items),
              builder_({{limits.syntax_items,limits.syntax_items},budget.remaining().steps,limits.syntax_items,
                         limits.max_session_bytes},
                       {limits.syntax_items,limits.max_session_bytes,limits.path_bytes,budget.remaining().steps},
                       limits.syntax_depth,budget.remaining().steps),
              limits_(limits),budget_(budget),default_ext_(options.default_ext),options_(options),resolver_(resolver),
-             source_(source.text),uri_(source.uri),session_bytes_(source.text.size()+source.uri.size()) {}
+             source_(source.text),uri_(source.uri),session_bytes_(source.text.size()+source.uri.size()),failure_(failure) {}
 
     public:
         ParsedTypeDocument document() {
             active_uris_[0]=uri_;
-            advance();
-            while(token_.kind!=IdlTokenKind::End)declaration(0);
+            parse_current_document(0);
             idl_require(!roots_.empty());
             // 모든 이름/의존성이 닫힌 뒤 기존 ScopeArena에서 한 번 freeze한다.
             const auto model=[&] {
@@ -66,8 +65,34 @@ class IdlTypeParser::Session {
         }
 
     private:
+        // Catch before an included document's owning source is destroyed.
+        void parse_current_document(std::size_t module_depth) {
+            try {
+                advance();
+                while(token_.kind!=IdlTokenKind::End)declaration(module_depth);
+            }catch(const IdlParseFailure& e){
+                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,e.status,uri_,
+                    token_position_known_?token_.line:0,token_position_known_?token_.column:0);
+                throw;
+            }catch(const std::bad_alloc&){
+                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::NoMemory,uri_);
+                throw;
+            }catch(const std::length_error&){
+                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::LimitExceeded,uri_);
+                throw;
+            }catch(const std::logic_error&){
+                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::Malformed,uri_);
+                throw;
+            }catch(...){
+                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::Error,uri_);
+                throw;
+            }
+        }
+
         void advance(){
+            token_position_known_=false;
             idl_check(lexer_.next(budget_,token_));
+            token_position_known_=true;
             if(token_.kind!=IdlTokenKind::End){
                 if(tokens_>=limits_.syntax_items)throw IdlParseFailure{Status::LimitExceeded};
                 ++tokens_;
@@ -265,9 +290,9 @@ class IdlTypeParser::Session {
             const auto saved_token=token_;
             const auto saved_source=source_,saved_uri=uri_;
             lexer_=IdlLexer(included.text,limits_.syntax_items);source_=included.text;uri_=included.uri;
-            advance();
-            while(token_.kind!=IdlTokenKind::End)declaration(module_depth);
+            parse_current_document(module_depth);
             lexer_=saved_lexer;token_=saved_token;source_=saved_source;uri_=saved_uri;
+            token_position_known_=true;
             active_uris_[include_depth_--]={};
         }
 
@@ -1440,6 +1465,8 @@ class IdlTypeParser::Session {
         TypeSourceResolver& resolver_;
         std::string_view source_,uri_;
         std::size_t session_bytes_,include_depth_=0,include_count_=0,tokens_=0;
+        ParseFailure* failure_=nullptr;
+        bool token_position_known_=false;
         std::array<std::string_view,65> active_uris_{};
         IdlToken token_;
         std::size_t options_depth_=0;
@@ -1454,21 +1481,32 @@ class IdlTypeParser::Session {
 // 기존 grammar/admission과 성공 시에만 root 발행하는 경계를 그대로 유지한다.
 Status IdlTypeParser::parse(const ParserSourceText& source,const TypeParseOptions& options,TypeSourceResolver& resolver,
                  OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
+        return parse_with_failure(source,options,resolver,budget,out,nullptr);
+    }
+
+Status IdlTypeParser::parse_with_failure(const ParserSourceText& source,const TypeParseOptions& options,
+                 TypeSourceResolver& resolver,OperationBudget& budget,ParsedTypeDocument& out,
+                 ParseFailure* failure) const noexcept {
+        ParseFailure witness{};
+        const auto fail=[&](Status st,std::string_view uri={}) noexcept {
+            if(failure){record_parse_failure(witness,st,uri);*failure=witness;}
+            return st;
+        };
         if(options.syntax!=TypeSyntax::Idl || options.memory!=ParserMemoryPolicy::SourceBoundedDom ||
            (options.idl_input!=IdlInputForm::Preprocessed && options.idl_input!=IdlInputForm::RestrictedIncludes))
-            return Status::Unsupported;
+            return fail(Status::Unsupported);
         const auto extent=parser_source_extent(source,options.limits.path_bytes,
             options.limits.source_bytes,options.limits.max_session_bytes);
-        if(extent!=Status::Ok)return extent;
+        if(extent!=Status::Ok)return fail(extent,source.uri);
         try{
-            Session session(source,options,resolver,budget);
+            Session session(source,options,resolver,budget,failure?&witness:nullptr);
             auto parsed=session.document();
             out.roots.swap(parsed.roots);return Status::Ok;
-        }catch(const IdlParseFailure& e){return e.status;}
-         catch(const std::bad_alloc&){return Status::NoMemory;}
-         catch(const std::length_error&){return Status::LimitExceeded;}
-         catch(const std::logic_error&){return Status::Malformed;}
-         catch(...){return Status::Error;}
+        }catch(const IdlParseFailure& e){return fail(e.status);}
+         catch(const std::bad_alloc&){return fail(Status::NoMemory);}
+         catch(const std::length_error&){return fail(Status::LimitExceeded);}
+         catch(const std::logic_error&){return fail(Status::Malformed);}
+         catch(...){return fail(Status::Error);}
     }
 
 } // namespace dds::xtypes::detail

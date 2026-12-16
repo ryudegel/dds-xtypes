@@ -1321,7 +1321,7 @@ Status NativeData::find_named_slot(const PayloadState& payload,const InstanceRec
             const auto& sites=layout.member_sites[record.node];
             for(std::size_t i=0;i<slots.size();++i) {
                 const auto& site=sites[i];
-                const auto& spec=layout.model.arena()->at(site.owner);
+                const auto& spec=layout.model.spec_at(site.owner);
                 const auto& declared=std::holds_alternative<StructSpec>(spec)?
                     std::get<StructSpec>(spec).members.at(site.index).name:
                     std::get<UnionSpec>(spec).branches.at(site.index).name;

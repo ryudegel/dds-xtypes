@@ -12,6 +12,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <utility>
 
 namespace dds::xtypes::frontend {
 namespace {
@@ -121,8 +122,8 @@ fs::path file_uri(std::string_view uri,const ExternalTypeLimits& limits) {
 #endif
     auto result=fs::u8path(path);if(!result.is_absolute())invalid("relative file URI");return result;
 }
-struct ParseFailure {Status status;};
-void require_ok(Status status){if(status!=Status::Ok)throw ParseFailure{status};}
+struct XmlParseFailure {Status status;};
+void require_ok(Status status){if(status!=Status::Ok)throw XmlParseFailure{status};}
 void initialize_xml() {
     static std::once_flag initialized;
     std::call_once(initialized,[] {xmlInitParser();});
@@ -142,7 +143,24 @@ class Session {
     const TypeParseOptions* options_=nullptr;
     TypeSourceResolver* resolver_=nullptr;
     OperationBudget* budget_=nullptr;
+    detail::ParseFailure* failure_=nullptr;
     std::map<Kind,NodeId> primitives_;
+    // Preserve the first source witness while DOM/source ownership is live.
+    // XML line is the declaration context, not a fabricated exact column.
+    template<class F> void with_source_diagnostic(std::string_view uri,Node node,F&& fn) {
+        if(!failure_){std::forward<F>(fn)();return;}
+        const auto record=[&](Status st) noexcept {
+            if(failure_->status!=Status::Ok)return;
+            const auto line=node?xmlGetLineNo(node):0L;
+            record_parse_failure(*failure_,st,uri,line>0?static_cast<std::size_t>(line):0,0);
+        };
+        try {std::forward<F>(fn)();}
+        catch(const XmlParseFailure& e){record(e.status);throw;}
+        catch(const std::bad_alloc&){record(Status::NoMemory);throw;}
+        catch(const std::length_error&){record(Status::LimitExceeded);throw;}
+        catch(const std::logic_error&){record(Status::Malformed);throw;}
+        catch(...){record(Status::Error);throw;}
+    }
     void debit_element() {
         if(!elements_)throw std::length_error("XML element limit");
         if(budget_)require_ok(budget_->charge(1,1,0));
@@ -417,7 +435,7 @@ class Session {
                       std::string_view uri={},std::size_t include_depth=0) {
         if(depth>64 || (options_ && depth>options_->limits.syntax_depth))
             throw std::length_error("XML nesting limit");
-        elements(n,[&](Node child){debit_element();const auto t=tag(child);
+        elements(n,[&](Node child){with_source_diagnostic(uri,child,[&]{debit_element();const auto t=tag(child);
             if(t=="module") {attrs(child,{"name","autoid"});ModuleDefaultSettings defaults;defaults.autoid=autoid(child);
                 const auto module=scope_.declare_module(owner,required(child,"name"),defaults);
                 declarations(child,module,directory,depth+1,uri,include_depth);}
@@ -438,7 +456,7 @@ class Session {
             else if(t=="typedef")alias(child,owner);
             else if(t=="enum")enumeration(child,owner);
             else if(t=="bitmask")bitmask(child,owner);
-            else invalid("unsupported XML declaration");});
+            else invalid("unsupported XML declaration");});});
     }
     void include_source(std::string_view uri,std::string_view ref,std::size_t depth) {
         if(depth>64 || depth>options_->limits.include_depth || ref.size()>limits_.path_bytes || !bytes_)
@@ -468,15 +486,17 @@ public:
         if(includes.size()>limits_.include_count)throw std::length_error("XML include path count");
         for(const auto& p:includes){auto d=fs::canonical(file_uri(p,limits_));if(!fs::is_directory(d))invalid("include path is not directory");include_dirs_.push_back(std::move(d));}
     }
-    Session(const TypeParseOptions& options,TypeSourceResolver& resolver,OperationBudget& budget)
+    Session(const TypeParseOptions& options,TypeSourceResolver& resolver,OperationBudget& budget,
+            detail::ParseFailure* failure=nullptr)
         :limits_{options.limits.source_bytes,options.limits.path_bytes,options.limits.include_count,options.limits.type_count},
          fallback_(options.default_ext),bytes_(options.limits.max_session_bytes),elements_(options.limits.syntax_items),
          arena_({{options.limits.syntax_items,options.limits.syntax_items},budget.remaining().steps,
                  options.limits.syntax_items,options.limits.max_session_bytes}),
          scope_({options.limits.syntax_items,options.limits.max_session_bytes,options.limits.path_bytes,budget.remaining().steps}),
-         constants_(scope_,budget.remaining().steps),options_(&options),resolver_(&resolver),budget_(&budget) {}
+         constants_(scope_,budget.remaining().steps),options_(&options),resolver_(&resolver),budget_(&budget),failure_(failure) {}
 
     void resolved_document(const ParserSourceText& source,std::size_t depth=0) {
+        with_source_diagnostic(source.uri,nullptr,[&]{
         require_ok(parser_source_extent(source,limits_.path_bytes,limits_.source_bytes,bytes_));
         if(source.uri.empty() || !valid_utf8_no_nul(source.uri))invalid("invalid canonical XML URI");
         require_ok(budget_->charge(source.uri.size()+source.text.size(),1,source.uri.size()));
@@ -487,6 +507,7 @@ public:
         active_sources_.insert(source.uri);
         parse(source.text,{},depth,source.uri);
         active_sources_.erase(source.uri);loaded_sources_.insert(source.uri);
+        });
     }
     void file(const fs::path& path,std::size_t depth=0) {
         if(depth>64)throw std::length_error("XML include depth");
@@ -511,7 +532,7 @@ public:
             if(!budget_)return arena_.freeze();
             ParserSemanticWork work(*budget_);
             try {return arena_.freeze_with_budget(work.remaining());}
-            catch(const ValidationStepsExceeded&) {throw ParseFailure{Status::BudgetExceeded};}
+            catch(const ValidationStepsExceeded&) {throw XmlParseFailure{Status::BudgetExceeded};}
         }();
         if(budget_){
             require_ok(budget_->charge(frozen->size(),0,0));
@@ -532,17 +553,27 @@ XmlParserBackend::XmlParserBackend(){initialize_xml();}
 detail::Status XmlParserBackend::parse(const detail::ParserSourceText& source,const detail::TypeParseOptions& options,
         detail::TypeSourceResolver& resolver,detail::OperationBudget& budget,
         detail::ParsedTypeDocument& out) const noexcept {
+    return parse_with_failure(source,options,resolver,budget,out,nullptr);
+}
+detail::Status XmlParserBackend::parse_with_failure(const detail::ParserSourceText& source,const detail::TypeParseOptions& options,
+        detail::TypeSourceResolver& resolver,detail::OperationBudget& budget,
+        detail::ParsedTypeDocument& out,detail::ParseFailure* failure) const noexcept {
+    detail::ParseFailure witness{};
+    const auto fail=[&](detail::Status st) noexcept {
+        if(failure){detail::record_parse_failure(witness,st);*failure=witness;}
+        return st;
+    };
     if(options.syntax!=detail::TypeSyntax::Xml || options.memory!=detail::ParserMemoryPolicy::SourceBoundedDom)
-        return detail::Status::Unsupported;
+        return fail(detail::Status::Unsupported);
     try{
-        Session session(options,resolver,budget);
+        Session session(options,resolver,budget,failure?&witness:nullptr);
         session.resolved_document(source);
         auto roots=session.finish();out.roots.swap(roots);return detail::Status::Ok;
-    }catch(const ParseFailure& e){return e.status;}
-     catch(const std::bad_alloc&){return detail::Status::NoMemory;}
-     catch(const std::length_error&){return detail::Status::LimitExceeded;}
-     catch(const std::logic_error&){return detail::Status::Malformed;}
-     catch(...){return detail::Status::Error;}
+    }catch(const XmlParseFailure& e){return fail(e.status);}
+     catch(const std::bad_alloc&){return fail(detail::Status::NoMemory);}
+     catch(const std::length_error&){return fail(detail::Status::LimitExceeded);}
+     catch(const std::logic_error&){return fail(detail::Status::Malformed);}
+     catch(...){return fail(detail::Status::Error);}
 }
 std::vector<detail::TypeRef> XmlTypeSource::load_uri(std::string_view uri,const std::vector<std::string>& includes,const detail::ExternalTypeLimits& limits) const {
     Session session(limits,default_ext_,includes);session.file(file_uri(uri,limits));return session.finish();

@@ -8,6 +8,8 @@ class IdlTypeParser final : public TypeParserBackend {
 public:
     Status parse(const ParserSourceText& source,const TypeParseOptions& options,TypeSourceResolver& resolver,
                  OperationBudget& budget,ParsedTypeDocument& out) const noexcept override;
+    Status parse_with_failure(const ParserSourceText&,const TypeParseOptions&,TypeSourceResolver&,
+                 OperationBudget&,ParsedTypeDocument&,ParseFailure*) const noexcept override;
 
 private:
     // 실제 grammar와 임시 상태는 구현 TU에서만 정의한다.

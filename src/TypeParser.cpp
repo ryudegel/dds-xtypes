@@ -7,10 +7,12 @@ namespace dds::xtypes::detail {
 
 namespace {
 // Only a final failure is recorded; no allocation or extra budget charge.
-Status parser_failure(Status status,OperationBudget& budget,ErrorStage stage=ErrorStage::Validation) noexcept {
+Status parser_failure(Status status,OperationBudget& budget,ParseFailure* failure,
+                      std::string_view uri={},ErrorStage stage=ErrorStage::Validation) noexcept {
     if(status!=Status::Ok){
         ErrorContext error{};error.code=status;error.stage=stage;
         budget.record_failure(error);
+        if(failure){ParseFailure next{};record_parse_failure(next,status,uri);*failure=next;}
     }
     return status;
 }
@@ -18,25 +20,35 @@ Status parser_failure(Status status,OperationBudget& budget,ErrorStage stage=Err
 
 Status TypeParser::load_document(const ParserSourceText& source,const TypeParseOptions& options,
                          OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
+    return load_document(source,options,budget,out,nullptr);
+}
+
+Status TypeParser::load_document(const ParserSourceText& source,const TypeParseOptions& options,
+                         OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept {
         const auto* parser=backend(options.syntax);
-        if(!parser)return parser_failure(Status::Unsupported,budget);
-        if(!resolver_)return parser_failure(Status::Precondition,budget);
+        if(!parser)return parser_failure(Status::Unsupported,budget,failure);
+        if(!resolver_)return parser_failure(Status::Precondition,budget,failure);
         const auto st=check_options(options,budget);
-        return st==Status::Ok?parse(*parser,source,options,budget,out):parser_failure(st,budget);
+        return st==Status::Ok?parse(*parser,source,options,budget,out,failure):parser_failure(st,budget,failure);
     }
 
 Status TypeParser::load_uri(std::string_view uri,const TypeParseOptions& options,
                     OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
+    return load_uri(uri,options,budget,out,nullptr);
+}
+
+Status TypeParser::load_uri(std::string_view uri,const TypeParseOptions& options,
+                    OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept {
         const auto* parser=backend(options.syntax);
-        if(!parser)return parser_failure(Status::Unsupported,budget);
-        if(!resolver_)return parser_failure(Status::Precondition,budget);
-        auto st=check_options(options,budget);if(st!=Status::Ok)return parser_failure(st,budget);
-        st=check_text(uri,options.limits.path_bytes,budget);if(st!=Status::Ok)return parser_failure(st,budget);
+        if(!parser)return parser_failure(Status::Unsupported,budget,failure);
+        if(!resolver_)return parser_failure(Status::Precondition,budget,failure);
+        auto st=check_options(options,budget);if(st!=Status::Ok)return parser_failure(st,budget,failure);
+        st=check_text(uri,options.limits.path_bytes,budget);if(st!=Status::Ok)return parser_failure(st,budget,failure);
         ParserSourceText source;
         const auto cap=parser_source_allowance(options.limits.source_bytes,options.limits.max_session_bytes);
         st=resolve_parser_source(*resolver_,{SourceRequestKind::RootUri,{},uri,options.include_roots,cap},
             options.limits.path_bytes,options.limits.max_session_bytes,budget,source);
-        return st==Status::Ok?parse(*parser,source,options,budget,out):parser_failure(st,budget);
+        return st==Status::Ok?parse(*parser,source,options,budget,out,failure):parser_failure(st,budget,failure);
     }
 
 Status TypeParser::check_text(std::string_view text,std::size_t limit,OperationBudget& budget) noexcept {
@@ -57,27 +69,39 @@ Status TypeParser::check_options(const TypeParseOptions& options,OperationBudget
     }
 
 Status TypeParser::parse(const TypeParserBackend& parser,const ParserSourceText& source,const TypeParseOptions& options,
-                 OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
+                 OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept {
         const auto& l=options.limits;
         auto st=parser_source_extent(source,l.path_bytes,l.source_bytes,l.max_session_bytes);
-        if(st!=Status::Ok)return parser_failure(st,budget);
-        st=check_text(source.uri,l.path_bytes,budget);if(st!=Status::Ok)return parser_failure(st,budget);
-        st=check_text(source.text,l.source_bytes,budget);if(st!=Status::Ok)return parser_failure(st,budget);
+        if(st!=Status::Ok)return parser_failure(st,budget,failure,source.uri);
+        st=check_text(source.uri,l.path_bytes,budget);if(st!=Status::Ok)return parser_failure(st,budget,failure,source.uri);
+        st=check_text(source.text,l.source_bytes,budget);if(st!=Status::Ok)return parser_failure(st,budget,failure,source.uri);
 
         // Provider와 parser가 완성한 임시 문서만 받는다. 전체 root의 provenance를
         // 확인한 뒤 caller의 결과를 교체한다.
         ParsedTypeDocument next;
-        st=parser.parse(source,options,*resolver_,budget,next);if(st!=Status::Ok)return parser_failure(st,budget);
-        if(next.roots.size()>l.type_count)return parser_failure(Status::LimitExceeded,budget,ErrorStage::Publication);
+        if(failure){
+            ParseFailure witness{};
+            st=parser.parse_with_failure(source,options,*resolver_,budget,next,&witness);
+            if(st!=Status::Ok){
+                // An injected backend may not know the failing source. Do
+                // not fabricate a root URI or token location for includes.
+                if(witness.status!=st){witness=ParseFailure{};record_parse_failure(witness,st);}
+                *failure=witness;
+                return parser_failure(st,budget,nullptr);
+            }
+        }else{
+            st=parser.parse(source,options,*resolver_,budget,next);
+            if(st!=Status::Ok)return parser_failure(st,budget,nullptr);
+        }
+        if(next.roots.size()>l.type_count)return parser_failure(Status::LimitExceeded,budget,failure,{},ErrorStage::Publication);
         if(!next.roots.empty()) {
             const auto& first=next.roots.front();
-            if(!first)return parser_failure(Status::Malformed,budget,ErrorStage::Publication);
-            const auto arena=first.arena();
-            const auto metadata=first.metadata();
+            if(!first)return parser_failure(Status::Malformed,budget,failure,{},ErrorStage::Publication);
+            // Compare owning snapshot identity without reference-count traffic.
             for(const auto& root:next.roots){
-                st=budget.charge(1,1,0);if(st!=Status::Ok)return parser_failure(st,budget,ErrorStage::Publication);
-                if(!root || root.arena()!=arena || root.metadata()!=metadata)
-                    return parser_failure(Status::Malformed,budget,ErrorStage::Publication);
+                st=budget.charge(1,1,0);if(st!=Status::Ok)return parser_failure(st,budget,failure,{},ErrorStage::Publication);
+                if(!root.same_model(first))
+                    return parser_failure(Status::Malformed,budget,failure,{},ErrorStage::Publication);
             }
         }
         out.roots.swap(next.roots);return Status::Ok;

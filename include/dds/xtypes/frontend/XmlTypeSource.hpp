@@ -25,5 +25,8 @@ public:
     detail::Status parse(const detail::ParserSourceText&,const detail::TypeParseOptions&,
                          detail::TypeSourceResolver&,detail::OperationBudget&,
                          detail::ParsedTypeDocument&) const noexcept override;
+    detail::Status parse_with_failure(const detail::ParserSourceText&,const detail::TypeParseOptions&,
+                         detail::TypeSourceResolver&,detail::OperationBudget&,
+                         detail::ParsedTypeDocument&,detail::ParseFailure*) const noexcept override;
 };
 } // namespace dds::xtypes::frontend

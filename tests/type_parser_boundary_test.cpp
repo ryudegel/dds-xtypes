@@ -83,6 +83,51 @@ int main() {
     check(idl.load_document({"local:model.idl","typedef long A; typedef A B;"},options,budget,output)==Status::Ok);
     check(output.roots.size()==2 && output.roots[0].arena()==output.roots[1].arena());
     const auto a=output.roots[0],b=output.roots[1];
+    check(a.same_model(b) && !a.same_node(b) && !a.same_snapshot(b));
+    check(!a.same_model(previous) && !a.same_model(TypeRef{}));
+    check(&a.spec_at(b.node())==&b.spec());
+    // Bounded source failure belongs to the actual failing input and does not
+    // replace the previously published roots. A later success leaves it alone.
+    {
+        ParseFailure failure{};
+        OperationBudget work({100000,100000,64,1024*1024});
+        check(idl.load_document({"local:broken","\ntypedef long ;"},options,work,output,&failure)==Status::Malformed);
+        check(failure.status==Status::Malformed && std::string_view(failure.uri.data())=="local:broken");
+        check(failure.line==2 && failure.column==14 && !failure.uri_truncated);
+        check(output.roots[0].same_snapshot(a) && output.roots[1].same_snapshot(b));
+        ParsedTypeDocument next;
+        check(idl.load_uri("model.idl",options,work,next,&failure)==Status::Ok);
+        check(failure.status==Status::Malformed && std::string_view(failure.uri.data())=="local:broken");
+        ParseFailure long_uri{};
+        record_parse_failure(long_uri,Status::Malformed,std::string(300,'x'),2,3);
+        check(long_uri.uri_truncated && long_uri.uri.back()=='\0' && long_uri.line==2 && long_uri.column==3);
+        record_parse_failure(long_uri,Status::Error,"other");
+        check(long_uri.status==Status::Malformed);
+        auto strict=options;strict.memory=ParserMemoryPolicy::AccountedPeakRequired;
+        ParseFailure unsupported{};
+        check(idl.load_document({"local:strict","typedef long A;"},strict,work,next,&unsupported)==Status::Unsupported);
+        check(unsupported.status==Status::Unsupported && next.roots.size()==1);
+    }
+    {
+        struct BadIncludeResolver final : TypeSourceResolver {
+            Status resolve(const ParserSourceRequest& req,OperationBudget&,ParserSourceText& out) noexcept override {
+                if(req.kind!=SourceRequestKind::IdlQuotedInclude || req.reference!="bad.idl")
+                    return Status::NotFound;
+                try{out={"local:child","\ntypedef long ;"};return Status::Ok;}
+                catch(const std::bad_alloc&){return Status::NoMemory;}
+                catch(...){return Status::Error;}
+            }
+        };
+        TypeParser includes(std::make_shared<BadIncludeResolver>(),std::make_shared<IdlTypeParser>(),{});
+        auto enabled=options;enabled.idl_input=IdlInputForm::RestrictedIncludes;
+        enabled.limits.include_count=1;enabled.limits.include_depth=1;
+        OperationBudget work({100000,100000,64,1024*1024});
+        ParseFailure failure{};
+        check(includes.load_document({"local:parent","#include \"bad.idl\"\ntypedef long A;"},
+            enabled,work,output,&failure)==Status::Malformed);
+        check(std::string_view(failure.uri.data())=="local:child" && failure.line==2 && failure.column==14);
+        check(output.roots[0].same_snapshot(a) && output.roots[1].same_snapshot(b));
+    }
     auto backend=std::make_shared<Backend>();
     TypeParser parser(resolver,backend,{});
     const ParserSourceText source{"local:model.idl","typedef long Number;"};

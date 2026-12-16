@@ -692,7 +692,8 @@ private:
                        OperationBudget& budget,ValueInput* captured_text=nullptr) const noexcept;
     // 동일 leaf 순서로 크기와 실제 쓰기를 수행한다. nested aggregate에는
     // 새로운 alignment origin을 설정하지 않는다 (FINAL PLAIN).
-    Status aggregate_size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept;
+    Status aggregate_size(const NativeData& data,ConstBoundAccess& access,
+                          OperationBudget& budget,std::size_t& out) const noexcept;
     Status encode_aggregate(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept;
     PrimitiveWirePlan plan_;
     FinalAggregatePlan aggregate_;
