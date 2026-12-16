@@ -47,6 +47,22 @@ struct Backend final : TypeParserBackend {
 }
 int main() {
     {
+        OperationBudget work({10,4,2,16});
+        ParserSemanticWork first(work);
+        debit_validation_steps(first.remaining(),3);
+        {
+            ParserSemanticWork nested(work);
+            check(nested.remaining()==7);
+            check(work.charge(4,1,1)==Status::Ok);
+            debit_validation_steps(nested.remaining(),2);
+        }
+        check(first.remaining()==1 && work.remaining().steps==1);
+        bool denied=false;
+        try {debit_validation_steps(first.remaining(),2);}
+        catch(const ValidationStepsExceeded&) {denied=true;}
+        check(denied && work.remaining().steps==1);
+    }
+    {
         OperationBudget work({2,2,8,2*sizeof(TypeRef)});
         check(charge_parser_root_storage(2,work)==Status::Ok);
         check(work.remaining().steps==0 && work.remaining().items==0 && work.remaining().bytes==0);

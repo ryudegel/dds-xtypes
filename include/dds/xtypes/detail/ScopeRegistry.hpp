@@ -134,6 +134,15 @@ public:
         auto budget = limits_.lookup_steps;
         return lookup_path(scope, path, budget, true, spelling).found;
     }
+    ScopeSymbolId lookup_annotation(ScopeSymbolId scope,std::string_view path,
+        AnnotationNameCase spelling,std::size_t& remaining) const {
+        if (spelling != AnnotationNameCase::Insensitive && spelling != AnnotationNameCase::Exact)
+            throw std::invalid_argument("annotation name case policy");
+        auto local=limits_.lookup_steps;
+        return with_validation_step_limit(local,&remaining,[&](std::size_t& active){
+            return lookup_path(scope,path,active,true,spelling).found;
+        });
+    }
     const ModuleDefaultsRecord& module_defaults(ScopeSymbolId module) const {
         if (at(module).kind != ScopeSymbolKind::Module)
             throw std::invalid_argument("not a module");

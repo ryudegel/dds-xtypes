@@ -77,6 +77,9 @@ class IdlTypeParser::Session {
             }catch(const std::bad_alloc&){
                 if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::NoMemory,uri_);
                 throw;
+            }catch(const ValidationStepsExceeded&){
+                if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::BudgetExceeded,uri_);
+                throw;
             }catch(const std::length_error&){
                 if(failure_ && failure_->status==Status::Ok)record_parse_failure(*failure_,Status::LimitExceeded,uri_);
                 throw;
@@ -394,7 +397,9 @@ class IdlTypeParser::Session {
             const bool absolute=accept("::");
             const auto spelling=scoped_identifier(name(),absolute);
             idl_check(budget_.charge(spelling.size()+1,0,0));
-            const auto id=builder_.resolve_constant(spelling);
+            ParserSemanticWork work(budget_);
+            const auto id=builder_.resolve_constant(spelling,work.remaining());
+            debit_validation_steps(work.remaining(),binary_lookup_steps(boolean_constants_.size()));
             const auto found=boolean_constants_.find(id);
             idl_require(found!=boolean_constants_.end());
             return found->second;
@@ -663,7 +668,8 @@ class IdlTypeParser::Session {
             idl_check(budget_.charge(annotation_name.size()+1,1,sizeof(CustomApplication)));
             // IDL 4.2와 XTypes 1.3의 공통 spelling만 승인한다. 대소문자 완화는 별도 정책 결정 전 보류.
             // 단조 token ordinal은 include 복귀 후에도 custom 적용 순서를 보존한다.
-            CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact),{},{},tokens_};
+            ParserSemanticWork lookup_work(budget_);
+            CustomApplication application{builder_.resolve_annotation(annotation_name,AnnotationNameCase::Exact,lookup_work.remaining()),{},{},tokens_};
             if(accept("(")){
                 const auto& spec=builder_.annotation_spec(application.annotation);
                 // 이름 뒤 '='가 있을 때만 named로 분류한다. 상수 이름은 positional일 수 있다.
@@ -1051,7 +1057,9 @@ class IdlTypeParser::Session {
         // enum의 값이 같아도 선언 identity가 다른 literal은 사용할 수 없다.
         std::int64_t enum_constant(NodeId enumeration) {
             const bool absolute=accept("::");
-            const auto literal=builder_.resolve_enumerator(scoped_identifier(name(),absolute));
+            const auto spelling=scoped_identifier(name(),absolute);
+            ParserSemanticWork work(budget_);
+            const auto literal=builder_.resolve_enumerator(spelling,work.remaining());
             idl_require(builder_.local_id(literal.enumeration)==enumeration);
             return builder_.enumerator_at(literal).value;
         }
@@ -1415,7 +1423,8 @@ class IdlTypeParser::Session {
             if(options_depth_>=64 || options_depth_>=limits_.syntax_depth)throw IdlParseFailure{Status::BudgetExceeded};
             struct Depth {std::size_t& count;explicit Depth(std::size_t& v):count(v){++count;} ~Depth(){--count;}};
             const Depth depth(options_depth_);
-            if(accept("::"))return builder_.resolve_type(scoped_identifier(name(),true));
+            ParserSemanticWork work(budget_);
+            if(accept("::"))return builder_.resolve_type(scoped_identifier(name(),true),work.remaining());
             idl_require(token_.kind==IdlTokenKind::Identifier);
             const auto keyword=token_.lexeme;
             advance();
@@ -1459,7 +1468,7 @@ class IdlTypeParser::Session {
             for(const auto& entry:primitives)if(keyword==entry.first)return primitive(entry.second);
             if(keyword=="uint8")return primitive(Kind::UInt8);
             // 구분자 주변 공백을 제거한 source spelling을 기존 lookup에 넘긴다.
-            return builder_.resolve_type(scoped_identifier(keyword));
+            return builder_.resolve_type(scoped_identifier(keyword),work.remaining());
         }
 
         IdlLexer lexer_;
@@ -1510,6 +1519,7 @@ Status IdlTypeParser::parse_with_failure(const ParserSourceText& source,const Ty
             out.swap(parsed);return Status::Ok;
         }catch(const IdlParseFailure& e){return fail(e.status);}
          catch(const std::bad_alloc&){return fail(Status::NoMemory);}
+         catch(const ValidationStepsExceeded&){return fail(Status::BudgetExceeded);}
          catch(const std::length_error&){return fail(Status::LimitExceeded);}
          catch(const std::logic_error&){return fail(Status::Malformed);}
          catch(...){return fail(Status::Error);}

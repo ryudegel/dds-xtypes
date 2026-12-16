@@ -145,19 +145,18 @@ public:
     }
 };
 
-// 기존 builder가 size_t 참조로 돌려준 순수 semantic work를 같은
-// OperationBudget에 반영한다. 실패 경로의 소비도 되돌리지 않는다.
+// Synchronous semantic validators borrow the authoritative step counter.
+// A snapshot settled in a destructor can lose work when nested/direct charges
+// consume its allowance. Only decrement through debit_validation_steps;
+// do not retain the reference, reset it or escape the operation's lifetime.
 class ParserSemanticWork final {
 public:
-    explicit ParserSemanticWork(OperationBudget& budget) noexcept
-        :budget_(budget),initial_(budget.remaining().steps),remaining_(initial_) {}
+    explicit ParserSemanticWork(OperationBudget& budget) noexcept:budget_(budget) {}
     ParserSemanticWork(const ParserSemanticWork&)=delete;
     ParserSemanticWork& operator=(const ParserSemanticWork&)=delete;
-    ~ParserSemanticWork() noexcept {(void)budget_.charge(initial_-remaining_,0,0);}
-    std::size_t& remaining() noexcept{return remaining_;}
+    std::size_t& remaining() noexcept{return budget_.remaining_.steps;}
 private:
     OperationBudget& budget_;
-    std::size_t initial_,remaining_;
 };
 
 class TypeParser final {

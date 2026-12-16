@@ -163,6 +163,7 @@ public:
 
 private:
     friend class FullBindingContext;
+    friend class ParserSemanticWork;
     // Temporarily withhold allowance beyond an admitted factory's per-call
     // limit. Only the withheld portion is restored, never consumed work.
     // Synchronous, exclusive use; all inner DepthGuards must end first.

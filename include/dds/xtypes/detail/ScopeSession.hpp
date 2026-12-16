@@ -60,6 +60,9 @@ public:
         AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
         return registry_.lookup_annotation(current(), name, spelling);
     }
+    ScopeSymbolId lookup_annotation(std::string_view name,AnnotationNameCase spelling,std::size_t& remaining) const {
+        return registry_.lookup_annotation(current(),name,spelling,remaining);
+    }
     ScopeSymbolId resolve(std::string_view name) { return registry_.resolve(current(), name); }
     ScopeSymbolId resolve(std::string_view name,std::size_t& remaining) {return registry_.resolve(current(),name,remaining);}
     ScopeSymbolId lookup(std::string_view name) const { return registry_.lookup(current(), name); }

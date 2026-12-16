@@ -173,12 +173,18 @@ class Session {
         if(declarations_.size()>=limits_.type_count)throw std::length_error("XML type count");
         declarations_.push_back(id);
     }
+    ScopeSymbolId resolve_symbol(ScopeSymbolId owner,std::string_view name) {
+        if(!budget_)return scope_.resolve(owner,name);
+        ParserSemanticWork work(*budget_);
+        return scope_.resolve(owner,name,work.remaining());
+    }
+    ScopeSymbolId lookup_symbol(ScopeSymbolId owner,std::string_view name) {
+        if(!budget_)return scope_.lookup(owner,name);
+        ParserSemanticWork work(*budget_);
+        return scope_.lookup(owner,name,work.remaining());
+    }
     NodeId lookup(ScopeSymbolId owner,std::string_view name) {
-        const auto id=[&]{
-            if(!budget_)return scope_.resolve(owner,name);
-            ParserSemanticWork work(*budget_);
-            return scope_.resolve(owner,name,work.remaining());
-        }();
+        const auto id=resolve_symbol(owner,name);
         const auto node=scope_.at(id).node;
         if(!node)invalid("XML reference does not identify type");
         return *node;
@@ -188,7 +194,7 @@ class Session {
     std::pair<NodeId,ScopeSymbolId> aggregate(ScopeSymbolId parent,const std::string& token,ScopeSymbolKind kind,bool forward=false) {
         std::optional<NodeId> existing;
         try {
-            const auto& symbol=scope_.at(scope_.lookup(parent,token));
+            const auto& symbol=scope_.at(lookup_symbol(parent,token));
             if(symbol.parent==parent) {
                 if(symbol.kind!=kind||symbol.state!=DeclarationState::Forward||!symbol.node)invalid("duplicate aggregate declaration");
                 existing=symbol.node;
@@ -343,7 +349,7 @@ class Session {
         const auto resolved=resolve_alias(disc);
         const auto& spec=arena_.defined_at(resolved);
         if(const auto* en=std::get_if<EnumSpec>(&spec)) {
-            const auto& literal=scope_.at(scope_.resolve(owner,trim(text)));
+            const auto& literal=scope_.at(resolve_symbol(owner,trim(text)));
             if(!literal.enumerator || scope_.at(literal.enumerator->enumeration).node!=resolved)invalid("wrong enum discriminator literal");
             return std::int64_t(en->literals.at(literal.enumerator->index).value);
         }
@@ -511,15 +517,20 @@ public:
     void resolved_document(const ParserSourceText& source,std::size_t depth=0) {
         with_source_diagnostic(source.uri,nullptr,[&]{
         require_ok(parser_source_extent(source,limits_.path_bytes,limits_.source_bytes,bytes_));
+        require_ok(budget_->charge(source.uri.size()+source.text.size(),1,0));
         if(source.uri.empty() || !valid_utf8_no_nul(source.uri))invalid("invalid canonical XML URI");
-        require_ok(budget_->charge(source.uri.size()+source.text.size(),1,source.uri.size()));
         bytes_-=source.uri.size()+source.text.size();
+        require_ok(budget_->charge(binary_lookup_steps(active_sources_.size()),0,0));
         if(active_sources_.count(source.uri))invalid("cyclic resolved XML include");
+        require_ok(budget_->charge(binary_lookup_steps(loaded_sources_.size()),0,0));
         if(loaded_sources_.count(source.uri))return;
-        // 명시 resolver 경로는 파일시스템 대신 canonical URI로 include를 추적한다.
-        active_sources_.insert(source.uri);
+        require_ok(budget_->charge(binary_lookup_steps(active_sources_.size()),1,sizeof(std::string)));
+        require_ok(budget_->charge(0,0,source.uri.size()));
+        const auto active=active_sources_.insert(source.uri).first;
         parse(source.text,{},depth,source.uri);
-        active_sources_.erase(source.uri);loaded_sources_.insert(source.uri);
+        require_ok(budget_->charge(binary_lookup_steps(loaded_sources_.size()),0,0));
+        // Transfer the already allocated node; recursive inserts preserve iterators.
+        loaded_sources_.insert(active_sources_.extract(active));
         });
     }
     void file(const fs::path& path,std::size_t depth=0) {
@@ -548,7 +559,7 @@ public:
             catch(const ValidationStepsExceeded&) {throw XmlParseFailure{Status::BudgetExceeded};}
         }();
         if(budget_){
-            require_ok(budget_->charge(frozen->size(),0,0));
+            require_ok(budget_->charge(scope_.size(),0,0));
             require_ok(charge_parser_root_storage(declarations_.size(),*budget_));
         }
         scope_.validate_complete(frozen->graph());

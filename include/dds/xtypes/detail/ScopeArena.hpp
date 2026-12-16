@@ -348,6 +348,9 @@ public:
         AnnotationNameCase spelling = AnnotationNameCase::Insensitive) const {
         return SourceAnnotationRef(owner_, scope_.lookup_annotation(name, spelling));
     }
+    SourceAnnotationRef resolve_annotation(std::string_view name,AnnotationNameCase spelling,std::size_t& remaining) const {
+        return SourceAnnotationRef(owner_,scope_.lookup_annotation(name,spelling,remaining));
+    }
     std::string qualified_annotation_name(const SourceAnnotationRef& ref) const {
         if (ref.owner_ != owner_ || scope_.at(ref.id_).kind != ScopeSymbolKind::Annotation)
             throw std::invalid_argument("foreign source annotation");
@@ -377,22 +380,28 @@ public:
             throw std::invalid_argument("name is not a constant");
         return scope_.resolve(name,remaining);
     }
-    SourceTypeRef resolve_type(std::string_view name) {
-        const auto node = scope_.at(scope_.lookup(name)).node;
+    SourceTypeRef resolve_type(std::string_view name) {return resolve_type_impl(name,nullptr);}
+    SourceTypeRef resolve_type(std::string_view name,std::size_t& remaining) {return resolve_type_impl(name,&remaining);}
+    SourceEnumLiteralRef resolve_enumerator(std::string_view name) {return resolve_enumerator_impl(name,nullptr);}
+    SourceEnumLiteralRef resolve_enumerator(std::string_view name,std::size_t& remaining) {return resolve_enumerator_impl(name,&remaining);}
+private:
+    SourceTypeRef resolve_type_impl(std::string_view name,std::size_t* remaining) {
+        const auto node=scope_.at(remaining?scope_.lookup(name,*remaining):scope_.lookup(name)).node;
         if (!node) throw std::invalid_argument("name is not a type");
-        scope_.resolve(name);
-        return SourceTypeRef(owner_, *node);
+        if(remaining)scope_.resolve(name,*remaining);else scope_.resolve(name);
+        return SourceTypeRef(owner_,*node);
     }
-    SourceEnumLiteralRef resolve_enumerator(std::string_view name) {
-        const auto& symbol = scope_.at(scope_.lookup(name));
+    SourceEnumLiteralRef resolve_enumerator_impl(std::string_view name,std::size_t* remaining) {
+        const auto& symbol=scope_.at(remaining?scope_.lookup(name,*remaining):scope_.lookup(name));
         if (!symbol.enumerator) throw std::invalid_argument("name is not an enumerator");
-        const auto site = *symbol.enumerator;
-        const auto node = *scope_.at(site.enumeration).node;
-        const auto& spec = std::get<EnumSpec>(arena_.defined_at(node));
+        const auto site=*symbol.enumerator;
+        const auto node=*scope_.at(site.enumeration).node;
+        const auto& spec=std::get<EnumSpec>(arena_.defined_at(node));
         (void)spec.literals.at(site.index);
-        scope_.resolve(name);
-        return {SourceTypeRef(owner_, node), site.index};
+        if(remaining)scope_.resolve(name,*remaining);else scope_.resolve(name);
+        return {SourceTypeRef(owner_,node),site.index};
     }
+public:
     const EnumLiteral& enumerator_at(const SourceEnumLiteralRef& ref) const {
         return std::get<EnumSpec>(arena_.defined_at(local_id(ref.enumeration))).literals.at(ref.index);
     }
