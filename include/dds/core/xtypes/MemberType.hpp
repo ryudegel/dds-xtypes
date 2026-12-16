@@ -85,12 +85,6 @@ private:
         for (const auto& a:annotations_) if (a.annotation_kind()==AnnotationKind::ID_ANNOTATION_TYPE) return Access::value(a);
         return {};
     }
-    // 기존 single-label Union preview의 ordinal 할당을 유지한다.
-    std::uint32_t choose_id(std::size_t ordinal) const {
-        if (const auto id=explicit_id()) return *id;
-        if (ordinal>dds::xtypes::detail::max_application_member_id) throw std::length_error("member ID exhaustion");
-        return static_cast<std::uint32_t>(ordinal);
-    }
     dds::xtypes::detail::TypeRef model_type() const {return DynamicType::native(type_).model_type();}
     void apply(dds::xtypes::detail::TypeBuilderCore& builder,dds::xtypes::detail::AnnotationSiteKind kind,
             std::size_t local,dds::xtypes::detail::ArenaLimits limits) const {

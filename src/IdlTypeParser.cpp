@@ -1461,12 +1461,15 @@ class IdlTypeParser::Session {
                 expect("long");
                 return primitive(accept("long")?Kind::UInt64:Kind::UInt32);
             }
-            static constexpr std::array<std::pair<std::string_view,Kind>,7> primitives{{
+            static constexpr std::array<std::pair<std::string_view,Kind>,14> primitives{{
                 {"float",Kind::Float32},{"double",Kind::Float64},{"boolean",Kind::Boolean},
-                {"octet",Kind::Byte},{"char",Kind::Char8},{"wchar",Kind::Char16},{"int8",Kind::Int8}
+                {"octet",Kind::Byte},{"char",Kind::Char8},{"wchar",Kind::Char16},
+                {"int8",Kind::Int8},{"uint8",Kind::UInt8},
+                {"int16",Kind::Int16},{"uint16",Kind::UInt16},
+                {"int32",Kind::Int32},{"uint32",Kind::UInt32},
+                {"int64",Kind::Int64},{"uint64",Kind::UInt64}
             }};
             for(const auto& entry:primitives)if(keyword==entry.first)return primitive(entry.second);
-            if(keyword=="uint8")return primitive(Kind::UInt8);
             // 구분자 주변 공백을 제거한 source spelling을 기존 lookup에 넘긴다.
             return builder_.resolve_type(scoped_identifier(keyword),work.remaining());
         }

@@ -150,6 +150,13 @@ int main() {
     const U choice("Choice",i,{{-3,MemberType("neg",i,annotation::Id(7))},{4,MemberType("pos",u)}},annotation::Final());
     check(choice.members().size()==2 && choice.members()[0].discriminator()==-3 && choice.member(7).name()=="neg");
     check(getId(choice.member(7))==7 && choice.annotations().size()==1);
+    check(choice.member(8).name()=="pos" && !hasId(choice.member(8)));
+    const U descending("Descending",i,{{1,MemberType("first",i,annotation::Id(9))},
+        {2,MemberType("second",i,annotation::Id(2))},{3,MemberType("third",u)}});
+    check(descending.member(3).name()=="third");
+    check(descending.add_member({4,MemberType("fourth",i)}).member(10).name()=="fourth");
+    rejects([&]{(void)U("Collision",i,{{1,MemberType("first",i,annotation::Id(3))},
+        {2,MemberType("second",i,annotation::Id(2))},{3,MemberType("third",u)}});});
     const auto case_edited=choice.member(7).remove_annotation(annotation::Id(7)).add_annotation(annotation::Id(11));
     const auto edited_choice=choice.remove_member(choice.members()[0]).add_member({-3,case_edited});
     check(edited_choice.member(11).name()=="neg" && getId(choice.member(7))==7);
@@ -165,14 +172,14 @@ int main() {
     check(nested_choice.remove_annotation(annotation::Nested()).annotations().empty());
     rejects([&]{(void)choice.remove_annotation(annotation::Nested());});
     const auto appended=choice.add_member({6,MemberType("appended",b)});
-    check(appended.member(8).name()=="appended" && choice.members().size()==2);
+    check(appended.member(9).name()=="appended" && choice.members().size()==2);
     const auto more=choice.add_member({5,MemberType("other",b,annotation::Id(10))});
     check(choice.members().size()==2 && more.members().size()==3 && more.member(10).type().kind()==TypeKind::BOOLEAN_TYPE);
     const auto removed_case=more.remove_member(more.members()[1]);
     check(removed_case.members().size()==2 && removed_case.members()[0].discriminator()==-3 && removed_case.member(10).name()=="other");
     check(more.members().size()==3 && removed_case.annotations().size()==1);
     const auto one_case=choice.remove_member({-3,MemberType("neg",i,annotation::Id(7))});
-    check(one_case.members().size()==1 && one_case.member(1).name()=="pos");
+    check(one_case.members().size()==1 && one_case.member(8).name()=="pos");
     rejects([&]{(void)one_case.remove_member(one_case.members()[0]);}); // empty union forbidden
     rejects([&]{(void)more.remove_member(choice.members()[0]);});
     rejects([&]{(void)choice.remove_member({-4,MemberType("neg",i,annotation::Id(7))});});

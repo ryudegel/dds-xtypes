@@ -1,6 +1,7 @@
 #pragma once
 #include "PrimitiveTypes.hpp"
 #include "UnionCase.hpp"
+#include <dds/xtypes/detail/UnionMemberIds.hpp>
 
 namespace dds::core::xtypes {
 // Concrete single-label preview, not a lossy projection of all 1.3 unions.
@@ -97,10 +98,21 @@ private:
         if (cases.size()>cfg.metadata_items || cases.size()>cfg.validation_steps) throw std::length_error("union member budget");
         TypeBuilderCore builder(cfg);const auto d=builder.import_type(disc);
         Model spec{name,AggregateExt::Appendable,builder.local_id(d),{}};
+        // Declaration order uses the preceding ID. Runtime insertion into
+        // a published snapshot continues to use aggregate_insertion().
+        std::vector<MemberIdInput> declarations;
+        declarations.reserve(cases.size());
+        for (const auto& c:cases) {
+            const auto& member=c.member();
+            declarations.push_back({member.name(),member.explicit_id(),{}});
+        }
+        const auto ids=assign_union_branch_ids(spec.id_policy,spec.autoid,{},declarations,cfg.member_id_range);
         std::vector<TypeGraphDraft::Id> dependencies{d};
+        dependencies.reserve(cases.size()+1);
+        spec.branches.reserve(cases.size());
         for (std::size_t i=0;i<cases.size();++i) {
             const auto& c=cases[i];const auto imported=builder.import_type(c.member().model_type());
-            spec.branches.push_back(branch(c,c.member().choose_id(i),builder.local_id(imported)));dependencies.push_back(imported);
+            spec.branches.push_back(branch(c,ids[i],builder.local_id(imported)));dependencies.push_back(imported);
         }
         builder.define_type(std::move(spec),dependencies);
         Access::apply(builder,Site::Type,0,annotations,cfg);

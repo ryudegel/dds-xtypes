@@ -121,6 +121,41 @@ int main() {
     options.memory=ParserMemoryPolicy::SourceBoundedDom;
     OperationBudget budget({100000,100000,64,1024*1024});
     TypeParser idl(resolver,std::make_shared<IdlTypeParser>(),{});
+    {
+        // IDL 4.2 §7.4.13.4.4–5. Both spellings must resolve to the same
+        // primitive in a single parse session, with signedness preserved.
+        struct IntegerCase {const char* text;Kind expected;};
+        constexpr IntegerCase cases[]={
+            {"typedef int8 A; typedef int8 B;",Kind::Int8},
+            {"typedef uint8 A; typedef uint8 B;",Kind::UInt8},
+            {"typedef int16 A; typedef short B;",Kind::Int16},
+            {"typedef uint16 A; typedef unsigned short B;",Kind::UInt16},
+            {"typedef int32 A; typedef long B;",Kind::Int32},
+            {"typedef uint32 A; typedef unsigned long B;",Kind::UInt32},
+            {"typedef int64 A; typedef long long B;",Kind::Int64},
+            {"typedef uint64 A; typedef unsigned long long B;",Kind::UInt64}
+        };
+        for(const auto& item:cases){
+            OperationBudget work({100000,100000,64,1024*1024});
+            ParsedTypeDocument doc;
+            check(idl.load_document({"local:integer.idl",item.text},options,work,doc)==Status::Ok);
+            check(doc.roots.size()==2);
+            const auto base=std::get<AliasSpec>(doc.roots[0].spec()).base;
+            check(base==std::get<AliasSpec>(doc.roots[1].spec()).base);
+            check(std::get<PrimitiveSpec>(doc.roots[0].spec_at(base)).kind==item.expected);
+        }
+        OperationBudget work({100000,100000,64,1024*1024});
+        ParsedTypeDocument doc;
+        check(idl.load_document({"local:integer.idl","struct Sample { int32 x; uint64 y; };"},options,work,doc)==Status::Ok);
+        check(doc.roots.size()==1);
+        const auto root=doc.roots.front();
+        const auto& fields=std::get<StructSpec>(root.spec()).members;
+        check(fields.size()==2);
+        check(std::get<PrimitiveSpec>(root.spec_at(fields[0].type)).kind==Kind::Int32);
+        check(std::get<PrimitiveSpec>(root.spec_at(fields[1].type)).kind==Kind::UInt64);
+        check(idl.load_document({"local:integer.idl","typedef int128 Bad;"},options,work,doc)!=Status::Ok);
+        check(doc.roots.size()==1 && doc.roots.front().same_snapshot(root));
+    }
     ParsedTypeDocument output;
     check(idl.load_uri("model.idl",options,budget,output)==Status::Ok);
     check(output.roots.size()==1 && std::get<AliasSpec>(output.roots[0].spec()).name=="Number");

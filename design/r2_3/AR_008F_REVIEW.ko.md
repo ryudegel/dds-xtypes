@@ -53,3 +53,12 @@ D01–D10은 조건부 유지한다. 1순위는 profile과 객체 바이트·식
 EXIT 재검토에서 확인할 질문은 세 가지다. 최대 크기 미증명과 무한 상한의 구분이 모든 경로에 유지되는가? 원격 증거를 실제 reader 변환 권한으로 오인하는 호출자가 있는가? 대여 중 삭제와 세대 소진 시 이전 핸들의 접근을 확실히 차단하는가?
 
 R1–R5 유지. 42/42 매핑과 32/32 이슈 연결은 최종 승인 수가 아니다. 최종 0/168 · 0/32 · 0/25. 제품·계약 변경 없음. 독립 재검토와 사용자 승인 OPEN. RFA-008 PARTIAL, 009b HOLD, WP13/14 및 G1–G7 OPEN. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED.
+
+## 부록 — 추가 09·10 번들 대조 (변경 전 기준)
+
+10개 번들에서 경로·배정·길이 253개(3,577,902 bytes) 대조. AR_008_FILE_REVIEW.tsv baseline_blob_sha 168/168 일치. 09·10은 각각 11·39개 제품 파일이다. 다음은 개별 파일 행 번호다.
+
+- EndpointMatch.hpp:46–79는 incompatible과 unsupported, missing evidence를 구별한다. TypeLookupDto.hpp:91–100의 ordinary root 제한을 전체 SCC 미지원으로 확대하지 않는다.
+- TypeDiscoveryXcdr2.hpp:653–673 project_mixed_components는 ClosedSccPairEvidence 검증을 거친다. TypeObjectWire.cpp:608–617의 scc_extents와 verify_closure는 같은 지원 범위가 아니다. 일반 경로에는 SCC 그룹을 넣어 성공을 기대하지 않는다. 전용 경로에서 dependency 누락·member index 초과를 별도 검증한다.
+- DynamicCodec.cpp:90–99는 직렬화 대상 external 또는 비-DISCARD branch/member를 거부한다. compile_schema:130–153의 구조체 경로는 native evidence가 없으면 InsufficientInformation, 비-Final이면 Unsupported다. 이 조건을 전체 native 경로에 적용하지 않는다.
+- DynamicCodec.cpp:569–610 append_structure는 중첩 상속을 제한하고 inherited root의 키 종류를 Boolean/Int32로 제한한다. 최대 크기 기반 해시 분기와 projection 허용 범위를 독립 검증한다.

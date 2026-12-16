@@ -424,3 +424,9 @@ Mutation:266,370의 journal 실패와 :291 후보 경로, Access:960–971 callb
 ### 5.22 AR-008F / DCR-544 — 표준·계약·벤더 자체 검토
 
 기준 955465701218fa6fe6b24c6a0576b101e66e81a1. 승인 계약 42/42 blob·선언 경계 대조, 이슈 32/32 연결. XTypes 1.3 적용 절과 1.4 Beta1 주요 차이, IDL 4.2 정수 문법, RTI 7.3.0 양 C++ API 및 Fast DDS v3.2.1/OpenDDS DDS-3.30/Cyclone DDS 0.10.5 소스 비교. design/r2_3/AR_008F_REVIEW.ko.md 및 AR_008F_CONTRACT_EVIDENCE.tsv 참조. 메서드별 적합성·ABI·비용 미확정. 설계 CONDITIONAL, 제품 NO-GO. 다음 EXIT 독립 재검토 및 사용자 승인 OPEN. R1–R5 유지, 최종 0/168·0/32·0/25. RFA-008 PARTIAL, 009b HOLD, WP13/14·G1–G7 OPEN. 제품·계약·main·DynamicType·pinned dds-cdr 변경 및 configure/build/compile/link/install/test/CI/benchmark 금지 유지. NOT RUN / NOT MEASURED.
+
+### 5.23 DCR-545 — 008 1차 코드 반영
+
+사용자 008 설계 보완 코드 반영 지시로 008의 제품 수정 보류를 해제한다. 기준 7c6f070799e2b5fad087e8f5a9fc23ac26d3a1c1. P0-04 IDL 명시 정수형 6종 및 P2-02 Modern Union 신규 선언의 sequential ID를 수정하고 기존 두 fixture를 확장했다. 이전 preview에서 @id(7) 다음 암시 ID 1은 새 선언에서 8이 된다. 이전 ID가 필요하면 명시 지정한다. 기존 import·런타임 삽입 정책 불변. 008 PARTIAL, 내장 annotation과 나머지 이슈 및 독립 검토 OPEN. 009b HOLD, main·DynamicType·pinned Core·계약 보호. configure/build/compile/link/install/test/CI/benchmark 실행 보류 유지 [skip ci]. NOT RUN / NOT MEASURED.
+
+IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사용. tests/type_parser_boundary_test.cpp에 8개 정수 Kind와 전통 표기 노드 공유, 구조체, 실패 시 이전 문서 보존 추가. UnionType::make는 StructType과 같은 선언 목록 의미로 assign_union_branch_ids 사용. 별도 discriminator 유지, 명시 ID 뒤에 ordinal을 쓰던 choose_id 제거. public_api_tests/psm2012_aggregate_consumer.cpp에 7→8, 9→2→3, 충돌, 신규 삽입 10 및 삭제 후 보존 반영. 기존 schema를 재생성할 때 ID·TypeIdentifier·wire 호환성 검토 필요. 선언 수에 비례한 임시 저장 추가. 실제 비용 미측정.
