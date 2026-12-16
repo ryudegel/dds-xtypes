@@ -16,7 +16,7 @@ Status TypedBlock::validate_block_domain(const std::uint8_t* input,std::size_t c
         if(!scan && !copying) return Status::Ok;
         const auto bytes=count*sizeof(T);
         const auto max=(std::numeric_limits<std::size_t>::max)();
-        const auto per_element=enumeration?enumeration->literals.size():std::size_t{1};
+        const auto per_element=enumeration?binary_lookup_steps(enumeration->literals.size()):std::size_t{1};
         if(scan && ((copying && bytes>max/2) || per_element==max ||
             count>(max-1)/(1+per_element))) return Status::BudgetExceeded;
         const auto charged=budget.charge(scan?1+count*(1+per_element):1,
@@ -26,6 +26,7 @@ Status TypedBlock::validate_block_domain(const std::uint8_t* input,std::size_t c
         try {
             if(kind_==Kind::Boolean) require_boolean_octets(input,count);
             else if(scan) {
+                const auto* index=enumeration?&resolved_.arena()->enum_values(resolved_.node()):nullptr;
                 for(std::size_t i=0;i<count;++i) {
                     T value{};
                     std::memcpy(&value,input+i*sizeof(T),sizeof(T));
@@ -35,10 +36,7 @@ Status TypedBlock::validate_block_domain(const std::uint8_t* input,std::size_t c
                             if(unit>=0xd800u && unit<=0xdfffu) return Status::InvalidArgument;
                         } else if(enumeration) {
                             const auto v=static_cast<std::int64_t>(value);
-                            bool found=false;
-                            for(const auto& literal:enumeration->literals)
-                                if(literal.value==v) {found=true;break;}
-                            if(!found) return Status::InvalidArgument;
+                            if(!std::binary_search(index->begin(),index->end(),v))return Status::InvalidArgument;
                         } else if(kind_==Kind::Bitmask) {
                             const auto bound=std::get<BitmaskSpec>(resolved_.spec()).bound;
                             if(!FixedScalarStorage::bitmask_value_fits(bound,static_cast<std::uint64_t>(value)))

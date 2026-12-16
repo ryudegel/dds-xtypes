@@ -143,7 +143,8 @@ class StaticFinalStructCodec final {
     }
     template<class F> static constexpr bool field_printable() noexcept {
         if constexpr(Nested<F>::nested)return Nested<F>::Codec::diagnostic_supported;
-        else return std::is_integral_v<Value<F>>;
+        else return std::is_integral_v<Value<F>> || std::is_same_v<Value<F>,float> ||
+                    std::is_same_v<Value<F>,double>;
     }
     static constexpr std::size_t key_count=(std::size_t{0}+...+
         (StaticFieldIsKey<Fields>::value?std::size_t{1}:std::size_t{0}));

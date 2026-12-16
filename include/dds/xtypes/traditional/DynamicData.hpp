@@ -140,6 +140,12 @@ public:
         auto next=make_result(options_,budget);
         require(ref_.loan(id,native::LoanMode::ReadWrite,next->ref_,budget));return next;
     }
+    // Preview extension. Nested leases retain the parent's access restrictions.
+    DynamicDataRef loan_readonly_value(MemberId id) {
+        native::OperationBudget budget(options_.work);
+        auto next=make_result(options_,budget);
+        require(ref_.loan(id,native::LoanMode::ReadOnly,next->ref_,budget));return next;
+    }
     ReturnCode_t return_loaned_value(const DynamicDataRef& child) noexcept {
         return child?code(ref_.return_loan(child->ref_)):RETCODE_BAD_PARAMETER;
     }

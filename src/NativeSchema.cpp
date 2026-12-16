@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/NativeSchema.hpp>
+#include <algorithm>
 
 namespace dds::xtypes::detail {
 
@@ -117,6 +118,10 @@ Status NativeSchema::from_layout(const ValueLayout& layout,OperationBudget& budg
                         node.members.push_back(std::move(member));
                     }
                 }
+                if(node.enumerated.size()>1){
+                    std::sort(node.enumerated.begin(),node.enumerated.end(),
+                        [](const auto& a,const auto& b){return a.value<b.value;});
+                }
                 nodes.push_back(std::move(node));
             }
             st=WireSchema::validate(nodes,layout.root(),budget,true,true);if(st!=Status::Ok)return st;
@@ -138,25 +143,23 @@ Status NativeSchema::project_bitset(const TypeArena& arena,NodeId id,OperationBu
                 const auto position=arena.bitfield_position(id,i);
                 if(field.holder==Kind::Boolean || position>(std::numeric_limits<std::uint16_t>::max)())
                     return Status::Unsupported;
-                st=budget.charge(node.bitfields.size()+1,1,sizeof(BitfieldSpec));if(st!=Status::Ok)return st;
+                st=budget.charge(2*binary_lookup_steps(node.bitfields.size()),1,sizeof(BitfieldSpec));if(st!=Status::Ok)return st;
                 st=budget.charge(field.name.size(),0,field.name.size());if(st!=Status::Ok)return st;
-                const auto where=std::lower_bound(node.bitfields.begin(),node.bitfields.end(),position,
-                    [](const auto& item,std::uint32_t pos){return item.position<pos;});
-                node.bitfields.insert(where,{field.name,position,field.width,field.holder});
+                node.bitfields.push_back({field.name,position,field.width,field.holder});
             }
             if(!spec.base)break;
             id=*spec.base;
         }
+        std::sort(node.bitfields.begin(),node.bitfields.end(),
+            [](const auto& a,const auto& b){return a.position<b.position;});
         return Status::Ok;
     }
 
 Status NativeSchema::enumerated_entry(WireSchemaNode& node,std::int32_t value,std::uint16_t flags,
             const std::string& name,OperationBudget& budget) {
-        auto st=budget.charge(node.enumerated.size(),1,sizeof(WireEnumeratedEntry));if(st!=Status::Ok)return st;
+        auto st=budget.charge(2*binary_lookup_steps(node.enumerated.size()),1,sizeof(WireEnumeratedEntry));if(st!=Status::Ok)return st;
         st=budget.charge(name.size(),0,name.size());if(st!=Status::Ok)return st;
-        const auto it=std::lower_bound(node.enumerated.begin(),node.enumerated.end(),value,
-            [](const auto& entry,std::int32_t v){return entry.value<v;});
-        node.enumerated.insert(it,{value,flags,name});return Status::Ok;
+        node.enumerated.push_back({value,flags,name});return Status::Ok;
     }
 
 WireCollectionFlags NativeSchema::flags(const CollectionFlags& value) noexcept {

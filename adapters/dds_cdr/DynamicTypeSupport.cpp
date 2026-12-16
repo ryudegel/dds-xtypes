@@ -225,7 +225,7 @@ Status DynamicTypeSupport::append_structure(const ConstBoundAccess& access,std::
             if(collection){
                 st=diagnostic_collection_kind(nodes,child_shape,budget,collection_kind);
                 if(st!=Status::Ok)return st;
-            }else if(!diagnostic_integral(kind) && kind!=Kind::String8 &&
+            }else if(!diagnostic_number(kind) && kind!=Kind::String8 &&
                      kind!=Kind::String16 && kind!=Kind::Structure)return Status::Unsupported;
             const LayoutAddress address{state_->layout_.identity(),node,field.slot};
             bool present=true;
@@ -280,8 +280,9 @@ bool DynamicTypeSupport::diagnostic_signed(Kind kind) noexcept {
         return kind==Kind::Int8 || kind==Kind::Int16 || kind==Kind::Int32 || kind==Kind::Int64;
     }
 
-bool DynamicTypeSupport::diagnostic_integral(Kind kind) noexcept {
-        return kind==Kind::Boolean || diagnostic_signed(kind) || kind==Kind::UInt8 ||
+bool DynamicTypeSupport::diagnostic_number(Kind kind) noexcept {
+        return kind==Kind::Float32 || kind==Kind::Float64 ||
+            kind==Kind::Boolean || diagnostic_signed(kind) || kind==Kind::UInt8 ||
             kind==Kind::UInt16 || kind==Kind::UInt32 || kind==Kind::UInt64;
     }
 
@@ -292,11 +293,19 @@ Status DynamicTypeSupport::append_checked_element(const ValueInput& value,Kind k
             const auto* boolean=std::get_if<bool>(&value.scalar);
             return boolean?append_diagnostic_scalar(*boolean,candidate,max_chars,budget):Status::Error;
         }
+        if(kind==Kind::Float32){
+            const auto* number=std::get_if<float>(&value.scalar);
+            return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
+        }
+        if(kind==Kind::Float64){
+            const auto* number=std::get_if<double>(&value.scalar);
+            return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
+        }
         if(diagnostic_signed(kind)){
             const auto* number=std::get_if<std::int64_t>(&value.scalar);
             return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
         }
-        if(!diagnostic_integral(kind))return Status::Unsupported;
+        if(!diagnostic_number(kind))return Status::Unsupported;
         const auto* number=std::get_if<std::uint64_t>(&value.scalar);
         return number?append_diagnostic_scalar(*number,candidate,max_chars,budget):Status::Error;
     }
@@ -309,7 +318,7 @@ Status DynamicTypeSupport::diagnostic_collection_kind(const std::vector<LayoutNo
         if(st!=Status::Ok)return st;
         const auto kind=nodes[element].kind;
         // DAT가 이미 검증하는 fixed-width 정수/Boolean holder의 배열 및 시퀀스만 출력한다.
-        if(!diagnostic_integral(kind))return Status::Unsupported;
+        if(!diagnostic_number(kind))return Status::Unsupported;
         out=kind;
         return Status::Ok;
     }

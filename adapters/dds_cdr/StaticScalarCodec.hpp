@@ -74,7 +74,7 @@ public:
     }
     static Status print_data(const T& value,std::size_t max_chars,OperationBudget& budget,
                              std::string& out) noexcept {
-        if constexpr(Traits::supported && std::is_integral_v<T>)
+        if constexpr(Traits::supported)
             return print_scalar_token(value,max_chars,budget,out);
         else return Status::Unsupported;
     }

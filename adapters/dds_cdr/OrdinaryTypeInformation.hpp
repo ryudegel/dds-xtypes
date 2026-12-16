@@ -21,14 +21,30 @@
 
 // Native semantic entry points are declared here for source compatibility.
 // Only their implementation TU needs the complete arena contract.
-namespace dds::xtypes::detail { struct ArenaLimits; }
+namespace dds::xtypes::detail { struct ArenaLimits; class TypeRef; }
 
 namespace dds::xtypes::type_object_preview {
+
+// Resolved local group sequences and the selected member, with one-based
+// indices. Body lengths are not automatically advertised as TypeInformation.
+struct NativeClosedGroup {
+    CompleteComponentMemberId complete;
+    MinimalComponentMemberId minimal;
+    std::vector<std::uint8_t> complete_body,minimal_body;
+};
+detail::Status project_native_closed_group(const detail::TypeRef& root,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,NativeClosedGroup& out) noexcept;
 
 // §7.6.3.2.1의 ordinary leaf TypeInformation을 구성할 수 있는 paired evidence.
 // 정의 가능한 root 크기와 known dependency count만 보유한다. wire/registry와 독립적이다.
 class OrdinaryTypeInformation final {
 public:
+    // Generate and verify both ordinary domains before publishing the description.
+    // No registry insertion or endpoint authority is implied by this operation.
+    static detail::Status from_native(const detail::TypeRef& type,std::size_t suboperation_bytes,
+            std::size_t suboperation_steps,detail::OperationBudget& budget,
+            std::optional<OrdinaryTypeInformation>& out) noexcept;
+
     template<class Hash>
     struct Root {
         Hash id;

@@ -14,7 +14,8 @@ namespace dds::xtypes::detail {
 // Locale에 독립적인 기본 scalar token. caller stack의 수명 안에서만 view를 사용한다.
 template<class T>
 Status scalar_token_view(T value,char (&chars)[32],std::string_view& token) noexcept {
-    static_assert(std::is_integral_v<T> && sizeof(T)<=sizeof(std::uint64_t));
+    static_assert((std::is_integral_v<T> && sizeof(T)<=sizeof(std::uint64_t)) ||
+                  std::is_same_v<T,float> || std::is_same_v<T,double>);
     if constexpr(std::is_same_v<T,bool>)token=value?"true":"false";
     else{
         const auto result=std::to_chars(chars,chars+sizeof(chars),value);

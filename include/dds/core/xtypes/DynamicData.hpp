@@ -80,6 +80,11 @@ public:
         DynamicData next;next.options_=options_;Budget budget(options_.work);
         require(ref_.loan(id,dds::xtypes::detail::LoanMode::ReadWrite,next.ref_,budget),Operation::MemberLookup);return next;
     }
+    // Preview extension. Nested leases retain the parent's access restrictions.
+    DynamicData loan_readonly_value(std::uint32_t id) const {
+        DynamicData next;next.options_=options_;Budget budget(options_.work);
+        require(ref_.loan(id,dds::xtypes::detail::LoanMode::ReadOnly,next.ref_,budget),Operation::MemberLookup);return next;
+    }
     void return_loaned_value(DynamicData& child) const {require(ref_.return_loan(child.ref_));}
     void resize(std::size_t count) const {Budget budget(options_.work);require(ref_.resize(count,budget));}
     std::size_t item_count() const {Budget budget(options_.work);std::size_t n=0;require(ref_.item_count(n,budget));return n;}

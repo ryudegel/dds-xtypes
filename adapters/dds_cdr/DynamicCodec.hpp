@@ -809,24 +809,17 @@ public:
     static Status bind_decoder(const WirePlan& writer,const ValueLayout& reader,
                                const std::optional<BarePrimitiveProfile>& allowed_rx,
                                cdr::Xcdr2MapProfile allowed_map,OperationBudget& budget,DynamicDecoder& out) noexcept {
-        if(!writer || !reader || writer.layout().identity()!=reader.identity()) return Status::InvalidArgument;
-        if(!allowed_rx) return Status::Unsupported;
-        const auto p=writer.profile();
-        if(p.endian!=allowed_rx->endian || p.version!=allowed_rx->version ||
-           p.max_bytes>allowed_rx->max_bytes || p.max_elements>allowed_rx->max_elements ||
-           writer.map_profile()!=allowed_map) return Status::Unsupported;
+        const auto admitted=admit_receive(writer,reader,allowed_rx);
+        if(admitted!=Status::Ok)return admitted;
+        if(writer.map_profile()!=allowed_map)return Status::Unsupported;
         const auto status=writer.admit_execution(budget);if(status!=Status::Ok) return status;
         out.plan_={};out.aggregate_={};out.graph_=writer;return Status::Ok;
     }
     static Status bind_decoder(const PrimitiveWirePlan& writer,const ValueLayout& reader,
                                const std::optional<BarePrimitiveProfile>& allowed_rx,
                                OperationBudget& budget,DynamicDecoder& out) noexcept {
-        if(!writer || !reader || writer.layout().identity()!=reader.identity())
-            return Status::InvalidArgument;
-        if(!allowed_rx) return Status::Unsupported;
-        const auto p=writer.profile();
-        if(p.endian!=allowed_rx->endian || p.version!=allowed_rx->version || p.max_bytes>allowed_rx->max_bytes ||
-           p.max_elements>allowed_rx->max_elements) return Status::Unsupported;
+        const auto admitted=admit_receive(writer,reader,allowed_rx);
+        if(admitted!=Status::Ok)return admitted;
         const auto debit=budget.charge(1,1,0);
         if(debit!=Status::Ok) return debit;
         out.graph_={};out.aggregate_={};out.plan_=writer;return Status::Ok;
@@ -834,13 +827,22 @@ public:
     static Status bind_decoder(const FinalAggregatePlan& writer,const ValueLayout& reader,
                                const std::optional<BarePrimitiveProfile>& allowed_rx,
                                OperationBudget& budget,DynamicDecoder& out) noexcept {
-        if(!writer || !reader || writer.layout().identity()!=reader.identity()) return Status::InvalidArgument;
-        if(!allowed_rx) return Status::Unsupported;
-        const auto p=writer.profile();
-        if(p.endian!=allowed_rx->endian || p.version!=allowed_rx->version || p.max_bytes>allowed_rx->max_bytes ||
-           p.max_elements>allowed_rx->max_elements) return Status::Unsupported;
+        const auto admitted=admit_receive(writer,reader,allowed_rx);
+        if(admitted!=Status::Ok)return admitted;
         const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
         out.graph_={};out.plan_={};out.aggregate_=writer;return Status::Ok;
+    }
+private:
+    template<class Plan>
+    static Status admit_receive(const Plan& writer,const ValueLayout& reader,
+                                const std::optional<BarePrimitiveProfile>& allowed) noexcept {
+        if(!writer || !reader || writer.layout().identity()!=reader.identity())return Status::InvalidArgument;
+        if(!allowed)return Status::Unsupported;
+        const auto p=writer.profile();
+        if(p.endian!=allowed->endian || p.version!=allowed->version ||
+           p.max_bytes>allowed->max_bytes || p.max_elements>allowed->max_elements)
+            return Status::Unsupported;
+        return Status::Ok;
     }
 };
 } // namespace dds::xtypes::detail

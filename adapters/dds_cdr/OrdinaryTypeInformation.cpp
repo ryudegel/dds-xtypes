@@ -1,5 +1,6 @@
 #include "OrdinaryTypeInformation.hpp"
 #include "MinimalXcdr2.hpp"
+#include <dds/xtypes/detail/NativeTypeObjectProjection.hpp>
 #include <dds/xtypes/detail/TypeArena.hpp>
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
 
@@ -13,6 +14,384 @@
 #include <vector>
 
 namespace dds::xtypes::type_object_preview {
+
+namespace {
+class NativeOrdinaryProjection final {
+    using Status=detail::Status;
+    using Node=detail::NodeId;
+    using Site=detail::AnnotationSiteKind;
+    const detail::TypeRef& root;
+    detail::OperationBudget& budget;
+    const std::size_t bytes,steps;
+    std::map<Node,CompleteHash> done;
+    std::set<Node> visiting;
+    std::map<Node,std::int32_t> component_index;
+    CompleteHash component_hash{};
+    CompleteDependencies complete;
+    MinimalDependencies minimal;
+    CompleteToMinimalIds ids;
+
+    static void check(Status st){if(st!=Status::Ok)throw st;}
+    void reserve(){check(budget.charge(steps,1,bytes));}
+    void site(Node node,Site kind,std::size_t index=0){
+        check(budget.charge(1,0,0));
+        const detail::AnnotationSite at{node,kind,index};
+        const auto metadata=root.metadata();
+        if(!metadata)return;
+        if(kind==Site::Type && std::holds_alternative<detail::StructSpec>(root.spec_at(node)))return;
+        const auto& parts=metadata->parts();
+        if(!root.custom_annotations(at).empty() || !root.builtin_occurrences(at).empty() ||
+           (parts.builtin && parts.builtin->text_at(at)))throw Status::Unsupported;
+        if(kind==Site::UnionBranch &&
+           ((parts.defaults && parts.defaults->explicit_at({node,index})) ||
+            (parts.ranges && parts.ranges->declared_member({node,index}))))throw Status::Unsupported;
+        if((kind==Site::CollectionElement || kind==Site::MapKey) && parts.ranges &&
+           parts.ranges->declared_collection(at))throw Status::Unsupported;
+    }
+    void name(const std::string& value){
+        check(budget.charge(value.size(),1,value.size()));
+        if(!detail::valid_complete_name(value))throw Status::Unsupported;
+    }
+    static std::uint16_t flags(detail::TryConstruct action,bool external=false){
+        return static_cast<std::uint16_t>((action==detail::TryConstruct::Discard?1u:
+            action==detail::TryConstruct::UseDefault?2u:3u)|(external?4u:0u));
+    }
+    static std::uint16_t flags(detail::CollectionFlags value){
+        return flags(value.try_construct,value.external);
+    }
+    TypeIdentifier child(Node node){
+        site(node,Site::Type);
+        const auto& spec=root.spec_at(node);
+        if(const auto* p=std::get_if<detail::PrimitiveSpec>(&spec))return {p->kind};
+        if(const auto* s=std::get_if<detail::StringSpec>(&spec)){
+            const auto tag=(s->kind==detail::Kind::String8?0x70u:0x72u)+(s->bound>255?1u:0u);
+            return {StringIdentifier{static_cast<std::uint8_t>(tag),s->bound}};
+        }
+        if(!component_index.empty()){
+            const auto member=component_index.find(node);
+            if(member==component_index.end())throw Status::Unsupported;
+            return {CompleteComponentMemberId{component_hash,static_cast<std::int32_t>(component_index.size()),member->second}};
+        }
+        const auto known=done.find(node);
+        if(known!=done.end())return {known->second};
+        if(visiting.size()>=64 || visiting.count(node))throw Status::Unsupported;
+        auto pair=project(node);
+        reserve();
+        const auto c=CompleteXcdr2Wire::canonical_hash(pair.complete,bytes,steps);
+        reserve();
+        const auto m=MinimalXcdr2Wire::canonical_hash(pair.minimal,minimal,bytes,steps);
+        // Refuse ambiguous aliases of the same digest. Repeated edges to the
+        // same native declaration have already hit the node cache above.
+        if(!complete.emplace(c.bytes,std::move(pair.complete)).second ||
+           !minimal.emplace(m.bytes,std::move(pair.minimal)).second)throw Status::Unsupported;
+        ids.objects.emplace(c.bytes,m);
+        done.emplace(node,c);
+        return {c};
+    }
+    template<class Source,class Target>
+    void enumerated(Node node,const Source& src,Target& dst){
+        constexpr bool is_enum=std::is_same_v<Source,detail::EnumSpec>;
+        name(src.name);
+        dst.detail.type_name=src.name;
+        dst.bit_bound=static_cast<std::uint16_t>(src.bound);
+        const auto& entries=[&]() -> const auto& {
+            if constexpr(is_enum)return src.literals;
+            else return src.flags;
+        }();
+        std::map<std::int32_t,std::size_t> sorted;
+        for(std::size_t i=0;i<entries.size();++i){
+            site(node,is_enum?Site::EnumLiteral:Site::BitFlag,i);
+            name(entries[i].name);
+            check(budget.charge(detail::binary_lookup_steps(entries.size()),1,sizeof(CompleteEnumeratedLiteral)));
+            if constexpr(is_enum)sorted.emplace(entries[i].value,i);
+            else sorted.emplace(static_cast<std::int32_t>(entries[i].position),i);
+        }
+        if(sorted.size()!=entries.size())throw Status::Unsupported;
+        dst.projection=EnumeratedProjection{src.ext,{}};
+        auto& order=dst.projection->declaration_order;
+        order.resize(entries.size());
+        std::size_t rank=0;
+        for(const auto& item:sorted){
+            order[item.second]=rank++;
+            const auto& e=entries[item.second];
+            if constexpr(is_enum)dst.literals.push_back({e.value,static_cast<std::uint16_t>(e.is_default?64:0),e.name});
+            else dst.bits.push_back({static_cast<std::uint16_t>(e.position),0,e.name});
+        }
+    }
+    CompleteTypeObject object(Node node){
+        const auto& spec=root.spec_at(node);
+        if(const auto* a=std::get_if<detail::AliasSpec>(&spec)){
+            site(node,Site::AliasBase);
+            if(const auto metadata=root.metadata()){
+                const auto& parts=metadata->parts();
+                if((parts.defaults && parts.defaults->explicit_alias(node)) ||
+                   (parts.ranges && parts.ranges->declared_alias(node)))throw Status::Unsupported;
+            }
+            name(a->name);
+            CompleteAliasType dto{};
+            dto.detail.type_name=a->name;
+            dto.related_type=child(a->base);
+            return dto;
+        }
+        if(const auto* e=std::get_if<detail::EnumSpec>(&spec)){
+            CompleteEnumeratedType dto{};enumerated(node,*e,dto);return dto;
+        }
+        if(const auto* m=std::get_if<detail::BitmaskSpec>(&spec)){
+            CompleteBitmaskType dto{};enumerated(node,*m,dto);return dto;
+        }
+        if(const auto* b=std::get_if<detail::BitsetSpec>(&spec)){
+            if(b->base)throw Status::Unsupported;
+            name(b->name);
+            CompleteBitsetType dto{};
+            dto.detail.type_name=b->name;
+            dto.unbased_extent=b->local_extent;
+            for(std::size_t i=0;i<b->fields.size();++i){
+                site(node,Site::Bitfield,i);
+                const auto& field=b->fields[i];
+                if(field.position>65535u || field.holder==detail::Kind::Boolean)throw Status::Unsupported;
+                name(field.name);
+                dto.fields.push_back({static_cast<std::uint16_t>(field.position),0,
+                    static_cast<std::uint8_t>(field.width),field.holder,field.name});
+            }
+            std::sort(dto.fields.begin(),dto.fields.end(),[](const auto& l,const auto& r){return l.position<r.position;});
+            return dto;
+        }
+        if(const auto* u=std::get_if<detail::UnionSpec>(&spec)){
+            if(u->base)throw Status::Unsupported;
+            name(u->name);
+            CompleteUnionType dto{};
+            dto.detail.type_name=u->name;
+            dto.flags=static_cast<std::uint16_t>((u->ext==detail::AggregateExt::Final?1u:
+                u->ext==detail::AggregateExt::Appendable?2u:4u)|(u->nested?8u:0u)|
+                (u->autoid==detail::AutoId::Hash?16u:0u));
+            site(node,Site::Discriminator);
+            dto.discriminator=child(u->discriminator);
+            dto.discriminator_flags=static_cast<std::uint16_t>(flags(u->discriminator_try_construct)|
+                (u->discriminator_key?32u:0u));
+            for(std::size_t i=0;i<u->branches.size();++i){
+                site(node,Site::UnionBranch,i);
+                const auto& branch=u->branches[i];
+                name(branch.name);
+                const auto count=branch.cases.labels.size();
+                if(count>bytes/sizeof(std::int32_t))throw Status::LimitExceeded;
+                check(budget.charge(count,count,count*sizeof(std::int32_t)));
+                const auto bits=static_cast<std::uint16_t>(flags(branch.try_construct,branch.external)|
+                    (branch.must_understand?16u:0u)|(branch.cases.is_default?64u:0u));
+                dto.members.push_back({branch.id,bits,child(branch.type),
+                    root.arena()->union_checked_v13_labels(node,i),branch.name});
+            }
+            return dto;
+        }
+        // Collections require a retained TypeObject decision. Missing metadata
+        // cannot tell us whether to use a plain identifier or a hash.
+        const auto ref=root.related(node);
+        auto record=ref.collection_identity_record();
+        if(!record){
+            if(!component_index.count(node))throw Status::InsufficientInformation;
+            record=std::string_view{};
+        }
+        check(budget.charge(record->size(),1,record->size()));
+        CompleteTypeDetail detail_value{};
+        detail_value.type_name=std::string(*record);
+        site(node,Site::CollectionElement);
+        if(const auto* s=std::get_if<detail::SequenceSpec>(&spec)){
+            CompleteSequenceType dto{};
+            if(!record->empty())dto.detail=detail_value;
+            dto.bound=s->bound;dto.element_flags=flags(s->element_flags);dto.element=child(s->element);
+            return dto;
+        }
+        if(const auto* a=std::get_if<detail::ArraySpec>(&spec)){
+            CompleteArrayType dto{};
+            dto.detail=detail_value;dto.dimensions=a->dimensions;
+            dto.element_flags=flags(a->element_flags);dto.element=child(a->element);
+            return dto;
+        }
+        if(const auto* m=std::get_if<detail::MapSpec>(&spec)){
+            site(node,Site::MapKey);
+            CompleteMapType dto{};
+            if(!record->empty())dto.detail=detail_value;
+            dto.bound=m->bound;dto.key_flags=flags(m->key_flags);dto.key=child(m->key);
+            dto.element_flags=flags(m->element_flags);dto.element=child(m->element);
+            return dto;
+        }
+        throw Status::Unsupported;
+    }
+    NativeLeafObjects project(Node node){
+        detail::DepthGuard depth(budget);
+        check(depth.status());
+        site(node,Site::Type);
+        visiting.insert(node);
+        NativeLeafObjects pair;
+        if(std::holds_alternative<detail::StructSpec>(root.spec_at(node))){
+            check(native_projection::structure(root.related(node),budget,pair,ids,
+                [&](Node target,TypeIdentifier& out) noexcept {
+                    try{out=child(target);return Status::Ok;}
+                    catch(Status failure){return failure;}
+                    catch(const std::bad_alloc&){return Status::NoMemory;}
+                    catch(const std::length_error&){return Status::LimitExceeded;}
+                    catch(const std::invalid_argument&){return Status::Unsupported;}
+                    catch(...){return Status::Error;}
+                }));
+        }else{
+            reserve();
+            pair.complete=object(node);
+            reserve();
+            pair.minimal=MinimalProjection::project(pair.complete,ids,steps);
+        }
+        visiting.erase(node);
+        return pair;
+    }
+public:
+    NativeOrdinaryProjection(const detail::TypeRef& source,detail::OperationBudget& account,
+                             std::size_t limit,std::size_t work)
+        :root(source),budget(account),bytes(limit),steps(work){}
+    Status closed(NativeClosedGroup& out){
+        const auto& graph=root.arena()->graph();
+        const auto count=graph.size();
+        if(count>bytes/(8*sizeof(std::size_t)))return Status::LimitExceeded;
+        check(budget.charge(8*count,count,8*count*sizeof(std::size_t)));
+        std::vector<std::size_t> incoming(count);
+        for(std::size_t i=0;i<count;++i){
+            const auto& edges=graph.dependencies(static_cast<Node>(i));
+            if(edges.size()>bytes/sizeof(Node))return Status::LimitExceeded;
+            check(budget.charge(4*edges.size(),edges.size(),edges.size()*sizeof(Node)));
+            for(const auto& edge:edges)++incoming[edge.target];
+        }
+        const auto components=graph.components();
+        const auto label=components.label.at(root.node());
+        std::map<Node,std::string> names;
+        const auto infer=[&](Node current_owner,const auto& aggregate){
+            for(const auto& member:aggregate){
+                const auto target=member.type;
+                if(components.label.at(target)!=label || incoming[target]!=1)continue;
+                const auto& spec=root.spec_at(target);
+                if(!std::holds_alternative<detail::SequenceSpec>(spec) &&
+                   !std::holds_alternative<detail::ArraySpec>(spec) &&
+                   !std::holds_alternative<detail::MapSpec>(spec))continue;
+                const auto target_ref=root.related(target);
+                if(!target_ref.collection_name().empty())continue;
+                const auto& owner=names.at(current_owner);
+                check(budget.charge(1,1,owner.size()+1+member.name.size()));
+                names[target]=owner+"."+member.name;
+            }
+        };
+        std::size_t members=0;
+        for(std::size_t i=0;i<count;++i){
+            if(components.label[i]!=label)continue;
+            ++members;
+            const auto node=static_cast<Node>(i);
+            const auto& spec=root.spec_at(node);
+            if(const auto* s=std::get_if<detail::StructSpec>(&spec)){
+                name(s->name);names[node]=s->name;infer(node,s->members);
+            }else if(const auto* u=std::get_if<detail::UnionSpec>(&spec)){
+                name(u->name);names[node]=u->name;infer(node,u->branches);
+            }else if(const auto* a=std::get_if<detail::AliasSpec>(&spec)){
+                name(a->name);names[node]=a->name;
+            }else{
+                const auto ref=root.related(node);
+                const auto value=ref.collection_name();
+                if(!value.empty()){
+                    check(budget.charge(value.size(),1,value.size()));
+                    names[node]=std::string(value);
+                }
+            }
+        }
+        if(members<2 || names.size()!=members)return Status::Unsupported;
+        if(members>static_cast<std::size_t>((std::numeric_limits<std::int32_t>::max)()))return Status::LimitExceeded;
+        std::map<std::string,Node> ordered;
+        for(auto& entry:names)
+            if(!ordered.emplace(std::move(entry.second),entry.first).second)return Status::Unsupported;
+        std::int32_t rank=0;
+        for(const auto& entry:ordered)component_index.emplace(entry.second,++rank);
+        // The first pass uses nonzero temporary domain keys. The existing
+        // hash writers zero all internal references before serializing.
+        CompleteComponentMemberId c{{},rank,0};
+        MinimalComponentMemberId m{{},rank,1};
+        c.component.bytes.front()=1;m.component.bytes.front()=2;
+        std::vector<CompleteTypeObject> objects;
+        MinimalComponents catalog;
+        const auto build=[&]{
+            objects.clear();catalog.clear();ids.components.clear();
+            component_hash=c.component;
+            ids.components.emplace(c.component.bytes,m.component);
+            auto& minimal_objects=catalog[m.component.bytes];
+            for(const auto& entry:ordered){
+                auto pair=project(entry.second);
+                objects.push_back(std::move(pair.complete));
+                minimal_objects.push_back(std::move(pair.minimal));
+            }
+        };
+        const auto digest=[&](const auto& data){
+            check(budget.charge(data.size(),0,0));
+            return equivalence_hash_bytes({reinterpret_cast<const char*>(data.data()),data.size()});
+        };
+        build();
+        reserve();
+        c.component.bytes=digest(CompleteXcdr2Wire::encode_closed_component_for_hash(c,objects,bytes,steps));
+        reserve();
+        m.component.bytes=digest(MinimalXcdr2Wire::encode_ordered_component_for_hash(m,{},catalog,bytes,steps));
+        build();
+        reserve();
+        auto cb=CompleteXcdr2Wire::encode_closed_component(c,objects,bytes,steps);
+        reserve();
+        auto mb=MinimalXcdr2Wire::encode_ordered_component_resolved(m,{},catalog,bytes,steps);
+        reserve();
+        (void)CompleteXcdr2Wire::decode_closed_component(c,
+            {reinterpret_cast<const char*>(cb.data()),cb.size()},bytes,steps);
+        c.index=component_index.at(root.node());m.index=c.index;
+        out=NativeClosedGroup{c,m,std::move(cb),std::move(mb)};
+        return Status::Ok;
+    }
+    Status describe(std::optional<OrdinaryTypeInformation>& out){
+        auto pair=project(root.node());
+        const auto body=[](const auto& buffer){
+            return std::string_view(reinterpret_cast<const char*>(buffer.data()),buffer.size());
+        };
+        reserve();
+        const auto cb=CompleteXcdr2Wire::encode_wire_object(pair.complete,bytes,steps);
+        reserve();
+        const auto mb=MinimalXcdr2Wire::encode_object(pair.minimal,minimal,bytes,steps);
+        check(budget.charge(cb.size(),0,0));
+        const CompleteHash c{equivalence_hash_bytes(body(cb))};
+        check(budget.charge(mb.size(),0,0));
+        const MinimalHash m{equivalence_hash_bytes(body(mb))};
+        reserve();
+        const auto ce=CompleteXcdr2Wire::decode_ordinary_evidence(c,body(cb),complete,bytes,steps);
+        reserve();
+        const auto me=MinimalXcdr2Wire::decode_ordinary_evidence(m,body(mb),minimal,bytes,steps);
+        return OrdinaryTypeInformation::describe_closure(ce,me,complete,minimal,ids,bytes,steps,budget,out);
+    }
+};
+} // namespace
+
+detail::Status project_native_closed_group(const detail::TypeRef& type,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,NativeClosedGroup& out) noexcept {
+    using detail::Status;
+    if(!type || !suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+    try{
+        NativeOrdinaryProjection session(type,budget,suboperation_bytes,suboperation_steps);
+        return session.closed(out);
+    }catch(Status failure){return failure;}
+     catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Unsupported;}
+     catch(...){return Status::Error;}
+}
+
+detail::Status OrdinaryTypeInformation::from_native(const detail::TypeRef& type,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,
+        std::optional<OrdinaryTypeInformation>& out) noexcept {
+    using detail::Status;
+    if(!type || !suboperation_bytes || !suboperation_steps)return Status::InvalidArgument;
+    try{
+        NativeOrdinaryProjection session(type,budget,suboperation_bytes,suboperation_steps);
+        return session.describe(out);
+    }catch(Status failure){return failure;}
+     catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Unsupported;}
+     catch(...){return Status::Error;}
+}
 
 // Existing semantic proof entry points: preserve strict importer, budgets,
 // received-body evidence and transactional output publication in one owner.

@@ -462,3 +462,20 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 - project_leaf_objects는 상속 및 타입 의존성이 없는 기본형·문자열 구조체의 TypeRef를 받아 Complete와 Minimal DTO를 함께 생성한다. 멤버 ID와 선언 순서, 플래그, 문자열 종류 및 경계를 보존하고 CompleteAggregateValidation과 MinimalProjection의 RequireAgreement 정책을 사용한다.
 - 처리할 수 없는 주석·기본값·범위, 비직렬화 멤버 및 의존 타입은 거부한다. 출력은 두 DTO가 준비되면 교체한다. 아직 독립 헤더에 한정되며 TypeIdentifier 해시, 크기 증거, 재귀 의존 그래프 및 등록·광고 연계는 남아 있다.
 - 구현 완료 후 경계 0/255/256, 키 및 선택 멤버, 순서 충돌, 예산 부족 시 출력 보존을 확인할 예정이다. 시험 및 독립 검토 전이다.
+
+### 5.28 008-05~12 구현 중간 검토 — DCR-553~558
+
+기준 61d05a63d033090a809398772eb61c5370e88802. 단계 번호는 이번 개발 순서다. 기존 AR 번호와 승인 계약은 유지한다.
+
+| 단계 | 코드에 반영한 범위 | 남은 범위 |
+|---|---|---|
+| 008-05 | DCR-553/554. 구조체 상속, alias, enum, bitmask, 제한된 bitset, union, 선언 근거가 있는 컬렉션의 일반 그래프. 구조체 단일 verbatim과 멤버 unit 및 decoded hash_id. 폐쇄 SCC는 실제 이름 또는 단일 직접 멤버로 확정한 이름으로 정렬하고 임시 해시로 계산 후 두 도메인의 참조를 다시 생성한다. | 혼합 SCC와 외부 의존성, 일반 plain 컬렉션 판단, 사용자 주석과 범위·기본값, 중복 해시의 동등성 병합. |
+| 008-06 | DCR-555. 호환 판정을 통과한 일반 optional leaf의 부재와 누락은 대상 staged clear로 처리한다. | 중첩·외부 저장소 변환, union 및 컬렉션 진화, 전체 표현 조합. |
+| 008-07 | DCR-555. primitive, final aggregate, graph decoder의 동일 layout 및 RX 상한 검사를 공유한다. graph map 정책은 따로 유지한다. | 할당 가능성 및 코덱 중복 제거, IR과 승인 계약 전수 대조. |
+| 008-08 | DCR-556. 기존 복합 사본 접근을 유지하고 두 DynamicData preview에 loan_readonly_value를 추가했다. | Builder 편집 비용 및 PSM 전체 API·ABI 검토. |
+| 008-09 | DCR-553. OrdinaryTypeInformation::from_native에서 정규 hash, 크기 및 의존성 검증을 기존 describe_closure에 연결한다. 폐쇄 SCC 본문은 project_native_closed_group에서 후보로만 제공한다. | 실제 TypeLookup 캐시, 원격 요청/응답, Registry 등록 및 Endpoint 광고 연계. 그룹 본문 길이를 광고 길이로 간주하지 않는다. |
+| 008-10 | DCR-557. 동결 시 열거형 숫자 인덱스를 생성하고 TypedBlock에서 이진 검색한다. NativeSchema는 누적 후 정렬한다. | 동결 비용 및 인덱스 공간, StagedWrite 전체 복제, 반복 할당 및 예산 대조. |
+| 008-11 | DCR-558. 실수 진단 출력 경로와 README 현행화. 키 허용 정책 유지. | XML/IDL 누락, 모듈·헤더 경계 및 공통 상수 정리. |
+| 008-12 | 기존 검토 항목과 이번 소스 변경 대조. 위 미완료 범위 때문에 종료 조건 미충족. | 32건의 잔여 작업, 구현 완료 후 시험과 독립 검토. |
+
+구현이 끝날 때까지 실행하지 않는다. 성능 수치는 확보하지 않았다. 본 기록은 제품 적합성 또는 통합 승인 근거로 사용할 수 없다.

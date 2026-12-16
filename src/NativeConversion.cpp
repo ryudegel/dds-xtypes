@@ -54,7 +54,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
                 next->steps.push_back(step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false));
             }else for(std::size_t i=0;i<count;++i){
                 const auto& rm=reader.members[i];
-                if(rm.optional || rm.external)return Status::Unsupported;
+                if(rm.external)return Status::Unsupported;
                 LayoutAddress ra{},wa{};
                 // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
                 // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.
@@ -64,7 +64,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
                 const auto& leaf=(*to.nodes())[child];
                 st=source.resolve_structure_member(w,rm.id,budget,wa);
                 if(st==Status::NotFound){
-                    if(rm.key || rm.must_understand || !wire_leaf_kind(leaf.kind))return Status::Unsupported;
+                    if(rm.key || (rm.must_understand && !rm.optional) || !wire_leaf_kind(leaf.kind))return Status::Unsupported;
                     auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
                     missing.action=Action::DefaultMissing;
                     next->steps.push_back(std::move(missing));
@@ -74,12 +74,13 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
                 LayoutMemberDeclaration declared;
                 st=source.structure_member_declaration(wa,budget,declared);if(st!=Status::Ok)return st;
                 const auto& wm=std::get<StructSpec>(declared.owner.spec()).members.at(declared.index);
-                if(wm.non_serialized || wm.optional || wm.external)return Status::Unsupported;
+                if(wm.non_serialized || wm.optional!=rm.optional || wm.external)return Status::Unsupported;
                 auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
                 st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
                 if(wire_leaf_assignment(leaf.kind,(*from.nodes())[source_child].kind)!=true)
                     return Status::Unsupported;
                 next->steps.push_back(step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key));
+                next->steps.back().optional=rm.optional;
             }
             out.state_=std::move(next);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
@@ -123,6 +124,16 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
                 if(step.action==NativeConversionPlan::Action::DefaultMissing){
                     st=restore_default(step);if(st!=Status::Ok)return st;
                     continue;
+                }
+                if(step.optional){
+                    if(!step.source)return Status::Error;
+                    bool present=false;
+                    st=read.slot_present(1,*step.source,present,budget);
+                    if(st!=Status::Ok)return st;
+                    if(!present){
+                        st=restore_default(step);if(st!=Status::Ok)return st;
+                        continue;
+                    }
                 }
                 ValueInput value{};
                 st=step.source?read.read_slot(1,*step.source,value,budget):read.read_root_value(value,budget);

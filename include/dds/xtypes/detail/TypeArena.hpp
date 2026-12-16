@@ -12,6 +12,7 @@
 #include <type_traits>
 #include "NameValidation.hpp"
 #include <array>
+#include <algorithm>
 
 namespace dds::xtypes::detail {
 // Internal resolved metadata. No wire identity or public binding contract.
@@ -292,6 +293,11 @@ public:
         const auto& b = std::get<BitsetSpec>(at(id));
         return bitset_extent(id) - b.local_extent + b.fields.at(index).position;
     }
+    // Immutable numeric index. Declaration order and default-literal selection stay intact.
+    const std::vector<std::int32_t>& enum_values(NodeId id) const & {
+        return enum_values_.at(id);
+    }
+    const std::vector<std::int32_t>& enum_values(NodeId) const && =delete;
     std::size_t union_branch_count(NodeId id) const { return union_cases_.at(id).branches.size(); }
     bool union_discriminator_is_key(NodeId id) const { return union_cases_.at(id).keyed; }
     const UnionBranch& union_branch_at(NodeId id, std::size_t index) const {
@@ -304,7 +310,17 @@ private:
               std::unordered_map<NodeId, EffectiveUnion> cases,
               std::unordered_map<NodeId, std::uint32_t> extents, std::vector<bool> struct_keyed)
         : specs_(std::move(specs)), graph_(std::move(graph)), union_cases_(std::move(cases)),
-          bitset_extents_(std::move(extents)), struct_keyed_(std::move(struct_keyed)) {}
+          bitset_extents_(std::move(extents)), struct_keyed_(std::move(struct_keyed)) {
+        for(std::size_t i=0;i<specs_.size();++i){
+            const auto* spec=std::get_if<EnumSpec>(&specs_[i]);
+            if(!spec)continue;
+            auto& index=enum_values_[static_cast<NodeId>(i)];
+            index.reserve(spec->literals.size());
+            for(const auto& literal:spec->literals)index.push_back(literal.value);
+            std::sort(index.begin(),index.end());
+        }
+    }
+    std::unordered_map<NodeId,std::vector<std::int32_t>> enum_values_;
     const std::vector<TypeSpec> specs_;
     const TypeGraph::Ref graph_;
     const std::unordered_map<NodeId, EffectiveUnion> union_cases_;

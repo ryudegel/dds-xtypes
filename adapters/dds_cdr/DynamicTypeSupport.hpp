@@ -92,7 +92,7 @@ private:
 
     static bool diagnostic_signed(Kind kind) noexcept;
 
-    static bool diagnostic_integral(Kind kind) noexcept;
+    static bool diagnostic_number(Kind kind) noexcept;
 
     // 선언 Kind가 정한 canonical DAT 대안만 locale-independent formatter에 전달한다.
     static Status append_checked_element(const ValueInput& value,Kind kind,std::string& candidate,

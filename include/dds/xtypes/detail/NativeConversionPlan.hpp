@@ -16,6 +16,7 @@ public:
         std::optional<std::uint32_t> target_bound;
         TryConstruct on_failure;
         bool key;
+        bool optional=false;
     };
 
     explicit operator bool() const noexcept {return bool(state_);}
