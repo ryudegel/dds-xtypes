@@ -225,7 +225,7 @@ int main() {
                                  "struct S { @range(min=1,min=2) long x; };",
                                  "struct S { @default(1) @default(2) long x; };",
                                  "struct S { @min(1) string x; };",
-                                 "struct S { @default(2+3) long x; };"}){
+                                 "struct S { @default(2/0) long x; };"}){
             check(parse(invalid)!=Status::Ok);
             check(doc.roots.size()==2 && doc.roots[0].same_snapshot(alias) && doc.roots[1].same_snapshot(meter));
         }
@@ -238,6 +238,65 @@ int main() {
         const auto& parts=branch.metadata()->parts();
         check(parts.ranges && parts.defaults &&
               parts.ranges->assess_default({branch.node(),0},parts.defaults.get()).status==DefaultRangeStatus::WithinRange);
+    }
+    {
+        ParsedTypeDocument doc;
+        auto cfg=options;
+        cfg.limits.source_bytes=1024;
+        cfg.limits.max_session_bytes=4096;
+        cfg.limits.type_count=8;
+        const auto parse=[&](const char* source){
+            OperationBudget work({200000,100000,64,1024*1024});
+            return idl.load_document({"local:usage.idl",source},cfg,work,doc);
+        };
+        check(parse("@data_representation(XCDR1 | XCDR2) module M { "
+                    "@nested @topic(name=\"Readings\",platform=\"DDS\") "
+                    "@data_representation(allowed_kinds=XCDR2) struct Sample { "
+                    "@unit(\"m\") @verbatim(text=\"first\") "
+                    "@verbatim(language=\"C++\",placement=END_DECLARATION,text=\"second\") long distance; }; "
+                    "typedef long Level; };")==Status::Ok);
+        check(doc.roots.size()==2);
+        const auto sample=doc.roots[0],level=doc.roots[1];
+        const auto& parts=sample.metadata()->parts();
+        check(parts.usage && parts.builtin && !std::get<StructSpec>(sample.spec()).nested);
+        const auto& stored=parts.usage->at(sample.node());
+        check(stored.topic && stored.topic->name=="Readings" && stored.topic->platform=="DDS");
+        check(stored.representations.enclosing==5 && stored.representations.effective()==4);
+        check(parts.usage->at(level.node()).representations.effective()==5);
+        const auto* text=parts.builtin->text_at({sample.node(),AnnotationSiteKind::StructMember,0});
+        check(text && text->unit() && *text->unit()=="m" && text->verbatim().size()==2);
+        check(text->verbatim()[0].text=="first" && text->verbatim()[0].language=="*");
+        check(text->verbatim()[1].text=="second" && text->verbatim()[1].placement==VerbatimPlacement::EndDeclaration);
+        check(parse("const long BaseLimit=4; struct Limited { @range(min=-BaseLimit,max=BaseLimit << 1) "
+                    "@default(2+3) long x; };")==Status::Ok);
+        const auto limited=doc.roots.at(0);
+        const auto& lm=limited.metadata()->parts();
+        const auto range=lm.ranges->effective({limited.node(),0});
+        check(std::get<std::int64_t>(*range.min)==-4 && std::get<std::int64_t>(*range.max)==8);
+        check(std::get<std::int64_t>(*lm.defaults->explicit_at({limited.node(),0}))==5);
+        check(parse("@topic union Result switch(long) { case 0: long n; };")==Status::Ok);
+        const auto result=doc.roots.at(0);
+        const auto& topic=result.metadata()->parts().usage->at(result.node()).topic;
+        check(topic && topic->name.empty() && topic->platform=="*");
+        check(parse("enum Shade { RED, BLUE }; struct Options { @default(TRUE) boolean enabled; "
+                    "@default(\"ab\") string<2> label; @default('A') char tag; @default(BLUE) Shade shade; };")==Status::Ok);
+        const auto saved=doc.roots.at(1);
+        const auto& defaults=saved.metadata()->parts().defaults;
+        const auto value=[&](std::size_t i)->const AnnotationValue& {
+            const auto* v=defaults->explicit_at({saved.node(),i});check(v!=nullptr);return *v;
+        };
+        check(std::get<bool>(value(0)) && std::get<std::string>(value(1))=="ab");
+        check(std::get<std::uint64_t>(value(2))==65 && std::get<std::int64_t>(value(3))==1);
+        for(const auto* bad:{"@topic typedef long Bad;","@topic @topic struct S { long x; };",
+                             "@topic(platform=\"unknown\") struct S { long x; };",
+                             "@data_representation(XCDR2 | ) struct S { long x; };",
+                             "@data_representation(0x100000000) typedef long Bad;",
+                             "@verbatim(language=\"C++\") struct S { long x; };",
+                             "struct S { @default(\"abc\") string<2> x; };",
+                             "struct S { @default(\"TRUE\") boolean x; };"}){
+            check(parse(bad)!=Status::Ok);
+            check(doc.roots.size()==2 && doc.roots[1].same_snapshot(saved));
+        }
     }
     ParsedTypeDocument output;
     check(idl.load_uri("model.idl",options,budget,output)==Status::Ok);

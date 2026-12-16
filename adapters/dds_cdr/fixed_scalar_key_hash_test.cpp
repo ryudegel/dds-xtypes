@@ -23,6 +23,12 @@ int main(){
     const auto large=add(b,StructSpec{"Large",AggregateExt::Mutable,{},{
         {5,"e",p,true,false,true},{4,"d",p,true,false,true},{3,"c",p,true,false,true},
         {2,"b",p,true,false,true},{1,"a",p,true,false,true}}});
+    const auto word=add(b,PrimitiveSpec{Kind::UInt16});
+    const auto wide=add(b,PrimitiveSpec{Kind::UInt64});
+    const auto origin=add(b,StructSpec{"Origin",AggregateExt::Final,{},{
+        {40,"serial",wide,true,false,true},{10,"prefix",word,true,false,true}}});
+    const auto derived=add(b,StructSpec{"Derived",AggregateExt::Final,origin,{{7,"ignored",p}}});
+    const auto wrapper=add(b,StructSpec{"Wrapper",AggregateExt::Final,{},{{5,"inner",derived,true,false,true}}});
     const auto arena=b.freeze();const TypeRef type(arena,root);
     auto budget=enough();
     ValueLayout layout;
@@ -71,6 +77,24 @@ int main(){
     check(layout.resolve_declared(40,invalid_slot)==Status::Ok);
     invalid_slot.slot=999;
     check(read.read_slot(1,invalid_slot,value,budget)==Status::InvalidArgument);
+    // MemberId order, XCDR2 alignment (4), big-endian, then zero fill.
+    for(const auto target:{derived,wrapper}){
+        ValueLayout key_layout;
+        check(ValueLayout::compile(type.related(target),budget,key_layout)==Status::Ok);
+        check(CanonicalKeyProjection::lower(key_layout,65536,budget,projection)==Status::Ok);
+        BoundKeyHash key_plan;
+        check(BoundKeyHash::bind(projection,key_layout,budget,key_plan)==Status::Ok);
+        check(key_plan.maximum_size()==12 && !key_plan.uses_md5());
+        const auto path=[&](MemberId id){
+            return target==derived?member(id):ValueSelector{{MemberSelector{5},MemberSelector{id}}};
+        };
+        NativeData key_sample;
+        check(NativeData::create(key_layout,{{path(10),{Kind::UInt16,std::uint64_t{0x1234}}},
+            {path(40),{Kind::UInt64,std::uint64_t{0x0102030405060708ULL}}}},cap,budget,key_sample)==Status::Ok);
+        const KeyHash reference{0x12,0x34,0,0,1,2,3,4,5,6,7,8};
+        KeyHash actual{};
+        check(key_plan.calculate(key_sample,budget,actual)==Status::Ok && actual==reference);
+    }
     // Common projection separates schema size from execution cap.
     check(CanonicalKeyProjection::lower(layout,7,budget,projection)==Status::Ok);
     BoundKeyHash small;

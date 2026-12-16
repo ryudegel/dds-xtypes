@@ -94,12 +94,12 @@ Status NativeData::select_prepared_union_candidate(PayloadState& payload,std::ui
             record_at(payload,id)->aggregate.fields[*selected].value.emplace(
                 std::in_place_type<ChildInstance>,ChildInstance{first});
             if(!build_descendants) return Status::Ok;
-            for(auto child=first;child-1<=payload.children.size();++child) {
+            for(auto child=first;child<payload.next_child;++child) {
                 status=build_record(payload,child,limit,account,budget,defer_initial);
                 if(status!=Status::Ok) return status;
             }
             if(!defer_initial) {
-                for(auto child=first;child-1<=payload.children.size();++child) {
+                for(auto child=first;child<payload.next_child;++child) {
                     status=initialize_record_defaults(payload,*record_at(payload,child),budget);
                     if(status!=Status::Ok) return status;
                 }
@@ -269,11 +269,11 @@ Status NativeData::select_union_instance(StorageState& control,std::uint64_t id,
                     status=append_record(payload,node,depth+1,control.limits.max_live_instances,
                                          control.account,budget,first,id);
                     if(status!=Status::Ok) return status;
-                    for(auto child=first;child-1<=payload.children.size();++child) {
+                    for(auto child=first;child<payload.next_child;++child) {
                         status=build_record(payload,child,control.limits.max_live_instances,control.account,budget);
                         if(status!=Status::Ok) return status;
                     }
-                    for(auto child=first;child-1<=payload.children.size();++child) {
+                    for(auto child=first;child<payload.next_child;++child) {
                         status=initialize_record_defaults(payload,*record_at(payload,child),budget);
                         if(status!=Status::Ok) return status;
                     }

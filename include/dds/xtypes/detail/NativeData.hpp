@@ -317,6 +317,7 @@ private:
         std::uint32_t node;
         std::size_t depth;
         std::uint64_t parent_id=0;
+        std::uint64_t identity=1;
         bool alive=true;
         AggregateValueSlots aggregate;
         // collection record에는 aggregate 필드가 없으며 동일 owner typed block만 활성화한다.
@@ -354,8 +355,9 @@ private:
         TypeRef resolved_type;
         Kind kind;
         std::variant<FixedScalarValue,Text8,Text16,TypedBlock,InstanceRecord> value;
-        // ID 1은 root, ID >=2는 children[id-2]. 삭제된 ID는 tombstone으로 유지한다.
-        // 동적 내용은 즉시 회수하며 registry capacity 자체는 owner 장부에 남는다.
+        // The root is 1. Children remain sorted by monotonically issued ID.
+        // Compaction changes physical positions only. UINT64_MAX is the exhausted sentinel.
+        std::uint64_t next_child=2;
         std::vector<InstanceRecord,SampleStorageAllocator<InstanceRecord>> children;
         std::size_t live_children=0;
     };
@@ -401,7 +403,8 @@ private:
         void commit() noexcept;
     private:
         PayloadState& payload_;
-        std::size_t size_,live_;
+        std::uint64_t first_new_;
+        std::size_t live_;
         std::uint64_t sequence_;
         std::size_t elements_;
         bool committed_=false;
@@ -1047,7 +1050,7 @@ private:
     static Status read_complex(const StorageState& control,std::uint64_t base,const TypeRef& base_type,
                                const ValueSelector& selector,OperationBudget& budget,NativeData& out) noexcept;
     // 전체 root 복합 교체는 이전 동적 값을 복제하지 않는다.
-    // 기존 ID의 재사용 금지를 위해 old registry 위치는 모두 tombstone으로 남기며,
+    // 교체 전 마지막 발급 번호 이후부터 새 후손 ID를 부여한다.
     // 새 root/후손은 기존 copy_record_tree로 동일 owner의 미발행 후보에 구축한다.
     static Status replace_root_record(StorageState& control,const PayloadState& source,
                                       OperationBudget& budget);

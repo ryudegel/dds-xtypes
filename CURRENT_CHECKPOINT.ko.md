@@ -1,3 +1,7 @@
+## 2026-12-17 — 008 구현 3차 / DCR-547~549
+
+기준 900d444c5c5574fecf3455d67ac95e5a8b5e1fd2. AR-P0-04 IDL topic/representation/verbatim과 기본값·정수식, AR-P0-05 NativeData 논리 ID 분리 및 회수 공간 재사용, AR-P1-08 구조체 상속 KeyHash 투영 변경. §5.25 및 REVIEW_DISPOSITION_R23.tsv 참조. 독립 검토 전 자체 판정은 008 PARTIAL / 제품 NO-GO / 009b HOLD. P0 5·P1 13·P2 12·P3 2 최종 PENDING. 다음 P0-01 profile·IR 경계, P0-02 수신 변환과 P0-03 TypeObject 투영/검증을 계약과 대조하고 나머지 항목 추적. 실행 보류 상태에서 소스와 fixture만 변경했다. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. main·DynamicType·pinned Core·승인 계약 유지. [skip ci]
+
 ## 2026-12-17 — 008 구현 2차 / DCR-546
 
 기준 88501a3d82170e4a898da472f2a30b12761cf3d4. AR-P0-04 일부 반영. IDL typedef·구조체 멤버·union branch에 @unit 문자열과 @default/@min/@max/@range 숫자 리터럴을 연결했다. 기존 arena·metadata·공유 검증 예산을 사용한다. type_parser_boundary_test.cpp에 상속 범위 교집합·실패 원자성·단위 원문 보존 사례 추가. 상수식·비숫자 default·@topic/@verbatim/@data_representation·추가 site 및 실행 검증 OPEN. 008 코드 반영 계속, 009b HOLD, 제품 NO-GO. main·DynamicType·pinned Core·승인 계약 보호. configure/build/compile/link/install/test/CI/benchmark 실행 보류 유지 [skip ci]. NOT RUN / NOT MEASURED.

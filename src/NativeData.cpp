@@ -1,4 +1,6 @@
 #include <dds/xtypes/detail/NativeData.hpp>
+#include <algorithm>
+#include <new>
 
 namespace dds::xtypes::detail {
 
@@ -33,7 +35,7 @@ NativeData::StorageState::StorageState(DataAccessLimits configured,SampleStorage
               reservations(SampleStorageAllocator<MemberReservation>(account)) {}
 
 NativeData::AppendJournal::AppendJournal(PayloadState& payload,std::uint64_t sequence) noexcept
-            : payload_(payload),size_(payload.children.size()),live_(payload.live_children),sequence_(sequence),
+            : payload_(payload),first_new_(payload.next_child),live_(payload.live_children),sequence_(sequence),
               elements_(sequence?record_at(payload,sequence)->elements->size():0) {}
 
 NativeData::AppendJournal::~AppendJournal() noexcept {
@@ -42,7 +44,8 @@ NativeData::AppendJournal::~AppendJournal() noexcept {
                 auto& values=*record_at(payload_,sequence_)->elements;
                 while(values.size()>elements_) values.pop_back();
             }
-            while(payload_.children.size()>size_) payload_.children.pop_back();
+            while(!payload_.children.empty() && payload_.children.back().identity>=first_new_)
+                payload_.children.pop_back();
             payload_.live_children=live_;
         }
 
@@ -887,9 +890,15 @@ NativeData::operator bool() const noexcept { return live(state_); }
 
 const NativeData::InstanceRecord* NativeData::record_at(const PayloadState& payload,std::uint64_t id) noexcept {
         if (id==1) return std::get_if<InstanceRecord>(&payload.value);
-        if (id<2 || id-2>=payload.children.size()) return nullptr;
-        const auto& record=payload.children[static_cast<std::size_t>(id-2)];
-        return record.alive?&record:nullptr;
+        if(id<2 || id>=payload.next_child) return nullptr;
+        const auto& records=payload.children;
+        if(id-2<records.size()){
+            const auto& direct=records[static_cast<std::size_t>(id-2)];
+            if(direct.identity==id)return direct.alive?&direct:nullptr;
+        }
+        const auto found=std::lower_bound(records.begin(),records.end(),id,
+            [](const InstanceRecord& record,std::uint64_t key){return record.identity<key;});
+        return found!=records.end() && found->identity==id && found->alive?std::addressof(*found):nullptr;
     }
 
 NativeData::InstanceRecord* NativeData::record_at(PayloadState& payload,std::uint64_t id) noexcept {
@@ -1655,12 +1664,12 @@ Status NativeData::prepare_map_child(PayloadState& payload,std::uint64_t id,cons
             std::uint64_t first=0;
             status=append_record(payload,value_node,depth+1,limit,account,budget,first,id);
             if(status!=Status::Ok) return status;
-            for(auto child=first;child-1<=payload.children.size();++child) {
+            for(auto child=first;child<payload.next_child;++child) {
                 status=build_record(payload,child,limit,account,budget,defer_initial);
                 if(status!=Status::Ok) return status;
             }
             if(!defer_initial) {
-                for(auto child=first;child-1<=payload.children.size();++child) {
+                for(auto child=first;child<payload.next_child;++child) {
                     status=initialize_record_defaults(payload,*record_at(payload,child),budget);
                     if(status!=Status::Ok) return status;
                 }
@@ -2175,11 +2184,31 @@ Status NativeData::append_record(PayloadState& payload,std::uint32_t node,std::s
                                 std::uint64_t parent,bool alive) {
         auto& records=payload.children;
         if(alive && depth>budget.remaining().depth) return Status::BudgetExceeded;
-        if(!limit || (alive && payload.live_children>=limit-1) || records.size()>=records.max_size() ||
-            records.size()>=(std::numeric_limits<std::uint64_t>::max)()-2)
+        if(!limit || (alive && payload.live_children>=limit-1) ||
+            payload.next_child==(std::numeric_limits<std::uint64_t>::max)())
             return Status::LimitExceeded;
         const auto charged=budget.charge(1,1,sizeof(InstanceRecord));
         if(charged!=Status::Ok) return charged;
+        // Appending can already relocate records. Compact only at this boundary,
+        // after reserving work and without allocating a second registry.
+        if(records.size()==records.capacity() && records.size()>payload.live_children){
+            const auto scan=budget.charge(records.size(),0,0);
+            if(scan!=Status::Ok)return scan;
+            static_assert(std::is_nothrow_move_constructible_v<InstanceRecord>);
+            static_assert(std::is_nothrow_destructible_v<InstanceRecord>);
+            std::size_t write=0;
+            for(std::size_t read=0;read<records.size();++read){
+                if(!records[read].alive)continue;
+                if(write!=read){
+                    auto* slot=std::addressof(records[write]);
+                    slot->~InstanceRecord();
+                    ::new(static_cast<void*>(slot)) InstanceRecord(std::move(records[read]));
+                }
+                ++write;
+            }
+            while(records.size()>write)records.pop_back();
+        }
+        if(records.size()>=records.max_size())return Status::LimitExceeded;
         if(records.size()==records.capacity()) {
             const auto cap=records.capacity();
             const auto max=records.max_size();
@@ -2197,7 +2226,8 @@ Status NativeData::append_record(PayloadState& payload,std::uint32_t node,std::s
         records.back().parent_id=parent;
         records.back().alive=alive;
         if(alive) ++payload.live_children;
-        id=static_cast<std::uint64_t>(records.size())+1;
+        id=payload.next_child++;
+        records.back().identity=id;
         return Status::Ok;
     }
 
@@ -2239,15 +2269,15 @@ Status NativeData::grow_compound(PayloadState& payload,std::uint64_t id,std::uin
         auto status=collection_shape(payload,record->node,declared,element,compound,budget);
         if(status!=Status::Ok) return status;
         if(!compound) return Status::Error;
-        const auto first=static_cast<std::uint64_t>(payload.children.size())+2;
+        const auto first=payload.next_child;
         status=grow_elements(payload,id,count,element,limit,account,budget);
         if(status!=Status::Ok) return status;
-        for(auto child=first;child-1<=payload.children.size();++child) {
+        for(auto child=first;child<payload.next_child;++child) {
             status=build_record(payload,child,limit,account,budget,defer_initial);
             if(status!=Status::Ok) return status;
         }
         if(!defer_initial) {
-            for(auto child=first;child-1<=payload.children.size();++child) {
+            for(auto child=first;child<payload.next_child;++child) {
                 status=initialize_record_defaults(payload,*record_at(payload,child),budget);
                 if(status!=Status::Ok) return status;
             }
@@ -2778,12 +2808,12 @@ Status NativeData::create_optional_child(PayloadState& payload,std::uint64_t par
             auto status=append_record(payload,node,depth+1,limit,account,budget,first,parent);
             if(status!=Status::Ok) return status;
             // append 이후 부모의 참조를 다시 구한다.
-            for(auto id=first;id-1<=payload.children.size();++id) {
+            for(auto id=first;id<payload.next_child;++id) {
                 status=build_record(payload,id,limit,account,budget,defer_initial);
                 if(status!=Status::Ok) return status;
             }
             if(!defer_initial) {
-                for(auto id=first;id-1<=payload.children.size();++id) {
+                for(auto id=first;id<payload.next_child;++id) {
                     status=initialize_record_defaults(payload,*record_at(payload,id),budget);
                     if(status!=Status::Ok) return status;
                 }
@@ -3049,19 +3079,13 @@ Status NativeData::replace_root_record(StorageState& control,const PayloadState&
         auto next=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
             old.layout,old.resolved_type,old.kind,account);
         next->value.emplace<InstanceRecord>(account,root->node,1);
-        // old ID 공간 + 실제 살아 있는 source 후손의 최종 registry 크기를 한 번 확보.
-        if(source.live_children>max-old.children.size()) return Status::LimitExceeded;
-        const auto count=old.children.size()+source.live_children;
+        next->next_child=old.next_child;
+        const auto count=source.live_children;
         if(count>next->children.max_size() || count>max/sizeof(InstanceRecord))
             return Status::LimitExceeded;
         status=budget.charge(0,0,count*sizeof(InstanceRecord));
         if(status!=Status::Ok) return status;
         if(count) next->children.reserve(count);
-        for(const auto& record:old.children) {
-            std::uint64_t dead=0;
-            status=append_record(*next,record.node,record.depth,limit,account,budget,dead,record.parent_id,false);
-            if(status!=Status::Ok) return status;
-        }
         status=copy_record_tree(*next,1,source,1,limit,account,budget);
         if(status!=Status::Ok) return status;
         control.payload.swap(next);
@@ -3255,7 +3279,8 @@ Status NativeData::expand_initial_prefixes(PayloadState& payload,const InitialVa
         }
         // 명시 초기값과 무관한 union도 자신의 discriminator 기본값으로 선택한다.
         // 새로 추가된 기본 branch의 후손도 append-only 순회에 포함한다.
-        for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
+        for(std::size_t registry_index=0;registry_index<=payload.children.size();++registry_index) {
+            const auto id=registry_index?payload.children[registry_index-1].identity:std::uint64_t{1};
             const auto debit=budget.charge(1,0,0);
             if(debit!=Status::Ok) return debit;
             const auto* record=record_at(payload,id);
@@ -3331,7 +3356,8 @@ Status NativeData::apply_initial_values(PayloadState& payload,const InitialValue
                 return Status::InvalidArgument;
         std::size_t pos=0;
         // root ID=1 및 append-only child ID 순으로 순회하여 초기값 그룹을 한 번만 소비.
-        for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
+        for(std::size_t registry_index=0;registry_index<=payload.children.size();++registry_index) {
+            const auto id=registry_index?payload.children[registry_index-1].identity:std::uint64_t{1};
             const auto debit=budget.charge(1,0,0);
             if(debit!=Status::Ok) return debit;
             auto* block=block_at(payload,id);
@@ -3375,9 +3401,10 @@ Status NativeData::init_structure(PayloadState& payload,const InitialValues* ini
         payload.value.emplace<InstanceRecord>(account,root,1);
         if(source) {
             if(source->live_children>=limit) return Status::LimitExceeded;
-            // clone/stage는 전체 registry 길이를 이미 알고 있다. ID/tombstone 순서는
-            // 유지하면서 geometric reserve 및 기존 record relocation만 제거한다.
-            const auto count=source->children.size();
+            // Copy only live records. Logical IDs, including gaps, survive staging.
+            const auto count=source->live_children;
+            const auto scan=budget.charge(source->children.size(),0,0);
+            if(scan!=Status::Ok)return scan;
             if(count>payload.children.max_size() ||
                count>(std::numeric_limits<std::size_t>::max)()/sizeof(InstanceRecord))
                 return Status::LimitExceeded;
@@ -3387,17 +3414,20 @@ Status NativeData::init_structure(PayloadState& payload,const InitialValues* ini
             const auto status=clone_record(payload,*record_at(payload,1),*record_at(*source,1),budget);
             if(status!=Status::Ok) return status;
             for(const auto& old:source->children) {
+                if(!old.alive)continue;
+                payload.next_child=old.identity;
                 std::uint64_t id=0;
-                const auto added=append_record(payload,old.node,old.depth,limit,account,budget,id,old.parent_id,old.alive);
+                const auto added=append_record(payload,old.node,old.depth,limit,account,budget,id,old.parent_id);
                 if(added!=Status::Ok) return added;
-                if(!old.alive) continue;
                 const auto copied=clone_record(payload,*record_at(payload,id),old,budget);
                 if(copied!=Status::Ok) return copied;
             }
+            payload.next_child=source->next_child;
             return Status::Ok;
         }
         const bool defer_initial=decode_shape_only || (initial && !initial->empty());
-        for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
+        for(std::size_t registry_index=0;registry_index<=payload.children.size();++registry_index) {
+            const auto id=registry_index?payload.children[registry_index-1].identity:std::uint64_t{1};
             const auto status=build_record(payload,id,limit,account,budget,defer_initial);
             if(status!=Status::Ok) return status;
         }
@@ -3410,7 +3440,8 @@ Status NativeData::init_structure(PayloadState& payload,const InitialValues* ini
             const auto status=apply_initial_values(payload,*initial,account,budget);
             if(status!=Status::Ok) return status;
         }
-        for(std::uint64_t id=1;id-1<=payload.children.size();++id) {
+        for(std::size_t registry_index=0;registry_index<=payload.children.size();++registry_index) {
+            const auto id=registry_index?payload.children[registry_index-1].identity:std::uint64_t{1};
             auto* record=record_at(payload,id);
             if(!record) continue;
             const auto status=initialize_record_defaults(payload,*record,budget);
@@ -3528,11 +3559,11 @@ Status NativeData::validate_candidate(const StorageState& control,OperationBudge
                     declared=*layout.nodes[declared].related;
                 }
                 const auto* record=record_at(p,child);const auto* owner=record_at(p,parent);
-                if(!record || !owner || child<=parent || child<2 || child-2>=total ||
+                if(!record || !owner || child<=parent || child<2 ||
                    record->parent_id!=parent || record->node!=declared ||
                    owner->depth==(std::numeric_limits<std::size_t>::max)() ||
                    record->depth!=owner->depth+1 ||
-                   !mark_once(incoming,static_cast<std::size_t>(child-2)))
+                   !mark_once(incoming,static_cast<std::size_t>(record-p.children.data())))
                     return Status::Error;
                 return Status::Ok;
             };
@@ -3547,11 +3578,12 @@ Status NativeData::validate_candidate(const StorageState& control,OperationBudge
             }
             if(!record_at(p,1)) return total || p.live_children?Status::Error:Status::Ok;
             std::size_t live_count=0;
-            for(std::uint64_t id=1;id-1<=total;++id) {
+            for(std::size_t registry_index=0;registry_index<=total;++registry_index) {
+                const auto id=registry_index?p.children[registry_index-1].identity:std::uint64_t{1};
                 const auto* r=record_at(p,id);if(!r) continue;
                 if(id!=1) {
                     ++live_count;
-                    if(!marked(incoming,static_cast<std::size_t>(id-2))) return Status::Error;
+                    if(!marked(incoming,registry_index-1)) return Status::Error;
                 } else if(r->parent_id || r->depth!=1 || r->node!=layout.resolved_root) return Status::Error;
                 if(r->depth>budget.remaining().depth) return Status::BudgetExceeded;
                 if(r->node>=layout.nodes.size()) return Status::Error;
@@ -3692,6 +3724,7 @@ Status NativeData::prepare_payload_candidate(const StorageState& control,Operati
             const auto& account=control.account;
             auto next=std::allocate_shared<PayloadState>(SampleStorageAllocator<PayloadState>(account),
                 source.layout,source.resolved_type,source.kind,account);
+            next->next_child=source.next_child;
             Status status=Status::Ok;
             if(replacement_count) {
                 // 기존 immutable element metadata만 재사용한다. old vector/기본값 복사 금지.

@@ -997,6 +997,9 @@ Status StagedWrite::commit() noexcept {
 
 void StagedWrite::abort() noexcept {
         if(control_ && control_->active_stage_serial==serial_) {
+            // A caller may have observed staged IDs even when the value never commits.
+            if(control_->payload && control_->staged_payload)
+                control_->payload->next_child=control_->staged_payload->next_child;
             control_->staged_payload.reset();
             control_->active_stage_serial.reset();
             control_->stage_poisoned=false;

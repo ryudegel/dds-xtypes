@@ -52,6 +52,26 @@ int main(){
     check(stage.prepare_child(1,address,child,budget)==Status::Ok && child==6);
     stage.abort();
     check(root.storage_usage(usage)==Status::Ok && usage.live_instances==1);
+    // An aborted stage may have returned an ID. It must never resolve to a
+    // child created in a later stage, even after physical slot reuse.
+    const auto abandoned=child;
+    check(root.begin_write(layout,stage,budget)==Status::Ok);
+    check(stage.prepare_child(1,address,child,budget)==Status::Ok && child>abandoned);
+    check(stage.prepare_child(child,seq,block,budget)==Status::Ok && block>child);
+    check(stage.commit_checked(budget)==Status::Ok);
+    check(root.erase(member(2),budget)==Status::Ok);
+    std::size_t plateau=0;
+    for(unsigned i=0;i<512;++i){
+        auto churn=enough();
+        check(root.ensure_optional(member(2),churn)==Status::Ok);
+        check(root.item_count(selector,n,churn)==Status::Ok && n==0);
+        check(root.bind_read(layout,bound)==Status::Ok);
+        check(bound.collection_count(block,n,churn)==Status::NotFound);
+        check(root.erase(member(2),churn)==Status::Ok);
+        check(root.storage_usage(usage)==Status::Ok && usage.live_instances==1);
+        if(!i)plateau=usage.charged_bytes;
+        check(usage.charged_bytes==plateau);
+    }
     auto small=cap;small.max_live_instances=2;
     check(NativeData::create(layout,{},small,budget,root)==Status::Ok);
     check(root.begin_write(layout,stage,budget)==Status::Ok);

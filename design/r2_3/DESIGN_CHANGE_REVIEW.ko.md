@@ -438,3 +438,15 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 [IDL 4.2 §8.3.3.1–5](https://www.omg.org/spec/IDL/4.2/PDF) 적용 범위 중 annotation이 선언 앞에 붙는 경우만 처리한다. 별칭과 멤버 선언을 먼저 확정하고 동일 arena에서 형식을 확인한다. @unit의 인용부호 내부 escape 표기와 디코딩한 UTF-8 단위를 각각 보존한다. 단위 환산은 하지 않는다. @range의 min/max는 이름 순서를 바꿔도 되고 같은 경계의 중복은 거부한다. alias와 로컬 범위는 기존 NumericRanges에서 교차 검증한다. 숫자 기본값과 유효 범위가 맞지 않으면 이전 문서를 유지한다. 기존 @default_literal 경로는 독립적이다.
 
 신규 예산 전달 메서드는 기존 builder 검증을 호출한다. 임시 범위 map, 원문 복제와 immutable metadata 비용은 실측 전이다. 숫자의 부호와 피연산자 사이 공백은 정규화한다. 임의 상수식·기호 참조, 런타임 초기화·형변환, XML 및 PSM/wire roundtrip을 보장하지 않는다. 독립 검토 시 include 수명, 교차 선언, 범위 충돌, steps/bytes 경계 및 실패 후 재사용 확인 필요.
+
+### 5.25 008 3차 구현과 EXIT 재대조
+
+기준 900d444c5c5574fecf3455d67ac95e5a8b5e1fd2. AR-P0-04 IDL topic/representation/verbatim과 기본값·정수식, AR-P0-05 NativeData 논리 ID 분리 및 회수 공간 재사용, AR-P1-08 구조체 상속 KeyHash 투영 변경. §5.25 및 REVIEW_DISPOSITION_R23.tsv 참조. 독립 검토 전 자체 판정은 008 PARTIAL / 제품 NO-GO / 009b HOLD. P0 5·P1 13·P2 12·P3 2 최종 PENDING. 다음 P0-01 profile·IR 경계, P0-02 수신 변환과 P0-03 TypeObject 투영/검증을 계약과 대조하고 나머지 항목 추적. 실행 보류 상태에서 소스와 fixture만 변경했다. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. main·DynamicType·pinned Core·승인 계약 유지. [skip ci]
+
+**DCR-547 / P0-04** [XTypes 1.3 §7.3.1.2.1.15–16](https://www.omg.org/spec/DDS-XTypes/1.3/PDF)과 [IDL 4.2 §8.3.3, §8.3.5.1](https://www.omg.org/spec/IDL/4.2/PDF) 참조. @topic은 직접 구조체·union에서 기존 define_node의 nested 해제 규칙을 사용한다. 명시 이름과 플랫폼을 보존한다. 표현 마스크는 module defaults와 선언의 교집합을 적용하는 기존 내부 정책을 따른다. XCDR 표기는 XCDR1으로 읽고 OR는 수치로 정규화한다. 여러 verbatim과 unit을 한 site의 text snapshot에 합친다. verbatim을 실행하지 않는다. 문자열·문자·Boolean·열거 기본값과 정수 표현식 일부를 지원한다. 참조 상수는 활성 scope에서 찾고 대상 폭에서 정수식 평가 후 범위를 검사한다. 복합식은 원문을 descriptor literal로 위장하지 않는다. 임의 실수식, 모든 조합·site 및 XML 동등성은 미확정이다.
+
+**DCR-548 / P0-05** 슬롯 번호를 외부 ID로 사용하지 않는다. 단일 payload의 정렬된 레코드에서 기존 직접 조회가 맞지 않을 때 이진 검색한다. 물리 공간이 찬 경우에만 dead 레코드를 제외하고 순서를 유지한 채 이동한다. 기존 reserve와 동일하게 append 후에는 포인터 대신 ID로 재조회한다. 후보 clone은 live 항목만 복사하고 루트 교체는 이전 발급 상한 다음부터 시작한다. stage abort는 발급 상한을 원본에 넘긴다. seal bitmap은 물리 위치로 검사한다. UINT64_MAX는 소진 표시다. 이전 설계의 generation 비트 분할 대신 단조 ID를 선택한 이유는 parent-before-child 순서와 기존 64비트 ID를 유지하기 위해서다. 비연속 조회 비용, allocator 실패·roll-back, 동시 대여, sparse seal 및 ABI는 재검토 대상이다. fixture는 512회 optional 재생성 후 charged_bytes 안정성과 폐기 ID를 확인하도록 작성했다. 측정 결과는 없다.
+
+**DCR-549 / P1-08** XTypes 1.3 §7.6.8에 따라 ValueLayout의 base-first slot과 원래 선언 site를 사용하고 깊이마다 member ID로 정렬한다. 직접 및 중첩 상속에서 UInt16 뒤 UInt64의 정렬과 12바이트 키를 고정 벡터로 추가했다. 기존 leaf·bound·optional 제한 유지. enum/bitmask/union/collection 전체 키 지원, 실측 및 상호운용 판정은 OPEN이다.
+
+**EXIT** 원래 32개 행의 결정 상태를 보존한다. P0-01은 승인 계약과 실행 profile 경계, P0-02는 writer decode 이후 reader 진화·복구, P0-03은 native Complete/Minimal 투영과 SCC 증거 통합이 남았다. 해당 필수 동작은 보류 승인으로 대체하지 않는다. P0-04/05와 P1-08은 변경 근거만 추가했다. 다른 P1과 P2/P3은 기존 owner와 검증 계획을 유지한다. 168파일·25영역 최종 판정과 독립 재검토, 사용자 수락도 OPEN이다.

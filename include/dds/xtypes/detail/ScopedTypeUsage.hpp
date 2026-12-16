@@ -31,8 +31,8 @@ inline bool same_scoped_usage(const TypeUsageMetadata& lhs, const TypeUsageMetad
     return !lhs.topic || (lhs.topic->name == rhs.topic->name && lhs.topic->platform == rhs.topic->platform);
 }
 // Sparse omission is safe only for truly unrestricted, unannotated types.
-inline TypeUsage::Ref build_scoped_type_usage(const ScopedTypeModel& model,
-    TypeUsageLimits limits = {}, std::size_t steps = 1000000) {
+inline TypeUsage::Ref build_scoped_type_usage_with_budget(const ScopedTypeModel& model,
+    TypeUsageLimits limits, std::size_t& steps) {
     if (model.arena().size() > steps) throw std::length_error("source usage scan budget");
     TypeUsageBuilder builder(model.arena_ref(), limits);
     for (std::size_t i = 0; i < model.arena().size(); ++i) {
@@ -41,6 +41,10 @@ inline TypeUsage::Ref build_scoped_type_usage(const ScopedTypeModel& model,
         if (!same_scoped_usage(expected, {})) builder.add(id, expected);
     }
     return builder.freeze();
+}
+inline TypeUsage::Ref build_scoped_type_usage(const ScopedTypeModel& model,
+    TypeUsageLimits limits = {}, std::size_t steps = 1000000) {
+    return build_scoped_type_usage_with_budget(model,limits,steps);
 }
 // Compare provenance, not just the resulting bit mask. A missing sidecar is
 // acceptable only if every declaration has default usage; imported/raw arena
