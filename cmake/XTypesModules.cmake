@@ -1,6 +1,6 @@
 # One explicit module graph for CMake targets and source dependency audits.
 # Lower layers precede consumers. No product, parser, runtime or CDR dependency.
-set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view type_builder annotation_literals type_parser binding_model key_layout dynamic_data dynamic_type psm2012_bridge type_object type_support_contract type_discovery)
+set(xtypes_modules foundation graph scope arena scope_binding annotations model_ref declaration_model type_view type_builder annotation_literals type_parser binding_model key_layout dynamic_data dynamic_type psm2012_bridge type_object_dto type_object type_lookup type_support_contract type_discovery)
 set(xtypes_headers_foundation ByteView.hpp ScalarValue.hpp OperationBudget.hpp NameValidation.hpp TypeMetadata.hpp MemberId.hpp WireSchema.hpp WireLeafAssignment.hpp WireAssignability.hpp KeyHash.hpp CanonicalBoolean.hpp UnionCases.hpp UnionMemberIds.hpp BitsetLayout.hpp AnnotationValue.hpp ScopeDefaults.hpp Representation.hpp SourceUsage.hpp)
 set(xtypes_headers_graph TypeGraph.hpp)
 set(xtypes_headers_scope ScopeRegistry.hpp ScopeSession.hpp)
@@ -72,11 +72,19 @@ set(xtypes_headers_psm2012_bridge Psm2012TypeKind.hpp Psm2012Reference.hpp Psm20
 set(xtypes_deps_psm2012_bridge model_ref type_builder binding_model dynamic_type)
 set(xtypes_tests_psm2012_bridge psm2012_type_kind_test psm2012_reference_test psm2012_union_annotation_test)
 
-set(xtypes_headers_type_object TypeLookupDto.hpp TypeObjectDto.hpp TypeObjectImport.hpp MinimalTypeObject.hpp CompleteAggregateValidation.hpp)
-set(xtypes_deps_type_object model_ref foundation)
+# Annex B DTO는 native model, DAT, parser, CDR 없이 독립 사용한다.
+set(xtypes_headers_type_object_dto TypeLookupDto.hpp TypeObjectDto.hpp)
+set(xtypes_deps_type_object_dto foundation)
+set(xtypes_headers_type_object TypeObjectImport.hpp MinimalTypeObject.hpp CompleteAggregateValidation.hpp)
+set(xtypes_deps_type_object model_ref foundation type_object_dto)
 set(xtypes_tests_type_object type_object_import_test minimal_type_object_test)
+
+# 검증된 body 저장/조회는 DAT 및 native import에 의존하지 않는다.
+set(xtypes_headers_type_lookup TypeLookupStore.hpp)
+set(xtypes_deps_type_lookup foundation type_object_dto)
+set(xtypes_tests_type_lookup type_lookup_boundary_test)
 
 set(xtypes_headers_type_support_contract TypeSupport.hpp)
 set(xtypes_deps_type_support_contract foundation)
-set(xtypes_headers_type_discovery TypeConsistency.hpp EndpointMatch.hpp TypeLookupStore.hpp TypeRegistry.hpp)
-set(xtypes_deps_type_discovery foundation model_ref dynamic_data type_object type_support_contract)
+set(xtypes_headers_type_discovery TypeConsistency.hpp EndpointMatch.hpp TypeRegistry.hpp)
+set(xtypes_deps_type_discovery foundation model_ref dynamic_data type_object type_object_dto type_lookup type_support_contract)

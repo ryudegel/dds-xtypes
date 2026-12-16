@@ -1,9 +1,12 @@
 #pragma once
 #include "OperationBudget.hpp"
 #include "TypeObjectDto.hpp"
+#include <algorithm>
 #include <array>
+#include <memory>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace dds::xtypes::type_object_preview {

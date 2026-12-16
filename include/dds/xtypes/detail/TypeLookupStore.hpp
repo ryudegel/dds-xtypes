@@ -31,16 +31,10 @@ public:
 
     Status get_types_before(const TypeObjectQuery& query,LookupDeadline deadline,
                             OperationBudget& budget,TypeObjectReply& out) const noexcept {
-        const auto before=check_deadline(deadline);
-        if(before!=Status::Ok) return before;
         TypeObjectReply candidate;
-        const auto status=get_types(query,budget,candidate);
-        if(status!=Status::Ok) return status;
-        // 응답 후보를 만드는 동안 만료됐으면 호출자 출력에 발행하지 않는다.
-        const auto last=check_deadline(deadline);
-        if(last!=Status::Ok) return last;
-        out=std::move(candidate);
-        return Status::Ok;
+        const auto st=read_before(query,deadline,QueryDomain::Ordinary,budget,candidate.objects);
+        if(st==Status::Ok)out=std::move(candidate);
+        return st;
     }
 
     Status insert(const VerifiedLookupObject& verified,OperationBudget& budget) noexcept {
@@ -97,25 +91,25 @@ private:
     enum class Domain {Complete,Minimal,CompleteScc,MinimalScc};
     enum class QueryDomain {Ordinary,Components,Mixed};
     using Key=std::tuple<Domain,type_object_preview::EquivalenceHash,std::int32_t>;
-    // 동일 mutex 아래 모든 본문 복사. deadline 확인은 clock lock의
-    // 역순 중첩을 막기 위해 저장소 lock 밖에서 수행한다.
+    // ordinary/SCC/mixed 모두 같은 deadline 경계를 사용한다.
+    // candidate는 공개 함수의 지역 응답만 허용한다. 실패 시 부분 결과를
+    // 폐기하며 호출자 출력은 변경하지 않는다. clock 확인은 store lock 밖이다.
     Status read_before(const TypeObjectQuery& query,LookupDeadline deadline,QueryDomain domain,
-                       OperationBudget& budget,std::vector<ObjectRecord>& out) const noexcept {
+                       OperationBudget& budget,std::vector<ObjectRecord>& candidate) const noexcept {
         auto st=check_deadline(deadline);if(st!=Status::Ok)return st;
-        std::vector<ObjectRecord> candidate;
         st=read_records(query,domain,budget,candidate);if(st!=Status::Ok)return st;
-        st=check_deadline(deadline);if(st!=Status::Ok)return st;
-        out=std::move(candidate);return Status::Ok;
+        return check_deadline(deadline);
     }
+    // 동일 mutex 아래 지역 응답을 직접 구성한다. 조회 실패 시 candidate는
+    // 부분 채움 상태일 수 있으므로 공개 출력으로 발행하지 않는다.
     Status read_records(const TypeObjectQuery& query,QueryDomain domain,OperationBudget& budget,
-                        std::vector<ObjectRecord>& out) const noexcept {
+                        std::vector<ObjectRecord>& candidate) const noexcept {
         if(query.roots.empty())return Status::InvalidArgument;
         const auto n=query.roots.size();
         if(n>max_query_items_ || n>(std::numeric_limits<std::size_t>::max)()/sizeof(ObjectRecord))
             return Status::LimitExceeded;
         auto st=budget.charge(n,n,n*sizeof(ObjectRecord));if(st!=Status::Ok)return st;
         try{
-            std::vector<ObjectRecord> candidate;
             const std::lock_guard<std::mutex> lock(mutex_);
             candidate.reserve(n);
             for(const auto& root:query.roots){
@@ -126,7 +120,7 @@ private:
                 st=budget.charge(1,1,found->second.size());if(st!=Status::Ok)return st;
                 candidate.push_back({root,found->second});
             }
-            out=std::move(candidate);return Status::Ok;
+            return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
