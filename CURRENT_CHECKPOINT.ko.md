@@ -1,3 +1,7 @@
+## 2026-12-17 — 008 구현 4차 / DCR-550~551
+
+기준 ae7935a547ccb635d434e8886f062ba655d41a8e. AR-P0-01 동적 샘플의 표현 제한 적용 및 AR-P0-02 명시적 writer layout 수신·구조체 필드 변환 부분 구현. §5.26 참조. 사용자 지시에 따라 구현 완료 시점부터 시험 시작. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 008 PARTIAL / 제품 NO-GO / 009b HOLD. 독립 검토 전 P0 5·P1 13·P2 12·P3 2 PENDING 유지. 다음 AR-P0-03 TypeObject 투영 및 남은 실행 계약 추적. main·DynamicType·pinned Core·승인 계약 유지. [skip ci]
+
 ## 2026-12-17 — 008 구현 3차 / DCR-547~549
 
 기준 900d444c5c5574fecf3455d67ac95e5a8b5e1fd2. AR-P0-04 IDL topic/representation/verbatim과 기본값·정수식, AR-P0-05 NativeData 논리 ID 분리 및 회수 공간 재사용, AR-P1-08 구조체 상속 KeyHash 투영 변경. §5.25 및 REVIEW_DISPOSITION_R23.tsv 참조. 독립 검토 전 자체 판정은 008 PARTIAL / 제품 NO-GO / 009b HOLD. P0 5·P1 13·P2 12·P3 2 최종 PENDING. 다음 P0-01 profile·IR 경계, P0-02 수신 변환과 P0-03 TypeObject 투영/검증을 계약과 대조하고 나머지 항목 추적. 실행 보류 상태에서 소스와 fixture만 변경했다. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. main·DynamicType·pinned Core·승인 계약 유지. [skip ci]

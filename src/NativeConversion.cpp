@@ -38,9 +38,10 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             const auto& reader=(*to.nodes())[r];const auto& writer=(*from.nodes())[w];
             const bool structure=reader.kind==Kind::Structure;
             // 양의 wire assignability는 모든 native execution action의 지원을 보증하지 않는다.
-            // 이 flat plan에는 MissingTarget/SkipSource/Promote action이 아직 없다.
+            // Extra writer fields were already decoded and validated. Only
+            // emit reader actions after the directional wire comparison.
             if(structure){
-                if(writer.kind!=Kind::Structure || reader.members.size()!=writer.members.size())
+                if(writer.kind!=Kind::Structure)
                     return Status::Unsupported;
             }else if(wire_leaf_assignment(reader.kind,writer.kind)!=true)return Status::Unsupported;
             const auto count=structure?reader.members.size():1;
@@ -58,18 +59,24 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
                 // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
                 // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.
                 st=target.resolve_structure_member(r,rm.id,budget,ra);if(st!=Status::Ok)return st;
+                auto child=rm.child;
+                st=resolve(to,child,budget);if(st!=Status::Ok)return st;
+                const auto& leaf=(*to.nodes())[child];
                 st=source.resolve_structure_member(w,rm.id,budget,wa);
-                if(st==Status::NotFound)return Status::Unsupported;
+                if(st==Status::NotFound){
+                    if(rm.key || rm.must_understand || !wire_leaf_kind(leaf.kind))return Status::Unsupported;
+                    auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
+                    missing.action=Action::DefaultMissing;
+                    next->steps.push_back(std::move(missing));
+                    continue;
+                }
                 if(st!=Status::Ok)return st;
                 LayoutMemberDeclaration declared;
                 st=source.structure_member_declaration(wa,budget,declared);if(st!=Status::Ok)return st;
                 const auto& wm=std::get<StructSpec>(declared.owner.spec()).members.at(declared.index);
                 if(wm.non_serialized || wm.optional || wm.external)return Status::Unsupported;
-                auto child=rm.child;
                 auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
-                st=resolve(to,child,budget);if(st!=Status::Ok)return st;
                 st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
-                const auto& leaf=(*to.nodes())[child];
                 if(wire_leaf_assignment(leaf.kind,(*from.nodes())[source_child].kind)!=true)
                     return Status::Unsupported;
                 next->steps.push_back(step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key));
@@ -104,7 +111,19 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
         StagedWrite stage;
         st=target.begin_write(plan.target(),stage,budget);if(st!=Status::Ok)return st;
         try{
+            const auto restore_default=[&](const NativeConversionPlan::Step& item)->Status {
+                if(!item.member || item.key)return Status::Unsupported;
+                ValueSelector selector;
+                const auto debit=budget.charge(1,1,sizeof(decltype(selector.path)::value_type));
+                if(debit!=Status::Ok)return debit;
+                selector.path.emplace_back(MemberSelector{*item.member});
+                return stage.clear(ClearMode::Value,selector,budget);
+            };
             for(const auto& step:*plan.steps()){
+                if(step.action==NativeConversionPlan::Action::DefaultMissing){
+                    st=restore_default(step);if(st!=Status::Ok)return st;
+                    continue;
+                }
                 ValueInput value{};
                 st=step.source?read.read_slot(1,*step.source,value,budget):read.read_root_value(value,budget);
                 if(st!=Status::Ok)return st;
@@ -117,12 +136,7 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
                         // 키, 예산, 할당, 바인딩 실패는 값으로 대체할 수 없다.
                         if(step.key || step.on_failure==TryConstruct::Discard)return Status::LimitExceeded;
                         if(step.on_failure==TryConstruct::UseDefault){
-                            if(!step.member)return Status::Unsupported;
-                            ValueSelector selector;
-                            st=budget.charge(1,1,sizeof(decltype(selector.path)::value_type));
-                            if(st!=Status::Ok)return st;
-                            selector.path.emplace_back(MemberSelector{*step.member});
-                            st=stage.clear(ClearMode::Value,selector,budget);if(st!=Status::Ok)return st;
+                            st=restore_default(step);if(st!=Status::Ok)return st;
                             continue;
                         }
                         if(step.on_failure!=TryConstruct::Trim)return Status::Unsupported;

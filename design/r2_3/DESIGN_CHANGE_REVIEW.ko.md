@@ -450,3 +450,9 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 **DCR-549 / P1-08** XTypes 1.3 §7.6.8에 따라 ValueLayout의 base-first slot과 원래 선언 site를 사용하고 깊이마다 member ID로 정렬한다. 직접 및 중첩 상속에서 UInt16 뒤 UInt64의 정렬과 12바이트 키를 고정 벡터로 추가했다. 기존 leaf·bound·optional 제한 유지. enum/bitmask/union/collection 전체 키 지원, 실측 및 상호운용 판정은 OPEN이다.
 
 **EXIT** 원래 32개 행의 결정 상태를 보존한다. P0-01은 승인 계약과 실행 profile 경계, P0-02는 writer decode 이후 reader 진화·복구, P0-03은 native Complete/Minimal 투영과 SCC 증거 통합이 남았다. 해당 필수 동작은 보류 승인으로 대체하지 않는다. P0-04/05와 P1-08은 변경 근거만 추가했다. 다른 P1과 P2/P3은 기존 owner와 검증 계획을 유지한다. 168파일·25영역 최종 판정과 독립 재검토, 사용자 수락도 OPEN이다.
+
+### 5.26 008 구현 4차 — DCR-550~551
+
+- DCR-550. 동적 샘플 계획 생성 시 루트 선언과 별칭 체인의 유효 표현 집합에 TX 또는 RX XCDR 버전이 포함되는지 확인한다. 별칭 순회 비용을 예산에서 차감한다. 멤버별 독립 제한이나 KeyHash 규칙을 추가하지 않는다. 전체 ValidatedProfile 및 IR 계약 대조는 남아 있다.
+- DCR-551. DynamicTypeSupport::deserialize_from은 동일 layout에 기존 경로를 사용한다. 다른 layout에는 명시적 graph RX 설정이 필요하다. 재사용 가능한 ReceivePlan은 writer 기준 프레임 및 본문을 임시 NativeData에 먼저 해석하고 방향별 할당 가능성 판정을 통과한 변환 계획으로 reader에 반영한다. 추가 writer 필드도 디코딩한다. 누락된 reader 필드 중 지원되는 비키·비필수 이해 일반 스칼라 및 문자열은 선언 기본값을 복원한다. optional/external 및 중첩 구조체의 일반 변환, 자동 endpoint 선택은 이번 범위에 포함하지 않는다. 임시 샘플과 변환 단계가 예산을 공유한다.
+- 구현 완료 후 표현 제한·별칭, XCDR1/2 프레임, 필드 추가·삭제·재배열, 잘못된 writer 값과 실패 시 대상 보존을 확인할 예정이다. 실행 결과와 독립 검토 판정은 없다.

@@ -31,6 +31,23 @@ struct DynamicSupportOptions {
 class DynamicTypeSupport final : public TypeSupport {
     struct State;
 public:
+    // Explicit writer layout and reader layout. No TX profile or type-name
+    // fallback is used to infer how incoming bytes should be decoded.
+    class ReceivePlan final {
+    public:
+        static Status bind(const ValueLayout& writer,const ValueLayout& reader,
+                           const DynamicSupportOptions& receive,OperationBudget& budget,ReceivePlan& out) noexcept;
+        Status decode_exact(ByteView input,NativeData& target,OperationBudget& budget) const noexcept;
+    private:
+        ValueLayout writer_,reader_;
+        DataAccessLimits scratch_limits_{};
+        BarePrimitiveProfile rx_{};
+        std::optional<cdr::WireContext> context_;
+        cdr::Encoding encoding_=cdr::Encoding::PLAIN;
+        DynamicDecoder decoder_;
+        NativeConversionPlan conversion_;
+    };
+
     DynamicTypeSupport() noexcept=default;
     using TypeSupport::serialize_into;
 
@@ -174,6 +191,8 @@ public:
                      std::vector<std::uint8_t>& out) const noexcept override;
     Status data_to_string(const ConstSampleRef& sample,std::size_t max_chars,OperationBudget& budget,
                           std::string& out) const noexcept override;
+    Status deserialize_from(const ValueLayout& writer,ByteView bytes,const SampleRef& sample,
+                            OperationBudget& budget) const noexcept;
     Status deserialize(ByteView bytes,const SampleRef& sample,OperationBudget& budget) const noexcept override;
     static Status register_execution(TypeRegistry& registry,std::string_view name,
             const OrdinaryRegistrationEvidence& evidence,std::shared_ptr<const DynamicTypeSupport> support,

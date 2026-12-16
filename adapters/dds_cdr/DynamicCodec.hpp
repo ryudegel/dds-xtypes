@@ -25,12 +25,37 @@ struct BarePrimitiveProfile {
     cdr::CdrVersion version=cdr::CdrVersion::XCDR2;
 };
 
+// Enforce declaration and module restrictions on the sample root only.
+// Member codecs and canonical KeyHash are not independent sample roots.
+inline Status admit_sample_profile(const ValueLayout& layout,const BarePrimitiveProfile& profile,
+                                   OperationBudget& budget) noexcept {
+    if(!layout || !profile.max_bytes ||
+       (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE) ||
+       (profile.version!=cdr::CdrVersion::XCDR1 && profile.version!=cdr::CdrVersion::XCDR2))
+        return Status::InvalidArgument;
+    const auto type=layout.model_type();
+    const auto metadata=type.metadata();
+    if(!metadata || !metadata->parts().usage)return Status::Ok;
+    const auto required=profile.version==cdr::CdrVersion::XCDR1?RepresentationId::Xcdr1:RepresentationId::Xcdr2;
+    auto id=type.node();
+    const auto& usage=*metadata->parts().usage;
+    for(;;){
+        const auto debit=budget.charge(1,0,0);
+        if(debit!=Status::Ok)return debit;
+        if(!(usage.at(id).representations.effective() & representation_bit(required)))return Status::Unsupported;
+        const auto* alias=std::get_if<AliasSpec>(&type.arena()->at(id));
+        if(!alias)return Status::Ok;
+        id=alias->base;
+    }
+}
+
 class PrimitiveWirePlan final {
 public:
     // 기존 layout의 root/element alias를 해소하고 지원되는 정확한 형식만 허용한다.
     static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
                           OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
-        if(!layout) return Status::InvalidArgument;
+        const auto admission=admit_sample_profile(layout,profile,budget);
+        if(admission!=Status::Ok)return admission;
         return compile_node(layout,layout.root(),profile,budget,out);
     }
 private:
@@ -263,6 +288,8 @@ public:
     static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
                           OperationBudget& budget,FinalAggregatePlan& out) noexcept {
         if(!is_structure(layout)) return Status::Unsupported;
+        const auto admission=admit_sample_profile(layout,profile,budget);
+        if(admission!=Status::Ok)return admission;
         try {
             const auto& l=*layout.state_;
             auto status=budget.charge(1,1,sizeof(State));

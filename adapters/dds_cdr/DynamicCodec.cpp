@@ -7,6 +7,10 @@ namespace dds::xtypes::detail {
 Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
                          cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) noexcept {
     if(!ir || !valid_profile(profile,map_profile))return Status::InvalidArgument;
+    if(ir.layout()){
+        const auto admission=admit_sample_profile(ir.layout(),profile,budget);
+        if(admission!=Status::Ok)return admission;
+    }
     try {
         const auto count=ir.entry_count(),max=(std::numeric_limits<std::size_t>::max)();
         if(count>(max-sizeof(State))/sizeof(Entry))return Status::BudgetExceeded;

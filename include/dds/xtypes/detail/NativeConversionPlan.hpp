@@ -7,7 +7,7 @@ namespace dds::xtypes::detail {
 
 class NativeConversionPlan final {
 public:
-    enum class Action {Copy,CheckStringLength};
+    enum class Action {Copy,CheckStringLength,DefaultMissing};
     struct Step {
         std::optional<MemberId> member;
         std::optional<LayoutAddress> target,source;
