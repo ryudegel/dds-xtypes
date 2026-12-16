@@ -1,3 +1,7 @@
+## 2026-12-16 — AR-008E-02~05 / DCR-543 물리 배치 전수 자체 검토 (CONDITIONAL)
+
+기준 b77838a3b219d6f07a485da0602709052d470f4a. 제품 168개(143 HPP/25 CPP) blob 및 직접 include 363개 대조, >800줄 16개 검토, R5 CPP 20개 우선 검증 5/헤더 유지 권고 7/재판정 8. 신규 4개는 이슈 기반 역할 대응, 오프라인 원문 경로 대조 OPEN. 경로 유지, 분리·추가 승인 없음. design/r2_3/AR_008E_PHYSICAL_DESIGN.ko.md 및 AR_008E_PLACEMENT.tsv, AR_008E_SPLIT.tsv 참조. R1–R5 유지, 최종 0/168·0/32·0/25. 다음 AR-008F에서 42 계약과 XTypes 1.3 근거, 1.4 차이·벤더 비교 기록. E 링크·ABI·설치·비용 실증 및 EXIT 독립 검토·사용자 승인 OPEN. RFA-008 PARTIAL/009b HOLD, WP13·14/G1–G7 OPEN. main·DynamicType·pinned dds-cdr·canonical 보호. 제품 변경 및 configure/build/compile/link/install/test/CI/benchmark 금지 유지. NOT RUN / NOT MEASURED.
+
 ## 2026-12-16 — AR-008E-01 / DCR-542 물리 배치 1차 (CONDITIONAL)
 
 기준 779f41460e8bd5a242fd134e42d2e32c73e22910. 008O 원장 168 경로·SHA 대조(파일 리뷰/closure 일치), >800줄 16개 중 >1500줄 CPP 3개 우선 검토. NativeDataMutation 연계 및 PsmDynamicCodec 조건부 설치·fixture 확인. §5.20 참조. 기존 경로 유지안, 분리 승인 없음. 다음 E-02 나머지 13개 중 Complete/Minimal wire 및 TypeDiscovery 우선, 이후 전체 배치·신규 4/CPP 20 후보 대조, F 표준·벤더·계약, EXIT 독립 검토와 사용자 승인. R1–R5 유지, 최종 0/168·0/32·0/25. RFA-008 PARTIAL/009b HOLD, WP13·14/G1–G7 OPEN. 제품·계약 변경 및 configure/build/compile/link/install/test/CI/benchmark 금지 유지. NOT RUN / NOT MEASURED.

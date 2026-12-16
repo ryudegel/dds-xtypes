@@ -1,0 +1,21 @@
+id	file_id	retained_path	r5_cpp_candidate	priority	placement_basis_and_regression
+S01	F-034	adapters/dds_cdr/TypeDiscoveryXcdr2.hpp	adapters/dds_cdr/TypeDiscoveryXcdr2.cpp	P	344–449 snapshot 검증과 846 이후 project_verified·중첩 Projection 정의를 discovery 전용 TU로 검토. 260 공개 template 유지. wire leaf에 registry 유입 금지. SCC 상호참조·누락 dependency·deadline 실패 시 out 불변.
+S02	F-054	include/dds/xtypes/detail/Annotation.hpp	src/Annotation.cpp	H	80–177 apply 계열이 finish_apply를 공유한다. 작은 호출별 TU 대신 기존 단일 경로 유지. 생략 기본값·중복 인자·budget 실패 비교.
+S03	F-067	include/dds/xtypes/detail/BuiltinCatalog.hpp	src/BuiltinAnnotations.cpp	H	33–59 form·parameter 표와 지원 판정은 모델 소비자가 직접 사용한다. 새 BuiltinAnnotations 소유자 추가 보류. 8종 builtin과 일반 annotation 이름 충돌 확인.
+S04	F-091	include/dds/xtypes/detail/MemberDefaults.hpp	src/MemberDefaults.cpp	H	81 alias 조회와 125 이후 기본값 검증은 같은 단계다. parser 전용 TU에 넣으면 builder가 parser에 의존한다. 별칭 순환 및 미지정 값 확인.
+S05	F-094	include/dds/xtypes/detail/MinimalTypeObject.hpp	src/MinimalTypeObjectWire.cpp	P	21 projection과 230 validator 중 무거운 비템플릿 본체를 DTO 전용 TU 후보로 둔다. 72·329 template 가시성 보존. 660–715 assignability는 D01과 먼저 정합화. wire/Core 의존 추가 금지. Minimal-only 소비자 링크 확인.
+S06	F-100	include/dds/xtypes/detail/NumericRanges.hpp	src/NumericRanges.cpp	H	10 range_step·68 target·121 contains와 210 builder를 유지한다. 한계값 표현과 동결 시 검증을 섞지 않는다. 범위 끝점·overflow 확인.
+S07	F-105	include/dds/xtypes/detail/RelatedKeyView.hpp	src/RelatedKeyView.cpp	H	59–103 root/member/branch 관찰자는 수명 종속 경량 view다. 별도 저장소나 호출 경계 추가 보류. base key·union discriminator 회귀 확인.
+S08	F-109	include/dds/xtypes/detail/ScopeArena.hpp	src/ScopeArena.cpp	D	144 qualified name과 383 resolve_type의 비템플릿 탐색은 scope 저수준 owner가 생길 때만 이전. 상위 parser로 역참조 금지. shadowing·pending 확인.
+S09	F-111	include/dds/xtypes/detail/ScopeRegistry.hpp	src/ScopeRegistry.cpp	D	225 Finalize template 유지. 283 declare_impl과 437 validate_complete는 동일 symbol table 책임. ScopeArena와 소유 경계 검증 전 추가 TU 보류. 중복 선언 후 원상복구 확인.
+S10	F-123	include/dds/xtypes/detail/TypeArena.hpp	src/TypeArena.cpp	P	363 이후 freeze_impl과 523–600 validate_local 계열의 단일 model 구현 후보. Ref 수명과 inline 조회 유지. 동결 실패·recursive key·budget 확인. builder에 귀속 시 model 역의존 위험.
+S11	F-124	include/dds/xtypes/detail/TypeBuilderCore.hpp	src/TypeBuilderCore.cpp	D	122 add_member·334 apply_annotation·384 build 중 draft 편집은 기존 TypeGraphDraft.cpp 우선. facade가 별도 상태를 갖지 않게 한다. stale handle·실패 후 재편집 확인.
+S12	F-126	include/dds/xtypes/detail/TypeEquality.hpp	src/TypeEquality.cpp	D	14 ResolvedTypeComparison의 재귀 비교를 모델 공통 구현으로 검토. binding descriptor 비교와 의미 구분. 서로 다른 arena·cycle·budget 확인.
+S13	F-127	include/dds/xtypes/detail/TypeGraph.hpp	src/TypeGraph.cpp	H	36 components와 115 predicate template를 저수준 graph에 유지. projection 전용 정렬을 graph에 추가하지 않는다. SCC 분할과 자기 간선 확인.
+S14	F-131	include/dds/xtypes/detail/TypeLookupStore.hpp	src/TypeLookupStore.cpp	D	97 read_before 및 166 insert_record는 lookup 단일 mutex 경계. 128 template 인스턴스 목록 검증 전 이동 보류. 만료·중복·실패 후 snapshot 불변 확인.
+S15	F-137	include/dds/xtypes/detail/TypeRegistry.hpp	src/TypeRegistry.cpp	D	91 register_verified와 144 find_record는 한 registry에서 유지. private 호출자 DynamicTypeSupport.cpp:529와 링크 방향 선결. 이름 충돌·동일 재등록·pin 수명 확인.
+S16	F-140	include/dds/xtypes/detail/TypeView.hpp	src/TypeView.cpp	D	318 descriptor 생성은 model 저수준 TU가 성립할 때만 이전. 392–410 predicate/visitor template 유지. 상속 멤버 순서·allocator 실패 확인.
+S17	F-145	include/dds/xtypes/detail/WireAssignability.hpp	src/WireAssignability.cpp	P	30 compare 이하 221 structure·373 key_holder·669 union_partitions를 DAT-free 호환성 TU로 검토. 단일 D01 판정 유지. reader/writer 역방향·indeterminate·key 회귀 확인.
+S18	F-147	include/dds/xtypes/detail/WireSchema.hpp	src/WireSchema.cpp	D	89 validate_graph·117–124 정책 검사를 schema 계층에 둔다. WireAssignability TU와 합쳐 schema 단독 사용자가 비교 엔진을 끌어오지 않도록 링크 검증. 누락 provenance와 invalid edge 구분.
+S19	F-150	include/dds/xtypes/traditional/DynamicData.hpp	src/TraditionalDynamicData.cpp	H	20 create·102 boundary·146 clone의 Traditional 표면 유지. 공통 연산은 BindingDataReference.cpp 재사용. 별도 Traditional TU 추가 보류. Modern 제외 빌드·null·loan 확인.
+S20	F-159	src/NativeConversion.cpp	src/NativeConversionPlan.cpp	P	21–98 make/step/resolve는 NativeConversionPlan.hpp만 포함하는 하위 TU 후보. 99 이후 execute 및 text 변환은 기존 DAT TU에 유지. 이전 통합 이력 존중. DAT 없는 plan 링크 수요 입증과 trim·실패 원자성 확인.
