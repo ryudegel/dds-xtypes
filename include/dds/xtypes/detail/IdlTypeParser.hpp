@@ -69,9 +69,7 @@ private:
                 ParserSemanticWork work(budget_);
                 return builder_.freeze_with_budget(work.remaining());
             }();
-            if(roots_.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
-                throw Failure{Status::LimitExceeded};
-            check(budget_.charge(roots_.size(),roots_.size(),roots_.size()*sizeof(TypeRef)));
+            check(charge_parser_root_storage(roots_.size(),budget_));
             // 같은 freeze 결과에만 custom 적용을 붙인다. 모든 root는 동일 metadata를 공유한다.
             const auto metadata=custom_metadata(*model);
             ParsedTypeDocument result;

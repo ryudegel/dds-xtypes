@@ -515,9 +515,7 @@ public:
         }();
         if(budget_){
             require_ok(budget_->charge(frozen->size(),0,0));
-            if(declarations_.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
-                throw std::length_error("XML result root storage size");
-            require_ok(budget_->charge(declarations_.size(),declarations_.size(),declarations_.size()*sizeof(TypeRef)));
+            require_ok(charge_parser_root_storage(declarations_.size(),*budget_));
         }
         scope_.validate_complete(frozen->graph());
         std::vector<TypeRef> result;result.reserve(declarations_.size());for(auto id:declarations_)result.emplace_back(frozen,id);return result;

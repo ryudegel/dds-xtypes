@@ -5,6 +5,7 @@
 #include "TypeRef.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -40,6 +41,14 @@ struct TypeParseOptions {
     ParserMemoryPolicy memory=ParserMemoryPolicy::AccountedPeakRequired;
 };
 struct ParsedTypeDocument {std::vector<TypeRef> roots;};
+
+// Both grammars reserve the same logical root-vector work before allocation.
+// Overflow is a size limit, whereas an insufficient caller budget is distinct.
+inline Status charge_parser_root_storage(std::size_t count,OperationBudget& budget) noexcept {
+    if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
+        return Status::LimitExceeded;
+    return budget.charge(count,count,count*sizeof(TypeRef));
+}
 
 class TypeSourceResolver {
 public:
@@ -134,11 +143,16 @@ private:
         ParsedTypeDocument next;
         st=parser.parse(source,options,*resolver_,budget,next);if(st!=Status::Ok)return st;
         if(next.roots.size()>l.type_count)return Status::LimitExceeded;
-        if(!next.roots.empty() && !next.roots.front())return Status::Malformed;
-        for(const auto& root:next.roots){
-            st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
-            if(!root || root.arena()!=next.roots.front().arena() ||
-               root.metadata()!=next.roots.front().metadata())return Status::Malformed;
+        if(!next.roots.empty()) {
+            const auto& first=next.roots.front();
+            if(!first)return Status::Malformed;
+            const auto arena=first.arena();
+            const auto metadata=first.metadata();
+            for(const auto& root:next.roots){
+                st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+                if(!root || root.arena()!=arena || root.metadata()!=metadata)
+                    return Status::Malformed;
+            }
         }
         out.roots.swap(next.roots);return Status::Ok;
     }
