@@ -207,6 +207,10 @@ int main() {
     const auto seq_ref=type(sequence_alias).model_type();
     const VL collection(seq_ref,2,3);
     check(collection.size()==2 && collection.element_limit()==3 && collection.can_grow());
+    check(variable_collection_element_limit(seq_ref,3)==collection.element_limit());
+    check(variable_collection_element_limit(type(str).model_type(),100)==42);
+    rejects<std::invalid_argument>([&]{(void)variable_collection_element_limit(type(arr).model_type(),100);});
+    rejects<std::length_error>([&]{(void)variable_collection_element_limit(seq_ref,3,0);});
     check(collection.contains({0}) && collection.contains({1}) && !collection.contains({2}));
     check(collection.append_index() && collection.append_index()->value==2);
     check(collection.descriptor().element_type().node()==p);

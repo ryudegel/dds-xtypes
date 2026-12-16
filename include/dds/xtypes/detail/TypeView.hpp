@@ -624,6 +624,22 @@ private:
     TypeRef type_,resolved_;
     std::uint64_t extent_=0;
 };
+// Schema-only bound calculation: GEN does not construct a sample index.
+inline std::uint64_t variable_collection_element_limit(const TypeSpec& resolved,std::uint64_t max_elements) {
+    const auto declared_bound=std::visit([](const auto& def)->std::uint32_t {
+        using T=std::decay_t<decltype(def)>;
+        if constexpr (std::is_same_v<T,StringSpec> || std::is_same_v<T,SequenceSpec> ||
+                      std::is_same_v<T,MapSpec>) return def.bound;
+        else throw std::invalid_argument("variable collection index layout requires string, sequence or map");
+    },resolved);
+    return bounded_collection_limit(declared_bound,max_elements);
+}
+inline std::uint64_t variable_collection_element_limit(const TypeRef& type,std::uint64_t max_elements,
+                                                        std::size_t steps=1000000) {
+    const auto resolved=type.resolve_alias(steps);
+    return variable_collection_element_limit(resolved.spec(),max_elements);
+}
+
 // 가변 컬렉션에서 현재 표본의 순서 위치와 성장 한계를 계산한다.
 // 값 저장소가 현재 크기 및 순서를 제공하며, 이 뷰는 표본 수명이나 epoch를 소유하지 않는다.
 class VariableCollectionIndexLayout final {
@@ -634,14 +650,7 @@ public:
             std::uint64_t max_elements=(std::numeric_limits<std::uint64_t>::max)(),
             std::size_t steps=1000000)
         : type_(std::move(type)),resolved_(type_.resolve_alias(steps)),size_(sample_size),
-          limit_(max_elements) {
-        const auto declared_bound=std::visit([](const auto& def)->std::uint32_t {
-            using T=std::decay_t<decltype(def)>;
-            if constexpr (std::is_same_v<T,StringSpec> || std::is_same_v<T,SequenceSpec> ||
-                          std::is_same_v<T,MapSpec>) return def.bound;
-            else throw std::invalid_argument("variable collection index layout requires string, sequence or map");
-        },resolved_.spec());
-        limit_=bounded_collection_limit(declared_bound,limit_);
+          limit_(variable_collection_element_limit(resolved_.spec(),max_elements)) {
         if (size_>limit_) throw std::length_error("variable collection item limit");
     }
 

@@ -1038,7 +1038,7 @@ private:
             arena.define_node(mapping.at(old),std::move(spec));
         }
         auto frozen=cumulative?arena.freeze_with_budget(steps):arena.freeze();
-        auto metadata=copy_metadata(frozen,mapping,steps,removed,old_root,removed_annotation);
+        auto metadata=copy_metadata(frozen,mapping,steps,removed,old_root,removed_annotation,cumulative);
         return {std::move(frozen),std::move(metadata)};
     }
 
@@ -1345,7 +1345,8 @@ private:
         }
     }
     DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps,
-            const std::optional<AnnotationSite>& removed,NodeId root,const BuiltinOccurrence* removed_annotation) const {
+            const std::optional<AnnotationSite>& removed,NodeId root,const BuiltinOccurrence* removed_annotation,
+            bool cumulative) const {
         const auto surviving_index=[&](NodeId slot,std::size_t index)->std::optional<std::size_t> {
             auto adjusted=current_index(slot,index,steps);
             if (removed && slot==removed->node) {
@@ -1566,11 +1567,15 @@ private:
             if (dest!=mapping.end() && entry.second) add_collection_name(dest->second,*entry.second);
         }
         if (groups.empty() && !c && !d && !b && !r && !u && collection_names.empty()) return {};
-        return std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
+        DeclarationMetadataParts parts{
             c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
             u?usage.freeze():nullptr,b?builtin.freeze():nullptr,
             collection_names.empty()?nullptr:std::make_shared<const CollectionDeclarationIdentity>(
-                arena,std::move(collection_names),limits_.metadata_items,limits_.name_bytes)},steps);
+                arena,std::move(collection_names),limits_.metadata_items,limits_.name_bytes)};
+        if (cumulative)
+            return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),steps,
+                DeclarationMetadata::CumulativeBudgetTag{});
+        return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),steps);
     }
     const ArenaLimits limits_;
     const std::shared_ptr<const int> owner_=std::make_shared<const int>(0);

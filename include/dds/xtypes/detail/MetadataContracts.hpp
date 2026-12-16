@@ -17,12 +17,18 @@ inline void require_metadata_arena(const ArenaRef& arena, const SidecarRefs&... 
 // an optional member's absence into a numeric value. The range validator
 // consumes the same remaining work budget for every declaration site.
 template<class Defaults, class Ranges>
-inline void validate_explicit_default_ranges(const Defaults& defaults, const Ranges& ranges,
-                                             std::size_t steps) {
+inline void validate_explicit_default_ranges_with_budget(const Defaults& defaults,const Ranges& ranges,
+                                                         std::size_t& steps) {
     defaults.visit_explicit([&](const auto& site, const auto& value) {
         if (!steps) throw std::length_error("metadata consistency work budget");
         --steps;
         ranges.validate_explicit_default(site, value, steps);
     });
 }
+template<class Defaults, class Ranges>
+inline void validate_explicit_default_ranges(const Defaults& defaults,const Ranges& ranges,
+                                             std::size_t steps) {
+    validate_explicit_default_ranges_with_budget(defaults,ranges,steps);
+}
+
 } // namespace dds::xtypes::detail

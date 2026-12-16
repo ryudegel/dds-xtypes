@@ -84,6 +84,14 @@ int main() {
     check(parts.ranges->assess_default({3,2},inherited.get()).status==DefaultRangeStatus::OutsideRange);
     fails<std::length_error>([&]{DeclarationMetadata bad(arena,{{},inherited,parts.ranges,{}},4);});
     const DeclarationMetadata exact(arena,{{},inherited,parts.ranges,{}},5);
+    std::size_t remaining=5;
+    const DeclarationMetadata cumulative(arena,{{},inherited,parts.ranges,{}},remaining,
+        DeclarationMetadata::CumulativeBudgetTag{});
+    check(remaining==0 && cumulative.parts().defaults==inherited);
+    remaining=4;
+    fails<std::length_error>([&]{DeclarationMetadata bad(arena,{{},inherited,parts.ranges,{}},remaining,
+        DeclarationMetadata::CumulativeBudgetTag{});});
+    check(remaining<4);
     alias_defaults.add_alias(2,v(21));
     fails<std::invalid_argument>([&]{DeclarationMetadata bad(arena,{{},alias_defaults.freeze(),parts.ranges,{}});});
     check(*alias_model.parts().defaults->lookup({3,2}).value==v(2));

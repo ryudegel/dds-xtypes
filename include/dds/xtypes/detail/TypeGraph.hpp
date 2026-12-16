@@ -27,10 +27,8 @@ public:
 
     // Iterative Kahn traversal of only inline dependencies.
     bool has_inline_cycle() const {
-        return has_filtered_cycle([](NodeId) { return true; },
-                                  [](const Dependency& edge) {
-                                      return edge.kind == DependencyKind::Inline;
-                                  });
+        CycleScratch scratch;
+        return has_inline_cycle(scratch);
     }
 
     // Iterative Kosaraju on all dependencies, O(V+E). Labels are local
@@ -100,20 +98,32 @@ public:
 private:
     friend class TypeGraphBuilder;
     friend class TypeArenaBuilder;
+    struct CycleScratch {
+        std::vector<std::size_t> incoming;
+        std::vector<NodeId> ready;
+    };
+    bool has_inline_cycle(CycleScratch& scratch) const {
+        return has_filtered_cycle(scratch,[](NodeId) { return true; },
+                                  [](const Dependency& edge) {
+                                      return edge.kind == DependencyKind::Inline;
+                                  });
+    }
 
     // 두 순환 검사의 공통 Kahn 순회. 노드와 edge 선택 정책은 호출자가
     // 결정하며, 제외된 노드에 연결된 edge는 진입 차수에 포함하지 않는다.
     // 중복 edge도 각각 증가/감소시켜 기존 그래프 의미를 보존한다.
     template<class IncludeNode, class IncludeEdge>
-    bool has_filtered_cycle(IncludeNode include_node, IncludeEdge include_edge) const {
-        std::vector<std::size_t> incoming(size(), 0);
+    bool has_filtered_cycle(CycleScratch& scratch,IncludeNode include_node, IncludeEdge include_edge) const {
+        auto& incoming=scratch.incoming;
+        incoming.assign(size(),0);
+        auto& ready=scratch.ready;
+        ready.clear();
         for (std::size_t i = 0; i < size(); ++i) {
             if (!include_node(static_cast<NodeId>(i))) continue;
             for (const auto& edge : edges_[i])
                 if (include_edge(edge) && include_node(edge.target))
                     ++incoming[edge.target];
         }
-        std::vector<NodeId> ready;
         std::size_t count = 0;
         for (std::size_t i = 0; i < size(); ++i) {
             const auto id = static_cast<NodeId>(i);

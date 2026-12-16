@@ -87,8 +87,8 @@ private:
         if (shape==detail::Kind::Array)
             return detail::ArrayIndexLayout(type,max_elements,type_steps).extent();
         const auto count_max=std::uint64_t{(std::numeric_limits<std::uint32_t>::max)()};
-        return detail::VariableCollectionIndexLayout(type,0,
-            max_elements<count_max?max_elements:count_max,type_steps).element_limit();
+        return detail::variable_collection_element_limit(type,
+            max_elements<count_max?max_elements:count_max,type_steps);
     }
 
     static GeneratedPrimitiveHeader emit(const std::string& name,detail::Kind shape,detail::Kind element,

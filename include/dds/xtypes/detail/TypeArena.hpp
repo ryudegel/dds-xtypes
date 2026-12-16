@@ -224,9 +224,7 @@ public:
     // Explicit/inherited top-level key designation, distinct from the implicit
     // all-member projection of a keyless nested aggregate. Aliases are resolved.
     KeyProjectionStatus key_projection_status(NodeId id, std::size_t steps = 1000000) const {
-        const auto root = resolve_alias_node(id, [&](NodeId node) -> const TypeSpec& {
-            return at(node);
-        }, steps);
+        const auto root = resolve_alias_with_budget(id,steps);
         const auto& type = at(root);
         if (std::holds_alternative<UnionSpec>(type))
             return union_cases_.at(root).keyed ? KeyProjectionStatus::ValueProjection : KeyProjectionStatus::NoKey;
@@ -384,8 +382,12 @@ public:
 private:
     TypeArena::Ref freeze_impl(std::size_t& budget) const {
         auto graph = graph_.freeze();
-        if (graph->has_inline_cycle()) throw std::invalid_argument("inline type dependency cycle");
-        validate_recursive_shapes(*graph);
+        {
+            // 같은 freeze의 두 독립 순환 검사에서만 임시 공간을 재사용한다.
+            TypeGraph::CycleScratch scratch;
+            if (graph->has_inline_cycle(scratch)) throw std::invalid_argument("inline type dependency cycle");
+            validate_recursive_shapes(*graph,scratch);
+        }
         std::vector<NodeId> key_roots;
         auto keyed = validate_inheritance(budget, key_roots);
         std::unordered_map<NodeId, EffectiveUnion> cases;
@@ -495,13 +497,13 @@ private:
     // Every dependency cycle must pass through a named aggregate. Check the
     // induced non-aggregate graph, not merely the membership of each SCC.
     // Node/edge limits bound this O(V+E) pass independently of semantic steps.
-    void validate_recursive_shapes(const TypeGraph& graph) const {
+    void validate_recursive_shapes(const TypeGraph& graph,TypeGraph::CycleScratch& scratch) const {
         const auto n = graph.size();
         std::vector<bool> included(n);
         for (std::size_t i = 0; i < n; ++i)
             included[i] = !std::holds_alternative<StructSpec>(specs_[i].value()) &&
                           !std::holds_alternative<UnionSpec>(specs_[i].value());
-        if (graph.has_filtered_cycle([&included](NodeId id) -> bool { return included[id]; },
+        if (graph.has_filtered_cycle(scratch,[&included](NodeId id) -> bool { return included[id]; },
                                      [](const Dependency&) { return true; }))
             throw std::invalid_argument("non-aggregate recursive type");
     }

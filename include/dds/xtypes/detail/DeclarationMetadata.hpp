@@ -25,6 +25,20 @@ public:
     explicit DeclarationMetadata(TypeArena::Ref arena, DeclarationMetadataParts parts = {},
                                  std::size_t consistency_steps = 1000000)
         : arena_(std::move(arena)), parts_(std::move(parts)) {
+        validate_consistency(consistency_steps);
+    }
+    // Explicit opt-in: the caller owns the remaining logical work counter.
+    // The legacy constructor retains its by-value budget semantics.
+    struct CumulativeBudgetTag {};
+    DeclarationMetadata(TypeArena::Ref arena,DeclarationMetadataParts parts,
+                        std::size_t& consistency_steps,CumulativeBudgetTag)
+        : arena_(std::move(arena)),parts_(std::move(parts)) {
+        validate_consistency(consistency_steps);
+    }
+    const TypeArena::Ref& arena() const noexcept { return arena_; }
+    const DeclarationMetadataParts& parts() const noexcept { return parts_; }
+private:
+    void validate_consistency(std::size_t& consistency_steps) const {
         require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage, parts_.builtin, parts_.collections);
         if (parts_.custom && parts_.builtin) {
             parts_.builtin->visit_occurrence_sites([&](AnnotationSite site,const BuiltinOccurrences& builtins) {
@@ -41,12 +55,9 @@ public:
                 --consistency_steps;
                 parts_.ranges->validate_alias_default(id,value,consistency_steps);
             });
-            validate_explicit_default_ranges(*parts_.defaults, *parts_.ranges, consistency_steps);
+            validate_explicit_default_ranges_with_budget(*parts_.defaults,*parts_.ranges,consistency_steps);
         }
     }
-    const TypeArena::Ref& arena() const noexcept { return arena_; }
-    const DeclarationMetadataParts& parts() const noexcept { return parts_; }
-private:
     const TypeArena::Ref arena_;
     const DeclarationMetadataParts parts_;
 };

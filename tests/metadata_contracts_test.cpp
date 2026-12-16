@@ -64,4 +64,8 @@ int main() {
     ranges.visited.clear();
     validate_explicit_default_ranges(valid, ranges, 6);
     check(ranges.visited.size() == 2);
+    ranges.visited.clear();
+    std::size_t remaining=6;
+    validate_explicit_default_ranges_with_budget(valid,ranges,remaining);
+    check(remaining==0 && ranges.visited.size()==2);
 }
