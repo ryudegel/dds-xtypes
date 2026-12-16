@@ -36,7 +36,7 @@ inline void debit_validation_steps(std::size_t& remaining,std::size_t amount,
 // counter is a candidate when the enclosing builder is transactional.
 template<class Fn>
 auto with_validation_step_limit(std::size_t& local,std::size_t* shared,Fn&& fn) {
-    if (!shared) return std::forward<Fn>(fn)(local);
+    if (!shared || shared==&local) return std::forward<Fn>(fn)(local);
     const bool local_limiting=local<*shared;
     auto active=local_limiting?local:*shared;
     struct Settle {

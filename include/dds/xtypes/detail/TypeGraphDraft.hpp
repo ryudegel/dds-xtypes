@@ -1039,8 +1039,8 @@ private:
         }
         void charge(std::size_t steps,std::size_t items,std::size_t bytes) {
             require(settle());
-            if (steps>budget_.remaining().steps) throw PublicationFailure{Status::BudgetExceeded};
-            if (steps>steps_) throw PublicationFailure{Status::LimitExceeded};
+            if (steps>steps_) throw PublicationFailure{
+                budget_.remaining().steps<=steps_?Status::BudgetExceeded:Status::LimitExceeded};
             require(budget_.charge(steps,items,bytes));
             steps_-=steps;
             checkpoint_=steps_;
@@ -1551,7 +1551,7 @@ private:
             retain_record(sizeof(TypeUsageMetadata));
             if (value.topic) {retain_bytes(value.topic->name.size());retain_bytes(value.topic->platform.size());}
         };
-        const auto retain_lexical=[&](const std::shared_ptr<const AnnotationLexicalValues>& lexical) {
+        const auto retain_lexical=[&](const auto& lexical) {
             if (!work || !lexical) return;
             for (const auto& arg:*lexical) {
                 work->records(1,sizeof(arg));

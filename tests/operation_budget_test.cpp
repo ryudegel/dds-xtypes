@@ -18,6 +18,20 @@ int main() {
     static_assert(!std::is_copy_constructible_v<DepthGuard>);
     static_assert(!std::is_move_constructible_v<DepthGuard>);
 
+    // 동일 카운터를 연결하면 소비량을 한 번만 차감한다.
+    std::size_t shared_alias=3;
+    with_validation_step_limit(shared_alias,&shared_alias,[](std::size_t& steps) {
+        debit_validation_steps(steps,2);
+    });
+    check(shared_alias==1);
+    try {
+        with_validation_step_limit(shared_alias,&shared_alias,[](std::size_t& steps) {
+            debit_validation_steps(steps,1);
+            debit_validation_steps(steps,1);
+        });
+        check(false);
+    } catch (const ValidationStepsExceeded&) { check(shared_alias==0); }
+
     // 세 카운터 중 하나라도 부족하면 성공한 이전 차감만 유지한다.
     OperationBudget budget({10,6,2,40});
     check(budget.charge(2,1,5)==Status::Ok);

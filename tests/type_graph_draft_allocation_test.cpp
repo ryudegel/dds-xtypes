@@ -110,6 +110,12 @@ int main() {
         std::vector<TypeRef> candidate{source};
         check(publish_draft(bounded,{scalar},caller,candidate)==Status::LimitExceeded);
         check(candidate.size()==1 && candidate[0].same_snapshot(source));
+        // Both counters insufficient: the stricter local cap wins; ties use caller.
+        OperationBudget both({2,1000,8,65536});
+        check(publish_draft(bounded,{scalar,scalar,scalar},both,candidate)==Status::LimitExceeded);
+        OperationBudget tie({1,1000,8,65536});
+        check(publish_draft(bounded,{scalar,scalar},tie,candidate)==Status::BudgetExceeded);
+        check(candidate.size()==1 && candidate[0].same_snapshot(source));
     }
     // The exact successful logical item/byte admission threshold is
     // deterministic for a given ABI and draft; one less must not publish.

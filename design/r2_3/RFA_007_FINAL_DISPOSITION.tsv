@@ -1,0 +1,14 @@
+id	status	batch	decision	remaining_verification_or_work
+A01	SOURCE_REFACTORED	007b/h1	Kahn filtered traversal and scratch reuse; preserve both cycle predicates	graph/arena cycle fixtures; actual runtime and allocation OPEN
+A02	SOURCE_REFACTORED	007b/h6/h7	Reuse resolve_alias_node and shared validation step failure	alias/budget/exception compatibility verification OPEN
+A03	SOURCE_REFACTORED	007h8	5602 bytes moved unchanged to DAT ValueLayout; schema helpers remain TypeView; 283-file lexical scan	external detail include migration; ABI/GEN/isolated view compile OPEN
+A04	SOURCE_REFACTORED	007b/h6	Nonowning visited keys and retained work references; comparison failure step settlement	lifetime/semantic equality/allocation/performance verification OPEN
+A05	SOURCE_REFACTORED	007c/h3	Single immutable identity sidecar, named/anonymous/absent state, draft edit and view	anonymous decoded import/plain TypeIdentifier eligibility and projection future work; conformance OPEN
+A06	SOURCE_REFACTORED_PARTIAL	007c/h6/h7	Preserve independent sidecars; cumulative order/default/range/annotation validation	complete semantic cost, implicit defaults and failure tests OPEN
+A07	SOURCE_REFACTORED	007d/h5/h6/h9	COMMON publish_draft uses one reachable snapshot and atomic output; status classification	all allocation and owner/foreign/duplicate root fixtures unexecuted
+A08	SOURCE_REFACTORED_PARTIAL	007h5/h6/h7/h9	Cumulative shared steps plus selected graph/descriptor/metadata record and payload charge; local cap retained	full lookup/temporary/implicit/depth accounting and exact ABI-dependent thresholds OPEN
+A09	SOURCE_REFACTORED_PARTIAL	007h4/h8	Single-slot journal; append-only import rollback; topic lowering; remaining copy cost charged	compound callback/custom/insertion full State copy retained for strong guarantee; further journal requires proof; fault sweep/performance OPEN
+A10	RETAINED_BOUNDARY	007d	Factory owns construction; draft owns mutation/publication; preserve independent public bindings	factory lifecycle and mapping parity OPEN
+A11	SOURCE_REFACTORED	007e	Common scope completeness validation; retain parser source semantics	IDL/XML scope and allocation verification OPEN
+A12	RETAINED_BOUNDARY	007h2/h9	Builder-only INTERFACE owner; lower model stays header-only; no DAT or CDR dependency added	independent lower object owner only if verified benefit and no-CDR/split/single-product link/install contracts proven
+A13	AUDIT_RECORDED_PARTIAL	007a/h8/h9	41 historical candidates, 15 selected downstream/test witnesses; 283 source lexical sample-token audit; manifest 17/93/102/7 inventory matches	not exhaustive AST/caller/ABI/standard/performance or independent review; WP13/WP14 and G1-G7 OPEN
