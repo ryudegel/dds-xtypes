@@ -446,8 +446,9 @@ class Session {
         if(ref.empty() || !valid_utf8_no_nul(ref))invalid("invalid XML include reference");
         require_ok(budget_->charge(ref.size(),0,0));
         ParserSourceText source;
-        require_ok(resolver_->resolve({SourceRequestKind::XmlInclude,uri,ref,
-            options_->include_roots,(std::min)(bytes_,limits_.source_bytes)},*budget_,source));
+        require_ok(resolve_parser_source(*resolver_,{SourceRequestKind::XmlInclude,uri,ref,
+            options_->include_roots,parser_source_allowance(limits_.source_bytes,bytes_)},
+            limits_.path_bytes,bytes_,*budget_,source));
         resolved_document(source,depth);
     }
 
@@ -476,9 +477,7 @@ public:
          constants_(scope_,budget.remaining().steps),options_(&options),resolver_(&resolver),budget_(&budget) {}
 
     void resolved_document(const ParserSourceText& source,std::size_t depth=0) {
-        if(source.uri.size()>limits_.path_bytes || source.text.size()>limits_.source_bytes ||
-           source.uri.size()>bytes_ || source.text.size()>bytes_-source.uri.size())
-            throw std::length_error("XML resolved source limit");
+        require_ok(parser_source_extent(source,limits_.path_bytes,limits_.source_bytes,bytes_));
         if(source.uri.empty() || !valid_utf8_no_nul(source.uri))invalid("invalid canonical XML URI");
         require_ok(budget_->charge(source.uri.size()+source.text.size(),1,source.uri.size()));
         bytes_-=source.uri.size()+source.text.size();
@@ -511,7 +510,8 @@ public:
         const auto frozen=[&] {
             if(!budget_)return arena_.freeze();
             ParserSemanticWork work(*budget_);
-            return arena_.freeze_with_budget(work.remaining());
+            try {return arena_.freeze_with_budget(work.remaining());}
+            catch(const ValidationStepsExceeded&) {throw ParseFailure{Status::BudgetExceeded};}
         }();
         if(budget_){
             require_ok(budget_->charge(frozen->size(),0,0));

@@ -22,9 +22,9 @@ public:
         if(options.syntax!=TypeSyntax::Idl || options.memory!=ParserMemoryPolicy::SourceBoundedDom ||
            (options.idl_input!=IdlInputForm::Preprocessed && options.idl_input!=IdlInputForm::RestrictedIncludes))
             return Status::Unsupported;
-        if(source.text.size()>options.limits.source_bytes || source.uri.size()>options.limits.max_session_bytes ||
-           source.text.size()>options.limits.max_session_bytes-source.uri.size())
-            return Status::LimitExceeded;
+        const auto extent=parser_source_extent(source,options.limits.path_bytes,
+            options.limits.source_bytes,options.limits.max_session_bytes);
+        if(extent!=Status::Ok)return extent;
         try{
             Session session(source,options,resolver,budget);
             auto parsed=session.document();
@@ -67,7 +67,8 @@ private:
             // 모든 이름/의존성이 닫힌 뒤 기존 ScopeArena에서 한 번 freeze한다.
             const auto model=[&] {
                 ParserSemanticWork work(budget_);
-                return builder_.freeze_with_budget(work.remaining());
+                try {return builder_.freeze_with_budget(work.remaining());}
+                catch(const ValidationStepsExceeded&) {throw Failure{Status::BudgetExceeded};}
             }();
             check(charge_parser_root_storage(roots_.size(),budget_));
             // 같은 freeze 결과에만 custom 적용을 붙인다. 모든 root는 동일 metadata를 공유한다.
@@ -259,13 +260,12 @@ private:
                 throw Failure{Status::LimitExceeded};
             DepthGuard nesting(budget_);check(nesting.status());
             ++include_count_;
-            const auto cap=(std::min)(limits_.source_bytes,limits_.max_session_bytes-session_bytes_);
+            const auto remaining=limits_.max_session_bytes-session_bytes_;
+            const auto cap=parser_source_allowance(limits_.source_bytes,remaining);
             if(!cap)throw Failure{Status::LimitExceeded};
             ParserSourceText included;
-            check(resolver_.resolve({kind,uri_,name,options_.include_roots,cap},budget_,included));
-            if(included.uri.size()>limits_.path_bytes || included.text.size()>cap ||
-               included.uri.size()>limits_.max_session_bytes-session_bytes_-included.text.size())
-                throw Failure{Status::LimitExceeded};
+            check(resolve_parser_source(resolver_,{kind,uri_,name,options_.include_roots,cap},
+                limits_.path_bytes,remaining,budget_,included));
             check(budget_.charge(included.uri.size()+included.text.size(),0,0));
             require(!included.uri.empty() && valid_utf8_no_nul(included.uri) && valid_utf8_no_nul(included.text));
             const auto active_end=active_uris_.begin()+include_depth_+1;

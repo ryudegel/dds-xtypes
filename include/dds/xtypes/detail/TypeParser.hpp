@@ -42,6 +42,20 @@ struct TypeParseOptions {
 };
 struct ParsedTypeDocument {std::vector<TypeRef> roots;};
 
+// The same overflow-safe source admission is used for root and include
+// documents. It does not allocate or charge; callers retain their grammar's
+// empty-text, UTF-8, traversal and source-cache policies.
+inline Status parser_source_extent(const ParserSourceText& source,std::size_t path_limit,
+        std::size_t source_limit,std::size_t session_remaining) noexcept {
+    if(source.uri.size()>path_limit || source.text.size()>source_limit ||
+       source.uri.size()>session_remaining || source.text.size()>session_remaining-source.uri.size())
+        return Status::LimitExceeded;
+    return Status::Ok;
+}
+inline std::size_t parser_source_allowance(std::size_t source_limit,std::size_t session_remaining) noexcept {
+    return (std::min)(source_limit,session_remaining);
+}
+
 // Both grammars reserve the same logical root-vector work before allocation.
 // Overflow is a size limit, whereas an insufficient caller budget is distinct.
 inline Status charge_parser_root_storage(std::size_t count,OperationBudget& budget) noexcept {
@@ -56,6 +70,20 @@ public:
     // Provider는 읽기 또는 할당 전에 max_bytes를 확인한다. request view를 보관하지 않는다.
     virtual Status resolve(const ParserSourceRequest&,OperationBudget&,ParserSourceText&) noexcept=0;
 };
+// Provider owns the read/materialization accounting. Recheck the returned
+// extent before passing the document to a grammar; never expose a rejected
+// candidate. A provider cannot use a larger result to bypass max_bytes.
+inline Status resolve_parser_source(TypeSourceResolver& resolver,const ParserSourceRequest& request,
+        std::size_t path_limit,std::size_t session_remaining,OperationBudget& budget,
+        ParserSourceText& out) noexcept {
+    ParserSourceText candidate;
+    const auto status=resolver.resolve(request,budget,candidate);
+    if(status!=Status::Ok)return status;
+    const auto extent=parser_source_extent(candidate,path_limit,request.max_bytes,session_remaining);
+    if(extent!=Status::Ok)return extent;
+    out.uri.swap(candidate.uri);out.text.swap(candidate.text);
+    return Status::Ok;
+}
 class TypeParserBackend {
 public:
     virtual ~TypeParserBackend() noexcept=default;
@@ -101,8 +129,9 @@ public:
         auto st=check_options(options,budget);if(st!=Status::Ok)return st;
         st=check_text(uri,options.limits.path_bytes,budget);if(st!=Status::Ok)return st;
         ParserSourceText source;
-        const auto cap=(std::min)(options.limits.source_bytes,options.limits.max_session_bytes);
-        st=resolver_->resolve({SourceRequestKind::RootUri,{},uri,options.include_roots,cap},budget,source);
+        const auto cap=parser_source_allowance(options.limits.source_bytes,options.limits.max_session_bytes);
+        st=resolve_parser_source(*resolver_,{SourceRequestKind::RootUri,{},uri,options.include_roots,cap},
+            options.limits.path_bytes,options.limits.max_session_bytes,budget,source);
         return st==Status::Ok?parse(*parser,source,options,budget,out):st;
     }
 
@@ -133,9 +162,9 @@ private:
     Status parse(const TypeParserBackend& parser,const ParserSourceText& source,const TypeParseOptions& options,
                  OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
         const auto& l=options.limits;
-        if(source.uri.size()>l.max_session_bytes || source.text.size()>l.max_session_bytes-source.uri.size())
-            return Status::LimitExceeded;
-        auto st=check_text(source.uri,l.path_bytes,budget);if(st!=Status::Ok)return st;
+        auto st=parser_source_extent(source,l.path_bytes,l.source_bytes,l.max_session_bytes);
+        if(st!=Status::Ok)return st;
+        st=check_text(source.uri,l.path_bytes,budget);if(st!=Status::Ok)return st;
         st=check_text(source.text,l.source_bytes,budget);if(st!=Status::Ok)return st;
 
         // Provider와 parser가 완성한 임시 문서만 받는다. 전체 root의 provenance를

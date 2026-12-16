@@ -427,8 +427,7 @@ public:
 private:
     static void debit_snapshot(std::size_t* remaining,std::size_t amount) {
         if(!remaining)return;
-        if(amount>*remaining)throw std::length_error("scoped snapshot work limit");
-        *remaining-=amount;
+        debit_validation_steps(*remaining,amount,"scoped snapshot work limit");
     }
     ScopedTypeModel::Ref freeze_impl(std::size_t* remaining) const {
         debit_snapshot(remaining,scope_.symbol_count());

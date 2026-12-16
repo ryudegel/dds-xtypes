@@ -5,6 +5,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace dds::xtypes::detail {
 // Trusted frontend integration contract, not a parser or public DDS ABI.
@@ -49,10 +50,10 @@ class ExternalTypeLoading final {
         if (paths.size()>limits.include_count) throw std::length_error("external type include count");
         for (const auto& path:paths) check_text(path,limits.path_bytes);
     }
-    template<class F> static std::vector<TypeRef> load(std::string_view input,std::size_t input_limit,
-            const std::vector<std::string>& paths,const ExternalTypeLimits& limits,F&& invoke) {
+    template<class Acquire,class F> static std::vector<TypeRef> load(std::string_view input,std::size_t input_limit,
+            const std::vector<std::string>& paths,const ExternalTypeLimits& limits,Acquire&& acquire,F&& invoke) {
         check_text(input,input_limit);check_paths(paths,limits);
-        const auto source=std::atomic_load(&slot());
+        const auto source=acquire();
         if (!source) throw ExternalTypeSourceUnavailable();
         auto result=invoke(*source,input,paths,limits);
         if (result.size()>limits.type_count) throw std::length_error("external type count");
@@ -76,13 +77,30 @@ public:
     }
     static std::vector<TypeRef> load_uri(std::string_view uri,const std::vector<std::string>& paths={},
             const ExternalTypeLimits& limits={}) {
-        return load(uri,limits.path_bytes,paths,limits,[](const auto& source,auto input,const auto& includes,const auto& l){
+        return load(uri,limits.path_bytes,paths,limits,[]{return std::atomic_load(&slot());},
+            [](const auto& source,auto input,const auto& includes,const auto& l){
             return source.load_uri(input,includes,l);});
     }
     static std::vector<TypeRef> load_document(std::string_view document,const std::vector<std::string>& paths={},
             const ExternalTypeLimits& limits={}) {
-        return load(document,limits.source_bytes,paths,limits,[](const auto& source,auto input,const auto& includes,const auto& l){
+        return load(document,limits.source_bytes,paths,limits,[]{return std::atomic_load(&slot());},
+            [](const auto& source,auto input,const auto& includes,const auto& l){
             return source.load_document(input,includes,l);});
+    }
+    // Explicit ownership for old provider callers that cannot yet use the
+    // injected TypeParser contract. Never consult or mutate the global slot.
+    // The old provider's independent-snapshot/name policy remains unchanged.
+    static std::vector<TypeRef> load_uri_from(std::shared_ptr<const ExternalTypeSource> provider,
+            std::string_view uri,const std::vector<std::string>& paths={},const ExternalTypeLimits& limits={}) {
+        return load(uri,limits.path_bytes,paths,limits,[&]{return std::move(provider);},
+            [](const auto& source,auto input,const auto& includes,const auto& l){
+                return source.load_uri(input,includes,l);});
+    }
+    static std::vector<TypeRef> load_document_from(std::shared_ptr<const ExternalTypeSource> provider,
+            std::string_view document,const std::vector<std::string>& paths={},const ExternalTypeLimits& limits={}) {
+        return load(document,limits.source_bytes,paths,limits,[&]{return std::move(provider);},
+            [](const auto& source,auto input,const auto& includes,const auto& l){
+                return source.load_document(input,includes,l);});
     }
     static TypeRef first(const std::vector<TypeRef>& types) {
         if (types.empty()) throw std::out_of_range("empty type document");

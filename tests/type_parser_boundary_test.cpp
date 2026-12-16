@@ -17,6 +17,22 @@ struct Resolver final : TypeSourceResolver {
           catch(...) {return Status::Error;}
     }
 };
+struct OversizedResolver final : TypeSourceResolver {
+    Status resolve(const ParserSourceRequest&,OperationBudget& budget,ParserSourceText& out) noexcept override {
+        const auto status=budget.charge(1,0,0);
+        if(status!=Status::Ok)return status;
+        try {out={"local:oversized","123456789"};return Status::Ok;}
+        catch(const std::bad_alloc&) {return Status::NoMemory;}
+        catch(...) {return Status::Error;}
+    }
+};
+struct LegacyProvider final : ExternalTypeSource {
+    std::vector<TypeRef> roots;
+    std::vector<TypeRef> load_uri(std::string_view,const std::vector<std::string>&,
+            const ExternalTypeLimits&) const override {return roots;}
+    std::vector<TypeRef> load_document(std::string_view,const std::vector<std::string>&,
+            const ExternalTypeLimits&) const override {return roots;}
+};
 struct Backend final : TypeParserBackend {
     std::vector<TypeRef> roots;
     Status parse(const ParserSourceText&,const TypeParseOptions&,TypeSourceResolver&,
@@ -40,6 +56,20 @@ int main() {
         check(charge_parser_root_storage(2,work)==Status::BudgetExceeded);
         check(work.remaining().steps==2 && work.remaining().items==2 &&
               work.remaining().bytes==2*sizeof(TypeRef)-1);
+    }
+    {
+        OversizedResolver oversized;
+        OperationBudget work({5,5,8,128});
+        const std::vector<std::string> paths;
+        ParserSourceText saved{"old","old text"};
+        check(resolve_parser_source(oversized,{SourceRequestKind::RootUri,{},"input",paths,8},
+            32,128,work,saved)==Status::LimitExceeded);
+        check(saved.uri=="old" && saved.text=="old text" && work.remaining().steps==4);
+        check(resolve_parser_source(oversized,{SourceRequestKind::IdlQuotedInclude,"parent","input",paths,9},
+            32,10,work,saved)==Status::LimitExceeded);
+        check(saved.uri=="old" && work.remaining().steps==3);
+        check(resolve_parser_source(oversized,{SourceRequestKind::XmlInclude,"parent","input",paths,9},
+            32,128,work,saved)==Status::Ok && saved.text=="123456789");
     }
     auto resolver=std::make_shared<Resolver>();
     TypeParseOptions options{TypeSyntax::Idl,{}, {128,64,0,2,0,256}};
@@ -69,4 +99,14 @@ int main() {
     // fallback from the explicitly injected parser to a global provider.
     backend->roots={a,b};
     check(ExternalTypeLoading::named(backend->roots,"::B").same_snapshot(b));
+    auto provider=std::make_shared<LegacyProvider>();
+    provider->roots={a,previous}; // legacy provider may own separate snapshots
+    const auto saved=ExternalTypeLoading::exchange_source({});
+    check(ExternalTypeLoading::load_uri_from(provider,"model.idl").at(1).same_snapshot(previous));
+    check(ExternalTypeLoading::load_document_from(provider,"document").at(0).same_snapshot(a));
+    bool unavailable=false;
+    try {(void)ExternalTypeLoading::load_uri("model.idl");}
+    catch(const ExternalTypeSourceUnavailable&) {unavailable=true;}
+    check(unavailable);
+    (void)ExternalTypeLoading::exchange_source(saved);
 }
