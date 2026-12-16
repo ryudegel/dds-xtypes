@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeRef.hpp"
+#include "OperationBudget.hpp"
 #include <cstring>
 #include <functional>
 #include <set>
@@ -38,8 +39,7 @@ private:
     };
     static Key key(const TypeRef& t) {return {t.arena().get(),t.metadata().get(),t.node()};}
     void debit(std::size_t n=1) {
-        if (n>remaining_) throw std::length_error("type comparison budget");
-        remaining_-=n;
+        debit_validation_steps(remaining_,n,"type comparison budget");
     }
     bool enqueue(const TypeRef& a,const TypeRef& b) {
         debit();

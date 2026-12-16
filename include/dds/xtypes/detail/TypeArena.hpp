@@ -1,5 +1,6 @@
 #pragma once
 #include "AnnotationValue.hpp"
+#include "OperationBudget.hpp"
 #include "TypeGraph.hpp"
 #include "TypeMetadata.hpp"
 #include "MemberId.hpp"
@@ -139,7 +140,7 @@ struct AnnotationConstant : AnnotationScalarConstant {
         if (const auto* s=std::get_if<StringSpec>(&type))
             return s->kind==Kind::String8?AnnotationValue{std::string{}}:AnnotationValue{std::u16string{}};
         if (const auto* e=std::get_if<EnumSpec>(&type)) {
-            debit(steps,e->literals.size());
+            debit_validation_steps(steps,e->literals.size());
             return std::int64_t(e->literals[default_literal_index(e->literals)].value);
         }
         throw std::invalid_argument("unsupported annotation parameter type");
@@ -167,7 +168,7 @@ struct AnnotationConstant : AnnotationScalarConstant {
         bool ok=false;
         if (const auto* e=std::get_if<EnumSpec>(&type)) {
             if (const auto* x=std::get_if<std::int64_t>(&v)) {
-                debit(steps,e->literals.size());
+                debit_validation_steps(steps,e->literals.size());
                 for (const auto& l : e->literals) if (*x==l.value) { ok=true; break; }
             }
         }
@@ -179,8 +180,7 @@ struct AnnotationConstant : AnnotationScalarConstant {
 template<class Read>
 inline NodeId resolve_alias_node(NodeId id, Read read, std::size_t& budget) {
     for (;;) {
-        if (!budget) throw std::length_error("validation budget");
-        --budget;
+        debit_validation_steps(budget,1,"validation budget");
         const auto* alias = std::get_if<AliasSpec>(&read(id));
         if (!alias) return id;
         id = alias->base;
@@ -508,8 +508,7 @@ private:
             throw std::invalid_argument("non-aggregate recursive type");
     }
     static void consume(std::size_t& budget) {
-        if (!budget) throw std::length_error("validation budget");
-        --budget;
+        debit_validation_steps(budget,1,"validation budget");
     }
     static bool integer(Kind k) noexcept {
         switch (k) {
@@ -631,7 +630,7 @@ private:
             if (const auto* p = std::get_if<PrimitiveSpec>(&disc))
                 return DiscriminatorDomain::primitive(p->kind);
             if (const auto* e = std::get_if<EnumSpec>(&disc)) {
-                debit(budget, e->literals.size());
+                debit_validation_steps(budget,e->literals.size());
                 return DiscriminatorDomain::enumeration(e->literals, e->literals.size());
             }
             throw std::invalid_argument("invalid union discriminator type");
@@ -658,14 +657,14 @@ private:
         std::vector<UnionBranchRef> refs;
         for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
             const auto& b = std::get<UnionSpec>(specs_[*it].value());
-            debit(budget, b.branches.size());
+            debit_validation_steps(budget,b.branches.size());
             for (std::size_t i = 0; i < b.branches.size(); ++i) {
                 const auto& m = b.branches[i];
                 if (*it != id && m.cases.is_default)
                     throw std::invalid_argument("default in union ancestor");
                 if (!ids.insert(m.id).second || !names.insert(m.name).second)
                     throw std::invalid_argument("inherited union member collision");
-                debit(budget, m.cases.labels.size());
+                debit_validation_steps(budget,m.cases.labels.size());
                 labels += m.cases.labels.size(); // bounded by the debited budget
                 branches.push_back(m.cases);
                 refs.push_back({*it, i});

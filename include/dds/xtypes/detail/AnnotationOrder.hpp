@@ -1,4 +1,5 @@
 #pragma once
+#include "OperationBudget.hpp"
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -42,8 +43,7 @@ void validate_annotation_order_disjoint(std::size_t custom_count,std::size_t bui
         CustomOrder custom_order,BuiltinOrder builtin_order,std::size_t& steps) {
     std::size_t c=0,b=0;
     while (c<custom_count && b<builtin_count) {
-        if (!steps) throw std::length_error("annotation order consistency work budget");
-        --steps;
+        debit_validation_steps(steps,1,"annotation order consistency work budget");
         const auto co=custom_order(c),bo=builtin_order(b);
         if (!co) ++c;
         else if (!bo) ++b;

@@ -83,6 +83,34 @@ int main() {
         check(remaining.steps<1000 && remaining.items<1000 && remaining.bytes<65536 && remaining.depth==8);
         check(graph.size()==3);
     }
+    // Every shared step failure, including freeze/metadata validation, has
+    // caller-budget status when the caller is the limiting counter.
+    {
+        TypeGraphDraft graph(limits);
+        const auto root=graph.import_type(source);
+        const std::vector<TypeGraphDraft::Id> roots{root};
+        OperationBudget ample({1000,1000,8,65536});
+        std::vector<TypeRef> output;
+        check(publish_draft(graph,roots,ample,output)==Status::Ok);
+        const auto needed=1000-ample.remaining().steps;
+        check(needed>0 && needed<1000);
+        for (std::size_t n=0;n<needed;++n) {
+            std::vector<TypeRef> candidate{source};
+            ErrorContext error{};
+            OperationBudget short_work({n,1000,8,65536},{&error});
+            check(publish_draft(graph,roots,short_work,candidate)==Status::BudgetExceeded);
+            check(error.code==Status::BudgetExceeded && error.stage==ErrorStage::Publication);
+            check(candidate.size()==1 && candidate[0].same_snapshot(source));
+        }
+        auto tight=limits;tight.validation_steps=1;
+        TypeGraphDraft bounded(tight);
+        const auto scalar=bounded.reserve_type();
+        bounded.define_type(scalar,PrimitiveSpec{Kind::Int32});
+        OperationBudget caller({1000,1000,8,65536});
+        std::vector<TypeRef> candidate{source};
+        check(publish_draft(bounded,{scalar},caller,candidate)==Status::LimitExceeded);
+        check(candidate.size()==1 && candidate[0].same_snapshot(source));
+    }
     const auto common_publications=sweep([&](std::size_t n) {
         TypeGraphDraft graph(limits);
         const auto imported=graph.import_type(source);

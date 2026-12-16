@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 
 namespace dds::xtypes::detail {
 
@@ -16,6 +17,18 @@ enum class [[nodiscard]] Status {
 };
 
 using MemberId = std::uint32_t;
+
+// Existing exception-based semantic validators share this typed failure.
+// Still a length_error for legacy callers; storage/entry limits remain distinct.
+class ValidationStepsExceeded final : public std::length_error {
+public:
+    using std::length_error::length_error;
+};
+inline void debit_validation_steps(std::size_t& remaining,std::size_t amount,
+                                   const char* message="validation work budget") {
+    if (amount>remaining) throw ValidationStepsExceeded(message);
+    remaining-=amount;
+}
 
 // 정렬 범위 lower_bound 비교와 최종 일치 확인의 보수적 논리 작업량.
 // empty 범위도 1 step으로 계상한다. 카운터 자체를 변경하지 않는다.

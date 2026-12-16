@@ -1,4 +1,5 @@
 #pragma once
+#include "OperationBudget.hpp"
 #include <cstddef>
 #include <stdexcept>
 
@@ -20,8 +21,7 @@ template<class Defaults, class Ranges>
 inline void validate_explicit_default_ranges_with_budget(const Defaults& defaults,const Ranges& ranges,
                                                          std::size_t& steps) {
     defaults.visit_explicit([&](const auto& site, const auto& value) {
-        if (!steps) throw std::length_error("metadata consistency work budget");
-        --steps;
+        debit_validation_steps(steps,1,"metadata consistency work budget");
         ranges.validate_explicit_default(site, value, steps);
     });
 }

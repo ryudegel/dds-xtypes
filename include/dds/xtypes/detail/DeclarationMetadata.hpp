@@ -42,8 +42,7 @@ private:
         require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage, parts_.builtin, parts_.collections);
         if (parts_.custom && parts_.builtin) {
             parts_.builtin->visit_occurrence_sites([&](AnnotationSite site,const BuiltinOccurrences& builtins) {
-                if (!consistency_steps) throw std::length_error("metadata consistency work budget");
-                --consistency_steps;
+                debit_validation_steps(consistency_steps,1,"metadata consistency work budget");
                 const auto& custom=parts_.custom->at(site);
                 validate_annotation_order_disjoint(custom.size(),builtins.size(),
                     [&](std::size_t i){return custom[i].order;},[&](std::size_t i){return builtins[i]->order;},consistency_steps);
@@ -51,8 +50,7 @@ private:
         }
         if (parts_.defaults && parts_.ranges) {
             parts_.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value) {
-                if (!consistency_steps) throw std::length_error("metadata consistency work budget");
-                --consistency_steps;
+                debit_validation_steps(consistency_steps,1,"metadata consistency work budget");
                 parts_.ranges->validate_alias_default(id,value,consistency_steps);
             });
             validate_explicit_default_ranges_with_budget(*parts_.defaults,*parts_.ranges,consistency_steps);

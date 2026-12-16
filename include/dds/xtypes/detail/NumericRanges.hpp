@@ -8,8 +8,7 @@ namespace dds::xtypes::detail {
 // Resolved numeric subset of IDL min/max/range; no automatic wire checks.
 struct NumericRange { std::optional<AnnotationValue> min, max; };
 inline void range_step(std::size_t& steps) {
-    if (!steps) throw std::length_error("numeric range work budget");
-    --steps;
+    debit_validation_steps(steps,1,"numeric range work budget");
 }
 inline int compare_range_value(const AnnotationValue& a,const AnnotationValue& b) {
     if (a.index()!=b.index()) throw std::invalid_argument("range value type mismatch");
