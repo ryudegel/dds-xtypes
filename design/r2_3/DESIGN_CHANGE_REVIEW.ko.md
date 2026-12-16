@@ -159,3 +159,7 @@ R1 상태: 요청문 준비, 외부 전달 및 회신은 아직 확인되지 않
 
 Gemini의 실제 회신 원문(32건별 최초 주장 유지/수정/철회, 결함 및 변경안 각각 ACCEPT/PARTIAL_ACCEPT/REJECT/DEFER, source/function/standard/vendor, 반례, 대안, 회귀, 미검증 및 SHA 차이)을 사용자 중계로 수신 후 재검증한다. 원본 보고서/원장 기존 판정 보존. 전체 168/32/25 감사 및 구조 확정·사용자 승인 전 구현 금지. 008 PARTIAL / 009b HOLD / WP13/14 G1~G7 OPEN. 실측 및 실행 검증 NOT RUN.
 
+### 5.4 168개 파일별 자체 잠정 설계 제안 (DCR-526)
+
+DCR-525 32건 제안서에 168개 원장 행 순서 F-001~F-168을 통합했다. 제품 원본 Git blob SHA 168/168 일치(0 mismatch). 전체 원문 fetch 후 실제 선언/함수 witness와 기존 lexical closure로 파일별 제안 도출; 전 함수/실제 caller/표준 vendor 원문 전수 검증 완료를 주장하지 않는다. AR_008_FILE_REVIEW.tsv의 원래 5개 열, 6개 상세 자체 부분 판정을 보존했다. 나머지 162개는 SELF_REVIEW_PRELIMINARY_PLAN 및 independent_decision PENDING, 제안은 approved_action_and_target 열의 명시적 PROPOSED ONLY. 파일별 제안은 ACCEPT_PROPOSAL 27, PARTIAL_ACCEPT_PROPOSAL 127, REJECT_PROPOSAL 6, DEFER_PROPOSAL 8; final disposition 아님. 반려 4 installed alias 및 ByteView/ScalarValue 강제 병합; 보류 8건의 제거/이동/직접 변경은 consumer/leaf/provenance/ABI 증거 대기. 원장에 핵심 symbol/source:line, lexical include/leaf, 제안 요지 기록. 상세 한글 근거 및 파일별 회귀는 사용자 전달 TXT (checkpoint SHA256). 32 이슈 final PENDING, 25 영역/42 계약/11 관리 그룹 전수 매핑 및 목표 DAG, after file list/count 미확정. Gemini 기존 보유 원본 기준 32 AR-P ID와 F-001~168의 경로/초기 주장/재판정/근거/목표 경로/함수·클래스 변경/호환/회귀 회신 요청. Gemini 회신 없음, 사용자 중계. 전체 감사·교차 검토 및 사용자 승인 전 제품 코드/구조 변경 금지. 실행 검증 NOT RUN, 실측 NOT MEASURED. 008 PARTIAL/009b HOLD/WP13/14 G1~G7 OPEN.
+
