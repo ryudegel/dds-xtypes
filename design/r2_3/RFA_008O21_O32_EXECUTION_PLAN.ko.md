@@ -7,7 +7,7 @@
 | 008o21 | VerifiedTypeEvidence 선행 계약 및 proof minting | PARTIAL: exact ordinary Complete subset |
 | 008o22 | verified native import 및 PSM composition | PARTIAL: admitted ordinary Complete import + both contexts |
 | 008o23 | FRONT_SPI 전체 논리 자원 계상 | PARTIAL: shared steps, IDL/XML lookup, XML URI ownership |
-| 008o24 | allocator peak policy/실제 allocation bound | OPEN |
+| 008o24 | allocator peak policy/실제 allocation bound | PARTIAL: source pre-admission only; actual peak OPEN |
 | 008o25 | Traditional PSM 계약 보완 | OPEN |
 | 008o26 | Modern PSM 계약 보완 | OPEN |
 | 008o27 | 공통 엔진 및 소유권 최적화 | OPEN |

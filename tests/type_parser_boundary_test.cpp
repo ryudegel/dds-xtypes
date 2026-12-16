@@ -18,7 +18,9 @@ struct Resolver final : TypeSourceResolver {
     }
 };
 struct OversizedResolver final : TypeSourceResolver {
-    Status resolve(const ParserSourceRequest&,OperationBudget& budget,ParserSourceText& out) noexcept override {
+    std::size_t calls=0,last_cap=0;
+    Status resolve(const ParserSourceRequest& request,OperationBudget& budget,ParserSourceText& out) noexcept override {
+        ++calls;last_cap=request.max_bytes;
         const auto status=budget.charge(1,0,0);
         if(status!=Status::Ok)return status;
         try {out={"local:oversized","123456789"};return Status::Ok;}
@@ -88,6 +90,31 @@ int main() {
         check(saved.uri=="old" && work.remaining().steps==3);
         check(resolve_parser_source(oversized,{SourceRequestKind::XmlInclude,"parent","input",paths,9},
             32,128,work,saved)==Status::Ok && saved.text=="123456789");
+        check(oversized.calls==3 && oversized.last_cap==9);
+        OperationBudget no_bytes({5,5,8,0});
+        check(resolve_parser_source(oversized,{SourceRequestKind::RootUri,{},"input",paths,128},
+            32,128,no_bytes,saved)==Status::BudgetExceeded);
+        check(oversized.calls==3 && no_bytes.remaining().steps==5 && saved.text=="123456789");
+        OperationBudget small({5,5,8,8});
+        check(resolve_parser_source(oversized,{SourceRequestKind::RootUri,{},"input",paths,128},
+            32,128,small,saved)==Status::BudgetExceeded);
+        check(oversized.calls==4 && oversized.last_cap==8 && small.remaining().steps==4);
+        check(saved.uri=="local:oversized" && saved.text=="123456789");
+        // A provider may charge the entire materialization before returning.
+        // Admission must use the initial allowance, not require a second debit.
+        struct Exact final : TypeSourceResolver {
+            Status resolve(const ParserSourceRequest& req,OperationBudget& work,ParserSourceText& out) noexcept override {
+                if(req.max_bytes<3)return Status::LimitExceeded;
+                const auto st=work.charge(1,1,4);if(st!=Status::Ok)return st;
+                try{out={"u","abc"};return Status::Ok;}
+                catch(const std::bad_alloc&){return Status::NoMemory;}
+                catch(...){return Status::Error;}
+            }
+        } exact;
+        OperationBudget paid({2,2,8,4});
+        check(resolve_parser_source(exact,{SourceRequestKind::RootUri,{},"input",paths,128},
+            32,128,paid,saved)==Status::Ok);
+        check(paid.remaining().bytes==0 && saved.uri=="u" && saved.text=="abc");
     }
     auto resolver=std::make_shared<Resolver>();
     TypeParseOptions options{TypeSyntax::Idl,{}, {128,64,0,2,0,256}};

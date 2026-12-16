@@ -113,11 +113,22 @@ public:
 inline Status resolve_parser_source(TypeSourceResolver& resolver,const ParserSourceRequest& request,
         std::size_t path_limit,std::size_t session_remaining,OperationBudget& budget,
         ParserSourceText& out) noexcept {
+    // The resolver must observe both source/session and caller materialization
+    // limits before I/O. This is a logical bound, not a heap/allocator proof.
+    const auto allowance=budget.remaining().bytes;
+    if(!allowance)return Status::BudgetExceeded;
+    const auto source_cap=(std::min)(request.max_bytes,session_remaining);
+    const ParserSourceRequest bounded{request.kind,request.referring_uri,request.reference,
+        request.include_roots,(std::min)(source_cap,allowance)};
     ParserSourceText candidate;
-    const auto status=resolver.resolve(request,budget,candidate);
+    const auto status=resolver.resolve(bounded,budget,candidate);
     if(status!=Status::Ok)return status;
-    const auto extent=parser_source_extent(candidate,path_limit,request.max_bytes,session_remaining);
+    const auto extent=parser_source_extent(candidate,path_limit,source_cap,session_remaining);
     if(extent!=Status::Ok)return extent;
+    // Check the pre-call allowance, since a conforming resolver has already
+    // debited its materialization. Do not debit its work twice or refund it.
+    if(candidate.uri.size()>allowance || candidate.text.size()>allowance-candidate.uri.size())
+        return Status::BudgetExceeded;
     out.uri.swap(candidate.uri);out.text.swap(candidate.text);
     return Status::Ok;
 }

@@ -1,3 +1,7 @@
+## 2026-12-16 — RFA-008o24 (SOURCE MATERIALIZATION ADMISSION, PARTIAL)
+
+부모 `c58746975c785e4f12d868d50537cb1a6f56522d`, DCR-514 PENDING. 기존 resolve_parser_source의 root/include 요청 cap에 caller remaining logical bytes 및 session extent 연결; zero allowance 사전 거부, 응답 URI+text extent는 pre-call allowance와 비교하여 이미 debit한 provider의 이중 차감 없음. 초과/실패 output 보존, provider 소비 환불 없음. Strict AccountedPeakRequired의 기존 built-in IDL/XML 미지원 유지. 전체 allocator peak와 libxml2 DOM/STL/type arena allocation coverage는 구현되지 않음; 외부 capability는 신뢰 계약. 168 product, 22 modules, canonical42 및 include363 유지. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]; WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING, 008 PARTIAL, 009b remainder HOLD. 다음 o25. 상세 design/r2_3/RFA_008O24_SOURCE_MEMORY_ADMISSION.ko.md.
+
 ## 2026-12-16 — RFA-008o23 (FRONT_SPI SHARED SEMANTIC STEPS, PARTIAL)
 
 부모 `48130d17349666c84bf3913b2a0eca604d91dbf6`, DCR-513 PENDING. ParserSemanticWork는 destructor 사후 차감 대신 동일 OperationBudget의 steps를 동기식 borrow; nested/direct 소비 누락 방지. IDL type/enumerator/annotation/boolean lookup을 기존 ScopeRegistry의 local+shared 검증에 연결, typed budget 진단 보존. XML aggregate/enum 조회 연결 및 canonical URI active→loaded set node 이동, lookup/retained logical charge, 최종 scope 검증 count 수정. 신규 엔진/파일 없음. 전체 parser exact semantic/items/bytes/depth 및 실제 peak는 미완료, 008o21~22 scope/ABI 등 OPEN. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 금지 유지 [skip ci]; 009a 불변, 009b remainder HOLD, WP13/14 G1~G7 OPEN. 다음 o24. 상세 design/r2_3/RFA_008O23_FRONT_SPI_ACCOUNTING.ko.md.
