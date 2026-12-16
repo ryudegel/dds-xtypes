@@ -847,8 +847,14 @@ public:
     // Selected legacy validation work shares the caller counter; local storage
     // limits remain authoritative. Failure retains the existing rollback.
     Id import_type_with_budget(const TypeRef& source,std::size_t& remaining);
+    Id import_type_with_budget(const TypeRef& source,std::size_t& remaining,OperationBudget& budget);
 private:
-    Id import_type_impl(const TypeRef& source,std::size_t& steps);
+    Id import_type_impl(const TypeRef& source,std::size_t& steps,OperationBudget* budget=nullptr);
+    // Logical items/bytes only; semantic steps are settled by the caller.
+    static void charge_import_storage(OperationBudget* budget,std::size_t items,std::size_t bytes) {
+        if (budget && budget->charge(0,items,bytes)!=Status::Ok)
+            throw std::length_error("import logical storage budget");
+    }
     template<class Map>
     static void erase_appended_imports(Map& map,std::size_t first_slot) noexcept {
         for (auto it=map.begin();it!=map.end();) {
@@ -859,7 +865,7 @@ private:
     // Import a closure with one optional local aggregate member omitted.
     // Only the fresh, functional edit entry point supplies the filter.
     NodeId import_into(State& candidate,const TypeRef& source,std::size_t& steps,
-            const std::optional<AnnotationSite>& removed={}) const;
+            const std::optional<AnnotationSite>& removed={},OperationBudget* budget=nullptr) const;
 public:
     // Functional deletion on a complete immutable source. Preserve wire IDs,
     // recursive identity and every surviving declaring-site sidecar. No
@@ -1153,7 +1159,7 @@ private:
     }
     NodeId canonical_legacy(State& candidate,const DeclarationMetadata::Ref& context,
             const std::shared_ptr<const AnnotationDeclaration>& declaration,
-            const std::vector<NodeId>& parameters,std::size_t& steps) const {
+            const std::vector<NodeId>& parameters,std::size_t& steps,OperationBudget* budget=nullptr) const {
         const LegacyKey k{context,declaration};
         debit_validation_steps(steps,1);
         const auto found=candidate.legacy_schemas.find(k);
@@ -1166,6 +1172,13 @@ private:
         for (const auto& p:declaration->parameters()) {
             debit_validation_steps(steps,1);debit(bytes,p.name.size());
             if (p.default_value) AnnotationConstant::charge_value(*p.default_value,bytes);
+        }
+        if (budget) {
+            charge_import_storage(budget,1,sizeof(Slot));
+            charge_import_storage(budget,1,sizeof(TypeSpec));
+            charge_import_storage(budget,1,sizeof(LegacyKey)+sizeof(NodeId));
+            charge_import_storage(budget,limits_.metadata_items-candidate.items-items,
+                                  limits_.name_bytes-candidate.bytes-bytes);
         }
         AnnotationSpec spec{declaration->name(),{}};
         spec.parameters.reserve(parameters.size());

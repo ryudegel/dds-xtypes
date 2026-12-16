@@ -57,7 +57,14 @@ TypeGraphDraft::Id TypeGraphDraft::import_type_with_budget(const TypeRef& source
         });
     }
 
-TypeGraphDraft::Id TypeGraphDraft::import_type_impl(const TypeRef& source,std::size_t& steps) {
+TypeGraphDraft::Id TypeGraphDraft::import_type_with_budget(const TypeRef& source,std::size_t& remaining,OperationBudget& budget) {
+        auto local=limits_.validation_steps;
+        return with_validation_step_limit(local,&remaining,[&](std::size_t& active){
+            return import_type_impl(source,active,&budget);
+        });
+    }
+
+TypeGraphDraft::Id TypeGraphDraft::import_type_impl(const TypeRef& source,std::size_t& steps,OperationBudget* budget) {
         const auto first=key(source,source.node());
         const auto found=state_.imports.find(first);
         if (found!=state_.imports.end()) return Id(owner_,found->second);
@@ -66,7 +73,7 @@ TypeGraphDraft::Id TypeGraphDraft::import_type_impl(const TypeRef& source,std::s
         const auto first_slot=size();
         const auto items=state_.items,bytes=state_.bytes,edges=state_.edges;
         try {
-            return Id(owner_,import_into(state_,source,steps));
+            return Id(owner_,import_into(state_,source,steps,{},budget));
         } catch (...) {
             // Values in both maps are the allocated local slot. Erase only
             // entries appended by this attempt (including legacy schemas).
@@ -80,7 +87,7 @@ TypeGraphDraft::Id TypeGraphDraft::import_type_impl(const TypeRef& source,std::s
     }
 
 NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::size_t& steps,
-            const std::optional<AnnotationSite>& removed) const {
+            const std::optional<AnnotationSite>& removed,OperationBudget* budget) const {
         const auto existing=candidate.imports.find(key(source,source.node()));
         if (existing!=candidate.imports.end()) return existing->second;
         std::map<NodeId,std::vector<const AppliedAnnotation*>> annotation_deps;
@@ -90,6 +97,9 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
             metadata->parts().custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a){
                 debit_validation_steps(steps,1);
                 if (removed && site.node==removed->node && site.kind==removed->kind && site.index==removed->index) return;
+                if (budget && annotation_deps.find(site.node)==annotation_deps.end())
+                    charge_import_storage(budget,1,sizeof(NodeId)+sizeof(std::vector<const AppliedAnnotation*>));
+                charge_import_storage(budget,1,sizeof(const AppliedAnnotation*));
                 annotation_deps[site.node].push_back(&a);
             });
         std::vector<TypeRef> work;
@@ -98,6 +108,9 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
             const auto k=key(type,type.node());
             const auto it=candidate.imports.find(k);
             if (it!=candidate.imports.end()) return it->second;
+            charge_import_storage(budget,1,sizeof(Slot));
+            charge_import_storage(budget,1,sizeof(Key)+sizeof(NodeId));
+            charge_import_storage(budget,1,sizeof(TypeRef));
             const auto id=reserve(candidate);
             candidate.imports.emplace(k,id);work.push_back(std::move(type));
             return id;
@@ -106,6 +119,13 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
         for (std::size_t i=0;i<work.size();++i) {
             const auto current=work[i]; // owns its snapshot even if ensure reallocates work
             const auto old=current.node(), slot=candidate.imports.at(key(current,old));
+            if (budget) {
+                const auto maximum=(std::numeric_limits<std::size_t>::max)();
+                auto items=maximum,bytes=maximum;
+                TypeArenaBuilder::charge_descriptor(current.spec(),items,bytes);
+                charge_import_storage(budget,1,sizeof(TypeSpec));
+                charge_import_storage(budget,maximum-items,maximum-bytes);
+            }
             auto spec=copy_spec(current.spec());
             if (removed && current.same_snapshot(source)) {
                 const auto erase=[&](auto& members) {
@@ -126,15 +146,23 @@ NodeId TypeGraphDraft::import_into(State& candidate,const TypeRef& source,std::s
                     // Canonical declarations only need dependency witnesses.
                     // The temporary parameter mapping is needed by legacy schema construction.
                     std::vector<NodeId> parameters;
-                    if (!annotation_node) parameters.reserve(declaration->parameters().size());
+                    if (!annotation_node) {
+                        const auto n=declaration->parameters().size();
+                        if (budget && n>(std::numeric_limits<std::size_t>::max)()/sizeof(NodeId))
+                            throw std::length_error("import parameter storage size");
+                        charge_import_storage(budget,n,budget?n*sizeof(NodeId):0);
+                        parameters.reserve(n);
+                    }
                     for (const auto& p:declaration->parameters()) {
                         const auto dep=ensure(TypeRef(decl_arena,p.type,decl_metadata));
                         if (!annotation_node) parameters.push_back(dep);
+                        charge_import_storage(budget,1,sizeof(NodeId));
                         extra.push_back(dep);
                     }
+                    charge_import_storage(budget,1,sizeof(NodeId));
                     if (annotation_node)
                         extra.push_back(ensure(TypeRef(decl_arena,*annotation_node,decl_metadata)));
-                    else extra.push_back(canonical_legacy(candidate,metadata,declaration,parameters,steps));
+                    else extra.push_back(canonical_legacy(candidate,metadata,declaration,parameters,steps,budget));
                 }
             }
             stage(candidate,slot,std::move(spec),current,std::move(extra));

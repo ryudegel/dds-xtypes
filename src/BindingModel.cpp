@@ -693,10 +693,12 @@ Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,Ar
 Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits,
                                      OperationBudget& budget) noexcept {
         if(!source)return Status::BadParameter;
+        const auto storage=budget.charge(0,3,sizeof(DynamicTypeBuilder)+sizeof(TypeBuilderCore)+sizeof(TypeGraphDraft));
+        if(storage!=::dds::xtypes::detail::Status::Ok)return common_status(storage);
         const auto initial=budget.remaining().steps;
         auto remaining=initial;
         BuilderHandle next;
-        const auto st=make(next,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits,remaining);});
+        const auto st=make(next,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits,remaining,budget);});
         // No other user of this exclusive OperationBudget is invoked during import.
         // Settle even when construction or the final handle allocation failed.
         const auto settled=budget.charge(initial-remaining,0,0);

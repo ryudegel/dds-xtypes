@@ -99,6 +99,8 @@ public:
     TypeBuilderCore(ArenaLimits limits,const TypeRef& source):graph_(std::make_shared<TypeGraphDraft>(limits)),root_(graph_->import_type(source)) {}
     TypeBuilderCore(ArenaLimits limits,const TypeRef& source,std::size_t& remaining)
         :graph_(std::make_shared<TypeGraphDraft>(limits)),root_(graph_->import_type_with_budget(source,remaining)) {}
+    TypeBuilderCore(ArenaLimits limits,const TypeRef& source,std::size_t& remaining,OperationBudget& budget)
+        :graph_(std::make_shared<TypeGraphDraft>(limits)),root_(graph_->import_type_with_budget(source,remaining,budget)) {}
     TypeBuilderCore(const TypeBuilderCore&)=delete;
     TypeBuilderCore& operator=(const TypeBuilderCore&)=delete;
     TypeGraphDraft::Id import_type(const TypeRef& type) {return graph_->import_type(type);}
@@ -490,6 +492,9 @@ public:
     }
     static std::unique_ptr<TypeBuilderCore> create_type_copy(const TypeRef& type,ArenaLimits limits,std::size_t& remaining) {
         return std::make_unique<TypeBuilderCore>(limits,type,remaining);
+    }
+    static std::unique_ptr<TypeBuilderCore> create_type_copy(const TypeRef& type,ArenaLimits limits,std::size_t& remaining,OperationBudget& budget) {
+        return std::make_unique<TypeBuilderCore>(limits,type,remaining,budget);
     }
 };
 } // namespace dds::xtypes::detail
