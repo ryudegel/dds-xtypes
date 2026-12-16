@@ -35,9 +35,11 @@ struct LegacyProvider final : ExternalTypeSource {
 };
 struct Backend final : TypeParserBackend {
     std::vector<TypeRef> roots;
+    std::vector<ParserDiagnostic> diagnostics;
     Status parse(const ParserSourceText&,const TypeParseOptions&,TypeSourceResolver&,
                  OperationBudget&,ParsedTypeDocument& out) const noexcept override {
-        try {auto next=roots;out.roots.swap(next);return Status::Ok;}
+        // Deliberately ignores caps: the facade must recheck untrusted output.
+        try {ParsedTypeDocument next{roots,diagnostics};out.swap(next);return Status::Ok;}
         catch(const std::bad_alloc&) {return Status::NoMemory;}
         catch(...) {return Status::Error;}
     }
@@ -161,6 +163,40 @@ int main() {
         auto unsupported=options;unsupported.syntax=TypeSyntax::Json;
         check(parser.load_document(source,unsupported,diagnostic,output)==Status::Unsupported);
         check(error.code==Status::Unsupported && error.stage==ErrorStage::Validation);
+    }
+    {
+        auto admitted=options;
+        admitted.limits.diagnostics=2;
+        admitted.limits.max_diagnostic_bytes=8;
+        backend->roots={a};
+        backend->diagnostics={{Status::Ok,"u","abc",1,2},{Status::Ok,"v","def",3,4}};
+        OperationBudget work({100000,100000,64,1024*1024});
+        check(parser.load_document(source,admitted,work,output)==Status::Ok);
+        check(output.roots.size()==1 && output.roots.front().same_snapshot(a));
+        check(output.diagnostics.size()==2 && output.diagnostics[1].message=="def");
+        backend->diagnostics[1].message="changed";
+        check(output.diagnostics[1].message=="def");
+        backend->roots={b};
+        check(parser.load_document(source,admitted,work,output)==Status::LimitExceeded);
+        check(output.roots.front().same_snapshot(a) && output.diagnostics[1].message=="def");
+        backend->diagnostics[1].message="def";
+        admitted.limits.diagnostics=1;
+        check(parser.load_document(source,admitted,work,output)==Status::LimitExceeded);
+        admitted.limits.diagnostics=2;admitted.limits.max_diagnostic_bytes=7;
+        check(parser.load_document(source,admitted,work,output)==Status::LimitExceeded);
+        admitted.limits.max_diagnostic_bytes=8;
+        backend->diagnostics[1].message=std::string("x\0y",3);
+        check(parser.load_document(source,admitted,work,output)==Status::Malformed);
+        check(output.roots.front().same_snapshot(a) && output.diagnostics[1].message=="def");
+        backend->diagnostics[1].message="def";
+        OperationBudget insufficient({source.uri.size()+source.text.size()+1,100,64,1024*1024});
+        check(parser.load_document(source,admitted,insufficient,output)==Status::BudgetExceeded);
+        check(output.roots.front().same_snapshot(a) && output.diagnostics.size()==2);
+        backend->diagnostics.clear();
+        check(parser.load_document(source,admitted,work,output)==Status::Ok);
+        check(output.roots.front().same_snapshot(b) && output.diagnostics.empty());
+        output.diagnostics.push_back({Status::Ok,"old","stale",0,0});
+        check(idl.load_uri("model.idl",options,work,output)==Status::Ok && output.diagnostics.empty());
     }
     // Legacy selection remains a separate compatibility policy, not a
     // fallback from the explicitly injected parser to a global provider.

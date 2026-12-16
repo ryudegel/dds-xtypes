@@ -98,6 +98,20 @@ int main(){
             check(!classic::DynamicTypeBuilderFactory::create_type_w_uri_from(
                 parser,"missing.xml","Number",options,classic_work));
         }
+        {
+            model::OperationBudget no_depth({100000,100000,0,1024*1024});
+            check(parser.load_document(input,options,no_depth,document)==model::Status::BudgetExceeded);
+            check(document.roots.front().same_snapshot(saved) && no_depth.remaining().depth==0);
+            const model::ParserSourceText nested{"app:nested",
+                R"(<types><module name="M"><module name="N"><typedef name="T" type="int32"/></module></module></types>)"};
+            model::OperationBudget one_depth({100000,100000,1,1024*1024});
+            check(parser.load_document(nested,options,one_depth,document)==model::Status::BudgetExceeded);
+            check(document.roots.front().same_snapshot(saved) && one_depth.remaining().depth==1);
+            model::OperationBudget two_depth({100000,100000,2,1024*1024});
+            model::ParsedTypeDocument accepted;
+            check(parser.load_document(nested,options,two_depth,accepted)==model::Status::Ok);
+            check(accepted.roots.size()==1 && two_depth.remaining().depth==2);
+        }
         options.limits.include_depth=0;
         check(parser.load_document(input,options,work,document)==model::Status::LimitExceeded &&
             document.roots.front().same_snapshot(saved));

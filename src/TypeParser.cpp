@@ -16,6 +16,26 @@ Status parser_failure(Status status,OperationBudget& budget,ParseFailure* failur
     }
     return status;
 }
+// Count and cumulative text bytes are distinct from backend allocation work.
+Status validate_diagnostics(const ParsedTypeDocument& doc,const TypeParseLimits& limits,
+                            OperationBudget& budget) noexcept {
+    if(doc.diagnostics.size()>limits.diagnostics)return Status::LimitExceeded;
+    auto remaining=limits.max_diagnostic_bytes;
+    for(const auto& diagnostic:doc.diagnostics){
+        if(diagnostic.uri.size()>limits.path_bytes || diagnostic.uri.size()>remaining)
+            return Status::LimitExceeded;
+        remaining-=diagnostic.uri.size();
+        if(diagnostic.message.size()>remaining)return Status::LimitExceeded;
+        remaining-=diagnostic.message.size();
+        auto st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
+        st=budget.charge(diagnostic.uri.size(),0,0);if(st!=Status::Ok)return st;
+        st=budget.charge(diagnostic.message.size(),0,0);if(st!=Status::Ok)return st;
+        if((!diagnostic.uri.empty() && !valid_utf8_no_nul(diagnostic.uri)) ||
+           (!diagnostic.message.empty() && !valid_utf8_no_nul(diagnostic.message)))
+            return Status::Malformed;
+    }
+    return Status::Ok;
+}
 } // namespace
 
 Status TypeParser::load_document(const ParserSourceText& source,const TypeParseOptions& options,
@@ -104,7 +124,9 @@ Status TypeParser::parse(const TypeParserBackend& parser,const ParserSourceText&
                     return parser_failure(Status::Malformed,budget,failure,{},ErrorStage::Publication);
             }
         }
-        out.roots.swap(next.roots);return Status::Ok;
+        st=validate_diagnostics(next,l,budget);
+        if(st!=Status::Ok)return parser_failure(st,budget,failure,{},ErrorStage::Publication);
+        out.swap(next);return Status::Ok;
     }
 
 void ExternalTypeLoading::validate_loaded_types(const std::vector<TypeRef>& result) {

@@ -15,6 +15,10 @@
 
 기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
 
+## 2026-12-16 — RFA-008o15 (OWNING_DIAGNOSTICS / XML_DEPTH, PARTIAL)
+
+부모 `3960811b2199f39b2b4240f459e84ba64dbc246f`, DCR-495~496 PENDING. FRONT_SPI owning success diagnostics vector, count/누적 URI+message cap/UTF-8 validation/caller traversal debit, root+diagnostics atomic swap; 기존 failure witness 및 provider materialization 책임 유지. IDL/XML direct 성공도 stale diagnostics 제거. XML injected module/include COMMON DepthGuard 연결, legacy 경로 및 local limit 유지. 제품 4개/기존 fixture 2개 수정, 제품 파일 수/모듈/프로젝트 include 변경 없음. 변경 제품 blob/byte 원장 갱신, 전체 semantic/외부 caller 재감사 아님. DTO layout/backend ABI, provider 사전 allocation, built-in diagnostics 생성, exact peak/work/depth 및 full injected PSM accounting OPEN. configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]; WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING, 008 PARTIAL, 009b HOLD. canonical/main/DynamicType/pinned Core/009a 불변. 상세 design/r2_3/RFA_008O15_FRONT_DIAGNOSTICS_DEPTH.ko.md. 실제 HEAD는 브랜치 조회로 확인.
+
 ## 2026-12-16 — RFA-008o13~o14 (SOURCE_CLOSURE / CANONICAL_PRESERVATION_AUDIT, PARTIAL)
 
 부모 `ae3bdec4e7a1ee61afcef061325d544cb2b9134c`, DCR-493~494 PENDING. 제품 163개(141 HPP/22 CPP), SHA/byte 원장 163/163, 변경 제품 16개 원문 재조회, manifest owner 109, lexical project include 348개, cycle/module reachability/static leaf(21)/wire leaf(20)/Traditional↔Modern 직접 교차 위반 0, canonical 42 blob 동일. 기존 소형/대형 disposition 참조; 전체 함수 의미/중복/외부 호출자/ABI/실측 및 canonical 메서드별 적합성 증명 아님. 008o7~o12 source changes는 이전 커밋. FRONT_SPI owning diagnostics/peak/work/depth 및 full injected PSM accounting OPEN. configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]; 독립 리뷰 PENDING, WP13/14 G1~G7 OPEN, 008 PARTIAL, 009b HOLD. 상세 design/r2_3/RFA_008O7_O14_EXECUTION.ko.md, design/r2_3/RFA_008O13_SOURCE_CLOSURE.tsv, design/r2_3/RFA_008O14_CONTRACT_AUDIT.tsv.

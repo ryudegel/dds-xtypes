@@ -11,6 +11,7 @@
 #include <initializer_list>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -436,7 +437,11 @@ class Session {
         if(depth>64 || (options_ && depth>options_->limits.syntax_depth))
             throw std::length_error("XML nesting limit");
         elements(n,[&](Node child){with_source_diagnostic(uri,child,[&]{debit_element();const auto t=tag(child);
-            if(t=="module") {attrs(child,{"name","autoid"});ModuleDefaultSettings defaults;defaults.autoid=autoid(child);
+            if(t=="module") {
+                // Only the injected path has a caller budget.
+                std::optional<DepthGuard> nesting;
+                if(budget_){nesting.emplace(*budget_);require_ok(nesting->status());}
+                attrs(child,{"name","autoid"});ModuleDefaultSettings defaults;defaults.autoid=autoid(child);
                 const auto module=scope_.declare_module(owner,required(child,"name"),defaults);
                 declarations(child,module,directory,depth+1,uri,include_depth);}
             else if(t=="include"||t=="include2") {attrs(child,{"file"});leaf(child);
@@ -462,6 +467,7 @@ class Session {
         if(depth>64 || depth>options_->limits.include_depth || ref.size()>limits_.path_bytes || !bytes_)
             throw std::length_error("XML include limit");
         if(ref.empty() || !valid_utf8_no_nul(ref))invalid("invalid XML include reference");
+        DepthGuard nesting(*budget_);require_ok(nesting.status());
         require_ok(budget_->charge(ref.size(),0,0));
         ParserSourceText source;
         require_ok(resolve_parser_source(*resolver_,{SourceRequestKind::XmlInclude,uri,ref,
@@ -568,7 +574,7 @@ detail::Status XmlParserBackend::parse_with_failure(const detail::ParserSourceTe
     try{
         Session session(options,resolver,budget,failure?&witness:nullptr);
         session.resolved_document(source);
-        auto roots=session.finish();out.roots.swap(roots);return detail::Status::Ok;
+        detail::ParsedTypeDocument next;next.roots=session.finish();out.swap(next);return detail::Status::Ok;
     }catch(const XmlParseFailure& e){return fail(e.status);}
      catch(const std::bad_alloc&){return fail(detail::Status::NoMemory);}
      catch(const std::length_error&){return fail(detail::Status::LimitExceeded);}

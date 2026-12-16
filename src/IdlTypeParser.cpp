@@ -1501,7 +1501,7 @@ Status IdlTypeParser::parse_with_failure(const ParserSourceText& source,const Ty
         try{
             Session session(source,options,resolver,budget,failure?&witness:nullptr);
             auto parsed=session.document();
-            out.roots.swap(parsed.roots);return Status::Ok;
+            out.swap(parsed);return Status::Ok;
         }catch(const IdlParseFailure& e){return fail(e.status);}
          catch(const std::bad_alloc&){return fail(Status::NoMemory);}
          catch(const std::length_error&){return fail(Status::LimitExceeded);}

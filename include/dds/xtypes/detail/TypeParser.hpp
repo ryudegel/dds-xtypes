@@ -32,6 +32,8 @@ struct ParserSourceRequest {
 struct TypeParseLimits {
     std::size_t source_bytes=0,path_bytes=0,include_count=0,type_count=0,include_depth=0;
     std::size_t max_session_bytes=0,syntax_depth=64,syntax_items=65536;
+    // Zero bytes disallows nonempty diagnostic text; zero count disables diagnostics.
+    std::size_t max_diagnostic_bytes=0,diagnostics=32;
 };
 struct TypeParseOptions {
     TypeSyntax syntax;
@@ -41,7 +43,19 @@ struct TypeParseOptions {
     IdlInputForm idl_input=IdlInputForm::Preprocessed;
     ParserMemoryPolicy memory=ParserMemoryPolicy::AccountedPeakRequired;
 };
-struct ParsedTypeDocument {std::vector<TypeRef> roots;};
+// Success-only owning diagnostics; failure uses the fixed ParseFailure witness.
+struct ParserDiagnostic {
+    Status status=Status::Ok;
+    std::string uri,message;
+    std::size_t line=0,column=0;
+};
+struct ParsedTypeDocument {
+    std::vector<TypeRef> roots;
+    std::vector<ParserDiagnostic> diagnostics{};
+    void swap(ParsedTypeDocument& other) noexcept {
+        roots.swap(other.roots);diagnostics.swap(other.diagnostics);
+    }
+};
 
 // FRONT_SPI bounded failure witness; zero line/column means unavailable.
 // URI is copied while the source is still alive, never a borrowed token.
@@ -106,6 +120,9 @@ inline Status resolve_parser_source(TypeSourceResolver& resolver,const ParserSou
 class TypeParserBackend {
 public:
     virtual ~TypeParserBackend() noexcept=default;
+    // Backend owns diagnostic materialization: enforce count/text caps and charge
+    // allocations before producing diagnostics. The facade rechecks content.
+    // Failure leaves the entire output document unchanged.
     virtual Status parse(const ParserSourceText&,const TypeParseOptions&,TypeSourceResolver&,
                          OperationBudget&,ParsedTypeDocument&) const noexcept=0;
     // Additive internal preview capability. Existing backend source remains
