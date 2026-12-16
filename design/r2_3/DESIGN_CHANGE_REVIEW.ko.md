@@ -456,3 +456,9 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 - DCR-550. 동적 샘플 계획 생성 시 루트 선언과 별칭 체인의 유효 표현 집합에 TX 또는 RX XCDR 버전이 포함되는지 확인한다. 별칭 순회 비용을 예산에서 차감한다. 멤버별 독립 제한이나 KeyHash 규칙을 추가하지 않는다. 전체 ValidatedProfile 및 IR 계약 대조는 남아 있다.
 - DCR-551. DynamicTypeSupport::deserialize_from은 동일 layout에 기존 경로를 사용한다. 다른 layout에는 명시적 graph RX 설정이 필요하다. 재사용 가능한 ReceivePlan은 writer 기준 프레임 및 본문을 임시 NativeData에 먼저 해석하고 방향별 할당 가능성 판정을 통과한 변환 계획으로 reader에 반영한다. 추가 writer 필드도 디코딩한다. 누락된 reader 필드 중 지원되는 비키·비필수 이해 일반 스칼라 및 문자열은 선언 기본값을 복원한다. optional/external 및 중첩 구조체의 일반 변환, 자동 endpoint 선택은 이번 범위에 포함하지 않는다. 임시 샘플과 변환 단계가 예산을 공유한다.
 - 구현 완료 후 표현 제한·별칭, XCDR1/2 프레임, 필드 추가·삭제·재배열, 잘못된 writer 값과 실패 시 대상 보존을 확인할 예정이다. 실행 결과와 독립 검토 판정은 없다.
+
+### 5.27 008 구현 5차 — DCR-552
+
+- project_leaf_objects는 상속 및 타입 의존성이 없는 기본형·문자열 구조체의 TypeRef를 받아 Complete와 Minimal DTO를 함께 생성한다. 멤버 ID와 선언 순서, 플래그, 문자열 종류 및 경계를 보존하고 CompleteAggregateValidation과 MinimalProjection의 RequireAgreement 정책을 사용한다.
+- 처리할 수 없는 주석·기본값·범위, 비직렬화 멤버 및 의존 타입은 거부한다. 출력은 두 DTO가 준비되면 교체한다. 아직 독립 헤더에 한정되며 TypeIdentifier 해시, 크기 증거, 재귀 의존 그래프 및 등록·광고 연계는 남아 있다.
+- 구현 완료 후 경계 0/255/256, 키 및 선택 멤버, 순서 충돌, 예산 부족 시 출력 보존을 확인할 예정이다. 시험 및 독립 검토 전이다.
