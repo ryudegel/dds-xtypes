@@ -12,6 +12,22 @@ int main() {
     static_assert(t::return_code(S::Ok)==0 && t::return_code(S::Error)==1 && t::return_code(S::Unsupported)==2 && t::return_code(S::BadParameter)==3);
     static_assert(t::return_code(S::Precondition)==4 && t::return_code(S::OutOfResources)==5 && t::return_code(S::NoData)==11);
     static_assert(t::member_lookup_code(S::NoData)==3);
+    static_assert(t::failure_status(t::return_code(S::Unsupported))==S::Unsupported);
+    static_assert(t::failure_status(t::return_code(S::BadParameter))==S::BadParameter);
+    static_assert(t::failure_status(t::return_code(S::Precondition))==S::Precondition);
+    static_assert(t::failure_status(t::return_code(S::OutOfResources))==S::OutOfResources);
+    static_assert(t::failure_status(t::return_code(S::NoData))==S::NoData);
+    static_assert(t::failure_status(0)==S::Error && t::failure_status(99)==S::Error);
+    static_assert(bc::common_status(Status::Ok)==S::Ok && bc::common_status(Status::Error)==S::Error);
+    static_assert(bc::common_status(Status::InvalidArgument)==S::BadParameter &&
+                  bc::common_status(Status::Malformed)==S::BadParameter);
+    static_assert(bc::common_status(Status::NotFound)==S::NoData &&
+                  bc::common_status(Status::Precondition)==S::Precondition);
+    static_assert(bc::common_status(Status::Unsupported)==S::Unsupported &&
+                  bc::common_status(Status::InsufficientInformation)==S::Unsupported);
+    static_assert(bc::common_status(Status::BudgetExceeded)==S::OutOfResources &&
+                  bc::common_status(Status::LimitExceeded)==S::OutOfResources &&
+                  bc::common_status(Status::NoMemory)==S::OutOfResources);
     static_assert(bc::classify_operation(S::NoData,bc::BindingOperation::General)==S::NoData);
     static_assert(bc::classify_operation(S::NoData,bc::BindingOperation::MemberLookup)==S::BadParameter);
     // 같은 NoData도 선언 lookup인지 표본의 값 부재인지에 따라 다르게 매핑된다.

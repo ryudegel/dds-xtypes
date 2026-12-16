@@ -15,8 +15,13 @@ inline constexpr TypeKind TK_NONE=0x00,TK_BOOLEAN=0x01,TK_BYTE=0x02,TK_INT16=0x0
     TK_FLOAT128=0x0b,TK_INT8=0x0c,TK_UINT8=0x0d,TK_CHAR8=0x10,TK_CHAR16=0x11,TK_STRING8=0x20,
     TK_STRING16=0x21,TK_ALIAS=0x30,TK_ENUM=0x40,TK_BITMASK=0x41,TK_ANNOTATION=0x50,TK_STRUCTURE=0x51,
     TK_UNION=0x52,TK_BITSET=0x53,TK_SEQUENCE=0x60,TK_ARRAY=0x61,TK_MAP=0x62;
-inline constexpr ReturnCode_t RETCODE_OK=0,RETCODE_ERROR=1,RETCODE_UNSUPPORTED=2,RETCODE_BAD_PARAMETER=3,
-    RETCODE_PRECONDITION_NOT_MET=4,RETCODE_OUT_OF_RESOURCES=5,RETCODE_NO_DATA=11;
+inline constexpr ReturnCode_t RETCODE_OK=bc::traditional::return_code(bc::Status::Ok),
+    RETCODE_ERROR=bc::traditional::return_code(bc::Status::Error),
+    RETCODE_UNSUPPORTED=bc::traditional::return_code(bc::Status::Unsupported),
+    RETCODE_BAD_PARAMETER=bc::traditional::return_code(bc::Status::BadParameter),
+    RETCODE_PRECONDITION_NOT_MET=bc::traditional::return_code(bc::Status::Precondition),
+    RETCODE_OUT_OF_RESOURCES=bc::traditional::return_code(bc::Status::OutOfResources),
+    RETCODE_NO_DATA=bc::traditional::return_code(bc::Status::NoData);
 using MemberId=std::uint32_t;
 // Annex C에 수치 정의가 없는 sentinel: 독립 프리뷰의 선택이다.
 inline constexpr MemberId MEMBER_ID_INVALID=0xffffffffu;
@@ -212,12 +217,16 @@ struct Access {
     // 같은 immutable snapshot의 소유 참조를 받아 wrapper 수명에 묶이지 않는다.
     static bc::TypeHandle get(const DynamicTypeRef& r) {return r?r->handle_:bc::TypeHandle{};}
     static DynamicTypeRef wrap(bc::TypeHandle h) {return h?DynamicTypeRef(new DynamicType(std::move(h))):DynamicTypeRef{};}
+    // Descriptor and interop projections retain the same native snapshot.
+    static DynamicTypeRef wrap_model(native::TypeRef ref) {
+        return ref?wrap(std::make_shared<const bc::DynamicType>(std::move(ref))):DynamicTypeRef{};
+    }
     static DynamicTypeBuilderRef wrap(bc::BuilderHandle h) {return h?DynamicTypeBuilderRef(new DynamicTypeBuilder(std::move(h))):DynamicTypeBuilderRef{};}
     static DynamicTypeMemberRef wrap(bc::MemberRef h) {return h?DynamicTypeMemberRef(new DynamicTypeMember(std::move(h))):DynamicTypeMemberRef{};}
     static native::DescriptorTypeLink link(const DynamicTypeRef& r) {return {r?get(r)->model_type():native::TypeRef{}, {}};}
     static DynamicTypeRef link(const native::DescriptorTypeLink& r) {
         if (!r.present()) return {};
-        if (r.type) return wrap(std::make_shared<const bc::DynamicType>(r.type));
+        if (r.type) return wrap_model(r.type);
         bc::TypeHandle h;require(bc::FactoryCore::get_primitive_type(*r.implicit,h,limits()));return wrap(std::move(h));
     }
     static native::TypeDescriptorProperties properties(const TypeDescriptor& d) {
@@ -249,9 +258,7 @@ struct Access {
 };
 template<class F> ReturnCode_t boundary(F&& f) noexcept {
     return code(bc::boundary([&]()->bc::Status {try {return f();} catch(const StatusError& e) {
-        switch(e.code) {case RETCODE_UNSUPPORTED:return bc::Status::Unsupported;case RETCODE_BAD_PARAMETER:return bc::Status::BadParameter;
-        case RETCODE_PRECONDITION_NOT_MET:return bc::Status::Precondition;case RETCODE_OUT_OF_RESOURCES:return bc::Status::OutOfResources;
-        case RETCODE_NO_DATA:return bc::Status::NoData;default:return bc::Status::Error;}
+        return bc::traditional::failure_status(e.code);
     }}));
 }
 template<class D> ReturnCode_t copy(D& out,const D* other) noexcept {
@@ -341,7 +348,7 @@ inline ReturnCode_t MemberDescriptor::check_consistency(const DynamicTypeRef& ow
 }
 inline DynamicTypeRef AnnotationDescriptor::type() const {
     if(value_.is_contextual_builtin_projection())throw preview_detail::StatusError(RETCODE_UNSUPPORTED);
-    const auto t=value_.type_ref();return t?preview_detail::Access::wrap(std::make_shared<const bc::DynamicType>(t)):DynamicTypeRef{};
+    return preview_detail::Access::wrap_model(value_.type_ref());
 }
 inline void AnnotationDescriptor::type(const DynamicTypeRef& value) {value_.set_type_ref(preview_detail::Access::link(value).type);}
 inline ReturnCode_t VerbatimTextDescriptor::copy_from(const VerbatimTextDescriptor* other) noexcept {return preview_detail::copy(*this,other);}

@@ -112,6 +112,19 @@ struct AnnotationAccess {
         validate_unique(annotations);
         for (const auto& a:annotations) input(a).apply(builder,site,index,limits);
     }
+    // The reflected list was validated when the immutable projection was
+    // created. Adding one kind needs a linear check, not a copied vector
+    // and a second hash set. The original owner is never mutated.
+    static model::TypeRef add_root(const model::TypeRef& owner,const std::vector<Annotation>& existing,
+            const Annotation& a,model::ArenaLimits limits) {
+        const auto kind=a.annotation_kind();
+        if(std::any_of(existing.begin(),existing.end(),[&](const auto& current){
+                return current.annotation_kind()==kind;}))
+            throw std::invalid_argument("duplicate annotation kind");
+        auto builder=model::TypeBuilderFactoryCore::create_type_copy(owner,limits);
+        input(a).apply(*builder,model::AnnotationSiteKind::Type,0,limits);
+        return builder->build().model_type();
+    }
     static model::TypeRef remove_root(const model::TypeRef& owner,const Annotation& a,model::ArenaLimits limits) {
         const auto all=reflect(owner,{owner.node(),model::AnnotationSiteKind::Type,0});
         if (std::none_of(all.begin(),all.end(),[&](const auto& current){return same(a,current);}))

@@ -1,0 +1,256 @@
+id	class_or_group	candidate	preview_file	lexical_token	line_numbers	witness_status	verification
+TR001	DynamicTypeBuilderFactory	get_instance	include/dds/xtypes/traditional/DynamicType.hpp	get_instance	414	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR002	DynamicTypeBuilderFactory	delete_instance	include/dds/xtypes/traditional/DynamicType.hpp	delete_instance	415	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR003	DynamicTypeBuilderFactory	get_primitive_type	include/dds/xtypes/traditional/DynamicType.hpp	get_primitive_type	230,419,420	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR004	DynamicTypeBuilderFactory	create_type	include/dds/xtypes/traditional/DynamicType.hpp	create_type	422	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR005	DynamicTypeBuilderFactory	create_type_copy	include/dds/xtypes/traditional/DynamicType.hpp	create_type_copy	423,438,449,462,466	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR006	DynamicTypeBuilderFactory	create_type_w_type_object	include/dds/xtypes/traditional/DynamicType.hpp	create_type_w_type_object	426,429,431	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR007	DynamicTypeBuilderFactory	create_string_type	include/dds/xtypes/traditional/DynamicType.hpp	create_string_type	452	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR008	DynamicTypeBuilderFactory	create_wstring_type	include/dds/xtypes/traditional/DynamicType.hpp	create_wstring_type	453	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR009	DynamicTypeBuilderFactory	create_sequence_type	include/dds/xtypes/traditional/DynamicType.hpp	create_sequence_type	454	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR010	DynamicTypeBuilderFactory	create_array_type	include/dds/xtypes/traditional/DynamicType.hpp	create_array_type	455	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR011	DynamicTypeBuilderFactory	create_map_type	include/dds/xtypes/traditional/DynamicType.hpp	create_map_type	456	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR012	DynamicTypeBuilderFactory	create_bitmask_type	include/dds/xtypes/traditional/DynamicType.hpp	create_bitmask_type	468	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR013	DynamicTypeBuilderFactory	create_type_w_uri	include/dds/xtypes/traditional/DynamicType.hpp	create_type_w_uri	460	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR014	DynamicTypeBuilderFactory	create_type_w_document	include/dds/xtypes/traditional/DynamicType.hpp	create_type_w_document	464	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR015	DynamicTypeBuilderFactory	delete_type	include/dds/xtypes/traditional/DynamicType.hpp	delete_type	416,417	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR016	AnnotationDescriptor	get_value	include/dds/xtypes/traditional/DynamicType.hpp	get_value	155	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR017	AnnotationDescriptor	get_all_value	include/dds/xtypes/traditional/DynamicType.hpp	get_all_value	156	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR018	AnnotationDescriptor	set_value	include/dds/xtypes/traditional/DynamicType.hpp	set_value	157	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR019	AnnotationDescriptor	copy_from	include/dds/xtypes/traditional/DynamicType.hpp	copy_from	123,138,158,169,298,304,354	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR020	AnnotationDescriptor	equals	include/dds/xtypes/traditional/DynamicType.hpp	equals	95,126,149,161,170,188	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR021	AnnotationDescriptor	is_consistent	include/dds/xtypes/traditional/DynamicType.hpp	is_consistent	127,145,162,172	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR022	AnnotationDescriptor	type	include/dds/xtypes/traditional/DynamicType.hpp	type	132,153,154,229,243,249,349,353,416,417	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR023	VerbatimTextDescriptor	copy_from	include/dds/xtypes/traditional/DynamicType.hpp	copy_from	123,138,158,169,298,304,354	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR024	VerbatimTextDescriptor	equals	include/dds/xtypes/traditional/DynamicType.hpp	equals	95,126,149,161,170,188	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR025	VerbatimTextDescriptor	is_consistent	include/dds/xtypes/traditional/DynamicType.hpp	is_consistent	127,145,162,172	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR026	VerbatimTextDescriptor	placement	include/dds/xtypes/traditional/DynamicType.hpp	placement	168,170,294,355	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR027	VerbatimTextDescriptor	text	include/dds/xtypes/traditional/DynamicType.hpp	text	168,170,294,355	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR028	TypeDescriptor	copy_from	include/dds/xtypes/traditional/DynamicType.hpp	copy_from	123,138,158,169,298,304,354	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR029	TypeDescriptor	equals	include/dds/xtypes/traditional/DynamicType.hpp	equals	95,126,149,161,170,188	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR030	TypeDescriptor	is_consistent	include/dds/xtypes/traditional/DynamicType.hpp	is_consistent	127,145,162,172	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR031	TypeDescriptor	kind	include/dds/xtypes/traditional/DynamicType.hpp	kind	116,233,238,314,315,326,329,419,420	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR032	TypeDescriptor	name	include/dds/xtypes/traditional/DynamicType.hpp	name	88,117,130,202,233,238,243,249,277,386,389,460,461,464,465	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR033	TypeDescriptor	base_type	include/dds/xtypes/traditional/DynamicType.hpp	base_type	118,234,238	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR034	TypeDescriptor	discriminator_type	include/dds/xtypes/traditional/DynamicType.hpp	discriminator_type	118,234,239	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR035	TypeDescriptor	bound	include/dds/xtypes/traditional/DynamicType.hpp	bound	119,233,238,452,453,454,455,456,468	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR036	TypeDescriptor	element_type	include/dds/xtypes/traditional/DynamicType.hpp	element_type	120,234,239	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR037	TypeDescriptor	key_element_type	include/dds/xtypes/traditional/DynamicType.hpp	key_element_type	120,234,239	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR038	TypeDescriptor	extensibility_kind	include/dds/xtypes/traditional/DynamicType.hpp	extensibility_kind	121,236,240	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR039	TypeDescriptor	is_nested	include/dds/xtypes/traditional/DynamicType.hpp	is_nested	122,236,240	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR040	MemberDescriptor	copy_from	include/dds/xtypes/traditional/DynamicType.hpp	copy_from	123,138,158,169,298,304,354	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR041	MemberDescriptor	equals	include/dds/xtypes/traditional/DynamicType.hpp	equals	95,126,149,161,170,188	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR042	MemberDescriptor	is_consistent	include/dds/xtypes/traditional/DynamicType.hpp	is_consistent	127,145,162,172	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR043	MemberDescriptor	name	include/dds/xtypes/traditional/DynamicType.hpp	name	88,117,130,202,233,238,243,249,277,386,389,460,461,464,465	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR044	MemberDescriptor	id	include/dds/xtypes/traditional/DynamicType.hpp	id	87,131,205,243,249,276,396,398	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR045	MemberDescriptor	type	include/dds/xtypes/traditional/DynamicType.hpp	type	132,153,154,229,243,249,349,353,416,417	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR046	MemberDescriptor	default_value	include/dds/xtypes/traditional/DynamicType.hpp	default_value	133,244,249	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR047	MemberDescriptor	index	include/dds/xtypes/traditional/DynamicType.hpp	index	89,93,110,134,184,186,202,207,245,249,278,290,292,293,338,356,380,381,386,389,400,402	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR048	MemberDescriptor	label	include/dds/xtypes/traditional/DynamicType.hpp	label	135,245,250,251,252	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR049	MemberDescriptor	try_construct_kind	include/dds/xtypes/traditional/DynamicType.hpp	try_construct_kind	136,247,254	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR050	MemberDescriptor	is_key	include/dds/xtypes/traditional/DynamicType.hpp	is_key	137,247,254	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR051	MemberDescriptor	is_optional	include/dds/xtypes/traditional/DynamicType.hpp	is_optional	137,247,254	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR052	MemberDescriptor	is_must_understand	include/dds/xtypes/traditional/DynamicType.hpp	is_must_understand	137,247,254	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR053	MemberDescriptor	is_shared	include/dds/xtypes/traditional/DynamicType.hpp	is_shared	137,247,254	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR054	MemberDescriptor	is_default_label	include/dds/xtypes/traditional/DynamicType.hpp	is_default_label	137,245,254	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR055	DynamicTypeMember	get_descriptor	include/dds/xtypes/traditional/DynamicType.hpp	get_descriptor	86,178,268,269,344,362,367	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR056	DynamicTypeMember	get_annotation_count	include/dds/xtypes/traditional/DynamicType.hpp	get_annotation_count	92,183,286,287,288	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR057	DynamicTypeMember	get_annotation	include/dds/xtypes/traditional/DynamicType.hpp	get_annotation	93,184,290,380	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR058	DynamicTypeMember	get_verbatim_text_count	include/dds/xtypes/traditional/DynamicType.hpp	get_verbatim_text_count	109,185	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR059	DynamicTypeMember	get_verbatim_text	include/dds/xtypes/traditional/DynamicType.hpp	get_verbatim_text	110,186,293,356,381	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR060	DynamicTypeMember	equals	include/dds/xtypes/traditional/DynamicType.hpp	equals	95,126,149,161,170,188	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR061	DynamicTypeMember	get_id	include/dds/xtypes/traditional/DynamicType.hpp	get_id	177	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR062	DynamicTypeMember	get_name	include/dds/xtypes/traditional/DynamicType.hpp	get_name	83,176	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR063	DynamicTypeBuilder	get_descriptor	include/dds/xtypes/traditional/DynamicType.hpp	get_descriptor	86,178,268,269,344,362,367	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR064	DynamicTypeBuilder	get_name	include/dds/xtypes/traditional/DynamicType.hpp	get_name	83,176	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR065	DynamicTypeBuilder	get_kind	include/dds/xtypes/traditional/DynamicType.hpp	get_kind	84,388	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR066	DynamicTypeBuilder	get_member_by_name	include/dds/xtypes/traditional/DynamicType.hpp	get_member_by_name	88,277	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR067	DynamicTypeBuilder	get_all_members_by_name	include/dds/xtypes/traditional/DynamicType.hpp	get_all_members_by_name	91,285	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR068	DynamicTypeBuilder	get_member	include/dds/xtypes/traditional/DynamicType.hpp	get_member	87,276	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR069	DynamicTypeBuilder	get_all_members	include/dds/xtypes/traditional/DynamicType.hpp	get_all_members	90,284	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR070	DynamicTypeBuilder	get_member_count	include/dds/xtypes/traditional/DynamicType.hpp	get_member_count	85	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR071	DynamicTypeBuilder	get_member_by_index	include/dds/xtypes/traditional/DynamicType.hpp	get_member_by_index	89,278,338	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR072	DynamicTypeBuilder	get_annotation_count	include/dds/xtypes/traditional/DynamicType.hpp	get_annotation_count	92,183,286,287,288	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR073	DynamicTypeBuilder	get_annotation	include/dds/xtypes/traditional/DynamicType.hpp	get_annotation	93,184,290,380	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR074	DynamicTypeBuilder	equals	include/dds/xtypes/traditional/DynamicType.hpp	equals	95,126,149,161,170,188	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR075	DynamicTypeBuilder	add_member	include/dds/xtypes/traditional/DynamicType.hpp	add_member	198,382,384	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR076	DynamicTypeBuilder	apply_annotation	include/dds/xtypes/traditional/DynamicType.hpp	apply_annotation	203,392,394	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR077	DynamicTypeBuilder	build	include/dds/xtypes/traditional/DynamicType.hpp	build	208,209,404,405,407	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR078	DynamicType	get_descriptor	include/dds/xtypes/traditional/DynamicType.hpp	get_descriptor	86,178,268,269,344,362,367	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR079	DynamicType	get_name	include/dds/xtypes/traditional/DynamicType.hpp	get_name	83,176	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR080	DynamicType	get_kind	include/dds/xtypes/traditional/DynamicType.hpp	get_kind	84,388	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR081	DynamicType	get_member_by_name	include/dds/xtypes/traditional/DynamicType.hpp	get_member_by_name	88,277	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR082	DynamicType	get_all_members_by_name	include/dds/xtypes/traditional/DynamicType.hpp	get_all_members_by_name	91,285	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR083	DynamicType	get_member	include/dds/xtypes/traditional/DynamicType.hpp	get_member	87,276	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR084	DynamicType	get_all_members	include/dds/xtypes/traditional/DynamicType.hpp	get_all_members	90,284	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR085	DynamicType	get_member_count	include/dds/xtypes/traditional/DynamicType.hpp	get_member_count	85	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR086	DynamicType	get_member_by_index	include/dds/xtypes/traditional/DynamicType.hpp	get_member_by_index	89,278,338	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR087	DynamicType	get_annotation_count	include/dds/xtypes/traditional/DynamicType.hpp	get_annotation_count	92,183,286,287,288	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR088	DynamicType	get_annotation	include/dds/xtypes/traditional/DynamicType.hpp	get_annotation	93,184,290,380	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR089	DynamicType	get_verbatim_text_count	include/dds/xtypes/traditional/DynamicType.hpp	get_verbatim_text_count	109,185	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR090	DynamicType	get_verbatim_text	include/dds/xtypes/traditional/DynamicType.hpp	get_verbatim_text	110,186,293,356,381	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR091	DynamicType	equals	include/dds/xtypes/traditional/DynamicType.hpp	equals	95,126,149,161,170,188	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR092	DynamicDataFactory	get_instance		get_instance		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+TR093	DynamicDataFactory	delete_instance		delete_instance		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+TR094	DynamicDataFactory	create_data		create_data		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+TR095	DynamicDataFactory	delete_data		delete_data		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+TR096	DynamicData	get_descriptor	include/dds/xtypes/traditional/DynamicData.hpp	get_descriptor	97	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR097	DynamicData	set_descriptor	include/dds/xtypes/traditional/DynamicData.hpp	set_descriptor		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR098	DynamicData	equals	include/dds/xtypes/traditional/DynamicData.hpp	equals		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR099	DynamicData	get_member_id_by_name	include/dds/xtypes/traditional/DynamicData.hpp	get_member_id_by_name	105	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR100	DynamicData	get_member_id_at_index	include/dds/xtypes/traditional/DynamicData.hpp	get_member_id_at_index	109	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR101	DynamicData	get_item_count	include/dds/xtypes/traditional/DynamicData.hpp	get_item_count	113	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR102	DynamicData	clear_all_values	include/dds/xtypes/traditional/DynamicData.hpp	clear_all_values		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR103	DynamicData	clear_nonkey_values	include/dds/xtypes/traditional/DynamicData.hpp	clear_nonkey_values		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR104	DynamicData	clear_value	include/dds/xtypes/traditional/DynamicData.hpp	clear_value		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR105	DynamicData	loan_value	include/dds/xtypes/traditional/DynamicData.hpp	loan_value	136	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR106	DynamicData	return_loaned_value	include/dds/xtypes/traditional/DynamicData.hpp	return_loaned_value	141	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR107	DynamicData	clone	include/dds/xtypes/traditional/DynamicData.hpp	clone	144,146	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR108	DynamicData	get_int32_value	include/dds/xtypes/traditional/DynamicData.hpp	get_int32_value	48	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR109	DynamicData	set_int32_value	include/dds/xtypes/traditional/DynamicData.hpp	set_int32_value	48	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR110	DynamicData	get_uint32_value	include/dds/xtypes/traditional/DynamicData.hpp	get_uint32_value	49	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR111	DynamicData	set_uint32_value	include/dds/xtypes/traditional/DynamicData.hpp	set_uint32_value	49	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR112	DynamicData	get_int8_value	include/dds/xtypes/traditional/DynamicData.hpp	get_int8_value	44	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR113	DynamicData	set_int8_value	include/dds/xtypes/traditional/DynamicData.hpp	set_int8_value	44	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR114	DynamicData	get_uint8_value	include/dds/xtypes/traditional/DynamicData.hpp	get_uint8_value	45	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR115	DynamicData	set_uint8_value	include/dds/xtypes/traditional/DynamicData.hpp	set_uint8_value	45	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR116	DynamicData	get_int16_value	include/dds/xtypes/traditional/DynamicData.hpp	get_int16_value	46	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR117	DynamicData	set_int16_value	include/dds/xtypes/traditional/DynamicData.hpp	set_int16_value	46	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR118	DynamicData	get_uint16_value	include/dds/xtypes/traditional/DynamicData.hpp	get_uint16_value	47	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR119	DynamicData	set_uint16_value	include/dds/xtypes/traditional/DynamicData.hpp	set_uint16_value	47	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR120	DynamicData	get_int64_value	include/dds/xtypes/traditional/DynamicData.hpp	get_int64_value	50	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR121	DynamicData	set_int64_value	include/dds/xtypes/traditional/DynamicData.hpp	set_int64_value	50	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR122	DynamicData	get_uint64_value	include/dds/xtypes/traditional/DynamicData.hpp	get_uint64_value	51	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR123	DynamicData	set_uint64_value	include/dds/xtypes/traditional/DynamicData.hpp	set_uint64_value	51	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR124	DynamicData	get_float32_value	include/dds/xtypes/traditional/DynamicData.hpp	get_float32_value	52	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR125	DynamicData	set_float32_value	include/dds/xtypes/traditional/DynamicData.hpp	set_float32_value	52	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR126	DynamicData	get_float64_value	include/dds/xtypes/traditional/DynamicData.hpp	get_float64_value	53	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR127	DynamicData	set_float64_value	include/dds/xtypes/traditional/DynamicData.hpp	set_float64_value	53	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR128	DynamicData	get_float128_value	include/dds/xtypes/traditional/DynamicData.hpp	get_float128_value		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR129	DynamicData	set_float128_value	include/dds/xtypes/traditional/DynamicData.hpp	set_float128_value		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR130	DynamicData	get_char8_value	include/dds/xtypes/traditional/DynamicData.hpp	get_char8_value	54	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR131	DynamicData	set_char8_value	include/dds/xtypes/traditional/DynamicData.hpp	set_char8_value	54	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR132	DynamicData	get_char16_value	include/dds/xtypes/traditional/DynamicData.hpp	get_char16_value	55	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR133	DynamicData	set_char16_value	include/dds/xtypes/traditional/DynamicData.hpp	set_char16_value	55	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR134	DynamicData	get_byte_value	include/dds/xtypes/traditional/DynamicData.hpp	get_byte_value	43	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR135	DynamicData	set_byte_value	include/dds/xtypes/traditional/DynamicData.hpp	set_byte_value	43	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR136	DynamicData	get_boolean_value	include/dds/xtypes/traditional/DynamicData.hpp	get_boolean_value	42	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR137	DynamicData	set_boolean_value	include/dds/xtypes/traditional/DynamicData.hpp	set_boolean_value	42	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR138	DynamicData	get_string_value	include/dds/xtypes/traditional/DynamicData.hpp	get_string_value	84	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR139	DynamicData	set_string_value	include/dds/xtypes/traditional/DynamicData.hpp	set_string_value	87	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR140	DynamicData	get_wstring_value	include/dds/xtypes/traditional/DynamicData.hpp	get_wstring_value	90	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR141	DynamicData	set_wstring_value	include/dds/xtypes/traditional/DynamicData.hpp	set_wstring_value	93	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR142	DynamicData	get_complex_value	include/dds/xtypes/traditional/DynamicData.hpp	get_complex_value	118	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR143	DynamicData	set_complex_value	include/dds/xtypes/traditional/DynamicData.hpp	set_complex_value	131	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR144	DynamicData	get_int32_values	include/dds/xtypes/traditional/DynamicData.hpp	get_int32_values	72	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR145	DynamicData	set_int32_values	include/dds/xtypes/traditional/DynamicData.hpp	set_int32_values	72	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR146	DynamicData	get_uint32_values	include/dds/xtypes/traditional/DynamicData.hpp	get_uint32_values	73	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR147	DynamicData	set_uint32_values	include/dds/xtypes/traditional/DynamicData.hpp	set_uint32_values	73	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR148	DynamicData	get_int8_values	include/dds/xtypes/traditional/DynamicData.hpp	get_int8_values	68	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR149	DynamicData	set_int8_values	include/dds/xtypes/traditional/DynamicData.hpp	set_int8_values	68	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR150	DynamicData	get_uint8_values	include/dds/xtypes/traditional/DynamicData.hpp	get_uint8_values	69	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR151	DynamicData	set_uint8_values	include/dds/xtypes/traditional/DynamicData.hpp	set_uint8_values	69	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR152	DynamicData	get_int16_values	include/dds/xtypes/traditional/DynamicData.hpp	get_int16_values	70	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR153	DynamicData	set_int16_values	include/dds/xtypes/traditional/DynamicData.hpp	set_int16_values	70	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR154	DynamicData	get_uint16_values	include/dds/xtypes/traditional/DynamicData.hpp	get_uint16_values	71	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR155	DynamicData	set_uint16_values	include/dds/xtypes/traditional/DynamicData.hpp	set_uint16_values	71	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR156	DynamicData	get_int64_values	include/dds/xtypes/traditional/DynamicData.hpp	get_int64_values	74	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR157	DynamicData	set_int64_values	include/dds/xtypes/traditional/DynamicData.hpp	set_int64_values	74	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR158	DynamicData	get_uint64_values	include/dds/xtypes/traditional/DynamicData.hpp	get_uint64_values	75	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR159	DynamicData	set_uint64_values	include/dds/xtypes/traditional/DynamicData.hpp	set_uint64_values	75	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR160	DynamicData	get_float32_values	include/dds/xtypes/traditional/DynamicData.hpp	get_float32_values	76	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR161	DynamicData	set_float32_values	include/dds/xtypes/traditional/DynamicData.hpp	set_float32_values	76	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR162	DynamicData	get_float64_values	include/dds/xtypes/traditional/DynamicData.hpp	get_float64_values	77	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR163	DynamicData	set_float64_values	include/dds/xtypes/traditional/DynamicData.hpp	set_float64_values	77	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR164	DynamicData	get_float128_values	include/dds/xtypes/traditional/DynamicData.hpp	get_float128_values		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR165	DynamicData	set_float128_values	include/dds/xtypes/traditional/DynamicData.hpp	set_float128_values		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+TR166	DynamicData	get_char8_values	include/dds/xtypes/traditional/DynamicData.hpp	get_char8_values	78	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR167	DynamicData	set_char8_values	include/dds/xtypes/traditional/DynamicData.hpp	set_char8_values	78	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR168	DynamicData	get_char16_values	include/dds/xtypes/traditional/DynamicData.hpp	get_char16_values	79	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR169	DynamicData	set_char16_values	include/dds/xtypes/traditional/DynamicData.hpp	set_char16_values	79	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR170	DynamicData	get_byte_values	include/dds/xtypes/traditional/DynamicData.hpp	get_byte_values	67	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR171	DynamicData	set_byte_values	include/dds/xtypes/traditional/DynamicData.hpp	set_byte_values	67	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR172	DynamicData	get_boolean_values	include/dds/xtypes/traditional/DynamicData.hpp	get_boolean_values	66	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR173	DynamicData	set_boolean_values	include/dds/xtypes/traditional/DynamicData.hpp	set_boolean_values	66	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR174	DynamicData	get_string_values	include/dds/xtypes/traditional/DynamicData.hpp	get_string_values	80	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR175	DynamicData	set_string_values	include/dds/xtypes/traditional/DynamicData.hpp	set_string_values	80	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR176	DynamicData	get_wstring_values	include/dds/xtypes/traditional/DynamicData.hpp	get_wstring_values	81	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR177	DynamicData	set_wstring_values	include/dds/xtypes/traditional/DynamicData.hpp	set_wstring_values	81	MACRO_INVOCATION_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR178	DynamicData	type	include/dds/xtypes/traditional/DynamicData.hpp	type	20,22,28	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+TR179	DynamicTypeSupport	create_type_support		create_type_support		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+TR180	DynamicTypeSupport	delete_type_support		delete_type_support		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+TR181	DynamicTypeSupport	register_type		register_type		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+TR182	DynamicTypeSupport	get_type_name		get_type_name		NO_PUBLIC_CLASS_IN_SELECTED_HEADERS	NOT_SIGNATURE_OR_ABI_PROOF
+MO001	TDynamicData	TDynamicData(const DynamicType& type)	include/dds/core/xtypes/DynamicData.hpp	DynamicData	12,19,20,73,74,77,78,81,88,98	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO002	TDynamicData	uint32_t member_id(const std::string& name) const	include/dds/core/xtypes/DynamicData.hpp	member_id	30	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO003	TDynamicData	MemberType member_type(uint32_t id) const	include/dds/core/xtypes/DynamicData.hpp	member_type	34,38	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO004	TDynamicData	MemberType member_type(const std::string& name) const	include/dds/core/xtypes/DynamicData.hpp	member_type	34,38	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO005	TDynamicData	DynamicType type() const	include/dds/core/xtypes/DynamicData.hpp	type	20,22,23,26,27,28	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO006	TDynamicData	template<class T> void value(uint32_t mid,const T& v) const	include/dds/core/xtypes/DynamicData.hpp	value	47,52,55,59	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO007	TDynamicData	template<class T> T value(const std::string& mid,const T& v) const	include/dds/core/xtypes/DynamicData.hpp	value	47,52,55,59	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO008	TDynamicData	template<class T> T value(uint32_t mid) const	include/dds/core/xtypes/DynamicData.hpp	value	47,52,55,59	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO009	TDynamicData	template<class T> T value(const std::string& mid) const	include/dds/core/xtypes/DynamicData.hpp	value	47,52,55,59	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO010	Annotation	TAnnotation()	include/dds/core/xtypes/Annotations.hpp	Annotation	19,21,22,29,39,41,47,48,50,51,53,54,56,59,65,67,88,89,90,95,111,118,119,128,146,176,178	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO011	Annotation	protected TAnnotation(const TypeKind&)	include/dds/core/xtypes/Annotations.hpp	Annotation	19,21,22,29,39,41,47,48,50,51,53,54,56,59,65,67,88,89,90,95,111,118,119,128,146,176,178	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO012	Annotation	TypeKind kind() const	include/dds/core/xtypes/Annotations.hpp	kind	29,31,59,60,77,93,120,122,123	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO013	Annotation	TIdAnnotation(uint32_t)	include/dds/core/xtypes/Annotations.hpp	IdAnnotation	39,41,73	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO014	Annotation	uint32_t id() const	include/dds/core/xtypes/Annotations.hpp	id	41,42,45,73,97,162,169	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO015	Annotation	TKeyAnnotation()	include/dds/core/xtypes/Annotations.hpp	KeyAnnotation	47,48,74	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO016	Annotation	TSharedAnnotation()	include/dds/core/xtypes/Annotations.hpp	SharedAnnotation		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+MO017	Annotation	TNestedAnnotation()	include/dds/core/xtypes/Annotations.hpp	NestedAnnotation	50,51,75	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO018	Annotation	TMustUnderstandAnnotation()	include/dds/core/xtypes/Annotations.hpp	MustUnderstandAnnotation	53,54,76	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO019	Annotation	TBitsetAnnotation()	include/dds/core/xtypes/Annotations.hpp	BitsetAnnotation		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+MO020	Annotation	TBitBoundAnnotation(uint32_t)	include/dds/core/xtypes/Annotations.hpp	BitBoundAnnotation	65,67,82	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO021	Annotation	TExtensibilityAnnotation(ExtensibilityKind)	include/dds/core/xtypes/Annotations.hpp	ExtensibilityAnnotation	56,59,77,78,79	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO022	Annotation	ExtensibilityKind extensibility_kind() const	include/dds/core/xtypes/Annotations.hpp	extensibility_kind	63	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO023	Annotation	TVerbatimAnnotation(const std::string&)	include/dds/core/xtypes/Annotations.hpp	VerbatimAnnotation		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+MO024	Annotation	const std::string& verbatim_text() const	include/dds/core/xtypes/Annotations.hpp	verbatim_text		NO_DIRECT_NAME_WITNESS	NOT_SIGNATURE_OR_ABI_PROOF
+MO025	Collection	TCollectionType protected (const std::string&,TypeKind)	include/dds/core/xtypes/CollectionTypes.hpp	CollectionType	5,12,19,30,32,42,44,50,53	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO026	Collection	uint32_t bounds() const	include/dds/core/xtypes/CollectionTypes.hpp	bounds	8,9	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO027	Collection	const uint32_t UNBOUNDED=0xffffffff	include/dds/core/xtypes/CollectionTypes.hpp	UNBOUNDED	7,21,34	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO028	Collection	TMapType(const DynamicType&,const DynamicType&)	include/dds/core/xtypes/CollectionTypes.hpp	MapType	32,34,35,36,41	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO029	Collection	TMapType(const DynamicType&,const DynamicType&,uint32_t)	include/dds/core/xtypes/CollectionTypes.hpp	MapType	32,34,35,36,41	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO030	Collection	const DynamicType& key_type() [Map]	include/dds/core/xtypes/CollectionTypes.hpp	key_type	37,42	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO031	Collection	const DynamicType& value_type() [Map]	include/dds/core/xtypes/CollectionTypes.hpp	value_type	38,42	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO032	Collection	TSequenceType(const DynamicType&)	include/dds/core/xtypes/CollectionTypes.hpp	SequenceType	19,21,22,23,29	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO033	Collection	TSequenceType(const DynamicType&,uint32_t)	include/dds/core/xtypes/CollectionTypes.hpp	SequenceType	19,21,22,23,29	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO034	Collection	const DynamicType& key_type() const [Sequence]	include/dds/core/xtypes/CollectionTypes.hpp	key_type	37,42	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO035	Collection	TStringType<CHAR_T,DELEGATE>(uint32_t)	include/dds/core/xtypes/CollectionTypes.hpp	TStringType	44,50,53	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO036	TMemberType	TMemberType(const std::string&,const DynamicType&)	include/dds/core/xtypes/MemberType.hpp	MemberType	11,15,16,17,18,23,24,27,30,49,61,99,102,115,119,120,121,122	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO037	TMemberType	TMemberType(const std::string&,const DynamicType&,const Annotation&)	include/dds/core/xtypes/MemberType.hpp	MemberType	11,15,16,17,18,23,24,27,30,49,61,99,102,115,119,120,121,122	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO038	TMemberType	template<class I> TMemberType(const std::string&,const DynamicType&,const I& begin,const I& end)	include/dds/core/xtypes/MemberType.hpp	MemberType	11,15,16,17,18,23,24,27,30,49,61,99,102,115,119,120,121,122	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO039	TMemberType	TMemberType(const std::string&,const DynamicType&,const std::vector<Annotation>&)	include/dds/core/xtypes/MemberType.hpp	MemberType	11,15,16,17,18,23,24,27,30,49,61,99,102,115,119,120,121,122	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO040	TMemberType	const std::string& name() const	include/dds/core/xtypes/MemberType.hpp	name	15,16,17,18,19,20,23,24,25	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO041	TMemberType	const DynamicType& type() const	include/dds/core/xtypes/MemberType.hpp	type	15,16,17,18,19,20,23,24,26,101,102,115	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO042	TMemberType	TMemberType add_annotation(const Annotation&)	include/dds/core/xtypes/MemberType.hpp	add_annotation	27	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO043	TMemberType	TMemberType remove_annotation(const Annotation&)	include/dds/core/xtypes/MemberType.hpp	remove_annotation	30	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO044	TStructType	TStructType(const std::string&)	include/dds/core/xtypes/StructType.hpp	StructType	8,25,26,27,28,29,30,31,32,33,34,35,37,38,40,58,67,69,78,82,84,86,88,92,93,94,95,102,138,142,146	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO045	TStructType	TStructType(const std::string&,const TStructType&,const std::vector<MemberType>&)	include/dds/core/xtypes/StructType.hpp	StructType	8,25,26,27,28,29,30,31,32,33,34,35,37,38,40,58,67,69,78,82,84,86,88,92,93,94,95,102,138,142,146	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO046	TStructType	template<class I> TStructType(const std::string&,const TStructType&,const I& begin,const I& end)	include/dds/core/xtypes/StructType.hpp	StructType	8,25,26,27,28,29,30,31,32,33,34,35,37,38,40,58,67,69,78,82,84,86,88,92,93,94,95,102,138,142,146	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO047	TStructType	TStructType(const std::string&,const TStructType&,const std::vector<MemberType>&,const Annotation&)	include/dds/core/xtypes/StructType.hpp	StructType	8,25,26,27,28,29,30,31,32,33,34,35,37,38,40,58,67,69,78,82,84,86,88,92,93,94,95,102,138,142,146	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO048	TStructType	TStructType(const std::string&,const TStructType&,const std::vector<MemberType>&,const std::vector<Annotation>&)	include/dds/core/xtypes/StructType.hpp	StructType	8,25,26,27,28,29,30,31,32,33,34,35,37,38,40,58,67,69,78,82,84,86,88,92,93,94,95,102,138,142,146	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO049	TStructType	template<class A,class M> TStructType(const std::string&,const TStructType&,const M& mb,const M& me,const A& ab,const A& ae)	include/dds/core/xtypes/StructType.hpp	StructType	8,25,26,27,28,29,30,31,32,33,34,35,37,38,40,58,67,69,78,82,84,86,88,92,93,94,95,102,138,142,146	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO050	TStructType	TStructType parent() const	include/dds/core/xtypes/StructType.hpp	parent	25,27,28,29,30,31,32,33,34,35,37,38,102,110,111,113	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO051	TStructType	const std::vector<MemberType>& members() const	include/dds/core/xtypes/StructType.hpp	members	17,18,20,27,28,29,30,31,32,42,44,48,64,72,102,106,113,114,115,123,124,127,128,129,130,134	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO052	TStructType	const MemberType& member(uint32_t) const	include/dds/core/xtypes/StructType.hpp	member	18,43,45,47,49,58,62,64,65,66,69,73,80,106,116,118,124,125,129,130	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO053	TStructType	const MemberType& member(const std::string&) const	include/dds/core/xtypes/StructType.hpp	member	18,43,45,47,49,58,62,64,65,66,69,73,80,106,116,118,124,125,129,130	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO054	TStructType	const std::vector<Annotation>& annotations() const	include/dds/core/xtypes/StructType.hpp	annotations	31,32,51,53,83,95,103,133	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO055	TStructType	TStructType add_member(const MemberType&) const	include/dds/core/xtypes/StructType.hpp	add_member	58	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO056	TStructType	TStructType remove_member(const MemberType&) const	include/dds/core/xtypes/StructType.hpp	remove_member	69	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO057	TStructType	TStructType add_annotation(const Annotation&) const	include/dds/core/xtypes/StructType.hpp	add_annotation	82	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO058	TStructType	TStructType remove_annotation(const Annotation&) const	include/dds/core/xtypes/StructType.hpp	remove_annotation	86	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO059	UnionType	UnionType(const std::string&,const TPrimitiveType<T>&,const std::vector<UnionCase<T>>&)	include/dds/core/xtypes/UnionType.hpp	UnionType	7,24,25,26,27,28,29,43,54,56,64,68,70,72,74,78	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO060	UnionType	UnionType(const std::string&,const TPrimitiveType<T>&,const std::vector<UnionCase<T>>&,const Annotation&)	include/dds/core/xtypes/UnionType.hpp	UnionType	7,24,25,26,27,28,29,43,54,56,64,68,70,72,74,78	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO061	UnionType	UnionType(const std::string&,const TPrimitiveType<T>&,const std::vector<UnionCase<T>>&,const std::vector<Annotation>&)	include/dds/core/xtypes/UnionType.hpp	UnionType	7,24,25,26,27,28,29,43,54,56,64,68,70,72,74,78	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO062	UnionType	const std::vector<UnionCase<T>>& members() const	include/dds/core/xtypes/UnionType.hpp	members	16,17,19,24,25,26,27,28,29,30,32,36,60	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO063	UnionType	const MemberType& member(uint32_t) const	include/dds/core/xtypes/UnionType.hpp	member	17,31,32,33,35,36,37,49,51,52,53,61,62,83,84,89,97,102,103,107	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO064	UnionType	const MemberType& member(const std::string&) const	include/dds/core/xtypes/UnionType.hpp	member	17,31,32,33,35,36,37,49,51,52,53,61,62,83,84,89,97,102,103,107	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO065	UnionType	const std::vector<Annotation>& annotations() const	include/dds/core/xtypes/UnionType.hpp	annotations	28,29,39,41,69,78,92,106	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO066	UnionType	UnionType add_member(const UnionCase<T>&) const	include/dds/core/xtypes/UnionType.hpp	add_member	43	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO067	UnionType	UnionType remove_member(const UnionCase<T>&) const	include/dds/core/xtypes/UnionType.hpp	remove_member	56	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO068	UnionType	UnionType add_annotation(const Annotation&) const	include/dds/core/xtypes/UnionType.hpp	add_annotation	68	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO069	UnionType	UnionType remove_annotation(const Annotation&) const	include/dds/core/xtypes/UnionType.hpp	remove_annotation	72	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO070	TypeProvider	static DynamicType load_type(const std::string& uri)	include/dds/core/xtypes/TypeProvider.hpp	load_type	11,19	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO071	TypeProvider	static std::vector<DynamicType> load_types(const std::string& uri)	include/dds/core/xtypes/TypeProvider.hpp	load_types	14	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO072	TypeProvider	static DynamicType load_type(const std::string& uri,const std::string& name)	include/dds/core/xtypes/TypeProvider.hpp	load_type	11,19	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF
+MO073	TPrimitiveType	TPrimitiveType<T>()	include/dds/core/xtypes/PrimitiveTypes.hpp	TPrimitiveType	5,8,10,11	LEXICAL_NAME_ONLY	NOT_SIGNATURE_OR_ABI_PROOF

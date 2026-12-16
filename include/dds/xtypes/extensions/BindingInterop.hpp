@@ -42,8 +42,7 @@ private:
 public:
     static classic::DynamicTypeRef to_traditional(const modern::DynamicType& source) {
         if (source.is_nil()) return {};
-        return classic::preview_detail::Access::wrap(
-            std::make_shared<const classic::bc::DynamicType>(modern::DynamicType::native(source).model_type()));
+        return classic::preview_detail::Access::wrap_model(modern::DynamicType::native(source).model_type());
     }
     static modern::DynamicType to_modern(const classic::DynamicTypeRef& source) {
         return project_modern(native_ref(source));

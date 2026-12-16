@@ -4,19 +4,9 @@
 
 namespace dds::xtypes::detail {
 
-// COMMON 오류를 기존 PSM 후보 오류 체계에 연결한다. 실제 nil/예외 선택은
-// 각 매핑의 함수가 담당하며 실패를 정상적인 false로 숨기지 않는다.
+// Compatibility entry point: mapping authority is shared with type operations.
 inline binding_candidate::Status data_binding_status(Status s) noexcept {
-    using B=binding_candidate::Status;
-    switch(s) {
-    case Status::Ok:return B::Ok;
-    case Status::InvalidArgument:case Status::Malformed:return B::BadParameter;
-    case Status::NotFound:return B::NoData;
-    case Status::Precondition:return B::Precondition;
-    case Status::Unsupported:case Status::InsufficientInformation:return B::Unsupported;
-    case Status::BudgetExceeded:case Status::LimitExceeded:case Status::NoMemory:return B::OutOfResources;
-    default:return B::Error;
-    }
+    return binding_candidate::common_status(s);
 }
 struct DataBindingOptions {
     Limits work{2000000,2000000,64,64u*1024u*1024u};

@@ -80,11 +80,8 @@ public:
         throw std::invalid_argument("member not found in struct snapshot");
     }
     StructType add_annotation(const Annotation& annotation) const {
-        using namespace dds::xtypes::detail;
-        auto combined=annotations();combined.push_back(annotation);Access::validate_unique(combined);
-        auto builder=TypeBuilderFactoryCore::create_type_copy(model_type(),limits());
-        Access::apply(*builder,Site::Type,0,{annotation},limits());
-        return StructType(builder->build().model_type(),state().plain_root_defaults);
+        const auto& existing=annotations();
+        return StructType(Access::add_root(model_type(),existing,annotation,limits()),state().plain_root_defaults);
     }
     StructType remove_annotation(const Annotation& annotation) const {
         if (!state().plain_root_defaults) throw dds::xtypes::detail::psm2012::UnsupportedProjection();

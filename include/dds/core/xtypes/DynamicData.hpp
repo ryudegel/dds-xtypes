@@ -25,7 +25,7 @@ public:
     bool is_nil() const noexcept {return !ref_;}
     DynamicType type() const {
         dds::xtypes::detail::TypeRef type;require(ref_.view_type(type));
-        return DynamicType::reflect(DynamicType::Native(type));
+        return DynamicType::reflect_model(std::move(type));
     }
     std::uint32_t member_id(const std::string& name) const {
         Budget budget(options_.work);std::uint32_t id=0;require(ref_.member_by_name(name,id,budget),Operation::MemberLookup);return id;

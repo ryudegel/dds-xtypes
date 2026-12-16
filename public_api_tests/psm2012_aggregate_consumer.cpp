@@ -157,6 +157,11 @@ int main() {
     check(no_final.annotations().empty() && choice.annotations().size()==1);
     check(no_final.members().size()==2 && no_final.members()[0].discriminator()==-3 && getId(no_final.member(7))==7);
     const auto nested_choice=no_final.add_annotation(annotation::Nested());
+    rejects([&]{(void)nested_choice.add_annotation(annotation::Nested());});
+    rejects([&]{(void)nested_choice.add_annotation(Annotation{});});
+    rejects([&]{(void)root.add_annotation(Annotation{});});
+    check(nested_choice.annotations().size()==1 && no_final.annotations().empty() &&
+          choice.annotations().size()==1 && root.annotations().size()==2);
     check(nested_choice.remove_annotation(annotation::Nested()).annotations().empty());
     rejects([&]{(void)choice.remove_annotation(annotation::Nested());});
     const auto appended=choice.add_member({6,MemberType("appended",b)});
