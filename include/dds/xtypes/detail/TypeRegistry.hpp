@@ -62,11 +62,16 @@ public:
         const auto work=budget.charge(1,1,0);
         if(work!=Status::Ok) return work;
         try {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            const auto entry=tokens_.find(token.serial);
-            if(entry==tokens_.end()) return Status::NotFound;
-            if(!entry->second->second.execution) return Status::Precondition;
-            out=entry->second->second.execution;
+            std::shared_ptr<const TypeSupport> candidate;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                const auto entry=tokens_.find(token.serial);
+                if(entry==tokens_.end()) return Status::NotFound;
+                if(!entry->second->second.execution) return Status::Precondition;
+                candidate=entry->second->second.execution;
+            }
+            // caller가 보유한 이전 실행/사용자 deleter를 registry lock 밖에서 해제한다.
+            out=std::move(candidate);
             return Status::Ok;
         } catch(...) {return Status::Error;}
     }
@@ -104,7 +109,9 @@ private:
             if(names_.size()>=name_limit_ || name.size()>name_byte_limit_-name_bytes_ ||
                 next_serial_==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
             const RegistrationToken token{participant_,generation_,next_serial_};
-            const auto inserted=names_.emplace(std::string(name),Entry{token,evidence,std::move(execution)}).first;
+            // map 삽입/rollback이 lock 안에서 실패해도 함수 인자의 owner pin은
+            // lock 해제 뒤까지 살아 있다. 등록당 shared_ptr copy 한 번을 허용한다.
+            const auto inserted=names_.emplace(std::string(name),Entry{token,evidence,execution}).first;
             try {tokens_.emplace(token.serial,inserted);}
             catch(...) {names_.erase(inserted);throw;}
             name_bytes_+=name.size();
@@ -121,10 +128,14 @@ public:
         const auto work=budget.charge(1,1,name.size());
         if(work!=Status::Ok) return work;
         try {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            const auto entry=names_.find(name);
-            if(entry==names_.end()) return Status::NotFound;
-            out=entry->second.evidence.native();
+            TypeRef candidate;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                const auto entry=names_.find(name);
+                if(entry==names_.end()) return Status::NotFound;
+                candidate=entry->second.evidence.native();
+            }
+            out=std::move(candidate);
             return Status::Ok;
         } catch(...) {return Status::Error;}
     }
@@ -135,10 +146,13 @@ public:
         const auto work=budget.charge(1,1,name.size());
         if(work!=Status::Ok)return work;
         try {
-            const std::lock_guard<std::mutex> lock(mutex_);
-            const auto entry=names_.find(name);
-            if(entry==names_.end())return Status::NotFound;
-            RegistrationRecord candidate{entry->second.token,entry->first,entry->second.evidence};
+            std::optional<RegistrationRecord> candidate;
+            {
+                const std::lock_guard<std::mutex> lock(mutex_);
+                const auto entry=names_.find(name);
+                if(entry==names_.end())return Status::NotFound;
+                candidate.emplace(RegistrationRecord{entry->second.token,entry->first,entry->second.evidence});
+            }
             out=std::move(candidate);
             return Status::Ok;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}

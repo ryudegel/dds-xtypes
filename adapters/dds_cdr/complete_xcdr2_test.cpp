@@ -242,12 +242,23 @@ int main() {
         TypeRegistry executable(1,2,1,64);
         const BarePrimitiveProfile profile{dds::cdr::Endianness::LITTLE,128,16};
         const DynamicSupportOptions options{profile,profile,{32,32,8,4096}};
-        OperationBudget execution_budget({4000,4000,64,65536});
+        OperationBudget execution_budget({100000,100000,64,16*1024*1024});
         std::shared_ptr<const DynamicExecutionTypeSupport> support;
         check(DynamicExecutionTypeSupport::create("Registered",evidence.native(),options,execution_budget,support)==Status::Ok);
         check(DynamicExecutionTypeSupport::register_execution(executable,"alias",evidence,support,execution_budget,token)==Status::Ok);
         check(executable.pin_execution(token,execution_budget,pin)==Status::Ok && pin && pin!=support);
         const auto first_pin=pin;
+        // 이전 출력 owner의 custom deleter가 registry를 재조회해도 lock 밖에서 실행된다.
+        bool released=false;
+        std::shared_ptr<const TypeSupport> previous(support.get(),
+            [support,&executable,&released](const TypeSupport*) noexcept {
+                (void)support; // keep the old pointee alive until this deleter runs
+                OperationBudget lookup_work({100,100,8,1024});
+                TypeRef observed;
+                released=executable.find("alias",lookup_work,observed)==Status::Ok && bool(observed);
+            });
+        check(executable.pin_execution({1,2,0},execution_budget,previous)==Status::NotFound && !released);
+        check(executable.pin_execution(token,execution_budget,previous)==Status::Ok && released && previous==first_pin);
         const auto mutable_copy=std::make_shared<DynamicTypeSupport>(*support);
         check(DynamicTypeSupport::register_execution(executable,"alias",evidence,mutable_copy,execution_budget,again)==Status::Ok &&
             again.serial==token.serial);
