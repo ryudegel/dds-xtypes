@@ -1,0 +1,1428 @@
+path	line	kind	lexical_text
+include/dds/xtypes/detail/TypeGraph.hpp	13	TYPE_OR_ALIAS	using NodeId = std::uint32_t;
+include/dds/xtypes/detail/TypeGraph.hpp	14	TYPE_OR_ALIAS	enum class DependencyKind { Inline, Indirect };
+include/dds/xtypes/detail/TypeGraph.hpp	15	TYPE_OR_ALIAS	struct Dependency { NodeId target; DependencyKind kind; };
+include/dds/xtypes/detail/TypeGraph.hpp	16	TYPE_OR_ALIAS	using Dependencies = std::vector<Dependency>;
+include/dds/xtypes/detail/TypeGraph.hpp	17	TYPE_OR_ALIAS	struct GraphLimits { std::size_t nodes; std::size_t edges; };
+include/dds/xtypes/detail/TypeGraph.hpp	18	TYPE_OR_ALIAS	struct Components { std::vector<NodeId> label; std::size_t count = 0; };
+include/dds/xtypes/detail/TypeGraph.hpp	22	TYPE_OR_ALIAS	class TypeGraph final {
+include/dds/xtypes/detail/TypeGraph.hpp	24	TYPE_OR_ALIAS	using Ref = std::shared_ptr<const TypeGraph>;
+include/dds/xtypes/detail/TypeGraph.hpp	64	TYPE_OR_ALIAS	struct Frame { NodeId id; std::size_t next; };
+include/dds/xtypes/detail/TypeGraph.hpp	114	TYPE_OR_ALIAS	class TypeGraphBuilder final {
+include/dds/xtypes/detail/TypeGraph.hpp	25	SIGNATURE_CANDIDATE	std::size_t size() const noexcept { return edges_.size(); }
+include/dds/xtypes/detail/TypeGraph.hpp	26	SIGNATURE_CANDIDATE	const Dependencies& dependencies(NodeId id) const { return edges_.at(id); }
+include/dds/xtypes/detail/TypeGraph.hpp	29	SIGNATURE_CANDIDATE	bool has_inline_cycle() const {
+include/dds/xtypes/detail/TypeGraph.hpp	30	SIGNATURE_CANDIDATE	std::vector<std::size_t> incoming(size(), 0);
+include/dds/xtypes/detail/TypeGraph.hpp	46	SIGNATURE_CANDIDATE	Components components() const {
+include/dds/xtypes/detail/TypeGraph.hpp	51	SIGNATURE_CANDIDATE	std::vector<std::size_t> offsets(size()+1,0);
+include/dds/xtypes/detail/TypeGraph.hpp	57	SIGNATURE_CANDIDATE	std::vector<NodeId> reverse(offsets.back());
+include/dds/xtypes/detail/TypeGraph.hpp	67	SIGNATURE_CANDIDATE	std::vector<bool> visited(size(), false);
+include/dds/xtypes/detail/TypeGraph.hpp	110	SIGNATURE_CANDIDATE	explicit TypeGraph(std::vector<Dependencies> edges) : edges_(std::move(edges)) {}
+include/dds/xtypes/detail/TypeGraph.hpp	116	SIGNATURE_CANDIDATE	explicit TypeGraphBuilder(GraphLimits limits) : limits_(limits) {
+include/dds/xtypes/detail/TypeGraph.hpp	120	SIGNATURE_CANDIDATE	TypeGraphBuilder(const TypeGraphBuilder&) = delete;
+include/dds/xtypes/detail/TypeGraph.hpp	121	SIGNATURE_CANDIDATE	TypeGraphBuilder& operator=(const TypeGraphBuilder&) = delete;
+include/dds/xtypes/detail/TypeGraph.hpp	122	SIGNATURE_CANDIDATE	TypeGraphBuilder(TypeGraphBuilder&&) = delete;
+include/dds/xtypes/detail/TypeGraph.hpp	123	SIGNATURE_CANDIDATE	TypeGraphBuilder& operator=(TypeGraphBuilder&&) = delete;
+include/dds/xtypes/detail/TypeGraph.hpp	124	SIGNATURE_CANDIDATE	NodeId reserve_node() {
+include/dds/xtypes/detail/TypeGraph.hpp	130	SIGNATURE_CANDIDATE	void define_node(NodeId id, Dependencies edges) {
+include/dds/xtypes/detail/TypeGraph.hpp	144	SIGNATURE_CANDIDATE	const Dependencies& defined_dependencies(NodeId id) const {
+include/dds/xtypes/detail/TypeGraph.hpp	149	SIGNATURE_CANDIDATE	TypeGraph::Ref freeze() const {
+include/dds/xtypes/detail/TypeArena.hpp	17	TYPE_OR_ALIAS	enum class AggregateExt { Final, Appendable, Mutable };
+include/dds/xtypes/detail/TypeArena.hpp	18	TYPE_OR_ALIAS	struct PrimitiveSpec { Kind kind; };
+include/dds/xtypes/detail/TypeArena.hpp	19	TYPE_OR_ALIAS	struct StringSpec {
+include/dds/xtypes/detail/TypeArena.hpp	29	TYPE_OR_ALIAS	struct SequenceSpec { NodeId element; std::uint32_t bound; CollectionFlags element_flags = {}; };
+include/dds/xtypes/detail/TypeArena.hpp	30	TYPE_OR_ALIAS	struct ArraySpec {
+include/dds/xtypes/detail/TypeArena.hpp	39	TYPE_OR_ALIAS	struct MapSpec {
+include/dds/xtypes/detail/TypeArena.hpp	44	TYPE_OR_ALIAS	struct AliasSpec { std::string name; NodeId base; };
+include/dds/xtypes/detail/TypeArena.hpp	45	TYPE_OR_ALIAS	struct EnumSpec { std::string name; std::uint32_t bound; Extensibility ext; std::vector<EnumLiteral> literals; };
+include/dds/xtypes/detail/TypeArena.hpp	46	TYPE_OR_ALIAS	struct BitmaskSpec { std::string name; std::uint32_t bound; Extensibility ext; std::vector<BitFlag> flags; };
+include/dds/xtypes/detail/TypeArena.hpp	47	TYPE_OR_ALIAS	struct StructMember {
+include/dds/xtypes/detail/TypeArena.hpp	56	TYPE_OR_ALIAS	struct StructSpec {
+include/dds/xtypes/detail/TypeArena.hpp	66	TYPE_OR_ALIAS	struct UnionBranch {
+include/dds/xtypes/detail/TypeArena.hpp	74	TYPE_OR_ALIAS	struct UnionSpec {
+include/dds/xtypes/detail/TypeArena.hpp	87	TYPE_OR_ALIAS	struct BitsetSpec {
+include/dds/xtypes/detail/TypeArena.hpp	93	TYPE_OR_ALIAS	struct AnnotationParameter {
+include/dds/xtypes/detail/TypeArena.hpp	112	TYPE_OR_ALIAS	struct AnnotationSpec { std::string name; std::vector<AnnotationParameter> parameters; };
+include/dds/xtypes/detail/TypeArena.hpp	113	TYPE_OR_ALIAS	using TypeSpec = std::variant<PrimitiveSpec, StringSpec, SequenceSpec, ArraySpec,
+include/dds/xtypes/detail/TypeArena.hpp	128	TYPE_OR_ALIAS	struct AnnotationConstant : AnnotationScalarConstant {
+include/dds/xtypes/detail/TypeArena.hpp	189	TYPE_OR_ALIAS	struct ArenaLimits {
+include/dds/xtypes/detail/TypeArena.hpp	199	TYPE_OR_ALIAS	struct UnionBranchRef { NodeId owner; std::size_t index; };
+include/dds/xtypes/detail/TypeArena.hpp	200	TYPE_OR_ALIAS	struct EffectiveUnion {
+include/dds/xtypes/detail/TypeArena.hpp	208	TYPE_OR_ALIAS	enum class KeyProjectionStatus { NoKey, EmptyProjection, ValueProjection };
+include/dds/xtypes/detail/TypeArena.hpp	210	TYPE_OR_ALIAS	class TypeArena final {
+include/dds/xtypes/detail/TypeArena.hpp	212	TYPE_OR_ALIAS	using Ref = std::shared_ptr<const TypeArena>;
+include/dds/xtypes/detail/TypeArena.hpp	313	TYPE_OR_ALIAS	class TypeArenaBuilder final {
+include/dds/xtypes/detail/TypeArena.hpp	716	TYPE_OR_ALIAS	struct Frame { NodeId id; std::size_t next; };
+include/dds/xtypes/detail/TypeArena.hpp	766	TYPE_OR_ALIAS	struct Frame { NodeId id; std::size_t next; };
+include/dds/xtypes/detail/TypeArena.hpp	23	SIGNATURE_CANDIDATE	Kind element_kind() const {
+include/dds/xtypes/detail/TypeArena.hpp	35	SIGNATURE_CANDIDATE	std::uint64_t array_extent() const {
+include/dds/xtypes/detail/TypeArena.hpp	100	SIGNATURE_CANDIDATE	AnnotationParameter(std::string n,NodeId t,const std::optional<AnnotationValue>& v={},
+include/dds/xtypes/detail/TypeArena.hpp	104	SIGNATURE_CANDIDATE	AnnotationParameter(const AnnotationParameter& p):AnnotationParameter(p.name,p.type,p.default_value,p.member_id) {}
+include/dds/xtypes/detail/TypeArena.hpp	105	SIGNATURE_CANDIDATE	AnnotationParameter(AnnotationParameter&&) noexcept=default;
+include/dds/xtypes/detail/TypeArena.hpp	106	SIGNATURE_CANDIDATE	AnnotationParameter& operator=(AnnotationParameter&&) noexcept=default;
+include/dds/xtypes/detail/TypeArena.hpp	107	SIGNATURE_CANDIDATE	AnnotationParameter& operator=(const AnnotationParameter& p) {
+include/dds/xtypes/detail/TypeArena.hpp	118	SIGNATURE_CANDIDATE	inline bool representation_mask_parameter(std::string_view annotation,std::size_t parameter_count,
+include/dds/xtypes/detail/TypeArena.hpp	129	SIGNATURE_CANDIDATE	static AnnotationValue implicit_default(const TypeSpec& type,std::size_t& steps) {
+include/dds/xtypes/detail/TypeArena.hpp	147	SIGNATURE_CANDIDATE	static AnnotationValue parameter_default(const TypeSpec& type,bool representation,std::size_t& steps) {
+include/dds/xtypes/detail/TypeArena.hpp	150	SIGNATURE_CANDIDATE	static void validate_parameter(const TypeSpec& type,bool representation,const AnnotationValue& v,std::size_t& steps) {
+include/dds/xtypes/detail/TypeArena.hpp	156	SIGNATURE_CANDIDATE	validate(type,v,steps);
+include/dds/xtypes/detail/TypeArena.hpp	158	SIGNATURE_CANDIDATE	static void validate(const TypeSpec& type,const AnnotationValue& v,std::size_t& steps) {
+include/dds/xtypes/detail/TypeArena.hpp	180	SIGNATURE_CANDIDATE	inline NodeId resolve_alias_node(NodeId id, Read read, std::size_t& budget) {
+include/dds/xtypes/detail/TypeArena.hpp	213	SIGNATURE_CANDIDATE	const TypeSpec& at(NodeId id) const { return specs_.at(id); }
+include/dds/xtypes/detail/TypeArena.hpp	214	SIGNATURE_CANDIDATE	std::size_t size() const noexcept { return specs_.size(); }
+include/dds/xtypes/detail/TypeArena.hpp	215	SIGNATURE_CANDIDATE	const TypeGraph& graph() const noexcept { return *graph_; }
+include/dds/xtypes/detail/TypeArena.hpp	217	SIGNATURE_CANDIDATE	NodeId resolve_alias(NodeId id, std::size_t steps = 1000000) const {
+include/dds/xtypes/detail/TypeArena.hpp	222	SIGNATURE_CANDIDATE	KeyProjectionStatus key_projection_status(NodeId id, std::size_t steps = 1000000) const {
+include/dds/xtypes/detail/TypeArena.hpp	234	SIGNATURE_CANDIDATE	std::vector<bool> seen(size(), false);
+include/dds/xtypes/detail/TypeArena.hpp	244	SIGNATURE_CANDIDATE	enqueue(root);
+include/dds/xtypes/detail/TypeArena.hpp	265	SIGNATURE_CANDIDATE	std::optional<std::size_t> select_union_branch(NodeId id, DiscriminatorValue value) const {
+include/dds/xtypes/detail/TypeArena.hpp	269	SIGNATURE_CANDIDATE	bool union_default_reachable(NodeId id) const {
+include/dds/xtypes/detail/TypeArena.hpp	273	SIGNATURE_CANDIDATE	void require_idl_union_default_reachable(NodeId id) const {
+include/dds/xtypes/detail/TypeArena.hpp	276	SIGNATURE_CANDIDATE	DiscriminatorValue union_default_discriminator(NodeId id) const {
+include/dds/xtypes/detail/TypeArena.hpp	279	SIGNATURE_CANDIDATE	std::optional<std::size_t> union_default_selection(NodeId id) const {
+include/dds/xtypes/detail/TypeArena.hpp	282	SIGNATURE_CANDIDATE	std::vector<std::int32_t> union_checked_v13_labels(NodeId id, std::size_t index) const {
+include/dds/xtypes/detail/TypeArena.hpp	286	SIGNATURE_CANDIDATE	std::uint32_t bitset_extent(NodeId id) const {
+include/dds/xtypes/detail/TypeArena.hpp	289	SIGNATURE_CANDIDATE	std::uint32_t bitfield_position(NodeId id, std::size_t index) const {
+include/dds/xtypes/detail/TypeArena.hpp	293	SIGNATURE_CANDIDATE	std::size_t union_branch_count(NodeId id) const { return union_cases_.at(id).branches.size(); }
+include/dds/xtypes/detail/TypeArena.hpp	294	SIGNATURE_CANDIDATE	bool union_discriminator_is_key(NodeId id) const { return union_cases_.at(id).keyed; }
+include/dds/xtypes/detail/TypeArena.hpp	295	SIGNATURE_CANDIDATE	const UnionBranch& union_branch_at(NodeId id, std::size_t index) const {
+include/dds/xtypes/detail/TypeArena.hpp	301	SIGNATURE_CANDIDATE	TypeArena(std::vector<TypeSpec> specs, TypeGraph::Ref graph,
+include/dds/xtypes/detail/TypeArena.hpp	315	SIGNATURE_CANDIDATE	explicit TypeArenaBuilder(ArenaLimits limits) : limits_(limits), graph_(limits.graph) {
+include/dds/xtypes/detail/TypeArena.hpp	320	SIGNATURE_CANDIDATE	const TypeSpec& defined_at(NodeId id) const {
+include/dds/xtypes/detail/TypeArena.hpp	325	SIGNATURE_CANDIDATE	std::size_t size() const noexcept { return specs_.size(); }
+include/dds/xtypes/detail/TypeArena.hpp	326	SIGNATURE_CANDIDATE	const TypeSpec* try_defined_at(NodeId id) const {
+include/dds/xtypes/detail/TypeArena.hpp	330	SIGNATURE_CANDIDATE	const Dependencies& defined_dependencies(NodeId id) const { return graph_.defined_dependencies(id); }
+include/dds/xtypes/detail/TypeArena.hpp	331	SIGNATURE_CANDIDATE	MemberIdRange member_id_range() const noexcept { return limits_.member_id_range; }
+include/dds/xtypes/detail/TypeArena.hpp	332	SIGNATURE_CANDIDATE	NodeId reserve_node() {
+include/dds/xtypes/detail/TypeArena.hpp	339	SIGNATURE_CANDIDATE	static void charge_descriptor(const TypeSpec& spec,std::size_t& items,std::size_t& bytes) {
+include/dds/xtypes/detail/TypeArena.hpp	345	SIGNATURE_CANDIDATE	std::size_t remaining_descriptor_bytes_after(const TypeSpec& candidate) const {
+include/dds/xtypes/detail/TypeArena.hpp	348	SIGNATURE_CANDIDATE	charge_descriptor(candidate,items,bytes);
+include/dds/xtypes/detail/TypeArena.hpp	351	SIGNATURE_CANDIDATE	void define_node(NodeId id, TypeSpec spec) {
+include/dds/xtypes/detail/TypeArena.hpp	352	SIGNATURE_CANDIDATE	define_node_impl(id, std::move(spec), nullptr);
+include/dds/xtypes/detail/TypeArena.hpp	358	SIGNATURE_CANDIDATE	void define_node_checked(NodeId id, TypeSpec spec, const std::vector<NodeId>& expected) {
+include/dds/xtypes/detail/TypeArena.hpp	359	SIGNATURE_CANDIDATE	define_node_impl(id, std::move(spec), &expected);
+include/dds/xtypes/detail/TypeArena.hpp	361	SIGNATURE_CANDIDATE	TypeArena::Ref freeze() const {
+include/dds/xtypes/detail/TypeArena.hpp	367	SIGNATURE_CANDIDATE	TypeArena::Ref freeze_with_budget(std::size_t& remaining) const {
+include/dds/xtypes/detail/TypeArena.hpp	381	SIGNATURE_CANDIDATE	TypeArena::Ref freeze_impl(std::size_t& budget) const {
+include/dds/xtypes/detail/TypeArena.hpp	384	SIGNATURE_CANDIDATE	validate_recursive_shapes(*graph);
+include/dds/xtypes/detail/TypeArena.hpp	427	SIGNATURE_CANDIDATE	validate_key_shapes(keyed, key_roots, cases, budget);
+include/dds/xtypes/detail/TypeArena.hpp	431	SIGNATURE_CANDIDATE	void define_node_impl(NodeId id, TypeSpec spec, const std::vector<NodeId>* expected) {
+include/dds/xtypes/detail/TypeArena.hpp	436	SIGNATURE_CANDIDATE	charge_descriptor(spec,items,bytes);
+include/dds/xtypes/detail/TypeArena.hpp	450	SIGNATURE_CANDIDATE	static void debit(std::size_t& remaining, std::size_t amount) {
+include/dds/xtypes/detail/TypeArena.hpp	455	SIGNATURE_CANDIDATE	static void charge(const T& s, std::size_t& items, std::size_t& bytes) {
+include/dds/xtypes/detail/TypeArena.hpp	494	SIGNATURE_CANDIDATE	void validate_recursive_shapes(const TypeGraph& graph) const {
+include/dds/xtypes/detail/TypeArena.hpp	496	SIGNATURE_CANDIDATE	std::vector<bool> included(n);
+include/dds/xtypes/detail/TypeArena.hpp	497	SIGNATURE_CANDIDATE	std::vector<std::size_t> incoming(n, 0);
+include/dds/xtypes/detail/TypeArena.hpp	518	SIGNATURE_CANDIDATE	static void consume(std::size_t& budget) {
+include/dds/xtypes/detail/TypeArena.hpp	522	SIGNATURE_CANDIDATE	static bool integer(Kind k) noexcept {
+include/dds/xtypes/detail/TypeArena.hpp	529	SIGNATURE_CANDIDATE	static void validate_local(const PrimitiveSpec& s, Dependencies&) {
+include/dds/xtypes/detail/TypeArena.hpp	532	SIGNATURE_CANDIDATE	static void validate_local(const StringSpec& s, Dependencies&) {
+include/dds/xtypes/detail/TypeArena.hpp	535	SIGNATURE_CANDIDATE	static void validate_local(const SequenceSpec& s, Dependencies& d) {
+include/dds/xtypes/detail/TypeArena.hpp	536	SIGNATURE_CANDIDATE	validate_try_construct(s.element_flags.try_construct);
+include/dds/xtypes/detail/TypeArena.hpp	539	SIGNATURE_CANDIDATE	static void validate_local(const ArraySpec& s, Dependencies& d) {
+include/dds/xtypes/detail/TypeArena.hpp	542	SIGNATURE_CANDIDATE	validate_try_construct(s.element_flags.try_construct);
+include/dds/xtypes/detail/TypeArena.hpp	545	SIGNATURE_CANDIDATE	static void validate_local(const MapSpec& s, Dependencies& d) {
+include/dds/xtypes/detail/TypeArena.hpp	546	SIGNATURE_CANDIDATE	validate_try_construct(s.key_flags.try_construct);
+include/dds/xtypes/detail/TypeArena.hpp	547	SIGNATURE_CANDIDATE	validate_try_construct(s.element_flags.try_construct);
+include/dds/xtypes/detail/TypeArena.hpp	551	SIGNATURE_CANDIDATE	static void validate_local(const AliasSpec& s, Dependencies& d) {
+include/dds/xtypes/detail/TypeArena.hpp	555	SIGNATURE_CANDIDATE	static void validate_local(const EnumSpec& s, Dependencies&) {
+include/dds/xtypes/detail/TypeArena.hpp	556	SIGNATURE_CANDIDATE	validate_enum(s.name, s.bound, s.ext, s.literals);
+include/dds/xtypes/detail/TypeArena.hpp	558	SIGNATURE_CANDIDATE	static void validate_local(const BitmaskSpec& s, Dependencies&) {
+include/dds/xtypes/detail/TypeArena.hpp	559	SIGNATURE_CANDIDATE	validate_bitmask(s.name, s.bound, s.ext, s.flags);
+include/dds/xtypes/detail/TypeArena.hpp	561	SIGNATURE_CANDIDATE	void validate_local(const StructSpec& s, Dependencies& d) const {
+include/dds/xtypes/detail/TypeArena.hpp	577	SIGNATURE_CANDIDATE	void validate_local(const UnionSpec& s, Dependencies& d) const {
+include/dds/xtypes/detail/TypeArena.hpp	585	SIGNATURE_CANDIDATE	validate_try_construct(s.discriminator_try_construct);
+include/dds/xtypes/detail/TypeArena.hpp	604	SIGNATURE_CANDIDATE	void validate_local(const BitsetSpec& s, Dependencies& d) const {
+include/dds/xtypes/detail/TypeArena.hpp	605	SIGNATURE_CANDIDATE	validate_bitset_layout(s.name, s.local_extent, s.fields,
+include/dds/xtypes/detail/TypeArena.hpp	609	SIGNATURE_CANDIDATE	static void validate_local(const AnnotationSpec& s,Dependencies& d) {
+include/dds/xtypes/detail/TypeArena.hpp	621	SIGNATURE_CANDIDATE	static bool same_discriminator(const TypeSpec& a, const TypeSpec& b) {
+include/dds/xtypes/detail/TypeArena.hpp	627	SIGNATURE_CANDIDATE	NodeId resolve_id(NodeId id, std::size_t& budget) const {
+include/dds/xtypes/detail/TypeArena.hpp	632	SIGNATURE_CANDIDATE	const TypeSpec& resolve(NodeId id, std::size_t& budget) const {
+include/dds/xtypes/detail/TypeArena.hpp	635	SIGNATURE_CANDIDATE	EffectiveUnion validate_union(NodeId id, std::size_t& budget) const {
+include/dds/xtypes/detail/TypeArena.hpp	686	SIGNATURE_CANDIDATE	std::vector<bool> validate_inheritance(std::size_t& budget, std::vector<NodeId>& key_roots) const {
+include/dds/xtypes/detail/TypeArena.hpp	687	SIGNATURE_CANDIDATE	std::vector<bool> keyed(specs_.size(), false);
+include/dds/xtypes/detail/TypeArena.hpp	688	SIGNATURE_CANDIDATE	std::vector<std::vector<NodeId>> children(specs_.size());
+include/dds/xtypes/detail/TypeArena.hpp	690	SIGNATURE_CANDIDATE	std::vector<std::optional<NodeId>> aliases(specs_.size());
+include/dds/xtypes/detail/TypeArena.hpp	749	SIGNATURE_CANDIDATE	std::unordered_map<NodeId, std::uint32_t> validate_bitset_inheritance(std::size_t& budget) const {
+include/dds/xtypes/detail/TypeArena.hpp	807	SIGNATURE_CANDIDATE	void validate_key_shapes(const std::vector<bool>& keyed,
+include/dds/xtypes/detail/TypeArena.hpp	812	SIGNATURE_CANDIDATE	std::vector<bool> seen(specs_.size(), false);
+include/dds/xtypes/detail/TypeRef.hpp	10	TYPE_OR_ALIAS	class TypeRef final {
+include/dds/xtypes/detail/TypeRef.hpp	68	TYPE_OR_ALIAS	using T=std::decay_t<decltype(value)>;
+include/dds/xtypes/detail/TypeRef.hpp	85	TYPE_OR_ALIAS	using T=std::decay_t<decltype(value)>;
+include/dds/xtypes/detail/TypeRef.hpp	12	SIGNATURE_CANDIDATE	TypeRef() noexcept = default;
+include/dds/xtypes/detail/TypeRef.hpp	13	SIGNATURE_CANDIDATE	TypeRef(TypeArena::Ref arena, NodeId id, DeclarationMetadata::Ref metadata = {})
+include/dds/xtypes/detail/TypeRef.hpp	19	SIGNATURE_CANDIDATE	explicit operator bool() const noexcept { return bool(arena_); }
+include/dds/xtypes/detail/TypeRef.hpp	20	SIGNATURE_CANDIDATE	NodeId node() const { require(); return id_; }
+include/dds/xtypes/detail/TypeRef.hpp	21	SIGNATURE_CANDIDATE	TypeArena::Ref arena() const { require(); return arena_; }
+include/dds/xtypes/detail/TypeRef.hpp	22	SIGNATURE_CANDIDATE	DeclarationMetadata::Ref metadata() const { require(); return metadata_; }
+include/dds/xtypes/detail/TypeRef.hpp	23	SIGNATURE_CANDIDATE	const TypeSpec& spec() const & { require(); return arena_->at(id_); }
+include/dds/xtypes/detail/TypeRef.hpp	24	SIGNATURE_CANDIDATE	const TypeSpec& spec() const && = delete;
+include/dds/xtypes/detail/TypeRef.hpp	25	SIGNATURE_CANDIDATE	std::string_view collection_name() const & {
+include/dds/xtypes/detail/TypeRef.hpp	26	SIGNATURE_CANDIDATE	require();
+include/dds/xtypes/detail/TypeRef.hpp	29	SIGNATURE_CANDIDATE	std::string_view collection_name() const && = delete;
+include/dds/xtypes/detail/TypeRef.hpp	30	SIGNATURE_CANDIDATE	TypeRef related(NodeId id) const { require(); return TypeRef(arena_,id,metadata_); }
+include/dds/xtypes/detail/TypeRef.hpp	31	SIGNATURE_CANDIDATE	TypeRef resolve_alias(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeRef.hpp	32	SIGNATURE_CANDIDATE	require(); return related(arena_->resolve_alias(id_,steps));
+include/dds/xtypes/detail/TypeRef.hpp	34	SIGNATURE_CANDIDATE	bool same_node(const TypeRef& other) const noexcept {
+include/dds/xtypes/detail/TypeRef.hpp	37	SIGNATURE_CANDIDATE	bool same_snapshot(const TypeRef& other) const noexcept {
+include/dds/xtypes/detail/TypeRef.hpp	40	SIGNATURE_CANDIDATE	const AnnotationAttachments::List& custom_annotations(AnnotationSite site) const & {
+include/dds/xtypes/detail/TypeRef.hpp	41	SIGNATURE_CANDIDATE	require();
+include/dds/xtypes/detail/TypeRef.hpp	42	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/TypeRef.hpp	46	SIGNATURE_CANDIDATE	const AnnotationAttachments::List& custom_annotations(AnnotationSite) const && = delete;
+include/dds/xtypes/detail/TypeRef.hpp	47	SIGNATURE_CANDIDATE	const BuiltinOccurrences& builtin_occurrences(AnnotationSite site) const & {
+include/dds/xtypes/detail/TypeRef.hpp	48	SIGNATURE_CANDIDATE	require();validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/TypeRef.hpp	51	SIGNATURE_CANDIDATE	const BuiltinOccurrences& builtin_occurrences(AnnotationSite) const && = delete;
+include/dds/xtypes/detail/TypeRef.hpp	53	SIGNATURE_CANDIDATE	void require() const { if (!arena_) throw std::logic_error("empty type reference"); }
+include/dds/xtypes/detail/TypeRef.hpp	61	SIGNATURE_CANDIDATE	inline TypeRef annotation_type_ref(const AnnotationDeclaration& declaration,const TypeRef& owner={}) {
+include/dds/xtypes/detail/TypeRef.hpp	66	SIGNATURE_CANDIDATE	inline Kind binding_kind(const TypeSpec& spec) {
+include/dds/xtypes/detail/TypeRef.hpp	83	SIGNATURE_CANDIDATE	inline std::string_view binding_name(const TypeSpec& spec) {
+include/dds/xtypes/detail/TypeView.hpp	14	TYPE_OR_ALIAS	class AnnotationDescriptorCore final {
+include/dds/xtypes/detail/TypeView.hpp	69	TYPE_OR_ALIAS	struct Validated {};
+include/dds/xtypes/detail/TypeView.hpp	90	TYPE_OR_ALIAS	class TypeDescriptorView final {
+include/dds/xtypes/detail/TypeView.hpp	104	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeView.hpp	161	TYPE_OR_ALIAS	struct DiscriminatorDescriptor {
+include/dds/xtypes/detail/TypeView.hpp	166	TYPE_OR_ALIAS	using MemberDefinition=std::variant<StructMember,UnionBranch,EnumLiteral,BitFlag,BitfieldSpec,DiscriminatorDescriptor,AnnotationParameter>;
+include/dds/xtypes/detail/TypeView.hpp	167	TYPE_OR_ALIAS	struct MemberViewDescriptor {
+include/dds/xtypes/detail/TypeView.hpp	175	TYPE_OR_ALIAS	class TypeView;
+include/dds/xtypes/detail/TypeView.hpp	176	TYPE_OR_ALIAS	class MemberView final {
+include/dds/xtypes/detail/TypeView.hpp	311	TYPE_OR_ALIAS	class TypeView final {
+include/dds/xtypes/detail/TypeView.hpp	446	TYPE_OR_ALIAS	class StructureSlotLayout final {
+include/dds/xtypes/detail/TypeView.hpp	448	TYPE_OR_ALIAS	struct MemberId { std::uint32_t value; };
+include/dds/xtypes/detail/TypeView.hpp	449	TYPE_OR_ALIAS	struct MemberIndex { std::size_t value; };
+include/dds/xtypes/detail/TypeView.hpp	450	TYPE_OR_ALIAS	struct SlotIndex { std::size_t value; };
+include/dds/xtypes/detail/TypeView.hpp	503	TYPE_OR_ALIAS	struct SampleIndex { std::uint64_t value; };
+include/dds/xtypes/detail/TypeView.hpp	505	TYPE_OR_ALIAS	class StructureSampleIndexView final {
+include/dds/xtypes/detail/TypeView.hpp	507	TYPE_OR_ALIAS	using SlotIndex=StructureSlotLayout::SlotIndex;
+include/dds/xtypes/detail/TypeView.hpp	564	TYPE_OR_ALIAS	struct OrderedSlots {};
+include/dds/xtypes/detail/TypeView.hpp	574	TYPE_OR_ALIAS	class ArrayIndexLayout final {
+include/dds/xtypes/detail/TypeView.hpp	576	TYPE_OR_ALIAS	struct FlatIndex { std::uint64_t value; };
+include/dds/xtypes/detail/TypeView.hpp	635	TYPE_OR_ALIAS	class VariableCollectionIndexLayout final {
+include/dds/xtypes/detail/TypeView.hpp	637	TYPE_OR_ALIAS	using SampleIndex=dds::xtypes::detail::SampleIndex;
+include/dds/xtypes/detail/TypeView.hpp	645	TYPE_OR_ALIAS	using T=std::decay_t<decltype(def)>;
+include/dds/xtypes/detail/TypeView.hpp	16	SIGNATURE_CANDIDATE	AnnotationDescriptorCore(const AnnotationDescriptorCore&)=default;
+include/dds/xtypes/detail/TypeView.hpp	17	SIGNATURE_CANDIDATE	AnnotationDescriptorCore& operator=(const AnnotationDescriptorCore&)=default;
+include/dds/xtypes/detail/TypeView.hpp	18	SIGNATURE_CANDIDATE	explicit AnnotationDescriptorCore(std::shared_ptr<const AnnotationDeclaration> declaration,
+include/dds/xtypes/detail/TypeView.hpp	30	SIGNATURE_CANDIDATE	static AnnotationDescriptorCore from_attachment(std::shared_ptr<const AppliedAnnotation> application,TypeRef schema={}) {
+include/dds/xtypes/detail/TypeView.hpp	39	SIGNATURE_CANDIDATE	std::shared_ptr<const AnnotationDeclaration> declaration() const {return application_->declaration;}
+include/dds/xtypes/detail/TypeView.hpp	40	SIGNATURE_CANDIDATE	TypeRef type_ref() const {return schema_?schema_:annotation_type_ref(*declaration());}
+include/dds/xtypes/detail/TypeView.hpp	41	SIGNATURE_CANDIDATE	std::shared_ptr<const AnnotationLexicalValues> lexical_values() const noexcept {return application_->lexical;}
+include/dds/xtypes/detail/TypeView.hpp	42	SIGNATURE_CANDIDATE	AnnotationOrder application_order() const noexcept {return application_->order;}
+include/dds/xtypes/detail/TypeView.hpp	43	SIGNATURE_CANDIDATE	std::size_t parameter_count() const noexcept {return application_->values.size();}
+include/dds/xtypes/detail/TypeView.hpp	44	SIGNATURE_CANDIDATE	std::optional<std::size_t> parameter_index(std::string_view name) const {
+include/dds/xtypes/detail/TypeView.hpp	49	SIGNATURE_CANDIDATE	AnnotationValue parameter_value(std::size_t index) const {
+include/dds/xtypes/detail/TypeView.hpp	52	SIGNATURE_CANDIDATE	std::vector<AnnotationArgument> arguments() const {
+include/dds/xtypes/detail/TypeView.hpp	57	SIGNATURE_CANDIDATE	void set_parameter(std::size_t index,const AnnotationValue& value) {
+include/dds/xtypes/detail/TypeView.hpp	63	SIGNATURE_CANDIDATE	void set_parameter(std::string_view name,const AnnotationValue& value) {
+include/dds/xtypes/detail/TypeView.hpp	66	SIGNATURE_CANDIDATE	set_parameter(*index,value);
+include/dds/xtypes/detail/TypeView.hpp	70	SIGNATURE_CANDIDATE	AnnotationDescriptorCore(std::shared_ptr<const AppliedAnnotation> application,TypeRef schema,Validated)
+include/dds/xtypes/detail/TypeView.hpp	76	SIGNATURE_CANDIDATE	inline std::shared_ptr<const AppliedAnnotation> annotation_attachment(const TypeRef& owner,
+include/dds/xtypes/detail/TypeView.hpp	82	SIGNATURE_CANDIDATE	inline std::shared_ptr<const BuiltinTextDetails> builtin_text_attachment(const TypeRef& owner,AnnotationSite site) {
+include/dds/xtypes/detail/TypeView.hpp	92	SIGNATURE_CANDIDATE	explicit TypeDescriptorView(TypeRef type):type_(std::move(type)) { (void)type_.node(); }
+include/dds/xtypes/detail/TypeView.hpp	93	SIGNATURE_CANDIDATE	TypeRef type() const { return type_; }
+include/dds/xtypes/detail/TypeView.hpp	94	SIGNATURE_CANDIDATE	const TypeSpec& spec() const & { return type_.spec(); }
+include/dds/xtypes/detail/TypeView.hpp	95	SIGNATURE_CANDIDATE	const TypeSpec& spec() const && = delete;
+include/dds/xtypes/detail/TypeView.hpp	96	SIGNATURE_CANDIDATE	Kind kind() const { return binding_kind(type_.spec()); }
+include/dds/xtypes/detail/TypeView.hpp	97	SIGNATURE_CANDIDATE	std::string name() const {
+include/dds/xtypes/detail/TypeView.hpp	102	SIGNATURE_CANDIDATE	std::vector<std::uint32_t> bounds() const {
+include/dds/xtypes/detail/TypeView.hpp	112	SIGNATURE_CANDIDATE	TypeRef base_type() const {
+include/dds/xtypes/detail/TypeView.hpp	121	SIGNATURE_CANDIDATE	TypeRef element_type() const {
+include/dds/xtypes/detail/TypeView.hpp	130	SIGNATURE_CANDIDATE	std::optional<Kind> implicit_element_kind() const {
+include/dds/xtypes/detail/TypeView.hpp	135	SIGNATURE_CANDIDATE	TypeRef key_element_type() const {
+include/dds/xtypes/detail/TypeView.hpp	139	SIGNATURE_CANDIDATE	TypeRef discriminator_type() const {
+include/dds/xtypes/detail/TypeView.hpp	144	SIGNATURE_CANDIDATE	NumericRange collection_numeric_range(AnnotationSiteKind role,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	149	SIGNATURE_CANDIDATE	range_step(steps);
+include/dds/xtypes/detail/TypeView.hpp	153	SIGNATURE_CANDIDATE	TypeUsageMetadata usage() const {
+include/dds/xtypes/detail/TypeView.hpp	178	SIGNATURE_CANDIDATE	TypeRef declaring_type() const { return owner_; }
+include/dds/xtypes/detail/TypeView.hpp	179	SIGNATURE_CANDIDATE	AnnotationSite site() const noexcept { return site_; }
+include/dds/xtypes/detail/TypeView.hpp	180	SIGNATURE_CANDIDATE	std::size_t index() const noexcept { return index_; }
+include/dds/xtypes/detail/TypeView.hpp	182	SIGNATURE_CANDIDATE	bool same_declaration(const MemberView& other) const noexcept {
+include/dds/xtypes/detail/TypeView.hpp	185	SIGNATURE_CANDIDATE	bool same_resolved_member(const MemberView& other,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	189	SIGNATURE_CANDIDATE	std::string get_name() const { return std::string(name_view()); }
+include/dds/xtypes/detail/TypeView.hpp	190	SIGNATURE_CANDIDATE	MemberViewDescriptor get_descriptor() const {
+include/dds/xtypes/detail/TypeView.hpp	194	SIGNATURE_CANDIDATE	std::string_view name_view() const {
+include/dds/xtypes/detail/TypeView.hpp	206	SIGNATURE_CANDIDATE	MemberDefinition definition() const {
+include/dds/xtypes/detail/TypeView.hpp	223	SIGNATURE_CANDIDATE	std::optional<std::uint32_t> get_id() const {
+include/dds/xtypes/detail/TypeView.hpp	231	SIGNATURE_CANDIDATE	TypeRef get_type() const {
+include/dds/xtypes/detail/TypeView.hpp	241	SIGNATURE_CANDIDATE	std::optional<Kind> implicit_type_kind() const {
+include/dds/xtypes/detail/TypeView.hpp	246	SIGNATURE_CANDIDATE	const AnnotationAttachments::List& custom_annotations() const & { return owner_.custom_annotations(site_); }
+include/dds/xtypes/detail/TypeView.hpp	247	SIGNATURE_CANDIDATE	const AnnotationAttachments::List& custom_annotations() const && = delete;
+include/dds/xtypes/detail/TypeView.hpp	248	SIGNATURE_CANDIDATE	std::optional<AnnotationDescriptorCore> custom_annotation(std::size_t index) const {
+include/dds/xtypes/detail/TypeView.hpp	254	SIGNATURE_CANDIDATE	const BuiltinOccurrences& builtin_occurrences() const & {return owner_.builtin_occurrences(site_);}
+include/dds/xtypes/detail/TypeView.hpp	255	SIGNATURE_CANDIDATE	const BuiltinOccurrences& builtin_occurrences() const && = delete;
+include/dds/xtypes/detail/TypeView.hpp	256	SIGNATURE_CANDIDATE	std::shared_ptr<const BuiltinTextDetails> builtin_text() const {return builtin_text_attachment(owner_,site_);}
+include/dds/xtypes/detail/TypeView.hpp	258	SIGNATURE_CANDIDATE	MemberDefaultSelection default_selection(std::size_t steps=1000000) const & {
+include/dds/xtypes/detail/TypeView.hpp	261	SIGNATURE_CANDIDATE	MemberDefaultSelection default_selection(std::size_t=1000000) const && = delete;
+include/dds/xtypes/detail/TypeView.hpp	262	SIGNATURE_CANDIDATE	MemberDefaultSelection default_selection_with_budget(std::size_t& steps) const & {
+include/dds/xtypes/detail/TypeView.hpp	274	SIGNATURE_CANDIDATE	MemberDefaultSelection default_selection_with_budget(std::size_t&) const && = delete;
+include/dds/xtypes/detail/TypeView.hpp	276	SIGNATURE_CANDIDATE	NumericRange effective_numeric_range(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	281	SIGNATURE_CANDIDATE	range_step(steps);
+include/dds/xtypes/detail/TypeView.hpp	285	SIGNATURE_CANDIDATE	DefaultRangeAssessment assess_default_range(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	290	SIGNATURE_CANDIDATE	range_step(steps);
+include/dds/xtypes/detail/TypeView.hpp	297	SIGNATURE_CANDIDATE	MemberDefaultSite aggregate_default_site() const {
+include/dds/xtypes/detail/TypeView.hpp	304	SIGNATURE_CANDIDATE	MemberView(TypeRef owner, AnnotationSiteKind role, std::size_t local, std::size_t index)
+include/dds/xtypes/detail/TypeView.hpp	313	SIGNATURE_CANDIDATE	explicit TypeView(TypeRef type):type_(std::move(type)) { (void)type_.node(); }
+include/dds/xtypes/detail/TypeView.hpp	314	SIGNATURE_CANDIDATE	TypeRef model_type() const { return type_; }
+include/dds/xtypes/detail/TypeView.hpp	315	SIGNATURE_CANDIDATE	bool same_resolved_type(const TypeView& other,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	318	SIGNATURE_CANDIDATE	TypeDescriptorView get_descriptor() const { return TypeDescriptorView(type_); }
+include/dds/xtypes/detail/TypeView.hpp	320	SIGNATURE_CANDIDATE	KeyProjectionStatus key_projection_status(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	323	SIGNATURE_CANDIDATE	Kind get_kind() const { return binding_kind(type_.spec()); }
+include/dds/xtypes/detail/TypeView.hpp	324	SIGNATURE_CANDIDATE	std::string get_name() const {
+include/dds/xtypes/detail/TypeView.hpp	328	SIGNATURE_CANDIDATE	const BuiltinOccurrences& builtin_occurrences() const & {return type_.builtin_occurrences({type_.node(),AnnotationSiteKind::Type,0});}
+include/dds/xtypes/detail/TypeView.hpp	329	SIGNATURE_CANDIDATE	const BuiltinOccurrences& builtin_occurrences() const && = delete;
+include/dds/xtypes/detail/TypeView.hpp	330	SIGNATURE_CANDIDATE	const AnnotationAttachments::List& custom_annotations() const & {
+include/dds/xtypes/detail/TypeView.hpp	333	SIGNATURE_CANDIDATE	const AnnotationAttachments::List& custom_annotations() const && = delete;
+include/dds/xtypes/detail/TypeView.hpp	334	SIGNATURE_CANDIDATE	std::optional<AnnotationDescriptorCore> custom_annotation(std::size_t index) const {
+include/dds/xtypes/detail/TypeView.hpp	340	SIGNATURE_CANDIDATE	std::shared_ptr<const BuiltinTextDetails> builtin_text() const {
+include/dds/xtypes/detail/TypeView.hpp	345	SIGNATURE_CANDIDATE	std::optional<MemberView> get_discriminator(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	351	SIGNATURE_CANDIDATE	std::optional<MemberView> select_union_member(DiscriminatorValue value,
+include/dds/xtypes/detail/TypeView.hpp	359	SIGNATURE_CANDIDATE	debit(steps);
+include/dds/xtypes/detail/TypeView.hpp	363	SIGNATURE_CANDIDATE	TypeView(type_.related(root)).visit_members(steps,[&](MemberView member) {
+include/dds/xtypes/detail/TypeView.hpp	371	SIGNATURE_CANDIDATE	std::vector<MemberView> get_all_members(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	373	SIGNATURE_CANDIDATE	visit_members(steps,[&](MemberView member){result.push_back(std::move(member));return true;});
+include/dds/xtypes/detail/TypeView.hpp	376	SIGNATURE_CANDIDATE	std::size_t get_member_count(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	378	SIGNATURE_CANDIDATE	visit_members(steps,[&](const MemberView&){++count;return true;});
+include/dds/xtypes/detail/TypeView.hpp	381	SIGNATURE_CANDIDATE	std::optional<MemberView> get_member_by_index(std::size_t index,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	384	SIGNATURE_CANDIDATE	std::optional<MemberView> get_member_by_name(std::string_view name,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	387	SIGNATURE_CANDIDATE	std::optional<MemberView> get_member(std::uint32_t id,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeView.hpp	393	SIGNATURE_CANDIDATE	static void debit(std::size_t& steps) { if (!steps) throw std::length_error("dynamic member work budget"); --steps; }
+include/dds/xtypes/detail/TypeView.hpp	394	SIGNATURE_CANDIDATE	template<class Predicate> std::optional<MemberView> find_member(std::size_t steps,Predicate predicate) const {
+include/dds/xtypes/detail/TypeView.hpp	396	SIGNATURE_CANDIDATE	visit_members(steps,[&](MemberView member){
+include/dds/xtypes/detail/TypeView.hpp	404	SIGNATURE_CANDIDATE	void visit_members(std::size_t& steps,Visitor visit,const Allocator& allocator=Allocator{}) const {
+include/dds/xtypes/detail/TypeView.hpp	407	SIGNATURE_CANDIDATE	visit_members_impl(resolve,[&]{debit(steps);},visit,allocator);
+include/dds/xtypes/detail/TypeView.hpp	413	SIGNATURE_CANDIDATE	void visit_members_impl(Resolve resolve,Charge charge_visit,Visitor& visit,const Allocator& allocator) const {
+include/dds/xtypes/detail/TypeView.hpp	415	SIGNATURE_CANDIDATE	std::vector<NodeId,Allocator> chain(allocator);
+include/dds/xtypes/detail/TypeView.hpp	456	SIGNATURE_CANDIDATE	explicit StructureSlotLayout(TypeRef type, std::size_t max_slots=100000,
+include/dds/xtypes/detail/TypeView.hpp	468	SIGNATURE_CANDIDATE	TypeView(type_.related(root)).visit_members(steps,[&](MemberView member) {
+include/dds/xtypes/detail/TypeView.hpp	478	SIGNATURE_CANDIDATE	StructureSlotLayout(const StructureSlotLayout&)=delete;
+include/dds/xtypes/detail/TypeView.hpp	479	SIGNATURE_CANDIDATE	StructureSlotLayout& operator=(const StructureSlotLayout&)=delete;
+include/dds/xtypes/detail/TypeView.hpp	480	SIGNATURE_CANDIDATE	TypeRef model_type() const { return type_; }
+include/dds/xtypes/detail/TypeView.hpp	481	SIGNATURE_CANDIDATE	bool belongs_to(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+include/dds/xtypes/detail/TypeView.hpp	482	SIGNATURE_CANDIDATE	std::size_t slot_count() const noexcept { return members_.size(); }
+include/dds/xtypes/detail/TypeView.hpp	483	SIGNATURE_CANDIDATE	std::optional<SlotIndex> find_slot(MemberId id) const {
+include/dds/xtypes/detail/TypeView.hpp	487	SIGNATURE_CANDIDATE	std::optional<SlotIndex> find_slot(MemberIndex index) const noexcept {
+include/dds/xtypes/detail/TypeView.hpp	491	SIGNATURE_CANDIDATE	MemberView member_at(SlotIndex slot) const { return members_.at(slot.value); }
+include/dds/xtypes/detail/TypeView.hpp	493	SIGNATURE_CANDIDATE	std::pmr::memory_resource* memory_resource() const noexcept {
+include/dds/xtypes/detail/TypeView.hpp	511	SIGNATURE_CANDIDATE	StructureSampleIndexView(const StructureSlotLayout& schema,
+include/dds/xtypes/detail/TypeView.hpp	531	SIGNATURE_CANDIDATE	static StructureSampleIndexView from_ordered_slots(const StructureSlotLayout& schema,
+include/dds/xtypes/detail/TypeView.hpp	545	SIGNATURE_CANDIDATE	bool matches_schema(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+include/dds/xtypes/detail/TypeView.hpp	546	SIGNATURE_CANDIDATE	std::size_t size() const noexcept { return slots_.size(); }
+include/dds/xtypes/detail/TypeView.hpp	547	SIGNATURE_CANDIDATE	SlotIndex slot_at(SampleIndex index) const {
+include/dds/xtypes/detail/TypeView.hpp	551	SIGNATURE_CANDIDATE	std::optional<SampleIndex> find_index(SlotIndex slot) const {
+include/dds/xtypes/detail/TypeView.hpp	565	SIGNATURE_CANDIDATE	StructureSampleIndexView(TypeRef type,std::vector<SlotIndex>&& slots,OrderedSlots)
+include/dds/xtypes/detail/TypeView.hpp	577	SIGNATURE_CANDIDATE	explicit ArrayIndexLayout(TypeRef type,
+include/dds/xtypes/detail/TypeView.hpp	588	SIGNATURE_CANDIDATE	debit(spec->dimensions.size(),steps);
+include/dds/xtypes/detail/TypeView.hpp	592	SIGNATURE_CANDIDATE	TypeRef model_type() const { return type_; }
+include/dds/xtypes/detail/TypeView.hpp	593	SIGNATURE_CANDIDATE	TypeRef element_type() const { return resolved_.related(array().element); }
+include/dds/xtypes/detail/TypeView.hpp	594	SIGNATURE_CANDIDATE	bool belongs_to(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+include/dds/xtypes/detail/TypeView.hpp	595	SIGNATURE_CANDIDATE	std::size_t rank() const { return array().dimensions.size(); }
+include/dds/xtypes/detail/TypeView.hpp	596	SIGNATURE_CANDIDATE	std::uint64_t extent() const noexcept { return extent_; }
+include/dds/xtypes/detail/TypeView.hpp	597	SIGNATURE_CANDIDATE	bool contains(FlatIndex index) const noexcept { return index.value<extent_; }
+include/dds/xtypes/detail/TypeView.hpp	600	SIGNATURE_CANDIDATE	FlatIndex flatten(const std::vector<std::uint32_t>& indices,
+include/dds/xtypes/detail/TypeView.hpp	604	SIGNATURE_CANDIDATE	debit(dims.size(),steps);
+include/dds/xtypes/detail/TypeView.hpp	612	SIGNATURE_CANDIDATE	std::vector<std::uint32_t> coordinates(FlatIndex index,
+include/dds/xtypes/detail/TypeView.hpp	616	SIGNATURE_CANDIDATE	debit(dims.size(),steps);
+include/dds/xtypes/detail/TypeView.hpp	617	SIGNATURE_CANDIDATE	std::vector<std::uint32_t> result(dims.size());
+include/dds/xtypes/detail/TypeView.hpp	625	SIGNATURE_CANDIDATE	const ArraySpec& array() const { return std::get<ArraySpec>(resolved_.spec()); }
+include/dds/xtypes/detail/TypeView.hpp	626	SIGNATURE_CANDIDATE	static void debit(std::size_t work,std::size_t& steps) {
+include/dds/xtypes/detail/TypeView.hpp	639	SIGNATURE_CANDIDATE	explicit VariableCollectionIndexLayout(TypeRef type,std::uint64_t sample_size,
+include/dds/xtypes/detail/TypeView.hpp	654	SIGNATURE_CANDIDATE	TypeRef model_type() const { return type_; }
+include/dds/xtypes/detail/TypeView.hpp	655	SIGNATURE_CANDIDATE	TypeDescriptorView descriptor() const { return TypeDescriptorView(resolved_); }
+include/dds/xtypes/detail/TypeView.hpp	656	SIGNATURE_CANDIDATE	bool belongs_to(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+include/dds/xtypes/detail/TypeView.hpp	657	SIGNATURE_CANDIDATE	std::uint64_t size() const noexcept { return size_; }
+include/dds/xtypes/detail/TypeView.hpp	658	SIGNATURE_CANDIDATE	std::uint64_t element_limit() const noexcept { return limit_; }
+include/dds/xtypes/detail/TypeView.hpp	659	SIGNATURE_CANDIDATE	bool contains(SampleIndex index) const noexcept { return index.value<size_; }
+include/dds/xtypes/detail/TypeView.hpp	660	SIGNATURE_CANDIDATE	bool can_grow() const noexcept { return size_<limit_; }
+include/dds/xtypes/detail/TypeView.hpp	663	SIGNATURE_CANDIDATE	std::optional<SampleIndex> append_index() const {
+include/dds/xtypes/detail/TypeEquality.hpp	10	TYPE_OR_ALIAS	class ResolvedTypeComparison final {
+include/dds/xtypes/detail/TypeEquality.hpp	24	TYPE_OR_ALIAS	using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
+include/dds/xtypes/detail/TypeEquality.hpp	44	TYPE_OR_ALIAS	using T=std::decay_t<decltype(x)>;
+include/dds/xtypes/detail/TypeEquality.hpp	176	TYPE_OR_ALIAS	using T=std::decay_t<decltype(x)>;const auto& y=std::get<T>(r);
+include/dds/xtypes/detail/TypeEquality.hpp	12	SIGNATURE_CANDIDATE	explicit ResolvedTypeComparison(std::size_t steps):remaining_(steps) {}
+include/dds/xtypes/detail/TypeEquality.hpp	13	SIGNATURE_CANDIDATE	bool compare(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/TypeEquality.hpp	22	SIGNATURE_CANDIDATE	std::size_t remaining_steps() const noexcept {return remaining_;}
+include/dds/xtypes/detail/TypeEquality.hpp	25	SIGNATURE_CANDIDATE	static Key key(const TypeRef& t) {return {t.arena(),t.metadata(),t.node()};}
+include/dds/xtypes/detail/TypeEquality.hpp	26	SIGNATURE_CANDIDATE	void debit(std::size_t n=1) {
+include/dds/xtypes/detail/TypeEquality.hpp	30	SIGNATURE_CANDIDATE	bool enqueue(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/TypeEquality.hpp	31	SIGNATURE_CANDIDATE	debit();
+include/dds/xtypes/detail/TypeEquality.hpp	37	SIGNATURE_CANDIDATE	template<class S> bool text(const S& a,const S& b) {
+include/dds/xtypes/detail/TypeEquality.hpp	38	SIGNATURE_CANDIDATE	debit(); if (a.size()!=b.size()) return false;
+include/dds/xtypes/detail/TypeEquality.hpp	39	SIGNATURE_CANDIDATE	debit(a.size()); return a==b;
+include/dds/xtypes/detail/TypeEquality.hpp	41	SIGNATURE_CANDIDATE	bool value(const AnnotationValue& a,const AnnotationValue& b) {
+include/dds/xtypes/detail/TypeEquality.hpp	42	SIGNATURE_CANDIDATE	debit(); if (a.index()!=b.index()) return false;
+include/dds/xtypes/detail/TypeEquality.hpp	51	SIGNATURE_CANDIDATE	bool optional_value(const AnnotationValue* a,const AnnotationValue* b) {
+include/dds/xtypes/detail/TypeEquality.hpp	54	SIGNATURE_CANDIDATE	bool optional_value(const std::optional<AnnotationValue>& a,const std::optional<AnnotationValue>& b) {
+include/dds/xtypes/detail/TypeEquality.hpp	57	SIGNATURE_CANDIDATE	static const DeclarationMetadataParts& parts(const TypeRef& t) {
+include/dds/xtypes/detail/TypeEquality.hpp	63	SIGNATURE_CANDIDATE	bool empty_schema_sidecars(const TypeRef& schema) {
+include/dds/xtypes/detail/TypeEquality.hpp	79	SIGNATURE_CANDIDATE	static TypeRef parameter_ref(const AnnotationDeclaration& declaration,const TypeRef& owner,NodeId node) {
+include/dds/xtypes/detail/TypeEquality.hpp	82	SIGNATURE_CANDIDATE	bool site(const TypeRef& a,const TypeRef& b,AnnotationSiteKind kind,std::size_t index=0) {
+include/dds/xtypes/detail/TypeEquality.hpp	83	SIGNATURE_CANDIDATE	debit(); const AnnotationSite sa{a.node(),kind,index},sb{b.node(),kind,index};
+include/dds/xtypes/detail/TypeEquality.hpp	158	SIGNATURE_CANDIDATE	bool range(const NumericRange* a,const NumericRange* b) {
+include/dds/xtypes/detail/TypeEquality.hpp	159	SIGNATURE_CANDIDATE	debit();return bool(a)==bool(b) && (!a || (optional_value(a->min,b->min) && optional_value(a->max,b->max)));
+include/dds/xtypes/detail/TypeEquality.hpp	161	SIGNATURE_CANDIDATE	static bool flags(CollectionFlags a,CollectionFlags b) {return a.external==b.external && a.try_construct==b.try_construct;}
+include/dds/xtypes/detail/TypeEquality.hpp	162	SIGNATURE_CANDIDATE	bool node(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/TypeEquality.hpp	163	SIGNATURE_CANDIDATE	debit();const auto& l=a.spec();const auto& r=b.spec();
+include/dds/xtypes/detail/TypeEquality.hpp	229	SIGNATURE_CANDIDATE	inline bool same_resolved_declaration(const TypeRef& a,const TypeRef& b,std::size_t steps=1000000) {
+include/dds/xtypes/detail/DeclarationMetadata.hpp	10	TYPE_OR_ALIAS	struct DeclarationMetadataParts {
+include/dds/xtypes/detail/DeclarationMetadata.hpp	22	TYPE_OR_ALIAS	class DeclarationMetadata final {
+include/dds/xtypes/detail/DeclarationMetadata.hpp	24	TYPE_OR_ALIAS	using Ref = std::shared_ptr<const DeclarationMetadata>;
+include/dds/xtypes/detail/DeclarationMetadata.hpp	25	SIGNATURE_CANDIDATE	explicit DeclarationMetadata(TypeArena::Ref arena, DeclarationMetadataParts parts = {},
+include/dds/xtypes/detail/DeclarationMetadata.hpp	28	SIGNATURE_CANDIDATE	require_metadata_arena(arena_, parts_.custom, parts_.defaults, parts_.ranges, parts_.usage, parts_.builtin, parts_.collections);
+include/dds/xtypes/detail/DeclarationMetadata.hpp	47	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/DeclarationMetadata.hpp	48	SIGNATURE_CANDIDATE	const DeclarationMetadataParts& parts() const noexcept { return parts_; }
+include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp	13	TYPE_OR_ALIAS	class CollectionDeclarationIdentity final {
+include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp	15	TYPE_OR_ALIAS	using Ref=std::shared_ptr<const CollectionDeclarationIdentity>;
+include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp	16	TYPE_OR_ALIAS	using Names=std::map<NodeId,std::string>;
+include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp	18	SIGNATURE_CANDIDATE	CollectionDeclarationIdentity(TypeArena::Ref arena,Names names,
+include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp	35	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp	36	SIGNATURE_CANDIDATE	std::string_view name(NodeId node) const {
+include/dds/xtypes/detail/CollectionDeclarationIdentity.hpp	42	SIGNATURE_CANDIDATE	void visit(Visitor&& visit_name) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	13	TYPE_OR_ALIAS	class TypeGraphDraft final {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	14	TYPE_OR_ALIAS	struct State;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	16	TYPE_OR_ALIAS	class Id final {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	82	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	118	TYPE_OR_ALIAS	struct AnnotationHandle { std::shared_ptr<const AppliedAnnotation> application; TypeRef schema; };
+include/dds/xtypes/detail/TypeGraphDraft.hpp	671	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	916	TYPE_OR_ALIAS	using A=std::decay_t<decltype(aggregate)>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1005	TYPE_OR_ALIAS	using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1008	TYPE_OR_ALIAS	using LegacyKey=std::pair<DeclarationMetadata::Ref,std::shared_ptr<const AnnotationDeclaration>>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1009	TYPE_OR_ALIAS	struct Slot {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1015	TYPE_OR_ALIAS	struct PendingApplication {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1021	TYPE_OR_ALIAS	struct State {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1185	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1322	TYPE_OR_ALIAS	using SourceMap=std::map<NodeId,NodeId>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1457	TYPE_OR_ALIAS	using DeclarationKey=std::pair<std::shared_ptr<const AnnotationDeclaration>,NodeId>;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	18	SIGNATURE_CANDIDATE	Id() noexcept = default;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	21	SIGNATURE_CANDIDATE	Id(std::shared_ptr<const int> owner,NodeId slot):owner_(std::move(owner)),slot_(slot) {}
+include/dds/xtypes/detail/TypeGraphDraft.hpp	25	SIGNATURE_CANDIDATE	explicit TypeGraphDraft(ArenaLimits limits):limits_(limits) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	26	SIGNATURE_CANDIDATE	TypeArenaBuilder validate_limits(limits);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	28	SIGNATURE_CANDIDATE	TypeGraphDraft(const TypeGraphDraft&)=delete;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	29	SIGNATURE_CANDIDATE	TypeGraphDraft& operator=(const TypeGraphDraft&)=delete;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	30	SIGNATURE_CANDIDATE	std::size_t size() const noexcept { return state_.slots.size(); }
+include/dds/xtypes/detail/TypeGraphDraft.hpp	31	SIGNATURE_CANDIDATE	NodeId local_id(const Id& id) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	35	SIGNATURE_CANDIDATE	Id reserve_type() { return Id(owner_,reserve(state_)); }
+include/dds/xtypes/detail/TypeGraphDraft.hpp	38	SIGNATURE_CANDIDATE	std::shared_ptr<const TypeSpec> descriptor(const Id& id) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	44	SIGNATURE_CANDIDATE	TypeRef annotation_constant_type(const Id& owner,AnnotationSiteKind kind,std::size_t index) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	46	SIGNATURE_CANDIDATE	validate_annotation_site(spec,{slot,kind,index});
+include/dds/xtypes/detail/TypeGraphDraft.hpp	59	SIGNATURE_CANDIDATE	Id member_edit_target(const Id& root,std::size_t steps) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	68	SIGNATURE_CANDIDATE	Id member_edit_target(const Id& root) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	73	SIGNATURE_CANDIDATE	Id annotation_owner(const Id& root,AnnotationSiteKind kind) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	79	SIGNATURE_CANDIDATE	TypeRef build_descriptor_link(const Id& owner,NodeId node) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	93	SIGNATURE_CANDIDATE	std::vector<Id> member_owners(const Id& root,std::size_t& steps) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	119	SIGNATURE_CANDIDATE	std::vector<AnnotationHandle> custom_annotation_handles(const Id& id,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	122	SIGNATURE_CANDIDATE	validate_annotation_site(defined(state_,slot),site);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	152	SIGNATURE_CANDIDATE	std::shared_ptr<const AnnotationValue> explicit_member_default(const Id& id,std::size_t index) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	166	SIGNATURE_CANDIDATE	template<class Apply> void apply_builtin_occurrence(const Id& id,AnnotationSiteKind kind,std::size_t index,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	170	SIGNATURE_CANDIDATE	validate_annotation_site(defined(state_,site.node),site);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	191	SIGNATURE_CANDIDATE	BuiltinOccurrences builtin_occurrences(const Id& id,AnnotationSiteKind kind,std::size_t index,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	211	SIGNATURE_CANDIDATE	void set_builtin_text(const Id& id,AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	213	SIGNATURE_CANDIDATE	validate_annotation_site(defined(state_,site.node),site);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	222	SIGNATURE_CANDIDATE	std::shared_ptr<const BuiltinTextDetails> builtin_text(const Id& id,AnnotationSiteKind kind,std::size_t index) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	224	SIGNATURE_CANDIDATE	validate_annotation_site(defined(state_,site.node),site);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	238	SIGNATURE_CANDIDATE	void set_enum_setting(const Id& id,AnnotationSetting<bool> setting) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	243	SIGNATURE_CANDIDATE	AnnotationSetting<bool> enum_setting(const Id& id) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	253	SIGNATURE_CANDIDATE	void set_default_literal(const Id& id,std::optional<std::size_t> index) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	258	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	262	SIGNATURE_CANDIDATE	void set_alias_default(const Id& id,const std::optional<AnnotationValue>& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	264	SIGNATURE_CANDIDATE	put_override(state_,state_.alias_defaults,slot,value?&*value:nullptr,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	267	SIGNATURE_CANDIDATE	std::shared_ptr<const AnnotationValue> alias_default(const Id& id) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	277	SIGNATURE_CANDIDATE	void set_alias_range(const Id& id,const NumericRange& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	279	SIGNATURE_CANDIDATE	put_range(state_.alias_ranges,slot,value);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	283	SIGNATURE_CANDIDATE	void set_member_range(const Id& id,std::size_t index,const NumericRange& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	286	SIGNATURE_CANDIDATE	put_range(state_.member_ranges,site,value);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	288	SIGNATURE_CANDIDATE	std::shared_ptr<const NumericRange> alias_range(const Id& id) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	298	SIGNATURE_CANDIDATE	std::shared_ptr<const NumericRange> member_range(const Id& id,std::size_t index) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	312	SIGNATURE_CANDIDATE	void set_usage(const Id& id,const TypeUsageMetadata& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	328	SIGNATURE_CANDIDATE	stage(candidate,slot,std::move(spec),old.source,old.annotation_deps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	329	SIGNATURE_CANDIDATE	put_override(candidate,candidate.usage,slot,retained,[&](const auto& v){return usage_bytes(v);},copy_usage);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	332	SIGNATURE_CANDIDATE	TypeUsageMetadata usage(const Id& id) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	338	SIGNATURE_CANDIDATE	void apply_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	343	SIGNATURE_CANDIDATE	apply_resolved_custom(id,kind,index,std::make_shared<const AppliedAnnotation>(
+include/dds/xtypes/detail/TypeGraphDraft.hpp	346	SIGNATURE_CANDIDATE	void apply_custom_lexical(const Id& id,AnnotationSiteKind kind,std::size_t index,const ResolvedLexicalAnnotation& resolved,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	348	SIGNATURE_CANDIDATE	apply_resolved_custom(id,kind,index,resolved.application_,schema);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	355	SIGNATURE_CANDIDATE	template<class Apply> bool validate_inherited_annotation(const Id& root,Apply&& apply) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	364	SIGNATURE_CANDIDATE	void apply_resolved_custom(const Id& id,AnnotationSiteKind kind,std::size_t index,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	369	SIGNATURE_CANDIDATE	validate_annotation_site(defined(state_,slot),site);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	376	SIGNATURE_CANDIDATE	debit_copy_work(steps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	381	SIGNATURE_CANDIDATE	debit(items,1); debit(items,values.size()); debit(bytes,declaration->name().size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	420	SIGNATURE_CANDIDATE	void set_member_default(const Id& id,std::size_t index,const AnnotationValue& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	434	SIGNATURE_CANDIDATE	void define_type(const Id& id,TypeSpec spec,const std::vector<Id>& witnesses={}) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	437	SIGNATURE_CANDIDATE	check_witnesses(spec,witnesses);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	438	SIGNATURE_CANDIDATE	stage(state_,slot,std::move(spec),{});
+include/dds/xtypes/detail/TypeGraphDraft.hpp	440	SIGNATURE_CANDIDATE	void replace_type(const Id& id,TypeSpec spec,const std::vector<Id>& witnesses={}) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	457	SIGNATURE_CANDIDATE	check_witnesses(spec,witnesses);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	458	SIGNATURE_CANDIDATE	stage(state_,slot,std::move(spec),{});
+include/dds/xtypes/detail/TypeGraphDraft.hpp	462	SIGNATURE_CANDIDATE	void apply_aggregate_annotations(const Id& id,const AggregateAnnotations& a) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	474	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	476	SIGNATURE_CANDIDATE	void apply_struct_member_annotations(const Id& id,std::size_t index,const StructMemberAnnotations& a) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	480	SIGNATURE_CANDIDATE	apply_struct_member_flags(st->members.at(index),a,bool(st->base));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	481	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	483	SIGNATURE_CANDIDATE	void apply_collection_annotations(const Id& id,AnnotationSiteKind kind,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	496	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	498	SIGNATURE_CANDIDATE	void apply_union_branch_annotations(const Id& id,std::size_t index,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	506	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	508	SIGNATURE_CANDIDATE	void apply_union_discriminator_annotations(const Id& id,const AnnotationSetting<bool>& key,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	514	SIGNATURE_CANDIDATE	validate_try_construct(next);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	517	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	522	SIGNATURE_CANDIDATE	void set_member_id(const Id& id,std::size_t index,std::uint32_t value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	548	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	552	SIGNATURE_CANDIDATE	void set_annotation_member_default(const Id& id,std::size_t index,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	559	SIGNATURE_CANDIDATE	debit_copy_work(steps);debit(steps,current->parameters.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	585	SIGNATURE_CANDIDATE	stage(candidate,slot,std::move(spec),prior.source,prior.annotation_deps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	591	SIGNATURE_CANDIDATE	void assign_missing_annotation_member_ids(const Id& id) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	608	SIGNATURE_CANDIDATE	debit_copy_work(steps);debit(steps,current->parameters.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	615	SIGNATURE_CANDIDATE	stage(candidate,slot,std::move(spec),prior.source,prior.annotation_deps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	619	SIGNATURE_CANDIDATE	void set_enum_value(const Id& id,std::size_t index,std::int64_t value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	628	SIGNATURE_CANDIDATE	validate_enum(next.name,next.bound,next.ext,next.literals);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	629	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	631	SIGNATURE_CANDIDATE	void set_bit_position(const Id& id,std::size_t index,std::uint64_t value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	639	SIGNATURE_CANDIDATE	validate_bitmask(next.name,next.bound,next.ext,next.flags);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	640	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	643	SIGNATURE_CANDIDATE	void add_member(const Id& id,EnumLiteral member) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	648	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	650	SIGNATURE_CANDIDATE	void add_member(const Id& id,BitFlag member) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	655	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	658	SIGNATURE_CANDIDATE	void set_enumerated_extensibility(const Id& id,Extensibility ext) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	664	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	668	SIGNATURE_CANDIDATE	void set_bound(const Id& id,std::uint32_t bound) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	677	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	680	SIGNATURE_CANDIDATE	void remove_last_member(const Id& id) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	712	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	716	SIGNATURE_CANDIDATE	template<class Member> void insert_resolved_member(const Id& id,std::size_t index,Member member,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	723	SIGNATURE_CANDIDATE	debit_copy_work(steps);State candidate=state_;
+include/dds/xtypes/detail/TypeGraphDraft.hpp	787	SIGNATURE_CANDIDATE	void add_member(const Id& id,StructMember member,const Id& type) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	793	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	795	SIGNATURE_CANDIDATE	void add_member(const Id& id,UnionBranch member,const Id& type) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	801	SIGNATURE_CANDIDATE	replace(slot,std::move(spec));
+include/dds/xtypes/detail/TypeGraphDraft.hpp	803	SIGNATURE_CANDIDATE	Id import_type(const TypeRef& source) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	808	SIGNATURE_CANDIDATE	debit_copy_work(steps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	818	SIGNATURE_CANDIDATE	NodeId import_into(State& candidate,const TypeRef& source,std::size_t& steps,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	879	SIGNATURE_CANDIDATE	static TypeRef without_aggregate_member(const TypeRef& source,std::size_t index,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	888	SIGNATURE_CANDIDATE	TypeGraphDraft draft(limits);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	897	SIGNATURE_CANDIDATE	static TypeRef without_aggregate_annotation(const TypeRef& source,std::string_view name,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	931	SIGNATURE_CANDIDATE	TypeGraphDraft draft(limits);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	942	SIGNATURE_CANDIDATE	TypeRef build(const Id& root) const {return build_filtered(root,{});}
+include/dds/xtypes/detail/TypeGraphDraft.hpp	948	SIGNATURE_CANDIDATE	void build_many(const std::vector<Id>& roots,std::vector<TypeRef>& out) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	951	SIGNATURE_CANDIDATE	debit(steps,roots.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	967	SIGNATURE_CANDIDATE	TypeRef build_filtered(const Id& root,const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	977	SIGNATURE_CANDIDATE	std::pair<TypeArena::Ref,DeclarationMetadata::Ref> build_snapshot(
+include/dds/xtypes/detail/TypeGraphDraft.hpp	983	SIGNATURE_CANDIDATE	TypeArenaBuilder arena(limits_);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1036	SIGNATURE_CANDIDATE	void swap(State& other) noexcept {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1046	SIGNATURE_CANDIDATE	std::optional<std::size_t> source_index(NodeId slot,std::size_t index,std::size_t& steps) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1053	SIGNATURE_CANDIDATE	std::size_t current_index(NodeId slot,std::size_t index,std::size_t& steps) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1058	SIGNATURE_CANDIDATE	static bool indexed_member_site(AnnotationSiteKind kind) noexcept {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1064	SIGNATURE_CANDIDATE	std::size_t next_annotation_order(AnnotationSite site,std::size_t& steps) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1087	SIGNATURE_CANDIDATE	static Key key(const TypeRef& source,NodeId id) { return {source.arena(),source.metadata(),id}; }
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1088	SIGNATURE_CANDIDATE	static void debit(std::size_t& remaining,std::size_t amount) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1092	SIGNATURE_CANDIDATE	static std::size_t checked_add(std::size_t current,std::size_t amount,std::size_t limit) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1096	SIGNATURE_CANDIDATE	void debit_copy_work(std::size_t& steps) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1097	SIGNATURE_CANDIDATE	debit(steps,size());debit(steps,state_.edges);debit(steps,state_.legacy_schemas.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1098	SIGNATURE_CANDIDATE	debit(steps,state_.applications.size());debit(steps,state_.builtin_occurrences.size());debit(steps,state_.defaults.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1099	SIGNATURE_CANDIDATE	debit(steps,state_.text.size());debit(steps,state_.enums.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1100	SIGNATURE_CANDIDATE	debit(steps,state_.alias_defaults.size());debit(steps,state_.alias_ranges.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1101	SIGNATURE_CANDIDATE	debit(steps,state_.member_ranges.size());debit(steps,state_.usage.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1105	SIGNATURE_CANDIDATE	void put_override(State& state,Map& map,const KeyType& key_value,const T* value,Size bytes,Clone clone) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1114	SIGNATURE_CANDIDATE	void require_alias(NodeId slot) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1117	SIGNATURE_CANDIDATE	template<class Map,class KeyType> void put_range(Map& map,const KeyType& key_value,const NumericRange& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1122	SIGNATURE_CANDIDATE	put_override(state_,map,key_value,value.min || value.max?&value:nullptr,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1126	SIGNATURE_CANDIDATE	const TypeUsageMetadata* usage_ptr(NodeId slot) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1133	SIGNATURE_CANDIDATE	static bool empty_usage(const TypeUsageMetadata& value) noexcept {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1136	SIGNATURE_CANDIDATE	std::size_t usage_bytes(const TypeUsageMetadata& value) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1139	SIGNATURE_CANDIDATE	static TypeUsageMetadata copy_usage(const TypeUsageMetadata& value) {return value;}
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1140	SIGNATURE_CANDIDATE	static bool empty_text(const BuiltinTextDetails& value) noexcept {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1143	SIGNATURE_CANDIDATE	std::pair<std::size_t,std::size_t> text_charge(const BuiltinTextDetails& value) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1158	SIGNATURE_CANDIDATE	void require_enum(NodeId slot) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1161	SIGNATURE_CANDIDATE	static std::size_t value_bytes(const AnnotationValue& value) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1169	SIGNATURE_CANDIDATE	NodeId reserve(State& state) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1173	SIGNATURE_CANDIDATE	static const TypeSpec& defined(const State& state,NodeId id) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1178	SIGNATURE_CANDIDATE	static TypeSpec copy_spec(const TypeSpec& spec) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1183	SIGNATURE_CANDIDATE	template<class Visit> static void refs(TypeSpec& spec,Visit&& visit) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1200	SIGNATURE_CANDIDATE	void check_witnesses(TypeSpec& spec,const std::vector<Id>& witnesses) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1202	SIGNATURE_CANDIDATE	refs(spec,[&](NodeId& dep) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1208	SIGNATURE_CANDIDATE	void stage(State& state,NodeId id,TypeSpec spec,TypeRef source,std::vector<NodeId> extra={}) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1215	SIGNATURE_CANDIDATE	refs(spec,[&](NodeId& dep){(void)state.slots.at(dep);debit(edges,1);});
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1216	SIGNATURE_CANDIDATE	debit(edges,extra.size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1221	SIGNATURE_CANDIDATE	NodeId canonical_legacy(State& candidate,const DeclarationMetadata::Ref& context,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1225	SIGNATURE_CANDIDATE	debit(steps,1);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1232	SIGNATURE_CANDIDATE	debit(items,parameters.size());debit(bytes,declaration->name().size());
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1244	SIGNATURE_CANDIDATE	stage(candidate,id,std::move(spec),{});
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1250	SIGNATURE_CANDIDATE	AnnotationHandle legacy_handle(const AppliedAnnotation& source,NodeId slot,std::size_t& steps) const {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1251	SIGNATURE_CANDIDATE	debit(steps,1);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1254	SIGNATURE_CANDIDATE	check_lexical_remap(source,*declaration,steps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1262	SIGNATURE_CANDIDATE	void replace(NodeId id,TypeSpec spec) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1264	SIGNATURE_CANDIDATE	stage(state_,id,std::move(spec),old.source,old.annotation_deps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1266	SIGNATURE_CANDIDATE	static void check_annotation_remap(const AnnotationDeclaration& source,const AnnotationDeclaration& dest,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1268	SIGNATURE_CANDIDATE	ResolvedTypeComparison comparison(steps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1292	SIGNATURE_CANDIDATE	static void check_lexical_remap(const AppliedAnnotation& source,const AnnotationDeclaration& target,std::size_t& steps) {
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1294	SIGNATURE_CANDIDATE	ResolvedTypeComparison comparison(steps);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1306	SIGNATURE_CANDIDATE	DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps,
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1331	SIGNATURE_CANDIDATE	AnnotationAttachmentBuilder custom(arena);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1332	SIGNATURE_CANDIDATE	MemberDefaultBuilder defaults(arena);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1333	SIGNATURE_CANDIDATE	NumericRangeBuilder ranges(arena);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1334	SIGNATURE_CANDIDATE	TypeUsageBuilder usage(arena);
+include/dds/xtypes/detail/TypeGraphDraft.hpp	1335	SIGNATURE_CANDIDATE	BuiltinSiteBuilder builtin(arena);
+include/dds/xtypes/detail/TypeBuilderCore.hpp	10	TYPE_OR_ALIAS	class DraftMemberHandle final {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	20	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	32	TYPE_OR_ALIAS	using T=std::decay_t<decltype(m)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	39	TYPE_OR_ALIAS	using T=std::decay_t<decltype(m)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	50	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	96	TYPE_OR_ALIAS	class TypeBuilderCore final {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	191	TYPE_OR_ALIAS	using T=typename std::decay_t<decltype(members)>::value_type;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	224	TYPE_OR_ALIAS	using T=std::decay_t<decltype(m)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	242	TYPE_OR_ALIAS	using T=std::decay_t<decltype(m)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	278	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	393	TYPE_OR_ALIAS	using R=decltype(f(std::declval<const std::vector<StructMember>&>()));
+include/dds/xtypes/detail/TypeBuilderCore.hpp	395	TYPE_OR_ALIAS	using T=std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	435	TYPE_OR_ALIAS	class TypeBuilderFactoryCore final {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	12	SIGNATURE_CANDIDATE	std::size_t index() const noexcept {return index_;}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	13	SIGNATURE_CANDIDATE	std::size_t local_index() const noexcept {return local_;}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	14	SIGNATURE_CANDIDATE	bool valid() const noexcept {return !epoch_.expired() && !graph_.expired();}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	15	SIGNATURE_CANDIDATE	MemberDefinition definition() const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	30	SIGNATURE_CANDIDATE	std::string name() const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	37	SIGNATURE_CANDIDATE	std::optional<std::uint32_t> id() const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	45	SIGNATURE_CANDIDATE	std::vector<AnnotationDescriptorCore> custom_annotations(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	64	SIGNATURE_CANDIDATE	std::shared_ptr<const AnnotationValue> explicit_default() const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	74	SIGNATURE_CANDIDATE	std::shared_ptr<const NumericRange> declared_range() const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	79	SIGNATURE_CANDIDATE	bool same_location(const DraftMemberHandle& other) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	87	SIGNATURE_CANDIDATE	DraftMemberHandle(const std::shared_ptr<TypeGraphDraft>& graph,const std::shared_ptr<const int>& epoch,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	98	SIGNATURE_CANDIDATE	explicit TypeBuilderCore(ArenaLimits limits):graph_(std::make_shared<TypeGraphDraft>(limits)),root_(graph_->reserve_type()) {}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	99	SIGNATURE_CANDIDATE	TypeBuilderCore(ArenaLimits limits,const TypeRef& source):graph_(std::make_shared<TypeGraphDraft>(limits)),root_(graph_->import_type(source)) {}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	100	SIGNATURE_CANDIDATE	TypeBuilderCore(const TypeBuilderCore&)=delete;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	101	SIGNATURE_CANDIDATE	TypeBuilderCore& operator=(const TypeBuilderCore&)=delete;
+include/dds/xtypes/detail/TypeBuilderCore.hpp	102	SIGNATURE_CANDIDATE	TypeGraphDraft::Id import_type(const TypeRef& type) {return graph_->import_type(type);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	103	SIGNATURE_CANDIDATE	void define_type(TypeSpec spec,const std::vector<TypeGraphDraft::Id>& dependencies={}) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	106	SIGNATURE_CANDIDATE	void replace_type(TypeSpec spec,const std::vector<TypeGraphDraft::Id>& dependencies={}) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	111	SIGNATURE_CANDIDATE	void remove_last_member() {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	116	SIGNATURE_CANDIDATE	NodeId local_id(const TypeGraphDraft::Id& id) const {return graph_->local_id(id);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	117	SIGNATURE_CANDIDATE	void add_member(StructMember member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	118	SIGNATURE_CANDIDATE	void add_member(UnionBranch member,const TypeGraphDraft::Id& type) {graph_->add_member(root_,std::move(member),type);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	119	SIGNATURE_CANDIDATE	template<class Member> void insert_aggregate_member(std::size_t index,Member member,const TypeRef& type,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	126	SIGNATURE_CANDIDATE	void insert_annotation_member(std::size_t index,std::string name,std::optional<std::uint32_t> id,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	136	SIGNATURE_CANDIDATE	void set_annotation_member_default(std::size_t index,const std::optional<AnnotationValue>& value) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	139	SIGNATURE_CANDIDATE	void assign_missing_annotation_member_ids() {graph_->assign_missing_annotation_member_ids(root_);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	140	SIGNATURE_CANDIDATE	template<class Member> void insert_enumerated_member(std::size_t index,Member member,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	151	SIGNATURE_CANDIDATE	void add_member(EnumLiteral member) {graph_->add_member(root_,std::move(member));}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	152	SIGNATURE_CANDIDATE	void add_member(BitFlag member) {graph_->add_member(root_,std::move(member));}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	154	SIGNATURE_CANDIDATE	void set_member_id(std::size_t local_index,std::uint32_t value) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	157	SIGNATURE_CANDIDATE	void set_enum_value(std::size_t index,std::int64_t value) {graph_->set_enum_value(graph_->annotation_owner(root_,AnnotationSiteKind::EnumLiteral),index,value);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	158	SIGNATURE_CANDIDATE	void set_bit_position(std::size_t index,std::uint64_t value) {graph_->set_bit_position(graph_->annotation_owner(root_,AnnotationSiteKind::BitFlag),index,value);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	159	SIGNATURE_CANDIDATE	void set_bound(std::uint32_t bound) {graph_->set_bound(root_,bound);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	160	SIGNATURE_CANDIDATE	void set_enumerated_extensibility(Extensibility ext) {graph_->set_enumerated_extensibility(root_,ext);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	163	SIGNATURE_CANDIDATE	std::optional<MemberDefinition> declared_member_by_index(std::size_t index) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	169	SIGNATURE_CANDIDATE	std::optional<std::size_t> declared_member_index_by_name(std::string_view name,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	180	SIGNATURE_CANDIDATE	std::optional<std::size_t> declared_member_index_by_id(std::uint32_t id,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	184	SIGNATURE_CANDIDATE	std::optional<std::size_t> member_edit_index_by_id(std::uint32_t id,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	189	SIGNATURE_CANDIDATE	static std::optional<std::size_t> find_local_member_id(const TypeSpec& spec,std::uint32_t id,std::size_t steps) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	211	SIGNATURE_CANDIDATE	std::size_t effective_member_count(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	213	SIGNATURE_CANDIDATE	visit_effective(steps,[&](const auto&,const auto&,std::size_t,std::size_t){++count;return true;});
+include/dds/xtypes/detail/TypeBuilderCore.hpp	216	SIGNATURE_CANDIDATE	std::optional<DraftMemberHandle> effective_member_by_index(std::size_t index,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	219	SIGNATURE_CANDIDATE	std::optional<DraftMemberHandle> effective_member_by_name(std::string_view name,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	222	SIGNATURE_CANDIDATE	std::optional<DraftMemberHandle> effective_member_by_id(std::uint32_t id,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	232	SIGNATURE_CANDIDATE	std::pair<std::uint32_t,std::size_t> aggregate_insertion(std::string_view name,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	241	SIGNATURE_CANDIDATE	visit_effective(steps,[&](const auto&,const auto& m,std::size_t,std::size_t){
+include/dds/xtypes/detail/TypeBuilderCore.hpp	258	SIGNATURE_CANDIDATE	std::shared_ptr<const TypeSpec> member_edit_descriptor(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	261	SIGNATURE_CANDIDATE	Kind member_edit_kind(std::size_t steps=1000000) const {return binding_kind(*member_edit_descriptor(steps));}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	262	SIGNATURE_CANDIDATE	std::shared_ptr<const TypeSpec> annotation_descriptor(AnnotationSiteKind site) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	265	SIGNATURE_CANDIDATE	std::size_t member_edit_count() const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	268	SIGNATURE_CANDIDATE	TypeRef member_edit_type(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	271	SIGNATURE_CANDIDATE	TypeRef descriptor_link(NodeId node) const {return graph_->build_descriptor_link(root_,node);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	272	SIGNATURE_CANDIDATE	std::shared_ptr<const TypeSpec> descriptor() const {return graph_->descriptor(root_);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	273	SIGNATURE_CANDIDATE	Kind get_kind() const {return binding_kind(*descriptor());}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	274	SIGNATURE_CANDIDATE	std::string get_name() const {return std::string(binding_name(*descriptor()));}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	276	SIGNATURE_CANDIDATE	std::size_t declared_member_count() const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	294	SIGNATURE_CANDIDATE	template<class Apply> bool with_member_annotation_target(std::uint32_t id,std::size_t steps,Apply&& apply) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	304	SIGNATURE_CANDIDATE	TypeBuilderCore target(graph_,member->owner_,epoch_);
+include/dds/xtypes/detail/TypeBuilderCore.hpp	308	SIGNATURE_CANDIDATE	void apply_annotation(std::shared_ptr<const AnnotationDeclaration> declaration,const std::vector<AnnotationArgument>& args={}) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	311	SIGNATURE_CANDIDATE	void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	316	SIGNATURE_CANDIDATE	std::vector<AnnotationDescriptorCore> custom_annotations(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	322	SIGNATURE_CANDIDATE	void apply_annotation(const ResolvedLexicalAnnotation& resolved,const TypeRef& schema={}) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	325	SIGNATURE_CANDIDATE	void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,const ResolvedLexicalAnnotation& resolved,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	330	SIGNATURE_CANDIDATE	void apply_annotation(const AnnotationDescriptorCore& descriptor) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	334	SIGNATURE_CANDIDATE	void apply_annotation_to_member(AnnotationSiteKind kind,std::size_t local_index,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	340	SIGNATURE_CANDIDATE	template<class Apply> void apply_builtin_occurrence(AnnotationSiteKind kind,std::size_t index,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	344	SIGNATURE_CANDIDATE	BuiltinOccurrences builtin_occurrences(AnnotationSiteKind kind=AnnotationSiteKind::Type,std::size_t index=0,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	346	SIGNATURE_CANDIDATE	void set_builtin_text(AnnotationSiteKind kind,std::size_t index,const BuiltinTextDetails& value) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	349	SIGNATURE_CANDIDATE	std::shared_ptr<const BuiltinTextDetails> builtin_text(AnnotationSiteKind kind=AnnotationSiteKind::Type,std::size_t index=0) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	352	SIGNATURE_CANDIDATE	void set_enum_setting(AnnotationSetting<bool> setting) {graph_->set_enum_setting(root_,setting);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	353	SIGNATURE_CANDIDATE	AnnotationSetting<bool> enum_setting() const {return graph_->enum_setting(root_);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	354	SIGNATURE_CANDIDATE	void set_default_literal(std::optional<std::size_t> index) {graph_->set_default_literal(graph_->annotation_owner(root_,AnnotationSiteKind::EnumLiteral),index);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	355	SIGNATURE_CANDIDATE	TypeRef annotation_constant_type(AnnotationSiteKind site,std::size_t index) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	358	SIGNATURE_CANDIDATE	void set_alias_default(const std::optional<AnnotationValue>& value) {graph_->set_alias_default(root_,value);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	359	SIGNATURE_CANDIDATE	std::shared_ptr<const AnnotationValue> alias_default() const {return graph_->alias_default(root_);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	360	SIGNATURE_CANDIDATE	void set_alias_range(const NumericRange& value) {graph_->set_alias_range(root_,value);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	361	SIGNATURE_CANDIDATE	std::shared_ptr<const NumericRange> alias_range() const {return graph_->alias_range(root_);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	363	SIGNATURE_CANDIDATE	void set_member_range(std::size_t local_index,const NumericRange& value) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	366	SIGNATURE_CANDIDATE	void set_usage(const TypeUsageMetadata& value) {graph_->set_usage(root_,value);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	367	SIGNATURE_CANDIDATE	TypeUsageMetadata usage() const {return graph_->usage(root_);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	369	SIGNATURE_CANDIDATE	void set_member_default(std::size_t local_index,const AnnotationValue& value) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	372	SIGNATURE_CANDIDATE	void apply_aggregate_annotations(const AggregateAnnotations& a) {graph_->apply_aggregate_annotations(root_,a);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	373	SIGNATURE_CANDIDATE	void apply_struct_member_annotations(std::size_t index,const StructMemberAnnotations& a) {graph_->apply_struct_member_annotations(graph_->annotation_owner(root_,AnnotationSiteKind::StructMember),index,a);}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	374	SIGNATURE_CANDIDATE	void apply_collection_annotations(AnnotationSiteKind kind,const AnnotationSetting<TryConstruct>& action,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	376	SIGNATURE_CANDIDATE	void apply_union_branch_annotations(std::size_t index,const AnnotationSetting<TryConstruct>& action,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	378	SIGNATURE_CANDIDATE	void apply_union_discriminator_annotations(const AnnotationSetting<bool>& key,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	380	SIGNATURE_CANDIDATE	TypeView build() const {return TypeView(graph_->build(root_));}
+include/dds/xtypes/detail/TypeBuilderCore.hpp	381	SIGNATURE_CANDIDATE	bool same_resolved_type(const TypeView& other,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	385	SIGNATURE_CANDIDATE	TypeBuilderCore(std::shared_ptr<TypeGraphDraft> graph,TypeGraphDraft::Id root,std::shared_ptr<const int> epoch)
+include/dds/xtypes/detail/TypeBuilderCore.hpp	387	SIGNATURE_CANDIDATE	template<class F> auto with_declared_members(F f) const
+include/dds/xtypes/detail/TypeBuilderCore.hpp	391	SIGNATURE_CANDIDATE	template<class F> static auto with_members(const TypeSpec& spec,F f)
+include/dds/xtypes/detail/TypeBuilderCore.hpp	405	SIGNATURE_CANDIDATE	template<class V> void visit_effective(std::size_t steps,V visit) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	421	SIGNATURE_CANDIDATE	template<class P> std::optional<DraftMemberHandle> find_effective(std::size_t steps,P predicate) const {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	423	SIGNATURE_CANDIDATE	visit_effective(steps,[&](const auto& owner,const auto& member,std::size_t local,std::size_t index){
+include/dds/xtypes/detail/TypeBuilderCore.hpp	437	SIGNATURE_CANDIDATE	static TypeRef get_primitive_type(Kind kind,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	438	SIGNATURE_CANDIDATE	TypeBuilderCore b(limits);b.define_type(PrimitiveSpec{kind});return b.build().model_type();
+include/dds/xtypes/detail/TypeBuilderCore.hpp	442	SIGNATURE_CANDIDATE	static std::unique_ptr<TypeBuilderCore> create_string_builder(Kind kind,std::uint32_t bound,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	446	SIGNATURE_CANDIDATE	static std::unique_ptr<TypeBuilderCore> create_sequence_builder(const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	450	SIGNATURE_CANDIDATE	static std::unique_ptr<TypeBuilderCore> create_array_builder(const TypeRef& element,std::vector<std::uint32_t> dimensions,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	456	SIGNATURE_CANDIDATE	static std::unique_ptr<TypeBuilderCore> create_map_builder(const TypeRef& key,const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	460	SIGNATURE_CANDIDATE	static std::unique_ptr<TypeBuilderCore> create_bitmask_builder(std::string name,std::uint32_t bound,Extensibility ext,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	461	SIGNATURE_CANDIDATE	validate_bitmask(name,bound,ext,{});
+include/dds/xtypes/detail/TypeBuilderCore.hpp	464	SIGNATURE_CANDIDATE	static TypeRef create_string_type(Kind kind,std::uint32_t bound,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	467	SIGNATURE_CANDIDATE	static TypeRef create_wstring_type(std::uint32_t bound,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	470	SIGNATURE_CANDIDATE	static TypeRef create_bitmask_type(std::string name,std::uint32_t bound,Extensibility ext,
+include/dds/xtypes/detail/TypeBuilderCore.hpp	472	SIGNATURE_CANDIDATE	TypeBuilderCore b(limits);b.define_type(BitmaskSpec{std::move(name),bound,ext,std::move(flags)});return b.build().model_type();
+include/dds/xtypes/detail/TypeBuilderCore.hpp	474	SIGNATURE_CANDIDATE	static TypeRef create_sequence_type(const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	477	SIGNATURE_CANDIDATE	static TypeRef create_array_type(const TypeRef& element,std::vector<std::uint32_t> dimensions,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	480	SIGNATURE_CANDIDATE	static TypeRef create_map_type(const TypeRef& key,const TypeRef& element,std::uint32_t bound,ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	483	SIGNATURE_CANDIDATE	static std::unique_ptr<TypeBuilderCore> create_type(ArenaLimits limits) {
+include/dds/xtypes/detail/TypeBuilderCore.hpp	486	SIGNATURE_CANDIDATE	static std::unique_ptr<TypeBuilderCore> create_type_copy(const TypeRef& type,ArenaLimits limits) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	29	TYPE_OR_ALIAS	using ScopeSymbolId = std::size_t;
+include/dds/xtypes/detail/ScopeRegistry.hpp	30	TYPE_OR_ALIAS	enum class ScopeSymbolKind { Module, Structure, Union, Type, Other, Constant, Alias, Enumeration, Bitmask, Bitset, Enumerator, Member, Annotation };
+include/dds/xtypes/detail/ScopeRegistry.hpp	31	TYPE_OR_ALIAS	enum class AnnotationNameCase { Insensitive, Exact };
+include/dds/xtypes/detail/ScopeRegistry.hpp	32	TYPE_OR_ALIAS	enum class DeclarationState { Forward, Open, Complete };
+include/dds/xtypes/detail/ScopeRegistry.hpp	33	TYPE_OR_ALIAS	struct ScopeLimits { std::size_t entries, name_bytes, input_bytes, lookup_steps; };
+include/dds/xtypes/detail/ScopeRegistry.hpp	34	TYPE_OR_ALIAS	struct EnumLiteralSite { ScopeSymbolId enumeration; std::size_t index; };
+include/dds/xtypes/detail/ScopeRegistry.hpp	35	TYPE_OR_ALIAS	struct AnnotationDefinitionSite { ScopeSymbolId annotation; std::size_t ordinal; };
+include/dds/xtypes/detail/ScopeRegistry.hpp	36	TYPE_OR_ALIAS	struct ScopeSymbol {
+include/dds/xtypes/detail/ScopeRegistry.hpp	50	TYPE_OR_ALIAS	class ScopeRegistry final {
+include/dds/xtypes/detail/ScopeRegistry.hpp	51	TYPE_OR_ALIAS	using Key = std::pair<ScopeSymbolId, std::string>;
+include/dds/xtypes/detail/ScopeRegistry.hpp	421	TYPE_OR_ALIAS	struct LookupResult {
+include/dds/xtypes/detail/ScopeRegistry.hpp	11	SIGNATURE_CANDIDATE	inline bool idl_alpha(char c) noexcept {
+include/dds/xtypes/detail/ScopeRegistry.hpp	14	SIGNATURE_CANDIDATE	inline std::string idl_fold(std::string_view s) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	17	SIGNATURE_CANDIDATE	inline std::string idl_identifier(std::string_view token) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	53	SIGNATURE_CANDIDATE	explicit ScopeRegistry(ScopeLimits limits, ScopeDefaults root = {}) : limits_(limits) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	57	SIGNATURE_CANDIDATE	const ScopeSymbol& at(ScopeSymbolId id) const { return symbols_.at(id); }
+include/dds/xtypes/detail/ScopeRegistry.hpp	58	SIGNATURE_CANDIDATE	std::size_t size() const noexcept { return symbols_.size(); }
+include/dds/xtypes/detail/ScopeRegistry.hpp	59	SIGNATURE_CANDIDATE	std::size_t annotation_count() const noexcept { return annotations_.size(); }
+include/dds/xtypes/detail/ScopeRegistry.hpp	61	SIGNATURE_CANDIDATE	std::optional<ScopeSymbolId> find_local_declaration(ScopeSymbolId parent,std::string_view token) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	62	SIGNATURE_CANDIDATE	check_scope(parent,true);check_input(token);
+include/dds/xtypes/detail/ScopeRegistry.hpp	69	SIGNATURE_CANDIDATE	std::optional<ScopeSymbolId> symbol_for(NodeId node) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	73	SIGNATURE_CANDIDATE	ScopeSymbolId declare(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
+include/dds/xtypes/detail/ScopeRegistry.hpp	80	SIGNATURE_CANDIDATE	ScopeSymbolId declare_module(ScopeSymbolId parent, std::string_view token,
+include/dds/xtypes/detail/ScopeRegistry.hpp	88	SIGNATURE_CANDIDATE	ScopeSymbolId declare_annotation(ScopeSymbolId parent, std::string_view token) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	93	SIGNATURE_CANDIDATE	AnnotationDefinitionSite declare_annotation_definition(ScopeSymbolId parent, std::string_view token) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	96	SIGNATURE_CANDIDATE	std::size_t annotation_definition_count(ScopeSymbolId id) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	102	SIGNATURE_CANDIDATE	AnnotationDefinitionSite declare_annotation_impl(ScopeSymbolId parent, std::string_view token, bool repeated) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	103	SIGNATURE_CANDIDATE	check_scope(parent, true);
+include/dds/xtypes/detail/ScopeRegistry.hpp	104	SIGNATURE_CANDIDATE	check_input(token);
+include/dds/xtypes/detail/ScopeRegistry.hpp	116	SIGNATURE_CANDIDATE	check_budget(name.size());
+include/dds/xtypes/detail/ScopeRegistry.hpp	129	SIGNATURE_CANDIDATE	ScopeSymbolId lookup_annotation(ScopeSymbolId scope, std::string_view path,
+include/dds/xtypes/detail/ScopeRegistry.hpp	136	SIGNATURE_CANDIDATE	const ModuleDefaultsRecord& module_defaults(ScopeSymbolId module) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	143	SIGNATURE_CANDIDATE	ScopeDefaults enclosing_defaults(ScopeSymbolId scope) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	148	SIGNATURE_CANDIDATE	ScopeDefaults enclosing_defaults(ScopeSymbolId scope, std::size_t& remaining) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	161	SIGNATURE_CANDIDATE	ScopeSymbolId declare_enumeration(ScopeSymbolId parent, std::string_view token, NodeId node,
+include/dds/xtypes/detail/ScopeRegistry.hpp	163	SIGNATURE_CANDIDATE	check_scope(parent, true);
+include/dds/xtypes/detail/ScopeRegistry.hpp	166	SIGNATURE_CANDIDATE	check_budget(0, literals.size() + 1);
+include/dds/xtypes/detail/ScopeRegistry.hpp	177	SIGNATURE_CANDIDATE	prepare(token);
+include/dds/xtypes/detail/ScopeRegistry.hpp	201	SIGNATURE_CANDIDATE	ScopeSymbolId declare_member(ScopeSymbolId parent, std::string_view token) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	202	SIGNATURE_CANDIDATE	check_member_scope(parent);
+include/dds/xtypes/detail/ScopeRegistry.hpp	216	SIGNATURE_CANDIDATE	void declare_members(ScopeSymbolId parent, const std::vector<std::string_view>& tokens, Finalize finalize) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	217	SIGNATURE_CANDIDATE	check_member_scope(parent);
+include/dds/xtypes/detail/ScopeRegistry.hpp	237	SIGNATURE_CANDIDATE	check_budget(0, tokens.size());
+include/dds/xtypes/detail/ScopeRegistry.hpp	267	SIGNATURE_CANDIDATE	void check_member_scope(ScopeSymbolId parent) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	268	SIGNATURE_CANDIDATE	check_scope(parent, true);
+include/dds/xtypes/detail/ScopeRegistry.hpp	273	SIGNATURE_CANDIDATE	ScopeSymbolId declare_impl(ScopeSymbolId parent, std::string_view token, ScopeSymbolKind kind,
+include/dds/xtypes/detail/ScopeRegistry.hpp	276	SIGNATURE_CANDIDATE	check_scope(parent, true);
+include/dds/xtypes/detail/ScopeRegistry.hpp	277	SIGNATURE_CANDIDATE	check_input(token);
+include/dds/xtypes/detail/ScopeRegistry.hpp	307	SIGNATURE_CANDIDATE	check_budget(name.size());
+include/dds/xtypes/detail/ScopeRegistry.hpp	332	SIGNATURE_CANDIDATE	void finish(ScopeSymbolId id) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	340	SIGNATURE_CANDIDATE	ScopeSymbolId resolve(ScopeSymbolId scope, std::string_view path, bool introduce = true) {
+include/dds/xtypes/detail/ScopeRegistry.hpp	386	SIGNATURE_CANDIDATE	ScopeSymbolId lookup(ScopeSymbolId scope, std::string_view path) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	390	SIGNATURE_CANDIDATE	std::string qualified_name(ScopeSymbolId id) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	408	SIGNATURE_CANDIDATE	void validate_complete() const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	414	SIGNATURE_CANDIDATE	void validate_complete(const TypeGraph& graph) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	426	SIGNATURE_CANDIDATE	LookupResult lookup_path(ScopeSymbolId scope, std::string_view path, std::size_t& budget,
+include/dds/xtypes/detail/ScopeRegistry.hpp	428	SIGNATURE_CANDIDATE	check_scope(scope, false);
+include/dds/xtypes/detail/ScopeRegistry.hpp	429	SIGNATURE_CANDIDATE	check_input(path);
+include/dds/xtypes/detail/ScopeRegistry.hpp	475	SIGNATURE_CANDIDATE	static bool is_aggregate(ScopeSymbolKind k) noexcept { return k == ScopeSymbolKind::Structure || k == ScopeSymbolKind::Union; }
+include/dds/xtypes/detail/ScopeRegistry.hpp	476	SIGNATURE_CANDIDATE	static bool is_type(ScopeSymbolKind k) noexcept {
+include/dds/xtypes/detail/ScopeRegistry.hpp	480	SIGNATURE_CANDIDATE	void check_scope(ScopeSymbolId id, bool declaring) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	486	SIGNATURE_CANDIDATE	void check_input(std::string_view s) const { if (s.size() > limits_.input_bytes) throw std::length_error("name input budget"); }
+include/dds/xtypes/detail/ScopeRegistry.hpp	487	SIGNATURE_CANDIDATE	void check_budget(std::size_t n, std::size_t count = 1) const {
+include/dds/xtypes/detail/ScopeRegistry.hpp	497	SIGNATURE_CANDIDATE	static void debit(std::size_t& n) { if (!n) throw std::length_error("scope lookup budget"); --n; }
+include/dds/xtypes/detail/ScopeArena.hpp	11	TYPE_OR_ALIAS	class ScopeArenaBuilder;
+include/dds/xtypes/detail/ScopeArena.hpp	12	TYPE_OR_ALIAS	class ScopedTypeModel;
+include/dds/xtypes/detail/ScopeArena.hpp	15	TYPE_OR_ALIAS	class SourceTypeRef final {
+include/dds/xtypes/detail/ScopeArena.hpp	25	TYPE_OR_ALIAS	class SourceAnnotationRef final {
+include/dds/xtypes/detail/ScopeArena.hpp	35	TYPE_OR_ALIAS	class SourceAnnotationDefinitionRef final {
+include/dds/xtypes/detail/ScopeArena.hpp	45	TYPE_OR_ALIAS	using SourceAnnotationNodes = std::map<ScopeSymbolId, NodeId>;
+include/dds/xtypes/detail/ScopeArena.hpp	46	TYPE_OR_ALIAS	using SourceUsageEntries = std::map<NodeId, SourceUsageSettings>;
+include/dds/xtypes/detail/ScopeArena.hpp	47	TYPE_OR_ALIAS	struct SourceEnumLiteralRef { SourceTypeRef enumeration; std::size_t index; };
+include/dds/xtypes/detail/ScopeArena.hpp	48	TYPE_OR_ALIAS	struct SourceBitFlagRef { SourceTypeRef bitmask; std::size_t index; };
+include/dds/xtypes/detail/ScopeArena.hpp	49	TYPE_OR_ALIAS	struct SourceBitfieldRef { SourceTypeRef bitset; std::size_t index; };
+include/dds/xtypes/detail/ScopeArena.hpp	63	TYPE_OR_ALIAS	using T = std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/ScopeArena.hpp	88	TYPE_OR_ALIAS	class ScopedTypeModel final {
+include/dds/xtypes/detail/ScopeArena.hpp	90	TYPE_OR_ALIAS	using Ref = std::shared_ptr<const ScopedTypeModel>;
+include/dds/xtypes/detail/ScopeArena.hpp	209	TYPE_OR_ALIAS	class ScopeArenaBuilder final {
+include/dds/xtypes/detail/ScopeArena.hpp	18	SIGNATURE_CANDIDATE	SourceTypeRef(std::shared_ptr<const int> owner, NodeId id)
+include/dds/xtypes/detail/ScopeArena.hpp	28	SIGNATURE_CANDIDATE	SourceAnnotationRef(std::shared_ptr<const int> owner, ScopeSymbolId id)
+include/dds/xtypes/detail/ScopeArena.hpp	37	SIGNATURE_CANDIDATE	SourceAnnotationDefinitionRef(SourceAnnotationRef annotation, std::size_t ordinal)
+include/dds/xtypes/detail/ScopeArena.hpp	42	SIGNATURE_CANDIDATE	const SourceAnnotationRef& annotation() const noexcept { return annotation_; }
+include/dds/xtypes/detail/ScopeArena.hpp	43	SIGNATURE_CANDIDATE	std::size_t ordinal() const noexcept { return ordinal_; }
+include/dds/xtypes/detail/ScopeArena.hpp	54	SIGNATURE_CANDIDATE	inline std::string source_model_name(std::string absolute) {
+include/dds/xtypes/detail/ScopeArena.hpp	61	SIGNATURE_CANDIDATE	inline std::optional<std::pair<ScopeSymbolKind, std::string_view>> named_source_type(const TypeSpec& spec) {
+include/dds/xtypes/detail/ScopeArena.hpp	75	SIGNATURE_CANDIDATE	inline void validate_source_binding(const Scope& scope, NodeId node, const TypeSpec& spec) {
+include/dds/xtypes/detail/ScopeArena.hpp	91	SIGNATURE_CANDIDATE	const TypeArena& arena() const noexcept { return *arena_; }
+include/dds/xtypes/detail/ScopeArena.hpp	93	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena_ref() const noexcept { return arena_; }
+include/dds/xtypes/detail/ScopeArena.hpp	94	SIGNATURE_CANDIDATE	const ScopeRegistry& scopes() const noexcept { return *scopes_; }
+include/dds/xtypes/detail/ScopeArena.hpp	95	SIGNATURE_CANDIDATE	NodeId local_id(const SourceTypeRef& type) const {
+include/dds/xtypes/detail/ScopeArena.hpp	100	SIGNATURE_CANDIDATE	const TypeSpec& at(const SourceTypeRef& type) const { return arena_->at(local_id(type)); }
+include/dds/xtypes/detail/ScopeArena.hpp	103	SIGNATURE_CANDIDATE	ScopeDefaults declaration_defaults(const SourceTypeRef& type) const {
+include/dds/xtypes/detail/ScopeArena.hpp	109	SIGNATURE_CANDIDATE	std::optional<SourceTypeRef> named_type_at(NodeId id) const {
+include/dds/xtypes/detail/ScopeArena.hpp	114	SIGNATURE_CANDIDATE	const SourceUsageSettings& declared_usage(const SourceTypeRef& type) const {
+include/dds/xtypes/detail/ScopeArena.hpp	123	SIGNATURE_CANDIDATE	std::optional<std::pair<ScopeDefaults, SourceUsageSettings>> declaration_usage_at(
+include/dds/xtypes/detail/ScopeArena.hpp	134	SIGNATURE_CANDIDATE	SourceAnnotationRef lookup_annotation(ScopeSymbolId scope, std::string_view name,
+include/dds/xtypes/detail/ScopeArena.hpp	138	SIGNATURE_CANDIDATE	ScopeSymbolId local_annotation_id(const SourceAnnotationRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	144	SIGNATURE_CANDIDATE	std::string qualified_annotation_name(const SourceAnnotationRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	149	SIGNATURE_CANDIDATE	std::optional<NodeId> annotation_node(const SourceAnnotationRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	153	SIGNATURE_CANDIDATE	SourceTypeRef lookup_type(ScopeSymbolId scope, std::string_view name) const {
+include/dds/xtypes/detail/ScopeArena.hpp	158	SIGNATURE_CANDIDATE	SourceEnumLiteralRef lookup_enumerator(ScopeSymbolId scope, std::string_view name) const {
+include/dds/xtypes/detail/ScopeArena.hpp	166	SIGNATURE_CANDIDATE	SourceBitFlagRef lookup_bitflag(const SourceTypeRef& type, std::string_view token,
+include/dds/xtypes/detail/ScopeArena.hpp	172	SIGNATURE_CANDIDATE	SourceBitfieldRef lookup_bitfield(const SourceTypeRef& type, std::string_view token,
+include/dds/xtypes/detail/ScopeArena.hpp	178	SIGNATURE_CANDIDATE	const BitFlag& bitflag_at(const SourceBitFlagRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	181	SIGNATURE_CANDIDATE	std::uint64_t bitflag_value(const SourceBitFlagRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	184	SIGNATURE_CANDIDATE	const BitfieldSpec& bitfield_at(const SourceBitfieldRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	187	SIGNATURE_CANDIDATE	std::uint32_t bitfield_position(const SourceBitfieldRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	190	SIGNATURE_CANDIDATE	const EnumLiteral& enumerator_at(const SourceEnumLiteralRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	195	SIGNATURE_CANDIDATE	ScopedTypeModel(std::shared_ptr<const int> owner, TypeArena::Ref arena, ScopeSession::Snapshot scopes,
+include/dds/xtypes/detail/ScopeArena.hpp	211	SIGNATURE_CANDIDATE	ScopeArenaBuilder(ArenaLimits arena, ScopeLimits scope, std::size_t depth,
+include/dds/xtypes/detail/ScopeArena.hpp	214	SIGNATURE_CANDIDATE	ScopeArenaBuilder(const ScopeArenaBuilder&) = delete;
+include/dds/xtypes/detail/ScopeArena.hpp	215	SIGNATURE_CANDIDATE	ScopeArenaBuilder& operator=(const ScopeArenaBuilder&) = delete;
+include/dds/xtypes/detail/ScopeArena.hpp	216	SIGNATURE_CANDIDATE	SourceTypeRef reserve_node() { return SourceTypeRef(owner_, arena_.reserve_node()); }
+include/dds/xtypes/detail/ScopeArena.hpp	217	SIGNATURE_CANDIDATE	NodeId local_id(const SourceTypeRef& type) const {
+include/dds/xtypes/detail/ScopeArena.hpp	221	SIGNATURE_CANDIDATE	ScopeSymbolId current() const noexcept { return scope_.current(); }
+include/dds/xtypes/detail/ScopeArena.hpp	222	SIGNATURE_CANDIDATE	ScopeSymbolId enter_module(std::string_view name, const ModuleDefaultSettings& settings = {}) {
+include/dds/xtypes/detail/ScopeArena.hpp	225	SIGNATURE_CANDIDATE	ScopeDefaults current_defaults() const { return scope_.current_defaults(); }
+include/dds/xtypes/detail/ScopeArena.hpp	227	SIGNATURE_CANDIDATE	std::string type_name_in_current_scope(std::string_view token) const {
+include/dds/xtypes/detail/ScopeArena.hpp	234	SIGNATURE_CANDIDATE	const TypeSpec& defined_at(NodeId id) const { return arena_.defined_at(id); }
+include/dds/xtypes/detail/ScopeArena.hpp	235	SIGNATURE_CANDIDATE	MemberIdRange member_id_range() const noexcept { return arena_.member_id_range(); }
+include/dds/xtypes/detail/ScopeArena.hpp	236	SIGNATURE_CANDIDATE	std::string active_aggregate_name(const SourceTypeRef& type, ScopeSymbolKind kind) const {
+include/dds/xtypes/detail/ScopeArena.hpp	247	SIGNATURE_CANDIDATE	void leave(ScopeSymbolId expected) {
+include/dds/xtypes/detail/ScopeArena.hpp	255	SIGNATURE_CANDIDATE	SourceTypeRef reserve_aggregate(std::string_view token,ScopeSymbolKind kind) {
+include/dds/xtypes/detail/ScopeArena.hpp	266	SIGNATURE_CANDIDATE	ScopeSymbolId begin_aggregate(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
+include/dds/xtypes/detail/ScopeArena.hpp	269	SIGNATURE_CANDIDATE	ScopeSymbolId forward(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
+include/dds/xtypes/detail/ScopeArena.hpp	272	SIGNATURE_CANDIDATE	ScopeSymbolId declare_type(std::string_view name, ScopeSymbolKind kind, const SourceTypeRef& type) {
+include/dds/xtypes/detail/ScopeArena.hpp	278	SIGNATURE_CANDIDATE	ScopeSymbolId define_enumeration(std::string_view name, const SourceTypeRef& type, EnumSpec spec,
+include/dds/xtypes/detail/ScopeArena.hpp	285	SIGNATURE_CANDIDATE	capture_usage(id, usage, [&] {
+include/dds/xtypes/detail/ScopeArena.hpp	298	SIGNATURE_CANDIDATE	ScopeSymbolId declare_member(const SourceTypeRef& owner, std::string_view token) {
+include/dds/xtypes/detail/ScopeArena.hpp	310	SIGNATURE_CANDIDATE	SourceAnnotationRef declare_annotation(std::string_view token) {
+include/dds/xtypes/detail/ScopeArena.hpp	313	SIGNATURE_CANDIDATE	SourceAnnotationDefinitionRef declare_annotation_definition(std::string_view token) {
+include/dds/xtypes/detail/ScopeArena.hpp	321	SIGNATURE_CANDIDATE	void define_annotation_node(const SourceAnnotationRef& ref,const SourceTypeRef& type,
+include/dds/xtypes/detail/ScopeArena.hpp	347	SIGNATURE_CANDIDATE	SourceAnnotationRef resolve_annotation(std::string_view name,
+include/dds/xtypes/detail/ScopeArena.hpp	351	SIGNATURE_CANDIDATE	std::string qualified_annotation_name(const SourceAnnotationRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	357	SIGNATURE_CANDIDATE	const AnnotationSpec& annotation_spec(const SourceAnnotationRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	361	SIGNATURE_CANDIDATE	NodeId annotation_node_id(const SourceAnnotationRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	367	SIGNATURE_CANDIDATE	ScopeSymbolId declare_other(std::string_view name, ScopeSymbolKind kind) {
+include/dds/xtypes/detail/ScopeArena.hpp	370	SIGNATURE_CANDIDATE	ScopeSymbolId resolve_constant(std::string_view name) {
+include/dds/xtypes/detail/ScopeArena.hpp	375	SIGNATURE_CANDIDATE	SourceTypeRef resolve_type(std::string_view name) {
+include/dds/xtypes/detail/ScopeArena.hpp	381	SIGNATURE_CANDIDATE	SourceEnumLiteralRef resolve_enumerator(std::string_view name) {
+include/dds/xtypes/detail/ScopeArena.hpp	391	SIGNATURE_CANDIDATE	const EnumLiteral& enumerator_at(const SourceEnumLiteralRef& ref) const {
+include/dds/xtypes/detail/ScopeArena.hpp	394	SIGNATURE_CANDIDATE	SourceTypeStatus source_status(const SourceTypeRef& type) { return completeness_.status(local_id(type)); }
+include/dds/xtypes/detail/ScopeArena.hpp	395	SIGNATURE_CANDIDATE	void define_node(const SourceTypeRef& type, TypeSpec spec,
+include/dds/xtypes/detail/ScopeArena.hpp	399	SIGNATURE_CANDIDATE	validate_source_binding(scope_, id, spec);
+include/dds/xtypes/detail/ScopeArena.hpp	415	SIGNATURE_CANDIDATE	capture_usage(id, options.usage, [&] {
+include/dds/xtypes/detail/ScopeArena.hpp	421	SIGNATURE_CANDIDATE	ScopedTypeModel::Ref freeze() const { return freeze_impl(nullptr); }
+include/dds/xtypes/detail/ScopeArena.hpp	423	SIGNATURE_CANDIDATE	ScopedTypeModel::Ref freeze_with_budget(std::size_t& remaining) const {
+include/dds/xtypes/detail/ScopeArena.hpp	428	SIGNATURE_CANDIDATE	static void debit_snapshot(std::size_t* remaining,std::size_t amount) {
+include/dds/xtypes/detail/ScopeArena.hpp	433	SIGNATURE_CANDIDATE	ScopedTypeModel::Ref freeze_impl(std::size_t* remaining) const {
+include/dds/xtypes/detail/ScopeArena.hpp	434	SIGNATURE_CANDIDATE	debit_snapshot(remaining,scope_.symbol_count());
+include/dds/xtypes/detail/ScopeArena.hpp	437	SIGNATURE_CANDIDATE	debit_snapshot(remaining,arena->size());
+include/dds/xtypes/detail/ScopeArena.hpp	438	SIGNATURE_CANDIDATE	debit_snapshot(remaining,annotation_nodes_.size());
+include/dds/xtypes/detail/ScopeArena.hpp	460	SIGNATURE_CANDIDATE	void capture_usage(NodeId id, const SourceUsageSettings& usage, Finalize finalize) {
+include/dds/xtypes/detail/ScopeArena.hpp	479	SIGNATURE_CANDIDATE	NodeId unbound_or_pending(const SourceTypeRef& type) const {
+include/dds/xtypes/detail/ScopeSession.hpp	7	TYPE_OR_ALIAS	class ScopeSession final {
+include/dds/xtypes/detail/ScopeSession.hpp	9	TYPE_OR_ALIAS	using Snapshot = std::shared_ptr<const ScopeRegistry>;
+include/dds/xtypes/detail/ScopeSession.hpp	10	SIGNATURE_CANDIDATE	ScopeSession(ScopeLimits limits, std::size_t max_depth, ScopeDefaults root = {})
+include/dds/xtypes/detail/ScopeSession.hpp	12	SIGNATURE_CANDIDATE	ScopeSession(const ScopeSession&) = delete;
+include/dds/xtypes/detail/ScopeSession.hpp	13	SIGNATURE_CANDIDATE	ScopeSession& operator=(const ScopeSession&) = delete;
+include/dds/xtypes/detail/ScopeSession.hpp	14	SIGNATURE_CANDIDATE	ScopeSymbolId current() const noexcept { return active_.back(); }
+include/dds/xtypes/detail/ScopeSession.hpp	15	SIGNATURE_CANDIDATE	std::size_t depth() const noexcept { return active_.size() - 1; }
+include/dds/xtypes/detail/ScopeSession.hpp	16	SIGNATURE_CANDIDATE	std::size_t symbol_count() const noexcept { return registry_.size(); }
+include/dds/xtypes/detail/ScopeSession.hpp	17	SIGNATURE_CANDIDATE	const ScopeSymbol& at(ScopeSymbolId id) const { return registry_.at(id); }
+include/dds/xtypes/detail/ScopeSession.hpp	18	SIGNATURE_CANDIDATE	std::optional<ScopeSymbolId> symbol_for(NodeId id) const { return registry_.symbol_for(id); }
+include/dds/xtypes/detail/ScopeSession.hpp	19	SIGNATURE_CANDIDATE	std::string qualified_name(ScopeSymbolId id) const { return registry_.qualified_name(id); }
+include/dds/xtypes/detail/ScopeSession.hpp	20	SIGNATURE_CANDIDATE	ScopeDefaults current_defaults() const { return registry_.enclosing_defaults(current()); }
+include/dds/xtypes/detail/ScopeSession.hpp	21	SIGNATURE_CANDIDATE	ScopeSymbolId enter_module(std::string_view name, const ModuleDefaultSettings& settings = {}) {
+include/dds/xtypes/detail/ScopeSession.hpp	24	SIGNATURE_CANDIDATE	ScopeSymbolId begin_aggregate(std::string_view name, ScopeSymbolKind kind, NodeId node) {
+include/dds/xtypes/detail/ScopeSession.hpp	25	SIGNATURE_CANDIDATE	require_aggregate(kind);
+include/dds/xtypes/detail/ScopeSession.hpp	28	SIGNATURE_CANDIDATE	ScopeSymbolId forward(std::string_view name, ScopeSymbolKind kind, NodeId node) {
+include/dds/xtypes/detail/ScopeSession.hpp	29	SIGNATURE_CANDIDATE	require_aggregate(kind);
+include/dds/xtypes/detail/ScopeSession.hpp	32	SIGNATURE_CANDIDATE	ScopeSymbolId declare(std::string_view name, ScopeSymbolKind kind, std::optional<NodeId> node = {}) {
+include/dds/xtypes/detail/ScopeSession.hpp	39	SIGNATURE_CANDIDATE	ScopeSymbolId declare_enumeration(std::string_view name, NodeId node,
+include/dds/xtypes/detail/ScopeSession.hpp	43	SIGNATURE_CANDIDATE	ScopeSymbolId declare_member(std::string_view token) { return registry_.declare_member(current(), token); }
+include/dds/xtypes/detail/ScopeSession.hpp	45	SIGNATURE_CANDIDATE	void declare_members(const std::vector<std::string_view>& tokens, Finalize finalize) {
+include/dds/xtypes/detail/ScopeSession.hpp	48	SIGNATURE_CANDIDATE	void leave(ScopeSymbolId expected) {
+include/dds/xtypes/detail/ScopeSession.hpp	53	SIGNATURE_CANDIDATE	ScopeSymbolId declare_annotation(std::string_view token) {
+include/dds/xtypes/detail/ScopeSession.hpp	56	SIGNATURE_CANDIDATE	AnnotationDefinitionSite declare_annotation_definition(std::string_view token) {
+include/dds/xtypes/detail/ScopeSession.hpp	59	SIGNATURE_CANDIDATE	ScopeSymbolId lookup_annotation(std::string_view name,
+include/dds/xtypes/detail/ScopeSession.hpp	63	SIGNATURE_CANDIDATE	ScopeSymbolId resolve(std::string_view name) { return registry_.resolve(current(), name); }
+include/dds/xtypes/detail/ScopeSession.hpp	64	SIGNATURE_CANDIDATE	ScopeSymbolId lookup(std::string_view name) const { return registry_.lookup(current(), name); }
+include/dds/xtypes/detail/ScopeSession.hpp	65	SIGNATURE_CANDIDATE	std::optional<ScopeSymbolId> find_local_declaration(std::string_view name) const {
+include/dds/xtypes/detail/ScopeSession.hpp	70	SIGNATURE_CANDIDATE	Snapshot snapshot() const {
+include/dds/xtypes/detail/ScopeSession.hpp	76	SIGNATURE_CANDIDATE	static void require_aggregate(ScopeSymbolKind kind) {
+include/dds/xtypes/detail/ScopeSession.hpp	80	SIGNATURE_CANDIDATE	ScopeSymbolId enter(std::string_view name, ScopeSymbolKind kind, std::optional<NodeId> node,
+include/dds/xtypes/detail/AggregateResolver.hpp	5	TYPE_OR_ALIAS	struct InheritedAggregate {
+include/dds/xtypes/detail/AggregateResolver.hpp	77	TYPE_OR_ALIAS	struct UnionBranchDeclaration {
+include/dds/xtypes/detail/AggregateResolver.hpp	86	TYPE_OR_ALIAS	struct DiscriminatorAnnotations {
+include/dds/xtypes/detail/AggregateResolver.hpp	13	SIGNATURE_CANDIDATE	inline InheritedAggregate collect_inherited_aggregate(const Arena& builder,
+include/dds/xtypes/detail/AggregateResolver.hpp	25	SIGNATURE_CANDIDATE	debit(1);
+include/dds/xtypes/detail/AggregateResolver.hpp	51	SIGNATURE_CANDIDATE	inline AggregateExt inherited_ext(const InheritedAggregate& inherited,
+include/dds/xtypes/detail/AggregateResolver.hpp	61	SIGNATURE_CANDIDATE	inline StructSpec resolve_struct_from_arena(const Arena& builder, std::string name,
+include/dds/xtypes/detail/AggregateResolver.hpp	71	SIGNATURE_CANDIDATE	inline StructSpec resolve_struct(const TypeArenaBuilder& builder, std::string name,
+include/dds/xtypes/detail/AggregateResolver.hpp	93	SIGNATURE_CANDIDATE	inline UnionSpec resolve_union_from_arena(const Arena& builder, UnionIdPolicy policy,
+include/dds/xtypes/detail/AggregateResolver.hpp	111	SIGNATURE_CANDIDATE	validate_try_construct(action);
+include/dds/xtypes/detail/AggregateResolver.hpp	131	SIGNATURE_CANDIDATE	inline UnionSpec resolve_union(const TypeArenaBuilder& builder, UnionIdPolicy policy,
+include/dds/xtypes/detail/Annotation.hpp	7	TYPE_OR_ALIAS	struct AnnotationArgument { std::size_t index; AnnotationValue value; };
+include/dds/xtypes/detail/Annotation.hpp	9	TYPE_OR_ALIAS	struct NamedAnnotationArgument { std::string name; AnnotationValue value; };
+include/dds/xtypes/detail/Annotation.hpp	12	TYPE_OR_ALIAS	enum class AnnotationOmissionPolicy { XTypes13, Idl42 };
+include/dds/xtypes/detail/Annotation.hpp	13	TYPE_OR_ALIAS	struct AnnotationLimits {
+include/dds/xtypes/detail/Annotation.hpp	23	TYPE_OR_ALIAS	class AnnotationDeclaration final : private AnnotationConstant {
+include/dds/xtypes/detail/Annotation.hpp	25	SIGNATURE_CANDIDATE	AnnotationDeclaration(TypeArena::Ref arena, std::string name,
+include/dds/xtypes/detail/Annotation.hpp	29	SIGNATURE_CANDIDATE	initialize(parameters);
+include/dds/xtypes/detail/Annotation.hpp	32	SIGNATURE_CANDIDATE	AnnotationDeclaration(TypeArena::Ref arena,NodeId node,AnnotationLimits limits={})
+include/dds/xtypes/detail/Annotation.hpp	36	SIGNATURE_CANDIDATE	initialize(parameters());
+include/dds/xtypes/detail/Annotation.hpp	38	SIGNATURE_CANDIDATE	AnnotationDeclaration(const AnnotationDeclaration&) = delete;
+include/dds/xtypes/detail/Annotation.hpp	39	SIGNATURE_CANDIDATE	AnnotationDeclaration& operator=(const AnnotationDeclaration&) = delete;
+include/dds/xtypes/detail/Annotation.hpp	40	SIGNATURE_CANDIDATE	AnnotationDeclaration(AnnotationDeclaration&&) = delete;
+include/dds/xtypes/detail/Annotation.hpp	41	SIGNATURE_CANDIDATE	AnnotationDeclaration& operator=(AnnotationDeclaration&&) = delete;
+include/dds/xtypes/detail/Annotation.hpp	42	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/Annotation.hpp	43	SIGNATURE_CANDIDATE	const std::string& name() const noexcept { return node_?std::get<AnnotationSpec>(arena_->at(*node_)).name:name_; }
+include/dds/xtypes/detail/Annotation.hpp	44	SIGNATURE_CANDIDATE	const std::vector<AnnotationParameter>& parameters() const noexcept {
+include/dds/xtypes/detail/Annotation.hpp	47	SIGNATURE_CANDIDATE	std::optional<NodeId> annotation_node() const noexcept {return node_;}
+include/dds/xtypes/detail/Annotation.hpp	50	SIGNATURE_CANDIDATE	std::vector<AnnotationValue> apply(const std::vector<AnnotationArgument>& arguments,
+include/dds/xtypes/detail/Annotation.hpp	52	SIGNATURE_CANDIDATE	validate_policy(policy);
+include/dds/xtypes/detail/Annotation.hpp	55	SIGNATURE_CANDIDATE	std::vector<const AnnotationValue*> selected(parameters().size(),nullptr);
+include/dds/xtypes/detail/Annotation.hpp	65	SIGNATURE_CANDIDATE	std::vector<AnnotationValue> replace_parameter_value(const std::vector<AnnotationValue>& current,
+include/dds/xtypes/detail/Annotation.hpp	77	SIGNATURE_CANDIDATE	std::vector<AnnotationValue> apply_named(const std::vector<NamedAnnotationArgument>& arguments,
+include/dds/xtypes/detail/Annotation.hpp	79	SIGNATURE_CANDIDATE	validate_policy(policy);
+include/dds/xtypes/detail/Annotation.hpp	84	SIGNATURE_CANDIDATE	std::vector<const AnnotationValue*> selected(parameters().size(),nullptr);
+include/dds/xtypes/detail/Annotation.hpp	102	SIGNATURE_CANDIDATE	std::vector<AnnotationValue> apply_bare(
+include/dds/xtypes/detail/Annotation.hpp	104	SIGNATURE_CANDIDATE	validate_policy(policy);
+include/dds/xtypes/detail/Annotation.hpp	110	SIGNATURE_CANDIDATE	std::vector<AnnotationValue> apply_positional(const AnnotationValue& value,
+include/dds/xtypes/detail/Annotation.hpp	112	SIGNATURE_CANDIDATE	validate_policy(policy);
+include/dds/xtypes/detail/Annotation.hpp	115	SIGNATURE_CANDIDATE	debit(steps,1);
+include/dds/xtypes/detail/Annotation.hpp	120	SIGNATURE_CANDIDATE	void initialize(const std::vector<AnnotationParameter>& parameters) {
+include/dds/xtypes/detail/Annotation.hpp	150	SIGNATURE_CANDIDATE	static void validate_policy(AnnotationOmissionPolicy policy) {
+include/dds/xtypes/detail/Annotation.hpp	154	SIGNATURE_CANDIDATE	std::vector<AnnotationValue> finish_apply(std::vector<const AnnotationValue*>& selected,
+include/dds/xtypes/detail/Annotation.hpp	174	SIGNATURE_CANDIDATE	bool is_representation_mask(std::size_t index) const {
+include/dds/xtypes/detail/Annotation.hpp	179	SIGNATURE_CANDIDATE	void validate_argument(std::size_t index,const AnnotationValue& value,std::size_t& bytes,std::size_t& steps) const {
+include/dds/xtypes/detail/Annotation.hpp	180	SIGNATURE_CANDIDATE	charge_value(value,bytes);
+include/dds/xtypes/detail/Annotation.hpp	184	SIGNATURE_CANDIDATE	static void validate_constant(const TypeArena& arena, NodeId id,
+include/dds/xtypes/detail/Annotation.hpp	187	SIGNATURE_CANDIDATE	charge_value(value,bytes);
+include/dds/xtypes/detail/Annotation.hpp	188	SIGNATURE_CANDIDATE	validate(arena.at(resolve_constant_type(arena,id,steps)),value,steps);
+include/dds/xtypes/detail/Annotation.hpp	190	SIGNATURE_CANDIDATE	static AnnotationValue scalar_type_default(const TypeArena& arena, NodeId id,
+include/dds/xtypes/detail/Annotation.hpp	195	SIGNATURE_CANDIDATE	static AnnotationValue scalar_type_default_with_budget(const TypeArena& arena, NodeId id,
+include/dds/xtypes/detail/Annotation.hpp	201	SIGNATURE_CANDIDATE	static NodeId resolve_constant_type(const TypeArena& arena, NodeId id, std::size_t& steps) {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	10	TYPE_OR_ALIAS	enum class AnnotationSiteKind {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	14	TYPE_OR_ALIAS	struct AnnotationSite {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	61	TYPE_OR_ALIAS	using AnnotationLexicalValues=std::map<std::string,std::string,std::less<>>;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	64	TYPE_OR_ALIAS	struct DecodedAnnotationOrigin {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	68	TYPE_OR_ALIAS	struct AppliedAnnotation {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	77	TYPE_OR_ALIAS	class ResolvedLexicalAnnotation final {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	90	TYPE_OR_ALIAS	struct AttachmentLimits {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	98	TYPE_OR_ALIAS	class AnnotationApplicationStorage final {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	100	TYPE_OR_ALIAS	using List=std::vector<AppliedAnnotation>;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	101	TYPE_OR_ALIAS	using Entries=std::map<Site,List>;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	171	TYPE_OR_ALIAS	class AnnotationAttachments final {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	173	TYPE_OR_ALIAS	using Ref=std::shared_ptr<const AnnotationAttachments>;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	174	TYPE_OR_ALIAS	using List=std::vector<AppliedAnnotation>;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	188	TYPE_OR_ALIAS	using Entries=AnnotationApplicationStorage<AnnotationSite>::Entries;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	194	TYPE_OR_ALIAS	class AnnotationAttachmentBuilder final {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	18	SIGNATURE_CANDIDATE	bool operator<(const AnnotationSite& other) const noexcept {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	22	SIGNATURE_CANDIDATE	inline void validate_annotation_site(const TypeSpec& spec, AnnotationSite site) {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	56	SIGNATURE_CANDIDATE	inline void validate_annotation_site(const TypeArena& arena, AnnotationSite site) {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	57	SIGNATURE_CANDIDATE	validate_annotation_site(arena.at(site.node),site);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	79	SIGNATURE_CANDIDATE	ResolvedLexicalAnnotation(const ResolvedLexicalAnnotation&)=default;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	80	SIGNATURE_CANDIDATE	ResolvedLexicalAnnotation& operator=(const ResolvedLexicalAnnotation&)=default;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	86	SIGNATURE_CANDIDATE	explicit ResolvedLexicalAnnotation(std::shared_ptr<const AppliedAnnotation> application)
+include/dds/xtypes/detail/AnnotationAttachments.hpp	102	SIGNATURE_CANDIDATE	explicit AnnotationApplicationStorage(AttachmentLimits limits):remaining_(limits) {}
+include/dds/xtypes/detail/AnnotationAttachments.hpp	103	SIGNATURE_CANDIDATE	AnnotationApplicationStorage(const AnnotationApplicationStorage&)=delete;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	104	SIGNATURE_CANDIDATE	AnnotationApplicationStorage& operator=(const AnnotationApplicationStorage&)=delete;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	106	SIGNATURE_CANDIDATE	void add(Site site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,
+include/dds/xtypes/detail/AnnotationAttachments.hpp	111	SIGNATURE_CANDIDATE	validate_annotation_order_append(it==entries_.end()?AnnotationOrder{}:it->second.back().order,order);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	113	SIGNATURE_CANDIDATE	debit(budget.applications,1);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	114	SIGNATURE_CANDIDATE	debit(budget.parameters,declaration->parameters().size());
+include/dds/xtypes/detail/AnnotationAttachments.hpp	146	SIGNATURE_CANDIDATE	Entries snapshot() const {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	163	SIGNATURE_CANDIDATE	static void debit(std::size_t& remaining,std::size_t n) {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	175	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/AnnotationAttachments.hpp	176	SIGNATURE_CANDIDATE	template<class Visitor> void visit_applications(Visitor&& visitor) const {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	180	SIGNATURE_CANDIDATE	const List& at(AnnotationSite site) const {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	181	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	189	SIGNATURE_CANDIDATE	AnnotationAttachments(TypeArena::Ref arena, Entries entries)
+include/dds/xtypes/detail/AnnotationAttachments.hpp	196	SIGNATURE_CANDIDATE	explicit AnnotationAttachmentBuilder(TypeArena::Ref arena, AttachmentLimits limits={})
+include/dds/xtypes/detail/AnnotationAttachments.hpp	200	SIGNATURE_CANDIDATE	AnnotationAttachmentBuilder(const AnnotationAttachmentBuilder&)=delete;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	201	SIGNATURE_CANDIDATE	AnnotationAttachmentBuilder& operator=(const AnnotationAttachmentBuilder&)=delete;
+include/dds/xtypes/detail/AnnotationAttachments.hpp	206	SIGNATURE_CANDIDATE	void add_custom(AnnotationSite site, std::shared_ptr<const AnnotationDeclaration> declaration,
+include/dds/xtypes/detail/AnnotationAttachments.hpp	209	SIGNATURE_CANDIDATE	add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(arguments,policy);},order);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	211	SIGNATURE_CANDIDATE	void add_custom_named(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+include/dds/xtypes/detail/AnnotationAttachments.hpp	214	SIGNATURE_CANDIDATE	add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_named(arguments,policy);},order);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	216	SIGNATURE_CANDIDATE	void add_custom_bare(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+include/dds/xtypes/detail/AnnotationAttachments.hpp	218	SIGNATURE_CANDIDATE	add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_bare(policy);},order);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	220	SIGNATURE_CANDIDATE	void add_custom_positional(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+include/dds/xtypes/detail/AnnotationAttachments.hpp	222	SIGNATURE_CANDIDATE	add_custom_impl(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply_positional(value,policy);},order);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	224	SIGNATURE_CANDIDATE	void add_lexical(AnnotationSite site,const ResolvedLexicalAnnotation& resolved,AnnotationOrder order={}) {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	226	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	237	SIGNATURE_CANDIDATE	void add_decoded(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+include/dds/xtypes/detail/AnnotationAttachments.hpp	239	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	251	SIGNATURE_CANDIDATE	void add_remapped(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
+include/dds/xtypes/detail/AnnotationAttachments.hpp	254	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	258	SIGNATURE_CANDIDATE	void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,AnnotationOrder order) {
+include/dds/xtypes/detail/AnnotationAttachments.hpp	259	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/AnnotationAttachments.hpp	263	SIGNATURE_CANDIDATE	AnnotationAttachments::Ref freeze() const {
+include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	7	TYPE_OR_ALIAS	struct AnnotationMemberInsertion {
+include/dds/xtypes/detail/AnnotationMemberInsertion.hpp	11	SIGNATURE_CANDIDATE	inline std::optional<AnnotationMemberInsertion> plan_annotation_member_insertion(
+include/dds/xtypes/detail/AnnotationOrder.hpp	10	TYPE_OR_ALIAS	using AnnotationOrder = std::optional<std::size_t>;
+include/dds/xtypes/detail/AnnotationOrder.hpp	11	TYPE_OR_ALIAS	class AnnotationOrderCounter final {
+include/dds/xtypes/detail/AnnotationOrder.hpp	55	TYPE_OR_ALIAS	struct AnnotationOrderIndex {
+include/dds/xtypes/detail/AnnotationOrder.hpp	13	SIGNATURE_CANDIDATE	void observe(AnnotationOrder order) {
+include/dds/xtypes/detail/AnnotationOrder.hpp	20	SIGNATURE_CANDIDATE	std::size_t next() const {
+include/dds/xtypes/detail/AnnotationOrder.hpp	31	SIGNATURE_CANDIDATE	inline void validate_annotation_order_append(AnnotationOrder previous,AnnotationOrder next) {
+include/dds/xtypes/detail/AnnotationOrder.hpp	41	SIGNATURE_CANDIDATE	void validate_annotation_order_disjoint(std::size_t custom_count,std::size_t builtin_count,
+include/dds/xtypes/detail/AnnotationOrder.hpp	65	SIGNATURE_CANDIDATE	std::optional<AnnotationOrderIndex> select_annotation_occurrence(
+include/dds/xtypes/detail/BitsetLayout.hpp	9	TYPE_OR_ALIAS	struct BitfieldSpec {
+include/dds/xtypes/detail/BitsetLayout.hpp	15	TYPE_OR_ALIAS	struct BitsetLayoutLimits {
+include/dds/xtypes/detail/BitsetLayout.hpp	19	SIGNATURE_CANDIDATE	constexpr unsigned bitfield_holder_width(Kind holder) noexcept {
+include/dds/xtypes/detail/BitsetLayout.hpp	29	SIGNATURE_CANDIDATE	inline Kind default_bitfield_holder(std::uint32_t width) {
+include/dds/xtypes/detail/BitsetLayout.hpp	41	SIGNATURE_CANDIDATE	inline void validate_bitset_layout(std::string_view name, std::uint32_t extent,
+include/dds/xtypes/detail/BuiltinApplication.hpp	12	SIGNATURE_CANDIDATE	inline std::shared_ptr<const AnnotationDeclaration> make_contextual_builtin_declaration(
+include/dds/xtypes/detail/BuiltinApplication.hpp	29	SIGNATURE_CANDIDATE	validate_numeric_range(*resolved.arena(),resolved.node(),NumericRange{sample,{}},steps);
+include/dds/xtypes/detail/BuiltinApplication.hpp	31	SIGNATURE_CANDIDATE	TypeBuilderCore schema(limits);
+include/dds/xtypes/detail/BuiltinApplication.hpp	45	SIGNATURE_CANDIDATE	inline TypeRef contextual_builtin_target(const TypeBuilderCore& builder,AnnotationSiteKind site,
+include/dds/xtypes/detail/BuiltinApplication.hpp	49	SIGNATURE_CANDIDATE	validate_annotation_site(*builder.annotation_descriptor(site),{0,site,index});
+include/dds/xtypes/detail/BuiltinApplication.hpp	54	SIGNATURE_CANDIDATE	inline TypeRef contextual_builtin_target(const TypeView& view,std::string_view name,ArenaLimits) {
+include/dds/xtypes/detail/BuiltinApplication.hpp	60	SIGNATURE_CANDIDATE	inline TypeRef contextual_builtin_target(const MemberView& view,std::string_view name,ArenaLimits limits) {
+include/dds/xtypes/detail/BuiltinApplication.hpp	73	SIGNATURE_CANDIDATE	inline void lower_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
+include/dds/xtypes/detail/BuiltinApplication.hpp	78	SIGNATURE_CANDIDATE	validate_annotation_site(*spec,{0,site,index});
+include/dds/xtypes/detail/BuiltinApplication.hpp	102	SIGNATURE_CANDIDATE	require(alias || structure || branch);
+include/dds/xtypes/detail/BuiltinApplication.hpp	121	SIGNATURE_CANDIDATE	validate_numeric_range(*target.arena(),target.node(),range,steps);
+include/dds/xtypes/detail/BuiltinApplication.hpp	127	SIGNATURE_CANDIDATE	require(site==AnnotationSiteKind::EnumLiteral);
+include/dds/xtypes/detail/BuiltinApplication.hpp	144	SIGNATURE_CANDIDATE	require(structure || branch);
+include/dds/xtypes/detail/BuiltinApplication.hpp	156	SIGNATURE_CANDIDATE	require(site==AnnotationSiteKind::BitFlag);
+include/dds/xtypes/detail/BuiltinApplication.hpp	165	SIGNATURE_CANDIDATE	require(ext==AggregateExt::Final || ext==AggregateExt::Appendable);
+include/dds/xtypes/detail/BuiltinApplication.hpp	172	SIGNATURE_CANDIDATE	require(type && (std::holds_alternative<StructSpec>(*spec) || std::holds_alternative<UnionSpec>(*spec)));
+include/dds/xtypes/detail/BuiltinApplication.hpp	181	SIGNATURE_CANDIDATE	require(type && (std::holds_alternative<EnumSpec>(*spec) || std::holds_alternative<BitmaskSpec>(*spec)));
+include/dds/xtypes/detail/BuiltinApplication.hpp	193	SIGNATURE_CANDIDATE	require(type && std::holds_alternative<EnumSpec>(*spec));
+include/dds/xtypes/detail/BuiltinApplication.hpp	197	SIGNATURE_CANDIDATE	require(type);auto usage=builder.usage();usage.topic=TopicAnnotation{std::get<std::string>(values[0]),std::get<std::string>(values[1])};
+include/dds/xtypes/detail/BuiltinApplication.hpp	220	SIGNATURE_CANDIDATE	require(name=="try_construct" || name=="external");
+include/dds/xtypes/detail/BuiltinApplication.hpp	235	SIGNATURE_CANDIDATE	require(name=="key" || name=="try_construct");
+include/dds/xtypes/detail/BuiltinApplication.hpp	243	SIGNATURE_CANDIDATE	inline std::optional<AnnotationLexicalValues> format_builtin_arguments(const TypeBuilderCore& builder,
+include/dds/xtypes/detail/BuiltinApplication.hpp	273	SIGNATURE_CANDIDATE	inline void apply_builtin_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
+include/dds/xtypes/detail/BuiltinApplication.hpp	286	SIGNATURE_CANDIDATE	inline std::vector<AnnotationArgument> resolve_builtin_arguments(const TypeBuilderCore& builder,
+include/dds/xtypes/detail/BuiltinApplication.hpp	343	SIGNATURE_CANDIDATE	debit(item.first.size());std::size_t i=0;
+include/dds/xtypes/detail/BuiltinApplication.hpp	352	SIGNATURE_CANDIDATE	inline void apply_builtin_lexical_annotation(TypeBuilderCore& builder,AnnotationSiteKind site,std::size_t index,
+include/dds/xtypes/detail/BuiltinApplication.hpp	356	SIGNATURE_CANDIDATE	lower_builtin_annotation(builder,site,index,name,args,limits);
+include/dds/xtypes/detail/BuiltinCatalog.hpp	8	TYPE_OR_ALIAS	enum class BuiltinParameterForm { Empty, Boolean, String, UInt16, UInt32,
+include/dds/xtypes/detail/BuiltinCatalog.hpp	10	TYPE_OR_ALIAS	struct BuiltinCatalogEntry { std::string_view name; BuiltinParameterForm form; };
+include/dds/xtypes/detail/BuiltinCatalog.hpp	29	SIGNATURE_CANDIDATE	inline const BuiltinCatalogEntry* find_builtin_annotation(std::string_view name) noexcept {
+include/dds/xtypes/detail/BuiltinCatalog.hpp	33	SIGNATURE_CANDIDATE	inline bool builtin_contextual_form(BuiltinParameterForm form) noexcept {
+include/dds/xtypes/detail/BuiltinCatalog.hpp	36	SIGNATURE_CANDIDATE	inline bool builtin_declaration_supported(BuiltinParameterForm form) noexcept {
+include/dds/xtypes/detail/BuiltinCatalog.hpp	41	SIGNATURE_CANDIDATE	inline std::size_t builtin_special_parameter_count(BuiltinParameterForm form) noexcept {
+include/dds/xtypes/detail/BuiltinCatalog.hpp	48	SIGNATURE_CANDIDATE	inline std::string_view builtin_special_parameter_name(BuiltinParameterForm form,std::size_t index) {
+include/dds/xtypes/detail/BuiltinCatalog.hpp	55	SIGNATURE_CANDIDATE	inline std::shared_ptr<const AnnotationDeclaration> make_builtin_declaration(std::string_view name,
+include/dds/xtypes/detail/BuiltinCatalog.hpp	59	SIGNATURE_CANDIDATE	TypeArenaBuilder arena(limits);
+include/dds/xtypes/detail/BuiltinCatalog.hpp	70	SIGNATURE_CANDIDATE	param("allowed_kinds",node(BitmaskSpec{"DataRepresentationMask",32,Extensibility::Appendable,
+include/dds/xtypes/detail/BuiltinCatalog.hpp	74	SIGNATURE_CANDIDATE	param("value",node(PrimitiveSpec{Kind::Boolean}),AnnotationValue{true});break;
+include/dds/xtypes/detail/BuiltinCatalog.hpp	76	SIGNATURE_CANDIDATE	param("value",node(PrimitiveSpec{Kind::UInt16}));break;
+include/dds/xtypes/detail/BuiltinCatalog.hpp	78	SIGNATURE_CANDIDATE	param("value",node(PrimitiveSpec{Kind::UInt32}));break;
+include/dds/xtypes/detail/BuiltinCatalog.hpp	80	SIGNATURE_CANDIDATE	param("value",node(StringSpec{Kind::String8,0}),name=="hashid"?
+include/dds/xtypes/detail/BuiltinCatalog.hpp	83	SIGNATURE_CANDIDATE	param("value",enumeration("autoid::AutoidKind",{{"SEQUENTIAL",0},{"HASH",1}}),AnnotationValue{std::int64_t{1}});break;
+include/dds/xtypes/detail/BuiltinCatalog.hpp	85	SIGNATURE_CANDIDATE	param("value",enumeration("extensibility::ExtensibilityKind",{{"FINAL",0},{"APPENDABLE",1},{"MUTABLE",2}}));break;
+include/dds/xtypes/detail/BuiltinCatalog.hpp	87	SIGNATURE_CANDIDATE	param("value",enumeration("TryConstructFailAction",{{"DISCARD",0},{"USE_DEFAULT",1},{"TRIM",2}}),AnnotationValue{std::int64_t{1}});break;
+include/dds/xtypes/detail/BuiltinCatalog.hpp	90	SIGNATURE_CANDIDATE	param("name",string,AnnotationValue{std::string{}});param("platform",string,AnnotationValue{std::string{"*"}});break;
+include/dds/xtypes/detail/BuiltinCatalog.hpp	94	SIGNATURE_CANDIDATE	param("language",string,AnnotationValue{std::string{"*"}});
+include/dds/xtypes/detail/BuiltinCatalog.hpp	95	SIGNATURE_CANDIDATE	param("placement",enumeration("verbatim::PlacementKind",{{"BEGIN_FILE",0},{"BEFORE_DECLARATION",1},
+include/dds/xtypes/detail/BuiltinCatalog.hpp	97	SIGNATURE_CANDIDATE	param("text",string);break;
+include/dds/xtypes/detail/BuiltinDetails.hpp	10	TYPE_OR_ALIAS	enum class VerbatimPlacement {
+include/dds/xtypes/detail/BuiltinDetails.hpp	22	TYPE_OR_ALIAS	struct VerbatimText {
+include/dds/xtypes/detail/BuiltinDetails.hpp	30	TYPE_OR_ALIAS	struct TextAnnotationLimits {
+include/dds/xtypes/detail/BuiltinDetails.hpp	34	TYPE_OR_ALIAS	class BuiltinTextDetails final {
+include/dds/xtypes/detail/BuiltinDetails.hpp	51	TYPE_OR_ALIAS	class BuiltinTextBuilder final {
+include/dds/xtypes/detail/BuiltinDetails.hpp	97	TYPE_OR_ALIAS	struct EnumLiteralNamePolicy {
+include/dds/xtypes/detail/BuiltinDetails.hpp	14	SIGNATURE_CANDIDATE	inline void validate_verbatim_placement(VerbatimPlacement p) {
+include/dds/xtypes/detail/BuiltinDetails.hpp	26	SIGNATURE_CANDIDATE	bool applies_to(std::string_view target_language) const noexcept {
+include/dds/xtypes/detail/BuiltinDetails.hpp	36	SIGNATURE_CANDIDATE	const std::optional<std::string>& unit() const noexcept { return unit_; }
+include/dds/xtypes/detail/BuiltinDetails.hpp	38	SIGNATURE_CANDIDATE	const std::optional<std::string>& decoded_hash_id() const noexcept { return decoded_hash_id_; }
+include/dds/xtypes/detail/BuiltinDetails.hpp	39	SIGNATURE_CANDIDATE	const std::vector<VerbatimText>& verbatim() const noexcept { return verbatim_; }
+include/dds/xtypes/detail/BuiltinDetails.hpp	42	SIGNATURE_CANDIDATE	BuiltinTextDetails(std::optional<std::string> unit,std::vector<VerbatimText> verbatim,
+include/dds/xtypes/detail/BuiltinDetails.hpp	53	SIGNATURE_CANDIDATE	explicit BuiltinTextBuilder(TextAnnotationLimits limits={}) : remaining_(limits) {}
+include/dds/xtypes/detail/BuiltinDetails.hpp	54	SIGNATURE_CANDIDATE	void set_unit(std::string_view value) {
+include/dds/xtypes/detail/BuiltinDetails.hpp	57	SIGNATURE_CANDIDATE	debit_entry(budget);
+include/dds/xtypes/detail/BuiltinDetails.hpp	58	SIGNATURE_CANDIDATE	debit_text(budget,value);
+include/dds/xtypes/detail/BuiltinDetails.hpp	62	SIGNATURE_CANDIDATE	void add_verbatim(std::string_view text,std::string_view language="*",
+include/dds/xtypes/detail/BuiltinDetails.hpp	64	SIGNATURE_CANDIDATE	validate_verbatim_placement(placement);
+include/dds/xtypes/detail/BuiltinDetails.hpp	66	SIGNATURE_CANDIDATE	debit_entry(budget);
+include/dds/xtypes/detail/BuiltinDetails.hpp	67	SIGNATURE_CANDIDATE	debit_text(budget,text);
+include/dds/xtypes/detail/BuiltinDetails.hpp	68	SIGNATURE_CANDIDATE	debit_text(budget,language);
+include/dds/xtypes/detail/BuiltinDetails.hpp	73	SIGNATURE_CANDIDATE	void set_decoded_hash_id(std::string_view value) {
+include/dds/xtypes/detail/BuiltinDetails.hpp	76	SIGNATURE_CANDIDATE	debit_entry(budget);debit_text(budget,value);
+include/dds/xtypes/detail/BuiltinDetails.hpp	79	SIGNATURE_CANDIDATE	BuiltinTextDetails freeze() const { return BuiltinTextDetails(unit_,verbatim_,decoded_hash_id_); }
+include/dds/xtypes/detail/BuiltinDetails.hpp	81	SIGNATURE_CANDIDATE	static void debit_entry(TextAnnotationLimits& limits) {
+include/dds/xtypes/detail/BuiltinDetails.hpp	85	SIGNATURE_CANDIDATE	static void debit_text(TextAnnotationLimits& limits,std::string_view value) {
+include/dds/xtypes/detail/BuiltinDetails.hpp	99	SIGNATURE_CANDIDATE	bool ignore() const noexcept { return declared.value_or(false); }
+include/dds/xtypes/detail/BuiltinDetails.hpp	101	SIGNATURE_CANDIDATE	inline bool ignore_enum_literal_names(EnumLiteralNamePolicy a,EnumLiteralNamePolicy b) noexcept {
+include/dds/xtypes/detail/BuiltinDetails.hpp	107	SIGNATURE_CANDIDATE	inline bool enum_literal_names_compatible(const std::vector<EnumLiteral>& a,
+include/dds/xtypes/detail/BuiltinResolver.hpp	6	TYPE_OR_ALIAS	struct AggregateAnnotations {
+include/dds/xtypes/detail/BuiltinResolver.hpp	12	TYPE_OR_ALIAS	struct ResolvedAggregateAnnotations {
+include/dds/xtypes/detail/BuiltinResolver.hpp	32	TYPE_OR_ALIAS	struct StructMemberAnnotations {
+include/dds/xtypes/detail/BuiltinResolver.hpp	47	TYPE_OR_ALIAS	struct StructMemberDeclaration {
+include/dds/xtypes/detail/BuiltinResolver.hpp	17	SIGNATURE_CANDIDATE	inline ResolvedAggregateAnnotations resolve_aggregate_annotations(const AggregateAnnotations& a,
+include/dds/xtypes/detail/BuiltinResolver.hpp	24	SIGNATURE_CANDIDATE	inline CollectionFlags resolve_collection_flags(const AnnotationSetting<TryConstruct>& action = {},
+include/dds/xtypes/detail/BuiltinResolver.hpp	27	SIGNATURE_CANDIDATE	validate_try_construct(resolved);
+include/dds/xtypes/detail/BuiltinResolver.hpp	36	SIGNATURE_CANDIDATE	inline void apply_struct_member_flags(StructMember& member,const StructMemberAnnotations& a,bool has_base) {
+include/dds/xtypes/detail/BuiltinResolver.hpp	58	SIGNATURE_CANDIDATE	inline StructSpec resolve_struct(std::string name, std::optional<NodeId> base,
+include/dds/xtypes/detail/BuiltinResolver.hpp	80	SIGNATURE_CANDIDATE	apply_struct_member_flags(member,{m.key,m.optional,m.must_understand,m.external,m.non_serialized,m.try_construct},bool(base));
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	8	TYPE_OR_ALIAS	struct BuiltinSiteLimits {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	16	TYPE_OR_ALIAS	struct BuiltinOccurrence {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	23	TYPE_OR_ALIAS	using BuiltinOccurrenceRef=std::shared_ptr<const BuiltinOccurrence>;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	24	TYPE_OR_ALIAS	using BuiltinOccurrences=std::vector<BuiltinOccurrenceRef>;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	30	TYPE_OR_ALIAS	class BuiltinSiteDetails final {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	32	TYPE_OR_ALIAS	using Ref = std::shared_ptr<const BuiltinSiteDetails>;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	68	TYPE_OR_ALIAS	using Text = std::map<AnnotationSite, BuiltinTextDetails>;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	69	TYPE_OR_ALIAS	using Enums = std::map<NodeId, AnnotationSetting<bool>>;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	70	TYPE_OR_ALIAS	using Occurrences=std::map<AnnotationSite,BuiltinOccurrences>;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	78	TYPE_OR_ALIAS	class BuiltinSiteBuilder final {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	20	SIGNATURE_CANDIDATE	BuiltinOccurrence(std::string n,std::optional<AnnotationLexicalValues> v,AnnotationOrder o={})
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	25	SIGNATURE_CANDIDATE	inline const BuiltinOccurrences& empty_builtin_occurrences() noexcept {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	33	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	34	SIGNATURE_CANDIDATE	template<class Visitor> void visit_text(Visitor&& v) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	37	SIGNATURE_CANDIDATE	template<class Visitor> void visit_enums(Visitor&& v) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	40	SIGNATURE_CANDIDATE	template<class Visitor> void visit_occurrences(Visitor&& v) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	43	SIGNATURE_CANDIDATE	template<class Visitor> void visit_occurrence_sites(Visitor&& v) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	46	SIGNATURE_CANDIDATE	const BuiltinOccurrences& occurrences_at(AnnotationSite site) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	47	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	51	SIGNATURE_CANDIDATE	const BuiltinTextDetails* text_at(AnnotationSite site) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	52	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_, site);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	56	SIGNATURE_CANDIDATE	AnnotationSetting<bool> enum_setting(NodeId id) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	62	SIGNATURE_CANDIDATE	EnumLiteralNamePolicy enum_policy(NodeId id) const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	71	SIGNATURE_CANDIDATE	BuiltinSiteDetails(TypeArena::Ref arena, Text text, Enums enums,Occurrences occurrences)
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	80	SIGNATURE_CANDIDATE	explicit BuiltinSiteBuilder(TypeArena::Ref arena, BuiltinSiteLimits limits = {})
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	84	SIGNATURE_CANDIDATE	BuiltinSiteBuilder(const BuiltinSiteBuilder&) = delete;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	85	SIGNATURE_CANDIDATE	BuiltinSiteBuilder& operator=(const BuiltinSiteBuilder&) = delete;
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	88	SIGNATURE_CANDIDATE	void add_text(AnnotationSite site, const BuiltinTextDetails& details) {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	89	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_, site);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	94	SIGNATURE_CANDIDATE	debit(budget.sites, 1);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	95	SIGNATURE_CANDIDATE	debit(budget.applications, details.verbatim().size());
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	113	SIGNATURE_CANDIDATE	void add_enum_setting(NodeId id, AnnotationSetting<bool> setting) {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	119	SIGNATURE_CANDIDATE	debit(budget.sites, 1);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	120	SIGNATURE_CANDIDATE	debit(budget.applications, 1);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	124	SIGNATURE_CANDIDATE	void add_occurrence(AnnotationSite site,BuiltinOccurrenceRef occurrence) {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	125	SIGNATURE_CANDIDATE	validate_annotation_site(*arena_,site);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	128	SIGNATURE_CANDIDATE	validate_annotation_order_append(it==occurrences_.end()?AnnotationOrder{}:it->second.back()->order,occurrence->order);
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	130	SIGNATURE_CANDIDATE	debit(budget.applications,1);debit(budget.text_bytes,occurrence->name.size());
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	139	SIGNATURE_CANDIDATE	BuiltinSiteDetails::Ref freeze() const {
+include/dds/xtypes/detail/BuiltinSiteDetails.hpp	143	SIGNATURE_CANDIDATE	static void debit(std::size_t& remaining, std::size_t amount) {
+include/dds/xtypes/detail/EnumeratedResolver.hpp	6	TYPE_OR_ALIAS	struct EnumLiteralDeclaration {
+include/dds/xtypes/detail/EnumeratedResolver.hpp	11	TYPE_OR_ALIAS	struct BitFlagDeclaration {
+include/dds/xtypes/detail/EnumeratedResolver.hpp	16	TYPE_OR_ALIAS	struct EnumeratedDeclarationLimits {
+include/dds/xtypes/detail/EnumeratedResolver.hpp	19	SIGNATURE_CANDIDATE	inline EnumSpec resolve_enum(std::string name,
+include/dds/xtypes/detail/EnumeratedResolver.hpp	39	SIGNATURE_CANDIDATE	validate_enum(result.name, result.bound, result.ext, result.literals);
+include/dds/xtypes/detail/EnumeratedResolver.hpp	44	SIGNATURE_CANDIDATE	inline BitmaskSpec resolve_bitmask(std::string name,
+include/dds/xtypes/detail/EnumeratedResolver.hpp	59	SIGNATURE_CANDIDATE	validate_bitmask(result.name, result.bound, result.ext, result.flags);
+include/dds/xtypes/detail/MemberDefaults.hpp	9	TYPE_OR_ALIAS	struct MemberDefaultSite {
+include/dds/xtypes/detail/MemberDefaults.hpp	16	TYPE_OR_ALIAS	struct MemberDefaultTarget { NodeId type; bool optional; };
+include/dds/xtypes/detail/MemberDefaults.hpp	30	TYPE_OR_ALIAS	enum class MemberDefaultKind { Absent, TypeDefault, Explicit, AliasDefault, Unknown };
+include/dds/xtypes/detail/MemberDefaults.hpp	31	TYPE_OR_ALIAS	struct MemberDefaultSelection {
+include/dds/xtypes/detail/MemberDefaults.hpp	38	TYPE_OR_ALIAS	struct MemberDefaultLimits {
+include/dds/xtypes/detail/MemberDefaults.hpp	44	TYPE_OR_ALIAS	class MemberDefaults final {
+include/dds/xtypes/detail/MemberDefaults.hpp	46	TYPE_OR_ALIAS	using Ref=std::shared_ptr<const MemberDefaults>;
+include/dds/xtypes/detail/MemberDefaults.hpp	91	TYPE_OR_ALIAS	using Entries=std::map<MemberDefaultSite,AnnotationValue>;
+include/dds/xtypes/detail/MemberDefaults.hpp	92	TYPE_OR_ALIAS	using Aliases=std::map<NodeId,AnnotationValue>;
+include/dds/xtypes/detail/MemberDefaults.hpp	93	TYPE_OR_ALIAS	using UnknownMembers=std::set<MemberDefaultSite>;
+include/dds/xtypes/detail/MemberDefaults.hpp	94	TYPE_OR_ALIAS	using UnknownAliases=std::set<NodeId>;
+include/dds/xtypes/detail/MemberDefaults.hpp	123	TYPE_OR_ALIAS	class MemberDefaultBuilder final {
+include/dds/xtypes/detail/MemberDefaults.hpp	12	SIGNATURE_CANDIDATE	bool operator<(const MemberDefaultSite& other) const noexcept {
+include/dds/xtypes/detail/MemberDefaults.hpp	17	SIGNATURE_CANDIDATE	inline MemberDefaultTarget member_default_target(const TypeSpec& spec, MemberDefaultSite site) {
+include/dds/xtypes/detail/MemberDefaults.hpp	25	SIGNATURE_CANDIDATE	inline MemberDefaultTarget member_default_target(const TypeArena& arena, MemberDefaultSite site) {
+include/dds/xtypes/detail/MemberDefaults.hpp	47	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/MemberDefaults.hpp	49	SIGNATURE_CANDIDATE	template<class Visitor> void visit_explicit(Visitor&& visitor) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	52	SIGNATURE_CANDIDATE	template<class Visitor> void visit_alias_explicit(Visitor&& visitor) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	55	SIGNATURE_CANDIDATE	template<class Visitor> void visit_unknown_members(Visitor&& visitor) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	58	SIGNATURE_CANDIDATE	template<class Visitor> void visit_unknown_aliases(Visitor&& visitor) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	61	SIGNATURE_CANDIDATE	bool unknown_member(MemberDefaultSite site) const {return unknown_members_.count(site)!=0;}
+include/dds/xtypes/detail/MemberDefaults.hpp	62	SIGNATURE_CANDIDATE	bool unknown_alias(NodeId id) const {return unknown_aliases_.count(id)!=0;}
+include/dds/xtypes/detail/MemberDefaults.hpp	63	SIGNATURE_CANDIDATE	const AnnotationValue* explicit_at(MemberDefaultSite site) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	66	SIGNATURE_CANDIDATE	const AnnotationValue* explicit_alias(NodeId id) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	69	SIGNATURE_CANDIDATE	MemberDefaultSelection lookup(MemberDefaultSite site, std::size_t steps=1000000) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	72	SIGNATURE_CANDIDATE	MemberDefaultSelection lookup_with_budget(MemberDefaultSite site,std::size_t& steps) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	80	SIGNATURE_CANDIDATE	MemberDefaultSelection lookup_alias(NodeId id,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	84	SIGNATURE_CANDIDATE	MemberDefaultSelection lookup_alias_with_budget(NodeId id,std::size_t& steps) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	95	SIGNATURE_CANDIDATE	MemberDefaults(TypeArena::Ref arena, Entries entries, Aliases aliases,
+include/dds/xtypes/detail/MemberDefaults.hpp	101	SIGNATURE_CANDIDATE	MemberDefaultSelection resolve_type_default(NodeId type,std::size_t& steps) const {
+include/dds/xtypes/detail/MemberDefaults.hpp	125	SIGNATURE_CANDIDATE	explicit MemberDefaultBuilder(TypeArena::Ref arena, MemberDefaultLimits limits={})
+include/dds/xtypes/detail/MemberDefaults.hpp	129	SIGNATURE_CANDIDATE	MemberDefaultBuilder(const MemberDefaultBuilder&)=delete;
+include/dds/xtypes/detail/MemberDefaults.hpp	130	SIGNATURE_CANDIDATE	MemberDefaultBuilder& operator=(const MemberDefaultBuilder&)=delete;
+include/dds/xtypes/detail/MemberDefaults.hpp	133	SIGNATURE_CANDIDATE	void add(MemberDefaultSite site, const AnnotationValue& value) {
+include/dds/xtypes/detail/MemberDefaults.hpp	137	SIGNATURE_CANDIDATE	add_value(entries_,site,target.type,value);
+include/dds/xtypes/detail/MemberDefaults.hpp	139	SIGNATURE_CANDIDATE	void add_alias(NodeId id,const AnnotationValue& value) {
+include/dds/xtypes/detail/MemberDefaults.hpp	143	SIGNATURE_CANDIDATE	add_value(aliases_,id,id,value);
+include/dds/xtypes/detail/MemberDefaults.hpp	147	SIGNATURE_CANDIDATE	void mark_unknown_member(MemberDefaultSite site) {
+include/dds/xtypes/detail/MemberDefaults.hpp	150	SIGNATURE_CANDIDATE	add_unknown(unknown_members_,site);
+include/dds/xtypes/detail/MemberDefaults.hpp	152	SIGNATURE_CANDIDATE	void mark_unknown_alias(NodeId id) {
+include/dds/xtypes/detail/MemberDefaults.hpp	155	SIGNATURE_CANDIDATE	add_unknown(unknown_aliases_,id);
+include/dds/xtypes/detail/MemberDefaults.hpp	157	SIGNATURE_CANDIDATE	MemberDefaults::Ref freeze() const {
+include/dds/xtypes/detail/MemberDefaults.hpp	167	SIGNATURE_CANDIDATE	template<class Set,class Key> void add_unknown(Set& set,Key key) {
+include/dds/xtypes/detail/MemberDefaults.hpp	175	SIGNATURE_CANDIDATE	void add_value(Map& map,Key key,NodeId type,const AnnotationValue& value) {
+include/dds/xtypes/detail/MetadataContracts.hpp	10	SIGNATURE_CANDIDATE	inline void require_metadata_arena(const ArenaRef& arena, const SidecarRefs&... sidecars) {
+include/dds/xtypes/detail/MetadataContracts.hpp	20	SIGNATURE_CANDIDATE	inline void validate_explicit_default_ranges(const Defaults& defaults, const Ranges& ranges,
+include/dds/xtypes/detail/NumericRanges.hpp	9	TYPE_OR_ALIAS	struct NumericRange { std::optional<AnnotationValue> min, max; };
+include/dds/xtypes/detail/NumericRanges.hpp	17	TYPE_OR_ALIAS	using T=std::decay_t<decltype(x)>;
+include/dds/xtypes/detail/NumericRanges.hpp	82	TYPE_OR_ALIAS	enum class DefaultRangeStatus { Absent, Unconstrained, WithinRange, OutsideRange, Unknown };
+include/dds/xtypes/detail/NumericRanges.hpp	83	TYPE_OR_ALIAS	struct DefaultRangeAssessment {
+include/dds/xtypes/detail/NumericRanges.hpp	88	TYPE_OR_ALIAS	class NumericRanges final {
+include/dds/xtypes/detail/NumericRanges.hpp	90	TYPE_OR_ALIAS	using Ref=std::shared_ptr<const NumericRanges>;
+include/dds/xtypes/detail/NumericRanges.hpp	175	TYPE_OR_ALIAS	using Aliases=std::map<NodeId,NumericRange>;
+include/dds/xtypes/detail/NumericRanges.hpp	176	TYPE_OR_ALIAS	using Members=std::map<MemberDefaultSite,NumericRange>;
+include/dds/xtypes/detail/NumericRanges.hpp	177	TYPE_OR_ALIAS	using Collections=std::map<AnnotationSite,NumericRange>;
+include/dds/xtypes/detail/NumericRanges.hpp	209	TYPE_OR_ALIAS	class NumericRangeBuilder final {
+include/dds/xtypes/detail/NumericRanges.hpp	10	SIGNATURE_CANDIDATE	inline void range_step(std::size_t& steps) {
+include/dds/xtypes/detail/NumericRanges.hpp	14	SIGNATURE_CANDIDATE	inline int compare_range_value(const AnnotationValue& a,const AnnotationValue& b) {
+include/dds/xtypes/detail/NumericRanges.hpp	42	SIGNATURE_CANDIDATE	inline void intersect_range(NumericRange& out,const NumericRange& next) {
+include/dds/xtypes/detail/NumericRanges.hpp	48	SIGNATURE_CANDIDATE	inline void validate_numeric_range(const TypeArena& arena,NodeId type,const NumericRange& r,std::size_t& steps) {
+include/dds/xtypes/detail/NumericRanges.hpp	52	SIGNATURE_CANDIDATE	range_step(steps);
+include/dds/xtypes/detail/NumericRanges.hpp	63	SIGNATURE_CANDIDATE	compare_range_value(**v,**v);
+include/dds/xtypes/detail/NumericRanges.hpp	69	SIGNATURE_CANDIDATE	inline NodeId collection_range_target(const TypeArena& arena,AnnotationSite site) {
+include/dds/xtypes/detail/NumericRanges.hpp	70	SIGNATURE_CANDIDATE	validate_annotation_site(arena,site);
+include/dds/xtypes/detail/NumericRanges.hpp	91	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept {return arena_;}
+include/dds/xtypes/detail/NumericRanges.hpp	92	SIGNATURE_CANDIDATE	template<class Visitor> void visit_aliases(Visitor&& v) const {
+include/dds/xtypes/detail/NumericRanges.hpp	95	SIGNATURE_CANDIDATE	template<class Visitor> void visit_members(Visitor&& v) const {
+include/dds/xtypes/detail/NumericRanges.hpp	98	SIGNATURE_CANDIDATE	template<class Visitor> void visit_collections(Visitor&& v) const {
+include/dds/xtypes/detail/NumericRanges.hpp	101	SIGNATURE_CANDIDATE	const NumericRange* declared_collection(AnnotationSite site) const {
+include/dds/xtypes/detail/NumericRanges.hpp	105	SIGNATURE_CANDIDATE	NumericRange effective_collection(AnnotationSite site,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/NumericRanges.hpp	108	SIGNATURE_CANDIDATE	bool contains_collection(AnnotationSite site,const AnnotationValue& value,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/NumericRanges.hpp	113	SIGNATURE_CANDIDATE	const NumericRange* declared_member(MemberDefaultSite site) const {
+include/dds/xtypes/detail/NumericRanges.hpp	116	SIGNATURE_CANDIDATE	const NumericRange* declared_alias(NodeId id) const {
+include/dds/xtypes/detail/NumericRanges.hpp	119	SIGNATURE_CANDIDATE	NumericRange effective(MemberDefaultSite site,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/NumericRanges.hpp	122	SIGNATURE_CANDIDATE	bool contains(MemberDefaultSite site,const AnnotationValue& value,std::size_t steps=1000000) const {
+include/dds/xtypes/detail/NumericRanges.hpp	129	SIGNATURE_CANDIDATE	DefaultRangeAssessment assess_default(MemberDefaultSite site,
+include/dds/xtypes/detail/NumericRanges.hpp	133	SIGNATURE_CANDIDATE	range_step(steps);
+include/dds/xtypes/detail/NumericRanges.hpp	152	SIGNATURE_CANDIDATE	void validate_explicit_default(MemberDefaultSite site,const AnnotationValue& value,std::size_t& steps) const {
+include/dds/xtypes/detail/NumericRanges.hpp	157	SIGNATURE_CANDIDATE	void validate_alias_default(NodeId id,const AnnotationValue& value,std::size_t& steps) const {
+include/dds/xtypes/detail/NumericRanges.hpp	165	SIGNATURE_CANDIDATE	bool contains_range(MemberDefaultSite site,const AnnotationValue& value,const NumericRange& r,std::size_t& steps) const {
+include/dds/xtypes/detail/NumericRanges.hpp	168	SIGNATURE_CANDIDATE	bool contains_type_range(NodeId type,const AnnotationValue& value,const NumericRange& r,std::size_t& steps) const {
+include/dds/xtypes/detail/NumericRanges.hpp	171	SIGNATURE_CANDIDATE	compare_range_value(value,value);
+include/dds/xtypes/detail/NumericRanges.hpp	178	SIGNATURE_CANDIDATE	NumericRanges(TypeArena::Ref arena,Aliases aliases,Members members,Collections collections)
+include/dds/xtypes/detail/NumericRanges.hpp	180	SIGNATURE_CANDIDATE	NumericRange effective_type(NodeId id,std::size_t& steps) const {
+include/dds/xtypes/detail/NumericRanges.hpp	191	SIGNATURE_CANDIDATE	NumericRange effective_member(MemberDefaultSite site,std::size_t& steps) const {
+include/dds/xtypes/detail/NumericRanges.hpp	197	SIGNATURE_CANDIDATE	NumericRange collection_effective(AnnotationSite site,std::size_t& steps) const {
+include/dds/xtypes/detail/NumericRanges.hpp	198	SIGNATURE_CANDIDATE	range_step(steps);
+include/dds/xtypes/detail/NumericRanges.hpp	211	SIGNATURE_CANDIDATE	explicit NumericRangeBuilder(TypeArena::Ref arena,std::size_t entries=100000,std::size_t steps=1000000)
+include/dds/xtypes/detail/NumericRanges.hpp	215	SIGNATURE_CANDIDATE	NumericRangeBuilder(const NumericRangeBuilder&) = delete;
+include/dds/xtypes/detail/NumericRanges.hpp	216	SIGNATURE_CANDIDATE	NumericRangeBuilder& operator=(const NumericRangeBuilder&) = delete;
+include/dds/xtypes/detail/NumericRanges.hpp	217	SIGNATURE_CANDIDATE	void add_alias(NodeId id,const NumericRange& r) {
+include/dds/xtypes/detail/NumericRanges.hpp	219	SIGNATURE_CANDIDATE	add(aliases_,id,id,r);
+include/dds/xtypes/detail/NumericRanges.hpp	221	SIGNATURE_CANDIDATE	void add_member(MemberDefaultSite site,const NumericRange& r) {
+include/dds/xtypes/detail/NumericRanges.hpp	222	SIGNATURE_CANDIDATE	add(members_,site,member_default_target(*arena_,site).type,r);
+include/dds/xtypes/detail/NumericRanges.hpp	224	SIGNATURE_CANDIDATE	void add_collection(AnnotationSite site,const NumericRange& r) {
+include/dds/xtypes/detail/NumericRanges.hpp	225	SIGNATURE_CANDIDATE	add(collections_,site,collection_range_target(*arena_,site),r);
+include/dds/xtypes/detail/NumericRanges.hpp	227	SIGNATURE_CANDIDATE	NumericRanges::Ref freeze(std::size_t steps=1000000) const {
+include/dds/xtypes/detail/NumericRanges.hpp	235	SIGNATURE_CANDIDATE	template<class Map,class Key> void add(Map& map,Key key,NodeId type,const NumericRange& r) {
+include/dds/xtypes/detail/NumericRanges.hpp	239	SIGNATURE_CANDIDATE	validate_numeric_range(*arena_,type,r,steps);
+include/dds/xtypes/detail/RelatedKeyView.hpp	9	TYPE_OR_ALIAS	enum class RelatedKeyKind { Erased, Holder };
+include/dds/xtypes/detail/RelatedKeyView.hpp	10	TYPE_OR_ALIAS	class RelatedKeyView final {
+include/dds/xtypes/detail/RelatedKeyView.hpp	99	TYPE_OR_ALIAS	struct Location { NodeId owner; std::size_t index; };
+include/dds/xtypes/detail/RelatedKeyView.hpp	12	SIGNATURE_CANDIDATE	RelatedKeyView(TypeArena::Ref arena, NodeId id, RelatedKeyKind kind,
+include/dds/xtypes/detail/RelatedKeyView.hpp	56	SIGNATURE_CANDIDATE	RelatedKeyView(const RelatedKeyView&) = default;
+include/dds/xtypes/detail/RelatedKeyView.hpp	57	SIGNATURE_CANDIDATE	RelatedKeyView& operator=(const RelatedKeyView&) = delete;
+include/dds/xtypes/detail/RelatedKeyView.hpp	58	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/RelatedKeyView.hpp	59	SIGNATURE_CANDIDATE	NodeId root() const noexcept { return root_; }
+include/dds/xtypes/detail/RelatedKeyView.hpp	60	SIGNATURE_CANDIDATE	bool is_union() const noexcept { return union_; }
+include/dds/xtypes/detail/RelatedKeyView.hpp	61	SIGNATURE_CANDIDATE	bool original_has_key() const noexcept { return explicit_key_; }
+include/dds/xtypes/detail/RelatedKeyView.hpp	62	SIGNATURE_CANDIDATE	std::size_t struct_member_count() const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	63	SIGNATURE_CANDIDATE	require_structure(); return members_.size();
+include/dds/xtypes/detail/RelatedKeyView.hpp	66	SIGNATURE_CANDIDATE	const StructMember& struct_member_at(std::size_t index) const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	67	SIGNATURE_CANDIDATE	require_structure();
+include/dds/xtypes/detail/RelatedKeyView.hpp	71	SIGNATURE_CANDIDATE	NodeId struct_member_owner(std::size_t index) const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	72	SIGNATURE_CANDIDATE	require_structure(); return members_.at(index).owner;
+include/dds/xtypes/detail/RelatedKeyView.hpp	74	SIGNATURE_CANDIDATE	bool struct_member_is_key(std::size_t index) const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	75	SIGNATURE_CANDIDATE	struct_member_at(index); return kind_ == RelatedKeyKind::Holder;
+include/dds/xtypes/detail/RelatedKeyView.hpp	80	SIGNATURE_CANDIDATE	bool struct_member_is_must_understand(std::size_t index) const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	84	SIGNATURE_CANDIDATE	NodeId discriminator_type() const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	85	SIGNATURE_CANDIDATE	require_union(); return std::get<UnionSpec>(arena_->at(root_)).discriminator;
+include/dds/xtypes/detail/RelatedKeyView.hpp	87	SIGNATURE_CANDIDATE	bool discriminator_is_key() const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	88	SIGNATURE_CANDIDATE	require_union(); return kind_ == RelatedKeyKind::Holder && explicit_key_;
+include/dds/xtypes/detail/RelatedKeyView.hpp	90	SIGNATURE_CANDIDATE	std::size_t union_branch_count() const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	91	SIGNATURE_CANDIDATE	require_union();
+include/dds/xtypes/detail/RelatedKeyView.hpp	94	SIGNATURE_CANDIDATE	const UnionBranch& union_branch_at(std::size_t index) const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	100	SIGNATURE_CANDIDATE	void require_structure() const {
+include/dds/xtypes/detail/RelatedKeyView.hpp	103	SIGNATURE_CANDIDATE	void require_union() const {
+include/dds/xtypes/detail/ScopeDefaults.hpp	8	TYPE_OR_ALIAS	enum class AutoId { Sequential, Hash };
+include/dds/xtypes/detail/ScopeDefaults.hpp	27	TYPE_OR_ALIAS	struct ScopeDefaults {
+include/dds/xtypes/detail/ScopeDefaults.hpp	44	TYPE_OR_ALIAS	struct ModuleDefaultSettings {
+include/dds/xtypes/detail/ScopeDefaults.hpp	50	TYPE_OR_ALIAS	struct ModuleDefaultsRecord {
+include/dds/xtypes/detail/ScopeDefaults.hpp	13	SIGNATURE_CANDIDATE	AnnotationSetting() = default;
+include/dds/xtypes/detail/ScopeDefaults.hpp	14	SIGNATURE_CANDIDATE	static AnnotationSetting bare() { return AnnotationSetting(true, {}); }
+include/dds/xtypes/detail/ScopeDefaults.hpp	15	SIGNATURE_CANDIDATE	static AnnotationSetting explicit_value(T value) { return AnnotationSetting(true, std::move(value)); }
+include/dds/xtypes/detail/ScopeDefaults.hpp	16	SIGNATURE_CANDIDATE	bool present() const noexcept { return present_; }
+include/dds/xtypes/detail/ScopeDefaults.hpp	17	SIGNATURE_CANDIDATE	const std::optional<T>& argument() const noexcept { return argument_; }
+include/dds/xtypes/detail/ScopeDefaults.hpp	18	SIGNATURE_CANDIDATE	T resolve(T absent, T bare_value) const {
+include/dds/xtypes/detail/ScopeDefaults.hpp	22	SIGNATURE_CANDIDATE	AnnotationSetting(bool present, std::optional<T> argument)
+include/dds/xtypes/detail/ScopeDefaults.hpp	32	SIGNATURE_CANDIDATE	inline AutoId resolve_autoid(const AnnotationSetting<AutoId>& setting, AutoId inherited) {
+include/dds/xtypes/detail/ScopeDefaults.hpp	38	SIGNATURE_CANDIDATE	inline ScopeDefaults resolve_module_defaults(ScopeDefaults enclosing,
+include/dds/xtypes/detail/ScopeDefaults.hpp	42	SIGNATURE_CANDIDATE	restrict_representation_scope(enclosing.representations, representations)};
+include/dds/xtypes/detail/ScopeDefaults.hpp	59	SIGNATURE_CANDIDATE	inline void validate_module_reopen(const ModuleDefaultsRecord& original,
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	9	SIGNATURE_CANDIDATE	inline void validate_member_witnesses(const ScopeArenaBuilder& builder,
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	22	SIGNATURE_CANDIDATE	inline void define_scoped_struct(ScopeArenaBuilder& builder, const SourceTypeRef& type,
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	30	SIGNATURE_CANDIDATE	validate_member_witnesses(builder, members, member_types, steps);
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	42	SIGNATURE_CANDIDATE	inline void define_scoped_union(ScopeArenaBuilder& builder, const SourceTypeRef& type,
+include/dds/xtypes/detail/ScopedAggregateResolver.hpp	52	SIGNATURE_CANDIDATE	validate_member_witnesses(builder, branches, branch_types, steps);
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	11	TYPE_OR_ALIAS	class ScopedAnnotationDeclarations final {
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	13	TYPE_OR_ALIAS	using Ref = std::shared_ptr<const ScopedAnnotationDeclarations>;
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	14	TYPE_OR_ALIAS	using Declaration = std::shared_ptr<const AnnotationDeclaration>;
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	43	TYPE_OR_ALIAS	using Entries = std::map<ScopeSymbolId, Declaration>;
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	53	TYPE_OR_ALIAS	class ScopedAnnotationDeclarationBuilder final {
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	94	TYPE_OR_ALIAS	struct Binding { ScopedAnnotationDeclarations::Declaration declaration; std::size_t checked; };
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	152	TYPE_OR_ALIAS	using T = std::decay_t<decltype(x)>;
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	186	TYPE_OR_ALIAS	using V=std::decay_t<decltype(v)>;
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	15	SIGNATURE_CANDIDATE	const ScopedTypeModel::Ref& types() const noexcept { return types_; }
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	16	SIGNATURE_CANDIDATE	const Declaration& at(const SourceAnnotationRef& ref) const {
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	19	SIGNATURE_CANDIDATE	const Declaration& lookup(ScopeSymbolId scope, std::string_view name,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	25	SIGNATURE_CANDIDATE	void validate_applications(const AnnotationAttachments::Ref& custom,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	44	SIGNATURE_CANDIDATE	static void debit(std::size_t& steps) {
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	48	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarations(ScopedTypeModel::Ref types, Entries entries)
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	55	SIGNATURE_CANDIDATE	explicit ScopedAnnotationDeclarationBuilder(ScopedTypeModel::Ref types,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	60	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarationBuilder(const ScopedAnnotationDeclarationBuilder&) = delete;
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	61	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarationBuilder& operator=(const ScopedAnnotationDeclarationBuilder&) = delete;
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	65	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarations::Declaration bind(const SourceAnnotationRef& ref,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	69	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarations::Declaration bind_definition(const SourceAnnotationDefinitionRef& definition,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	75	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarations::Declaration bind_canonical(const SourceAnnotationRef& ref) {
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	82	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarations::Ref freeze() const {
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	95	SIGNATURE_CANDIDATE	ScopedAnnotationDeclarations::Declaration bind_occurrence(const SourceAnnotationRef& ref, std::size_t ordinal,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	104	SIGNATURE_CANDIDATE	debit(remaining);
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	123	SIGNATURE_CANDIDATE	static void debit(std::size_t& steps) { ScopedAnnotationDeclarations::debit(steps); }
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	125	SIGNATURE_CANDIDATE	static bool same_constant_type(NodeId lhs, NodeId rhs, Read read,std::size_t& steps) {
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	146	SIGNATURE_CANDIDATE	static bool same_default(const std::optional<AnnotationValue>& a,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	165	SIGNATURE_CANDIDATE	bool consistent(const AnnotationDeclaration& a, const AnnotationDeclaration& b,
+include/dds/xtypes/detail/ScopedAnnotationDeclarations.hpp	175	SIGNATURE_CANDIDATE	static bool consistent_parameters(const std::vector<AnnotationParameter>& lhs,
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	10	TYPE_OR_ALIAS	class ScopedDeclarationModel final {
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	12	TYPE_OR_ALIAS	using Ref = std::shared_ptr<const ScopedDeclarationModel>;
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	13	SIGNATURE_CANDIDATE	ScopedDeclarationModel(ScopedTypeModel::Ref types, DeclarationMetadata::Ref metadata,
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	22	SIGNATURE_CANDIDATE	validate_scoped_type_usage(*types_, metadata_->parts().usage, usage_steps);
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	42	SIGNATURE_CANDIDATE	static Ref create(ScopedTypeModel::Ref types, DeclarationMetadataParts parts = {},
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	54	SIGNATURE_CANDIDATE	const ScopedTypeModel& types() const noexcept { return *types_; }
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	55	SIGNATURE_CANDIDATE	const DeclarationMetadata& metadata() const noexcept { return *metadata_; }
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	57	SIGNATURE_CANDIDATE	DeclarationMetadata::Ref metadata_ref() const noexcept { return metadata_; }
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	58	SIGNATURE_CANDIDATE	TypeRef type_ref(const SourceTypeRef& type) const {
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	61	SIGNATURE_CANDIDATE	TypeRef type_ref(const SourceAnnotationRef& annotation) const {
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	68	SIGNATURE_CANDIDATE	const ScopedAnnotationDeclarations::Ref& annotations() const noexcept { return annotations_; }
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	69	SIGNATURE_CANDIDATE	const ScopedModuleAnnotations::Ref& module_annotations() const noexcept { return modules_; }
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	72	SIGNATURE_CANDIDATE	AnnotationSite annotation_site(const SourceTypeRef& type, AnnotationSiteKind kind,
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	75	SIGNATURE_CANDIDATE	validate_annotation_site(types_->arena(), site);
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	78	SIGNATURE_CANDIDATE	AnnotationSite annotation_site(const SourceAnnotationRef& annotation, AnnotationSiteKind kind,
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	82	SIGNATURE_CANDIDATE	validate_annotation_site(*ref.arena(),site);
+include/dds/xtypes/detail/ScopedDeclarationModel.hpp	85	SIGNATURE_CANDIDATE	MemberDefaultSite member_site(const SourceTypeRef& type, std::size_t index) const {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	7	TYPE_OR_ALIAS	class ModuleAnnotationSite final {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	25	TYPE_OR_ALIAS	class ScopedModuleAnnotations final {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	27	TYPE_OR_ALIAS	using Ref=std::shared_ptr<const ScopedModuleAnnotations>;
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	28	TYPE_OR_ALIAS	using Storage=AnnotationApplicationStorage<ScopeSymbolId>;
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	43	TYPE_OR_ALIAS	class ScopedModuleAnnotationBuilder final {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	11	SIGNATURE_CANDIDATE	static ModuleAnnotationSite create(ScopedTypeModel::Ref types,ScopeSymbolId id) {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	16	SIGNATURE_CANDIDATE	ScopeSymbolId local_id(const ScopedTypeModel::Ref& types) const {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	21	SIGNATURE_CANDIDATE	ModuleAnnotationSite(ScopedTypeModel::Ref types,ScopeSymbolId id):types_(std::move(types)),id_(id) {}
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	29	SIGNATURE_CANDIDATE	const ScopedAnnotationDeclarations::Ref& catalog() const noexcept { return catalog_; }
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	30	SIGNATURE_CANDIDATE	const Storage::List& at(const ModuleAnnotationSite& site) const {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	38	SIGNATURE_CANDIDATE	ScopedModuleAnnotations(ScopedAnnotationDeclarations::Ref catalog,Storage::Entries entries)
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	45	SIGNATURE_CANDIDATE	explicit ScopedModuleAnnotationBuilder(ScopedAnnotationDeclarations::Ref catalog,AttachmentLimits limits={})
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	49	SIGNATURE_CANDIDATE	ScopedModuleAnnotationBuilder(const ScopedModuleAnnotationBuilder&)=delete;
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	50	SIGNATURE_CANDIDATE	ScopedModuleAnnotationBuilder& operator=(const ScopedModuleAnnotationBuilder&)=delete;
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	53	SIGNATURE_CANDIDATE	void add_custom(const ModuleAnnotationSite& site,const SourceAnnotationRef& ref,
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	55	SIGNATURE_CANDIDATE	add(site,ref,[&](const AnnotationDeclaration& d){return d.apply(args,policy);});
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	57	SIGNATURE_CANDIDATE	void add_custom_named(const ModuleAnnotationSite& site,const SourceAnnotationRef& ref,
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	59	SIGNATURE_CANDIDATE	add(site,ref,[&](const AnnotationDeclaration& d){return d.apply_named(args,policy);});
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	61	SIGNATURE_CANDIDATE	void add_custom_bare(const ModuleAnnotationSite& site,const SourceAnnotationRef& ref,
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	63	SIGNATURE_CANDIDATE	add(site,ref,[&](const AnnotationDeclaration& d){return d.apply_bare(policy);});
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	65	SIGNATURE_CANDIDATE	void add_custom_positional(const ModuleAnnotationSite& site,const SourceAnnotationRef& ref,
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	67	SIGNATURE_CANDIDATE	add(site,ref,[&](const AnnotationDeclaration& d){return d.apply_positional(value,policy);});
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	69	SIGNATURE_CANDIDATE	ScopedModuleAnnotations::Ref freeze() const {
+include/dds/xtypes/detail/ScopedModuleAnnotations.hpp	74	SIGNATURE_CANDIDATE	void add(const ModuleAnnotationSite& site,const SourceAnnotationRef& ref,Apply apply) {
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	9	SIGNATURE_CANDIDATE	inline RepresentationRestriction scoped_representation_restriction(
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	16	SIGNATURE_CANDIDATE	inline TypeUsageMetadata expected_scoped_usage(const ScopedTypeModel& model, NodeId id,
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	23	SIGNATURE_CANDIDATE	inline TypeUsageMetadata expected_scoped_usage(const ScopedTypeModel& model, NodeId id) {
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	27	SIGNATURE_CANDIDATE	inline bool same_scoped_usage(const TypeUsageMetadata& lhs, const TypeUsageMetadata& rhs) {
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	34	SIGNATURE_CANDIDATE	inline TypeUsage::Ref build_scoped_type_usage(const ScopedTypeModel& model,
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	37	SIGNATURE_CANDIDATE	TypeUsageBuilder builder(model.arena_ref(), limits);
+include/dds/xtypes/detail/ScopedTypeUsage.hpp	48	SIGNATURE_CANDIDATE	inline void validate_scoped_type_usage(const ScopedTypeModel& model,
+include/dds/xtypes/detail/SourceCompleteness.hpp	10	TYPE_OR_ALIAS	enum class SourceTypeStatus { Complete, IncompleteAggregate, IncompleteSequence, Unavailable };
+include/dds/xtypes/detail/SourceCompleteness.hpp	11	TYPE_OR_ALIAS	struct SourceDefinitionOptions {
+include/dds/xtypes/detail/SourceCompleteness.hpp	20	TYPE_OR_ALIAS	class SourceCompleteness final {
+include/dds/xtypes/detail/SourceCompleteness.hpp	47	TYPE_OR_ALIAS	using T = std::decay_t<decltype(s)>;
+include/dds/xtypes/detail/SourceCompleteness.hpp	22	SIGNATURE_CANDIDATE	SourceCompleteness(const TypeArenaBuilder& arena, const ScopeSession& scope, std::size_t steps)
+include/dds/xtypes/detail/SourceCompleteness.hpp	24	SIGNATURE_CANDIDATE	SourceCompleteness(const SourceCompleteness&) = delete;
+include/dds/xtypes/detail/SourceCompleteness.hpp	25	SIGNATURE_CANDIDATE	SourceCompleteness& operator=(const SourceCompleteness&) = delete;
+include/dds/xtypes/detail/SourceCompleteness.hpp	26	SIGNATURE_CANDIDATE	SourceTypeStatus status(NodeId id) {
+include/dds/xtypes/detail/SourceCompleteness.hpp	30	SIGNATURE_CANDIDATE	void validate(NodeId id, const TypeSpec& spec, const SourceDefinitionOptions& options) {
+include/dds/xtypes/detail/SourceCompleteness.hpp	92	SIGNATURE_CANDIDATE	static void debit(std::size_t& remaining) {
+include/dds/xtypes/detail/SourceCompleteness.hpp	96	SIGNATURE_CANDIDATE	static bool aggregate(ScopeSymbolKind kind) noexcept {
+include/dds/xtypes/detail/SourceCompleteness.hpp	99	SIGNATURE_CANDIDATE	bool closed(NodeId id) const {
+include/dds/xtypes/detail/SourceCompleteness.hpp	105	SIGNATURE_CANDIDATE	bool complete(NodeId root, std::size_t& remaining) {
+include/dds/xtypes/detail/SourceCompleteness.hpp	113	SIGNATURE_CANDIDATE	enqueue(root);
+include/dds/xtypes/detail/SourceCompleteness.hpp	122	SIGNATURE_CANDIDATE	SourceTypeStatus classify(NodeId id, std::size_t& remaining) {
+include/dds/xtypes/detail/SourceCompleteness.hpp	140	SIGNATURE_CANDIDATE	void require_complete(NodeId id, std::size_t& remaining) {
+include/dds/xtypes/detail/SourceCompleteness.hpp	143	SIGNATURE_CANDIDATE	void validate_inline(NodeId owner, NodeId child) const {
+include/dds/xtypes/detail/SourceNames.hpp	46	TYPE_OR_ALIAS	using S = std::decay_t<decltype(spec)>;
+include/dds/xtypes/detail/SourceNames.hpp	83	TYPE_OR_ALIAS	struct SourceNamedMemberSite { NodeId owner; std::size_t index; };
+include/dds/xtypes/detail/SourceNames.hpp	9	SIGNATURE_CANDIDATE	inline void source_name_debit(std::size_t& steps) {
+include/dds/xtypes/detail/SourceNames.hpp	14	SIGNATURE_CANDIDATE	inline const auto& source_local_members(const Spec& spec) {
+include/dds/xtypes/detail/SourceNames.hpp	21	SIGNATURE_CANDIDATE	inline void validate_inherited_source_names(const TypeArenaBuilder& arena, const Spec& spec,
+include/dds/xtypes/detail/SourceNames.hpp	43	SIGNATURE_CANDIDATE	inline std::vector<std::string_view> source_member_tokens(const TypeArenaBuilder& arena,
+include/dds/xtypes/detail/SourceNames.hpp	85	SIGNATURE_CANDIDATE	inline SourceNamedMemberSite find_source_named_member(Read read, NodeId root,
+include/dds/xtypes/detail/SourceNames.hpp	93	SIGNATURE_CANDIDATE	source_name_debit(steps);
+include/dds/xtypes/detail/SourceUsage.hpp	7	TYPE_OR_ALIAS	struct TopicAnnotation {
+include/dds/xtypes/detail/SourceUsage.hpp	15	TYPE_OR_ALIAS	struct TypeUsageLimits { std::size_t entries=100000; std::size_t name_bytes=16u*1024u*1024u; };
+include/dds/xtypes/detail/SourceUsage.hpp	17	TYPE_OR_ALIAS	struct SourceUsageSettings {
+include/dds/xtypes/detail/SourceUsage.hpp	11	SIGNATURE_CANDIDATE	inline void validate_topic_annotation(const TopicAnnotation& a) {
+include/dds/xtypes/detail/SourceUsage.hpp	20	SIGNATURE_CANDIDATE	bool empty() const noexcept { return !topic && !representations; }
+include/dds/xtypes/detail/TopicPolicy.hpp	6	SIGNATURE_CANDIDATE	inline bool topic_eligible(const TypeSpec& type) noexcept {
+include/dds/xtypes/detail/TopicPolicy.hpp	13	SIGNATURE_CANDIDATE	inline void apply_topic_annotation(TypeSpec& type,const TopicAnnotation& annotation) {
+include/dds/xtypes/detail/TopicPolicy.hpp	14	SIGNATURE_CANDIDATE	validate_topic_annotation(annotation);
+include/dds/xtypes/detail/TypeUsage.hpp	6	TYPE_OR_ALIAS	struct TypeUsageMetadata {
+include/dds/xtypes/detail/TypeUsage.hpp	11	TYPE_OR_ALIAS	struct AliasUsageResolution {
+include/dds/xtypes/detail/TypeUsage.hpp	21	TYPE_OR_ALIAS	class TypeUsage final {
+include/dds/xtypes/detail/TypeUsage.hpp	23	TYPE_OR_ALIAS	using Ref=std::shared_ptr<const TypeUsage>;
+include/dds/xtypes/detail/TypeUsage.hpp	54	TYPE_OR_ALIAS	using Entries=std::map<NodeId,TypeUsageMetadata>;
+include/dds/xtypes/detail/TypeUsage.hpp	59	TYPE_OR_ALIAS	class TypeUsageBuilder final {
+include/dds/xtypes/detail/TypeUsage.hpp	15	SIGNATURE_CANDIDATE	RepresentationMask available(RepresentationMask implemented) const noexcept {
+include/dds/xtypes/detail/TypeUsage.hpp	24	SIGNATURE_CANDIDATE	const TypeArena::Ref& arena() const noexcept { return arena_; }
+include/dds/xtypes/detail/TypeUsage.hpp	25	SIGNATURE_CANDIDATE	template<class Visitor> void visit_entries(Visitor&& v) const {
+include/dds/xtypes/detail/TypeUsage.hpp	28	SIGNATURE_CANDIDATE	const TypeUsageMetadata& at(NodeId id) const {
+include/dds/xtypes/detail/TypeUsage.hpp	35	SIGNATURE_CANDIDATE	bool can_be_topic(NodeId id) const { return topic_eligible(arena_->at(id)); }
+include/dds/xtypes/detail/TypeUsage.hpp	37	SIGNATURE_CANDIDATE	bool resolved_type_can_be_topic(NodeId id, std::size_t steps = 1000000) const {
+include/dds/xtypes/detail/TypeUsage.hpp	42	SIGNATURE_CANDIDATE	AliasUsageResolution resolve_alias_usage(NodeId id, std::size_t steps = 1000000) const {
+include/dds/xtypes/detail/TypeUsage.hpp	55	SIGNATURE_CANDIDATE	TypeUsage(TypeArena::Ref arena,Entries entries):arena_(std::move(arena)),entries_(std::move(entries)) {}
+include/dds/xtypes/detail/TypeUsage.hpp	61	SIGNATURE_CANDIDATE	explicit TypeUsageBuilder(TypeArena::Ref arena,TypeUsageLimits limits={})
+include/dds/xtypes/detail/TypeUsage.hpp	65	SIGNATURE_CANDIDATE	TypeUsageBuilder(const TypeUsageBuilder&)=delete;
+include/dds/xtypes/detail/TypeUsage.hpp	66	SIGNATURE_CANDIDATE	TypeUsageBuilder& operator=(const TypeUsageBuilder&)=delete;
+include/dds/xtypes/detail/TypeUsage.hpp	67	SIGNATURE_CANDIDATE	void add(NodeId id,const TypeUsageMetadata& usage) {
+include/dds/xtypes/detail/TypeUsage.hpp	85	SIGNATURE_CANDIDATE	TypeUsage::Ref freeze() const { return TypeUsage::Ref(new TypeUsage(arena_,entries_)); }
+include/dds/xtypes/detail/UnionCases.hpp	18	TYPE_OR_ALIAS	using DiscriminatorValue = std::variant<std::int64_t, std::uint64_t>;
+include/dds/xtypes/detail/UnionCases.hpp	20	TYPE_OR_ALIAS	class DiscriminatorDomain final {
+include/dds/xtypes/detail/UnionCases.hpp	112	TYPE_OR_ALIAS	struct UnionCaseLabels {
+include/dds/xtypes/detail/UnionCases.hpp	116	TYPE_OR_ALIAS	struct UnionCaseLimits { std::size_t branches; std::size_t labels; };
+include/dds/xtypes/detail/UnionCases.hpp	120	TYPE_OR_ALIAS	class UnionCases final {
+include/dds/xtypes/detail/UnionCases.hpp	22	SIGNATURE_CANDIDATE	static DiscriminatorDomain primitive(Kind kind) {
+include/dds/xtypes/detail/UnionCases.hpp	38	SIGNATURE_CANDIDATE	static DiscriminatorDomain enumeration(const std::vector<EnumLiteral>& literals,
+include/dds/xtypes/detail/UnionCases.hpp	42	SIGNATURE_CANDIDATE	DiscriminatorDomain d(true, 32);
+include/dds/xtypes/detail/UnionCases.hpp	52	SIGNATURE_CANDIDATE	std::uint64_t normalize(DiscriminatorValue value) const {
+include/dds/xtypes/detail/UnionCases.hpp	78	SIGNATURE_CANDIDATE	bool all_values_covered(std::size_t count) const noexcept {
+include/dds/xtypes/detail/UnionCases.hpp	85	SIGNATURE_CANDIDATE	DiscriminatorValue default_value() const noexcept { return default_value_; }
+include/dds/xtypes/detail/UnionCases.hpp	88	SIGNATURE_CANDIDATE	std::int32_t checked_v13_label(DiscriminatorValue value) const {
+include/dds/xtypes/detail/UnionCases.hpp	89	SIGNATURE_CANDIDATE	normalize(value);
+include/dds/xtypes/detail/UnionCases.hpp	101	SIGNATURE_CANDIDATE	DiscriminatorDomain(bool is_signed, unsigned bits, bool char16 = false) : signed_(is_signed), bits_(bits),
+include/dds/xtypes/detail/UnionCases.hpp	102	SIGNATURE_CANDIDATE	char16_(char16),
+include/dds/xtypes/detail/UnionCases.hpp	103	SIGNATURE_CANDIDATE	default_value_(is_signed ? DiscriminatorValue{std::int64_t{0}} : DiscriminatorValue{std::uint64_t{0}}) {}
+include/dds/xtypes/detail/UnionCases.hpp	122	SIGNATURE_CANDIDATE	UnionCases(DiscriminatorDomain domain, const std::vector<UnionCaseLabels>& branches,
+include/dds/xtypes/detail/UnionCases.hpp	143	SIGNATURE_CANDIDATE	void require_idl_default_reachable() const {
+include/dds/xtypes/detail/UnionCases.hpp	148	SIGNATURE_CANDIDATE	bool default_reachable() const noexcept {
+include/dds/xtypes/detail/UnionCases.hpp	151	SIGNATURE_CANDIDATE	std::optional<std::size_t> select(DiscriminatorValue value) const {
+include/dds/xtypes/detail/UnionCases.hpp	156	SIGNATURE_CANDIDATE	DiscriminatorValue default_discriminator() const noexcept { return domain_.default_value(); }
+include/dds/xtypes/detail/UnionCases.hpp	157	SIGNATURE_CANDIDATE	std::optional<std::size_t> default_selection() const { return select(default_discriminator()); }
+include/dds/xtypes/detail/UnionCases.hpp	159	SIGNATURE_CANDIDATE	std::vector<std::int32_t> checked_v13_labels(const UnionCaseLabels& branch) const {
+include/dds/xtypes/detail/UnionMemberIds.hpp	10	TYPE_OR_ALIAS	enum class UnionIdPolicy { SeparateDiscriminator, ReserveZero };
+include/dds/xtypes/detail/UnionMemberIds.hpp	15	SIGNATURE_CANDIDATE	inline std::vector<std::uint32_t> assign_union_branch_ids(

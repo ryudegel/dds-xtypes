@@ -1,0 +1,248 @@
+path	line	matched_symbols	lexical_source_text
+include/dds/xtypes/detail/BindingFacade.hpp	151	TypeRef	inline const BuiltinTextDetails* retained_text(const TypeRef& owner,AnnotationSite site) {
+include/dds/xtypes/detail/BindingFacade.hpp	152	TypeRef	// Caller holds the owning TypeRef for the duration of the borrowed view.
+include/dds/xtypes/detail/BindingFacade.hpp	155	TypeRef	inline std::size_t retained_verbatim_count(const TypeRef& owner,AnnotationSite site) {
+include/dds/xtypes/detail/BindingFacade.hpp	158	TypeRef	inline Status retained_verbatim(const TypeRef& owner,AnnotationSite site,VerbatimDescriptorValue& out,std::size_t index) {
+include/dds/xtypes/detail/BindingFacade.hpp	167	MemberView	explicit DynamicTypeMember(MemberView view):frozen_(std::move(view)) {}
+include/dds/xtypes/detail/BindingFacade.hpp	230	MemberView	MemberView current() const;
+include/dds/xtypes/detail/BindingFacade.hpp	231	MemberView	std::optional<MemberView> frozen_;
+include/dds/xtypes/detail/BindingFacade.hpp	247	TypeRef	const TypeRef& contextual_target={}) {
+include/dds/xtypes/detail/BindingFacade.hpp	275	TypeBuilderCore	inline Status apply_descriptor_annotation(TypeBuilderCore& core,AnnotationSiteKind site,std::size_t index,
+include/dds/xtypes/detail/BindingFacade.hpp	315	TypeView	inline DescriptorConstructionOptions projected_options(const TypeView& view) {
+include/dds/xtypes/detail/BindingFacade.hpp	322	TypeRef	explicit DynamicType(TypeRef type):view_(std::move(type)) {}
+include/dds/xtypes/detail/BindingFacade.hpp	323	TypeRef	DynamicType(TypeRef type,FactoryPrimitiveTag):view_(std::move(type)),factory_primitive_(true) {}
+include/dds/xtypes/detail/BindingFacade.hpp	324	TypeRef	TypeRef model_type() const {return view_.model_type();}
+include/dds/xtypes/detail/BindingFacade.hpp	410	TypeView	TypeView view_;
+include/dds/xtypes/detail/BindingFacade.hpp	416	TypeBuilderCore	DynamicTypeBuilder(std::unique_ptr<TypeBuilderCore> core,ArenaLimits limits):core_(std::move(core)),limits_(limits) {
+include/dds/xtypes/detail/BindingFacade.hpp	472	TypeBuilderCore	core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
+include/dds/xtypes/detail/BindingFacade.hpp	596	TypeBuilderCore	return core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
+include/dds/xtypes/detail/BindingFacade.hpp	639	TypeBuilderCore	std::unique_ptr<TypeBuilderCore> core_;
+include/dds/xtypes/detail/BindingFacade.hpp	643	MemberView	inline MemberView DynamicTypeMember::current() const {
+include/dds/xtypes/detail/BindingFacade.hpp	715	TypeBuilderFactoryCore	return make(out,limits,[&]{return TypeBuilderFactoryCore::create_bitmask_builder(
+include/dds/xtypes/detail/BindingFacade.hpp	719	TypeBuilderFactoryCore	return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String8,bound,limits);});
+include/dds/xtypes/detail/BindingFacade.hpp	722	TypeBuilderFactoryCore	return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String16,bound,limits);});
+include/dds/xtypes/detail/BindingFacade.hpp	726	TypeBuilderFactoryCore	return make(out,limits,[&]{return TypeBuilderFactoryCore::create_sequence_builder(element->model_type(),bound,limits);});
+include/dds/xtypes/detail/BindingFacade.hpp	730	TypeBuilderFactoryCore	return make(out,limits,[&]{return TypeBuilderFactoryCore::create_array_builder(element->model_type(),bound,limits);});
+include/dds/xtypes/detail/BindingFacade.hpp	734	TypeBuilderFactoryCore	return make(out,limits,[&]{auto next=TypeBuilderFactoryCore::create_map_builder(key->model_type(),element->model_type(),bound,limits);
+include/dds/xtypes/detail/BindingFacade.hpp	748	TypeRef	static Status create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits) noexcept {
+include/dds/xtypes/detail/BindingFacade.hpp	750	TypeBuilderFactoryCore	return make(out,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits);});
+include/dds/xtypes/detail/BindingFacade.hpp	753	TypeBuilderFactoryCore	return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits),DynamicType::FactoryPrimitiveTag{});
+include/dds/xtypes/detail/DescriptorConstruction.hpp	3	TypeBuilderCore	#include "TypeBuilderCore.hpp"
+include/dds/xtypes/detail/DescriptorConstruction.hpp	80	TypeRef	inline TypeRef materialize_descriptor_link(const DescriptorTypeLink& link,ArenaLimits limits) {
+include/dds/xtypes/detail/DescriptorConstruction.hpp	82	TypeBuilderFactoryCore	return link.type?link.type:TypeBuilderFactoryCore::get_primitive_type(*link.implicit,limits);
+include/dds/xtypes/detail/DescriptorConstruction.hpp	84	TypeBuilderCore	inline std::unique_ptr<TypeBuilderCore> create_descriptor_builder(const TypeDescriptorProperties& d,ArenaLimits limits,
+include/dds/xtypes/detail/DescriptorConstruction.hpp	106	TypeBuilderFactoryCore	auto b=TypeBuilderFactoryCore::create_type(limits);b->define_type(PrimitiveSpec{d.kind});return b;
+include/dds/xtypes/detail/DescriptorConstruction.hpp	108	TypeBuilderFactoryCore	if (d.kind==Kind::String8 || d.kind==Kind::String16) return TypeBuilderFactoryCore::create_string_builder(d.kind,d.bound.at(0),limits);
+include/dds/xtypes/detail/DescriptorConstruction.hpp	111	TypeBuilderFactoryCore	if (d.kind==Kind::Sequence) return TypeBuilderFactoryCore::create_sequence_builder(element,d.bound.at(0),limits);
+include/dds/xtypes/detail/DescriptorConstruction.hpp	112	TypeBuilderFactoryCore	if (d.kind==Kind::Array) return TypeBuilderFactoryCore::create_array_builder(element,d.bound,limits);
+include/dds/xtypes/detail/DescriptorConstruction.hpp	114	TypeBuilderFactoryCore	auto b=TypeBuilderFactoryCore::create_map_builder(key,element,d.bound.at(0),limits);
+include/dds/xtypes/detail/DescriptorConstruction.hpp	117	TypeBuilderFactoryCore	auto b=TypeBuilderFactoryCore::create_type(limits);
+include/dds/xtypes/detail/DescriptorConstruction.hpp	122	TypeGraphDraft	std::optional<NodeId> parent;std::vector<TypeGraphDraft::Id> deps;
+include/dds/xtypes/detail/DescriptorConstruction.hpp	140	TypeBuilderCore	inline void add_descriptor_member(TypeBuilderCore& builder,const MemberDescriptorProperties& d,ArenaLimits limits,
+include/dds/xtypes/detail/DescriptorComparison.hpp	17	TypeRef	DescriptorComparisonResult types(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	29	MemberView	DescriptorComparisonResult member_views(const MemberView& a,const MemberView& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	39	TypeRef	EqualityDecision type_equality(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	53	MemberView	EqualityDecision member_equality(const MemberView& a,const MemberView& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	67	TypeArena	using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
+include/dds/xtypes/detail/DescriptorComparison.hpp	68	TypeRef	static Key key(const TypeRef& t) {return {t.arena(),t.metadata(),t.node()};}
+include/dds/xtypes/detail/DescriptorComparison.hpp	101	TypeRef	bool enqueue(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	142	TypeRef	const TypeRef& owner_a,const TypeRef& owner_b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	171	TypeRef	bool canonical_enum_builtin(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	260	TypeRef	template<class View> bool retained_annotations(const View& a,const View& b,const TypeRef& owner_a,const TypeRef& owner_b,
+include/dds/xtypes/detail/DescriptorComparison.hpp	272	TypeRef	bool contextual_site_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	339	TypeRef	bool text_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	379	TypeRef	bool usage_projection(const TypeRef& owner) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	414	TypeRef	bool site_sidecars(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index=0,
+include/dds/xtypes/detail/DescriptorComparison.hpp	427	TypeRef	bool type_sidecars(const TypeRef& owner,bool annotations_compared=false,bool enumerated_verified=false,bool contextual=false) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	452	MemberView	bool member_sidecars(const MemberView& member,bool contextual=false) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	474	TypeRef	bool enumerated_root_projection(const TypeRef& owner,std::uint32_t bound,Extensibility ext,bool mask) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	517	TypeRef	bool enumerated_projection(const TypeRef& owner) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	560	MemberView	bool member_properties(const MemberView& a,const MemberView& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	591	TypeRef	bool node(const TypeRef& a,const TypeRef& b) {
+include/dds/xtypes/detail/DescriptorComparison.hpp	592	TypeView	debit();const TypeView x(a),y(b);const auto kind=x.get_kind();
+include/dds/xtypes/detail/DescriptorComparison.hpp	698	TypeRef	std::vector<std::pair<TypeRef,TypeRef>> work_;
+include/dds/xtypes/detail/IdlTypeParser.hpp	70	freeze_with_budget	return builder_.freeze_with_budget(work.remaining());
+include/dds/xtypes/detail/IdlTypeParser.hpp	72	TypeRef	if(roots_.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
+include/dds/xtypes/detail/IdlTypeParser.hpp	74	TypeRef	check(budget_.charge(roots_.size(),roots_.size(),roots_.size()*sizeof(TypeRef)));
+include/dds/xtypes/detail/IdlTypeParser.hpp	181	ScopeRegistry	// 재개방 충돌은 기존 ScopeRegistry가 처리하며 type occurrence로 바꾸지 않는다.
+include/dds/xtypes/detail/IdlTypeParser.hpp	1451	ScopeArenaBuilder	ScopeArenaBuilder builder_;
+include/dds/xtypes/detail/TypeObjectImport.hpp	4	TypeRef	#include "TypeRef.hpp"
+include/dds/xtypes/detail/TypeObjectImport.hpp	32	TypeRef	static TypeRef import(const Object& root,const type_object_preview::CompleteDependencies& dependencies,
+include/dds/xtypes/detail/TypeObjectImport.hpp	39	TypeRef	static TypeRef import_component(const type_object_preview::CompleteComponentMemberId& root,
+include/dds/xtypes/detail/TypeObjectImport.hpp	56	TypeRef	TypeRef finish(NodeId root) {
+include/dds/xtypes/detail/TypeObjectImport.hpp	59	freeze_with_budget	auto arena=arena_.freeze_with_budget(steps_);
+include/dds/xtypes/detail/TypeObjectImport.hpp	64	CollectionDeclarationIdentity	parts.collections=std::make_shared<const CollectionDeclarationIdentity>(
+include/dds/xtypes/detail/TypeObjectImport.hpp	67	TypeRef	return TypeRef(std::move(arena),root);
+include/dds/xtypes/detail/TypeObjectImport.hpp	84	TypeRef	return TypeRef(std::move(arena),root,std::move(metadata));
+include/dds/xtypes/detail/TypeObjectImport.hpp	87	TypeArena	void validate_components(const TypeArena& arena) {
+include/dds/xtypes/detail/TypeObjectImport.hpp	115	TypeArena	void validate_component_order(const TypeArena& arena,const std::vector<NodeId>& nodes,
+include/dds/xtypes/detail/TypeObjectImport.hpp	307	TypeArena	void publish_unknown_defaults(const TypeArena::Ref& arena,DeclarationMetadataParts& parts) {
+include/dds/xtypes/detail/TypeObjectImport.hpp	330	TypeArena	void publish_builtin(const TypeArena::Ref& arena,DeclarationMetadataParts& parts) {
+include/dds/xtypes/detail/TypeObjectImport.hpp	818	TypeArena	// 참조는 변환 뒤 TypeArena의 기존 검증에서 확인한다.
+include/dds/xtypes/detail/TypeObjectImport.hpp	900	TypeArenaBuilder	TypeArenaBuilder arena_;
+include/dds/xtypes/detail/TypeObjectImport.hpp	906	CollectionDeclarationIdentity	CollectionDeclarationIdentity::Names collection_names_;
+include/dds/xtypes/detail/MinimalTypeObject.hpp	247	TypeArena	// source names, declaration order or a second TypeArena.
+include/dds/xtypes/detail/MinimalTypeObject.hpp	367	TypeArena	// Same supported key subset as the shared TypeArena preview.
+include/dds/xtypes/detail/MinimalTypeObject.hpp	534	TypeArena	// Like TypeArena's recursive-shape check, every cycle must pass a
+include/dds/xtypes/traditional/DynamicType.hpp	217	TypeRef	static native::DescriptorTypeLink link(const DynamicTypeRef& r) {return {r?get(r)->model_type():native::TypeRef{}, {}};}
+include/dds/xtypes/traditional/DynamicType.hpp	320	TypeView	const native::TypeView view(root);
+include/dds/core/xtypes/DynamicType.hpp	93	TypeRef	static DynamicType reflect_model(dds::xtypes::detail::TypeRef type) {
+include/dds/core/xtypes/StructType.hpp	11	TypeRef	using Ref=dds::xtypes::detail::TypeRef;
+include/dds/core/xtypes/StructType.hpp	17	TypeView	const auto all=TypeView(root).get_all_members();members.reserve(all.size());
+include/dds/core/xtypes/StructType.hpp	21	TypeRef	// Source scope defaults are not recoverable from an imported TypeRef.
+include/dds/core/xtypes/StructType.hpp	63	TypeBuilderFactoryCore	auto builder=TypeBuilderFactoryCore::create_type_copy(root,cfg);
+include/dds/core/xtypes/StructType.hpp	78	TypeGraphDraft	return StructType(TypeGraphDraft::without_aggregate_member(root,view.site().index,limits()),state().plain_root_defaults);
+include/dds/core/xtypes/StructType.hpp	85	TypeBuilderFactoryCore	auto builder=TypeBuilderFactoryCore::create_type_copy(model_type(),limits());
+include/dds/core/xtypes/StructType.hpp	110	TypeBuilderCore	TypeBuilderCore builder(cfg);Model spec{name,AggregateExt::Appendable,{}, {}};
+include/dds/core/xtypes/StructType.hpp	111	TypeGraphDraft	std::vector<TypeGraphDraft::Id> dependencies;
+frontend/xml/XmlTypeSource.cpp	135	TypeArenaBuilder	TypeArenaBuilder arena_{{{65536,262144},4000000}};
+frontend/xml/XmlTypeSource.cpp	136	ScopeRegistry	ScopeRegistry scope_{{65536,16u*1024u*1024u,4096,4096}};
+frontend/xml/XmlTypeSource.cpp	327	TypeArena	// 공통 TypeArena가 판별자 범위와 중복 레이블을 검사한다.
+frontend/xml/XmlTypeSource.cpp	395	ScopeRegistry	scope_.declare_enumeration(parent,token,id,names,[&](const ScopeRegistry& registry,ScopeSymbolId owner){
+frontend/xml/XmlTypeSource.cpp	508	TypeRef	std::vector<TypeRef> finish() {
+frontend/xml/XmlTypeSource.cpp	514	freeze_with_budget	return arena_.freeze_with_budget(work.remaining());
+frontend/xml/XmlTypeSource.cpp	518	TypeRef	if(declarations_.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(TypeRef))
+frontend/xml/XmlTypeSource.cpp	520	TypeRef	require_ok(budget_->charge(declarations_.size(),declarations_.size(),declarations_.size()*sizeof(TypeRef)));
+frontend/xml/XmlTypeSource.cpp	523	TypeRef	std::vector<TypeRef> result;result.reserve(declarations_.size());for(auto id:declarations_)result.emplace_back(frozen,id);return result;
+frontend/xml/XmlTypeSource.cpp	549	TypeRef	std::vector<detail::TypeRef> XmlTypeSource::load_uri(std::string_view uri,const std::vector<std::string>& includes,const detail::ExternalTypeLimits& limits) const {
+frontend/xml/XmlTypeSource.cpp	552	TypeRef	std::vector<detail::TypeRef> XmlTypeSource::load_document(std::string_view document,const std::vector<std::string>& includes,const detail::ExternalTypeLimits& limits) const {
+src/ValueLayout.cpp	46	TypeRef	Status ValueLayout::compile(const TypeRef& type,OperationBudget& budget,ValueLayout& out) noexcept {
+src/ValueLayout.cpp	125	TypeView	// 기존 TypeView가 제공하는 base-first 선언 순서를 그대로 재사용한다.
+src/ValueLayout.cpp	127	MemberView	auto append_member=[&](const MemberView& member) {
+src/ValueLayout.cpp	149	TypeView	TypeView(type.related(source)).visit_members_impl(
+src/NativeData.cpp	24	TypeRef	NativeData::PayloadState::PayloadState(ValueLayout layout_value,TypeRef resolved,Kind scalar_kind,
+src/NativeData.cpp	593	TypeRef	Status NativeData::validate_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget) noexcept {
+src/NativeData.cpp	594	TypeRef	TypeRef resolved;
+src/NativeData.cpp	600	TypeRef	Status NativeData::parse_map_key(const TypeRef& type,std::string_view text,OperationBudget& budget,MapKey& out) noexcept {
+src/NativeData.cpp	601	TypeRef	TypeRef resolved;auto status=resolve_key_type(type,resolved,budget);
+src/NativeData.cpp	606	TypeRef	Status NativeData::format_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget,std::string& out) noexcept {
+src/NativeData.cpp	607	TypeRef	TypeRef resolved;auto status=resolve_key_type(type,resolved,budget);
+src/NativeData.cpp	1321	TypeRef	TypeRef NativeData::declared_type(const PayloadState& payload,std::uint32_t node) {
+src/NativeData.cpp	1472	TypeRef	Status NativeData::resolve_key_type(const TypeRef& input,TypeRef& out,OperationBudget& budget) noexcept {
+src/NativeData.cpp	2466	TypeRef	[&](const TypeRef& declared,const TypeRef& resolved,bool fixed,std::uint64_t limit,
+src/NativeData.cpp	2476	TypeRef	[&](const TypeRef& declared,const TypeRef& resolved,bool fixed,std::uint64_t limit,
+src/NativeData.cpp	3593	TypeRef	Status NativeData::copy_new_root(const PayloadState& source,std::uint64_t source_id,const TypeRef& declared,
+src/NativeData.cpp	3608	TypeRef	[&](const TypeRef& element,const TypeRef& resolved_element,bool fixed,std::uint64_t bound,
+src/NativeData.cpp	3627	TypeRef	Status NativeData::read_complex(const StorageState& control,std::uint64_t base,const TypeRef& base_type,
+src/NativeData.cpp	3630	TypeRef	std::uint64_t id=base;std::uint32_t node=0;TypeRef type=base_type;
+src/NativeData.cpp	3688	TypeRef	Status NativeData::write_complex(StorageState& control,std::uint64_t base,const TypeRef& base_type,
+src/NativeData.cpp	3696	TypeRef	TypeRef target_type=base_type;
+src/NativeData.cpp	4176	TypeRef	// TypeRef는 layout과 동일한 Arena/metadata를 보유한다.
+src/NativeData.cpp	4177	TypeRef	TypeRef resolved;
+src/NativeData.cpp	4932	TypeRef	Status LoanLease::view_type(TypeRef& out) const noexcept {
+src/NativeData.cpp	5664	TypeRef	Status validate_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget) noexcept {
+src/NativeData.cpp	5668	TypeRef	Status parse_map_key(const TypeRef& type,std::string_view text,OperationBudget& budget,MapKey& out) noexcept {
+src/NativeData.cpp	5672	TypeRef	Status format_map_key(const TypeRef& type,const MapKey& key,OperationBudget& budget,std::string& out) noexcept {
+tools/codegen/PrimitiveCodecGenerator.hpp	3	TypeView	#include <dds/xtypes/detail/TypeView.hpp>
+tools/codegen/PrimitiveCodecGenerator.hpp	23	TypeRef	static GeneratedPrimitiveHeader generate(const detail::TypeRef& type,std::string_view stem,
+tools/codegen/PrimitiveCodecGenerator.hpp	38	TypeRef	// Host-only semantic input. Generated code never includes IR, DAT or TypeRef.
+tools/codegen/PrimitiveCodecGenerator.hpp	85	TypeRef	static std::uint64_t element_limit(const detail::TypeRef& type,detail::Kind shape,
+tools/codegen/PrimitiveCodecGenerator.hpp	88	ArrayIndexLayout	return detail::ArrayIndexLayout(type,max_elements,type_steps).extent();
+tools/codegen/PrimitiveCodecGenerator.hpp	90	VariableCollectionIndexLayout	return detail::VariableCollectionIndexLayout(type,0,
+tests/type_graph_draft_test.cpp	1	TypeBuilderCore	#include <dds/xtypes/detail/TypeBuilderCore.hpp>
+tests/type_graph_draft_test.cpp	34	TypeGraphDraft	TypeGraphDraft graph(limits),foreign(limits);
+tests/type_graph_draft_test.cpp	56	TypeRef	explicit Backend(TypeRef value):root(std::move(value)){}
+tests/type_graph_draft_test.cpp	63	TypeRef	TypeRef root;
+tests/type_graph_draft_test.cpp	704	TypeView	check(TypeDescriptorView(TypeView(first).get_member(2)->get_type()).element_type().same_node(first));
+tests/type_graph_draft_test.cpp	706	TypeRef	std::vector<TypeRef> roots{first};
+tests/type_graph_draft_test.cpp	707	build_many	graph.build_many({seq,root,seq,p},roots);
+tests/type_graph_draft_test.cpp	713	TypeView	check(TypeView(roots[1]).get_member(1)->get_type().same_snapshot(roots[3]));
+tests/type_graph_draft_test.cpp	714	TypeView	check(TypeView(roots[1]).get_member(2)->get_type().same_snapshot(roots[0]));
+tests/type_graph_draft_test.cpp	718	build_many	rejects<std::invalid_argument>([&] {graph.build_many({},roots);});
+tests/type_graph_draft_test.cpp	719	build_many	rejects<std::invalid_argument>([&] {graph.build_many({root,foreign.reserve_type()},roots);});
+tests/type_graph_draft_test.cpp	720	build_many	rejects<std::logic_error>([&] {graph.build_many({seq,unresolved},roots);});
+tests/type_graph_draft_test.cpp	725	TypeView	check(TypeView(first).get_member_count()==2 && TypeView(graph.build(root)).get_member_count()==3);
+tests/type_graph_draft_test.cpp	726	TypeGraphDraft	TypeGraphDraft recursive_copy(limits);
+tests/type_graph_draft_test.cpp	730	TypeView	check(TypeDescriptorView(TypeView(recursive_root).get_member(2)->get_type()).element_type().same_node(recursive_root));
+tests/type_graph_draft_test.cpp	731	TypeArenaBuilder	TypeArenaBuilder src(limits);
+tests/type_graph_draft_test.cpp	744	TypeArenaBuilder	TypeArenaBuilder other(limits);auto boolean=other.reserve_node();
+tests/type_graph_draft_test.cpp	755	TypeRef	TypeRef original(a,sample,metadata);
+tests/type_graph_draft_test.cpp	756	TypeGraphDraft	TypeGraphDraft copies(limits);
+tests/type_graph_draft_test.cpp	763	build_many	copies.build_many({imported_alias,imported},roots);
+tests/type_graph_draft_test.cpp	765	TypeView	check(TypeView(roots[1]).get_member(7)->get_type().same_snapshot(roots[0]));
+tests/type_graph_draft_test.cpp	768	TypeView	auto view=TypeView(copied);auto member=view.get_member(7).value();
+tests/type_graph_draft_test.cpp	776	TypeView	check(TypeView(view.custom_annotation(1)->type_ref()).get_kind()==Kind::Annotation);
+tests/type_graph_draft_test.cpp	795	TypeBuilderFactoryCore	auto annotated=TypeBuilderFactoryCore::create_type_copy(original,limits);
+tests/type_graph_draft_test.cpp	799	TypeGraphDraft	const auto unannotated=TypeGraphDraft::without_aggregate_annotation(annotated_source,"final",limits);
+tests/type_graph_draft_test.cpp	803	TypeView	const auto retained_member=TypeView(unannotated).get_member(7).value();
+tests/type_graph_draft_test.cpp	807	TypeView	check(retained_member.builtin_text()->unit()=="m" && TypeView(unannotated).get_descriptor().usage().representations.effective()==4u);
+tests/type_graph_draft_test.cpp	808	TypeGraphDraft	rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_annotation(unannotated,"final",limits);});
+tests/type_graph_draft_test.cpp	809	TypeGraphDraft	rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_annotation(annotated_source,"key",limits);});
+tests/type_graph_draft_test.cpp	810	TypeBuilderFactoryCore	auto stale=TypeBuilderFactoryCore::create_type_copy(unannotated,limits);
+tests/type_graph_draft_test.cpp	814	TypeGraphDraft	rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_annotation(stale_root,"final",limits);});
+tests/type_graph_draft_test.cpp	815	TypeBuilderFactoryCore	auto recursive_annotated=TypeBuilderFactoryCore::create_type_copy(first,limits);
+tests/type_graph_draft_test.cpp	819	TypeGraphDraft	const auto recursive_unannotated=TypeGraphDraft::without_aggregate_annotation(recursive_source,"final",limits);
+tests/type_graph_draft_test.cpp	820	TypeView	check(TypeDescriptorView(TypeView(recursive_unannotated).get_member(2)->get_type()).element_type().same_node(recursive_unannotated));
+tests/type_graph_draft_test.cpp	822	TypeBuilderFactoryCore	auto b=TypeBuilderFactoryCore::create_type_copy(original,limits);
+tests/type_graph_draft_test.cpp	834	TypeBuilderFactoryCore	auto removal=TypeBuilderFactoryCore::create_type_copy(original,limits);
+tests/type_graph_draft_test.cpp	835	TypeBuilderFactoryCore	const auto extra_type=TypeBuilderFactoryCore::get_primitive_type(Kind::Int16,limits);
+tests/type_graph_draft_test.cpp	848	TypeGraphDraft	const auto filtered=TypeGraphDraft::without_aggregate_member(with_removed,0,limits);
+tests/type_graph_draft_test.cpp	849	TypeView	const auto retained=TypeView(filtered).get_member(7).value();
+tests/type_graph_draft_test.cpp	856	TypeView	check(filtered.arena()->size()==copied.arena()->size() && TypeView(filtered).get_member_count()==1);
+tests/type_graph_draft_test.cpp	857	TypeView	check(TypeView(with_removed).get_member_count()==2 && TypeView(with_removed).get_member(21)->get_name()=="discarded");
+tests/type_graph_draft_test.cpp	858	TypeGraphDraft	const auto without_tail=TypeGraphDraft::without_aggregate_member(with_removed,1,limits);
+tests/type_graph_draft_test.cpp	859	TypeView	const auto only=TypeView(without_tail).get_member(21).value();
+tests/type_graph_draft_test.cpp	863	TypeGraphDraft	const auto empty_record=TypeGraphDraft::without_aggregate_member(filtered,0,limits);
+tests/type_graph_draft_test.cpp	864	TypeView	const TypeView empty_view(empty_record);
+tests/type_graph_draft_test.cpp	866	TypeGraphDraft	rejects<std::out_of_range>([&]{(void)TypeGraphDraft::without_aggregate_member(filtered,1,limits);});
+tests/type_graph_draft_test.cpp	867	TypeGraphDraft	rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_member(extra_type,0,limits);});
+tests/type_graph_draft_test.cpp	868	TypeGraphDraft	rejects<std::length_error>([&]{(void)TypeGraphDraft::without_aggregate_member(with_removed,0,{{1,1},10000});});
+tests/type_graph_draft_test.cpp	869	TypeGraphDraft	const auto recursive_removed=TypeGraphDraft::without_aggregate_member(first,0,limits);
+tests/type_graph_draft_test.cpp	870	TypeView	const auto recursive_child=TypeView(recursive_removed).get_member(2).value();
+tests/type_graph_draft_test.cpp	872	TypeView	check(TypeView(recursive_removed).get_member_count()==1 && TypeView(first).get_member_count()==2);
+tests/type_graph_draft_test.cpp	873	TypeBuilderCore	TypeBuilderCore derived_builder(limits);
+tests/type_graph_draft_test.cpp	878	TypeGraphDraft	const auto derived_filtered=TypeGraphDraft::without_aggregate_member(derived_source,0,limits);
+tests/type_graph_draft_test.cpp	881	TypeView	check(same_resolved_declaration(base_before,base_after) && TypeView(derived_filtered).get_member_count()==1);
+tests/type_graph_draft_test.cpp	882	TypeView	check(TypeView(derived_source).get_member_count()==2);
+tests/type_graph_draft_test.cpp	883	TypeBuilderFactoryCore	auto scalar=TypeBuilderFactoryCore::get_primitive_type(Kind::Int32,limits);
+tests/type_graph_draft_test.cpp	884	TypeBuilderFactoryCore	auto seq_type=TypeBuilderFactoryCore::create_sequence_type(original,8,limits);
+tests/type_graph_draft_test.cpp	886	TypeBuilderFactoryCore	auto native=TypeBuilderFactoryCore::create_type(limits);
+tests/type_graph_draft_test.cpp	894	TypeGraphDraft	const auto union_removed=TypeGraphDraft::without_aggregate_member(union_source,0,limits);
+tests/type_graph_draft_test.cpp	896	TypeView	check(TypeView(union_removed).get_member(2)->get_name()=="two");
+tests/type_graph_draft_test.cpp	897	TypeGraphDraft	rejects<std::invalid_argument>([&]{(void)TypeGraphDraft::without_aggregate_member(union_removed,0,limits);});
+tests/type_graph_draft_test.cpp	899	TypeBuilderFactoryCore	auto map_type=TypeBuilderFactoryCore::create_map_type(scalar,scalar,3,limits);
+tests/type_graph_draft_test.cpp	901	TypeBuilderFactoryCore	check(TypeBuilderFactoryCore::create_array_type(scalar,{2,3},limits).arena()->size()==2);
+tests/type_graph_draft_test.cpp	902	TypeBuilderFactoryCore	auto bits=TypeBuilderFactoryCore::create_bitmask_type("Flags",8,Extensibility::Final,{{"Flag",1}},limits);
+tests/type_graph_draft_test.cpp	904	TypeBuilderFactoryCore	auto wide=TypeBuilderFactoryCore::create_wstring_type(16,limits);check(binding_kind(wide.spec())==Kind::String16);
+tests/type_graph_draft_test.cpp	905	TypeGraphDraft	TypeGraphDraft small({{2,8},10000});auto keep=small.reserve_type();small.define_type(keep,PrimitiveSpec{Kind::Boolean});
+tests/type_graph_draft_test.cpp	907	TypeView	check(small.size()==1 && TypeView(small.build(keep)).get_kind()==Kind::Boolean);
+tests/type_graph_draft_test.cpp	908	TypeGraphDraft	TypeGraphDraft bad(limits);auto x=bad.reserve_type(),y=bad.reserve_type();
+tests/type_graph_draft_test.cpp	912	TypeView	check(TypeView(bad.build(x).resolve_alias()).get_kind()==Kind::UInt32);
+tests/type_graph_draft_test.cpp	914	TypeGraphDraft	TypeGraphDraft snapshots(limits);
+tests/type_graph_draft_test.cpp	916	TypeRef	auto without_metadata=snapshots.import_type(TypeRef(a,prim));
+tests/type_view_test.cpp	1	TypeView	#include <dds/xtypes/detail/TypeView.hpp>
+tests/type_view_test.cpp	8	TypeArenaBuilder	NodeId add(TypeArenaBuilder& b,TypeSpec spec) { auto id=b.reserve_node(); b.define_node(id,std::move(spec)); return id; }
+tests/type_view_test.cpp	13	TypeArenaBuilder	TypeArenaBuilder b({{64,128},10000});
+tests/type_view_test.cpp	58	TypeRef	rejects<std::invalid_argument>([&]{TypeRef invalid(foreign,alias,metadata);});
+tests/type_view_test.cpp	59	TypeRef	rejects<std::invalid_argument>([]{TypeRef invalid({},0);});
+tests/type_view_test.cpp	60	TypeRef	rejects<std::out_of_range>([&]{TypeRef invalid(arena,99);});
+tests/type_view_test.cpp	61	TypeView;TypeRef	rejects<std::logic_error>([]{TypeView invalid(TypeRef{});});
+tests/type_view_test.cpp	62	TypeView;TypeRef	TypeView dt(TypeRef(arena,alias,metadata));
+tests/type_view_test.cpp	81	StructureSlotLayout	using Layout=StructureSlotLayout;
+tests/type_view_test.cpp	89	TypeRef	check(!layout.belongs_to(TypeRef(arena,derived,metadata)));
+tests/type_view_test.cpp	90	TypeRef	check(!layout.belongs_to(TypeRef(arena,alias)));
+tests/type_view_test.cpp	91	TypeRef	check(!layout.belongs_to(TypeRef(foreign,alias)));
+tests/type_view_test.cpp	103	TypeRef	rejects<std::invalid_argument>([&]{Layout invalid(TypeRef(arena,ud,metadata));});
+tests/type_view_test.cpp	104	TypeRef	rejects<std::invalid_argument>([&]{Layout invalid(TypeRef(arena,p,metadata));});
+tests/type_view_test.cpp	105	TypeRef	rejects<std::logic_error>([]{Layout invalid(TypeRef{});});
+tests/type_view_test.cpp	107	StructureSampleIndexView	using SampleView=StructureSampleIndexView;
+tests/type_view_test.cpp	114	TypeRef	check(sample.matches_schema(dt.model_type()) && !sample.matches_schema(TypeRef(foreign,alias)));
+tests/type_view_test.cpp	141	TypeView;TypeRef	const auto type=[&](NodeId id){return TypeView(TypeRef(arena,id,metadata));};
+tests/type_view_test.cpp	155	TypeView;TypeRef	const auto bare=TypeView(TypeRef(arena,range_child)).get_member(21).value();
+tests/type_view_test.cpp	158	TypeView;TypeRef	check(TypeView(TypeRef(arena,range_child,lost)).get_member(22)->assess_default_range().status==DefaultRangeStatus::Unknown);
+tests/type_view_test.cpp	163	TypeRef	check(!TypeDescriptorView(TypeRef(arena,range_seq)).collection_numeric_range(Site::CollectionElement).min);
+tests/type_view_test.cpp	165	TypeRef	rejects<std::invalid_argument>([&]{TypeDescriptorView(TypeRef(arena,p)).collection_numeric_range(Site::CollectionElement);});
+tests/type_view_test.cpp	172	ArrayIndexLayout	using AL=ArrayIndexLayout;
+tests/type_view_test.cpp	180	TypeRef	check(!array_layout.belongs_to(TypeRef(foreign,array_alias)));
+tests/type_view_test.cpp	202	VariableCollectionIndexLayout	using VL=VariableCollectionIndexLayout;
+tests/type_view_test.cpp	214	TypeRef	check(!collection.belongs_to(TypeRef(foreign,sequence_alias)));
+tests/type_view_test.cpp	215	TypeRef	check(!collection.belongs_to(TypeRef(arena,sequence_alias)));
+tests/type_view_test.cpp	269	TypeRef	check(!TypeRef(arena,alias).same_snapshot(dt.model_type()));
+tests/type_view_test.cpp	270	TypeRef	check(TypeRef(arena,alias).same_node(dt.model_type()));
+tests/type_view_test.cpp	271	TypeRef	check(!TypeRef(foreign,alias).same_node(dt.model_type()));
+tests/type_view_test.cpp	279	TypeArenaBuilder	TypeArenaBuilder local({{2,1},100});
+tests/type_view_test.cpp	282	TypeView;TypeRef	return TypeView(TypeRef(local.freeze(),object)).get_member(1).value();
+tests/type_view_test.cpp	286	TypeArenaBuilder	TypeArenaBuilder local({{2,1},100});
+tests/type_view_test.cpp	289	TypeRef	return Layout(TypeRef(local.freeze(),object),1,3).member_at(Layout::SlotIndex{0});
+tests/type_view_test.cpp	292	TypeArenaBuilder	TypeArenaBuilder empty_builder({{1,0},100});
+tests/type_view_test.cpp	294	TypeRef	const Layout empty(TypeRef(empty_builder.freeze(),empty_id),0,2);
