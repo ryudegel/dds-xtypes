@@ -420,3 +420,7 @@ Mutation:266,370의 journal 실패와 :291 후보 경로, Access:960–971 callb
 ### 5.21 DCR-543 — AR-008E-02~05
 
 기준 b77838a3b219d6f07a485da0602709052d470f4a. 제품 168개(143 HPP/25 CPP) blob 및 직접 include 363개 대조, >800줄 16개 검토, R5 CPP 20개 우선 검증 5/헤더 유지 권고 7/재판정 8. 신규 4개는 이슈 기반 역할 대응, 오프라인 원문 경로 대조 OPEN. 경로 유지, 분리·추가 승인 없음. design/r2_3/AR_008E_PHYSICAL_DESIGN.ko.md 및 AR_008E_PLACEMENT.tsv, AR_008E_SPLIT.tsv 참조. R1–R5 유지, 최종 0/168·0/32·0/25. 다음 AR-008F에서 42 계약과 XTypes 1.3 근거, 1.4 차이·벤더 비교 기록. E 링크·ABI·설치·비용 실증 및 EXIT 독립 검토·사용자 승인 OPEN. RFA-008 PARTIAL/009b HOLD, WP13·14/G1–G7 OPEN. main·DynamicType·pinned dds-cdr·canonical 보호. 제품 변경 및 configure/build/compile/link/install/test/CI/benchmark 금지 유지. NOT RUN / NOT MEASURED.
+
+### 5.22 AR-008F / DCR-544 — 표준·계약·벤더 자체 검토
+
+기준 955465701218fa6fe6b24c6a0576b101e66e81a1. 승인 계약 42/42 blob·선언 경계 대조, 이슈 32/32 연결. XTypes 1.3 적용 절과 1.4 Beta1 주요 차이, IDL 4.2 정수 문법, RTI 7.3.0 양 C++ API 및 Fast DDS v3.2.1/OpenDDS DDS-3.30/Cyclone DDS 0.10.5 소스 비교. design/r2_3/AR_008F_REVIEW.ko.md 및 AR_008F_CONTRACT_EVIDENCE.tsv 참조. 메서드별 적합성·ABI·비용 미확정. 설계 CONDITIONAL, 제품 NO-GO. 다음 EXIT 독립 재검토 및 사용자 승인 OPEN. R1–R5 유지, 최종 0/168·0/32·0/25. RFA-008 PARTIAL, 009b HOLD, WP13/14·G1–G7 OPEN. 제품·계약·main·DynamicType·pinned dds-cdr 변경 및 configure/build/compile/link/install/test/CI/benchmark 금지 유지. NOT RUN / NOT MEASURED.
