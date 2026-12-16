@@ -176,8 +176,9 @@ private:
     bool node(const TypeRef& a,const TypeRef& b) {
         debit();const auto& l=a.spec();const auto& r=b.spec();
         if (l.index()!=r.index() || !text(binding_name(l),binding_name(r))) return false;
-        const auto left_collection=a.collection_name(),right_collection=b.collection_name();
-        if ((!left_collection.empty() || !right_collection.empty()) && !text(left_collection,right_collection)) return false;
+        const auto left_collection=a.collection_identity_record(),right_collection=b.collection_identity_record();
+        if (bool(left_collection)!=bool(right_collection)) return false;
+        if (left_collection && !text(*left_collection,*right_collection)) return false;
         if (!site(a,b,AnnotationSiteKind::Type)) return false;
         const auto& ap=parts(a);const auto& bp=parts(b);
         const auto& u=ap.usage?ap.usage->at(a.node()):empty_usage_;

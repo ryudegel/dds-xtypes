@@ -64,6 +64,36 @@ int main() {
         const auto cleared=copy.build(imported);
         check(cleared.collection_name().empty() && source.collection_name()=="M::Numbers");
         check(renamed.collection_name()=="M::Renamed");
+        using R=CollectionIdentityRequirement;
+        OperationBudget work({1000,1000,8,4096});
+        std::optional<CollectionIdentityEntry> entry;
+        check(collection_identity(source,work,entry)==Status::Ok && entry &&
+            entry->node==source.node() && entry->declared_name==std::string("M::Numbers") &&
+            entry->requirement==R::RequireTypeObject);
+        check(collection_identity(cleared,work,entry)==Status::Ok && !entry);
+        check(set_collection_identity(copy,imported,std::nullopt,R::RequireTypeObject,work)==Status::Ok);
+        const auto anonymous=copy.build(imported);
+        check(anonymous.collection_name().empty() && anonymous.collection_identity_record().has_value());
+        check(!same_resolved_declaration(anonymous,cleared) && !same_resolved_declaration(anonymous,source));
+        check(collection_identity(anonymous,work,entry)==Status::Ok && entry &&
+            !entry->declared_name && entry->requirement==R::RequireTypeObject);
+        TypeGraphDraft remap(limits);
+        const auto remapped=remap.import_type(anonymous);
+        const auto anonymous_copy=remap.build(remapped);
+        check(!anonymous.same_snapshot(anonymous_copy) && same_resolved_declaration(anonymous,anonymous_copy));
+        check(anonymous_copy.collection_identity_record().has_value());
+        OperationBudget denied({0,0,0,0});
+        check(collection_identity(source,denied,entry)==Status::BudgetExceeded && entry && !entry->declared_name);
+        check(set_collection_identity(copy,imported,std::nullopt,R::InferFromSemantics,denied)==Status::BudgetExceeded);
+        check(set_collection_identity(copy,imported,std::string("Invalid"),R::InferFromSemantics,work)==Status::InvalidArgument);
+        check(set_collection_identity(copy,collection,std::nullopt,R::RequireTypeObject,work)==Status::InvalidArgument);
+        check(set_collection_identity(copy,imported,std::string{},R::RequireTypeObject,work)==Status::InvalidArgument);
+        check(same_resolved_declaration(copy.build(imported),anonymous));
+        check(set_collection_identity(copy,imported,std::nullopt,R::InferFromSemantics,work)==Status::Ok);
+        const auto inferred=copy.build(imported);
+        check(!inferred.collection_identity_record() && same_resolved_declaration(inferred,cleared));
+        rejects<std::logic_error>([&]{named.replace_type(collection,PrimitiveSpec{Kind::Int32});});
+        check(same_resolved_declaration(named.build(collection),source));
     }
     {
         std::vector<TypeRef> published{first};

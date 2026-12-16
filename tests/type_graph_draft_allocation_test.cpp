@@ -42,6 +42,53 @@ int main() {
         check(std::get<std::int64_t>(*output[1].metadata()->parts().defaults->lookup({output[1].node(),0}).value)==42);
         return failed;
     });
+    // Allocation failures inside noexcept Status adapters must preserve the
+    // previous draft policy and caller-owned view output.
+    const std::optional<std::string> long_name=std::string(48,'N');
+    using Requirement=CollectionIdentityRequirement;
+    const auto identity_edits=sweep([&](std::size_t n) {
+        TypeGraphDraft graph(limits);
+        const auto scalar=graph.reserve_type(),seq=graph.reserve_type();
+        graph.define_type(scalar,PrimitiveSpec{Kind::Int32});
+        graph.define_type(seq,SequenceSpec{graph.local_id(scalar),4},{scalar});
+        OperationBudget work({1000,1000,8,4096});
+        check(set_collection_identity(graph,seq,std::nullopt,Requirement::RequireTypeObject,work)==Status::Ok);
+        Status status=Status::Error;
+        { FailAllocation failure(n);
+          status=set_collection_identity(graph,seq,long_name,Requirement::RequireTypeObject,work); }
+        check(status==Status::Ok || status==Status::NoMemory);
+        const auto published=graph.build(seq);
+        check(published.collection_identity_record().has_value());
+        check(published.collection_name()==(status==Status::Ok?std::string_view(*long_name):std::string_view{}));
+        if (status==Status::NoMemory)
+            check(set_collection_identity(graph,seq,long_name,Requirement::RequireTypeObject,work)==Status::Ok);
+        const auto edited=graph.build(seq);
+        check(edited.collection_name()==*long_name);
+        return status==Status::NoMemory;
+    });
+    check(identity_edits>0);
+    const auto identity_views=sweep([&](std::size_t n) {
+        TypeGraphDraft graph(limits);
+        const auto scalar=graph.reserve_type(),seq=graph.reserve_type();
+        graph.define_type(scalar,PrimitiveSpec{Kind::Int32});
+        graph.define_type(seq,SequenceSpec{graph.local_id(scalar),4},{scalar});
+        graph.set_collection_name(seq,long_name);
+        const auto published=graph.build(seq);
+        std::optional<CollectionIdentityEntry> out=CollectionIdentityEntry{
+            published.node(),std::nullopt,Requirement::RequireTypeObject};
+        OperationBudget work({1000,1000,8,4096});
+        Status status=Status::Error;
+        { FailAllocation failure(n);status=collection_identity(published,work,out); }
+        check(status==Status::Ok || status==Status::NoMemory);
+        check(out && out->node==published.node());
+        if (status==Status::NoMemory) {
+            check(!out->declared_name);
+            check(collection_identity(published,work,out)==Status::Ok);
+        }
+        check(out->declared_name==long_name);
+        return status==Status::NoMemory;
+    });
+    check(identity_views>0);
     TypeArenaBuilder text_arena(limits);auto text=text_arena.reserve_node();
     text_arena.define_node(text,StringSpec{Kind::String8,128});
     const auto declaration=std::make_shared<const AnnotationDeclaration>(text_arena.freeze(),"Tag",

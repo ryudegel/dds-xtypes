@@ -257,15 +257,41 @@ public:
         for (std::size_t i=0;i<literals.size();++i) literals[i].is_default=index && i==*index;
         replace(slot,std::move(spec));
     }
-    // Collection identity is a draft-only override. A null value clears an
-    // imported name; it does not mutate the immutable source sidecar.
+    // Draft-only form override: null handle clears a retained record, an
+    // owned empty string forces anonymous TypeObject, nonempty forces named.
+    // The legacy name API still clears both name and form on nullopt.
     void set_collection_name(const Id& id,const std::optional<std::string>& name) {
         const auto slot=local_id(id);
-        CollectionDeclarationIdentity::require_collection(defined(state_,slot));
-        if (name) CollectionDeclarationIdentity::require_name(*name);
-        put_override(state_,state_.collection_names,slot,name?&*name:nullptr,
-            [](const std::string& value){return value.size();},
-            [](const std::string& value){return value;});
+        CollectionDeclarationIdentity::require_form(defined(state_,slot),name,
+            name?CollectionIdentityRequirement::RequireTypeObject:CollectionIdentityRequirement::InferFromSemantics);
+        put_collection_form(slot,name?&*name:nullptr);
+    }
+    Status set_collection_identity(const Id& id,const std::optional<std::string>& name,
+            CollectionIdentityRequirement requirement,OperationBudget& budget) noexcept {
+        try {
+            const auto slot=local_id(id);
+            const auto size=name?name->size():0;
+            auto status=budget.charge(1+binary_lookup_steps(state_.collection_names.size()),1,0);
+            if (status!=Status::Ok) return status;
+            status=budget.charge(size,0,size);
+            if (status!=Status::Ok) return status;
+            CollectionDeclarationIdentity::require_form(defined(state_,slot),name,requirement);
+            const std::string anonymous;
+            const auto* retained=requirement==CollectionIdentityRequirement::InferFromSemantics?
+                nullptr:(name?&*name:&anonymous);
+            // Account for the explicit retained string object (not allocator overhead).
+            if (retained) {
+                status=budget.charge(0,0,sizeof(std::string));
+                if (status!=Status::Ok) return status;
+            }
+            put_collection_form(slot,retained);
+            return Status::Ok;
+        } catch (const std::invalid_argument&) { return Status::InvalidArgument; }
+          catch (const std::out_of_range&) { return Status::InvalidArgument; }
+          catch (const std::length_error&) { return Status::LimitExceeded; }
+          catch (const std::logic_error&) { return Status::Precondition; }
+          catch (const std::bad_alloc&) { return Status::NoMemory; }
+          catch (...) { return Status::Error; }
     }
     std::string collection_name(const Id& id) const {
         const auto slot=local_id(id);
@@ -470,7 +496,8 @@ public:
         for (const auto& a:state_.builtin_occurrences) if (a.first.node==slot)
             throw std::logic_error("replace would retarget builtin occurrence");
         if (state_.enums.count(slot)) throw std::logic_error("replace would retarget enum setting");
-        if (state_.alias_defaults.count(slot) || state_.alias_ranges.count(slot) || state_.usage.count(slot))
+        if (state_.alias_defaults.count(slot) || state_.alias_ranges.count(slot) || state_.usage.count(slot) ||
+            state_.collection_names.count(slot))
             throw std::logic_error("replace would retarget draft metadata");
         for (const auto& r:state_.member_ranges) if (r.first.owner==slot)
             throw std::logic_error("replace would retarget draft range");
@@ -1152,6 +1179,11 @@ private:
         auto retained=value?std::make_shared<const T>(clone(*value)):nullptr;
         map.insert_or_assign(key_value,std::move(retained));state.bytes=next_bytes;state.items=next_items;
     }
+    void put_collection_form(NodeId slot,const std::string* value) {
+        put_override(state_,state_.collection_names,slot,value,
+            [](const std::string& name){return name.size();},
+            [](const std::string& name){return name;});
+    }
     void require_alias(NodeId slot) const {
         if (!std::holds_alternative<AliasSpec>(defined(state_,slot))) throw std::invalid_argument("alias metadata target");
     }
@@ -1394,7 +1426,7 @@ private:
                 return it==ids.end()?std::nullopt:std::optional<NodeId>{it->second};
             };
             if (p.collections) {
-                p.collections->visit([&](NodeId old,const std::string& name) {
+                p.collections->visit_records([&](NodeId old,const std::string& name) {
                     const auto dest=selected(old);
                     if (!dest) return;
                     const auto slot=state_.imports.at({group.first->arena(),group.first,old});
@@ -1571,7 +1603,8 @@ private:
             c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
             u?usage.freeze():nullptr,b?builtin.freeze():nullptr,
             collection_names.empty()?nullptr:std::make_shared<const CollectionDeclarationIdentity>(
-                arena,std::move(collection_names),limits_.metadata_items,limits_.name_bytes)};
+                arena,std::move(collection_names),limits_.metadata_items,limits_.name_bytes,
+                CollectionDeclarationIdentity::RetainedFormsTag{})};
         if (cumulative)
             return std::make_shared<const DeclarationMetadata>(arena,std::move(parts),steps,
                 DeclarationMetadata::CumulativeBudgetTag{});
@@ -1581,4 +1614,10 @@ private:
     const std::shared_ptr<const int> owner_=std::make_shared<const int>(0);
     State state_;
 };
+// Approved BLD_CORE entry point; use the same draft editor and quotas.
+inline Status set_collection_identity(TypeGraphDraft& draft,const TypeGraphDraft::Id& id,
+        const std::optional<std::string>& name,CollectionIdentityRequirement requirement,
+        OperationBudget& budget) noexcept {
+    return draft.set_collection_identity(id,name,requirement,budget);
+}
 } // namespace dds::xtypes::detail

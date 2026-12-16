@@ -22,9 +22,13 @@ public:
     DeclarationMetadata::Ref metadata() const { require(); return metadata_; }
     const TypeSpec& spec() const & { require(); return arena_->at(id_); }
     const TypeSpec& spec() const && = delete;
-    std::string_view collection_name() const & {
+    std::optional<std::string_view> collection_identity_record() const & {
         require();
-        return metadata_ && metadata_->parts().collections?metadata_->parts().collections->name(id_):std::string_view{};
+        return metadata_ && metadata_->parts().collections?metadata_->parts().collections->record(id_):std::nullopt;
+    }
+    std::optional<std::string_view> collection_identity_record() const && = delete;
+    std::string_view collection_name() const & {
+        return collection_identity_record().value_or(std::string_view{});
     }
     std::string_view collection_name() const && = delete;
     TypeRef related(NodeId id) const { require(); return TypeRef(arena_,id,metadata_); }
@@ -55,6 +59,32 @@ private:
     DeclarationMetadata::Ref metadata_;
     NodeId id_=0;
 };
+
+// Owned, transient view of retained native collection identity only.
+// No record is not evidence that a collection is eligible for a plain ID.
+inline Status collection_identity(const TypeRef& type,OperationBudget& budget,
+        std::optional<CollectionIdentityEntry>& out) noexcept {
+    if (!type) return Status::InvalidArgument;
+    try {
+        const auto metadata=type.metadata();
+        const auto* sidecar=metadata?metadata->parts().collections.get():nullptr;
+        auto status=budget.charge(1+binary_lookup_steps(sidecar?sidecar->size():0),1,0);
+        if (status!=Status::Ok) return status;
+        const auto record=type.collection_identity_record();
+        std::optional<CollectionIdentityEntry> candidate;
+        if (record) {
+            status=budget.charge(record->size(),0,record->size());
+            if (status!=Status::Ok) return status;
+            candidate.emplace(CollectionIdentityEntry{type.node(),std::nullopt,
+                CollectionIdentityRequirement::RequireTypeObject});
+            if (!record->empty()) candidate->declared_name.emplace(*record);
+        }
+        out.swap(candidate);
+        return Status::Ok;
+    } catch (const std::bad_alloc&) { return Status::NoMemory; }
+      catch (const std::length_error&) { return Status::LimitExceeded; }
+      catch (...) { return Status::Error; }
+}
 
 // Recover a canonical annotation root in the same owning snapshot, if known.
 // Source-only declarations have no node yet and remain explicitly unavailable.

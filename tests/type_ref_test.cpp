@@ -72,4 +72,49 @@ int main() {
     check_annotation_identity(true);
     check_order_identity(false);
     check_order_identity(true);
+    {
+        using R=CollectionIdentityRequirement;
+        TypeArenaBuilder builder({{4,8},1000});
+        const auto scalar=builder.reserve_node(),seq=builder.reserve_node();
+        const auto arr=builder.reserve_node(),map=builder.reserve_node();
+        builder.define_node(scalar,PrimitiveSpec{Kind::Int32});
+        builder.define_node(seq,SequenceSpec{scalar,4});
+        builder.define_node(arr,ArraySpec{scalar,{4}});
+        builder.define_node(map,MapSpec{scalar,scalar,4});
+        const auto arena=builder.freeze();
+        OperationBudget work({1000,1000,8,4096});
+        const std::vector<CollectionIdentityEntry> valid{
+            {seq,std::string("M::Numbers"),R::RequireTypeObject},
+            {arr,std::nullopt,R::RequireTypeObject},
+            {map,std::nullopt,R::InferFromSemantics}};
+        check(validate_collection_identities(*arena,valid,work)==Status::Ok);
+        check(validate_collection_identities(*arena,{valid[0],valid[0]},work)==Status::InvalidArgument);
+        check(validate_collection_identities(*arena,{{scalar,std::nullopt,R::RequireTypeObject}},work)==Status::InvalidArgument);
+        check(validate_collection_identities(*arena,{{99,std::nullopt,R::RequireTypeObject}},work)==Status::InvalidArgument);
+        check(validate_collection_identities(*arena,{{seq,std::string("M::Numbers"),R::InferFromSemantics}},work)==Status::InvalidArgument);
+        check(validate_collection_identities(*arena,{{seq,std::string{},R::RequireTypeObject}},work)==Status::InvalidArgument);
+        check(validate_collection_identities(*arena,{{seq,std::nullopt,static_cast<R>(99)}},work)==Status::InvalidArgument);
+        OperationBudget denied({1000,0,8,4096});
+        check(validate_collection_identities(*arena,valid,denied)==Status::BudgetExceeded);
+        bool rejected=false;
+        try { CollectionDeclarationIdentity legacy(arena,{{arr,""}},3,256); }
+        catch (const std::invalid_argument&) { rejected=true; }
+        check(rejected);
+        auto retained=std::make_shared<const CollectionDeclarationIdentity>(arena,
+            CollectionDeclarationIdentity::Names{{seq,"M::Numbers"},{arr,""}},3,256,
+            CollectionDeclarationIdentity::RetainedFormsTag{});
+        std::size_t named_count=0,record_count=0;
+        retained->visit([&](NodeId,const std::string&){++named_count;});
+        retained->visit_records([&](NodeId,const std::string&){++record_count;});
+        check(named_count==1 && record_count==2);
+        const auto metadata=std::make_shared<const DeclarationMetadata>(arena,
+            DeclarationMetadataParts{{},{},{},{},{},retained});
+        const TypeRef named(arena,seq,metadata),anonymous(arena,arr,metadata),infer(arena,map,metadata);
+        check(named.collection_name()=="M::Numbers" && anonymous.collection_name().empty());
+        check(anonymous.collection_identity_record().has_value() && !infer.collection_identity_record());
+        std::optional<CollectionIdentityEntry> entry;
+        check(collection_identity(anonymous,work,entry)==Status::Ok && entry && !entry->declared_name);
+        check(collection_identity(infer,work,entry)==Status::Ok && !entry);
+        check(collection_identity(TypeRef(arena,scalar),work,entry)==Status::Ok && !entry);
+    }
 }
