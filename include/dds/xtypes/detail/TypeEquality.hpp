@@ -1,6 +1,7 @@
 #pragma once
 #include "TypeRef.hpp"
 #include <cstring>
+#include <functional>
 #include <set>
 #include <tuple>
 
@@ -21,8 +22,21 @@ public:
     }
     std::size_t remaining_steps() const noexcept {return remaining_;}
 private:
-    using Key=std::tuple<TypeArena::Ref,DeclarationMetadata::Ref,NodeId>;
-    static Key key(const TypeRef& t) {return {t.arena(),t.metadata(),t.node()};}
+    // 작업 목록의 TypeRef가 각 snapshot을 소유한다. 방문 집합은 같은
+    // snapshot을 추가 소유하지 않고 주소/NodeId만 비교한다.
+    // std::less는 서로 다른 객체의 포인터에도 엄격한 전순서를 제공한다.
+    struct Key {
+        const TypeArena* arena;
+        const DeclarationMetadata* metadata;
+        NodeId node;
+        bool operator<(const Key& other) const noexcept {
+            if (arena!=other.arena) return std::less<const TypeArena*>{}(arena,other.arena);
+            if (metadata!=other.metadata)
+                return std::less<const DeclarationMetadata*>{}(metadata,other.metadata);
+            return node<other.node;
+        }
+    };
+    static Key key(const TypeRef& t) {return {t.arena().get(),t.metadata().get(),t.node()};}
     void debit(std::size_t n=1) {
         if (n>remaining_) throw std::length_error("type comparison budget");
         remaining_-=n;

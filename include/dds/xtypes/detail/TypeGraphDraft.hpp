@@ -257,6 +257,26 @@ public:
         for (std::size_t i=0;i<literals.size();++i) literals[i].is_default=index && i==*index;
         replace(slot,std::move(spec));
     }
+    // Collection identity is a draft-only override. A null value clears an
+    // imported name; it does not mutate the immutable source sidecar.
+    void set_collection_name(const Id& id,const std::optional<std::string>& name) {
+        const auto slot=local_id(id);
+        CollectionDeclarationIdentity::require_collection(defined(state_,slot));
+        if (name) CollectionDeclarationIdentity::require_name(*name);
+        put_override(state_,state_.collection_names,slot,name?&*name:nullptr,
+            [](const std::string& value){return value.size();},
+            [](const std::string& value){return value;});
+    }
+    std::string collection_name(const Id& id) const {
+        const auto slot=local_id(id);
+        CollectionDeclarationIdentity::require_collection(defined(state_,slot));
+        const auto found=state_.collection_names.find(slot);
+        if (found!=state_.collection_names.end())
+            return found->second?*found->second:std::string{};
+        const auto& source=state_.slots[slot].source;
+        return source?std::string(source.collection_name()):std::string{};
+    }
+
     // Native resolved metadata. Empty range / absent default / empty usage
     // are bounded tombstones; type compatibility is checked at publication.
     void set_alias_default(const Id& id,const std::optional<AnnotationValue>& value) {
@@ -946,8 +966,28 @@ public:
     // 빈 입력, 다른 owner, 미정의 root 또는 검증/할당 실패는 예외다.
     // 성공할 때만 out을 교체하므로 이전 호출 결과와 draft를 보존한다.
     void build_many(const std::vector<Id>& roots,std::vector<TypeRef>& out) const {
-        if (roots.empty()) throw std::invalid_argument("empty draft root set");
         auto steps=limits_.validation_steps;
+        build_many_impl(roots,out,steps,false);
+    }
+    // Opt-in cumulative legacy step counter. This is not the full COMMON
+    // OperationBudget contract; graph caps and metadata consistency have
+    // independent limits. The existing no-budget overload retains its policy.
+    void build_many_with_budget(const std::vector<Id>& roots,std::vector<TypeRef>& out,
+                                std::size_t& remaining) const {
+        const auto allowed=(std::min)(remaining,limits_.validation_steps);
+        auto steps=allowed;
+        try {
+            build_many_impl(roots,out,steps,true);
+        } catch (...) {
+            remaining-=allowed-steps;
+            throw;
+        }
+        remaining-=allowed-steps;
+    }
+private:
+    void build_many_impl(const std::vector<Id>& roots,std::vector<TypeRef>& out,
+                         std::size_t& steps,bool cumulative) const {
+        if (roots.empty()) throw std::invalid_argument("empty draft root set");
         debit(steps,roots.size());
         std::vector<NodeId> local_roots;
         local_roots.reserve(roots.size());
@@ -956,14 +996,13 @@ public:
             (void)defined(state_,local);
             local_roots.push_back(local);
         }
-        auto [arena,metadata]=build_snapshot(local_roots.data(),local_roots.size(),steps,{});
+        auto [arena,metadata]=build_snapshot(local_roots.data(),local_roots.size(),steps,{},nullptr,cumulative);
         std::vector<TypeRef> result;
         result.reserve(local_roots.size());
         for (const auto root:local_roots) result.emplace_back(arena,root,metadata);
         out.swap(result);
     }
 
-private:
     TypeRef build_filtered(const Id& root,const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr) const {
         auto steps=limits_.validation_steps;
         auto local_root=local_id(root);
@@ -976,7 +1015,8 @@ private:
     // 단일 root 호출은 스택의 ID 하나를 사용하고 별도 목록을 할당하지 않는다.
     std::pair<TypeArena::Ref,DeclarationMetadata::Ref> build_snapshot(
             NodeId* roots,std::size_t root_count,std::size_t& steps,
-            const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr) const {
+            const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr,
+            bool cumulative=false) const {
         const auto old_root=roots[0];
         std::map<NodeId,NodeId> mapping;
         std::vector<NodeId> order;
@@ -997,7 +1037,7 @@ private:
             for (auto dep:state_.slots[old].annotation_deps) (void)ensure(dep);
             arena.define_node(mapping.at(old),std::move(spec));
         }
-        auto frozen=arena.freeze();
+        auto frozen=cumulative?arena.freeze_with_budget(steps):arena.freeze();
         auto metadata=copy_metadata(frozen,mapping,steps,removed,old_root,removed_annotation);
         return {std::move(frozen),std::move(metadata)};
     }
@@ -1031,6 +1071,7 @@ private:
         std::map<NodeId,std::shared_ptr<const NumericRange>> alias_ranges;
         std::map<MemberDefaultSite,std::shared_ptr<const NumericRange>> member_ranges;
         std::map<NodeId,std::shared_ptr<const TypeUsageMetadata>> usage;
+        std::map<NodeId,std::shared_ptr<const std::string>> collection_names;
         std::map<NodeId,std::vector<std::size_t>> insertions;
         std::size_t items=0,bytes=0,edges=0;
         void swap(State& other) noexcept {
@@ -1038,7 +1079,7 @@ private:
             applications.swap(other.applications);builtin_occurrences.swap(other.builtin_occurrences);defaults.swap(other.defaults);
             text.swap(other.text);enums.swap(other.enums);
             alias_defaults.swap(other.alias_defaults);alias_ranges.swap(other.alias_ranges);
-            member_ranges.swap(other.member_ranges);usage.swap(other.usage);insertions.swap(other.insertions);
+            member_ranges.swap(other.member_ranges);usage.swap(other.usage);collection_names.swap(other.collection_names);insertions.swap(other.insertions);
             std::swap(items,other.items);std::swap(bytes,other.bytes);std::swap(edges,other.edges);
         }
     };
@@ -1098,7 +1139,7 @@ private:
         debit(steps,state_.applications.size());debit(steps,state_.builtin_occurrences.size());debit(steps,state_.defaults.size());
         debit(steps,state_.text.size());debit(steps,state_.enums.size());
         debit(steps,state_.alias_defaults.size());debit(steps,state_.alias_ranges.size());
-        debit(steps,state_.member_ranges.size());debit(steps,state_.usage.size());
+        debit(steps,state_.member_ranges.size());debit(steps,state_.usage.size());debit(steps,state_.collection_names.size());
         for (const auto& entry:state_.insertions) {debit(steps,1);debit(steps,entry.second.size());}
     }
     template<class Map,class KeyType,class T,class Size,class Clone>
@@ -1327,7 +1368,8 @@ private:
             if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
         }
         if (groups.empty() && state_.applications.empty() && state_.builtin_occurrences.empty() && state_.defaults.empty() && state_.text.empty() && state_.enums.empty() &&
-            state_.alias_defaults.empty() && state_.alias_ranges.empty() && state_.member_ranges.empty() && state_.usage.empty()) return {};
+            state_.alias_defaults.empty() && state_.alias_ranges.empty() && state_.member_ranges.empty() && state_.usage.empty() &&
+            state_.collection_names.empty()) return {};
         AnnotationAttachmentBuilder custom(arena);
         MemberDefaultBuilder defaults(arena);
         NumericRangeBuilder ranges(arena);
@@ -1335,6 +1377,14 @@ private:
         BuiltinSiteBuilder builtin(arena);
         CollectionDeclarationIdentity::Names collection_names;
         auto collection_name_bytes=limits_.name_bytes;
+        const auto add_collection_name=[&](NodeId dest,const std::string& name) {
+            if (collection_names.size()>=limits_.metadata_items || name.size()>collection_name_bytes)
+                throw std::length_error("collection identity copy limit");
+            debit(steps,name.size());
+            collection_name_bytes-=name.size();
+            if (!collection_names.emplace(dest,name).second)
+                throw std::invalid_argument("duplicate collection identity copy");
+        };
         bool c=false,d=false,r=false,u=false,b=false;
         for (const auto& group:groups) {
             const auto& p=group.first->parts();const auto& ids=group.second;
@@ -1346,12 +1396,9 @@ private:
                 p.collections->visit([&](NodeId old,const std::string& name) {
                     const auto dest=selected(old);
                     if (!dest) return;
-                    if (collection_names.size()>=limits_.metadata_items || name.size()>collection_name_bytes)
-                        throw std::length_error("collection identity copy limit");
-                    debit(steps,name.size());
-                    collection_name_bytes-=name.size();
-                    if (!collection_names.emplace(*dest,name).second)
-                        throw std::invalid_argument("duplicate collection identity copy");
+                    const auto slot=state_.imports.at({group.first->arena(),group.first,old});
+                    if (state_.collection_names.count(slot)) return;
+                    add_collection_name(*dest,name);
                 });
             }
             if (p.custom) {
@@ -1513,7 +1560,12 @@ private:
             debit(steps,1);const auto dest=mapping.find(entry.first);
             if (dest!=mapping.end() && entry.second) {usage.add(dest->second,*entry.second);u=true;}
         }
-        if (groups.empty() && !c && !d && !b && !r && !u) return {};
+        for (const auto& entry:state_.collection_names) {
+            debit(steps,1);
+            const auto dest=mapping.find(entry.first);
+            if (dest!=mapping.end() && entry.second) add_collection_name(dest->second,*entry.second);
+        }
+        if (groups.empty() && !c && !d && !b && !r && !u && collection_names.empty()) return {};
         return std::make_shared<const DeclarationMetadata>(arena,DeclarationMetadataParts{
             c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?ranges.freeze():nullptr,
             u?usage.freeze():nullptr,b?builtin.freeze():nullptr,

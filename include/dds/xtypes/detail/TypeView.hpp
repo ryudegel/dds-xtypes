@@ -351,9 +351,7 @@ public:
     std::optional<MemberView> select_union_member(DiscriminatorValue value,
             std::size_t steps=1000000) const {
         const auto arena=type_.arena();
-        const auto root=resolve_alias_node(type_.node(),[&](NodeId id)->const TypeSpec& {
-            return arena->at(id);
-        },steps);
+        const auto root=arena->resolve_alias_with_budget(type_.node(),steps);
         if (!std::holds_alternative<UnionSpec>(arena->at(root)))
             throw std::invalid_argument("union selection requires union");
         debit(steps);
@@ -403,7 +401,7 @@ private:
     template<class Visitor,class Allocator=std::allocator<NodeId>>
     void visit_members(std::size_t& steps,Visitor visit,const Allocator& allocator=Allocator{}) const {
         const auto arena=type_.arena();
-        const auto resolve=[&](NodeId id){return resolve_alias_node(id,[&](NodeId n)->const TypeSpec&{return arena->at(n);},steps);};
+        const auto resolve=[&](NodeId id){return arena->resolve_alias_with_budget(id,steps);};
         visit_members_impl(resolve,[&]{debit(steps);},visit,allocator);
     }
 
@@ -459,9 +457,7 @@ public:
         : type_(std::move(type)),resource_(std::move(resource)),
           members_(memory_resource()),by_id_(memory_resource()) {
         const auto arena=type_.arena();
-        const auto root=resolve_alias_node(type_.node(),[&](NodeId n)->const TypeSpec& {
-            return arena->at(n);
-        },steps);
+        const auto root=arena->resolve_alias_with_budget(type_.node(),steps);
         if (!std::holds_alternative<StructSpec>(arena->at(root)))
             throw std::invalid_argument("structure slot layout requires structure");
         // 한 번의 member walk. slot cap은 push 전에 적용하며 실패 시 미발행.
@@ -579,9 +575,7 @@ public:
             std::size_t steps=1000000)
         : type_(std::move(type)) {
         const auto arena=type_.arena();
-        const auto root=resolve_alias_node(type_.node(),[&](NodeId id)->const TypeSpec& {
-            return arena->at(id);
-        },steps);
+        const auto root=arena->resolve_alias_with_budget(type_.node(),steps);
         resolved_=type_.related(root);
         const auto* spec=std::get_if<ArraySpec>(&resolved_.spec());
         if (!spec) throw std::invalid_argument("array index layout requires array");

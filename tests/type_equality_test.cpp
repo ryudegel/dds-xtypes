@@ -20,6 +20,10 @@ int main() {
     const auto a=make_recursive(),b=make_recursive(false,true),c=make_recursive(true);
     check(!a.same_node(b) && same_resolved_declaration(a,b));
     check(same_resolved_declaration(b,a) && !same_resolved_declaration(a,c));
+    ResolvedTypeComparison reusable(100000);
+    check(reusable.compare(make_recursive(),make_recursive(false,true)));
+    check(!reusable.compare(make_recursive(),make_recursive(true)));
+    check(reusable.compare(a,b));
     check(same_resolved_declaration({},{}));check(!same_resolved_declaration(a,{}));
     rejects<std::length_error>([&]{same_resolved_declaration(a,b,1);});
     const TypeView av(a),bv(b),cv(c);

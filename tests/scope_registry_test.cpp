@@ -58,6 +58,7 @@ int main() {
     fails<std::logic_error>([&]{ pending.validate_complete(*g); });
     pending.declare(0, "F", K::Union, a); pending.finish(f); pending.validate_complete(*g);
     pending.declare(0, "Invalid", K::Type, 99);
+    pending.validate_complete(); // source-only validation has no graph provenance yet
     fails<std::out_of_range>([&]{ pending.validate_complete(*g); });
     ScopeRegistry depth({8, 64, 64, 2});
     auto d = depth.declare(0, "D", K::Module);

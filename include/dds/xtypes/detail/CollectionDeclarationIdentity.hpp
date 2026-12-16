@@ -22,14 +22,22 @@ public:
         if (names_.size()>count_limit) throw std::length_error("collection identity count");
         for (const auto& item:names_) {
             const auto& shape=arena_->at(item.first);
-            if (!std::holds_alternative<SequenceSpec>(shape) && !std::holds_alternative<ArraySpec>(shape) &&
-                    !std::holds_alternative<MapSpec>(shape))
-                throw std::invalid_argument("collection identity node");
+            require_collection(shape);
             if (item.second.size()>name_bytes) throw std::length_error("collection identity names");
             name_bytes-=item.second.size();
-            if (!valid_complete_name(item.second))
-                throw std::invalid_argument("collection declaration name");
+            require_name(item.second);
         }
+    }
+
+    static void require_collection(const TypeSpec& shape) {
+        if (!std::holds_alternative<SequenceSpec>(shape) &&
+            !std::holds_alternative<ArraySpec>(shape) &&
+            !std::holds_alternative<MapSpec>(shape))
+            throw std::invalid_argument("collection identity node");
+    }
+    static void require_name(std::string_view name) {
+        if (!valid_complete_name(name))
+            throw std::invalid_argument("collection declaration name");
     }
 
     const TypeArena::Ref& arena() const noexcept { return arena_; }

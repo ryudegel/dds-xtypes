@@ -215,6 +215,10 @@ public:
     const TypeGraph& graph() const noexcept { return *graph_; }
     // Local node IDs only; count each visited descriptor including the leaf.
     NodeId resolve_alias(NodeId id, std::size_t steps = 1000000) const {
+        return resolve_alias_with_budget(id,steps);
+    }
+    // 호출자가 이어서 사용하는 누적 작업량을 그대로 유지한다.
+    NodeId resolve_alias_with_budget(NodeId id,std::size_t& steps) const {
         return resolve_alias_node(id, [&](NodeId node) -> const TypeSpec& { return at(node); }, steps);
     }
     // Explicit/inherited top-level key designation, distinct from the implicit

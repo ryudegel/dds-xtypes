@@ -405,19 +405,17 @@ public:
         for (auto it = chain.rbegin(); it != chain.rend(); ++it) { result += "::"; result += at(*it).name; }
         return result;
     }
-    void validate_complete() const {
-        for (const auto& s : symbols_)
-            if (s.state != DeclarationState::Complete) throw std::logic_error("unfinished declaration");
-    }
+    void validate_complete() const { validate_complete_impl(nullptr); }
     // NodeId is the existing graph identity, not a new type descriptor.
     // Caller must supply the graph of the same translation unit.
-    void validate_complete(const TypeGraph& graph) const {
+    void validate_complete(const TypeGraph& graph) const { validate_complete_impl(&graph); }
+private:
+    void validate_complete_impl(const TypeGraph* graph) const {
         for (const auto& s : symbols_) {
             if (s.state != DeclarationState::Complete) throw std::logic_error("unfinished declaration");
-            if (s.node && *s.node >= graph.size()) throw std::out_of_range("type node");
+            if (graph && s.node && *s.node >= graph->size()) throw std::out_of_range("type node");
         }
     }
-private:
     struct LookupResult {
         ScopeSymbolId found, first, owner;
         std::string folded;

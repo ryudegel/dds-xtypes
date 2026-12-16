@@ -42,6 +42,38 @@ int main() {
     graph.add_member(root,StructMember{2,"children",graph.local_id(seq)},seq);
     const auto first=graph.build(root);
     check(first.arena()->size()==3);
+    {
+        TypeGraphDraft named(limits);
+        const auto element=named.reserve_type(), collection=named.reserve_type();
+        named.define_type(element,PrimitiveSpec{Kind::Int32});
+        named.define_type(collection,SequenceSpec{named.local_id(element),4},{element});
+        rejects<std::invalid_argument>([&]{named.set_collection_name(element,std::string("Wrong"));});
+        rejects<std::invalid_argument>([&]{named.set_collection_name(collection,std::string{});});
+        named.set_collection_name(collection,std::string("M::Numbers"));
+        check(named.collection_name(collection)=="M::Numbers");
+        const auto source=named.build(collection);
+        check(source.collection_name()=="M::Numbers");
+        TypeGraphDraft copy(limits);
+        const auto imported=copy.import_type(source);
+        check(copy.collection_name(imported)=="M::Numbers");
+        copy.set_collection_name(imported,std::string("M::Renamed"));
+        const auto renamed=copy.build(imported);
+        check(renamed.collection_name()=="M::Renamed");
+        check(!same_resolved_declaration(source,renamed));
+        copy.set_collection_name(imported,std::nullopt);
+        const auto cleared=copy.build(imported);
+        check(cleared.collection_name().empty() && source.collection_name()=="M::Numbers");
+        check(renamed.collection_name()=="M::Renamed");
+    }
+    {
+        std::vector<TypeRef> published{first};
+        std::size_t steps=2;
+        rejects<std::length_error>([&]{graph.build_many_with_budget({p},published,steps);});
+        check(steps==0 && published[0].same_snapshot(first));
+        steps=100;
+        graph.build_many_with_budget({p,p},published,steps);
+        check(steps<100 && published.size()==2 && published[0].same_snapshot(published[1]));
+    }
     // 주입된 resolver의 상한과 parser의 result 발행 경계를 확인한다.
     {
         struct Resolver final : TypeSourceResolver {
