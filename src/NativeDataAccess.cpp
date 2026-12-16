@@ -1143,4 +1143,431 @@ Status NativeData::bind_read(const ValueLayout& expected,ConstBoundAccess& out) 
     return Status::Ok;
 }
 
+// Member-handle lookup and authority validation.
+bool NativeData::same_handle(const DataMemberHandle& a,const DataMemberHandle& b) noexcept {
+        return a.storage_id==b.storage_id && a.view_id==b.view_id && a.serial==b.serial &&
+            a.epoch==b.epoch && a.public_id==b.public_id;
+    }
+
+const NativeData::LoanRecord* NativeData::find_loan(const StorageState& control,std::uint64_t view) noexcept {
+        const auto& loans=control.loans;
+        if(loans.empty()) return nullptr;
+        if(loans.back().token.view_id==view) return &loans.back();
+        const auto it=std::lower_bound(loans.begin(),loans.end(),view,
+            [](const LoanRecord& r,std::uint64_t id){return r.token.view_id<id;});
+        return it!=loans.end() && it->token.view_id==view?&*it:nullptr;
+    }
+
+bool NativeData::reservation_live(const StorageState& control,const DataMemberHandle& handle) noexcept {
+        if(handle.epoch!=control.revision) return false;
+        if(handle.view_id==0) return true;
+        return find_loan(control,handle.view_id)!=nullptr;
+    }
+
+std::size_t NativeData::live_reservation_count(const StorageState& control) noexcept {
+        std::size_t count=0;
+        for(const auto& r:control.reservations) if(reservation_live(control,r.handle)) ++count;
+        return count;
+    }
+
+Status NativeData::describe_id(const PayloadState& payload,std::uint64_t base,MemberId id,
+                              RuntimeMemberInfo& info,OperationBudget& budget,
+                              std::optional<std::size_t> known_slot,std::size_t* resolved_slot) noexcept {
+        try {
+            const auto* record=record_at(payload,base);
+            const auto node=record?record->node:payload.layout.state_->resolved_root;
+            const auto& plan=payload.layout.state_->nodes[node];
+            if(plan.kind==Kind::Array || plan.kind==Kind::Sequence) {
+                if(id==native_self_id || !plan.element) return Status::NotFound;
+                const auto count=collection_size(payload,base);
+                if(!count) return Status::Error;
+                const auto cap=plan.bound?plan.bound:(std::numeric_limits<std::uint32_t>::max)();
+                if(id>=*count && (plan.kind!=Kind::Sequence || id!=*count || id>=cap)) return Status::NotFound;
+                const auto debit=budget.charge(1,1,0);
+                if(debit!=Status::Ok) return debit;
+                info.declared_type=declared_type(payload,*plan.element);
+                info.declaration_id.reset();info.present=id<*count;info.key=false;info.optional=false;
+                return Status::Ok;
+            }
+            if(plan.kind==Kind::Structure || plan.kind==Kind::Union) {
+                if(!record) return Status::Error;
+                std::size_t slot=0;
+                if(known_slot) {
+                    slot=*known_slot;
+                    const auto& slots=record_slots(payload,*record);
+                    if(slot>=slots.size() || slots[slot].member!=id) return Status::Error;
+                } else {
+                    const auto status=find_slot(payload,*record,id,slot,budget);
+                    if(status!=Status::Ok) return status;
+                }
+                const auto& declared=record_slots(payload,*record)[slot];
+                if(record->choice && record->choice->active!=slot) return Status::NotFound;
+                info.declared_type=declared_type(payload,declared.child);
+                info.declaration_id=declared.member;info.present=bool(record->aggregate.fields[slot].value);
+                info.key=declared.key;info.optional=declared.optional;
+                if(resolved_slot) *resolved_slot=slot;
+                return Status::Ok;
+            }
+            if(base==1 && id==native_self_id && scalar_spec(payload.resolved_type.spec())) {
+                const auto debit=budget.charge(1,1,0);
+                if(debit!=Status::Ok) return debit;
+                info.declared_type=payload.layout.model_type();
+                info.declaration_id.reset();info.present=true;info.key=false;info.optional=false;
+                return Status::Ok;
+            }
+            return Status::Unsupported;
+        } catch(...) {return Status::Error;}
+    }
+
+Status NativeData::mint_member(StorageState& control,std::uint64_t base,std::uint64_t view,
+                              MemberId id,MemberLookupMode mode,bool writable_view,
+                              DataMemberHandle& out,OperationBudget& budget,
+                              std::optional<std::size_t> known_slot) noexcept {
+        RuntimeMemberInfo info{};
+        const auto found=describe_id(*control.payload,base,id,info,budget,known_slot);
+        if(found!=Status::Ok) return found;
+        DataMemberHandle next{control.storage_id,view,0,control.revision,id};
+        if(info.present) {out=next;return Status::Ok;}
+        if(mode!=MemberLookupMode::AllowInsertReservation || !writable_view) return Status::NotFound;
+        auto& reservations=control.reservations;
+        // revision 변화/대여 회수에 따른 무효 항목 제거; 살아 있는 예약은 동일 ID로 재사용.
+        const auto max=(std::numeric_limits<std::size_t>::max)();
+        // prune의 view lookup 및 stable compaction, 이어지는 동일 예약 탐색 상한.
+        const auto per=binary_lookup_steps(control.loans.size())+3;
+        if(reservations.size()>max/per) return Status::BudgetExceeded;
+        const auto work=budget.charge(reservations.size()*per,0,0);
+        if(work!=Status::Ok) return work;
+        reservations.erase(std::remove_if(reservations.begin(),reservations.end(),
+            [&](const auto& r){return !reservation_live(control,r.handle);}),reservations.end());
+        for(const auto& r:reservations)
+            if(r.handle.view_id==view && r.handle.public_id==id) {out=r.handle;return Status::Ok;}
+        if(reservations.size()>=control.limits.max_lookup_tokens ||
+           control.next_serial==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        try {
+            if(reservations.size()==reservations.capacity()) {
+                const auto cap=reservations.capacity();
+                const auto limit=(std::min)(reservations.max_size(),control.limits.max_lookup_tokens);
+                if(cap>=limit) return Status::LimitExceeded;
+                const auto size=cap?(cap>limit-cap?limit:2*cap):std::size_t{1};
+                if(size>max/sizeof(MemberReservation)) return Status::LimitExceeded;
+                const auto debit=budget.charge(reservations.size(),1,size*sizeof(MemberReservation));
+                if(debit!=Status::Ok) return debit;
+                reservations.reserve(size);
+            } else {
+                const auto debit=budget.charge(1,1,0);
+                if(debit!=Status::Ok) return debit;
+            }
+            next.serial=control.next_serial;
+            reservations.push_back({next});++control.next_serial;out=next;return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
+Status NativeData::member_index(StorageState& control,std::uint64_t base,std::uint64_t view,
+                               std::uint64_t index,MemberLookupMode mode,bool writable_view,
+                               DataMemberHandle& out,OperationBudget& budget) noexcept {
+        const auto& payload=*control.payload;
+        const auto* record=record_at(payload,base);
+        const auto node=record?record->node:payload.layout.state_->resolved_root;
+        const auto kind=payload.layout.state_->nodes[node].kind;
+        if(kind==Kind::Array || kind==Kind::Sequence) {
+            if(index>=native_self_id) return Status::LimitExceeded;
+            return mint_member(control,base,view,static_cast<MemberId>(index),mode,writable_view,out,budget);
+        }
+        if(kind==Kind::Structure || kind==Kind::Union) {
+            if(!record) return Status::Error;
+            std::size_t slot=0;
+            const auto status=find_present_slot(payload,*record,index,slot,budget);
+            if(status!=Status::Ok) return status;
+            return mint_member(control,base,view,record_slots(payload,*record)[slot].member,mode,writable_view,out,budget,slot);
+        }
+        if(index) return Status::NotFound;
+        return mint_member(control,base,view,native_self_id,mode,writable_view,out,budget);
+    }
+
+Status NativeData::member_name(StorageState& control,std::uint64_t base,std::uint64_t view,
+                              std::string_view name,MemberLookupMode mode,bool writable_view,
+                              DataMemberHandle& out,OperationBudget& budget) noexcept {
+        const auto& payload=*control.payload;
+        const auto* record=record_at(payload,base);
+        if(!record) return Status::Unsupported;
+        const auto& layout=*payload.layout.state_;
+        const auto kind=layout.nodes[record->node].kind;
+        if(kind!=Kind::Structure && kind!=Kind::Union) return Status::Unsupported;
+        std::size_t slot=0;
+        const auto status=find_named_slot(payload,*record,name,slot,budget);
+        if(status!=Status::Ok) return status;
+        return mint_member(control,base,view,record_slots(payload,*record)[slot].member,mode,writable_view,out,budget,slot);
+    }
+
+Status NativeData::find_present_slot(const PayloadState& payload,const InstanceRecord& record,
+                                    std::uint64_t index,std::size_t& out,OperationBudget& budget) noexcept {
+        const auto& slots=record_slots(payload,record);
+        for(std::size_t i=0;i<slots.size();++i) {
+            const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+            if(!record.aggregate.fields[i].value) continue;
+            if(!index) {out=i;return Status::Ok;}
+            --index;
+        }
+        return Status::NotFound;
+    }
+
+Status NativeData::find_named_slot(const PayloadState& payload,const InstanceRecord& record,
+                                  std::string_view name,std::size_t& out,OperationBudget& budget) noexcept {
+        try {
+            const auto& layout=*payload.layout.state_;
+            const auto& slots=record_slots(payload,record);
+            const auto& sites=layout.member_sites[record.node];
+            for(std::size_t i=0;i<slots.size();++i) {
+                const auto& site=sites[i];
+                const auto& spec=layout.model.arena()->at(site.owner);
+                const auto& declared=std::holds_alternative<StructSpec>(spec)?
+                    std::get<StructSpec>(spec).members.at(site.index).name:
+                    std::get<UnionSpec>(spec).branches.at(site.index).name;
+                const auto debit=budget.charge(1,1,(std::min)(name.size(),declared.size()));
+                if(debit!=Status::Ok) return debit;
+                if(name==declared) {out=i;return Status::Ok;}
+            }
+            return Status::NotFound;
+        } catch(...) {return Status::Error;}
+    }
+
+Status NativeData::describe_handle(const StorageState& control,std::uint64_t base,std::uint64_t view,
+                                  const DataMemberHandle& handle,RuntimeMemberInfo& out,
+                                  OperationBudget& budget,std::size_t* resolved_slot) noexcept {
+        if(handle.storage_id!=control.storage_id || handle.view_id!=view || handle.epoch!=control.revision)
+            return Status::Precondition;
+        RuntimeMemberInfo info{};
+        std::size_t slot=0;
+        const auto status=describe_id(*control.payload,base,handle.public_id,info,budget,{},&slot);
+        if(status!=Status::Ok) return status;
+        if(!handle.serial) {
+            if(!info.present) return Status::NotFound;
+        } else {
+            // 예약 serial도 증가 순서로 append되며 erase는 상대 순서를 보존한다.
+            const auto& reservations=control.reservations;
+            const auto debit=budget.charge(binary_lookup_steps(reservations.size()),0,0);
+            if(debit!=Status::Ok) return debit;
+            const auto it=std::lower_bound(reservations.begin(),reservations.end(),handle.serial,
+                [](const MemberReservation& r,std::uint64_t serial){return r.handle.serial<serial;});
+            if(it==reservations.end() || !same_handle(it->handle,handle) || info.present)
+                return Status::Precondition;
+        }
+        if(resolved_slot && info.declaration_id) *resolved_slot=slot;
+        info.handle=handle;out=std::move(info);return Status::Ok;
+    }
+
+Status NativeData::handle_selector(const StorageState& control,std::uint64_t base,std::uint64_t view,
+                                   const DataMemberHandle& handle,ValueSelector& out,OperationBudget& budget) noexcept {
+        RuntimeMemberInfo info{};
+        const auto status=describe_handle(control,base,view,handle,info,budget);
+        if(status!=Status::Ok) return status;
+        if(!info.present) return Status::NotFound;
+        if(handle.public_id==native_self_id) {out.path.clear();return Status::Ok;}
+        const auto debit=budget.charge(1,1,sizeof(SelectorStep));
+        if(debit!=Status::Ok) return debit;
+        try {
+            ValueSelector next;
+            if(info.declaration_id) next.path.emplace_back(MemberSelector{*info.declaration_id});
+            else next.path.emplace_back(IndexSelector{handle.public_id});
+            out=std::move(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
+Status NativeData::write_handle(StorageState& control,std::uint64_t base,std::uint64_t view,
+                               const DataMemberHandle& handle,const ValueInput& input,
+                               OperationBudget& budget) noexcept {
+        if(control.revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        RuntimeMemberInfo info{};
+        std::size_t slot=0;
+        const auto status=describe_handle(control,base,view,handle,info,budget,&slot);
+        if(status!=Status::Ok) return status;
+        auto& payload=*control.payload;
+        Status changed;
+        if(handle.public_id==native_self_id) changed=write_value(payload,input,budget);
+        else if(handle.serial && !info.declaration_id) {
+            // 예약된 sequence append는 기존 scalar append 구현을 직접 재사용한다.
+            changed=append_scalar(payload,base,input,budget);
+        } else {
+            if(budget.remaining().depth<1) return Status::BudgetExceeded;
+            if(info.declaration_id) {
+                auto* record=record_at(payload,base);
+                if(!record) return Status::Error;
+                changed=write_field(payload,*record,slot,input,budget);
+            } else changed=write_collection_element(payload,base,handle.public_id,input,budget);
+        }
+        if(changed==Status::Ok) ++control.revision;
+        return changed;
+    }
+
+// Read-only value comparison uses the same live payload and budget.
+template<class T>
+bool NativeData::equal_atom(const T& a,const T& b) noexcept {
+        if constexpr(std::is_same_v<T,Binary128>) {
+            const auto classify=[](const Binary128& value) {
+                const auto& bits=value.bits;
+                bool fraction=false;
+                for(std::size_t i=2;i<bits.size();++i) fraction|=bits[i]!=0;
+                const auto exponent=((static_cast<unsigned>(bits[0])&0x7fu)<<8)|bits[1];
+                return std::pair<bool,bool>{exponent==0x7fffu && fraction,exponent==0 && !fraction};
+            };
+            const auto x=classify(a),y=classify(b);
+            return !x.first && !y.first && ((x.second && y.second) || a.bits==b.bits);
+        } else return a==b;
+    }
+
+template<class V>
+bool NativeData::equal_scalar_variant(const V& a,const V& b) noexcept {
+        return std::visit([&](const auto& value) {
+            using T=std::decay_t<decltype(value)>;
+            const auto* other=std::get_if<T>(&b);
+            return other && equal_atom(value,*other);
+        },a);
+    }
+
+template<class S>
+Status NativeData::equal_text(const S& a,const S& b,bool& equal,OperationBudget& budget) noexcept {
+        if(a.size()!=b.size()) {equal=false;return budget.charge(1,0,0);}
+        if(a.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(typename S::value_type))
+            return Status::BudgetExceeded;
+        const auto debit=budget.charge(a.size(),0,a.size()*sizeof(typename S::value_type));
+        if(debit!=Status::Ok) return debit;
+        equal=a==b;return Status::Ok;
+    }
+
+
+Status NativeData::equal_block(const TypedBlock& a,const TypedBlock& b,bool& equal,
+                              OperationBudget& budget) noexcept {
+        if(a.kind_!=b.kind_ || a.size()!=b.size()) {equal=false;return budget.charge(1,0,0);}
+        const auto debit=a.charge_elements(a.size(),0,budget);if(debit!=Status::Ok) return debit;
+        return a.visit_values<Status>([&](const auto& values) {
+            using V=std::decay_t<decltype(values)>;
+            const auto* other=std::get_if<V>(&b.values_);
+            if(!other) return Status::Error;
+            equal=std::equal(values.begin(),values.end(),other->begin(),
+                [](const auto& x,const auto& y){return equal_atom(x,y);});
+            return Status::Ok;
+        });
+    }
+
+Status NativeData::equal_payload(const StorageState& left,const StorageState& right,bool& out,
+                                OperationBudget& budget) noexcept {
+        try {
+            const auto& a=*left.payload;const auto& b=*right.payload;
+            const auto initial=budget.charge(1,1,0);if(initial!=Status::Ok) return initial;
+            if(!a.layout.model_type().same_snapshot(b.layout.model_type())) {out=false;return Status::Ok;}
+            bool equal=true;
+            if(const auto* value=std::get_if<FixedScalarValue>(&a.value)) {
+                const auto* other=std::get_if<FixedScalarValue>(&b.value);
+                const auto debit=budget.charge(1,1,FixedScalarStorage::width(a.resolved_type.spec()));
+                if(debit!=Status::Ok) return debit;
+                out=other && equal_scalar_variant(*value,*other);return Status::Ok;
+            }
+            if(const auto* value=std::get_if<Text8>(&a.value)) {
+                const auto* other=std::get_if<Text8>(&b.value);if(!other) return Status::Error;
+                const auto status=equal_text(*value,*other,equal,budget);
+                if(status==Status::Ok) out=equal;return status;
+            }
+            if(const auto* value=std::get_if<Text16>(&a.value)) {
+                const auto* other=std::get_if<Text16>(&b.value);if(!other) return Status::Error;
+                const auto status=equal_text(*value,*other,equal,budget);
+                if(status==Status::Ok) out=equal;return status;
+            }
+            using Pair=std::pair<std::uint64_t,std::uint64_t>;
+            std::vector<Pair,SampleStorageAllocator<Pair>> work{SampleStorageAllocator<Pair>(left.account)};
+            const auto enqueue=[&](Pair item)->Status {
+                const auto debit=budget.charge(1,1,sizeof(Pair));if(debit!=Status::Ok) return debit;
+                if(work.size()==work.capacity()) {
+                    const auto old=work.capacity(),max=work.max_size();if(old==max) return Status::LimitExceeded;
+                    const auto next=old?(old>max-old?max:old*2):std::size_t{1};
+                    if(next>(std::numeric_limits<std::size_t>::max)()/sizeof(Pair)) return Status::LimitExceeded;
+                    const auto charged=budget.charge(work.size(),0,next*sizeof(Pair));if(charged!=Status::Ok) return charged;
+                    work.reserve(next);
+                }
+                work.push_back(item);return Status::Ok;
+            };
+            auto status=enqueue({1,1});if(status!=Status::Ok) return status;
+            for(std::size_t cursor=0;equal && cursor<work.size();++cursor) {
+                const auto [id,other_id]=work[cursor];
+                if(const auto* block=block_at(a,id)) {
+                    const auto* other=block_at(b,other_id);if(!other) return Status::Error;
+                    status=equal_block(*block,*other,equal,budget);if(status!=Status::Ok) return status;
+                    continue;
+                }
+                const auto* x=record_at(a,id);const auto* y=record_at(b,other_id);
+                if(!x || !y || x->depth>budget.remaining().depth || y->depth>budget.remaining().depth)
+                    return !x || !y?Status::Error:Status::BudgetExceeded;
+                if(a.layout.state_->model_nodes[x->node]!=b.layout.state_->model_nodes[y->node])
+                    return Status::Error;
+                if(bool(x->choice)!=bool(y->choice) || bool(x->bits)!=bool(y->bits) ||
+                   bool(x->elements)!=bool(y->elements) || bool(x->text)!=bool(y->text) ||
+                   bool(x->map)!=bool(y->map)) return Status::Error;
+                if(x->choice) {
+                    if(!x->choice->selected || !y->choice->selected) return Status::Error;
+                    status=budget.charge(1,1,FixedScalarStorage::width(node_spec(a,x->choice->resolved)));
+                    if(status!=Status::Ok) return status;
+                    equal=x->choice->active==y->choice->active &&
+                        equal_scalar_variant(x->choice->discriminator,y->choice->discriminator);
+                    if(!equal) break;
+                }
+                if(x->bits) {
+                    status=equal_text(*x->bits,*y->bits,equal,budget);
+                    if(status!=Status::Ok) return status;
+                    continue;
+                }
+                if(x->elements) {
+                    if(x->elements->size()!=y->elements->size()) {equal=false;break;}
+                    for(std::size_t i=0;i<x->elements->size();++i) {
+                        status=enqueue({(*x->elements)[i],(*y->elements)[i]});if(status!=Status::Ok) return status;
+                    }
+                    continue;
+                }
+                if(x->text) {
+                    status=std::visit([&](const auto& values)->Status {
+                        using V=std::decay_t<decltype(values)>;
+                        const auto* other=std::get_if<V>(&y->text->values);if(!other) return Status::Error;
+                        if(values.size()!=other->size()) {equal=false;return Status::Ok;}
+                        for(std::size_t i=0;equal && i<values.size();++i) {
+                            const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+                            const auto result=equal_text(values[i],(*other)[i],equal,budget);
+                            if(result!=Status::Ok) return result;
+                        }
+                        return Status::Ok;
+                    },x->text->values);
+                    if(status!=Status::Ok) return status;
+                    continue;
+                }
+                const auto& xf=x->aggregate.fields;const auto& yf=y->aggregate.fields;
+                if(xf.size()!=yf.size()) {equal=false;break;}
+                if(x->map && (!x->map_index || !y->map_index ||
+                   x->map_index->size()!=xf.size()/2 || y->map_index->size()!=yf.size()/2)) return Status::Error;
+                for(std::size_t i=0;equal && i<xf.size();++i) {
+                    const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
+                    const auto xi=x->map?2*(*x->map_index)[i/2]+i%2:i;
+                    const auto yi=y->map?2*(*y->map_index)[i/2]+i%2:i;
+                    if(xi>=xf.size() || yi>=yf.size()) return Status::Error;
+                    const auto& u=xf[xi].value;const auto& v=yf[yi].value;
+                    if(bool(u)!=bool(v)) {equal=false;break;}
+                    if(!u) continue; // 정상 발행 표본에서는 required 활성 값이 항상 존재.
+                    status=std::visit([&](const auto& value)->Status {
+                        using T=std::decay_t<decltype(value)>;
+                        const auto* other=std::get_if<T>(&*v);if(!other) return Status::Error;
+                        if constexpr(std::is_same_v<T,ChildInstance>) return enqueue({value.id,other->id});
+                        else if constexpr(std::is_same_v<T,FixedScalarValue>) {
+                            const auto charge=budget.charge(1,1,FixedScalarStorage::width(field_spec(a,xf[xi])));
+                            if(charge!=Status::Ok) return charge;
+                            equal=equal_scalar_variant(value,*other);return Status::Ok;
+                        } else return equal_text(value,*other,equal,budget);
+                    },*u);
+                    if(status!=Status::Ok) return status;
+                }
+            }
+            out=equal;return Status::Ok;
+        } catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
 } // namespace dds::xtypes::detail

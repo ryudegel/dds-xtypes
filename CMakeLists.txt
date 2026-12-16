@@ -44,7 +44,7 @@ target_link_libraries(xtypes_dynamic_data INTERFACE ${xtypes_dat_runtime_target}
 
 # 소스별 단일 object owner. 모델/파서는 DAT/CDR 없이 컴파일할 수 있다.
 # 분리형 검증 아카이브는 build-only; 설치 preview는 기존 한 아카이브 계약을 유지.
-set(xtypes_compiled_binding_modules annotation_literals type_parser binding_model dynamic_type)
+set(xtypes_compiled_binding_modules type_builder annotation_literals type_parser binding_model dynamic_type)
 set(xtypes_binding_objects)
 foreach(owner IN LISTS xtypes_compiled_binding_modules)
   add_library(xtypes_${owner}_objects OBJECT EXCLUDE_FROM_ALL ${xtypes_sources_${owner}})
@@ -58,7 +58,9 @@ foreach(owner IN LISTS xtypes_compiled_binding_modules)
     # runtime의 링크 의존성은 symbol 해소에 필요한 모듈만 명시한다.
     if(owner STREQUAL "dynamic_type")
       target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_dynamic_data dds::xtypes_binding_model)
-    elseif(owner STREQUAL "type_parser" OR owner STREQUAL "binding_model")
+    elseif(owner STREQUAL "binding_model")
+      target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_annotation_literals dds::xtypes_type_builder)
+    elseif(owner STREQUAL "type_parser")
       target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_annotation_literals)
     endif()
     target_link_libraries(xtypes_${owner} INTERFACE xtypes_${owner}_runtime)

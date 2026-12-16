@@ -34,6 +34,7 @@ set(xtypes_deps_type_view model_ref)
 set(xtypes_tests_type_view type_view_test)
 
 # Builder-only consumers do not require DAT runtime or a parser.
+set(xtypes_sources_type_builder src/TypeGraphDraft.cpp)
 set(xtypes_headers_type_builder AnnotationMemberInsertion.hpp TypeGraphDraft.hpp TypeBuilderCore.hpp)
 set(xtypes_deps_type_builder model_ref annotations type_view)
 set(xtypes_tests_type_builder annotation_type_view_test type_graph_draft_allocation_test type_builder_metadata_test type_equality_test type_builder_queries_test annotation_member_id_graph_test annotation_order_graph_test)
@@ -55,7 +56,7 @@ set(xtypes_deps_key_layout foundation arena model_ref type_view)
 set(xtypes_tests_key_layout fixed_scalar_key_layout_test)
 
 # DAT non-template implementation has one actual object owner.
-set(xtypes_sources_dynamic_data src/NativeData.cpp src/NativeDataAccess.cpp src/ValueLayout.cpp src/TypedBlock.cpp src/FixedScalarStorage.cpp src/SampleStorageAllocator.cpp src/NativeSchema.cpp src/NativeConversion.cpp)
+set(xtypes_sources_dynamic_data src/NativeData.cpp src/NativeDataAccess.cpp src/NativeDataMutation.cpp src/ValueLayout.cpp src/TypedBlock.cpp src/FixedScalarStorage.cpp src/SampleStorageAllocator.cpp src/NativeSchema.cpp src/NativeConversion.cpp)
 set(xtypes_headers_dynamic_data BulkAccess.hpp TypedBlock.hpp FixedScalarStorage.hpp NativeData.hpp ValueLayout.hpp NativeSchema.hpp SerializationIR.hpp NativeConversionPlan.hpp NativeConversion.hpp SampleStorageAllocator.hpp)
 set(xtypes_deps_dynamic_data foundation model_ref type_view)
 set(xtypes_tests_dynamic_data native_loan_lease_test native_optional_compound_test native_staged_write_test native_nested_collection_test native_nested_structure_test native_structure_text_test native_structure_test native_scoped_block_test native_block_bytes_test native_typed_block_extended_test native_typed_block_test native_text_test native_fixed_scalar_test native_data_test value_layout_test scalar_sample_test loan_clone_allocation_test sample_index_view_test)
