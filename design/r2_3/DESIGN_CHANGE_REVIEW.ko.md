@@ -97,3 +97,24 @@
 
 다음 AR-008A-02: StaticTypeSupport.hpp, StaticFinalStructCodec.hpp, StaticScalarCodec.hpp, StructureTypeSupportConversion.hpp, CollectionTypeSupportConversion.hpp, CanonicalBoolean.hpp 및 실제 static/generated/installed consumer의 원문과 canonical STAT/SUP_STATIC/SUP_CONVERT를 확인하여 AR-P1-11/AR-P2-08/AR-P2-10 세부 판정; 이어 우선 P0 IDL parser 및 NativeData. 168/32/25 최종 판정 및 목표 구조 확정 전 코드 변경 없음. 008 PARTIAL / 009b HOLD / WP13/14 G1~G7 OPEN; configure/build/compile/link/install/test/CI/benchmark 금지, [skip ci], main/DynamicType/canonical/pinned Core/009a 불변.
 
+### 5.2 AR-008A 교차 리뷰 프로토콜 (DCR-524, 사용자 2026-12-16 지시)
+
+1. ChatGPT 자체 검토: 외부 제안과 별도로 고정 제품/문서 SHA의 실제 파일·함수·caller, standard clause/IDL, 버전 고정 벤더 원문, 승인 계약, API/ABI/wire, resource/ownership/failure, 대안을 대조한다. 각 배치의 근거와 부분/최종 판정을 기존 AR_008_FILE_REVIEW.tsv 및 REVIEW_DISPOSITION_R23.tsv에 남기고 DCR·인계 문서와 함께 문서 전용 [skip ci] 커밋한다.
+2. Gemini 재리뷰 요청: 한 배치 또는 응집 모듈 묶음의 자체 검토 커밋과 제품 SHA, baseline canonical, 원문 보고서, 원장 행, 실제 소스/계약/build manifest와 관련 consumers를 전달. private repo 접근 불가 시 읽을 수 있는 평문 소스/증거를 함께 제공하도록 사용자 중계. Gemini는 자신의 초기 판단과 ChatGPT 판정을 모두 비판적으로 검토하고 반례·누락·대안·정확한 근거를 회신한다. 직접 전송/자동 수신을 가장하지 않는다. 실제 응답 미수신은 PENDING_GEMINI_RECHECK.
+3. 응답 보존 및 재검증: 원문 보고서 AR_008_GEMINI_FINAL_168.ko.md 수정 금지. 수신한 재리뷰 원문은 현재 문서의 후속 절에 라운드/리뷰어/대상 SHA/수신 날짜/원문(길면 별도 근거 파일 정당화)으로 보존. 기존 file/issue ID와 DCR 유지, Gemini 회신과 자체 판정의 이전 근거를 덮어쓰지 않고 round 및 commit reference를 추가한다. 각 항목에서 일치/부분 일치/불일치/증거 부족과 기존 판정 변경 사유, 정확한 source:line 및 standard/vendor reference, regression/benchmark plan을 기록한다. 신규 독립 지적은 별도 ID로 추적. 리뷰 결과에 없는 결론·실행 증거 생성 금지.
+4. ChatGPT는 실제 원문 재확인 후 수용/부분 수용/반려/보류를 기록한다. 외부 review 의견과 자체 정적 확인을 혼동하지 않는다. 합의해도 사용자 구조 승인 및 WP13/14 실행 검증을 대체할 수 없다. 증거 부족 또는 P0/P1 미해결은 OPEN/HOLD; 새로운 근거/쟁점 발생 시 재리뷰, 무한 반복 대신 남은 기술적 이견과 선택지를 명시하여 사용자 판단에 맡긴다. 회신 대기 중 비충돌 읽기 전용 배치 진행 가능.
+5. 전체 168 파일/32 원 이슈/25 모듈 및 영역, 11 관리 그룹/42 계약 추적, 정확한 before/after 파일 목록과 DAG, 신규 지적·미확정 항목까지 확인한 후 전체 최적 구조를 Gemini에 재검토 요청한다. 제품 소스 변경은 전수 검토·목표 구조 확정·필요 사용자 승인 이후만. AR-008-EXIT 및 WP13/14 G1~G7 기존 기준 유지; 양 AI의 합의는 적합성 증명 아님. 파일 수 강제 목표 없음.
+
+#### 교차 리뷰 요청 R1 — AR-008A-01 / DCR-523 (PENDING_GEMINI_RECHECK)
+
+Gemini에게 전달할 요청 원문:
+
+> SMART DDS XTypes R2.3 AR-008 독립 리뷰의 첫 번째 교차 재검증을 요청한다. 저장소 ryudegel/dds-xtypes, branch xtypes-redesign-r2-1-impl-wire, 자체 검토 문서 SHA d2c3dbd9312a053928a1a7f16201533bf3ad25a8, 제품 소스 최종 SHA 0f0ae35a5fec8cbcb7d9550f28433a94e6d5a995, 승인 canonical SHA 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4. 원본 AR_008_GEMINI_FINAL_168.ko.md 및 AR_008_FILE_REVIEW.tsv의 6개 행, REVIEW_DISPOSITION_R23.tsv의 AR-P1-11/AR-P2-06/AR-P2-08, DCR-523, DESIGN_CHANGE_REVIEW.ko.md §5.1을 읽고 판단한다. 6개 원문은 adapters/dds_cdr/{BooleanArrayXcdr2,BooleanSequenceXcdr2,Int32ArrayXcdr2,Int32SequenceXcdr2,PrimitiveArrayXcdr2,PrimitiveSequenceXcdr2}.hpp이다. 실제 CMake install/stage manifest, StaticTypeSupport.hpp, tools/codegen/PrimitiveCodecGenerator.hpp, tests/consumers, STAT/SUP_STATIC canonical을 대조한다. 현재 파일 6개 및 이슈 3개는 부분 판정이며 최종 완료 0건이다. GitHub 접근 불가 시 미열람 소스를 명시하고 사용자에게 필요한 원문을 요청하며, 추정으로 완료하지 않는다.
+>
+> (1) 설치/Static Leaf 명시 포함만으로 네 alias를 영구 유지할 충분한 근거인지, 실제 소비자·호환 정책과 함께 반증. 삭제/forwarding include/호환 기간 대안 및 API/ABI 영향, 실행 이득의 유무를 구분한다.
+> (2) uint8_t Boolean 전용 profile과 Byte/Octet/UInt8 미지원이 기존 결함인지 미완 기능인지 표준 1.3 §7.4.1.1.1 Table 31, §7.4.2/7.4.3, IDL 4.2, canonical STAT/SUP_STATIC 근거로 재판정. Kind/semantic traits 대안 및 old alias/generated source 호환, scalar 폭별 지원 범위와 wire regression 설계. ChatGPT의 표준 절/표 번호 및 RTI/Fast DDS/OpenDDS/Cyclone DDS 버전별 인용이 정확한지도 직접 확인하고 오류를 수정 제안.
+> (3) Array runtime extent+candidate copy와 Sequence runtime count+candidate swap의 실제 차이, shared overlap·boolean validation·bounded/unbounded 경로의 통합 가능성을 확인. 고정 4KB stack 기준의 안전성, reusable candidate, budget/allocator/alias/rollback, callback lifetime 및 no-throw publish, static DAT-free boundary 및 fixed dds-cdr 재사용을 검토. 무조건 파일 병합/구형 경로 삭제보다 실제 비용과 호환 증거로 판정.
+> (4) 원래 제안과 ChatGPT 판정 모두에 동의/부분 동의/반대/근거 부족 가능. 각 파일/이슈 ID별 severity, 판정, 양측 주장, 실제 source:line/function 및 clause/vendor tag/path, 반례, 대안, API/ABI/wire/resource 영향, 이후 회귀 계획, 남은 검증과 필요한 자료를 반환. 읽은 파일/읽지 못한 파일을 분리. 컴파일/빌드/링크/설치/시험/CI/benchmark 및 제품 소스 변경 금지. 성능·ABI·wire 실행 결과는 NOT MEASURED. 118~128 등 파일 목표 강제 금지. 독립 재리뷰 원문 반환만 요청하며 제품 수정·커밋은 요구하지 않는다.
+
+R1 상태: 요청문 준비, 외부 전달 및 회신은 아직 확인되지 않음. 회신 수신 후 DCR-523 및 해당 6/3 행에 round/원문 참조/검증 결과를 추가. 다른 AR-008A 읽기 전용 검토와 병행 가능.
+

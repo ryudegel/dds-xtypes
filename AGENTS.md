@@ -1,3 +1,7 @@
+## 2026-12-16 — AR-008A ChatGPT ↔ Gemini 상호 교차 리뷰 (DCR-524, CURRENT)
+
+사용자 지시: Gemini 독립 리뷰에 대한 ChatGPT 자체 검토 결과를 지금처럼 GitHub에 배치별 저장하고, 그 결과를 Gemini에 재전달하여 반론·보완 리뷰를 수신한 후 고도화한다. DESIGN_CHANGE_REVIEW.ko.md §5.2의 교차 리뷰 프로토콜 적용. 원본 Gemini 제안/ChatGPT 부분 판정/Gemini 재리뷰/ChatGPT 재검증/사용자 승인 및 실제 구현 검증을 구분하며, 합의 자체를 표준 적합성 또는 종료 증거로 간주하지 않는다. 기존 ID, 원문, SHA, 판정 변경 이력 보존; 이견/근거 부족은 OPEN. 각 배치 또는 응집된 모듈 묶음마다 고정 SHA와 실제 소스/근거를 전달하고 사용자 제공 응답을 검증 후 원장에 반영한다. Gemini 직접 연결·응답 자동 수신 능력은 확인되지 않음; 사용자 중계 방식, 실제 수신 전 PENDING 유지. 재리뷰 대기 중 다른 읽기 전용 AR-008A 배치 가능, 충돌 판정 확정/제품 변경 금지. 무한 반복 대신 새로운 반증·실질적 쟁점이 있을 때 재검토, 미해결은 명시 및 사용자 판단. 첫 요청 AR-008A-01/DCR-523, 검토 스냅샷 `d2c3dbd9312a053928a1a7f16201533bf3ad25a8`; 6개 부분 파일 판정/3개 부분 이슈, 완결 0/168·0/32·0/25 불변. 다음 실제 자체 감사 AR-008A-02(Static TypeSupport). 008 PARTIAL, 009b HOLD, canonical 42/pinned Core/main/DynamicType/009a 보존, 제품 코드 수정 및 configure/build/compile/link/install/test/CI/benchmark 금지, [skip ci], expected HEAD 비강제 커밋. 전체 구조 확정 및 사용자 승인 전 제품 변경 없음.
+
 ## 2026-12-16 — 파일 생성·통합 및 구현 배치 최적화 규칙 (FSR-001~010, CURRENT)
 
 사용자 승인: 직전 4개 제안 및 보완 10개 규칙 적용. 2026-12-15 파일 수 강제 목표 폐기 지침을 구체화하며 대체하지 않는다. OMG 표준의 줄 수 규정이 아니라 프로젝트 내부 감사 기준이다. 승인 canonical 42 계약/표준 의미·정확성·실패 원자성·소유권·자원 한도·wire 호환성/모듈 DAG/API·ABI를 우선 보존한다.
