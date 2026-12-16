@@ -118,3 +118,44 @@ Gemini에게 전달할 요청 원문:
 
 R1 상태: 요청문 준비, 외부 전달 및 회신은 아직 확인되지 않음. 회신 수신 후 DCR-523 및 해당 6/3 행에 round/원문 참조/검증 결과를 추가. 다른 AR-008A 읽기 전용 검토와 병행 가능.
 
+### 5.3 Gemini 저장소 비접근 대응 — 원본 기준 32건 변경 설계 제안 (DCR-525)
+
+사용자에게 전달용 로컬 TXT를 생성했다(파일명/기준 SHA/범위는 checkpoint 참조). Gemini가 보유한 제품 원본을 기준으로 재리뷰하며 GitHub 접근을 요구하지 않는다. 다음은 전달본의 계획 요지이며 최종 판정이 아니다. 전체 제안의 상세 소스 근거/회귀/질문은 전달용 파일에 있고 이 Git 기록은 요약이다. 새 소스 및 제품 변경 없음. ACCEPT_PROPOSAL은 결함 또는 개선 필요성 잠정 동의, PARTIAL은 확인 범위만, DEFER는 추가 근거 대기. 모든 원 지적 최종 disposition PENDING.
+
+| ID | 잠정 제안 | 변경 방안 요지 |
+|---|---|---|
+| AR-P0-01 | PARTIAL | 42 계약↔실제 심볼/의미 매핑, graph/VM 및 profile·lookup·lease 차이 검증, canonical 변경 별도 승인 |
+| AR-P0-02 | PARTIAL | exact RX 보존, ConversionPlan 기반 진화 경로/합법 tail-skip/try_construct/external/bitset |
+| AR-P0-03 | ACCEPT_PROPOSAL | TypeRef→canonical Complete/Minimal/SCC→ObjectGraph/TypeInformation; 송신 생성 심볼 전수 확인 |
+| AR-P0-04 | PARTIAL | parse_type L1421~1472 명시 6 정수 누락, annotation 8종 site/의미 별도 확인 |
+| AR-P0-05 | PARTIAL | retire_record L2440~2455 storage 해제/live 감소, replace_root_record L3025~3062 tombstone ID 공간 증가; generation/epoch 안전한 재사용 |
+| AR-P1-01 | PARTIAL | Minimal/Wire assignability 공통 규칙, unknown/hash-only evidence 보존 |
+| AR-P1-02 | PARTIAL | 공통 IR/plan, primitive/final fast path 보존 검토 |
+| AR-P1-03 | PARTIAL | prepare_payload_candidate L3670~3727 이미 fresh count/leaf/shape 최적화; 일반 stage의 journal/local COW 검토 |
+| AR-P1-04 | PARTIAL | BindingModel L887~893 freeze read 및 TypeGraphDraft L426,766 복사; draft handle/local transactional edits |
+| AR-P1-05 | PARTIAL | CMake module deps 기반 최소 DAG/compat target, parser composition, ValueLayout/NativeSchema 위치 |
+| AR-P1-06 | PARTIAL | PSM별 규범 operation matrix와 단일 NativeData reference 의미 |
+| AR-P1-07 | DEFER | BindingMapping wrapper consumer/ABI 검증 후 제거; status 공통화 |
+| AR-P1-08 | PARTIAL | CanonicalKeyProjection L569~641 제한 확인; 규범 KeyHolder traversal/size/hash |
+| AR-P1-09 | PARTIAL | TypeParser 단일 의미 권위, legacy global adapter/deprecation 조건 |
+| AR-P1-10 | PARTIAL | PsmDynamicCodec L4~5 dual include; binding별 경계/opt-in legacy umbrella |
+| AR-P1-11 | PARTIAL | Boolean/Byte semantic Kind, static reviewed publication, collection/aggregate conversion 및 exact/evolution 분리 |
+| AR-P1-12 | PARTIAL | TypeObjectWire L608~640 SCC/Complete 제한; VerifiedTypeEvidence Minimal/SCC/mixed 및 migration |
+| AR-P1-13 | PARTIAL | NativeDataAccess L1460/1479 same_snapshot 및 storage allocator; 규범 equality+work budget |
+| AR-P2-01 | PARTIAL | descriptor equality/provenance 의미 분리, unknown evidence 보존 |
+| AR-P2-02 | ACCEPT_PROPOSAL | UnionType L103 choose_id(i)→공통 assign_union_branch_ids 정책 확인 후 적용 |
+| AR-P2-03 | DEFER | UnionSpec::base 규범/extension/legacy 소비자 확인 후 제한 또는 제거 |
+| AR-P2-04 | PARTIAL | VerifiedTypeEvidence 공유, 필수 canonical 검증 유지, 불필요 재해석만 제거 |
+| AR-P2-05 | PARTIAL | FSR 기반 non-template CPP 이동, ABI/ODR/template 책임 보존 |
+| AR-P2-06 | PARTIAL | 4 installed alias 무조건 삭제 반려; 다른 작은 파일/모듈 caller/DAG 감사 |
+| AR-P2-07 | PARTIAL | XML module include 제한/bitset annotation/char label; Annex A 규범 확인 후 지원 |
+| AR-P2-08 | PARTIAL | static make_unique/vector candidate 확인, reusable staging 및 조건부 stack, overlap 공통화, throwing consumer audit |
+| AR-P2-09 | ACCEPT_PROPOSAL | TypedBlock L11~39 enum 선형 검사; immutable index/range 및 budget |
+| AR-P2-10 | PARTIAL | integral-only print/key 제한; float 출력 및 규범 key policy 검토 |
+| AR-P2-11 | PARTIAL | TypeDiscovery 비템플릿 CPP 이동, NativeSchema lower_bound+insert→검증된 일괄 sort 후보 |
+| AR-P2-12 | ACCEPT_PROPOSAL | Boolean holder default/NativeSchema/Minimal 불일치; Annex B holder 정책 확정 필요 |
+| AR-P3-02 | ACCEPT_PROPOSAL | README T0 stale, 계약 매핑/현행 상태 연결 |
+| AR-P3-03 | PARTIAL | 256 bound 의미/단위/규범 동일한 것만 통합 |
+
+Gemini의 실제 회신 원문(32건별 최초 주장 유지/수정/철회, 결함 및 변경안 각각 ACCEPT/PARTIAL_ACCEPT/REJECT/DEFER, source/function/standard/vendor, 반례, 대안, 회귀, 미검증 및 SHA 차이)을 사용자 중계로 수신 후 재검증한다. 원본 보고서/원장 기존 판정 보존. 전체 168/32/25 감사 및 구조 확정·사용자 승인 전 구현 금지. 008 PARTIAL / 009b HOLD / WP13/14 G1~G7 OPEN. 실측 및 실행 검증 NOT RUN.
+
