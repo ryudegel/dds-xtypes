@@ -9,7 +9,7 @@ set(xtypes_product_wire_headers
   PARENT_SCOPE)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
 add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp DynamicDecode.cpp DynamicTypeSupport.cpp
-  OrdinaryTypeInformation.cpp)
+  OrdinaryTypeInformation.cpp TypeObjectWire.cpp)
 # DYN/SIZE/SUP_DYNAMIC 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
 target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")
@@ -168,11 +168,26 @@ template<class T> struct is_complete<T, std::void_t<decltype(sizeof(T))>> : std:
 static_assert(!is_complete<d::ArenaLimits>::value, "wire leaf must not expose the native arena");
 static_assert(std::is_same<decltype(w::TypeInformationWire::decode(std::declval<std::string_view>())),
                            w::TypeInformationAdvertisement>::value, "wire advertisement API");
+int main() {
+    const w::TypeIdentifier id{d::Kind::Int32};
+    const auto minimal=w::MinimalXcdr2Wire::encode_identifier(id,w::TypeIdentifierEdition::PdfAnnexB13);
+    const auto complete=w::CompleteXcdr2Wire::encode_identifier(id);
+    const auto body=[](const auto& bytes) {
+        return std::string_view(reinterpret_cast<const char*>(bytes.data()),bytes.size());
+    };
+    const auto m=w::MinimalXcdr2Wire::decode_identifier(body(minimal));
+    const auto c=w::CompleteXcdr2Wire::decode_identifier(body(complete));
+    const auto* mk=std::get_if<d::Kind>(&m.value);
+    const auto* ck=std::get_if<d::Kind>(&c.value);
+    return mk && ck && *mk==d::Kind::Int32 && *ck==d::Kind::Int32 ? 0 : 1;
+}
 ]=])
-  add_library(xtypes_type_information_isolated OBJECT "${type_information_source}")
+  add_executable(xtypes_type_information_isolated "${type_information_source}")
   set_target_properties(xtypes_type_information_isolated PROPERTIES UNITY_BUILD OFF)
   target_link_libraries(xtypes_type_information_isolated PRIVATE dds::xtypes_type_object_wire)
   xtypes_strict(xtypes_type_information_isolated)
+  add_test(NAME xtypes_type_information_isolated COMMAND xtypes_type_information_isolated)
+  set_tests_properties(xtypes_type_information_isolated PROPERTIES LABELS "type_object;wire")
   add_executable(minimal_xcdr2_test minimal_xcdr2_test.cpp)
   target_link_libraries(minimal_xcdr2_test PRIVATE dds::xtypes_type_object_xcdr2)
   xtypes_strict(minimal_xcdr2_test)

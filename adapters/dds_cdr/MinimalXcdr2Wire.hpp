@@ -21,118 +21,53 @@ class MinimalXcdr2Wire {
 public:
     static std::vector<std::uint8_t> encode_object(const MinimalTypeObject& object,
             const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        const MinimalComponents components;
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
-        validator.object(object,0,nullptr);
-        return encode_validated(object,max_bytes);
-    }
+            std::size_t steps=1000000);
 
     // 이미 지원되는 ordinary DTO의 canonical 본문에서만 Minimal hash를 계산한다.
     // 의존성 bytes/SCC를 검증하는 receive evidence 진입점과는 별도다.
     static MinimalHash canonical_hash(const MinimalTypeObject& object,
             const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        const MinimalComponents components;
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
-        validator.object(object,0,nullptr);
-        const auto bytes=encode_ordinary_checked(object,max_bytes,validator.steps_);
-        debit_read(validator.steps_,bytes.size());
-        const std::string_view body(reinterpret_cast<const char*>(bytes.data()),bytes.size());
-        return {equivalence_hash_bytes(body)};
-    }
+            std::size_t steps=1000000);
 
     // Standalone identifier는 variant shape만 검증한다. 객체 closure evidence를 발행하지 않는다.
     static std::vector<std::uint8_t> encode_identifier(const TypeIdentifier& id,
-            TypeIdentifierEdition edition,std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require_valid_wire(valid_identifier_edition(edition));
-        validate_identifier_shape(id,steps,0,false,false,true,edition);
-        MinimalXcdr2Wire writer(max_bytes);
-        writer.identifier(id);
-        return writer.output();
-    }
+            TypeIdentifierEdition edition,std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // Minimal 도메인의 TypeIdentifier 한 개를 바이트 범위 전체에서 읽는다.
     // 참조 대상의 도달성 및 hash 검증은 객체 수신 후 수행한다.
     static TypeIdentifier decode_identifier(std::string_view received,std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        return decode_identifier(received,TypeIdentifierEdition::PdfAnnexB13,max_bytes,steps);
-    }
+            std::size_t steps=1000000);
 
     static TypeIdentifier decode_identifier(std::string_view received,TypeIdentifierEdition edition,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require_valid_wire(valid_identifier_edition(edition));
-        if (received.size()>max_bytes) throw std::length_error("Minimal TypeIdentifier received byte limit");
-        MinimalXcdr2Wire reader(max_bytes);
-        require_valid_wire(reader.buffer_.borrow_input(
-            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        auto decoded=reader.read_identifier(0,steps,false,false,edition);
-        require_valid_wire(reader.buffer_.remaining()==0);
-        MinimalXcdr2Wire writer(max_bytes);
-        writer.identifier(decoded.id);
-        require_valid_wire(matches_received(writer.output(),received));
-        return std::move(decoded.id);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     static DecodedTypeIdentifierPrefix decode_identifier_prefix(std::string_view received,std::size_t extent,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        const auto prefix=type_identifier_prefix(received,extent);
-        return {decode_identifier(prefix,max_bytes,steps),extent};
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 지원하는 ordinary TypeObject는 검증된 본문과 identity만 게시한다.
     static MinimalTypeObject decode_object(const MinimalHash& id,std::string_view received,
             const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        return decode_and_verify_ordinary(id,received,dependencies,max_bytes,steps,nullptr);
-    }
+            std::size_t steps=1000000);
 
     // 혼합 조회의 ordinary 후보만 읽는다. 검증에는 원본과 전체 카탈로그가 필요하다.
     static MinimalTypeObject decode_object_candidate(std::string_view received,
-            std::size_t max_bytes,std::size_t& steps) {
-        if(received.size()>max_bytes)throw std::length_error("Minimal object wire size limit");
-        MinimalXcdr2Wire reader(max_bytes);
-        require_valid_wire(reader.buffer_.borrow_input(
-            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        auto object=reader.read_type_object(steps);
-        require_valid_wire(reader.buffer_.remaining()==0);
-        return object;
-    }
+            std::size_t max_bytes,std::size_t& steps);
 
     // 의존 객체의 본문을 읽기 위한 wire-only 경계. 정규 바이트와 해시만
     // 확인하며 이 결과 자체로 ordinary closure 또는 등록 증거를 발행하지 않는다.
     static MinimalTypeObject decode_wire_object(const MinimalHash& id,std::string_view received,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        auto object=decode_object_candidate(received,max_bytes,steps);
-        const auto canonical=encode_ordinary_checked(object,max_bytes,steps);
-        debit_read(steps,received.size());
-        require_valid_wire(matches_received(canonical,received));
-        debit_read(steps,canonical.size());
-        verify_hash(id.bytes,canonical);
-        return object;
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     static MinimalOrdinaryWireEvidence decode_ordinary_evidence(const MinimalHash& id,
             std::string_view received,const MinimalDependencies& dependencies={},
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        std::vector<MinimalOrdinaryWireEvidence::Dependency> extents;
-        std::vector<std::uint8_t> canonical;
-        auto object=decode_and_verify_ordinary(id,received,dependencies,max_bytes,steps,&extents,&canonical);
-        for (const auto& dep:extents)
-            if (dep.id.bytes==id.bytes) throw std::invalid_argument("recursive direct Minimal hash");
-        return MinimalOrdinaryWireEvidence(id,std::move(canonical),std::move(object),std::move(extents));
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     /** @brief SCC 의존성을 가진 ordinary Minimal 본문 후보를 생성한다.
      * @note DTO 구조/도달 참조 검사만 수행하며 hash 증거는 발행하지 않는다.
      */
     static std::vector<std::uint8_t> encode_object_with_components(const MinimalTypeObject& object,
             const MinimalDependencies& dependencies,const MinimalComponents& components,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,true);
-        validator.object(object,0,nullptr);
-        return encode_ordinary_checked(object,max_bytes,validator.steps_);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     /** @brief ordinary Minimal root의 실제 본문/해시 및 전체 혼합 카탈로그를 검증한다.
      * @return 검증된 root DTO. SCC의 FQN 순서 및 원본 의존 bytes는 별도 증거다.
@@ -140,28 +75,7 @@ public:
      */
     static MinimalTypeObject decode_object_with_components(const MinimalHash& id,
             std::string_view received,const MinimalDependencies& dependencies,const MinimalComponents& components,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        if(received.size()>max_bytes)throw std::length_error("Minimal mixed root byte limit");
-        require_valid_wire(dependencies.find(id.bytes)==dependencies.end());
-        MinimalXcdr2Wire reader(max_bytes);
-        require_valid_wire(reader.buffer_.borrow_input(
-            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        auto root=reader.read_type_object(steps);
-        require_valid_wire(reader.buffer_.remaining()==0);
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true,true);
-        validator.object(root,0,nullptr);
-        require_valid_wire(validator.object_states_.size()==dependencies.size() &&
-                           validator.component_states_.size()==components.size());
-        auto& work=validator.steps_;
-        const auto canonical=encode_ordinary_checked(root,max_bytes,work);
-        debit_read(work,received.size());
-        require_valid_wire(matches_received(canonical,received));
-        debit_read(work,canonical.size()/64+(canonical.size()%64<56?1u:2u));
-        verify_hash(id.bytes,canonical);
-        max_bytes-=canonical.size();
-        verify_mixed_dependencies(validator,max_bytes,work);
-        return root;
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     /** @brief 검증된 Minimal 카탈로그와 실제 수신된 resolved 본문을 비교한다.
      * @note 수신 뷰 수명은 호출자가 보장한다. sequence extent와 광고 크기를 혼동하지 않는다.
@@ -169,46 +83,19 @@ public:
     static void match_catalog_received(const MinimalDependencies& ordinary,const MinimalComponents& components,
             const std::map<EquivalenceHash,std::string_view>& ordinary_received,
             const std::map<EquivalenceHash,std::string_view>& component_received,
-            std::size_t bytes,std::size_t steps) {
-        require_valid_wire(ordinary.size()==ordinary_received.size() && components.size()==component_received.size());
-        for(const auto& entry:ordinary){
-            debit_read(steps,1);
-            const auto found=ordinary_received.find(entry.first);
-            require_valid_wire(found!=ordinary_received.end());
-            const auto canonical=encode_ordinary_checked(entry.second,bytes,steps);
-            debit_read(steps,chunks(canonical.size()));
-            require_valid_wire(matches_received(canonical,found->second));
-            bytes-=canonical.size();
-        }
-        for(const auto& entry:components){
-            debit_read(steps,1);
-            const auto found=component_received.find(entry.first);
-            require_valid_wire(found!=component_received.end());
-            const auto canonical=encode_component_metered(entry.second,nullptr,bytes,steps);
-            debit_read(steps,chunks(canonical.size()));
-            require_valid_wire(matches_received(canonical,found->second));
-            bytes-=canonical.size();
-        }
-    }
+            std::size_t bytes,std::size_t steps);
 
     // 별도 수신기에서 해석한 ordinary TypeObject와 수신 본문을 대조한다.
     // hash는 본문 전체에 적용하며, 도달 가능한 ordinary 의존성도 검증한다.
     static void verify_object_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,std::string_view received,
             const MinimalDependencies& dependencies={},std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        verify_ordinary_bytes(id,decoded,received,dependencies,max_bytes,steps,nullptr);
-    }
+            std::size_t steps=1000000);
 
     // §7.3.4.9.2의 전달 순서와 index를 사용한다. Minimal 레코드에는
     // 정규 이름 순서를 독립 검증하는 데 필요한 FQN이 없다.
     static std::vector<std::uint8_t> encode_ordered_component_for_hash(const MinimalComponentMemberId& member,
             const MinimalDependencies& dependencies,const MinimalComponents& components,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
-        validator.identifier({member},0,nullptr);
-        return encode_component_metered(components.at(member.component.bytes),&member.component.bytes,
-            max_bytes,validator.steps_);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     /** @brief 검증할 카탈로그에서 실제 resolved group sequence를 생성한다.
      * @note 정규 hash 및 정확한 도달 폐쇄를 먼저 검증한다. 광고 extent와 별개다.
@@ -216,37 +103,17 @@ public:
     static std::vector<std::uint8_t> encode_ordered_component_resolved(
             const MinimalComponentMemberId& member,const MinimalDependencies& dependencies,
             const MinimalComponents& components,std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        verify_ordered_component_checked(member,dependencies,components,steps,max_bytes,true,true,true);
-        return encode_component_metered(components.at(member.component.bytes),nullptr,max_bytes,steps);
-    }
+            std::size_t steps=1000000);
 
     static void verify_ordered_component(const MinimalComponentMemberId& member,
             const MinimalDependencies& dependencies,const MinimalComponents& components,
             std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u,
-            bool require_aggregate_recursion=false) {
-        verify_ordered_component_checked(member,dependencies,components,steps,max_bytes,require_aggregate_recursion);
-    }
+            bool require_aggregate_recursion=false);
 
     // 조회 group(index 0)의 길이·XCDR2 프레임만 검사한다. 검증된 증거는 발급하지 않는다.
     static std::vector<MinimalTypeObject> decode_component_candidate(
             const MinimalComponentMemberId& member,std::string_view received,
-            std::size_t max_bytes,std::size_t& steps) {
-        if (received.size()>max_bytes) throw std::length_error("Minimal SCC received byte limit");
-        require_valid_wire(member.length>=2 && member.index==0 && member.component.bytes!=EquivalenceHash{});
-        MinimalXcdr2Wire reader(max_bytes);
-        require_valid_wire(reader.buffer_.borrow_input(
-            reinterpret_cast<const std::uint8_t*>(received.data()),received.size()));
-        std::vector<MinimalTypeObject> decoded;
-        reader.read_frame([&] {
-            const auto count=reader.read_sequence_count(steps);
-            require_valid_wire(count==static_cast<std::uint32_t>(member.length));
-            decoded.reserve(count);
-            for (std::uint32_t i=0;i<count;++i) decoded.push_back(reader.read_type_object(steps));
-        });
-        require_valid_wire(reader.buffer_.remaining()==0);
-        return decoded;
-    }
+            std::size_t max_bytes,std::size_t& steps);
 
     // 순서가 주어진 resolved SCC 본문을 기존 카탈로그에 수신한다.
     // zero-hash는 해시 계산용 표현이며 이 수신 계약에서는 허용하지 않는다.
@@ -254,38 +121,14 @@ public:
     // FQN이 없는 Minimal 본문만으로는 이름 기반 정규 순서를 증명하지 않는다.
     static void receive_ordered_component(const MinimalComponentMemberId& member,
             std::string_view received,const MinimalDependencies& dependencies,MinimalComponents& components,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require_valid_wire(member.index>=1 && member.index<=member.length &&
-            components.find(member.component.bytes)==components.end());
-        auto decoded=decode_component_candidate({member.component,member.length,0},received,max_bytes,steps);
-        const auto inserted=components.emplace(member.component.bytes,std::move(decoded));
-        require_valid_wire(inserted.second);
-        try {
-            verify_ordered_component_checked(member,dependencies,components,steps,max_bytes,true);
-            const auto canonical=encode_component_metered(inserted.first->second,nullptr,max_bytes,steps);
-            debit_read(steps,chunks(received.size()));
-            require_valid_wire(matches_received(canonical,received));
-        } catch (...) {
-            components.erase(inserted.first);
-            throw;
-        }
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 양쪽의 도달 가능한 일반 TypeObject 해시를 각각 재계산한다.
     // SCC가 도달하거나 식별자 비교가 불확정이면 동등성 증거를 반환하지 않는다.
     static Result check_equivalence(const TypeIdentifier& left,const MinimalDependencies& left_objects,
             const TypeIdentifier& right,const MinimalDependencies& right_objects,
             const MinimalComponents& left_components={},const MinimalComponents& right_components={},
-            std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u) {
-        Validator l(left_objects,left_components,steps,MinimalProjectionPolicy{},true);
-        Validator r(right_objects,right_components,steps,MinimalProjectionPolicy{},true);
-        l.identifier(left,0,nullptr);
-        r.identifier(right,0,nullptr);
-        const bool left_verified=verify_closure(l,max_bytes);
-        const bool right_verified=verify_closure(r,max_bytes);
-        if (!left_verified || !right_verified) return Result::Indeterminate;
-        return MinimalEquivalence::compare_identifiers(left,right,steps);
-    }
+            std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u);
     // §7.2.4.3–4. 두 도달 그래프의 hash를 검증한 경우에만 동일
     // TypeIdentifier가 일반/strong assignability의 긍정 근거가 된다.
     static MinimalCompatibility check_nested_assignability(const TypeIdentifier& reader,
@@ -293,19 +136,7 @@ public:
             const MinimalDependencies& writer_objects,MinimalEncodingVersion encoding,
             const MinimalComponents& reader_components={},const MinimalComponents& writer_components={},
             std::size_t steps=1000000,std::size_t max_bytes=64u*1024u*1024u,
-            const MinimalEnumEvidenceCatalog& reader_enums={},const MinimalEnumEvidenceCatalog& writer_enums={}) {
-        MinimalAssignability::validate_encoding(encoding);
-        const MinimalProjectionPolicy policy;
-        Validator r(reader_objects,reader_components,steps,policy,true);
-        Validator w(writer_objects,writer_components,steps,policy,true);
-        r.identifier(reader,0,nullptr);
-        w.identifier(writer,0,nullptr);
-        const bool reader_verified=verify_closure(r,max_bytes);
-        const bool writer_verified=verify_closure(w,max_bytes);
-        MinimalAssignability session(reader_objects,reader_components,writer_objects,writer_components,steps);
-        session.verified_equivalence_=reader_verified && writer_verified;
-        return session.compare_nested(reader,writer,encoding,policy,reader_enums,writer_enums);
-    }
+            const MinimalEnumEvidenceCatalog& reader_enums={},const MinimalEnumEvidenceCatalog& writer_enums={});
 private:
     // 동일한 Core framing/identifier 경로를 Complete adapter에서도 재사용한다.
     friend class CompleteXcdr2Wire;

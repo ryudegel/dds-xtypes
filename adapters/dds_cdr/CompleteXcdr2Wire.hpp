@@ -19,152 +19,80 @@ class CompleteXcdr2Wire {
     using Wire=MinimalXcdr2Wire;
 public:
     static std::vector<std::uint8_t> encode_identifier(const TypeIdentifier& id,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return encode_identifier(id,TypeIdentifierEdition::PdfAnnexB13,max_bytes,steps);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     static std::vector<std::uint8_t> encode_identifier(const TypeIdentifier& id,TypeIdentifierEdition edition,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require(Wire::valid_identifier_edition(edition));
-        Wire::validate_identifier_shape(id,steps,0,true,false,true,edition);
-        Wire writer(max_bytes);
-        writer.identifier(id,true);
-        return writer.output();
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     static TypeIdentifier decode_identifier(std::string_view received,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return decode_identifier(received,TypeIdentifierEdition::PdfAnnexB13,max_bytes,steps);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     static TypeIdentifier decode_identifier(std::string_view received,TypeIdentifierEdition edition,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require(Wire::valid_identifier_edition(edition));
-        Wire reader(max_bytes);
-        borrow(reader,received,max_bytes);
-        auto id=reader.read_identifier(0,steps,false,true,edition).id;
-        require(reader.buffer_.remaining()==0);
-        Wire writer(max_bytes);
-        writer.identifier(id,true);
-        require(Wire::matches_received(writer.output(),received));
-        return id;
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     static DecodedTypeIdentifierPrefix decode_identifier_prefix(std::string_view received,std::size_t extent,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        const auto prefix=type_identifier_prefix(received,extent);
-        return {decode_identifier(prefix,max_bytes,steps),extent};
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // Wire에 없는 선언 정보는 추정하지 않는다. 아래 두 함수는 정규
     // XCDR2 및 root hash만 확인하며, 의존성/TypeArena 의미 검증은 보증하지 않는다.
     // 수신 검증의 steps는 해시, 읽기, 정규 재인코딩, exact 비교에 공용이다.
     static std::vector<std::uint8_t> encode_wire_object(const CompleteTypeObject& object,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return encode_body(object,max_bytes,steps);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
     // Complete root hash는 검증된 로컬 DTO의 canonical 본문에만 적용한다.
     static CompleteHash canonical_hash(const CompleteTypeObject& object,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
-        const auto bytes=encode_body(object,max_bytes,steps);
-        return {hash_body(range(bytes),steps)};
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 외부 참조를 아직 해소하지 않은 ordinary 본문을 읽는다. 해시 증거는 발행하지 않는다.
     static CompleteTypeObject decode_object_candidate(std::string_view received,
-            std::size_t max_bytes,std::size_t& steps) {
-        Wire reader(max_bytes);
-        borrow(reader,received,max_bytes);
-        auto object=read_body(reader,steps);
-        require(reader.buffer_.remaining()==0);
-        return object;
-    }
+            std::size_t max_bytes,std::size_t& steps);
 
     static CompleteTypeObject decode_wire_object(const CompleteHash& id,std::string_view received,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return decode_canonical(id,received,max_bytes,steps);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 도달 가능한 의존성에도 root 이후 남은 작업량과 정규 본문 바이트 한도를
     // 전달한다. root와 각 의존성의 DTO 로컬 의미 검사까지 끝나야 증거를
     // 발행한다. 상속 및 해소된 discriminator 도메인 검증은 native 경로다.
     static CompleteOrdinaryWireEvidence decode_ordinary_evidence(const CompleteHash& id,
             std::string_view received,const CompleteDependencies& dependencies={},
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        std::vector<EquivalenceHash> references;
-        std::vector<std::uint8_t> canonical;
-        auto object=decode_canonical(id,received,max_bytes,steps,&references,&dependencies,&canonical);
-        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
-        VisitStates states{{id.bytes,std::nullopt}};
-        for (const auto& child:references)
-            verify_ordinary(child,dependencies,states,max_bytes,steps,1);
-        std::vector<CompleteOrdinaryWireEvidence::Dependency> reachable;
-        reachable.reserve(states.size()-1);
-        for (const auto& entry:states)
-            if (entry.first!=id.bytes) reachable.push_back({CompleteHash{entry.first},entry.second.value()});
-        return CompleteOrdinaryWireEvidence(id,std::move(canonical),std::move(object),std::move(reachable));
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // §7.3.4.9.2: TypeObjectSeq의 내부 group hash를 0으로 치환한
     // 정규 XCDR2 본문. 이 함수는 해시 계산용이며 자체로 증거를 발급하지 않는다.
     static std::vector<std::uint8_t> encode_closed_component_for_hash(
             const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return encode_closed_group(group,objects,true,max_bytes,steps);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 실제 전송 후보는 모든 내부 참조가 resolved 상태인 group 본문이다.
     static std::vector<std::uint8_t> encode_closed_component(
             const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return encode_closed_group(group,objects,false,max_bytes,steps);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 혼합 조회에서 받은 본문을 아직 검증되지 않은 DTO 카탈로그 후보로 해석한다.
     // group hash와 도달 폐쇄 검증은 별도로 수행하며 이 결과는 증거가 아니다.
     static std::vector<CompleteTypeObject> decode_component_candidate(
             const CompleteComponentMemberId& group,std::string_view received,
-            std::size_t max_bytes,std::size_t& steps) {
-        require_group(group);
-        Wire reader(max_bytes);borrow(reader,received,max_bytes);
-        std::vector<CompleteTypeObject> objects;
-        reader.read_frame([&] {
-            const auto count=reader.read_sequence_count(steps);
-            require(count==static_cast<std::uint32_t>(group.length));
-            objects.reserve(count);
-            for(std::uint32_t i=0;i<count;++i)objects.push_back(read_body(reader,steps));
-        });
-        require(reader.buffer_.remaining()==0);
-        return objects;
-    }
+            std::size_t max_bytes,std::size_t& steps);
 
     // 수신 전체 group의 canonical bytes와 zero-local-hash digest를 검증한다.
     // 닫힌 단일 SCC만 수용하며, 실제 강연결성/FQN 순서/타입 의미는
     // 상위 closed pair verifier가 기존 importer에서 검사한다.
     static std::vector<CompleteTypeObject> decode_closed_component(
             const CompleteComponentMemberId& group,std::string_view received,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return decode_group(group,received,max_bytes,steps,nullptr);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 단일 SCC에서 도달하는 외부 ordinary 의존성을 허용한다.
     // 다른 SCC 그룹의 참조는 아직 지원하지 않는다.
     static std::vector<std::uint8_t> encode_component_with_ordinary(
             const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
             const CompleteDependencies& dependencies,bool for_hash,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        return encode_closed_group(group,objects,for_hash,max_bytes,steps,&dependencies);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 그룹 digest/정규 본문과 외부 ordinary의 정확한 도달 폐쇄를 확인한다.
     // DTO 결과는 native semantic 또는 Complete/Minimal pair 증거가 아니다.
     static std::vector<CompleteTypeObject> decode_component_with_ordinary(
             const CompleteComponentMemberId& group,std::string_view received,
             const CompleteDependencies& dependencies,std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        return decode_group(group,received,max_bytes,steps,&dependencies);
-    }
+            std::size_t steps=1000000);
 
     // 외부 Complete SCC의 DTO 카탈로그를 사용하는 정규 그룹 인코딩 후보.
     // root는 카탈로그에서 제외한다. 이 함수 자체는 외부 hash를 증명하지 않는다.
@@ -172,10 +100,7 @@ public:
     static std::vector<std::uint8_t> encode_component_with_components(
             const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
             const CompleteComponents& external,bool for_hash,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require(external.find(group.component.bytes)==external.end());
-        return encode_closed_group(group,objects,for_hash,max_bytes,steps,nullptr,nullptr,&external);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 수신 root의 정규 본문과 도달 외부 SCC 각각의 zero-local-hash를 확인한다.
     // 외부 DTO의 원본 수신 바이트, 실제 SCC 구성/FQN 순서, Minimal pair는
@@ -183,39 +108,27 @@ public:
     static std::vector<CompleteTypeObject> decode_component_with_components(
             const CompleteComponentMemberId& group,std::string_view received,
             const CompleteComponents& external,std::size_t max_bytes=64u*1024u*1024u,
-            std::size_t steps=1000000) {
-        require(external.find(group.component.bytes)==external.end());
-        return decode_group(group,received,max_bytes,steps,nullptr,&external);
-    }
+            std::size_t steps=1000000);
 
     // Ordinary/SCC 혼합 카탈로그의 정규 본문 후보. root 그룹은 외부
     // 카탈로그에 포함하지 않는다. 인코딩 자체는 의존 hash 증거가 아니다.
     static std::vector<std::uint8_t> encode_component_with_dependencies(
             const CompleteComponentMemberId& group,const std::vector<CompleteTypeObject>& objects,
             const CompleteDependencies& ordinary,const CompleteComponents& external,bool for_hash,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require(external.find(group.component.bytes)==external.end());
-        return encode_closed_group(group,objects,for_hash,max_bytes,steps,&ordinary,nullptr,&external);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // 두 종류의 참조가 섞인 root SCC의 도달 폐쇄를 검증한다.
     // 원본 root bytes 및 재구성된 의존 hash만 증명하며 의미/등록 권한은 별도다.
     static std::vector<CompleteTypeObject> decode_component_with_dependencies(
             const CompleteComponentMemberId& group,std::string_view received,
             const CompleteDependencies& ordinary,const CompleteComponents& external,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require(external.find(group.component.bytes)==external.end());
-        return decode_group(group,received,max_bytes,steps,&ordinary,&external);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     // SCC member를 참조하는 ordinary DTO의 본문 후보. 기존 ordinary API의
     // SCC 거부 계약은 유지하며 명시적 카탈로그에서만 이 경로를 사용한다.
     static std::vector<std::uint8_t> encode_object_with_components(const CompleteTypeObject& object,
             const CompleteDependencies& ordinary,const CompleteComponents& external,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
-        return encode_body(object,max_bytes,steps,nullptr,&ordinary,&external);
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     /** @brief SCC 참조가 포함된 ordinary root의 원본 본문 및 도달 폐쇄를 검증한다.
      * @param ordinary root를 제외한 ordinary DTO 카탈로그
@@ -225,29 +138,7 @@ public:
      */
     static CompleteTypeObject decode_object_with_components(const CompleteHash& id,
             std::string_view received,const CompleteDependencies& ordinary,const CompleteComponents& external,
-            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000) {
-        require(ordinary.find(id.bytes)==ordinary.end());
-        Wire reader(max_bytes);borrow(reader,received,max_bytes);
-        verify_hash(id.bytes,received,steps);
-        auto object=read_body(reader,steps);
-        require(reader.buffer_.remaining()==0);
-        detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
-        std::vector<EquivalenceHash> references;
-        std::vector<CompleteComponentMemberId> component_references;
-        {
-            const auto canonical=encode_body(object,max_bytes,steps,&references,&ordinary,
-                &external,&component_references);
-            verify_canonical(canonical,received,steps);
-        }
-        max_bytes-=received.size();
-        VisitStates ordinary_states{{id.bytes,std::nullopt}},component_states;
-        for(const auto& child:references)
-            verify_ordinary(child,ordinary,ordinary_states,max_bytes,steps,1,&external,&component_states);
-        for(const auto& child:component_references)
-            verify_external_component(child,external,component_states,max_bytes,steps,1,&ordinary,&ordinary_states);
-        require(ordinary_states.size()-1==ordinary.size() && component_states.size()==external.size());
-        return object;
-    }
+            std::size_t max_bytes=64u*1024u*1024u,std::size_t steps=1000000);
 
     /** @brief 이미 hash/폐쇄 검증을 마친 카탈로그의 실제 수신 본문을 대조한다.
      * @note 문자열 뷰는 호출 중에만 차용한다. group의 resolved sequence 크기는
@@ -257,26 +148,7 @@ public:
     static void match_catalog_received(const CompleteDependencies& ordinary,const CompleteComponents& components,
             const std::map<EquivalenceHash,std::string_view>& ordinary_received,
             const std::map<EquivalenceHash,std::string_view>& component_received,
-            std::size_t bytes,std::size_t steps) {
-        require(ordinary.size()==ordinary_received.size() && components.size()==component_received.size());
-        for(const auto& entry:ordinary){
-            debit(steps);
-            const auto found=ordinary_received.find(entry.first);
-            require(found!=ordinary_received.end());
-            const auto canonical=encode_body(entry.second,bytes,steps,nullptr,&ordinary,&components);
-            verify_canonical(canonical,found->second,steps);
-            bytes-=canonical.size();
-        }
-        for(const auto& entry:components){
-            debit(steps);
-            const auto found=component_received.find(entry.first);
-            require(found!=component_received.end() && entry.second.size()<=static_cast<std::size_t>((std::numeric_limits<std::int32_t>::max)()));
-            const CompleteComponentMemberId group{{entry.first},static_cast<std::int32_t>(entry.second.size()),0};
-            const auto canonical=encode_closed_group(group,entry.second,false,bytes,steps,&ordinary,nullptr,&components);
-            verify_canonical(canonical,found->second,steps);
-            bytes-=canonical.size();
-        }
-    }
+            std::size_t bytes,std::size_t steps);
 
 private:
     static std::vector<CompleteTypeObject> decode_group(
