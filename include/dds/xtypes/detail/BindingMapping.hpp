@@ -132,17 +132,10 @@ struct InvalidArgumentError : Error {using Error::Error;};
 struct UnsupportedError : Error {using Error::Error;};
 struct PreconditionNotMetError : Error {using Error::Error;};
 struct OutOfResourcesError : Error {using Error::Error;};
+[[noreturn]] void throw_binding_error(Status status);
 inline void require(Status status,BindingOperation operation) {
-    switch (classify_operation(status,operation)) {
-    case Status::Ok:return;
-    case Status::BadParameter:throw InvalidArgumentError("invalid XTypes argument");
-    case Status::Unsupported:throw UnsupportedError("XTypes projection not supported");
-    case Status::Precondition:throw PreconditionNotMetError("XTypes precondition");
-    case Status::OutOfResources:throw OutOfResourcesError("XTypes resource limit");
-    case Status::NoData:throw Error("XTypes no data");
-    case Status::Error:break;
-    }
-    throw Error("XTypes operation failed");
+    if (status==Status::Ok) return;
+    throw_binding_error(classify_operation(status,operation));
 }
 inline void require(Status status,bool member_lookup=false) {
     require(status,member_lookup?BindingOperation::MemberLookup:BindingOperation::General);

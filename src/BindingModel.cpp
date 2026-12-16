@@ -1,4 +1,5 @@
 #include <dds/xtypes/detail/BindingFacade.hpp>
+#include <dds/xtypes/detail/BindingMapping.hpp>
 #include <dds/xtypes/detail/DescriptorComparison.hpp>
 #include <dds/xtypes/detail/BuiltinApplication.hpp>
 
@@ -1198,3 +1199,18 @@ Status DynamicTypeMember::equal_to(const DynamicTypeMember* other,bool& out,std:
 }
 
 } // namespace dds::xtypes::detail::binding_candidate
+
+namespace dds::xtypes::detail::binding_candidate::modern {
+[[noreturn]] void throw_binding_error(Status status) {
+    switch (status) {
+    case Status::Ok:break;
+    case Status::BadParameter:throw InvalidArgumentError("invalid XTypes argument");
+    case Status::Unsupported:throw UnsupportedError("XTypes projection not supported");
+    case Status::Precondition:throw PreconditionNotMetError("XTypes precondition");
+    case Status::OutOfResources:throw OutOfResourcesError("XTypes resource limit");
+    case Status::NoData:throw Error("XTypes no data");
+    case Status::Error:break;
+    }
+    throw Error("XTypes operation failed");
+}
+} // namespace dds::xtypes::detail::binding_candidate::modern

@@ -9,6 +9,12 @@ int main() {
     using Site=AnnotationSiteKind;
     TypeDescriptorProperties td;td.kind=Kind::Int32;td.name="Int32";
     auto i=create_descriptor_builder(td,limits)->build().model_type();
+    TypeDescriptorProperties seq;seq.kind=Kind::Sequence;seq.bound={7};seq.element_type.type=i;
+    const auto seq_view=create_descriptor_builder(seq,limits)->build();
+    check(seq.name.empty() && seq_view.get_kind()==Kind::Sequence);
+    const auto projected=TypeDescriptorProperties::from(seq_view.get_descriptor());
+    check(projected.name=="Sequence_7_P_Int32" && projected.check_properties()==DescriptorPropertyCheck::ValidSubset);
+    seq.name="wrong";rejects<std::invalid_argument>([&]{(void)create_descriptor_builder(seq,limits);});
     TypeDescriptorProperties sd;sd.kind=Kind::Structure;sd.name="Record";
     auto b=create_descriptor_builder(sd,limits,{AggregateExt::Mutable,true});
     MemberDescriptorProperties m;m.name="a";m.type.type=i;m.index=0;m.default_value="10";

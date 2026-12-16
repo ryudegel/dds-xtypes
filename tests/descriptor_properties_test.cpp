@@ -32,6 +32,9 @@ int main() {
     auto nested=TypeBuilderFactoryCore::create_sequence_builder(array.model_type(),7,limits)->build();
     auto n=TypeDescriptorProperties::from(nested.get_descriptor());
     check(n.name=="Sequence_7_Array_2_3_2_P_Int32" && n.check_properties()==C::ValidSubset);
+    const auto nested_map=TypeBuilderFactoryCore::create_sequence_builder(map.model_type(),1,limits)->build();
+    const auto nested_map_desc=TypeDescriptorProperties::from(nested_map.get_descriptor());
+    check(nested_map_desc.name=="Sequence_1_Map_8_P_Int32_P_Int32" && nested_map_desc.check_properties()==C::ValidSubset);
     auto narrow1=TypeBuilderFactoryCore::create_string_builder(Kind::String8,7,limits)->build();
     auto narrow2=TypeBuilderFactoryCore::create_string_builder(Kind::String8,8,limits)->build();
     const auto n1=TypeDescriptorProperties::from(TypeBuilderFactoryCore::create_sequence_builder(narrow1.model_type(),1,limits)->build().get_descriptor());

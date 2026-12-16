@@ -104,6 +104,15 @@ int main() {
     const auto saved=ExternalTypeLoading::exchange_source({});
     check(ExternalTypeLoading::load_uri_from(provider,"model.idl").at(1).same_snapshot(previous));
     check(ExternalTypeLoading::load_document_from(provider,"document").at(0).same_snapshot(a));
+    check(ExternalTypeLoading::take_first(ExternalTypeLoading::load_uri_from(provider,"model.idl")).same_snapshot(a));
+    const auto rejects_invalid=[&] {
+        try {(void)ExternalTypeLoading::load_uri_from(provider,"model.idl");}
+        catch(const std::invalid_argument&) {return true;}
+        return false;
+    };
+    provider->roots={a,a};check(rejects_invalid());
+    provider->roots={a,{}};check(rejects_invalid());
+    provider->roots={a,previous};
     bool unavailable=false;
     try {(void)ExternalTypeLoading::load_uri("model.idl");}
     catch(const ExternalTypeSourceUnavailable&) {unavailable=true;}

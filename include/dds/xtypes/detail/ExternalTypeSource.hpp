@@ -2,8 +2,10 @@
 #include "TypeRef.hpp"
 #include <atomic>
 #include <memory>
-#include <set>
+#include <cstddef>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <utility>
 
@@ -50,6 +52,8 @@ class ExternalTypeLoading final {
         if (paths.size()>limits.include_count) throw std::length_error("external type include count");
         for (const auto& path:paths) check_text(path,limits.path_bytes);
     }
+    static void validate_loaded_types(const std::vector<TypeRef>& result);
+    static std::size_t find_named(const std::vector<TypeRef>& types,std::string_view name);
     template<class Acquire,class F> static std::vector<TypeRef> load(std::string_view input,std::size_t input_limit,
             const std::vector<std::string>& paths,const ExternalTypeLimits& limits,Acquire&& acquire,F&& invoke) {
         check_text(input,input_limit);check_paths(paths,limits);
@@ -57,20 +61,13 @@ class ExternalTypeLoading final {
         if (!source) throw ExternalTypeSourceUnavailable();
         auto result=invoke(*source,input,paths,limits);
         if (result.size()>limits.type_count) throw std::length_error("external type count");
-        // Borrow names from owning immutable handles. Validate the full
-        // document before exposing even its first declaration.
-        std::set<std::string_view> names;
-        for (const auto& type:result) {
-            if (!type) throw std::invalid_argument("nil loaded type");
-            if (!names.insert(canonical_name(binding_name(type.spec()))).second)
-                throw std::invalid_argument("duplicate loaded type name");
-        }
+        validate_loaded_types(result);
         return result;
     }
 public:
     // Configuration-only operation for the integrating frontend. The loader
     // is retained during calls; user code runs outside synchronization.
-    // Header-only preview: registry is local to the linked C++ image, not a
+    // Compatibility slot remains local to the linked C++ image, not a
     // promised cross-DSO ABI. The trusted loader must support concurrent use.
     static std::shared_ptr<const ExternalTypeSource> exchange_source(std::shared_ptr<const ExternalTypeSource> source) {
         return std::atomic_exchange(&slot(),std::move(source));
@@ -106,16 +103,22 @@ public:
         if (types.empty()) throw std::out_of_range("empty type document");
         return types.front();
     }
+    // Consumed provider results can transfer the owning reference without
+    // a redundant arena/metadata reference-count increment.
+    static TypeRef take_first(std::vector<TypeRef>&& types) {
+        if (types.empty()) throw std::out_of_range("empty type document");
+        return std::move(types.front());
+    }
     static TypeRef named(const std::vector<TypeRef>& types,std::string_view name) {
-        const auto requested=canonical_name(name);
-        for (const auto& type:types) if (canonical_name(binding_name(type.spec()))==requested) return type;
-        throw std::out_of_range("type not found in document");
+        return types[find_named(types,name)];
     }
     static TypeRef load_named_uri(std::string_view uri,std::string_view name,const std::vector<std::string>& paths={}) {
-        (void)canonical_name(name);return named(load_uri(uri,paths),name);
+        (void)canonical_name(name);
+        auto types=load_uri(uri,paths);return std::move(types[find_named(types,name)]);
     }
     static TypeRef load_named_document(std::string_view document,std::string_view name,const std::vector<std::string>& paths={}) {
-        (void)canonical_name(name);return named(load_document(document,paths),name);
+        (void)canonical_name(name);
+        auto types=load_document(document,paths);return std::move(types[find_named(types,name)]);
     }
 };
 } // namespace dds::xtypes::detail
