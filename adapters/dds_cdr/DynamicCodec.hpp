@@ -587,140 +587,17 @@ class GraphSizer final {
 public:
     GraphSizer(const WirePlan& plan,const ConstBoundAccess& access,OperationBudget& budget) noexcept
         :plan_(plan),access_(access),budget_(budget){}
-    Status measure(std::size_t& out) {
-        if(!plan_.layout())return Status::Precondition;
-        cdr::CdrSizeCalculator size(plan_.profile().version,plan_.profile().max_bytes);
-        auto st=node(size,plan_.root(),1,1);if(st==Status::Ok)out=size.size();return st;}
-    Status member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth) {
-        if(!m.address.layout_id)return Status::Precondition;
-        const auto& child=plan_.entry(m.child);
-        if(child.leaf) {
-            if(child.leaf.text()) {
-                std::size_t units=0;
-                const auto st=access_.slot_text_units(parent,m.address,child.leaf.element(),units,budget_);
-                return st==Status::Ok?child.leaf.advance_size(size,units):st;
-            }
-            ValueInput v{};auto st=access_.read_slot(parent,m.address,v,budget_);
-            return st==Status::Ok?scalar(size,child,v):st;
-        }
-        std::optional<std::uint64_t> id;
-        auto st=access_.resolve_child(parent,m.address,id,budget_);
-        return st!=Status::Ok?st:!id?Status::NotFound:node(size,m.child,*id,depth);
-    }
+    Status measure(std::size_t& out);
+    Status member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth);
 private:
     bool v1() const noexcept{return plan_.profile().version==cdr::CdrVersion::XCDR1;}
     static Status result(bool ok) noexcept{return ok?Status::Ok:Status::LimitExceeded;}
     static bool length_ok(std::size_t n) noexcept{return n<=(std::numeric_limits<std::uint32_t>::max)();}
-    Status scalar(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,const ValueInput& v) {
-        if(v.kind!=e.leaf.element())return Status::Error;
-        std::size_t n=1;
-        if(e.leaf.text())n=v.kind==Kind::String8?std::get<std::string>(v.scalar).size():std::get<std::u16string>(v.scalar).size();
-        return e.leaf.advance_size(size,n);
-    }
-    Status parameter(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool force_sized) {
-        const auto& child=plan_.entry(m.child);
-        const bool fixed=!force_sized && child.leaf && !child.leaf.text();
-        if(! (fixed?(v1()?size.parameter_header(m.id,static_cast<std::uint32_t>(child.leaf.width())):
-                   size.compact_emheader(static_cast<std::uint32_t>(child.leaf.width()))):size.sized_member_header(m.id)))
-            return Status::LimitExceeded;
-        const auto start=size.size();
-        Status st=Status::Error;
-        if(v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=member(size,m,id,depth);}
-        else st=member(size,m,id,depth);
-        return st!=Status::Ok?st:result(length_ok(size.size()-start));
-    }
-    Status optional(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool present) {
-        if(!v1()){
-            if(!size.optional_xcdr2())return Status::LimitExceeded;
-            return present?member(size,m,id,depth):Status::Ok;
-        }
-        cdr::CdrSizeCalculator local(plan_.profile().version,plan_.profile().max_bytes);
-        if(present){auto st=member(local,m,id,depth);if(st!=Status::Ok)return st;
-            if(!local.size())return Status::Unsupported;}
-        if(!length_ok(local.size()))return Status::LimitExceeded;
-        return result(size.parameter_header(m.id,static_cast<std::uint32_t>(local.size())) && size.bytes(local.size()));
-    }
-    Status aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::uint64_t id,std::size_t depth) {
-        const bool mut=e.extensibility==cdr::Extensibility::MUTABLE;
-        const bool delimited=!v1() && e.extensibility!=cdr::Extensibility::FINAL;
-        if(delimited && !size.dheader())return Status::LimitExceeded;
-        const auto start=size.size();
-        if(e.kind==Kind::Union){
-            ValueInput v{};auto st=access_.union_discriminator(id,v,budget_);if(st!=Status::Ok)return st;
-            const auto& disc=plan_.entry(*e.discriminator);
-            if(mut && !(v1()?size.parameter_header(0,static_cast<std::uint32_t>(disc.leaf.width())):
-                        size.compact_emheader(static_cast<std::uint32_t>(disc.leaf.width()))))return Status::LimitExceeded;
-            if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=scalar(size,disc,v);}
-            else st=scalar(size,disc,v);
-            if(st!=Status::Ok)return st;
-            std::optional<MemberId> active;st=access_.union_active_member(id,active,budget_);if(st!=Status::Ok)return st;
-            if(active){bool found=false;for(const auto& m:e.members){
-                st=budget_.charge(1,0,0);if(st!=Status::Ok)return st;
-                if(m.id==*active){found=true;st=mut?parameter(size,m,id,depth+1,true):member(size,m,id,depth+1);if(st!=Status::Ok)return st;break;}}
-                if(!found)return Status::Error;}
-        }else for(const auto& m:e.members){
-            bool present=false;auto st=access_.slot_present(id,m.address,present,budget_);if(st!=Status::Ok)return st;
-            if(!present && !m.optional)return Status::Error;
-            if(mut){if(!present)continue;st=parameter(size,m,id,depth+1,false);}
-            else st=m.optional?optional(size,m,id,depth+1,present):member(size,m,id,depth+1);
-            if(st!=Status::Ok)return st;
-        }
-        if(mut && v1() && !size.sentinel())return Status::LimitExceeded;
-        return result(!delimited || length_ok(size.size()-start));
-    }
-    Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::uint64_t id,std::size_t depth) {
-        if(depth>32 || depth>budget_.remaining().depth)return Status::BudgetExceeded;
-        auto st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
-        const auto& e=plan_.entry(index);
-        if(e.leaf){
-            if(e.leaf.text()) {
-                std::size_t units=0;st=access_.root_text_units(e.leaf.element(),units,budget_);
-                return st==Status::Ok?e.leaf.advance_size(size,units):st;
-            }
-            ValueInput v{};st=access_.read_root_value(v,budget_);
-            return st==Status::Ok?scalar(size,e,v):st;
-        }
-        if(e.kind==Kind::Structure || e.kind==Kind::Union)return aggregate(size,e,id,depth);
-        if(e.kind!=Kind::Array && e.kind!=Kind::Sequence && e.kind!=Kind::Map)return Status::Unsupported;
-        std::size_t count=0;st=access_.collection_count(id,count,budget_);if(st!=Status::Ok)return st;
-        if(count>e.limit || !length_ok(count) || (e.kind==Kind::Array && count!=e.extent))return Status::LimitExceeded;
-        const auto& child=plan_.entry(*e.element);
-        if(e.primitive_collection && e.kind!=Kind::Map)
-            return result(e.kind==Kind::Array?size.array(count,child.leaf.width()):size.sequence(count,child.leaf.width()));
-        const bool delimited=!v1() && !e.primitive_collection;
-        if(delimited && !size.dheader())return Status::LimitExceeded;
-        const auto start=size.size();
-        const bool printed=delimited && e.kind==Kind::Map && plan_.map_profile()==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
-        if(e.kind!=Kind::Array && !printed && !size.scalar(4))return Status::LimitExceeded;
-        for(std::size_t i=0;i<count;++i){
-            st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
-            std::uint64_t instance=0;
-            if(e.kind==Kind::Map) {
-                const auto& key=plan_.entry(*e.key).leaf;
-                if(!key) return Status::Error;
-                std::size_t nk=0,nv=0;
-                st=access_.map_measure_entry(id,i,key.element(),
-                    child.leaf?std::optional<Kind>{child.leaf.element()}:std::nullopt,
-                    nk,nv,instance,budget_);
-                if(st!=Status::Ok)return st;
-                st=key.advance_size(size,nk);if(st!=Status::Ok)return st;
-                st=child.leaf?child.leaf.advance_size(size,nv):node(size,*e.element,instance,depth+1);
-            } else if(child.leaf && child.leaf.text()) {
-                std::size_t units=0;
-                st=access_.collection_text_units(id,i,child.leaf.element(),units,budget_);
-                if(st==Status::Ok)st=child.leaf.advance_size(size,units);
-            } else if(child.leaf) {
-                ValueInput value{};
-                st=access_.collection_value(id,i,value,budget_);
-                if(st==Status::Ok)st=scalar(size,child,value);
-            } else {
-                st=access_.collection_child(id,i,instance,budget_);
-                if(st==Status::Ok)st=node(size,*e.element,instance,depth+1);
-            }
-            if(st!=Status::Ok)return st;
-        }
-        return result(!delimited || length_ok(size.size()-start));
-    }
+    Status scalar(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,const ValueInput& v);
+    Status parameter(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool force_sized);
+    Status optional(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool present);
+    Status aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::uint64_t id,std::size_t depth);
+    Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::uint64_t id,std::size_t depth);
     const WirePlan& plan_;const ConstBoundAccess& access_;OperationBudget& budget_;
 };
 

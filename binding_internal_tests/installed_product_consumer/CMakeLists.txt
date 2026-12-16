@@ -83,6 +83,42 @@ int main(){
 }
 ]=])
 consumer(installed_product_dynamic_support "${CMAKE_CURRENT_BINARY_DIR}/dynamic_support.cpp" dds::xtypes)
+# 설치된 KEY 및 실제 graph sample sizing symbol의 단독 소비 경계.
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/dynamic_key.cpp" CONTENT [=[
+#include <dds/xtypes/wire/CanonicalKeyProjection.hpp>
+int main(){
+    using namespace dds::xtypes::detail;
+    OperationBudget budget({1000000,1000000,64,16*1024*1024});
+    TypeArenaBuilder builder({{2,2},1000});
+    builder.reserve_node();builder.reserve_node();
+    builder.define_node(0,PrimitiveSpec{Kind::Int32});
+    builder.define_node(1,StructSpec{"InstalledKey",AggregateExt::Final,{},{{1,"id",0,true,false,true}}});
+    const TypeRef type(builder.freeze(),1);
+    ValueLayout layout;
+    if(ValueLayout::compile(type,budget,layout)!=Status::Ok)return 1;
+    NativeData sample;
+    const ValueSelector member{{MemberSelector{1}}};
+    if(NativeData::create(layout,{{member,{Kind::Int32,std::int64_t{0x01020304}}}},
+        {4,0,1,65536},budget,sample)!=Status::Ok)return 2;
+    CanonicalKeyProjection projection;
+    if(CanonicalKeyProjection::lower(layout,64,budget,projection)!=Status::Ok)return 3;
+    BoundKeyHash hash;
+    if(BoundKeyHash::bind(projection,layout,budget,hash)!=Status::Ok || hash.maximum_size()!=4)return 4;
+    KeyHash result{};
+    if(hash.calculate(sample,budget,result)!=Status::Ok || result!=KeyHash{1,2,3,4})return 5;
+    SerializationIR ir;WirePlan plan;DynamicEncoder encoder;
+    const BarePrimitiveProfile profile{dds::cdr::Endianness::BIG,64,4,dds::cdr::CdrVersion::XCDR2};
+    if(SerializationIR::lower_native(layout,budget,ir)!=Status::Ok ||
+       WirePlan::compile(ir,profile,dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED,budget,plan)!=Status::Ok ||
+       DynamicEncoder::bind(plan,layout,budget,encoder)!=Status::Ok)return 6;
+    std::size_t measured=0;std::vector<std::uint8_t> wire;
+    if(encoder.size(sample,budget,measured)!=Status::Ok || measured!=4 ||
+       encoder.encode_atomic(sample,budget,wire)!=Status::Ok ||
+       wire!=std::vector<std::uint8_t>{1,2,3,4})return 7;
+    return 0;
+}
+]=])
+consumer(installed_product_dynamic_key "${CMAKE_CURRENT_BINARY_DIR}/dynamic_key.cpp" dds::xtypes)
 # Exact static allowlist, copied only from installed package; not producer include root.
 get_filename_component(prefix "${dds_xtypes_DIR}/../../.." ABSOLUTE)
 set(staged "${CMAKE_CURRENT_BINARY_DIR}/static_product/include")
