@@ -17,6 +17,109 @@
 
 namespace dds::xtypes::detail {
 
+// 표본 안의 현재 노출 순서. 선언 순서 및 저장 슬롯 주소와 독립적이다.
+struct SampleIndex { std::uint64_t value; };
+
+class StructureSampleIndexView final {
+public:
+    using SlotIndex=StructureSlotLayout::SlotIndex;
+
+    // 현재 표본의 노출 여부와 정렬 순서를 저장소가 제공한다. 뷰는 원본
+    // 표본에서 값을 읽거나 존재 여부를 추론하지 않으며 schema snapshot만 보유한다.
+    StructureSampleIndexView(const StructureSlotLayout& schema,
+            const std::vector<SlotIndex>& visible,std::size_t max_items=100000,std::size_t steps=1000000)
+        : type_(schema.model_type()) {
+        if (visible.size()>max_items || visible.size()>steps)
+            throw std::length_error("structure sample index budget");
+        if (visible.size()>schema.slot_count())
+            throw std::invalid_argument("structure sample item count");
+        // 임의 순서 스냅샷만 역방향 map을 생성한다.
+        by_slot_.emplace();
+        for (std::size_t i=0;i<visible.size();++i) {
+            const auto slot=visible[i].value;
+            if (slot>=schema.slot_count()) throw std::out_of_range("structure sample slot");
+            if (!by_slot_->emplace(slot,i).second)
+                throw std::invalid_argument("duplicate structure sample slot");
+        }
+        slots_=visible;
+    }
+
+    // 선언 슬롯 순서로 정렬된 목록은 단일 vector의 소유권만 인수한다.
+    // 범위·중복·순서 검사 후에만 스냅샷을 발행하며 역방향 map을 생성하지 않는다.
+    static StructureSampleIndexView from_ordered_slots(const StructureSlotLayout& schema,
+            std::vector<SlotIndex>&& visible,std::size_t max_items=100000,std::size_t steps=1000000) {
+        if (visible.size()>max_items || visible.size()>steps)
+            throw std::length_error("structure sample index budget");
+        if (visible.size()>schema.slot_count())
+            throw std::invalid_argument("structure sample item count");
+        for (std::size_t i=0;i<visible.size();++i) {
+            if (visible[i].value>=schema.slot_count()) throw std::out_of_range("structure sample slot");
+            if (i && visible[i-1].value>=visible[i].value)
+                throw std::invalid_argument("structure sample slot order");
+        }
+        return StructureSampleIndexView(schema.model_type(),std::move(visible),OrderedSlots{});
+    }
+
+    bool matches_schema(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+    std::size_t size() const noexcept { return slots_.size(); }
+    SlotIndex slot_at(SampleIndex index) const {
+        if (index.value>=slots_.size()) throw std::out_of_range("structure sample index");
+        return slots_[static_cast<std::size_t>(index.value)];
+    }
+    std::optional<SampleIndex> find_index(SlotIndex slot) const {
+        // 정렬 스냅샷은 이진 탐색하고 임의 순서 스냅샷은 기존 map을 사용한다.
+        if (!by_slot_) {
+            const auto found=std::lower_bound(slots_.begin(),slots_.end(),slot,
+                [](SlotIndex left,SlotIndex right) { return left.value<right.value; });
+            if (found==slots_.end() || found->value!=slot.value) return {};
+            return SampleIndex{static_cast<std::uint64_t>(found-slots_.begin())};
+        }
+        const auto found=by_slot_->find(slot.value);
+        if (found==by_slot_->end()) return {};
+        return SampleIndex{static_cast<std::uint64_t>(found->second)};
+    }
+private:
+    struct OrderedSlots {};
+    StructureSampleIndexView(TypeRef type,std::vector<SlotIndex>&& slots,OrderedSlots)
+        : type_(std::move(type)),slots_(std::move(slots)) {}
+    TypeRef type_;
+    std::vector<SlotIndex> slots_;
+    // MSVC의 빈 map 제어 노드 할당도 피하도록 정렬 경로에서는 생성 자체를 생략한다.
+    std::optional<std::map<std::size_t,std::size_t>> by_slot_;
+};
+
+// 가변 컬렉션에서 현재 표본의 순서 위치와 성장 한계를 계산한다.
+// 값 저장소가 현재 크기 및 순서를 제공하며, 이 뷰는 표본 수명이나 epoch를 소유하지 않는다.
+class VariableCollectionIndexLayout final {
+public:
+    using SampleIndex=dds::xtypes::detail::SampleIndex;
+
+    explicit VariableCollectionIndexLayout(TypeRef type,std::uint64_t sample_size,
+            std::uint64_t max_elements=(std::numeric_limits<std::uint64_t>::max)(),
+            std::size_t steps=1000000)
+        : type_(std::move(type)),resolved_(type_.resolve_alias(steps)),size_(sample_size),
+          limit_(variable_collection_element_limit(resolved_.spec(),max_elements)) {
+        if (size_>limit_) throw std::length_error("variable collection item limit");
+    }
+
+    TypeRef model_type() const { return type_; }
+    TypeDescriptorView descriptor() const { return TypeDescriptorView(resolved_); }
+    bool belongs_to(const TypeRef& type) const noexcept { return type_.same_snapshot(type); }
+    std::uint64_t size() const noexcept { return size_; }
+    std::uint64_t element_limit() const noexcept { return limit_; }
+    bool contains(SampleIndex index) const noexcept { return index.value<size_; }
+    bool can_grow() const noexcept { return size_<limit_; }
+
+    // 문자열과 시퀀스의 내부 0-based 자리만 계산한다. Map 삽입 위치는 키가 결정한다.
+    std::optional<SampleIndex> append_index() const {
+        if (!can_grow() || std::holds_alternative<MapSpec>(resolved_.spec())) return {};
+        return SampleIndex{size_};
+    }
+private:
+    TypeRef type_,resolved_;
+    std::uint64_t size_,limit_;
+};
+
 // Layout 주소는 특정 immutable layout 안에서만 유효하다.
 // node/slot은 TypeArena NodeId 및 DDS MemberId와 동일한 번호 체계가 아니다.
 struct LayoutAddress { std::uint64_t layout_id; std::uint32_t node; std::uint32_t slot; };

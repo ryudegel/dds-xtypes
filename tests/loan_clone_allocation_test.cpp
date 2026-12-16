@@ -1,5 +1,5 @@
 #include <dds/xtypes/detail/NativeData.hpp>
-#include <dds/xtypes/detail/TypeView.hpp>
+#include <dds/xtypes/detail/ValueLayout.hpp>
 #include "allocation_failure_fixture.hpp"
 #include <optional>
 #include <vector>

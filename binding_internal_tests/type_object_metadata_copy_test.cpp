@@ -1,6 +1,6 @@
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
 #include <dds/xtypes/detail/TypeGraphDraft.hpp>
-#include <dds/xtypes/detail/TypeView.hpp>
+#include <dds/xtypes/detail/ValueLayout.hpp>
 #include "../tests/allocation_failure_fixture.hpp"
 namespace n=dds::xtypes::detail;
 namespace w=dds::xtypes::type_object_preview;

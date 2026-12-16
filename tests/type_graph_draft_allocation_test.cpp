@@ -209,6 +209,50 @@ int main() {
     const auto declaration=std::make_shared<const AnnotationDeclaration>(text_arena.freeze(),"Tag",
         std::vector<AnnotationParameter>{{"text",text,AnnotationValue{std::string(40,'x')}}});
     const std::vector<AnnotationArgument> args{{0,std::string(48,'y')}};
+    // Append-only import rollback also covers the legacy schema cache,
+    // not just the ordinary source identity cache.
+    AnnotationAttachmentBuilder attachments(a);
+    attachments.add_custom({s,AnnotationSiteKind::Type,0},declaration,args);
+    const auto attached_metadata=std::make_shared<const DeclarationMetadata>(a,
+        DeclarationMetadataParts{attachments.freeze(),defaults.freeze(),{},{}});
+    const TypeRef attached(a,s,attached_metadata);
+    const auto annotated_imports=sweep([&](std::size_t n) {
+        TypeGraphDraft graph(limits);
+        const auto original=graph.import_type(source);
+        const auto before=graph.descriptor(original);
+        TypeGraphDraft::Id imported;
+        const bool failed=fail_at(n,[&]{imported=graph.import_type(attached);});
+        if (failed) {
+            check(graph.size()==2 && graph.descriptor(original)==before);
+            check(graph.local_id(graph.import_type(source))==graph.local_id(original));
+            imported=graph.import_type(attached);
+        }
+        check(graph.size()==6 && graph.descriptor(original)==before);
+        check(graph.local_id(graph.import_type(attached))==graph.local_id(imported));
+        const auto value=graph.build(imported);
+        const auto& applications=value.custom_annotations({value.node(),AnnotationSiteKind::Type});
+        check(applications.size()==1 && applications[0].declaration->annotation_node());
+        check(std::get<std::string>(applications[0].values[0])==std::string(48,'y'));
+        OperationBudget budget({1000,10000,8,1024*1024});
+        std::vector<TypeRef> published;
+        check(publish_draft(graph,{imported},budget,published)==Status::Ok);
+        check(published.size()==1 && same_resolved_declaration(value,published[0]));
+        return failed;
+    });
+    {
+        auto tight=limits;tight.graph.nodes=3;
+        TypeGraphDraft graph(tight);
+        const auto original=graph.import_type(source);
+        const auto before=graph.descriptor(original);
+        bool rejected=false;
+        try { (void)graph.import_type(attached); }
+        catch (const std::length_error&) { rejected=true; }
+        check(rejected && graph.size()==2 && graph.descriptor(original)==before);
+        check(graph.local_id(graph.import_type(source))==graph.local_id(original));
+        const auto spare=graph.import_type(TypeRef(a,p));
+        check(graph.size()==3 && graph.local_id(spare)==2);
+    }
+    std::cout<<"annotated import allocation positions: "<<annotated_imports<<'\n';
     const auto applies=sweep([&](std::size_t n){
         TypeGraphDraft graph(limits);auto imported=graph.import_type(source);
         const bool failed=fail_at(n,[&]{graph.apply_custom(imported,AnnotationSiteKind::Type,0,declaration,args);});

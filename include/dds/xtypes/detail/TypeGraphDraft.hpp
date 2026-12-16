@@ -367,13 +367,15 @@ public:
         if (!value.topic || topic_eligible(current)) {
             put_override(state_,state_.usage,slot,retained,[&](const auto& v){return usage_bytes(v);},copy_usage);return;
         }
-        auto steps=limits_.validation_steps;debit_copy_work(steps);
-        State candidate=state_;
+        auto steps=limits_.validation_steps;
+        debit_validation_steps(steps,1);
+        debit_validation_steps(steps,state_.slots[slot].annotation_deps.size());
         auto spec=copy_spec(current);apply_topic_annotation(spec,*value.topic);
-        const auto& old=candidate.slots[slot];
-        stage(candidate,slot,std::move(spec),old.source,old.annotation_deps);
-        put_override(candidate,candidate.usage,slot,retained,[&](const auto& v){return usage_bytes(v);},copy_usage);
-        state_.swap(candidate);
+        // put_override has a strong guarantee: all throwing preparation
+        // precedes its map/counter commit. It is the last operation here.
+        stage_slot_transaction(slot,std::move(spec),[&] {
+            put_override(state_,state_.usage,slot,retained,[&](const auto& v){return usage_bytes(v);},copy_usage);
+        });
     }
     TypeUsageMetadata usage(const Id& id) const {
         const auto slot=local_id(id);(void)defined(state_,slot);
@@ -846,14 +848,31 @@ public:
         const auto found=state_.imports.find(first);
         if (found!=state_.imports.end()) return Id(owner_,found->second);
         auto steps=limits_.validation_steps;
-        debit_copy_work(steps);
-        // Transactional copy of handles, not of existing descriptor payloads.
-        State candidate=state_;
-        const auto root=import_into(candidate,source,steps);
-        state_.swap(candidate);
-        return Id(owner_,root);
+        // import_into only appends slots and two cache maps. Existing slots
+        // are never restaged: ensure() only schedules newly reserved nodes.
+        const auto first_slot=size();
+        const auto items=state_.items,bytes=state_.bytes,edges=state_.edges;
+        try {
+            return Id(owner_,import_into(state_,source,steps));
+        } catch (...) {
+            // Values in both maps are the allocated local slot. Erase only
+            // entries appended by this attempt (including legacy schemas).
+            // Failure-only scan; rollback cannot allocate or require budget.
+            erase_appended_imports(state_.imports,first_slot);
+            erase_appended_imports(state_.legacy_schemas,first_slot);
+            while (state_.slots.size()>first_slot) state_.slots.pop_back();
+            state_.items=items;state_.bytes=bytes;state_.edges=edges;
+            throw;
+        }
     }
 private:
+    template<class Map>
+    static void erase_appended_imports(Map& map,std::size_t first_slot) noexcept {
+        for (auto it=map.begin();it!=map.end();) {
+            if (it->second>=first_slot) it=map.erase(it);
+            else ++it;
+        }
+    }
     // Import a closure with one optional local aggregate member omitted.
     // Only the fresh, functional edit entry point supplies the filter.
     NodeId import_into(State& candidate,const TypeRef& source,std::size_t& steps,
@@ -1243,7 +1262,8 @@ private:
         return current+amount;
     }
     void debit_copy_work(std::size_t& steps) const {
-        debit_validation_steps(steps,size());debit_validation_steps(steps,state_.edges);debit_validation_steps(steps,state_.legacy_schemas.size());
+        debit_validation_steps(steps,size());debit_validation_steps(steps,state_.edges);
+        debit_validation_steps(steps,state_.imports.size());debit_validation_steps(steps,state_.legacy_schemas.size());
         debit_validation_steps(steps,state_.applications.size());debit_validation_steps(steps,state_.builtin_occurrences.size());debit_validation_steps(steps,state_.defaults.size());
         debit_validation_steps(steps,state_.text.size());debit_validation_steps(steps,state_.enums.size());
         debit_validation_steps(steps,state_.alias_defaults.size());debit_validation_steps(steps,state_.alias_ranges.size());
@@ -1376,20 +1396,24 @@ private:
         state.items=limits_.metadata_items-items;state.bytes=limits_.name_bytes-bytes;state.edges=limits_.graph.edges-edges;
         previous=std::move(next);
     }
-    // Only annotation descriptor edits that cannot change other state use
-    // this transaction. Publication is const; keep the exact old slot and
-    // counters until the existing reachable-closure validation succeeds.
-    void stage_validated_annotation(const Id& root,NodeId slot,TypeSpec spec) {
+    // Only a single-slot edit followed by a const check or a final
+    // strong-guarantee operation may use this transaction. Never expose a
+    // callback that can mutate other draft state and then throw.
+    template<class Finish>
+    void stage_slot_transaction(NodeId slot,TypeSpec spec,Finish&& finish) {
         const auto items=state_.items,bytes=state_.bytes,edges=state_.edges;
         const auto& prior=state_.slots.at(slot);
         Slot displaced;
         stage(state_,slot,std::move(spec),prior.source,prior.annotation_deps,&displaced);
-        try { (void)build(root); }
+        try { std::forward<Finish>(finish)(); }
         catch (...) {
             state_.slots[slot]=std::move(displaced);
             state_.items=items;state_.bytes=bytes;state_.edges=edges;
             throw;
         }
+    }
+    void stage_validated_annotation(const Id& root,NodeId slot,TypeSpec spec) {
+        stage_slot_transaction(slot,std::move(spec),[&]{(void)build(root);});
     }
     NodeId canonical_legacy(State& candidate,const DeclarationMetadata::Ref& context,
             const std::shared_ptr<const AnnotationDeclaration>& declaration,

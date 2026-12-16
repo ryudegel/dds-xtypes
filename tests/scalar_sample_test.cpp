@@ -1,5 +1,5 @@
 #include <dds/xtypes/detail/NativeData.hpp>
-#include <dds/xtypes/detail/TypeView.hpp>
+#include <dds/xtypes/detail/ValueLayout.hpp>
 #include <dds/xtypes/detail/SampleStorageAllocator.hpp>
 #include <cstddef>
 #include <cstdlib>
