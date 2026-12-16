@@ -2,6 +2,22 @@
 
 namespace dds::xtypes::detail {
 
+namespace {
+void trim_conversion_text(ValueInput& value,std::size_t count) {
+        if(value.kind==Kind::String8){
+            auto& text=std::get<std::string>(value.scalar);
+            // 이미 유효화한 UTF에서 뒤쪽 continuation을 자르지 않는다.
+            while(count && (static_cast<unsigned char>(text[count])&0xc0u)==0x80u)--count;
+            text.resize(count);
+        }else{
+            auto& text=std::get<std::u16string>(value.scalar);
+            if(count && text[count]>=0xdc00u && text[count]<=0xdfffu)--count;
+            text.resize(count);
+        }
+    }
+
+} // namespace
+
 Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& source,
                        OperationBudget& budget,NativeConversionPlan& out) noexcept {
         try{
@@ -111,7 +127,7 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
                         }
                         if(step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
                         st=budget.charge(4,0,0);if(st!=Status::Ok)return st;
-                        trim(value,*step.target_bound);
+                        trim_conversion_text(value,*step.target_bound);
                     }
                 }
                 st=step.target?stage.write_slot(1,*step.target,value,budget):stage.write_root_value(value,budget);
@@ -122,19 +138,6 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
-    }
-
-void NativeConversion::trim(ValueInput& value,std::size_t count) {
-        if(value.kind==Kind::String8){
-            auto& text=std::get<std::string>(value.scalar);
-            // 이미 유효화한 UTF에서 뒤쪽 continuation을 자르지 않는다.
-            while(count && (static_cast<unsigned char>(text[count])&0xc0u)==0x80u)--count;
-            text.resize(count);
-        }else{
-            auto& text=std::get<std::u16string>(value.scalar);
-            if(count && text[count]>=0xdc00u && text[count]<=0xdfffu)--count;
-            text.resize(count);
-        }
     }
 
 } // namespace dds::xtypes::detail

@@ -173,7 +173,7 @@ class Session {
         return {id,scope_.declare(parent,token,kind,id,forward)};
     }
     template<class T> T integer(ScopeSymbolId owner,std::string_view text,unsigned width=64) {
-        return xml_detail::IntegerExpression::narrow<T>(constants_.evaluate(owner,text,width));
+        return detail::IntegerExpression::narrow<T>(constants_.evaluate(owner,text,width));
     }
     std::uint32_t bound(ScopeSymbolId owner,std::string_view text,bool allow_unbounded) {
         // 문자열, 시퀀스, 맵에서 리터럴 -1은 길이 제한이 없음을 뜻한다.

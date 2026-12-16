@@ -1,5 +1,5 @@
 #pragma once
-#include "IntegerExpression.hpp"
+#include <dds/xtypes/detail/IntegerExpression.hpp>
 #include <dds/xtypes/detail/ScopeRegistry.hpp>
 
 namespace dds::xtypes::frontend::xml_detail {
@@ -9,15 +9,15 @@ namespace dds::xtypes::frontend::xml_detail {
 // on a failed parse; introduced-name guards belong to that same session.
 class ScopedIntegerConstants {
     detail::ScopeRegistry& scope_;
-    std::map<detail::ScopeSymbolId,IntegerValue> values_;
+    std::map<detail::ScopeSymbolId,detail::IntegerValue> values_;
     std::size_t steps_;
 
 public:
     explicit ScopedIntegerConstants(detail::ScopeRegistry& scope,std::size_t steps=4000000):scope_(scope),steps_(steps) {}
     ScopedIntegerConstants(const ScopedIntegerConstants&)=delete;
     ScopedIntegerConstants& operator=(const ScopedIntegerConstants&)=delete;
-    IntegerValue evaluate(detail::ScopeSymbolId owner,std::string_view text,unsigned bits=64) {
-        return IntegerExpression(text,bits,steps_).evaluate([&](std::string_view name){
+    detail::IntegerValue evaluate(detail::ScopeSymbolId owner,std::string_view text,unsigned bits=64) {
+        return detail::IntegerExpression(text,bits,steps_).evaluate([&](std::string_view name){
             const auto id=scope_.resolve(owner,name);
             const auto it=values_.find(id);
             if(it==values_.end())throw std::invalid_argument("name is not an evaluated integer constant");

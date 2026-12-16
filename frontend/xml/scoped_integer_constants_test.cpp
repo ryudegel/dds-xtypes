@@ -9,7 +9,7 @@ template<class E,class F> void rejects(F&& f) {bool caught=false;try{f();}catch(
 int main() {
     m::ScopeRegistry scope({128,8192,4096,4096});
     x::ScopedIntegerConstants constants(scope);
-    using K=m::Kind;using E=x::IntegerExpression;
+    using K=m::Kind;using E=m::IntegerExpression;
     constants.declare(0,"BaseSize",K::UInt32,"2+3*4");
     const auto module=scope.declare_module(0,"M");
     constants.declare(module,"Size",K::Int32,"BaseSize+2");

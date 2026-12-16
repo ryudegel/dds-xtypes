@@ -95,6 +95,28 @@ int main() {
     backend->roots={b,a};
     check(parser.load_document(source,options,budget,output)==Status::Ok);
     check(output.roots.size()==2 && output.roots[0].same_snapshot(b) && output.roots[1].same_snapshot(a));
+    // A failure records the COMMON bounded diagnostic without replacing output.
+    {
+        ErrorContext error{};error.code=Status::Ok;
+        OperationBudget diagnostic({100000,100000,64,1024*1024},{&error});
+        backend->roots={a,previous};
+        check(parser.load_document(source,options,diagnostic,output)==Status::Malformed);
+        check(error.code==Status::Malformed && error.stage==ErrorStage::Publication);
+        check(!error.offset && error.path_size==0 && !error.path_truncated);
+        check(output.roots.size()==2 && output.roots[0].same_snapshot(b));
+        check(parser.load_uri("missing.idl",options,diagnostic,output)==Status::InvalidArgument);
+        check(error.code==Status::Malformed && error.stage==ErrorStage::Publication);
+    }
+    {
+        ErrorContext error{};error.code=Status::Ok;
+        OperationBudget diagnostic({100000,100000,64,1024*1024},{&error});
+        backend->roots={b,a};
+        check(parser.load_document(source,options,diagnostic,output)==Status::Ok);
+        check(error.code==Status::Ok);
+        auto unsupported=options;unsupported.syntax=TypeSyntax::Json;
+        check(parser.load_document(source,unsupported,diagnostic,output)==Status::Unsupported);
+        check(error.code==Status::Unsupported && error.stage==ErrorStage::Validation);
+    }
     // Legacy selection remains a separate compatibility policy, not a
     // fallback from the explicitly injected parser to a global provider.
     backend->roots={a,b};

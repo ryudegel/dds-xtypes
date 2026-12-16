@@ -1,9 +1,9 @@
-#include "IntegerExpression.hpp"
+#include <dds/xtypes/detail/IntegerExpression.hpp>
 #include <iostream>
 #include <stdexcept>
 #include <string>
 
-namespace x=dds::xtypes::frontend::xml_detail;
+namespace x=dds::xtypes::detail;
 void check(bool value) {if(!value)throw std::runtime_error("integer expression check");}
 template<class E,class F> void rejects(F&& f) {bool caught=false;try{f();}catch(const E&){caught=true;}check(caught);}
 x::IntegerValue eval(std::string_view text,unsigned width=64,std::size_t steps=100000) {
