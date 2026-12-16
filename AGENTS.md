@@ -1,3 +1,24 @@
+## 2026-12-16 — 파일 생성·통합 및 구현 배치 최적화 규칙 (FSR-001~010, CURRENT)
+
+사용자 승인: 직전 4개 제안 및 보완 10개 규칙 적용. 2026-12-15 파일 수 강제 목표 폐기 지침을 구체화하며 대체하지 않는다. OMG 표준의 줄 수 규정이 아니라 프로젝트 내부 감사 기준이다. 승인 canonical 42 계약/표준 의미·정확성·실패 원자성·소유권·자원 한도·wire 호환성/모듈 DAG/API·ABI를 우선 보존한다.
+
+- **FSR-001 파일 분리 정당성:** 새 제품 파일은 빌드·링크·모듈 격리, 표준 공개 API/기존 include 호환, 컴파일 의존성 차단, 독립 책임·소유권·수명·트랜잭션, template/constexpr/플랫폼 특성 또는 대형 파일의 응집도 개선 중 구체적 근거가 있는 경우만 생성한다. 기존 파일에 통합할 수 없는 이유도 기록한다.
+- **FSR-002 유틸·보조 로직 통합:** 해시, 검증, 검색, 레이아웃, 변환, annotation/flag 판별은 같은 의미·책임의 기존 구현을 우선 재사용하고 소유 모듈의 응집된 기존 파일에 배치한다. 불필요한 Helper/Utils/Adapter/Wrapper 파일 생성 금지. 서로 다른 표준 의미, 검증 단계, native/wire layout 및 소유권을 무리하게 합치지 않는다.
+- **FSR-003 내부 구현 은닉:** 단일 CPP 전용 자유 함수·보조 타입·임시 상태·상수는 익명 namespace 또는 함수 내부로 배치한다. 클래스 private 상태에 접근하는 함수와 private nested class는 해당 클래스의 책임을 유지한다. 외부 인스턴스화 template 및 여러 TU의 실제 공유 계약은 근거 있는 예외. 구현 전용 선언을 별도 detail HPP로 노출하지 않는다.
+- **FSR-004 초소형 파일 생성 제한:** 단순 alias, 상수 모음, 100줄 미만 단일 보조 기능만의 신규 내부 HPP는 원칙적으로 금지. 기존 파일 통합 우선. 표준 API, 설치·include 호환, 경량 공통 타입 계약, template/constexpr 및 의존성 격리는 근거를 기록하여 예외 허용. 기존 소형 파일은 자동 삭제하지 않는다.
+- **FSR-005 대형 파일 책임 감사:** HPP/CPP 800줄 초과는 책임·응집도·의존성·변경 영향 감사, 1500줄 초과는 우선 감사. 물리 줄 수는 분리 강제/완료 기준이 아니다. 단일 클래스·상태를 유지하며 멤버 구현을 책임별 CPP로 배치할 수 있다. private 노출/중복/비용을 늘리는 분리는 금지한다.
+- **FSR-006 HPP/CPP 배치:** HPP는 공개 선언·필수 타입·template·constexpr·근거 있는 inline, CPP는 무거운 비템플릿 알고리즘·파싱·복합 검증·변환·예외·내부 상태 처리 우선. hot path는 코드 크기/호출 비용/최적화 가능성을 고려하고 이후 실측한다.
+- **FSR-007 include 최소화:** 실제 사용하는 선언의 소유 헤더를 직접 include하고 안전한 C++17 전방 선언을 활용한다. 전이 include는 실제 호출자 보완 후 제거. cycle/불필요한 umbrella 금지, static DAT 비의존 및 기존 DAG 유지.
+- **FSR-008 단일 구현·소유:** 동일 의미의 권위 구현 하나. Traditional/Modern 독립 표준 API는 공통 의미 엔진 재사용. 단일 TypeArena/NativeData/registry 및 pinned dds-cdr 직접 재사용, 중복 상태/실행 엔진 금지.
+- **FSR-009 메모리·실행 성능:** 불필요한 allocation/copy/revalidation/search/virtual dispatch/synchronization을 줄인다. 파일 수 감소를 위한 새 wrapper, 불필요한 PImpl, 간접 참조, 과도한 추상화 금지. 실측 전에는 비용 가설로만 기록한다.
+- **FSR-010 변경 정당성 감사:** 제품 파일 생성·삭제·통합·분리 시 전후 책임/계약/실제 caller와 include/필요성·대안/API·ABI·설치·링크/메모리·실행 비용 가설/기능 보존·회귀 계획/예외 근거를 DCR 및 감사 원장에 남긴다. 줄 수·파일 수로 진척률/완료/성능을 판정하지 않는다.
+
+기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
+
+## 2026-12-16 — RFA-008k (RULES_APPLIED / INVENTORY_RECORDED, PARTIAL)
+
+부모 `340090b3391e687a5a166bacee6785d78fd1e4d8`, DCR-473 PENDING. 사용자 승인 FSR-001~010을 AGENTS.md 최상단에 명시, 2026-12-15 파일 수 강제 목표 폐기 지침 유지. RFA-006h5의 152개 현행 경로와 최신 manifest의 6개 추가 CPP를 합친 158 제품(142 HPP/16 CPP), tree SHA/bytes 및 93 detail HPP/13 src CPP의 단일 manifest owner를 대조. 8개 이번 원문 재확인 + 13개 직전 동일 HEAD 원문 리뷰 근거를 구별 기록; 나머지 줄 수/전체 caller/실제 함수 책임 OPEN. [RFA_008K_FILE_STRUCTURE.ko.md](design/r2_3/RFA_008K_FILE_STRUCTURE.ko.md), [RFA_008K_FILE_INVENTORY.tsv](design/r2_3/RFA_008K_FILE_INVENTORY.tsv). 제품·시험·CMake 변경 없음; 원장과 지침 적용 배치. 008l 소형/유틸 및 TU-local caller 감사 후 안전한 실제 통합부터, 008m 대형 파일, 008n BindingFacade/Mapping/Traditional/Modern/Parser/Provider/Descriptor 및 include, 008o 전체 최종 감사. 기존 99개 이동과 008j 이관 반복 금지. 009b HOLD, 009a 유지. configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci], WP13/WP14/G1~G7 OPEN. 사용량 직접 조회 불가 1배치 저장.
+
 ## 2026-12-16 — RFA-008j (PARTIAL, descriptor/parser/provider responsibility)
 
 부모 `1b6f98440b0869300646f315852716189e27c0a4`, DCR-470~472 PENDING. 기존 99개 이관 원장/009a 유지. DescriptorProperties/Context/Construction의 12 비템플릿 구현을 기존 binding_model 소유 src/DescriptorModel.cpp로, TypeParser의 5 공통 entry/admission/publication 구현을 기존 type_parser 소유 src/TypeParser.cpp로 분리. 중첩 sequence/map 이름 생성의 단일 bound 임시 vector를 call-local pointer/count로 대체하고 자동 이름 검증 시 descriptor 전체 copy 대신 effective name view를 사용(기존 이름 cap/steps/검증 순서 보존, 이름 재계산은 유지). Mapping require의 성공 경로 inline 유지, 실패 exception 생성은 BindingModel.cpp로 이동. Legacy provider의 전체 문서 검증/이름 검색 구현을 TypeParser.cpp로 공통화, 기존 inline global slot/명시 provider 분리 및 예외/문서 순서 유지; Modern TypeProvider 첫 root와 Traditional 공통 named load가 소비된 vector의 TypeRef를 move. ExternalTypeSource의 직접 set include를 CPP로 이동, 나머지 transitive include/외부 caller 감사 OPEN. 3 기존 시험에 nested map name/자동 이름/legacy duplicate/nil/owning move fixture 작성만. 22 modules/93 detail HPP/13 module CPP/104 tests, 정적 manifest ownership/DAG 누락·중복 0; 제품 158(142 HPP/16 CPP), 기존 설치 archive 수 유지 설계. 실제 configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci], independent review/ABI/performance OPEN. BindingFacade 잔여·BindingMapping 및 Traditional/Modern 무거운 공개 method 배치·전체 WP08/09 caller/include 및 FRONT_SPI diagnostics/peak budget/PSM composition OPEN. 009b HOLD, canonical/main/DynamicType/pinned Core 불변. 사용량 직접 조회 불가 1배치 저장. 상세 RFA_008J_DESCRIPTOR_PARSER.ko.md.
