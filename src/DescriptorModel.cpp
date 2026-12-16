@@ -10,6 +10,13 @@
 
 namespace dds::xtypes::detail {
 
+namespace {
+void debit_descriptor_context(std::size_t& steps,std::size_t n=1) {
+    if (n>steps) throw std::length_error("descriptor context budget");
+    steps-=n;
+}
+} // namespace
+
 std::optional<std::string> implicit_collection_descriptor_name(Kind kind,
         const std::vector<std::uint32_t>& bound,const DescriptorTypeLink& element,
         const DescriptorTypeLink& key,std::size_t steps) {

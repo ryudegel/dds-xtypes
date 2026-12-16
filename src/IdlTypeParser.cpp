@@ -10,6 +10,13 @@
 #include <charconv>
 #include <map>
 #include <optional>
+#include <limits>
+#include <new>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace dds::xtypes::detail {
 

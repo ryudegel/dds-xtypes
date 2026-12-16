@@ -1,6 +1,9 @@
 #pragma once
-#include "AnnotationMemberInsertion.hpp"
 #include "DescriptorProperties.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
 
 namespace dds::xtypes::detail {
 // Read-only contextual assessment. No mutation, no public ReturnCode mapping,
@@ -11,10 +14,6 @@ struct MemberInsertionPlan {
     std::size_t local_index=0;
     std::size_t effective_index=0;
 };
-inline void debit_descriptor_context(std::size_t& steps,std::size_t n=1) {
-    if (n>steps) throw std::length_error("descriptor context budget");
-    steps-=n;
-}
 DescriptorPropertyCheck check_type_descriptor_context_with_name(const TypeDescriptorProperties& descriptor,
         std::string_view effective_name,std::size_t steps);
 inline DescriptorPropertyCheck check_type_descriptor_context(const TypeDescriptorProperties& descriptor,

@@ -70,17 +70,6 @@ struct VerbatimDescriptorValue {
     void copy_from(const VerbatimDescriptorValue& other) {auto next=other;placement.swap(next.placement);text.swap(next.text);}
     bool equals(const VerbatimDescriptorValue& other) const noexcept {return placement==other.placement && text==other.text;}
 };
-inline std::string_view placement_name(VerbatimPlacement p) {
-    switch (p) {
-    case VerbatimPlacement::BeginFile:return "begin-declaration-file";
-    case VerbatimPlacement::BeforeDeclaration:return "before-declaration";
-    case VerbatimPlacement::BeginDeclaration:return "begin-declaration";
-    case VerbatimPlacement::EndDeclaration:return "end-declaration";
-    case VerbatimPlacement::AfterDeclaration:return "after-declaration";
-    case VerbatimPlacement::EndFile:return "end-declaration-file";
-    }
-    throw std::invalid_argument("verbatim placement");
-}
 // Annex C declares is_consistent but does not define a separate operation
 // contract for VerbatimTextDescriptor. Check the supported native subset
 // against §7.2.2.4.8.2. Extensions are not necessarily invalid. Keep the
@@ -88,13 +77,6 @@ inline std::string_view placement_name(VerbatimPlacement p) {
 Status check_verbatim_descriptor(const VerbatimDescriptorValue& d,bool& out,
         std::size_t steps=1000000) noexcept;
 Status copy_verbatim_descriptor(VerbatimDescriptorValue* out,const VerbatimDescriptorValue* other) noexcept;
-inline const BuiltinTextDetails* retained_text(const TypeRef& owner,AnnotationSite site) {
-    // Caller holds the owning TypeRef for the duration of the borrowed view.
-    const auto metadata=owner.metadata();return metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;
-}
-inline std::size_t retained_verbatim_count(const TypeRef& owner,AnnotationSite site) {
-    const auto* text=retained_text(owner,site);return text?text->verbatim().size():0;
-}
 Status retained_verbatim(const TypeRef& owner,AnnotationSite site,VerbatimDescriptorValue& out,std::size_t index);
 class DynamicTypeBuilder;
 class DynamicTypeMember final {
@@ -219,7 +201,7 @@ public:
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor* out) const noexcept {
         return out?get_custom_annotation(index,*out):Status::BadParameter;
     }
-    std::size_t get_verbatim_text_count() const {const auto owner=model_type();return retained_verbatim_count(owner,{owner.node(),AnnotationSiteKind::Type,0});}
+    std::size_t get_verbatim_text_count() const;
     Status get_verbatim_text(VerbatimDescriptorValue& out,std::size_t index) const noexcept;
     Status get_verbatim_text(VerbatimDescriptorValue* out,std::size_t index) const noexcept {return out?get_verbatim_text(*out,index):Status::BadParameter;}
     Status get_all_members(MembersById& out) const noexcept;

@@ -359,6 +359,29 @@ void apply_builtin_lexical_annotation(TypeBuilderCore& builder,AnnotationSiteKin
 
 namespace dds::xtypes::detail::binding_candidate {
 
+namespace {
+std::string_view placement_name(VerbatimPlacement p) {
+    switch (p) {
+    case VerbatimPlacement::BeginFile:return "begin-declaration-file";
+    case VerbatimPlacement::BeforeDeclaration:return "before-declaration";
+    case VerbatimPlacement::BeginDeclaration:return "begin-declaration";
+    case VerbatimPlacement::EndDeclaration:return "end-declaration";
+    case VerbatimPlacement::AfterDeclaration:return "after-declaration";
+    case VerbatimPlacement::EndFile:return "end-declaration-file";
+    }
+    throw std::invalid_argument("verbatim placement");
+}
+const BuiltinTextDetails* retained_text(const TypeRef& owner,AnnotationSite site) {
+    // Caller holds the owning TypeRef for the duration of the borrowed view.
+    const auto metadata=owner.metadata();return metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;
+}
+std::size_t retained_verbatim_count(const TypeRef& owner,AnnotationSite site) {
+    const auto* text=retained_text(owner,site);return text?text->verbatim().size():0;
+}
+} // namespace
+
+std::size_t DynamicType::get_verbatim_text_count() const {const auto owner=model_type();return retained_verbatim_count(owner,{owner.node(),AnnotationSiteKind::Type,0});}
+
 // Shared failure classification and common binding operations (FSR-002/006).
 Status classify_active_exception() noexcept {
     try {throw;}

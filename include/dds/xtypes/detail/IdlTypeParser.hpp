@@ -1,17 +1,6 @@
 #pragma once
 
-#include "IdlLexer.hpp"
-#include "EnumeratedResolver.hpp"
-#include "IntegerExpression.hpp"
-#include <map>
-#include "ScopedAggregateResolver.hpp"
 #include "TypeParser.hpp"
-#include "AnnotationStringDescriptor.hpp"
-#include "ScopedAnnotationDeclarations.hpp"
-
-#include <array>
-#include <charconv>
-#include <optional>
 
 namespace dds::xtypes::detail {
 
@@ -21,7 +10,6 @@ public:
                  OperationBudget& budget,ParsedTypeDocument& out) const noexcept override;
 
 private:
-
     // 실제 grammar와 임시 상태는 구현 TU에서만 정의한다.
     class Session;
 };
