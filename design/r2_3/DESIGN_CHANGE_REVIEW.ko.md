@@ -403,3 +403,16 @@ C: 25 current areas/11 WP/168 file-role/42 contract mappings, 35 existing-file l
 
 ### 5.19 AR-008D / DCR-541 — 중복 엔진 통합
 Ten selected semantic authority candidates (D01 assignability, D02 CDR plan, D03 storage transaction, D04 builder, D05 key/size/static, D06 identity/lookup, D07 equality, D08 annotation/IDs/default, D09 PSM/provider, D10 enum/lookup cost), actual function evidence, rejected shortcuts, sequencing and targeted unexecuted regressions in AR_008CD_MODULE_ENGINE_DESIGN.ko.md. Retain existing fast paths/compatibility wrappers until parity; no second TypeArena/NativeData/registry/CDR or blanket merge. R1–R5 preserved; B05 and other B blockers remain. Next E/F/EXIT. NOT RUN/NOT MEASURED.
+
+
+### 5.20 AR-008E-01 / DCR-542 — 물리 배치 우선 감사
+
+기준 779f41460e8bd5a242fd134e42d2e32c73e22910. 008O 원장 168 경로·SHA 대조(파일 리뷰/closure 일치), >800줄 16개 중 >1500줄 CPP 3개 우선 검토. NativeDataMutation 연계 및 PsmDynamicCodec 조건부 설치·fixture 확인. §5.20 참조. 기존 경로 유지안, 분리 승인 없음. 다음 E-02 나머지 13개 중 Complete/Minimal wire 및 TypeDiscovery 우선, 이후 전체 배치·신규 4/CPP 20 후보 대조, F 표준·벤더·계약, EXIT 독립 검토와 사용자 승인. R1–R5 유지, 최종 0/168·0/32·0/25. RFA-008 PARTIAL/009b HOLD, WP13·14/G1–G7 OPEN. 제품·계약 변경 및 configure/build/compile/link/install/test/CI/benchmark 금지 유지. NOT RUN / NOT MEASURED.
+
+**E1.** cmake/XTypesModules.cmake:49의 type_parser 안에서 src/IdlTypeParser.cpp 유지. 1528줄이지만 L23 익명 영역과 L30 private Session, L1502–27 입력 제한 → 세션 document → 성공 시 out.swap 및 예외별 상태 변환이 한 수명 경계를 이룬다. grammar별 CPP 분리는 Session 정의 공유 또는 추가 상태 전달을 요구한다. 기존 lexer와 parser 경계 유지, B04 표현식 확장도 동일 budget과 failure witness 사용. 향후 restricted include 실패·한도 직전/초과·bad_alloc에서 기존 out 보존과 첫 오류 위치 확인.
+
+**E2.** 같은 모듈 목록 L59 dynamic_data 내 기존 3 TU 유지. B05 적용 시 NativeData.cpp에서만 control 소유 발급 한도와 slot→record 검증을 관리하고 NativeDataAccess.cpp는 stage/loan 권한, NativeDataMutation.cpp는 구조 변경을 담당한다. 기존 private 멤버 선언만 공유하고 새 registry HPP·공개 핸들·별도 allocator는 보류. NativeData.cpp:35–49 journal은 children과 live 수를 복원하고 :888–893 조회는 id−2와 alive에 의존한다. :2242 및 :3053–54처럼 물리 크기를 쓰는 순회/용량 계산을 발급 상한으로 일괄 치환하면 빈 구간까지 순회하거나 과다 할당할 위험이 있다. 물리 순회와 논리 참조 검증을 분리한다.
+
+Mutation:266,370의 journal 실패와 :291 후보 경로, Access:960–971 callback 재진입 및 :982–1002 commit/abort 모두 같은 발급 규칙 필요. 후보 폐기 시 기존 live 토큰은 보존하고 새로 예약한 세대는 소진 처리한다. publish 전에 한도 초과를 거부하고 wrap 금지. stage serial/revision 검사는 child 세대 검증을 대체하지 않는다. 향후 동일 slot 재사용·실패 주입·callback 중 abort·최대 세대에서 새 토큰 중복 0, stale 거부, 이전 값 보존 및 budget 확인. 반복 실패 시 물리 용량과 발급량 별도 측정. 현재 외부 ABA 재현 및 ABI 증명 OPEN.
+
+**E3.** adapters/dds_cdr/PsmDynamicCodec.hpp:3의 build-only 주석과 달리 동 디렉터리 CMakeLists.txt:7–9가 부모 목록에 전달하고 루트 CMakeLists.txt:366–371은 제품 설치 경로에서 두 preview 활성 시 포함한다. 실제 설치 실행은 미확인. 제품 내부 역참조 0과 별개로 adapter CMake:204–210 및 psm_dynamic_codec_test.cpp:1,24–60 양쪽 호출 확인. 기존 dual 경로·namespace·friend·noexcept 유지. L8–36 Traditional null InvalidArgument와 Modern L40 이하 참조 전달 차이 보존. 각각 6개 연산은 같은 DynamicTypeSupport에 위임하고 bare/exact와 framed 구분 유지. 두 소형 헤더 추가는 단일 PSM codec 소비 요구와 독립 설치 closure 입증 시 재검토. 기존 공개 DynamicData에 통합하면 wire 의존이 역류한다. 분리 시 기존 경로는 명시적 양쪽 include만 담당하고 상태·변환·복사 추가 금지. 향후 preview 00/01/10/11 × build/install에서 기존 dual 설치는 11만, 각 공개 API 단독 include 및 static DAT-free, 양쪽 bind/borrowed lifetime·null·profile 불일치·framed exact 확인. Windows/Linux C++17 링크·ABI·컴파일 비용 미검증.
