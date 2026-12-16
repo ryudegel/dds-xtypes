@@ -15,6 +15,10 @@
 
 기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
 
+## 2026-12-16 — RFA-008o28~o32 (SELECTED CLOSURE REVIEW, PARTIAL/HOLD)
+
+부모 `881fa6ccfc9aab5988b36a2926f5a31da6c972a8`, DCR-518~519 PENDING. TypeGraphDraft::put_override의 ordered map 탐색 위치 재사용(lower_bound/iterator/emplace_hint), immutable payload/limit/rollback/snapshot 유지; range replacement fixture 추가. NativeData clone/copy, draft transaction/publication, verified ordinary Complete import/context/discovery 및 CMake 경계, 선정 내부 caller 감사. o27 tree 원장 168/168 SHA/bytes, closure 168/168 SHA, 363 edge/전이 count 일치, lexical cycle 0, static/wire leaf 각 21 이탈 0, canonical42 변경 0; 이번 HPP body 변경 원장 갱신. 신규 제품 파일/모듈/include 없음. 전체 proof scope·strict allocator peak·full PSM·전체 메서드/외부 caller/FSR/ABI 감사 및 실제 검증 OPEN. 008 PARTIAL, 009b HOLD; WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]. 다음 o21~24 잔여 및 full PSM/공통 엔진 구현과 o28~31 잔여 재감사. 상세 design/r2_3/RFA_008O28_O32_CLOSURE_REVIEW.ko.md.
+
 ## 2026-12-16 — RFA-008o27 (COMMON DATA REFERENCE, PARTIAL)
 
 부모 `f044195168b08a9296d2bce77b79114260702b49`, DCR-517 PENDING. typed collection read의 동일 synchronous view를 selector admission과 native lookup에서 재사용하여 owner/lease inspect 중복 제거. nil clone은 native Precondition으로 통일하고 기존 output 보존. 동일 NativeData/LoanLease/selector/budget 유지, 신규 제품 파일·모듈·include 없음. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]. loan→complex copy의 중간 독립 사본, 실제 비용, 전체 공통 소유권/메서드 감사 및 o28~32 OPEN. 008 PARTIAL, 009b HOLD, WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING. 상세 design/r2_3/RFA_008O27_COMMON_DATA_REFERENCE.ko.md.

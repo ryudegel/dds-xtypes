@@ -11,10 +11,10 @@
 | 008o25 | Traditional PSM 계약 보완 | PARTIAL: DAT wrapper logical charge |
 | 008o26 | Modern PSM 계약 보완 | PARTIAL: DAT type projection logical work |
 | 008o27 | 공통 엔진 및 소유권 최적화 | PARTIAL: common typed view reuse and nil clone |
-| 008o28 | NativeData/TypeGraphDraft 최종 감사 | OPEN |
-| 008o29 | CDR/TypeObject/Discovery 경계 감사 | OPEN |
-| 008o30 | 전체 함수/외부 caller 감사 | OPEN |
-| 008o31 | 전체 파일/모듈/API 구조 최종 감사 | OPEN |
-| 008o32 | 008 소스 종료 및 009b 전환 판정 | OPEN |
+| 008o28 | NativeData/TypeGraphDraft 최종 감사 | PARTIAL: selected audit + override lookup reuse |
+| 008o29 | CDR/TypeObject/Discovery 경계 감사 | PARTIAL: selected verified import/discovery/link boundary audit |
+| 008o30 | 전체 함수/외부 caller 감사 | PARTIAL: selected internal callers; external/full audit OPEN |
+| 008o31 | 전체 파일/모듈/API 구조 최종 감사 | PARTIAL: 168 blob and 363-edge lexical graph audit |
+| 008o32 | 008 소스 종료 및 009b 전환 판정 | HOLD: 008 closure criteria not satisfied |
 
 소스 종료와 WP13/WP14 실행·독립 리뷰 구분. 필요한 구현/감사 미완료이면 PARTIAL 유지. 추가 범위 확장은 승인 필요.

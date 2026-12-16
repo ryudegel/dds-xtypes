@@ -919,6 +919,12 @@ int main() {
     const auto erased_occurrence=std::make_shared<const BuiltinOccurrence>("unit",AnnotationLexicalValues{{"value","erased"}});
     removal->apply_builtin_occurrence(AnnotationSiteKind::StructMember,0,erased_occurrence,[]{});
     const auto with_removed=removal->build().model_type();
+    // Replace the existing override without changing the published snapshot.
+    removal->set_member_range(0,NumericRange{std::int64_t{2},std::int64_t{3}});
+    const auto replaced_range=removal->build().model_type();
+    check(replaced_range.metadata()->parts().ranges->contains({replaced_range.node(),0},std::int64_t{3}));
+    check(!replaced_range.metadata()->parts().ranges->contains({replaced_range.node(),0},std::int64_t{1}));
+    check(with_removed.metadata()->parts().ranges->contains({with_removed.node(),0},std::int64_t{1}));
     const auto filtered=TypeGraphDraft::without_aggregate_member(with_removed,0,limits);
     const auto retained=TypeView(filtered).get_member(7).value();
     check(retained.site().index==0 && retained.index()==0 && retained.get_name()=="value");

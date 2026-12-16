@@ -1019,13 +1019,18 @@ private:
     }
     template<class Map,class KeyType,class T,class Size,class Clone>
     void put_override(State& state,Map& map,const KeyType& key_value,const T* value,Size bytes,Clone clone) const {
-        const auto found=map.find(key_value);
-        const auto prior=found!=map.end() && found->second?bytes(*found->second):0;
+        const auto found=map.lower_bound(key_value);
+        const bool exists=found!=map.end() && !map.key_comp()(key_value,found->first);
+        const auto prior=exists && found->second?bytes(*found->second):0;
         const auto charge=value?bytes(*value):0;
         const auto next_bytes=checked_add(state.bytes-prior,charge,limits_.name_bytes);
-        const auto next_items=checked_add(state.items,found==map.end()?1:0,limits_.metadata_items);
+        const auto next_items=checked_add(state.items,exists?0:1,limits_.metadata_items);
         auto retained=value?std::make_shared<const T>(clone(*value)):nullptr;
-        map.insert_or_assign(key_value,std::move(retained));state.bytes=next_bytes;state.items=next_items;
+        // All override maps are ordered maps of immutable shared payloads.
+        // Reuse the position; commit the counters only after insertion succeeds.
+        if (exists) found->second=std::move(retained);
+        else map.emplace_hint(found,key_value,std::move(retained));
+        state.bytes=next_bytes;state.items=next_items;
     }
     void put_collection_form(NodeId slot,const std::string* value) {
         put_override(state_,state_.collection_names,slot,value,
