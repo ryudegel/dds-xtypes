@@ -38,6 +38,25 @@ Status validate_diagnostics(const ParsedTypeDocument& doc,const TypeParseLimits&
 }
 } // namespace
 
+Status TypeParser::check_configuration(const TypeParseOptions& options,OperationBudget& budget) const noexcept {
+    const auto* parser=backend(options.syntax);
+    if(!parser)return Status::Unsupported;
+    if(!resolver_)return Status::Precondition;
+    const auto status=check_options(options,budget);
+    if(status!=Status::Ok)return status;
+    // A custom injected implementation must explicitly attest its strict
+    // capability on both boundaries. The facade is not an allocator and
+    // cannot turn SourceBoundedDom into an accounted-peak implementation.
+    if(options.memory==ParserMemoryPolicy::AccountedPeakRequired &&
+       (!resolver_->supports_accounted_peak() || !parser->supports_accounted_peak()))
+        return Status::Unsupported;
+    return Status::Ok;
+}
+Status TypeParser::validate_configuration(const TypeParseOptions& options,OperationBudget& budget) const noexcept {
+    const auto status=check_configuration(options,budget);
+    return status==Status::Ok?status:parser_failure(status,budget,nullptr);
+}
+
 Status TypeParser::load_document(const ParserSourceText& source,const TypeParseOptions& options,
                          OperationBudget& budget,ParsedTypeDocument& out) const noexcept {
     return load_document(source,options,budget,out,nullptr);
@@ -45,11 +64,8 @@ Status TypeParser::load_document(const ParserSourceText& source,const TypeParseO
 
 Status TypeParser::load_document(const ParserSourceText& source,const TypeParseOptions& options,
                          OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept {
-        const auto* parser=backend(options.syntax);
-        if(!parser)return parser_failure(Status::Unsupported,budget,failure);
-        if(!resolver_)return parser_failure(Status::Precondition,budget,failure);
-        const auto st=check_options(options,budget);
-        return st==Status::Ok?parse(*parser,source,options,budget,out,failure):parser_failure(st,budget,failure);
+        const auto st=check_configuration(options,budget);
+        return st==Status::Ok?parse(*backend(options.syntax),source,options,budget,out,failure):parser_failure(st,budget,failure);
     }
 
 Status TypeParser::load_uri(std::string_view uri,const TypeParseOptions& options,
@@ -59,10 +75,8 @@ Status TypeParser::load_uri(std::string_view uri,const TypeParseOptions& options
 
 Status TypeParser::load_uri(std::string_view uri,const TypeParseOptions& options,
                     OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept {
+        auto st=check_configuration(options,budget);if(st!=Status::Ok)return parser_failure(st,budget,failure);
         const auto* parser=backend(options.syntax);
-        if(!parser)return parser_failure(Status::Unsupported,budget,failure);
-        if(!resolver_)return parser_failure(Status::Precondition,budget,failure);
-        auto st=check_options(options,budget);if(st!=Status::Ok)return parser_failure(st,budget,failure);
         st=check_text(uri,options.limits.path_bytes,budget);if(st!=Status::Ok)return parser_failure(st,budget,failure);
         ParserSourceText source;
         const auto cap=parser_source_allowance(options.limits.source_bytes,options.limits.max_session_bytes);
@@ -79,6 +93,12 @@ Status TypeParser::check_text(std::string_view text,std::size_t limit,OperationB
 
 Status TypeParser::check_options(const TypeParseOptions& options,OperationBudget& budget) noexcept {
         const auto& l=options.limits;
+        if(options.memory!=ParserMemoryPolicy::AccountedPeakRequired && options.memory!=ParserMemoryPolicy::SourceBoundedDom)
+            return Status::InvalidArgument;
+        if(options.default_ext!=AggregateExt::Final && options.default_ext!=AggregateExt::Appendable &&
+           options.default_ext!=AggregateExt::Mutable)return Status::InvalidArgument;
+        if(options.syntax==TypeSyntax::Idl && options.idl_input!=IdlInputForm::Preprocessed &&
+           options.idl_input!=IdlInputForm::RestrictedIncludes)return Status::InvalidArgument;
         if(!l.source_bytes || !l.path_bytes || !l.type_count || !l.max_session_bytes ||
            !l.syntax_depth || !l.syntax_items)return Status::InvalidArgument;
         if(options.include_roots.size()>l.include_count)return Status::LimitExceeded;

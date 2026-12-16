@@ -57,7 +57,7 @@ foreach(owner IN LISTS xtypes_compiled_binding_modules)
     add_library(xtypes_${owner}_runtime STATIC EXCLUDE_FROM_ALL $<TARGET_OBJECTS:xtypes_${owner}_objects>)
     # runtime의 링크 의존성은 symbol 해소에 필요한 모듈만 명시한다.
     if(owner STREQUAL "dynamic_type")
-      target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_dynamic_data dds::xtypes_binding_model)
+      target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_dynamic_data dds::xtypes_binding_model dds::xtypes_type_parser)
     elseif(owner STREQUAL "binding_model")
       target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_annotation_literals dds::xtypes_type_builder)
     elseif(owner STREQUAL "type_parser")

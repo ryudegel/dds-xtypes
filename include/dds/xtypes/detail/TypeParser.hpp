@@ -100,6 +100,10 @@ inline Status charge_parser_root_storage(std::size_t count,OperationBudget& budg
 class TypeSourceResolver {
 public:
     virtual ~TypeSourceResolver() noexcept=default;
+    // Strict peak is an explicit opt-in contract of the provider and backend.
+    // The existing implementations do not advertise it; an injected provider
+    // claiming it must enforce its full allocation bound before materializing.
+    virtual bool supports_accounted_peak() const noexcept {return false;}
     // Provider는 읽기 또는 할당 전에 max_bytes를 확인한다. request view를 보관하지 않는다.
     virtual Status resolve(const ParserSourceRequest&,OperationBudget&,ParserSourceText&) noexcept=0;
 };
@@ -120,6 +124,8 @@ inline Status resolve_parser_source(TypeSourceResolver& resolver,const ParserSou
 class TypeParserBackend {
 public:
     virtual ~TypeParserBackend() noexcept=default;
+    // Opt in only with an independently bounded allocation implementation.
+    virtual bool supports_accounted_peak() const noexcept {return false;}
     // Backend owns diagnostic materialization: enforce count/text caps and charge
     // allocations before producing diagnostics. The facade rechecks content.
     // Failure leaves the entire output document unchanged.
@@ -160,6 +166,10 @@ public:
                std::shared_ptr<const TypeParserBackend> xml) noexcept
         :resolver_(std::move(resolver)),idl_(std::move(idl)),xml_(std::move(xml)){}
 
+    // Admission without reading or parsing a source. Used by owning
+    // composition before copying immutable options into its context.
+    Status validate_configuration(const TypeParseOptions& options,OperationBudget& budget) const noexcept;
+
     Status load_document(const ParserSourceText& source,const TypeParseOptions& options,
                          OperationBudget& budget,ParsedTypeDocument& out) const noexcept;
 
@@ -181,6 +191,7 @@ private:
     static Status check_text(std::string_view text,std::size_t limit,OperationBudget& budget) noexcept;
 
     static Status check_options(const TypeParseOptions& options,OperationBudget& budget) noexcept;
+    Status check_configuration(const TypeParseOptions& options,OperationBudget& budget) const noexcept;
 
     Status parse(const TypeParserBackend& parser,const ParserSourceText& source,const TypeParseOptions& options,
                  OperationBudget& budget,ParsedTypeDocument& out,ParseFailure* failure) const noexcept;

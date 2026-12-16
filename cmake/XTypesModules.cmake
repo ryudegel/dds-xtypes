@@ -42,7 +42,7 @@ set(xtypes_tests_type_builder annotation_type_view_test type_graph_draft_allocat
 # Shared lexical conversion is not a DAT/binding responsibility.
 set(xtypes_sources_annotation_literals src/AnnotationLiterals.cpp)
 set(xtypes_headers_annotation_literals Binary128Literal.hpp AnnotationLiteral.hpp IntegerExpression.hpp AnnotationStringDescriptor.hpp)
-set(xtypes_deps_annotation_literals annotations model_ref)
+set(xtypes_deps_annotation_literals foundation annotations model_ref)
 set(xtypes_tests_annotation_literals annotation_string_descriptor_test)
 
 # The resolver, IDL grammar and legacy provider adapter need only the model.
@@ -68,10 +68,10 @@ set(xtypes_deps_binding_model foundation model_ref annotations type_view type_bu
 set(xtypes_tests_binding_model type_builder_builtin_test builtin_application_test annotation_lexical_attachment_test descriptor_properties_test descriptor_context_test descriptor_construction_test binding_facade_test descriptor_comparison_test enumerated_binding_test annotation_type_ref_test builtin_occurrence_test binding_mapping_test factory_lifecycle_test)
 
 # Historical dynamic_type target retains its original closure and DAT path.
-set(xtypes_sources_dynamic_type src/BindingDataReference.cpp)
-set(xtypes_headers_dynamic_type BindingDataReference.hpp)
+set(xtypes_sources_dynamic_type src/BindingDataReference.cpp src/FullBindingContext.cpp)
+set(xtypes_headers_dynamic_type BindingDataReference.hpp FullBindingContext.hpp)
 set(xtypes_deps_dynamic_type foundation model_ref annotations type_view type_builder dynamic_data scope_binding declaration_model annotation_literals type_parser binding_model)
-set(xtypes_tests_dynamic_type native_binding_data_reference_test type_graph_draft_test)
+set(xtypes_tests_dynamic_type native_binding_data_reference_test type_graph_draft_test full_binding_context_test)
 
 set(xtypes_headers_psm2012_bridge Psm2012TypeKind.hpp Psm2012Reference.hpp Psm2012UnionAnnotation.hpp)
 set(xtypes_deps_psm2012_bridge model_ref type_builder binding_model dynamic_type)
