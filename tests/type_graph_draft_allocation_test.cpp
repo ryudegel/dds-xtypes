@@ -117,6 +117,61 @@ int main() {
         check(std::get<std::int64_t>(*second.metadata()->parts().defaults->lookup({second.node(),0}).value)==44);
         return failed;
     });
+    // Single-slot annotation edits must preserve the exact descriptor and
+    // unrelated imported metadata even when publication allocation fails.
+    const auto annotation_slot_edits=[&](bool assign_ids) {
+        return sweep([&](std::size_t n) {
+            TypeGraphDraft graph(limits);
+            const auto imported=graph.import_type(source);
+            const auto scalar=graph.import_type(source.related(p));
+            const auto tag=graph.reserve_type();
+            const auto local=graph.local_id(scalar);
+            graph.define_type(tag,AnnotationSpec{"Tag",{{"first",local,AnnotationValue{std::int64_t{5}}},
+                {"second",local,{},20u}}},{scalar,scalar});
+            const auto before=graph.descriptor(tag);
+            const auto other=graph.descriptor(imported);
+            const auto snapshot=graph.build(tag);
+            const auto edit=[&] {
+                if (assign_ids) graph.assign_missing_annotation_member_ids(tag);
+                else graph.set_annotation_member_default(tag,0,AnnotationValue{std::int64_t{9}});
+            };
+            const bool failed=fail_at(n,edit);
+            check(graph.size()==3 && graph.descriptor(imported)==other);
+            if (failed) {
+                check(graph.descriptor(tag)==before);
+                edit();
+            }
+            const auto after=graph.descriptor(tag);
+            const auto& params=std::get<AnnotationSpec>(*after).parameters;
+            check(params[1].member_id==20u);
+            check(params[0].member_id==(assign_ids?std::optional<std::uint32_t>{21u}:std::nullopt));
+            check(std::get<std::int64_t>(*params[0].default_value)==(assign_ids?5:9));
+            const auto& original=std::get<AnnotationSpec>(snapshot.spec()).parameters;
+            check(!original[0].member_id && std::get<std::int64_t>(*original[0].default_value)==5);
+            const auto retained=graph.build(imported);
+            check(std::get<std::int64_t>(*retained.metadata()->parts().defaults->lookup({retained.node(),0}).value)==42);
+            return failed;
+        });
+    };
+    const auto annotation_defaults=annotation_slot_edits(false);
+    const auto annotation_ids=annotation_slot_edits(true);
+    // A post-stage semantic failure (unresolved dependency) also restores
+    // the exact descriptor, rather than merely an equivalent replacement.
+    {
+        TypeGraphDraft graph(limits);
+        const auto unresolved=graph.reserve_type(),tag=graph.reserve_type();
+        graph.define_type(tag,AnnotationSpec{"Pending",{{"value",graph.local_id(unresolved),{}}}},{unresolved});
+        const auto before=graph.descriptor(tag);
+        bool rejected=false;
+        try { graph.assign_missing_annotation_member_ids(tag); }
+        catch (const std::logic_error&) { rejected=true; }
+        check(rejected && graph.descriptor(tag)==before && graph.size()==2);
+        graph.define_type(unresolved,PrimitiveSpec{Kind::Int32});
+        graph.assign_missing_annotation_member_ids(tag);
+        const auto ready=graph.descriptor(tag);
+        check(std::get<AnnotationSpec>(*ready).parameters[0].member_id==0u);
+    }
+    std::cout<<"annotation slot default positions: "<<annotation_defaults<<"; ID positions: "<<annotation_ids<<'\n';
     const auto undo=sweep([&](std::size_t n){
         TypeBuilderCore builder(limits);
         builder.define_type(EnumSpec{"Mode",32,Extensibility::Final,{{"Off",0}}});

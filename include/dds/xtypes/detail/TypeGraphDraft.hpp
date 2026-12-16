@@ -603,7 +603,8 @@ public:
         if (!current) throw std::invalid_argument("annotation default target");
         const auto& old=current->parameters.at(index);
         auto steps=limits_.validation_steps;
-        debit_copy_work(steps);debit(steps,current->parameters.size());
+        debit(steps,1);debit(steps,state_.slots[slot].annotation_deps.size());
+        debit(steps,current->parameters.size());
         if (value) {
             // Validate the actual draft parameter type and logical bytes before
             // making any retained copy of the supplied constant.
@@ -623,15 +624,11 @@ public:
                 throw std::invalid_argument("fixed representation mask annotation default");
             AnnotationConstant::validate(type,*value,steps);
         }
-        State candidate=state_;
-        auto spec=copy_spec(defined(candidate,slot));
+        auto spec=copy_spec(defined(state_,slot));
         auto& parameter=std::get<AnnotationSpec>(spec).parameters.at(index);
         parameter.default_value.reset();
         if (value) parameter.default_value.emplace(clone_annotation_value(*value));
-        const auto& prior=candidate.slots[slot];
-        stage(candidate,slot,std::move(spec),prior.source,prior.annotation_deps);
-        state_.swap(candidate);
-        try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
+        stage_validated_annotation(id,slot,std::move(spec));
     }
     // Explicit native allocation of missing local IDs, never recovery of
     // unknown remote IDs. One transaction for the complete ordered assignment.
@@ -652,16 +649,13 @@ public:
         const auto first=largest?std::uint64_t(*largest)+1u:0u;
         if (first>max_application_member_id || missing-1u>max_application_member_id-first)
             throw std::invalid_argument("annotation member ID exhaustion");
-        debit_copy_work(steps);debit(steps,current->parameters.size());
-        State candidate=state_;
-        auto spec=copy_spec(defined(candidate,slot));
+        debit(steps,1);debit(steps,state_.slots[slot].annotation_deps.size());
+        debit(steps,current->parameters.size());
+        auto spec=copy_spec(defined(state_,slot));
         auto next=first;
         for (auto& p:std::get<AnnotationSpec>(spec).parameters)
             if (!p.member_id) p.member_id=static_cast<std::uint32_t>(next++);
-        const auto& prior=candidate.slots[slot];
-        stage(candidate,slot,std::move(spec),prior.source,prior.annotation_deps);
-        state_.swap(candidate);
-        try {(void)build(id);} catch (...) {state_.swap(candidate);throw;}
+        stage_validated_annotation(id,slot,std::move(spec));
     }
     void set_enum_value(const Id& id,std::size_t index,std::int64_t value) {
         const auto slot=local_id(id);const auto& current=defined(state_,slot);
@@ -1278,7 +1272,8 @@ private:
         });
         if (index!=witnesses.size()) throw std::invalid_argument("draft dependency count");
     }
-    void stage(State& state,NodeId id,TypeSpec spec,TypeRef source,std::vector<NodeId> extra={}) const {
+    void stage(State& state,NodeId id,TypeSpec spec,TypeRef source,std::vector<NodeId> extra={},
+               Slot* displaced=nullptr) const {
         auto& previous=state.slots.at(id);
         auto items=limits_.metadata_items-(state.items-previous.items);
         auto bytes=limits_.name_bytes-(state.bytes-previous.bytes);
@@ -1288,8 +1283,26 @@ private:
         refs(spec,[&](NodeId& dep){(void)state.slots.at(dep);debit(edges,1);});
         debit(edges,extra.size());
         Slot next{std::make_shared<const TypeSpec>(std::move(spec)),std::move(source),std::move(extra),i0-items,b0-bytes,e0-edges};
+        // No throwing work after retaining the displaced slot and counters.
+        static_assert(std::is_nothrow_move_assignable_v<Slot>,"draft slot commit must not throw");
+        if (displaced) *displaced=std::move(previous);
         state.items=limits_.metadata_items-items;state.bytes=limits_.name_bytes-bytes;state.edges=limits_.graph.edges-edges;
         previous=std::move(next);
+    }
+    // Only annotation descriptor edits that cannot change other state use
+    // this transaction. Publication is const; keep the exact old slot and
+    // counters until the existing reachable-closure validation succeeds.
+    void stage_validated_annotation(const Id& root,NodeId slot,TypeSpec spec) {
+        const auto items=state_.items,bytes=state_.bytes,edges=state_.edges;
+        const auto& prior=state_.slots.at(slot);
+        Slot displaced;
+        stage(state_,slot,std::move(spec),prior.source,prior.annotation_deps,&displaced);
+        try { (void)build(root); }
+        catch (...) {
+            state_.slots[slot]=std::move(displaced);
+            state_.items=items;state_.bytes=bytes;state_.edges=edges;
+            throw;
+        }
     }
     NodeId canonical_legacy(State& candidate,const DeclarationMetadata::Ref& context,
             const std::shared_ptr<const AnnotationDeclaration>& declaration,
