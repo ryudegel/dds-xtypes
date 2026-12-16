@@ -1006,10 +1006,73 @@ public:
         remaining-=allowed-steps;
     }
 private:
+    struct PublicationFailure { Status status; };
+    // Synchronize legacy semantic steps before each explicit COMMON charge.
+    // Only this operation owns the budget. A successful debit is not refunded.
+    class PublicationWork {
+    public:
+        PublicationWork(OperationBudget& budget,std::size_t& steps) noexcept
+            : budget_(budget),steps_(steps),checkpoint_(steps) {}
+        Status settle() noexcept {
+            const auto status=budget_.charge(checkpoint_-steps_,0,0);
+            if (status==Status::Ok) checkpoint_=steps_;
+            return status;
+        }
+        void charge(std::size_t steps,std::size_t items,std::size_t bytes) {
+            require(settle());
+            if (steps>budget_.remaining().steps) throw PublicationFailure{Status::BudgetExceeded};
+            if (steps>steps_) throw PublicationFailure{Status::LimitExceeded};
+            require(budget_.charge(steps,items,bytes));
+            steps_-=steps;
+            checkpoint_=steps_;
+        }
+        void records(std::size_t count,std::size_t width) {
+            if (width && count>(std::numeric_limits<std::size_t>::max)()/width)
+                throw PublicationFailure{Status::LimitExceeded};
+            charge(count,count,count*width);
+        }
+    private:
+        static void require(Status status) {
+            if (status!=Status::Ok) throw PublicationFailure{status};
+        }
+        OperationBudget& budget_;
+        std::size_t& steps_;
+        std::size_t checkpoint_;
+    };
+public:
+    // COMMON publication adapter: explicit root/closure/graph charges and
+    // cumulative legacy semantic steps. Sidecar-internal accounting and
+    // typed legacy step-exhaustion classification remain separate work.
+    Status publish(const std::vector<Id>& roots,OperationBudget& budget,
+                   std::vector<TypeRef>& out) const noexcept {
+        auto steps=(std::min)(limits_.validation_steps,budget.remaining().steps);
+        PublicationWork work(budget,steps);
+        Status status=Status::Ok;
+        try {
+            std::vector<TypeRef> candidate;
+            build_many_impl(roots,candidate,steps,true,&work);
+            status=work.settle();
+            if (status==Status::Ok) {out.swap(candidate);return status;}
+        } catch (const PublicationFailure& e) {status=e.status;}
+          catch (const std::invalid_argument&) {status=Status::InvalidArgument;}
+          catch (const std::out_of_range&) {status=Status::InvalidArgument;}
+          catch (const std::length_error&) {status=Status::LimitExceeded;}
+          catch (const std::logic_error&) {status=Status::Precondition;}
+          catch (const std::bad_alloc&) {status=Status::NoMemory;}
+          catch (...) {status=Status::Error;}
+        const auto settled=work.settle();
+        if (settled!=Status::Ok) status=settled;
+        ErrorContext error{};
+        error.code=status;error.stage=ErrorStage::Publication;
+        budget.record_failure(error);
+        return status;
+    }
+private:
     void build_many_impl(const std::vector<Id>& roots,std::vector<TypeRef>& out,
-                         std::size_t& steps,bool cumulative) const {
+                         std::size_t& steps,bool cumulative,PublicationWork* work=nullptr) const {
         if (roots.empty()) throw std::invalid_argument("empty draft root set");
-        debit(steps,roots.size());
+        if (work) work->records(roots.size(),sizeof(NodeId));
+        else debit(steps,roots.size());
         std::vector<NodeId> local_roots;
         local_roots.reserve(roots.size());
         for (const auto& root:roots) {
@@ -1017,7 +1080,8 @@ private:
             (void)defined(state_,local);
             local_roots.push_back(local);
         }
-        auto [arena,metadata]=build_snapshot(local_roots.data(),local_roots.size(),steps,{},nullptr,cumulative);
+        auto [arena,metadata]=build_snapshot(local_roots.data(),local_roots.size(),steps,{},nullptr,cumulative,work);
+        if (work) work->records(local_roots.size(),sizeof(TypeRef));
         std::vector<TypeRef> result;
         result.reserve(local_roots.size());
         for (const auto root:local_roots) result.emplace_back(arena,root,metadata);
@@ -1037,22 +1101,41 @@ private:
     std::pair<TypeArena::Ref,DeclarationMetadata::Ref> build_snapshot(
             NodeId* roots,std::size_t root_count,std::size_t& steps,
             const std::optional<AnnotationSite>& removed,const BuiltinOccurrence* removed_annotation=nullptr,
-            bool cumulative=false) const {
+            bool cumulative=false,PublicationWork* work=nullptr) const {
         const auto old_root=roots[0];
         std::map<NodeId,NodeId> mapping;
         std::vector<NodeId> order;
         TypeArenaBuilder arena(limits_);
         const auto ensure=[&](NodeId old) {
-            debit(steps,1);
+            if (work) work->charge(1,1,0);
+            else debit(steps,1);
             const auto it=mapping.find(old);
             if (it!=mapping.end()) return it->second;
             (void)defined(state_,old);
+            if (work) work->charge(1,1,sizeof(NodeId)*3);
             const auto id=arena.reserve_node();mapping.emplace(old,id);order.push_back(old);
             return id;
         };
         for (std::size_t i=0;i<root_count;++i) roots[i]=ensure(roots[i]);
         for (std::size_t i=0;i<order.size();++i) {
             const auto old=order[i];
+            if (work) {
+                const auto& slot=state_.slots[old];
+                // Logical descriptor payload and record processing, not heap size.
+                work->charge(1,1,sizeof(TypeSpec));
+                work->charge(slot.items,slot.items,slot.bytes);
+                // freeze copies the descriptor again; reserve before copying.
+                work->charge(1,1,sizeof(TypeSpec));
+                work->charge(slot.items,slot.items,slot.bytes);
+                // Graph freeze copy and the two Kahn scans. Count annotation
+                // dependencies conservatively as edges as well.
+                work->records(slot.edges,sizeof(Dependency));
+                work->records(slot.edges,0);
+                work->records(slot.edges,0);
+                work->records(slot.edges,0);
+                work->records(slot.edges,0);
+                work->records(5,sizeof(NodeId));
+            }
             auto spec=copy_spec(defined(state_,old));
             refs(spec,[&](NodeId& dep){dep=ensure(dep);});
             for (auto dep:state_.slots[old].annotation_deps) (void)ensure(dep);
@@ -1627,7 +1710,11 @@ private:
     const std::shared_ptr<const int> owner_=std::make_shared<const int>(0);
     State state_;
 };
-// Approved BLD_CORE entry point; use the same draft editor and quotas.
+// Approved BLD_CORE entry points; use the same draft engine and quotas.
+inline Status publish_draft(TypeGraphDraft& draft,const std::vector<TypeGraphDraft::Id>& roots,
+        OperationBudget& budget,std::vector<TypeRef>& out) noexcept {
+    return draft.publish(roots,budget,out);
+}
 inline Status set_collection_identity(TypeGraphDraft& draft,const TypeGraphDraft::Id& id,
         const std::optional<std::string>& name,CollectionIdentityRequirement requirement,
         OperationBudget& budget) noexcept {

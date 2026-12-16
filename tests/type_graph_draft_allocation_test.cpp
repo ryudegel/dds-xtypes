@@ -42,6 +42,70 @@ int main() {
         check(std::get<std::int64_t>(*output[1].metadata()->parts().defaults->lookup({output[1].node(),0}).value)==42);
         return failed;
     });
+    // COMMON publication shares the root union, never publishes partial
+    // output and reports terminal failures without allocating diagnostics.
+    {
+        TypeGraphDraft graph(limits),foreign(limits);
+        const auto imported=graph.import_type(source);
+        const auto primitive=graph.import_type(source.related(p));
+        const auto unresolved=graph.reserve_type();
+        const auto other=foreign.reserve_type();
+        foreign.define_type(other,PrimitiveSpec{Kind::Int32});
+        const std::vector<TypeGraphDraft::Id> roots{primitive,imported,primitive};
+        std::vector<TypeRef> output{source};
+        const auto denied=[&](Limits allowance) {
+            ErrorContext error{};
+            OperationBudget budget(allowance,{&error});
+            check(publish_draft(graph,roots,budget,output)==Status::BudgetExceeded);
+            check(output.size()==1 && output[0].same_snapshot(source));
+            check(error.code==Status::BudgetExceeded && error.stage==ErrorStage::Publication);
+        };
+        denied({0,1000,8,65536});
+        denied({1000,0,8,65536});
+        denied({1000,1000,8,0});
+        // Root charge succeeds; a later closure charge fails. No refund.
+        ErrorContext late_error{};
+        OperationBudget late({1000,roots.size(),8,65536},{&late_error});
+        check(publish_draft(graph,roots,late,output)==Status::BudgetExceeded);
+        check(late.remaining().items==0 && late.remaining().steps<1000);
+        check(output.size()==1 && output[0].same_snapshot(source));
+        check(late_error.code==Status::BudgetExceeded);
+        OperationBudget work({1000,1000,8,65536});
+        check(publish_draft(graph,{},work,output)==Status::InvalidArgument);
+        check(publish_draft(graph,{other},work,output)==Status::InvalidArgument);
+        check(publish_draft(graph,{unresolved},work,output)==Status::Precondition);
+        check(output.size()==1 && output[0].same_snapshot(source));
+        check(publish_draft(graph,roots,work,output)==Status::Ok);
+        check(output.size()==3 && output[0].same_snapshot(output[2]));
+        check(TypeView(output[1]).get_member(1)->get_type().same_snapshot(output[0]));
+        check(std::get<std::int64_t>(*output[1].metadata()->parts().defaults->lookup({output[1].node(),0}).value)==42);
+        const auto remaining=work.remaining();
+        check(remaining.steps<1000 && remaining.items<1000 && remaining.bytes<65536 && remaining.depth==8);
+        check(graph.size()==3);
+    }
+    const auto common_publications=sweep([&](std::size_t n) {
+        TypeGraphDraft graph(limits);
+        const auto imported=graph.import_type(source);
+        const auto primitive=graph.import_type(source.related(p));
+        const std::vector<TypeGraphDraft::Id> roots{primitive,imported,primitive};
+        std::vector<TypeRef> output{source};
+        ErrorContext error{};
+        OperationBudget work({1000,1000,8,65536},{&error});
+        Status status=Status::Error;
+        { FailAllocation failure(n);status=publish_draft(graph,roots,work,output); }
+        check(status==Status::Ok || status==Status::NoMemory);
+        check(graph.size()==2);
+        if (status==Status::NoMemory) {
+            check(error.code==Status::NoMemory && error.stage==ErrorStage::Publication);
+            check(output.size()==1 && output[0].same_snapshot(source));
+            OperationBudget retry({1000,1000,8,65536});
+            check(publish_draft(graph,roots,retry,output)==Status::Ok);
+        }
+        check(output.size()==3 && output[0].same_snapshot(output[2]));
+        check(TypeView(output[1]).get_member(1)->get_type().same_snapshot(output[0]));
+        return status==Status::NoMemory;
+    });
+    std::cout<<"COMMON publication allocation positions: "<<common_publications<<'\n';
     // Allocation failures inside noexcept Status adapters must preserve the
     // previous draft policy and caller-owned view output.
     const std::optional<std::string> long_name=std::string(48,'N');
