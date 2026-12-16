@@ -480,6 +480,31 @@ int main() {
         check(d::verify_closure(input,unsupported,work,evidence)==d::Status::Unsupported && evidence.graph()==saved);
         d::SccExtentEvidence group;
         check(evidence.scc_extents({seqid},work,group)==d::Status::Unsupported);
+        // Multi-root proof shares the same immutable records. A root that is
+        // also a dependency has its own smaller closure; the order is stable.
+        auto multi=input;multi.graph.roots.push_back({aid});
+        d::VerifiedTypeEvidence multi_evidence;
+        d::OperationBudget multi_work({100000,100000,64,4*1024*1024});
+        check(d::verify_closure(multi,policy,multi_work,multi_evidence)==d::Status::Ok);
+        const auto* multi_graph=multi_evidence.graph();
+        check(multi_graph->roots.size()==2);
+        check(multi_evidence.contains_root({aid},is_root)==d::Status::Ok && is_root);
+        check(multi_evidence.ordinary_closure({aid},multi_work,extents,edges)==d::Status::Ok);
+        check(extents.size()==1 && extents[0].record==0 && edges.empty());
+        check(d::import_complete(multi_evidence,{aid},multi_work,published)==d::Status::Ok);
+        check(d::binding_kind(published.spec())==Kind::Alias);
+        check(multi_evidence.ordinary_closure({seqid},multi_work,extents,edges)==d::Status::Ok);
+        check(extents.size()==2 && edges.size()==1 && edges[0].from_record==1);
+        check(d::import_complete(multi_evidence,{seqid},multi_work,published)==d::Status::Ok);
+        check(d::binding_kind(published.spec())==Kind::Sequence);
+        auto duplicate=multi;duplicate.graph.roots[1]={seqid};
+        check(d::verify_closure(duplicate,policy,multi_work,multi_evidence)==d::Status::Malformed);
+        check(multi_evidence.graph()==multi_graph);
+        std::swap(multi.graph.roots[0],multi.graph.roots[1]);
+        check(d::verify_closure(multi,policy,multi_work,multi_evidence)==d::Status::Ok);
+        d::OperationBudget exhausted({0,0,0,0});
+        check(multi_evidence.ordinary_closure({aid},exhausted,extents,edges)==d::Status::BudgetExceeded);
+        check(extents.size()==2 && edges.size()==1);
     }
     const auto sequence_budget=wire_sequence.size()+wire_alias.size();
     rejects<std::length_error>([&] {

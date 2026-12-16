@@ -16,7 +16,7 @@ Status import_complete(const VerifiedTypeEvidence& evidence,const TypeIdentifier
     const auto* requested=std::get_if<wire::CompleteHash>(&root.value);
     if(!requested || evidence.scope().selection!=EquivalenceSelection::Complete)
         return fail(Status::Unsupported);
-    auto status=budget.charge(1,1,0);
+    auto status=budget.charge(evidence.graph()->roots.size(),1,0);
     if(status!=Status::Ok)return fail(status);
     bool admitted=false;
     status=evidence.contains_root(root,admitted);
@@ -29,16 +29,32 @@ Status import_complete(const VerifiedTypeEvidence& evidence,const TypeIdentifier
         const auto* graph=pin.graph();
         X::BorrowedDependencies dependencies;
         const X::Object* root_object=nullptr;
-        for(const auto& record:graph->records){
-            status=budget.charge(1,1,0);if(status!=Status::Ok)return fail(status);
+        const auto admit_record=[&](const auto& record)->Status {
+            auto st=budget.charge(1,1,0);if(st!=Status::Ok)return st;
             const auto* id=std::get_if<wire::CompleteHash>(&record.id.value);
             const auto* object=std::get_if<wire::CompleteTypeObject>(&record.object);
-            if(!id || !object)return fail(Status::Unsupported);
-            if(id->bytes==requested->bytes){root_object=object;continue;}
-            status=budget.charge(binary_lookup_steps(dependencies.size()),1,
+            if(!id || !object)return Status::Unsupported;
+            if(id->bytes==requested->bytes){root_object=object;return Status::Ok;}
+            st=budget.charge(binary_lookup_steps(dependencies.size()),1,
                                   sizeof(X::BorrowedDependencies::value_type));
-            if(status!=Status::Ok)return fail(status);
+            if(st!=Status::Ok)return st;
             dependencies.emplace(id->bytes,object);
+            return Status::Ok;
+        };
+        if(graph->roots.size()==1){
+            for(const auto& record:graph->records){
+                status=admit_record(record);if(status!=Status::Ok)return fail(status);
+            }
+        }else{
+            // Do not index unrelated root closures as native dependencies.
+            std::vector<OrdinaryRecordExtent> selected;
+            std::vector<OrdinaryReferenceEdge> edges;
+            status=pin.ordinary_closure(root,budget,selected,edges);
+            if(status!=Status::Ok)return fail(status);
+            for(const auto& extent:selected){
+                status=admit_record(graph->records.at(extent.record));
+                if(status!=Status::Ok)return fail(status);
+            }
         }
         if(!root_object)return fail(Status::InsufficientInformation);
         DepthGuard root_depth(budget);

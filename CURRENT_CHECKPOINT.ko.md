@@ -1,3 +1,7 @@
+## 2026-12-16 — RFA-008o21~o22 MULTIROOT 보완 (PARTIAL)
+
+부모 `1fdda8907897c01a295f19f3ec896f636101c356`, DCR-520 PENDING. ordinary Complete 복수 distinct root의 exact reachable union을 기존 wire DFS로 검증하고, 선택 root의 record/edge closure 및 기존 native import를 분리. 단일 root 경로 보존, 새 제품 파일/모듈/include 없음. 중복 root 및 실패 output 보존 fixture 추가. Minimal/SCC/mixed/다른 profile, strict allocator peak, 전체 PSM·메서드·외부 caller 감사 OPEN. 008 PARTIAL, 009b HOLD, WP13/14 G1~G7 OPEN. configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci], 독립 리뷰 PENDING. 상세 design/r2_3/RFA_008O21_O22_MULTIROOT.ko.md.
+
 ## 2026-12-16 — RFA-008o28~o32 (SELECTED CLOSURE REVIEW, PARTIAL/HOLD)
 
 부모 `881fa6ccfc9aab5988b36a2926f5a31da6c972a8`, DCR-518~519 PENDING. TypeGraphDraft::put_override의 ordered map 탐색 위치 재사용(lower_bound/iterator/emplace_hint), immutable payload/limit/rollback/snapshot 유지; range replacement fixture 추가. NativeData clone/copy, draft transaction/publication, verified ordinary Complete import/context/discovery 및 CMake 경계, 선정 내부 caller 감사. o27 tree 원장 168/168 SHA/bytes, closure 168/168 SHA, 363 edge/전이 count 일치, lexical cycle 0, static/wire leaf 각 21 이탈 0, canonical42 변경 0; 이번 HPP body 변경 원장 갱신. 신규 제품 파일/모듈/include 없음. 전체 proof scope·strict allocator peak·full PSM·전체 메서드/외부 caller/FSR/ABI 감사 및 실제 검증 OPEN. 008 PARTIAL, 009b HOLD; WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]. 다음 o21~24 잔여 및 full PSM/공통 엔진 구현과 o28~31 잔여 재감사. 상세 design/r2_3/RFA_008O28_O32_CLOSURE_REVIEW.ko.md.

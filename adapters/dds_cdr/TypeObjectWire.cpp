@@ -533,23 +533,73 @@ bool same_complete_root(const TypeIdentifier& a,const TypeIdentifier& b) noexcep
 EvidenceScope VerifiedTypeEvidence::scope() const noexcept {return state_?state_->scope:EvidenceScope{};}
 Status VerifiedTypeEvidence::contains_root(const TypeIdentifier& id,bool& out) const noexcept {
     if(!state_)return Status::Precondition;
-    out=same_complete_root(state_->graph.roots.front(),id);return Status::Ok;
+    out=std::any_of(state_->graph.roots.begin(),state_->graph.roots.end(),
+        [&](const TypeIdentifier& root){return same_complete_root(root,id);});
+    return Status::Ok;
 }
 Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,OperationBudget& budget,
         std::vector<OrdinaryRecordExtent>& extents,std::vector<OrdinaryReferenceEdge>& edges) const noexcept {
+    if(!state_)return identity_failure(Status::Precondition,budget);
+    auto status=budget.charge(state_->graph.roots.size(),0,0);
+    if(status!=Status::Ok)return identity_failure(status,budget);
     bool found=false;
-    auto status=contains_root(id,found);
+    status=contains_root(id,found);
     if(status!=Status::Ok)return identity_failure(status,budget);
     if(!found)return identity_failure(Status::NotFound,budget);
     const auto n=state_->extents.size(),m=state_->edges.size();
     const auto max=(std::numeric_limits<std::size_t>::max)();
     if(n>max/sizeof(OrdinaryRecordExtent)||m>max/sizeof(OrdinaryReferenceEdge))
         return identity_failure(Status::LimitExceeded,budget);
-    status=budget.charge(n,n,n*sizeof(OrdinaryRecordExtent));
-    if(status==Status::Ok)status=budget.charge(m,m,m*sizeof(OrdinaryReferenceEdge));
-    if(status!=Status::Ok)return identity_failure(status,budget);
+    const auto fail=[&](Status st){return identity_failure(st,budget);};
     try{
-        auto e=state_->extents;auto r=state_->edges;
+        if(state_->graph.roots.size()==1){
+            status=budget.charge(n,n,n*sizeof(OrdinaryRecordExtent));
+            if(status==Status::Ok)status=budget.charge(m,m,m*sizeof(OrdinaryReferenceEdge));
+            if(status!=Status::Ok)return fail(status);
+            auto e=state_->extents;auto r=state_->edges;
+            extents.swap(e);edges.swap(r);return Status::Ok;
+        }
+        // The graph is immutable and all edges were verified on minting.
+        // Traverse record indices, not another DTO catalog or wire decoder.
+        if(n>max/sizeof(std::uint32_t))return fail(Status::LimitExceeded);
+        status=budget.charge(n,n,n);
+        if(status==Status::Ok)status=budget.charge(n,n,n*sizeof(std::uint32_t));
+        if(status!=Status::Ok)return fail(status);
+        const auto& records=state_->graph.records;
+        std::size_t root_index=0;
+        for(;root_index<n;++root_index)
+            if(same_complete_root(records[root_index].id,id))break;
+        if(root_index==n)return fail(Status::Error); // sealed graph invariant
+        std::vector<bool> reached(n,false);
+        std::vector<std::uint32_t> pending;
+        pending.reserve(n);
+        pending.push_back(static_cast<std::uint32_t>(root_index));reached[root_index]=true;
+        const auto& all=state_->edges;
+        std::size_t edge_count=0;
+        for(std::size_t i=0;i<pending.size();++i){
+            status=budget.charge(binary_lookup_steps(m),1,0);
+            if(status!=Status::Ok)return fail(status);
+            const auto from=pending[i];
+            auto it=std::lower_bound(all.begin(),all.end(),from,
+                [](const OrdinaryReferenceEdge& e,std::uint32_t record){return e.from_record<record;});
+            for(;it!=all.end() && it->from_record==from;++it){
+                status=budget.charge(1,1,0);
+                if(status!=Status::Ok)return fail(status);
+                ++edge_count;
+                if(!reached[it->to_record]){
+                    reached[it->to_record]=true;pending.push_back(it->to_record);
+                }
+            }
+        }
+        status=budget.charge(n,0,0);
+        if(status==Status::Ok)status=budget.charge(m,0,0);
+        if(status==Status::Ok)status=budget.charge(pending.size(),pending.size(),pending.size()*sizeof(OrdinaryRecordExtent));
+        if(status==Status::Ok)status=budget.charge(edge_count,edge_count,edge_count*sizeof(OrdinaryReferenceEdge));
+        if(status!=Status::Ok)return fail(status);
+        std::vector<OrdinaryRecordExtent> e;e.reserve(pending.size());
+        std::vector<OrdinaryReferenceEdge> r;r.reserve(edge_count);
+        for(const auto& item:state_->extents)if(reached[item.record])e.push_back(item);
+        for(const auto& edge:all)if(reached[edge.from_record])r.push_back(edge);
         extents.swap(e);edges.swap(r);return Status::Ok;
     }catch(const std::bad_alloc&){return identity_failure(Status::NoMemory,budget);}
      catch(const std::length_error&){return identity_failure(Status::LimitExceeded,budget);}
@@ -563,15 +613,13 @@ Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& pol
                       OperationBudget& budget,VerifiedTypeEvidence& out) noexcept {
     using X=wire::CompleteXcdr2Wire;
     const auto fail=[&](Status s){return identity_failure(s,budget);};
-    if(!supported_identity_profile(policy)||!input.scc_groups.empty()||input.graph.roots.size()!=1)
+    if(!supported_identity_profile(policy)||!input.scc_groups.empty()||input.graph.roots.empty())
         return fail(Status::Unsupported);
-    const auto* root=std::get_if<wire::CompleteHash>(&input.graph.roots.front().value);
-    if(!root)return fail(Status::Unsupported);
-    if(root->bytes==wire::EquivalenceHash{})return fail(Status::Malformed);
-    const auto n=input.graph.records.size(),m=input.ordinary_edges.size();
+    const auto n=input.graph.records.size(),m=input.ordinary_edges.size(),root_count=input.graph.roots.size();
     const auto max=(std::numeric_limits<std::size_t>::max)();
     if(!n)return fail(Status::InsufficientInformation);
-    if(n>(std::numeric_limits<std::uint32_t>::max)() || n>max/sizeof(TypeObjectRecord) ||
+    if(root_count>n)return fail(Status::Malformed);
+    if(root_count>max/sizeof(TypeIdentifier) || n>(std::numeric_limits<std::uint32_t>::max)() || n>max/sizeof(TypeObjectRecord) ||
        n>max/sizeof(OrdinaryRecordExtent) || m>max/sizeof(OrdinaryReferenceEdge))
         return fail(Status::LimitExceeded);
     auto st=budget.charge(1,1,sizeof(VerifiedTypeEvidence::State));
@@ -579,8 +627,14 @@ Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& pol
     if(st==Status::Ok)st=budget.charge(n,n,n*sizeof(OrdinaryRecordExtent));
     if(st==Status::Ok)st=budget.charge(m,m,m*sizeof(OrdinaryReferenceEdge));
     if(st==Status::Ok)st=budget.charge(m,m,m); // conservative seen-bit logical extent
-    if(st==Status::Ok)st=budget.charge(1,1,sizeof(TypeIdentifier));
+    if(st==Status::Ok)st=budget.charge(root_count,root_count,root_count*sizeof(TypeIdentifier));
+    if(st==Status::Ok && root_count>1)st=budget.charge(n,n,n); // duplicate root witness
     if(st!=Status::Ok)return fail(st);
+    for(const auto& root:input.graph.roots){
+        const auto* id=std::get_if<wire::CompleteHash>(&root.value);
+        if(!id)return fail(Status::Unsupported);
+        if(id->bytes==wire::EquivalenceHash{})return fail(Status::Malformed);
+    }
     for(const auto& record:input.graph.records){
         const auto* id=std::get_if<wire::CompleteHash>(&record.id.value);
         if(!id || !std::holds_alternative<wire::CompleteTypeObject>(record.object))return fail(Status::Unsupported);
@@ -623,10 +677,20 @@ Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& pol
             debit_validation_steps(steps,binary_lookup_steps(decoded.size()));
             decoded.emplace(id.bytes,std::move(object));
         }
-        if(!indices.count(root->bytes))return fail(Status::InsufficientInformation);
         X::VisitStates states;
         X::OrdinaryProofTraversal proof{input,indices,expected,seen,budget};
-        X::verify_ordinary(root->bytes,decoded,states,bytes,steps,0,nullptr,nullptr,&proof);
+        std::vector<bool> root_seen(root_count>1?n:0,false);
+        for(const auto& root:input.graph.roots){
+            const auto& id=std::get<wire::CompleteHash>(root.value);
+            debit_validation_steps(steps,binary_lookup_steps(indices.size()));
+            const auto found=indices.find(id.bytes);
+            if(found==indices.end())return fail(Status::InsufficientInformation);
+            if(root_count>1){
+                if(root_seen[found->second])return fail(Status::Malformed);
+                root_seen[found->second]=true;
+            }
+            X::verify_ordinary(id.bytes,decoded,states,bytes,steps,0,nullptr,nullptr,&proof);
+        }
         if(states.size()!=n)return fail(Status::Malformed);
         for(const auto hit:seen){debit_validation_steps(steps,1);if(!hit)return fail(Status::Malformed);}
         auto candidate=std::make_shared<VerifiedTypeEvidence::State>();

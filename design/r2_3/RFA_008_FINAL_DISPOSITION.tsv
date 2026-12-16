@@ -36,3 +36,8 @@ batch	wp	status	decision	trace	remaining_verification_or_work
 008o22	WP05/09; FSR	SOURCE_REFACTORED_PARTIAL	VerifiedTypeEvidence ordinary Complete import and context/dual PSM composition	DCR-510~512; design/r2_3/RFA_008O22_VERIFIED_NATIVE_IMPORT.ko.md	other evidence scopes, full native semantics/accounting, public PSM/ABI and verification OPEN; 009b remainder HOLD
 008o23	WP08; FSR	SOURCE_REFACTORED_PARTIAL	Shared parser steps, IDL/XML lookup and URI node transfer	DCR-513; design/r2_3/RFA_008O23_FRONT_SPI_ACCOUNTING.ko.md	full logical work/peak, grammar and external caller verification OPEN
 008o24	WP08; FSR	SOURCE_REFACTORED_PARTIAL	Provider source materialization pre-admission; no strict peak claim	DCR-514; design/r2_3/RFA_008O24_SOURCE_MEMORY_ADMISSION.ko.md	full allocator/DOM peak and provider compliance OPEN
+008o25	WP09	SOURCE_REFACTORED_PARTIAL	Traditional DAT wrapper debit	DCR-515	full Annex C PSM/ABI OPEN
+008o26	WP09	SOURCE_REFACTORED_PARTIAL	Modern DAT type projection debit	DCR-516	full Modern PSM/ABI OPEN
+008o27	WP04/09	SOURCE_REFACTORED_PARTIAL	Common typed view reuse; nil clone Precondition	DCR-517	loan-source intermediate copy and ownership audit OPEN
+008o28~o32	FSR; WP03/04/05/07/09/10	AUDIT_PARTIAL	Draft override lookup reuse; selected closure audit; termination HOLD	DCR-518~519	full methods/callers/allocator/profile/FSR and gates OPEN
+008o21~o22-revisit	WP05/09	SOURCE_REFACTORED_PARTIAL	Ordinary Complete multi-root proof and root-scoped native import	DCR-520; design/r2_3/RFA_008O21_O22_MULTIROOT.ko.md	Minimal/SCC/mixed/profile proof, full accounting/PSM and gates OPEN

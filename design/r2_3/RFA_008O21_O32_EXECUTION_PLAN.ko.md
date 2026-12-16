@@ -4,8 +4,8 @@
 
 | 단계 | 종료 목표 | 현재 상태 |
 |---|---|---|
-| 008o21 | VerifiedTypeEvidence 선행 계약 및 proof minting | PARTIAL: exact ordinary Complete subset |
-| 008o22 | verified native import 및 PSM composition | PARTIAL: admitted ordinary Complete import + both contexts |
+| 008o21 | VerifiedTypeEvidence 선행 계약 및 proof minting | PARTIAL: exact ordinary Complete multi-root union; Minimal/SCC/mixed OPEN |
+| 008o22 | verified native import 및 PSM composition | PARTIAL: root-scoped ordinary Complete import + both contexts |
 | 008o23 | FRONT_SPI 전체 논리 자원 계상 | PARTIAL: shared steps, IDL/XML lookup, XML URI ownership |
 | 008o24 | allocator peak policy/실제 allocation bound | PARTIAL: source pre-admission only; actual peak OPEN |
 | 008o25 | Traditional PSM 계약 보완 | PARTIAL: DAT wrapper logical charge |

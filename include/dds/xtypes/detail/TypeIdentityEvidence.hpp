@@ -48,8 +48,9 @@ struct SccExtentEvidence {
 };
 
 // Only verify_closure can mint a nonempty handle. First supported scope:
-// one ordinary Complete root, exact reachable catalog and canonical received
-// bodies, explicit PDF Annex B 1.3 profile. No inferred source witnesses.
+// one or more distinct ordinary Complete roots, exact union of reachable
+// records and canonical received bodies, explicit PDF Annex B 1.3 profile.
+// ordinary_closure returns only records reachable from its selected root.
 // Minimal, SCC and mixed closure are not yet admitted by this implementation.
 class VerifiedTypeEvidence final {
 public:
