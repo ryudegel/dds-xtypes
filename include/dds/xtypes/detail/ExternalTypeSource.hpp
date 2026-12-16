@@ -1,5 +1,6 @@
 #pragma once
 #include "TypeRef.hpp"
+#include "OperationBudget.hpp"
 #include <atomic>
 #include <memory>
 #include <cstddef>
@@ -54,6 +55,7 @@ class ExternalTypeLoading final {
     }
     static void validate_loaded_types(const std::vector<TypeRef>& result);
     static std::size_t find_named(const std::vector<TypeRef>& types,std::string_view name);
+    static std::size_t find_named(const std::vector<TypeRef>& types,std::string_view name,OperationBudget* budget);
     template<class Acquire,class F> static std::vector<TypeRef> load(std::string_view input,std::size_t input_limit,
             const std::vector<std::string>& paths,const ExternalTypeLimits& limits,Acquire&& acquire,F&& invoke) {
         check_text(input,input_limit);check_paths(paths,limits);
@@ -115,6 +117,10 @@ public:
     static TypeRef take_named(std::vector<TypeRef>&& types,std::string_view name) {
         return std::move(types[find_named(types,name)]);
     }
+    // Explicit parser path: debit traversal/comparison before moving the result.
+    // On failure neither the selected output nor the input vector is modified.
+    static Status take_named(std::vector<TypeRef>&& types,std::string_view name,
+                             OperationBudget& budget,TypeRef& out) noexcept;
     static TypeRef load_named_uri(std::string_view uri,std::string_view name,const std::vector<std::string>& paths={}) {
         (void)canonical_name(name);
         auto types=load_uri(uri,paths);return std::move(types[find_named(types,name)]);

@@ -690,6 +690,21 @@ Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,Ar
         return make(out,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits);});
     }
 
+Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits,
+                                     OperationBudget& budget) noexcept {
+        if(!source)return Status::BadParameter;
+        const auto initial=budget.remaining().steps;
+        auto remaining=initial;
+        BuilderHandle next;
+        const auto st=make(next,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits,remaining);});
+        // No other user of this exclusive OperationBudget is invoked during import.
+        // Settle even when construction or the final handle allocation failed.
+        const auto settled=budget.charge(initial-remaining,0,0);
+        if(settled!=::dds::xtypes::detail::Status::Ok)return common_status(settled);
+        if(st==Status::Ok)out.swap(next);
+        return st;
+    }
+
 Status FactoryCore::get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept {
         return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits),DynamicType::FactoryPrimitiveTag{});
             out=std::move(next);return Status::Ok;});

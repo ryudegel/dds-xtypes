@@ -815,6 +815,18 @@ int main() {
     BuiltinSiteBuilder builtin(a);builtin.add_text({sample,AnnotationSiteKind::StructMember,0},text.freeze());
     const auto metadata=std::make_shared<const DeclarationMetadata>(a,DeclarationMetadataParts{custom.freeze(),defaults.freeze(),ranges.freeze(),usage.freeze(),builtin.freeze()});
     TypeRef original(a,sample,metadata);
+    {
+        TypeGraphDraft bounded(limits);
+        std::size_t remaining=1;
+        bool exhausted=false;
+        try{(void)bounded.import_type_with_budget(original,remaining);}
+        catch(const ValidationStepsExceeded&){exhausted=true;}
+        check(exhausted && bounded.size()==0 && remaining==0);
+        remaining=limits.validation_steps;
+        const auto imported=bounded.import_type_with_budget(original,remaining);
+        check(bounded.size()==7 && remaining<limits.validation_steps);
+        check(same_resolved_declaration(original,bounded.build(imported)));
+    }
     TypeGraphDraft copies(limits);
     auto imported=copies.import_type(original);
     check(copies.size()==7 && copies.local_id(copies.import_type(original))==copies.local_id(imported));

@@ -63,6 +63,17 @@ int main() {
     check(after.descriptor().options.nested && !before.descriptor().options.nested);
     check(after.descriptor().compare(before.descriptor())==C::NotEqual);
     check(!after.same_reference(before));auto copy=m::ReferenceFactory::create_type_copy(after,limits).build();check(copy.native()->same_resolved_type(*after.native()));
+    {
+        bc::BuilderHandle candidate;
+        OperationBudget work({limits.validation_steps,100,64,1024*1024});
+        check(bc::FactoryCore::create_type_copy(after.native()->model_type(),candidate,limits,work)==S::Ok && candidate);
+        const auto used=limits.validation_steps-work.remaining().steps;
+        check(used>0);
+        const auto saved=candidate;
+        OperationBudget insufficient({used-1,100,64,1024*1024});
+        check(bc::FactoryCore::create_type_copy(after.native()->model_type(),candidate,limits,insufficient)==S::OutOfResources);
+        check(candidate==saved);
+    }
     rejects<m::InvalidArgumentError>([&]{(void)after.member(7);});
     rejects<m::InvalidArgumentError>([&]{(void)after.member_by_name("unknown");});
     rejects<m::InvalidArgumentError>([&]{(void)after.member_by_index(9);});

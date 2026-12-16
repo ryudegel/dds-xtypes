@@ -198,6 +198,21 @@ int main() {
         output.diagnostics.push_back({Status::Ok,"old","stale",0,0});
         check(idl.load_uri("model.idl",options,work,output)==Status::Ok && output.diagnostics.empty());
     }
+    {
+        std::vector<TypeRef> roots{a,b};
+        TypeRef selected=previous;
+        ErrorContext error{};error.code=Status::Ok;
+        OperationBudget denied({0,10,1,0},{&error});
+        check(ExternalTypeLoading::take_named(std::move(roots),"::B",denied,selected)==Status::BudgetExceeded);
+        check(roots[0].same_snapshot(a) && roots[1].same_snapshot(b) && selected.same_snapshot(previous));
+        check(error.code==Status::BudgetExceeded && error.stage==ErrorStage::Binding);
+        OperationBudget work({100,100,1,0});
+        check(ExternalTypeLoading::take_named(std::move(roots),"missing",work,selected)==Status::NotFound);
+        check(roots[1].same_snapshot(b) && selected.same_snapshot(previous));
+        check(ExternalTypeLoading::take_named(std::move(roots),"::B",work,selected)==Status::Ok);
+        check(selected.same_snapshot(b) && !roots[1] && roots[0].same_snapshot(a));
+        check(work.remaining().steps<100 && work.remaining().items<100);
+    }
     // Legacy selection remains a separate compatibility policy, not a
     // fallback from the explicitly injected parser to a global provider.
     backend->roots={a,b};

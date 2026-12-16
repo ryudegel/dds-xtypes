@@ -370,6 +370,9 @@ public:
     // import/provider가 이미 보유한 native snapshot에는 임시 PSM 객체를
     // 만들 필요가 없다. 기존 builder copy와 성공 후 output 발행을 재사용한다.
     static Status create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits) noexcept;
+    // Explicit composition uses caller work for import's existing semantic step counter.
+    // Actual heap/peak and unmetered import work are not guaranteed by this overload.
+    static Status create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits,OperationBudget& budget) noexcept;
     static Status get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept;
 };
 namespace traditional {

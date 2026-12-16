@@ -46,10 +46,21 @@ namespace {
 } // namespace
 
 TypeGraphDraft::Id TypeGraphDraft::import_type(const TypeRef& source) {
+        auto steps=limits_.validation_steps;
+        return import_type_impl(source,steps);
+    }
+
+TypeGraphDraft::Id TypeGraphDraft::import_type_with_budget(const TypeRef& source,std::size_t& remaining) {
+        auto local=limits_.validation_steps;
+        return with_validation_step_limit(local,&remaining,[&](std::size_t& active){
+            return import_type_impl(source,active);
+        });
+    }
+
+TypeGraphDraft::Id TypeGraphDraft::import_type_impl(const TypeRef& source,std::size_t& steps) {
         const auto first=key(source,source.node());
         const auto found=state_.imports.find(first);
         if (found!=state_.imports.end()) return Id(owner_,found->second);
-        auto steps=limits_.validation_steps;
         // import_into only appends slots and two cache maps. Existing slots
         // are never restaged: ensure() only schedules newly reserved nodes.
         const auto first_slot=size();

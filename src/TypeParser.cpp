@@ -140,11 +140,46 @@ void ExternalTypeLoading::validate_loaded_types(const std::vector<TypeRef>& resu
     }
 }
 
+namespace {
+struct NamedLookupBudgetFailure {};
+void charge_named_lookup(OperationBudget* budget,std::size_t steps,std::size_t items=0) {
+    if(budget && budget->charge(steps,items,0)!=Status::Ok)throw NamedLookupBudgetFailure{};
+}
+} // namespace
+
 std::size_t ExternalTypeLoading::find_named(const std::vector<TypeRef>& types,std::string_view name) {
+    return find_named(types,name,nullptr);
+}
+
+std::size_t ExternalTypeLoading::find_named(const std::vector<TypeRef>& types,std::string_view name,
+                                           OperationBudget* budget) {
+    charge_named_lookup(budget,name.size());
     const auto requested=canonical_name(name);
-    for (std::size_t i=0;i<types.size();++i)
-        if (canonical_name(binding_name(types[i].spec()))==requested) return i;
+    for (std::size_t i=0;i<types.size();++i){
+        charge_named_lookup(budget,1,1);
+        const auto raw=binding_name(types[i].spec());
+        charge_named_lookup(budget,raw.size());
+        const auto candidate=canonical_name(raw);
+        charge_named_lookup(budget,(std::min)(requested.size(),candidate.size()));
+        if(candidate==requested)return i;
+    }
     throw std::out_of_range("type not found in document");
+}
+
+Status ExternalTypeLoading::take_named(std::vector<TypeRef>&& types,std::string_view name,
+                                     OperationBudget& budget,TypeRef& out) noexcept {
+    Status status=Status::Ok;
+    try {
+        const auto index=find_named(types,name,&budget);
+        auto next=std::move(types[index]);
+        out=std::move(next);return Status::Ok;
+    }catch(const NamedLookupBudgetFailure&){status=Status::BudgetExceeded;}
+     catch(const std::bad_alloc&){status=Status::NoMemory;}
+     catch(const std::out_of_range&){status=Status::NotFound;}
+     catch(const std::invalid_argument&){status=Status::InvalidArgument;}
+     catch(...){status=Status::Error;}
+    ErrorContext error{};error.code=status;error.stage=ErrorStage::Binding;
+    budget.record_failure(error);return status;
 }
 
 } // namespace dds::xtypes::detail

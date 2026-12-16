@@ -844,7 +844,11 @@ public:
         replace(slot,std::move(spec));
     }
     Id import_type(const TypeRef& source);
+    // Selected legacy validation work shares the caller counter; local storage
+    // limits remain authoritative. Failure retains the existing rollback.
+    Id import_type_with_budget(const TypeRef& source,std::size_t& remaining);
 private:
+    Id import_type_impl(const TypeRef& source,std::size_t& steps);
     template<class Map>
     static void erase_appended_imports(Map& map,std::size_t first_slot) noexcept {
         for (auto it=map.begin();it!=map.end();) {
