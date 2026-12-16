@@ -27,10 +27,11 @@ public:
             const auto status=native::BindingDataReference::create(
                 preview_detail::Access::get(type)->model_type(),options.storage,budget,candidate);
             if(status!=native::Status::Ok) return code(status);
-            auto next=DynamicDataRef(new DynamicData(options,std::move(candidate)));
+            auto next=make_result(options,budget,std::move(candidate));
             out=std::move(next);
             return RETCODE_OK;
-        } catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
+        } catch(const preview_detail::StatusError& e) {return e.code;}
+          catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
           catch(...) {return RETCODE_ERROR;}
     }
     // 정확한 kind의 getter/setter, 실패 시 기존 값/출력 보존.
@@ -121,10 +122,11 @@ public:
             native::BindingDataReference candidate;
             const auto status=ref_.read_complex_copy(id,budget,candidate);
             if(status!=native::Status::Ok) return code(status);
-            auto next=DynamicDataRef(new DynamicData(options_,std::move(candidate)));
+            auto next=make_result(options_,budget,std::move(candidate));
             out=std::move(next);
             return RETCODE_OK;
-        } catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
+        } catch(const preview_detail::StatusError& e) {return e.code;}
+          catch(const std::bad_alloc&) {return RETCODE_OUT_OF_RESOURCES;}
           catch(...) {return RETCODE_ERROR;}
     }
     // 복합 입력의 owner 또는 loan 권한을 이전하지 않고 대상에 확인된 사본만 발행한다.
@@ -135,14 +137,14 @@ public:
     }
     DynamicDataRef loan_value(MemberId id) {
         native::OperationBudget budget(options_.work);
-        auto next=make_result(options_);
+        auto next=make_result(options_,budget);
         require(ref_.loan(id,native::LoanMode::ReadWrite,next->ref_,budget));return next;
     }
     ReturnCode_t return_loaned_value(const DynamicDataRef& child) noexcept {
         return child?code(ref_.return_loan(child->ref_)):RETCODE_BAD_PARAMETER;
     }
     DynamicDataRef clone() const {
-        native::OperationBudget budget(options_.work);auto next=make_result(options_);
+        native::OperationBudget budget(options_.work);auto next=make_result(options_,budget);
         require(ref_.clone(budget,next->ref_));return next;
     }
     // 명시 preview 확장: 표준 clear 및 append 예약과 구분.
@@ -157,8 +159,13 @@ private:
     explicit DynamicData(native::DataBindingOptions options,native::BindingDataReference candidate={})
         :options_(options),ref_(std::move(candidate)) {}
     // 직접 반환 프리뷰는 wrapper 할당 실패도 Native와 같은 ReturnCode 계열의 예외로 전달한다.
-    static DynamicDataRef make_result(native::DataBindingOptions options) {
-        try {return DynamicDataRef(new DynamicData(options));}
+    static DynamicDataRef make_result(native::DataBindingOptions options,native::OperationBudget& budget,
+                                      native::BindingDataReference candidate={}) {
+        // Logical PSM object extent only; shared_ptr control block and allocator
+        // overhead are not claimed as measured peak. Loan callers reserve the
+        // wrapper before activating a native lease.
+        require(budget.charge(1,1,sizeof(DynamicData)));
+        try {return DynamicDataRef(new DynamicData(options,std::move(candidate)));}
         catch(const std::bad_alloc&) {throw preview_detail::StatusError(RETCODE_OUT_OF_RESOURCES);}
     }
     static ReturnCode_t code(native::Status s) noexcept {

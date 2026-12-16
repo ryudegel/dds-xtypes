@@ -15,6 +15,10 @@
 
 기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
 
+## 2026-12-16 — RFA-008o25~o26 (PSM DATA PROJECTION ACCOUNTING, PARTIAL)
+
+부모 `881ed39747c1c765edb1d98b8a3506bf88ca3b07`, DCR-515~516 PENDING. Traditional DAT의 create/get_complex/clone/loan wrapper 논리 객체 extent를 기존 단일 OperationBudget에서 차감하며 loan 발행 전 wrapper admission 유지. Modern DynamicData::type()은 기존 budget-aware DynamicType projection 재사용. 두 PSM 기존 엔진·소유권·반환/예외 정책 유지, 신규 제품 파일/모듈/직접 include 없음. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]. wrapper control block/실제 peak, full PSM 메서드·ABI, o21~24 잔여 및 o27~32 OPEN. 008 PARTIAL, 009b HOLD, WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING. 상세 design/r2_3/RFA_008O25_O26_PSM_DATA_ACCOUNTING.ko.md.
+
 ## 2026-12-16 — RFA-008o24 (SOURCE MATERIALIZATION ADMISSION, PARTIAL)
 
 부모 `c58746975c785e4f12d868d50537cb1a6f56522d`, DCR-514 PENDING. 기존 resolve_parser_source의 root/include 요청 cap에 caller remaining logical bytes 및 session extent 연결; zero allowance 사전 거부, 응답 URI+text extent는 pre-call allowance와 비교하여 이미 debit한 provider의 이중 차감 없음. 초과/실패 output 보존, provider 소비 환불 없음. Strict AccountedPeakRequired의 기존 built-in IDL/XML 미지원 유지. 전체 allocator peak와 libxml2 DOM/STL/type arena allocation coverage는 구현되지 않음; 외부 capability는 신뢰 계약. 168 product, 22 modules, canonical42 및 include363 유지. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]; WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING, 008 PARTIAL, 009b remainder HOLD. 다음 o25. 상세 design/r2_3/RFA_008O24_SOURCE_MEMORY_ADMISSION.ko.md.

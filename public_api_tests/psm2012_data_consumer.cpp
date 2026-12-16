@@ -29,6 +29,7 @@ int main(){
     check(failed && data.value<std::vector<std::int32_t>>(DynamicData::collection_self_id)==input);
     const StructType type("Record",StructType{}, {MemberType("numbers",seq)});
     DynamicData record(type);
+    check(record.type()==type && record.type().name()=="Record");
     record.value(0,input);
     auto by_id=record.value<DynamicData>(0);
     auto by_name=record.value<DynamicData>("numbers");
@@ -43,6 +44,10 @@ int main(){
     check(wrong_owner && loan.value<std::int32_t>(0)==1);
     record.return_loaned_value(loan);
     check(loan.is_nil());
+    bool retired_type=false;
+    try {(void)loan.type();}
+    catch(const dds::xtypes::detail::binding_candidate::modern::PreconditionNotMetError&) {retired_type=true;}
+    check(retired_type);
     record.value<DynamicData>(0,by_id);
     check(record.value<std::vector<std::int32_t>>(0)==std::vector<std::int32_t>({7,2,3}));
     by_id.value<std::int32_t>(0,19);

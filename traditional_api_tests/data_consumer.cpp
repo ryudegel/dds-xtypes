@@ -14,6 +14,21 @@ int main(){
         check(DynamicData::create(f->get_primitive_type(TK_INT32),data,limited)==RETCODE_OUT_OF_RESOURCES);
         check(data==retained);
         check(DynamicData::create({},data)==RETCODE_BAD_PARAMETER && data==retained);
+        // Native admission alone is insufficient for an owning PSM wrapper.
+        namespace n=dds::xtypes::detail;
+        const auto integer=f->get_primitive_type(TK_INT32);
+        const auto model=preview_detail::Access::get(integer)->model_type();
+        n::DataBindingOptions exact;
+        n::OperationBudget probe(exact.work);
+        n::BindingDataReference sample;
+        check(n::BindingDataReference::create(model,exact.storage,probe,sample)==n::Status::Ok);
+        const auto left=probe.remaining();
+        exact.work={exact.work.steps-left.steps,exact.work.items-left.items,
+                    exact.work.depth,exact.work.bytes-left.bytes};
+        check(DynamicData::create(integer,data,exact)==RETCODE_OUT_OF_RESOURCES && data==retained);
+        ++exact.work.steps;++exact.work.items;exact.work.bytes+=sizeof(DynamicData);
+        DynamicDataRef admitted;
+        check(DynamicData::create(integer,admitted,exact)==RETCODE_OK && admitted);
     }
     std::int32_t v=0;check(data->get_int32_value(v,MEMBER_ID_INVALID)==RETCODE_OK && v==17);
     bool bad=true;check(data->get_boolean_value(bad,MEMBER_ID_INVALID)==RETCODE_BAD_PARAMETER && bad);
