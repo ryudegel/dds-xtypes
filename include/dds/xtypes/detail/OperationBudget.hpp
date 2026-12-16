@@ -162,6 +162,33 @@ public:
     }
 
 private:
+    friend class FullBindingContext;
+    // Temporarily withhold allowance beyond an admitted factory's per-call
+    // limit. Only the withheld portion is restored, never consumed work.
+    // Synchronous, exclusive use; all inner DepthGuards must end first.
+    class LimitScope final {
+    public:
+        LimitScope(OperationBudget& owner,Limits cap) noexcept:owner_(owner) {
+            auto& r=owner_.remaining_;
+            withheld_={excess(r.steps,cap.steps),excess(r.items,cap.items),
+                       excess(r.depth,cap.depth),excess(r.bytes,cap.bytes)};
+            r.steps-=withheld_.steps;r.items-=withheld_.items;
+            r.depth-=withheld_.depth;r.bytes-=withheld_.bytes;
+        }
+        ~LimitScope() noexcept {
+            auto& r=owner_.remaining_;
+            r.steps+=withheld_.steps;r.items+=withheld_.items;
+            r.depth+=withheld_.depth;r.bytes+=withheld_.bytes;
+        }
+        LimitScope(const LimitScope&)=delete;
+        LimitScope& operator=(const LimitScope&)=delete;
+    private:
+        static std::size_t excess(std::size_t available,std::size_t cap) noexcept {
+            return available>cap?available-cap:0;
+        }
+        OperationBudget& owner_;
+        Limits withheld_{};
+    };
     Limits remaining_;
     DiagnosticSink diagnostic_;
     bool failure_recorded_=false;

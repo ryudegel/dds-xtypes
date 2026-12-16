@@ -49,10 +49,13 @@ public:
                          const TypeParseOptions&,OperationBudget&,FullBindingContext&) noexcept;
     Status load_uri(std::string_view,OperationBudget&,ParsedTypeDocument&,ParseFailure* = nullptr) const noexcept;
     Status load_document(const ParserSourceText&,OperationBudget&,ParsedTypeDocument&,ParseFailure* = nullptr) const noexcept;
+    // Same native DAT authority, with the admitted factory's storage cap.
+    // Retiring the factory prevents new samples, not access to old samples.
+    Status create_data(const TypeRef&,OperationBudget&,BindingDataReference&) const noexcept;
 private:
     struct State;
     std::shared_ptr<const State> state_;
-    Status admit(OperationBudget&,ParseFailure*) const noexcept;
+    Status admit(BindingContext&,OperationBudget&,ParseFailure*) const noexcept;
 };
 
 // Distinct facade tags over the same private implementation; no dependence
@@ -73,6 +76,9 @@ public:
     Status load_document(const ParserSourceText& source,OperationBudget& budget,ParsedTypeDocument& out,
                          ParseFailure* failure=nullptr) const noexcept {
         return context_.load_document(source,budget,out,failure);
+    }
+    Status create_data(const TypeRef& type,OperationBudget& budget,BindingDataReference& out) const noexcept {
+        return context_.create_data(type,budget,out);
     }
 private:
     FullBindingContext context_;

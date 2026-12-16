@@ -852,8 +852,13 @@ private:
     Id import_type_impl(const TypeRef& source,std::size_t& steps,OperationBudget* budget=nullptr);
     // Logical items/bytes only; semantic steps are settled by the caller.
     static void charge_import_storage(OperationBudget* budget,std::size_t items,std::size_t bytes) {
-        if (budget && budget->charge(0,items,bytes)!=Status::Ok)
+        if (!budget)return;
+        const auto status=budget->charge(0,items,bytes);
+        if(status!=Status::Ok){
+            ErrorContext failure{};failure.code=status;failure.stage=ErrorStage::Binding;
+            budget->record_failure(failure);
             throw std::length_error("import logical storage budget");
+        }
     }
     template<class Map>
     static void erase_appended_imports(Map& map,std::size_t first_slot) noexcept {

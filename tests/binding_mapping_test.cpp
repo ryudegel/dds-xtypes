@@ -80,12 +80,16 @@ int main() {
         check(bc::FactoryCore::create_type_copy(after.native()->model_type(),candidate,limits,exact)==S::Ok);
         check(exact.remaining().items==0 && exact.remaining().bytes==0);
         const auto exact_saved=candidate;
-        OperationBudget short_items({used,items-1,64,bytes});
+        ErrorContext item_failure{};
+        OperationBudget short_items({used,items-1,64,bytes},{&item_failure});
         check(bc::FactoryCore::create_type_copy(after.native()->model_type(),candidate,limits,short_items)==S::OutOfResources);
         check(candidate==exact_saved);
-        OperationBudget short_bytes({used,items,64,bytes-1});
+        check(item_failure.code==Status::BudgetExceeded && item_failure.stage==ErrorStage::Binding);
+        ErrorContext byte_failure{};
+        OperationBudget short_bytes({used,items,64,bytes-1},{&byte_failure});
         check(bc::FactoryCore::create_type_copy(after.native()->model_type(),candidate,limits,short_bytes)==S::OutOfResources);
         check(candidate==exact_saved);
+        check(byte_failure.code==Status::BudgetExceeded && byte_failure.stage==ErrorStage::Binding);
     }
     rejects<m::InvalidArgumentError>([&]{(void)after.member(7);});
     rejects<m::InvalidArgumentError>([&]{(void)after.member_by_name("unknown");});

@@ -71,11 +71,11 @@ Status FullBindingContext::create(std::shared_ptr<FactoryContext> factory,std::s
     const auto epoch=factory->epoch();BindingContext admitted{};
     auto status=factory->admit(epoch,admitted);
     if(status!=Status::Ok)return context_failure(status,budget);
+    OperationBudget::LimitScope scope(budget,admitted.limits);
     status=parser->validate_configuration(options,budget);
     if(status!=Status::Ok)return status;
-    // Charge logical immutable options storage before allocating. Keep the
-    // caller's cumulative budget; factory limits are immutable configuration,
-    // not permission to recreate/reset the caller's counters.
+    // Charge logical immutable options storage before allocating, using
+    // both the caller's remaining allowance and the admitted factory cap.
     const auto count=options.include_roots.size();
     if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(std::string))
         return context_failure(Status::LimitExceeded,budget);
@@ -92,22 +92,39 @@ Status FullBindingContext::create(std::shared_ptr<FactoryContext> factory,std::s
     }catch(const std::bad_alloc&){return context_failure(Status::NoMemory,budget);}
      catch(...){return context_failure(Status::Error,budget);}
 }
-Status FullBindingContext::admit(OperationBudget& budget,ParseFailure* failure) const noexcept {
+Status FullBindingContext::admit(BindingContext& admitted,OperationBudget& budget,ParseFailure* failure) const noexcept {
     if(!state_)return context_failure(Status::Precondition,budget,failure);
-    BindingContext admitted{};
     const auto status=state_->factory->admit(state_->epoch,admitted);
-    if(status!=Status::Ok)return context_failure(status,budget,failure);
-    const auto work=budget.charge(1,1,0);
-    return work==Status::Ok?work:context_failure(work,budget,failure);
+    return status==Status::Ok?status:context_failure(status,budget,failure);
 }
 Status FullBindingContext::load_uri(std::string_view uri,OperationBudget& budget,ParsedTypeDocument& out,
                                    ParseFailure* failure) const noexcept {
-    const auto status=admit(budget,failure);
-    return status==Status::Ok?state_->parser->load_uri(uri,state_->options,budget,out,failure):status;
+    BindingContext admitted{};
+    auto status=admit(admitted,budget,failure);
+    if(status!=Status::Ok)return status;
+    OperationBudget::LimitScope scope(budget,admitted.limits);
+    status=budget.charge(1,1,0);
+    if(status!=Status::Ok)return context_failure(status,budget,failure);
+    return state_->parser->load_uri(uri,state_->options,budget,out,failure);
 }
 Status FullBindingContext::load_document(const ParserSourceText& source,OperationBudget& budget,ParsedTypeDocument& out,
                                         ParseFailure* failure) const noexcept {
-    const auto status=admit(budget,failure);
-    return status==Status::Ok?state_->parser->load_document(source,state_->options,budget,out,failure):status;
+    BindingContext admitted{};
+    auto status=admit(admitted,budget,failure);
+    if(status!=Status::Ok)return status;
+    OperationBudget::LimitScope scope(budget,admitted.limits);
+    status=budget.charge(1,1,0);
+    if(status!=Status::Ok)return context_failure(status,budget,failure);
+    return state_->parser->load_document(source,state_->options,budget,out,failure);
+}
+Status FullBindingContext::create_data(const TypeRef& type,OperationBudget& budget,
+                                       BindingDataReference& out) const noexcept {
+    BindingContext admitted{};
+    auto status=admit(admitted,budget,nullptr);
+    if(status!=Status::Ok)return status;
+    OperationBudget::LimitScope scope(budget,admitted.limits);
+    status=budget.charge(1,1,0);
+    if(status==Status::Ok)status=BindingDataReference::create(type,admitted.data_limits,budget,out);
+    return status==Status::Ok?status:context_failure(status,budget);
 }
 } // namespace dds::xtypes::detail

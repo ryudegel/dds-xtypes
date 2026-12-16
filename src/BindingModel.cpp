@@ -694,11 +694,20 @@ Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,Ar
                                      OperationBudget& budget) noexcept {
         if(!source)return Status::BadParameter;
         const auto storage=budget.charge(0,3,sizeof(DynamicTypeBuilder)+sizeof(TypeBuilderCore)+sizeof(TypeGraphDraft));
-        if(storage!=::dds::xtypes::detail::Status::Ok)return common_status(storage);
+        if(storage!=::dds::xtypes::detail::Status::Ok){
+            ErrorContext failure{};failure.code=storage;failure.stage=ErrorStage::Binding;
+            budget.record_failure(failure);return common_status(storage);
+        }
         const auto initial=budget.remaining().steps;
         auto remaining=initial;
         BuilderHandle next;
-        const auto st=make(next,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits,remaining,budget);});
+        const auto st=make(next,limits,[&]{
+            try{return TypeBuilderFactoryCore::create_type_copy(source,limits,remaining,budget);}
+            catch(const ValidationStepsExceeded&){
+                ErrorContext failure{};failure.code=::dds::xtypes::detail::Status::BudgetExceeded;
+                failure.stage=ErrorStage::Binding;budget.record_failure(failure);throw;
+            }
+        });
         // No other user of this exclusive OperationBudget is invoked during import.
         // Settle even when construction or the final handle allocation failed.
         const auto settled=budget.charge(initial-remaining,0,0);
