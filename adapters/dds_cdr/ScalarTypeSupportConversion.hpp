@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DynamicExecutionTypeSupport.hpp"
+#include "DynamicTypeSupport.hpp"
 #include "StaticTypeSupport.hpp"
 
 #include <limits>
@@ -59,7 +59,7 @@ public:
     // static binding의 값을 읽고 검증된 같은 Kind의 DAT root에만 전달한다.
     template<class T>
     static Status to_dynamic(const StaticTypeSupport<T>& source_support,const ConstSampleRef& source,
-                             const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                             const DynamicTypeSupport& target_support,const SampleRef& target,
                              OperationBudget& budget) noexcept {
         static_assert(ReviewedStaticScalar<T>::supported);
         constexpr auto kind=ScalarValueTransfer::kind<T>();
@@ -73,7 +73,7 @@ public:
 
     // bound native root의 canonical 값을 읽어 기존 static setter로만 완성 값을 발행한다.
     template<class T>
-    static Status from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+    static Status from_dynamic(const DynamicTypeSupport& source_support,const ConstSampleRef& source,
                                const StaticTypeSupport<T>& target_support,const SampleRef& target,
                                OperationBudget& budget) noexcept {
         static_assert(ReviewedStaticScalar<T>::supported);
@@ -90,11 +90,7 @@ public:
     }
 
 private:
-    static Status check_root(const ValueLayout& layout,Kind kind,OperationBudget& budget) noexcept {
-        auto root=layout.root();
-        const auto st=layout.resolve_alias(root,budget);if(st!=Status::Ok)return st;
-        return (*layout.nodes())[root].kind==kind?Status::Ok:Status::InvalidArgument;
-    }
+    static Status check_root(const ValueLayout& layout,Kind kind,OperationBudget& budget) noexcept;
 };
 
 } // namespace dds::xtypes::detail

@@ -18,7 +18,7 @@ class StructureTypeSupportConversion final {
 public:
     template<class T,class... Fields>
     static Status to_dynamic(const StaticTypeSupport<T,Fields...>& source_support,const ConstSampleRef& source,
-                             const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                             const DynamicTypeSupport& target_support,const SampleRef& target,
                              OperationBudget& budget) noexcept {
         const auto source_pin=source_support.lock_sample(source);
         const auto target_pin=target_support.lock_sample(target);
@@ -44,7 +44,7 @@ public:
 
     // 읽는 동안 하나의 bound DAT revision을 사용한다. 기존 static 값을 seed로 한 후보만 채운다.
     template<class T,class... Fields>
-    static Status from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+    static Status from_dynamic(const DynamicTypeSupport& source_support,const ConstSampleRef& source,
                                const StaticTypeSupport<T,Fields...>& target_support,const SampleRef& target,
                                OperationBudget& budget) noexcept {
         const auto source_pin=source_support.lock_sample(source);
@@ -67,7 +67,7 @@ public:
     // 선택한 direct child 구조체의 값만 독립 static 표본에 복제한다.
     // parent를 변경하거나 nested key/합성 static compound schema를 추정하지 않는다.
     template<class T,class... Fields>
-    static Status from_dynamic_child(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+    static Status from_dynamic_child(const DynamicTypeSupport& source_support,const ConstSampleRef& source,
                                      MemberId member,const StaticTypeSupport<T,Fields...>& target_support,
                                      const SampleRef& target,OperationBudget& budget) noexcept {
         const auto source_pin=source_support.lock_sample(source);
@@ -95,7 +95,7 @@ public:
     // 명시한 구조체 MemberId 경로의 마지막 child를 독립 static 표본으로 복제한다.
     // 각 ID는 직전 child의 실제 layout/instance를 기준으로 해석한다. 부재는 NotFound다.
     template<class T,class... Fields>
-    static Status from_dynamic_path(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+    static Status from_dynamic_path(const DynamicTypeSupport& source_support,const ConstSampleRef& source,
                                     const std::vector<MemberId>& path,const StaticTypeSupport<T,Fields...>& target_support,
                                     const SampleRef& target,OperationBudget& budget) noexcept {
         const auto source_pin=source_support.lock_sample(source);
@@ -123,7 +123,7 @@ public:
     // Optional child의 부재를 성공적인 presence=false 결과로 전달한다.
     // 정확한 정적 schema를 먼저 검증하며 부재 시 기존 static 표본은 보존한다.
     template<class T,class... Fields>
-    static Status from_dynamic_optional_child(const DynamicExecutionTypeSupport& source_support,
+    static Status from_dynamic_optional_child(const DynamicTypeSupport& source_support,
                                               const ConstSampleRef& source,MemberId member,
                                               const StaticTypeSupport<T,Fields...>& target_support,
                                               const SampleRef& target,bool& present,OperationBudget& budget) noexcept {
@@ -155,7 +155,7 @@ public:
     // 마지막 optional 구조체의 presence만 반환한다. 중간 부재는 NotFound이며
     // 실패 시 presence와 기존 static 표본을 모두 보존한다.
     template<class T,class... Fields>
-    static Status from_dynamic_optional_path(const DynamicExecutionTypeSupport& source_support,
+    static Status from_dynamic_optional_path(const DynamicTypeSupport& source_support,
                                              const ConstSampleRef& source,const std::vector<MemberId>& path,
                                              const StaticTypeSupport<T,Fields...>& target_support,
                                              const SampleRef& target,bool& present,OperationBudget& budget) noexcept {
@@ -190,7 +190,7 @@ public:
     // 부모나 다른 child의 값은 변경하지 않으며 하나의 DAT Edit stage만 사용한다.
     template<class T,class... Fields>
     static Status to_dynamic_child(const StaticTypeSupport<T,Fields...>& source_support,const ConstSampleRef& source,
-                                   const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                   const DynamicTypeSupport& target_support,const SampleRef& target,
                                    MemberId member,OperationBudget& budget) noexcept {
         const auto source_pin=source_support.lock_sample(source);
         const auto target_pin=target_support.lock_sample(target);
@@ -221,7 +221,7 @@ public:
     // 중간 optional 부재는 자동 생성하지 않는다. 기존 부모의 무관한 기본값을 만들지 않기 위함이다.
     template<class T,class... Fields>
     static Status to_dynamic_path(const StaticTypeSupport<T,Fields...>& source_support,const ConstSampleRef& source,
-                                  const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                  const DynamicTypeSupport& target_support,const SampleRef& target,
                                   const std::vector<MemberId>& path,OperationBudget& budget) noexcept {
         const auto source_pin=source_support.lock_sample(source);
         const auto target_pin=target_support.lock_sample(target);
@@ -253,7 +253,7 @@ public:
     // 표본 값의 default/0과 부재를 혼동하지 않으며 실제 제거는 DAT 후보에서 수행한다.
     template<class T,class... Fields>
     static Status clear_dynamic_child(const StaticTypeSupport<T,Fields...>& schema,
-                                      const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                      const DynamicTypeSupport& target_support,const SampleRef& target,
                                       MemberId member,OperationBudget& budget) noexcept {
         const auto target_pin=target_support.lock_sample(target);
         auto* output=static_cast<NativeData*>(target_pin.get());
@@ -277,7 +277,7 @@ public:
     // 중간 경로를 생성하지 않고 actual candidate의 parent/node를 확인한다.
     template<class T,class... Fields>
     static Status clear_dynamic_path(const StaticTypeSupport<T,Fields...>& schema,
-                                     const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                                     const DynamicTypeSupport& target_support,const SampleRef& target,
                                      const std::vector<MemberId>& path,OperationBudget& budget) noexcept {
         const auto target_pin=target_support.lock_sample(target);
         auto* output=static_cast<NativeData*>(target_pin.get());
@@ -317,59 +317,17 @@ private:
     // owner 포인터의 수명은 호출자가 보유한 declaration.owner가 pin한다.
     static Status resolve_member(const ValueLayout& layout,std::uint32_t node,MemberId member,
                                  OperationBudget& budget,LayoutAddress& address,
-                                 LayoutMemberDeclaration& declaration,const StructSpec*& owner) noexcept {
-        LayoutAddress candidate{};
-        auto st=layout.resolve_structure_member(node,member,budget,candidate);
-        if(st!=Status::Ok)return st;
-        LayoutMemberDeclaration site;
-        st=layout.structure_member_declaration(candidate,budget,site);
-        if(st!=Status::Ok)return st;
-        const auto* definition=std::get_if<StructSpec>(&site.owner.spec());
-        if(!definition || site.index>=definition->members.size() ||
-           definition->members[site.index].id!=member)return Status::Error;
-        address=candidate;
-        declaration=std::move(site);
-        owner=definition;
-        return Status::Ok;
-    }
+                                 LayoutMemberDeclaration& declaration,const StructSpec*& owner) noexcept;
 
     // 선언의 원본 owner와 layout child 좌표를 동시에 해소한다. 실제 instance는 DAT에서 별도로 확인한다.
     // 아직 nested key와 external/non_serialized 변환은 허용하지 않는다.
     static Status select_child(const ValueLayout& layout,std::uint32_t parent_node,MemberId member,
-                               OperationBudget& budget,SelectedChild& out) noexcept {
-        LayoutAddress address{};
-        LayoutMemberDeclaration declaration;
-        const StructSpec* owner=nullptr;
-        auto st=resolve_member(layout,parent_node,member,budget,address,declaration,owner);
-        if(st!=Status::Ok)return st;
-        const auto& parent=owner->members[declaration.index];
-        if(parent.key || parent.external || parent.non_serialized)return Status::Unsupported;
-        auto type=declaration.owner.related(parent.type);
-        auto node=(*layout.nodes())[address.node].slots[address.slot].child;
-        st=resolve_declared_node(layout,type,node,budget);if(st!=Status::Ok)return st;
-        if(!std::holds_alternative<StructSpec>(type.spec()) ||
-           (*layout.nodes())[node].kind!=Kind::Structure)return Status::Unsupported;
-        out={address,std::move(type),node,parent.optional};
-        return Status::Ok;
-    }
+                               OperationBudget& budget,SelectedChild& out) noexcept;
 
     // 동일 Edit stage의 실제 자식 경로를 따라간다. count=0이면 root를 반환한다.
     // 마지막 자식 생성은 명시적으로 허용한 쓰기 호출에만 적용한다.
     static Status walk_edit_path(StagedWrite& candidate,const SelectedChild* selected,std::size_t count,
-                                 bool create_terminal,OperationBudget& budget,std::uint64_t& out) noexcept {
-        if(count && !selected)return Status::InvalidArgument;
-        std::uint64_t instance=0;
-        auto st=candidate.root_instance(instance);if(st!=Status::Ok)return st;
-        for(std::size_t i=0;i<count;++i){
-            const auto& step=selected[i];
-            std::uint64_t child=0;
-            st=candidate.prepare_structure_child(instance,step.address,step.node,child,budget,
-                                                 create_terminal && i+1==count);
-            if(st!=Status::Ok)return st;
-            instance=child;
-        }
-        out=instance;return Status::Ok;
-    }
+                                 bool create_terminal,OperationBudget& budget,std::uint64_t& out) noexcept;
 
     // 모든 field를 동일 미발행 후보에 적용하고 검증이 끝난 경우에만 발행한다.
     template<class T,class... Fields>
@@ -382,66 +340,18 @@ private:
     // direct/path 공용 제거. 중간 경로는 읽기와 같은 존재 조건을 만족해야 한다.
     // 마지막 optional 선언을 다시 확인하고 검증 성공한 후보만 발행한다.
     static Status clear_and_commit(StagedWrite& candidate,const SelectedChild* selected,
-                                   std::size_t count,OperationBudget& budget) noexcept {
-        if(!selected || !count)return Status::InvalidArgument;
-        const auto& leaf=selected[count-1];
-        if(!leaf.optional)return Status::Precondition;
-        std::uint64_t parent=0;
-        auto st=walk_edit_path(candidate,selected,count-1,false,budget,parent);
-        if(st!=Status::Ok)return st;
-        st=candidate.clear_structure_child(parent,leaf.address,leaf.node,budget);
-        return st==Status::Ok?candidate.commit_checked(budget):st;
-    }
+                                   std::size_t count,OperationBudget& budget) noexcept;
 
     // 하나의 bound revision에서만 실제 child instance를 찾는다.
     // 마지막 optional 부재만 성공적인 빈 결과를 허용한다.
     static Status read_path_instance(const ConstBoundAccess& access,const SelectedChild* selected,
                                      std::size_t count,bool allow_absent_terminal,OperationBudget& budget,
-                                     std::optional<std::uint64_t>& out) noexcept {
-        if(!selected || !count)return Status::InvalidArgument;
-        std::uint64_t instance=0;
-        auto st=access.root_instance(instance);if(st!=Status::Ok)return st;
-        for(std::size_t i=0;i<count;++i){
-            const auto& step=selected[i];
-            std::optional<ConstBoundAccess::ChildLocation> child;
-            st=access.resolve_child_location(instance,step.address,child,budget);if(st!=Status::Ok)return st;
-            if(!child){
-                if(!step.optional)return Status::Error;
-                if(!allow_absent_terminal || i+1!=count)return Status::NotFound;
-                out.reset();return Status::Ok;
-            }
-            if(step.node!=child->node)return Status::Error;
-            instance=child->instance;
-        }
-        out=instance;return Status::Ok;
-    }
+                                     std::optional<std::uint64_t>& out) noexcept;
 
     // 값 접근 전에 전체 경로를 같은 불변 layout에서 검증한다.
     // 반복 해소이므로 stack recursion은 없지만 의미적 경로 깊이와 후보 vector는 제한한다.
     static Status select_path(const ValueLayout& layout,const std::vector<MemberId>& path,
-                              OperationBudget& budget,std::vector<SelectedChild>& out) noexcept {
-        if(path.empty())return Status::InvalidArgument;
-        if(path.size()>budget.remaining().depth)return Status::BudgetExceeded;
-        if(path.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(SelectedChild))return Status::LimitExceeded;
-        auto st=budget.charge(path.size(),path.size(),path.size()*sizeof(SelectedChild));
-        if(st!=Status::Ok)return st;
-        try{
-            std::vector<SelectedChild> candidate;
-            candidate.reserve(path.size());
-            auto node=layout.root();
-            for(auto member:path){
-                SelectedChild step;
-                st=select_child(layout,node,member,budget,step);
-                if(st!=Status::Ok)return st;
-                node=step.node;
-                candidate.push_back(std::move(step));
-            }
-            out.swap(candidate);
-            return Status::Ok;
-        }catch(const std::bad_alloc&){return Status::NoMemory;}
-         catch(const std::length_error&){return Status::LimitExceeded;}
-         catch(...){return Status::Error;}
-    }
+                              OperationBudget& budget,std::vector<SelectedChild>& out) noexcept;
 
     template<class T,class... Fields>
     static Status read_and_publish(const StaticTypeSupport<T,Fields...>& target_support,T& output,
@@ -477,29 +387,7 @@ private:
 
     // NodeId와 layout 좌표는 다르므로 원래 같은 타입의 alias link를 각각 따라간다.
     static Status resolve_declared_node(const ValueLayout& layout,TypeRef& type,std::uint32_t& resolved,
-                                        OperationBudget& budget) noexcept {
-        if(!layout || !type)return Status::InvalidArgument;
-        const auto& nodes=*layout.nodes();
-        auto node=resolved;
-        auto declared=type;
-        // 각 alias edge의 두 좌표계가 실제 원본 선언을 가리키는지 확인한다.
-        // 실패 시 호출자의 type/node는 변경하지 않는다.
-        for(;;){
-            if(node>=nodes.size() || !layout.matches_declared_node(node,declared) ||
-                nodes[node].kind!=binding_kind(declared.spec()))return Status::Error;
-            const auto* alias=std::get_if<AliasSpec>(&declared.spec());
-            if(!alias){
-                if(nodes[node].related)return Status::Error;
-                type=std::move(declared);
-                resolved=node;
-                return Status::Ok;
-            }
-            const auto debit=budget.charge(1,0,0);if(debit!=Status::Ok)return debit;
-            if(!nodes[node].related)return Status::Error;
-            node=*nodes[node].related;
-            declared=declared.related(alias->base);
-        }
-    }
+                                        OperationBudget& budget) noexcept;
 
     template<class T,class... Fields>
     static Status map_node_fields(const ValueLayout& layout,const TypeRef& type,std::uint32_t resolved,
@@ -533,14 +421,7 @@ private:
 
     // DDS-XTypes 1.3 Table 35의 이미 지원되는 profile만 사용한다.
     // APPENDABLE은 양쪽 exact field 집합과 실제 native graph 실행 증거가 있을 때만 열린다.
-    static bool matching_profile(AggregateExt ext,StaticAggregateFraming framing,bool native_graph) noexcept {
-        switch(framing){
-        case StaticAggregateFraming::Bare:return ext==AggregateExt::Final;
-        case StaticAggregateFraming::PlainAppendableExact:
-        case StaticAggregateFraming::DelimitedExact:return ext==AggregateExt::Appendable && native_graph;
-        }
-        return false;
-    }
+    static bool matching_profile(AggregateExt ext,StaticAggregateFraming framing,bool native_graph) noexcept;
 
     // 하위 descriptor는 새로운 arena 없이 실제 child type과 layout node를 따라간다.
     template<class V,class... Children>

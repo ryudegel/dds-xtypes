@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DynamicExecutionTypeSupport.hpp"
+#include "DynamicTypeSupport.hpp"
 #include "StaticTypeSupport.hpp"
 
 #include <string>
@@ -14,7 +14,7 @@ namespace dds::xtypes::detail {
 template<class Char>
 Status copy_text_to_dynamic(const StaticTypeSupport<std::basic_string<Char>>& source_support,
                             const ConstSampleRef& source,
-                            const DynamicExecutionTypeSupport& target_support,const SampleRef& target,
+                            const DynamicTypeSupport& target_support,const SampleRef& target,
                             OperationBudget& budget) noexcept {
     using Text=std::basic_string<Char>;
     const auto pin=source_support.lock_sample(source);
@@ -29,7 +29,7 @@ Status copy_text_to_dynamic(const StaticTypeSupport<std::basic_string<Char>>& so
 // 동적 root가 만든 독립 owning 값을 정적 target에 전달한다.
 // 정적 profile을 재검증하고 이미 독립 소유한 표준 allocator 후보를 재사용한다.
 template<class Char>
-Status copy_text_from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+Status copy_text_from_dynamic(const DynamicTypeSupport& source_support,const ConstSampleRef& source,
                               const StaticTypeSupport<std::basic_string<Char>>& target_support,
                               const SampleRef& target,OperationBudget& budget) noexcept {
     std::basic_string<Char> value;

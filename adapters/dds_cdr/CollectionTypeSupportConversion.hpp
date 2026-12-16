@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DynamicExecutionTypeSupport.hpp"
+#include "DynamicTypeSupport.hpp"
 #include "StaticTypeSupport.hpp"
 
 #include <array>
@@ -20,7 +20,7 @@ public:
     // 두 sample을 각 지원 객체에 pin하고 실제 dynamic root의 rank, extent, element Kind를 검증한다.
     template<class Element,std::size_t N>
     static Status to_dynamic(const StaticTypeSupport<std::array<Element,N>>& source_support,
-                             const ConstSampleRef& source,const DynamicExecutionTypeSupport& target_support,
+                             const ConstSampleRef& source,const DynamicTypeSupport& target_support,
                              const SampleRef& target,OperationBudget& budget) noexcept {
         using Array=std::array<Element,N>;
         constexpr auto kind=collection_kind<Element>();
@@ -38,7 +38,7 @@ public:
 
     // 정확히 같은 rank-1 배열만 복사한다. DAT의 원자 bulk read가 사전 검사 후 목적지 native 값을 쓴다.
     template<class Element,std::size_t N>
-    static Status from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+    static Status from_dynamic(const DynamicTypeSupport& source_support,const ConstSampleRef& source,
                                const StaticTypeSupport<std::array<Element,N>>& target_support,
                                const SampleRef& target,OperationBudget& budget) noexcept {
         using Array=std::array<Element,N>;
@@ -58,7 +58,7 @@ public:
     // 전체 sequence를 destination DAT의 동일 계정 edit stage에서 resize/검증한 뒤 한 번에 발행한다.
     template<class Element>
     static Status to_dynamic(const StaticTypeSupport<std::vector<Element>>& source_support,
-                             const ConstSampleRef& source,const DynamicExecutionTypeSupport& target_support,
+                             const ConstSampleRef& source,const DynamicTypeSupport& target_support,
                              const SampleRef& target,OperationBudget& budget) noexcept {
         using Sequence=std::vector<Element>;
         constexpr auto kind=collection_kind<Element>();
@@ -85,7 +85,7 @@ public:
 
     // count와 값을 같은 bound DAT snapshot에서 읽는다. static cap을 확인한 후에만 후보를 할당한다.
     template<class Element>
-    static Status from_dynamic(const DynamicExecutionTypeSupport& source_support,const ConstSampleRef& source,
+    static Status from_dynamic(const DynamicTypeSupport& source_support,const ConstSampleRef& source,
                                const StaticTypeSupport<std::vector<Element>>& target_support,
                                const SampleRef& target,OperationBudget& budget) noexcept {
         using Sequence=std::vector<Element>;
@@ -130,18 +130,7 @@ private:
     }
 
     static Status check_collection(const ValueLayout& layout,Kind shape,Kind kind,std::size_t extent,
-                                   OperationBudget& budget) noexcept {
-        auto root=layout.root();
-        auto st=layout.resolve_alias(root,budget);if(st!=Status::Ok)return st;
-        const auto& nodes=*layout.nodes();
-        const auto& collection=nodes[root];
-        if(collection.kind!=shape || !collection.element)return Status::InvalidArgument;
-        if(shape==Kind::Array && (collection.dimensions.size()!=1 || collection.dimensions.front()!=extent))
-            return Status::InvalidArgument;
-        auto element=*collection.element;
-        st=layout.resolve_alias(element,budget);if(st!=Status::Ok)return st;
-        return nodes[element].kind==kind?Status::Ok:Status::InvalidArgument;
-    }
+                                   OperationBudget& budget) noexcept;
 };
 
 } // namespace dds::xtypes::detail
