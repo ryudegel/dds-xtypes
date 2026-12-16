@@ -78,7 +78,7 @@ set(xtypes_deps_psm2012_bridge model_ref type_builder binding_model dynamic_type
 set(xtypes_tests_psm2012_bridge psm2012_type_kind_test psm2012_reference_test psm2012_union_annotation_test)
 
 # Annex B DTO는 native model, DAT, parser, CDR 없이 독립 사용한다.
-set(xtypes_headers_type_object_dto TypeLookupDto.hpp TypeObjectDto.hpp)
+set(xtypes_headers_type_object_dto TypeLookupDto.hpp TypeObjectDto.hpp TypeIdentityEvidence.hpp)
 set(xtypes_deps_type_object_dto foundation)
 set(xtypes_headers_type_object TypeObjectImport.hpp MinimalTypeObject.hpp CompleteAggregateValidation.hpp)
 set(xtypes_deps_type_object model_ref foundation type_object_dto)

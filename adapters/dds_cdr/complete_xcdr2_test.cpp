@@ -122,6 +122,33 @@ int main() {
     const auto aid=fixture(alias,"21000000f23000000d00000000000000050000004d3a3a4100000000050000000000040000","da50296609906a172b59297a27bf");
     // 이 짧은 alias는 읽기 2, 재인코딩 2, MD5 1, 바이트 대조 1 단계를 쓴다.
     const auto wire_alias=X::encode_wire_object(alias);
+    {
+        namespace d=dds::xtypes::detail;
+        d::IdentityPolicy policy;policy.profile.idl_edition=d::TypeObjectIdlEdition::PdfAnnexB13;
+        d::ParsedTypeObjectSet input;
+        input.graph.records.push_back({{aid},w::CompleteTypeObject{alias},wire_alias});
+        input.graph.roots.push_back({aid});
+        d::VerifiedTypeEvidence evidence;
+        d::OperationBudget work({100000,100000,64,1024*1024});
+        check(d::verify_closure(input,policy,work,evidence)==d::Status::Ok && bool(evidence));
+        bool root=false;check(evidence.contains_root({aid},root)==d::Status::Ok && root);
+        const auto* saved=evidence.graph();
+        check(saved && saved->records.size()==1 && evidence.scope().ordering==d::OrderingEvidence::NotRequired);
+        std::vector<d::OrdinaryRecordExtent> extents;std::vector<d::OrdinaryReferenceEdge> edges;
+        check(evidence.ordinary_closure({aid},work,extents,edges)==d::Status::Ok);
+        check(extents.size()==1 && extents[0].canonical_body_size==wire_alias.size() && edges.empty());
+        auto mismatch=input;std::get<w::CompleteAliasType>(std::get<w::CompleteTypeObject>(mismatch.graph.records[0].object)).detail.type_name="Other";
+        check(d::verify_closure(mismatch,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
+        mismatch=input;mismatch.graph.records[0].canonical.back()^=1;
+        check(d::verify_closure(mismatch,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
+        mismatch=input;mismatch.ordinary_edges={{0,0}};
+        check(d::verify_closure(mismatch,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
+        mismatch=input;mismatch.graph.records.push_back(input.graph.records[0]);
+        check(d::verify_closure(mismatch,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
+        d::OperationBudget zero_depth({100000,100000,0,1024*1024});
+        check(d::verify_closure(input,policy,zero_depth,evidence)==d::Status::BudgetExceeded && evidence.graph()==saved);
+        input.graph.records.clear();check(saved->records.size()==1);
+    }
     check(w::CompleteXcdr2Wire::canonical_hash(alias).bytes==aid.bytes);
     rejects<std::length_error>([&]{(void)w::CompleteXcdr2Wire::canonical_hash(alias,wire_alias.size(),2);});
     rejects<std::length_error>([&] {
@@ -411,6 +438,36 @@ int main() {
     const auto seqid=fixture(sequence,"27000000f2600000050000000000000000000000130000000500f2da50296609906a172b59297a27bf0000","26473247cc66cbcf31b713c5abc7",deps);
     // sequence root 6 단계와 alias 의존성 방문/쓰기/MD5 4 단계를 함께 차감한다.
     const auto wire_sequence=X::encode_wire_object(sequence);
+    {
+        namespace d=dds::xtypes::detail;
+        d::IdentityPolicy policy;policy.profile.idl_edition=d::TypeObjectIdlEdition::PdfAnnexB13;
+        d::ParsedTypeObjectSet input;
+        // Deliberately put the dependency first: index order is not DFS order.
+        input.graph.records.push_back({{aid},w::CompleteTypeObject{alias},wire_alias});
+        input.graph.records.push_back({{seqid},w::CompleteTypeObject{sequence},wire_sequence});
+        input.graph.roots.push_back({seqid});
+        input.ordinary_edges.push_back({1,0});
+        d::VerifiedTypeEvidence evidence;
+        d::OperationBudget work({100000,100000,64,1024*1024});
+        check(d::verify_closure(input,policy,work,evidence)==d::Status::Ok);
+        const auto* saved=evidence.graph();
+        std::vector<d::OrdinaryRecordExtent> extents;std::vector<d::OrdinaryReferenceEdge> edges;
+        check(evidence.ordinary_closure({seqid},work,extents,edges)==d::Status::Ok);
+        check(extents.size()==2 && edges.size()==1 && edges[0].from_record==1 && edges[0].to_record==0);
+        bool is_root=true;
+        check(evidence.contains_root({aid},is_root)==d::Status::Ok && !is_root);
+        check(evidence.ordinary_closure({aid},work,extents,edges)==d::Status::NotFound && extents.size()==2);
+        auto bad=input;bad.ordinary_edges.clear();
+        check(d::verify_closure(bad,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
+        bad=input;bad.graph.records[0].canonical.back()^=1;
+        check(d::verify_closure(bad,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
+        bad=input;bad.graph.roots[0]={aid};bad.ordinary_edges.clear();
+        check(d::verify_closure(bad,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
+        auto unsupported=policy;unsupported.profile.idl_edition=d::TypeObjectIdlEdition::RequireAgreement;
+        check(d::verify_closure(input,unsupported,work,evidence)==d::Status::Unsupported && evidence.graph()==saved);
+        d::SccExtentEvidence group;
+        check(evidence.scc_extents({seqid},work,group)==d::Status::Unsupported);
+    }
     const auto sequence_budget=wire_sequence.size()+wire_alias.size();
     rejects<std::length_error>([&] {
         (void)X::decode_ordinary_evidence(seqid,range(wire_sequence),deps,sequence_budget,9);

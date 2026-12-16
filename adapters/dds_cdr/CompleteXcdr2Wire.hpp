@@ -2,6 +2,8 @@
 
 #include "MinimalXcdr2Wire.hpp"
 #include <dds/xtypes/detail/CompleteAggregateValidation.hpp>
+#include <dds/xtypes/detail/TypeIdentityEvidence.hpp>
+#include <algorithm>
 #include <map>
 #include <optional>
 #include <utility>
@@ -258,10 +260,37 @@ private:
         visited->second=extent;
     }
 
+    // The existing ordinary DFS is the single closure authority. The
+    // stricter received-catalog path additionally checks exact bytes and
+    // verifies captured record-index edges against the writer traversal.
+    struct OrdinaryProofTraversal {
+        const detail::ParsedTypeObjectSet& input;
+        const std::map<EquivalenceHash,std::uint32_t>& indices;
+        const std::vector<detail::OrdinaryReferenceEdge>& expected;
+        std::vector<bool>& seen;
+        detail::OperationBudget& budget;
+        static bool edge_less(const detail::OrdinaryReferenceEdge& a,
+                              const detail::OrdinaryReferenceEdge& b) noexcept {
+            return a.from_record<b.from_record ||
+                (a.from_record==b.from_record && a.to_record<b.to_record);
+        }
+        void verify_record(const EquivalenceHash&,const std::vector<std::uint8_t>&,
+            const std::vector<EquivalenceHash>&,const CompleteDependencies&,
+            std::size_t&,std::size_t&);
+    };
+    struct ProofBudgetFailure {};
+    friend detail::Status detail::verify_closure(const detail::ParsedTypeObjectSet&,
+        const detail::IdentityPolicy&,detail::OperationBudget&,detail::VerifiedTypeEvidence&) noexcept;
     static void verify_ordinary(const EquivalenceHash& hash,const CompleteDependencies& dependencies,
             VisitStates& states,std::size_t& bytes,std::size_t& steps,std::size_t depth,
-            const CompleteComponents* external=nullptr,VisitStates* component_states=nullptr) {
+            const CompleteComponents* external=nullptr,VisitStates* component_states=nullptr,
+            OrdinaryProofTraversal* proof=nullptr) {
         if (depth>64) throw std::length_error("Complete ordinary closure depth");
+        std::optional<detail::DepthGuard> guard;
+        if(proof){
+            guard.emplace(proof->budget);
+            if(guard->status()!=detail::Status::Ok)throw ProofBudgetFailure{};
+        }
         debit(steps);
         const auto known=states.find(hash);
         if (known!=states.end()) {
@@ -282,9 +311,10 @@ private:
             verify_hash(hash,range(encoded),steps);
             extent=encoded.size();
             bytes-=extent;
+            if(proof)proof->verify_record(hash,encoded,references,dependencies,bytes,steps);
         }
         for (const auto& child:references)
-            verify_ordinary(child,dependencies,states,bytes,steps,depth+1,external,component_states);
+            verify_ordinary(child,dependencies,states,bytes,steps,depth+1,external,component_states,proof);
         if(external){
             require(component_states!=nullptr);
             for(const auto& child:component_references)
@@ -312,8 +342,7 @@ private:
         if (!valid) throw std::invalid_argument("invalid or unsupported Complete XCDR2 wire data");
     }
     static void debit(std::size_t& steps,std::size_t count=1) {
-        if (steps<count) throw std::length_error("Complete XCDR2 work limit");
-        steps-=count;
+        detail::debit_validation_steps(steps,count,"Complete XCDR2 work limit");
     }
     static void borrow(Wire& reader,std::string_view received,std::size_t max_bytes) {
         if (received.size()>max_bytes) throw std::length_error("Complete XCDR2 received byte limit");

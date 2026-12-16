@@ -1,5 +1,10 @@
 #include "MinimalXcdr2Wire.hpp"
 #include "CompleteXcdr2Wire.hpp"
+#include <algorithm>
+#include <limits>
+#include <map>
+#include <memory>
+#include <new>
 
 namespace dds::xtypes::type_object_preview {
 
@@ -478,4 +483,173 @@ void CompleteXcdr2Wire::match_catalog_received(const CompleteDependencies& ordin
         }
     }
 
+void CompleteXcdr2Wire::OrdinaryProofTraversal::verify_record(const EquivalenceHash& hash,
+        const std::vector<std::uint8_t>& encoded,const std::vector<EquivalenceHash>& references,
+        const CompleteDependencies& dependencies,std::size_t& bytes,std::size_t& steps) {
+    debit(steps,detail::binary_lookup_steps(indices.size()));
+    const auto from=indices.at(hash);
+    const auto& record=input.graph.records[from];
+    verify_canonical(encoded,range(record.canonical),steps);
+    // Supplied decoded DTOs are untrusted. Compare only their wire fields;
+    // retained graph will use the freshly decoded DTO, not source witnesses.
+    const auto supplied=encode_body(std::get<CompleteTypeObject>(record.object),bytes,steps,nullptr,&dependencies);
+    verify_canonical(supplied,range(record.canonical),steps);
+    bytes-=supplied.size();
+    for(const auto& reference:references){
+        debit(steps,detail::binary_lookup_steps(indices.size()));
+        const auto to=indices.find(reference);
+        require(to!=indices.end());
+        const detail::OrdinaryReferenceEdge edge{from,to->second};
+        debit(steps,detail::binary_lookup_steps(expected.size()));
+        const auto found=std::lower_bound(expected.begin(),expected.end(),edge,edge_less);
+        require(found!=expected.end() && !edge_less(edge,*found));
+        seen[static_cast<std::size_t>(found-expected.begin())]=true;
+    }
+}
+
 } // namespace dds::xtypes::type_object_preview
+
+namespace dds::xtypes::detail {
+namespace {
+namespace wire=type_object_preview;
+Status identity_failure(Status status,OperationBudget& budget) noexcept {
+    if(status!=Status::Ok){ErrorContext error{};error.code=status;error.stage=ErrorStage::Validation;budget.record_failure(error);}
+    return status;
+}
+bool supported_identity_profile(const IdentityPolicy& policy) noexcept {
+    const auto& p=policy.profile;
+    return p.member_order==MinimalMemberOrder::RequireAgreement &&
+        p.member_flags==MinimalMemberFlags::RequireAgreement &&
+        p.idl_edition==TypeObjectIdlEdition::PdfAnnexB13 &&
+        p.singleton==SccSingletonPolicy::RejectAmbiguousSelfCycle;
+}
+bool same_complete_root(const TypeIdentifier& a,const TypeIdentifier& b) noexcept {
+    const auto* x=std::get_if<wire::CompleteHash>(&a.value);
+    const auto* y=std::get_if<wire::CompleteHash>(&b.value);
+    return x && y && x->bytes==y->bytes;
+}
+} // namespace
+
+EvidenceScope VerifiedTypeEvidence::scope() const noexcept {return state_?state_->scope:EvidenceScope{};}
+Status VerifiedTypeEvidence::contains_root(const TypeIdentifier& id,bool& out) const noexcept {
+    if(!state_)return Status::Precondition;
+    out=same_complete_root(state_->graph.roots.front(),id);return Status::Ok;
+}
+Status VerifiedTypeEvidence::ordinary_closure(const TypeIdentifier& id,OperationBudget& budget,
+        std::vector<OrdinaryRecordExtent>& extents,std::vector<OrdinaryReferenceEdge>& edges) const noexcept {
+    bool found=false;
+    auto status=contains_root(id,found);
+    if(status!=Status::Ok)return identity_failure(status,budget);
+    if(!found)return identity_failure(Status::NotFound,budget);
+    const auto n=state_->extents.size(),m=state_->edges.size();
+    const auto max=(std::numeric_limits<std::size_t>::max)();
+    if(n>max/sizeof(OrdinaryRecordExtent)||m>max/sizeof(OrdinaryReferenceEdge))
+        return identity_failure(Status::LimitExceeded,budget);
+    status=budget.charge(n,n,n*sizeof(OrdinaryRecordExtent));
+    if(status==Status::Ok)status=budget.charge(m,m,m*sizeof(OrdinaryReferenceEdge));
+    if(status!=Status::Ok)return identity_failure(status,budget);
+    try{
+        auto e=state_->extents;auto r=state_->edges;
+        extents.swap(e);edges.swap(r);return Status::Ok;
+    }catch(const std::bad_alloc&){return identity_failure(Status::NoMemory,budget);}
+     catch(const std::length_error&){return identity_failure(Status::LimitExceeded,budget);}
+     catch(...){return identity_failure(Status::Error,budget);}
+}
+Status VerifiedTypeEvidence::scc_extents(const TypeIdentifier&,OperationBudget& budget,SccExtentEvidence&) const noexcept {
+    return identity_failure(state_?Status::Unsupported:Status::Precondition,budget);
+}
+
+Status verify_closure(const ParsedTypeObjectSet& input,const IdentityPolicy& policy,
+                      OperationBudget& budget,VerifiedTypeEvidence& out) noexcept {
+    using X=wire::CompleteXcdr2Wire;
+    const auto fail=[&](Status s){return identity_failure(s,budget);};
+    if(!supported_identity_profile(policy)||!input.scc_groups.empty()||input.graph.roots.size()!=1)
+        return fail(Status::Unsupported);
+    const auto* root=std::get_if<wire::CompleteHash>(&input.graph.roots.front().value);
+    if(!root)return fail(Status::Unsupported);
+    if(root->bytes==wire::EquivalenceHash{})return fail(Status::Malformed);
+    const auto n=input.graph.records.size(),m=input.ordinary_edges.size();
+    const auto max=(std::numeric_limits<std::size_t>::max)();
+    if(!n)return fail(Status::InsufficientInformation);
+    if(n>(std::numeric_limits<std::uint32_t>::max)() || n>max/sizeof(TypeObjectRecord) ||
+       n>max/sizeof(OrdinaryRecordExtent) || m>max/sizeof(OrdinaryReferenceEdge))
+        return fail(Status::LimitExceeded);
+    auto st=budget.charge(1,1,sizeof(VerifiedTypeEvidence::State));
+    if(st==Status::Ok)st=budget.charge(n,n,n*sizeof(TypeObjectRecord));
+    if(st==Status::Ok)st=budget.charge(n,n,n*sizeof(OrdinaryRecordExtent));
+    if(st==Status::Ok)st=budget.charge(m,m,m*sizeof(OrdinaryReferenceEdge));
+    if(st==Status::Ok)st=budget.charge(m,m,m); // conservative seen-bit logical extent
+    if(st==Status::Ok)st=budget.charge(1,1,sizeof(TypeIdentifier));
+    if(st!=Status::Ok)return fail(st);
+    for(const auto& record:input.graph.records){
+        const auto* id=std::get_if<wire::CompleteHash>(&record.id.value);
+        if(!id || !std::holds_alternative<wire::CompleteTypeObject>(record.object))return fail(Status::Unsupported);
+        if(id->bytes==wire::EquivalenceHash{} || record.canonical.empty())return fail(Status::Malformed);
+        st=budget.charge(1,1,sizeof(wire::CompleteDependencies::value_type));
+        if(st==Status::Ok)st=budget.charge(1,1,sizeof(std::pair<const wire::EquivalenceHash,std::uint32_t>));
+        if(st==Status::Ok)st=budget.charge(1,1,sizeof(X::VisitStates::value_type));
+        if(st==Status::Ok)st=budget.charge(record.canonical.size(),0,record.canonical.size());
+        if(st!=Status::Ok)return fail(st);
+    }
+    // The legacy wire routines share a single remaining counter. Settle only
+    // the actual debit on all exits, including failed validation. No other
+    // step/byte charge is made while this local allowance is active.
+    auto steps=budget.remaining().steps,bytes=budget.remaining().bytes;
+    struct Settlement {
+        OperationBudget& budget;std::size_t initial_steps,initial_bytes;
+        std::size_t& steps;std::size_t& bytes;
+        ~Settlement() noexcept {(void)budget.charge(initial_steps-steps,0,initial_bytes-bytes);}
+    } settle{budget,steps,bytes,steps,bytes};
+    try{
+        auto expected=input.ordinary_edges;
+        // Conservatively reserve comparison work before sorting.
+        for(std::size_t i=0;i<m;++i)debit_validation_steps(steps,binary_lookup_steps(m));
+        std::sort(expected.begin(),expected.end(),X::OrdinaryProofTraversal::edge_less);
+        for(std::size_t i=0;i<m;++i){
+            debit_validation_steps(steps,1);
+            if(expected[i].from_record>=n||expected[i].to_record>=n||
+               (i && !X::OrdinaryProofTraversal::edge_less(expected[i-1],expected[i])))
+                return fail(Status::Malformed);
+        }
+        std::vector<bool> seen(m,false);
+        wire::CompleteDependencies decoded;
+        std::map<wire::EquivalenceHash,std::uint32_t> indices;
+        for(std::size_t i=0;i<n;++i){
+            const auto& record=input.graph.records[i];
+            const auto& id=std::get<wire::CompleteHash>(record.id.value);
+            debit_validation_steps(steps,binary_lookup_steps(indices.size()));
+            if(!indices.emplace(id.bytes,static_cast<std::uint32_t>(i)).second)return fail(Status::Malformed);
+            auto object=X::decode_object_candidate(X::range(record.canonical),bytes,steps);
+            debit_validation_steps(steps,binary_lookup_steps(decoded.size()));
+            decoded.emplace(id.bytes,std::move(object));
+        }
+        if(!indices.count(root->bytes))return fail(Status::InsufficientInformation);
+        X::VisitStates states;
+        X::OrdinaryProofTraversal proof{input,indices,expected,seen,budget};
+        X::verify_ordinary(root->bytes,decoded,states,bytes,steps,0,nullptr,nullptr,&proof);
+        if(states.size()!=n)return fail(Status::Malformed);
+        for(const auto hit:seen){debit_validation_steps(steps,1);if(!hit)return fail(Status::Malformed);}
+        auto candidate=std::make_shared<VerifiedTypeEvidence::State>();
+        candidate->scope={EquivalenceSelection::Complete,OrderingEvidence::NotRequired,policy.profile};
+        candidate->graph.roots=input.graph.roots;
+        candidate->graph.records.reserve(n);candidate->extents.reserve(n);
+        for(std::size_t i=0;i<n;++i){
+            debit_validation_steps(steps,1);
+            const auto& record=input.graph.records[i];
+            const auto& id=std::get<wire::CompleteHash>(record.id.value);
+            debit_validation_steps(steps,binary_lookup_steps(decoded.size()));
+            auto node=decoded.extract(id.bytes);
+            candidate->graph.records.push_back({record.id,std::move(node.mapped()),record.canonical});
+            candidate->extents.push_back({static_cast<std::uint32_t>(i),record.canonical.size()});
+        }
+        candidate->edges=std::move(expected);
+        out.state_=std::move(candidate);return Status::Ok;
+    }catch(const X::ProofBudgetFailure&){return fail(Status::BudgetExceeded);}
+     catch(const ValidationStepsExceeded&){return fail(Status::BudgetExceeded);}
+     catch(const std::bad_alloc&){return fail(Status::NoMemory);}
+     catch(const std::length_error&){return fail(Status::LimitExceeded);}
+     catch(const std::invalid_argument&){return fail(Status::Malformed);}
+     catch(const std::out_of_range&){return fail(Status::Malformed);}
+     catch(...){return fail(Status::Error);}
+}
+} // namespace dds::xtypes::detail
