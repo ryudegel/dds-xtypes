@@ -24,3 +24,5 @@ batch	wp	status	decision	trace	remaining_verification_or_work
 008o10	WP05/06	SOURCE_REFACTORED_PARTIAL	Minimal validator state iterator reuse	DCR-490; design/r2_3/RFA_008O7_O14_EXECUTION.ko.md	Complete/import/discovery/assignability semantic review; 009b HOLD
 008o11	WP08	SOURCE_REFACTORED_PARTIAL	Bounded ParseFailure URI and IDL token/XML declaration context	DCR-491; design/r2_3/RFA_008O7_O14_EXECUTION.ko.md	owning diagnostics list/caps; exact peak/work/depth; backend vtable ABI; 009b HOLD
 008o12	WP09	SOURCE_REFACTORED_PARTIAL	Explicit parser injection preview URI/document paths in both PSMs	DCR-492; design/r2_3/RFA_008O7_O14_EXECUTION.ko.md	full standard PSM; end-to-end projection/import accounting and ABI; 009b HOLD
+008o13	FSR	SOURCE_AUDIT_PARTIAL	163 source SHA/byte and lexical closure	design/r2_3/RFA_008O13_SOURCE_CLOSURE.tsv; DCR-493	full semantic/caller/ABI/performance audit OPEN; 009b HOLD
+008o14	WP13/14	SOURCE_AUDIT_PARTIAL	42 canonical blobs unchanged; candidate mapping	design/r2_3/RFA_008O14_CONTRACT_AUDIT.tsv; DCR-494	method-level conformance and independent review OPEN; G1~G7 OPEN; 009b HOLD

@@ -15,6 +15,10 @@
 
 기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
 
+## 2026-12-16 — RFA-008o13~o14 (SOURCE_CLOSURE / CANONICAL_PRESERVATION_AUDIT, PARTIAL)
+
+부모 `ae3bdec4e7a1ee61afcef061325d544cb2b9134c`, DCR-493~494 PENDING. 제품 163개(141 HPP/22 CPP), SHA/byte 원장 163/163, 변경 제품 16개 원문 재조회, manifest owner 109, lexical project include 348개, cycle/module reachability/static leaf(21)/wire leaf(20)/Traditional↔Modern 직접 교차 위반 0, canonical 42 blob 동일. 기존 소형/대형 disposition 참조; 전체 함수 의미/중복/외부 호출자/ABI/실측 및 canonical 메서드별 적합성 증명 아님. 008o7~o12 source changes는 이전 커밋. FRONT_SPI owning diagnostics/peak/work/depth 및 full injected PSM accounting OPEN. configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]; 독립 리뷰 PENDING, WP13/14 G1~G7 OPEN, 008 PARTIAL, 009b HOLD. 상세 design/r2_3/RFA_008O7_O14_EXECUTION.ko.md, design/r2_3/RFA_008O13_SOURCE_CLOSURE.tsv, design/r2_3/RFA_008O14_CONTRACT_AUDIT.tsv.
+
 ## 2026-12-16 — RFA-008o7~o12 (SOURCE_REFACTORED_PARTIAL)
 
 부모 `5e02373d6f4a9dfda0507516ff7eff791a965c1f`, 사용자 승인 008o7~o14, DCR-487~492. 변경 제품 16개, 회귀 fixture 2개. DAT immutable borrow, Draft metadata/lookup, aggregate bound revision, Minimal state iterator, bounded ParseFailure 및 explicit parser PSM preview URI/document. backend virtual ABI 변경 검증 필요; owning diagnostics/peak/semantic 및 full PSM accounting OPEN. 008o13~o14 원장/계약 정적 감사 계속. configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci], WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING, 008 PARTIAL, 009b HOLD. 상세 design/r2_3/RFA_008O7_O14_EXECUTION.ko.md.
