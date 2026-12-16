@@ -42,6 +42,29 @@ else()
 endif()
 target_link_libraries(xtypes_dynamic_data INTERFACE ${xtypes_dat_runtime_target})
 
+# 소스별 단일 object owner. 모델/파서는 DAT/CDR 없이 컴파일할 수 있다.
+# 분리형 검증 아카이브는 build-only; 설치 preview는 기존 한 아카이브 계약을 유지.
+set(xtypes_compiled_binding_modules annotation_literals type_parser binding_model dynamic_type)
+set(xtypes_binding_objects)
+foreach(owner IN LISTS xtypes_compiled_binding_modules)
+  add_library(xtypes_${owner}_objects OBJECT EXCLUDE_FROM_ALL ${xtypes_sources_${owner}})
+  target_link_libraries(xtypes_${owner}_objects PRIVATE xtypes_headers)
+  set_target_properties(xtypes_${owner}_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  list(APPEND xtypes_binding_objects $<TARGET_OBJECTS:xtypes_${owner}_objects>)
+  if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+    target_link_libraries(xtypes_${owner} INTERFACE xtypes_wire_core)
+  else()
+    add_library(xtypes_${owner}_runtime STATIC EXCLUDE_FROM_ALL $<TARGET_OBJECTS:xtypes_${owner}_objects>)
+    # runtime의 링크 의존성은 symbol 해소에 필요한 모듈만 명시한다.
+    if(owner STREQUAL "dynamic_type")
+      target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_dynamic_data dds::xtypes_binding_model)
+    elseif(owner STREQUAL "type_parser" OR owner STREQUAL "binding_model")
+      target_link_libraries(xtypes_${owner}_runtime PRIVATE dds::xtypes_annotation_literals)
+    endif()
+    target_link_libraries(xtypes_${owner} INTERFACE xtypes_${owner}_runtime)
+  endif()
+endforeach()
+
 # A single manifest-derived transitive header closure for independent installs.
 function(xtypes_install_detail_closure component)
   set(pending ${ARGN})
@@ -106,6 +129,9 @@ if(XTYPES_BUILD_TESTS)
     endif()
   endfunction()
   xtypes_strict(xtypes_dat_objects)
+  foreach(owner IN LISTS xtypes_compiled_binding_modules)
+    xtypes_strict(xtypes_${owner}_objects)
+  endforeach()
   set(xtypes_test_modules ${xtypes_modules})
   if(XTYPES_TEST_GROUPS)
     set(selected_modules)
@@ -363,10 +389,15 @@ if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
     endif()
   endforeach()
 elseif(dat_preview_components)
-  install(TARGETS xtypes_dat_runtime EXPORT xtypes_dat_runtime_export
+  # 기존 설치 타깃/파일명 유지. DAT 및 binding/parser objects를 재컴파일하지 않는다.
+  add_library(xtypes_preview_runtime STATIC $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_binding_objects})
+  set_target_properties(xtypes_preview_runtime PROPERTIES
+    OUTPUT_NAME xtypes_dat_runtime EXPORT_NAME xtypes_dat_runtime
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/preview_runtime")
+  install(TARGETS xtypes_preview_runtime EXPORT xtypes_dat_runtime_export
     ARCHIVE DESTINATION lib COMPONENT dat_runtime)
   foreach(component IN LISTS dat_preview_components)
-    install(FILES "$<TARGET_FILE:xtypes_dat_runtime>" DESTINATION lib COMPONENT ${component})
+    install(FILES "$<TARGET_FILE:xtypes_preview_runtime>" DESTINATION lib COMPONENT ${component})
     install(EXPORT xtypes_dat_runtime_export NAMESPACE dds::
       FILE dds_xtypes_dat_runtimeTargets.cmake
       DESTINATION lib/cmake/dds_xtypes_dat_runtime COMPONENT ${component})

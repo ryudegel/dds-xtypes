@@ -75,12 +75,7 @@ public:
           catch(...) {return Status::Error;}
     }
     static Status create(const TypeRef& type,DataAccessLimits limits,OperationBudget& budget,
-                         BindingDataReference& out) noexcept {
-        ValueLayout layout;auto status=ValueLayout::compile(type,budget,layout);
-        if(status!=Status::Ok) return status;
-        NativeData root;status=NativeData::create(layout,{},limits,budget,root);
-        return status==Status::Ok?make_root(std::move(root),budget,out):status;
-    }
+                         BindingDataReference& out) noexcept;
     Status view_type(TypeRef& out) const noexcept {
         if(const auto* root=std::get_if<Root>(&owner_)) {
             if(!NativeData::available((*root)->state_)) return Status::Precondition;
@@ -90,74 +85,12 @@ public:
         return Status::Precondition;
     }
     // 선언 위치의 실제 이름을 사용한다. 조회 시 optional 생성은 하지 않는다.
-    Status member_by_name(std::string_view name,MemberId& out,OperationBudget& budget) const noexcept {
-        View view{};auto status=inspect(view);
-        if(status!=Status::Ok) return status;
-        if(view.kind!=Kind::Structure) return Status::Unsupported;
-        const auto& payload=*view.payload;
-        const auto* record=NativeData::record_at(payload,view.id);
-        if(!record) return Status::Error;
-        std::size_t slot=0;
-        status=NativeData::find_named_slot(payload,*record,name,slot,budget);
-        if(status==Status::Ok) out=NativeData::record_slots(payload,*record)[slot].member;
-        return status;
-    }
+    Status member_by_name(std::string_view name,MemberId& out,OperationBudget& budget) const noexcept;
     // 현재 값 유무와 별개로 선언 metadata의 원본 MemberView를 돌려준다.
     // 상속 멤버는 실제 declaring node 및 local index를 유지한다.
-    Status describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept {
-        View view{};auto status=inspect(view);
-        if(status!=Status::Ok) return status;
-        if(view.kind!=Kind::Structure) return Status::Unsupported;
-        const auto& payload=*view.payload;
-        const auto* record=NativeData::record_at(payload,view.id);
-        if(!record) return Status::Error;
-        std::size_t slot=0;status=NativeData::find_slot(payload,*record,id,slot,budget);
-        if(status!=Status::Ok) return status;
-        try {
-            const auto& layout=*payload.layout.state_;
-            const auto& site=layout.member_sites[record->node][slot];
-            const auto& declared=NativeData::record_slots(payload,*record)[slot];
-            MemberView next(layout.model.related(site.owner),AnnotationSiteKind::StructMember,
-                            site.index,declared.declaration_index);
-            out=std::move(next);return Status::Ok;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(...) {return Status::Error;}
-    }
-    Status member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept {
-        View view{};auto status=inspect(view);
-        if(status!=Status::Ok) return status;
-        if(view.kind==Kind::Structure) {
-            const auto* record=NativeData::record_at(*view.payload,view.id);
-            if(!record) return Status::Error;
-            std::size_t slot=0;
-            status=NativeData::find_present_slot(*view.payload,*record,index,slot,budget);
-            if(status==Status::Ok) out=NativeData::record_slots(*view.payload,*record)[slot].member;
-            return status;
-        }
-        if(view.kind==Kind::Sequence || view.kind==Kind::Array) {
-            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-            const auto count=NativeData::collection_size(*view.payload,view.id);
-            if(!count || index>=*count) return Status::NotFound;
-            if(index>=self_id) return Status::LimitExceeded;
-            out=static_cast<MemberId>(index);return Status::Ok;
-        }
-        if(is_primitive(view.kind)||view.kind==Kind::Enum){
-            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-            if(index) return Status::NotFound;
-            out=self_id;return Status::Ok;
-        }
-        return Status::Unsupported;
-    }
-    Status item_count(std::size_t& out,OperationBudget& budget) const noexcept {
-        View view{};auto status=inspect(view);
-        if(status!=Status::Ok) return status;
-        if(is_primitive(view.kind)||view.kind==Kind::Enum){
-            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-            out=1;return Status::Ok;
-        }
-        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->item_count({},out,budget);
-        return std::get<Lease>(owner_)->item_count({},out,budget);
-    }
+    Status describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept;
+    Status member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept;
+    Status item_count(std::size_t& out,OperationBudget& budget) const noexcept;
     Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
@@ -210,20 +143,10 @@ public:
      * @note 기존 root/loan 권한을 유지하며 표준 PSM sequence ABI를 정의하지 않는다.
      */
     Status read_values(MemberId id,Kind kind,OperationBudget& budget,
-                       std::vector<ValueInput>& out) const noexcept {
-        ValueSelector path;const auto status=collection_selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read_collection_as(path,kind,budget,out);
-        return std::get<Lease>(owner_)->read_collection_as(path,kind,budget,out);
-    }
+                       std::vector<ValueInput>& out) const noexcept;
     // 전체 원소를 먼저 검증하는 NativeData/LoanLease 경로로 전달한다.
     // 범위/Kind/권한 오류 시 기존 값 유지; PSM 계층에서는 추가 복제하지 않는다.
-    Status write_values(MemberId id,const std::vector<ValueInput>& input,OperationBudget& budget) noexcept {
-        ValueSelector path;const auto status=collection_selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->replace_collection(path,input,budget);
-        return std::get<Lease>(owner_)->replace_collection(path,input,budget);
-    }
+    Status write_values(MemberId id,const std::vector<ValueInput>& input,OperationBudget& budget) noexcept;
     /**
      * @brief 고정 primitive 컬렉션을 실제 typed vector에서 소유 출력으로 읽는다.
      * @param id 선언 MemberId 또는 컬렉션 자체의 preview self_id
@@ -280,105 +203,23 @@ public:
         return changed;
     }
     // native holder 원소 개수 조회. CDR 크기 또는 바이트 수와 구별한다.
-    Status measure_bulk(MemberId id,BulkRequest request,std::size_t& needed,OperationBudget& budget) const noexcept {
-        ValueSelector path;const auto status=collection_selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->measure_bulk(path,request,needed,budget);
-        return std::get<Lease>(owner_)->measure_bulk(path,request,needed,budget);
-    }
+    Status measure_bulk(MemberId id,BulkRequest request,std::size_t& needed,OperationBudget& budget) const noexcept;
     // 호출자 소유 native byte 범위 복사. 실제 CDR 직렬화나 endian 변환이 아니다.
     Status read_collection_block(MemberId id,BulkRequest request,MutableByteView output,
-                                 BulkResult& result,OperationBudget& budget) const noexcept {
-        ValueSelector path;const auto status=collection_selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read_collection_block(path,request,output,result,budget);
-        return std::get<Lease>(owner_)->read_collection_block(path,request,output,result,budget);
-    }
+                                 BulkResult& result,OperationBudget& budget) const noexcept;
     // 기존 원소 범위를 정확한 native holder bytes로 교체한다. 크기 변경은 하지 않는다.
     Status write_collection_block(MemberId id,BulkRequest request,ByteView input,
-                                  OperationBudget& budget) noexcept {
-        ValueSelector path;const auto status=collection_selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write_collection_block(path,request,input,budget);
-        return std::get<Lease>(owner_)->write_collection_block(path,request,input,budget);
-    }
+                                  OperationBudget& budget) noexcept;
     // wrapper 할당을 권한 획득보다 먼저 끝낸다.
-    Status loan(MemberId id,LoanMode mode,BindingDataReference& out,OperationBudget& budget) noexcept {
-        ValueSelector path;auto status=selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(path.path.empty() || out) return Status::Precondition;
-        status=budget.charge(1,1,sizeof(LoanLease));
-        if(status!=Status::Ok) return status;
-        try {
-            auto next=std::make_shared<LoanLease>();
-            if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->loan(path,mode,*next,budget);
-            else status=std::get<Lease>(owner_)->loan(path,mode,*next,budget);
-            if(status==Status::Ok) out.owner_=std::move(next);
-            return status;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(...) {return Status::Error;}
-    }
-    Status return_loan(BindingDataReference& child) noexcept {
-        auto* lease=std::get_if<Lease>(&child.owner_);
-        if(!lease) return Status::Precondition;
-        Status status=Status::Precondition;
-        if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->return_loan(**lease);
-        else if(auto* parent=std::get_if<Lease>(&owner_)) status=(*parent)->return_loan(**lease);
-        if(status==Status::Ok) child.owner_=std::monostate{};
-        return status;
-    }
+    Status loan(MemberId id,LoanMode mode,BindingDataReference& out,OperationBudget& budget) noexcept;
+    Status return_loan(BindingDataReference& child) noexcept;
     // 대여권을 발급하지 않고 선택한 복합 값을 독립된 owner로 복제한다.
-    Status read_complex_copy(MemberId id,OperationBudget& budget,BindingDataReference& out) const noexcept {
-        ValueSelector path;const auto selected=selector(id,path,budget);
-        if(selected!=Status::Ok) return selected;
-        NativeData candidate;
-        const auto* root=std::get_if<Root>(&owner_);
-        const auto status=root?(*root)->read_complex_copy(path,budget,candidate):
-            std::get<Lease>(owner_)->read_complex_copy(path,budget,candidate);
-        return status==Status::Ok?make_root(std::move(candidate),budget,out):status;
-    }
-    Status write_complex_copy(MemberId id,const BindingDataReference& source,OperationBudget& budget) noexcept {
-        const auto* owning_source=std::get_if<Root>(&source.owner_);
-        const auto* leased_source=std::get_if<Lease>(&source.owner_);
-        if((!owning_source || !*owning_source) && (!leased_source || !*leased_source))return Status::Precondition;
-        ValueSelector path;
-        const auto selected=selector(id,path,budget);
-        if(selected!=Status::Ok)return selected;
-        NativeData detached;
-        const NativeData* input=owning_source?owning_source->get():nullptr;
-        if(!input){
-            // 활성 loan은 먼저 독립 사본을 만든다. 입력 lease 또는 권한을 대상에 이전하지 않는다.
-            const auto copied=(*leased_source)->clone(budget,detached);
-            if(copied!=Status::Ok)return copied;
-            input=&detached;
-        }
-        // 대상의 기존 allocator/loan 및 동일 schema 규칙으로 완성 후보를 발행한다.
-        if(auto* root=std::get_if<Root>(&owner_))return (*root)->write_complex_copy(path,*input,budget);
-        return std::get<Lease>(owner_)->write_complex_copy(path,*input,budget);
-    }
-    Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept {
-        NativeData copy;
-        Status status=Status::Unsupported;
-        if(const auto* root=std::get_if<Root>(&owner_))status=(*root)->clone(budget,copy);
-        else if(const auto* lease=std::get_if<Lease>(&owner_)){
-            // 활성 복합 loan을 같은 권한으로 읽고 새 독립 root에만 발행한다.
-            // 읽기 전용 loan 자체는 계속 읽기 전용이며 만료 loan에서 복사하지 않는다.
-            status=(*lease)->clone(budget,copy);
-        }
-        return status==Status::Ok?make_root(std::move(copy),budget,out):status;
-    }
+    Status read_complex_copy(MemberId id,OperationBudget& budget,BindingDataReference& out) const noexcept;
+    Status write_complex_copy(MemberId id,const BindingDataReference& source,OperationBudget& budget) noexcept;
+    Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept;
     // 표준 required clear/append 정책과 구분한 명시적 preview extension.
-    Status erase_optional(MemberId id,OperationBudget& budget) noexcept {
-        ValueSelector path;const auto status=selector(id,path,budget);
-        if(status!=Status::Ok) return status;
-        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->erase(path,budget);
-        return std::get<Lease>(owner_)->erase(path,budget);
-    }
-    Status resize(std::size_t count,OperationBudget& budget) noexcept {
-        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->resize({},count,budget);
-        if(auto* loan=std::get_if<Lease>(&owner_)) return (*loan)->resize({},count,budget);
-        return Status::Precondition;
-    }
+    Status erase_optional(MemberId id,OperationBudget& budget) noexcept;
+    Status resize(std::size_t count,OperationBudget& budget) noexcept;
 private:
     friend class DynamicTypeSupport;
     using Root=std::shared_ptr<NativeData>;

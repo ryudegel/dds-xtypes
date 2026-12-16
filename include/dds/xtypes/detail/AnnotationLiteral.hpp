@@ -15,154 +15,22 @@ public:
 class AnnotationLiteral final {
 public:
     // Native evaluated integer literal, independent of a fabricated type node.
-    static AnnotationValue parse_integer(std::string_view text,bool signed_value,std::size_t& steps) {
-        if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
-        steps-=text.size();return integer(text,signed_value);
-    }
+    static AnnotationValue parse_integer(std::string_view text,bool signed_value,std::size_t& steps);
     // 기존 descriptor의 십진 숫자 변환을 IDL source token에도 적용한다.
     // Float128 converter는 자체 token/가변 precision work 한도를 사용한다.
-    static AnnotationValue parse_floating(Kind kind,std::string_view text,std::size_t& steps) {
-        if(kind==Kind::Float128)return Binary128Literal::parse(text,steps);
-        if(text.size()>steps)throw std::length_error("annotation floating literal byte-work budget");
-        steps-=text.size();
-        if(kind==Kind::Float32)return floating<float>(text);
-        if(kind==Kind::Float64)return floating<double>(text);
-        throw UnsupportedAnnotationLiteral();
-    }
+    static AnnotationValue parse_floating(Kind kind,std::string_view text,std::size_t& steps);
     // Evaluated mask literal for the exact data_representation signature.
     // Unknown future bits are preserved; source bitwise expressions are not parsed.
-    static AnnotationValue parse_representation_mask(std::string_view text,std::size_t& steps) {
-        if (text=="XCDR1" || text=="XML" || text=="XCDR2") {
-            if (text.size()>steps) throw std::length_error("representation mask literal budget");
-            steps-=text.size();return std::uint64_t{text=="XCDR1"?1u:text=="XML"?2u:4u};
-        }
-        auto value=parse_integer(text,false,steps);
-        if (std::get<std::uint64_t>(value)>(std::numeric_limits<std::uint32_t>::max)())
-            throw std::invalid_argument("representation mask literal");
-        return value;
-    }
+    static AnnotationValue parse_representation_mask(std::string_view text,std::size_t& steps);
     static AnnotationValue parse_parameter(const AnnotationDeclaration& declaration,std::size_t index,
-            std::string_view text,std::size_t& steps) {
-        if (declaration.is_representation_mask(index)) return parse_representation_mask(text,steps);
-        return parse(*declaration.arena(),declaration.parameters().at(index).type,text,steps);
-    }
+            std::string_view text,std::size_t& steps);
     // IDL lexer에서 따옴표를 제거한 단일 literal과 descriptor가 같은 escape/Unicode 처리를 사용한다.
-    static AnnotationValue parse_string_content(Kind kind,std::string_view text,std::size_t& steps) {
-        if(kind!=Kind::String8 && kind!=Kind::String16)throw std::invalid_argument("annotation string kind");
-        if(!valid_utf8_no_nul(text))throw std::invalid_argument("annotation literal UTF-8");
-        const bool wide=kind==Kind::String16;std::size_t pos=0;
-        std::string narrow;std::u16string utf16;
-        while (pos<text.size()) {
-            const auto cp=scalar(text,pos,wide,'"',steps);
-            if (!cp) throw std::invalid_argument("annotation string NUL");
-            if (wide) {
-                if (cp<=0xffff) utf16.push_back(static_cast<char16_t>(cp));
-                else {const auto n=cp-0x10000;utf16.push_back(static_cast<char16_t>(0xd800+(n>>10)));
-                    utf16.push_back(static_cast<char16_t>(0xdc00+(n&0x3ff)));}
-            } else append_utf8(narrow,cp);
-        }
-        if (wide) return utf16;
-        return narrow;
-    }
+    static AnnotationValue parse_string_content(Kind kind,std::string_view text,std::size_t& steps);
     // IDL quote와 wide prefix를 제거한 뒤 descriptor와 같은 escape/Unicode decoder를 사용한다.
-    static AnnotationValue parse_character_content(Kind kind,std::string_view text,std::size_t& steps) {
-        if(kind!=Kind::Char8 && kind!=Kind::Char16)throw std::invalid_argument("annotation character kind");
-        if(text.size()>steps)throw std::length_error("annotation character literal byte-work budget");
-        steps-=text.size();
-        if(!valid_utf8_no_nul(text))throw std::invalid_argument("annotation literal UTF-8");
-        return character(text,kind==Kind::Char16,steps);
-    }
-    static AnnotationValue parse(const TypeArena& arena,NodeId id,std::string_view text,std::size_t& steps) {
-        if (text.size()>steps) throw std::length_error("annotation literal byte-work budget");
-        steps-=text.size();
-        if (!valid_utf8_no_nul(text)) throw std::invalid_argument("annotation literal UTF-8");
-        for (;;) {
-            debit(steps);const auto& spec=arena.at(id);
-            if (const auto* alias=std::get_if<AliasSpec>(&spec)) {id=alias->base;continue;}
-            if (const auto* primitive=std::get_if<PrimitiveSpec>(&spec)) {
-                switch (primitive->kind) {
-                case Kind::Boolean:
-                    if (text=="TRUE") return true;
-                    if (text=="FALSE") return false;
-                    throw std::invalid_argument("annotation Boolean literal");
-                case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:return integer(text,true);
-                case Kind::Byte:case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:return integer(text,false);
-                case Kind::Float32:return floating<float>(text);
-                case Kind::Float64:return floating<double>(text);
-                case Kind::Float128:return Binary128Literal::parse(text,steps);
-                case Kind::Char8:case Kind::Char16:return character(text,primitive->kind==Kind::Char16,steps);
-                default:throw UnsupportedAnnotationLiteral();
-                }
-            }
-            if (const auto* s=std::get_if<StringSpec>(&spec))
-                return parse_string_content(s->kind,text,steps);
-            if (const auto* e=std::get_if<EnumSpec>(&spec)) {
-                // IDL enumerators belong to the enclosing scope, not the enum name.
-                const auto sep=e->name.rfind("::");
-                const auto scope=sep==std::string::npos?std::string_view{}:std::string_view(e->name).substr(0,sep);
-                const auto split=text.rfind("::");
-                auto literal=text;
-                if (split!=std::string_view::npos) {
-                    auto prefix=text.substr(0,split);
-                    if (prefix.substr(0,2)=="::") prefix.remove_prefix(2);
-                    auto expected=scope;if (expected.substr(0,2)=="::") expected.remove_prefix(2);
-                    if (prefix!=expected) throw UnsupportedAnnotationLiteral();
-                    literal=text.substr(split+2);
-                }
-                for (const auto& item:e->literals) {
-                    debit(steps);if (item.name==literal) return std::int64_t(item.value);
-                }
-                throw std::invalid_argument("annotation enum literal");
-            }
-            throw UnsupportedAnnotationLiteral();
-        }
-    }
+    static AnnotationValue parse_character_content(Kind kind,std::string_view text,std::size_t& steps);
+    static AnnotationValue parse(const TypeArena& arena,NodeId id,std::string_view text,std::size_t& steps);
     // Deterministic evaluated representation; original spelling is not recovered.
-    static std::string format(const TypeArena& arena,NodeId id,const AnnotationValue& value,std::size_t& steps) {
-        std::size_t bytes=1024*1024;
-        AnnotationDeclaration::validate_constant(arena,id,value,bytes,steps);
-        for (;;) {
-            debit(steps);const auto& spec=arena.at(id);
-            if (const auto* alias=std::get_if<AliasSpec>(&spec)) {id=alias->base;continue;}
-            if (const auto* p=std::get_if<PrimitiveSpec>(&spec)) {
-                switch (p->kind) {
-                case Kind::Boolean:return std::get<bool>(value)?"TRUE":"FALSE";
-                case Kind::Int8:case Kind::Int16:case Kind::Int32:case Kind::Int64:return std::to_string(std::get<std::int64_t>(value));
-                case Kind::Byte:case Kind::UInt8:case Kind::UInt16:case Kind::UInt32:case Kind::UInt64:return std::to_string(std::get<std::uint64_t>(value));
-                case Kind::Float32:return format_float(std::get<float>(value));
-                case Kind::Float64:return format_float(std::get<double>(value));
-                case Kind::Float128:return Binary128Literal::format(std::get<Binary128Literal::Bits>(value),steps);
-                case Kind::Char8:case Kind::Char16: {
-                    const auto cp=static_cast<std::uint32_t>(std::get<std::uint64_t>(value));
-                    if (cp>=0xd800 && cp<=0xdfff) throw std::invalid_argument("annotation Unicode scalar");
-                    std::string out;append_literal(out,cp,'\'');return out;
-                }
-                default:throw UnsupportedAnnotationLiteral();
-                }
-            }
-            if (const auto* str=std::get_if<StringSpec>(&spec)) {
-                std::string out;
-                if (str->kind==Kind::String8) {
-                    const auto& text=std::get<std::string>(value);
-                    for (unsigned char c:text) {debit(steps);if (c>=0x80) out.push_back(static_cast<char>(c));else append_literal(out,c,'"');}
-                } else {
-                    const auto& text=std::get<std::u16string>(value);
-                    for (std::size_t i=0;i<text.size();++i) {
-                        debit(steps);std::uint32_t cp=text[i];
-                        if (cp>=0xd800 && cp<=0xdbff) {debit(steps);cp=0x10000+((cp-0xd800)<<10)+(text[++i]-0xdc00);}
-                        append_literal(out,cp,'"');
-                    }
-                }
-                return out;
-            }
-            if (const auto* e=std::get_if<EnumSpec>(&spec)) {
-                for (const auto& literal:e->literals) {
-                    debit(steps);if (literal.value==std::get<std::int64_t>(value)) return literal.name;
-                }
-            }
-            throw UnsupportedAnnotationLiteral();
-        }
-    }
+    static std::string format(const TypeArena& arena,NodeId id,const AnnotationValue& value,std::size_t& steps);
 private:
     template<class T> static std::string format_float(T value) {
         if (!std::isfinite(value)) throw std::invalid_argument("nonfinite annotation literal");

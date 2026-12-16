@@ -119,6 +119,10 @@ int main(){
 }
 ]=])
 consumer(installed_product_dynamic_key "${CMAKE_CURRENT_BINARY_DIR}/dynamic_key.cpp" dds::xtypes)
+# 실제 out-of-line IDL/descriptor/annotation symbol을 단일 설치 archive에서 호출한다.
+consumer(installed_product_parser "../../tests/type_parser_boundary_test.cpp" dds::xtypes)
+consumer(installed_product_descriptor "../../tests/descriptor_comparison_test.cpp" dds::xtypes)
+consumer(installed_product_literals "../../tests/annotation_string_descriptor_test.cpp" dds::xtypes)
 # Exact static allowlist, copied only from installed package; not producer include root.
 get_filename_component(prefix "${dds_xtypes_DIR}/../../.." ABSOLUTE)
 set(staged "${CMAKE_CURRENT_BINARY_DIR}/static_product/include")

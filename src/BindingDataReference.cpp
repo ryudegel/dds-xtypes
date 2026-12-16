@@ -1,0 +1,204 @@
+#include <dds/xtypes/detail/BindingDataReference.hpp>
+
+namespace dds::xtypes::detail {
+
+// 복합/소유/대여/조회 경로는 기존 NativeData와 LoanLease의 단일 권한과 budget을 유지한다.
+// 작은 scalar read/write, selector validation, 템플릿 경로는 HPP에 남긴다.
+Status BindingDataReference::create(const TypeRef& type,DataAccessLimits limits,OperationBudget& budget,
+                         BindingDataReference& out) noexcept {
+        ValueLayout layout;auto status=ValueLayout::compile(type,budget,layout);
+        if(status!=Status::Ok) return status;
+        NativeData root;status=NativeData::create(layout,{},limits,budget,root);
+        return status==Status::Ok?make_root(std::move(root),budget,out):status;
+    }
+
+Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(view.kind!=Kind::Structure) return Status::Unsupported;
+        const auto& payload=*view.payload;
+        const auto* record=NativeData::record_at(payload,view.id);
+        if(!record) return Status::Error;
+        std::size_t slot=0;
+        status=NativeData::find_named_slot(payload,*record,name,slot,budget);
+        if(status==Status::Ok) out=NativeData::record_slots(payload,*record)[slot].member;
+        return status;
+    }
+
+Status BindingDataReference::describe(MemberId id,std::optional<MemberView>& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(view.kind!=Kind::Structure) return Status::Unsupported;
+        const auto& payload=*view.payload;
+        const auto* record=NativeData::record_at(payload,view.id);
+        if(!record) return Status::Error;
+        std::size_t slot=0;status=NativeData::find_slot(payload,*record,id,slot,budget);
+        if(status!=Status::Ok) return status;
+        try {
+            const auto& layout=*payload.layout.state_;
+            const auto& site=layout.member_sites[record->node][slot];
+            const auto& declared=NativeData::record_slots(payload,*record)[slot];
+            MemberView next(layout.model.related(site.owner),AnnotationSiteKind::StructMember,
+                            site.index,declared.declaration_index);
+            out=std::move(next);return Status::Ok;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
+Status BindingDataReference::member_by_index(std::uint64_t index,MemberId& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(view.kind==Kind::Structure) {
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record) return Status::Error;
+            std::size_t slot=0;
+            status=NativeData::find_present_slot(*view.payload,*record,index,slot,budget);
+            if(status==Status::Ok) out=NativeData::record_slots(*view.payload,*record)[slot].member;
+            return status;
+        }
+        if(view.kind==Kind::Sequence || view.kind==Kind::Array) {
+            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+            const auto count=NativeData::collection_size(*view.payload,view.id);
+            if(!count || index>=*count) return Status::NotFound;
+            if(index>=self_id) return Status::LimitExceeded;
+            out=static_cast<MemberId>(index);return Status::Ok;
+        }
+        if(is_primitive(view.kind)||view.kind==Kind::Enum){
+            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+            if(index) return Status::NotFound;
+            out=self_id;return Status::Ok;
+        }
+        return Status::Unsupported;
+    }
+
+Status BindingDataReference::item_count(std::size_t& out,OperationBudget& budget) const noexcept {
+        View view{};auto status=inspect(view);
+        if(status!=Status::Ok) return status;
+        if(is_primitive(view.kind)||view.kind==Kind::Enum){
+            status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
+            out=1;return Status::Ok;
+        }
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->item_count({},out,budget);
+        return std::get<Lease>(owner_)->item_count({},out,budget);
+    }
+
+Status BindingDataReference::read_values(MemberId id,Kind kind,OperationBudget& budget,
+                       std::vector<ValueInput>& out) const noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read_collection_as(path,kind,budget,out);
+        return std::get<Lease>(owner_)->read_collection_as(path,kind,budget,out);
+    }
+
+Status BindingDataReference::write_values(MemberId id,const std::vector<ValueInput>& input,OperationBudget& budget) noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->replace_collection(path,input,budget);
+        return std::get<Lease>(owner_)->replace_collection(path,input,budget);
+    }
+
+Status BindingDataReference::measure_bulk(MemberId id,BulkRequest request,std::size_t& needed,OperationBudget& budget) const noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->measure_bulk(path,request,needed,budget);
+        return std::get<Lease>(owner_)->measure_bulk(path,request,needed,budget);
+    }
+
+Status BindingDataReference::read_collection_block(MemberId id,BulkRequest request,MutableByteView output,
+                                 BulkResult& result,OperationBudget& budget) const noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(const auto* root=std::get_if<Root>(&owner_)) return (*root)->read_collection_block(path,request,output,result,budget);
+        return std::get<Lease>(owner_)->read_collection_block(path,request,output,result,budget);
+    }
+
+Status BindingDataReference::write_collection_block(MemberId id,BulkRequest request,ByteView input,
+                                  OperationBudget& budget) noexcept {
+        ValueSelector path;const auto status=collection_selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->write_collection_block(path,request,input,budget);
+        return std::get<Lease>(owner_)->write_collection_block(path,request,input,budget);
+    }
+
+Status BindingDataReference::loan(MemberId id,LoanMode mode,BindingDataReference& out,OperationBudget& budget) noexcept {
+        ValueSelector path;auto status=selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(path.path.empty() || out) return Status::Precondition;
+        status=budget.charge(1,1,sizeof(LoanLease));
+        if(status!=Status::Ok) return status;
+        try {
+            auto next=std::make_shared<LoanLease>();
+            if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->loan(path,mode,*next,budget);
+            else status=std::get<Lease>(owner_)->loan(path,mode,*next,budget);
+            if(status==Status::Ok) out.owner_=std::move(next);
+            return status;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(...) {return Status::Error;}
+    }
+
+Status BindingDataReference::return_loan(BindingDataReference& child) noexcept {
+        auto* lease=std::get_if<Lease>(&child.owner_);
+        if(!lease) return Status::Precondition;
+        Status status=Status::Precondition;
+        if(auto* root=std::get_if<Root>(&owner_)) status=(*root)->return_loan(**lease);
+        else if(auto* parent=std::get_if<Lease>(&owner_)) status=(*parent)->return_loan(**lease);
+        if(status==Status::Ok) child.owner_=std::monostate{};
+        return status;
+    }
+
+Status BindingDataReference::read_complex_copy(MemberId id,OperationBudget& budget,BindingDataReference& out) const noexcept {
+        ValueSelector path;const auto selected=selector(id,path,budget);
+        if(selected!=Status::Ok) return selected;
+        NativeData candidate;
+        const auto* root=std::get_if<Root>(&owner_);
+        const auto status=root?(*root)->read_complex_copy(path,budget,candidate):
+            std::get<Lease>(owner_)->read_complex_copy(path,budget,candidate);
+        return status==Status::Ok?make_root(std::move(candidate),budget,out):status;
+    }
+
+Status BindingDataReference::write_complex_copy(MemberId id,const BindingDataReference& source,OperationBudget& budget) noexcept {
+        const auto* owning_source=std::get_if<Root>(&source.owner_);
+        const auto* leased_source=std::get_if<Lease>(&source.owner_);
+        if((!owning_source || !*owning_source) && (!leased_source || !*leased_source))return Status::Precondition;
+        ValueSelector path;
+        const auto selected=selector(id,path,budget);
+        if(selected!=Status::Ok)return selected;
+        NativeData detached;
+        const NativeData* input=owning_source?owning_source->get():nullptr;
+        if(!input){
+            // 활성 loan은 먼저 독립 사본을 만든다. 입력 lease 또는 권한을 대상에 이전하지 않는다.
+            const auto copied=(*leased_source)->clone(budget,detached);
+            if(copied!=Status::Ok)return copied;
+            input=&detached;
+        }
+        // 대상의 기존 allocator/loan 및 동일 schema 규칙으로 완성 후보를 발행한다.
+        if(auto* root=std::get_if<Root>(&owner_))return (*root)->write_complex_copy(path,*input,budget);
+        return std::get<Lease>(owner_)->write_complex_copy(path,*input,budget);
+    }
+
+Status BindingDataReference::clone(OperationBudget& budget,BindingDataReference& out) const noexcept {
+        NativeData copy;
+        Status status=Status::Unsupported;
+        if(const auto* root=std::get_if<Root>(&owner_))status=(*root)->clone(budget,copy);
+        else if(const auto* lease=std::get_if<Lease>(&owner_)){
+            // 활성 복합 loan을 같은 권한으로 읽고 새 독립 root에만 발행한다.
+            // 읽기 전용 loan 자체는 계속 읽기 전용이며 만료 loan에서 복사하지 않는다.
+            status=(*lease)->clone(budget,copy);
+        }
+        return status==Status::Ok?make_root(std::move(copy),budget,out):status;
+    }
+
+Status BindingDataReference::erase_optional(MemberId id,OperationBudget& budget) noexcept {
+        ValueSelector path;const auto status=selector(id,path,budget);
+        if(status!=Status::Ok) return status;
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->erase(path,budget);
+        return std::get<Lease>(owner_)->erase(path,budget);
+    }
+
+Status BindingDataReference::resize(std::size_t count,OperationBudget& budget) noexcept {
+        if(auto* root=std::get_if<Root>(&owner_)) return (*root)->resize({},count,budget);
+        if(auto* loan=std::get_if<Lease>(&owner_)) return (*loan)->resize({},count,budget);
+        return Status::Precondition;
+    }
+
+} // namespace dds::xtypes::detail

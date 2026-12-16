@@ -13,7 +13,7 @@ add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp D
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
 target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")
 if(XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
-  target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects>)
+  target_sources(xtypes_wire_core PRIVATE $<TARGET_OBJECTS:xtypes_dat_objects> ${xtypes_binding_objects})
   add_library(dds::xtypes ALIAS xtypes_wire_core)
   set_target_properties(xtypes_wire_core PROPERTIES OUTPUT_NAME dds_xtypes EXPORT_NAME xtypes)
   target_include_directories(xtypes_wire_core PUBLIC
@@ -108,6 +108,10 @@ add_library(dds::xtypes_dynamic_primitive_xcdr2 ALIAS xtypes_dynamic_primitive_x
 target_include_directories(xtypes_dynamic_primitive_xcdr2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}")
 # 분리형 archive에서 wire/support의 DAT 미해결 symbol을 뒤의 DAT runtime이 해소한다.
 target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE xtypes_wire_core dds::xtypes_dynamic_data)
+if(NOT XTYPES_BUILD_SINGLE_PRODUCT_ARCHIVE)
+  # DYN의 binding reference symbol은 parser를 가져오지 않는 독립 runtime에서 해소한다.
+  target_link_libraries(xtypes_dynamic_primitive_xcdr2 INTERFACE xtypes_dynamic_type_runtime)
+endif()
 if(XTYPES_BUILD_TESTS AND "dynamic_data" IN_LIST selected_modules)
   # Build-only DYN fixture. 기존 pinned wire_core를 그대로 링크한다.
   add_executable(native_final_aggregate_codec_test native_final_aggregate_codec_test.cpp)
