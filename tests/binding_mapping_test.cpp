@@ -38,6 +38,16 @@ int main() {
     catch(const m::Error&){absent=true;}
     check(absent);
     check(t::invoke([]()->S{throw std::bad_alloc();})==5);
+    check(bc::boundary([]{return S::NoData;})==S::NoData);
+    check(bc::boundary([]()->S{throw UnsupportedDescriptorConstruction();})==S::Unsupported);
+    check(bc::boundary([]()->S{throw UnsupportedAnnotationLiteral();})==S::Unsupported);
+    check(bc::boundary([]()->S{throw std::length_error("limit");})==S::OutOfResources);
+    check(bc::boundary([]()->S{throw std::invalid_argument("argument");})==S::BadParameter);
+    check(bc::boundary([]()->S{throw std::out_of_range("range");})==S::BadParameter);
+    check(bc::boundary([]()->S{throw std::logic_error("state");})==S::Precondition);
+    check(bc::boundary([]()->S{throw 42;})==S::Error);
+    rejects<m::InvalidArgumentError>([]{(void)m::value<int>([]()->int{throw std::invalid_argument("argument");});});
+    rejects<m::UnsupportedError>([]{(void)m::value<int>([]()->int{throw UnsupportedAnnotationLiteral();});});
     const ArenaLimits limits{{64,256},1000000};
     auto primitive=m::ReferenceFactory::get_primitive_type(Kind::Int32,limits);
     m::TypeDescriptorValue td;td.properties.kind=Kind::Structure;td.properties.name="Mapped";

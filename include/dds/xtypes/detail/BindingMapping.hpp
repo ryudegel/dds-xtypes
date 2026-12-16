@@ -144,7 +144,7 @@ template<class T,class F> T result(F&& f,bool member_lookup=false) {
     T out{};Status status;
     try {status=f(out);}
     catch (const Error&) {throw;}
-    catch (...) {status=boundary([]()->Status {throw;});}
+    catch (...) {status=classify_active_exception();}
     require(status,member_lookup);return out;
 }
 template<class T,class F> T value(F&& f) {

@@ -3,21 +3,25 @@
 #include "AnnotationStringDescriptor.hpp"
 #include "DescriptorComparison.hpp"
 #include "BuiltinApplication.hpp"
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
 
 namespace dds::xtypes::detail::binding_candidate {
 // Integration candidate only. No installed DDS/IDL PSM ABI, no invented
 // normative equals/is_consistent. Both call styles share these same objects.
 enum class Status { Ok, BadParameter, Precondition, Unsupported, OutOfResources, Error, NoData };
+// Called only from an active catch handler; the success path stays inline.
+Status classify_active_exception() noexcept;
 template<class F> Status boundary(F&& f) noexcept {
     try {return f();}
-    catch (const UnsupportedDescriptorConstruction&) {return Status::Unsupported;}
-    catch (const UnsupportedAnnotationLiteral&) {return Status::Unsupported;}
-    catch (const std::bad_alloc&) {return Status::OutOfResources;}
-    catch (const std::length_error&) {return Status::OutOfResources;}
-    catch (const std::invalid_argument&) {return Status::BadParameter;}
-    catch (const std::out_of_range&) {return Status::BadParameter;}
-    catch (const std::logic_error&) {return Status::Precondition;}
-    catch (...) {return Status::Error;}
+    catch (...) {return classify_active_exception();}
 }
 // Convert only a supported equality decision. On unsupported projection,
 // the caller's output remains unchanged, rather than reporting false or true.
@@ -170,22 +174,8 @@ Status restore_custom(const std::optional<AnnotationDescriptorCore>& a,Annotatio
 // Oversize native literals are retained but cannot be returned as ObjectName values.
 // The five contextual forms may be projected only with their occurrence domain;
 // the catalog's globally declared concrete signature count remains 23/28.
-inline Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor& out,ArenaLimits limits={{32,128},1000000},
-        const TypeRef& contextual_target={}) {
-    if (!a || !a->lexical) return Status::Unsupported;
-    auto declaration=make_builtin_declaration(a->name,limits);
-    if (!declaration && contextual_target)
-        declaration=make_contextual_builtin_declaration(a->name,contextual_target,limits);
-    if (!declaration) return Status::Unsupported;
-    for (const auto& e:*a->lexical) if (e.first.size()>256 || e.second.size()>256) return Status::Unsupported;
-    const auto* entry=find_builtin_annotation(a->name);
-    const bool contextual=entry && builtin_contextual_form(entry->form) && bool(contextual_target);
-    auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration),contextual);
-    // Only this canonical factory path may attest the original IDL signature.
-    // A caller-supplied contextual flag cannot establish builtin identity.
-    next.retained_builtin_=contextual;
-    out=std::move(next);return Status::Ok;
-}
+Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor& out,ArenaLimits limits={{32,128},1000000},
+        const TypeRef& contextual_target={});
 template<class View> Status get_retained_annotation(const View& view,AnnotationStringDescriptor& out,std::size_t index,
         ArenaLimits limits={{32,128},1000000}) {
     const auto& custom=view.custom_annotations();const auto& list=view.builtin_occurrences();
@@ -211,59 +201,32 @@ public:
     DynamicType(TypeRef type,FactoryPrimitiveTag):view_(std::move(type)),factory_primitive_(true) {}
     TypeRef model_type() const {return view_.model_type();}
     Kind get_kind() const {return view_.get_kind();}
-    std::string get_name() const {return TypeDescriptorProperties::from(view_.get_descriptor()).name;}
-    std::size_t get_member_count() const {
-        const auto resolved=view_.model_type().resolve_alias();
-        return binding_kind(resolved.spec())==Kind::Bitset?0:view_.get_member_count();
-    }
-    Status get_descriptor(TypeDescriptorProperties& out) const noexcept {
-        return boundary([&]{auto next=TypeDescriptorProperties::from(view_.get_descriptor());out=std::move(next);return Status::Ok;});
-    }
+    std::string get_name() const;
+    std::size_t get_member_count() const;
+    Status get_descriptor(TypeDescriptorProperties& out) const noexcept;
     Status get_descriptor(TypeDescriptorProperties* out) const noexcept {return out?get_descriptor(*out):Status::BadParameter;}
-    Status get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept {
-        return boundary([&]{auto next=TypeDescriptorProperties::from(view_.get_descriptor());
-            auto flags=projected_options(view_);out=std::move(next);options=flags;return Status::Ok;});
-    }
+    Status get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept;
     Status get_descriptor(TypeDescriptorProperties* out,DescriptorConstructionOptions* options) const noexcept {
         return out && options?get_descriptor(*out,*options):Status::BadParameter;
     }
     std::size_t get_custom_annotation_count() const {return view_.custom_annotations().size();}
     std::size_t get_annotation_count() const {return view_.custom_annotations().size()+view_.builtin_occurrences().size();}
-    Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
-        return boundary([&]{return get_retained_annotation(view_,out,index);});
-    }
+    Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept;
     Status get_annotation(AnnotationStringDescriptor* out,std::size_t index) const noexcept {
         return out?get_annotation(*out,index):Status::BadParameter;
     }
-    Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
-        return boundary([&]{return restore_custom(view_.custom_annotation(index),out);});
-    }
+    Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept;
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor* out) const noexcept {
         return out?get_custom_annotation(index,*out):Status::BadParameter;
     }
     std::size_t get_verbatim_text_count() const {const auto owner=model_type();return retained_verbatim_count(owner,{owner.node(),AnnotationSiteKind::Type,0});}
-    Status get_verbatim_text(VerbatimDescriptorValue& out,std::size_t index) const noexcept {
-        return boundary([&]{const auto owner=model_type();return retained_verbatim(owner,{owner.node(),AnnotationSiteKind::Type,0},out,index);});
-    }
+    Status get_verbatim_text(VerbatimDescriptorValue& out,std::size_t index) const noexcept;
     Status get_verbatim_text(VerbatimDescriptorValue* out,std::size_t index) const noexcept {return out?get_verbatim_text(*out,index):Status::BadParameter;}
-    Status get_all_members(MembersById& out) const noexcept {
-        return boundary([&]{MembersById next;for (auto member:view_.get_all_members()) {
-            const auto id=member.get_id();
-            if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
-            if (id) next.emplace(*id,std::make_shared<const DynamicTypeMember>(std::move(member)));
-        }out.swap(next);return Status::Ok;});
-    }
+    Status get_all_members(MembersById& out) const noexcept;
     Status get_all_members(MembersById* out) const noexcept {return out?get_all_members(*out):Status::BadParameter;}
-    Status get_all_members_by_name(MembersByName& out) const noexcept {
-        return boundary([&]{MembersByName next;for (auto member:view_.get_all_members()) {
-            if (member.site().kind==AnnotationSiteKind::Bitfield) continue; // native extension, not Table 51
-            auto name=member.get_name();next.emplace(std::move(name),std::make_shared<const DynamicTypeMember>(std::move(member)));
-        }out.swap(next);return Status::Ok;});
-    }
+    Status get_all_members_by_name(MembersByName& out) const noexcept;
     Status get_all_members_by_name(MembersByName* out) const noexcept {return out?get_all_members_by_name(*out):Status::BadParameter;}
-    DescriptorComparisonResult compare_properties(const DynamicType& other,std::size_t steps=1000000) const {
-        return DescriptorComparison(steps).types(model_type(),other.model_type());
-    }
+    DescriptorComparisonResult compare_properties(const DynamicType& other,std::size_t steps=1000000) const;
     Status get_member_by_index(MemberRef& out,std::size_t index) const noexcept {
         return query(out,[&]{return view_.get_member_by_index(index);});
     }
@@ -280,9 +243,7 @@ public:
         return out && name?get_member_by_name(*out,name):Status::BadParameter;
     }
     Status get_member(MemberRef* out,std::uint32_t id) const noexcept {return out?get_member(*out,id):Status::BadParameter;}
-    Status equal_to(const DynamicType* other,bool& out,std::size_t steps=1000000) const noexcept {
-        return boundary([&]{return publish_equality(other?DescriptorComparison(steps).type_equality(model_type(),other->model_type()):EqualityDecision::NotEqual,out);});
-    }
+    Status equal_to(const DynamicType* other,bool& out,std::size_t steps=1000000) const noexcept;
     Status equal_to(const DynamicType* other,bool* out,std::size_t steps=1000000) const noexcept {
         return out?equal_to(other,*out,steps):Status::BadParameter;
     }
@@ -305,193 +266,69 @@ public:
         if (!core_) throw std::invalid_argument("nil builder core");
     }
     Kind get_kind() const {return core_->get_kind();}
-    std::string get_name() const {
-        const auto kind=get_kind();
-        if (descriptor_collection(kind)) return TypeDescriptorProperties::from(core_->build().get_descriptor()).name;
-        const auto fixed=predefined_descriptor_name(kind);return fixed.empty()?core_->get_name():std::string(fixed);
-    }
-    Status get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept {
-        return boundary([&]{const auto spec=core_->descriptor();
-            const auto* enumeration=std::get_if<EnumSpec>(spec.get());
-            const auto* union_type=std::get_if<UnionSpec>(spec.get());
-            // Only the known incomplete root forms bypass full publication.
-            // For valid roots keep all links in one shared arena snapshot;
-            // do not hide arbitrary build failures behind a local projection.
-            const bool incomplete=(enumeration && enumeration->literals.empty()) ||
-                (union_type && union_type->branches.empty());
-            auto next=incomplete?TypeDescriptorProperties::from_spec(*spec,[&](NodeId node){return core_->descriptor_link(node);})
-                :TypeDescriptorProperties::from(core_->build().get_descriptor());
-            auto flags=projected_options(*spec);out=std::move(next);options=flags;return Status::Ok;});
-    }
+    std::string get_name() const;
+    Status get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept;
     Status get_descriptor(TypeDescriptorProperties* out,DescriptorConstructionOptions* options) const noexcept {
         return out && options?get_descriptor(*out,*options):Status::BadParameter;
     }
-    Status get_custom_annotation_count(std::size_t& out) const noexcept {
-        return boundary([&]{out=core_->custom_annotations(limits_.validation_steps).size();return Status::Ok;});
-    }
-    Status get_annotation_count(std::size_t& out) const noexcept {
-        return boundary([&]{const auto count=core_->custom_annotations(limits_.validation_steps).size();
-            out=count+core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps).size();return Status::Ok;});
-    }
+    Status get_custom_annotation_count(std::size_t& out) const noexcept;
+    Status get_annotation_count(std::size_t& out) const noexcept;
     Status get_annotation_count(std::size_t* out) const noexcept {return out?get_annotation_count(*out):Status::BadParameter;}
-    Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
-        return boundary([&]{const auto custom=core_->custom_annotations(limits_.validation_steps);
-            const auto list=core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps);
-            const auto selected=select_annotation_occurrence(custom.size(),list.size(),index,
-                [&](std::size_t i){return custom[i].application_order();},[&](std::size_t i){return list[i]->order;},limits_.validation_steps);
-            if (!selected) return Status::BadParameter;
-            if (!selected->builtin) return restore_custom(custom[selected->index],out);
-            const auto& occurrence=list[selected->index];const auto* entry=find_builtin_annotation(occurrence->name);
-            if (entry && builtin_contextual_form(entry->form) && occurrence->lexical)
-                return restore_builtin(occurrence,out,limits_,contextual_builtin_target(*core_,AnnotationSiteKind::Type,0,occurrence->name,limits_));
-            return restore_builtin(occurrence,out,limits_);});
-    }
+    Status get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept;
     Status get_annotation(AnnotationStringDescriptor* out,std::size_t index) const noexcept {
         return out?get_annotation(*out,index):Status::BadParameter;
     }
-    Status apply_annotation(const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{return apply_descriptor_annotation(*core_,AnnotationSiteKind::Type,0,annotation,limits_);});
-    }
+    Status apply_annotation(const AnnotationStringDescriptor& annotation) noexcept;
     Status apply_annotation(const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_annotation(*annotation):Status::BadParameter;
     }
-    Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{Status status=Status::BadParameter;
-            core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
-                status=apply_descriptor_annotation(target,site,index,annotation,limits_);return status==Status::Ok;
-            });return status;});
-    }
+    Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept;
     Status apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_annotation_to_member(id,*annotation):Status::BadParameter;
     }
     // Native index-addressed extension for enumerated members (no MemberId).
     // It deliberately does not reinterpret an index as a standard MemberId.
-    Status apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
-            if (kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
-            if (index>=core_->member_edit_count()) return Status::BadParameter;
-            return apply_descriptor_annotation(*core_,kind==Kind::Enum?AnnotationSiteKind::EnumLiteral:AnnotationSiteKind::BitFlag,index,annotation,limits_);});
-    }
+    Status apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& annotation) noexcept;
     Status apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_annotation_to_enumerated_member(index,*annotation):Status::BadParameter;
     }
-    Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
-        return boundary([&]{const auto list=core_->custom_annotations(limits_.validation_steps);
-            if (index>=list.size()) return Status::BadParameter;
-            return restore_custom(list[index],out);});
-    }
+    Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept;
     Status get_custom_annotation(std::size_t index,AnnotationStringDescriptor* out) const noexcept {
         return out?get_custom_annotation(index,*out):Status::BadParameter;
     }
-    Status get_all_members(MembersById& out) const noexcept {
-        return boundary([&]{MembersById next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
-            if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
-            const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
-                const auto id=member.get_id();
-                if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
-                if (id) next.emplace(*id,MemberRef(new DynamicTypeMember(owner,member.get_name())));
-            }out.swap(next);return Status::Ok;});
-    }
+    Status get_all_members(MembersById& out) const noexcept;
     Status get_all_members(MembersById* out) const noexcept {return out?get_all_members(*out):Status::BadParameter;}
-    Status get_all_members_by_name(MembersByName& out) const noexcept {
-        return boundary([&]{MembersByName next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
-            if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
-            const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
-                if (member.site().kind==AnnotationSiteKind::Bitfield) continue;
-                const auto name=member.get_name();next.emplace(name,MemberRef(new DynamicTypeMember(owner,name)));
-            }out.swap(next);return Status::Ok;});
-    }
+    Status get_all_members_by_name(MembersByName& out) const noexcept;
     Status get_all_members_by_name(MembersByName* out) const noexcept {return out?get_all_members_by_name(*out):Status::BadParameter;}
-    Status compare_properties(const DynamicType& other,DescriptorComparisonResult& out) const noexcept {
-        return boundary([&]{const auto view=core_->build();out=DescriptorComparison(limits_.validation_steps).types(view.model_type(),other.model_type());return Status::Ok;});
-    }
-    Status equal_to(const DynamicType* other,bool& out,std::size_t steps=1000000) const noexcept {
-        return boundary([&]{if (!other) {out=false;return Status::Ok;}
-            const auto budget=(std::min)(steps,limits_.validation_steps);
-            if (!budget) return Status::OutOfResources;
-            // A frozen enum or union always has members (arena invariant).
-            // A known empty transitional root cannot equal any frozen type:
-            // either its kind or its member properties differ. Do not attempt
-            // to publish the incomplete root merely to answer equals.
-            if (empty_transitional_members()) {out=false;return Status::Ok;}
-            const auto view=core_->build();return publish_equality(DescriptorComparison(budget).type_equality(view.model_type(),other->model_type()),out);});
-    }
+    Status compare_properties(const DynamicType& other,DescriptorComparisonResult& out) const noexcept;
+    Status equal_to(const DynamicType* other,bool& out,std::size_t steps=1000000) const noexcept;
     Status equal_to(const DynamicType* other,bool* out,std::size_t steps=1000000) const noexcept {
         return out?equal_to(other,*out,steps):Status::BadParameter;
     }
-    Status equal_builder(const DynamicTypeBuilder* other,bool& out,std::size_t steps=1000000) const noexcept {
-        return boundary([&]{if (!other) {out=false;return Status::Ok;}
-            if (!steps) return Status::OutOfResources;
-            if (other==this) {out=true;return Status::Ok;}
-            const auto budget=(std::min)({steps,limits_.validation_steps,other->limits_.validation_steps});
-            if (!budget) return Status::OutOfResources;
-            if (empty_transitional_members() || other->empty_transitional_members()) {
-                if (get_kind()!=other->get_kind() || get_member_count()!=other->get_member_count()) {out=false;return Status::Ok;}
-                // The builder-to-builder operation is a native extension.
-                // Different names are conclusive, but an equal partial draft
-                // requires a complete draft property/provenance projection.
-                if (get_name()!=other->get_name()) {out=false;return Status::Ok;}
-                return Status::Unsupported;
-            }
-            const auto a=core_->build(),b=other->core_->build();
-            return publish_equality(DescriptorComparison(budget).type_equality(a.model_type(),b.model_type()),out);});
-    }
-    std::size_t get_member_count() const {
-        const auto kind=core_->get_kind();
-        if (kind==Kind::Bitset) return 0;
-        if (kind==Kind::Alias) {
-            const auto first=core_->effective_member_by_index(0,limits_.validation_steps);
-            if (first && std::holds_alternative<BitfieldSpec>(first->definition())) return 0;
-        }
-        return core_->effective_member_count(limits_.validation_steps);
-    }
-    Status add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags={}) noexcept {
-        return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
-            // XTypes 1.3 §7.5.2.9.4 / Table 55: resolve aliases before
-            // checking whether the underlying kind permits member addition.
-            if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation &&
-                kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
-            add_descriptor_member(*core_,member,limits_,flags);return Status::Ok;});
-    }
+    Status equal_builder(const DynamicTypeBuilder* other,bool& out,std::size_t steps=1000000) const noexcept;
+    std::size_t get_member_count() const;
+    Status add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags={}) noexcept;
     Status add_member(const MemberDescriptorProperties* member,MemberConstructionOptions flags={}) noexcept {
         return member?add_member(*member,flags):Status::BadParameter;
     }
     // Native resolved-value extensions; not an OMG add_member mapping.
-    Status add_enum_literal(const EnumLiteral& literal,std::size_t index) noexcept {
-        return boundary([&]{if (!descriptor_identifier(literal.name,false)) return Status::BadParameter;
-            core_->insert_enumerated_member(index,literal);return Status::Ok;});
-    }
+    Status add_enum_literal(const EnumLiteral& literal,std::size_t index) noexcept;
     Status add_enum_literal(const EnumLiteral* literal,std::size_t index) noexcept {
         return literal?add_enum_literal(*literal,index):Status::BadParameter;
     }
-    Status add_bit_flag(const BitFlag& flag,std::size_t index) noexcept {
-        return boundary([&]{if (!descriptor_identifier(flag.name,false)) return Status::BadParameter;
-            core_->insert_enumerated_member(index,flag);return Status::Ok;});
-    }
+    Status add_bit_flag(const BitFlag& flag,std::size_t index) noexcept;
     Status add_bit_flag(const BitFlag* flag,std::size_t index) noexcept {
         return flag?add_bit_flag(*flag,index):Status::BadParameter;
     }
-    Status apply_custom_annotation(const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
-            auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
-            core_->apply_annotation(resolved.first,resolved.second);return Status::Ok;});
-    }
+    Status apply_custom_annotation(const AnnotationStringDescriptor& annotation) noexcept;
     Status apply_custom_annotation(const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_custom_annotation(*annotation):Status::BadParameter;
     }
-    Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
-        return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
-            return core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
-                auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
-                target.apply_annotation_to_member(site,index,resolved.first,resolved.second);return true;
-            })?Status::Ok:Status::BadParameter;});
-    }
+    Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept;
     Status apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor* annotation) noexcept {
         return annotation?apply_custom_annotation_to_member(id,*annotation):Status::BadParameter;
     }
-    Status build(TypeHandle& out) const noexcept {
-        return boundary([&]{auto next=std::make_shared<const DynamicType>(core_->build().model_type());out=std::move(next);return Status::Ok;});
-    }
+    Status build(TypeHandle& out) const noexcept;
     Status build(TypeHandle* out) const noexcept {return out?build(*out):Status::BadParameter;}
     Status get_member_by_index(MemberRef& out,std::size_t index) const noexcept {
         return query(out,[&]{return core_->effective_member_by_index(index,limits_.validation_steps);});
@@ -511,12 +348,7 @@ private:
     // builder, but cannot yet publish a DynamicType. Its current member
     // maps are empty. Never suppress other publication failures, including
     // a union with inherited branches or an invalid nonempty declaration.
-    bool empty_transitional_members() const {
-        const auto spec=core_->descriptor();
-        if (const auto* e=std::get_if<EnumSpec>(spec.get())) return e->literals.empty();
-        if (const auto* u=std::get_if<UnionSpec>(spec.get())) return u->branches.empty() && !u->base;
-        return false;
-    }
+    bool empty_transitional_members() const;
     template<class Q> Status query(MemberRef& out,Q&& q) const noexcept {
         return boundary([&]{auto member=q();if (!member) return Status::BadParameter;
             const auto kind=core_->get_kind();
@@ -529,9 +361,7 @@ private:
 };
 using BuilderHandle=std::shared_ptr<DynamicTypeBuilder>;
 class FactoryCore final {
-    template<class F> static Status make(BuilderHandle& out,ArenaLimits limits,F&& factory) noexcept {
-        return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(factory(),limits);out=std::move(next);return Status::Ok;});
-    }
+    template<class F> static Status make(BuilderHandle& out,ArenaLimits limits,F&& factory) noexcept;
 public:
     // Stateless factory: all ownership belongs to returned handles. There
     // is no registry/cache to clear and no mutable singleton lifetime race.
@@ -546,53 +376,19 @@ public:
         if (type && !type->factory_primitive_) type.reset();
         return Status::Ok;
     }
-    static Status create_bitmask_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
-        if (!bound || bound>64) return Status::BadParameter;
-        // The bound-only operation has no name/extensibility arguments.
-        // Use a deterministic valid native name and the existing default
-        // descriptor extensibility. This is a candidate policy, not a
-        // standardized spelling or a globally registered type name.
-        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_bitmask_builder(
-            std::string("Bitmask")+std::to_string(bound),bound,Extensibility::Appendable,limits);});
-    }
-    static Status create_string_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
-        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String8,bound,limits);});
-    }
-    static Status create_wstring_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
-        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String16,bound,limits);});
-    }
-    static Status create_sequence_type(const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
-        if (!element) return Status::BadParameter;
-        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_sequence_builder(element->model_type(),bound,limits);});
-    }
-    static Status create_array_type(const TypeHandle& element,const std::vector<std::uint32_t>& bound,BuilderHandle& out,ArenaLimits limits) noexcept {
-        if (!element) return Status::BadParameter;
-        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_array_builder(element->model_type(),bound,limits);});
-    }
-    static Status create_map_type(const TypeHandle& key,const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
-        if (!key || !element) return Status::BadParameter;
-        return make(out,limits,[&]{auto next=TypeBuilderFactoryCore::create_map_builder(key->model_type(),element->model_type(),bound,limits);
-            (void)next->build();return next;});
-    }
+    static Status create_bitmask_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept;
+    static Status create_string_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept;
+    static Status create_wstring_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept;
+    static Status create_sequence_type(const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept;
+    static Status create_array_type(const TypeHandle& element,const std::vector<std::uint32_t>& bound,BuilderHandle& out,ArenaLimits limits) noexcept;
+    static Status create_map_type(const TypeHandle& key,const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept;
     static Status create_type(const TypeDescriptorProperties& d,BuilderHandle& out,ArenaLimits limits,
-            DescriptorConstructionOptions options={}) noexcept {
-        return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(create_descriptor_builder(d,limits,options),limits);
-            out=std::move(next);return Status::Ok;});
-    }
-    static Status create_type_copy(const TypeHandle& source,BuilderHandle& out,ArenaLimits limits) noexcept {
-        if(!source)return Status::BadParameter;
-        return boundary([&]{return create_type_copy(source->model_type(),out,limits);});
-    }
+            DescriptorConstructionOptions options={}) noexcept;
+    static Status create_type_copy(const TypeHandle& source,BuilderHandle& out,ArenaLimits limits) noexcept;
     // import/provider가 이미 보유한 native snapshot에는 임시 PSM 객체를
     // 만들 필요가 없다. 기존 builder copy와 성공 후 output 발행을 재사용한다.
-    static Status create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits) noexcept {
-        if(!source)return Status::BadParameter;
-        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits);});
-    }
-    static Status get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept {
-        return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits),DynamicType::FactoryPrimitiveTag{});
-            out=std::move(next);return Status::Ok;});
-    }
+    static Status create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits) noexcept;
+    static Status get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept;
 };
 namespace traditional {
 // Pointer argument style. Shared handles are provisional, not DDS _var ABI.

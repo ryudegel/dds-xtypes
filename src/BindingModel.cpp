@@ -2,629 +2,9 @@
 #include <dds/xtypes/detail/BindingMapping.hpp>
 #include <dds/xtypes/detail/DescriptorComparison.hpp>
 #include <dds/xtypes/detail/BuiltinApplication.hpp>
+#include <new>
 
 namespace dds::xtypes::detail {
-
-// Descriptor 비교: 같은 immutable TypeRef, cycle 탐색 및 누적 비교 budget을 사용한다.
-DescriptorComparisonResult DescriptorComparison::types(const TypeRef& a,const TypeRef& b) {
-        reset();return enqueue(a,b)?finish():DescriptorComparisonResult::NotEqual;
-    }
-
-DescriptorComparisonResult DescriptorComparison::descriptors(const TypeDescriptorProperties& a,const TypeDescriptorProperties& b) {
-        reset();return properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
-    }
-
-DescriptorComparisonResult DescriptorComparison::members(const MemberDescriptorProperties& a,const MemberDescriptorProperties& b) {
-        reset();return properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
-    }
-
-DescriptorComparisonResult DescriptorComparison::annotations(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b) {
-        reset();return annotation_properties(a,b)?finish():DescriptorComparisonResult::NotEqual;
-    }
-
-DescriptorComparisonResult DescriptorComparison::member_views(const MemberView& a,const MemberView& b) {
-        reset();debit();if (a.same_declaration(b) && a.index()==b.index()) return DescriptorComparisonResult::EqualSubset;
-        if (a.site().kind==AnnotationSiteKind::Discriminator || b.site().kind==AnnotationSiteKind::Discriminator ||
-            a.site().kind==AnnotationSiteKind::Bitfield || b.site().kind==AnnotationSiteKind::Bitfield)
-            return DescriptorComparisonResult::Unavailable;
-        try {return member_properties(a,b)?finish():DescriptorComparisonResult::NotEqual;}
-        catch (const UnsupportedAnnotationLiteral&) {return DescriptorComparisonResult::Unavailable;}
-        catch (const std::overflow_error&) {return DescriptorComparisonResult::Unavailable;}
-        catch (const std::invalid_argument&) {return DescriptorComparisonResult::Unavailable;}
-    }
-
-EqualityDecision DescriptorComparison::type_equality(const TypeRef& a,const TypeRef& b) {
-        reset(true);return decision(enqueue(a,b)?finish():DescriptorComparisonResult::NotEqual);
-    }
-
-EqualityDecision DescriptorComparison::type_descriptor_equality(const TypeDescriptorProperties& a,const TypeDescriptorProperties& b) {
-        reset(true);return decision(properties(a,b)?finish():DescriptorComparisonResult::NotEqual);
-    }
-
-EqualityDecision DescriptorComparison::member_descriptor_equality(const MemberDescriptorProperties& a,const MemberDescriptorProperties& b) {
-        reset(true);return decision(properties(a,b)?finish():DescriptorComparisonResult::NotEqual);
-    }
-
-EqualityDecision DescriptorComparison::annotation_equality(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b) {
-        reset(true);return decision(annotation_properties(a,b)?finish():DescriptorComparisonResult::NotEqual);
-    }
-
-EqualityDecision DescriptorComparison::member_equality(const MemberView& a,const MemberView& b) {
-        reset(true);debit();
-        if (a.same_declaration(b) && a.index()==b.index()) return EqualityDecision::Equal;
-        if (a.site().kind!=b.site().kind || a.index()!=b.index()) return EqualityDecision::NotEqual;
-        if (!enqueue(a.declaring_type(),b.declaring_type())) return EqualityDecision::NotEqual;
-        if (a.site().kind==AnnotationSiteKind::Discriminator || a.site().kind==AnnotationSiteKind::Bitfield) unavailable_=true;
-        else try {if (!member_properties(a,b)) return EqualityDecision::NotEqual;}
-        catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}
-        catch (const std::overflow_error&) {unavailable_=true;}
-        catch (const std::invalid_argument&) {unavailable_=true;}
-        return decision(finish());
-    }
-
-bool DescriptorComparison::annotation_properties(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor& b) {
-        debit();if (bool(a.type())!=bool(b.type()) || a.values().size()!=b.values().size()) return false;
-        auto it=b.values().begin();for (const auto& entry:a.values()) {
-            if (!sequence(entry.first,it->first) || !sequence(entry.second,it->second)) return false;
-            ++it;
-        }
-        // IDL 4.2 §§8.3.1.5, 8.3.3.1–4 define one declaration per
-        // contextual builtin, independently of the constant domain at its
-        // application site. The retained canonical signature and exact map
-        // prove descriptor equality, not equality of native domain schemas.
-        if (complete_ && (a.is_contextual_builtin_projection() || b.is_contextual_builtin_projection())) {
-            if (a.type() && b.type() && !sequence(a.type()->name(),b.type()->name())) return false;
-            if (a.has_retained_builtin_signature() && b.has_retained_builtin_signature()) return true;
-            unavailable_=true;return true;
-        }
-        const auto l=a.type_ref(),r=b.type_ref();
-        if (l && r) {if (!enqueue(l,r)) return false;}
-        else if (a.type()!=b.type() || (complete_ && a.type())) unavailable_=true;
-        return true;
-    }
-
-bool DescriptorComparison::enqueue(const TypeRef& a,const TypeRef& b) {
-        debit();if (!a || !b) return bool(a)==bool(b);
-        if (a.same_snapshot(b)) return true;
-        if (seen_.emplace(key(a),key(b)).second) work_.emplace_back(a,b);
-        return true;
-    }
-
-bool DescriptorComparison::link(const DescriptorTypeLink& a,const DescriptorTypeLink& b) {
-        debit();if (!a.valid() || !b.valid()) {unavailable_=true;return true;}
-        if (a.present()!=b.present()) return false;
-        if (!a.present()) return true;
-        if (a.type && b.type) return enqueue(a.type,b.type);
-        if (a.implicit && b.implicit) return a.implicit==b.implicit;
-        const auto& explicit_type=a.type?a.type:b.type;
-        const auto implicit=a.implicit?a.implicit:b.implicit;
-        if (binding_kind(explicit_type.spec())!=*implicit) return false;
-        // An implicit link denotes an unannotated primitive, not every
-        // declaration of that kind. Unrelated arena sidecars are immaterial.
-        if (!explicit_type.custom_annotations({explicit_type.node(),AnnotationSiteKind::Type,0}).empty()) return false;
-        if (type_sidecars(explicit_type)) unavailable_=true;
-        return true;
-    }
-
-bool DescriptorComparison::properties(const TypeDescriptorProperties& a,const TypeDescriptorProperties& b) {
-        return a.kind==b.kind && sequence(a.name,b.name) && sequence(a.bound,b.bound) &&
-            link(a.base_type,b.base_type) && link(a.discriminator_type,b.discriminator_type) &&
-            link(a.element_type,b.element_type) && link(a.key_element_type,b.key_element_type);
-    }
-
-bool DescriptorComparison::properties(const MemberDescriptorProperties& a,const MemberDescriptorProperties& b) {
-        if (!sequence(a.name,b.name) || a.id!=b.id || a.index!=b.index || a.default_label!=b.default_label ||
-                !sequence(a.label,b.label) || bool(a.default_value)!=bool(b.default_value)) return false;
-        if (a.default_value && !sequence(*a.default_value,*b.default_value)) return false;
-        return link(a.type,b.type);
-    }
-
-void DescriptorComparison::flags(const CollectionFlags& a,const CollectionFlags& b) {
-        if (a.try_construct!=b.try_construct || a.external!=b.external) unavailable_=true;
-        // Nondefault element/key policies without a complete annotation
-        // projection are not proven equal by resolved flags alone.
-        if (complete_ && (a.try_construct!=TryConstruct::Discard || b.try_construct!=TryConstruct::Discard ||
-                a.external || b.external)) unavailable_=true;
-    }
-
-bool DescriptorComparison::annotation_maps(const AnnotationAttachments::List& a,const AnnotationAttachments::List& b,
-            const TypeRef& owner_a,const TypeRef& owner_b) {
-        debit();if (a.size()!=b.size()) return false;
-        for (std::size_t i=0;i<a.size();++i) {
-            debit();const auto& x=a[i];const auto& y=b[i];
-            if (!sequence(x.declaration->name(),y.declaration->name())) return false;
-            const auto lt=annotation_type_ref(*x.declaration,owner_a),rt=annotation_type_ref(*y.declaration,owner_b);
-            if (lt && rt) {if (!enqueue(lt,rt)) return false;}
-            else unavailable_=true; // a legacy adapter is not a standard type reference
-            if (!x.lexical || !y.lexical) {unavailable_=true;continue;}
-            if (x.lexical->size()!=y.lexical->size()) return false;
-            auto other=y.lexical->begin();for (const auto& entry:*x.lexical) {
-                if (!sequence(entry.first,other->first) || !sequence(entry.second,other->second)) return false;
-                ++other;
-            }
-            // Legacy schema references cannot be declared normatively equal by name alone.
-        }
-        return true;
-    }
-
-bool DescriptorComparison::canonical_enum_builtin(const TypeRef& a,const TypeRef& b) {
-        const auto& l=std::get<AnnotationSpec>(a.spec());
-        const auto& r=std::get<AnnotationSpec>(b.spec());
-        if (l.name!=r.name) return false;
-        const auto* entry=find_builtin_annotation(l.name);
-        if (!entry || !enum_backed_builtin_projection(entry->form)) return false;
-        const std::size_t count=entry->form==BuiltinParameterForm::Verbatim?3u:1u;
-        if (l.parameters.size()!=count || r.parameters.size()!=count) return false;
-        // Fixed small schema construction has an explicit independent limit
-        // and conservative shared work charge; no global cache or retained
-        // duplicate schema. Exact comparison consumes the remaining budget.
-        debit(512);
-        const auto schema=make_builtin_declaration(entry->name,{{8,8},128,32,512},{4,512,128});
-        const auto canonical=annotation_type_ref(*schema);
-        ResolvedTypeComparison left(remaining_);
-        const bool left_equal=left.compare(a,canonical);remaining_=left.remaining_steps();
-        if (!left_equal) return false;
-        ResolvedTypeComparison right(remaining_);
-        const bool right_equal=right.compare(b,canonical);remaining_=right.remaining_steps();
-        return right_equal;
-    }
-
-bool DescriptorComparison::builtin_maps(const BuiltinOccurrences& a,const BuiltinOccurrences& b,
-            bool enumerated_projection,bool enum_value,bool contextual) {
-        debit();
-        if (a.size()!=b.size()) {if (enumerated_projection) return false;unavailable_=true;return true;}
-        for (std::size_t i=0;i<a.size();++i) {
-            debit();const auto& l=*a[i];const auto& r=*b[i];
-            if (!sequence(l.name,r.name)) return false;
-            // These fixed catalog forms have complete supported canonical
-            // type projections. A catalog name identifies the same schema
-            // used by get_annotation; no per-occurrence arena is needed.
-            // Contextual any/range signatures remain unknown.
-            const auto* entry=find_builtin_annotation(l.name);
-            // For a verified enum literal, @value names the same standard
-            // builtin on both sides. Its retained map has already been checked
-            // against the Int32 literal value. This does not expose a generic
-            // ANY DynamicType or prove arbitrary contextual descriptor equality.
-            if (!entry || (!fixed_builtin_projection(entry->form) && !(enum_value && l.name=="value") &&
-                    !(contextual && contextual_value_name(l.name)))) unavailable_=true;
-            if (!l.lexical || !r.lexical) {unavailable_=true;continue;}
-            if (l.lexical->size()!=r.lexical->size()) return false;
-            if (l.lexical->size()>1024) unavailable_=true;
-            auto other=r.lexical->begin();for (const auto& e:*l.lexical) {
-                if (!sequence(e.first,other->first) || !sequence(e.second,other->second)) return false;
-                if (e.first.size()>256 || e.second.size()>256) unavailable_=true;
-                ++other;
-            }
-        }
-        return true;
-    }
-
-bool DescriptorComparison::mixed_order(const AnnotationAttachments::List& ac,const BuiltinOccurrences& ab,
-            const AnnotationAttachments::List& bc,const BuiltinOccurrences& bb) {
-        debit();
-        if (ac.size()!=bc.size() || ab.size()!=bb.size() || ac.empty() || ab.empty()) return true;
-        if (!ac.front().order || !ab.front()->order || !bc.front().order || !bb.front()->order) {
-            unavailable_=true;return true;
-        }
-        std::size_t ci=0,bi=0,cj=0,bj=0;
-        while (ci<ac.size() || bi<ab.size()) {
-            debit();
-            const bool left=ci==ac.size() || (bi<ab.size() && *ab[bi]->order<*ac[ci].order);
-            const bool right=cj==bc.size() || (bj<bb.size() && *bb[bj]->order<*bc[cj].order);
-            if (left!=right) {
-                const auto& ln=left?ab[bi]->name:ac[ci].declaration->name();
-                const auto& rn=right?bb[bj]->name:bc[cj].declaration->name();
-                if (!sequence(ln,rn)) return false;
-                // Native-only attachments can use a reserved builtin name;
-                // category identity alone cannot disprove standard equality.
-                unavailable_=true;
-            }
-            if (left) ++bi;else ++ci;
-            if (right) ++bj;else ++cj;
-        }
-        return true;
-    }
-
-bool DescriptorComparison::contextual_site_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index) {
-        if (!complete_) return false;
-        const bool alias=kind==AnnotationSiteKind::Type && std::holds_alternative<AliasSpec>(owner.spec());
-        if (!alias && kind!=AnnotationSiteKind::StructMember && kind!=AnnotationSiteKind::UnionBranch) return false;
-        debit();const auto metadata=owner.metadata();
-        const MemberDefaultSite site{owner.node(),index};
-        const auto target=alias?std::get<AliasSpec>(owner.spec()).base:member_default_target(owner.spec(),site).type;
-        const AnnotationValue* actual_default=nullptr;const NumericRange* actual_range=nullptr;
-        if (metadata) {
-            const auto& p=metadata->parts();
-            if (p.defaults) actual_default=alias?p.defaults->explicit_alias(owner.node()):p.defaults->explicit_at(site);
-            if (p.ranges) actual_range=alias?p.ranges->declared_alias(owner.node()):p.ranges->declared_member(site);
-        }
-        std::optional<AnnotationValue> expected_default;NumericRange expected_range;
-        try {
-            for (const auto& occurrence:owner.builtin_occurrences({owner.node(),kind,index})) {
-                debit();const auto& o=*occurrence;
-                if (!contextual_value_name(o.name)) continue;
-                if (!o.lexical || o.lexical->size()!=(o.name=="range"?2u:1u)) return false;
-                const auto parse=[&](const char* key)->AnnotationValue {
-                    const auto it=o.lexical->find(key);
-                    if (it==o.lexical->end() || it->second.size()>256) throw std::invalid_argument("contextual lexical projection");
-                    auto value=AnnotationLiteral::parse(*owner.arena(),target,it->second,remaining_);
-                    std::size_t bytes=1024;
-                    AnnotationDeclaration::validate_constant(*owner.arena(),target,value,bytes,remaining_);
-                    return value;
-                };
-                if (o.name=="default") expected_default=parse("value");
-                else {
-                    if (o.name=="range") {expected_range.min=parse("min");expected_range.max=parse("max");}
-                    else if (o.name=="min") expected_range.min=parse("value");
-                    else expected_range.max=parse("value");
-                    validate_numeric_range(*owner.arena(),target,expected_range,remaining_);
-                }
-            }
-            if (bool(expected_default)!=bool(actual_default) ||
-                    (actual_default && *expected_default!=*actual_default)) return false;
-            const bool has_range=bool(expected_range.min) || bool(expected_range.max);
-            return has_range==bool(actual_range) && (!actual_range ||
-                (expected_range.min==actual_range->min && expected_range.max==actual_range->max));
-        } catch (const UnsupportedAnnotationLiteral&) {return false;}
-        catch (const std::invalid_argument&) {return false;}
-        catch (const std::overflow_error&) {return false;}
-    }
-
-bool DescriptorComparison::text_projection(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index) {
-        const AnnotationSite site{owner.node(),kind,index};
-        const auto metadata=owner.metadata();
-        const auto* actual=metadata && metadata->parts().builtin?metadata->parts().builtin->text_at(site):nullptr;
-        // Decoded hash_id is not evidence of an equivalent source occurrence.
-        if (actual && actual->decoded_hash_id()) return false;
-        std::size_t count=0;bool unit_seen=false;
-        try {
-            for (const auto& occurrence:owner.builtin_occurrences(site)) {
-                debit();const auto& o=*occurrence;
-                if (o.name=="unit") {
-                    const bool supported_site=(kind==AnnotationSiteKind::Type && std::holds_alternative<AliasSpec>(owner.spec())) ||
-                        kind==AnnotationSiteKind::StructMember || kind==AnnotationSiteKind::UnionBranch;
-                    if (!supported_site || unit_seen || !actual || !actual->unit()) return false;
-                    const auto target=kind==AnnotationSiteKind::Type?std::get<AliasSpec>(owner.spec()).base:
-                        member_default_target(owner.spec(),{owner.node(),index}).type;
-                    const auto resolved=resolve_alias_node(target,[&](NodeId node)->const TypeSpec& {return owner.arena()->at(node);},remaining_);
-                    const auto target_kind=binding_kind(owner.arena()->at(resolved));
-                    if (!is_primitive(target_kind) && target_kind!=Kind::String8 && target_kind!=Kind::String16 && target_kind!=Kind::Enum) return false;
-                    const auto values=retained_builtin_values(o,1);
-                    if (!values || !sequence(*actual->unit(),std::get<std::string>((*values)[0]))) return false;
-                    unit_seen=true;
-                } else if (o.name=="verbatim") {
-                    if (!actual || count>=actual->verbatim().size()) return false;
-                    const auto values=retained_builtin_values(o,3);
-                    if (!values) return false;
-                    const auto& item=actual->verbatim()[count++];
-                    if (!sequence(item.language,std::get<std::string>((*values)[0])) ||
-                        item.placement!=static_cast<VerbatimPlacement>(std::get<std::int64_t>((*values)[1])) ||
-                        !sequence(item.text,std::get<std::string>((*values)[2]))) return false;
-                }
-            }
-            return actual?unit_seen==bool(actual->unit()) && count==actual->verbatim().size() && (unit_seen || count!=0):!unit_seen && count==0;
-        } catch (const UnsupportedAnnotationLiteral&) {return false;}
-        catch (const std::invalid_argument&) {return false;}
-        catch (const std::overflow_error&) {return false;}
-    }
-
-bool DescriptorComparison::usage_projection(const TypeRef& owner) {
-        const auto metadata=owner.metadata();
-        const TypeUsageMetadata empty{};
-        const auto& actual=metadata && metadata->parts().usage?metadata->parts().usage->at(owner.node()):empty;
-        if (actual.representations.enclosing!=all_representations) return false;
-        bool topic_seen=false,representation_seen=false;
-        try {
-            for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::Type,0})) {
-                debit();const auto& o=*occurrence;
-                if (o.name=="topic") {
-                    if (topic_seen || !actual.topic || !topic_eligible(owner.spec())) return false;
-                    const auto values=retained_builtin_values(o,2);
-                    if (!values) return false;
-                    const TopicAnnotation expected{std::get<std::string>((*values)[0]),std::get<std::string>((*values)[1])};
-                    validate_topic_annotation(expected);
-                    if (!sequence(expected.name,actual.topic->name) || !sequence(expected.platform,actual.topic->platform)) return false;
-                    topic_seen=true;
-                } else if (o.name=="data_representation") {
-                    if (representation_seen || !actual.representations.declared || !o.lexical || o.lexical->size()!=1) return false;
-                    const auto found=o.lexical->find("allowed_kinds");
-                    if (found==o.lexical->end() || found->second.size()>256) return false;
-                    debit(found->first.size());
-                    const auto mask=AnnotationLiteral::parse_representation_mask(found->second,remaining_);
-                    if (std::get<std::uint64_t>(mask)!=*actual.representations.declared) return false;
-                    representation_seen=true;
-                }
-            }
-            return topic_seen==bool(actual.topic) && representation_seen==bool(actual.representations.declared);
-        } catch (const UnsupportedAnnotationLiteral&) {return false;}
-        catch (const std::invalid_argument&) {return false;}
-        catch (const std::overflow_error&) {return false;}
-    }
-
-bool DescriptorComparison::site_sidecars(const TypeRef& owner,AnnotationSiteKind kind,std::size_t index,
-            bool annotations_compared) {
-        const auto metadata=owner.metadata();if (!metadata) return false;
-        debit();const AnnotationSite site{owner.node(),kind,index};
-        const auto& p=metadata->parts();
-        // At projected sites retained_annotations checks both categories.
-        // Other sites and source-only details remain conservative.
-        if ((kind==AnnotationSiteKind::CollectionElement || kind==AnnotationSiteKind::MapKey) &&
-            p.ranges && p.ranges->declared_collection(site)) return true;
-        if (annotations_compared && complete_) return !text_projection(owner,kind,index);
-        return (!annotations_compared && (!owner.custom_annotations(site).empty() || !owner.builtin_occurrences(site).empty())) ||
-            (p.builtin && p.builtin->text_at(site));
-    }
-
-bool DescriptorComparison::type_sidecars(const TypeRef& owner,bool annotations_compared,bool enumerated_verified,bool contextual) {
-        const auto metadata=owner.metadata();if (!metadata) return false;
-        if (site_sidecars(owner,AnnotationSiteKind::Type,0,annotations_compared)) return true;
-        const auto& p=metadata->parts();const auto id=owner.node();
-        if (complete_ && annotations_compared) {
-            if (!usage_projection(owner)) return true;
-        } else if (p.usage) {
-            debit();const auto& u=p.usage->at(id);
-            if (u.topic || u.representations.declared || u.representations.enclosing!=all_representations) return true;
-        }
-        switch (binding_kind(owner.spec())) {
-        case Kind::Alias:
-            debit();return site_sidecars(owner,AnnotationSiteKind::AliasBase) ||
-                (!contextual && ((p.defaults && p.defaults->explicit_alias(id)) || (p.ranges && p.ranges->declared_alias(id))));
-        case Kind::Map:
-            if (site_sidecars(owner,AnnotationSiteKind::MapKey)) return true;
-            [[fallthrough]];
-        case Kind::Array:case Kind::Sequence:
-            return site_sidecars(owner,AnnotationSiteKind::CollectionElement);
-        case Kind::Union:return site_sidecars(owner,AnnotationSiteKind::Discriminator);
-        case Kind::Enum:
-            debit();return !enumerated_verified && p.builtin && p.builtin->enum_setting(id).present();
-        default:return false; // member sites are checked separately below
-        }
-    }
-
-bool DescriptorComparison::member_sidecars(const MemberView& member,bool contextual) {
-        const auto owner=member.declaring_type();const auto site=member.site();
-        if (site_sidecars(owner,site.kind,site.index,true)) return true;
-        const auto metadata=owner.metadata();if (!metadata) return false;
-        if (site.kind!=AnnotationSiteKind::StructMember && site.kind!=AnnotationSiteKind::UnionBranch) return false;
-        debit();const auto& p=metadata->parts();const MemberDefaultSite member_site{site.node,site.index};
-        return !contextual && ((p.defaults && p.defaults->explicit_at(member_site)) || (p.ranges && p.ranges->declared_member(member_site)));
-    }
-
-bool DescriptorComparison::enumerated_integer(const BuiltinOccurrence& occurrence,std::int64_t expected,bool signed_value) {
-        if (!occurrence.lexical || occurrence.lexical->size()!=1) return false;
-        const auto it=occurrence.lexical->find("value");
-        if (it==occurrence.lexical->end() || it->second.size()>256) return false;
-        try {
-            const auto v=AnnotationLiteral::parse_integer(it->second,signed_value,remaining_);
-            return signed_value?std::get<std::int64_t>(v)==expected:
-                expected>=0 && std::get<std::uint64_t>(v)==static_cast<std::uint64_t>(expected);
-        } catch (const std::invalid_argument&) {return false;}
-    }
-
-bool DescriptorComparison::enumerated_root_projection(const TypeRef& owner,std::uint32_t bound,Extensibility ext,bool mask) {
-        if (!text_projection(owner,AnnotationSiteKind::Type)) return false;
-        bool bound_seen=false,ext_seen=false,ignore_seen=false;
-        const auto metadata=owner.metadata();
-        const auto ignore=!mask && metadata && metadata->parts().builtin?
-            metadata->parts().builtin->enum_setting(owner.node()):AnnotationSetting<bool>{};
-        for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::Type,0})) {
-            debit();const auto& o=*occurrence;
-            if (o.name=="bit_bound") {
-                if (bound_seen || !enumerated_integer(o,bound,false)) return false;
-                bound_seen=true;
-            } else if (o.name=="final" || o.name=="appendable" || o.name=="extensibility") {
-                if (ext_seen || !o.lexical) return false;
-                if (o.name=="extensibility") {
-                    if (o.lexical->size()!=1) return false;
-                    const auto it=o.lexical->find("value");
-                    if (it==o.lexical->end()) return false;
-                    debit(it->second.size());
-                    // Same evaluated enum-literal scope accepted by AnnotationLiteral.
-                    // Preserve lexical spelling for the later annotation-map comparison.
-                    auto literal=std::string_view(it->second);
-                    constexpr std::string_view absolute="::extensibility::", relative="extensibility::";
-                    if (literal.substr(0,absolute.size())==absolute) literal.remove_prefix(absolute.size());
-                    else if (literal.substr(0,relative.size())==relative) literal.remove_prefix(relative.size());
-                    if (literal!=(ext==Extensibility::Final?"FINAL":"APPENDABLE")) return false;
-                } else if (!o.lexical->empty() || (o.name=="final")!=(ext==Extensibility::Final)) return false;
-                ext_seen=true;
-            } else if (o.name=="ignore_literal_names" && !mask) {
-                if (ignore_seen || !ignore.present() || !o.lexical) return false;
-                if (o.lexical->empty()) {
-                    if (ignore.argument()) return false;
-                } else {
-                    if (o.lexical->size()!=1 || !ignore.argument()) return false;
-                    const auto it=o.lexical->find("value");if (it==o.lexical->end()) return false;
-                    debit(it->second.size());
-                    if (it->second!=(*ignore.argument()?"TRUE":"FALSE")) return false;
-                }
-                ignore_seen=true;
-            } else if (o.name!="verbatim") return false; // other source metadata is not yet proven
-        }
-        // Bitmask bound is a Table 50 property; enum bound is not.
-        return (mask || bound==32 || bound_seen) && (ext==Extensibility::Appendable || ext_seen) && ignore_seen==ignore.present();
-    }
-
-bool DescriptorComparison::enumerated_projection(const TypeRef& owner) {
-        debit();
-        if (const auto* e=std::get_if<EnumSpec>(&owner.spec())) {
-            if (!enumerated_root_projection(owner,e->bound,e->ext,false)) return false;
-            std::int64_t next=0;
-            for (std::size_t i=0;i<e->literals.size();++i) {
-                debit();const auto& literal=e->literals[i];bool value_seen=false,default_seen=false;
-                if (!text_projection(owner,AnnotationSiteKind::EnumLiteral,i)) return false;
-                for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::EnumLiteral,i})) {
-                    debit();const auto& o=*occurrence;
-                    if (o.name=="value") {
-                        if (value_seen || !enumerated_integer(o,literal.value,true)) return false;
-                        value_seen=true;
-                    } else if (o.name=="default_literal") {
-                        if (default_seen || !o.lexical || !o.lexical->empty()) return false;
-                        default_seen=true;
-                    } else if (o.name!="verbatim") return false;
-                }
-                if ((!value_seen && literal.value!=next) || literal.is_default!=default_seen) return false;
-                next=static_cast<std::int64_t>(literal.value)+1;
-            }
-            return true;
-        }
-        if (const auto* b=std::get_if<BitmaskSpec>(&owner.spec())) {
-            if (!enumerated_root_projection(owner,b->bound,b->ext,true)) return false;
-            std::uint64_t next=0;
-            for (std::size_t i=0;i<b->flags.size();++i) {
-                debit();const auto& flag=b->flags[i];bool position_seen=false;
-                if (!text_projection(owner,AnnotationSiteKind::BitFlag,i)) return false;
-                for (const auto& occurrence:owner.builtin_occurrences({owner.node(),AnnotationSiteKind::BitFlag,i})) {
-                    debit();const auto& o=*occurrence;
-                    if (o.name=="verbatim") continue;
-                    if (o.name!="position" || position_seen || !enumerated_integer(o,flag.position,false)) return false;
-                    position_seen=true;
-                }
-                if (!position_seen && flag.position!=next) return false;
-                next=static_cast<std::uint64_t>(flag.position)+1;
-            }
-            return true;
-        }
-        return false;
-    }
-
-bool DescriptorComparison::member_properties(const MemberView& a,const MemberView& b) {
-        if (!properties(MemberDescriptorProperties::from(a,remaining_),MemberDescriptorProperties::from(b,remaining_))) return false;
-        const bool enumerated=complete_ && (a.site().kind==AnnotationSiteKind::EnumLiteral || a.site().kind==AnnotationSiteKind::BitFlag) &&
-            a.site().kind==b.site().kind && enumerated_projection(a.declaring_type()) && enumerated_projection(b.declaring_type());
-        const bool contextual_a=contextual_site_projection(a.declaring_type(),a.site().kind,a.site().index);
-        const bool contextual_b=contextual_site_projection(b.declaring_type(),b.site().kind,b.site().index);
-        if (!retained_annotations(a,b,a.declaring_type(),b.declaring_type(),enumerated,
-                enumerated && a.site().kind==AnnotationSiteKind::EnumLiteral,contextual_a && contextual_b)) return false;
-        if (member_sidecars(a,contextual_a) || member_sidecars(b,contextual_b)) unavailable_=true;
-        const auto l=a.get_descriptor(),r=b.get_descriptor();
-        if (l.site.kind!=r.site.kind) {unavailable_=true;return true;}
-        if (const auto* s=std::get_if<StructMember>(&l.definition)) {
-            const auto& t=std::get<StructMember>(r.definition);
-            if (s->key!=t.key || s->optional!=t.optional || s->must_understand!=t.must_understand ||
-                s->external!=t.external || s->try_construct!=t.try_construct) {if (complete_) return false;unavailable_=true;}
-            if (s->non_serialized!=t.non_serialized) unavailable_=true;
-        } else if (const auto* u=std::get_if<UnionBranch>(&l.definition)) {
-            const auto& v=std::get<UnionBranch>(r.definition);
-            if (u->external!=v.external || u->must_understand!=v.must_understand || u->try_construct!=v.try_construct) {if (complete_) return false;unavailable_=true;}
-        } else if (const auto* e=std::get_if<EnumLiteral>(&l.definition)) {
-            const auto& f=std::get<EnumLiteral>(r.definition);
-            if (e->value!=f.value && complete_) return false;
-            if (e->value!=f.value || e->is_default!=f.is_default) unavailable_=true;
-        } else if (const auto* f=std::get_if<BitFlag>(&l.definition)) {
-            if (f->position!=std::get<BitFlag>(r.definition).position) {
-                if (complete_) return false;
-                unavailable_=true;
-            }
-        }
-        return true;
-    }
-
-bool DescriptorComparison::node(const TypeRef& a,const TypeRef& b) {
-        debit();const TypeView x(a),y(b);const auto kind=x.get_kind();
-        if (kind!=y.get_kind()) return false;
-        if (complete_ && kind==Kind::Annotation && canonical_enum_builtin(a,b)) return true;
-        if (!properties(TypeDescriptorProperties::from(x.get_descriptor()),TypeDescriptorProperties::from(y.get_descriptor()))) return false;
-        const bool enumerated=complete_ && (kind==Kind::Enum || kind==Kind::Bitmask) &&
-            enumerated_projection(a) && enumerated_projection(b);
-        const bool contextual_a=contextual_site_projection(a,AnnotationSiteKind::Type);
-        const bool contextual_b=contextual_site_projection(b,AnnotationSiteKind::Type);
-        if (!retained_annotations(x,y,a,b,enumerated,false,contextual_a && contextual_b)) return false;
-        // Sparse sidecars can include source-only properties that are not yet
-        // reconstructable as standard annotations; keep the result conservative.
-        if (type_sidecars(a,true,enumerated,contextual_a) || type_sidecars(b,true,enumerated,contextual_b)) unavailable_=true;
-        // §7.5.2.2.1/.3/.4 defines ordinary collection equality by element/key
-        // type and bounds. Absence of a native anonymous name alone must not
-        // defeat equality. Unprojected metadata and flags remain conservative.
-        if (kind==Kind::Bitset) {
-            unavailable_=true;return true;
-        }
-        if (kind==Kind::Enum || kind==Kind::Bitmask || kind==Kind::Annotation) {
-            // Different resolved enum domains/values or bit positions cannot
-            // represent the same valid declaration and annotation sequence.
-            // Equal resolved facts alone cannot establish equal provenance.
-            if (kind==Kind::Enum) {
-                const auto& l=std::get<EnumSpec>(a.spec());const auto& r=std::get<EnumSpec>(b.spec());
-                if (l.bound!=r.bound || l.ext!=r.ext) {if (complete_) return false;unavailable_=true;}
-                if (l.literals.size()!=r.literals.size()) return false;
-                for (std::size_t i=0;i<l.literals.size();++i) {
-                    debit();if (l.literals[i].value!=r.literals[i].value) {if (complete_) return false;unavailable_=true;}
-                }
-                if (default_literal_index(l.literals)!=default_literal_index(r.literals)) {if (complete_) return false;unavailable_=true;}
-            } else if (kind==Kind::Bitmask) {
-                const auto& l=std::get<BitmaskSpec>(a.spec());const auto& r=std::get<BitmaskSpec>(b.spec());
-                if (l.ext!=r.ext) {if (complete_) return false;unavailable_=true;}
-                if (l.flags.size()!=r.flags.size()) return false;
-                for (std::size_t i=0;i<l.flags.size();++i) {
-                    debit();if (l.flags[i].position!=r.flags[i].position) {if (complete_) return false;unavailable_=true;}
-                }
-            }
-            // Compare observable member properties. A verified enumerated
-            // projection permits a positive decision; unexplained provenance
-            // remains unavailable.
-            const auto left=x.get_all_members(remaining_),right=y.get_all_members(remaining_);
-            debit(left.size());debit(right.size());if (left.size()!=right.size()) return false;
-            for (std::size_t i=0;i<left.size();++i) {
-                if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_)) ||
-                    !retained_annotations(left[i],right[i],left[i].declaring_type(),right[i].declaring_type(),enumerated,
-                        enumerated && kind==Kind::Enum)) return false;
-                if (member_sidecars(left[i]) || member_sidecars(right[i])) unavailable_=true;
-                if (kind==Kind::Annotation && (!left[i].get_id() || !right[i].get_id())) unavailable_=true;
-            }
-            if (kind!=Kind::Annotation) {
-                if (!enumerated) unavailable_=true;
-            }
-            return true;
-        }
-        if (kind==Kind::Sequence) flags(std::get<SequenceSpec>(a.spec()).element_flags,std::get<SequenceSpec>(b.spec()).element_flags);
-        if (kind==Kind::Array) flags(std::get<ArraySpec>(a.spec()).element_flags,std::get<ArraySpec>(b.spec()).element_flags);
-        if (kind==Kind::Map) {
-            const auto& l=std::get<MapSpec>(a.spec());const auto& r=std::get<MapSpec>(b.spec());flags(l.key_flags,r.key_flags);flags(l.element_flags,r.element_flags);
-        }
-        if (kind!=Kind::Structure && kind!=Kind::Union) return true;
-        if (kind==Kind::Structure) {
-            const auto& l=std::get<StructSpec>(a.spec());const auto& r=std::get<StructSpec>(b.spec());
-            if (l.ext!=r.ext || l.nested!=r.nested) {if (complete_) return false;unavailable_=true;}
-            if (l.autoid!=r.autoid) unavailable_=true;
-        } else {
-            const auto& l=std::get<UnionSpec>(a.spec());const auto& r=std::get<UnionSpec>(b.spec());
-            if (l.ext!=r.ext || l.nested!=r.nested) {if (complete_) return false;unavailable_=true;}
-            if (l.base || r.base || l.autoid!=r.autoid ||
-                l.id_policy!=r.id_policy || l.discriminator_key!=r.discriminator_key ||
-                l.discriminator_try_construct!=r.discriminator_try_construct) unavailable_=true;
-        }
-        const auto left=x.get_all_members(remaining_),right=y.get_all_members(remaining_);
-        debit(left.size());debit(right.size());if (left.size()!=right.size()) return false;
-        for (std::size_t i=0;i<left.size();++i) {
-            const auto l=left[i].get_descriptor(),r=right[i].get_descriptor();
-            if (l.site.kind!=r.site.kind) return false;
-            const auto& lm=left[i];const auto& rm=right[i];
-            const bool lc=contextual_site_projection(lm.declaring_type(),lm.site().kind,lm.site().index);
-            const bool rc=contextual_site_projection(rm.declaring_type(),rm.site().kind,rm.site().index);
-            if (!retained_annotations(lm,rm,lm.declaring_type(),rm.declaring_type(),false,false,lc && rc)) return false;
-            if (member_sidecars(lm,lc) || member_sidecars(rm,rc)) unavailable_=true;
-            try {
-                if (!properties(MemberDescriptorProperties::from(left[i],remaining_),MemberDescriptorProperties::from(right[i],remaining_))) return false;
-            } catch (const UnsupportedAnnotationLiteral&) {unavailable_=true;}
-            catch (const std::overflow_error&) {unavailable_=true;}
-            catch (const std::invalid_argument&) {unavailable_=true;}
-            if (const auto* s=std::get_if<StructMember>(&l.definition)) {
-                const auto& t=std::get<StructMember>(r.definition);
-                if (s->key!=t.key || s->optional!=t.optional || s->must_understand!=t.must_understand ||
-                    s->external!=t.external || s->try_construct!=t.try_construct) {if (complete_) return false;unavailable_=true;}
-                if (s->non_serialized!=t.non_serialized) unavailable_=true;
-            } else {
-                const auto& u=std::get<UnionBranch>(l.definition);const auto& v=std::get<UnionBranch>(r.definition);
-                if (u.external!=v.external || u.must_understand!=v.must_understand || u.try_construct!=v.try_construct) {if (complete_) return false;unavailable_=true;}
-            }
-        }
-        return true;
-    }
-
-DescriptorComparisonResult DescriptorComparison::finish() {
-        for (std::size_t i=0;i<work_.size();++i) {const auto current=work_[i];if (!node(current.first,current.second)) return DescriptorComparisonResult::NotEqual;}
-        return unavailable_?DescriptorComparisonResult::Unavailable:DescriptorComparisonResult::EqualSubset;
-    }
 
 // builtin annotation의 형식 검증/하향 변환/발행은 기존 TypeBuilderCore를 재사용한다.
 std::shared_ptr<const AnnotationDeclaration> make_contextual_builtin_declaration(
@@ -978,6 +358,320 @@ void apply_builtin_lexical_annotation(TypeBuilderCore& builder,AnnotationSiteKin
 } // namespace dds::xtypes::detail
 
 namespace dds::xtypes::detail::binding_candidate {
+
+// Shared failure classification and common binding operations (FSR-002/006).
+Status classify_active_exception() noexcept {
+    try {throw;}
+    catch (const UnsupportedDescriptorConstruction&) {return Status::Unsupported;}
+    catch (const UnsupportedAnnotationLiteral&) {return Status::Unsupported;}
+    catch (const std::bad_alloc&) {return Status::OutOfResources;}
+    catch (const std::length_error&) {return Status::OutOfResources;}
+    catch (const std::invalid_argument&) {return Status::BadParameter;}
+    catch (const std::out_of_range&) {return Status::BadParameter;}
+    catch (const std::logic_error&) {return Status::Precondition;}
+    catch (...) {return Status::Error;}
+}
+
+Status restore_builtin(const BuiltinOccurrenceRef& a,AnnotationStringDescriptor& out,ArenaLimits limits,
+        const TypeRef& contextual_target) {
+    if (!a || !a->lexical) return Status::Unsupported;
+    auto declaration=make_builtin_declaration(a->name,limits);
+    if (!declaration && contextual_target)
+        declaration=make_contextual_builtin_declaration(a->name,contextual_target,limits);
+    if (!declaration) return Status::Unsupported;
+    for (const auto& e:*a->lexical) if (e.first.size()>256 || e.second.size()>256) return Status::Unsupported;
+    const auto* entry=find_builtin_annotation(a->name);
+    const bool contextual=entry && builtin_contextual_form(entry->form) && bool(contextual_target);
+    auto next=AnnotationStringDescriptor::restore(declaration,*a->lexical,annotation_type_ref(*declaration),contextual);
+    // Only this canonical factory path may attest the original IDL signature.
+    // A caller-supplied contextual flag cannot establish builtin identity.
+    next.retained_builtin_=contextual;
+    out=std::move(next);return Status::Ok;
+}
+
+std::string DynamicType::get_name() const {return TypeDescriptorProperties::from(view_.get_descriptor()).name;}
+
+std::size_t DynamicType::get_member_count() const {
+        const auto resolved=view_.model_type().resolve_alias();
+        return binding_kind(resolved.spec())==Kind::Bitset?0:view_.get_member_count();
+    }
+
+Status DynamicType::get_descriptor(TypeDescriptorProperties& out) const noexcept {
+        return boundary([&]{auto next=TypeDescriptorProperties::from(view_.get_descriptor());out=std::move(next);return Status::Ok;});
+    }
+
+Status DynamicType::get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept {
+        return boundary([&]{auto next=TypeDescriptorProperties::from(view_.get_descriptor());
+            auto flags=projected_options(view_);out=std::move(next);options=flags;return Status::Ok;});
+    }
+
+Status DynamicType::get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
+        return boundary([&]{return get_retained_annotation(view_,out,index);});
+    }
+
+Status DynamicType::get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
+        return boundary([&]{return restore_custom(view_.custom_annotation(index),out);});
+    }
+
+Status DynamicType::get_verbatim_text(VerbatimDescriptorValue& out,std::size_t index) const noexcept {
+        return boundary([&]{const auto owner=model_type();return retained_verbatim(owner,{owner.node(),AnnotationSiteKind::Type,0},out,index);});
+    }
+
+Status DynamicType::get_all_members(MembersById& out) const noexcept {
+        return boundary([&]{MembersById next;for (auto member:view_.get_all_members()) {
+            const auto id=member.get_id();
+            if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
+            if (id) next.emplace(*id,std::make_shared<const DynamicTypeMember>(std::move(member)));
+        }out.swap(next);return Status::Ok;});
+    }
+
+Status DynamicType::get_all_members_by_name(MembersByName& out) const noexcept {
+        return boundary([&]{MembersByName next;for (auto member:view_.get_all_members()) {
+            if (member.site().kind==AnnotationSiteKind::Bitfield) continue; // native extension, not Table 51
+            auto name=member.get_name();next.emplace(std::move(name),std::make_shared<const DynamicTypeMember>(std::move(member)));
+        }out.swap(next);return Status::Ok;});
+    }
+
+DescriptorComparisonResult DynamicType::compare_properties(const DynamicType& other,std::size_t steps) const {
+        return DescriptorComparison(steps).types(model_type(),other.model_type());
+    }
+
+Status DynamicType::equal_to(const DynamicType* other,bool& out,std::size_t steps) const noexcept {
+        return boundary([&]{return publish_equality(other?DescriptorComparison(steps).type_equality(model_type(),other->model_type()):EqualityDecision::NotEqual,out);});
+    }
+
+std::string DynamicTypeBuilder::get_name() const {
+        const auto kind=get_kind();
+        if (descriptor_collection(kind)) return TypeDescriptorProperties::from(core_->build().get_descriptor()).name;
+        const auto fixed=predefined_descriptor_name(kind);return fixed.empty()?core_->get_name():std::string(fixed);
+    }
+
+Status DynamicTypeBuilder::get_descriptor(TypeDescriptorProperties& out,DescriptorConstructionOptions& options) const noexcept {
+        return boundary([&]{const auto spec=core_->descriptor();
+            const auto* enumeration=std::get_if<EnumSpec>(spec.get());
+            const auto* union_type=std::get_if<UnionSpec>(spec.get());
+            // Only the known incomplete root forms bypass full publication.
+            // For valid roots keep all links in one shared arena snapshot;
+            // do not hide arbitrary build failures behind a local projection.
+            const bool incomplete=(enumeration && enumeration->literals.empty()) ||
+                (union_type && union_type->branches.empty());
+            auto next=incomplete?TypeDescriptorProperties::from_spec(*spec,[&](NodeId node){return core_->descriptor_link(node);})
+                :TypeDescriptorProperties::from(core_->build().get_descriptor());
+            auto flags=projected_options(*spec);out=std::move(next);options=flags;return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::get_custom_annotation_count(std::size_t& out) const noexcept {
+        return boundary([&]{out=core_->custom_annotations(limits_.validation_steps).size();return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::get_annotation_count(std::size_t& out) const noexcept {
+        return boundary([&]{const auto count=core_->custom_annotations(limits_.validation_steps).size();
+            out=count+core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps).size();return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::get_annotation(AnnotationStringDescriptor& out,std::size_t index) const noexcept {
+        return boundary([&]{const auto custom=core_->custom_annotations(limits_.validation_steps);
+            const auto list=core_->builtin_occurrences(AnnotationSiteKind::Type,0,limits_.validation_steps);
+            const auto selected=select_annotation_occurrence(custom.size(),list.size(),index,
+                [&](std::size_t i){return custom[i].application_order();},[&](std::size_t i){return list[i]->order;},limits_.validation_steps);
+            if (!selected) return Status::BadParameter;
+            if (!selected->builtin) return restore_custom(custom[selected->index],out);
+            const auto& occurrence=list[selected->index];const auto* entry=find_builtin_annotation(occurrence->name);
+            if (entry && builtin_contextual_form(entry->form) && occurrence->lexical)
+                return restore_builtin(occurrence,out,limits_,contextual_builtin_target(*core_,AnnotationSiteKind::Type,0,occurrence->name,limits_));
+            return restore_builtin(occurrence,out,limits_);});
+    }
+
+Status DynamicTypeBuilder::apply_annotation(const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{return apply_descriptor_annotation(*core_,AnnotationSiteKind::Type,0,annotation,limits_);});
+    }
+
+Status DynamicTypeBuilder::apply_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{Status status=Status::BadParameter;
+            core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
+                status=apply_descriptor_annotation(target,site,index,annotation,limits_);return status==Status::Ok;
+            });return status;});
+    }
+
+Status DynamicTypeBuilder::apply_annotation_to_enumerated_member(std::size_t index,const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
+            if (kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
+            if (index>=core_->member_edit_count()) return Status::BadParameter;
+            return apply_descriptor_annotation(*core_,kind==Kind::Enum?AnnotationSiteKind::EnumLiteral:AnnotationSiteKind::BitFlag,index,annotation,limits_);});
+    }
+
+Status DynamicTypeBuilder::get_custom_annotation(std::size_t index,AnnotationStringDescriptor& out) const noexcept {
+        return boundary([&]{const auto list=core_->custom_annotations(limits_.validation_steps);
+            if (index>=list.size()) return Status::BadParameter;
+            return restore_custom(list[index],out);});
+    }
+
+Status DynamicTypeBuilder::get_all_members(MembersById& out) const noexcept {
+        return boundary([&]{MembersById next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
+            if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
+            const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
+                const auto id=member.get_id();
+                if (!id && member.site().kind==AnnotationSiteKind::AnnotationParameter) return Status::Unsupported;
+                if (id) next.emplace(*id,MemberRef(new DynamicTypeMember(owner,member.get_name())));
+            }out.swap(next);return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::get_all_members_by_name(MembersByName& out) const noexcept {
+        return boundary([&]{MembersByName next;const auto owner=weak_from_this();if (owner.expired()) return Status::Precondition;
+            if (empty_transitional_members()) {out.swap(next);return Status::Ok;}
+            const auto view=core_->build();for (const auto& member:view.get_all_members(limits_.validation_steps)) {
+                if (member.site().kind==AnnotationSiteKind::Bitfield) continue;
+                const auto name=member.get_name();next.emplace(name,MemberRef(new DynamicTypeMember(owner,name)));
+            }out.swap(next);return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::compare_properties(const DynamicType& other,DescriptorComparisonResult& out) const noexcept {
+        return boundary([&]{const auto view=core_->build();out=DescriptorComparison(limits_.validation_steps).types(view.model_type(),other.model_type());return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::equal_to(const DynamicType* other,bool& out,std::size_t steps) const noexcept {
+        return boundary([&]{if (!other) {out=false;return Status::Ok;}
+            const auto budget=(std::min)(steps,limits_.validation_steps);
+            if (!budget) return Status::OutOfResources;
+            // A frozen enum or union always has members (arena invariant).
+            // A known empty transitional root cannot equal any frozen type:
+            // either its kind or its member properties differ. Do not attempt
+            // to publish the incomplete root merely to answer equals.
+            if (empty_transitional_members()) {out=false;return Status::Ok;}
+            const auto view=core_->build();return publish_equality(DescriptorComparison(budget).type_equality(view.model_type(),other->model_type()),out);});
+    }
+
+Status DynamicTypeBuilder::equal_builder(const DynamicTypeBuilder* other,bool& out,std::size_t steps) const noexcept {
+        return boundary([&]{if (!other) {out=false;return Status::Ok;}
+            if (!steps) return Status::OutOfResources;
+            if (other==this) {out=true;return Status::Ok;}
+            const auto budget=(std::min)({steps,limits_.validation_steps,other->limits_.validation_steps});
+            if (!budget) return Status::OutOfResources;
+            if (empty_transitional_members() || other->empty_transitional_members()) {
+                if (get_kind()!=other->get_kind() || get_member_count()!=other->get_member_count()) {out=false;return Status::Ok;}
+                // The builder-to-builder operation is a native extension.
+                // Different names are conclusive, but an equal partial draft
+                // requires a complete draft property/provenance projection.
+                if (get_name()!=other->get_name()) {out=false;return Status::Ok;}
+                return Status::Unsupported;
+            }
+            const auto a=core_->build(),b=other->core_->build();
+            return publish_equality(DescriptorComparison(budget).type_equality(a.model_type(),b.model_type()),out);});
+    }
+
+std::size_t DynamicTypeBuilder::get_member_count() const {
+        const auto kind=core_->get_kind();
+        if (kind==Kind::Bitset) return 0;
+        if (kind==Kind::Alias) {
+            const auto first=core_->effective_member_by_index(0,limits_.validation_steps);
+            if (first && std::holds_alternative<BitfieldSpec>(first->definition())) return 0;
+        }
+        return core_->effective_member_count(limits_.validation_steps);
+    }
+
+Status DynamicTypeBuilder::add_member(const MemberDescriptorProperties& member,MemberConstructionOptions flags) noexcept {
+        return boundary([&]{const auto kind=core_->member_edit_kind(limits_.validation_steps);
+            // XTypes 1.3 §7.5.2.9.4 / Table 55: resolve aliases before
+            // checking whether the underlying kind permits member addition.
+            if (kind!=Kind::Structure && kind!=Kind::Union && kind!=Kind::Annotation &&
+                kind!=Kind::Enum && kind!=Kind::Bitmask) return Status::Precondition;
+            add_descriptor_member(*core_,member,limits_,flags);return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::add_enum_literal(const EnumLiteral& literal,std::size_t index) noexcept {
+        return boundary([&]{if (!descriptor_identifier(literal.name,false)) return Status::BadParameter;
+            core_->insert_enumerated_member(index,literal);return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::add_bit_flag(const BitFlag& flag,std::size_t index) noexcept {
+        return boundary([&]{if (!descriptor_identifier(flag.name,false)) return Status::BadParameter;
+            core_->insert_enumerated_member(index,flag);return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::apply_custom_annotation(const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
+            auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
+            core_->apply_annotation(resolved.first,resolved.second);return Status::Ok;});
+    }
+
+Status DynamicTypeBuilder::apply_custom_annotation_to_member(std::uint32_t id,const AnnotationStringDescriptor& annotation) noexcept {
+        return boundary([&]{if (annotation.type() && find_builtin_annotation(annotation.type()->name())) return Status::Unsupported;
+            return core_->with_member_annotation_target(id,limits_.validation_steps,[&](TypeBuilderCore& target,AnnotationSiteKind site,std::size_t index){
+                auto resolved=annotation.resolve_with_schema(limits_.validation_steps);
+                target.apply_annotation_to_member(site,index,resolved.first,resolved.second);return true;
+            })?Status::Ok:Status::BadParameter;});
+    }
+
+Status DynamicTypeBuilder::build(TypeHandle& out) const noexcept {
+        return boundary([&]{auto next=std::make_shared<const DynamicType>(core_->build().model_type());out=std::move(next);return Status::Ok;});
+    }
+
+bool DynamicTypeBuilder::empty_transitional_members() const {
+        const auto spec=core_->descriptor();
+        if (const auto* e=std::get_if<EnumSpec>(spec.get())) return e->literals.empty();
+        if (const auto* u=std::get_if<UnionSpec>(spec.get())) return u->branches.empty() && !u->base;
+        return false;
+    }
+
+template<class F> Status FactoryCore::make(BuilderHandle& out,ArenaLimits limits,F&& factory) noexcept {
+        return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(factory(),limits);out=std::move(next);return Status::Ok;});
+    }
+
+Status FactoryCore::create_bitmask_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if (!bound || bound>64) return Status::BadParameter;
+        // The bound-only operation has no name/extensibility arguments.
+        // Use a deterministic valid native name and the existing default
+        // descriptor extensibility. This is a candidate policy, not a
+        // standardized spelling or a globally registered type name.
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_bitmask_builder(
+            std::string("Bitmask")+std::to_string(bound),bound,Extensibility::Appendable,limits);});
+    }
+
+Status FactoryCore::create_string_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String8,bound,limits);});
+    }
+
+Status FactoryCore::create_wstring_type(std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_string_builder(Kind::String16,bound,limits);});
+    }
+
+Status FactoryCore::create_sequence_type(const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if (!element) return Status::BadParameter;
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_sequence_builder(element->model_type(),bound,limits);});
+    }
+
+Status FactoryCore::create_array_type(const TypeHandle& element,const std::vector<std::uint32_t>& bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if (!element) return Status::BadParameter;
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_array_builder(element->model_type(),bound,limits);});
+    }
+
+Status FactoryCore::create_map_type(const TypeHandle& key,const TypeHandle& element,std::uint32_t bound,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if (!key || !element) return Status::BadParameter;
+        return make(out,limits,[&]{auto next=TypeBuilderFactoryCore::create_map_builder(key->model_type(),element->model_type(),bound,limits);
+            (void)next->build();return next;});
+    }
+
+Status FactoryCore::create_type(const TypeDescriptorProperties& d,BuilderHandle& out,ArenaLimits limits,
+            DescriptorConstructionOptions options) noexcept {
+        return boundary([&]{auto next=std::make_shared<DynamicTypeBuilder>(create_descriptor_builder(d,limits,options),limits);
+            out=std::move(next);return Status::Ok;});
+    }
+
+Status FactoryCore::create_type_copy(const TypeHandle& source,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if(!source)return Status::BadParameter;
+        return boundary([&]{return create_type_copy(source->model_type(),out,limits);});
+    }
+
+Status FactoryCore::create_type_copy(const TypeRef& source,BuilderHandle& out,ArenaLimits limits) noexcept {
+        if(!source)return Status::BadParameter;
+        return make(out,limits,[&]{return TypeBuilderFactoryCore::create_type_copy(source,limits);});
+    }
+
+Status FactoryCore::get_primitive_type(Kind kind,TypeHandle& out,ArenaLimits limits) noexcept {
+        return boundary([&]{auto next=std::make_shared<const DynamicType>(TypeBuilderFactoryCore::get_primitive_type(kind,limits),DynamicType::FactoryPrimitiveTag{});
+            out=std::move(next);return Status::Ok;});
+    }
+
 
 // 기존 두 바인딩의 공통 descriptor/member 경계. 오류/출력/수명 정책을 보존한다.
 Status equal_annotation_descriptors(const AnnotationStringDescriptor& a,const AnnotationStringDescriptor* b,

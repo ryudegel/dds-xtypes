@@ -8,7 +8,7 @@ namespace dds::xtypes::detail {
 class AnnotationStringDescriptor;
 namespace binding_candidate {
 enum class Status;
-inline Status restore_builtin(const BuiltinOccurrenceRef&,AnnotationStringDescriptor&,ArenaLimits,const TypeRef&);
+Status restore_builtin(const BuiltinOccurrenceRef&,AnnotationStringDescriptor&,ArenaLimits,const TypeRef&);
 }
 // Native lexical staging; not the public PSM.
 enum class AnnotationStringCheck { Consistent, Inconsistent, UnsupportedLiteral };
