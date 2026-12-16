@@ -372,6 +372,11 @@ public:
             throw std::invalid_argument("name is not a constant");
         return scope_.resolve(name);
     }
+    ScopeSymbolId resolve_constant(std::string_view name,std::size_t& remaining) {
+        if (scope_.at(scope_.lookup(name,remaining)).kind != ScopeSymbolKind::Constant)
+            throw std::invalid_argument("name is not a constant");
+        return scope_.resolve(name,remaining);
+    }
     SourceTypeRef resolve_type(std::string_view name) {
         const auto node = scope_.at(scope_.lookup(name)).node;
         if (!node) throw std::invalid_argument("name is not a type");

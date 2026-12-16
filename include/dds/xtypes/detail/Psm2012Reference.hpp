@@ -21,10 +21,12 @@ public:
     TypeKindCode kind() const {return *project_type(type_);}
     // A native name is not necessarily the old PSM name. Keep this distinction
     // explicit until primitive and implicit collection naming are settled.
-    std::string native_name() const {
+    std::string native_name() const {return std::string(native_name_view());}
+    std::string_view native_name_view() const & {
         require_type();const auto fixed=predefined_descriptor_name(binding_kind(type_.spec()));
-        return std::string(fixed.empty()?binding_name(type_.spec()):fixed);
+        return fixed.empty()?binding_name(type_.spec()):fixed;
     }
+    std::string_view native_name_view() const && = delete;
     bool same_reference(const TypeReference& other) const {
         return is_nil()?other.is_nil():type_.same_snapshot(other.type_);
     }

@@ -45,13 +45,19 @@ protected:
     struct Projection {virtual ~Projection()=default;};
     explicit DynamicType(Native reference,std::string name={},std::vector<DynamicType> children={},
             std::shared_ptr<const Projection> projection={})
+        :DynamicType(std::move(reference),std::move(name),std::move(children),std::move(projection),nullptr) {}
+    DynamicType(Native reference,std::string name,std::vector<DynamicType> children,
+            std::shared_ptr<const Projection> projection,dds::xtypes::detail::OperationBudget* budget)
         :reference_(std::move(reference)),name_(std::move(name)),children_(std::move(children)),projection_(std::move(projection)) {
         if (is_nil()) return;
         const auto type=reference_.model_type();
         using namespace dds::xtypes::detail;
         try {
-            auto values=preview_detail::AnnotationAccess::reflect(type,{type.node(),AnnotationSiteKind::Type,0});
-            if (!values.empty()) annotations_=std::make_shared<const std::vector<Annotation>>(std::move(values));
+            auto values=preview_detail::AnnotationAccess::reflect(type,{type.node(),AnnotationSiteKind::Type,0},budget);
+            if (!values.empty()) {
+                preview_detail::AnnotationAccess::charge_projection(budget,1,1,sizeof(std::vector<Annotation>));
+                annotations_=std::make_shared<const std::vector<Annotation>>(std::move(values));
+            }
         } catch (const psm2012::UnsupportedProjection&) {
             // 일반 참조는 변환이 불가능한 원본 주석도 소유한다. 조회 시
             // 부분 목록으로 숨기지 않고 프로젝션 오류를 보고한다.
@@ -64,19 +70,26 @@ protected:
         if (!result) throw std::logic_error("aggregate projection not available");
         return *result;
     }
-    static std::string preview_name(const Native& value) {
+    static std::string_view preview_name_view(const Native& value) {
         using C=dds::xtypes::detail::psm2012::TypeKindCode;
         switch (value.kind()) {
         case C::Boolean:return "bool";case C::Int16:return "int16_t";case C::UInt16:return "uint16_t";
         case C::Int32:return "int32_t";case C::UInt32:return "uint32_t";case C::Int64:return "int64_t";
         case C::UInt64:return "uint64_t";case C::Float32:return "float";case C::Float64:return "double";
         case C::Char8:return "char";
-        case C::Structure:case C::Union:case C::Enumeration:case C::Alias:return value.native_name();
+        case C::Structure:case C::Union:case C::Enumeration:case C::Alias:return value.native_name_view();
         default:return {}; // unestablished implicit names and unsupported primitive names
         }
     }
+    static std::string preview_name(const Native& value) {return std::string(preview_name_view(value));}
     static DynamicType reflect(Native value) {
-        auto name=preview_name(value);return DynamicType(std::move(value),std::move(name));
+        return reflect(std::move(value),nullptr);
+    }
+    static DynamicType reflect(Native value,dds::xtypes::detail::OperationBudget* budget) {
+        const auto view=preview_name_view(value);
+        preview_detail::AnnotationAccess::charge_projection(budget,view.size(),0,view.size());
+        auto name=std::string(view);
+        return DynamicType(std::move(value),std::move(name),{},{},budget);
     }
     const DynamicType& child_at(TypeKind expected,std::size_t index) const {
         if (kind()!=expected) throw std::invalid_argument("collection reference kind mismatch");
@@ -91,7 +104,12 @@ private:
     friend struct dds::xtypes::extensions::BindingInteropAccess;
     // 공급자와 상호운용에서 arena/node/metadata가 같은 owning snapshot을 투영한다.
     static DynamicType reflect_model(dds::xtypes::detail::TypeRef type) {
-        return type?reflect(Native(std::move(type))):DynamicType{};
+        return reflect_model(std::move(type),nullptr);
+    }
+    static DynamicType reflect_model(dds::xtypes::detail::TypeRef type,
+                                      dds::xtypes::detail::OperationBudget* budget) {
+        preview_detail::AnnotationAccess::charge_projection(budget,1,1);
+        return type?reflect(Native(std::move(type)),budget):DynamicType{};
     }
     Native reference_;
     std::string name_;

@@ -88,6 +88,19 @@ int main(){
             check(loaded.size()==1 && loaded[0].name()=="Number");
             const auto from_doc=modern::TypeProvider::load_types_from_document(parser,input,options,modern_work);
             check(from_doc.size()==1 && from_doc[0].name()=="Number");
+            // The final name materialization is no longer outside the caller's
+            // byte budget; replay with the same deterministic input.
+            model::OperationBudget measure({100000,100000,64,1024*1024});
+            check(modern::TypeProvider::load_types_from_document(parser,input,options,measure).size()==1);
+            const auto used=1024*1024-measure.remaining().bytes;
+            check(used>sizeof(modern::DynamicType));
+            model::ErrorContext projection_error{};projection_error.code=model::Status::Ok;
+            model::OperationBudget denied({100000,100000,64,used-1},{&projection_error});
+            rejects<model::binding_candidate::modern::OutOfResourcesError>([&]{
+                (void)modern::TypeProvider::load_types_from_document(parser,input,options,denied);
+            });
+            check(projection_error.code==model::Status::BudgetExceeded &&
+                  projection_error.stage==model::ErrorStage::Binding);
             model::OperationBudget classic_work({100000,100000,64,1024*1024});
             const auto built=classic::DynamicTypeBuilderFactory::create_type_w_uri_from(
                 parser,"root.xml","Number",options,classic_work);

@@ -61,7 +61,9 @@ public:
         return registry_.lookup_annotation(current(), name, spelling);
     }
     ScopeSymbolId resolve(std::string_view name) { return registry_.resolve(current(), name); }
+    ScopeSymbolId resolve(std::string_view name,std::size_t& remaining) {return registry_.resolve(current(),name,remaining);}
     ScopeSymbolId lookup(std::string_view name) const { return registry_.lookup(current(), name); }
+    ScopeSymbolId lookup(std::string_view name,std::size_t& remaining) const {return registry_.lookup(current(),name,remaining);}
     std::optional<ScopeSymbolId> find_local_declaration(std::string_view name) const {
         return registry_.find_local_declaration(current(),name);
     }

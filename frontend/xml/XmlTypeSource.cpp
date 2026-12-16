@@ -158,6 +158,7 @@ class Session {
         try {std::forward<F>(fn)();}
         catch(const XmlParseFailure& e){record(e.status);throw;}
         catch(const std::bad_alloc&){record(Status::NoMemory);throw;}
+        catch(const ValidationStepsExceeded&){record(Status::BudgetExceeded);throw;}
         catch(const std::length_error&){record(Status::LimitExceeded);throw;}
         catch(const std::logic_error&){record(Status::Malformed);throw;}
         catch(...){record(Status::Error);throw;}
@@ -173,7 +174,12 @@ class Session {
         declarations_.push_back(id);
     }
     NodeId lookup(ScopeSymbolId owner,std::string_view name) {
-        const auto id=scope_.resolve(owner,name);const auto node=scope_.at(id).node;
+        const auto id=[&]{
+            if(!budget_)return scope_.resolve(owner,name);
+            ParserSemanticWork work(*budget_);
+            return scope_.resolve(owner,name,work.remaining());
+        }();
+        const auto node=scope_.at(id).node;
         if(!node)invalid("XML reference does not identify type");
         return *node;
     }
@@ -499,7 +505,8 @@ public:
          arena_({{options.limits.syntax_items,options.limits.syntax_items},budget.remaining().steps,
                  options.limits.syntax_items,options.limits.max_session_bytes}),
          scope_({options.limits.syntax_items,options.limits.max_session_bytes,options.limits.path_bytes,budget.remaining().steps}),
-         constants_(scope_,budget.remaining().steps),options_(&options),resolver_(&resolver),budget_(&budget),failure_(failure) {}
+         constants_(scope_,budget.remaining().steps,budget,options.limits.syntax_depth),
+         options_(&options),resolver_(&resolver),budget_(&budget),failure_(failure) {}
 
     void resolved_document(const ParserSourceText& source,std::size_t depth=0) {
         with_source_diagnostic(source.uri,nullptr,[&]{
@@ -577,6 +584,7 @@ detail::Status XmlParserBackend::parse_with_failure(const detail::ParserSourceTe
         detail::ParsedTypeDocument next;next.roots=session.finish();out.swap(next);return detail::Status::Ok;
     }catch(const XmlParseFailure& e){return fail(e.status);}
      catch(const std::bad_alloc&){return fail(detail::Status::NoMemory);}
+     catch(const detail::ValidationStepsExceeded&){return fail(detail::Status::BudgetExceeded);}
      catch(const std::length_error&){return fail(detail::Status::LimitExceeded);}
      catch(const std::logic_error&){return fail(detail::Status::Malformed);}
      catch(...){return fail(detail::Status::Error);}

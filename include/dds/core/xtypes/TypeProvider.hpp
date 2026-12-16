@@ -15,12 +15,15 @@ namespace dds::core::xtypes {
 class TypeProvider final {
     using Loading=dds::xtypes::detail::ExternalTypeLoading;
     static std::vector<DynamicType> project(std::vector<dds::xtypes::detail::TypeRef>&& types) {
+        return project(std::move(types),nullptr);
+    }
+    static std::vector<DynamicType> project(std::vector<dds::xtypes::detail::TypeRef>&& types,
+                                            dds::xtypes::detail::OperationBudget* budget) {
         std::vector<DynamicType> result;result.reserve(types.size());
-        for (auto& type:types) result.push_back(DynamicType::reflect_model(std::move(type)));
+        for (auto& type:types) result.push_back(DynamicType::reflect_model(std::move(type),budget));
         return result;
     }
-    // Logical result-vector accounting; individual preview projections still
-    // use their established validation limits, not a hard peak guarantee.
+    // Logical vector/name/annotation work, not an allocator peak guarantee.
     static std::vector<DynamicType> project_parsed(dds::xtypes::detail::ParsedTypeDocument&& result,
             dds::xtypes::detail::OperationBudget& budget) {
         namespace d=dds::xtypes::detail;
@@ -28,8 +31,10 @@ class TypeProvider final {
         const auto count=result.roots.size();
         if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(DynamicType))
             bc::modern::require(bc::Status::OutOfResources);
-        bc::modern::require(bc::common_status(budget.charge(count,count,count*sizeof(DynamicType))));
-        return bc::modern::value<std::vector<DynamicType>>([&]{return project(std::move(result.roots));});
+        return bc::modern::value<std::vector<DynamicType>>([&]{
+            preview_detail::AnnotationAccess::charge_projection(&budget,count,count,count*sizeof(DynamicType));
+            return project(std::move(result.roots),&budget);
+        });
     }
 public:
     static DynamicType load_type(const std::string& uri) {

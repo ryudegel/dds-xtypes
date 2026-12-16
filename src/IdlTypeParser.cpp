@@ -315,11 +315,18 @@ class IdlTypeParser::Session {
             return lookup_constant(scoped_identifier(name(),absolute));
         }
 
-        IntegerValue lookup_constant(std::string_view token) {
-            idl_check(budget_.charge(token.size()+1,0,0));
-            const auto id=builder_.resolve_constant(token);
+        IntegerValue lookup_constant(std::string_view token,std::size_t& remaining) {
+            debit_validation_steps(remaining,token.size());
+            debit_validation_steps(remaining,1);
+            const auto id=builder_.resolve_constant(token,remaining);
+            debit_validation_steps(remaining,binary_lookup_steps(constants_.size()));
             const auto value=constants_.find(id);
             idl_require(value!=constants_.end());return value->second;
+        }
+        IntegerValue lookup_constant(std::string_view token) {
+            ParserSemanticWork work(budget_);
+            try{return lookup_constant(token,work.remaining());}
+            catch(const ValidationStepsExceeded&){throw IdlParseFailure{Status::BudgetExceeded};}
         }
 
         IntegerValue integer_expression(Kind kind,std::string_view delimiter,bool allow_named_value=false,
@@ -368,17 +375,16 @@ class IdlTypeParser::Session {
             // 다중 named 인자의 쉼표는 괄호 밖에서만 종료자로 인정한다.
             if(more_arguments)*more_arguments=accept(",");
             if(!more_arguments || !*more_arguments)expect(delimiter);
-            // 같은 work allowance에 기존 산술 evaluator와 lexical lookup을 모두 차감한다.
-            const auto initial=budget_.remaining().steps;
-            auto remaining=initial;
-            IntegerValue value;
-            try{
-                value=IntegerExpression(expression,width,remaining).evaluate(
-                    [&](std::string_view ref){return lookup_constant(ref);});
-            }catch(...){idl_check(budget_.charge(initial-remaining,0,0));throw;}
-            idl_check(budget_.charge(initial-remaining,0,0));
-            validate_integer_constant(kind,value);
-            return value;
+            // One live step counter for arithmetic and nested name lookups.
+            // No overlapping debit from the enclosing OperationBudget.
+            ParserSemanticWork work(budget_);
+            try {
+                auto& remaining=work.remaining();
+                const auto value=IntegerExpression(expression,width,remaining,&budget_,limits_.syntax_depth).evaluate(
+                    [&](std::string_view ref){return lookup_constant(ref,remaining);});
+                validate_integer_constant(kind,value);
+                return value;
+            }catch(const ValidationStepsExceeded&){throw IdlParseFailure{Status::BudgetExceeded};}
         }
 
         // Boolean 상수는 정수 evaluator와 다른 값 도메인을 사용한다.

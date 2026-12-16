@@ -1,5 +1,6 @@
 #pragma once
 #include <dds/xtypes/detail/Psm2012UnionAnnotation.hpp>
+#include <dds/xtypes/detail/OperationBudget.hpp>
 #include <unordered_set>
 
 namespace dds::core::xtypes {
@@ -85,6 +86,17 @@ namespace preview_detail {
 namespace model=dds::xtypes::detail;
 namespace psm=dds::xtypes::detail::psm2012;
 struct AnnotationAccess {
+    // Logical projection work, not allocator overhead or RSS. Report the
+    // first binding budget failure without constructing another diagnostic.
+    static void charge_projection(model::OperationBudget* budget,std::size_t steps,
+                                  std::size_t items=0,std::size_t bytes=0) {
+        if(!budget)return;
+        const auto st=budget->charge(steps,items,bytes);
+        if(st==model::Status::Ok)return;
+        model::ErrorContext error{};error.code=st;error.stage=model::ErrorStage::Binding;
+        budget->record_failure(error);
+        throw std::length_error("Modern projection budget");
+    }
     static std::uint32_t value(const Annotation& a) {return a.value_;}
     static bool same(const Annotation& a,const Annotation& b) {return a.kind_==b.kind_ && a.value_==b.value_;}
     static void validate_unique(const std::vector<Annotation>& annotations) {
@@ -174,9 +186,31 @@ struct AnnotationAccess {
         throw psm::UnsupportedProjection();
     }
     static std::vector<Annotation> reflect(const model::TypeRef& owner,model::AnnotationSite site) {
+        return reflect(owner,site,nullptr);
+    }
+    static std::vector<Annotation> reflect(const model::TypeRef& owner,model::AnnotationSite site,
+                                           model::OperationBudget* budget) {
+        charge_projection(budget,1,1);
         if (!owner.custom_annotations(site).empty()) throw psm::UnsupportedProjection();
+        const auto& occurrences=owner.builtin_occurrences(site);
         std::vector<Annotation> result;
-        for (const auto& occurrence:owner.builtin_occurrences(site)) result.push_back(reflect(*occurrence));
+        if(budget){
+            if(occurrences.size()>(std::numeric_limits<std::size_t>::max)()/sizeof(Annotation))
+                throw std::length_error("Modern annotation vector extent");
+            charge_projection(budget,0,0,occurrences.size()*sizeof(Annotation));
+            result.reserve(occurrences.size());
+        }
+        for (const auto& occurrence:occurrences) {
+            charge_projection(budget,1,1);
+            charge_projection(budget,occurrence->name.size());
+            if(budget && occurrence->lexical)for(const auto& arg:*occurrence->lexical){
+                charge_projection(budget,1,1);
+                charge_projection(budget,arg.first.size());
+                charge_projection(budget,arg.second.size());
+            }
+            result.push_back(reflect(*occurrence));
+        }
+        if(budget)for(const auto& a:result){(void)a;charge_projection(budget,1,1,sizeof(int));}
         validate_unique(result);return result;
     }
 };

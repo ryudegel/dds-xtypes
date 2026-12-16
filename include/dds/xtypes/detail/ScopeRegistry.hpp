@@ -2,6 +2,7 @@
 #include "TypeGraph.hpp"
 #include "ScopeDefaults.hpp"
 #include "NameValidation.hpp"
+#include "OperationBudget.hpp"
 #include <map>
 #include <string>
 #include <string_view>
@@ -148,8 +149,8 @@ public:
     ScopeDefaults enclosing_defaults(ScopeSymbolId scope, std::size_t& remaining) const {
         auto budget = limits_.lookup_steps;
         for (;;) {
-            debit(budget);
-            debit(remaining);
+            debit_local(budget);
+            debit_local(remaining);
             const auto& symbol = at(scope);
             if (symbol.kind == ScopeSymbolKind::Module) return module_defaults(scope).effective;
             scope = symbol.parent;
@@ -339,6 +340,17 @@ public:
     // Lookup follows source order; a failed lookup does not introduce a name.
     ScopeSymbolId resolve(ScopeSymbolId scope, std::string_view path, bool introduce = true) {
         auto budget = limits_.lookup_steps;
+        try{return resolve_impl(scope,path,introduce,budget);}
+        catch(const ValidationStepsExceeded& e){throw std::length_error(e.what());}
+    }
+    ScopeSymbolId resolve(ScopeSymbolId scope,std::string_view path,std::size_t& remaining,bool introduce=true) {
+        auto local=limits_.lookup_steps;
+        return with_validation_step_limit(local,&remaining,[&](std::size_t& active){
+            return resolve_impl(scope,path,introduce,active);
+        });
+    }
+private:
+    ScopeSymbolId resolve_impl(ScopeSymbolId scope,std::string_view path,bool introduce,std::size_t& budget) {
         const auto result = lookup_path(scope, path, budget);
         const auto& folded = result.folded;
         const auto first_id = result.first;
@@ -382,10 +394,18 @@ public:
         }
         return result.found;
     }
+public:
     // Observation only: never introduces a name or a potential-scope guard.
     ScopeSymbolId lookup(ScopeSymbolId scope, std::string_view path) const {
         auto budget = limits_.lookup_steps;
-        return lookup_path(scope, path, budget).found;
+        try{return lookup_path(scope,path,budget).found;}
+        catch(const ValidationStepsExceeded& e){throw std::length_error(e.what());}
+    }
+    ScopeSymbolId lookup(ScopeSymbolId scope,std::string_view path,std::size_t& remaining) const {
+        auto local=limits_.lookup_steps;
+        return with_validation_step_limit(local,&remaining,[&](std::size_t& active){
+            return lookup_path(scope,path,active).found;
+        });
     }
     std::string qualified_name(ScopeSymbolId id) const {
         if (!id) throw std::invalid_argument("root has no name");
@@ -393,7 +413,7 @@ public:
         auto budget = limits_.lookup_steps;
         std::size_t bytes = 0;
         for (auto p = id; p; p = at(p).parent) {
-            debit(budget);
+            debit_local(budget);
             const auto n = at(p).name.size();
             if (n > limits_.input_bytes - bytes || limits_.input_bytes - bytes - n < 2)
                 throw std::length_error("qualified name budget");
@@ -492,7 +512,8 @@ private:
             (n && count > (limits_.name_bytes - bytes_) / n))
             throw std::length_error("scope metadata budget");
     }
-    static void debit(std::size_t& n) { if (!n) throw std::length_error("scope lookup budget"); --n; }
+    static void debit(std::size_t& n) {debit_validation_steps(n,1,"scope lookup budget");}
+    static void debit_local(std::size_t& n) {if(!n)throw std::length_error("scope lookup budget");--n;}
     ScopeLimits limits_;
     std::size_t bytes_ = 0;
     std::size_t annotation_redefinitions_ = 0;

@@ -213,6 +213,25 @@ int main() {
         check(selected.same_snapshot(b) && !roots[1] && roots[0].same_snapshot(a));
         check(work.remaining().steps<100 && work.remaining().items<100);
     }
+    // Arithmetic and lexical lookup share one cumulative step counter.
+    // Parenthesized expressions also acquire/release caller depth.
+    {
+        const ParserSourceText arithmetic{"local:arithmetic","const long N = 2; @bit_bound((N + 2)) enum E { A, B };"};
+        auto expanded=options;expanded.limits.type_count=4;
+        OperationBudget no_depth({100000,100000,0,1024*1024});
+        const auto before=output.roots.front();
+        check(idl.load_document(arithmetic,expanded,no_depth,output)==Status::BudgetExceeded);
+        check(no_depth.remaining().depth==0 && output.roots.front().same_snapshot(before));
+        OperationBudget work({100000,100000,64,1024*1024});
+        check(idl.load_document(arithmetic,expanded,work,output)==Status::Ok);
+        check(work.remaining().depth==64);
+        const auto used=100000-work.remaining().steps;
+        check(used>0);
+        OperationBudget denied({used-1,100000,64,1024*1024});
+        const auto saved=output.roots.front();
+        check(idl.load_document(arithmetic,expanded,denied,output)!=Status::Ok);
+        check(output.roots.front().same_snapshot(saved));
+    }
     // Legacy selection remains a separate compatibility policy, not a
     // fallback from the explicitly injected parser to a global provider.
     backend->roots={a,b};

@@ -1,5 +1,8 @@
 #pragma once
 #include <dds/xtypes/detail/AnnotationLiteral.hpp>
+#include <dds/xtypes/detail/OperationBudget.hpp>
+#include <algorithm>
+#include <optional>
 #include <limits>
 
 namespace dds::xtypes::detail {
@@ -16,14 +19,16 @@ class IntegerExpression {
     unsigned width_;
     std::uint64_t max_;
     unsigned depth_=0;
+    OperationBudget* nesting_budget_=nullptr;
+    std::size_t nesting_limit_=64;
     static bool digit(char c) noexcept {return c>='0' && c<='9';}
     static bool letter(char c) noexcept {return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';}
     [[noreturn]] static void bad() {throw std::invalid_argument("unsupported or invalid integer expression");}
     void space() {while(!rest_.empty() && (rest_.front()==' '||rest_.front()=='\t'||rest_.front()=='\r'||rest_.front()=='\n'))rest_.remove_prefix(1);}
     bool take(std::string_view s) {
         space();if(rest_.substr(0,s.size())!=s)return false;
-        if(!steps_)throw std::length_error("integer expression work limit");
-        --steps_;rest_.remove_prefix(s.size());return true;
+        debit_validation_steps(steps_,1,"integer expression work limit");
+        rest_.remove_prefix(s.size());return true;
     }
     IntegerValue checked(IntegerValue v) const {
         if(!v.magnitude)v.negative=false;
@@ -40,13 +45,21 @@ class IntegerExpression {
     }
     template<class Lookup> IntegerValue primary(Lookup& lookup) {
         if(take("(")) {
-            if(++depth_>64)throw std::length_error("integer expression nesting limit");
-            const auto value=expression(lookup,0);if(!take(")"))bad();--depth_;return value;
+            if(depth_>=nesting_limit_)throw std::length_error("integer expression nesting limit");
+            std::optional<DepthGuard> guard;
+            if(nesting_budget_){
+                guard.emplace(*nesting_budget_);
+                if(guard->status()!=Status::Ok)throw ValidationStepsExceeded("integer expression caller depth");
+            }
+            ++depth_;
+            struct Restore {unsigned& value;~Restore(){--value;}} restore{depth_};
+            const auto value=expression(lookup,0);if(!take(")"))bad();return value;
         }
         space();if(rest_.empty())bad();std::size_t n=0;
         if(digit(rest_.front())) {
             while(n<rest_.size()&&(digit(rest_[n])||letter(rest_[n])))++n;
             const auto token=rest_.substr(0,n);rest_.remove_prefix(n);
+            if(token.size()>steps_)throw ValidationStepsExceeded("integer literal work limit");
             return checked({std::get<std::uint64_t>(AnnotationLiteral::parse_integer(token,false,steps_)),false});
         }
         if(rest_.substr(0,2)=="::")n=2;
@@ -102,11 +115,16 @@ class IntegerExpression {
         }
     }
 public:
-    IntegerExpression(std::string_view text,unsigned width,std::size_t& steps):rest_(text),steps_(steps),width_(width),max_(0) {
+    IntegerExpression(std::string_view text,unsigned width,std::size_t& steps)
+        :IntegerExpression(text,width,steps,nullptr,64) {}
+    IntegerExpression(std::string_view text,unsigned width,std::size_t& steps,
+                      OperationBudget* nesting_budget,std::size_t syntax_depth)
+        :rest_(text),steps_(steps),width_(width),max_(0),nesting_budget_(nesting_budget),
+         nesting_limit_((std::min)(std::size_t{64},syntax_depth)) {
         if(width!=32&&width!=64)bad();
         max_=width==64?(std::numeric_limits<std::uint64_t>::max)():(std::uint64_t{1}<<width)-1;
-        if(text.size()>4096 || text.size()>steps_)throw std::length_error("integer expression input limit");
-        steps_-=text.size();
+        if(text.size()>4096)throw std::length_error("integer expression input limit");
+        debit_validation_steps(steps_,text.size(),"integer expression input work");
     }
     template<class Lookup> IntegerValue evaluate(Lookup lookup) {
         const auto value=expression(lookup,0);space();if(!rest_.empty())bad();return value;
