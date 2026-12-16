@@ -84,7 +84,7 @@ Existing BuiltinCatalog + BindingModel lower_builtin_annotation, Source/Builder 
 ### D09 PSM binding/status/provider (AR-P1-06/07/09/10)
 One common BindingDataReference/NativeData, TypeRef and descriptor operation; independent Traditional ReturnCode and Modern exception/status policy. Existing BindingMapping/BindingFacade not dead merely because wrappers small. Preserve root/loan/clone authority and unsupported/NoData distinction. Extend collection/map/union/bitmask/bitset and equals/clear under exact Annex C/Modern archive signatures in F. Inject explicit provider, old global path legacy compatibility not mandatory; no opposite PSM in regular facade. Registry/builtin registration upper composition. No removal/merge of installed wrappers until consumer proof.
 
-### D10 Local lookup / enum indexes and costs (AR-P2-09/11/13-related)
+### D10 Local lookup / enum indexes and costs (AR-P2-09/AR-P2-11)
 TypedBlock.cpp L15–41 validates enum by repeated linear literals scan; candidate immutable enum value lookup index on shared frozen model (sorted values/binary search or existing unique domain map) only after logical budget/space proof, preserve source declaration order and first/default literal separately. NativeSchema/TypeDiscovery sorted lookups and dependency sizes reuse existing immutable indices; no new global caches or per-sample duplicate catalogs. Compare complexity for small/large types and cold/warm operations, actual wall time, allocations, peak and throughput only later. No speed claim from asymptotic estimate.
 
 ## Acceptance and ordering
