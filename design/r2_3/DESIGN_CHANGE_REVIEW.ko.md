@@ -179,3 +179,21 @@ DCR-525 32건 제안서에 168개 원장 행 순서 F-001~F-168을 통합했다.
 
 32건의 Gemini 결함/변경안 판정과 자체 R2 조건은 REVIEW_DISPOSITION_R23.tsv 각 원래 ID acceptance 필드에 append. 168건 원문 action label/자체 조건은 AR_008_FILE_REVIEW.tsv F-001~168 각 행 approval_or_dcr에 append. 수신 원문은 로컬 전달용 통합 TXT 부록에 byte-preserved, GitHub에는 구조화 판정/요약 및 hash (원문 raw bytes 미미러링). 사용자 제공 다음 응답에 G01~G10, 32 issue dependency order, 168 exact before/after, 22+3→target DAG와 11/42 mapping을 요청. 008 PARTIAL/009b HOLD/WP13/14 OPEN; 제품/계약/실행 변경 없음. 최종 승인 전 구현 금지.
 
+### 5.6 Gemini R3 보완 설계 수신 및 자체 재검증 (DCR-528)
+
+원문 및 전달본 hash는 checkpoint 참조. 기존 R2-G01~10의 방향 보완은 수용하되 상세 설계 승인 전 다음 결함 남음.
+- G01: 기준 분류 16 공개·extension·frontend HPP +127 내부 HPP +25 CPP 수용. 제목 159 vs 최종 160, 중간 집계 여러 오류. 마지막 식 168+20−29−3+4=160(114 HPP/46 CPP) 조건부만 성립. 삭제 3 미실행 시 163, forwarding/호환 및 실제 split에 따라 변동.
+- G02: T01~T17 후보 수용 방향, 실제 CMake target type/OBJECT owner/INTERFACE export/alias/option/include/link 행렬 OPEN. 기존 22+3/11 관리 그룹/단일 archive와 pinned Core 보존.
+- G03: MinimalXcdr2Wire.hpp:6,20 → MinimalTypeObject/MinimalDependencyValidator pure leaf 유지, assignability만 분리. OrdinaryTypeInformation.cpp:1–4,130,221,331 native import/arena 직접 사용; T04로 통째 이동 금지. T03 INTERFACE가 신규 CPP 정의 소유할 수 없음(실제 object owner 지정).
+- G04: CollectionTypeSupportConversion.hpp:3–4 → Static/Dynamic, DynamicTypeSupport.hpp:7,9,43,178 → registry/binding, IdlTypeParser.cpp:6 → AnnotationStringDescriptor, Traditional DynamicType.hpp:2–5 → parser/import; T09/T11/T15/T16 경계 미완, protected DynamicType 변경 금지. optional composition을 명시하고 실제 include/링크 독립 입증.
+- G05: native IDL Boolean default 유지. XTypes 1.3 wire holder policy 미확정, 자동 Boolean→TK_UINT8 변환은 identity/semantic 손실 가능; 엄격 Unsupported/Reject 보존, normative edition/profile 증거 후 승인. Phase3 최초 정책 결정 반려.
+- G06: NativeData.cpp:888–895 dense ID, 2172–2202 append, 2416–2455 reclaim, 2951 copy child ordering, 3025–3067 root, 3520–3563 candidate bitmap/order; NativeData.hpp:314–394/403–425 ownership/journal; NativeDataAccess.cpp:978–1006 commit/abort. free_slots.push_back allocation 가능, intrusive next_free/head 또는 pre-reserve proof. root reset generation=1 반복 시 ABA; 모든 consumer epoch proof, monotonic namespace/owner epoch 대안. parent/sibling/free link invariants, cap/wrap, precharge, rollback. 기존 budget 소비와 allocator capacity 환불 없음, 실패 시 예산 100% 불변 약속 반려.
+- G07: same_snapshot fast path, MemberId 대응/WorkResource 방향. single left_node→right_node 함수 대신 recursive pair/context mapping 고려; equality vs assignability, unknown/failure status 및 actual member/union/optional/domain proof.
+- G08: SCC local vs canonical, source last+1/descriptor max+1/union discriminator 정책 분리 방향 수용. exact canonical edition/order/name and policy regression OPEN.
+- G09: 수신 Phase0/1/2 4/18/10 =32 unique. 기존 RFA_008O21_O32_EXECUTION_PLAN L3,24의 008 범위와 009b HOLD/실행 금지 유지; 009b 전부를 008으로 이관 및 WP13/14 통과를 009b unhold의 새 전제로 설정하려면 별도 승인. profile/TW/TYPEID before project/verify, IR/SIZE/COMP dependencies. 42 계약 매핑 Phase0, canonical 변경 별도 승인.
+- G10: 새 보완서 L25/121–122의 전수 manifest 완비 주장과 L342–394 실제 내용 불일치. F-xxx | path 신규 행 0. 20 split/29 merge/3 remove 그룹 ID, 116 잔여 산술, 4 new basename만; full paths/owners/compat forwarding/deduped after manifest 미완. 168 이전 path 보존; 원장에 aggregate group만 추가.
+
+**Canonical 이름 대조** 실제 pinned commit tree design/r2/contracts/ 42개, Gemini 42행/43 name labels, 일치35. 누락 API_INTEROP_FULL, IR, SCHEMA_EVIDENCE, SIZE, SUP_COMMON, TW, VIEW. 비canonical DAT_ALLOC, KEY, LAYOUT, MDL_EQ, MDL_VIEW, SER_IR, SUP_BASE, TOBJ_WIRE. DDS_COMPOSE/GEN은 각각 독립 계약. 선정 원문 검증: SUP_COMMON synchronous borrowed raw address/binding pin vs actual weak_ptr; TW exact/prefix/transport extent/shared budget/edition; IR KeyProjection; SIZE proof; SCHEMA_EVIDENCE verified schema; VIEW collection_identity; API_INTEROP_FULL receive; GEN host generation, DDS_COMPOSE registration/attachment/support. 이름 교정만으로 EQUIVALENT/DEFER/계약 개정 확정 금지. 전체 실제 42 경로 및 mapping witness/OPEN 표와 이전 168 path 그룹 대조표는 사용자 전달본에 포함. Gemini의 수신 원문 자체에 168개 exact target row 부재를 숨기지 않음. 자체 검증은 선정 actual source 및 canonical 본문, 원문 정량 확인; 전체 의미 감사/실측/외부 Core 및 vendor 신규 실물 검증 아님.
+
+32개 원장에 제안 Phase/order만 append, 168개 원장에 aggregate group/조건 append, 기존 Gemini 원문 fields와 이전 독립 상태 보존. 제품 및 canonical/fixture 변경 없음. 상세 승인 차단 사항 해소 및 전체 자체 감사 후 사용자 승인. 008 PARTIAL/009b HOLD/WP13/14 OPEN.
+
