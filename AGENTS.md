@@ -15,6 +15,14 @@
 
 기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
 
+## 2026-12-16 — AR-008 독립 리뷰 수신 완료 / 자체 전수 재검토 착수 (DCR-522)
+
+사용자 승인: Gemini의 최종 리뷰에 대한 자체 전수 검토를 새 대화에서 이어간다. **독립 리뷰 수신 완료(리뷰어 보고 168/168 열람, P0 5/P1 13/P2 12/P3 2, 설계 CONDITIONAL GO / 제품 NO-GO); 자체 전수 판정 미완료.** 기준 HEAD `5ab3ed35b1bbde9ea4e53b6f11e2773273ea55c3`, 제품 최종 변경 `0f0ae35a5fec8cbcb7d9550f28433a94e6d5a995`, review snapshot `5842238ec38afd1847696bd2e157ae6487b4b026`. 원문 design/r2_3/AR_008_GEMINI_FINAL_168.ko.md (57,550 bytes, Git blob b9b0327754db469aa373401d65f8de4190045b84); design/r2_3/AR_008_FILE_REVIEW.tsv (168/168 경로·blob·외부 제안 일치, 자체 판정 0/168 UNREVIEWED); REVIEW_DISPOSITION_R23.tsv의 AR-P* 32개 PENDING. 이 기록이 이전 REQUEST READY/PENDING 상태를 대체한다. 자체 일부 예비 관찰은 결론이나 완료 증거가 아니다.
+
+다음 세션 최우선 AR-008A: 모든 168개 파일의 실제 원문·함수/템플릿·호출자·include·빌드/설치/링크/ABI·수명·budget·실패 원자성·성능 가설·OMG 조항/벤더 version/tag/path 근거로 외부 제안을 독립 재검토하고, 각 행 ACCEPT/PARTIAL_ACCEPT/REJECT/DEFER와 정확한 목표 경로/결정(KEEP/MERGE/SPLIT/MOVE/REMOVE/REFACTOR/DEFER), 대안·검증 계획을 기록. 32건 이슈와 22 선택 모듈+3 scope, 11 관리 그룹, 42 canonical 계약의 의미/대응 관계를 각각 전수 판정. 실제 caller 검색은 제품 외 tests/examples/generated/install consumers도 포함(읽기만); 외부 근거 부재는 UNKNOWN, 실측 NOT MEASURED. 168개 파일/32개 이슈/25 모듈·영역의 독립 검토 및 목표 구조·정확한 before/after 파일 목록과 DAG 확정 전 제품 변경하지 않는다. 118~128 파일은 외부 가설, 목표 강제 금지. 실제 구조 변경·계약 변경은 사용자 승인 후 진행.
+
+008 PARTIAL / 009b HOLD / WP13/14 G1~G7 OPEN 유지. configure/build/compile/link/install/test/CI/benchmark 금지, [skip ci], expected HEAD 비강제 커밋. main/DynamicType/42 canonical/pinned dds-cdr/009a 보존. 상세 DESIGN_CHANGE_REVIEW.ko.md §5 참조. 이번 배치는 리뷰 문서와 원장만 저장.
+
 ## 2026-12-16 — AR-008 중간 독립 아키텍처 리뷰 (REQUEST READY / PENDING)
 
 사용자 요청: 008 종료 전에 전체 기능 적정성(OMG/RTI/Fast DDS/OpenDDS/Cyclone DDS 비교), 11 승인 관리 그룹↔22 CMake 모듈 및 실제 target/모듈 간 관계, 168 제품 파일 전수의 적정 수/구성·통합 가능성 및 차별화 기능을 독립 검토한다. 대상 제품 SHA `0f0ae35a5fec8cbcb7d9550f28433a94e6d5a995`. 필수 기준/모듈별 현황/리뷰 결과 형식은 기존 design/r2_3/DESIGN_CHANGE_REVIEW.ko.md §4, DCR-521. 새 보고서/제품 파일 없음. 현재 리뷰 요청 준비 완료, 독립 리뷰 자체는 미실시. 신규 확장/구조 범위 확대 중단; 근거 있는 기존 계약 결함 수정·통합만 수행. AR-008 결과 보정 후 009b 직전 종료 리뷰; 008 PARTIAL/009b HOLD, WP13/14 G1~G7 OPEN, 기존 실행 금지 및 [skip ci] 유지. 11 관리 그룹/22 내부 CMake 모듈을 혼동하지 않고 승인 범위 변경은 별도 승인.
