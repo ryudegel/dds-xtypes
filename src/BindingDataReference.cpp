@@ -178,7 +178,7 @@ Status BindingDataReference::write_complex_copy(MemberId id,const BindingDataRef
 
 Status BindingDataReference::clone(OperationBudget& budget,BindingDataReference& out) const noexcept {
         NativeData copy;
-        Status status=Status::Unsupported;
+        Status status=Status::Precondition;
         if(const auto* root=std::get_if<Root>(&owner_))status=(*root)->clone(budget,copy);
         else if(const auto* lease=std::get_if<Lease>(&owner_)){
             // 활성 복합 loan을 같은 권한으로 읽고 새 독립 root에만 발행한다.

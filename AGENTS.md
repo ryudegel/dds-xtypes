@@ -15,6 +15,10 @@
 
 기존 빌드·configure·compile·link·install·시험·CI·benchmark 금지, [skip ci], 비강제 expected HEAD 저장, 사용량 규칙, WP13/WP14/G1~G7 OPEN 및 독립 리뷰 유지. main/DynamicType/승인 canonical/pinned Core/009a 불변. RFA-009b는 008 전체 소스 최적화와 최종 감사 종료 전 HOLD.
 
+## 2026-12-16 — RFA-008o27 (COMMON DATA REFERENCE, PARTIAL)
+
+부모 `f044195168b08a9296d2bce77b79114260702b49`, DCR-517 PENDING. typed collection read의 동일 synchronous view를 selector admission과 native lookup에서 재사용하여 owner/lease inspect 중복 제거. nil clone은 native Precondition으로 통일하고 기존 output 보존. 동일 NativeData/LoanLease/selector/budget 유지, 신규 제품 파일·모듈·include 없음. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]. loan→complex copy의 중간 독립 사본, 실제 비용, 전체 공통 소유권/메서드 감사 및 o28~32 OPEN. 008 PARTIAL, 009b HOLD, WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING. 상세 design/r2_3/RFA_008O27_COMMON_DATA_REFERENCE.ko.md.
+
 ## 2026-12-16 — RFA-008o25~o26 (PSM DATA PROJECTION ACCOUNTING, PARTIAL)
 
 부모 `881ed39747c1c765edb1d98b8a3506bf88ca3b07`, DCR-515~516 PENDING. Traditional DAT의 create/get_complex/clone/loan wrapper 논리 객체 extent를 기존 단일 OperationBudget에서 차감하며 loan 발행 전 wrapper admission 유지. Modern DynamicData::type()은 기존 budget-aware DynamicType projection 재사용. 두 PSM 기존 엔진·소유권·반환/예외 정책 유지, 신규 제품 파일/모듈/직접 include 없음. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]. wrapper control block/실제 peak, full PSM 메서드·ABI, o21~24 잔여 및 o27~32 OPEN. 008 PARTIAL, 009b HOLD, WP13/14 G1~G7 OPEN, 독립 리뷰 PENDING. 상세 design/r2_3/RFA_008O25_O26_PSM_DATA_ACCOUNTING.ko.md.

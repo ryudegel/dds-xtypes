@@ -157,10 +157,12 @@ public:
     template<class T,Kind K=DataValueTraits<T>::kind>
     Status read_typed_values(MemberId id,std::vector<T>& out,OperationBudget& budget) const noexcept {
         static_assert(binding_collection_kind<T,K>(),"exact scalar collection element required");
-        ValueSelector path;const auto status=collection_selector(id,path,budget);
-        if(status!=Status::Ok) return status;
         View view{};const auto inspected=inspect(view);
         if(inspected!=Status::Ok) return inspected;
+        // The synchronous read uses the same validated view for selector
+        // admission and native lookup; no second lease/owner inspection.
+        ValueSelector path;const auto status=collection_selector(view,id,path,budget);
+        if(status!=Status::Ok) return status;
         std::uint64_t instance=0;
         if constexpr(std::is_same_v<T,std::string> || std::is_same_v<T,std::u16string>) {
             std::uint32_t declared=0;
@@ -278,7 +280,10 @@ private:
     // 허용하고 구조체에서는 실제 선언 멤버를 사용한다. optional 생성은 하지 않는다.
     Status collection_selector(MemberId id,ValueSelector& out,OperationBudget& budget) const noexcept {
         View view{};const auto status=inspect(view);
-        if(status!=Status::Ok) return status;
+        return status==Status::Ok?collection_selector(view,id,out,budget):status;
+    }
+    static Status collection_selector(const View& view,MemberId id,ValueSelector& out,
+                                      OperationBudget& budget) noexcept {
         if(view.kind==Kind::Array || view.kind==Kind::Sequence)
             return id==self_id?budget.charge(1,0,0):Status::InvalidArgument;
         if(view.kind!=Kind::Structure) return Status::Unsupported;

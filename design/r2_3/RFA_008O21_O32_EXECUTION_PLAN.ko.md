@@ -10,7 +10,7 @@
 | 008o24 | allocator peak policy/실제 allocation bound | PARTIAL: source pre-admission only; actual peak OPEN |
 | 008o25 | Traditional PSM 계약 보완 | PARTIAL: DAT wrapper logical charge |
 | 008o26 | Modern PSM 계약 보완 | PARTIAL: DAT type projection logical work |
-| 008o27 | 공통 엔진 및 소유권 최적화 | OPEN |
+| 008o27 | 공통 엔진 및 소유권 최적화 | PARTIAL: common typed view reuse and nil clone |
 | 008o28 | NativeData/TypeGraphDraft 최종 감사 | OPEN |
 | 008o29 | CDR/TypeObject/Discovery 경계 감사 | OPEN |
 | 008o30 | 전체 함수/외부 caller 감사 | OPEN |

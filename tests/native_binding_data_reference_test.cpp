@@ -108,6 +108,11 @@ int main(){
     const auto returned_alias=loan;
     check(root.return_loan(loan)==Status::Ok);
     check(returned_alias.clone(budget,loan_snapshot)==Status::Precondition);
+    // Nil and expired references are both invalid ownership contexts,
+    // not an unsupported operation. Failure must not replace the output.
+    BindingDataReference nil;
+    check(nil.clone(budget,loan_snapshot)==Status::Precondition);
+    check(returned_alias.read_typed_values(BindingDataReference::self_id,typed_out,budget)==Status::Precondition && typed_out==typed);
     check(loan_snapshot.read_typed_values(BindingDataReference::self_id,typed_out,budget)==Status::Ok && typed_out==changed_copy);
     check(root.loan(7,LoanMode::ReadWrite,loan,budget)==Status::Ok);
     check(loan.write_typed_values(BindingDataReference::self_id,std::vector<std::int32_t>{7},budget)==Status::Ok);
