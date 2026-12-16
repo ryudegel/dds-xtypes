@@ -27,18 +27,10 @@ public:
 
     // Iterative Kahn traversal of only inline dependencies.
     bool has_inline_cycle() const {
-        std::vector<std::size_t> incoming(size(), 0);
-        for (const auto& list : edges_)
-            for (const auto& edge : list)
-                if (edge.kind == DependencyKind::Inline) ++incoming[edge.target];
-        std::vector<NodeId> ready;
-        for (std::size_t i = 0; i < size(); ++i)
-            if (incoming[i] == 0) ready.push_back(static_cast<NodeId>(i));
-        for (std::size_t i = 0; i < ready.size(); ++i)
-            for (const auto& edge : edges_[ready[i]])
-                if (edge.kind == DependencyKind::Inline && --incoming[edge.target] == 0)
-                    ready.push_back(edge.target);
-        return ready.size() != size();
+        return has_filtered_cycle([](NodeId) { return true; },
+                                  [](const Dependency& edge) {
+                                      return edge.kind == DependencyKind::Inline;
+                                  });
     }
 
     // Iterative Kosaraju on all dependencies, O(V+E). Labels are local
@@ -107,6 +99,36 @@ public:
     }
 private:
     friend class TypeGraphBuilder;
+    friend class TypeArenaBuilder;
+
+    // 두 순환 검사의 공통 Kahn 순회. 노드와 edge 선택 정책은 호출자가
+    // 결정하며, 제외된 노드에 연결된 edge는 진입 차수에 포함하지 않는다.
+    // 중복 edge도 각각 증가/감소시켜 기존 그래프 의미를 보존한다.
+    template<class IncludeNode, class IncludeEdge>
+    bool has_filtered_cycle(IncludeNode include_node, IncludeEdge include_edge) const {
+        std::vector<std::size_t> incoming(size(), 0);
+        for (std::size_t i = 0; i < size(); ++i) {
+            if (!include_node(static_cast<NodeId>(i))) continue;
+            for (const auto& edge : edges_[i])
+                if (include_edge(edge) && include_node(edge.target))
+                    ++incoming[edge.target];
+        }
+        std::vector<NodeId> ready;
+        std::size_t count = 0;
+        for (std::size_t i = 0; i < size(); ++i) {
+            const auto id = static_cast<NodeId>(i);
+            if (!include_node(id)) continue;
+            ++count;
+            if (incoming[i] == 0) ready.push_back(id);
+        }
+        for (std::size_t i = 0; i < ready.size(); ++i)
+            for (const auto& edge : edges_[ready[i]])
+                if (include_edge(edge) && include_node(edge.target) &&
+                    --incoming[edge.target] == 0)
+                    ready.push_back(edge.target);
+        return ready.size() != count;
+    }
+
     explicit TypeGraph(std::vector<Dependencies> edges) : edges_(std::move(edges)) {}
     const std::vector<Dependencies> edges_;
 };

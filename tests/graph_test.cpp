@@ -48,6 +48,19 @@ int main() {
             grouped.label[0]!=grouped.label[2] && grouped.label[2]!=grouped.label[3] &&
             grouped.label[0]!=grouped.label[3]);
     }
+    // Parallel inline edges must balance their indegrees independently.
+    // The indirect return edge is excluded only by the inline-cycle policy.
+    {
+        TypeGraphBuilder g({3,4});
+        for (unsigned i=0;i<3;++i) g.reserve_node();
+        g.define_node(0,{{1,in},{1,in}});
+        g.define_node(1,{{0,ind}});
+        g.define_node(2,{{1,in}});
+        const auto x=g.freeze();
+        check(!x->has_inline_cycle());
+        const auto cc=x->components();
+        check(cc.count==2 && cc.label[0]==cc.label[1] && cc.label[0]!=cc.label[2]);
+    }
     // Exhaustive three-node directed graphs; independent transitive closure
     // checks SCC partition, and all-inline cycle detection, including loops.
     for (unsigned mask = 0; mask < 512; ++mask) {

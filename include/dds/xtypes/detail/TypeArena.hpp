@@ -494,26 +494,12 @@ private:
     void validate_recursive_shapes(const TypeGraph& graph) const {
         const auto n = graph.size();
         std::vector<bool> included(n);
-        std::vector<std::size_t> incoming(n, 0);
-        std::size_t count = 0;
-        for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t i = 0; i < n; ++i)
             included[i] = !std::holds_alternative<StructSpec>(specs_[i].value()) &&
                           !std::holds_alternative<UnionSpec>(specs_[i].value());
-            if (included[i]) ++count;
-        }
-        for (std::size_t i = 0; i < n; ++i) {
-            if (!included[i]) continue;
-            for (const auto& edge : graph.dependencies(static_cast<NodeId>(i)))
-                if (included[edge.target]) ++incoming[edge.target];
-        }
-        std::vector<NodeId> ready;
-        for (std::size_t i = 0; i < n; ++i)
-            if (included[i] && !incoming[i]) ready.push_back(static_cast<NodeId>(i));
-        for (std::size_t i = 0; i < ready.size(); ++i)
-            for (const auto& edge : graph.dependencies(ready[i]))
-                if (included[edge.target] && --incoming[edge.target] == 0)
-                    ready.push_back(edge.target);
-        if (ready.size() != count) throw std::invalid_argument("non-aggregate recursive type");
+        if (graph.has_filtered_cycle([&included](NodeId id) -> bool { return included[id]; },
+                                     [](const Dependency&) { return true; }))
+            throw std::invalid_argument("non-aggregate recursive type");
     }
     static void consume(std::size_t& budget) {
         if (!budget) throw std::length_error("validation budget");

@@ -123,6 +123,20 @@ int main() {
         g.define_node(2,AliasSpec{"NodeAlias",0});
         check(g.freeze()->graph().components().count==1);
     }
+    // Empty induced non-aggregate graph and duplicate dependencies.
+    {
+        TypeArenaBuilder g({{1,0},64}); g.reserve_node();
+        g.define_node(0,StructSpec{"Empty",mut,{},{}});
+        check(g.freeze()->size()==1);
+    }
+    {
+        TypeArenaBuilder g({{3,4},64});
+        for (int i=0;i<3;++i) g.reserve_node();
+        g.define_node(0,PrimitiveSpec{Kind::Int32});
+        g.define_node(1,MapSpec{0,0,4});
+        g.define_node(2,StructSpec{"MapHolder",mut,{},{{0,"m",1}}});
+        check(g.freeze()->size()==3);
+    }
     // Table 32 holder bounds, not arbitrary narrower bit-field limits.
     for (std::uint32_t bound = 1; bound <= 32; ++bound) {
         const std::int32_t lo = bound <= 8 ? -128 : bound <= 16 ? -32768 : INT32_MIN;
