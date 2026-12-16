@@ -8,7 +8,8 @@ set(xtypes_product_wire_headers
   BooleanArrayXcdr2.hpp BooleanSequenceXcdr2.hpp BuiltinExecutionTypeSupport.hpp CanonicalKeyProjection.hpp CollectionTypeSupportConversion.hpp CompleteXcdr2.hpp CompleteXcdr2Wire.hpp DynamicCodec.hpp DynamicExecutionTypeSupport.hpp DynamicTypeSupport.hpp FixedScalarKeyWriter.hpp Int32ArrayXcdr2.hpp Int32SequenceXcdr2.hpp MinimalXcdr2.hpp MinimalXcdr2Wire.hpp OrdinaryLeafIdentifierMapping.hpp OrdinaryTypeInformation.hpp OrdinaryWireEvidence.hpp PrimitiveArrayXcdr2.hpp PrimitiveSequenceXcdr2.hpp PsmDynamicCodec.hpp ScalarPrint.hpp ScalarTypeSupportConversion.hpp StaticFinalStructCodec.hpp StaticScalarCodec.hpp StaticTextCodec.hpp StaticTypeSupport.hpp StructureTypeSupportConversion.hpp TextTypeSupportConversion.hpp TypeDiscoveryXcdr2.hpp TypeIdentifierWireExtent.hpp
   PARENT_SCOPE)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
-add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp DynamicTypeSupport.cpp)
+add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp DynamicTypeSupport.cpp
+  OrdinaryTypeInformation.cpp)
 # DYN/SIZE/SUP_DYNAMIC 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
 target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")
@@ -154,6 +155,24 @@ if(XTYPES_BUILD_TESTS AND "foundation" IN_LIST selected_modules)
   set_tests_properties(key_hash_cdr_test PROPERTIES LABELS "foundation;wire;key_hash")
 endif()
 if(XTYPES_BUILD_TESTS AND "type_object" IN_LIST selected_modules)
+  # Compile against the staged wire-only include root, never the native model root.
+  set(type_information_source "${CMAKE_CURRENT_BINARY_DIR}/type_information_isolated.cpp")
+  file(GENERATE OUTPUT "${type_information_source}" CONTENT [=[
+#include <dds/xtypes/wire/OrdinaryTypeInformation.hpp>
+#include <type_traits>
+#include <utility>
+namespace d = dds::xtypes::detail;
+namespace w = dds::xtypes::type_object_preview;
+template<class T, class = void> struct is_complete : std::false_type {};
+template<class T> struct is_complete<T, std::void_t<decltype(sizeof(T))>> : std::true_type {};
+static_assert(!is_complete<d::ArenaLimits>::value, "wire leaf must not expose the native arena");
+static_assert(std::is_same<decltype(w::TypeInformationWire::decode(std::declval<std::string_view>())),
+                           w::TypeInformationAdvertisement>::value, "wire advertisement API");
+]=])
+  add_library(xtypes_type_information_isolated OBJECT "${type_information_source}")
+  set_target_properties(xtypes_type_information_isolated PROPERTIES UNITY_BUILD OFF)
+  target_link_libraries(xtypes_type_information_isolated PRIVATE dds::xtypes_type_object_wire)
+  xtypes_strict(xtypes_type_information_isolated)
   add_executable(minimal_xcdr2_test minimal_xcdr2_test.cpp)
   target_link_libraries(minimal_xcdr2_test PRIVATE dds::xtypes_type_object_xcdr2)
   xtypes_strict(minimal_xcdr2_test)
