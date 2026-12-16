@@ -9,7 +9,7 @@ set(xtypes_product_wire_headers
   PARENT_SCOPE)
 # Package the pinned Core object files once; no new CDR implementation or shared ABI.
 add_library(xtypes_wire_core STATIC $<TARGET_OBJECTS:dds_cdr> DynamicCodec.cpp DynamicDecode.cpp DynamicTypeSupport.cpp
-  OrdinaryTypeInformation.cpp TypeObjectWire.cpp)
+  OrdinaryTypeInformation.cpp TypeObjectWire.cpp VerifiedTypeImport.cpp VerifiedBindingImport.cpp)
 # DYN/SIZE/SUP_DYNAMIC 비템플릿 구현은 기존 wire archive가 유일하게 소유한다.
 # static/wire leaf 소비자의 staged header allowlist에는 DAT/model을 노출하지 않는다.
 target_include_directories(xtypes_wire_core PRIVATE "${PROJECT_SOURCE_DIR}/include")

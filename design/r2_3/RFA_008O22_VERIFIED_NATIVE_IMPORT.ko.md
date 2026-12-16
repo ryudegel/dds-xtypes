@@ -1,0 +1,19 @@
+# RFA-008o22 — Verified native import / full context (partial)
+
+## 2026-12-16 — RFA-008o22 (VERIFIED_NATIVE_IMPORT / FULL_CONTEXT, PARTIAL)
+
+부모 `57c264ccc4aec7b5e5b7a5b57a3f843345ffb156`, DCR-510~512 PENDING. 기존 CompleteObjectImport에 immutable VerifiedTypeEvidence의 단일 ordinary Complete root를 연결하는 import_complete: evidence pin, borrowed dependency pointer index(중복 DTO 복제 없음), 기존 semantic import/freeze/metadata 발행, caller steps 정산 및 선정 item/byte/depth, typed missing source witness→InsufficientInformation, root mismatch/실패 output 보존. Traditional/Modern FullBindingContext::import_type에 factory admission/limit 적용, 기존 optional VerifiedCompleteType receive overload가 evidence+native snapshot 함께 보유하고 양 PSM에 동일 TypeRef 투영. 신규 CPP 2개는 native-only와 optional context 링크 경계를 분리하기 위해 기존 wire_core owner에 등록; 새 archive/module 없음. 기존 legacy overload 유지, extension layout/exception ABI 및 실제 link 검증 OPEN. 168 product(143 HPP/25 CPP), direct include 363, static/wire leaf closure 불변, lexical cycle 0, canonical 42 hash 동일. fixture 작성만, configure/build/compile/link/install/test/CI/benchmark 미실행 [skip ci]. 008o21 미지원 Minimal/SCC/mixed/profile과 exact accounting, full public PSM/allocator/semantic/caller/ABI/독립 리뷰 OPEN, 009a 불변/009b 나머지 HOLD, 008 PARTIAL, WP13/14 G1~G7 OPEN. 다음 o23 FRONT_SPI. 상세 design/r2_3/RFA_008O22_VERIFIED_NATIVE_IMPORT.ko.md.
+
+## Source decisions
+
+- Canonical import_complete candidate accepts only a sealed root-scoped proof. Retain the evidence handle for synchronous import and index borrowed DTOs, avoiding a second DTO catalog copy or re-canonicalization. Use the existing CompleteObjectImport session, TypeArenaBuilder, sidecars and immutable TypeRef publication. Distinct calls create independent arena snapshots; a single VerifiedCompleteType owner projects the same native snapshot to both PSMs. No claim of global interning.
+- Caller step bridge settles consumed native legacy steps on success/failure. Logical node/descriptor/index storage and identifier recursion debit selected items/bytes/depth. Allocations used to construct descriptors, sidecars, scratch, graph freeze, map capacity/control blocks and unmetered semantic paths remain open. No hard peak claim.
+- Wire-decoded enum/bitmask/bitset/annotation lacks authenticated source witnesses; typed missing provenance maps to InsufficientInformation. Legacy exceptions retain invalid_argument category. Other semantic failure mappings remain candidates for per-method review.
+- FullBindingContext::import_type uses admitted factory cap and caller budget. Existing extension overloads remain; new received-graph overload retains evidence and native ref; legacy proof accessor empty. Extension layout change requires ABI review.
+- Two independent CPPs in existing wire_core justified by FSR-001/006: native import may be linked without context runtime, context member must not force parser/DAT on wire-only or standalone native callers. No new archive/module. Actual split/single/install linking not executed.
+- Existing tests add alias/dependency import, wrong root, empty budget, untrusted enum witness refusal, shared PSM projection, factory cap/retire and output retention. Not executed.
+- 168 product SHA/byte ledger; 363 lexical direct edges, affected prior native closures: adapters/dds_cdr/MinimalXcdr2.hpp, adapters/dds_cdr/PsmDynamicCodec.hpp, include/dds/xtypes/detail/TypeObjectImport.hpp, include/dds/xtypes/extensions/BindingInterop.hpp, include/dds/xtypes/traditional/DynamicData.hpp, include/dds/xtypes/traditional/DynamicType.hpp; static/wire staged closure unchanged; canonical 42 unchanged.
+
+## Remaining
+
+008o21/22 remain partial for Minimal/SCC/mixed and other policy scopes; exact accounting and full public PSM/ABI remain open. 009b remainder HOLD; continue o23 only for independent work. All gates and independent review OPEN.

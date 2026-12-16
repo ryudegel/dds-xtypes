@@ -8,6 +8,24 @@
 namespace dds::xtypes::extensions {
 class VerifiedCompleteType final {
 public:
+    VerifiedCompleteType() noexcept=default;
+    static detail::Status receive(const detail::ParsedTypeObjectSet& input,
+            const detail::TypeIdentifier& root,const detail::IdentityPolicy& policy,
+            detail::OperationBudget& budget,VerifiedCompleteType& out) noexcept {
+        detail::VerifiedTypeEvidence proof;
+        auto status=detail::verify_closure(input,policy,budget,proof);
+        if(status!=detail::Status::Ok)return status;
+        detail::TypeRef native;
+        status=detail::import_complete(proof,root,budget,native);
+        if(status!=detail::Status::Ok)return status;
+        VerifiedCompleteType candidate(std::move(native));
+        candidate.evidence_=std::move(proof);
+        out=std::move(candidate);return detail::Status::Ok;
+    }
+    detail::TypeRef model_type() const noexcept {return ref_;}
+    explicit operator bool() const noexcept {return bool(ref_);}
+    // Historical DTO overloads do not issue the received-graph proof.
+    detail::VerifiedTypeEvidence evidence() const noexcept {return evidence_;}
     static VerifiedCompleteType receive(const type_object_preview::CompleteHash& id,
             std::string_view body,detail::ArenaLimits limits,
             const type_object_preview::CompleteDependencies& dependencies={},
@@ -26,7 +44,7 @@ public:
     }
     // 같은 snapshot으로 Traditional 참조를 만든다. 수정은 독립 copy builder로 수행한다.
     classic::DynamicTypeRef traditional_type() const {
-        return classic::preview_detail::Access::wrap(std::make_shared<const classic::bc::DynamicType>(ref_));
+        return classic::preview_detail::Access::wrap_model(ref_);
     }
     modern::DynamicType modern_type() const {return BindingInteropAccess::project_modern(ref_);}
     modern::StructType modern_struct() const {return BindingInteropAccess::project_struct(ref_);}
@@ -36,5 +54,6 @@ public:
 private:
     explicit VerifiedCompleteType(detail::TypeRef ref):ref_(std::move(ref)) {}
     detail::TypeRef ref_;
+    detail::VerifiedTypeEvidence evidence_;
 };
 } // namespace dds::xtypes::extensions

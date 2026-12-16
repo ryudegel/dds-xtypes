@@ -137,6 +137,14 @@ int main() {
         std::vector<d::OrdinaryRecordExtent> extents;std::vector<d::OrdinaryReferenceEdge> edges;
         check(evidence.ordinary_closure({aid},work,extents,edges)==d::Status::Ok);
         check(extents.size()==1 && extents[0].canonical_body_size==wire_alias.size() && edges.empty());
+        d::TypeRef published;
+        check(d::import_complete(evidence,{aid},work,published)==d::Status::Ok && bool(published));
+        check(d::binding_name(published.spec())=="M::A");
+        const auto saved_type=published;
+        auto other_id=aid;other_id.bytes[0]^=1;
+        check(d::import_complete(evidence,{other_id},work,published)==d::Status::NotFound && published.same_snapshot(saved_type));
+        d::OperationBudget no_work({0,0,64,1024*1024});
+        check(d::import_complete(evidence,{aid},no_work,published)==d::Status::BudgetExceeded && published.same_snapshot(saved_type));
         auto mismatch=input;std::get<w::CompleteAliasType>(std::get<w::CompleteTypeObject>(mismatch.graph.records[0].object)).detail.type_name="Other";
         check(d::verify_closure(mismatch,policy,work,evidence)==d::Status::Malformed && evidence.graph()==saved);
         mismatch=input;mismatch.graph.records[0].canonical.back()^=1;
@@ -454,6 +462,11 @@ int main() {
         std::vector<d::OrdinaryRecordExtent> extents;std::vector<d::OrdinaryReferenceEdge> edges;
         check(evidence.ordinary_closure({seqid},work,extents,edges)==d::Status::Ok);
         check(extents.size()==2 && edges.size()==1 && edges[0].from_record==1 && edges[0].to_record==0);
+        d::TypeRef published;
+        check(d::import_complete(evidence,{seqid},work,published)==d::Status::Ok && bool(published));
+        check(d::binding_kind(published.spec())==Kind::Sequence);
+        const auto saved_type=published;
+        check(d::import_complete(evidence,{aid},work,published)==d::Status::NotFound && published.same_snapshot(saved_type));
         bool is_root=true;
         check(evidence.contains_root({aid},is_root)==d::Status::Ok && !is_root);
         check(evidence.ordinary_closure({aid},work,extents,edges)==d::Status::NotFound && extents.size()==2);
@@ -1473,6 +1486,23 @@ int main() {
     rejects<std::invalid_argument>([&]{(void)X::encode_wire_object(invalid_annotation);});
     const auto enum_bytes=X::encode_wire_object(enumeration);
     const w::CompleteHash enum_id{w::equivalence_hash_bytes(range(enum_bytes))};
+    {
+        namespace d=dds::xtypes::detail;
+        d::IdentityPolicy policy;policy.profile.idl_edition=d::TypeObjectIdlEdition::PdfAnnexB13;
+        d::ParsedTypeObjectSet input;
+        input.graph.records.push_back({{enum_id},w::CompleteTypeObject{enumeration},enum_bytes});
+        input.graph.roots.push_back({enum_id});
+        d::OperationBudget work({100000,100000,64,1024*1024});
+        d::VerifiedTypeEvidence evidence;
+        check(d::verify_closure(input,policy,work,evidence)==d::Status::Ok);
+        // Supplied projection witness was not authenticated by the bytes.
+        const auto& decoded=std::get<w::CompleteTypeObject>(evidence.graph()->records[0].object);
+        check(!std::get<w::CompleteEnumeratedType>(decoded).projection);
+        auto published=X::decode_type_ref(aid,range(wire_alias),limits);
+        const auto saved=published;
+        check(d::import_complete(evidence,{enum_id},work,published)==d::Status::InsufficientInformation);
+        check(published.same_snapshot(saved));
+    }
     invalid_enum=enumeration;invalid_enum.projection->declaration_order={0,0};
     rejects<std::invalid_argument>([&]{(void)X::verify_projected_type_ref(enum_id,range(enum_bytes),invalid_enum,limits);});
     invalid_enum=enumeration;invalid_enum.literals[0].name="Different";

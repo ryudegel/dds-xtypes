@@ -7,7 +7,9 @@
 #include <memory>
 #include <utility>
 
+namespace dds::xtypes::type_object_preview {struct TypeIdentifier;}
 namespace dds::xtypes::detail {
+class VerifiedTypeEvidence;
 
 // Optional full composition, separate from type-only, parser-only and DAT
 // authorities. Context retirement never retires an already published model.
@@ -52,6 +54,10 @@ public:
     // Same native DAT authority, with the admitted factory's storage cap.
     // Retiring the factory prevents new samples, not access to old samples.
     Status create_data(const TypeRef&,OperationBudget&,BindingDataReference&) const noexcept;
+    // Optional native wire adapter implementation; parser/DAT-only consumers
+    // need not link the verified import translation unit.
+    Status import_type(const VerifiedTypeEvidence&,const type_object_preview::TypeIdentifier&,
+                       OperationBudget&,TypeRef&) const noexcept;
 private:
     struct State;
     std::shared_ptr<const State> state_;
@@ -59,8 +65,8 @@ private:
 };
 
 // Distinct facade tags over the same private implementation; no dependence
-// on the opposite PSM's classes. These are internal parser-side candidates,
-// not a claim that the canonical full verified-import contract is complete.
+// on the opposite PSM's classes. Import requires the optional native wire
+// adapter and is limited to the evidence scopes it actually admits.
 struct TraditionalFullContextTag;
 struct ModernFullContextTag;
 template<class Tag> class FullParserContext final {
@@ -79,6 +85,10 @@ public:
     }
     Status create_data(const TypeRef& type,OperationBudget& budget,BindingDataReference& out) const noexcept {
         return context_.create_data(type,budget,out);
+    }
+    Status import_type(const VerifiedTypeEvidence& proof,const type_object_preview::TypeIdentifier& root,
+                       OperationBudget& budget,TypeRef& out) const noexcept {
+        return context_.import_type(proof,root,budget,out);
     }
 private:
     FullBindingContext context_;

@@ -2,6 +2,8 @@
 #include "CompleteAggregateValidation.hpp"
 #include "TypeObjectDto.hpp"
 #include "TypeRef.hpp"
+#include "TypeIdentityEvidence.hpp"
+#include <limits>
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +23,9 @@ struct ImportPolicy {
 } // namespace dds::xtypes::type_object_preview
 
 namespace dds::xtypes::detail {
+// Verified native publication from an immutable, root-scoped evidence owner.
+Status import_complete(const VerifiedTypeEvidence&,const TypeIdentifier&,OperationBudget&,TypeRef&) noexcept;
+
 class CompleteObjectImport final {
     using Identifier=type_object_preview::TypeIdentifier;
     using Hash=type_object_preview::CompleteHash;
@@ -45,13 +50,34 @@ public:
     }
 
 private:
+    using BorrowedDependencies=std::map<HashKey,const Object*>;
+    struct ImportBudgetFailure {};
+    class MissingSourceWitness final : public std::invalid_argument {
+    public:using std::invalid_argument::invalid_argument;
+    };
+    friend Status import_complete(const VerifiedTypeEvidence&,const TypeIdentifier&,OperationBudget&,TypeRef&) noexcept;
     CompleteObjectImport(const type_object_preview::CompleteDependencies& dependencies,
             const type_object_preview::CompleteComponents& components,ArenaLimits limits,
             type_object_preview::ImportPolicy policy)
-        :dependencies_(dependencies),components_(components),policy_(policy),arena_(limits),
+        :CompleteObjectImport(&dependencies,nullptr,components,limits,policy,nullptr) {}
+    CompleteObjectImport(const type_object_preview::CompleteDependencies* dependencies,
+            const BorrowedDependencies* borrowed,
+            const type_object_preview::CompleteComponents& components,ArenaLimits limits,
+            type_object_preview::ImportPolicy policy,OperationBudget* budget)
+        :dependencies_(dependencies),borrowed_(borrowed),components_(components),policy_(policy),arena_(limits),
          member_id_range_(limits.member_id_range),steps_(limits.validation_steps),
          sidecar_entries_((std::min)(limits.metadata_items,MemberDefaultLimits{}.entries)),
-         collection_name_limit_(limits.name_bytes),remaining_collection_name_bytes_(limits.name_bytes) {}
+         collection_name_limit_(limits.name_bytes),remaining_collection_name_bytes_(limits.name_bytes),
+         storage_budget_(budget) {}
+    const Object* dependency(const HashKey& key) {
+        if(dependencies_){
+            const auto found=dependencies_->find(key);
+            return found==dependencies_->end()?nullptr:&found->second;
+        }
+        debit(binary_lookup_steps(borrowed_->size()));
+        const auto found=borrowed_->find(key);
+        return found==borrowed_->end()?nullptr:found->second;
+    }
 
     TypeRef finish(NodeId root) {
         // 수신 DTO lowering에서 사용한 validation allowance를 새로 시작하지 않는다.
@@ -192,11 +218,21 @@ private:
     }
 
     void debit(std::size_t amount) {
-        if (amount>steps_) throw std::length_error("Complete TypeObject work limit");
-        steps_-=amount;
+        debit_validation_steps(steps_,amount,"Complete TypeObject work limit");
+    }
+    void charge_storage(std::size_t items,std::size_t bytes) {
+        if(storage_budget_ && storage_budget_->charge(0,items,bytes)!=Status::Ok)
+            throw ImportBudgetFailure{};
     }
 
     NodeId define(TypeSpec spec) {
+        if(storage_budget_){
+            const auto maximum=(std::numeric_limits<std::size_t>::max)();
+            auto items=maximum,bytes=maximum;
+            TypeArenaBuilder::charge_descriptor(spec,items,bytes);
+            charge_storage(1,sizeof(TypeSpec));
+            charge_storage(maximum-items,maximum-bytes);
+        }
         const auto id=arena_.reserve_node();
         arena_.define_node(id,std::move(spec));
         return id;
@@ -524,6 +560,11 @@ private:
 
     NodeId identifier(const Identifier& input,std::size_t depth,const HashKey* enclosing) {
         if (depth>64) throw std::length_error("Complete TypeObject reference nesting");
+        std::optional<DepthGuard> guard;
+        if(storage_budget_){
+            guard.emplace(*storage_budget_);
+            if(guard->status()!=Status::Ok)throw ImportBudgetFailure{};
+        }
         debit(1);
         if (const auto* kind=std::get_if<Kind>(&input.value)) {
             // 1.3 PDF Table 29 includes Int8/UInt8; standalone IDL omission: DDSXTY14-52.
@@ -542,10 +583,12 @@ private:
         const auto& key=hash->bytes;
         const auto cached=resolved_.find(key);
         if (cached!=resolved_.end()) return cached->second;
-        const auto dependency=dependencies_.find(key);
-        if (dependency==dependencies_.end()) throw std::invalid_argument("missing Complete TypeObject dependency");
+        const auto* resolved_dependency=dependency(key);
+        if (!resolved_dependency) throw std::invalid_argument("missing Complete TypeObject dependency");
+        charge_storage(1,sizeof(HashKey));
         if (!active_.insert(key).second) throw std::invalid_argument("recursive direct TypeObject hash");
-        const auto id=define_object(dependency->second,depth,nullptr);
+        const auto id=define_object(*resolved_dependency,depth,nullptr);
+        charge_storage(1,sizeof(HashKey)+sizeof(NodeId));
         active_.erase(key);
         resolved_.emplace(key,id);
         return id;
@@ -684,7 +727,8 @@ private:
 
     EnumSpec import_enumeration(const type_object_preview::CompleteEnumeratedType& input) {
         validate_detail(input.detail);
-        if (input.flags || !input.projection || !valid_ext(input.projection->extensibility))
+        if (!input.projection)throw MissingSourceWitness("unsupported Complete enum flags or unknown provenance");
+        if (input.flags || !valid_ext(input.projection->extensibility))
             throw std::invalid_argument("unsupported Complete enum flags or unknown provenance");
         debit(input.literals.size());
         validate_order(input.projection->declaration_order,input.literals.size());
@@ -707,7 +751,8 @@ private:
 
     BitmaskSpec import_bitmask(const type_object_preview::CompleteBitmaskType& input) {
         validate_detail(input.detail);
-        if (input.flags || !input.projection || !valid_ext(input.projection->extensibility))
+        if (!input.projection)throw MissingSourceWitness("unsupported Complete bitmask flags or unknown provenance");
+        if (input.flags || !valid_ext(input.projection->extensibility))
             throw std::invalid_argument("unsupported Complete bitmask flags or unknown provenance");
         debit(input.bits.size());
         validate_order(input.projection->declaration_order,input.bits.size());
@@ -729,7 +774,8 @@ private:
 
     BitsetSpec import_bitset(const type_object_preview::CompleteBitsetType& input) {
         validate_detail(input.detail);
-        if (input.flags || !input.unbased_extent)
+        if (!input.unbased_extent)throw MissingSourceWitness("unsupported Complete bitset flags or unknown provenance");
+        if (input.flags)
             throw std::invalid_argument("unsupported Complete bitset flags or unknown provenance");
         debit(input.fields.size());
         BitsetSpec result{input.detail.type_name,*input.unbased_extent,{}};
@@ -749,7 +795,8 @@ private:
     TypeSpec import_annotation(const type_object_preview::CompleteAnnotationType& input,
                                std::size_t depth,const HashKey* enclosing) {
         validate_detail(input.detail);
-        if (input.flags || input.detail.ann_builtin || !input.declaration_order)
+        if (!input.declaration_order)throw MissingSourceWitness("unsupported Complete annotation flags or unknown provenance");
+        if (input.flags || input.detail.ann_builtin)
             throw std::invalid_argument("unsupported Complete annotation flags or unknown provenance");
         debit(input.parameters.size());
         validate_order(*input.declaration_order,input.parameters.size());
@@ -759,7 +806,8 @@ private:
         for (const auto index:*input.declaration_order) {
             const auto& parameter=input.parameters[index];
             validate_name(parameter.name,true);
-            if (parameter.flags || !parameter.explicit_default)
+            if (!parameter.explicit_default)throw MissingSourceWitness("unsupported annotation parameter flags or unknown default provenance");
+            if (parameter.flags)
                 throw std::invalid_argument("unsupported annotation parameter flags or unknown default provenance");
             const auto id=identifier(parameter.type,depth+1,enclosing);
             const auto resolved=resolve_alias_node(id,[&](NodeId node) -> const TypeSpec& {
@@ -893,7 +941,8 @@ private:
         }
     }
 
-    const type_object_preview::CompleteDependencies& dependencies_;
+    const type_object_preview::CompleteDependencies* dependencies_;
+    const BorrowedDependencies* borrowed_;
     const type_object_preview::CompleteComponents& components_;
     type_object_preview::ImportPolicy policy_;
     std::map<HashKey,std::vector<NodeId>> component_nodes_;
@@ -910,5 +959,6 @@ private:
     std::vector<PendingApplication> pending_;
     std::vector<std::pair<AnnotationSite,const BuiltinType*>> builtin_types_;
     std::vector<std::pair<AnnotationSite,const BuiltinMember*>> builtin_members_;
+    OperationBudget* storage_budget_;
 };
 } // namespace dds::xtypes::detail

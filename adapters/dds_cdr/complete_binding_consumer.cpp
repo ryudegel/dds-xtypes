@@ -1,4 +1,6 @@
 #include <dds/xtypes/extensions/CompleteTypeObjectBinding.hpp>
+#include <dds/xtypes/detail/FullBindingContext.hpp>
+#include <dds/xtypes/detail/IdlTypeParser.hpp>
 #include <stdexcept>
 namespace t=dds::xtypes::traditional;
 namespace x=dds::xtypes::extensions;
@@ -15,6 +17,51 @@ int main() {
     auto bytes=w::CompleteXcdr2::encode_object(input,limits);
     const w::CompleteHash id{w::equivalence_hash_bytes(body(bytes))};
     auto verified=x::VerifiedCompleteType::receive(id,body(bytes),limits);
+    {
+        d::IdentityPolicy policy;policy.profile.idl_edition=d::TypeObjectIdlEdition::PdfAnnexB13;
+        d::ParsedTypeObjectSet received;
+        received.graph.records.push_back({{id},w::CompleteTypeObject{input},bytes});
+        received.graph.roots.push_back({id});
+        d::OperationBudget work({100000,100000,64,1024*1024});
+        x::VerifiedCompleteType exact;
+        check(!exact && !exact.evidence() && !exact.traditional_type());
+        check(x::VerifiedCompleteType::receive(received,{id},policy,work,exact)==d::Status::Ok);
+        check(exact && exact.evidence() && exact.model_type());
+        auto classic_exact=exact.traditional_type();auto modern_exact=exact.modern_type();
+        check(x::to_modern(classic_exact)==modern_exact);
+        const auto before=exact.model_type();
+        auto wrong=id;wrong.bytes[0]^=1;
+        check(x::VerifiedCompleteType::receive(received,{wrong},policy,work,exact)==d::Status::NotFound);
+        check(exact.model_type().same_snapshot(before));
+        struct Resolver final : d::TypeSourceResolver {
+            d::Status resolve(const d::ParserSourceRequest&,d::OperationBudget&,d::ParserSourceText&) noexcept override {
+                return d::Status::NotFound;
+            }
+        };
+        auto parser=std::make_shared<d::TypeParser>(std::make_shared<Resolver>(),std::make_shared<d::IdlTypeParser>(),nullptr);
+        d::TypeParseOptions options{d::TypeSyntax::Idl,{}, {256,64,1,4,1,512}};
+        options.memory=d::ParserMemoryPolicy::SourceBoundedDom;
+        d::BindingContext config{{100000,100000,64,1024*1024},{32,64,4,65536}};
+        std::shared_ptr<d::FactoryContext> factory;
+        check(d::FactoryContext::create(config,work,factory)==d::Status::Ok);
+        d::TraditionalFullContext traditional;d::ModernFullContext modern_context;
+        check(d::TraditionalFullContext::create(factory,parser,options,work,traditional)==d::Status::Ok);
+        check(d::ModernFullContext::create(factory,parser,options,work,modern_context)==d::Status::Ok);
+        d::TypeRef published;
+        const auto proof=exact.evidence();
+        check(traditional.import_type(proof,{id},work,published)==d::Status::Ok);
+        check(d::binding_name(published.spec())=="M::Record");
+        d::TypeRef modern_published;
+        check(modern_context.import_type(proof,{id},work,modern_published)==d::Status::Ok);
+        check(d::binding_name(modern_published.spec())=="M::Record");
+        const auto saved=published;
+        d::OperationBudget none({0,0,0,0});
+        check(traditional.import_type(proof,{id},none,published)==d::Status::BudgetExceeded);
+        check(published.same_snapshot(saved));
+        check(factory->retire()==d::Status::Ok);
+        check(traditional.import_type(proof,{id},work,published)==d::Status::Precondition);
+        check(published.same_snapshot(saved) && d::binding_name(saved.spec())=="M::Record");
+    }
     const auto generic=verified.modern_type();
     auto modern=verified.modern_struct();
     check(!generic.is_nil() && generic==modern && modern.member(7).name()=="value");
