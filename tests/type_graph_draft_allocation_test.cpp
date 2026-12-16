@@ -111,6 +111,29 @@ int main() {
         check(publish_draft(bounded,{scalar},caller,candidate)==Status::LimitExceeded);
         check(candidate.size()==1 && candidate[0].same_snapshot(source));
     }
+    // The exact successful logical item/byte admission threshold is
+    // deterministic for a given ABI and draft; one less must not publish.
+    {
+        TypeGraphDraft graph(limits);
+        const auto root=graph.import_type(source);
+        const std::vector<TypeGraphDraft::Id> roots{root};
+        std::vector<TypeRef> result;
+        OperationBudget ample({1000,1000,8,65536});
+        check(publish_draft(graph,roots,ample,result)==Status::Ok);
+        const auto used_items=1000-ample.remaining().items;
+        const auto used_bytes=65536-ample.remaining().bytes;
+        check(used_items>0 && used_bytes>0);
+        for (const auto allowance:{Limits{1000,used_items-1,8,65536},Limits{1000,1000,8,used_bytes-1}}) {
+            std::vector<TypeRef> candidate{source};
+            OperationBudget denied(allowance);
+            check(publish_draft(graph,roots,denied,candidate)==Status::BudgetExceeded);
+            check(candidate.size()==1 && candidate[0].same_snapshot(source));
+        }
+        OperationBudget exact({1000,used_items,8,used_bytes});
+        check(publish_draft(graph,roots,exact,result)==Status::Ok);
+        check(exact.remaining().items==0 && exact.remaining().bytes==0);
+        check(std::get<std::int64_t>(*result[0].metadata()->parts().defaults->lookup({result[0].node(),0}).value)==42);
+    }
     const auto common_publications=sweep([&](std::size_t n) {
         TypeGraphDraft graph(limits);
         const auto imported=graph.import_type(source);

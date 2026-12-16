@@ -213,17 +213,29 @@ public:
     }
     NumericRangeBuilder(const NumericRangeBuilder&) = delete;
     NumericRangeBuilder& operator=(const NumericRangeBuilder&) = delete;
-    void add_alias(NodeId id,const NumericRange& r) {
+    void add_alias(NodeId id,const NumericRange& r) {add_alias_impl(id,r,nullptr);}
+    void add_member(MemberDefaultSite site,const NumericRange& r) {add_member_impl(site,r,nullptr);}
+    void add_collection(AnnotationSite site,const NumericRange& r) {add_collection_impl(site,r,nullptr);}
+private:
+    friend class TypeGraphDraft;
+    void add_alias_impl(NodeId id,const NumericRange& r,std::size_t* shared) {
         if (!std::holds_alternative<AliasSpec>(arena_->at(id))) throw std::invalid_argument("range target is not alias");
-        add(aliases_,id,id,r);
+        add(aliases_,id,id,r,shared);
     }
-    void add_member(MemberDefaultSite site,const NumericRange& r) {
-        add(members_,site,member_default_target(*arena_,site).type,r);
+    void add_member_impl(MemberDefaultSite site,const NumericRange& r,std::size_t* shared) {
+        add(members_,site,member_default_target(*arena_,site).type,r,shared);
     }
-    void add_collection(AnnotationSite site,const NumericRange& r) {
-        add(collections_,site,collection_range_target(*arena_,site),r);
+    void add_collection_impl(AnnotationSite site,const NumericRange& r,std::size_t* shared) {
+        add(collections_,site,collection_range_target(*arena_,site),r,shared);
     }
-    NumericRanges::Ref freeze(std::size_t steps=1000000) const {
+public:
+    NumericRanges::Ref freeze(std::size_t steps=1000000) const {return freeze_impl(steps);}
+private:
+    NumericRanges::Ref freeze_shared(std::size_t* shared) const {
+        std::size_t local=1000000;
+        return with_validation_step_limit(local,shared,[&](std::size_t& steps){return freeze_impl(steps);});
+    }
+    NumericRanges::Ref freeze_impl(std::size_t& steps) const {
         auto result=NumericRanges::Ref(new NumericRanges(arena_,aliases_,members_,collections_));
         for (const auto& e:aliases_) result->effective_type(e.first,steps);
         for (const auto& e:members_) result->effective_member(e.first,steps);
@@ -231,12 +243,14 @@ public:
         return result;
     }
 private:
-    template<class Map,class Key> void add(Map& map,Key key,NodeId type,const NumericRange& r) {
+    template<class Map,class Key> void add(Map& map,Key key,NodeId type,const NumericRange& r,std::size_t* shared) {
         if (map.count(key)) throw std::invalid_argument("duplicate range declaration");
         if (!entries_) throw std::length_error("range entry budget");
         auto steps=steps_;
-        validate_numeric_range(*arena_,type,r,steps);
-        map.emplace(key,r);
+        with_validation_step_limit(steps,shared,[&](std::size_t& active){
+            validate_numeric_range(*arena_,type,r,active);
+            map.emplace(key,r);
+        });
         --entries_;steps_=steps;
     }
     const TypeArena::Ref arena_;

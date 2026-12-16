@@ -130,30 +130,39 @@ public:
     MemberDefaultBuilder& operator=(const MemberDefaultBuilder&)=delete;
     // Explicit scalar/enum/string defaults only; frontend resolves constants.
     // No bare @default or runtime initialization.
-    void add(MemberDefaultSite site, const AnnotationValue& value) {
+    void add(MemberDefaultSite site, const AnnotationValue& value) {add_impl(site,value,nullptr);}
+    void add_alias(NodeId id,const AnnotationValue& value) {add_alias_impl(id,value,nullptr);}
+private:
+    friend class TypeGraphDraft;
+    void add_impl(MemberDefaultSite site,const AnnotationValue& value,std::size_t* shared) {
         const auto target=member_default_target(*arena_,site);
         if (target.optional) throw std::invalid_argument("optional member explicit default");
         if (unknown_members_.count(site)) throw std::invalid_argument("conflicting default knowledge");
-        add_value(entries_,site,target.type,value);
+        add_value(entries_,site,target.type,value,shared);
     }
-    void add_alias(NodeId id,const AnnotationValue& value) {
+    void add_alias_impl(NodeId id,const AnnotationValue& value,std::size_t* shared) {
         if (!std::holds_alternative<AliasSpec>(arena_->at(id)))
             throw std::invalid_argument("default target is not alias");
         if (unknown_aliases_.count(id)) throw std::invalid_argument("conflicting default knowledge");
-        add_value(aliases_,id,id,value);
+        add_value(aliases_,id,id,value,shared);
     }
+public:
     // Record a lost declaration fact, not a guessed value. Optional members
     // cannot have explicit defaults, hence their absence is always known.
-    void mark_unknown_member(MemberDefaultSite site) {
+    void mark_unknown_member(MemberDefaultSite site) {mark_unknown_member_impl(site,nullptr);}
+    void mark_unknown_alias(NodeId id) {mark_unknown_alias_impl(id,nullptr);}
+private:
+    void mark_unknown_member_impl(MemberDefaultSite site,std::size_t* shared) {
         if (member_default_target(*arena_,site).optional || entries_.count(site))
             throw std::invalid_argument("invalid unknown member default");
-        add_unknown(unknown_members_,site);
+        add_unknown(unknown_members_,site,shared);
     }
-    void mark_unknown_alias(NodeId id) {
+    void mark_unknown_alias_impl(NodeId id,std::size_t* shared) {
         if (!std::holds_alternative<AliasSpec>(arena_->at(id)) || aliases_.count(id))
             throw std::invalid_argument("invalid unknown alias default");
-        add_unknown(unknown_aliases_,id);
+        add_unknown(unknown_aliases_,id,shared);
     }
+public:
     MemberDefaults::Ref freeze() const {
         MemberDefaults::Entries snapshot;
         MemberDefaults::Aliases aliases;
@@ -164,22 +173,28 @@ public:
         return MemberDefaults::Ref(new MemberDefaults(arena_,std::move(snapshot),std::move(aliases),unknown_members_,unknown_aliases_));
     }
 private:
-    template<class Set,class Key> void add_unknown(Set& set,Key key) {
+    template<class Set,class Key> void add_unknown(Set& set,Key key,std::size_t* shared) {
         if (set.count(key)) throw std::invalid_argument("duplicate unknown default");
-        if (!remaining_.entries || !remaining_.steps) throw std::length_error("member default budget");
-        set.insert(key); // allocate before committing budget
-        --remaining_.entries;
-        --remaining_.steps;
+        auto budget=remaining_;
+        if (!budget.entries) throw std::length_error("member default entry budget");
+        with_validation_step_limit(budget.steps,shared,[&](std::size_t& active){
+            debit_validation_steps(active,1,"member default work budget");
+            set.insert(key);
+        });
+        --budget.entries;
+        remaining_=budget;
     }
     template<class Map,class Key>
-    void add_value(Map& map,Key key,NodeId type,const AnnotationValue& value) {
+    void add_value(Map& map,Key key,NodeId type,const AnnotationValue& value,std::size_t* shared) {
         if (map.count(key)) throw std::invalid_argument("duplicate default");
         auto budget=remaining_;
-        if (!budget.entries || !budget.steps) throw std::length_error("member default budget");
+        if (!budget.entries) throw std::length_error("member default entry budget");
         --budget.entries;
-        --budget.steps;
-        AnnotationDeclaration::validate_constant(*arena_,type,value,budget.value_bytes,budget.steps);
-        map.emplace(key,clone_annotation_value(value));
+        with_validation_step_limit(budget.steps,shared,[&](std::size_t& active){
+            debit_validation_steps(active,1,"member default work budget");
+            AnnotationDeclaration::validate_constant(*arena_,type,value,budget.value_bytes,active);
+            map.emplace(key,clone_annotation_value(value));
+        });
         remaining_=budget;
     }
     const TypeArena::Ref arena_;

@@ -1146,7 +1146,7 @@ private:
             arena.define_node(mapping.at(old),std::move(spec));
         }
         auto frozen=cumulative?arena.freeze_with_budget(steps):arena.freeze();
-        auto metadata=copy_metadata(frozen,mapping,steps,removed,old_root,removed_annotation,cumulative);
+        auto metadata=copy_metadata(frozen,mapping,steps,removed,old_root,removed_annotation,cumulative,work);
         return {std::move(frozen),std::move(metadata)};
     }
 
@@ -1488,7 +1488,87 @@ private:
     }
     DeclarationMetadata::Ref copy_metadata(const TypeArena::Ref& arena,const std::map<NodeId,NodeId>& mapping,std::size_t& steps,
             const std::optional<AnnotationSite>& removed,NodeId root,const BuiltinOccurrence* removed_annotation,
-            bool cumulative) const {
+            bool cumulative,PublicationWork* work=nullptr) const {
+        // Legacy APIs keep their former independent sidecar step policy.
+        auto* shared=work?&steps:nullptr;
+        const auto visit_record=[&] {
+            if (work) work->charge(1,1,0);
+            else debit_validation_steps(steps,1);
+        };
+        // Reserve logical insertion + snapshot-copy work before the builder
+        // allocates. Shared immutable payloads are charged as processing work.
+        const auto retain_record=[&](std::size_t width) {
+            if (work) {work->records(1,width);work->records(1,width);}
+        };
+        const auto retain_bytes=[&](std::size_t bytes) {
+            if (work) {work->charge(0,0,bytes);work->charge(0,0,bytes);}
+        };
+        const auto retain_value=[&](const AnnotationValue& value) {
+            if (work) {retain_record(sizeof(AnnotationValue));retain_bytes(value_bytes(value));}
+        };
+        const auto retain_range=[&](const NumericRange& value) {
+            if (work) {
+                retain_record(sizeof(NumericRange));
+                if (value.min) retain_value(*value.min);
+                if (value.max) retain_value(*value.max);
+            }
+        };
+        const auto retain_text=[&](const BuiltinTextDetails& value) {
+            if (!work) return;
+            retain_record(sizeof(BuiltinTextDetails));
+            if (value.unit()) retain_bytes(value.unit()->size());
+            if (value.decoded_hash_id()) retain_bytes(value.decoded_hash_id()->size());
+            for (const auto& v:value.verbatim()) {
+                retain_record(sizeof(VerbatimText));retain_bytes(v.text.size());retain_bytes(v.language.size());
+            }
+        };
+        const auto retain_usage=[&](const TypeUsageMetadata& value) {
+            if (!work) return;
+            retain_record(sizeof(TypeUsageMetadata));
+            if (value.topic) {retain_bytes(value.topic->name.size());retain_bytes(value.topic->platform.size());}
+        };
+        const auto retain_lexical=[&](const std::shared_ptr<const AnnotationLexicalValues>& lexical) {
+            if (!work || !lexical) return;
+            for (const auto& arg:*lexical) {
+                work->records(1,sizeof(arg));
+                work->charge(0,0,arg.first.size());work->charge(0,0,arg.second.size());
+            }
+        };
+        const auto retain_occurrence=[&](const BuiltinOccurrenceRef& value) {
+            if (!work) return;
+            retain_record(sizeof(BuiltinOccurrenceRef));
+            work->charge(0,0,value->name.size());retain_lexical(value->lexical);
+        };
+        const auto retain_parameter=[&](const AnnotationParameter& value) {
+            if (!work) return;
+            retain_record(sizeof(AnnotationParameter));retain_bytes(value.name.size());
+            if (value.default_value) retain_value(*value.default_value);
+        };
+        const auto retain_application=[&](const AppliedAnnotation& value) {
+            if (!work) return;
+            retain_record(sizeof(AppliedAnnotation));retain_lexical(value.lexical);
+            for (const auto& v:value.values) {
+                retain_value(v);
+                // Extra indexed argument vector before apply + snapshot.
+                work->records(1,sizeof(AnnotationArgument));work->charge(0,0,value_bytes(v));
+            }
+            if (value.decoded_origin) {
+                work->records(1,sizeof(DecodedAnnotationOrigin));
+                if (value.decoded_origin->parameter_indices)
+                    work->records(value.decoded_origin->parameter_indices->size(),sizeof(std::size_t));
+            }
+        };
+        const auto make_declaration=[&](NodeId node) {
+            if (work) {
+                work->records(1,sizeof(AnnotationDeclaration));
+                return std::make_shared<const AnnotationDeclaration>(arena,node,AnnotationLimits{},steps);
+            }
+            return independent_sidecar([&]{return std::make_shared<const AnnotationDeclaration>(arena,node);});
+        };
+        const auto sidecar=[&](auto&& fn) {
+            if (work) return std::forward<decltype(fn)>(fn)();
+            return independent_sidecar(std::forward<decltype(fn)>(fn));
+        };
         const auto surviving_index=[&](NodeId slot,std::size_t index)->std::optional<std::size_t> {
             auto adjusted=current_index(slot,index,steps);
             if (removed && slot==removed->node) {
@@ -1506,7 +1586,7 @@ private:
         using SourceMap=std::map<NodeId,NodeId>;
         std::map<DeclarationMetadata::Ref,SourceMap> groups;
         for (const auto& e:mapping) {
-            debit_validation_steps(steps,1);
+            visit_record();
             const auto& source=state_.slots[e.first].source;
             if (source && source.metadata()) groups[source.metadata()].emplace(source.node(),e.second);
         }
@@ -1524,6 +1604,7 @@ private:
             if (collection_names.size()>=limits_.metadata_items || name.size()>collection_name_bytes)
                 throw std::length_error("collection identity copy limit");
             debit_validation_steps(steps,name.size());
+            if (work) {retain_record(sizeof(std::string));retain_bytes(name.size());}
             collection_name_bytes-=name.size();
             if (!collection_names.emplace(dest,name).second)
                 throw std::invalid_argument("duplicate collection identity copy");
@@ -1532,7 +1613,7 @@ private:
         for (const auto& group:groups) {
             const auto& p=group.first->parts();const auto& ids=group.second;
             const auto selected=[&](NodeId old)->std::optional<NodeId> {
-                debit_validation_steps(steps,1);const auto it=ids.find(old);
+                visit_record();const auto it=ids.find(old);
                 return it==ids.end()?std::nullopt:std::optional<NodeId>{it->second};
             };
             if (p.collections) {
@@ -1550,11 +1631,12 @@ private:
                 p.custom->visit_applications([&](AnnotationSite site,const AppliedAnnotation& a) {
                     const auto dest=selected(site.node);if (!dest) return;
                     if (!remap_site(site,state_.imports.at({group.first->arena(),group.first,site.node}))) return;
+                    retain_application(a);
                     auto it=declarations.find(a.declaration);
                     if (it==declarations.end()) {
                         std::vector<AnnotationParameter> params;
                         for (const auto& param:a.declaration->parameters()) {
-                            debit_validation_steps(steps,1);
+                            debit_validation_steps(steps,1);retain_parameter(param);
                             const auto& decl_arena=a.declaration->arena();
                             const Key param_key{decl_arena,decl_arena==group.first->arena()?group.first:DeclarationMetadata::Ref{},param.type};
                             AnnotationParameter next{param.name,mapping.at(state_.imports.at(param_key)),{},param.member_id};
@@ -1567,7 +1649,7 @@ private:
                             const Key decl_key{decl_arena,decl_arena==group.first->arena()?group.first:DeclarationMetadata::Ref{},*node};
                             schema_slot=state_.imports.at(decl_key);
                         } else schema_slot=state_.legacy_schemas.at({group.first,a.declaration});
-                        auto decl=independent_sidecar([&]{return std::make_shared<const AnnotationDeclaration>(arena,mapping.at(schema_slot));});
+                        auto decl=make_declaration(mapping.at(schema_slot));
                         check_annotation_remap(*a.declaration,*decl,params,steps);
                         it=declarations.emplace(a.declaration,std::move(decl)).first;
                     }
@@ -1576,51 +1658,51 @@ private:
                         debit_validation_steps(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});
                     }
                     site.node=*dest;check_lexical_remap(a,*it->second,steps);
-                    independent_sidecar([&]{custom.add_remapped(site,it->second,args,a.lexical,a.order,a.decoded_origin);});
+                    sidecar([&]{custom.add_remapped(site,it->second,args,a.lexical,a.order,a.decoded_origin,shared);});
                 });
             }
             if (p.defaults) {
                 d=true;
                 p.defaults->visit_unknown_aliases([&](NodeId id){if (auto dest=selected(id)) {
                     if (!state_.alias_defaults.count(state_.imports.at({group.first->arena(),group.first,id})))
-                        defaults.mark_unknown_alias(*dest);
+                        {retain_record(sizeof(NodeId));sidecar([&]{defaults.mark_unknown_alias_impl(*dest,shared);});}
                 }});
                 p.defaults->visit_unknown_members([&](MemberDefaultSite site){if (auto dest=selected(site.owner)) {
                     const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
                     const auto index=surviving_index(slot,site.index);if (!index) return;
                     if (!state_.defaults.count({slot,*index}) && !member_default_target(*arena,{*dest,*index}).optional)
-                        defaults.mark_unknown_member({*dest,*index});
+                        {retain_record(sizeof(MemberDefaultSite));sidecar([&]{defaults.mark_unknown_member_impl({*dest,*index},shared);});}
                 }});
                 p.defaults->visit_alias_explicit([&](NodeId id,const AnnotationValue& value){if (auto dest=selected(id)) {
-                    if (!state_.alias_defaults.count(state_.imports.at({group.first->arena(),group.first,id}))) independent_sidecar([&]{defaults.add_alias(*dest,value);});
+                    if (!state_.alias_defaults.count(state_.imports.at({group.first->arena(),group.first,id}))) {retain_value(value);sidecar([&]{defaults.add_alias_impl(*dest,value,shared);});}
                 }});
                 p.defaults->visit_explicit([&](MemberDefaultSite site,const AnnotationValue& value){if (auto dest=selected(site.owner)) {
                     const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
                     const auto index=surviving_index(slot,site.index);if (!index) return;
                     site.index=*index;
                     if (state_.defaults.count({slot,site.index})) return;
-                    site.owner=*dest;independent_sidecar([&]{defaults.add(site,value);});
+                    site.owner=*dest;retain_value(value);sidecar([&]{defaults.add_impl(site,value,shared);});
                 }});
             }
             if (p.ranges) {
                 r=true;
                 p.ranges->visit_aliases([&](NodeId id,const NumericRange& value){if (auto dest=selected(id)) {
-                    if (!state_.alias_ranges.count(state_.imports.at({group.first->arena(),group.first,id}))) independent_sidecar([&]{ranges.add_alias(*dest,value);});
+                    if (!state_.alias_ranges.count(state_.imports.at({group.first->arena(),group.first,id}))) {retain_range(value);sidecar([&]{ranges.add_alias_impl(*dest,value,shared);});}
                 }});
                 p.ranges->visit_members([&](MemberDefaultSite site,const NumericRange& value){if (auto dest=selected(site.owner)) {
                     const auto slot=state_.imports.at({group.first->arena(),group.first,site.owner});
                     const auto index=surviving_index(slot,site.index);if (!index) return;
                     site.index=*index;
                     if (state_.member_ranges.count({slot,site.index})) return;
-                    site.owner=*dest;independent_sidecar([&]{ranges.add_member(site,value);});
+                    site.owner=*dest;retain_range(value);sidecar([&]{ranges.add_member_impl(site,value,shared);});
                 }});
                 p.ranges->visit_collections([&](AnnotationSite site,const NumericRange& value){if (auto dest=selected(site.node)) {
-                    debit_validation_steps(steps,1);site.node=*dest;independent_sidecar([&]{ranges.add_collection(site,value);});
+                    debit_validation_steps(steps,1);site.node=*dest;retain_range(value);sidecar([&]{ranges.add_collection_impl(site,value,shared);});
                 }});
             }
             if (p.usage) {
                 u=true;p.usage->visit_entries([&](NodeId id,const TypeUsageMetadata& value){if (auto dest=selected(id)) {
-                    if (!state_.usage.count(state_.imports.at({group.first->arena(),group.first,id}))) usage.add(*dest,value);
+                    if (!state_.usage.count(state_.imports.at({group.first->arena(),group.first,id}))) {retain_usage(value);usage.add(*dest,value);}
                 }});
             }
             if (p.builtin) {
@@ -1629,16 +1711,16 @@ private:
                     const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
                     if (!remap_site(site,old)) return;
                     if (state_.text.count({old,site.kind,site.index})) return;
-                    site.node=*dest;builtin.add_text(site,value);
+                    site.node=*dest;retain_text(value);builtin.add_text(site,value);
                 }});
                 p.builtin->visit_occurrences([&](AnnotationSite site,const BuiltinOccurrenceRef& occurrence){if (auto dest=selected(site.node)) {
                     const auto old=state_.imports.at({group.first->arena(),group.first,site.node});
                     if (!remap_site(site,old)) return;
                     if (old==root && site.kind==AnnotationSiteKind::Type && site.index==0 && occurrence.get()==removed_annotation) return;
-                    site.node=*dest;builtin.add_occurrence(site,occurrence);
+                    site.node=*dest;retain_occurrence(occurrence);builtin.add_occurrence(site,occurrence);
                 }});
                 p.builtin->visit_enums([&](NodeId id,AnnotationSetting<bool> value){if (auto dest=selected(id)) {
-                    if (!state_.enums.count(state_.imports.at({group.first->arena(),group.first,id}))) builtin.add_enum_setting(*dest,value);
+                    if (!state_.enums.count(state_.imports.at({group.first->arena(),group.first,id}))) {retain_record(sizeof(AnnotationSetting<bool>));builtin.add_enum_setting(*dest,value);}
                 }});
             }
         }
@@ -1647,70 +1729,72 @@ private:
         using DeclarationKey=std::pair<std::shared_ptr<const AnnotationDeclaration>,NodeId>;
         std::map<DeclarationKey,std::shared_ptr<const AnnotationDeclaration>> new_declarations;
         for (const auto& pending:state_.applications) {
-            debit_validation_steps(steps,1);
+            visit_record();
             const auto dest=mapping.find(pending.site.node); if (dest==mapping.end()) continue;
             const auto& a=*pending.application;
+            retain_application(a);
             const DeclarationKey declaration_key{a.declaration,pending.annotation_type};
             auto it=new_declarations.find(declaration_key);
             if (it==new_declarations.end()) {
                 std::vector<AnnotationParameter> params;
                 for (std::size_t i=0;i<pending.parameters.size();++i) {
-                    debit_validation_steps(steps,1); const auto& p=a.declaration->parameters()[i];
+                    debit_validation_steps(steps,1); const auto& p=a.declaration->parameters()[i];retain_parameter(p);
                     AnnotationParameter next{p.name,mapping.at(pending.parameters[i]),{},p.member_id};
                     if (p.default_value) next.default_value.emplace(clone_annotation_value(*p.default_value));
                     params.push_back(std::move(next));
                 }
-                auto decl=independent_sidecar([&]{return std::make_shared<const AnnotationDeclaration>(arena,mapping.at(pending.annotation_type));});
+                auto decl=make_declaration(mapping.at(pending.annotation_type));
                 check_annotation_remap(*a.declaration,*decl,params,steps);
                 it=new_declarations.emplace(declaration_key,std::move(decl)).first;
             }
             std::vector<AnnotationArgument> args;
             for (std::size_t i=0;i<a.values.size();++i) {debit_validation_steps(steps,1);args.push_back({i,clone_annotation_value(a.values[i])});}
             auto site=pending.site;site.node=dest->second;check_lexical_remap(a,*it->second,steps);
-            independent_sidecar([&]{custom.add_remapped(site,it->second,args,a.lexical,a.order,a.decoded_origin);});c=true;
+            sidecar([&]{custom.add_remapped(site,it->second,args,a.lexical,a.order,a.decoded_origin,shared);});c=true;
         }
         for (const auto& entry:state_.defaults) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first.owner);if (dest==mapping.end()) continue;
-            independent_sidecar([&]{defaults.add({dest->second,entry.first.index},*entry.second);});d=true;
+            visit_record();const auto dest=mapping.find(entry.first.owner);if (dest==mapping.end()) continue;
+            retain_value(*entry.second);sidecar([&]{defaults.add_impl({dest->second,entry.first.index},*entry.second,shared);});d=true;
         }
         for (const auto& entry:state_.text) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first.node);
+            visit_record();const auto dest=mapping.find(entry.first.node);
             if (dest==mapping.end() || empty_text(*entry.second)) continue;
-            auto site=entry.first;site.node=dest->second;builtin.add_text(site,*entry.second);b=true;
+            auto site=entry.first;site.node=dest->second;retain_text(*entry.second);builtin.add_text(site,*entry.second);b=true;
         }
         for (const auto& entry:state_.builtin_occurrences) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first.node);if (dest==mapping.end()) continue;
-            auto site=entry.first;site.node=dest->second;builtin.add_occurrence(site,entry.second);b=true;
+            visit_record();const auto dest=mapping.find(entry.first.node);if (dest==mapping.end()) continue;
+            auto site=entry.first;site.node=dest->second;retain_occurrence(entry.second);builtin.add_occurrence(site,entry.second);b=true;
         }
         for (const auto& entry:state_.enums) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first);
+            visit_record();const auto dest=mapping.find(entry.first);
             if (dest==mapping.end() || !entry.second.present()) continue;
-            builtin.add_enum_setting(dest->second,entry.second);b=true;
+            retain_record(sizeof(AnnotationSetting<bool>));builtin.add_enum_setting(dest->second,entry.second);b=true;
         }
         for (const auto& entry:state_.alias_defaults) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first);
-            if (dest!=mapping.end() && entry.second) {independent_sidecar([&]{defaults.add_alias(dest->second,*entry.second);});d=true;}
+            visit_record();const auto dest=mapping.find(entry.first);
+            if (dest!=mapping.end() && entry.second) {retain_value(*entry.second);sidecar([&]{defaults.add_alias_impl(dest->second,*entry.second,shared);});d=true;}
         }
         for (const auto& entry:state_.alias_ranges) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first);
-            if (dest!=mapping.end() && entry.second) {independent_sidecar([&]{ranges.add_alias(dest->second,*entry.second);});r=true;}
+            visit_record();const auto dest=mapping.find(entry.first);
+            if (dest!=mapping.end() && entry.second) {retain_range(*entry.second);sidecar([&]{ranges.add_alias_impl(dest->second,*entry.second,shared);});r=true;}
         }
         for (const auto& entry:state_.member_ranges) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first.owner);
-            if (dest!=mapping.end() && entry.second) {independent_sidecar([&]{ranges.add_member({dest->second,entry.first.index},*entry.second);});r=true;}
+            visit_record();const auto dest=mapping.find(entry.first.owner);
+            if (dest!=mapping.end() && entry.second) {retain_range(*entry.second);sidecar([&]{ranges.add_member_impl({dest->second,entry.first.index},*entry.second,shared);});r=true;}
         }
         for (const auto& entry:state_.usage) {
-            debit_validation_steps(steps,1);const auto dest=mapping.find(entry.first);
-            if (dest!=mapping.end() && entry.second) {usage.add(dest->second,*entry.second);u=true;}
+            visit_record();const auto dest=mapping.find(entry.first);
+            if (dest!=mapping.end() && entry.second) {retain_usage(*entry.second);usage.add(dest->second,*entry.second);u=true;}
         }
         for (const auto& entry:state_.collection_names) {
-            debit_validation_steps(steps,1);
+            visit_record();
             const auto dest=mapping.find(entry.first);
             if (dest!=mapping.end() && entry.second) add_collection_name(dest->second,*entry.second);
         }
         if (groups.empty() && !c && !d && !b && !r && !u && collection_names.empty()) return {};
+        if (work) work->records(1,sizeof(DeclarationMetadata));
         DeclarationMetadataParts parts{
-            c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?independent_sidecar([&]{return ranges.freeze();}):nullptr,
+            c?custom.freeze():nullptr,d?defaults.freeze():nullptr,r?sidecar([&]{return ranges.freeze_shared(shared);}):nullptr,
             u?usage.freeze():nullptr,b?builtin.freeze():nullptr,
             collection_names.empty()?nullptr:std::make_shared<const CollectionDeclarationIdentity>(
                 arena,std::move(collection_names),limits_.metadata_items,limits_.name_bytes,

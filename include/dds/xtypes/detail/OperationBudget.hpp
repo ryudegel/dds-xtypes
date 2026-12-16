@@ -6,6 +6,7 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 
 namespace dds::xtypes::detail {
 
@@ -28,6 +29,32 @@ inline void debit_validation_steps(std::size_t& remaining,std::size_t amount,
                                    const char* message="validation work budget") {
     if (amount>remaining) throw ValidationStepsExceeded(message);
     remaining-=amount;
+}
+
+// Opt-in bridge for a legacy sidecar's local validation limit. Only the
+// actually consumed steps are settled, even on exceptions. The local
+// counter is a candidate when the enclosing builder is transactional.
+template<class Fn>
+auto with_validation_step_limit(std::size_t& local,std::size_t* shared,Fn&& fn) {
+    if (!shared) return std::forward<Fn>(fn)(local);
+    const bool local_limiting=local<*shared;
+    auto active=local_limiting?local:*shared;
+    struct Settle {
+        std::size_t& local;
+        std::size_t& shared;
+        const std::size_t& active;
+        std::size_t initial;
+        ~Settle() noexcept {
+            const auto used=initial-active;
+            local-=used;
+            shared-=used;
+        }
+    } settle{local,*shared,active,active};
+    try {return std::forward<Fn>(fn)(active);}
+    catch (const ValidationStepsExceeded& e) {
+        if (local_limiting) throw std::length_error(e.what());
+        throw;
+    }
 }
 
 // 정렬 범위 lower_bound 비교와 최종 일치 확인의 보수적 논리 작업량.

@@ -250,9 +250,11 @@ private:
     // Draft publication has already verified the remapped constant schemas.
     void add_remapped(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,
             const std::vector<AnnotationArgument>& args,std::shared_ptr<const AnnotationLexicalValues> lexical,AnnotationOrder order,
-            std::shared_ptr<const DecodedAnnotationOrigin> origin={}) {
+            std::shared_ptr<const DecodedAnnotationOrigin> origin={},std::size_t* shared=nullptr) {
         validate_annotation_site(*arena_,site);
-        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){return d.apply(args);},std::move(lexical),order,std::move(origin));
+        storage_.add(site,std::move(declaration),[&](const AnnotationDeclaration& d){
+            return shared?d.apply_with_budget(args,*shared):d.apply(args);
+        },std::move(lexical),order,std::move(origin));
     }
     template<class Apply>
     void add_custom_impl(AnnotationSite site,std::shared_ptr<const AnnotationDeclaration> declaration,Apply apply,AnnotationOrder order) {

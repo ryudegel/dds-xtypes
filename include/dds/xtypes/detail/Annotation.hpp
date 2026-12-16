@@ -35,6 +35,13 @@ public:
             throw std::invalid_argument("annotation type node");
         initialize(parameters());
     }
+    // Cumulative sidecar publication; retain the declaration-local cap.
+    AnnotationDeclaration(TypeArena::Ref arena,NodeId node,AnnotationLimits limits,std::size_t& shared)
+        :arena_(std::move(arena)),limits_(limits),node_(node) {
+        if (!arena_ || !std::holds_alternative<AnnotationSpec>(arena_->at(node)))
+            throw std::invalid_argument("annotation type node");
+        initialize(parameters(),&shared);
+    }
     AnnotationDeclaration(const AnnotationDeclaration&) = delete;
     AnnotationDeclaration& operator=(const AnnotationDeclaration&) = delete;
     AnnotationDeclaration(AnnotationDeclaration&&) = delete;
@@ -49,17 +56,30 @@ public:
     // Repeated applications are independent; duplicate arguments are errors.
     std::vector<AnnotationValue> apply(const std::vector<AnnotationArgument>& arguments,
         AnnotationOmissionPolicy policy = AnnotationOmissionPolicy::XTypes13) const {
+        auto steps=limits_.steps;
+        return apply_indexed(arguments,policy,steps);
+    }
+    std::vector<AnnotationValue> apply_with_budget(const std::vector<AnnotationArgument>& arguments,
+            std::size_t& shared,AnnotationOmissionPolicy policy=AnnotationOmissionPolicy::XTypes13) const {
+        auto local=limits_.steps;
+        return with_validation_step_limit(local,&shared,[&](std::size_t& steps){
+            return apply_indexed(arguments,policy,steps);
+        });
+    }
+private:
+    std::vector<AnnotationValue> apply_indexed(const std::vector<AnnotationArgument>& arguments,
+            AnnotationOmissionPolicy policy,std::size_t& steps) const {
         validate_policy(policy);
         if (arguments.size()>parameters().size()) throw std::invalid_argument("annotation argument count");
-        auto steps=limits_.steps;
         std::vector<const AnnotationValue*> selected(parameters().size(),nullptr);
         for (const auto& a : arguments) {
-            debit(steps,1);
+            debit_validation_steps(steps,1);
             if (a.index>=selected.size() || selected[a.index]) throw std::invalid_argument("annotation argument index");
             selected[a.index]=&a.value;
         }
         return finish_apply(selected,policy,steps);
     }
+public:
     // Validate replacement and aggregate byte limits before cloning any values.
     // All selected parameters are explicit in an already resolved application.
     std::vector<AnnotationValue> replace_parameter_value(const std::vector<AnnotationValue>& current,
@@ -83,11 +103,11 @@ public:
         auto steps=limits_.steps;
         std::vector<const AnnotationValue*> selected(parameters().size(),nullptr);
         for (const auto& arg : arguments) {
-            debit(steps,1);
+            debit_validation_steps(steps,1);
             if (!valid_complete_name(arg.name)) throw std::invalid_argument("annotation argument name");
             std::size_t i=0;
             for (;i<parameters().size();++i) {
-                debit(steps,1);
+                debit_validation_steps(steps,1);
                 if (ascii_iequals(parameters()[i].name,arg.name)) break;
             }
             if (i==parameters().size() || selected[i] ||
@@ -112,15 +132,18 @@ public:
         validate_policy(policy);
         if (parameters().size()!=1) throw std::invalid_argument("positional annotation requires one member");
         auto steps=limits_.steps;
-        debit(steps,1);
+        debit_validation_steps(steps,1);
         std::vector<const AnnotationValue*> selected{&value};
         return finish_apply(selected,policy,steps);
     }
 private:
-    void initialize(const std::vector<AnnotationParameter>& parameters) {
+    void initialize(const std::vector<AnnotationParameter>& parameters,std::size_t* shared=nullptr) {
         if (!arena_ || !valid_complete_name(name())) throw std::invalid_argument("annotation declaration");
         if (parameters.size() > limits_.parameters) throw std::length_error("annotation parameter budget");
-        auto steps = limits_.steps;
+        auto local=limits_.steps;
+        with_validation_step_limit(local,shared,[&](std::size_t& steps){initialize_checked(parameters,steps);});
+    }
+    void initialize_checked(const std::vector<AnnotationParameter>& parameters,std::size_t& steps) {
         auto bytes = limits_.value_bytes;
         std::unordered_set<std::string> names;
         std::unordered_set<std::uint32_t> member_ids;
@@ -128,7 +151,7 @@ private:
         resolved_.reserve(parameters.size());
         defaults_.reserve(parameters.size());
         for (const auto& p : parameters) {
-            debit(steps,1);
+            debit_validation_steps(steps,1);
             if (!valid_complete_name(p.name) || !names.insert(ascii_fold(p.name)).second)
                 throw std::invalid_argument("annotation parameter name");
             if (p.member_id && (!valid_member_id(*p.member_id,MemberIdRange::StrictV13) ||
@@ -155,7 +178,7 @@ private:
         AnnotationOmissionPolicy policy,std::size_t& steps) const {
         auto bytes=limits_.value_bytes;
         for (std::size_t i=0;i<selected.size();++i) {
-            debit(steps,1);
+            debit_validation_steps(steps,1);
             const bool supplied=selected[i]!=nullptr;
             if (!supplied) {
                 if (policy == AnnotationOmissionPolicy::Idl42 && !parameters()[i].default_value)
@@ -199,12 +222,7 @@ public:
     }
 private:
     static NodeId resolve_constant_type(const TypeArena& arena, NodeId id, std::size_t& steps) {
-        for (;;) {
-            debit(steps,1);
-            const auto* alias=std::get_if<AliasSpec>(&arena.at(id));
-            if (!alias) return id;
-            id=alias->base;
-        }
+        return resolve_alias_node(id,[&](NodeId node)->const TypeSpec& {return arena.at(node);},steps);
     }
     TypeArena::Ref arena_;
     std::string name_;
