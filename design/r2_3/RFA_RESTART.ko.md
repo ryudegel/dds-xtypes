@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-562
+
+### DCR-562 · AR-P0-02 · PARTIAL
+
+기준 `fdc126c41f2126c4c790845fef2e6690cb219c13`. 기존 양의 writer→reader 타입 근거를 통과한 필수 중첩 구조체 한 단계의 비키·비외부 기본형 필드를 MemberId로 대응한다. 자식 노드와 인스턴스를 확인하고 기존 reader stage에만 기록한 뒤 한 번 발행한다. MUTABLE 선언 재배치와 잘린 입력 후 값 보존 fixture를 작성했다. 변경 경로 `include/dds/xtypes/detail/NativeConversionPlan.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음으로 실제 RX profile을 호환성 판단에 연결해 XCDR2 APPENDABLE 자식의 구분 경계를 증명한다. optional 자식·다단계/컬렉션 및 일반 TryConstruct는 미완료. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-559
 
 ### DCR-559 · AR-P0-04 · PARTIAL

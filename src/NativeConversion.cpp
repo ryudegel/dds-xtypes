@@ -16,6 +16,27 @@ void trim_conversion_text(ValueInput& value,std::size_t count) {
         }
     }
 
+Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBoundAccess& read,
+                            StagedWrite& stage,OperationBudget& budget) noexcept {
+    if(!step.source || !step.target)return Status::Error;
+    const DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
+    std::optional<ConstBoundAccess::ChildLocation> source;
+    auto st=read.resolve_child_location(1,*step.source,source,budget);if(st!=Status::Ok)return st;
+    if(!source || source->node!=step.source_node)return Status::Error;
+    std::uint64_t target=0;
+    // 필수 자식은 같은 stage에서 확인하고 기존 인스턴스 안의 슬롯만 쓴다.
+    st=stage.prepare_structure_child(1,*step.target,step.target_node,target,budget,false);
+    if(st!=Status::Ok)return st;
+    for(const auto& field:step.children){
+        if(!field.source || !field.target || field.action!=NativeConversionPlan::Action::Copy)return Status::Error;
+        ValueInput value{};
+        st=read.read_slot(source->instance,*field.source,value,budget);if(st!=Status::Ok)return st;
+        if(value.kind!=field.kind)return Status::Error;
+        st=stage.write_slot(target,*field.target,value,budget);if(st!=Status::Ok)return st;
+    }
+    return Status::Ok;
+}
+
 } // namespace
 
 Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& source,
@@ -52,41 +73,73 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             next->target=target;next->source=source;next->steps.reserve(count);
             if(!structure){
                 next->steps.push_back(step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false));
-            }else for(std::size_t i=0;i<count;++i){
-                const auto& rm=reader.members[i];
-                if(rm.external)return Status::Unsupported;
-                LayoutAddress ra{},wa{};
-                // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
-                // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.
-                st=target.resolve_structure_member(r,rm.id,budget,ra);if(st!=Status::Ok)return st;
-                auto child=rm.child;
-                st=resolve(to,child,budget);if(st!=Status::Ok)return st;
-                const auto& leaf=(*to.nodes())[child];
-                st=source.resolve_structure_member(w,rm.id,budget,wa);
-                if(st==Status::NotFound){
-                    if(rm.key || (rm.must_understand && !rm.optional) || !wire_leaf_kind(leaf.kind))return Status::Unsupported;
-                    auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
-                    missing.action=Action::DefaultMissing;
-                    next->steps.push_back(std::move(missing));
-                    continue;
-                }
+            }else{
+                st=structure_steps(target,source,to,from,r,w,false,budget,next->steps);
                 if(st!=Status::Ok)return st;
-                LayoutMemberDeclaration declared;
-                st=source.structure_member_declaration(wa,budget,declared);if(st!=Status::Ok)return st;
-                const auto& wm=std::get<StructSpec>(declared.owner.spec()).members.at(declared.index);
-                if(wm.non_serialized || wm.optional!=rm.optional || wm.external)return Status::Unsupported;
-                auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
-                st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
-                if(wire_leaf_assignment(leaf.kind,(*from.nodes())[source_child].kind)!=true)
-                    return Status::Unsupported;
-                next->steps.push_back(step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key));
-                next->steps.back().optional=rm.optional;
             }
             out.state_=std::move(next);return Status::Ok;
         }catch(const std::bad_alloc&){return Status::NoMemory;}
          catch(const std::length_error&){return Status::LimitExceeded;}
          catch(...){return Status::Error;}
     }
+
+Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,
+        const WireSchema& to,const WireSchema& from,std::uint32_t r,std::uint32_t w,bool nested,
+        OperationBudget& budget,std::vector<Step>& out) {
+    const auto& reader=(*to.nodes())[r];
+    if(nested){
+        const auto count=reader.members.size();
+        if(!count || count!=(*from.nodes())[w].members.size())return Status::Unsupported;
+        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(Step))return Status::LimitExceeded;
+        const auto st=budget.charge(count,count,count*sizeof(Step));if(st!=Status::Ok)return st;
+        out.reserve(count);
+    }
+    Status st=Status::Ok;
+    for(std::size_t i=0;i<reader.members.size();++i){
+        const auto& rm=reader.members[i];
+        if(rm.external || (nested && (rm.optional || rm.key)))return Status::Unsupported;
+        LayoutAddress ra{},wa{};
+        // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
+        // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.
+        st=target.resolve_structure_member(r,rm.id,budget,ra);if(st!=Status::Ok)return st;
+        auto child=rm.child;
+        st=resolve(to,child,budget);if(st!=Status::Ok)return st;
+        const auto& leaf=(*to.nodes())[child];
+        st=source.resolve_structure_member(w,rm.id,budget,wa);
+        if(st==Status::NotFound){
+            if(nested || rm.key || (rm.must_understand && !rm.optional) || !wire_leaf_kind(leaf.kind))
+                return Status::Unsupported;
+            auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
+            missing.action=Action::DefaultMissing;
+            out.push_back(std::move(missing));
+            continue;
+        }
+        if(st!=Status::Ok)return st;
+        LayoutMemberDeclaration declared;
+        st=source.structure_member_declaration(wa,budget,declared);if(st!=Status::Ok)return st;
+        const auto& wm=std::get<StructSpec>(declared.owner.spec()).members.at(declared.index);
+        if(wm.non_serialized || wm.optional!=rm.optional || wm.external)return Status::Unsupported;
+        auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
+        st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
+        const auto writer_kind=(*from.nodes())[source_child].kind;
+        if(leaf.kind==Kind::Structure && writer_kind==Kind::Structure){
+            // 필수 인라인 자식 한 단계와 고정 기본형 필드만 지원한다.
+            if(nested || rm.optional || rm.key || wm.key)return Status::Unsupported;
+            auto item=step(leaf,rm.id,ra,wa,rm.try_construct,false);
+            item.action=Action::Structure;
+            item.target_node=child;item.source_node=source_child;
+            st=structure_steps(target,source,to,from,child,source_child,true,budget,item.children);
+            if(st!=Status::Ok)return st;
+            out.push_back(std::move(item));
+            continue;
+        }
+        if((nested && (wm.key || !is_primitive(leaf.kind))) ||
+           wire_leaf_assignment(leaf.kind,writer_kind)!=true)return Status::Unsupported;
+        out.push_back(step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key));
+        out.back().optional=rm.optional;
+    }
+    return Status::Ok;
+}
 
 NativeConversionPlan::Step NativeConversionPlan::step(const WireSchemaNode& leaf,std::optional<MemberId> member,
                      std::optional<LayoutAddress> to,std::optional<LayoutAddress> from,
@@ -121,6 +174,10 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
                 return stage.clear(ClearMode::Value,selector,budget);
             };
             for(const auto& step:*plan.steps()){
+                if(step.action==NativeConversionPlan::Action::Structure){
+                    st=copy_structure_child(step,read,stage,budget);if(st!=Status::Ok)return st;
+                    continue;
+                }
                 if(step.action==NativeConversionPlan::Action::DefaultMissing){
                     st=restore_default(step);if(st!=Status::Ok)return st;
                     continue;

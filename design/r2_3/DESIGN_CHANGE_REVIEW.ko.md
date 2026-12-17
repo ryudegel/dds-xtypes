@@ -497,3 +497,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-559 · AR-P0-04 · PARTIAL
 
 기준 `af7fa9bb04cf06c28c43065afa52a8e2505b9834`. DCR-559 시험 코드의 정적 검토에서 ParserSourceText가 std::string 소유 타입임을 확인해 문자열 리터럴을 받는 fixture 매개변수를 const char*로 맞췄다. 변경 경로 `tests/type_parser_boundary_test.cpp`. 마지막 소스 배치는 DCR-561이다. 세 독립 배치가 저장되었으며 이 커밋은 DCR-559 fixture 수정이다. 5시간 100%, 주간 84%의 시작 수치만 확인했다. 사용량 직접 조회 불가로 다음 배치를 시작하기 전 루트 실측을 기다린다. 다음은 src/NativeConversion.cpp의 중첩 writer→reader 변환 경계 또는 OrdinaryTypeInformation.cpp의 실제 광고 연계. 미커밋·미푸시 없음. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-562 · AR-P0-02 · PARTIAL
+
+기준 `fdc126c41f2126c4c790845fef2e6690cb219c13`. 기존 양의 writer→reader 타입 근거를 통과한 필수 중첩 구조체 한 단계의 비키·비외부 기본형 필드를 MemberId로 대응한다. 자식 노드와 인스턴스를 확인하고 기존 reader stage에만 기록한 뒤 한 번 발행한다. MUTABLE 선언 재배치와 잘린 입력 후 값 보존 fixture를 작성했다. 변경 경로 `include/dds/xtypes/detail/NativeConversionPlan.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음으로 실제 RX profile을 호환성 판단에 연결해 XCDR2 APPENDABLE 자식의 구분 경계를 증명한다. optional 자식·다단계/컬렉션 및 일반 TryConstruct는 미완료. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.

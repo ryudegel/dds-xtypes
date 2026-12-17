@@ -386,7 +386,45 @@ static void graph_primitive_extent(){
         check(stable.root_instance(root)==Status::Precondition);
     }
 }
+// AR-P0-02: MUTABLE 자식 선언 순서가 달라도 MemberId로 대응한다.
+static void exact_receive_nested_structure(){
+    TypeArenaBuilder b({{5,8},1000});
+    for(unsigned i=0;i<5;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StructSpec{"WriterChild",AggregateExt::Mutable,{},{{7,"first",0},{8,"second",0}}});
+    b.define_node(2,StructSpec{"ReaderChild",AggregateExt::Mutable,{},{{8,"second",0},{7,"first",0}}});
+    b.define_node(3,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",1}}});
+    b.define_node(4,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",2}}});
+    const auto arena=b.freeze();
+    OperationBudget budget({200000,200000,64,8*1024*1024});
+    const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,65536,100,dds::cdr::CdrVersion::XCDR2};
+    const DynamicSupportOptions options{p,p,{4,0,0,65536},true};
+    DynamicTypeSupport writer;
+    check(DynamicTypeSupport::create(TypeRef(arena,3),options,budget,writer)==Status::Ok);
+    ValueLayout reader;
+    check(ValueLayout::compile(TypeRef(arena,4),budget,reader)==Status::Ok);
+    DynamicTypeSupport::ReceivePlan receive;
+    check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive)==Status::Ok);
+    NativeData input,output;
+    check(writer.create_sample(budget,input)==Status::Ok);
+    check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);
+    check(input.write(nested(2,7),{Kind::Int32,std::int64_t{17}},budget)==Status::Ok);
+    check(input.write(nested(2,8),{Kind::Int32,std::int64_t{28}},budget)==Status::Ok);
+    check(output.write(nested(2,7),{Kind::Int32,std::int64_t{39}},budget)==Status::Ok);
+    std::vector<std::uint8_t> wire;
+    check(writer.serialize(input,budget,wire)==Status::Ok && !wire.empty());
+    const auto read_value=[&](MemberId id){
+        ValueInput value{};
+        check(output.read(nested(2,id),value,budget)==Status::Ok);
+        return std::get<std::int64_t>(value.scalar);
+    };
+    check(receive.decode_exact({wire.data(),wire.size()-1},output,budget)==Status::Malformed);
+    check(read_value(7)==39 && read_value(8)==0);
+    check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
+    check(read_value(7)==17 && read_value(8)==28);
+}
 int main(){
+    exact_receive_nested_structure();
     graph_primitive_extent();
     exact_collection_replacement_cost();
     exact_collection_unknown_text();

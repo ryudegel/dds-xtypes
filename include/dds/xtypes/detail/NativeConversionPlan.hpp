@@ -7,7 +7,7 @@ namespace dds::xtypes::detail {
 
 class NativeConversionPlan final {
 public:
-    enum class Action {Copy,CheckStringLength,DefaultMissing};
+    enum class Action {Copy,CheckStringLength,DefaultMissing,Structure};
     struct Step {
         std::optional<MemberId> member;
         std::optional<LayoutAddress> target,source;
@@ -17,6 +17,8 @@ public:
         TryConstruct on_failure;
         bool key;
         bool optional=false;
+        std::uint32_t target_node=0,source_node=0;
+        std::vector<Step> children{};
     };
 
     explicit operator bool() const noexcept {return bool(state_);}
@@ -32,6 +34,11 @@ public:
 
 private:
     struct State {ValueLayout target,source;std::vector<Step> steps;};
+
+    static Status structure_steps(const ValueLayout& target,const ValueLayout& source,
+                                  const WireSchema& to,const WireSchema& from,
+                                  std::uint32_t r,std::uint32_t w,bool nested,
+                                  OperationBudget& budget,std::vector<Step>& out);
 
     static Step step(const WireSchemaNode& leaf,std::optional<MemberId> member,
                      std::optional<LayoutAddress> to,std::optional<LayoutAddress> from,
