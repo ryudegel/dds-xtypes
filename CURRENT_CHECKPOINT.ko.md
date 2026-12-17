@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-571
+
+### DCR-571 · AR-P0-02 · PARTIAL
+
+기준 `625a649bc08478f27a095b3d6dd8ccfd5476f4c1`. 좁은 중첩 문자열의 길이 위반에서 USE_DEFAULT를 실제 reader 자식 인스턴스에 연결했다. 기존 DAT Value clear를 상대 멤버 기준으로 재사용해 필수 슬롯의 선언/타입 기본값과 optional 부재를 유지하며, flat 경로도 같은 진입점을 사용한다. String8/16의 필수 기본값과 optional 제거 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/NativeData.hpp`, `src/NativeDataAccess.cpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 AR-P0-03 adapters/dds_cdr/OrdinaryTypeInformation.cpp의 native TypeInformation·Complete/Minimal 증거를 실제 로컬 광고 준비 경계에 연결하는 범위다. AR-P0-02 일반 복합 TryConstruct·컨테이너·다단계·독립 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-570
 
 ### DCR-570 · AR-P0-02 · PARTIAL

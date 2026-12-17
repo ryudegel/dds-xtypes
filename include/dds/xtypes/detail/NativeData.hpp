@@ -1389,6 +1389,8 @@ public:
     Status ensure_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept;
     // Clear 실패 후보는 commit할 수 없다.
     Status clear(ClearMode mode,const ValueSelector& selector,OperationBudget& budget) noexcept;
+    // 이미 확인한 부모 인스턴스의 상대 멤버에 기존 Value clear 정책을 적용한다.
+    Status clear_member_value(std::uint64_t parent,MemberId member,OperationBudget& budget) noexcept;
     Status clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept;
     // 명시된 optional 구조체 자식만 제거한다. 부재를 생성하거나 기본값으로 바꾸지 않는다.
     // stage 내 실제 child 출처 검증 후 기존 subtree reclaim 경로를 사용한다.

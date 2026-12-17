@@ -76,7 +76,11 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
         if(value.kind!=field.kind)return Status::Error;
         bool use_default=false;
         st=apply_conversion_text_policy(field,value,budget,use_default);if(st!=Status::Ok)return st;
-        if(use_default)return Status::Unsupported;
+        if(use_default){
+            if(!field.member || field.key)return Status::Unsupported;
+            st=stage.clear_member_value(target,*field.member,budget);if(st!=Status::Ok)return st;
+            continue;
+        }
         st=stage.write_slot(target,*field.target,value,budget);if(st!=Status::Ok)return st;
     }
     return Status::Ok;
@@ -201,7 +205,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
             if(item.action==Action::CheckStringLength){
                 if(WireAssignability::all_lengths_fit(leaf,writer_leaf)==true)item.action=Action::Copy;
                 // 좁은 reader의 길이 조건은 writer 전체 exact decode 이후에 검사한다.
-                else if(!writer_receive || item.on_failure==TryConstruct::UseDefault)return Status::Unsupported;
+                else if(!writer_receive)return Status::Unsupported;
             }
         }
         item.optional=rm.optional;
@@ -236,11 +240,7 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
         try{
             const auto restore_default=[&](const NativeConversionPlan::Step& item)->Status {
                 if(!item.member || item.key)return Status::Unsupported;
-                ValueSelector selector;
-                const auto debit=budget.charge(1,1,sizeof(decltype(selector.path)::value_type));
-                if(debit!=Status::Ok)return debit;
-                selector.path.emplace_back(MemberSelector{*item.member});
-                return stage.clear(ClearMode::Value,selector,budget);
+                return stage.clear_member_value(1,*item.member,budget);
             };
             for(const auto& step:*plan.steps()){
                 if(step.action==NativeConversionPlan::Action::Structure){

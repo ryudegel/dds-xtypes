@@ -869,6 +869,23 @@ Status StagedWrite::clear(ClearMode mode,const ValueSelector& selector,Operation
         return status;
     }
 
+Status StagedWrite::clear_member_value(std::uint64_t parent,MemberId member,OperationBudget& budget) noexcept {
+        if(!open() || purpose_!=Purpose::Edit)return Status::Precondition;
+        try {
+            ValueSelector selector;
+            const auto debit=budget.charge(1,1,sizeof(decltype(selector.path)::value_type));
+            if(debit!=Status::Ok)return debit;
+            selector.path.emplace_back(MemberSelector{member});
+            // 실제 자식에서 시작해 같은 layout의 선언 기본값과 optional 부재 규칙을 사용한다.
+            const auto status=NativeData::clear_candidate(*control_->staged_payload,parent,ClearMode::Value,selector,
+                control_->limits.max_live_instances,control_->account,budget);
+            if(status!=Status::Ok)control_->stage_poisoned=true;
+            return status;
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(...) {return Status::Error;}
+    }
+
 Status StagedWrite::clear_optional(std::uint64_t parent,LayoutAddress address,OperationBudget& budget) noexcept {
         if(!open()) return Status::Precondition;
         auto& p=*control_->staged_payload;

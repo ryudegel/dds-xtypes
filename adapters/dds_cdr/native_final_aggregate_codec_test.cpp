@@ -604,19 +604,20 @@ static void exact_receive_nested_reader_only_scalar(){
     ValueInput value{};
     check(output.read(shared,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
 }
-// AR-P0-02: 중첩 문자열의 DISCARD와 TRIM이 UTF 경계와 reader 원자성을 지킨다.
+// AR-P0-02: 중첩 문자열의 길이 정책과 USE_DEFAULT의 optional 부재를 검증한다.
 static void exact_receive_nested_text(){
-    struct Case {std::uint32_t bound;TryConstruct policy;};
-    const Case cases[]{{8,TryConstruct::Discard},{2,TryConstruct::Discard},{2,TryConstruct::Trim}};
+    struct Case {std::uint32_t bound;TryConstruct policy;bool optional;};
+    const Case cases[]{{8,TryConstruct::Discard,false},{2,TryConstruct::Discard,false},
+        {2,TryConstruct::Trim,false},{2,TryConstruct::UseDefault,false},{2,TryConstruct::UseDefault,true}};
     for(auto kind:{Kind::String8,Kind::String16})
-    for(const auto& [bound,policy]:cases){
+    for(const auto& [bound,policy,optional]:cases){
         TypeArenaBuilder b({{6,6},1000});
         for(unsigned i=0;i<6;++i)b.reserve_node();
         b.define_node(0,StringSpec{kind,4});
         b.define_node(1,StringSpec{kind,bound});
-        b.define_node(2,StructSpec{"WriterChild",AggregateExt::Mutable,{},{{7,"text",0}}});
+        b.define_node(2,StructSpec{"WriterChild",AggregateExt::Mutable,{},{{7,"text",0,false,optional}}});
         b.define_node(3,StructSpec{"ReaderChild",AggregateExt::Mutable,{},
-            {{7,"text",1,false,false,false,false,policy}}});
+            {{7,"text",1,false,optional,false,false,policy}}});
         b.define_node(4,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",2}}});
         b.define_node(5,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",3}}});
         const auto arena=b.freeze();
@@ -644,12 +645,24 @@ static void exact_receive_nested_text(){
         const bool discard=bound==2 && policy==TryConstruct::Discard;
         const auto status=receive.decode_exact({wire.data(),wire.size()},output,budget);
         check(status==(discard?Status::LimitExceeded:Status::Ok));
+        if(optional){
+            bool present=true;
+            check(output.optional_present(path,present,budget)==Status::Ok && !present);
+            continue;
+        }
         ValueInput value{};
         check(output.read(path,value,budget)==Status::Ok && value.kind==kind);
-        if(kind==Kind::String8)
-            check(std::get<std::string>(value.scalar)==(discard?"Q":bound==2?"A":std::get<std::string>(source.scalar)));
-        else
-            check(std::get<std::u16string>(value.scalar)==(discard?u"Q":bound==2?u"A":std::get<std::u16string>(source.scalar)));
+        if(kind==Kind::String8){
+            auto expected=std::get<std::string>(source.scalar);
+            if(policy==TryConstruct::UseDefault)expected.clear();
+            else if(bound==2)expected=discard?"Q":"A";
+            check(std::get<std::string>(value.scalar)==expected);
+        }else{
+            auto expected=std::get<std::u16string>(source.scalar);
+            if(policy==TryConstruct::UseDefault)expected.clear();
+            else if(bound==2)expected=discard?u"Q":u"A";
+            check(std::get<std::u16string>(value.scalar)==expected);
+        }
     }
 }
 int main(){
