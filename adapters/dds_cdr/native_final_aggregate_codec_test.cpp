@@ -386,13 +386,15 @@ static void graph_primitive_extent(){
         check(stable.root_instance(root)==Status::Precondition);
     }
 }
-// AR-P0-02: MUTABLE 자식 선언 순서가 달라도 MemberId로 대응한다.
-static void exact_receive_nested_structure(){
+// AR-P0-02: MUTABLE은 ID로 대응하고 APPENDABLE은 XCDR2 표현 근거를 요구한다.
+static void exact_receive_nested_structure(AggregateExt extensibility){
     TypeArenaBuilder b({{5,8},1000});
     for(unsigned i=0;i<5;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Int32});
-    b.define_node(1,StructSpec{"WriterChild",AggregateExt::Mutable,{},{{7,"first",0},{8,"second",0}}});
-    b.define_node(2,StructSpec{"ReaderChild",AggregateExt::Mutable,{},{{8,"second",0},{7,"first",0}}});
+    const std::vector<StructMember> fields{{7,"first",0},{8,"second",0}};
+    b.define_node(1,StructSpec{"WriterChild",extensibility,{},fields});
+    b.define_node(2,StructSpec{"ReaderChild",extensibility,{},
+        extensibility==AggregateExt::Mutable?std::vector<StructMember>{fields[1],fields[0]}:fields});
     b.define_node(3,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",1}}});
     b.define_node(4,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",2}}});
     const auto arena=b.freeze();
@@ -403,6 +405,11 @@ static void exact_receive_nested_structure(){
     check(DynamicTypeSupport::create(TypeRef(arena,3),options,budget,writer)==Status::Ok);
     ValueLayout reader;
     check(ValueLayout::compile(TypeRef(arena,4),budget,reader)==Status::Ok);
+    if(extensibility==AggregateExt::Appendable){
+        // 표현을 모르는 native 변환은 중첩 APPENDABLE의 구분 경계를 추정하지 않는다.
+        NativeConversionPlan bare;
+        check(NativeConversionPlan::make(reader,writer.layout(),budget,bare)==Status::Unsupported && !bare);
+    }
     DynamicTypeSupport::ReceivePlan receive;
     check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive)==Status::Ok);
     NativeData input,output;
@@ -424,7 +431,8 @@ static void exact_receive_nested_structure(){
     check(read_value(7)==17 && read_value(8)==28);
 }
 int main(){
-    exact_receive_nested_structure();
+    exact_receive_nested_structure(AggregateExt::Mutable);
+    exact_receive_nested_structure(AggregateExt::Appendable);
     graph_primitive_extent();
     exact_collection_replacement_cost();
     exact_collection_unknown_text();

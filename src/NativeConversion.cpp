@@ -40,7 +40,8 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
 } // namespace
 
 Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& source,
-                       OperationBudget& budget,NativeConversionPlan& out) noexcept {
+                       OperationBudget& budget,NativeConversionPlan& out,
+                       std::optional<RepresentationId> writer_encoding) noexcept {
         try{
             WireSchema to,from;
             auto st=NativeSchema::from_layout(target,budget,to);if(st!=Status::Ok)return st;
@@ -51,7 +52,8 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
                 st=NativeSchema::from_layout(source,budget,from);if(st!=Status::Ok)return st;
             }
             WireAssignment verdict;
-            st=WireAssignability::compare(to,from,budget,verdict);if(st!=Status::Ok)return st;
+            // 실제 RX 표현이 있는 호출만 APPENDABLE 자식의 구분 가능성을 증명한다.
+            st=WireAssignability::compare(to,from,budget,verdict,writer_encoding);if(st!=Status::Ok)return st;
             if(verdict.verdict!=WireAssignmentVerdict::Assignable)return Status::Unsupported;
             auto r=to.root(),w=from.root();
             st=resolve(to,r,budget);if(st!=Status::Ok)return st;

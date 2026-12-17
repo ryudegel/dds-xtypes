@@ -46,7 +46,11 @@ Status DynamicTypeSupport::ReceivePlan::bind(const ValueLayout& writer,const Val
     if(st!=Status::Ok)return st;
     next.encoding_=DynamicTypeSupport::encoding(wire.entry(wire.root()).extensibility,next.rx_.version);
     if(!exact){
-        st=NativeConversionPlan::make(reader,writer,budget,next.conversion_);
+        // 검증한 writer wire profile을 사용하는 수신 계획에만 표현 근거를 전달한다.
+        const auto version=next.rx_.version;
+        if(version!=cdr::CdrVersion::XCDR1 && version!=cdr::CdrVersion::XCDR2)return Status::Unsupported;
+        const auto representation=version==cdr::CdrVersion::XCDR2?RepresentationId::Xcdr2:RepresentationId::Xcdr1;
+        st=NativeConversionPlan::make(reader,writer,budget,next.conversion_,representation);
         if(st!=Status::Ok)return st;
     }
     next.writer_=writer;next.reader_=reader;next.scratch_limits_=receive.limits;

@@ -501,3 +501,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-562 · AR-P0-02 · PARTIAL
 
 기준 `fdc126c41f2126c4c790845fef2e6690cb219c13`. 기존 양의 writer→reader 타입 근거를 통과한 필수 중첩 구조체 한 단계의 비키·비외부 기본형 필드를 MemberId로 대응한다. 자식 노드와 인스턴스를 확인하고 기존 reader stage에만 기록한 뒤 한 번 발행한다. MUTABLE 선언 재배치와 잘린 입력 후 값 보존 fixture를 작성했다. 변경 경로 `include/dds/xtypes/detail/NativeConversionPlan.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음으로 실제 RX profile을 호환성 판단에 연결해 XCDR2 APPENDABLE 자식의 구분 경계를 증명한다. optional 자식·다단계/컬렉션 및 일반 TryConstruct는 미완료. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-563 · AR-P0-02 · PARTIAL
+
+기준 `638b08288acf99b3f2b72bb3cd465b88c51884d2`. ReceivePlan::bind에서 검증된 writer wire profile의 XCDR1/XCDR2를 기존 WireAssignability에 전달한다. XCDR2 수신에서 필수 APPENDABLE 자식의 기존 구분 근거를 사용하고 표현을 모르는 native 호출의 판단은 유지한다. APPENDABLE 수신 및 미지정 표현 거부 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/NativeConversionPlan.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/DynamicTypeSupport.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음 작업은 src/NativeConversion.cpp의 optional 중첩 구조체다. NativeDataAccess.cpp의 child 조회·생성·제거와 COMP_NATIVE 소유권/부재 정책을 먼저 대조한다. 다단계·복합 컨테이너·일반 변환과 독립 실행 검증은 남아 있다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.

@@ -30,7 +30,8 @@ public:
     // Native의 정확한 두 layout을 고정한다. copy 동작과 대상 owner의 실패
     // 정책은 분리하며 wire/evidence의 불확정 verdict는 실행 계획이 될 수 없다.
     static Status make(const ValueLayout& target,const ValueLayout& source,
-                       OperationBudget& budget,NativeConversionPlan& out) noexcept;
+                       OperationBudget& budget,NativeConversionPlan& out,
+                       std::optional<RepresentationId> writer_encoding={}) noexcept;
 
 private:
     struct State {ValueLayout target,source;std::vector<Step> steps;};
