@@ -482,7 +482,52 @@ static void exact_receive_reader_only_optional_structure(){
     check(output.read(member(1),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
     check(output.optional_present(member(2),present,budget)==Status::Ok && !present);
 }
+// AR-P0-02: reader에 없는 중첩 필드라도 RX는 writer payload 전체를 검증한다.
+static void exact_receive_nested_writer_extra(){
+    for(bool must_understand:{false,true}){
+        TypeArenaBuilder b({{5,8},1000});
+        for(unsigned i=0;i<5;++i)b.reserve_node();
+        b.define_node(0,PrimitiveSpec{Kind::Int32});
+        b.define_node(1,StructSpec{"WriterChild",AggregateExt::Mutable,{},
+            {{7,"shared",0},{8,"extra",0,false,false,must_understand}}});
+        b.define_node(2,StructSpec{"ReaderChild",AggregateExt::Mutable,{},{{7,"shared",0}}});
+        b.define_node(3,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",1}}});
+        b.define_node(4,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",2}}});
+        const auto arena=b.freeze();
+        OperationBudget budget({200000,200000,64,8*1024*1024});
+        const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,65536,100,dds::cdr::CdrVersion::XCDR2};
+        const DynamicSupportOptions options{p,p,{4,0,0,65536},true};
+        DynamicTypeSupport writer;
+        check(DynamicTypeSupport::create(TypeRef(arena,3),options,budget,writer)==Status::Ok);
+        ValueLayout reader;
+        check(ValueLayout::compile(TypeRef(arena,4),budget,reader)==Status::Ok);
+        NativeConversionPlan native;
+        check(NativeConversionPlan::make(reader,writer.layout(),budget,native)==Status::Unsupported && !native);
+        DynamicTypeSupport::ReceivePlan receive;
+        const auto bind=DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive);
+        if(must_understand){
+            check(bind==Status::Unsupported);
+            continue;
+        }
+        check(bind==Status::Ok);
+
+        NativeData input,output;
+        check(writer.create_sample(budget,input)==Status::Ok);
+        check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);
+        check(input.write(nested(2,7),{Kind::Int32,std::int64_t{17}},budget)==Status::Ok);
+        check(input.write(nested(2,8),{Kind::Int32,std::int64_t{28}},budget)==Status::Ok);
+        check(output.write(nested(2,7),{Kind::Int32,std::int64_t{39}},budget)==Status::Ok);
+        std::vector<std::uint8_t> wire;
+        check(writer.serialize(input,budget,wire)==Status::Ok && !wire.empty());
+        check(receive.decode_exact({wire.data(),wire.size()-1},output,budget)==Status::Malformed);
+        ValueInput value{};
+        check(output.read(nested(2,7),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==39);
+        check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
+        check(output.read(nested(2,7),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+    }
+}
 int main(){
+    exact_receive_nested_writer_extra();
     exact_receive_reader_only_optional_structure();
     exact_receive_nested_structure(AggregateExt::Mutable);
     exact_receive_nested_structure(AggregateExt::Appendable);

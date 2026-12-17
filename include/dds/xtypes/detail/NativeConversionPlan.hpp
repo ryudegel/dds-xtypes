@@ -38,7 +38,7 @@ private:
 
     static Status structure_steps(const ValueLayout& target,const ValueLayout& source,
                                   const WireSchema& to,const WireSchema& from,
-                                  std::uint32_t r,std::uint32_t w,bool nested,
+                                  std::uint32_t r,std::uint32_t w,bool nested,bool writer_receive,
                                   OperationBudget& budget,std::vector<Step>& out);
 
     static Step step(const WireSchemaNode& leaf,std::optional<MemberId> member,

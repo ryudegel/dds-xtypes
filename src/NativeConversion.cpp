@@ -83,7 +83,7 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             if(!structure){
                 next->steps.push_back(step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false));
             }else{
-                st=structure_steps(target,source,to,from,r,w,false,budget,next->steps);
+                st=structure_steps(target,source,to,from,r,w,false,writer_encoding.has_value(),budget,next->steps);
                 if(st!=Status::Ok)return st;
             }
             out.state_=std::move(next);return Status::Ok;
@@ -93,12 +93,15 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
     }
 
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,
-        const WireSchema& to,const WireSchema& from,std::uint32_t r,std::uint32_t w,bool nested,
-        OperationBudget& budget,std::vector<Step>& out) {
+        const WireSchema& to,const WireSchema& from,std::uint32_t r,std::uint32_t w,
+        bool nested,bool writer_receive,OperationBudget& budget,std::vector<Step>& out) {
     const auto& reader=(*to.nodes())[r];
     if(nested){
         const auto count=reader.members.size();
-        if(!count || count!=(*from.nodes())[w].members.size())return Status::Unsupported;
+        const auto writer_count=(*from.nodes())[w].members.size();
+        // 기존 방향성 검사가 생략 가능한 멤버를 판정한다. 수신은 reader에
+        // 쓰기 전에 writer 전체를 디코딩하므로 writer 전용 값도 검증된다.
+        if(!count || count>writer_count || (count<writer_count && !writer_receive))return Status::Unsupported;
         if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(Step))return Status::LimitExceeded;
         const auto st=budget.charge(count,count,count*sizeof(Step));if(st!=Status::Ok)return st;
         out.reserve(count);
@@ -145,7 +148,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
             item.action=Action::Structure;
             item.optional=rm.optional;
             item.target_node=child;item.source_node=source_child;
-            st=structure_steps(target,source,to,from,child,source_child,true,budget,item.children);
+            st=structure_steps(target,source,to,from,child,source_child,true,writer_receive,budget,item.children);
             if(st!=Status::Ok)return st;
             out.push_back(std::move(item));
             continue;

@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-566
+
+### DCR-566 · AR-P0-02 · PARTIAL
+
+기준 `fc573dbc66dcf298bec3e0d5eb053ae63f971629`. 검증된 writer 표현이 있는 수신에서 기존 방향성 호환성 판정이 허용한 중첩 writer 전용 필드를 reader 동작 목록에서 생략한다. writer 전체 exact decode와 기존 단일 reader 발행을 유지한다. 비-MU 허용, MU 및 표현 미지정 거부, 잘린 입력 보존 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/NativeConversionPlan.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 대응하는 한 단계 중첩 구조체 내부 optional 기본형 멤버의 실제 부재/값 전이다. 다단계·복합 컨테이너·일반 TryConstruct와 독립 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-565
 
 ### DCR-565 · AR-P0-02 · PARTIAL
