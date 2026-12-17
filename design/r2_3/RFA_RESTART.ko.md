@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-564
+
+### DCR-564 · AR-P0-02 · PARTIAL
+
+기준 `ac5afd67b9f80cb68e2f1023542d7e4c427fe974`. 동일한 optional 선언이 양쪽에 있고 기존 호환성 검사를 통과한 한 단계 인라인 구조체에 대해, writer 부재는 reader의 기존 자식을 제거하고 present는 필요할 때 같은 stage/account에 자식을 생성한다. malformed 보존과 present→absent→present 전이를 기존 codec fixture에 추가했다. 변경 경로 `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 writer 선언에 자체가 없는 reader-only optional 구조체를 기존 양의 진화 판정 아래 부재로 처리하는 경우다. 다단계·일반 TryConstruct·복합 컨테이너·독립 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-563
 
 ### DCR-563 · AR-P0-02 · PARTIAL

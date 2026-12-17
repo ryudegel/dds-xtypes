@@ -22,10 +22,15 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
     const DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     std::optional<ConstBoundAccess::ChildLocation> source;
     auto st=read.resolve_child_location(1,*step.source,source,budget);if(st!=Status::Ok)return st;
-    if(!source || source->node!=step.source_node)return Status::Error;
+    // writer에서 생략된 optional 자식은 reader의 이전 인스턴스도 지운다.
+    if(!source){
+        if(!step.optional)return Status::Error;
+        return stage.clear_structure_child(1,*step.target,step.target_node,budget);
+    }
+    if(source->node!=step.source_node)return Status::Error;
     std::uint64_t target=0;
-    // 필수 자식은 같은 stage에서 확인하고 기존 인스턴스 안의 슬롯만 쓴다.
-    st=stage.prepare_structure_child(1,*step.target,step.target_node,target,budget,false);
+    // present optional만 같은 reader stage/account에서 신규 자식을 만들 수 있다.
+    st=stage.prepare_structure_child(1,*step.target,step.target_node,target,budget,step.optional);
     if(st!=Status::Ok)return st;
     for(const auto& field:step.children){
         if(!field.source || !field.target || field.action!=NativeConversionPlan::Action::Copy)return Status::Error;
@@ -125,10 +130,11 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
         const auto writer_kind=(*from.nodes())[source_child].kind;
         if(leaf.kind==Kind::Structure && writer_kind==Kind::Structure){
-            // 필수 인라인 자식 한 단계와 고정 기본형 필드만 지원한다.
-            if(nested || rm.optional || rm.key || wm.key)return Status::Unsupported;
+            // optional 여부가 동일한 인라인 자식 한 단계와 고정 기본형 필드만 지원한다.
+            if(nested || rm.key || wm.key)return Status::Unsupported;
             auto item=step(leaf,rm.id,ra,wa,rm.try_construct,false);
             item.action=Action::Structure;
+            item.optional=rm.optional;
             item.target_node=child;item.source_node=source_child;
             st=structure_steps(target,source,to,from,child,source_child,true,budget,item.children);
             if(st!=Status::Ok)return st;

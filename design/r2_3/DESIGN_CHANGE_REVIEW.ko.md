@@ -505,3 +505,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-563 · AR-P0-02 · PARTIAL
 
 기준 `638b08288acf99b3f2b72bb3cd465b88c51884d2`. ReceivePlan::bind에서 검증된 writer wire profile의 XCDR1/XCDR2를 기존 WireAssignability에 전달한다. XCDR2 수신에서 필수 APPENDABLE 자식의 기존 구분 근거를 사용하고 표현을 모르는 native 호출의 판단은 유지한다. APPENDABLE 수신 및 미지정 표현 거부 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/NativeConversionPlan.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/DynamicTypeSupport.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음 작업은 src/NativeConversion.cpp의 optional 중첩 구조체다. NativeDataAccess.cpp의 child 조회·생성·제거와 COMP_NATIVE 소유권/부재 정책을 먼저 대조한다. 다단계·복합 컨테이너·일반 변환과 독립 실행 검증은 남아 있다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-564 · AR-P0-02 · PARTIAL
+
+기준 `ac5afd67b9f80cb68e2f1023542d7e4c427fe974`. 동일한 optional 선언이 양쪽에 있고 기존 호환성 검사를 통과한 한 단계 인라인 구조체에 대해, writer 부재는 reader의 기존 자식을 제거하고 present는 필요할 때 같은 stage/account에 자식을 생성한다. malformed 보존과 present→absent→present 전이를 기존 codec fixture에 추가했다. 변경 경로 `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 writer 선언에 자체가 없는 reader-only optional 구조체를 기존 양의 진화 판정 아래 부재로 처리하는 경우다. 다단계·일반 TryConstruct·복합 컨테이너·독립 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.

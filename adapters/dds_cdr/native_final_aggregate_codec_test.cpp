@@ -387,7 +387,7 @@ static void graph_primitive_extent(){
     }
 }
 // AR-P0-02: MUTABLE은 ID로 대응하고 APPENDABLE은 XCDR2 표현 근거를 요구한다.
-static void exact_receive_nested_structure(AggregateExt extensibility){
+static void exact_receive_nested_structure(AggregateExt extensibility,bool optional=false){
     TypeArenaBuilder b({{5,8},1000});
     for(unsigned i=0;i<5;++i)b.reserve_node();
     b.define_node(0,PrimitiveSpec{Kind::Int32});
@@ -395,8 +395,8 @@ static void exact_receive_nested_structure(AggregateExt extensibility){
     b.define_node(1,StructSpec{"WriterChild",extensibility,{},fields});
     b.define_node(2,StructSpec{"ReaderChild",extensibility,{},
         extensibility==AggregateExt::Mutable?std::vector<StructMember>{fields[1],fields[0]}:fields});
-    b.define_node(3,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",1}}});
-    b.define_node(4,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",2}}});
+    b.define_node(3,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",1,false,optional}}});
+    b.define_node(4,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",2,false,optional}}});
     const auto arena=b.freeze();
     OperationBudget budget({200000,200000,64,8*1024*1024});
     const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,65536,100,dds::cdr::CdrVersion::XCDR2};
@@ -415,6 +415,10 @@ static void exact_receive_nested_structure(AggregateExt extensibility){
     NativeData input,output;
     check(writer.create_sample(budget,input)==Status::Ok);
     check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);
+    if(optional){
+        check(input.ensure_optional(member(2),budget)==Status::Ok);
+        check(output.ensure_optional(member(2),budget)==Status::Ok);
+    }
     check(input.write(nested(2,7),{Kind::Int32,std::int64_t{17}},budget)==Status::Ok);
     check(input.write(nested(2,8),{Kind::Int32,std::int64_t{28}},budget)==Status::Ok);
     check(output.write(nested(2,7),{Kind::Int32,std::int64_t{39}},budget)==Status::Ok);
@@ -429,10 +433,24 @@ static void exact_receive_nested_structure(AggregateExt extensibility){
     check(read_value(7)==39 && read_value(8)==0);
     check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
     check(read_value(7)==17 && read_value(8)==28);
+    if(optional){
+        // 부재 수신 후 present를 다시 받으면 reader owner가 새 자식을 만든다.
+        NativeData absent;
+        check(writer.create_sample(budget,absent)==Status::Ok);
+        std::vector<std::uint8_t> empty_child;
+        check(writer.serialize(absent,budget,empty_child)==Status::Ok);
+        check(receive.decode_exact({empty_child.data(),empty_child.size()},output,budget)==Status::Ok);
+        bool present=true;
+        check(output.optional_present(member(2),present,budget)==Status::Ok && !present);
+        check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
+        check(output.optional_present(member(2),present,budget)==Status::Ok && present);
+        check(read_value(7)==17 && read_value(8)==28);
+    }
 }
 int main(){
     exact_receive_nested_structure(AggregateExt::Mutable);
     exact_receive_nested_structure(AggregateExt::Appendable);
+    exact_receive_nested_structure(AggregateExt::Mutable,true);
     graph_primitive_extent();
     exact_collection_replacement_cost();
     exact_collection_unknown_text();
