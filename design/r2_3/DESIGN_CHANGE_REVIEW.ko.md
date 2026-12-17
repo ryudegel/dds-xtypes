@@ -479,3 +479,9 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 | 008-12 | 기존 검토 항목과 이번 소스 변경 대조. 위 미완료 범위 때문에 종료 조건 미충족. | 32건의 잔여 작업, 구현 완료 후 시험과 독립 검토. |
 
 구현이 끝날 때까지 실행하지 않는다. 성능 수치는 확보하지 않았다. 본 기록은 제품 적합성 또는 통합 승인 근거로 사용할 수 없다.
+
+### 5.29 008 리뷰 결함 후속 구현
+
+#### DCR-559 · AR-P0-04 · PARTIAL
+
+기준 `96e5c798c58c9b7d334d655b31ae168b0294cdd0`. IDL @default의 열거 리터럴을 적용 스코프에서 해소하고 동결된 대상과 원본 ENUM 선언 ID를 대조했다. 서로 다른 열거형의 같은 이름과 수치 거부, 명시 스코프 성공 및 기존 출력 보존 fixture를 추가했다. 변경 경로 `src/IdlTypeParser.cpp`, `tests/type_parser_boundary_test.cpp`. P0-04 나머지 선언 위치와 표현 적용은 별도 검토. 다음 P0-02 수신 변환에서 optional writer에서 required reader 방향의 호환성 및 정책을 확인한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.

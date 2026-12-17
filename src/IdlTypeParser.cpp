@@ -125,6 +125,8 @@ class IdlTypeParser::Session {
             std::size_t binary128_replay_work=0;
         };
 
+        struct EnumDefaultSource {NodeId declaration;std::int64_t value;};
+
         struct SourceBuiltin {
             std::string_view name;
             AnnotationOrder order;
@@ -136,6 +138,7 @@ class IdlTypeParser::Session {
             IdlTokenKind literal_kind=IdlTokenKind::Number;
             bool wide=false;
             bool evaluated=false;
+            std::optional<EnumDefaultSource> enum_default={};
         };
         struct EnumSourceAnnotations {
             std::optional<std::uint32_t> bit_bound;
@@ -822,7 +825,8 @@ class IdlTypeParser::Session {
 
         // Capture named constants while the lexical scope is active, but
         // postpone arithmetic until the actual target width is known.
-        std::string numeric_operand(bool& expression,bool& symbolic) {
+        std::string numeric_operand(bool& expression,bool& symbolic,
+                                    std::optional<EnumDefaultSource>* enum_default=nullptr) {
             std::string result;
             std::size_t depth=0;
             IdlToken previous;
@@ -843,7 +847,7 @@ class IdlTypeParser::Session {
                     const auto spelling=scoped_identifier(name(),absolute);
                     if(result.empty() && token_.lexeme==")" && symbolic){
                         if(spelling=="TRUE" || spelling=="FALSE")return spelling;
-                        // Bare enumerators use the target enum's declaration.
+                        // Boolean 상수를 먼저 찾고, ENUM은 적용 스코프에서 실제 선언을 고정한다.
                         try{
                             ParserSemanticWork work(budget_);
                             const auto id=builder_.resolve_constant(spelling,work.remaining());
@@ -853,7 +857,14 @@ class IdlTypeParser::Session {
                                 expression=true;
                                 return found->second?"TRUE":"FALSE";
                             }
-                        }catch(const std::invalid_argument&){return spelling;}
+                        }catch(const std::invalid_argument&){
+                            idl_require(enum_default!=nullptr);
+                            ParserSemanticWork work(budget_);
+                            const auto literal=builder_.resolve_enumerator(spelling,work.remaining());
+                            *enum_default=EnumDefaultSource{builder_.local_id(literal.enumeration),
+                                builder_.enumerator_at(literal).value};
+                            return spelling;
+                        }
                     }
                     const auto value=lookup_constant(spelling);
                     expression=true;
@@ -901,9 +912,11 @@ class IdlTypeParser::Session {
                     out.back().wide=wide;
                     return;
                 }
-                const auto value=numeric_operand(expression,symbolic);expect(")");
+                std::optional<EnumDefaultSource> enum_default;
+                const auto value=numeric_operand(expression,symbolic,&enum_default);expect(")");
                 record_builtin(out,kind,order,false,std::string_view(value));
                 if(symbolic)out.back().literal_kind=IdlTokenKind::Identifier;
+                out.back().enum_default=enum_default;
             }
             out.back().evaluated=expression;
         }
@@ -1140,7 +1153,25 @@ class IdlTypeParser::Session {
                         idl_require(item.occurrence.explicit_value.has_value());
                         const auto& value=*item.occurrence.explicit_value;
                         if(name=="default"){
-                            const auto parsed=read("value",value);
+                            AnnotationValue parsed;
+                            if(item.occurrence.enum_default){
+                                // 값이 같더라도 다른 ENUM의 literal은 기본값이 될 수 없다.
+                                const auto& source=*item.occurrence.enum_default;
+                                idl_require(kind==Kind::Enum && source.declaration==target);
+                                parsed=source.value;
+                                const auto& enum_name=std::get<EnumSpec>(arena->at(target)).name;
+                                const auto name_end=enum_name.rfind("::");
+                                auto spelling=std::string_view(value);
+                                if(spelling.substr(0,2)=="::")spelling.remove_prefix(2);
+                                const auto spelling_end=spelling.rfind("::");
+                                // 상대 경로가 descriptor 범위와 일치할 때만 원문 값으로 보존한다.
+                                if(spelling_end==std::string_view::npos ||
+                                   (name_end!=std::string::npos &&
+                                    spelling.substr(0,spelling_end)==std::string_view(enum_name).substr(0,name_end))){
+                                    idl_check(budget_.charge(1,1,sizeof(AnnotationLexicalValues::value_type)+5+value.size()));
+                                    lexical->emplace("value",value);
+                                }else lexical.reset();
+                            }else parsed=read("value",value);
                             if(site.kind==AnnotationSiteKind::Type)
                                 defaults.add_alias_with_budget(site.node,parsed,work.remaining());
                             else defaults.add_with_budget({site.node,site.index},parsed,work.remaining());

@@ -298,6 +298,21 @@ int main() {
             check(doc.roots.size()==2 && doc.roots[1].same_snapshot(saved));
         }
     }
+    {
+        // 같은 이름과 수치의 열거값도 적용 스코프에서 다른 enum이면 거부한다.
+        ParsedTypeDocument scoped;
+        const auto parse=[&](std::string_view source){
+            return idl.load_document({"local:model.idl",source},options,budget,scoped);
+        };
+        check(parse("module A { enum E { VALUE }; }; "
+                    "module B { enum E { VALUE }; struct S { @default(::A::VALUE) ::A::E x; }; };")==Status::Ok);
+        const auto saved=scoped.roots.back();
+        const auto* value=saved.metadata()->parts().defaults->explicit_at({saved.node(),0});
+        check(value && std::get<std::int64_t>(*value)==0);
+        check(parse("module A { enum E { VALUE }; }; "
+                    "module B { enum E { VALUE }; struct S { @default(VALUE) ::A::E x; }; };")==Status::Malformed);
+        check(scoped.roots.back().same_snapshot(saved));
+    }
     ParsedTypeDocument output;
     check(idl.load_uri("model.idl",options,budget,output)==Status::Ok);
     check(output.roots.size()==1 && std::get<AliasSpec>(output.roots[0].spec()).name=="Number");

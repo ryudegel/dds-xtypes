@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-559
+
+### DCR-559 · AR-P0-04 · PARTIAL
+
+기준 `96e5c798c58c9b7d334d655b31ae168b0294cdd0`. IDL @default의 열거 리터럴을 적용 스코프에서 해소하고 동결된 대상과 원본 ENUM 선언 ID를 대조했다. 서로 다른 열거형의 같은 이름과 수치 거부, 명시 스코프 성공 및 기존 출력 보존 fixture를 추가했다. 변경 경로 `src/IdlTypeParser.cpp`, `tests/type_parser_boundary_test.cpp`. P0-04 나머지 선언 위치와 표현 적용은 별도 검토. 다음 P0-02 수신 변환에서 optional writer에서 required reader 방향의 호환성 및 정책을 확인한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — 008-05~12 구현 및 중간 검토 / DCR-553~558
 
 기준 61d05a63d033090a809398772eb61c5370e88802. §5.28에 단계별 구현 범위와 미완료 항목을 기록했다. 일반 의존 그래프의 TypeInformation 생성, 폐쇄 SCC 본문 생성, optional 수신 변환, 공통 RX 조건, 두 PSM 읽기 전용 대여, 열거형 인덱스 및 실수 진단 출력 변경. 008-12 종료 조건 미충족. 008 PARTIAL / 제품 NO-GO / 009b HOLD. P0 5·P1 13·P2 12·P3 2 최종 PENDING 유지. 사용자 지시로 구현 완료까지 configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. main·DynamicType·pinned Core·승인 계약 유지. [skip ci]
