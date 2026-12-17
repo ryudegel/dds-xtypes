@@ -566,7 +566,46 @@ static void exact_receive_nested_optional_scalar(){
     check(output.optional_present(path,present,budget)==Status::Ok && present);
     check(output.read(path,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==28);
 }
+// AR-P0-02: writer 선언에 없는 optional 기본형은 자식 인스턴스 안에서 지운다.
+static void exact_receive_nested_reader_only_scalar(){
+    TypeArenaBuilder b({{5,8},1000});
+    for(unsigned i=0;i<5;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StructSpec{"WriterChild",AggregateExt::Mutable,{},{{7,"shared",0}}});
+    b.define_node(2,StructSpec{"ReaderChild",AggregateExt::Mutable,{},{{7,"shared",0},{8,"value",0,false,true}}});
+    b.define_node(3,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",1}}});
+    b.define_node(4,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",2}}});
+    const auto arena=b.freeze();
+    OperationBudget budget({200000,200000,64,8*1024*1024});
+    const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,65536,100,dds::cdr::CdrVersion::XCDR2};
+    const DynamicSupportOptions options{p,p,{4,0,0,65536},true};
+    DynamicTypeSupport writer;
+    check(DynamicTypeSupport::create(TypeRef(arena,3),options,budget,writer)==Status::Ok);
+    ValueLayout reader;
+    check(ValueLayout::compile(TypeRef(arena,4),budget,reader)==Status::Ok);
+    NativeConversionPlan native;
+    check(NativeConversionPlan::make(reader,writer.layout(),budget,native)==Status::Unsupported && !native);
+    DynamicTypeSupport::ReceivePlan receive;
+    check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive)==Status::Ok);
+
+    NativeData input,output;
+    check(writer.create_sample(budget,input)==Status::Ok);
+    check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);
+    const auto shared=nested(2,7),extra=nested(2,8);
+    check(input.write(shared,{Kind::Int32,std::int64_t{17}},budget)==Status::Ok);
+    check(output.write(extra,{Kind::Int32,std::int64_t{39}},budget)==Status::Ok);
+    std::vector<std::uint8_t> wire;
+    check(writer.serialize(input,budget,wire)==Status::Ok && !wire.empty());
+    bool present=false;
+    check(receive.decode_exact({wire.data(),wire.size()-1},output,budget)==Status::Malformed);
+    check(output.optional_present(extra,present,budget)==Status::Ok && present);
+    check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
+    check(output.optional_present(extra,present,budget)==Status::Ok && !present);
+    ValueInput value{};
+    check(output.read(shared,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+}
 int main(){
+    exact_receive_nested_reader_only_scalar();
     exact_receive_nested_optional_scalar();
     exact_receive_nested_writer_extra();
     exact_receive_reader_only_optional_structure();

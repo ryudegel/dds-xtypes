@@ -35,7 +35,14 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
     auto st=stage.prepare_structure_child(1,*step.target,step.target_node,target,budget,step.optional);
     if(st!=Status::Ok)return st;
     for(const auto& field:step.children){
-        if(!field.source || !field.target || field.action!=NativeConversionPlan::Action::Copy)return Status::Error;
+        if(!field.target)return Status::Error;
+        if(field.action==NativeConversionPlan::Action::DefaultMissing){
+            if(!field.optional || field.source)return Status::Error;
+            // 중첩 reader 전용 optional 기본형은 같은 자식 stage에서 부재로 바꾼다.
+            st=stage.clear_optional(target,*field.target,budget);if(st!=Status::Ok)return st;
+            continue;
+        }
+        if(!field.source || field.action!=NativeConversionPlan::Action::Copy)return Status::Error;
         if(field.optional){
             // optional 기본형은 자식의 실제 슬롯에서 부재와 값을 구분한다.
             bool present=false;
@@ -110,7 +117,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         const auto writer_count=(*from.nodes())[w].members.size();
         // 기존 방향성 검사가 생략 가능한 멤버를 판정한다. 수신은 reader에
         // 쓰기 전에 writer 전체를 디코딩하므로 writer 전용 값도 검증된다.
-        if(!count || count>writer_count || (count<writer_count && !writer_receive))return Status::Unsupported;
+        if(!count || (count!=writer_count && !writer_receive))return Status::Unsupported;
         if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(Step))return Status::LimitExceeded;
         const auto st=budget.charge(count,count,count*sizeof(Step));if(st!=Status::Ok)return st;
         out.reserve(count);
@@ -128,8 +135,11 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         const auto& leaf=(*to.nodes())[child];
         st=source.resolve_structure_member(w,rm.id,budget,wa);
         if(st==Status::NotFound){
-            if(nested || rm.key || (rm.must_understand && !rm.optional))return Status::Unsupported;
+            if(rm.key || (rm.must_understand && !rm.optional))return Status::Unsupported;
+            if(nested && (!writer_receive || !rm.optional || rm.must_understand ||
+                          !is_primitive(leaf.kind)))return Status::Unsupported;
             auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
+            missing.optional=rm.optional;
             if(leaf.kind==Kind::Structure && rm.optional){
                 // 양의 wire 진화 근거가 있는 reader-only 필드는 자식을 물질화하지 않는다.
                 missing.action=Action::Structure;

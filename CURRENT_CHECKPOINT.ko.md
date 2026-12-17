@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-568
+
+### DCR-568 · AR-P0-02 · PARTIAL
+
+기준 `3161d6d19b618f6ebae4d309088ec39bde0fe2c0`. writer 표현과 기존 양의 방향성 호환성이 있는 경우에만 중첩 reader 전용 optional 고정 기본형을 부재 처리한다. 실제 reader 자식 인스턴스의 기존 슬롯 제거와 공통 필드 갱신을 동일 stage에 묶었다. MUTABLE reader 확장·표현 미지정 거부·잘린 입력 보존 fixture를 작성했다. 변경 경로 `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 같은 구조체 자식에서 writer 선언 문자열 길이가 reader 범위 안임을 증명할 수 있는 경우의 직접 복사다. 길이 위반을 복구하는 일반 TryConstruct·복합 컨테이너·다단계 및 독립 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-567
 
 ### DCR-567 · AR-P0-02 · PARTIAL
