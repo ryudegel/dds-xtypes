@@ -2454,8 +2454,24 @@ Status NativeData::reserve_reclaim_work(const PayloadState& payload,std::size_t 
             work+=count;return true;
         };
         if(!add(direct)) return Status::BudgetExceeded;
-        for(const auto& item:payload.children) {
+        const auto& records=payload.children;
+        std::size_t lookup_limit=1;
+        for(auto span=records.size();span;span/=2)++lookup_limit;
+        std::size_t parent_steps=0;
+        for(const auto& item:records) {
             if(!item.alive) continue;
+            // retire 후에도 registry의 ID와 정렬은 유지된다. 간격이 있으면
+            // reclaim_descendants의 parent 조회에 이진 탐색 비용이 든다.
+            if(item.parent_id){
+                std::size_t lookup=1;
+                if(item.parent_id>1){
+                    const auto slot=item.parent_id-2;
+                    if(slot>=records.size() || records[static_cast<std::size_t>(slot)].identity!=item.parent_id)
+                        lookup=lookup_limit;
+                }
+                if(lookup>max-parent_steps)return Status::BudgetExceeded;
+                parent_steps+=lookup;
+            }
             if(!add(item.aggregate.fields.size()) ||
                (item.block && !add(item.block->size())) ||
                (item.elements && !add(item.elements->size())) ||
@@ -2463,8 +2479,8 @@ Status NativeData::reserve_reclaim_work(const PayloadState& payload,std::size_t 
                (item.bits && !add(item.bits->size())) ||
                (item.map_index && !add(item.map_index->size()))) return Status::BudgetExceeded;
         }
-        if(work==max) return Status::BudgetExceeded;
-        return budget.charge(1+work,work,0);
+        if(work==max || parent_steps>max-work-1)return Status::BudgetExceeded;
+        return budget.charge(1+work+parent_steps,work,0);
     }
 
 void NativeData::clear_record_storage(InstanceRecord& item) noexcept {

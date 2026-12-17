@@ -58,6 +58,11 @@ int main(){
     check(root.begin_write(layout,stage,budget)==Status::Ok);
     check(stage.prepare_child(1,address,child,budget)==Status::Ok && child>abandoned);
     check(stage.prepare_child(child,seq,block,budget)==Status::Ok && block>child);
+    // 기존 소멸 작업량만으로는 간격 있는 부모 ID의 추가 탐색 비용을 충당할 수 없다.
+    OperationBudget without_parent_scan({7,32,64,0});
+    check(stage.clear_optional(1,address,without_parent_scan)==Status::BudgetExceeded);
+    std::uint64_t retained=0;
+    check(stage.prepare_child(1,address,retained,budget)==Status::Ok && retained==child);
     check(stage.commit_checked(budget)==Status::Ok);
     check(root.erase(member(2),budget)==Status::Ok);
     std::size_t plateau=0;

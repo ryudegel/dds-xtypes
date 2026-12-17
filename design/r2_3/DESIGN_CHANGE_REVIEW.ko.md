@@ -489,3 +489,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-560 · AR-P0-03 · PARTIAL
 
 기준 `187d55a2dbb5558fa95c93b360e6bfefeef517dd`. 서로 다른 Complete 식별자가 같은 Minimal 해시를 만들면 양쪽 정규 본문을 예산 안에서 대조하고, 동일 바이트만 Minimal 의존성 하나로 합쳤다. Complete→Minimal 전체 매핑과 기존 폐쇄 검증을 유지한다. Complete 두 개와 Minimal 한 개의 네이티브 TypeInformation fixture를 추가했다. 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. 동일 Complete 본문 재사용과 혼합 SCC·광고 연결은 미완료. 다음 P0-02 또는 P0-05의 독립 소스 단위를 대조한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-561 · AR-P0-05 · PARTIAL
+
+기준 `40051db018ce08e77099e15f77e18717dd6a6616`. DAT 소멸 전 실행 예산에 실제 부모 조회 비용을 포함했다. 물리 슬롯과 논리 ID가 어긋나면 이진 탐색의 상한을 차감하며, 원소 수 예산은 기존 의미를 유지한다. 중단된 stage 뒤 ID 간격이 생긴 선택적 복합 데이터에서 예산 실패 후에도 후보 자식을 유지하는 fixture를 추가했다. 변경 경로 `src/NativeData.cpp`, `tests/native_optional_compound_test.cpp`. P0-05 전체 복제·allocator 피크 및 회귀 검증은 미완료. 다음은 src/NativeConversion.cpp의 중첩 writer→reader 변환 경계 또는 OrdinaryTypeInformation.cpp의 실제 광고 연계. 계정 시작 5시간 100%, 주간 84%이며 직접 갱신을 조회할 수 없어 이 세 배치에서 정지한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
