@@ -18,11 +18,13 @@ void trim_conversion_text(ValueInput& value,std::size_t count) {
 
 Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBoundAccess& read,
                             StagedWrite& stage,OperationBudget& budget) noexcept {
-    if(!step.source || !step.target)return Status::Error;
+    if(!step.target)return Status::Error;
     const DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     std::optional<ConstBoundAccess::ChildLocation> source;
-    auto st=read.resolve_child_location(1,*step.source,source,budget);if(st!=Status::Ok)return st;
-    // writer에서 생략된 optional 자식은 reader의 이전 인스턴스도 지운다.
+    if(step.source){
+        const auto st=read.resolve_child_location(1,*step.source,source,budget);if(st!=Status::Ok)return st;
+    }
+    // writer 선언에 없거나 sample에서 생략된 optional은 이전 reader 인스턴스를 지운다.
     if(!source){
         if(!step.optional)return Status::Error;
         return stage.clear_structure_child(1,*step.target,step.target_node,budget);
@@ -30,7 +32,7 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
     if(source->node!=step.source_node)return Status::Error;
     std::uint64_t target=0;
     // present optional만 같은 reader stage/account에서 신규 자식을 만들 수 있다.
-    st=stage.prepare_structure_child(1,*step.target,step.target_node,target,budget,step.optional);
+    auto st=stage.prepare_structure_child(1,*step.target,step.target_node,target,budget,step.optional);
     if(st!=Status::Ok)return st;
     for(const auto& field:step.children){
         if(!field.source || !field.target || field.action!=NativeConversionPlan::Action::Copy)return Status::Error;
@@ -114,10 +116,17 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         const auto& leaf=(*to.nodes())[child];
         st=source.resolve_structure_member(w,rm.id,budget,wa);
         if(st==Status::NotFound){
-            if(nested || rm.key || (rm.must_understand && !rm.optional) || !wire_leaf_kind(leaf.kind))
-                return Status::Unsupported;
+            if(nested || rm.key || (rm.must_understand && !rm.optional))return Status::Unsupported;
             auto missing=step(leaf,rm.id,ra,std::nullopt,rm.try_construct,false);
-            missing.action=Action::DefaultMissing;
+            if(leaf.kind==Kind::Structure && rm.optional){
+                // 양의 wire 진화 근거가 있는 reader-only 필드는 자식을 물질화하지 않는다.
+                missing.action=Action::Structure;
+                missing.optional=true;
+                missing.target_node=child;
+            }else{
+                if(!wire_leaf_kind(leaf.kind))return Status::Unsupported;
+                missing.action=Action::DefaultMissing;
+            }
             out.push_back(std::move(missing));
             continue;
         }

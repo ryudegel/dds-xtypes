@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-565
+
+### DCR-565 · AR-P0-02 · PARTIAL
+
+기준 `046d64aeb290bc09822cba87cea3ac870e2b539e`. 양의 writer→reader 진화 검사 후 writer 선언에 없는 reader-only optional 구조체는 같은 reader stage에서 부재로 발행한다. 자식을 새로 할당하지 않고 기존 clear_structure_child를 재사용한다. MUTABLE 공통 값 갱신·누락 자식 제거·잘린 입력의 보존 fixture를 작성했다. 변경 경로 `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음 작업은 src/NativeConversion.cpp의 structure_steps에서 중첩 writer 쪽에만 있는 non-key·non-MU 멤버를 기존 양의 wire 판정과 exact scratch decode 아래 안전하게 생략하는 선행 범위다. 다단계·일반 TryConstruct·복합 컨테이너와 독립 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-564
 
 ### DCR-564 · AR-P0-02 · PARTIAL

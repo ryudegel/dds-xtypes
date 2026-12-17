@@ -447,7 +447,43 @@ static void exact_receive_nested_structure(AggregateExt extensibility,bool optio
         check(read_value(7)==17 && read_value(8)==28);
     }
 }
+// AR-P0-02: writer에 선언되지 않은 reader-only optional도 수신 후 부재다.
+static void exact_receive_reader_only_optional_structure(){
+    TypeArenaBuilder b({{4,5},1000});
+    for(unsigned i=0;i<4;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,StructSpec{"Child",AggregateExt::Final,{},{{7,"value",0}}});
+    b.define_node(2,StructSpec{"Writer",AggregateExt::Mutable,{},{{1,"shared",0}}});
+    b.define_node(3,StructSpec{"Reader",AggregateExt::Mutable,{},{{1,"shared",0},{2,"child",1,false,true}}});
+    const auto arena=b.freeze();
+    OperationBudget budget({200000,200000,64,8*1024*1024});
+    const BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,65536,100,dds::cdr::CdrVersion::XCDR2};
+    const DynamicSupportOptions options{p,p,{4,0,0,65536},true};
+    DynamicTypeSupport writer;
+    check(DynamicTypeSupport::create(TypeRef(arena,2),options,budget,writer)==Status::Ok);
+    ValueLayout reader;
+    check(ValueLayout::compile(TypeRef(arena,3),budget,reader)==Status::Ok);
+    DynamicTypeSupport::ReceivePlan receive;
+    check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive)==Status::Ok);
+
+    NativeData input,output;
+    check(writer.create_sample(budget,input)==Status::Ok);
+    check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);
+    check(input.write(member(1),{Kind::Int32,std::int64_t{17}},budget)==Status::Ok);
+    check(output.ensure_optional(member(2),budget)==Status::Ok);
+    check(output.write(nested(2,7),{Kind::Int32,std::int64_t{39}},budget)==Status::Ok);
+    std::vector<std::uint8_t> wire;
+    check(writer.serialize(input,budget,wire)==Status::Ok && !wire.empty());
+    bool present=false;
+    check(receive.decode_exact({wire.data(),wire.size()-1},output,budget)==Status::Malformed);
+    check(output.optional_present(member(2),present,budget)==Status::Ok && present);
+    check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
+    ValueInput value{};
+    check(output.read(member(1),value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
+    check(output.optional_present(member(2),present,budget)==Status::Ok && !present);
+}
 int main(){
+    exact_receive_reader_only_optional_structure();
     exact_receive_nested_structure(AggregateExt::Mutable);
     exact_receive_nested_structure(AggregateExt::Appendable);
     exact_receive_nested_structure(AggregateExt::Mutable,true);
