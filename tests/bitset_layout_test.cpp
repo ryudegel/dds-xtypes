@@ -5,6 +5,10 @@ using namespace dds::xtypes::detail;
 void check(bool ok) { if (!ok) { std::cerr << "bitset layout check failed\n"; std::exit(1); } }
 template<class E, class F> void rejects(F f) { try { f(); } catch (const E&) { return; } check(false); }
 int main() {
+    static_assert(!valid_wire_bitfield(Kind::Boolean,1));
+    static_assert(valid_wire_bitfield(Kind::UInt8,1));
+    static_assert(!valid_wire_bitfield(Kind::UInt8,9));
+    static_assert(!valid_wire_bitfield(Kind::UInt64,0));
     constexpr BitsetLayoutLimits limits{100,65536};
     for (unsigned width=1; width<=64; ++width) {
         const auto expected=width==1?Kind::Boolean:width<=8?Kind::Byte:

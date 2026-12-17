@@ -1643,6 +1643,28 @@ int main(){
             }
         }
     }
+    // external의 저장 위치는 bare sample에 포함되지 않는다.
+    {
+        TypeArenaBuilder eb({{2,2},1000});eb.reserve_node();eb.reserve_node();
+        eb.define_node(0,PrimitiveSpec{Kind::Int32});
+        eb.define_node(1,StructSpec{"ExternalValue",AggregateExt::Final,{},
+            {{1,"value",0,false,false,false,true}}});
+        const auto ea=eb.freeze();
+        for(auto version:{dds::cdr::CdrVersion::XCDR1,dds::cdr::CdrVersion::XCDR2}){
+            OperationBudget gb({100000,100000,64,1024*1024});
+            BarePrimitiveProfile p{dds::cdr::Endianness::LITTLE,1024,8,version};
+            DynamicTypeSupport support;
+            check(support.create(TypeRef(ea,1),{p,p,{4,0,0,65536},true},gb,support)==Status::Ok);
+            NativeData src,dst;
+            check(support.create_sample(gb,src)==Status::Ok && support.create_sample(gb,dst)==Status::Ok);
+            check(src.write(member(1),{Kind::Int32,std::int64_t{42}},gb)==Status::Ok);
+            std::vector<std::uint8_t> bytes;
+            check(support.serialize(src,gb,bytes)==Status::Ok && bytes==std::vector<std::uint8_t>({42,0,0,0}));
+            check(support.deserialize_bare_exact({bytes.data(),bytes.size()},p,dst,gb)==Status::Ok);
+            ValueInput value{};
+            check(dst.read(member(1),value,gb)==Status::Ok && std::get<std::int64_t>(value.scalar)==42);
+        }
+    }
     // Boolean holder bitset은 native metadata로 보존하되 wire로 승격하지 않는다.
     {
         TypeArenaBuilder bb({{2,2},1000});bb.reserve_node();bb.reserve_node();

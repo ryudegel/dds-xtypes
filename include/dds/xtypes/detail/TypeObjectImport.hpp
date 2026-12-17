@@ -784,7 +784,7 @@ private:
         for (const auto& field:input.fields) {
             validate_name(field.name,true);
             if (field.flags || field.has_annotations || (previous && field.position<=*previous) ||
-                !bitfield_holder_width(field.holder_type) || field.holder_type==Kind::Boolean)
+                !valid_wire_bitfield(field.holder_type,field.bitcount))
                 throw std::invalid_argument("unsupported Complete bitfield");
             previous=field.position;
             result.fields.push_back({field.name,field.position,field.bitcount,field.holder_type});

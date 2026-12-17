@@ -149,6 +149,16 @@ Status WirePlan::compile_native(const SerializationIR& ir,const ValueLayout& lay
         const auto edge=ir.entry(id);if(!edge)return Status::Error;
         result=edge->resolved;return Status::Ok;
     };
+    // NativeData의 owning scalar/text는 external 선언에도 같은 slot/block을 사용한다.
+    // 포인터와 ABI는 wire에 노출하지 않는다. 재귀 compound에는 별도 수명 증명이 필요하다.
+    const auto owned_leaf=[&](std::uint32_t child) {
+        const auto edge=ir.entry(child);
+        if(!edge)return false;
+        const auto leaf=ir.entry(edge->resolved);
+        using Op=SerializationIR::Op;
+        return leaf && (leaf->op==Op::Primitive || leaf->op==Op::String ||
+                        leaf->op==Op::Enum || leaf->op==Op::Bitmask);
+    };
     const auto ext=[](AggregateExt v) {
         return v==AggregateExt::Final?cdr::Extensibility::FINAL:
             v==AggregateExt::Appendable?cdr::Extensibility::APPENDABLE:cdr::Extensibility::MUTABLE;
@@ -178,11 +188,13 @@ Status WirePlan::compile_native(const SerializationIR& ir,const ValueLayout& lay
                 if(st) {
                     const auto& m=std::get<StructSpec>(owner).members.at(site.index);
                     if(m.non_serialized) continue;
-                    if(m.external || m.try_construct!=TryConstruct::Discard) return Status::Unsupported;
+                    if((m.external && !owned_leaf(slot.child)) || m.try_construct!=TryConstruct::Discard)
+                        return Status::Unsupported;
                     mu=m.must_understand || m.key;
                 } else {
                     const auto& m=std::get<UnionSpec>(owner).branches.at(site.index);
-                    if(m.external || m.try_construct!=TryConstruct::Discard) return Status::Unsupported;
+                    if((m.external && !owned_leaf(slot.child)) || m.try_construct!=TryConstruct::Discard)
+                        return Status::Unsupported;
                     mu=m.must_understand;
                     // base-first case table의 명시 라벨과 남은 domain을 사용한다.
                     reachable=!m.cases.labels.empty() ||
@@ -203,10 +215,13 @@ Status WirePlan::compile_native(const SerializationIR& ir,const ValueLayout& lay
                   op->op==SerializationIR::Op::Map) {
             status=compile_collection(ir,l.nodes,node.kind,node.element,node.key,node.bound,profile,entry);
             if(status!=Status::Ok)return status;
-            const auto valid=[](const CollectionFlags& f){return !f.external && f.try_construct==TryConstruct::Discard;};
+            const auto valid=[&](const CollectionFlags& f){
+                return f.try_construct==TryConstruct::Discard &&
+                    (!f.external || (node.element && owned_leaf(*node.element)));
+            };
             if(const auto* a=std::get_if<ArraySpec>(&spec)) {if(!valid(a->element_flags)) return Status::Unsupported;}
             if(const auto* a=std::get_if<SequenceSpec>(&spec)) {if(!valid(a->element_flags)) return Status::Unsupported;}
-            if(const auto* a=std::get_if<MapSpec>(&spec)) {if(!valid(a->key_flags)||!valid(a->element_flags)) return Status::Unsupported;}
+            if(const auto* a=std::get_if<MapSpec>(&spec)) {if(a->key_flags.external || !valid(a->key_flags)||!valid(a->element_flags)) return Status::Unsupported;}
         } else {
             // 스칼라의 실제 폭·문자열 bound는 기존 leaf plan과 동일 경로에서 검증.
             status=PrimitiveWirePlan::compile_node(layout,static_cast<std::uint32_t>(i),profile,budget,entry.leaf);

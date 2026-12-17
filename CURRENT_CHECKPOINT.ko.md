@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-587 · B07–B08 · AR-P0-02 / P2-12
+
+Native graph의 owning primitive/text/enum/bitmask external 멤버·branch·element를 허용한다. external map key 및 compound, 원격 schema와 이종 external 변환은 제외한다. Annex B CommonBitfield 검증을 schema·import·Minimal에서 공유한다. OMG DDS-XTypes 1.3 §7.4 규칙 29–30은 APPENDABLE에 해당한다. Bitset sample의 폭·정렬 근거 미확정으로 XCDR1/2는 계속 Unsupported. Boolean을 UInt8로 바꾸지 않는다. 008 PARTIAL / 009b HOLD / NO-GO. 빌드·시험·CI 미실행.
+
 ## 2026-12-17 · DCR-586 · B05–B06 · DAT
 
 후손 회수 때 빈 꼬리는 즉시 제거하고 내부 구멍은 기존 append 압축으로 재사용한다. 용량은 유지한다. stage의 발급 하한은 StorageState에 보존하고 begin/commit에서 후퇴를 거부한다. abort·clear 후 ID 재사용 방지 사례를 추가했다. 기존 단조 ID와 복제 후보 방식 유지. generation-slot free chain 및 변경분 journal 전환은 미완이다. 008 PARTIAL / 009b HOLD / NO-GO. 빌드·시험·CI 미실행.

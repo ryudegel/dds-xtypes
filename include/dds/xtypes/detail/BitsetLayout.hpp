@@ -26,6 +26,11 @@ constexpr unsigned bitfield_holder_width(Kind holder) noexcept {
     default: return 0;
     }
 }
+// Annex B CommonBitfield의 공통 검증. native 1-bit Boolean은 자동 변환하지 않는다.
+// 이 검사는 sample의 XCDR 정렬이나 전송 폭을 결정하지 않는다.
+constexpr bool valid_wire_bitfield(Kind holder,std::uint32_t width) noexcept {
+    return holder!=Kind::Boolean && width && width<=bitfield_holder_width(holder);
+}
 inline Kind default_bitfield_holder(std::uint32_t width) {
     if (!width || width > 64) throw std::invalid_argument("bitfield width");
     if (width == 1) return Kind::Boolean;

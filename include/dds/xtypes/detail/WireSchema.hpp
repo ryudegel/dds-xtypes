@@ -143,8 +143,7 @@ private:
                 st=budget.charge(node.bitfields.size(),0,0);if(st!=Status::Ok)return st;
                 std::uint32_t end=0;
                 for(const auto& field:node.bitfields){
-                    if(field.holder==Kind::Boolean || !field.width ||
-                       field.width>bitfield_holder_width(field.holder) ||
+                    if(!valid_wire_bitfield(field.holder,field.width) ||
                        field.position>(std::numeric_limits<std::uint16_t>::max)() || field.position<end)
                         return Status::Malformed;
                     end=field.position+field.width;

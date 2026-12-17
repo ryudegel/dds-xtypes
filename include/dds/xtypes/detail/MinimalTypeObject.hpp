@@ -180,8 +180,7 @@ private:
         MinimalBitsetType out{type_flags(v.flags),{}};
         debit(v.fields.size());out.fields.reserve(v.fields.size());std::uint32_t end=0;
         for (const auto& m:v.fields) {
-            require(m.flags==0 && m.holder_type!=Kind::Boolean && m.bitcount &&
-                m.bitcount<=detail::bitfield_holder_width(m.holder_type) && m.position>=end);
+            require(m.flags==0 && detail::valid_wire_bitfield(m.holder_type,m.bitcount) && m.position>=end);
             end=std::uint32_t(m.position)+m.bitcount;
             out.fields.push_back({m.position,0,m.bitcount,m.holder_type,name(m.name)});
         }
@@ -482,8 +481,7 @@ private:
             } else if constexpr (std::is_same_v<T,MinimalBitsetType>) {
                 debit(v.fields.size());std::uint32_t end=0;
                 for (const auto& m:v.fields) {
-                    require(m.flags==0 && m.holder_type!=Kind::Boolean && m.bitcount &&
-                        m.bitcount<=detail::bitfield_holder_width(m.holder_type) && m.position>=end);
+                    require(m.flags==0 && detail::valid_wire_bitfield(m.holder_type,m.bitcount) && m.position>=end);
                     end=std::uint32_t(m.position)+m.bitcount;
                 }
             } else if constexpr (std::is_same_v<T,MinimalAnnotationType>) {

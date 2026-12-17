@@ -141,7 +141,7 @@ Status NativeSchema::project_bitset(const TypeArena& arena,NodeId id,OperationBu
             for(std::size_t i=0;i<spec.fields.size();++i){
                 const auto& field=spec.fields[i];
                 const auto position=arena.bitfield_position(id,i);
-                if(field.holder==Kind::Boolean || position>(std::numeric_limits<std::uint16_t>::max)())
+                if(!valid_wire_bitfield(field.holder,field.width) || position>(std::numeric_limits<std::uint16_t>::max)())
                     return Status::Unsupported;
                 st=budget.charge(2*binary_lookup_steps(node.bitfields.size()),1,sizeof(BitfieldSpec));if(st!=Status::Ok)return st;
                 st=budget.charge(field.name.size(),0,field.name.size());if(st!=Status::Ok)return st;
