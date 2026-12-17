@@ -165,12 +165,14 @@ bool GraphReader::read_union(cdr::CdrBuffer& b,Context& c) {
 Status GraphReader::collection_extent(cdr::CdrBuffer& b,const WirePlan::Entry& e,std::size_t min,std::size_t& out) {
         cdr::CdrBuffer::ReadTransaction probe(b);
         std::optional<cdr::CdrBuffer::ScopedReadLimit> limit;
-        if(b.version()==cdr::CdrVersion::XCDR2 && !e.primitive_collection) {
+        // Core는 모든 callback 성공 후 count를 공개한다. 비기본형은 할당 전에 경계를 확인한다.
+        const auto form=e.collection_form(b.version(),plan_.map_profile());
+        if(form.delimited) {
             std::size_t end=0;if(!cdr::Xcdr2Codec::read_delimited(b,end)) return Status::Malformed;
             limit.emplace(b,end);if(!limit->valid()) return Status::Malformed;
         }
         std::size_t count=e.extent;
-        if(e.kind==Kind::Sequence) {
+        if(form.counted) {
             std::uint32_t n=0;if(!b.read_scalar(&n,4)) return Status::Malformed;
             count=n;
         }

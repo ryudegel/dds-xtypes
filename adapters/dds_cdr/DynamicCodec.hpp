@@ -437,6 +437,12 @@ public:
         std::size_t extent=0,limit=0;
         bool primitive_collection=false;
         bool mutable_union_zero=false;
+        struct CollectionForm {bool delimited,counted;};
+        CollectionForm collection_form(cdr::CdrVersion version,cdr::Xcdr2MapProfile profile) const noexcept {
+            const bool delimited=version==cdr::CdrVersion::XCDR2 && !primitive_collection;
+            const bool printed=delimited && kind==Kind::Map && profile==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+            return {delimited,kind!=Kind::Array && !printed};
+        }
     };
     // profile은 명시 입력이며 map compatibility를 바이트로 추측하지 않는다.
     static Status compile(const ValueLayout& layout,BarePrimitiveProfile profile,
@@ -640,12 +646,9 @@ public:
     Status measure(std::size_t& out);
     Status member(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t parent,std::size_t depth);
 private:
-    bool v1() const noexcept{return plan_.profile().version==cdr::CdrVersion::XCDR1;}
     static Status result(bool ok) noexcept{return ok?Status::Ok:Status::LimitExceeded;}
     static bool length_ok(std::size_t n) noexcept{return n<=(std::numeric_limits<std::uint32_t>::max)();}
     Status scalar(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,const ValueInput& v);
-    Status parameter(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool force_sized);
-    Status optional(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool present);
     Status aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,std::uint64_t id,std::size_t depth);
     Status node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::uint64_t id,std::size_t depth);
     const WirePlan& plan_;const ConstBoundAccess& access_;OperationBudget& budget_;

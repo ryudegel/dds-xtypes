@@ -914,11 +914,15 @@ int main(){
         NativeData src,dst;check(support.create_sample(ob,src)==Status::Ok && support.create_sample(ob,dst)==Status::Ok);
         check(dst.write(member(1),{Kind::Int64,std::int64_t{71}},ob)==Status::Ok);
         std::vector<std::uint8_t> absent,present;
-        check(support.serialize(src,ob,absent)==Status::Ok);
+        std::size_t measured=0;
+        check(support.size(src,ob,measured)==Status::Ok);
+        check(support.serialize(src,ob,absent)==Status::Ok && measured==absent.size());
+        check(measured==(version==dds::cdr::CdrVersion::XCDR1?4u:1u));
         check(support.deserialize_bare_exact({absent.data(),absent.size()},p,dst,ob)==Status::Ok);
         bool has=true;check(dst.optional_present(member(1),has,ob)==Status::Ok && !has);
         check(src.write(member(1),{Kind::Int64,std::int64_t{19}},ob)==Status::Ok);
-        check(support.serialize(src,ob,present)==Status::Ok);
+        check(support.size(src,ob,measured)==Status::Ok);
+        check(support.serialize(src,ob,present)==Status::Ok && measured==present.size());
         // XCDR1: 로컬 원점 parameter header. XCDR2: presence + 4-byte 정렬.
         GraphSizeBound maximum;
         check(support.maximum_size(ob,maximum)==Status::Ok &&

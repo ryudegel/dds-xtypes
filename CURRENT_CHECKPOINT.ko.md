@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-585 · B04 · AR-P1-02
+
+GraphSizer와 GraphMaximum이 AggregateFrame, size_field, size_parameter, check_extent를 공유한다. optional, mutable, union의 원점·헤더·길이와 sentinel 및 DHEADER 종료 검사를 통합했다. 실측은 실행 한도와 실제 presence, 최대 증명은 선언 bound와 도달 가능한 branch를 사용한다. Unknown/Unbounded/Exact 구분과 prefix/exact/framed 발행 경계는 유지한다. Entry::collection_form은 측정·최대와 RX 사전 검사에서 공유한다. Core가 검증한 count를 callback 전에 제공하지 않아 비기본형 collection의 사전 검사 및 Core 재독은 유지한다(DCR-578). optional absent/present 실측 대조 사례 추가. dds-cdr 기준 변경 없음. 다음 B05 DAT 회수. 008 PARTIAL / 009b HOLD / NO-GO. 구현 완료 전 빌드·시험·CI 미실행.
+
 ## 2026-12-17 · DCR-584 · B01–B03 · AR-P1-02
 
 SampleExecutionPlan의 배타적 저장과 공통 bind를 TX/RX에 적용했다. primitive root와 FINAL은 visit_leaves에서 동일한 측정·송신·수신 본문을 사용한다. FINAL 컴파일 결과는 선언 순서와 주소를 보존하는 최적화 자료다. graph는 복합 타입을 순회하며 prefix/maximum과 별도 callback 예산을 유지한다. 기존 세 컴파일 입력 API를 유지하므로 단일 graph compiler로 전환한 것은 아니다. native_final_aggregate_codec_test.cpp에 재바인딩 실패 및 graph→FINAL→primitive 교체 사례 추가. 다음 B04 크기 정책 통합. 008 PARTIAL / 009b HOLD / NO-GO. 구현 완료 전 빌드·시험·CI 미실행.
