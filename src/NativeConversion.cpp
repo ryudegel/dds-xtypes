@@ -36,6 +36,15 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
     if(st!=Status::Ok)return st;
     for(const auto& field:step.children){
         if(!field.source || !field.target || field.action!=NativeConversionPlan::Action::Copy)return Status::Error;
+        if(field.optional){
+            // optional 기본형은 자식의 실제 슬롯에서 부재와 값을 구분한다.
+            bool present=false;
+            st=read.slot_present(source->instance,*field.source,present,budget);if(st!=Status::Ok)return st;
+            if(!present){
+                st=stage.clear_optional(target,*field.target,budget);if(st!=Status::Ok)return st;
+                continue;
+            }
+        }
         ValueInput value{};
         st=read.read_slot(source->instance,*field.source,value,budget);if(st!=Status::Ok)return st;
         if(value.kind!=field.kind)return Status::Error;
@@ -109,7 +118,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
     Status st=Status::Ok;
     for(std::size_t i=0;i<reader.members.size();++i){
         const auto& rm=reader.members[i];
-        if(rm.external || (nested && (rm.optional || rm.key)))return Status::Unsupported;
+        if(rm.external || (nested && rm.key))return Status::Unsupported;
         LayoutAddress ra{},wa{};
         // NativeSchema는 동일 layout node 번호를 보존한다. 기존 MemberId 역색인을
         // 재사용하여 MUTABLE의 선언 순서 차이와 non-serialized 슬롯을 구별한다.

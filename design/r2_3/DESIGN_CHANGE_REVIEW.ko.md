@@ -517,3 +517,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-566 · AR-P0-02 · PARTIAL
 
 기준 `fc573dbc66dcf298bec3e0d5eb053ae63f971629`. 검증된 writer 표현이 있는 수신에서 기존 방향성 호환성 판정이 허용한 중첩 writer 전용 필드를 reader 동작 목록에서 생략한다. writer 전체 exact decode와 기존 단일 reader 발행을 유지한다. 비-MU 허용, MU 및 표현 미지정 거부, 잘린 입력 보존 fixture를 추가했다. 변경 경로 `include/dds/xtypes/detail/NativeConversionPlan.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 대응하는 한 단계 중첩 구조체 내부 optional 기본형 멤버의 실제 부재/값 전이다. 다단계·복합 컨테이너·일반 TryConstruct와 독립 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-567 · AR-P0-02 · PARTIAL
+
+기준 `8a62d7298a81ee8ddbc010df963452c6b5f973b4`. 기존 방향성 검사와 동일 optional 선언을 통과한 한 단계 자식의 고정 기본형 필드에서 실제 source slot의 presence를 읽는다. 부재는 같은 reader stage 슬롯을 지우고 값은 기존 고정 값 검증과 쓰기를 통과한다. 선언 순서가 다른 MUTABLE 자식의 부재·재생성·잘린 입력 보존 fixture를 추가했다. 변경 경로 `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 src/NativeConversion.cpp의 structure_steps에서 중첩 reader에만 있는 optional 고정 기본형을 양의 호환성 근거에 한해 부재로 발행할 수 있는지 검토한다. 중첩 추가 단계·복합 컨테이너·일반 TryConstruct·독립 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
