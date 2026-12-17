@@ -80,10 +80,20 @@ class NativeOrdinaryProjection final {
         const auto c=CompleteXcdr2Wire::canonical_hash(pair.complete,bytes,steps);
         reserve();
         const auto m=MinimalXcdr2Wire::canonical_hash(pair.minimal,minimal,bytes,steps);
-        // Refuse ambiguous aliases of the same digest. Repeated edges to the
-        // same native declaration have already hit the node cache above.
-        if(!complete.emplace(c.bytes,std::move(pair.complete)).second ||
-           !minimal.emplace(m.bytes,std::move(pair.minimal)).second)throw Status::Unsupported;
+        // 서로 다른 Complete 선언이 같은 Minimal 본문을 가질 수 있다.
+        // 14바이트 해시가 일치할 때만 본문을 재확인하고, 바이트가 다른 충돌은 거부한다.
+        if(complete.count(c.bytes))throw Status::Unsupported;
+        const auto existing=minimal.find(m.bytes);
+        if(existing!=minimal.end()){
+            reserve();
+            const auto prior=MinimalXcdr2Wire::encode_object(existing->second,minimal,bytes,steps);
+            reserve();
+            const auto candidate=MinimalXcdr2Wire::encode_object(pair.minimal,minimal,bytes,steps);
+            if(prior.size()!=candidate.size())throw Status::Unsupported;
+            check(budget.charge(prior.size(),0,0));
+            if(prior!=candidate)throw Status::Unsupported;
+        }else minimal.emplace(m.bytes,std::move(pair.minimal));
+        complete.emplace(c.bytes,std::move(pair.complete));
         ids.objects.emplace(c.bytes,m);
         done.emplace(node,c);
         return {c};

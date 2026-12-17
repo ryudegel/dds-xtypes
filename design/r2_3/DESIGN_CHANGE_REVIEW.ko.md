@@ -485,3 +485,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-559 · AR-P0-04 · PARTIAL
 
 기준 `96e5c798c58c9b7d334d655b31ae168b0294cdd0`. IDL @default의 열거 리터럴을 적용 스코프에서 해소하고 동결된 대상과 원본 ENUM 선언 ID를 대조했다. 서로 다른 열거형의 같은 이름과 수치 거부, 명시 스코프 성공 및 기존 출력 보존 fixture를 추가했다. 변경 경로 `src/IdlTypeParser.cpp`, `tests/type_parser_boundary_test.cpp`. P0-04 나머지 선언 위치와 표현 적용은 별도 검토. 다음 P0-02 수신 변환에서 optional writer에서 required reader 방향의 호환성 및 정책을 확인한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-560 · AR-P0-03 · PARTIAL
+
+기준 `187d55a2dbb5558fa95c93b360e6bfefeef517dd`. 서로 다른 Complete 식별자가 같은 Minimal 해시를 만들면 양쪽 정규 본문을 예산 안에서 대조하고, 동일 바이트만 Minimal 의존성 하나로 합쳤다. Complete→Minimal 전체 매핑과 기존 폐쇄 검증을 유지한다. Complete 두 개와 Minimal 한 개의 네이티브 TypeInformation fixture를 추가했다. 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. 동일 Complete 본문 재사용과 혼합 SCC·광고 연결은 미완료. 다음 P0-02 또는 P0-05의 독립 소스 단위를 대조한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.

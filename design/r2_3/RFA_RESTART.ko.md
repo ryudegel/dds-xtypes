@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-560
+
+### DCR-560 · AR-P0-03 · PARTIAL
+
+기준 `187d55a2dbb5558fa95c93b360e6bfefeef517dd`. 서로 다른 Complete 식별자가 같은 Minimal 해시를 만들면 양쪽 정규 본문을 예산 안에서 대조하고, 동일 바이트만 Minimal 의존성 하나로 합쳤다. Complete→Minimal 전체 매핑과 기존 폐쇄 검증을 유지한다. Complete 두 개와 Minimal 한 개의 네이티브 TypeInformation fixture를 추가했다. 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. 동일 Complete 본문 재사용과 혼합 SCC·광고 연결은 미완료. 다음 P0-02 또는 P0-05의 독립 소스 단위를 대조한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-559
 
 ### DCR-559 · AR-P0-04 · PARTIAL

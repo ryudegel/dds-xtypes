@@ -45,6 +45,20 @@ w::MinimalHash check_vector(const w::MinimalTypeObject& object,std::string_view 
 }
 
 int main() {
+    // 이름만 다른 Complete 의존 타입 두 개가 동일 canonical Minimal 본문을 공유한다.
+    {
+        using namespace dds::xtypes::detail;
+        TypeArenaBuilder builder({{4,8},1000});
+        for(NodeId i=0;i<4;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,StructSpec{"Left",AggregateExt::Final,{},{{1,"value",0}}});
+        builder.define_node(2,StructSpec{"Right",AggregateExt::Final,{},{{1,"value",0}}});
+        builder.define_node(3,StructSpec{"Pair",AggregateExt::Final,{},{{1,"left",1},{2,"right",2}}});
+        OperationBudget budget({200000,10000,64,8*1024*1024});
+        std::optional<w::OrdinaryTypeInformation> result;
+        check(w::OrdinaryTypeInformation::from_native(TypeRef(builder.freeze(),3),4096,1000,budget,result)==Status::Ok);
+        check(result && result->complete_dependencies().size()==2 && result->minimal_dependencies().size()==1);
+    }
     using Result=w::MinimalEquivalenceResult;
     const w::TypeIdentifier integer{Kind::Int32},boolean{Kind::Boolean};
     const dds::xtypes::detail::NameHash member_name{0xaa,0xbb,0xcc,0xdd};
