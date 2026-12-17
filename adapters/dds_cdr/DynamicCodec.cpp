@@ -933,18 +933,54 @@ Status DynamicEncoder::size(const NativeData& data,OperationBudget& budget,std::
 // 측정과 송신은 같은 revision을 읽는다. 크기 조회만 하는 경우 문자열을 복제하지 않는다.
 Status DynamicEncoder::measure_bound(const NativeData& data,ConstBoundAccess& access,std::size_t& count,
                                      OperationBudget& budget,std::size_t& out,ValueInput* captured_text) const noexcept {
-    if(graph_){
-        try {
-            const auto st=data.bind_read(graph_.layout(),access);
-            if(st!=Status::Ok)return st;
-            return GraphSizer(graph_,access,budget).measure(out);
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(const std::length_error&) {return captured_text?Status::LimitExceeded:Status::Error;}
-          catch(...) {return Status::Error;}
-    }
-    if(aggregate_)return aggregate_size(data,access,budget,out);
-    const auto st=bind_sample(data,access,count,budget,captured_text);
-    return st==Status::Ok?plan_.measure(count,out):st;
+    const auto* graph=execution_.graph();
+    const auto* flat=execution_.flat();
+    const auto* root=execution_.root_leaf();
+    if(!graph && !flat && !root)return Status::Precondition;
+    if(flat && flat->depth()>budget.remaining().depth)return Status::BudgetExceeded;
+    try {
+        auto st=data.bind_read(graph?graph->layout():flat?flat->layout():root->layout(),access);
+        if(st!=Status::Ok)return st;
+        if(graph)return GraphSizer(*graph,access,budget).measure(out);
+        const auto profile=flat?flat->profile():root->profile();
+        cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
+        st=execution_.visit_leaves([&](const PrimitiveWirePlan& p,const FinalAggregatePlan::Leaf* field){
+            std::uint64_t parent=1;
+            auto status=field?FinalAggregatePlan::read_parent(access,*field,parent,budget):budget.charge(1,0,0);
+            if(status!=Status::Ok)return status;
+            std::size_t units=1;
+            if(p.collection()){
+                std::optional<std::uint64_t> id{parent};
+                if(field){
+                    status=access.resolve_child(parent,field->path.back(),id,budget);
+                    if(status!=Status::Ok)return status;
+                    if(!id)return Status::Error;
+                }
+                status=access.collection_count(*id,units,budget);
+            }else if(p.text()){
+                if(field)status=access.slot_text_units(parent,field->path.back(),p.element(),units,budget);
+                else if(!captured_text)status=access.root_text_units(p.element(),units,budget);
+                else{
+                    status=access.read_root_value(*captured_text,budget);
+                    if(status!=Status::Ok)return status;
+                    if(captured_text->kind!=p.element())return Status::Error;
+                    units=p.element()==Kind::String8?std::get<std::string>(captured_text->scalar).size():
+                        std::get<std::u16string>(captured_text->scalar).size();
+                }
+            }else if(field){
+                bool present=false;
+                status=access.slot_present(parent,field->path.back(),present,budget);
+                if(status==Status::Ok && !present)return Status::Error;
+            }
+            if(status!=Status::Ok)return status;
+            if(!field)count=units;
+            return p.advance_size(size,units);
+        });
+        if(st==Status::Ok)out=size.size();
+        return st;
+    } catch(const std::bad_alloc&) {return Status::NoMemory;}
+      catch(const std::length_error&) {return graph && captured_text?Status::LimitExceeded:Status::Error;}
+      catch(...) {return Status::Error;}
 }
 
 Status DynamicEncoder::encode_atomic(const NativeData& data,OperationBudget& budget,
@@ -954,9 +990,11 @@ Status DynamicEncoder::encode_atomic(const NativeData& data,OperationBudget& bud
     ValueInput text_value{};
     auto status=measure_bound(data,access,count,budget,bytes,&text_value);
     if(status!=Status::Ok)return status;
-    const auto profile=graph_?graph_.profile():aggregate_?aggregate_.profile():plan_.profile();
+    const auto* graph=execution_.graph();
+    const auto* flat=execution_.flat();
+    const auto profile=graph?graph->profile():flat?flat->profile():execution_.root_leaf()->profile();
     // 기존 예산 계약 유지. graph는 사전 한도 확인 후 실제 쓰기 성공 시 차감한다.
-    if(graph_){
+    if(graph){
         if(bytes>budget.remaining().bytes/2)return Status::BudgetExceeded;
     }else{
         if(bytes>(std::numeric_limits<std::size_t>::max)()/2)return Status::BudgetExceeded;
@@ -967,14 +1005,13 @@ Status DynamicEncoder::encode_atomic(const NativeData& data,OperationBudget& bud
         cdr::CdrBuffer buffer(profile.version,profile.endian,profile.max_bytes);
         if(!buffer.set_string_validation(cdr::StringValidation::Strict))return Status::Error;
         if(!buffer.reserve_output(bytes))return Status::LimitExceeded;
-        if(graph_){
-            GraphWriter writer(graph_,access,budget);
+        if(graph){
+            GraphWriter writer(*graph,access,budget);
             status=writer.write(buffer);
-        }else if(aggregate_)status=write_final_body(buffer,access,budget);
-        else status=write_primitive_body(buffer,access,count,bytes,text_value,budget);
+        }else status=write_leaves(buffer,access,count,bytes,text_value,budget);
         if(status!=Status::Ok)return status;
         if(buffer.input_size()!=bytes)return Status::Error;
-        if(graph_){
+        if(graph){
             status=budget.charge(1,0,2*bytes);
             if(status!=Status::Ok)return status;
         }
@@ -987,119 +1024,43 @@ Status DynamicEncoder::encode_atomic(const NativeData& data,OperationBudget& bud
       catch(...) {return Status::Error;}
 }
 
-Status DynamicEncoder::write_primitive_body(cdr::CdrBuffer& buffer,ConstBoundAccess& access,
-        std::size_t count,std::size_t bytes,ValueInput& text_value,OperationBudget& budget) const {
-        Status status=Status::Error;
-        if(plan_.collection()) {
-            status=PrimitiveBlockCodec::write_collection(buffer,access,1,count,plan_,plan_.limit(),plan_.sequence(),budget);
-            if(status!=Status::Ok) return status;
-        } else {
-            ValueInput value{};
-            if(plan_.text()) value=std::move(text_value);
-            else {
-                status=access.read_root_value(value,budget);
-                if(status!=Status::Ok) return status;
-            }
-            if(value.kind!=plan_.element()) return Status::Error;
-            if(plan_.text()) {
-                // Core Unicode 검사와 문자 복사 작업을 별도 차감한다.
-                status=budget.charge(count,count,bytes);
-                if(status!=Status::Ok) return status;
-            }
-            if(!PrimitiveScalarCodec::write(buffer,plan_,value)) return Status::Error;
+Status DynamicEncoder::write_leaves(cdr::CdrBuffer& buffer,ConstBoundAccess& access,
+        std::size_t root_count,std::size_t bytes,ValueInput& captured,OperationBudget& budget) const {
+    return execution_.visit_leaves([&](const PrimitiveWirePlan& p,const FinalAggregatePlan::Leaf* field){
+        std::uint64_t parent=1;
+        if(field){
+            const auto st=FinalAggregatePlan::read_parent(access,*field,parent,budget);
+            if(st!=Status::Ok)return st;
         }
-        return Status::Ok;
-}
-
-Status DynamicEncoder::bind_sample(const NativeData& data,ConstBoundAccess& access,std::size_t& count,
-                       OperationBudget& budget,ValueInput* captured_text) const noexcept {
-        if(!plan_) return Status::Precondition;
-        auto status=data.bind_read(plan_.layout(),access);
-        if(status!=Status::Ok) return status;
-        status=budget.charge(1,0,0);
-        if(status!=Status::Ok) return status;
-        if(plan_.collection()) return access.collection_count(1,count,budget);
-        if(plan_.text()) {
-            // size/serialize_into preflight에는 길이만 필요하다. 실제 encode에서는
-            // 고정 Core의 std::basic_string API 때문에 owning export를 유지한다.
-            if(!captured_text) return access.root_text_units(plan_.element(),count,budget);
-            status=access.read_root_value(*captured_text,budget);
-            if(status!=Status::Ok) return status;
-            if(captured_text->kind!=plan_.element()) return Status::Error;
-            count=plan_.element()==Kind::String8?std::get<std::string>(captured_text->scalar).size():
-                std::get<std::u16string>(captured_text->scalar).size();
-            return Status::Ok;
-        }
-        count=1;return Status::Ok;
-    }
-
-Status DynamicEncoder::aggregate_size(const NativeData& data,ConstBoundAccess& access,
-                          OperationBudget& budget,std::size_t& out) const noexcept {
-        if(aggregate_.depth()>budget.remaining().depth) return Status::BudgetExceeded;
-        auto status=data.bind_read(aggregate_.layout(),access);
-        if(status!=Status::Ok) return status;
-        try {
-            const auto profile=aggregate_.profile();
-            cdr::CdrSizeCalculator size(profile.version,profile.max_bytes);
-            for(const auto& leaf:aggregate_.leaves()) {
-                std::uint64_t parent=0;
-                status=FinalAggregatePlan::read_parent(access,leaf,parent,budget);
-                if(status!=Status::Ok) return status;
-                std::size_t count=1;
-                const auto& p=leaf.plan;
-                if(p.collection()) {
-                    std::optional<std::uint64_t> id;
-                    status=access.resolve_child(parent,leaf.path.back(),id,budget);
-                    if(status!=Status::Ok) return status;
-                    if(!id) return Status::Error;
-                    status=access.collection_count(*id,count,budget);
-                    if(status!=Status::Ok) return status;
-                } else if(p.text()) {
-                    status=access.slot_text_units(parent,leaf.path.back(),p.element(),count,budget);
-                    if(status!=Status::Ok) return status;
-                } else {
-                    bool present=false;status=access.slot_present(parent,leaf.path.back(),present,budget);
-                    if(status!=Status::Ok) return status;
-                    if(!present) return Status::Error;
-                }
-                status=p.advance_size(size,count);if(status!=Status::Ok) return status;
+        if(p.collection()){
+            std::optional<std::uint64_t> id{parent};
+            auto count=root_count;
+            if(field){
+                auto st=access.resolve_child(parent,field->path.back(),id,budget);
+                if(st!=Status::Ok)return st;
+                if(!id)return Status::Error;
+                st=access.collection_count(*id,count,budget);
+                if(st!=Status::Ok)return st;
             }
-            out=size.size();return Status::Ok;
-        } catch(const std::bad_alloc&) {return Status::NoMemory;}
-          catch(...) {return Status::Error;}
-    }
-
-Status DynamicEncoder::write_final_body(cdr::CdrBuffer& buffer,ConstBoundAccess& access,OperationBudget& budget) const {
-        Status status=Status::Error;
-        for(const auto& leaf:aggregate_.leaves()) {
-            std::uint64_t parent=0;
-            status=FinalAggregatePlan::read_parent(access,leaf,parent,budget);
-            if(status!=Status::Ok) return status;
-            const auto& p=leaf.plan;
-            if(p.collection()) {
-                std::optional<std::uint64_t> id;
-                status=access.resolve_child(parent,leaf.path.back(),id,budget);
-                if(status!=Status::Ok) return status;
-                if(!id) return Status::Error;
-                std::size_t count=0;status=access.collection_count(*id,count,budget);
-                if(status!=Status::Ok) return status;
-                status=PrimitiveBlockCodec::write_collection(buffer,access,*id,count,p,p.limit(),p.sequence(),budget);
-                if(status!=Status::Ok) return status;
-            } else {
-                ValueInput value{};
-                status=access.read_slot(parent,leaf.path.back(),value,budget);
-                if(status!=Status::Ok) return status;
-                if(p.text()) {
-                    const auto units=p.element()==Kind::String8?std::get<std::string>(value.scalar).size():
-                        std::get<std::u16string>(value.scalar).size();
-                    if(units>(std::numeric_limits<std::size_t>::max)()/p.width()) return Status::BudgetExceeded;
-                    status=budget.charge(units,units,units*p.width());
-                    if(status!=Status::Ok) return status;
-                }
-                if(!PrimitiveScalarCodec::write(buffer,p,value)) return Status::Error;
-            }
+            return PrimitiveBlockCodec::write_collection(buffer,access,*id,count,p,p.limit(),p.sequence(),budget);
         }
-        return Status::Ok;
+        ValueInput value{};
+        if(!field && p.text())value=std::move(captured);
+        else{
+            const auto st=field?access.read_slot(parent,field->path.back(),value,budget):
+                                access.read_root_value(value,budget);
+            if(st!=Status::Ok)return st;
+        }
+        if(value.kind!=p.element())return Status::Error;
+        if(p.text()){
+            const auto units=p.element()==Kind::String8?std::get<std::string>(value.scalar).size():
+                std::get<std::u16string>(value.scalar).size();
+            if(units>(std::numeric_limits<std::size_t>::max)()/p.width())return Status::BudgetExceeded;
+            const auto st=budget.charge(units,units,field?units*p.width():bytes);
+            if(st!=Status::Ok)return st;
+        }
+        return PrimitiveScalarCodec::write(buffer,p,value)?Status::Ok:Status::Error;
+    });
 }
 
 } // namespace dds::xtypes::detail

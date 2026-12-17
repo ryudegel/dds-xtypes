@@ -739,6 +739,44 @@ int main(){
         check(dds::cdr::ValueCodec::write_primitive_sequence(expected,items,2,8,10));
         check(dds::cdr::ValueCodec::write_bool(expected,true));
         std::vector<std::uint8_t> golden;check(expected.exchange_output(golden) && golden==wire);
+        // 같은 객체에서 graph → FINAL → primitive 전환. 실패한 재바인딩은 원래 계획을 보존한다.
+        {
+            OperationBudget work({1000000,1000000,64,16*1024*1024});
+            const auto layout=support.layout();
+            constexpr auto map=dds::cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+            WirePlan graph;
+            FinalAggregatePlan flat;
+            check(WirePlan::compile(layout,p,map,work,graph)==Status::Ok);
+            check(FinalAggregatePlan::compile(layout,p,work,flat)==Status::Ok);
+            DynamicEncoder encoder;
+            DynamicDecoder decoder;
+            check(DynamicEncoder::bind(graph,layout,work,encoder)==Status::Ok);
+            check(PrimitiveDynamicSupport::bind_decoder(graph,layout,options.rx,map,work,decoder)==Status::Ok);
+            OperationBudget none({0,0,0,0});
+            check(DynamicEncoder::bind(flat,layout,none,encoder)==Status::BudgetExceeded);
+            check(PrimitiveDynamicSupport::bind_decoder(flat,layout,std::nullopt,work,decoder)==Status::Unsupported);
+            check(encoder.semantic_ir().same_snapshot(graph.ir()));
+            NativeData copy;
+            check(support.create_sample(work,copy)==Status::Ok);
+            std::size_t used=0;
+            check(decoder.decode_bare_prefix({wire.data(),wire.size()},copy,work,used)==Status::Ok && used==wire.size());
+            check(DynamicEncoder::bind(flat,layout,work,encoder)==Status::Ok && !encoder.semantic_ir());
+            check(PrimitiveDynamicSupport::bind_decoder(flat,layout,options.rx,work,decoder)==Status::Ok);
+            check(decoder.decode_bare_prefix({wire.data(),wire.size()},copy,work,used)==Status::Unsupported);
+            std::vector<std::uint8_t> result;
+            check(encoder.encode_atomic(copy,work,result)==Status::Ok && result==wire);
+            ValueLayout scalar;
+            check(ValueLayout::compile(TypeRef(arena,0),work,scalar)==Status::Ok);
+            PrimitiveWirePlan primitive;
+            check(PrimitiveWirePlan::compile(scalar,p,work,primitive)==Status::Ok);
+            check(DynamicEncoder::bind(primitive,scalar,work,encoder)==Status::Ok);
+            check(PrimitiveDynamicSupport::bind_decoder(primitive,scalar,options.rx,work,decoder)==Status::Ok);
+            NativeData flag;
+            check(NativeData::create(scalar,{},options.limits,work,flag)==Status::Ok);
+            const std::uint8_t one=1;
+            check(decoder.decode_exact({&one,1},flag,work)==Status::Ok);
+            check(encoder.encode_atomic(flag,work,result)==Status::Ok && result==std::vector<std::uint8_t>{1});
+        }
         // 같은 layout의 FINAL과 graph는 각자 독립 예산에서 동일한 본문을 교환한다.
         {
             OperationBudget work({1000000,1000000,64,16*1024*1024});

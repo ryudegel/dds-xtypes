@@ -229,7 +229,7 @@ Status DynamicDecoder::decode_exact(ByteView input,NativeData& target,OperationB
 }
 
 Status DynamicDecoder::decode_bare_prefix(ByteView input,NativeData& target,OperationBudget& budget,std::size_t& consumed) const noexcept {
-        if(!graph_)return Status::Unsupported;
+        if(!execution_.graph())return Status::Unsupported;
         // consumed가 borrowed input/target/budget 자체와 겹치면 publish하지 않는다.
         const auto a=reinterpret_cast<std::uintptr_t>(&consumed);
         const auto overlaps=[&](const void* data,std::size_t n)noexcept {
@@ -244,16 +244,19 @@ Status DynamicDecoder::decode_bare_prefix(ByteView input,NativeData& target,Oper
 // 세 경로의 Core 예약과 stage 발행은 한 번만 수행한다. prefix는 graph 전용이다.
 Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,OperationBudget& budget,
                                      std::size_t* consumed) const noexcept {
-    if(!graph_ && !aggregate_ && !plan_)return Status::Precondition;
-    if(aggregate_ && aggregate_.depth()>budget.remaining().depth)return Status::BudgetExceeded;
-    const auto profile=graph_?graph_.profile():aggregate_?aggregate_.profile():plan_.profile();
+    const auto* graph=execution_.graph();
+    const auto* flat=execution_.flat();
+    const auto* root=execution_.root_leaf();
+    if(!graph && !flat && !root)return Status::Precondition;
+    if(flat && flat->depth()>budget.remaining().depth)return Status::BudgetExceeded;
+    const auto profile=graph?graph->profile():flat?flat->profile():root->profile();
     if(input.size>profile.max_bytes)return Status::LimitExceeded;
-    if(!graph_ && (!input.data || !input.size))return Status::Malformed;
+    if(!graph && (!input.data || !input.size))return Status::Malformed;
     if(!input.data && input.size)return Status::InvalidArgument;
 
     const auto remaining=budget.remaining();
-    const CoreDecodeAllowance allowance{graph_?(std::min)(remaining.steps/4,remaining.items/4):0,
-                                        input.size,graph_?128u:8u};
+    const CoreDecodeAllowance allowance{graph?(std::min)(remaining.steps/4,remaining.items/4):0,
+                                        input.size,graph?128u:8u};
     auto status=reserve_core_decode(budget,allowance,input.size);
     if(status!=Status::Ok)return status;
     try {
@@ -262,14 +265,14 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
            !buffer.set_string_validation(cdr::StringValidation::Strict))return Status::Error;
         if(!buffer.borrow_input(input.data,input.size))return Status::Malformed;
         StagedWrite stage;
-        if(graph_ || aggregate_){
-            status=target.begin_decode(graph_?graph_.layout():aggregate_.layout(),stage,budget);
+        if(!root){
+            status=target.begin_decode(graph?graph->layout():flat->layout(),stage,budget);
             if(status!=Status::Ok)return status;
-            if(graph_){
-                GraphReader reader(graph_,stage,budget);
-                status=reader.read(buffer);
-            }else status=read_final_body(buffer,input.size,stage,budget);
-        }else status=read_primitive_body(buffer,input.size,target,stage,budget);
+        }
+        if(graph){
+            GraphReader reader(*graph,stage,budget);
+            status=reader.read(buffer);
+        }else status=read_leaves(buffer,input.size,target,stage,budget);
         if(status!=Status::Ok)return status;
         const auto used=buffer.position();
         if(consumed?used==0:buffer.remaining()!=0)return Status::Malformed;
@@ -283,82 +286,56 @@ Status DynamicDecoder::decode_sample(ByteView input,NativeData& target,Operation
       catch(...) {return Status::Error;}
 }
 
-Status DynamicDecoder::read_primitive_body(cdr::CdrBuffer& buffer,std::size_t input_size,NativeData& target,
-                                           StagedWrite& stage,OperationBudget& budget) const {
-        Status status=Status::Error;
-        if(plan_.text()) {
-            // Core scratch는 owner 외부. Unicode/복사 상한을 사전에 예약한다.
-            status=budget.charge(input_size,input_size,input_size);
-            if(status!=Status::Ok) return status;
-            ValueInput value{};
-            if(!PrimitiveScalarCodec::read(buffer,plan_,value) || buffer.remaining()!=0)
-                return Status::Malformed;
-            // Core scratch는 아직 필요하지만 이전 native 문자열은 복제하지 않는다.
-            status=target.begin_decode_leaf(plan_.layout(),value,stage,budget);
-            return status;
+Status DynamicDecoder::read_leaves(cdr::CdrBuffer& buffer,std::size_t input_size,NativeData& target,
+                                   StagedWrite& stage,OperationBudget& budget) const {
+    return execution_.visit_leaves([&](const PrimitiveWirePlan& p,const FinalAggregatePlan::Leaf* field){
+        std::uint64_t parent=1;
+        Status st=Status::Ok;
+        if(field){
+            st=FinalAggregatePlan::write_parent(stage,*field,parent,budget);
+            if(st!=Status::Ok)return st;
         }
-        std::size_t count=plan_.collection()?plan_.extent():1;
-        if(plan_.sequence()) {
+        std::size_t count=p.collection()?p.extent():1;
+        if(p.sequence()){
             std::uint32_t n=0;
-            if(!buffer.read_scalar(&n,sizeof(n))) return Status::Malformed;
+            if(!buffer.read_scalar(&n,sizeof(n)))return Status::Malformed;
             count=n;
         }
-        std::size_t exact=0;
-        status=plan_.measure(count,exact);
-        if(status!=Status::Ok) return status;
-        // count/bound/전체 extent를 후보 할당 전에 검증한다.
-        if(exact!=input_size) return Status::Malformed;
-        // exact extent/count는 위에서 검증했다. primitive root 전체 교체는
-        // 이전 원소를 복제하지 않고 같은 owner의 최종 extent 후보를 직접 만든다.
-        if(plan_.collection()) {
-            status=target.begin_decode_collection(plan_.layout(),count,stage,budget);
-            if(status!=Status::Ok) return status;
-            status=PrimitiveBlockCodec::read_collection(buffer,stage,1,count,plan_,budget);
-            if(status==Status::InvalidArgument) return Status::Malformed;
-            if(status!=Status::Ok) return status;
-        } else {
+        // 루트는 전체 길이를, FINAL 멤버는 현재 원점에서 남은 범위를 할당 전에 확인한다.
+        if(!field && !p.text()){
+            std::size_t exact=0;
+            st=p.measure(count,exact);
+            if(st!=Status::Ok)return st;
+            if(exact!=input_size)return Status::Malformed;
+        }
+        if(p.collection()){
+            std::uint64_t id=1;
+            if(field){
+                if(count>p.limit())return Status::LimitExceeded;
+                cdr::CdrSizeCalculator extent(p.profile().version,input_size);
+                if(!extent.bytes(buffer.position()) || !extent.array(count,p.width()))return Status::Malformed;
+                st=stage.prepare_child(parent,field->path.back(),id,budget);
+                if(st!=Status::Ok)return st;
+                st=stage.prepare_collection(id,count,budget);
+            }else st=target.begin_decode_collection(p.layout(),count,stage,budget);
+            if(st!=Status::Ok)return st;
+            st=PrimitiveBlockCodec::read_collection(buffer,stage,id,count,p,budget);
+        }else{
             ValueInput value{};
-            if(!PrimitiveScalarCodec::read(buffer,plan_,value) || buffer.remaining()!=0) return Status::Malformed;
-            status=target.begin_decode_leaf(plan_.layout(),value,stage,budget);
-            if(status!=Status::Ok) return status;
-        }
-        return Status::Ok;
-}
-
-Status DynamicDecoder::read_final_body(cdr::CdrBuffer& buffer,std::size_t input_size,StagedWrite& stage,
-                                       OperationBudget& budget) const {
-        Status status=Status::Error;
-        for(const auto& leaf:aggregate_.leaves()) {
-            std::uint64_t parent=0;
-            status=FinalAggregatePlan::write_parent(stage,leaf,parent,budget);
-            if(status!=Status::Ok) return status;
-            const auto& p=leaf.plan;
-            if(p.collection()) {
-                std::size_t count=p.extent();
-                if(p.sequence()) {
-                    std::uint32_t n=0;
-                    if(!buffer.read_scalar(&n,sizeof(n))) return Status::Malformed;
-                    count=n;
+            if(!field){
+                if(p.text()){
+                    st=budget.charge(input_size,input_size,input_size);
+                    if(st!=Status::Ok)return st;
                 }
-                if(count>p.limit()) return Status::LimitExceeded;
-                // 현재 absolute offset을 Core size calculator에 그대로 복원한다.
-                cdr::CdrSizeCalculator extent(aggregate_.profile().version,input_size);
-                if(!extent.bytes(buffer.position()) || !extent.array(count,p.width()))
-                    return Status::Malformed;
-                std::uint64_t id=0;status=stage.prepare_child(parent,leaf.path.back(),id,budget);
-                if(status!=Status::Ok) return status;
-                status=stage.prepare_collection(id,count,budget);if(status!=Status::Ok) return status;
-                status=PrimitiveBlockCodec::read_collection(buffer,stage,id,count,p,budget);
-            } else {
-                ValueInput value{};
-                status=PrimitiveScalarCodec::read_budgeted(buffer,p,value,budget);
-                if(status!=Status::Ok) return status;
-                status=stage.write_slot(parent,leaf.path.back(),value,budget);
+                if(!PrimitiveScalarCodec::read(buffer,p,value) || buffer.remaining())return Status::Malformed;
+                return target.begin_decode_leaf(p.layout(),value,stage,budget);
             }
-            if(status==Status::InvalidArgument) return Status::Malformed;
-            if(status!=Status::Ok) return status;
+            st=PrimitiveScalarCodec::read_budgeted(buffer,p,value,budget);
+            if(st!=Status::Ok)return st;
+            st=stage.write_slot(parent,field->path.back(),value,budget);
         }
-        return Status::Ok;
+        return st==Status::InvalidArgument?Status::Malformed:st;
+    });
 }
 
 } // namespace dds::xtypes::detail

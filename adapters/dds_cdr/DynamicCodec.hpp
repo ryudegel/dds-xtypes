@@ -12,6 +12,8 @@
 #include <limits>
 #include <new>
 #include <vector>
+#include <variant>
+#include <type_traits>
 
 namespace dds::xtypes::detail {
 /**
@@ -378,6 +380,7 @@ public:
 private:
     friend class DynamicEncoder;
     friend class DynamicDecoder;
+    friend class SampleExecutionPlan;
     const std::vector<Leaf>& leaves() const & noexcept {return state_->leaves;}
     const std::vector<Leaf>& leaves() const &&=delete;
 
@@ -689,35 +692,75 @@ private:
     const WirePlan& plan_;const ConstBoundAccess& access_;OperationBudget& budget_;
 };
 
+// 하나의 불변 실행 형태만 보관한다. 이동된 handle은 활성 대안과 무관하게 비어 있다.
+class SampleExecutionPlan final {
+    using Storage=std::variant<std::monostate,PrimitiveWirePlan,FinalAggregatePlan,WirePlan>;
+    Storage storage_;
+    template<class T> const T* active() const noexcept {
+        const auto* p=std::get_if<T>(&storage_);
+        return p && *p?p:nullptr;
+    }
+public:
+    const WirePlan* graph() const noexcept {return active<WirePlan>();}
+    const PrimitiveWirePlan* root_leaf() const noexcept {return active<PrimitiveWirePlan>();}
+    const FinalAggregatePlan* flat() const noexcept {return active<FinalAggregatePlan>();}
+
+private:
+    friend class DynamicEncoder;
+    friend class DynamicDecoder;
+    friend class PrimitiveDynamicSupport;
+    // 호출자는 RX profile과 map을 별도로 승인해야 한다. 실패한 바인딩은 기존 계획을 보존한다.
+    template<class Plan>
+    Status bind(const Plan& plan,const ValueLayout& layout,OperationBudget& budget,bool receive) noexcept {
+        static_assert(std::is_nothrow_copy_constructible_v<Plan>);
+        if(!plan || !layout || plan.layout().identity()!=layout.identity())return Status::InvalidArgument;
+        if(!receive || !std::is_same_v<Plan,WirePlan>){
+            const auto st=budget.charge(1,1,0);
+            if(st!=Status::Ok)return st;
+        }
+        if constexpr(std::is_same_v<Plan,WirePlan>){
+            const auto st=plan.admit_execution(budget);
+            if(st!=Status::Ok)return st;
+        }
+        if(std::get_if<Plan>(&storage_)!=&plan)storage_.emplace<Plan>(plan);
+        return Status::Ok;
+    }
+
+    // root는 주소 없는 leaf 한 개, FINAL은 컴파일된 선언 순서와 경로를 사용한다.
+    template<class Visit>
+    Status visit_leaves(Visit&& visit) const {
+        if(const auto* root=root_leaf())return visit(*root,nullptr);
+        const auto* fields=flat();
+        if(!fields)return Status::Precondition;
+        for(const auto& field:fields->leaves()){
+            const auto st=visit(field.plan,&field);
+            if(st!=Status::Ok)return st;
+        }
+        return Status::Ok;
+    }
+};
+
 class DynamicEncoder final {
 public:
-    /** @brief 동일 layout의 제한된 TX plan을 연결한다. */
     static Status bind(const PrimitiveWirePlan& plan,const ValueLayout& layout,
                        OperationBudget& budget,DynamicEncoder& out) noexcept {
-        if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
-        const auto debit=budget.charge(1,1,0);
-        if(debit!=Status::Ok) return debit;
-        out.graph_={};out.aggregate_={};out.plan_=plan;return Status::Ok;
+        return out.execution_.bind(plan,layout,budget,false);
     }
     static Status bind(const FinalAggregatePlan& plan,const ValueLayout& layout,
                        OperationBudget& budget,DynamicEncoder& out) noexcept {
-        if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
-        const auto status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-        out.graph_={};out.plan_={};out.aggregate_=plan;return Status::Ok;
+        return out.execution_.bind(plan,layout,budget,false);
     }
-    // 명시 graph 경로만 선택. 기존 primitive/flat FINAL overload의 의미는 유지.
     static Status bind(const WirePlan& plan,const ValueLayout& layout,
                        OperationBudget& budget,DynamicEncoder& out) noexcept {
-        if(!plan || !layout || plan.layout().identity()!=layout.identity()) return Status::InvalidArgument;
-        const auto status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
-        const auto admitted=plan.admit_execution(budget);if(admitted!=Status::Ok) return admitted;
-        out.plan_={};out.aggregate_={};out.graph_=plan;return Status::Ok;
+        return out.execution_.bind(plan,layout,budget,false);
     }
-    // 이미 발행된 graph IR을 다른 semantic projection이 재사용할 수 있다.
-    SerializationIR semantic_ir() const noexcept {return graph_.ir();}
+    SerializationIR semantic_ir() const noexcept {
+        const auto* graph=execution_.graph();
+        return graph?graph->ir():SerializationIR{};
+    }
     Status maximum_size(OperationBudget& budget,GraphSizeBound& out) const noexcept {
-        if(!graph_)return Status::Unsupported;
-        return GraphMaximum::prove(graph_,budget,out);
+        const auto* graph=execution_.graph();
+        return graph?GraphMaximum::prove(*graph,budget,out):Status::Unsupported;
     }
     Status size(const NativeData& data,OperationBudget& budget,std::size_t& out) const noexcept;
     /**
@@ -732,18 +775,9 @@ private:
     // 제한한 buffer cap 내에서만 작성하고 실제 출력 비용을 발행 전에 차감한다.
     Status measure_bound(const NativeData&,ConstBoundAccess&,std::size_t&,OperationBudget&,
                          std::size_t&,ValueInput*) const noexcept;
-    Status write_primitive_body(cdr::CdrBuffer&,ConstBoundAccess&,std::size_t,std::size_t,
-                                ValueInput&,OperationBudget&) const;
-    Status bind_sample(const NativeData& data,ConstBoundAccess& access,std::size_t& count,
-                       OperationBudget& budget,ValueInput* captured_text=nullptr) const noexcept;
-    // 동일 leaf 순서로 크기와 실제 쓰기를 수행한다. nested aggregate에는
-    // 새로운 alignment origin을 설정하지 않는다 (FINAL PLAIN).
-    Status aggregate_size(const NativeData& data,ConstBoundAccess& access,
-                          OperationBudget& budget,std::size_t& out) const noexcept;
-    Status write_final_body(cdr::CdrBuffer&,ConstBoundAccess&,OperationBudget&) const;
-    PrimitiveWirePlan plan_;
-    FinalAggregatePlan aggregate_;
-    WirePlan graph_;
+    Status write_leaves(cdr::CdrBuffer&,ConstBoundAccess&,std::size_t,std::size_t,
+                        ValueInput&,OperationBudget&) const;
+    SampleExecutionPlan execution_;
 };
 
 /**
@@ -812,11 +846,8 @@ private:
     Status decode_sample(ByteView input,NativeData& target,OperationBudget& budget,std::size_t* consumed) const noexcept;
     // Core가 모든 wire read를 담당한다. 길이 preflight 후에만 collection
     // candidate를 확장하고, 전체 aggregate의 마지막 byte까지 검사한 후 발행.
-    Status read_primitive_body(cdr::CdrBuffer&,std::size_t,NativeData&,StagedWrite&,OperationBudget&) const;
-    Status read_final_body(cdr::CdrBuffer&,std::size_t,StagedWrite&,OperationBudget&) const;
-    PrimitiveWirePlan plan_;
-    FinalAggregatePlan aggregate_;
-    WirePlan graph_;
+    Status read_leaves(cdr::CdrBuffer&,std::size_t,NativeData&,StagedWrite&,OperationBudget&) const;
+    SampleExecutionPlan execution_;
 };
 
 // 내부 fixture와 후속 facade의 연결 경계. TX profile만으로 RX를 자동 활성화하지 않는다.
@@ -828,25 +859,21 @@ public:
         const auto admitted=admit_receive(writer,reader,allowed_rx);
         if(admitted!=Status::Ok)return admitted;
         if(writer.map_profile()!=allowed_map)return Status::Unsupported;
-        const auto status=writer.admit_execution(budget);if(status!=Status::Ok) return status;
-        out.plan_={};out.aggregate_={};out.graph_=writer;return Status::Ok;
+        return out.execution_.bind(writer,reader,budget,true);
     }
     static Status bind_decoder(const PrimitiveWirePlan& writer,const ValueLayout& reader,
                                const std::optional<BarePrimitiveProfile>& allowed_rx,
                                OperationBudget& budget,DynamicDecoder& out) noexcept {
         const auto admitted=admit_receive(writer,reader,allowed_rx);
         if(admitted!=Status::Ok)return admitted;
-        const auto debit=budget.charge(1,1,0);
-        if(debit!=Status::Ok) return debit;
-        out.graph_={};out.aggregate_={};out.plan_=writer;return Status::Ok;
+        return out.execution_.bind(writer,reader,budget,true);
     }
     static Status bind_decoder(const FinalAggregatePlan& writer,const ValueLayout& reader,
                                const std::optional<BarePrimitiveProfile>& allowed_rx,
                                OperationBudget& budget,DynamicDecoder& out) noexcept {
         const auto admitted=admit_receive(writer,reader,allowed_rx);
         if(admitted!=Status::Ok)return admitted;
-        const auto debit=budget.charge(1,1,0);if(debit!=Status::Ok) return debit;
-        out.graph_={};out.plan_={};out.aggregate_=writer;return Status::Ok;
+        return out.execution_.bind(writer,reader,budget,true);
     }
 private:
     template<class Plan>

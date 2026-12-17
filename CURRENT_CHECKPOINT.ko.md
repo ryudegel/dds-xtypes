@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-584 · B01–B03 · AR-P1-02
+
+SampleExecutionPlan의 배타적 저장과 공통 bind를 TX/RX에 적용했다. primitive root와 FINAL은 visit_leaves에서 동일한 측정·송신·수신 본문을 사용한다. FINAL 컴파일 결과는 선언 순서와 주소를 보존하는 최적화 자료다. graph는 복합 타입을 순회하며 prefix/maximum과 별도 callback 예산을 유지한다. 기존 세 컴파일 입력 API를 유지하므로 단일 graph compiler로 전환한 것은 아니다. native_final_aggregate_codec_test.cpp에 재바인딩 실패 및 graph→FINAL→primitive 교체 사례 추가. 다음 B04 크기 정책 통합. 008 PARTIAL / 009b HOLD / NO-GO. 구현 완료 전 빌드·시험·CI 미실행.
+
 ## 2026-12-17 · DCR-583 · AR-P1-02 PARTIAL
 
 PrimitiveBlockCodec::write_collection/read_collection으로 primitive root, flat FINAL member, graph collection의 DAT block 접근과 Core callback 연결을 공유한다. Graph는 element leaf와 컨테이너 limit/sequence를 별도로 전달한다. 입력 count와 extent 검증, stage 준비 및 오류 변환은 기존 위치를 유지한다. 중복 전달 callback 두 개 제거. 다음은 plan 저장과 바인딩 통합 및 그래프 전환 가능 범위 검토. 008 PARTIAL / 009b HOLD / 제품 NO-GO. 구현 완료 전 빌드·시험·CI 미실행.
