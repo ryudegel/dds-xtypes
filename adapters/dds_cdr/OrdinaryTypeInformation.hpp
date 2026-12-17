@@ -21,7 +21,7 @@
 
 // Native semantic entry points are declared here for source compatibility.
 // Only their implementation TU needs the complete arena contract.
-namespace dds::xtypes::detail { struct ArenaLimits; class TypeRef; }
+namespace dds::xtypes::detail { struct ArenaLimits; class TypeRef; class TypeLookupStore; }
 
 namespace dds::xtypes::type_object_preview {
 
@@ -34,6 +34,12 @@ struct NativeClosedGroup {
 };
 detail::Status project_native_closed_group(const detail::TypeRef& root,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,NativeClosedGroup& out) noexcept;
+
+// 두 ordinary closure를 내부 조회에 한 번에 저장한 뒤 TypeInformation body를 공개한다.
+// endpoint 등록·수명 권한과 RTPS encapsulation은 상위 composition에서 관리한다.
+detail::Status prepare_native_ordinary_advertisement(const detail::TypeRef& root,
+        detail::TypeLookupStore& store,cdr::Endianness endian,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,std::vector<std::uint8_t>& out) noexcept;
 
 // §7.6.3.2.1의 ordinary leaf TypeInformation을 구성할 수 있는 paired evidence.
 // 정의 가능한 root 크기와 known dependency count만 보유한다. wire/registry와 독립적이다.

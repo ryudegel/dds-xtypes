@@ -2,6 +2,7 @@
 #include "MinimalXcdr2.hpp"
 #include <dds/xtypes/detail/NativeTypeObjectProjection.hpp>
 #include <dds/xtypes/detail/TypeArena.hpp>
+#include <dds/xtypes/detail/TypeLookupStore.hpp>
 #include <dds/xtypes/detail/TypeObjectImport.hpp>
 
 #include <algorithm>
@@ -352,7 +353,8 @@ public:
         out=NativeClosedGroup{c,m,std::move(cb),std::move(mb)};
         return Status::Ok;
     }
-    Status describe(std::optional<OrdinaryTypeInformation>& out){
+    Status describe(std::optional<OrdinaryTypeInformation>& out,
+                    std::vector<detail::VerifiedLookupObject>* records=nullptr){
         auto pair=project(root.node());
         const auto body=[](const auto& buffer){
             return std::string_view(reinterpret_cast<const char*>(buffer.data()),buffer.size());
@@ -366,10 +368,44 @@ public:
         check(budget.charge(mb.size(),0,0));
         const MinimalHash m{equivalence_hash_bytes(body(mb))};
         reserve();
-        const auto ce=CompleteXcdr2Wire::decode_ordinary_evidence(c,body(cb),complete,bytes,steps);
+        auto ce=CompleteXcdr2Wire::decode_ordinary_evidence(c,body(cb),complete,bytes,steps);
         reserve();
-        const auto me=MinimalXcdr2Wire::decode_ordinary_evidence(m,body(mb),minimal,bytes,steps);
-        return OrdinaryTypeInformation::describe_closure(ce,me,complete,minimal,ids,bytes,steps,budget,out);
+        auto me=MinimalXcdr2Wire::decode_ordinary_evidence(m,body(mb),minimal,bytes,steps);
+        const auto status=OrdinaryTypeInformation::describe_closure(ce,me,complete,minimal,ids,bytes,steps,budget,out);
+        if(status!=Status::Ok || !records)return status;
+
+        const auto c_count=out->complete_dependencies().size();
+        const auto m_count=out->minimal_dependencies().size();
+        const auto max=(std::numeric_limits<std::size_t>::max)()/sizeof(detail::VerifiedLookupObject);
+        if(max<2 || c_count>max-2 || m_count>max-2-c_count)return Status::LimitExceeded;
+        const auto count=c_count+m_count+2;
+        check(budget.charge(count,count,count*sizeof(detail::VerifiedLookupObject)));
+        records->reserve(count);
+        records->push_back(std::move(ce).take_lookup_object());
+        records->push_back(std::move(me).take_lookup_object());
+        // 광고의 두 검증 폐쇄에 들어 있는 ID와 크기만 조회 레코드로 준비한다.
+        // 원본 canonical codec의 검증을 거쳐 증거를 발급하며 하위 작업을 선차감한다.
+        for(const auto& dep:out->complete_dependencies()){
+            const auto object=complete.find(dep.id.bytes);
+            if(object==complete.end())return Status::Error;
+            reserve();
+            const auto canonical=CompleteXcdr2Wire::encode_wire_object(object->second,bytes,steps);
+            if(canonical.size()!=dep.serialized_body_size)return Status::Error;
+            reserve();
+            records->push_back(CompleteXcdr2Wire::decode_ordinary_evidence(dep.id,body(canonical),
+                complete,bytes,steps).take_lookup_object());
+        }
+        for(const auto& dep:out->minimal_dependencies()){
+            const auto object=minimal.find(dep.id.bytes);
+            if(object==minimal.end())return Status::Error;
+            reserve();
+            const auto canonical=MinimalXcdr2Wire::encode_object(object->second,minimal,bytes,steps);
+            if(canonical.size()!=dep.serialized_body_size)return Status::Error;
+            reserve();
+            records->push_back(MinimalXcdr2Wire::decode_ordinary_evidence(dep.id,body(canonical),
+                minimal,bytes,steps).take_lookup_object());
+        }
+        return Status::Ok;
     }
 };
 } // namespace
@@ -396,6 +432,30 @@ detail::Status OrdinaryTypeInformation::from_native(const detail::TypeRef& type,
     try{
         NativeOrdinaryProjection session(type,budget,suboperation_bytes,suboperation_steps);
         return session.describe(out);
+    }catch(Status failure){return failure;}
+     catch(const std::bad_alloc&){return Status::NoMemory;}
+     catch(const std::length_error&){return Status::LimitExceeded;}
+     catch(const std::invalid_argument&){return Status::Unsupported;}
+     catch(...){return Status::Error;}
+}
+
+detail::Status prepare_native_ordinary_advertisement(const detail::TypeRef& type,
+        detail::TypeLookupStore& store,cdr::Endianness endian,std::size_t suboperation_bytes,
+        std::size_t suboperation_steps,detail::OperationBudget& budget,std::vector<std::uint8_t>& out) noexcept {
+    using detail::Status;
+    if(!type || !suboperation_bytes || !suboperation_steps ||
+       (endian!=cdr::Endianness::LITTLE && endian!=cdr::Endianness::BIG))return Status::InvalidArgument;
+    try{
+        NativeOrdinaryProjection session(type,budget,suboperation_bytes,suboperation_steps);
+        std::optional<OrdinaryTypeInformation> information;
+        std::vector<detail::VerifiedLookupObject> records;
+        auto st=session.describe(information,&records);if(st!=Status::Ok)return st;
+        st=budget.charge(suboperation_steps,0,suboperation_bytes);if(st!=Status::Ok)return st;
+        auto body=TypeInformationWire::encode(*information,suboperation_bytes,suboperation_steps,endian);
+        // 마지막 실패 가능 단계에서 두 폐쇄를 동시에 저장한다. 본문 교체는 실패하지 않는다.
+        st=store.insert_verified_snapshot(records,budget);if(st!=Status::Ok)return st;
+        out.swap(body);
+        return Status::Ok;
     }catch(Status failure){return failure;}
      catch(const std::bad_alloc&){return Status::NoMemory;}
      catch(const std::length_error&){return Status::LimitExceeded;}

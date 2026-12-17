@@ -56,8 +56,41 @@ int main() {
         builder.define_node(3,StructSpec{"Pair",AggregateExt::Final,{},{{1,"left",1},{2,"right",2}}});
         OperationBudget budget({200000,10000,64,8*1024*1024});
         std::optional<w::OrdinaryTypeInformation> result;
-        check(w::OrdinaryTypeInformation::from_native(TypeRef(builder.freeze(),3),4096,1000,budget,result)==Status::Ok);
+        const TypeRef native(builder.freeze(),3);
+        check(w::OrdinaryTypeInformation::from_native(native,4096,1000,budget,result)==Status::Ok);
         check(result && result->complete_dependencies().size()==2 && result->minimal_dependencies().size()==1);
+
+        // 한 도메인이나 root만 등록된 상태에서는 광고 후보를 발행하지 않는다.
+        const auto endian=dds::cdr::Endianness::BIG;
+        const auto body_view=[](const auto& body){
+            return std::string_view(reinterpret_cast<const char*>(body.data()),body.size());
+        };
+        std::vector<std::uint8_t> advertisement{42};
+        TypeLookupStore too_small(4,65536,8);
+        TypeLookupStore store(5,65536,8);
+        check(w::prepare_native_ordinary_advertisement(native,too_small,endian,4096,1000,budget,advertisement)==
+            Status::LimitExceeded && advertisement==std::vector<std::uint8_t>{42});
+        TypeObjectReply lookup;
+        check(too_small.get_types({{w::TypeIdentifier{result->complete().id}}},budget,lookup)==Status::NotFound);
+        check(too_small.get_types({{w::TypeIdentifier{result->minimal().id}}},budget,lookup)==Status::NotFound);
+
+        check(w::prepare_native_ordinary_advertisement(native,store,endian,4096,1000,budget,advertisement)==Status::Ok);
+        const auto advertised=w::TypeInformationWire::decode(body_view(advertisement),4096,1000,endian);
+        check(advertised.complete.advertises_all() && advertised.minimal.advertises_all());
+        check(w::TypeInformationWire::check_ordinary_advertisement(advertised,*result,budget)==Status::Ok);
+        for(const auto* domain:{&advertised.complete,&advertised.minimal}){
+            const auto check_record=[&](const TypeIdentifierWithSize& advertised_record){
+                check(store.get_types({{advertised_record.id}},budget,lookup)==Status::Ok);
+                check(lookup.objects.size()==1 &&
+                      lookup.objects.front().body.size()==advertised_record.serialized_body_size);
+                const auto digest=w::equivalence_hash_bytes(body_view(lookup.objects.front().body));
+                if(const auto* c=std::get_if<w::CompleteHash>(&advertised_record.id.value))
+                    check(digest==c->bytes);
+                else check(digest==std::get<w::MinimalHash>(advertised_record.id.value).bytes);
+            };
+            check_record(domain->root);
+            for(const auto& dependency:domain->dependent_typeids)check_record(dependency);
+        }
     }
     using Result=w::MinimalEquivalenceResult;
     const w::TypeIdentifier integer{Kind::Int32},boolean{Kind::Boolean};

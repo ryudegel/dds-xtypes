@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-572
+
+### DCR-572 · AR-P0-03 · PARTIAL
+
+기준 `ea00a8d92c9b3c2f3bbda5b969089ad14b9ff99e`. 기존 native ordinary 투영과 Complete/Minimal 폐쇄 증거로 TypeInformation body를 만든다. 광고에 포함된 두 root와 모든 의존 본문을 정규 코덱으로 검증해 내부 TypeLookupStore의 원자적 batch에 등록한 뒤에만 body를 교체한다. 동일 Minimal 의존 ID 재사용, 바이트 hash/extent, 저장 용량 실패 시 양 도메인과 출력 보존 fixture를 추가했다. 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.hpp`, `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. 다음은 OrdinaryTypeInformation.cpp의 ordinary 광고에서 반복 의존 인코딩/검증을 줄일 수 있는 기존 canonical 증거 수명 검토, 그리고 TypeDiscovery composition의 로컬 광고 lease 및 endpoint 연결이다. SCC advertised extent, 실제 RTPS 송출, independent review와 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-571
 
 ### DCR-571 · AR-P0-02 · PARTIAL
