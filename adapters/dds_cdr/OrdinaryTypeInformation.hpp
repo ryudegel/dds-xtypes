@@ -99,6 +99,16 @@ public:
             detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out) noexcept;
 
 private:
+    friend class NativeOrdinaryProjection;
+
+    // 증거를 발급한 변경 불가능한 동일 카탈로그와 함께 들어온 경우만 사용한다.
+    static detail::Status describe_verified_closure(
+            const CompleteOrdinaryWireEvidence& complete,const MinimalOrdinaryWireEvidence& minimal,
+            const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,
+            const CompleteToMinimalIds& ids,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out,
+            const detail::ArenaLimits* annotation_limits) noexcept;
+
     static detail::Status describe_closure_impl(
             const CompleteOrdinaryWireEvidence& complete,const MinimalOrdinaryWireEvidence& minimal,
             const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,

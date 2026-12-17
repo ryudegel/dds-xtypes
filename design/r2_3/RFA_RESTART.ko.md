@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-573
+
+### DCR-573 · AR-P0-03 · PARTIAL
+
+기준 `e54c26031e9257b95b625dbce59d147c763a1603`. 동일 native projection 세션에서 바이트와 양쪽 카탈로그를 검증해 받은 ordinary root 증거를 TypeInformation의 paired 검사에 직접 전달한다. 재디코딩 두 회만 제거하고 투영·ID·크기 및 외부 카탈로그 재검증은 유지한다. Complete 이름만 다른 카탈로그를 원본 해시로 바꿔 넣어도 거부하고 기존 결과를 보존하는 fixture를 작성했다. 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.hpp`, `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/complete_xcdr2_test.cpp`. 다음은 OrdinaryTypeInformation.cpp의 광고용 개별 의존 seal 발급 비용과 TypeDiscovery의 로컬 광고 lease/endpoint 경계다. 본 배치에서 개별 의존 검증 비용은 유지했다. SCC 광고 크기·실제 RTPS 송출·독립/실행 검증 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-572
 
 ### DCR-572 · AR-P0-03 · PARTIAL

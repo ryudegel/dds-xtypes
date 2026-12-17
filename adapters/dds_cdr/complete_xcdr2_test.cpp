@@ -664,6 +664,13 @@ int main() {
         OperationBudget bad({100000,100,64,1000000});
         check(w::OrdinaryTypeInformation::describe_closure(c,m,deps,min_deps,wrong,4096,4096,bad,info)==Status::InsufficientInformation);
         check(info && info->complete().id.bytes==paired_id.bytes);
+        // Complete 이름만 바뀌어 Minimal 투영이 같아도 교체 카탈로그는 원본 해시를 증명해야 한다.
+        const w::CompleteDependencies substituted{{aid.bytes,w::CompleteAliasType{{"M::Different"},integer}}};
+        OperationBudget replaced({100000,100,64,1000000});
+        check(w::OrdinaryTypeInformation::describe_closure(c,m,substituted,min_deps,mapping,
+            4096,4096,replaced,info)==Status::InsufficientInformation);
+        check(info && info->complete().id.bytes==paired_id.bytes &&
+              info->complete_dependencies().front().id.bytes==aid.bytes);
         OperationBudget exhausted({0,0,0,0});
         check(w::OrdinaryTypeInformation::describe_closure(c,m,deps,min_deps,mapping,4096,4096,exhausted,info)==Status::BudgetExceeded);
         check(info && info->minimal().id.bytes==min_id.bytes);

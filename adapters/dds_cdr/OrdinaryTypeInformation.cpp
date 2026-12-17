@@ -16,7 +16,7 @@
 
 namespace dds::xtypes::type_object_preview {
 
-namespace {
+// 이 TU의 native 투영만 직접 생성한 두 증거와 원본 카탈로그를 쌍으로 전달한다.
 class NativeOrdinaryProjection final {
     using Status=detail::Status;
     using Node=detail::NodeId;
@@ -371,7 +371,9 @@ public:
         auto ce=CompleteXcdr2Wire::decode_ordinary_evidence(c,body(cb),complete,bytes,steps);
         reserve();
         auto me=MinimalXcdr2Wire::decode_ordinary_evidence(m,body(mb),minimal,bytes,steps);
-        const auto status=OrdinaryTypeInformation::describe_closure(ce,me,complete,minimal,ids,bytes,steps,budget,out);
+        // ROOT 디코딩에 쓴 동일한 카탈로그를 유지하고 두 도메인의 투영 검사는 그대로 거친다.
+        const auto status=OrdinaryTypeInformation::describe_verified_closure(
+            ce,me,complete,minimal,ids,bytes,steps,budget,out,nullptr);
         if(status!=Status::Ok || !records)return status;
 
         const auto c_count=out->complete_dependencies().size();
@@ -408,7 +410,6 @@ public:
         return Status::Ok;
     }
 };
-} // namespace
 
 detail::Status project_native_closed_group(const detail::TypeRef& type,std::size_t suboperation_bytes,
         std::size_t suboperation_steps,detail::OperationBudget& budget,NativeClosedGroup& out) noexcept {
@@ -506,6 +507,24 @@ detail::Status OrdinaryTypeInformation::describe_closure_impl(
             st=reserve();if(st!=Status::Ok)return st;
             const auto m=MinimalXcdr2Wire::decode_ordinary_evidence(minimal.root_id(),body(minimal.root_bytes()),
                 minimal_dependencies,suboperation_bytes,suboperation_steps);
+            return describe_verified_closure(c,m,complete_dependencies,minimal_dependencies,ids,
+                suboperation_bytes,suboperation_steps,budget,out,annotation_limits);
+        } catch(const std::bad_alloc&) {return Status::NoMemory;}
+          catch(const std::length_error&) {return Status::LimitExceeded;}
+          catch(const std::invalid_argument&) {return Status::InsufficientInformation;}
+          catch(...) {return Status::Error;}
+    }
+
+detail::Status OrdinaryTypeInformation::describe_verified_closure(
+            const CompleteOrdinaryWireEvidence& c,const MinimalOrdinaryWireEvidence& m,
+            const CompleteDependencies& complete_dependencies,const MinimalDependencies& minimal_dependencies,
+            const CompleteToMinimalIds& ids,std::size_t suboperation_bytes,std::size_t suboperation_steps,
+            detail::OperationBudget& budget,std::optional<OrdinaryTypeInformation>& out,
+            const detail::ArenaLimits* annotation_limits) noexcept {
+        using detail::Status;
+        const auto reserve=[&] {return budget.charge(suboperation_steps,0,suboperation_bytes);};
+        try {
+            auto st=Status::Ok;
             const auto& cd=c.dependencies();const auto& md=m.dependencies();
             // 모든 Complete 의존성이 정확히 하나의 검증 가능한 Minimal
             // 의존성으로 대응해야 한다. 서로 다른 Complete가 같은 Minimal로
@@ -524,8 +543,8 @@ detail::Status OrdinaryTypeInformation::describe_closure_impl(
                     const auto bytes=CompleteXcdr2Wire::encode_wire_object(source->second,
                         suboperation_bytes,suboperation_steps);
                     st=reserve();if(st!=Status::Ok)return st;
-                    auto object=CompleteXcdr2Wire::decode_wire_object(dep.id,body(bytes),
-                        suboperation_bytes,suboperation_steps);
+                    auto object=CompleteXcdr2Wire::decode_wire_object(dep.id,
+                        {reinterpret_cast<const char*>(bytes.data()),bytes.size()},suboperation_bytes,suboperation_steps);
                     st=budget.charge(1,1,sizeof(CompleteTypeObject));if(st!=Status::Ok)return st;
                     // wire에는 원본 annotation 선언 순서와 명시 default 여부가 없다.
                     // importer의 기존 값 검사를 위한 임시 순서/유효 default 표현만 구성한다.
