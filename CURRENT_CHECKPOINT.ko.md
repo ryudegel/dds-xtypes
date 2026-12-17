@@ -1,3 +1,9 @@
+## 2026-12-17 · DCR-582 · AR-P0-01 / P1-02 PARTIAL
+
+기준 c0980db8. DynamicEncoder::measure_bound로 실측 및 송신 preflight를 연결하고 encode_atomic에 Core 버퍼·길이 검사·교환을 모았다. DynamicDecoder::decode_sample은 Core 예약, strict 입력 설정, exact 소진/prefix 진행, seal/commit 및 consumed 발행을 공유한다. 본문은 primitive 전용 후보 생성, FINAL 경로 순회, graph reader/writer를 유지한다. native_final_aggregate_codec_test.cpp에 FINAL/graph 양 버전·양 endian 교환 및 예산 부족, primitive/graph 잘림 후 값 보존 사례 작성. 실행 미확인.
+
+경로별 잔여 계약: primitive/FINAL은 callback 0 및 guard 8, graph는 잔여 steps/items 각각 1/4 중 작은 값 및 guard 128. TX는 primitive의 count와 FINAL의 0을 쓰기 전 차감하고 graph는 크기 한도 확인 뒤 성공 시 차감한다. prefix/maximum은 graph 전용. 다음은 세 plan의 배타적 저장 및 바인딩과 primitive block 경로 정리. 실행 계획 단일화와 P0-02 일반 진화는 미완. 008 PARTIAL / 009b HOLD / 제품 NO-GO. 구현 완료 전 빌드·시험·CI 보류.
+
 ## 2026-12-17 · DCR-581 · AR-P0-01 / P0-02 / P1-02 PARTIAL
 
 DynamicTypeSupport::bind_graph_receive에서 일반 graph 수신과 ReceivePlan의 writer decoder 생성·map admission·예상 encoding 결정을 공유한다. 기존 TX plan은 같은 layout에만 허용하며 명시 RX 없이는 수신할 수 없다. 이종 수신의 writer exact 검증 및 변환 순서는 유지했다. native_final_aggregate_codec_test.cpp에 RX 비활성 및 잘못된 map 재바인딩 후 기존 진화 계획 보존 사례를 작성했다. 다음은 primitive/flat FINAL과 graph의 실행 범위, prefix·maximum 및 예산 차이를 정리하고 동등한 경로부터 전환한다. 008 PARTIAL / 009b HOLD / 제품 NO-GO. 구현 완료 전 빌드·시험·CI 미실행.

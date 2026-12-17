@@ -715,7 +715,10 @@ public:
 private:
     // Core output은 owner quota 외부. max_bytes와 사전 잔여 budget에서
     // 제한한 buffer cap 내에서만 작성하고 실제 출력 비용을 발행 전에 차감한다.
-    Status encode_graph(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept;
+    Status measure_bound(const NativeData&,ConstBoundAccess&,std::size_t&,OperationBudget&,
+                         std::size_t&,ValueInput*) const noexcept;
+    Status write_primitive_body(cdr::CdrBuffer&,ConstBoundAccess&,std::size_t,std::size_t,
+                                ValueInput&,OperationBudget&) const;
     using EncodeContext=PrimitiveBlockCodec::WriteContext;
     static Status encode_block(void* opaque,const void* data,std::size_t count,OperationBudget& budget) noexcept {
         return PrimitiveBlockCodec::write(opaque,data,count,budget);
@@ -726,7 +729,7 @@ private:
     // 새로운 alignment origin을 설정하지 않는다 (FINAL PLAIN).
     Status aggregate_size(const NativeData& data,ConstBoundAccess& access,
                           OperationBudget& budget,std::size_t& out) const noexcept;
-    Status encode_aggregate(const NativeData& data,OperationBudget& budget,std::vector<std::uint8_t>& out) const noexcept;
+    Status write_final_body(cdr::CdrBuffer&,ConstBoundAccess&,OperationBudget&) const;
     PrimitiveWirePlan plan_;
     FinalAggregatePlan aggregate_;
     WirePlan graph_;
@@ -795,14 +798,15 @@ public:
 private:
     friend class PrimitiveDynamicSupport;
     // RX admission은 별도 support에서만 가능. 입력의 전체 extent 검증 후 seal/commit.
-    Status decode_graph(ByteView input,NativeData& target,OperationBudget& budget,std::size_t* consumed) const noexcept;
+    Status decode_sample(ByteView input,NativeData& target,OperationBudget& budget,std::size_t* consumed) const noexcept;
     using DecodeContext=PrimitiveBlockCodec::ReadContext;
     static Status decode_block(void* opaque,void* target,std::size_t count,OperationBudget& budget) noexcept {
         return PrimitiveBlockCodec::read(opaque,target,count,budget);
     }
     // Core가 모든 wire read를 담당한다. 길이 preflight 후에만 collection
     // candidate를 확장하고, 전체 aggregate의 마지막 byte까지 검사한 후 발행.
-    Status decode_aggregate(ByteView input,NativeData& target,OperationBudget& budget) const noexcept;
+    Status read_primitive_body(cdr::CdrBuffer&,std::size_t,NativeData&,StagedWrite&,OperationBudget&) const;
+    Status read_final_body(cdr::CdrBuffer&,std::size_t,StagedWrite&,OperationBudget&) const;
     PrimitiveWirePlan plan_;
     FinalAggregatePlan aggregate_;
     WirePlan graph_;

@@ -739,6 +739,27 @@ int main(){
         check(dds::cdr::ValueCodec::write_primitive_sequence(expected,items,2,8,10));
         check(dds::cdr::ValueCodec::write_bool(expected,true));
         std::vector<std::uint8_t> golden;check(expected.exchange_output(golden) && golden==wire);
+        // 같은 layout의 FINAL과 graph는 각자 독립 예산에서 동일한 본문을 교환한다.
+        {
+            OperationBudget work({1000000,1000000,64,16*1024*1024});
+            auto graph_options=options;
+            graph_options.graph=true;
+            DynamicTypeSupport graph;
+            check(DynamicTypeSupport::create(support.layout(),graph_options,work,graph)==Status::Ok);
+            std::size_t measured=0;
+            check(graph.size(src,work,measured)==Status::Ok && measured==wire.size());
+            NativeData copy;
+            check(graph.create_sample(work,copy)==Status::Ok);
+            check(graph.deserialize_bare_exact({wire.data(),wire.size()},p,copy,work)==Status::Ok);
+            std::vector<std::uint8_t> actual;
+            check(graph.serialize(copy,work,actual)==Status::Ok && actual==wire);
+            for(const auto* codec:{&support,&graph}){
+                OperationBudget denied({0,0,0,0});
+                std::vector<std::uint8_t> prior{0xa5};
+                check(codec->serialize(src,denied,prior)==Status::BudgetExceeded &&
+                      prior==std::vector<std::uint8_t>{0xa5});
+            }
+        }
         ConstBoundAccess bound;check(dst.bind_read(support.layout(),bound)==Status::Ok);
         auto bad=wire;bad.push_back(0);
         check(support.deserialize_bare_exact({bad.data(),bad.size()},p,dst,budget)==Status::Malformed);
@@ -1029,6 +1050,16 @@ int main(){
         check(src.write(at({},9),{Kind::Int64,std::int64_t{-71}},gb)==Status::Ok);
         std::vector<std::uint8_t> x,y;
         check(fast.serialize(src,gb,x)==Status::Ok && graph.serialize(src,gb,y)==Status::Ok && x==y);
+        // 잘린 exact 입력은 기존 값을 발행하지 않으며 fast prefix는 계속 미지원이다.
+        check(fast.deserialize_bare_exact({y.data(),y.size()},p,dst,gb)==Status::Ok);
+        std::size_t consumed=73;
+        check(fast.deserialize_bare_prefix({y.data(),y.size()},p,dst,gb,consumed)==Status::Unsupported &&
+              consumed==73);
+        for(const auto* codec:{&fast,&graph}){
+            check(codec->deserialize_bare_exact({y.data(),y.size()-1},p,dst,gb)==Status::Malformed);
+            std::vector<std::uint8_t> after;
+            check(codec->serialize(dst,gb,after)==Status::Ok && after==x);
+        }
         check(graph.deserialize_bare_exact({y.data(),y.size()},p,dst,gb)==Status::Ok);
         ValueInput v{};check(dst.read(at({},9),v,gb)==Status::Ok && std::get<std::int64_t>(v.scalar)==-71);
     }
