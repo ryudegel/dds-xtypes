@@ -1036,6 +1036,27 @@ int main(){
         check(src.resize({},1,gb)==Status::Ok);
         check(src.write(at({},0),{Kind::Int64,std::int64_t{42}},gb)==Status::Ok);
         std::vector<std::uint8_t> wire;check(support.serialize(src,gb,wire)==Status::Ok);
+        // RX 재바인딩 실패 시 이미 발행한 support와 prefix 출력은 보존된다.
+        auto invalid=options;
+        invalid.rx->max_bytes=0;
+        check(DynamicTypeSupport::create(TypeRef(arena,5),invalid,gb,support)==Status::InvalidArgument);
+        auto different=p;
+        --different.max_elements;
+        std::size_t untouched=71;
+        check(support.deserialize_bare_prefix({wire.data(),wire.size()},different,dst,gb,untouched)==Status::Unsupported &&
+              untouched==71);
+        check(support.deserialize_bare_exact({wire.data(),wire.size()},different,dst,gb)==Status::Unsupported);
+        // 반대 endian의 RX 본문은 TX와 독립적으로 컴파일해야 한다.
+        auto split=options;
+        split.rx->endian=dds::cdr::Endianness::BIG;
+        DynamicTypeSupport mixed;
+        check(DynamicTypeSupport::create(TypeRef(arena,5),split,gb,mixed)==Status::Ok);
+        NativeData other;
+        check(mixed.create_sample(gb,other)==Status::Ok);
+        const std::uint8_t big[]{0,0,0,1,0,0,0,0,0,0,0,42};
+        check(mixed.deserialize_bare_exact({big,sizeof(big)},*split.rx,other,gb)==Status::Ok);
+        std::vector<std::uint8_t> little;
+        check(mixed.serialize(other,gb,little)==Status::Ok && little==wire);
         auto joined=wire;joined.insert(joined.end(),wire.begin(),wire.end());
         std::size_t used=99;check(support.deserialize_bare_prefix({joined.data(),joined.size()},p,dst,gb,used)==Status::Ok && used==wire.size());
         used=99;check(support.deserialize_bare_prefix({wire.data(),wire.size()-1},p,dst,gb,used)!=Status::Ok && used==99);

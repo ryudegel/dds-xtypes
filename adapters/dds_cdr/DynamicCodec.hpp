@@ -23,15 +23,24 @@ struct BarePrimitiveProfile {
     cdr::Endianness endian;
     std::size_t max_bytes,max_elements;
     cdr::CdrVersion version=cdr::CdrVersion::XCDR2;
+
+    bool valid() const noexcept {
+        return max_bytes && (version==cdr::CdrVersion::XCDR1 || version==cdr::CdrVersion::XCDR2) &&
+               (endian==cdr::Endianness::BIG || endian==cdr::Endianness::LITTLE);
+    }
+    bool same_representation(const BarePrimitiveProfile& other) const noexcept {
+        return version==other.version && endian==other.endian;
+    }
+    bool matches(const BarePrimitiveProfile& other) const noexcept {
+        return same_representation(other) && max_bytes==other.max_bytes && max_elements==other.max_elements;
+    }
 };
 
 // Enforce declaration and module restrictions on the sample root only.
 // Member codecs and canonical KeyHash are not independent sample roots.
 inline Status admit_sample_profile(const ValueLayout& layout,const BarePrimitiveProfile& profile,
                                    OperationBudget& budget) noexcept {
-    if(!layout || !profile.max_bytes ||
-       (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE) ||
-       (profile.version!=cdr::CdrVersion::XCDR1 && profile.version!=cdr::CdrVersion::XCDR2))
+    if(!layout || !profile.valid())
         return Status::InvalidArgument;
     const auto type=layout.model_type();
     const auto metadata=type.metadata();
@@ -65,9 +74,7 @@ private:
     // 같은 immutable layout 내 leaf에 대한 실행 trait. aggregate 경로에서도 재사용한다.
     static Status compile_node(const ValueLayout& layout,std::uint32_t node,BarePrimitiveProfile profile,
                                OperationBudget& budget,PrimitiveWirePlan& out) noexcept {
-        if(!layout || !profile.max_bytes ||
-           (profile.endian!=cdr::Endianness::BIG && profile.endian!=cdr::Endianness::LITTLE) ||
-           (profile.version!=cdr::CdrVersion::XCDR1 && profile.version!=cdr::CdrVersion::XCDR2))
+        if(!layout || !profile.valid())
             return Status::InvalidArgument;
         const auto& nodes=*layout.nodes();
         const auto resolve=[&](std::uint32_t& i) noexcept {
@@ -525,9 +532,7 @@ private:
     static Status compile_schema(const SerializationIR&,BarePrimitiveProfile,
                                  OperationBudget&,std::vector<Entry>&);
     static bool valid_profile(BarePrimitiveProfile profile,cdr::Xcdr2MapProfile map_profile) noexcept {
-        return profile.max_bytes &&
-            (profile.version==cdr::CdrVersion::XCDR1 || profile.version==cdr::CdrVersion::XCDR2) &&
-            (profile.endian==cdr::Endianness::BIG || profile.endian==cdr::Endianness::LITTLE) &&
+        return profile.valid() &&
             (map_profile==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED || map_profile==cdr::Xcdr2MapProfile::COUNTED);
     }
     struct State {
@@ -839,7 +844,7 @@ private:
         if(!writer || !reader || writer.layout().identity()!=reader.identity())return Status::InvalidArgument;
         if(!allowed)return Status::Unsupported;
         const auto p=writer.profile();
-        if(p.endian!=allowed->endian || p.version!=allowed->version ||
+        if(!p.same_representation(*allowed) ||
            p.max_bytes>allowed->max_bytes || p.max_elements>allowed->max_elements)
             return Status::Unsupported;
         return Status::Ok;

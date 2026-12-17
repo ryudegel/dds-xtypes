@@ -1,4 +1,5 @@
 #include "DynamicTypeSupport.hpp"
+#include <type_traits>
 #include "BuiltinExecutionTypeSupport.hpp"
 #include "CollectionTypeSupportConversion.hpp"
 #include "StructureTypeSupportConversion.hpp"
@@ -374,10 +375,7 @@ Status DynamicTypeSupport::serialize_into(const NativeData& data,MutableByteView
 Status DynamicTypeSupport::deserialize_bare_exact(ByteView input,const BarePrimitiveProfile& rx,NativeData& target,
                                   OperationBudget& budget) const noexcept {
         if(!state_) return Status::Precondition;
-        if(!state_->options_.rx) return Status::Unsupported;
-        const auto& p=*state_->options_.rx;
-        if(p.endian!=rx.endian || p.version!=rx.version || p.max_bytes!=rx.max_bytes ||
-            p.max_elements!=rx.max_elements) return Status::Unsupported;
+        if(!state_->options_.rx || !state_->options_.rx->matches(rx))return Status::Unsupported;
         return state_->decoder_.decode_exact(input,target,budget);
     }
 
@@ -390,10 +388,7 @@ Status DynamicTypeSupport::deserialize_bare_exact(ByteView input,const BarePrimi
 Status DynamicTypeSupport::deserialize_bare_prefix(ByteView input,const BarePrimitiveProfile& rx,NativeData& target,
                                    OperationBudget& budget,std::size_t& consumed) const noexcept {
         if(!state_)return Status::Precondition;
-        if(!state_->options_.rx)return Status::Unsupported;
-        const auto& p=*state_->options_.rx;
-        if(p.endian!=rx.endian || p.version!=rx.version || p.max_bytes!=rx.max_bytes ||
-            p.max_elements!=rx.max_elements)return Status::Unsupported;
+        if(!state_->options_.rx || !state_->options_.rx->matches(rx))return Status::Unsupported;
         return state_->decoder_.decode_bare_prefix(input,target,budget,consumed);
     }
 
@@ -652,51 +647,43 @@ bool DynamicTypeSupport::graph_enabled() const noexcept {return state_ && state_
 Status DynamicTypeSupport::prepare(const ValueLayout& layout,const DynamicSupportOptions& options,
                           OperationBudget& budget,State& next) noexcept {
         next.layout_=layout;next.options_=options;
-        Status status=Status::Error;
         if((options.tx_frame && !frame_context(*options.tx_frame)) ||
            (options.rx_frame && (!options.rx || !frame_context(*options.rx_frame))))return Status::Unsupported;
-        // 명시 root kind dispatch. 지원 실패를 다른 profile로 fallback하지 않는다.
-        if(options.graph) {
-            WirePlan plan;
-            status=WirePlan::compile(layout,options.tx,options.tx_map,budget,plan);if(status!=Status::Ok) return status;
-            next.tx_encoding_=encoding(plan.entry(plan.root()).extensibility,options.tx.version);
-            status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);if(status!=Status::Ok) return status;
-            if(options.rx) {
-                WirePlan rx;
-                // TX/RX plan은 source IR을 공유하되 표현과 decode admission은 따로 검증한다.
-                status=WirePlan::compile(plan.ir(),*options.rx,options.rx_map,budget,rx);if(status!=Status::Ok) return status;
+
+        // 동일 layout에서 불변 본문 계획만 공유한다. RX 권한과 frame 검사는 항상 독립이다.
+        const auto bind_pair=[&](auto tx) noexcept -> Status {
+            using Plan=decltype(tx);
+            constexpr bool graph=std::is_same_v<Plan,WirePlan>;
+            Status st=Status::Error;
+            if constexpr(graph)
+                st=Plan::compile(layout,options.tx,options.tx_map,budget,tx);
+            else
+                st=Plan::compile(layout,options.tx,budget,tx);
+            if(st!=Status::Ok)return st;
+            st=DynamicEncoder::bind(tx,layout,budget,next.encoder_);
+            if(st!=Status::Ok)return st;
+            if constexpr(graph)
+                next.tx_encoding_=encoding(tx.entry(tx.root()).extensibility,options.tx.version);
+            if(!options.rx)return Status::Ok;
+
+            Plan rx=tx;
+            if(!options.tx.matches(*options.rx) || (graph && options.tx_map!=options.rx_map)){
+                if constexpr(graph)
+                    st=Plan::compile(tx.ir(),*options.rx,options.rx_map,budget,rx);
+                else
+                    st=Plan::compile(layout,*options.rx,budget,rx);
+                if(st!=Status::Ok)return st;
+            }
+            if constexpr(graph){
                 next.rx_encoding_=encoding(rx.entry(rx.root()).extensibility,options.rx->version);
-                status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,options.rx_map,budget,next.decoder_);
-                if(status!=Status::Ok) return status;
+                return PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,options.rx_map,budget,next.decoder_);
+            }else{
+                return PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,budget,next.decoder_);
             }
-        } else if(FinalAggregatePlan::is_structure(layout)) {
-            FinalAggregatePlan plan;
-            status=FinalAggregatePlan::compile(layout,options.tx,budget,plan);
-            if(status!=Status::Ok) return status;
-            status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);
-            if(status!=Status::Ok) return status;
-            if(options.rx) {
-                FinalAggregatePlan rx;
-                status=FinalAggregatePlan::compile(layout,*options.rx,budget,rx);
-                if(status!=Status::Ok) return status;
-                status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,budget,next.decoder_);
-                if(status!=Status::Ok) return status;
-            }
-        } else {
-            PrimitiveWirePlan plan;
-            status=PrimitiveWirePlan::compile(layout,options.tx,budget,plan);
-            if(status!=Status::Ok) return status;
-            status=DynamicEncoder::bind(plan,layout,budget,next.encoder_);
-            if(status!=Status::Ok) return status;
-            if(options.rx) {
-                PrimitiveWirePlan rx;
-                status=PrimitiveWirePlan::compile(layout,*options.rx,budget,rx);
-                if(status!=Status::Ok) return status;
-                status=PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,budget,next.decoder_);
-                if(status!=Status::Ok) return status;
-            }
-        }
-        return Status::Ok;
+        };
+        if(options.graph)return bind_pair(WirePlan{});
+        if(FinalAggregatePlan::is_structure(layout))return bind_pair(FinalAggregatePlan{});
+        return bind_pair(PrimitiveWirePlan{});
     }
 
 Status DynamicTypeSupport::make_state(std::string_view name,const ValueLayout& layout,const DynamicSupportOptions& options,

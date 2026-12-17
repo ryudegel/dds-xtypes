@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-580 · AR-P0-01 / P1-02 PARTIAL
+
+DCR-578 2단계. DynamicCodec.hpp의 bare profile 유효성, 표현 일치, 한도 포함 완전 일치를 분리했다. DynamicTypeSupport.cpp prepare는 세 종류의 plan에 동일한 TX/RX 바인딩 순서를 사용한다. 같은 layout에서 동일 본문 profile(graph는 map 포함)이면 재컴파일 비용을 차감하지 않고 TX plan을 재사용한다. RX 실행 허용 및 frame 검사는 독립 유지한다. bare exact/prefix는 같은 profile 검사를 사용한다. native_final_aggregate_codec_test.cpp에 잘못된 RX의 기존 support 보존, 한도 불일치, BIG 수신/LITTLE 송신 사례를 작성했다. 세 실행 경로 자체는 남아 있다. 다음은 graph 수신·진화 바인딩 공통화 및 경로별 지원 차이 점검. 008 PARTIAL / 009b HOLD / 제품 NO-GO. 구현 완료 전 빌드·시험·CI 미실행.
+
 ## 2026-12-17 · DCR-579 · AR-P0-01 / P1-02 PARTIAL
 
 [DCR-578 1단계](design/r2_3/AR_008_CDR_INTEGRATION.ko.md). DynamicCodec.cpp의 mutable_member_form으로 구조체 쓰기와 실측·최대 크기 헤더 선택을 공유한다. mutable_header_size는 Core calculator에 위임한다. union discriminator compact, branch sized 유지. collection_form과 size_collection_prefix로 배열·sequence·map 실측과 최대 증명에서 count와 DHEADER 본문 시작 위치를 공유한다. primitive bulk 및 실제 CollectionCodec IO, 별도 RX probe는 유지했다. 다음은 2단계 TX/RX profile 및 바인딩 중복 정리. 세 실행 경로 통합과 일반 진화는 OPEN. 구현 완료까지 configure/build/compile/link/install/test/CI/benchmark NOT RUN. 008 PARTIAL / 009b HOLD / 제품 NO-GO.
