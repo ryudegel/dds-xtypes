@@ -27,6 +27,14 @@ struct WireAssignmentOptions {
 
 class WireAssignability final {
 public:
+    // 타입 선언의 길이 포함 관계를 비교하며 런타임 예산은 별도로 적용한다.
+    static std::optional<bool> all_lengths_fit(const WireSchemaNode& target,const WireSchemaNode& source) noexcept {
+        if(!target.bound)return std::nullopt;
+        if(*target.bound==0)return true;
+        if(!source.bound)return std::nullopt;
+        return *source.bound!=0 && *source.bound<=*target.bound;
+    }
+
     static Status compare(const WireSchema& target,const WireSchema& source,
                           OperationBudget& budget,WireAssignment& out,
                           std::optional<RepresentationId> encoding={},
@@ -141,13 +149,6 @@ private:
 
     static bool collection(Kind kind) noexcept {
         return kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
-    }
-
-    static std::optional<bool> all_lengths_fit(const WireSchemaNode& target,const WireSchemaNode& source) noexcept {
-        if(!target.bound)return std::nullopt;
-        if(*target.bound==0)return true;
-        if(!source.bound)return std::nullopt;
-        return *source.bound!=0 && *source.bound<=*target.bound;
     }
 
     // Unknown bound는 strict QoS의 양의 근거가 아니다.

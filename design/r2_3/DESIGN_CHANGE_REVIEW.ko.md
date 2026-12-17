@@ -525,3 +525,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-568 · AR-P0-02 · PARTIAL
 
 기준 `3161d6d19b618f6ebae4d309088ec39bde0fe2c0`. writer 표현과 기존 양의 방향성 호환성이 있는 경우에만 중첩 reader 전용 optional 고정 기본형을 부재 처리한다. 실제 reader 자식 인스턴스의 기존 슬롯 제거와 공통 필드 갱신을 동일 stage에 묶었다. MUTABLE reader 확장·표현 미지정 거부·잘린 입력 보존 fixture를 작성했다. 변경 경로 `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 같은 구조체 자식에서 writer 선언 문자열 길이가 reader 범위 안임을 증명할 수 있는 경우의 직접 복사다. 길이 위반을 복구하는 일반 TryConstruct·복합 컨테이너·다단계 및 독립 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-569 · AR-P0-02 · PARTIAL
+
+기준 `13be03f4d7789f57036291a2e859659d5621f247`. 중첩 String8/String16은 같은 kind이며 기존 all_lengths_fit 비교가 writer 선언 길이를 reader가 전부 수용한다고 확인할 때만 복사한다. 실제 UTF·길이·할당 예산 검사는 기존 staged DAT 쓰기를 사용한다. UTF-16 surrogate pair 및 reader의 더 좁은 선언 거부를 포함한 fixture를 작성했다. 변경 경로 `include/dds/xtypes/detail/WireAssignability.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음 작업은 src/NativeConversion.cpp의 중첩 문자열에서 reader 선언이 더 좁을 때 기존 top-level TryConstruct를 공유할 수 있는지, COMP_NATIVE와 DAT 자식 슬롯 기본값/부재 계약부터 확인하는 것이다. 다단계·컨테이너·일반 변환·독립 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.

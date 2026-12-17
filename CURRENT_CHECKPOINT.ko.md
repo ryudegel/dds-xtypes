@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-569
+
+### DCR-569 · AR-P0-02 · PARTIAL
+
+기준 `13be03f4d7789f57036291a2e859659d5621f247`. 중첩 String8/String16은 같은 kind이며 기존 all_lengths_fit 비교가 writer 선언 길이를 reader가 전부 수용한다고 확인할 때만 복사한다. 실제 UTF·길이·할당 예산 검사는 기존 staged DAT 쓰기를 사용한다. UTF-16 surrogate pair 및 reader의 더 좁은 선언 거부를 포함한 fixture를 작성했다. 변경 경로 `include/dds/xtypes/detail/WireAssignability.hpp`, `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음 작업은 src/NativeConversion.cpp의 중첩 문자열에서 reader 선언이 더 좁을 때 기존 top-level TryConstruct를 공유할 수 있는지, COMP_NATIVE와 DAT 자식 슬롯 기본값/부재 계약부터 확인하는 것이다. 다단계·컨테이너·일반 변환·독립 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-568
 
 ### DCR-568 · AR-P0-02 · PARTIAL

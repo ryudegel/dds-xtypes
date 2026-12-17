@@ -159,9 +159,9 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         if(wm.non_serialized || wm.optional!=rm.optional || wm.external)return Status::Unsupported;
         auto source_child=(*source.nodes())[wa.node].slots[wa.slot].child;
         st=resolve(from,source_child,budget);if(st!=Status::Ok)return st;
-        const auto writer_kind=(*from.nodes())[source_child].kind;
-        if(leaf.kind==Kind::Structure && writer_kind==Kind::Structure){
-            // optional 여부가 동일한 인라인 자식 한 단계와 고정 기본형 필드만 지원한다.
+        const auto& writer_leaf=(*from.nodes())[source_child];
+        if(leaf.kind==Kind::Structure && writer_leaf.kind==Kind::Structure){
+            // optional 여부가 동일한 인라인 자식 한 단계만 재귀적으로 연결한다.
             if(nested || rm.key || wm.key)return Status::Unsupported;
             auto item=step(leaf,rm.id,ra,wa,rm.try_construct,false);
             item.action=Action::Structure;
@@ -172,10 +172,18 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
             out.push_back(std::move(item));
             continue;
         }
-        if((nested && (wm.key || !is_primitive(leaf.kind))) ||
-           wire_leaf_assignment(leaf.kind,writer_kind)!=true)return Status::Unsupported;
-        out.push_back(step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key));
-        out.back().optional=rm.optional;
+        if(wire_leaf_assignment(leaf.kind,writer_leaf.kind)!=true)return Status::Unsupported;
+        auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
+        if(nested){
+            if(item.key)return Status::Unsupported;
+            // 중첩 문자열은 선언 bound가 모든 writer 길이를 수용하는 경우만 복사한다.
+            // 실제 값의 UTF/길이와 owner 한도는 기존 DAT 쓰기가 다시 확인한다.
+            if(item.action==Action::CheckStringLength &&
+               WireAssignability::all_lengths_fit(leaf,writer_leaf)!=true)return Status::Unsupported;
+            item.action=Action::Copy;
+        }
+        item.optional=rm.optional;
+        out.push_back(std::move(item));
     }
     return Status::Ok;
 }
