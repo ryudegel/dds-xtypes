@@ -367,8 +367,6 @@ public:
         const CompleteHash c{equivalence_hash_bytes(body(cb))};
         check(budget.charge(mb.size(),0,0));
         const MinimalHash m{equivalence_hash_bytes(body(mb))};
-        reserve();
-        auto ce=CompleteXcdr2Wire::decode_ordinary_evidence(c,body(cb),complete,bytes,steps);
         if(records){
             const auto c_count=complete.size(),m_count=minimal.size();
             const auto max=(std::numeric_limits<std::size_t>::max)()/sizeof(detail::VerifiedLookupObject);
@@ -377,28 +375,20 @@ public:
             check(budget.charge(count,count,count*sizeof(detail::VerifiedLookupObject)));
             records->reserve(count);
         }
+        // 양쪽 폐쇄 검사에서 해시와 extent를 확인한 의존 본문을 같은 후보에 모은다.
         reserve();
-        // Minimal 닫힘 검사에서 해시와 extent를 확인한 바이트를 같은 후보로 이동한다.
+        auto ce=CompleteXcdr2Wire::decode_ordinary_evidence_impl(c,body(cb),complete,bytes,steps,records);
+        reserve();
         auto me=MinimalXcdr2Wire::decode_ordinary_evidence_impl(m,body(mb),minimal,bytes,steps,records);
         // ROOT 디코딩에 쓴 동일한 카탈로그를 유지하고 두 도메인의 투영 검사는 그대로 거친다.
         const auto status=OrdinaryTypeInformation::describe_verified_closure(
             ce,me,complete,minimal,ids,bytes,steps,budget,out,nullptr);
         if(status!=Status::Ok || !records)return status;
 
-        if(records->size()!=out->minimal_dependencies().size())return Status::Error;
+        if(records->size()!=out->complete_dependencies().size()+out->minimal_dependencies().size())
+            return Status::Error;
         records->push_back(std::move(ce).take_lookup_object());
         records->push_back(std::move(me).take_lookup_object());
-        // Complete 의존 레코드는 기존의 개별 정규 검증과 작업량 선차감을 유지한다.
-        for(const auto& dep:out->complete_dependencies()){
-            const auto object=complete.find(dep.id.bytes);
-            if(object==complete.end())return Status::Error;
-            reserve();
-            const auto canonical=CompleteXcdr2Wire::encode_wire_object(object->second,bytes,steps);
-            if(canonical.size()!=dep.serialized_body_size)return Status::Error;
-            reserve();
-            records->push_back(CompleteXcdr2Wire::decode_ordinary_evidence(dep.id,body(canonical),
-                complete,bytes,steps).take_lookup_object());
-        }
         return Status::Ok;
     }
 };

@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-575
+
+### DCR-575 · AR-P0-03 · PARTIAL
+
+기준 `90c8592114fcf0b75b36daa6405435ea24817391`. 같은 로컬 카탈로그의 Complete ordinary 폐쇄 순회에서 검증한 정규 의존 bytes를 해당 해시와 크기로 광고용 지역 조회 후보에 보존한다. 개별 Complete 재인코딩·재디코딩을 제거하고 두 도메인 paired 검사, 외부 증거 재검증, 예산 및 저장·출력 원자성을 유지한다. 양쪽 의존 본문 전부의 저장 실패 보존과 같은 본문을 다른 광고 endian으로 다시 준비하는 fixture를 추가했다. 변경 경로 `adapters/dds_cdr/CompleteXcdr2Wire.hpp`, `adapters/dds_cdr/TypeObjectWire.cpp`, `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. 다음은 TypeDiscovery의 로컬 광고 수명·endpoint 경계다. 먼저 TypeLookupStore와 기존 LookupAdvertisementLease 승인 계약의 실제 구현/소비자 차이를 대조한다. SCC 광고 크기, 실제 RTPS 송출 및 독립·실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-574
 
 ### DCR-574 · AR-P0-03 · PARTIAL

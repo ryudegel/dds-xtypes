@@ -338,13 +338,19 @@ CompleteTypeObject CompleteXcdr2Wire::decode_wire_object(const CompleteHash& id,
 CompleteOrdinaryWireEvidence CompleteXcdr2Wire::decode_ordinary_evidence(const CompleteHash& id,
             std::string_view received,const CompleteDependencies& dependencies,
             std::size_t max_bytes,std::size_t steps) {
+        return decode_ordinary_evidence_impl(id,received,dependencies,max_bytes,steps,nullptr);
+    }
+
+CompleteOrdinaryWireEvidence CompleteXcdr2Wire::decode_ordinary_evidence_impl(const CompleteHash& id,
+            std::string_view received,const CompleteDependencies& dependencies,std::size_t max_bytes,
+            std::size_t steps,std::vector<detail::VerifiedLookupObject>* lookup) {
         std::vector<EquivalenceHash> references;
         std::vector<std::uint8_t> canonical;
         auto object=decode_canonical(id,received,max_bytes,steps,&references,&dependencies,&canonical);
         detail::CompleteAggregateValidation::validate(object,detail::MemberIdRange::StrictV13,steps);
         VisitStates states{{id.bytes,std::nullopt}};
         for (const auto& child:references)
-            verify_ordinary(child,dependencies,states,max_bytes,steps,1);
+            verify_ordinary(child,dependencies,states,max_bytes,steps,1,nullptr,nullptr,nullptr,lookup);
         std::vector<CompleteOrdinaryWireEvidence::Dependency> reachable;
         reachable.reserve(states.size()-1);
         for (const auto& entry:states)

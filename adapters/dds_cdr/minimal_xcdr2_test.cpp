@@ -45,7 +45,7 @@ w::MinimalHash check_vector(const w::MinimalTypeObject& object,std::string_view 
 }
 
 int main() {
-    // Minimal의 공유 본문과 그 하위 의존 본문 모두 조회에서 재사용한다.
+    // 두 도메인의 공유 하위 본문은 한 번만 조회 저장 후보에 들어간다.
     {
         using namespace dds::xtypes::detail;
         TypeArenaBuilder builder({{5,8},1000});
@@ -74,6 +74,8 @@ int main() {
         TypeObjectReply lookup;
         check(too_small.get_types({{w::TypeIdentifier{result->complete().id}}},budget,lookup)==Status::NotFound);
         check(too_small.get_types({{w::TypeIdentifier{result->minimal().id}}},budget,lookup)==Status::NotFound);
+        for(const auto& dep:result->complete_dependencies())
+            check(too_small.get_types({{w::TypeIdentifier{dep.id}}},budget,lookup)==Status::NotFound);
         for(const auto& dep:result->minimal_dependencies())
             check(too_small.get_types({{w::TypeIdentifier{dep.id}}},budget,lookup)==Status::NotFound);
 
@@ -94,6 +96,11 @@ int main() {
             check_record(domain->root);
             for(const auto& dependency:domain->dependent_typeids)check_record(dependency);
         }
+        // 같은 정규 본문으로 저장소가 가득 찬 뒤에도 광고 endian만 바꿔 준비할 수 있다.
+        const auto little=dds::cdr::Endianness::LITTLE;
+        check(w::prepare_native_ordinary_advertisement(native,store,little,4096,1000,budget,advertisement)==Status::Ok);
+        const auto repeated=w::TypeInformationWire::decode(body_view(advertisement),4096,1000,little);
+        check(w::TypeInformationWire::check_ordinary_advertisement(repeated,*result,budget)==Status::Ok);
     }
     using Result=w::MinimalEquivalenceResult;
     const w::TypeIdentifier integer{Kind::Int32},boolean{Kind::Boolean};

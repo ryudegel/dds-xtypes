@@ -284,7 +284,7 @@ private:
     static void verify_ordinary(const EquivalenceHash& hash,const CompleteDependencies& dependencies,
             VisitStates& states,std::size_t& bytes,std::size_t& steps,std::size_t depth,
             const CompleteComponents* external=nullptr,VisitStates* component_states=nullptr,
-            OrdinaryProofTraversal* proof=nullptr) {
+            OrdinaryProofTraversal* proof=nullptr,std::vector<detail::VerifiedLookupObject>* lookup=nullptr) {
         if (depth>64) throw std::length_error("Complete ordinary closure depth");
         std::optional<detail::DepthGuard> guard;
         if(proof){
@@ -306,15 +306,18 @@ private:
         std::vector<CompleteComponentMemberId> component_references;
         std::size_t extent;
         {
-            const auto encoded=encode_body(entry->second,bytes,steps,&references,&dependencies,
+            auto encoded=encode_body(entry->second,bytes,steps,&references,&dependencies,
                 external,external?&component_references:nullptr);
             verify_hash(hash,range(encoded),steps);
             extent=encoded.size();
             bytes-=extent;
             if(proof)proof->verify_record(hash,encoded,references,dependencies,bytes,steps);
+            // 광고용 지역 후보에서는 같은 해시와 extent를 확인한 본문을 보존한다.
+            if(lookup)lookup->push_back(CompleteOrdinaryWireEvidence::seal_lookup_object(
+                CompleteHash{hash},std::move(encoded)));
         }
         for (const auto& child:references)
-            verify_ordinary(child,dependencies,states,bytes,steps,depth+1,external,component_states,proof);
+            verify_ordinary(child,dependencies,states,bytes,steps,depth+1,external,component_states,proof,lookup);
         if(external){
             require(component_states!=nullptr);
             for(const auto& child:component_references)
@@ -324,6 +327,11 @@ private:
     }
 
     friend class CompleteXcdr2;
+    friend class NativeOrdinaryProjection;
+    static CompleteOrdinaryWireEvidence decode_ordinary_evidence_impl(const CompleteHash& id,
+            std::string_view received,const CompleteDependencies& dependencies,std::size_t max_bytes,
+            std::size_t steps,std::vector<detail::VerifiedLookupObject>* lookup);
+
     static CompleteTypeObject decode_canonical(const CompleteHash& id,std::string_view received,
             std::size_t& max_bytes,std::size_t& steps,std::vector<EquivalenceHash>* references=nullptr,
             const CompleteDependencies* annotation_dependencies=nullptr,
