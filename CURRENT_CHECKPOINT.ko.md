@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-586 · B05–B06 · DAT
+
+후손 회수 때 빈 꼬리는 즉시 제거하고 내부 구멍은 기존 append 압축으로 재사용한다. 용량은 유지한다. stage의 발급 하한은 StorageState에 보존하고 begin/commit에서 후퇴를 거부한다. abort·clear 후 ID 재사용 방지 사례를 추가했다. 기존 단조 ID와 복제 후보 방식 유지. generation-slot free chain 및 변경분 journal 전환은 미완이다. 008 PARTIAL / 009b HOLD / NO-GO. 빌드·시험·CI 미실행.
+
 ## 2026-12-17 · DCR-585 · B04 · AR-P1-02
 
 GraphSizer와 GraphMaximum이 AggregateFrame, size_field, size_parameter, check_extent를 공유한다. optional, mutable, union의 원점·헤더·길이와 sentinel 및 DHEADER 종료 검사를 통합했다. 실측은 실행 한도와 실제 presence, 최대 증명은 선언 bound와 도달 가능한 branch를 사용한다. Unknown/Unbounded/Exact 구분과 prefix/exact/framed 발행 경계는 유지한다. Entry::collection_form은 측정·최대와 RX 사전 검사에서 공유한다. Core가 검증한 count를 callback 전에 제공하지 않아 비기본형 collection의 사전 검사 및 Core 재독은 유지한다(DCR-578). optional absent/present 실측 대조 사례 추가. dds-cdr 기준 변경 없음. 다음 B05 DAT 회수. 008 PARTIAL / 009b HOLD / NO-GO. 구현 완료 전 빌드·시험·CI 미실행.

@@ -2453,7 +2453,8 @@ Status NativeData::reserve_reclaim_work(const PayloadState& payload,std::size_t 
             if(count>max-work) return false;
             work+=count;return true;
         };
-        if(!add(direct)) return Status::BudgetExceeded;
+        // 후손 판정 뒤 연속된 미사용 꼬리를 제거할 작업도 변경 전에 예약한다.
+        if(!add(direct) || !add(payload.children.size())) return Status::BudgetExceeded;
         const auto& records=payload.children;
         std::size_t lookup_limit=1;
         for(auto span=records.size();span;span/=2)++lookup_limit;
@@ -2498,6 +2499,10 @@ void NativeData::reclaim_descendants(PayloadState& payload) noexcept {
         for(auto& item:payload.children)
             if(item.alive && item.parent_id && !record_at(payload,item.parent_id))
                 retire_record(payload,item);
+        // 살아 있는 record/field 참조를 이동하지 않는다. 중간 구멍은 append에서 압축한다.
+        // vector의 용량은 다음 삽입에 재사용하며 논리 ID 발급선은 되감지 않는다.
+        while(!payload.children.empty() && !payload.children.back().alive)
+            payload.children.pop_back();
     }
 
 Status NativeData::erase_optional_field(PayloadState& payload,std::uint64_t parent,std::size_t slot,

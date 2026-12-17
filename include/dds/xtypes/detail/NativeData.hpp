@@ -384,6 +384,8 @@ private:
         std::shared_ptr<PayloadState> payload;
         // stage handle은 control만 보유. revoke 시 후보도 즉시 회수한다.
         std::shared_ptr<PayloadState> staged_payload;
+        // stage에서 노출된 자식 ID는 abort 이후에도 재발급하지 않는다.
+        std::uint64_t child_floor=2;
         bool stage_poisoned=false;
         // 활성 대여 경로만 보유한다. 뒤쪽이 active leaf, 앞쪽은 suspended.
         std::vector<LoanRecord,SampleStorageAllocator<LoanRecord>> loans;

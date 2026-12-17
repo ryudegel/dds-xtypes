@@ -1002,6 +1002,13 @@ Status StagedWrite::commit() noexcept {
         if((purpose_==Purpose::Edit && phase_!=Phase::Open && phase_!=Phase::Verified) ||
            (purpose_==Purpose::Decode && phase_!=Phase::Verified)) return Status::Precondition;
         if(control_->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
+        // candidate가 이전에 발급된 ID를 다시 사용하도록 허용하지 않는다.
+        if(control_->staged_payload->next_child<control_->payload->next_child ||
+           control_->staged_payload->next_child<control_->child_floor){
+            control_->stage_poisoned=true;
+            return Status::Error;
+        }
+        control_->child_floor=control_->staged_payload->next_child;
         control_->payload.swap(control_->staged_payload);
         ++control_->revision;
         control_->staged_payload.reset();
@@ -1015,8 +1022,10 @@ Status StagedWrite::commit() noexcept {
 void StagedWrite::abort() noexcept {
         if(control_ && control_->active_stage_serial==serial_) {
             // A caller may have observed staged IDs even when the value never commits.
-            if(control_->payload && control_->staged_payload)
-                control_->payload->next_child=control_->staged_payload->next_child;
+            if(control_->staged_payload && control_->child_floor<control_->staged_payload->next_child)
+                control_->child_floor=control_->staged_payload->next_child;
+            if(control_->payload && control_->payload->next_child<control_->child_floor)
+                control_->payload->next_child=control_->child_floor;
             control_->staged_payload.reset();
             control_->active_stage_serial.reset();
             control_->stage_poisoned=false;
@@ -1124,6 +1133,9 @@ Status NativeData::begin_stage(const ValueLayout& expected,StagedWrite& out,
     const auto status=prepare_payload_candidate(*state_,budget,candidate,replacement_count,replacement_leaf,
         exact_aggregate,&fresh_collection);
     if(status!=Status::Ok) return replacement_leaf && status==Status::InvalidArgument?Status::Malformed:status;
+    if(!candidate || candidate->next_child<state_->payload->next_child ||
+       candidate->next_child<state_->child_floor)return Status::Error;
+    state_->child_floor=state_->payload->next_child;
     const auto serial=state_->next_serial++;
     state_->staged_payload=std::move(candidate);
     state_->active_stage_serial=serial;
