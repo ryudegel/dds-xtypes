@@ -604,16 +604,19 @@ static void exact_receive_nested_reader_only_scalar(){
     ValueInput value{};
     check(output.read(shared,value,budget)==Status::Ok && std::get<std::int64_t>(value.scalar)==17);
 }
-// AR-P0-02: 중첩 String8/16의 선언 길이 포함 관계를 따로 확인한다.
+// AR-P0-02: 중첩 문자열의 DISCARD와 TRIM이 UTF 경계와 reader 원자성을 지킨다.
 static void exact_receive_nested_text(){
+    struct Case {std::uint32_t bound;TryConstruct policy;};
+    const Case cases[]{{8,TryConstruct::Discard},{2,TryConstruct::Discard},{2,TryConstruct::Trim}};
     for(auto kind:{Kind::String8,Kind::String16})
-    for(std::uint32_t bound:{8u,2u}){
+    for(const auto& [bound,policy]:cases){
         TypeArenaBuilder b({{6,6},1000});
         for(unsigned i=0;i<6;++i)b.reserve_node();
         b.define_node(0,StringSpec{kind,4});
         b.define_node(1,StringSpec{kind,bound});
         b.define_node(2,StructSpec{"WriterChild",AggregateExt::Mutable,{},{{7,"text",0}}});
-        b.define_node(3,StructSpec{"ReaderChild",AggregateExt::Mutable,{},{{7,"text",1}}});
+        b.define_node(3,StructSpec{"ReaderChild",AggregateExt::Mutable,{},
+            {{7,"text",1,false,false,false,false,policy}}});
         b.define_node(4,StructSpec{"Writer",AggregateExt::Final,{},{{2,"child",2}}});
         b.define_node(5,StructSpec{"Reader",AggregateExt::Final,{},{{2,"child",3}}});
         const auto arena=b.freeze();
@@ -625,26 +628,28 @@ static void exact_receive_nested_text(){
         ValueLayout reader;
         check(ValueLayout::compile(TypeRef(arena,5),budget,reader)==Status::Ok);
         DynamicTypeSupport::ReceivePlan receive;
-        const auto bind=DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive);
-        if(bound==2){
-            check(bind==Status::Unsupported);
-            continue;
-        }
-        check(bind==Status::Ok);
+        check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive)==Status::Ok);
         NativeData input,output;
         check(writer.create_sample(budget,input)==Status::Ok);
         check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);
         const auto path=nested(2,7);
-        const ValueInput expected{kind,kind==Kind::String8?ScalarValue{std::string("text")}:
-            ScalarValue{std::u16string(u"\U0001F642")}};
-        check(input.write(path,expected,budget)==Status::Ok);
+        const ValueInput source{kind,kind==Kind::String8?ScalarValue{std::string("A\xc2\xb5" "Z")}:
+            ScalarValue{std::u16string(u"A\U0001F642Z")}};
+        const ValueInput previous{kind,kind==Kind::String8?ScalarValue{std::string("Q")}:
+            ScalarValue{std::u16string(u"Q")}};
+        check(input.write(path,source,budget)==Status::Ok);
+        check(output.write(path,previous,budget)==Status::Ok);
         std::vector<std::uint8_t> wire;
         check(writer.serialize(input,budget,wire)==Status::Ok);
-        check(receive.decode_exact({wire.data(),wire.size()},output,budget)==Status::Ok);
+        const bool discard=bound==2 && policy==TryConstruct::Discard;
+        const auto status=receive.decode_exact({wire.data(),wire.size()},output,budget);
+        check(status==(discard?Status::LimitExceeded:Status::Ok));
         ValueInput value{};
         check(output.read(path,value,budget)==Status::Ok && value.kind==kind);
-        if(kind==Kind::String8)check(std::get<std::string>(value.scalar)==std::get<std::string>(expected.scalar));
-        else check(std::get<std::u16string>(value.scalar)==std::get<std::u16string>(expected.scalar));
+        if(kind==Kind::String8)
+            check(std::get<std::string>(value.scalar)==(discard?"Q":bound==2?"A":std::get<std::string>(source.scalar)));
+        else
+            check(std::get<std::u16string>(value.scalar)==(discard?u"Q":bound==2?u"A":std::get<std::u16string>(source.scalar)));
     }
 }
 int main(){

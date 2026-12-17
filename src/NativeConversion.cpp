@@ -16,8 +16,26 @@ void trim_conversion_text(ValueInput& value,std::size_t count) {
         }
     }
 
+Status apply_conversion_text_policy(const NativeConversionPlan::Step& step,ValueInput& value,
+                                    OperationBudget& budget,bool& use_default) {
+    use_default=false;
+    if(step.action!=NativeConversionPlan::Action::CheckStringLength ||
+       !step.target_bound || !*step.target_bound)return Status::Ok;
+    const auto count=value.kind==Kind::String8?std::get<std::string>(value.scalar).size():
+        std::get<std::u16string>(value.scalar).size();
+    if(count<=*step.target_bound)return Status::Ok;
+    // 데이터의 알려진 길이 위반에만 owner의 정책을 적용한다.
+    // 키, 예산, 할당, 바인딩 실패는 값으로 대체할 수 없다.
+    if(step.key || step.on_failure==TryConstruct::Discard)return Status::LimitExceeded;
+    if(step.on_failure==TryConstruct::UseDefault){use_default=true;return Status::Ok;}
+    if(step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
+    const auto st=budget.charge(4,0,0);if(st!=Status::Ok)return st;
+    trim_conversion_text(value,*step.target_bound);
+    return Status::Ok;
+}
+
 Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBoundAccess& read,
-                            StagedWrite& stage,OperationBudget& budget) noexcept {
+                            StagedWrite& stage,OperationBudget& budget) {
     if(!step.target)return Status::Error;
     const DepthGuard depth(budget);if(depth.status()!=Status::Ok)return depth.status();
     std::optional<ConstBoundAccess::ChildLocation> source;
@@ -42,7 +60,8 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
             st=stage.clear_optional(target,*field.target,budget);if(st!=Status::Ok)return st;
             continue;
         }
-        if(!field.source || field.action!=NativeConversionPlan::Action::Copy)return Status::Error;
+        if(!field.source || (field.action!=NativeConversionPlan::Action::Copy &&
+                            field.action!=NativeConversionPlan::Action::CheckStringLength))return Status::Error;
         if(field.optional){
             // optional 기본형은 자식의 실제 슬롯에서 부재와 값을 구분한다.
             bool present=false;
@@ -55,6 +74,9 @@ Status copy_structure_child(const NativeConversionPlan::Step& step,const ConstBo
         ValueInput value{};
         st=read.read_slot(source->instance,*field.source,value,budget);if(st!=Status::Ok)return st;
         if(value.kind!=field.kind)return Status::Error;
+        bool use_default=false;
+        st=apply_conversion_text_policy(field,value,budget,use_default);if(st!=Status::Ok)return st;
+        if(use_default)return Status::Unsupported;
         st=stage.write_slot(target,*field.target,value,budget);if(st!=Status::Ok)return st;
     }
     return Status::Ok;
@@ -176,11 +198,11 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
         if(nested){
             if(item.key)return Status::Unsupported;
-            // 중첩 문자열은 선언 bound가 모든 writer 길이를 수용하는 경우만 복사한다.
-            // 실제 값의 UTF/길이와 owner 한도는 기존 DAT 쓰기가 다시 확인한다.
-            if(item.action==Action::CheckStringLength &&
-               WireAssignability::all_lengths_fit(leaf,writer_leaf)!=true)return Status::Unsupported;
-            item.action=Action::Copy;
+            if(item.action==Action::CheckStringLength){
+                if(WireAssignability::all_lengths_fit(leaf,writer_leaf)==true)item.action=Action::Copy;
+                // 좁은 reader의 길이 조건은 writer 전체 exact decode 이후에 검사한다.
+                else if(!writer_receive || item.on_failure==TryConstruct::UseDefault)return Status::Unsupported;
+            }
         }
         item.optional=rm.optional;
         out.push_back(std::move(item));
@@ -243,21 +265,11 @@ Status NativeConversion::execute(const NativeConversionPlan& plan,NativeData& ta
                 st=step.source?read.read_slot(1,*step.source,value,budget):read.read_root_value(value,budget);
                 if(st!=Status::Ok)return st;
                 if(value.kind!=step.kind)return Status::Error;
-                if(step.action==NativeConversionPlan::Action::CheckStringLength && step.target_bound && *step.target_bound){
-                    const auto count=value.kind==Kind::String8?std::get<std::string>(value.scalar).size():
-                        std::get<std::u16string>(value.scalar).size();
-                    if(count>*step.target_bound){
-                        // 데이터의 알려진 길이 위반에만 owner의 정책을 적용한다.
-                        // 키, 예산, 할당, 바인딩 실패는 값으로 대체할 수 없다.
-                        if(step.key || step.on_failure==TryConstruct::Discard)return Status::LimitExceeded;
-                        if(step.on_failure==TryConstruct::UseDefault){
-                            st=restore_default(step);if(st!=Status::Ok)return st;
-                            continue;
-                        }
-                        if(step.on_failure!=TryConstruct::Trim)return Status::Unsupported;
-                        st=budget.charge(4,0,0);if(st!=Status::Ok)return st;
-                        trim_conversion_text(value,*step.target_bound);
-                    }
+                bool use_default=false;
+                st=apply_conversion_text_policy(step,value,budget,use_default);if(st!=Status::Ok)return st;
+                if(use_default){
+                    st=restore_default(step);if(st!=Status::Ok)return st;
+                    continue;
                 }
                 st=step.target?stage.write_slot(1,*step.target,value,budget):stage.write_root_value(value,budget);
                 if(st!=Status::Ok)return st;

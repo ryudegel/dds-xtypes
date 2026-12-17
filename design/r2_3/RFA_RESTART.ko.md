@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-570
+
+### DCR-570 · AR-P0-02 · PARTIAL
+
+기준 `d4707b5aacda32cf6bbaff184a8602e5e6abb8bb`. writer 샘플을 전체 exact decode한 뒤 reader의 더 좁은 중첩 문자열 bound를 기존 top-level 길이 정책과 같은 함수에서 다룬다. DISCARD는 기존 reader 값을 유지하며 실패하고 TRIM은 UTF-8 continuation 및 UTF-16 surrogate 경계를 보존한다. 두 폭의 길이 초과·잘림·실패 보존 fixture를 추가했다. 변경 경로 `src/NativeConversion.cpp`, `adapters/dds_cdr/native_final_aggregate_codec_test.cpp`. 다음은 USE_DEFAULT의 실제 중첩 슬롯 기본값·optional 부재를 기존 NativeData clear 경로로 복구하는 경우다. 일반 복합 TryConstruct·컨테이너·다단계·독립 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-569
 
 ### DCR-569 · AR-P0-02 · PARTIAL
