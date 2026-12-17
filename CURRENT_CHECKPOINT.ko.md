@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-578 · AR-008 PARTIAL
+
+[42계약 대조 및 다음 순서](design/r2_3/AR_008_CDR_INTEGRATION.ko.md). 1단계 mutable header 및 collection 규칙 공유부터 진행. 009b HOLD / NO-GO. 구현 완료 전 빌드·시험·CI 보류.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-577
 
 ### DCR-577 · AR-P0-04 · PARTIAL

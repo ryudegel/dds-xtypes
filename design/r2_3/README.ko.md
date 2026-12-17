@@ -1,3 +1,5 @@
+[DCR-578 현행 CDR 경계·설계 변경 및 잔여 구현 순서](AR_008_CDR_INTEGRATION.ko.md)
+
 # R2.3-04 현재 개발 상태
 
 [최종 통합 설계](final_review/INTEGRATED_DESIGN_REVIEW_AND_D1.ko.md) / [구현 목록](final_review/IMPLEMENTATION_WORKLIST_R23.tsv) / [구현 현황](IMPLEMENTATION_PROGRESS.ko.md). 사용자 승인 완료, 기술적 조건부 GO. 정식 구현 배치 IMPL-001 C09 소스 변경 완료(미컴파일). Canonical design 1c9a46fb2b2f5b936a66d01827e3c3ff3a79b1b4; final_review/ is current derived overlay. G1–G7 검증 OPEN, 전체 구현 전 빌드/시험/CI 금지. 아래 기존 기록은 이력.
