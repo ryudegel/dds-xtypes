@@ -98,9 +98,15 @@ MinimalTypeObject MinimalXcdr2Wire::decode_wire_object(const MinimalHash& id,std
 MinimalOrdinaryWireEvidence MinimalXcdr2Wire::decode_ordinary_evidence(const MinimalHash& id,
             std::string_view received,const MinimalDependencies& dependencies,
             std::size_t max_bytes,std::size_t steps) {
+        return decode_ordinary_evidence_impl(id,received,dependencies,max_bytes,steps,nullptr);
+    }
+
+MinimalOrdinaryWireEvidence MinimalXcdr2Wire::decode_ordinary_evidence_impl(const MinimalHash& id,
+            std::string_view received,const MinimalDependencies& dependencies,std::size_t max_bytes,
+            std::size_t steps,std::vector<detail::VerifiedLookupObject>* lookup) {
         std::vector<MinimalOrdinaryWireEvidence::Dependency> extents;
         std::vector<std::uint8_t> canonical;
-        auto object=decode_and_verify_ordinary(id,received,dependencies,max_bytes,steps,&extents,&canonical);
+        auto object=decode_and_verify_ordinary(id,received,dependencies,max_bytes,steps,&extents,&canonical,lookup);
         for (const auto& dep:extents)
             if (dep.id.bytes==id.bytes) throw std::invalid_argument("recursive direct Minimal hash");
         return MinimalOrdinaryWireEvidence(id,std::move(canonical),std::move(object),std::move(extents));

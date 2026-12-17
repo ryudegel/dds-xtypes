@@ -143,6 +143,12 @@ private:
     friend class TypeInformationWire;
     friend class CompleteXcdr2;
     friend class MinimalXcdr2;
+    friend class NativeOrdinaryProjection;
+
+    // 발행 전 지역 후보에만 해시 검증이 끝난 의존 본문을 이동한다.
+    static MinimalOrdinaryWireEvidence decode_ordinary_evidence_impl(const MinimalHash& id,
+            std::string_view received,const MinimalDependencies& dependencies,
+            std::size_t max_bytes,std::size_t steps,std::vector<detail::VerifiedLookupObject>* lookup);
     explicit MinimalXcdr2Wire(std::size_t max_bytes,const EquivalenceHash* local_component=nullptr,
                               cdr::Endianness endian=cdr::Endianness::LITTLE)
         :buffer_(cdr::CdrVersion::XCDR2,endian,max_bytes),local_component_(local_component) {
@@ -159,7 +165,8 @@ private:
     static MinimalTypeObject decode_and_verify_ordinary(const MinimalHash& id,std::string_view received,
             const MinimalDependencies& dependencies,std::size_t max_bytes,std::size_t steps,
             std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents,
-            std::vector<std::uint8_t>* retained_bytes=nullptr) {
+            std::vector<std::uint8_t>* retained_bytes=nullptr,
+            std::vector<detail::VerifiedLookupObject>* lookup=nullptr) {
         if (received.size()>max_bytes) throw std::length_error("Minimal TypeObject received byte limit");
         MinimalXcdr2Wire reader(max_bytes);
         require_valid_wire(reader.buffer_.borrow_input(
@@ -167,13 +174,14 @@ private:
         // Root decode 이후 ordinary validation/re-encode가 같은 잔여 작업량을 받는다.
         auto object=reader.read_type_object(steps);
         require_valid_wire(reader.buffer_.remaining()==0);
-        verify_ordinary_bytes(id,object,received,dependencies,max_bytes,steps,extents,retained_bytes);
+        verify_ordinary_bytes(id,object,received,dependencies,max_bytes,steps,extents,retained_bytes,lookup);
         return object;
     }
     static void verify_ordinary_bytes(const MinimalHash& id,const MinimalTypeObject& decoded,
             std::string_view received,const MinimalDependencies& dependencies,std::size_t max_bytes,std::size_t steps,
             std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents,
-            std::vector<std::uint8_t>* retained_bytes=nullptr) {
+            std::vector<std::uint8_t>* retained_bytes=nullptr,
+            std::vector<detail::VerifiedLookupObject>* lookup=nullptr) {
         if (received.size()>max_bytes) throw std::length_error("Minimal TypeObject received byte limit");
         const MinimalComponents components;
         Validator validator(dependencies,components,steps,MinimalProjectionPolicy{},true);
@@ -186,7 +194,7 @@ private:
         debit_read(remaining,canonical.size());
         verify_hash(id.bytes,canonical);
         max_bytes-=canonical.size();
-        verify_objects(validator,max_bytes,extents,&remaining);
+        verify_objects(validator,max_bytes,extents,&remaining,lookup);
         if(retained_bytes) *retained_bytes=std::move(canonical);
     }
     static std::vector<std::uint8_t> encode_ordinary_checked(const MinimalTypeObject& object,
@@ -199,15 +207,18 @@ private:
     }
     static void verify_objects(const Validator& validator,std::size_t& remaining_bytes,
             std::vector<MinimalOrdinaryWireEvidence::Dependency>* extents=nullptr,
-            std::size_t* remaining_steps=nullptr) {
+            std::size_t* remaining_steps=nullptr,
+            std::vector<detail::VerifiedLookupObject>* lookup=nullptr) {
         for (const auto& state:validator.object_states_) {
             const auto& object=validator.objects_.at(state.first);
-            const auto bytes=remaining_steps?encode_ordinary_checked(object,remaining_bytes,*remaining_steps):
+            auto bytes=remaining_steps?encode_ordinary_checked(object,remaining_bytes,*remaining_steps):
                 encode_validated(object,remaining_bytes);
             if(remaining_steps)debit_read(*remaining_steps,bytes.size());
             verify_hash(state.first,bytes);
             remaining_bytes-=bytes.size();
-            if (extents) extents->push_back({MinimalHash{state.first},bytes.size()});
+            const MinimalHash id{state.first};
+            if (extents) extents->push_back({id,bytes.size()});
+            if (lookup) lookup->push_back(MinimalOrdinaryWireEvidence::seal_lookup_object(id,std::move(bytes)));
         }
     }
     static bool verify_closure(const Validator& validator,std::size_t remaining_bytes) {

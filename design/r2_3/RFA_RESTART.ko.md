@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-574
+
+### DCR-574 · AR-P0-03 · PARTIAL
+
+기준 `b55887f445a12cb8ff759a9c97052cb3da39a36f`. 로컬 ordinary 광고에서 기존 Minimal 폐쇄 검사로 해시·크기가 확인된 의존 본문을 조회 저장 후보에 이동한다. 개별 Minimal 재인코딩·재디코딩을 없애고 두 도메인 투영, 기존 Complete 검증, 누적 예산과 저장/출력 원자성을 유지한다. 공유 Minimal ID의 하위 의존 본문까지 실제 조회 hash/extent와 저장 실패 상태를 대조하는 fixture를 확장했다. 변경 경로 `adapters/dds_cdr/OrdinaryWireEvidence.hpp`, `adapters/dds_cdr/MinimalXcdr2Wire.hpp`, `adapters/dds_cdr/TypeObjectWire.cpp`, `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. 다음은 CompleteXcdr2Wire::verify_ordinary 및 OrdinaryTypeInformation.cpp의 Complete 의존 본문도 동일한 검증 단계에서 재사용하는 범위다. 로컬 광고 lease/endpoint, SCC 광고 크기·RTPS 송출 및 실행·독립 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-573
 
 ### DCR-573 · AR-P0-03 · PARTIAL

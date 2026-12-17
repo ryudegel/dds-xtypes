@@ -56,7 +56,7 @@ public:
     const std::vector<std::uint8_t>& root_bytes() const && = delete;
     // 정규 본문 소유권을 저장소 전용 증거로 이전한다. decode DTO만으로는 이 타입을 만들 수 없다.
     detail::VerifiedLookupObject take_lookup_object() && {
-        return detail::VerifiedLookupObject(TypeIdentifier{id_},std::move(root_bytes_));
+        return seal_lookup_object(id_,std::move(root_bytes_));
     }
     const Object& root() const & noexcept { return object_; }
     const Object& root() const && = delete;
@@ -66,6 +66,10 @@ public:
 private:
     friend class CompleteXcdr2Wire;
     friend class MinimalXcdr2Wire;
+
+    static detail::VerifiedLookupObject seal_lookup_object(Hash id,std::vector<std::uint8_t> canonical) {
+        return detail::VerifiedLookupObject(TypeIdentifier{id},std::move(canonical));
+    }
 
     OrdinaryWireEvidence(Hash id,std::vector<std::uint8_t> root_bytes,Object object,std::vector<Dependency> dependencies)
         : id_(id),root_bytes_(std::move(root_bytes)),object_(std::move(object)),dependencies_(std::move(dependencies)) {}

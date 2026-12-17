@@ -369,24 +369,26 @@ public:
         const MinimalHash m{equivalence_hash_bytes(body(mb))};
         reserve();
         auto ce=CompleteXcdr2Wire::decode_ordinary_evidence(c,body(cb),complete,bytes,steps);
+        if(records){
+            const auto c_count=complete.size(),m_count=minimal.size();
+            const auto max=(std::numeric_limits<std::size_t>::max)()/sizeof(detail::VerifiedLookupObject);
+            if(max<2 || c_count>max-2 || m_count>max-2-c_count)return Status::LimitExceeded;
+            const auto count=c_count+m_count+2;
+            check(budget.charge(count,count,count*sizeof(detail::VerifiedLookupObject)));
+            records->reserve(count);
+        }
         reserve();
-        auto me=MinimalXcdr2Wire::decode_ordinary_evidence(m,body(mb),minimal,bytes,steps);
+        // Minimal 닫힘 검사에서 해시와 extent를 확인한 바이트를 같은 후보로 이동한다.
+        auto me=MinimalXcdr2Wire::decode_ordinary_evidence_impl(m,body(mb),minimal,bytes,steps,records);
         // ROOT 디코딩에 쓴 동일한 카탈로그를 유지하고 두 도메인의 투영 검사는 그대로 거친다.
         const auto status=OrdinaryTypeInformation::describe_verified_closure(
             ce,me,complete,minimal,ids,bytes,steps,budget,out,nullptr);
         if(status!=Status::Ok || !records)return status;
 
-        const auto c_count=out->complete_dependencies().size();
-        const auto m_count=out->minimal_dependencies().size();
-        const auto max=(std::numeric_limits<std::size_t>::max)()/sizeof(detail::VerifiedLookupObject);
-        if(max<2 || c_count>max-2 || m_count>max-2-c_count)return Status::LimitExceeded;
-        const auto count=c_count+m_count+2;
-        check(budget.charge(count,count,count*sizeof(detail::VerifiedLookupObject)));
-        records->reserve(count);
+        if(records->size()!=out->minimal_dependencies().size())return Status::Error;
         records->push_back(std::move(ce).take_lookup_object());
         records->push_back(std::move(me).take_lookup_object());
-        // 광고의 두 검증 폐쇄에 들어 있는 ID와 크기만 조회 레코드로 준비한다.
-        // 원본 canonical codec의 검증을 거쳐 증거를 발급하며 하위 작업을 선차감한다.
+        // Complete 의존 레코드는 기존의 개별 정규 검증과 작업량 선차감을 유지한다.
         for(const auto& dep:out->complete_dependencies()){
             const auto object=complete.find(dep.id.bytes);
             if(object==complete.end())return Status::Error;
@@ -396,16 +398,6 @@ public:
             reserve();
             records->push_back(CompleteXcdr2Wire::decode_ordinary_evidence(dep.id,body(canonical),
                 complete,bytes,steps).take_lookup_object());
-        }
-        for(const auto& dep:out->minimal_dependencies()){
-            const auto object=minimal.find(dep.id.bytes);
-            if(object==minimal.end())return Status::Error;
-            reserve();
-            const auto canonical=MinimalXcdr2Wire::encode_object(object->second,minimal,bytes,steps);
-            if(canonical.size()!=dep.serialized_body_size)return Status::Error;
-            reserve();
-            records->push_back(MinimalXcdr2Wire::decode_ordinary_evidence(dep.id,body(canonical),
-                minimal,bytes,steps).take_lookup_object());
         }
         return Status::Ok;
     }

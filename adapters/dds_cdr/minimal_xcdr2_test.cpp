@@ -45,20 +45,21 @@ w::MinimalHash check_vector(const w::MinimalTypeObject& object,std::string_view 
 }
 
 int main() {
-    // 이름만 다른 Complete 의존 타입 두 개가 동일 canonical Minimal 본문을 공유한다.
+    // Minimal의 공유 본문과 그 하위 의존 본문 모두 조회에서 재사용한다.
     {
         using namespace dds::xtypes::detail;
-        TypeArenaBuilder builder({{4,8},1000});
-        for(NodeId i=0;i<4;++i)builder.reserve_node();
+        TypeArenaBuilder builder({{5,8},1000});
+        for(NodeId i=0;i<5;++i)builder.reserve_node();
         builder.define_node(0,PrimitiveSpec{Kind::Int32});
-        builder.define_node(1,StructSpec{"Left",AggregateExt::Final,{},{{1,"value",0}}});
-        builder.define_node(2,StructSpec{"Right",AggregateExt::Final,{},{{1,"value",0}}});
-        builder.define_node(3,StructSpec{"Pair",AggregateExt::Final,{},{{1,"left",1},{2,"right",2}}});
+        builder.define_node(1,StructSpec{"Leaf",AggregateExt::Final,{},{{1,"value",0}}});
+        builder.define_node(2,StructSpec{"Left",AggregateExt::Final,{},{{1,"child",1}}});
+        builder.define_node(3,StructSpec{"Right",AggregateExt::Final,{},{{1,"child",1}}});
+        builder.define_node(4,StructSpec{"Pair",AggregateExt::Final,{},{{1,"left",2},{2,"right",3}}});
         OperationBudget budget({200000,10000,64,8*1024*1024});
         std::optional<w::OrdinaryTypeInformation> result;
-        const TypeRef native(builder.freeze(),3);
+        const TypeRef native(builder.freeze(),4);
         check(w::OrdinaryTypeInformation::from_native(native,4096,1000,budget,result)==Status::Ok);
-        check(result && result->complete_dependencies().size()==2 && result->minimal_dependencies().size()==1);
+        check(result && result->complete_dependencies().size()==3 && result->minimal_dependencies().size()==2);
 
         // 한 도메인이나 root만 등록된 상태에서는 광고 후보를 발행하지 않는다.
         const auto endian=dds::cdr::Endianness::BIG;
@@ -66,13 +67,15 @@ int main() {
             return std::string_view(reinterpret_cast<const char*>(body.data()),body.size());
         };
         std::vector<std::uint8_t> advertisement{42};
-        TypeLookupStore too_small(4,65536,8);
-        TypeLookupStore store(5,65536,8);
+        TypeLookupStore too_small(6,65536,8);
+        TypeLookupStore store(7,65536,8);
         check(w::prepare_native_ordinary_advertisement(native,too_small,endian,4096,1000,budget,advertisement)==
             Status::LimitExceeded && advertisement==std::vector<std::uint8_t>{42});
         TypeObjectReply lookup;
         check(too_small.get_types({{w::TypeIdentifier{result->complete().id}}},budget,lookup)==Status::NotFound);
         check(too_small.get_types({{w::TypeIdentifier{result->minimal().id}}},budget,lookup)==Status::NotFound);
+        for(const auto& dep:result->minimal_dependencies())
+            check(too_small.get_types({{w::TypeIdentifier{dep.id}}},budget,lookup)==Status::NotFound);
 
         check(w::prepare_native_ordinary_advertisement(native,store,endian,4096,1000,budget,advertisement)==Status::Ok);
         const auto advertised=w::TypeInformationWire::decode(body_view(advertisement),4096,1000,endian);
