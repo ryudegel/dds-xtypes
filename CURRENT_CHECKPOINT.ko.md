@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-581 · AR-P0-01 / P0-02 / P1-02 PARTIAL
+
+DynamicTypeSupport::bind_graph_receive에서 일반 graph 수신과 ReceivePlan의 writer decoder 생성·map admission·예상 encoding 결정을 공유한다. 기존 TX plan은 같은 layout에만 허용하며 명시 RX 없이는 수신할 수 없다. 이종 수신의 writer exact 검증 및 변환 순서는 유지했다. native_final_aggregate_codec_test.cpp에 RX 비활성 및 잘못된 map 재바인딩 후 기존 진화 계획 보존 사례를 작성했다. 다음은 primitive/flat FINAL과 graph의 실행 범위, prefix·maximum 및 예산 차이를 정리하고 동등한 경로부터 전환한다. 008 PARTIAL / 009b HOLD / 제품 NO-GO. 구현 완료 전 빌드·시험·CI 미실행.
+
 ## 2026-12-17 · DCR-580 · AR-P0-01 / P1-02 PARTIAL
 
 DCR-578 2단계. DynamicCodec.hpp의 bare profile 유효성, 표현 일치, 한도 포함 완전 일치를 분리했다. DynamicTypeSupport.cpp prepare는 세 종류의 plan에 동일한 TX/RX 바인딩 순서를 사용한다. 같은 layout에서 동일 본문 profile(graph는 map 포함)이면 재컴파일 비용을 차감하지 않고 TX plan을 재사용한다. RX 실행 허용 및 frame 검사는 독립 유지한다. bare exact/prefix는 같은 profile 검사를 사용한다. native_final_aggregate_codec_test.cpp에 잘못된 RX의 기존 support 보존, 한도 불일치, BIG 수신/LITTLE 송신 사례를 작성했다. 세 실행 경로 자체는 남아 있다. 다음은 graph 수신·진화 바인딩 공통화 및 경로별 지원 차이 점검. 008 PARTIAL / 009b HOLD / 제품 NO-GO. 구현 완료 전 빌드·시험·CI 미실행.

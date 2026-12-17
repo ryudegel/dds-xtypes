@@ -412,6 +412,13 @@ static void exact_receive_nested_structure(AggregateExt extensibility,bool optio
     }
     DynamicTypeSupport::ReceivePlan receive;
     check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,options,budget,receive)==Status::Ok);
+    // 실패한 재바인딩은 기존 진화 계획을 변경하지 않는다. 아래 decode가 그 계획을 사용한다.
+    auto denied_rx=options;
+    denied_rx.rx.reset();
+    check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,denied_rx,budget,receive)==Status::Unsupported);
+    auto invalid_map=options;
+    invalid_map.rx_map=static_cast<dds::cdr::Xcdr2MapProfile>(99);
+    check(DynamicTypeSupport::ReceivePlan::bind(writer.layout(),reader,invalid_map,budget,receive)==Status::InvalidArgument);
     NativeData input,output;
     check(writer.create_sample(budget,input)==Status::Ok);
     check(NativeData::create(reader,{},options.limits,budget,output)==Status::Ok);

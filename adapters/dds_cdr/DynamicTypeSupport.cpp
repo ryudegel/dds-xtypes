@@ -25,6 +25,31 @@ Status inspect_sample_frame(ByteView frame,cdr::WireContext context,const BarePr
 }
 } // namespace
 
+// 동일 타입과 진화 수신 모두 writer의 실제 표현으로 decoder를 확정한다.
+// prepared_tx는 같은 layout의 불변 IR만 제공하며 RX 권한을 부여하지 않는다.
+Status DynamicTypeSupport::bind_graph_receive(const ValueLayout& writer,const DynamicSupportOptions& options,
+            const WirePlan* prepared_tx,OperationBudget& budget,DynamicDecoder& decoder,cdr::Encoding& expected) noexcept {
+    if(!writer)return Status::InvalidArgument;
+    if(!options.graph || !options.rx)return Status::Unsupported;
+    WirePlan wire;
+    if(prepared_tx){
+        if(!*prepared_tx || prepared_tx->layout().identity()!=writer.identity())return Status::InvalidArgument;
+        if(prepared_tx->profile().matches(*options.rx) && prepared_tx->map_profile()==options.rx_map)
+            wire=*prepared_tx;
+        else{
+            const auto st=WirePlan::compile(prepared_tx->ir(),*options.rx,options.rx_map,budget,wire);
+            if(st!=Status::Ok)return st;
+        }
+    }else{
+        const auto st=WirePlan::compile(writer,*options.rx,options.rx_map,budget,wire);
+        if(st!=Status::Ok)return st;
+    }
+    const auto st=PrimitiveDynamicSupport::bind_decoder(wire,writer,options.rx,options.rx_map,budget,decoder);
+    if(st!=Status::Ok)return st;
+    expected=encoding(wire.entry(wire.root()).extensibility,wire.profile().version);
+    return Status::Ok;
+}
+
 Status DynamicTypeSupport::ReceivePlan::bind(const ValueLayout& writer,const ValueLayout& reader,
         const DynamicSupportOptions& receive,OperationBudget& budget,ReceivePlan& out) noexcept {
     if(!writer || !reader)return Status::InvalidArgument;
@@ -40,12 +65,8 @@ Status DynamicTypeSupport::ReceivePlan::bind(const ValueLayout& writer,const Val
         const auto allowed=admit_sample_profile(reader,next.rx_,budget);
         if(allowed!=Status::Ok)return allowed;
     }
-    WirePlan wire;
-    auto st=WirePlan::compile(writer,next.rx_,receive.rx_map,budget,wire);
+    auto st=DynamicTypeSupport::bind_graph_receive(writer,receive,nullptr,budget,next.decoder_,next.encoding_);
     if(st!=Status::Ok)return st;
-    st=PrimitiveDynamicSupport::bind_decoder(wire,writer,receive.rx,receive.rx_map,budget,next.decoder_);
-    if(st!=Status::Ok)return st;
-    next.encoding_=DynamicTypeSupport::encoding(wire.entry(wire.root()).extensibility,next.rx_.version);
     if(!exact){
         // 검증한 writer wire profile을 사용하는 수신 계획에만 표현 근거를 전달한다.
         const auto version=next.rx_.version;
@@ -666,18 +687,14 @@ Status DynamicTypeSupport::prepare(const ValueLayout& layout,const DynamicSuppor
                 next.tx_encoding_=encoding(tx.entry(tx.root()).extensibility,options.tx.version);
             if(!options.rx)return Status::Ok;
 
-            Plan rx=tx;
-            if(!options.tx.matches(*options.rx) || (graph && options.tx_map!=options.rx_map)){
-                if constexpr(graph)
-                    st=Plan::compile(tx.ir(),*options.rx,options.rx_map,budget,rx);
-                else
-                    st=Plan::compile(layout,*options.rx,budget,rx);
-                if(st!=Status::Ok)return st;
-            }
             if constexpr(graph){
-                next.rx_encoding_=encoding(rx.entry(rx.root()).extensibility,options.rx->version);
-                return PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,options.rx_map,budget,next.decoder_);
+                return bind_graph_receive(layout,options,&tx,budget,next.decoder_,next.rx_encoding_);
             }else{
+                Plan rx=tx;
+                if(!options.tx.matches(*options.rx)){
+                    st=Plan::compile(layout,*options.rx,budget,rx);
+                    if(st!=Status::Ok)return st;
+                }
                 return PrimitiveDynamicSupport::bind_decoder(rx,layout,options.rx,budget,next.decoder_);
             }
         };

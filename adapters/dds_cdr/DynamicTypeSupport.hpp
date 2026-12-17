@@ -208,6 +208,8 @@ private:
     bool graph_enabled() const noexcept;
     // PSM owner는 호출 내내 안정되어야 한다. root만 빌리고 loan 승격/추가 refcount는 없다.
     static const std::shared_ptr<NativeData>* owning_root(const BindingDataReference& ref) noexcept;
+    static Status bind_graph_receive(const ValueLayout& writer,const DynamicSupportOptions& options,
+            const WirePlan* prepared_tx,OperationBudget& budget,DynamicDecoder& decoder,cdr::Encoding& expected) noexcept;
     static Status prepare(const ValueLayout& layout,const DynamicSupportOptions& options,
                           OperationBudget& budget,State& next) noexcept;
     static Status make_state(std::string_view name,const ValueLayout& layout,const DynamicSupportOptions& options,
