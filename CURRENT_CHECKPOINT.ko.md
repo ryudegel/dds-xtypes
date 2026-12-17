@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-579 · AR-P0-01 / P1-02 PARTIAL
+
+[DCR-578 1단계](design/r2_3/AR_008_CDR_INTEGRATION.ko.md). DynamicCodec.cpp의 mutable_member_form으로 구조체 쓰기와 실측·최대 크기 헤더 선택을 공유한다. mutable_header_size는 Core calculator에 위임한다. union discriminator compact, branch sized 유지. collection_form과 size_collection_prefix로 배열·sequence·map 실측과 최대 증명에서 count와 DHEADER 본문 시작 위치를 공유한다. primitive bulk 및 실제 CollectionCodec IO, 별도 RX probe는 유지했다. 다음은 2단계 TX/RX profile 및 바인딩 중복 정리. 세 실행 경로 통합과 일반 진화는 OPEN. 구현 완료까지 configure/build/compile/link/install/test/CI/benchmark NOT RUN. 008 PARTIAL / 009b HOLD / 제품 NO-GO.
+
 ## 2026-12-17 · DCR-578 · AR-008 PARTIAL
 
 [42계약 대조 및 다음 순서](design/r2_3/AR_008_CDR_INTEGRATION.ko.md). 1단계 mutable header 및 collection 규칙 공유부터 진행. 009b HOLD / NO-GO. 구현 완료 전 빌드·시험·CI 보류.

@@ -3,6 +3,38 @@
 
 namespace dds::xtypes::detail {
 
+namespace {
+// Core가 헤더를 기록한다. 형식 선택만 실측·최대 증명·구조체 송신에서 공유한다.
+enum class MutableForm {Compact,Sized};
+
+MutableForm mutable_member_form(const WirePlan::Entry& child,bool force_sized) noexcept {
+    return !force_sized && child.leaf && !child.leaf.text()?MutableForm::Compact:MutableForm::Sized;
+}
+
+bool mutable_header_size(cdr::CdrSizeCalculator& size,cdr::CdrVersion version,
+                         MemberId id,std::size_t width,MutableForm form) {
+    if(form==MutableForm::Sized)return size.sized_member_header(id);
+    const auto length=static_cast<std::uint32_t>(width);
+    return version==cdr::CdrVersion::XCDR1?size.parameter_header(id,length):size.compact_emheader(length);
+}
+
+struct CollectionForm {bool delimited,counted;};
+
+// Core CollectionCodec::write와 같은 경계. DHEADER 길이에 count는 포함하고 헤더 자체는 제외한다.
+CollectionForm collection_form(cdr::CdrVersion version,Kind kind,bool primitive,
+                               cdr::Xcdr2MapProfile profile) noexcept {
+    const bool delimited=version==cdr::CdrVersion::XCDR2 && !primitive;
+    const bool printed=delimited && kind==Kind::Map && profile==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
+    return {delimited,kind!=Kind::Array && !printed};
+}
+
+bool size_collection_prefix(cdr::CdrSizeCalculator& size,CollectionForm form,std::size_t& start) {
+    if(form.delimited && !size.dheader())return false;
+    start=size.size();
+    return !form.counted || size.scalar(4);
+}
+} // namespace
+
 // Native/schema 경로의 state allocation, budget debit 및 atomic publish는 한 곳에 둔다.
 Status WirePlan::compile(const SerializationIR& ir,BarePrimitiveProfile profile,
                          cdr::Xcdr2MapProfile map_profile,OperationBudget& budget,WirePlan& out) noexcept {
@@ -234,8 +266,8 @@ Status GraphMaximum::union_members(cdr::CdrSizeCalculator& size,const WirePlan::
     const bool mut=e.extensibility==cdr::Extensibility::MUTABLE;
     if(mut){
         if(!e.mutable_union_zero)return Status::Unsupported;
-        const auto width=static_cast<std::uint32_t>(disc.leaf.width());
-        if(!(v1()?size.parameter_header(0,width):size.compact_emheader(width)))return Status::LimitExceeded;
+        if(!mutable_header_size(size,plan_.profile().version,0,disc.leaf.width(),MutableForm::Compact))
+            return Status::LimitExceeded;
     }
     Status st=Status::Error;
     if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=node(size,*e.discriminator,depth+1);}
@@ -251,7 +283,8 @@ Status GraphMaximum::union_members(cdr::CdrSizeCalculator& size,const WirePlan::
         // 각 도달 가능 branch를 동일한 discriminator 끝/원점에서 비교한다.
         // no-active는 여기서 끝나므로 어느 branch보다 커질 수 없다.
         auto candidate=size;
-        if(mut && !candidate.sized_member_header(branch.id))return Status::LimitExceeded;
+        if(mut && !mutable_header_size(candidate,plan_.profile().version,branch.id,0,MutableForm::Sized))
+            return Status::LimitExceeded;
         const auto body=candidate.size();
         if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(candidate);st=node(candidate,branch.child,depth+1);}
         else st=node(candidate,branch.child,depth+1);
@@ -288,17 +321,15 @@ Status GraphMaximum::map(cdr::CdrSizeCalculator& size,std::uint32_t index,const 
     default:return Status::Unsupported;
     }
     if(count>(std::numeric_limits<std::uint32_t>::max)())return Status::Unsupported;
-    const bool delimited=!v1() && !e.primitive_collection;
-    if(delimited && !size.dheader())return Status::LimitExceeded;
-    const auto start=size.size();
-    const bool printed=delimited && plan_.map_profile()==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
-    if(!printed && !size.scalar(4))return Status::LimitExceeded;
+    const auto form=collection_form(plan_.profile().version,e.kind,e.primitive_collection,plan_.map_profile());
+    std::size_t start=0;
+    if(!size_collection_prefix(size,form,start))return Status::LimitExceeded;
     // 각 서로 다른 key와 반복 가능한 최대 value는 독립적으로 선택된다.
     for(std::uint64_t i=0;i<count;++i){
         auto st=node(size,*e.key,depth+1);if(st!=Status::Ok)return st;
         st=node(size,*e.element,depth+1);if(st!=Status::Ok)return st;
     }
-    return delimited && size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?
+    return form.delimited && size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?
         Status::LimitExceeded:Status::Ok;
 }
 
@@ -336,25 +367,26 @@ Status GraphMaximum::node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::
             if(!child.leaf || child.leaf.text())return Status::Error;
             return size.sequence(count,child.leaf.width())?Status::Ok:Status::LimitExceeded;
         }
-        if(!v1() && !size.dheader())return Status::LimitExceeded;
-        const auto start=size.size();
-        if(!size.scalar(4))return Status::LimitExceeded;
+        const auto form=collection_form(plan_.profile().version,e.kind,e.primitive_collection,plan_.map_profile());
+        std::size_t start=0;
+        if(!size_collection_prefix(size,form,start))return Status::LimitExceeded;
         // 정렬 후의 끝 오프셋은 입력 오프셋에 대해 단조 증가한다.
         // 증명된 원소 최대를 선언 개수만큼 반복하면 실제로 달성되며,
         // 각 방문의 예산과 지원 여부는 하위 증명에서 그대로 검사한다.
         for(std::size_t i=0;i<count;++i){
             st=node(size,*e.element,depth+1);if(st!=Status::Ok)return st;
         }
-        return !v1() && size.size()-start>wire_limit?Status::LimitExceeded:Status::Ok;
+        return form.delimited && size.size()-start>wire_limit?Status::LimitExceeded:Status::Ok;
     }
     if(e.kind==Kind::Map)return map(size,index,e,depth);
     if(e.kind==Kind::Array){
         const auto& child=plan_.entry(*e.element);
         if(e.primitive_collection)return size.array(e.extent,child.leaf.width())?Status::Ok:Status::LimitExceeded;
-        if(!v1() && !size.dheader())return Status::LimitExceeded;
-        const auto start=size.size();
+        const auto form=collection_form(plan_.profile().version,e.kind,e.primitive_collection,plan_.map_profile());
+        std::size_t start=0;
+        if(!size_collection_prefix(size,form,start))return Status::LimitExceeded;
         for(std::size_t i=0;i<e.extent;++i){st=node(size,*e.element,depth+1);if(st!=Status::Ok)return st;}
-        return !v1() && size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?Status::LimitExceeded:Status::Ok;
+        return form.delimited && size.size()-start>(std::numeric_limits<std::uint32_t>::max)()?Status::LimitExceeded:Status::Ok;
     }
     if(e.kind!=Kind::Structure && e.kind!=Kind::Union)return Status::Unsupported;
     const bool mut=e.extensibility==cdr::Extensibility::MUTABLE;
@@ -384,10 +416,8 @@ Status GraphMaximum::node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::
         }
         const auto& child=plan_.entry(m.child);
         if(mut){
-            const bool fixed=child.leaf && !child.leaf.text();
-            if(!(fixed?(v1()?size.parameter_header(m.id,static_cast<std::uint32_t>(child.leaf.width())):
-                    size.compact_emheader(static_cast<std::uint32_t>(child.leaf.width()))):size.sized_member_header(m.id)))
-                return Status::LimitExceeded;
+            if(!mutable_header_size(size,plan_.profile().version,m.id,child.leaf.width(),
+                                    mutable_member_form(child,false)))return Status::LimitExceeded;
         }
         const auto body=size.size();
         if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=node(size,m.child,depth+1);}
@@ -432,10 +462,8 @@ Status GraphSizer::scalar(cdr::CdrSizeCalculator& size,const WirePlan::Entry& e,
 
 Status GraphSizer::parameter(cdr::CdrSizeCalculator& size,const WirePlan::Member& m,std::uint64_t id,std::size_t depth,bool force_sized) {
         const auto& child=plan_.entry(m.child);
-        const bool fixed=!force_sized && child.leaf && !child.leaf.text();
-        if(! (fixed?(v1()?size.parameter_header(m.id,static_cast<std::uint32_t>(child.leaf.width())):
-                   size.compact_emheader(static_cast<std::uint32_t>(child.leaf.width()))):size.sized_member_header(m.id)))
-            return Status::LimitExceeded;
+        if(!mutable_header_size(size,plan_.profile().version,m.id,child.leaf.width(),
+                                mutable_member_form(child,force_sized)))return Status::LimitExceeded;
         const auto start=size.size();
         Status st=Status::Error;
         if(v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=member(size,m,id,depth);}
@@ -463,8 +491,8 @@ Status GraphSizer::aggregate(cdr::CdrSizeCalculator& size,const WirePlan::Entry&
         if(e.kind==Kind::Union){
             ValueInput v{};auto st=access_.union_discriminator(id,v,budget_);if(st!=Status::Ok)return st;
             const auto& disc=plan_.entry(*e.discriminator);
-            if(mut && !(v1()?size.parameter_header(0,static_cast<std::uint32_t>(disc.leaf.width())):
-                        size.compact_emheader(static_cast<std::uint32_t>(disc.leaf.width()))))return Status::LimitExceeded;
+            if(mut && !mutable_header_size(size,plan_.profile().version,0,disc.leaf.width(),MutableForm::Compact))
+                return Status::LimitExceeded;
             if(mut && v1()){cdr::CdrSizeCalculator::ScopedOrigin origin(size);st=scalar(size,disc,v);}
             else st=scalar(size,disc,v);
             if(st!=Status::Ok)return st;
@@ -503,11 +531,9 @@ Status GraphSizer::node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::ui
         const auto& child=plan_.entry(*e.element);
         if(e.primitive_collection && e.kind!=Kind::Map)
             return result(e.kind==Kind::Array?size.array(count,child.leaf.width()):size.sequence(count,child.leaf.width()));
-        const bool delimited=!v1() && !e.primitive_collection;
-        if(delimited && !size.dheader())return Status::LimitExceeded;
-        const auto start=size.size();
-        const bool printed=delimited && e.kind==Kind::Map && plan_.map_profile()==cdr::Xcdr2MapProfile::XTYPES_1_3_PRINTED;
-        if(e.kind!=Kind::Array && !printed && !size.scalar(4))return Status::LimitExceeded;
+        const auto form=collection_form(plan_.profile().version,e.kind,e.primitive_collection,plan_.map_profile());
+        std::size_t start=0;
+        if(!size_collection_prefix(size,form,start))return Status::LimitExceeded;
         for(std::size_t i=0;i<count;++i){
             st=budget_.charge(1,1,0);if(st!=Status::Ok)return st;
             std::uint64_t instance=0;
@@ -535,7 +561,7 @@ Status GraphSizer::node(cdr::CdrSizeCalculator& size,std::uint32_t index,std::ui
             }
             if(st!=Status::Ok)return st;
         }
-        return result(!delimited || length_ok(size.size()-start));
+        return result(!form.delimited || length_ok(size.size()-start));
     }
 
 Status CanonicalKeyProjection::lower(const ValueLayout& layout,std::size_t byte_limit,OperationBudget& budget,
@@ -770,7 +796,7 @@ bool GraphWriter::mutable_body(cdr::CdrBuffer& b,void* opaque) {
             }
             MemberContext context{c,m};
             const auto& child=self.plan_.entry(m.child);
-            const bool ok=child.leaf && !child.leaf.text()?
+            const bool ok=mutable_member_form(child,false)==MutableForm::Compact?
                 cdr::AggregateCodec::write_mutable_member_compact(b,m.id,m.must_understand,
                     static_cast<std::uint32_t>(child.leaf.width()),member_body,&context):
                 cdr::AggregateCodec::write_mutable_member_sized(b,m.id,m.must_understand,member_body,&context);
