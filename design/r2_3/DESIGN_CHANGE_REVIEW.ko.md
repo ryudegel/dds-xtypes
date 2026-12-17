@@ -493,3 +493,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-561 · AR-P0-05 · PARTIAL
 
 기준 `40051db018ce08e77099e15f77e18717dd6a6616`. DAT 소멸 전 실행 예산에 실제 부모 조회 비용을 포함했다. 물리 슬롯과 논리 ID가 어긋나면 이진 탐색의 상한을 차감하며, 원소 수 예산은 기존 의미를 유지한다. 중단된 stage 뒤 ID 간격이 생긴 선택적 복합 데이터에서 예산 실패 후에도 후보 자식을 유지하는 fixture를 추가했다. 변경 경로 `src/NativeData.cpp`, `tests/native_optional_compound_test.cpp`. P0-05 전체 복제·allocator 피크 및 회귀 검증은 미완료. 다음은 src/NativeConversion.cpp의 중첩 writer→reader 변환 경계 또는 OrdinaryTypeInformation.cpp의 실제 광고 연계. 계정 시작 5시간 100%, 주간 84%이며 직접 갱신을 조회할 수 없어 이 세 배치에서 정지한다. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-559 · AR-P0-04 · PARTIAL
+
+기준 `af7fa9bb04cf06c28c43065afa52a8e2505b9834`. DCR-559 시험 코드의 정적 검토에서 ParserSourceText가 std::string 소유 타입임을 확인해 문자열 리터럴을 받는 fixture 매개변수를 const char*로 맞췄다. 변경 경로 `tests/type_parser_boundary_test.cpp`. 마지막 소스 배치는 DCR-561이다. 세 독립 배치가 저장되었으며 이 커밋은 DCR-559 fixture 수정이다. 5시간 100%, 주간 84%의 시작 수치만 확인했다. 사용량 직접 조회 불가로 다음 배치를 시작하기 전 루트 실측을 기다린다. 다음은 src/NativeConversion.cpp의 중첩 writer→reader 변환 경계 또는 OrdinaryTypeInformation.cpp의 실제 광고 연계. 미커밋·미푸시 없음. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.

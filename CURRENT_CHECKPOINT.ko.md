@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-559
+
+### DCR-559 · AR-P0-04 · PARTIAL
+
+기준 `af7fa9bb04cf06c28c43065afa52a8e2505b9834`. DCR-559 시험 코드의 정적 검토에서 ParserSourceText가 std::string 소유 타입임을 확인해 문자열 리터럴을 받는 fixture 매개변수를 const char*로 맞췄다. 변경 경로 `tests/type_parser_boundary_test.cpp`. 마지막 소스 배치는 DCR-561이다. 세 독립 배치가 저장되었으며 이 커밋은 DCR-559 fixture 수정이다. 5시간 100%, 주간 84%의 시작 수치만 확인했다. 사용량 직접 조회 불가로 다음 배치를 시작하기 전 루트 실측을 기다린다. 다음은 src/NativeConversion.cpp의 중첩 writer→reader 변환 경계 또는 OrdinaryTypeInformation.cpp의 실제 광고 연계. 미커밋·미푸시 없음. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-561
 
 ### DCR-561 · AR-P0-05 · PARTIAL

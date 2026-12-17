@@ -301,7 +301,7 @@ int main() {
     {
         // 같은 이름과 수치의 열거값도 적용 스코프에서 다른 enum이면 거부한다.
         ParsedTypeDocument scoped;
-        const auto parse=[&](std::string_view source){
+        const auto parse=[&](const char* source){
             return idl.load_document({"local:model.idl",source},options,budget,scoped);
         };
         check(parse("module A { enum E { VALUE }; }; "
