@@ -448,6 +448,27 @@ int main() {
         check(selected.same_snapshot(b) && !roots[1] && roots[0].same_snapshot(a));
         check(work.remaining().steps<100 && work.remaining().items<100);
     }
+    // 인자 없는 확장성 marker의 빈 괄호도 실제 enum 정책에 연결한다.
+    {
+        ParsedTypeDocument document;
+        const auto parse=[&](const char* source){
+            OperationBudget work({100000,100000,64,1024*1024});
+            return idl.load_document({"local:enum-marker.idl",source},options,work,document);
+        };
+        check(parse("@final() enum E { A, B };")==Status::Ok);
+        const auto final=document.roots.front();
+        check(std::get<EnumSpec>(final.spec()).ext==Extensibility::Final);
+        const auto& occurrences=final.builtin_occurrences({final.node(),AnnotationSiteKind::Type,0});
+        check(occurrences.size()==1 && occurrences.front()->name=="final" &&
+              occurrences.front()->lexical && occurrences.front()->lexical->empty());
+        check(parse("@appendable() enum E { A, B };")==Status::Ok);
+        const auto saved=document.roots.front();
+        check(std::get<EnumSpec>(saved.spec()).ext==Extensibility::Appendable);
+        check(parse("@final(TRUE) enum E { A, B };")==Status::Malformed);
+        check(document.roots.front().same_snapshot(saved));
+        check(parse("@mutable() enum E { A, B };")==Status::Malformed);
+        check(document.roots.front().same_snapshot(saved));
+    }
     // Arithmetic and lexical lookup share one cumulative step counter.
     // Parenthesized expressions also acquire/release caller depth.
     {

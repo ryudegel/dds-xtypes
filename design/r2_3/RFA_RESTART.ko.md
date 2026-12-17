@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-577
+
+### DCR-577 · AR-P0-04 · PARTIAL
+
+기준 `2f61b1e8d56dff587d9b6881a7d8ae2c5541df3a`. IDL의 인자 없는 확장성 marker가 빈 괄호를 남겨 유효한 enum 선언을 거부하던 경로를 수정했다. bare와 빈 인자 적용을 기존 BuiltinOccurrence와 enum resolver에 같은 값으로 전달하고 비어 있지 않은 인자 및 기존 enum 확장성 제한은 유지한다. @final()·@appendable()과 오류 시 이전 결과 보존 fixture를 작성했다. 변경 경로 `src/IdlTypeParser.cpp`, `tests/type_parser_boundary_test.cpp`. 다음은 src/IdlTypeParser.cpp의 enum/bitmask 정규 주석에서 확정된 적용 site와 실제 메타데이터 경계를 점검하는 것이다. 일반 IDL/XML annotation 적합성, AR-P0-03 광고 수명/endpoint 및 독립·실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-576
 
 ### DCR-576 · AR-P0-03 · PARTIAL

@@ -1249,7 +1249,13 @@ class IdlTypeParser::Session {
                         expect(")");
                         // lowercase legacy 별칭은 descriptor enum의 정확한 literal이 아니다.
                         if(value=="FINAL" || value=="APPENDABLE" || value=="MUTABLE")descriptor_value=value;
-                    }else out.extensibility=extensibility(kind);
+                    }else{
+                        // 인자가 없는 marker는 bare와 빈 괄호를 같은 적용으로 보존한다.
+                        if(accept("("))expect(")");
+                        out.extensibility=extensibility(kind);
+                        record_builtin(builtin,kind,order,true);
+                        continue;
+                    }
                 }else if(kind=="autoid"){
                     idl_require(!out.autoid.present());
                     if(!accept("("))out.autoid=AnnotationSetting<AutoId>::bare();

@@ -557,3 +557,7 @@ IDL 4.2 §7.4.13.4.4–5: Session::parse_type에서 동일 primitive cache 사�
 #### DCR-576 · AR-P0-03 · PARTIAL
 
 기준 `5f8c86f5b14d1ac8524160f8b4093ef36e2299fe`. 별개 native 노드의 Complete 해시가 같을 때 정규 본문 전체와 기존 Minimal 대응을 비교하고, Minimal 본문도 기존 검사를 통과해야 같은 wire ID를 재사용한다. 동일한 이름이나 해시만으로 합치지 않는다. 별개 노드와 공유 노드가 동일 광고 및 도메인별 단일 의존 레코드를 만드는 fixture를 추가했다. 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. LOOK/REGISTRY 광고 pin은 닫힌 증거 단위의 erase·유지 장부와 endpoint 소유권을 요구하지만 현재 TypeLookupStore는 삽입/조회 전용이므로 이번 배치에서 연결하지 않았다. 다음은 잠금/수명 계약의 독립 승인 범위 확인 또는 Gemini P0-04의 이미 승인된 enum/builtin annotation 경로. SCC 광고 크기·RTPS·독립 및 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
+#### DCR-577 · AR-P0-04 · PARTIAL
+
+기준 `2f61b1e8d56dff587d9b6881a7d8ae2c5541df3a`. IDL의 인자 없는 확장성 marker가 빈 괄호를 남겨 유효한 enum 선언을 거부하던 경로를 수정했다. bare와 빈 인자 적용을 기존 BuiltinOccurrence와 enum resolver에 같은 값으로 전달하고 비어 있지 않은 인자 및 기존 enum 확장성 제한은 유지한다. @final()·@appendable()과 오류 시 이전 결과 보존 fixture를 작성했다. 변경 경로 `src/IdlTypeParser.cpp`, `tests/type_parser_boundary_test.cpp`. 다음은 src/IdlTypeParser.cpp의 enum/bitmask 정규 주석에서 확정된 적용 site와 실제 메타데이터 경계를 점검하는 것이다. 일반 IDL/XML annotation 적합성, AR-P0-03 광고 수명/endpoint 및 독립·실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
