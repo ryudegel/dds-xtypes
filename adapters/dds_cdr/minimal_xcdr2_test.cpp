@@ -102,6 +102,29 @@ int main() {
         const auto repeated=w::TypeInformationWire::decode(body_view(advertisement),4096,1000,little);
         check(w::TypeInformationWire::check_ordinary_advertisement(repeated,*result,budget)==Status::Ok);
     }
+    // 같은 정규 바이트를 만드는 별개 local 노드와 공유 노드의 ordinary 광고는 동일하다.
+    {
+        using namespace dds::xtypes::detail;
+        TypeArenaBuilder builder({{5,8},1000});
+        for(NodeId i=0;i<5;++i)builder.reserve_node();
+        builder.define_node(0,PrimitiveSpec{Kind::Int32});
+        builder.define_node(1,StructSpec{"Child",AggregateExt::Final,{},{{1,"value",0}}});
+        builder.define_node(2,StructSpec{"Child",AggregateExt::Final,{},{{1,"value",0}}});
+        builder.define_node(3,StructSpec{"Root",AggregateExt::Final,{},{{1,"left",1},{2,"right",2}}});
+        builder.define_node(4,StructSpec{"Root",AggregateExt::Final,{},{{1,"left",1},{2,"right",1}}});
+        const auto arena=builder.freeze();
+        OperationBudget budget({400000,10000,64,8*1024*1024});
+        TypeLookupStore store(4,65536,4);
+        const auto endian=dds::cdr::Endianness::LITTLE;
+        std::vector<std::uint8_t> separate,shared;
+        check(w::prepare_native_ordinary_advertisement(TypeRef(arena,3),store,endian,4096,2000,budget,separate)==Status::Ok);
+        check(w::prepare_native_ordinary_advertisement(TypeRef(arena,4),store,endian,4096,2000,budget,shared)==Status::Ok);
+        check(separate==shared);
+        const auto advertised=w::TypeInformationWire::decode(
+            {reinterpret_cast<const char*>(separate.data()),separate.size()},4096,2000,endian);
+        check(advertised.complete.advertises_all() && advertised.complete.dependent_typeids.size()==1);
+        check(advertised.minimal.advertises_all() && advertised.minimal.dependent_typeids.size()==1);
+    }
     using Result=w::MinimalEquivalenceResult;
     const w::TypeIdentifier integer{Kind::Int32},boolean{Kind::Boolean};
     const dds::xtypes::detail::NameHash member_name{0xaa,0xbb,0xcc,0xdd};

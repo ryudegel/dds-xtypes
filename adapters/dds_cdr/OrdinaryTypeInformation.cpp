@@ -34,6 +34,11 @@ class NativeOrdinaryProjection final {
 
     static void check(Status st){if(st!=Status::Ok)throw st;}
     void reserve(){check(budget.charge(steps,1,bytes));}
+    void require_same_body(const std::vector<std::uint8_t>& prior,const std::vector<std::uint8_t>& candidate){
+        if(prior.size()!=candidate.size())throw Status::Unsupported;
+        check(budget.charge(prior.size(),0,0));
+        if(prior!=candidate)throw Status::Unsupported;
+    }
     void site(Node node,Site kind,std::size_t index=0){
         check(budget.charge(1,0,0));
         const detail::AnnotationSite at{node,kind,index};
@@ -81,21 +86,29 @@ class NativeOrdinaryProjection final {
         const auto c=CompleteXcdr2Wire::canonical_hash(pair.complete,bytes,steps);
         reserve();
         const auto m=MinimalXcdr2Wire::canonical_hash(pair.minimal,minimal,bytes,steps);
-        // 서로 다른 Complete 선언이 같은 Minimal 본문을 가질 수 있다.
-        // 14바이트 해시가 일치할 때만 본문을 재확인하고, 바이트가 다른 충돌은 거부한다.
-        if(complete.count(c.bytes))throw Status::Unsupported;
+        // 별개 arena 노드도 같은 정규 본문을 가질 수 있다. 해시나 이름만으로 병합하지 않는다.
+        const auto existing_complete=complete.find(c.bytes);
+        if(existing_complete!=complete.end()){
+            const auto mapping=ids.objects.find(c.bytes);
+            if(mapping==ids.objects.end() || mapping->second.bytes!=m.bytes)throw Status::Unsupported;
+            reserve();
+            const auto prior=CompleteXcdr2Wire::encode_wire_object(existing_complete->second,bytes,steps);
+            reserve();
+            const auto candidate=CompleteXcdr2Wire::encode_wire_object(pair.complete,bytes,steps);
+            require_same_body(prior,candidate);
+        }
         const auto existing=minimal.find(m.bytes);
         if(existing!=minimal.end()){
             reserve();
             const auto prior=MinimalXcdr2Wire::encode_object(existing->second,minimal,bytes,steps);
             reserve();
             const auto candidate=MinimalXcdr2Wire::encode_object(pair.minimal,minimal,bytes,steps);
-            if(prior.size()!=candidate.size())throw Status::Unsupported;
-            check(budget.charge(prior.size(),0,0));
-            if(prior!=candidate)throw Status::Unsupported;
+            require_same_body(prior,candidate);
         }else minimal.emplace(m.bytes,std::move(pair.minimal));
-        complete.emplace(c.bytes,std::move(pair.complete));
-        ids.objects.emplace(c.bytes,m);
+        if(existing_complete==complete.end()){
+            complete.emplace(c.bytes,std::move(pair.complete));
+            ids.objects.emplace(c.bytes,m);
+        }
         done.emplace(node,c);
         return {c};
     }

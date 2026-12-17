@@ -1,3 +1,9 @@
+## 2026-12-17 — RFA-008 후속 / DCR-576
+
+### DCR-576 · AR-P0-03 · PARTIAL
+
+기준 `5f8c86f5b14d1ac8524160f8b4093ef36e2299fe`. 별개 native 노드의 Complete 해시가 같을 때 정규 본문 전체와 기존 Minimal 대응을 비교하고, Minimal 본문도 기존 검사를 통과해야 같은 wire ID를 재사용한다. 동일한 이름이나 해시만으로 합치지 않는다. 별개 노드와 공유 노드가 동일 광고 및 도메인별 단일 의존 레코드를 만드는 fixture를 추가했다. 변경 경로 `adapters/dds_cdr/OrdinaryTypeInformation.cpp`, `adapters/dds_cdr/minimal_xcdr2_test.cpp`. LOOK/REGISTRY 광고 pin은 닫힌 증거 단위의 erase·유지 장부와 endpoint 소유권을 요구하지만 현재 TypeLookupStore는 삽입/조회 전용이므로 이번 배치에서 연결하지 않았다. 다음은 잠금/수명 계약의 독립 승인 범위 확인 또는 Gemini P0-04의 이미 승인된 enum/builtin annotation 경로. SCC 광고 크기·RTPS·독립 및 실행 검증은 OPEN. 소스와 시험 코드만 변경. configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. 독립 검토 PENDING, RFA-008 PARTIAL, 제품 NO-GO, 009b HOLD.
+
 ## 2026-12-17 — RFA-008 후속 / DCR-575
 
 ### DCR-575 · AR-P0-03 · PARTIAL
