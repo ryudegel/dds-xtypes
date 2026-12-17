@@ -1,3 +1,7 @@
+## 2026-12-17 · DCR-583 · AR-P1-02 PARTIAL
+
+PrimitiveBlockCodec::write_collection/read_collection으로 primitive root, flat FINAL member, graph collection의 DAT block 접근과 Core callback 연결을 공유한다. Graph는 element leaf와 컨테이너 limit/sequence를 별도로 전달한다. 입력 count와 extent 검증, stage 준비 및 오류 변환은 기존 위치를 유지한다. 중복 전달 callback 두 개 제거. 다음은 plan 저장과 바인딩 통합 및 그래프 전환 가능 범위 검토. 008 PARTIAL / 009b HOLD / 제품 NO-GO. 구현 완료 전 빌드·시험·CI 미실행.
+
 ## 2026-12-17 · DCR-582 · AR-P0-01 / P1-02 PARTIAL
 
 기준 c0980db8. DynamicEncoder::measure_bound로 실측 및 송신 preflight를 연결하고 encode_atomic에 Core 버퍼·길이 검사·교환을 모았다. DynamicDecoder::decode_sample은 Core 예약, strict 입력 설정, exact 소진/prefix 진행, seal/commit 및 consumed 발행을 공유한다. 본문은 primitive 전용 후보 생성, FINAL 경로 순회, graph reader/writer를 유지한다. native_final_aggregate_codec_test.cpp에 FINAL/graph 양 버전·양 endian 교환 및 예산 부족, primitive/graph 잘림 후 값 보존 사례 작성. 실행 미확인.

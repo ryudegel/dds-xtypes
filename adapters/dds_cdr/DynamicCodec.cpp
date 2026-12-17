@@ -915,8 +915,8 @@ Status GraphWriter::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
             if(count>e.limit || (e.kind==Kind::Array && count!=e.extent)) return Status::LimitExceeded;
             if(e.kind!=Kind::Map && e.primitive_collection) {
                 const auto& leaf=plan_.entry(*e.element).leaf;
-                PrimitiveBlockCodec::WriteContext block{&b,leaf.element(),leaf.width(),e.limit,e.kind==Kind::Sequence};
-                return access_.with_collection_block(instance,{0,count,leaf.element()},&block,PrimitiveBlockCodec::write,budget_);
+                return PrimitiveBlockCodec::write_collection(b,access_,instance,count,leaf,e.limit,
+                                                             e.kind==Kind::Sequence,budget_);
             }
             ok=cdr::CollectionCodec::write(b,collection_kind(e.kind),e.primitive_collection,count,e.limit,
                                           e.kind==Kind::Map?map_body:element_body,&context,plan_.map_profile());
@@ -991,8 +991,7 @@ Status DynamicEncoder::write_primitive_body(cdr::CdrBuffer& buffer,ConstBoundAcc
         std::size_t count,std::size_t bytes,ValueInput& text_value,OperationBudget& budget) const {
         Status status=Status::Error;
         if(plan_.collection()) {
-            EncodeContext context{&buffer,plan_.element(),plan_.width(),plan_.limit(),plan_.sequence()};
-            status=access.with_collection_block(1,{0,count,plan_.element()},&context,encode_block,budget);
+            status=PrimitiveBlockCodec::write_collection(buffer,access,1,count,plan_,plan_.limit(),plan_.sequence(),budget);
             if(status!=Status::Ok) return status;
         } else {
             ValueInput value{};
@@ -1084,8 +1083,7 @@ Status DynamicEncoder::write_final_body(cdr::CdrBuffer& buffer,ConstBoundAccess&
                 if(!id) return Status::Error;
                 std::size_t count=0;status=access.collection_count(*id,count,budget);
                 if(status!=Status::Ok) return status;
-                EncodeContext context{&buffer,p.element(),p.width(),p.limit(),p.sequence()};
-                status=access.with_collection_block(*id,{0,count,p.element()},&context,encode_block,budget);
+                status=PrimitiveBlockCodec::write_collection(buffer,access,*id,count,p,p.limit(),p.sequence(),budget);
                 if(status!=Status::Ok) return status;
             } else {
                 ValueInput value{};

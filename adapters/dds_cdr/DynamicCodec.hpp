@@ -554,6 +554,21 @@ private:
 struct PrimitiveBlockCodec final {
     struct WriteContext {cdr::CdrBuffer* buffer;Kind kind;std::size_t width,limit;bool sequence;};
     struct ReadContext {cdr::CdrBuffer* buffer;Kind kind;std::size_t width;};
+    // graph의 element leaf에는 collection bound와 sequence 여부가 없다.
+    // 컨테이너 정책은 호출자가 전달하고 원소 종류와 폭은 같은 leaf에서 얻는다.
+    static Status write_collection(cdr::CdrBuffer& buffer,const ConstBoundAccess& access,
+            std::uint64_t instance,std::size_t count,const PrimitiveWirePlan& leaf,
+            std::size_t limit,bool sequence,OperationBudget& budget) noexcept {
+        WriteContext context{&buffer,leaf.element(),leaf.width(),limit,sequence};
+        return access.with_collection_block(instance,{0,count,leaf.element()},&context,write,budget);
+    }
+    // count와 extent는 호출자가 먼저 확인한다. 여기서는 count를 다시 읽지 않는다.
+    static Status read_collection(cdr::CdrBuffer& buffer,StagedWrite& stage,
+            std::uint64_t instance,std::size_t count,const PrimitiveWirePlan& leaf,
+            OperationBudget& budget) noexcept {
+        ReadContext context{&buffer,leaf.element(),leaf.width()};
+        return stage.fill_collection_block(instance,{0,count,leaf.element()},&context,read,budget);
+    }
     static Status write(void* opaque,const void* data,std::size_t count,OperationBudget& budget) noexcept {
         auto& c=*static_cast<WriteContext*>(opaque);
         try {
@@ -719,10 +734,6 @@ private:
                          std::size_t&,ValueInput*) const noexcept;
     Status write_primitive_body(cdr::CdrBuffer&,ConstBoundAccess&,std::size_t,std::size_t,
                                 ValueInput&,OperationBudget&) const;
-    using EncodeContext=PrimitiveBlockCodec::WriteContext;
-    static Status encode_block(void* opaque,const void* data,std::size_t count,OperationBudget& budget) noexcept {
-        return PrimitiveBlockCodec::write(opaque,data,count,budget);
-    }
     Status bind_sample(const NativeData& data,ConstBoundAccess& access,std::size_t& count,
                        OperationBudget& budget,ValueInput* captured_text=nullptr) const noexcept;
     // 동일 leaf 순서로 크기와 실제 쓰기를 수행한다. nested aggregate에는
@@ -799,10 +810,6 @@ private:
     friend class PrimitiveDynamicSupport;
     // RX admission은 별도 support에서만 가능. 입력의 전체 extent 검증 후 seal/commit.
     Status decode_sample(ByteView input,NativeData& target,OperationBudget& budget,std::size_t* consumed) const noexcept;
-    using DecodeContext=PrimitiveBlockCodec::ReadContext;
-    static Status decode_block(void* opaque,void* target,std::size_t count,OperationBudget& budget) noexcept {
-        return PrimitiveBlockCodec::read(opaque,target,count,budget);
-    }
     // Core가 모든 wire read를 담당한다. 길이 preflight 후에만 collection
     // candidate를 확장하고, 전체 aggregate의 마지막 byte까지 검사한 후 발행.
     Status read_primitive_body(cdr::CdrBuffer&,std::size_t,NativeData&,StagedWrite&,OperationBudget&) const;

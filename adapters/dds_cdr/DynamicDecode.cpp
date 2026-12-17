@@ -214,9 +214,7 @@ Status GraphReader::node(cdr::CdrBuffer& b,std::uint32_t index,std::uint64_t ins
                 // collection_extent가 primitive count를 이미 소비했다.
                 // 이후 실패는 미발행 stage 폐기 및 상위 Core transaction이 처리한다.
                 const auto& leaf=plan_.entry(*e.element).leaf;
-                PrimitiveBlockCodec::ReadContext block{&b,leaf.element(),leaf.width()};
-                return rx_status(stage_.fill_collection_block(instance,{0,count,leaf.element()},
-                    &block,PrimitiveBlockCodec::read,budget_));
+                return rx_status(PrimitiveBlockCodec::read_collection(b,stage_,instance,count,leaf,budget_));
             }
             std::size_t read=0;
             ok=cdr::CollectionCodec::read(b,e.kind==Kind::Array?cdr::CollectionKind::ARRAY:cdr::CollectionKind::SEQUENCE,
@@ -315,8 +313,7 @@ Status DynamicDecoder::read_primitive_body(cdr::CdrBuffer& buffer,std::size_t in
         if(plan_.collection()) {
             status=target.begin_decode_collection(plan_.layout(),count,stage,budget);
             if(status!=Status::Ok) return status;
-            DecodeContext context{&buffer,plan_.element(),plan_.width()};
-            status=stage.fill_collection_block(1,{0,count,plan_.element()},&context,decode_block,budget);
+            status=PrimitiveBlockCodec::read_collection(buffer,stage,1,count,plan_,budget);
             if(status==Status::InvalidArgument) return Status::Malformed;
             if(status!=Status::Ok) return status;
         } else {
@@ -351,8 +348,7 @@ Status DynamicDecoder::read_final_body(cdr::CdrBuffer& buffer,std::size_t input_
                 std::uint64_t id=0;status=stage.prepare_child(parent,leaf.path.back(),id,budget);
                 if(status!=Status::Ok) return status;
                 status=stage.prepare_collection(id,count,budget);if(status!=Status::Ok) return status;
-                DecodeContext context{&buffer,p.element(),p.width()};
-                status=stage.fill_collection_block(id,{0,count,p.element()},&context,decode_block,budget);
+                status=PrimitiveBlockCodec::read_collection(buffer,stage,id,count,p,budget);
             } else {
                 ValueInput value{};
                 status=PrimitiveScalarCodec::read_budgeted(buffer,p,value,budget);
