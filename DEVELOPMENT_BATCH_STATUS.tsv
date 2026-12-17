@@ -1,0 +1,34 @@
+batch	area	ar_issues	status	dcr	commit_ref	verification
+B01	Plan 저장 및 바인딩 통합	P0-01,P1-02	IMPLEMENTED	584	a72454b	NOT RUN
+B02	Primitive 실행 통합	P0-01,P1-02	IMPLEMENTED	584	a72454b	NOT RUN
+B03	FinalAggregate 실행 통합	P1-02	IMPLEMENTED	584	a72454b	NOT RUN
+B04	WirePlan 및 Size 통합	P0-01,P1-02	IMPLEMENTED	585	34d217d	NOT RUN
+B05	DynamicData 메모리 관리	P0-05,P1-03	PARTIAL	586		NOT RUN
+B06	Bitset 와이어 지원	P0-02,P2-12	PARTIAL	587	73d39975	NOT RUN
+B07	External 처리	P0-02	PARTIAL	587	73d39975	NOT RUN
+B08	TryConstruct 일반화	P0-02	OPEN			NOT RUN
+B09	다단계 타입 진화	P0-02	OPEN			NOT RUN
+B10	DynamicData API 및 동등성	P1-06,P1-13	OPEN			NOT RUN
+B11	TypeObject 송신 Projection	P0-03	OPEN			NOT RUN
+B12	Complete/Minimal 검증 통합	P1-12,P2-04	OPEN			NOT RUN
+B13	SCC 재귀 타입 처리	P0-03,P1-12	OPEN			NOT RUN
+B14	Assignability 단일화	P1-01	OPEN			NOT RUN
+B15	TypeLookup 서비스	P0-01	OPEN			NOT RUN
+B16	TypeRegistry 및 EndpointMatch	P0-01	OPEN			NOT RUN
+B17	IDL Parser	P0-04	OPEN			NOT RUN
+B18	XML Parser	P2-07	OPEN			NOT RUN
+B19	TypeBuilder 및 모델	P1-04,P2-01,P2-02,P2-03	OPEN			NOT RUN
+B20	Traditional C++ Binding	P1-06	OPEN			NOT RUN
+B21	Modern C++ Binding 및 PSM 분리	P1-07,P1-09,P1-10	OPEN			NOT RUN
+B22	Static Codec 일반화	P1-11	OPEN			NOT RUN
+B23	KeyHash 및 KeyProjection	P1-08,P2-10	OPEN			NOT RUN
+B24	Static/Dynamic 변환 및 성능 개선	P2-08,P2-09,P2-10,P2-11	OPEN			NOT RUN
+B25	모듈 의존성 및 파일 구조		OPEN			NOT RUN
+B26	전체 설계·소스 정합성		OPEN			NOT RUN
+B27	AR-008 최종 결함 감사		OPEN			NOT RUN
+B28	최초 전체 컴파일 및 빌드		HOLD			NOT RUN
+B29	단위시험 및 모듈 독립성		HOLD			NOT RUN
+B30	통합시험 및 메모리 안정성		HOLD			NOT RUN
+B31	OMG 표준 적합성 및 벤더 상호운용		HOLD			NOT RUN
+B32	성능 및 대용량 스트레스		HOLD			NOT RUN
+B33	최종 독립 리뷰 및 릴리스 판정		HOLD			NOT RUN

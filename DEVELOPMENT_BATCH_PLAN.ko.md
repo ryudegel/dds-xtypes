@@ -1,0 +1,54 @@
+# SMART DDS XTypes R2.3 공식 배치 개발 계획
+
+2026-12-17 사용자 확인 및 저장 요청. 기준 HEAD 73d39975ee9c48d1d17213f1aa4a45ef66e9cc8a (DCR-587). 기존 DCR-578 상위 순서와 승인 계약 유지. 이 문서는 대화에서 합의한 B01~B33 관리 번호의 기준이다. 기존 DCR 이력을 변경하지 않는다.
+
+## 단계
+
+B01~B04 직렬화 엔진 → B05~B10 DynamicData 및 타입 진화 → B11~B16 TypeObject 및 Discovery → B17~B24 Parser/Binding/Static → B25~B27 전체 설계 및 결함 감사 → 구현 완료 판정 → B28~B33 빌드/시험/검증 → R2.3 릴리스 판정.
+
+## 배치별 범위 및 완료 기준
+
+| 배치 | 개발 영역 | 관련 AR 결함 | 작업 범위 | 완료 기준 |
+|---|---|---|---|---|
+| B01 | Plan 저장 및 바인딩 통합 | P0-01,P1-02 | 배타적 Plan 저장, 공통 bind, 불변 TX/RX 재사용 | 실행 객체에 하나의 유효 Plan |
+| B02 | Primitive 실행 통합 | P0-01,P1-02 | scalar, String8/16, Array/Sequence bulk, 예산 및 메모리 최적화 | 공통 실행 최적화 경로 |
+| B03 | FinalAggregate 실행 통합 | P1-02 | FINAL 필드 순회, 중첩 구조체, flat layout, size 중복 제거 | 공통 실행 내부 최적화 |
+| B04 | WirePlan 및 Size 통합 | P0-01,P1-02 | GraphSizer/GraphMaximum, optional/union/mutable, DHEADER, prefix/exact/framed, 최대 증명 | 동일 와이어 정책; Core probe 잔여 명시 |
+| B05 | DynamicData 메모리 관리 | P0-05,P1-03 | tombstone 회수, stage 변경분 journal, generation/loan, allocator peak, 실패 원자성, enum 인덱스 | 회수·수명·예산·원자성 계약 충족 |
+| B06 | Bitset 와이어 지원 | P0-02,P2-12 | holder 정책, XCDR1/2 규범 근거, codec/size/maximum, TypeObject/schema/assignability | 근거 있는 샘플 wire 지원 및 메타데이터 일치 |
+| B07 | External 처리 | P0-02 | 소유권, struct/union/collection, static/dynamic, optional 조합 | 허용되는 external 전 범위의 접근과 수명 계약 |
+| B08 | TryConstruct 일반화 | P0-02 | DISCARD, USE_DEFAULT, TRIM, 선언 기본값, 복합 타입; malformed writer와 구분 | 적용 가능한 reader 정책 및 실패 원자성 |
+| B09 | 다단계 타입 진화 | P0-02 | 중첩, APPENDABLE/MUTABLE, union, sequence/array/map, reader 초기화, writer 생략, MU, scratch 비용 | 방향성 변환 및 단일 발행 |
+| B10 | DynamicData API 및 동등성 | P1-06,P1-13 | clear, equals, get_type, map/union, bitset/bitmask, float128, 독립 동등 타입, 양 PSM | 표준 API 및 의미 정합성 |
+| B11 | TypeObject 송신 Projection | P0-03 | Complete/Minimal, TypeIdentifier, EquivalenceHash, TypeInformation, dependency, 광고 | native 투영과 광고 근거 일치 |
+| B12 | Complete/Minimal 검증 통합 | P1-12,P2-04 | VerifiedTypeEvidence, 공통 검증, hash/canonical 중복 제거, evidence 재사용 | 검증 권위 단일화 |
+| B13 | SCC 재귀 타입 처리 | P0-03,P1-12 | 자기/상호 재귀, canonical ordering/hash, 혼합 의존성, 호환성, 부분 공개 방지 | 폐쇄 SCC 검증 및 원자적 공개 |
+| B14 | Assignability 단일화 | P1-01 | WireSchema, MinimalAssignability, 방향성, TypeConsistency, key/strong, collection/union/재귀 | 단일 의미 판정 및 변환 근거 |
+| B15 | TypeLookup 서비스 | P0-01 | getTypes/getTypeDependencies, continuation, correlation, assembly, timeout/cancel, peer limits, lease | 검증된 결과 원자적 등록 |
+| B16 | TypeRegistry 및 EndpointMatch | P0-01 | 등록/해제/충돌, 수명, pending evidence, lookup 후 재판정 | 등록 및 매칭 수명 계약 |
+| B17 | IDL Parser | P0-04 | annotation site, default/min/max/range/unit/verbatim/topic/data_representation, enum/bitmask, 상수식 | 표준 선언 의미 전달 |
+| B18 | XML Parser | P2-07 | module/include, bitset, annotation, union 문자 label, IDL 동등성, 의존성 격리 | 동등 타입 생성 |
+| B19 | TypeBuilder 및 모델 | P1-04,P2-01,P2-02,P2-03 | freeze, 편집 복사, descriptor, provenance, union ID 및 상속 확장 | 모델 의미 및 비용 개선 |
+| B20 | Traditional C++ Binding | P1-06 | 표준 API, DynamicDataFactory/BuilderFactory, 독립 사용 | Traditional API 계약 |
+| B21 | Modern C++ Binding 및 PSM 분리 | P1-07,P1-09,P1-10 | 표준 API, 중간 binding, PsmDynamicCodec, 전역 parser/factory | 양 PSM 독립 및 공통 의미 |
+| B22 | Static Codec 일반화 | P1-11 | boolean/octet, primitive collection, string/wstring, 중첩, array, enum/union, appendable/mutable | DAT 비의존 static codec |
+| B23 | KeyHash 및 KeyProjection | P1-08,P2-10 | 상속/중첩/enum/bitmask, 허용 collection/union key, canonical XCDR2, 직접 16바이트/MD5 | static/dynamic key 일치 |
+| B24 | Static/Dynamic 변환 및 성능 개선 | P2-08,P2-09,P2-10,P2-11 | 변환, StaticArrayField, heap/string copy, 검색/정렬, 대형 collection, 실수 진단 | 중복 비용 제거 및 기능 보존; 성능 실측 후 |
+| B25 | 모듈 의존성 및 파일 구조 | 종합 | Foundation, NativeSchema/IR, DAT/Discovery, 파일/상수, CMake/install, 단일 Core | 책임 경계 및 순환 의존 제거 |
+| B26 | 전체 설계·소스 정합성 | 종합 | 42 계약, 전체 제품 소스, 클래스/함수 추적, 누락/중복/미사용, 설계 및 문서 갱신 | 42 계약 메서드별 추적 |
+| B27 | AR-008 최종 결함 감사 | 종합 | 32건 P0 5/P1 13/P2 12/P3 2, 근거 및 독립 판정 | 32건 처리 근거 확보 및 구현 완료 gate |
+| B28 | 최초 전체 컴파일 및 빌드 | 종합 | Windows/Linux C++17, configure/build/link/install 및 오류 수정 | 전체 빌드 성공 |
+| B29 | 단위시험 및 모듈 독립성 | 종합 | 단위 fixture, 모듈/PSM 독립성 | 시험 결과 기록 |
+| B30 | 통합시험 및 메모리 안정성 | 종합 | 통합, 실패 원자성, 수명, allocator 및 스트레스 | 안정성 결과 기록 |
+| B31 | OMG 표준 적합성 및 벤더 상호운용 | 종합 | RTI Connext, Fast DDS, OpenDDS, Cyclone DDS, XCDR1/2 | 표준 및 상호운용 증거 |
+| B32 | 성능 및 대용량 스트레스 | 종합 | static/dynamic, bulk, 진화, TypeObject, allocation/peak, 64KiB/1MiB/10MiB 이상 | 실측 결과 및 회귀 판정 |
+| B33 | 최종 독립 리뷰 및 릴리스 판정 | 종합 | 독립 검토, 미해결 결함, gate, 릴리스 판정 | R2.3 최종 판정 |
+
+## 관리 규칙
+
+- 번호 및 범위 임의 변경 금지. 변경 필요 시 사용자 승인과 이력 기록.
+- 상태는 [DEVELOPMENT_BATCH_STATUS.tsv](DEVELOPMENT_BATCH_STATUS.tsv)에서 관리한다. IMPLEMENTED는 구현 보고 상태이며 시험/독립 검증 완료가 아니다. OPEN은 잔여 작업으로 기존 코드가 없다는 뜻이 아니다.
+- DCR-586의 B05~B06 표기는 공식 B05로 재분류한다. DCR-587의 B07~B08 표기는 external=B07, bitfield=B06으로 재분류한다. 기존 커밋/체크포인트 이력 보존. B06 샘플 codec Unsupported, B07 owning leaf 한정, B05 journal/free chain 미완. B08~B10 잔여 구현 필요.
+- 다음 작업은 B05~B10 잔여 구현. B01~B04의 기존 컴파일 API 및 Core probe 잔여는 B26 감사에서 재확인한다.
+- 각 배치에서 실제 변경 파일, DCR/커밋, 결함, 잔여 범위, 검증 상태를 갱신한다. AR-008 PARTIAL / 009b HOLD / NO-GO 유지. 기존 32건 독립 판정 PENDING.
+- B27 구현 완료 판정 전 configure/build/compile/link/install/test/CI/benchmark 금지. 성능 NOT MEASURED. main, DynamicType, pinned Core, canonical 계약 보호. [skip ci] 및 비강제 expected HEAD 갱신.

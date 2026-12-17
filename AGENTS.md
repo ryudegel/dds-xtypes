@@ -1,3 +1,7 @@
+## 2026-12-17 · 공식 B01~B33 배치 기준
+
+[배치 계획](DEVELOPMENT_BATCH_PLAN.ko.md) 및 [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 개발 재개 시 우선 참조한다. DCR-586은 공식 B05, DCR-587은 공식 B06/B07로 재분류한다. 과거 이력 보존. B05~B10 잔여 구현 계속. B27 구현 완료 전 실행 금지 유지.
+
 ## 2026-12-17 — 008-05~12 구현 및 중간 검토 / DCR-553~558
 
 기준 61d05a63d033090a809398772eb61c5370e88802. §5.28에 단계별 구현 범위와 미완료 항목을 기록했다. 일반 의존 그래프의 TypeInformation 생성, 폐쇄 SCC 본문 생성, optional 수신 변환, 공통 RX 조건, 두 PSM 읽기 전용 대여, 열거형 인덱스 및 실수 진단 출력 변경. 008-12 종료 조건 미충족. 008 PARTIAL / 제품 NO-GO / 009b HOLD. P0 5·P1 13·P2 12·P3 2 최종 PENDING 유지. 사용자 지시로 구현 완료까지 configure/build/compile/link/install/test/CI/benchmark NOT RUN, 성능 NOT MEASURED. main·DynamicType·pinned Core·승인 계약 유지. [skip ci]

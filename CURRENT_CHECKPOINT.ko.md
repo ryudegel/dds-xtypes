@@ -1,3 +1,7 @@
+## 2026-12-17 · 공식 B01~B33 배치 기준
+
+[배치 계획](DEVELOPMENT_BATCH_PLAN.ko.md) 및 [상태 원장](DEVELOPMENT_BATCH_STATUS.tsv)을 개발 재개 시 우선 참조한다. DCR-586은 공식 B05, DCR-587은 공식 B06/B07로 재분류한다. 과거 이력 보존. B05~B10 잔여 구현 계속. B27 구현 완료 전 실행 금지 유지.
+
 ## 2026-12-17 · DCR-587 · B07–B08 · AR-P0-02 / P2-12
 
 Native graph의 owning primitive/text/enum/bitmask external 멤버·branch·element를 허용한다. external map key 및 compound, 원격 schema와 이종 external 변환은 제외한다. Annex B CommonBitfield 검증을 schema·import·Minimal에서 공유한다. OMG DDS-XTypes 1.3 §7.4 규칙 29–30은 APPENDABLE에 해당한다. Bitset sample의 폭·정렬 근거 미확정으로 XCDR1/2는 계속 Unsupported. Boolean을 UInt8로 바꾸지 않는다. 008 PARTIAL / 009b HOLD / NO-GO. 빌드·시험·CI 미실행.
