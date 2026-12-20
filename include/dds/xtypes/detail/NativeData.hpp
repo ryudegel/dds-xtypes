@@ -56,7 +56,7 @@ using InitialValues=std::vector<InitialValue>;
 struct BitfieldInitialValue {ValueSelector selector;std::uint32_t position;ValueInput value;};
 using BitfieldInitialValues=std::vector<BitfieldInitialValue>;
 struct DataAccessLimits { std::size_t max_live_instances,max_lookup_tokens,max_live_loans,max_storage_bytes; };
-struct DataStorageUsage { std::size_t live_instances,lookup_tokens,live_loans,charged_bytes; };
+struct DataStorageUsage { std::size_t live_instances,lookup_tokens,live_loans,charged_bytes; std::size_t peak_charged_bytes=0; };
 enum class LoanMode { ReadOnly,ReadWrite };
 enum class LoanPhase { Active,Suspended,Revoked,Returned };
 struct LoanToken { std::uint64_t storage_id,view_id,parent_view_id,serial; };

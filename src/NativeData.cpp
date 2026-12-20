@@ -880,7 +880,8 @@ Status NativeData::storage_usage(DataStorageUsage& out) const noexcept {
         out={(std::holds_alternative<TypedBlock>(state_->payload->value) ||
               std::holds_alternative<InstanceRecord>(state_->payload->value))?
                  std::size_t{1}+state_->payload->live_children:std::size_t{0},
-             live_reservation_count(*state_),state_->loans.size(),state_->account.requested_bytes().value_or(0)};
+             live_reservation_count(*state_),state_->loans.size(),state_->account.requested_bytes().value_or(0),
+             state_->account.peak_requested_bytes().value_or(0)};
         return Status::Ok;
     }
 
@@ -2804,6 +2805,36 @@ Status NativeData::clear_instance(StorageState& control,std::uint64_t base,Clear
             } catch(const std::length_error&) {return Status::LimitExceeded;}
               catch(const std::bad_alloc&) {return Status::NoMemory;}
               catch(...) {return Status::Error;}
+        }
+        // 구조체 leaf 하나의 clear는 해당 슬롯의 후보만 준비한다.
+        if(mode==ClearMode::Value && selector.path.size()==1 &&
+           std::holds_alternative<MemberSelector>(selector.path.front())){
+            if(!budget.remaining().depth)return Status::BudgetExceeded;
+            auto* record=record_at(payload,base);
+            if(record && payload.layout.state_->nodes[record->node].kind==Kind::Structure){
+                std::size_t slot=0;
+                const auto found=find_slot(payload,*record,std::get<MemberSelector>(selector.path.front()).id,slot,budget);
+                if(found!=Status::Ok)return found;
+                auto& field=record->aggregate.fields[slot];
+                const auto& spec=field_spec(payload,field);
+                if(scalar_spec(spec) && !std::holds_alternative<EnumSpec>(spec)){
+                    try {
+                        AggregateValueSlots::Field next{field.resolved_node,std::nullopt};
+                        auto st=budget.charge(1,1,sizeof(next));if(st!=Status::Ok)return st;
+                        if(!record_slots(payload,*record)[slot].optional){
+                            st=prepare_field_default(payload,*record,slot,next,budget,false);
+                            if(st!=Status::Ok)return st;
+                        }
+                        static_assert(std::is_nothrow_move_constructible_v<FieldValue>);
+                        if(next.value)field.value.emplace(std::move(*next.value));
+                        else field.value.reset();
+                        ++control.revision;
+                        return Status::Ok;
+                    } catch(const std::length_error&){return Status::LimitExceeded;}
+                      catch(const std::bad_alloc&){return Status::NoMemory;}
+                      catch(...){return Status::Error;}
+                }
+            }
         }
         std::shared_ptr<PayloadState> candidate;
         auto status=prepare_payload_candidate(control,budget,candidate);if(status!=Status::Ok) return status;

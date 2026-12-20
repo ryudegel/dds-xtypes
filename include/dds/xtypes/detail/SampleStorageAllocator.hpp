@@ -28,6 +28,10 @@ private:
         do {
             if (bytes>limit_-used) throw std::length_error("sample storage byte limit");
         } while (!used_.compare_exchange_weak(used,used+bytes,std::memory_order_relaxed));
+        // 예약을 포함한 동일 장부의 최고 요청량. RSS 또는 upstream 실측이 아니다.
+        const auto total=used+bytes;
+        auto peak=peak_.load(std::memory_order_relaxed);
+        while(peak<total && !peak_.compare_exchange_weak(peak,total,std::memory_order_relaxed)) {}
     }
 
     void release(std::size_t bytes) noexcept {
@@ -35,7 +39,7 @@ private:
     }
 
     const std::size_t limit_;
-    std::atomic<std::size_t> used_{0};
+    std::atomic<std::size_t> used_{0},peak_{0};
 };
 
 // Same-owner allocator copies share an account. Allocated payload capacity is
@@ -80,6 +84,11 @@ public:
     std::optional<std::size_t> requested_bytes() const noexcept {
         if (!budget_) return std::nullopt;
         return budget_->used_.load(std::memory_order_relaxed);
+    }
+
+    std::optional<std::size_t> peak_requested_bytes() const noexcept {
+        if(!budget_)return std::nullopt;
+        return budget_->peak_.load(std::memory_order_relaxed);
     }
 
     template<class U>
