@@ -18,7 +18,7 @@ int main(){
     copy.value<std::int32_t>(0,17);
     check(data.equals(copy));
     copy.clear_value(0);
-    check(copy.value<std::int32_t>(0)==0 && data.value<std::int32_t>(0)==17);
+    check(copy.item_count()==1 && copy.value<std::int32_t>(0)==-7 && data.value<std::int32_t>(0)==17);
     copy.clear_all_values();
     check(copy.item_count()==0);
     // Modern value<T>의 owning vector 경로와 기존 scalar 원소 접근의 일치.

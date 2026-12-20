@@ -1088,6 +1088,36 @@ Status NativeData::bitfield_count(const PayloadState& payload,const InstanceReco
         return status;
     }
 
+Status NativeData::bitfield_by_name(const PayloadState& payload,const InstanceRecord& record,
+        std::string_view name,std::uint32_t& out,OperationBudget& budget) noexcept {
+        std::optional<std::uint32_t> found;
+        bool exhausted=false;
+        const auto st=visit_bitfields(payload,record,budget,[&](const BitfieldSpec& field,std::uint32_t position){
+            if(budget.charge((std::min)(name.size(),field.name.size()),0,0)!=Status::Ok){
+                exhausted=true;return false;
+            }
+            if(field.name==name){found=position;return false;}
+            return true;
+        });
+        if(st!=Status::Ok)return st;
+        if(exhausted)return Status::BudgetExceeded;
+        if(!found)return Status::NotFound;
+        out=*found;return Status::Ok;
+    }
+
+Status NativeData::bitfield_by_index(const PayloadState& payload,const InstanceRecord& record,
+        std::uint64_t index,std::uint32_t& out,OperationBudget& budget) noexcept {
+        std::optional<std::uint32_t> found;
+        std::uint64_t ordinal=0;
+        const auto st=visit_bitfields(payload,record,budget,[&](const BitfieldSpec&,std::uint32_t position){
+            if(ordinal++==index){found=position;return false;}
+            return true;
+        });
+        if(st!=Status::Ok)return st;
+        if(!found)return Status::NotFound;
+        out=*found;return Status::Ok;
+    }
+
 Status NativeData::locate_bitfield(const PayloadState& payload,const InstanceRecord& record,
                                   std::uint32_t position,const BitfieldSpec*& out,
                                   OperationBudget& budget) noexcept {
@@ -2762,7 +2792,31 @@ Status NativeData::clear_candidate(PayloadState& payload,std::uint64_t base,Clea
             if(std::holds_alternative<DiscriminatorSelector>(last))
                 return select_union_candidate(payload,id,nullptr,limit,account,budget,false,true);
             if(const auto* index=std::get_if<IndexSelector>(&last)) {
-                if(auto* block=block_at(payload,id)) return block->clear_element(index->index,budget);
+                // XTypes 1.3 §7.5.2.11.3: 가변 길이 collection은 제거한다.
+                // fixed array는 이전처럼 해당 값만 기본값으로 복원한다.
+                if(auto* block=block_at(payload,id))
+                    return block->fixed_?block->clear_element(index->index,budget):block->erase_element(index->index,budget);
+                if(record && payload.layout.state_->nodes[record->node].kind==Kind::Sequence){
+                    const auto count=collection_size(payload,id);
+                    if(!count || index->index>=*count)return Status::NotFound;
+                    const auto offset=static_cast<std::size_t>(index->index);
+                    const auto work=budget.charge(*count-offset,0,0);if(work!=Status::Ok)return work;
+                    if(record->text){
+                        std::visit([&](auto& values){
+                            using Diff=typename std::decay_t<decltype(values)>::difference_type;
+                            values.erase(values.begin()+static_cast<Diff>(offset));
+                        },record->text->values);
+                        return Status::Ok;
+                    }
+                    if(!record->elements)return Status::Error;
+                    auto* removed=record_at(payload,(*record->elements)[offset]);
+                    if(!removed || removed->parent_id!=id)return Status::Error;
+                    const auto reclaim=reserve_reclaim_work(payload,1,budget);if(reclaim!=Status::Ok)return reclaim;
+                    auto& elements=*record->elements;
+                    elements.erase(elements.begin()+static_cast<InstanceRecord::Elements::difference_type>(offset));
+                    retire_record(payload,*removed);reclaim_descendants(payload);
+                    return Status::Ok;
+                }
                 if(record && record->text) return clear_text_element(payload,*record,index->index,budget);
                 std::uint64_t child=0;
                 const auto status=lookup_collection_child(payload,id,index->index,child,budget);

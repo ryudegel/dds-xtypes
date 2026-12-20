@@ -95,6 +95,15 @@ public:
     Status read(MemberId id,ValueInput& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
+        if(view.kind==Kind::Bitmask && id!=self_id){
+            bool value=false;
+            status=NativeData::mask_flag(*view.payload,view.id,{},id,value,budget);
+            if(status==Status::Ok)out={Kind::Boolean,value};
+            return status;
+        }
+        // Bitset ID는 로컬 preview의 절대 논리 위치다. 원격 wire ID와 무관하다.
+        if(view.kind==Kind::Bitset)
+            return NativeData::read_bitfield_at(*view.payload,view.id,id,out,budget);
         status=validate_scalar_id(view,id,budget);
         if(status!=Status::Ok) return status;
         if(!scalar_member_view(view.kind)) {
@@ -102,6 +111,18 @@ public:
             return std::get<Lease>(owner_)->read({},out,budget);
         }
         if(budget.remaining().depth<1) return Status::BudgetExceeded;
+        if(view.kind==Kind::Map){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record || !record->map)return Status::Error;
+            return NativeData::read_field_value(*view.payload,record->aggregate.fields[2*static_cast<std::size_t>(id)+1],out,budget);
+        }
+        if(view.kind==Kind::Union && id==0){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record)return Status::Error;
+            const auto& spec=std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node));
+            if(spec.id_policy==UnionIdPolicy::ReserveZero)
+                return NativeData::read_discriminator(*view.payload,view.id,out,budget);
+        }
         if(view.kind!=Kind::Structure && view.kind!=Kind::Union)
             return NativeData::read_collection_element(*view.payload,view.id,id,out,budget);
         const auto* record=NativeData::record_at(*view.payload,view.id);
@@ -113,6 +134,17 @@ public:
     Status write(MemberId id,const ValueInput& value,OperationBudget& budget) noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
+        if((view.kind==Kind::Bitmask && id!=self_id) || view.kind==Kind::Bitset){
+            auto* state=writable_state();if(!state)return Status::Precondition;
+            if(state->revision==(std::numeric_limits<std::uint64_t>::max)())return Status::LimitExceeded;
+            if(view.kind==Kind::Bitmask){
+                const auto* flag=std::get_if<bool>(&value.scalar);
+                if(value.kind!=Kind::Boolean || !flag)return Status::InvalidArgument;
+                status=NativeData::set_mask_flag(*state->payload,view.id,{},id,*flag,budget);
+            }else status=NativeData::write_bitfield_at(*state->payload,view.id,id,value,budget);
+            if(status==Status::Ok)++state->revision;
+            return status;
+        }
         status=validate_scalar_id(view,id,budget);
         if(status!=Status::Ok) return status;
         if(!scalar_member_view(view.kind)) {
@@ -125,9 +157,17 @@ public:
         if(state->revision==(std::numeric_limits<std::uint64_t>::max)()) return Status::LimitExceeded;
         if(budget.remaining().depth<1) return Status::BudgetExceeded;
         auto& payload=*state->payload;
-        if(view.kind==Kind::Structure || view.kind==Kind::Union) {
+        if(view.kind==Kind::Map){
+            auto* record=NativeData::record_at(payload,view.id);
+            if(!record || !record->map)return Status::Error;
+            status=NativeData::write_field_value(payload,record->aggregate.fields[2*static_cast<std::size_t>(id)+1],
+                record->aggregate.fields.get_allocator(),value.kind,value.scalar,budget);
+        }else if(view.kind==Kind::Structure || view.kind==Kind::Union) {
             auto* record=NativeData::record_at(payload,view.id);
             if(!record) return Status::Error;
+            if(view.kind==Kind::Union && id==0 &&
+               std::get<UnionSpec>(NativeData::node_spec(payload,record->node)).id_policy==UnionIdPolicy::ReserveZero)
+                return NativeData::select_union_instance(*state,view.id,value,budget);
             std::size_t slot=0;
             status=NativeData::find_slot(payload,*record,id,slot,budget);
             if(status==Status::Ok) status=NativeData::write_field(payload,*record,slot,value,budget);
@@ -221,6 +261,8 @@ public:
     Status write_complex_copy(MemberId id,const BindingDataReference& source,OperationBudget& budget) noexcept;
     Status clone(OperationBudget& budget,BindingDataReference& out) const noexcept;
     // 표준 required clear/append 정책과 구분한 명시적 preview extension.
+    // preview map 삽입은 명시적 key로만 수행한다. 이름 조회는 변경하지 않는다.
+    Status insert_map(const MapKey& key,const ValueInput& value,OperationBudget& budget) noexcept;
     Status clear(ClearMode mode,MemberId id,OperationBudget& budget) noexcept;
     Status equals(const BindingDataReference& other,bool& out,OperationBudget& budget) const noexcept;
     Status erase_optional(MemberId id,OperationBudget& budget) noexcept;
@@ -249,7 +291,7 @@ private:
     }
     // 단일 scalar API의 기존 ID admission을 owning selector 없이 수행한다.
     static bool scalar_member_view(Kind kind) noexcept {
-        return kind==Kind::Structure || kind==Kind::Union || kind==Kind::Array || kind==Kind::Sequence;
+        return kind==Kind::Structure || kind==Kind::Union || kind==Kind::Array || kind==Kind::Sequence || kind==Kind::Map;
     }
     // owning selector는 실제 SelectorStep 저장 바이트도 한 번에 차감한다.
     static Status validate_scalar_id(const View& view,MemberId id,OperationBudget& budget,
@@ -303,7 +345,21 @@ private:
         const auto status=validate_scalar_id(view,id,budget,sizeof(SelectorStep));
         if(status!=Status::Ok || !scalar_member_view(view.kind)) return status;
         try {
-            if(view.kind==Kind::Structure || view.kind==Kind::Union) out.path.emplace_back(MemberSelector{id});
+            if(view.kind==Kind::Map){
+                // Map ID는 현재 표본의 insertion ordinal이다. 제거 후 다시 조회한다.
+                const auto* record=NativeData::record_at(*view.payload,view.id);
+                if(!record || !record->map)return Status::Error;
+                ValueInput key{};
+                const auto st=NativeData::read_field_value(*view.payload,record->aggregate.fields[2*static_cast<std::size_t>(id)],key,budget);
+                if(st!=Status::Ok)return st;
+                out.path.emplace_back(MapKey{key.kind,std::move(key.scalar)});
+            }else if(view.kind==Kind::Union && id==0){
+                const auto* record=NativeData::record_at(*view.payload,view.id);
+                if(!record)return Status::Error;
+                if(std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node)).id_policy==UnionIdPolicy::ReserveZero)
+                    out.path.emplace_back(DiscriminatorSelector{});
+                else out.path.emplace_back(MemberSelector{id});
+            }else if(view.kind==Kind::Structure || view.kind==Kind::Union) out.path.emplace_back(MemberSelector{id});
             else out.path.emplace_back(IndexSelector{id});
             return Status::Ok;
         } catch(const std::bad_alloc&) {return Status::NoMemory;}

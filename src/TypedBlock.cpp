@@ -135,6 +135,17 @@ Status TypedBlock::clear_element(std::uint64_t index,OperationBudget& budget) no
         return Status::Ok;
     }
 
+Status TypedBlock::erase_element(std::uint64_t index,OperationBudget& budget) noexcept {
+        if(fixed_)return Status::Precondition;
+        if(index>=size())return Status::NotFound;
+        const auto st=budget.charge(size()-static_cast<std::size_t>(index),0,0);if(st!=Status::Ok)return st;
+        visit_values<void>([&](auto& values){
+            using Diff=typename std::decay_t<decltype(values)>::difference_type;
+            values.erase(values.begin()+static_cast<Diff>(index));
+        });
+        return Status::Ok;
+    }
+
 Status TypedBlock::resize(std::uint64_t count,OperationBudget& budget) noexcept {
         if (fixed_) return Status::Unsupported;
         return resize_impl(count,budget);

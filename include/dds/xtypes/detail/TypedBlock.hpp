@@ -52,6 +52,8 @@ public:
     // sequence 전체 clear는 길이 0. 단일 index clear는 현재 extent를 보존한다.
     Status clear_values(OperationBudget& budget) noexcept;
     Status clear_element(std::uint64_t index,OperationBudget& budget) noexcept;
+    // 가변 sequence의 PSM clear_value에서만 원소 제거와 이동을 수행한다.
+    Status erase_element(std::uint64_t index,OperationBudget& budget) noexcept;
     Status resize(std::uint64_t count,OperationBudget& budget) noexcept;
 
     // 선언 도메인 검증을 완료한 뒤 정확한 holder로 변환한다.

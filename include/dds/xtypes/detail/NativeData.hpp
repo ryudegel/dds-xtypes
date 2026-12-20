@@ -453,6 +453,10 @@ private:
     // 명명된 선언 필드 수만 반환한다. 예약 gap은 포함하지 않는다.
     static Status bitfield_count(const PayloadState& payload,const InstanceRecord& record,
                                  std::size_t& out,OperationBudget& budget) noexcept;
+    static Status bitfield_by_name(const PayloadState& payload,const InstanceRecord& record,
+                                   std::string_view name,std::uint32_t& out,OperationBudget& budget) noexcept;
+    static Status bitfield_by_index(const PayloadState& payload,const InstanceRecord& record,
+                                    std::uint64_t index,std::uint32_t& out,OperationBudget& budget) noexcept;
     // 절대 논리 위치가 필드 시작점과 일치해야 한다.
     static Status locate_bitfield(const PayloadState& payload,const InstanceRecord& record,
                                   std::uint32_t position,const BitfieldSpec*& out,

@@ -106,6 +106,10 @@ public:
             return preview_detail::project_member_descriptor(bc::DynamicTypeMember(*view),out);
         });
     }
+    // 명시 preview: map의 새 key를 조회 API와 분리한다.
+    ReturnCode_t insert_map_value(const native::MapKey& key,const native::ValueInput& value) noexcept {
+        native::OperationBudget budget(options_.work);return code(ref_.insert_map(key,value,budget));
+    }
     DynamicTypeRef get_type() const {
         native::OperationBudget budget(options_.work);
         native::TypeRef type;require(ref_.view_type(type));

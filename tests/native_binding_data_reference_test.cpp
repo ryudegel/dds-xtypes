@@ -25,7 +25,50 @@ static void independent_values(){
     check(a.equals(b,equal,budget)==Status::Ok && equal);
 }
 
+static void map_bits_union(){
+    OperationBudget budget({100000,100000,64,1024*1024});
+    TypeArenaBuilder b({{5,8},1000});for(unsigned i=0;i<5;++i)b.reserve_node();
+    b.define_node(0,PrimitiveSpec{Kind::Int32});
+    b.define_node(1,MapSpec{0,0,4});
+    b.define_node(2,BitsetSpec{"Bits",16,{{"part",6,5,Kind::UInt16}}});
+    b.define_node(3,BitmaskSpec{"Mask",8,Extensibility::Final,{{"ready",3}}});
+    UnionSpec u{"Choice",AggregateExt::Final,0,{{1,"number",0,{{std::int64_t{1}}}}}};
+    u.id_policy=UnionIdPolicy::ReserveZero;b.define_node(4,std::move(u));
+    const auto arena=b.freeze();
+    const DataAccessLimits quota{4,0,0,65536};
+    BindingDataReference map,bits,mask,choice;
+    check(BindingDataReference::create(TypeRef(arena,1),quota,budget,map)==Status::Ok);
+    check(map.insert_map({Kind::Int32,std::int64_t{7}},{Kind::Int32,std::int64_t{12}},budget)==Status::Ok);
+    MemberId id=0;
+    check(map.member_by_name("7",id,budget)==Status::Ok && id==0);
+    std::int32_t number=0;
+    check(binding_read(map,id,number,budget)==Status::Ok && number==12);
+    check(map.clear(ClearMode::Value,id,budget)==Status::Ok);
+    std::size_t count=1;
+    check(map.item_count(count,budget)==Status::Ok && count==0);
+    check(BindingDataReference::create(TypeRef(arena,2),quota,budget,bits)==Status::Ok);
+    check(bits.member_by_name("part",id,budget)==Status::Ok && id==6);
+    check(binding_write(bits,id,std::uint16_t{19},budget)==Status::Ok);
+    std::uint16_t part=0;
+    check(binding_read(bits,id,part,budget)==Status::Ok && part==19);
+    check(bits.clear(ClearMode::Value,id,budget)==Status::Ok);
+    check(binding_read(bits,id,part,budget)==Status::Ok && part==0);
+    check(BindingDataReference::create(TypeRef(arena,3),quota,budget,mask)==Status::Ok);
+    check(mask.member_by_name("ready",id,budget)==Status::Ok && id==3);
+    check(binding_write(mask,id,true,budget)==Status::Ok);
+    check(mask.item_count(count,budget)==Status::Ok && count==1);
+    check(mask.clear(ClearMode::Value,id,budget)==Status::Ok);
+    check(mask.item_count(count,budget)==Status::Ok && count==0);
+    check(BindingDataReference::create(TypeRef(arena,4),quota,budget,choice)==Status::Ok);
+    check(choice.member_by_name("discriminator",id,budget)==Status::Ok && id==0);
+    check(binding_write(choice,id,std::int32_t{1},budget)==Status::Ok);
+    check(choice.member_by_index(1,id,budget)==Status::Ok && id==1);
+    check(binding_write(choice,id,std::int32_t{42},budget)==Status::Ok);
+    check(binding_read(choice,id,number,budget)==Status::Ok && number==42);
+}
+
 int main(){
+    map_bits_union();
     independent_values();
     TypeArenaBuilder b({{4,8},1000});
     for(unsigned i=0;i<4;++i)b.reserve_node();

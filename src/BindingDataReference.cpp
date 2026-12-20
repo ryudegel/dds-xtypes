@@ -15,10 +15,33 @@ Status BindingDataReference::create(const TypeRef& type,DataAccessLimits limits,
 Status BindingDataReference::member_by_name(std::string_view name,MemberId& out,OperationBudget& budget) const noexcept {
         View view{};auto status=inspect(view);
         if(status!=Status::Ok) return status;
-        if(view.kind!=Kind::Structure) return Status::Unsupported;
+        if(view.kind==Kind::Bitmask)return NativeData::mask_flag_name(*view.payload,view.id,{},name,out,budget);
+        if(view.kind==Kind::Bitset){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record)return Status::Error;
+            return NativeData::bitfield_by_name(*view.payload,*record,name,out,budget);
+        }
+        if(view.kind==Kind::Map){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record || !record->map)return Status::Error;
+            MapKey key{};
+            status=NativeData::parse_key_spec(NativeData::node_spec(*view.payload,record->map->key),name,budget,key);
+            if(status!=Status::Ok)return status;
+            std::size_t ordinal=0;
+            status=NativeData::find_map_entry(*view.payload,*record,key,ordinal,budget);
+            if(status!=Status::Ok)return status;
+            if(ordinal>=self_id)return Status::LimitExceeded;
+            out=static_cast<MemberId>(ordinal);return Status::Ok;
+        }
+        if(view.kind!=Kind::Structure && view.kind!=Kind::Union)return Status::Unsupported;
         const auto& payload=*view.payload;
         const auto* record=NativeData::record_at(payload,view.id);
         if(!record) return Status::Error;
+        if(view.kind==Kind::Union && name=="discriminator"){
+            if(std::get<UnionSpec>(NativeData::node_spec(payload,record->node)).id_policy!=UnionIdPolicy::ReserveZero)
+                return Status::Unsupported;
+            out=0;return Status::Ok;
+        }
         std::size_t slot=0;
         status=NativeData::find_named_slot(payload,*record,name,slot,budget);
         if(status==Status::Ok) out=NativeData::record_slots(payload,*record)[slot].member;
@@ -56,7 +79,34 @@ Status BindingDataReference::member_by_index(std::uint64_t index,MemberId& out,O
             if(status==Status::Ok) out=NativeData::record_slots(*view.payload,*record)[slot].member;
             return status;
         }
-        if(view.kind==Kind::Sequence || view.kind==Kind::Array) {
+        if(view.kind==Kind::Union){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record)return Status::Error;
+            if(index==0){
+                if(std::get<UnionSpec>(NativeData::node_spec(*view.payload,record->node)).id_policy!=UnionIdPolicy::ReserveZero)
+                    return Status::Unsupported;
+                out=0;return Status::Ok;
+            }
+            if(index!=1)return Status::NotFound;
+            std::optional<MemberId> active;
+            status=NativeData::active_union_member(*view.payload,view.id,active,budget);
+            if(status!=Status::Ok)return status;
+            if(!active)return Status::NotFound;
+            out=*active;return Status::Ok;
+        }
+        if(view.kind==Kind::Bitmask){
+            const BitmaskSpec* mask=nullptr;std::uint64_t bits=0;
+            status=NativeData::mask_value(*view.payload,view.id,{},mask,bits,budget);
+            if(status!=Status::Ok)return status;
+            if(index>=mask->bound)return Status::NotFound;
+            out=static_cast<MemberId>(index);return Status::Ok;
+        }
+        if(view.kind==Kind::Bitset){
+            const auto* record=NativeData::record_at(*view.payload,view.id);
+            if(!record)return Status::Error;
+            return NativeData::bitfield_by_index(*view.payload,*record,index,out,budget);
+        }
+        if(view.kind==Kind::Sequence || view.kind==Kind::Array || view.kind==Kind::Map) {
             status=budget.charge(1,1,0);if(status!=Status::Ok) return status;
             const auto count=NativeData::collection_size(*view.payload,view.id);
             if(!count || index>=*count) return Status::NotFound;
@@ -188,13 +238,27 @@ Status BindingDataReference::clone(OperationBudget& budget,BindingDataReference&
         return status==Status::Ok?make_root(std::move(copy),budget,out):status;
     }
 
+Status BindingDataReference::insert_map(const MapKey& key,const ValueInput& value,OperationBudget& budget) noexcept {
+    if(auto* root=std::get_if<Root>(&owner_))return (*root)->insert_map({},key,value,budget);
+    if(auto* loan=std::get_if<Lease>(&owner_))return (*loan)->insert_map({},key,value,budget);
+    return Status::Precondition;
+}
+
 Status BindingDataReference::clear(ClearMode mode,MemberId id,OperationBudget& budget) noexcept {
     ValueSelector path;
     if(mode==ClearMode::Value){
         View view{};
         auto st=inspect(view);if(st!=Status::Ok)return st;
-        if(view.kind==Kind::Map || view.kind==Kind::Bitset || view.kind==Kind::Bitmask)
-            return Status::Unsupported;
+        if(view.kind==Kind::Bitmask && id!=self_id)return write(id,{Kind::Boolean,false},budget);
+        if(view.kind==Kind::Bitset){
+            ValueInput old{};
+            st=read(id,old,budget);if(st!=Status::Ok)return st;
+            if(std::holds_alternative<bool>(old.scalar))old.scalar=false;
+            else if(std::holds_alternative<std::int64_t>(old.scalar))old.scalar=std::int64_t{0};
+            else if(std::holds_alternative<std::uint64_t>(old.scalar))old.scalar=std::uint64_t{0};
+            else return Status::Error;
+            return write(id,old,budget);
+        }
         st=make_selector(view,id,path,budget);if(st!=Status::Ok)return st;
     }else if(id!=self_id)return Status::InvalidArgument;
     if(auto* root=std::get_if<Root>(&owner_))return (*root)->clear(mode,path,budget);

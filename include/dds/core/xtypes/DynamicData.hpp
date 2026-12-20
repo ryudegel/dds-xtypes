@@ -29,6 +29,11 @@ public:
         // Reuse the budget-aware owning type projection used by TypeProvider.
         return DynamicType::reflect_model(std::move(type),&budget);
     }
+    // 명시 preview: key와 값의 정확한 native 종류를 전달한다.
+    void insert_map_value(const dds::xtypes::detail::MapKey& key,
+                          const dds::xtypes::detail::ValueInput& value) const {
+        Budget budget(options_.work);require(ref_.insert_map(key,value,budget));
+    }
     bool equals(const DynamicData& other) const {
         Budget budget(options_.work);bool equal=false;
         require(ref_.equals(other.ref_,equal,budget));return equal;
