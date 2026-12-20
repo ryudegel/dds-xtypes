@@ -16,6 +16,32 @@ std::int64_t read_int(const NativeData& data,OperationBudget& budget) {
     return std::get<std::int64_t>(result.scalar);
 }
 }
+static void enum_policy_conversion(){
+    auto budget=enough();
+    TypeArenaBuilder b({{4,8},1000});for(unsigned i=0;i<4;++i)b.reserve_node();
+    b.define_node(0,EnumSpec{"WriterEnum",32,Extensibility::Appendable,{{"first",0},{"fallback",1,true},{"added",2}}});
+    b.define_node(1,EnumSpec{"ReaderEnum",32,Extensibility::Appendable,{{"first",0},{"fallback",1,true}}});
+    b.define_node(2,StructSpec{"Writer",AggregateExt::Final,{},{{1,"number",0}}});
+    b.define_node(3,StructSpec{"Reader",AggregateExt::Final,{},{
+        {1,"number",1,false,false,false,false,TryConstruct::UseDefault}}});
+    const auto arena=b.freeze();
+    ValueLayout w,r;
+    check(ValueLayout::compile(TypeRef(arena,2),budget,w)==Status::Ok);
+    check(ValueLayout::compile(TypeRef(arena,3),budget,r)==Status::Ok);
+    NativeData from,to;
+    const DataAccessLimits quota{2,0,0,65536};
+    check(NativeData::create(w,{},quota,budget,from)==Status::Ok);
+    check(NativeData::create(r,{},quota,budget,to)==Status::Ok);
+    const ValueSelector path{{MemberSelector{1}}};
+    check(from.write(path,{Kind::Enum,std::int64_t{2}},budget)==Status::Ok);
+    check(to.write(path,{Kind::Enum,std::int64_t{0}},budget)==Status::Ok);
+    NativeConversionPlan plan;
+    check(NativeConversionPlan::make(r,w,budget,plan)==Status::Ok);
+    check(NativeConversion::execute(plan,to,from,budget)==Status::Ok);
+    ValueInput actual{};
+    check(to.read(path,actual,budget)==Status::Ok && std::get<std::int64_t>(actual.scalar)==1);
+}
+
 static void sequence_policy_conversion(){
     for(auto policy:{TryConstruct::Discard,TryConstruct::Trim,TryConstruct::UseDefault}){
         auto budget=enough();
@@ -100,6 +126,7 @@ static void collection_conversion(){
 int main() {
     collection_conversion();
     sequence_policy_conversion();
+    enum_policy_conversion();
     // RFA-003a: 전용 Int32 Union 표본의 의미를 공통 NativeData에서 검증한다.
     // 동일 branch 전환, 실패 시 값/활성 branch/revision 보존 및 Unknown default를 확인한다.
     {

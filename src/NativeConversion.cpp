@@ -16,9 +16,19 @@ void trim_conversion_text(ValueInput& value,std::size_t count) {
         }
     }
 
-Status apply_conversion_text_policy(const NativeConversionPlan::Step& step,ValueInput& value,
+Status apply_reader_policy(const NativeConversionPlan::Step& step,ValueInput& value,
                                     OperationBudget& budget,bool& use_default) {
     use_default=false;
+    if(step.action==NativeConversionPlan::Action::CheckEnumDomain){
+        const auto* raw=std::get_if<std::int64_t>(&value.scalar);
+        if(!raw || value.kind!=Kind::Enum)return Status::Error;
+        const auto st=budget.charge(binary_lookup_steps(step.enum_values.size()),0,0);if(st!=Status::Ok)return st;
+        if(*raw>=(std::numeric_limits<std::int32_t>::min)() && *raw<=(std::numeric_limits<std::int32_t>::max)() &&
+           std::binary_search(step.enum_values.begin(),step.enum_values.end(),static_cast<std::int32_t>(*raw)))
+            return Status::Ok;
+        if(step.key || step.on_failure!=TryConstruct::UseDefault)return Status::LimitExceeded;
+        use_default=true;return Status::Ok;
+    }
     if(step.action!=NativeConversionPlan::Action::CheckStringLength ||
        !step.target_bound || !*step.target_bound)return Status::Ok;
     const auto count=value.kind==Kind::String8?std::get<std::string>(value.scalar).size():
@@ -55,7 +65,7 @@ Status copy_union(const Step& step,std::uint64_t from,std::uint64_t to,
         st=read.read_union_scalar(from,*branch.source,value,budget);if(st!=Status::Ok)return st;
         if(value.kind!=branch.kind)return Status::Error;
         bool reset=false;
-        st=apply_conversion_text_policy(branch,value,budget,reset);if(st!=Status::Ok)return st;
+        st=apply_reader_policy(branch,value,budget,reset);if(st!=Status::Ok)return st;
         if(reset){
             st=stage.select_union(to,disc,budget);if(st!=Status::Ok)return st;
             return stage.clear_member_value(to,*active,budget);
@@ -88,7 +98,7 @@ Status copy_collection(const Step& step,std::uint64_t from,std::uint64_t to,
         if(st!=Status::Ok)return st;
         if(value.kind!=element.kind || (map && key.kind!=step.children.front().kind))return Status::Error;
         bool reset=false;
-        st=apply_conversion_text_policy(element,value,budget,reset);if(st!=Status::Ok)return st;
+        st=apply_reader_policy(element,value,budget,reset);if(st!=Status::Ok)return st;
         if(reset){
             if(map)return Status::Unsupported;
             st=stage.reset_text_element(to,i,budget);
@@ -106,7 +116,7 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
         return stage.clear_member_value(to,*step.member,budget);
     };
     if(step.action==Action::DefaultMissing)return restore();
-    if(step.action==Action::Copy || step.action==Action::CheckStringLength){
+    if(step.action==Action::Copy || step.action==Action::CheckStringLength || step.action==Action::CheckEnumDomain){
         if(step.optional){
             if(!step.source)return Status::Error;
             bool present=false;
@@ -118,7 +128,7 @@ Status execute_step(const Step& step,std::uint64_t from,std::uint64_t to,
         if(st!=Status::Ok)return st;
         if(value.kind!=step.kind)return Status::Error;
         bool reset=false;
-        st=apply_conversion_text_policy(step,value,budget,reset);if(st!=Status::Ok)return st;
+        st=apply_reader_policy(step,value,budget,reset);if(st!=Status::Ok)return st;
         if(reset)return restore();
         return step.target?stage.write_slot(to,*step.target,value,budget):stage.write_root_value(value,budget);
     }
@@ -212,10 +222,12 @@ Status NativeConversionPlan::make(const ValueLayout& target,const ValueLayout& s
             next->target=target;next->source=source;next->steps.reserve(count);
             if(!structure){
                 auto item=step(reader,{},std::nullopt,std::nullopt,TryConstruct::Discard,false);
-                if(!wire_leaf_kind(reader.kind)){
+                if(!wire_leaf_kind(reader.kind) && reader.kind!=Kind::Enum && reader.kind!=Kind::Bitmask){
                     item.target_node=r;item.source_node=w;
                     st=compound_step(target,source,to,from,item,0,writer_encoding.has_value(),budget);
                     if(st!=Status::Ok)return st;
+                }else{
+                    st=leaf_step(reader,writer,item,budget);if(st!=Status::Ok)return st;
                 }
                 next->steps.push_back(std::move(item));
             }else{
@@ -255,12 +267,8 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         auto st=resolve(to,a,budget);if(st!=Status::Ok)return st;
         st=resolve(from,b,budget);if(st!=Status::Ok)return st;
         const auto& x=(*to.nodes())[a];const auto& y=(*from.nodes())[b];
-        if(wire_leaf_assignment(x.kind,y.kind)!=true)return Status::Unsupported;
         auto next=step(x,{},std::nullopt,std::nullopt,policy,false);
-        if(next.action==Action::CheckStringLength){
-            if(WireAssignability::all_lengths_fit(x,y)==true)next.action=Action::Copy;
-            else if(fit)return Status::Unsupported;
-        }
+        st=leaf_step(x,y,next,budget,fit);if(st!=Status::Ok)return st;
         item.children.push_back(std::move(next));return Status::Ok;
     };
     if(r.kind==Kind::Union){
@@ -315,7 +323,7 @@ Status NativeConversionPlan::compound_step(const ValueLayout& target,const Value
         item.children.push_back(std::move(child));return Status::Ok;
     }
     return leaf(a,b,*r.element_flags.try_construct,
-                r.kind==Kind::Map && *r.element_flags.try_construct==TryConstruct::UseDefault);
+                (r.kind==Kind::Map || x.kind==Kind::Enum) && *r.element_flags.try_construct==TryConstruct::UseDefault);
 }
 
 Status NativeConversionPlan::structure_steps(const ValueLayout& target,const ValueLayout& source,
@@ -360,7 +368,7 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
                 missing.optional=true;
                 missing.target_node=child;
             }else{
-                if(!wire_leaf_kind(leaf.kind) && !rm.optional && leaf.kind!=Kind::Structure &&
+                if(!wire_leaf_kind(leaf.kind) && leaf.kind!=Kind::Enum && leaf.kind!=Kind::Bitmask && !rm.optional && leaf.kind!=Kind::Structure &&
                    leaf.kind!=Kind::Array && leaf.kind!=Kind::Sequence && leaf.kind!=Kind::Map &&
                    leaf.kind!=Kind::Union)return Status::Unsupported;
                 missing.action=Action::DefaultMissing;
@@ -388,15 +396,15 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
             out.push_back(std::move(item));
             continue;
         }
-        if(!wire_leaf_kind(leaf.kind)){
+        if(!wire_leaf_kind(leaf.kind) && leaf.kind!=Kind::Enum && leaf.kind!=Kind::Bitmask){
             auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
             item.optional=rm.optional;item.target_node=child;item.source_node=source_child;
             st=compound_step(target,source,to,from,item,level+1,writer_receive,budget);
             if(st!=Status::Ok)return st;
             out.push_back(std::move(item));continue;
         }
-        if(wire_leaf_assignment(leaf.kind,writer_leaf.kind)!=true)return Status::Unsupported;
         auto item=step(leaf,rm.id,ra,wa,rm.try_construct,rm.key||wm.key);
+        st=leaf_step(leaf,writer_leaf,item,budget);if(st!=Status::Ok)return st;
         if(nested){
             if(item.key)return Status::Unsupported;
             if(item.action==Action::CheckStringLength){
@@ -407,6 +415,38 @@ Status NativeConversionPlan::structure_steps(const ValueLayout& target,const Val
         }
         item.optional=rm.optional;
         out.push_back(std::move(item));
+    }
+    return Status::Ok;
+}
+
+Status NativeConversionPlan::leaf_step(const WireSchemaNode& r,const WireSchemaNode& w,
+        Step& item,OperationBudget& budget,bool require_fit) {
+    if(r.kind!=w.kind)return Status::Unsupported;
+    if(r.kind==Kind::Enum){
+        // 앞 단계의 wire assignability가 선언 관계를 검증했다.
+        // APPENDABLE writer의 추가 literal은 각 sample에서 reader domain과 비교한다.
+        bool fit=true;
+        for(const auto& literal:w.enumerated){
+            auto st=budget.charge(binary_lookup_steps(r.enumerated.size()),0,0);if(st!=Status::Ok)return st;
+            const auto pos=std::lower_bound(r.enumerated.begin(),r.enumerated.end(),literal.value,
+                [](const auto& a,std::int32_t value){return a.value<value;});
+            if(pos==r.enumerated.end() || pos->value!=literal.value){fit=false;break;}
+        }
+        if(fit)return Status::Ok;
+        if(require_fit || item.key)return Status::Unsupported;
+        const auto count=r.enumerated.size();
+        if(count>(std::numeric_limits<std::size_t>::max)()/sizeof(std::int32_t))return Status::LimitExceeded;
+        auto st=budget.charge(count,count,count*sizeof(std::int32_t));if(st!=Status::Ok)return st;
+        item.action=Action::CheckEnumDomain;
+        item.enum_values.reserve(count);
+        for(const auto& literal:r.enumerated)item.enum_values.push_back(literal.value);
+        return Status::Ok;
+    }
+    if(r.kind==Kind::Bitmask)return Status::Ok;
+    if(wire_leaf_assignment(r.kind,w.kind)!=true)return Status::Unsupported;
+    if(item.action==Action::CheckStringLength){
+        if(WireAssignability::all_lengths_fit(r,w)==true)item.action=Action::Copy;
+        else if(require_fit)return Status::Unsupported;
     }
     return Status::Ok;
 }
